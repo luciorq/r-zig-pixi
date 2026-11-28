@@ -16,9 +16,11 @@ GNU make for Windows already hands a command whose program starts with
     after ',' or ':'), not in arguments with quotes or glob characters,
     and none when MSYS_NO_PATHCONV is set, as MSYS2 (spawnveq; busybox's
     own applets get their arguments unchanged, as MSYS2's own programs).
-    A Windows drive's colon is no separator: "-IC:/a/x" stays (it became
-    "-IC:a:/x", R CMD INSTALL's -I"$(R_HOME)/include" on GitHub's runners,
-    D:/a/..., b14-review F-C5).
+    A Windows drive's colon (a letter's, followed by '/' or '\') is never
+    a separator: "-IC:/a/x" and "-DCMAKE_C_FLAGS=-IC:/a -IC:/b" stay (they
+    became "-IC:a:/x" and "... -IC:b:/", R CMD INSTALL's
+    -I"$(R_HOME)/include" on GitHub's runners, D:/a/...; b14-review F-C5,
+    F-C7). So "-X<word>:/c/x" is not converted, which MSYS2 would.
 Only drive letters: there is no MSYS mount table. Unlike MSYS2, a bare
 "/c" argument stays: for a native program it is a switch ("cmd /c"), and
 busybox's own libtool workaround (tryexec) turns "cmd //c echo" into
@@ -36,7 +38,7 @@ r-zig, 2026-11-26.
 
 --- a/win32/process.c
 +++ b/win32/process.c
-@@ -156,6 +156,81 @@
+@@ -156,6 +156,82 @@
  	return find_executable(name, &path);
  }
  
@@ -66,8 +68,10 @@ r-zig, 2026-11-26.
 + * argument: after leading punctuation ("@file"), the whole argument; in
 + * an option "-X/path"; else after an '=', or in an option after ',' or ':',
 + * repeatedly ("-Wl,--out-implib,/c/x", "--dir=/c/x", "VAR=/c/x"). A
-+ * Windows drive's colon is no separator: "-IC:/a/x" names C:/a/x, not
-+ * C: and /a/x (R_HOME under C:/a/ or C:/R/). */
++ * Windows drive's colon, a letter's followed by '/' or '\\', is never a
++ * separator: "-IC:/a/x" names C:/a/x, not C: and /a/x (R_HOME under
++ * C:/a/ or C:/R/), and so does every later one in "-DCMAKE_C_FLAGS=-IC:/a
++ * -IC:/b". */
 +static const char *
 +msys_path_start(const char *s)
 +{
@@ -87,9 +91,8 @@ r-zig, 2026-11-26.
 +	}
 +	for (start = p; *p; ++p) {
 +		if (*p == ':' && p > start && isalpha((unsigned char)p[-1]) &&
-+				(p[1] == '/' || p[1] == '\\') &&
-+				(p - 1 == start || strchr("=,:", p[-2])))
-+			continue;	/* "C:/", "C:\\" */
++				(p[1] == '/' || p[1] == '\\'))
++			continue;	/* "C:/", "C:\\": a drive, wherever it is */
 +		if (*p == '=' || (minus && (*p == ',' || *p == ':')))
 +			return msys_path_start(p + 1);
 +	}
@@ -118,7 +121,7 @@ r-zig, 2026-11-26.
  static intptr_t
  spawnveq(int mode, const char *path, char *const *argv, char *const *env)
  {
-@@ -183,7 +258,11 @@
+@@ -183,7 +259,11 @@
  	argc = string_array_len((char **)argv);
  	new_argv = xzalloc(sizeof(*argv)*(argc+1));
  	for (i = 0; i < argc; i++) {
