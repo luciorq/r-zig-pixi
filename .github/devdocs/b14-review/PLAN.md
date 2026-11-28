@@ -555,3 +555,49 @@ tested r-zig-slim, r-zig-compilers and r-zig-build-tools, then failed:
   there, so r-zig-native-tools' script test (test-native-tools.R) and
   the outputs after it (extras, recommended, tcltk, toolchain) have no
   Windows evidence yet.
+
+## PR #60 CI, third round (2026-11-28)
+
+build-r 46177571546 and upstream-zig 46177571553 on 1a09935.
+upstream-zig: 12/12 success. build-r: 30 success, 2 skipped, 3 failed.
+Passed, among them: every macos-15-intel leg (cancelled in round 2) and
+macos-latest / minimal (F-C2's fix on macOS); windows-latest / openblas
+(build 13's crash, chore-release-13 F1, does not recur with openblas
+0.3.33); windows-latest and windows-11-arm minimal (the wheel legs);
+conda-package on the four unix subdirs.
+
+- F-C5 (V) conda-package win-64 and win-arm64: r-zig-native-tools'
+  script test (test-native-tools.R) failed: `twice.cpp:1:10: fatal
+  error: 'Rinternals.h' file not found` for `g++.exe ...
+  -I"<R_HOME>/include" ... -c twice.cpp`. Cause: busybox patch 0001's
+  msys_path_start took the drive colon in `-ID:/a/r-zig-pixi/...` as an
+  option's ':' separator, saw `/a/...` as an MSYS drive path and passed
+  `-ID:a:/r-zig-pixi/...` to the compiler. Any R_HOME with a one-letter
+  directory after the drive breaks so (the runners' C:/a/ and D:/a/,
+  a user's C:/R/); kappa's paths (C:/Users/...) never had one, so F20
+  and F41 passed. Fix (the patch): a drive's colon, a letter at the
+  token's start followed by `/` or `\`, is no separator; and `"` joins
+  the quote characters that leave an argument alone, as the header
+  already said. Evidence:
+  - harness (gamma, the old and the fixed functions as patch(1) writes
+    them, bbfix/h-*.c): every F42 case unchanged; `-ID:/a/r-zig-pixi/
+    x/include`, `-IC:/R/R-4.6.2/include`, `-LD:/a/x`, `-Wl,-LD:/a/x`
+    were `-ID:a:/...`, `-IC:R:/...`, `-LD:a:/x`, `-Wl,-LD:a:/x`, now
+    unchanged; `-I"D:/a/x"` unchanged.
+  - the patch applies to the release tree with `patch -p1 -F0`.
+  - delta: zigbuild/busybox builds (x86_64 739,328 B f7e95f23c1f3,
+    aarch64 656,896 B 29daff514182); `zig test patch.zig` 4/4;
+    toolchain-test exit 0.
+  - kappa, `busybox.exe sh t.sh` with printargs.exe (delta cross
+    builds; scratch removed afterwards): the old busybox (9749cec02f90)
+    passes `[-IC:a:/x]`, `[-ID:a:/r-zig-pixi/include]`, `[-LC:R:/lib]`,
+    `[-Wl,-LC:a:/lib]`; the fixed one `[-IC:/a/x]`,
+    `[-ID:/a/r-zig-pixi/include]`, `[-LC:/R/lib]`, `[-Wl,-LC:/a/lib]`;
+    both `[c:/x]`, `[-Ic:/y]`, `[--dir=c:/z]`, `[X=c:/v]`,
+    `[-DFOO=C:/a/b]`, `[/c]`, `[//c]` and `libtool-ok`.
+- F-C6 (V) windows-11-arm / default: R's regression test
+  r-strict-tst.R failed on its timing check `system.time(rhyper(100,
+  8000, 1e9-8000, 1e6))[1] < 0.02` (`user.self 0.02`). Windows CPU time
+  comes in steps of about 15.6 ms. The same leg passed it in the first
+  round (46160406600) and build 14 does not change rhyper: a runner
+  timing flake, no change.
