@@ -601,3 +601,44 @@ conda-package on the four unix subdirs.
   comes in steps of about 15.6 ms. The same leg passed it in the first
   round (46160406600) and build 14 does not change rhyper: a runner
   timing flake, no change.
+
+## The busybox path conversion, audited (2026-11-28)
+
+A review of F-C5's fix (three finders: compiler and linker flags; R,
+cmake and configure arguments; memory safety with a sanitizer fuzz; each
+candidate checked by a second reviewer that tried to refute it, against
+the compiled functions):
+
+- F-C7 (V) F-C5's fix kept only a drive colon at a token's start: the
+  second and later drive paths in one argument still broke,
+  `-DCMAKE_C_FLAGS=-IC:/a/x -IC:/b/y` -> `... -IC:b:/y`, also
+  `-DCMAKE_EXE_LINKER_FLAGS=-LC:/a/lib -LC:/b/lib`,
+  `--configure-vars=CPPFLAGS=...`, `CPPFLAGS=...` (one argument holding
+  a flag list, as a configure script passes to cmake.exe; the stress
+  rows' EXTRA_CMAKE_FLAGS for arrow are this shape), and joined options
+  (`-isystemC:/a/x`, `-MFC:/a/b.d`; rare). Rejected as unrealistic:
+  `-IC:/a/x;C:/b/y` and the joined `-iquote`, `-include` forms' other
+  sources.
+- D-B2 (default, 2026-11-28) the rule: a letter, ':' and then '/' or '\'
+  is a Windows drive wherever it is, never a separator (MSYS2 leaves an
+  argument that is a Windows path). Options: (a) the reviewer's narrower
+  rule (also after whitespace, ';', or a `-X` prefix); ★ (b) every
+  letter-colon-slash. (b) covers every confirmed case with one condition.
+  Its cost: `-X<word>:/c/x` (an MSYS path after an option's ':') no
+  longer converts; no tool here writes it (`-Wl,-rpath,/c/x` and
+  `--dir=/c/x` still convert). Written in the patch header.
+  Evidence:
+  - harness (gamma): every F42 and F-C5 case as before; the five
+    confirmed inputs and the joined forms unchanged; `-Wl,-rpath:/c/x`
+    unchanged (the stated cost); 20,000 random inputs over
+    `/\:-=,.@aAcCxR1"' ;` under ASan and UBSan: no error.
+  - the patch applies with `patch -p1 -F0`; delta: zigbuild/busybox
+    builds (x86_64 738,816 B bf47f6b479d2, aarch64 656,896 B
+    70b900462370), `zig test patch.zig` 4/4, toolchain-test exit 0.
+  - kappa (printargs.exe; scratch removed): the new busybox passes
+    `[-DCMAKE_C_FLAGS=-IC:/a/x -IC:/b/y]`, `[CPPFLAGS=-IC:/a/x
+    -IC:/b/y]`, `[-IC:/a/x]`, `[-ID:/a/r-zig-pixi/include]`,
+    `[-LC:/R/lib]`, `[-Wl,-LC:/a/lib]` unchanged, still converts
+    `[c:/x]`, `[-Ic:/y]`, `[--dir=c:/z]`, `[X=c:/v]`,
+    `[-Wl,--out-implib,c:/w]`, `[@c:/r.rsp]`, keeps `[/c]`, `[//c]`,
+    `libtool-ok`, and with MSYS_NO_PATHCONV=1 `[/c/x]`, `[-I/c/y]`.
