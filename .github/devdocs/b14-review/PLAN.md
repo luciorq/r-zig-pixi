@@ -749,3 +749,75 @@ Lock 0b512c3435b4. Every leg's table read row by row (report.json).
   the new packages.tsv (gamma, Rscript): linux x86_64 and aarch64 46
   rows with arrow:source, macos aarch64 46 with it, macos x86_64 45
   without it, windows 45 (as before); 48 rows of 10 fields, ASCII.
+
+## Stress on 1565809: F-C9 not fixed, F-C11
+
+PR CI on 1565809: build-r 46280410955 and upstream-zig 46280410957
+success. Stress reruns: 46280487370 (native_tools, both distributions)
+and 46280489810 (native_tools, upstream zig, tree): every leg as on
+65ee6c1 (43 ok, Rhtslib and Rsamtools ok, rstan its expect), and arrow
+still "Checksum validation failed for libarrow" on all six legs.
+
+- F-C9, corrected (V, 2026-11-29): busybox's missing long options were
+  half the cause. native/bin had no sha512sum.exe at all: busybox.exe
+  is copied only under busybox.applets' 52 names
+  (zigbuild/toolchain/build.zig, installNative), and R's system2 starts
+  a program through CreateProcess, not sh, so it found no sha512sum
+  (and no shasum). The kappa test above copied busybox.exe to
+  sha512sum.exe by hand, which hid it. Fix: md5sum, sha1sum, sha256sum
+  and sha512sum join busybox.applets (56 names), and
+  recipe/test-native-tools.R checks it as arrow does: from R, by
+  system2 with native/bin on PATH, `sha512sum --status -c` a good file
+  (0) and a bad one (1), `sha256sum --check --status` (0), the four
+  .exe files.
+- F-C11 (V) R starts a program by its 8.3 short name (Sys.which and
+  system2 through GetShortPathName), and busybox-w32 takes the applet
+  from argv[0]: on kappa (R 4.6.1, a dir with 8.3 names) the test above
+  failed with "sha512~1: applet not found" (status 127). Every copy
+  whose name is over 8 characters is affected where the volume keeps
+  8.3 names; the 52 earlier names are all 8 or less.
+- D-B4 (default, 2026-11-29) busybox patch 0003-short-name-applet: in
+  main, a name with '~' (no applet has one) is replaced by the long name
+  of the running module (GetModuleFileNameA, GetLongPathNameA),
+  lowercased, without ".exe". Options: ★ (a) the patch; (b) only names
+  of 8 characters or less (impossible: packages call sha512sum by that
+  name); (c) a launcher exe per long name (one more program for a
+  one-line lookup). Evidence:
+  - the patch applies with `patch -p1 -F0` to the release tree.
+  - delta: zigbuild/busybox builds (x86_64 739,328 B d0ab938a0f27,
+    aarch64 656,896 B 966109fe0ea5), `zig test patch.zig` 4/4,
+    toolchain-test exit 0 (the patch lists agree, each applet once).
+  - kappa (R 4.6.1's Rscript, PATH = the copies and System32 only,
+    scratch removed): `Sys.which("sha512sum")` is
+    `...\RZ-BBS~1\nb\SHA512~1.EXE`; recipe/test-native-tools.R's new
+    block passes as written ("sha512sum --status -c from R (as arrow's
+    nixlibs.R): ok"); md5sum and sha1sum print their sums. Before 0003
+    the same run: "sha512~1: applet not found".
+
+## macos-15-intel stress on 1565809: F-C12
+
+| run | leg | targets | unexpected |
+|---|---|---|---|
+| 46280492506 | macos-15-intel tree | 45 ok (arrow 42.61 min) | 0 |
+| | macos-15-intel conda | 44 ok, arrow timeout | 1 (arrow, F-C12) |
+
+- Dependencies: 127 ok on both legs. Rows: tree 170.8 min, conda
+  240.1 min; jobs 16:08 (toolchain), tree 17:26 to 20:28, conda 17:15
+  to 21:59 (284 min of the 360 min limit). arrow:source no longer runs
+  on macos-x86_64 (D-S1 holds).
+- F-C12 (V) arrow on the conda leg: timeout at 60 min while compiling
+  the R bindings (make: `Interrupt: 2`, filesystem.cpp; no error). That
+  runner was slow: tinyjobs 9.12 min against 4.58 on the tree leg,
+  xml2 2.76 against 1.65. F-C10 was the same on the other leg (tinyjobs
+  10.74 against 4.21). macos-15-intel runners differ about 2x in speed;
+  arrow takes 39 to 43 min on a fast one, so about 80 to 110 on a slow
+  one.
+- D-S2 (default, 2026-11-29) arrow's expect on macos-x86_64 is `?`,
+  timeout kept at 60 min. Options: ★ (a) this: a fast runner reports
+  ok, a slow one a timeout without (!), and the leg stays bounded; (b)
+  timeout 120: on a slow runner the leg passes about 330 min of rows
+  plus setup, near the 360 min job limit (no table at all if it is
+  cancelled); (c) arrow off macos-x86_64: loses the build on fast
+  runners. Twice ok on fast runners (46202789484 conda 39.4 min,
+  46280492506 tree 42.61 min) with the -Wno-error=unused-variable fix,
+  so the fix is proven; a slow runner only adds time.
