@@ -145,7 +145,7 @@ targets_arg <- argv[!startsWith(argv, "--")]
 skip <- if (is.null(opt("skip"))) character() else words(opt("skip"))
 unknown <- setdiff(c(targets_arg, skip), c(unlist(labels(tab, any_os = TRUE)), "all"))
 if (length(unknown)) stop("not in ", tsv, ": ", paste(unknown, collapse = " "), call. = FALSE)
-rows <- tab[vapply(tab$oses, function(x) any(words(x) %in% c("all", os)), NA), ]
+rows <- tab[vapply(tab$oses, function(x) any(words(x) %in% c("all", os, paste0(os, "-", arch))), NA), ]   # os or os-arch (macos-aarch64)
 if (length(targets_arg) && !"all" %in% targets_arg) rows <- rows[named(rows, targets_arg), ]
 rows <- rows[!named(rows, skip), ]
 if (!nrow(rows)) stop("no rows of ", tsv, " left for ", os, ": ", paste(argv, collapse = " "), call. = FALSE)
