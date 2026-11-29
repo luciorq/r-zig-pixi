@@ -33,10 +33,12 @@ pub const repository = "https://github.com/rmyorston/busybox-w32";
 /// zigbuild/busybox/build.zig's `patches`, the same files in the same
 /// order (the test checks): MSYS2-style drive paths and make's flags
 /// (b14-l4 PLAN.md, U5); GNU long options for the checksum applets
-/// (b14-review F-C9).
+/// (b14-review F-C9); an applet started by its 8.3 short name, as R
+/// starts a program (b14-review F-C11).
 pub const patches = [_][]const u8{
     "patches/0001-msys-drive-paths.patch",
     "patches/0002-sum-long-options.patch",
+    "patches/0003-short-name-applet.patch",
 };
 
 /// The names native/bin has busybox.exe under, each a copy: GNU make on
@@ -50,15 +52,18 @@ pub const patches = [_][]const u8{
 /// grep, find, xargs, which), the configure-script and makefile commands
 /// of R-exts and winshlib.mk (mkdir, mv, ln, chmod, test, expr, ...), and
 /// the archive and patch tools configure scripts run (tar, gzip, unzip,
-/// patch, diff). `busybox --install DIR` makes the rest (179 names).
+/// patch, diff), and the checksum tools packages' scripts start from R
+/// (system2: no sh), as arrow's tools/nixlibs.R checks its libarrow with
+/// `sha512sum --status -c` (md5sum, sha1sum, sha256sum, sha512sum;
+/// b14-review F-C9). `busybox --install DIR` makes the rest (179 names).
 pub const applets = [_][]const u8{
-    "sh",   "bash",  "awk",   "basename", "cat",    "chmod", "cmp",   "cp",
-    "cut",  "date",  "diff",  "dirname",  "echo",   "env",   "expr",  "false",
-    "find", "grep",  "egrep", "fgrep",    "gunzip", "gzip",  "head",  "install",
-    "ln",   "ls",    "mkdir", "mktemp",   "mv",     "od",    "patch", "printf",
-    "pwd",  "rm",    "rmdir", "sed",      "sleep",  "sort",  "tail",  "tar",
-    "tee",  "test",  "touch", "tr",       "true",   "uname", "uniq",  "unzip",
-    "wc",   "which", "xargs", "xz",
+    "sh",     "bash",  "awk",    "basename", "cat",    "chmod",   "cmp",       "cp",
+    "cut",    "date",  "diff",   "dirname",  "echo",   "env",     "expr",      "false",
+    "find",   "grep",  "egrep",  "fgrep",    "gunzip", "gzip",    "head",      "install",
+    "ln",     "ls",    "md5sum", "mkdir",    "mktemp", "mv",      "od",        "patch",
+    "printf", "pwd",   "rm",     "rmdir",    "sed",    "sha1sum", "sha256sum", "sha512sum",
+    "sleep",  "sort",  "tail",   "tar",      "tee",    "test",    "touch",     "tr",
+    "true",   "uname", "uniq",   "unzip",    "wc",     "which",   "xargs",     "xz",
 };
 
 test "build.zig.zon fetches this url" {

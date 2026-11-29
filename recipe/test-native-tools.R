@@ -70,3 +70,21 @@ st <- utils::zip(z, "nativetools")
 setwd(owd)
 stopifnot(st == 0, "nativetools/DESCRIPTION" %in% utils::unzip(z, list = TRUE)$Name)
 cat("native tools: R CMD INSTALL --build and utils::zip() with native/bin's zip: ok\n")
+
+## a checksum check as packages run it from R, without sh: arrow's
+## tools/nixlibs.R runs `sha512sum --status -c FILE` (b14-review F-C9:
+## no sha512sum.exe, and busybox's took no long options)
+lf <- function(x, path) writeBin(charToRaw(paste0(x, "\n", collapse = "")), path)   # LF, as arrow ships them
+owd <- setwd(d)
+lf("r-zig", "sum.txt")
+sums <- system2("sha512sum", "sum.txt", stdout = TRUE)
+lf(sums, "good.sha512")
+lf(sub("^.", if (startsWith(sums, "0")) "1" else "0", sums), "bad.sha512")
+lf(system2("sha256sum", "sum.txt", stdout = TRUE), "good.sha256")
+good <- suppressWarnings(system2("sha512sum", c("--status", "-c", "good.sha512")))
+bad <- suppressWarnings(system2("sha512sum", c("--status", "-c", "bad.sha512"), stdout = FALSE, stderr = FALSE))
+good256 <- suppressWarnings(system2("sha256sum", c("--check", "--status", "good.sha256")))
+setwd(owd)
+stopifnot(length(sums) == 1L, grepl("^[0-9a-f]{128}  sum.txt$", sums), good == 0L, bad == 1L, good256 == 0L,
+          file.exists(file.path(native, paste0(c("md5sum", "sha1sum", "sha256sum", "sha512sum"), ".exe"))))
+cat("native tools: sha512sum --status -c from R (as arrow's nixlibs.R): ok\n")

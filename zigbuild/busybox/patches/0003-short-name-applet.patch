@@ -1,0 +1,43 @@
+busybox-w32: an applet started by its 8.3 short name
+
+busybox-w32 takes the applet's name from argv[0] (its last component,
+less ".exe"). R on Windows runs a program by its short name (system()
+and system2() through expandcmd, GetShortPathName), so native/bin's
+sha512sum.exe started as SHA512~1.EXE and failed: "sha512~1: applet not
+found" (kappa, R 4.6.1, b14-review F-C11). Every copy with a name
+longer than 8 characters is affected where the volume keeps 8.3 names
+(sha256sum, sha512sum). With this patch a name with a '~' (no applet's
+name has one) is replaced by the long name of the running module
+(GetModuleFileNameA, GetLongPathNameA), lowercased, without ".exe".
+
+Applied by zigbuild/busybox/build.zig (patch.zig) to the release tarball.
+r-zig, 2026-11-29.
+
+--- a/libbb/appletlib.c
++++ b/libbb/appletlib.c
+@@ -1431,6 +1431,25 @@
+ 			*s = '\0';
+ 	}
+ 
++	/* Started by its 8.3 name (R's system() and system2() run a program
++	 * by GetShortPathName: sha512sum.exe as SHA512~1.EXE): the applet is
++	 * the long name's. No applet's name has a '~'. */
++	if (strchr(bb_basename(argv[0]), '~')) {
++		char mod[PATH_MAX], full[PATH_MAX];
++		DWORD n = GetModuleFileNameA(NULL, mod, sizeof(mod));
++		DWORD m = n && n < sizeof(mod) ? GetLongPathNameA(mod, full, sizeof(full)) : 0;
++		if (m && m < sizeof(full)) {
++			str_tolower(full);
++			bs_to_slash(full);
++			if (has_exe_suffix_or_dot(full)) {
++				char *s = strrchr(full, '.');
++				if (s)
++					*s = '\0';
++			}
++			applet_name = argv[0] = xstrdup(full);
++		}
++	}
++
+ 	if (windows_env()) {
+ 		/* remove single trailing separator from PATH */
+ 		for (char **envp = environ; envp && *envp; envp++) {

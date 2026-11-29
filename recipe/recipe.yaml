@@ -333,8 +333,9 @@ build:
   # r-zig-native-tools (busybox-w32, GNU make, Info-ZIP zip and pkgconf
   # built with zig into R_HOME/bin/toolchain/native/, no MSYS2;
   # R_ZIG_NATIVE_TOOLS=1, patches 0017 and 0018; busybox carries r-zig's
-  # patches 0001-msys-drive-paths and 0002-sum-long-options (sha512sum
-  # --status, b14-review F-C9), shipped in native/LICENSES/busybox-w32/
+  # patches 0001-msys-drive-paths, 0002-sum-long-options (sha512sum
+  # --status, b14-review F-C9) and 0003-short-name-applet (an applet R
+  # starts by its 8.3 name, F-C11), shipped in native/LICENSES/busybox-w32/
   # patches/, so sh runs and cds to /c/... paths and converts them for
   # native programs); make's source on every platform; Windows'
   # r-zig-build-tools gains usr/bin/zip.exe (Info-ZIP 3.0 built with zig,
@@ -1058,6 +1059,7 @@ outputs:
               - Library/lib/R/bin/toolchain/native/LICENSES/busybox-w32/SOURCE
               - Library/lib/R/bin/toolchain/native/LICENSES/busybox-w32/patches/0001-msys-drive-paths.patch
               - Library/lib/R/bin/toolchain/native/LICENSES/busybox-w32/patches/0002-sum-long-options.patch
+              - Library/lib/R/bin/toolchain/native/LICENSES/busybox-w32/patches/0003-short-name-applet.patch
               - Library/lib/R/bin/toolchain/native/LICENSES/make/COPYING
               - Library/lib/R/bin/toolchain/native/LICENSES/pkgconf/COPYING
               - Library/lib/R/bin/toolchain/native/LICENSES/zip/LICENSE
