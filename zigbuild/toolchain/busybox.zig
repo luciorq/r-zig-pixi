@@ -32,9 +32,11 @@ pub const license = "GPL-2.0-only";
 pub const repository = "https://github.com/rmyorston/busybox-w32";
 /// zigbuild/busybox/build.zig's `patches`, the same files in the same
 /// order (the test checks): MSYS2-style drive paths and make's flags
-/// (b14-l4 PLAN.md, U5).
+/// (b14-l4 PLAN.md, U5); GNU long options for the checksum applets
+/// (b14-review F-C9).
 pub const patches = [_][]const u8{
     "patches/0001-msys-drive-paths.patch",
+    "patches/0002-sum-long-options.patch",
 };
 
 /// The names native/bin has busybox.exe under, each a copy: GNU make on

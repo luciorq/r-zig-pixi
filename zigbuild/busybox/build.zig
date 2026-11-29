@@ -53,6 +53,7 @@ pub const frp = "FRP-6354-g5f09fb446";
 /// licence as part of its source).
 pub const patches = [_][]const u8{
     "patches/0001-msys-drive-paths.patch",
+    "patches/0002-sum-long-options.patch",
 };
 
 /// The top Makefile's core-y and libs-y: the directories whose Kbuild
