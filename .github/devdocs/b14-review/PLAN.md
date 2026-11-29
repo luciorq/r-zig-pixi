@@ -642,3 +642,110 @@ the compiled functions):
     `[c:/x]`, `[-Ic:/y]`, `[--dir=c:/z]`, `[X=c:/v]`,
     `[-Wl,--out-implib,c:/w]`, `[@c:/r.rsp]`, keeps `[/c]`, `[//c]`,
     `libtool-ok`, and with MSYS_NO_PATHCONV=1 `[/c/x]`, `[-I/c/y]`.
+
+## PR #60 CI, fifth round (65ee6c1)
+
+build-r 46189792819, upstream-zig 46189792798.
+
+- conda-package win-64 and win-arm64: success. test-native-tools.R and
+  every Windows output after it pass with the D-B2 busybox (F-C5, F-C7
+  closed in CI).
+- F-C8 (V) conda-package / osx-64 (job 141117829803) failed outside the
+  code: r-zig-slim built and its tests passed ("all tests passed"), then
+  the r-zig-compilers test environment could not be set up: `error
+  sending request for url
+  (https://conda.anaconda.org/conda-forge/osx-64/3107c498....msgpack.zst)
+  ... stream closed because of a broken pipe`. A network error on the
+  runner; the fix is a rerun of the failed job. No change.
+- The rerun (attempt 2, job 141142309832) passed. Round 5 is green:
+  build-r success (all four windows-11-arm legs too; F-C6 did not
+  recur), upstream-zig success.
+
+## Stress on 65ee6c1, F-C9 (busybox's sha512sum and GNU options)
+
+- F-C9 (V) arrow on Windows under the native build tools stops at
+  "Checksum validation failed for libarrow ... Unable to retrieve
+  libarrow for version 26.0.1 (windows-x86_64)" (both arches, tree legs
+  of stress 46202784678 and 46202787240, both native_tools=true; on
+  windows-latest a row with !: expect fail-abi, now class package).
+  Without native tools (stress 46202782519, MSYS2's coreutils on PATH)
+  the checksum passes on both arches and arrow stops at the link as
+  expected (fail-abi, fail-package). Build 13's stress (45714066676,
+  the same arrow 26.0.1.1) also passed it. Cause: arrow's
+  tools/nixlibs.R (validate_checksum) runs `shasum --status -a 512 -c
+  FILE`, then `sha512sum --status -c FILE`; busybox has no shasum, and
+  its sha512sum took only short options: `sha512sum: unknown option --
+  status` (kappa, the current busybox).
+- D-B3 (user, 2026-11-29: "This sounds right!") busybox patch
+  0002-sum-long-options: the
+  checksum applets also take GNU's --check, --status, --warn, --binary
+  and --text (getopt32long, the same short options). Options: ★ (a) the
+  patch; (b) no change, arrow's windows expects record the native-tools
+  failure (any package checking a download the GNU way fails the same);
+  (c) a shasum applet (arrow falls back to sha512sum anyway; GNU's
+  sha512sum is what other scripts call). (a) is one table and two calls.
+  GNU's --quiet, --strict, --ignore-missing, --tag and --zero stay
+  unknown (busybox has none of those behaviors) and fail as before.
+  Wired into zigbuild/busybox/build.zig and zigbuild/toolchain/busybox.zig
+  `patches` (shipped in native/LICENSES/busybox-w32/patches/) and the
+  r-zig-native-tools file test.
+  Evidence:
+  - the patch applies with `patch -p1 -F0` to the release tree.
+  - delta: zigbuild/busybox builds (x86_64 738,816 B 22f1a92338fe,
+    aarch64 656,896 B f4c01b30ace0), `zig test patch.zig` 4/4,
+    toolchain-test exit 0 (busybox.zig's test: both lists agree, the
+    files exist).
+  - kappa (x86_64 busybox as sha512sum.exe; scratch removed):
+    `--status -c good` exit 0, `--status -c bad` exit 1, `--check good`
+    prints "lib.zip: OK" exit 0, `--status --check --warn` 0, `-s -c` 0,
+    `--quiet -c` unknown option exit 1, `--binary` prints `*lib.zip`,
+    `--text` two spaces, `--status` without -c usage exit 1 (as -s).
+
+## Stress on 65ee6c1, the tables
+
+Lock 0b512c3435b4. Every leg's table read row by row (report.json).
+
+| run | inputs | leg | targets | unexpected |
+|---|---|---|---|---|
+| 46202782519 | windows, both, local, trace, libs_smoke=main | windows-latest tree, conda | 43 ok, arrow install-failed (abi), rstan smoke-failed | 0 |
+| | | windows-11-arm tree, conda | 43 ok, arrow install-failed (package: x64 libarrow on arm64), rstan smoke-failed | 0 |
+| 46202784678 | windows, both, local, trace, native_tools | windows-latest tree, conda | 43 ok, arrow install-failed (package: checksum, F-C9), rstan smoke-failed | 1: arrow |
+| | | windows-11-arm tree, conda | as above | 0 (arrow's expect is fail-package there) |
+| 46202787240 | windows, tree, upstream zig, native_tools, trace | windows-latest tree | as 46202784678 | 1: arrow |
+| | | windows-11-arm tree | as 46202784678 | 0 |
+| 46202789484 | linux, macos, both, local | ubuntu-latest, ubuntu-24.04-arm, macos-latest tree and conda | 46 ok | 0 |
+| | | macos-15-intel conda | 46 ok | 0 |
+| | | macos-15-intel tree | 45 ok, arrow timeout (F-C10) | 0 (expect ?) |
+
+- Dependencies: 127 ok on every leg. Rhtslib (dependency) and Rsamtools
+  ok on every leg, both Windows arches included (D16 holds).
+- libs smoke (46202782519): pass on all four legs (main; sf terra
+  gdalraster s2; 21 checks, exit 0).
+- rstan's smoke-failed is its expect (fail-package, StanHeaders'
+  eigen_plugins.h: no std::void_t) on every Windows leg.
+- The `?` expects the runs settle (stress/packages.tsv): Rsamtools,
+  protolite and RProtoBuf windows-aarch64=ok, RProtoBuf macos=ok,
+  zigcmake ok (Windows only, both arches, both zigs, with and without
+  the native tools), scran windows=ok, arrow macos-x86_64=ok,
+  arrow:source macos-x86_64 ok (tree 78.3 min, conda 34.8 min).
+- F-C10 (V) arrow on macos-15-intel's tree leg: timeout at 40 min while
+  compiling libarrow (make: `Interrupt: 2`, no error). The conda leg
+  built it in 39.41 min: chore-release-11 finding 30's
+  -Wno-error=unused-variable fix holds on a macos-15-intel runner. That
+  tree leg's runner was slow (tinyjobs 10.74 min against 4.21 on the
+  conda leg): 331.6 min of rows, job 23:50 to 05:44 (354 min) against
+  the job's 360 min limit (GitHub's maximum for hosted runners).
+- D-S1 (default, 2026-11-29) arrow's timeout 40 → 60 min, and
+  arrow:source no longer on macos-x86_64 (`oses` takes an os-arch,
+  R's arch as in expect: `linux,macos-aarch64`; stress.R's row filter
+  also matches paste0(os, "-", arch)). Options: ★ (a) this; (b) timeout
+  90 and both rows: on a slow runner the leg passes 360 min and the job
+  is cancelled with no table at all; (c) timeout kept, macos-x86_64
+  back to ?: the row stays a timeout on slow runners. (a) keeps the
+  slow leg at about 331.6 − 78.3 − 40.3 + 60 = 273 min of rows; on
+  macOS arrow already builds libarrow from source (same fix, same
+  bundled aws-checksums), arrow:source adds only BUNDLED dependencies,
+  which linux and macos-aarch64 still cover. Evidence: the filter on
+  the new packages.tsv (gamma, Rscript): linux x86_64 and aarch64 46
+  rows with arrow:source, macos aarch64 46 with it, macos x86_64 45
+  without it, windows 45 (as before); 48 rows of 10 fields, ASCII.
