@@ -821,3 +821,28 @@ still "Checksum validation failed for libarrow" on all six legs.
   runners. Twice ok on fast runners (46202789484 conda 39.4 min,
   46280492506 tree 42.61 min) with the -Wno-error=unused-variable fix,
   so the fix is proven; a slow runner only adds time.
+
+## Final gate on 73676a7
+
+| run | what | result |
+|---|---|---|
+| 46319705915 | build-r, full tier | success, every job |
+| 46319705929 | upstream-zig | success, every job |
+| 46319790928 | stress, native tools, tree and conda, windows-latest and windows-11-arm | four legs: 43 ok, arrow install-failed, rstan smoke-failed, 0 unexpected; dependencies 127 ok |
+| 46319793297 | stress, native tools, upstream zig, tree, both Windows arches | two legs: the same table, 0 unexpected |
+
+- F-C9 and F-C11 closed (V): on windows-latest arrow now passes
+  nixlibs.R's `sha512sum --status -c` and stops at the link, its expect
+  (fail-abi: `undefined symbol: arrow::ChunkResolver::ChunkResolver(std::__1::vector...`,
+  the prebuilt libarrow is libstdc++). On windows-11-arm it stops at
+  the link too (fail-package: `machine type x64 conflicts with arm64`).
+  On 1565809 both stopped at "Checksum validation failed".
+- rstan: smoke-failed, its expect (StanHeaders' eigen_plugins.h: no
+  `std::void_t`), on every leg.
+- The native-tools legs now match the MSYS2 legs row for row on both
+  Windows arches and both zigs: the evidence for making them the
+  default in build 15.
+- Publish preflight (gamma, 2026-11-30): `pixi lock --check` ok, lock
+  0b512c3435b4; recipe number 14, universe's newest r-zig build is 13
+  on all six subdirs (7 outputs, 6 on win-arm64); no gitignored recipe
+  input; hosted OIDC publish, no token needed. GO.
