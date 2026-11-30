@@ -1,0 +1,52 @@
+busybox-w32: GNU long options for md5sum, sha1sum, sha256sum, ...
+
+The checksum applets took only their short options (-c, -s, -w, -b,
+-t), and GNU coreutils' long names of them failed as unknown options:
+arrow's tools/nixlibs.R checks its downloaded libarrow with
+`sha512sum --status -c FILE` (after `shasum`, which busybox does not
+have), so under the native build tools (no MSYS2 on PATH) the check
+failed and arrow gave up ("Checksum validation failed for libarrow";
+b14-review F-C9, stress runs 46202784678 and 46202787240; under MSYS2,
+coreutils' sha512sum, it passes, run 46202782519). With this patch they
+also take --check, --status, --warn, --binary and --text, the same
+options by their GNU names. GNU's --quiet, --strict, --ignore-missing,
+--tag and --zero stay unknown (busybox has no such behavior); they fail
+as before.
+
+Applied by zigbuild/busybox/build.zig (patch.zig) to the release tarball.
+r-zig, 2026-11-29.
+
+--- a/coreutils/md5_sha1_sum.c
++++ b/coreutils/md5_sha1_sum.c
+@@ -273,6 +273,18 @@
+ 	return hash_value;
+ }
+ 
++#if ENABLE_FEATURE_MD5_SHA1_SUM_CHECK
++/* GNU coreutils' long names of these options: configure scripts and R
++ * packages' install scripts run "sha512sum --status -c FILE" */
++static const char md5_sha1_sum_longopts[] ALIGN1 =
++	"check\0"  No_argument "c"
++	"status\0" No_argument "s"
++	"warn\0"   No_argument "w"
++	"binary\0" No_argument "b"
++	"text\0"   No_argument "t"
++	;
++#endif
++
+ int md5_sha1_sum_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
+ int md5_sha1_sum_main(int argc UNUSED_PARAM, char **argv)
+ {
+@@ -291,10 +303,10 @@
+ 		/* -s and -w require -c */
+ #if ENABLE_SHA3SUM
+ 		if (applet_name[3] == HASH_SHA3 && (!ENABLE_SHA384SUM || applet_name[4] != '8'))
+-			flags = getopt32(argv, "^" "scwbta:+" "\0" "t-b:s?c:w?c", &sha3_width);
++			flags = getopt32long(argv, "^" "scwbta:+" "\0" "t-b:s?c:w?c", md5_sha1_sum_longopts, &sha3_width);
+ 		else
+ #endif
+-			flags = getopt32(argv, "^" "scwbt" "\0" "t-b:s?c:w?c");
++			flags = getopt32long(argv, "^" "scwbt" "\0" "t-b:s?c:w?c", md5_sha1_sum_longopts);
+ 		if (flags & FLAG_BINARY)
+ 			fmt = "%s *%s\n";
+ 	} else {
