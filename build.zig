@@ -3034,7 +3034,73 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         try out.appendSlice(b.allocator, line);
         try out.appendSlice(b.allocator, eol);
     }
+    try rustEnv(ctx, &out, eol);
     return out.items;
+}
+
+/// Rust's target names for R's platform (rustc's), for rustEnv.
+fn rustTargets(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) []const []const u8 {
+    const a64 = arch == .aarch64;
+    return switch (os) {
+        .linux => if (a64) &.{"aarch64-unknown-linux-gnu"} else &.{"x86_64-unknown-linux-gnu"},
+        .macos => if (a64) &.{"aarch64-apple-darwin"} else &.{"x86_64-apple-darwin"},
+        .windows => if (a64) &.{"aarch64-pc-windows-gnullvm"} else &.{ "x86_64-pc-windows-gnu", "x86_64-pc-windows-gnullvm" },
+        else => &.{},
+    };
+}
+
+/// Rust under R CMD (b15-stress ST4, decision U-S2 b): etc/Renviron's
+/// (unix) and etc/Rcmd_environ's (Windows) lines that make R's compilers
+/// those of cc-rs, which compiles a crate's C and C++ in its build script
+/// (CC_<target>, CXX_<target>, AR_<target>, rustc's target name with `_`
+/// for `-`), so a Rust package needs no second C toolchain. cc-rs reads
+/// CC_<target> before CC, so each defaults to the environment's CC (CXX,
+/// AR) when that is set, else to R's tool: a user's choice of either wins.
+/// rzig drops the --target=<LLVM triple> cc-rs gives a clang when it names
+/// R's platform (rust.zig). On linux and macOS also
+/// cargo's linker for build scripts and proc-macros
+/// (CARGO_TARGET_<TARGET>_LINKER, unless set: conda-forge rust's
+/// activation sets conda's gcc on linux), R's C compiler; the default is
+/// the host's `cc`. Measured on delta, a linux-64 host with no C compiler
+/// (2026-11-30): tok's cc-rs found no `c++` by default and built with these
+/// names and rust.zig; gifski's build scripts linked through rzig; and on
+/// omicron (osx-arm64) both built and ran with rzig for cc-rs and as
+/// cargo's linker (b15-stress F3). Windows
+/// keeps cargo's linker (decision U-S2's fallback c there): no
+/// windows-gnu Rust toolchain is in the stress suite to test rustc's link
+/// arguments through gcc.exe (U-S1 a), only cc-rs's compiles are R's.
+fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
+    const b = ctx.b;
+    const t = ctx.target.result;
+    const win = t.os.tag == .windows;
+    const targets = rustTargets(t.os.tag, t.cpu.arch);
+    if (targets.len == 0) return;
+    // Rcmd_environ quotes a value with a default (rcmdEnviron)
+    const q = if (win) "\"" else "";
+    const tools = [_]struct { env: []const u8, name: []const u8 }{
+        .{ .env = "CC", .name = if (win) "gcc.exe" else "zig-cc" },
+        .{ .env = "CXX", .name = if (win) "g++.exe" else "zig-cxx" },
+        .{ .env = "AR", .name = if (win) "ar.exe" else "zig-ar" },
+    };
+    try out.appendSlice(b.allocator, b.fmt("## r-zig: Rust's cc-rs compiles a crate's C and C++ with R's compilers (<TOOL>_<target>, after CC, CXX and AR){s}; a value set in the environment wins.{s}", .{
+        if (win) "" else ", and cargo links build scripts with R's C compiler", eol,
+    }));
+    for (tools) |tool| {
+        try out.appendSlice(b.allocator, b.fmt("R_ZIG_RUST_{s}=${{R_HOME}}/bin/toolchain/{s}{s}", .{ tool.env, tool.name, eol }));
+        try out.appendSlice(b.allocator, b.fmt("R_ZIG_RUST_{s}_DEFAULT={s}${{{s}-${{R_ZIG_RUST_{s}}}}}{s}{s}", .{ tool.env, q, tool.env, tool.env, q, eol }));
+    }
+    for (targets) |name| {
+        const lower = try b.allocator.dupe(u8, name);
+        std.mem.replaceScalar(u8, lower, '-', '_');
+        for (tools) |tool| {
+            const v = b.fmt("{s}_{s}", .{ tool.env, lower });
+            try out.appendSlice(b.allocator, b.fmt("{s}={s}${{{s}-${{R_ZIG_RUST_{s}_DEFAULT}}}}{s}{s}", .{ v, q, v, tool.env, q, eol }));
+        }
+        if (win) continue;
+        const upper = try std.ascii.allocUpperString(b.allocator, lower);
+        const l = b.fmt("CARGO_TARGET_{s}_LINKER", .{upper});
+        try out.appendSlice(b.allocator, b.fmt("{s}=${{{s}-${{R_ZIG_RUST_CC}}}}{s}", .{ l, l, eol }));
+    }
 }
 
 /// zig's triple for Windows on `arch`: the directory below
@@ -4857,6 +4923,8 @@ fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
         \\CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}
         \\
     );
+    // Rust's cc-rs and cargo with R's compilers (rustEnv)
+    try rustEnv(ctx, &out, "\n");
     // etc/Renviron, not Renviron.site: `R --vanilla`/`Rscript --vanilla`
     // imply --no-environ, which skips Renviron.site but still reads this
     // file. Why R_ZIG_CA_BUNDLE and not CURL_CA_BUNDLE: installEnvRuntime.

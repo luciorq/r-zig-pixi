@@ -337,14 +337,17 @@ pub fn main(init: std.process.Init) !u8 {
     var depfile: ?binutils.Depfile = null;
     const cmd: Ctx.Command = switch (t) {
         // linux C++ with no libstdc++ headers or runtime: 127, after the
-        // compilers group's text (libstdcxx.zig)
+        // compilers group's text (libstdcxx.zig); a caller's target of
+        // another platform: 1, after its message (rust.zig)
         .cc, .cxx => .{ .zig = compiler.argv(&ctx, if (t == .cc) .c else .cxx, caller) catch |err| switch (err) {
             error.NoLibstdcxx => return 127,
+            error.OtherPlatform => return 1,
             else => |e| return e,
         } },
         // no flang: 127, as a shell gives for a command it cannot find
         .fc => fortran.command(&ctx, caller) catch |err| switch (err) {
             error.NoFlang, error.NoLibstdcxx => return 127,
+            error.OtherPlatform => return 1,
             else => |e| return e,
         },
         .ar => .{ .zig = try ar.argv(&ctx, caller) },
@@ -762,6 +765,7 @@ test {
     _ = find_zig;
     _ = libcxx_mirror;
     _ = @import("libstdcxx.zig");
+    _ = @import("rust.zig");
     _ = @import("system_libs.zig");
     _ = @import("onoff.zig");
 }

@@ -492,6 +492,44 @@ if [ -n "$bad" ]; then
   echo "error: the build tools' lines are not build.zig's:$bad" >&2
   exit 1
 fi
+
+# Rust's cc-rs with R's compilers, and on unix cargo's linker too
+# (build.zig's rustEnv, b15-stress ST4): R's Rust target's lines in
+# etc/Renviron (Windows: etc/Rcmd_environ, quoted, no linker line)
+case "$PLAT" in
+  linux-64) rt=x86_64_unknown_linux_gnu ;;
+  linux-aarch64) rt=aarch64_unknown_linux_gnu ;;
+  osx-64) rt=x86_64_apple_darwin ;;
+  osx-arm64) rt=aarch64_apple_darwin ;;
+  win-64) rt=x86_64_pc_windows_gnullvm ;;
+  win-arm64) rt=aarch64_pc_windows_gnullvm ;;
+esac
+RT=$(printf '%s' "$rt" | tr '[:lower:]' '[:upper:]')
+rust_lines() {
+  if [ "$OS" = windows ]; then
+    printf '%s\n' 'R_ZIG_RUST_CC=${R_HOME}/bin/toolchain/gcc.exe' 'R_ZIG_RUST_CC_DEFAULT="${CC-${R_ZIG_RUST_CC}}"' \
+      "CC_$rt=\"\${CC_$rt-\${R_ZIG_RUST_CC_DEFAULT}}\"" "CXX_$rt=\"\${CXX_$rt-\${R_ZIG_RUST_CXX_DEFAULT}}\"" \
+      "AR_$rt=\"\${AR_$rt-\${R_ZIG_RUST_AR_DEFAULT}}\""
+  else
+    printf '%s\n' 'R_ZIG_RUST_CC=${R_HOME}/bin/toolchain/zig-cc' 'R_ZIG_RUST_CC_DEFAULT=${CC-${R_ZIG_RUST_CC}}' \
+      "CC_$rt=\${CC_$rt-\${R_ZIG_RUST_CC_DEFAULT}}" "CXX_$rt=\${CXX_$rt-\${R_ZIG_RUST_CXX_DEFAULT}}" \
+      "AR_$rt=\${AR_$rt-\${R_ZIG_RUST_AR_DEFAULT}}" "CARGO_TARGET_${RT}_LINKER=\${CARGO_TARGET_${RT}_LINKER-\${R_ZIG_RUST_CC}}"
+  fi
+}
+file="$TREE/$rh/etc/Renviron"
+[ "$OS" = windows ] && file="$TREE/$rh/etc/Rcmd_environ"
+bad=$(rust_lines | while IFS= read -r l; do
+  has_line "$file" "$l" || printf '\n  %s lacks: %s' "${file#"$TREE/"}" "$l"
+done)
+if [ "$OS" = windows ] && tr -d '\r' < "$file" | grep -q '^CARGO_TARGET_'; then
+  bad="$bad
+  ${file#"$TREE/"} sets cargo's linker (Windows keeps cargo's own)"
+fi
+if [ -n "$bad" ]; then
+  echo "error: the Rust lines are not build.zig's:$bad" >&2
+  exit 1
+fi
+echo "== Rust verified: ${file#"$TREE/"} makes R's compilers cc-rs's for $rt$([ "$OS" = windows ] || echo ", and R's C compiler cargo's linker")"
 if [ "$OS" = windows ]; then
   echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else

@@ -88,6 +88,32 @@ pub fn defaultLibs(ctx: *Ctx, args: Args) !Args {
     return mem.concat(ctx.arena, []const u8, &.{ args, &.{"-lws2_32"} });
 }
 
+/// A C image link's unwinder, last: -lunwind, zig's libunwind (fix-rzig-quick
+/// D9 a). MinGW gcc links libgcc_eh on a C link (-static-libgcc, R's
+/// default) and llvm-mingw's clang links libunwind; zig cc links neither
+/// for C, only with libc++ on a C++ link. Rust static libraries built for
+/// windows-gnu/gnullvm call the unwinder (std's rust_eh_personality):
+/// gifski's prebuilt library from the r-windows clang bundles, linked by
+/// R CMD SHLIB through gcc.exe, stopped at 9 undefined `_Unwind_*` and
+/// `_GCC_specific_handler`, with both zigs, and linked with
+/// `SHLIB_LIBADD = -lunwind` (kappa, 2026-10-15,
+/// feat-standalone-toolchain PLAN.md phase 5 step 3b). An archive, after
+/// every input: a link that references no `_Unwind_*` takes nothing from
+/// it, so a DLL's import table and code stay as they were. zig serves
+/// the name itself, before any -L directory (`zig_runtimes`), so it comes
+/// after `libs`. An image link only, as cfguard.wanted's (an -o, no
+/// -c/-S/-E/-M/-MM, no -r): a DLL and a program (configure's conftests
+/// too); not a C++ command (zig adds libunwind with libc++ there), not
+/// under -nostdlib or -nodefaultlibs, and not twice (the caller's
+/// -lunwind).
+pub fn unwinder(ctx: *Ctx, args: Args, cxx: bool) !Args {
+    if (cxx or cmdline.compileOnly(args) or !cmdline.anyWord(args, "-o") or cmdline.anyWord(args, "-r")) return args;
+    for (args) |x| {
+        if (mem.eql(u8, x, "-nostdlib") or mem.eql(u8, x, "-nodefaultlibs") or mem.eql(u8, x, "-lunwind")) return args;
+    }
+    return mem.concat(ctx.arena, []const u8, &.{ args, &.{"-lunwind"} });
+}
+
 /// MinGW library names upstream zig has no import library for, and the
 /// name it has one under. zig makes the import library for -l<n> from
 /// <n>.def in its lib/libc/mingw, and upstream zig ships no .def under
@@ -591,6 +617,37 @@ test "defaultLibs: -lws2_32 last on a DLL link, as gcc's LIB_SPEC applies; nothi
         &.{ "-Wl,-shared", "-o", "x.dll", "x.o" },
         &.{ "-sharedx", "-o", "x.dll", "x.o" },
     }) |args| try expectArgs(args, try defaultLibs(c, args));
+}
+
+test "unwinder: -lunwind last on a C image link (DLL or program); nothing elsewhere" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    const c = &f.ctx;
+    // R CMD SHLIB's link (gifski's prebuilt Rust library), a program, a
+    // -nostartfiles DLL, after defaultLibs' -lws2_32
+    for ([_]Args{
+        &.{ "-shared", "-s", "-static-libgcc", "-o", "gifski.dll", "tmp.def", "wrapper.o", "-Lw/lib", "-lgifski", "-lws2_32", "-lntdll" },
+        &.{ "-o", "conftest.exe", "conftest.c" },
+        &.{ "-O2", "-shared", "-nostartfiles", "-o", "x.dll", "x.o", "-lws2_32" },
+    }) |args| try expectArgs(try std.mem.concat(c.arena, []const u8, &.{ args, &.{"-lunwind"} }), try unwinder(c, args, false));
+    // C++ (zig's libc++ brings libunwind), compiles, no output, a partial
+    // link, -nostdlib, -nodefaultlibs, the caller's own -lunwind, a
+    // version query: unchanged
+    try expectArgs(&.{ "-shared", "-o", "p.dll", "a.o" }, try unwinder(c, &.{ "-shared", "-o", "p.dll", "a.o" }, true));
+    for ([_]Args{
+        &.{ "-c", "a.c", "-o", "a.o" },
+        &.{ "-E", "-xc", "-DRC_INVOKED", "r.rc", "-o", "r.i" },
+        &.{ "-S", "a.c", "-o", "a.s" },
+        &.{ "-M", "a.c", "-o", "a.d" },
+        &.{ "-MM", "a.c", "-o", "a.d" },
+        &.{ "-shared", "a.o" },
+        &.{ "-r", "a.o", "-o", "part.o" },
+        &.{ "-shared", "-nostdlib", "-o", "x.dll", "x.o" },
+        &.{ "-shared", "-nodefaultlibs", "-o", "x.dll", "x.o" },
+        &.{ "-shared", "-o", "x.dll", "x.o", "-lunwind", "-lws2_32" },
+        &.{"--version"},
+    }) |args| try expectArgs(args, try unwinder(c, args, false));
 }
 
 test "-lsynchronization: the API set's name, which both zigs have an import library for" {
