@@ -8,11 +8,12 @@ all: $(SHLIB) gocleanup
 $(SHLIB): $(GOARCHIVE)
 
 $(GOARCHIVE):
-	cd go && CGO_ENABLED=1 CC="$(CC)" GOCACHE="$$PWD/.gocache" GOPATH="$$PWD/.gopath" GOENV=off GOTELEMETRY=off \
+	cd go && CGO_ENABLED=1 CC="$(CC)" CXX="$(CXX)" GOCACHE="$$PWD/.gocache" GOPATH="$$PWD/.gopath" \
+	  HOME="$$PWD/.gohome" XDG_CONFIG_HOME="$$PWD/.gohome" APPDATA="$$PWD/.gohome" GOENV=off \
 	  GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod \
-	  go build -buildmode=c-archive -buildvcs=false -ldflags="-extar=$(AR)" -o libcgopkg.a .
+	  go build -buildmode=c-archive -buildvcs=false -o libcgopkg.a .
 
 gocleanup: $(SHLIB)
-	rm -rf go/.gocache go/.gopath
+	rm -rf go/.gocache go/.gopath go/.gohome
 
 .PHONY: all gocleanup
