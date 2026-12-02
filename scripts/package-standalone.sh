@@ -25,12 +25,12 @@
 # Nothing is added to the R tree here, on any OS: zig build installs it
 # with the runtime data it needs from the env (build.zig's
 # installEnvRuntime: the CA bundle, fontconfig's configuration, Windows'
-# Tcl/Tk), and zig-build.sh runs vendor-libs.sh after every build to copy
-# the env's shared libraries into it. So the checks that run on the
+# Tcl/Tk), and copies the env's shared libraries into it on every build
+# (build.zig's vendor step, zigbuild/tools/vendor.zig). So the checks that run on the
 # installed tree before this (verify-tree, smoke, check, hermetic) saw
 # exactly what is archived; contract compiles with a copy of it with the
 # toolchain groups added, the compile tree (compile-tree.sh, PHASE3 open
-# point B). vendor-libs.sh is not run again here: one place does it, and
+# point B). Nothing is vendored again here: one place does it, and
 # the pixi task `package` depends on `build` (through `install`), which
 # runs it. Likewise the toolchain tree is archived as zig-toolchain.sh
 # installed it (`package-toolchain` depends on `toolchain`), which

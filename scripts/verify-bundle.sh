@@ -1493,7 +1493,7 @@ fi
 # CONDA_PREFIX it is not installed in; and the compilers group's openmp/
 # (-idirafter its include/, -L its lib/ with libomp.lib) where the base
 # has libomp.dll, which it has wherever Makeconf offers OpenMP
-# (vendor-libs.sh; B40). Dry runs; then one OpenMP DLL compiled and
+# (build.zig's vendor step; B40). Dry runs; then one OpenMP DLL compiled and
 # linked by gcc.exe directly, since make is a build tool here.
 # (unix: the compiled-package checks below)
 if [ "$OS" = windows ]; then
@@ -2482,7 +2482,7 @@ RCODE
   # SHLIB_OPENMP_*FLAGS (slim and full, which also have OpenMP inside R
   # since 2026-11-14), the compilers group carries llvm-openmp's
   # omp.h and libomp.lib (TC/openmp/, B22) and the base libomp.dll
-  # (R_HOME/bin/x64, vendor-libs.sh's), which makes rzig count openmp/
+  # (R_HOME/bin/x64, the build's vendor step's), which makes rzig count openmp/
   # (B40). The ways packages ask that unix checks in scenario 2: a C
   # package with $(SHLIB_OPENMP_CFLAGS) on the compile and the link, a
   # flagless omp.h probe (data.table's configure), PKG_LIBS = -lomp alone

@@ -2,7 +2,7 @@
 # rzig's tests (feat-no-host-paths F3): its unit tests on this machine
 # (and those of zigbuild/tools/fetch.zig, `zig build fetch`'s tool, with
 # rsource.zig's and the patch.zig it applies R's series with, and of
-# bootgate.zig with its file ops, fsops.zig), then,
+# bootgate.zig with its file ops, fsops.zig, and of vendor.zig), then,
 # on linux, check-test.sh: its check mode, `rzig build` and
 # `rzig build --shlib` end to end, the real binary in a fake installed
 # tree. Needs no R build: `pixi run rzig-test`. The repo's build.zig runs
@@ -25,8 +25,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 echo "rzig-test: zig = $ZIG ($("$ZIG" version))"
 "$ZIG" build --build-file "$here/build.zig" test --summary all
 (cd "$here/.." && "$ZIG" test --dep patch -Mroot=fetch.zig -Mpatch=../busybox/patch.zig)
-# bootgate's, with the file ops of R's bootstrap and check (fsops.zig)
+# bootgate's, with the file ops of R's bootstrap and check (fsops.zig),
+# and vendor's (the env's libraries copied into the tree)
 (cd "$here/.." && "$ZIG" test bootgate.zig)
+(cd "$here/.." && "$ZIG" test vendor.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"

@@ -44,23 +44,20 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # The installed tree runs on its own, and is the tree that ships (F1.3,
 # F1.7): the env's shared libraries it needs go into it, <prefix>/lib on
 # unix (R's rpaths are relative, build.zig relRPaths), R_HOME/bin/x64 on
-# Windows (vendor-libs.sh). After the build, for what it built; and
-# before it on a tree an earlier build left, because the build runs R
-# from the tree (the bootstrap, check) and a copy in the tree comes
-# before the env's library (Windows: bin/x64 before PATH; macOS: the
-# rpath before the fallback path): after a `pixi update` it would be the
-# env's old one. A no-op for the conda build, whose prefix is the env.
-R_INSTALL_PREFIX="$PREFIX" bash "$(dirname "$0")/vendor-libs.sh"
+# Windows. zig build does that itself (build.zig vendorSteps,
+# zigbuild/tools/vendor.zig; b15-rzig RV7): what an earlier build copied
+# comes out before the bootstrap runs R from the tree, what the tree needs
+# now goes in after it. A no-op for the conda build, whose prefix is the
+# env.
 # -Dprefix repeats --prefix: zig 0.17's configure step never sees
 # --prefix, and the build reads the tree and names R_HOME at configure.
 "$ZIG" build --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dvariant="$VARIANT" -Dblas="$BLAS" "$@"
-R_INSTALL_PREFIX="$PREFIX" bash "$(dirname "$0")/vendor-libs.sh"
 
 # The tree's records (feat-standalone-toolchain B33 a, PHASE8): which
 # conda package each file it has from the env comes from, and that
 # package's licences, in <prefix>/share/licenses (Windows:
 # <prefix>/Library/share/licenses). The toolchain build's conda-meta
 # reader and SOURCES writer write them (zigbuild/toolchain/build.zig,
-# installBase), after vendor-libs.sh, on the tree as it ships. Nothing
+# installBase), after the build's vendor step, on the tree as it ships. Nothing
 # for the conda build, whose packages keep their own.
 "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase

@@ -12,7 +12,7 @@
 //! busybox.zig's, zip.zig's and cmake.zig's unit tests (pixi run toolchain-test). With -Dbase it writes the R tree's records instead
 //! (PHASE8 open points A a, F a; installBase, below):
 //!   zig build --build-file zigbuild/toolchain/build.zig --prefix <R tree> -Dprefix=<R tree> -Dbase
-//! which scripts/zig-build.sh runs after vendor-libs.sh. zig 0.17's
+//! which scripts/zig-build.sh runs after zig build. zig 0.17's
 //! configure step does not see --prefix, so -Dprefix repeats it: this
 //! build reads the tree and the env's records at configure time. Each
 //! directory's SOURCES is written at make time by sources_tool.zig (a
@@ -843,7 +843,7 @@ fn installSources(b: *std.Build, tool: *std.Build.Step.Compile, copies: []const 
 
 /// A directory of the R tree whose files came from the env (PHASE8 open
 /// point F a): every file under `to` (relative to the tree's top), from
-/// the same path under the env's `from`; or, `vendored`, vendor-libs.sh's
+/// the same path under the env's `from`; or, `vendored`, the R build's vendor step's
 /// copies, the files directly in `to` whose name the env's `from` has
 /// (verify-helpers.sh's vendored_files rule), on Windows only its DLLs.
 const BaseDir = struct {
@@ -860,16 +860,16 @@ const BaseDir = struct {
 /// SOURCES, written by conda.zig's writer as the groups' is, with a
 /// `file:` line per file the tree has from the env (each `to` path
 /// relative to the tree's top), and <package>/, each package's licence
-/// texts (installLicenses). The files: the libraries vendor-libs.sh
-/// copied, which zig-build.sh runs before this, and what build.zig's
+/// texts (installLicenses). The files: the libraries the R build's vendor
+/// step copied (zigbuild/tools/vendor.zig), which runs before this, and what build.zig's
 /// installEnvRuntime installs, the CA bundle, fontconfig's configuration
 /// and Tcl/Tk's runtime (BaseDir). A file the env has as a link (the
 /// soname links in lib/, conf.d's links into conf.avail) is recorded as
 /// the package's file it names. A copy that is not the package's file has
-/// a `changed:` line (conda rewrote it at install, vendor-libs.sh stripped
+/// a `changed:` line (conda rewrote it at install, the vendor step stripped
 /// or re-linked it, build.zig took the env's directories out of
 /// fonts.conf), with the copy's sha256, which verify-tree.sh checks. An
-/// earlier run's records go first, as vendor-libs.sh's copies do. The conda
+/// earlier run's records go first, as the vendor step's copies do. The conda
 /// build (the prefix is the env) has none: conda keeps every package's
 /// licences in its info/.
 fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, prefix_is_env: bool, os: std.Target.Os.Tag) !void {
@@ -882,8 +882,8 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     std.Io.Dir.cwd().deleteTree(io, b.fmt("{s}/{s}", .{ prefix, share })) catch |err|
         return fail("cannot remove {s}/{s}, an earlier run's records ({t})", .{ prefix, share, err });
     const lib_how: ?[]const u8 = switch (os) {
-        .linux => "strip --strip-debug (vendor-libs.sh)",
-        .macos => "install_name_tool -change, codesign (vendor-libs.sh)",
+        .linux => "strip --strip-debug (build.zig's vendor step)",
+        .macos => "install_name_tool -change, codesign (build.zig's vendor step)",
         else => null,
     };
     const dirs: []const BaseDir = if (os == .windows) &.{
@@ -917,7 +917,7 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         if (d.vendored) {
             var it = dir.iterate();
             while (try it.next(io)) |e| {
-                // links (lib/libopenblas.so, vendor-libs.sh's) name a copy
+                // links (lib/libopenblas.so, the vendor step's) name a copy
                 if (e.kind != .file) continue;
                 if (os == .windows and !std.ascii.endsWithIgnoreCase(e.name, ".dll")) continue;
                 if (!pathExists(io, b.fmt("{s}/{s}/{s}", .{ env, d.from, e.name }))) continue;
@@ -1412,9 +1412,9 @@ fn installLicenses(b: *std.Build, io: std.Io, r: *const conda.Record, dest: std.
 }
 
 /// Whether two paths name the same directory, by real path (build.zig's
-/// samePhysicalDir; env.sh's same_dir, which zig-toolchain.sh's fetch and
-/// vendor-libs.sh test with, must agree). One that does not resolve, such
-/// as a prefix not made yet, names another.
+/// samePhysicalDir; env.sh's same_dir, which zig-toolchain.sh's fetch
+/// tests with, must agree). One that does not resolve, such as a prefix
+/// not made yet, names another.
 fn samePhysicalDir(io: std.Io, a: mem.Allocator, x: []const u8, y: []const u8) bool {
     const rx = std.Io.Dir.cwd().realPathFileAlloc(io, x, a) catch return false;
     const ry = std.Io.Dir.cwd().realPathFileAlloc(io, y, a) catch return false;

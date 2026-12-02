@@ -119,8 +119,8 @@ jobs:
             SH=/bin/bash bash zigbuild/launchers/rscript-test.sh "$CONDA_PREFIX/lib/R"'
       # `zig build` installs the tree that ships (feat-no-host-paths F1,
       # F1.7), with the runtime data it needs from the env (the CA bundle,
-      # fontconfig's configuration, Windows full's Tcl/Tk), and zig-build.sh
-      # then copies the env's shared libraries into it (vendor-libs.sh;
+      # fontconfig's configuration, Windows full's Tcl/Tk), and then copies
+      # the env's shared libraries into it (zigbuild/tools/vendor.zig;
       # Windows: conda's DLLs into bin/x64). Every check below runs on
       # that tree, and the archive is made from it last (F1.6).
       - name: Build R (zig build alone, no autoconf/make)

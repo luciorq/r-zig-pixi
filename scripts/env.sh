@@ -124,8 +124,8 @@ group_dirs() {
 }
 # Whether two directories are one, by real path: samePhysicalDir, which
 # sets prefix_is_env in R's build.zig and zigbuild/toolchain/build.zig,
-# for the scripts that must agree with them (vendor-libs.sh,
-# zig-toolchain.sh; PHASE5 Cc1). One that does not exist, such as a
+# for the scripts that must agree with them (zig-toolchain.sh; PHASE5
+# Cc1). One that does not exist, such as a
 # prefix not made yet, or an empty name is another. Windows: MSYS bash may
 # be handed C:\..., C:/... or /c/..., with 8.3 short names, and NTFS
 # ignores case, so the long Windows form (cygpath -m -l), lower-cased, is

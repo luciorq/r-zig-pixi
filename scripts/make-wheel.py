@@ -7,7 +7,7 @@ dist/minimal/R-<ver>-zig, the same tree the standalone archive packs
 launchers, $ORIGIN/@loader_path rpaths, rzig in lib/R/bin/toolchain, a
 Makeconf that names no build path, the env's CA bundle in ssl/ named in
 etc/Renviron) with the conda libraries it needs vendored into lib/ by
-zig-build.sh (vendor-libs.sh), and the records of those (share/licenses:
+zig build (zigbuild/tools/vendor.zig), and the records of those (share/licenses:
 SOURCES and each package's licence texts, B33 a), which r-zig's
 dist-info/licenses also holds beside R's COPYING (PHASE8 open point E a).
 GNU make is not in it: it is the

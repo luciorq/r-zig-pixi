@@ -43,9 +43,10 @@
 # ships on every OS, so CI runs this before packaging, and the copy proves
 # the same relocation. zig build installs the env's runtime data into it
 # (unix: the CA bundle and R_ZIG_CA_BUNDLE, so the CRAN step here goes
-# through the shipped trust rule; Windows: Tcl/Tk) and zig-build.sh's
-# vendor-libs.sh copies the env's shared libraries (Windows: conda's DLLs
-# into bin/x64) after every build; package-standalone.sh only archives it.
+# through the shipped trust rule; Windows: Tcl/Tk) and the env's shared
+# libraries (Windows: conda's DLLs into bin/x64; build.zig's vendor step,
+# zigbuild/tools/vendor.zig) on every build; package-standalone.sh only
+# archives it.
 # verify-bundle.sh runs it once more on the extracted base archive
 # (R_INSTALL_PREFIX; PHASE3 section 8, scenario 1).
 . "$(dirname "$0")/env.sh"
@@ -63,8 +64,8 @@ test -d "$TREE/$rh" || { echo "error: no R tree at $TREE; run 'pixi run build' f
 # to it (which would put R back in its original place).
 TREE="$(cd "$TREE" && pwd -P)"
 # Windows: with PATH reduced to bin\x64 and System32 below, R.dll's conda
-# DLLs must sit in bin/x64, where vendor-libs.sh copies them after every
-# build; without them Rscript.exe fails with only a loader error. (The
+# DLLs must sit in bin/x64, where the build's vendor step copies them on
+# every build; without them Rscript.exe fails with only a loader error. (The
 # whole closure is verify-tree.sh's.)
 if [ "$OS" = windows ]; then
   missing=""
@@ -72,7 +73,7 @@ if [ "$OS" = windows ]; then
     [ -f "$TREE/$rh/bin/x64/$d" ] || win_system_dll "$d" || missing="$missing $d"
   done
   if [ -n "$missing" ]; then
-    echo "error: R.dll's DLLs are not in $rh/bin/x64:$missing; run 'pixi run build' (zig-build.sh runs vendor-libs.sh after zig build)" >&2
+    echo "error: R.dll's DLLs are not in $rh/bin/x64:$missing; run 'pixi run build' (zig build copies them, zigbuild/tools/vendor.zig)" >&2
     exit 1
   fi
 fi

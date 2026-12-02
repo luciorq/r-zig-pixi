@@ -2,9 +2,9 @@
 # Static checks of the installed R tree, the tree that ships
 # (feat-no-host-paths PLAN.md, F1, F1.6 and F1.7). `zig build` installs
 # it into dist/<flavor>/R-<ver>-zig (Windows: its Library/ layout) with
-# the runtime data it needs from the env (build.zig's installEnvRuntime),
-# zig-build.sh then vendors the env's shared libraries into it
-# (vendor-libs.sh), and package-standalone.sh only archives it. CI runs
+# the runtime data it needs from the env (build.zig's installEnvRuntime)
+# and the env's shared libraries (zigbuild/tools/vendor.zig), and
+# package-standalone.sh only archives it. CI runs
 # this right after the build, before smoke, contract, check and hermetic,
 # so a tree that names the build machine fails at once.
 #
@@ -135,7 +135,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 # What a tree that is not a conda env carries from the env: the runtime
 # data build.zig installs (installEnvRuntime) and the shared libraries
-# vendor-libs.sh copies. A conda env (<tree>/conda-meta, the conda build's
+# the build's vendor step copies (vendor.zig). A conda env (<tree>/conda-meta, the conda build's
 # prefix) has both from its own packages, and gets neither. On win-64 it
 # also has the build-tools group's usr/ in R_HOME/bin/toolchain:
 # r-zig-build-tools' pkgconf, which the toolchain build compiles
@@ -500,7 +500,7 @@ fi
 # included; R's compressed ones (the lazy-load databases, .rds files) as
 # the objects they hold, which the tree's R writes out uncompressed. Not
 # R's own, and listed, not failed:
-#   - what vendor-libs.sh vendored from the env, recognised as it
+#   - what the build's vendor step vendored from the env, recognised as it
 #     recognises it (vendored_files, verify-helpers.sh). conda's
 #     libraries carry their env's path compiled in (conda's prefix
 #     replacement: libcurl's CA file, OpenSSL's directory, fontconfig's
@@ -523,7 +523,7 @@ fi
 #     lists its copies that name a build path the same way (C18).
 # A library directly in <prefix>/lib that the env no longer has (unix;
 # the build installs only directories there) was left by an earlier
-# vendor-libs.sh run (a soname bump); it fails, named as such.
+# build's vendor step (a soname bump); it fails, named as such.
 if [ -z "$conda_tree" ]; then
   conda_dir="${CONDA_PREFIX:?run through pixi: the env R was built in is CONDA_PREFIX}"
   command -v cygpath > /dev/null 2>&1 && conda_dir="$(cygpath -u "$conda_dir")"
@@ -589,7 +589,7 @@ if [ -z "$conda_tree" ]; then
     fi
     what=""
     if [ "$OS" != windows ] && [ "${f%/*}" = "$TREE/lib" ]; then
-      what=" (not R's: a library an earlier vendor-libs.sh run copied, which the env no longer has; remove it, or build a fresh tree)"
+      what=" (not R's: a library an earlier build vendored, which the env no longer has; remove it, or build a fresh tree)"
     elif src="$(env_copy_of "$f")"; then
       if ! grep -qaE "${icase[@]}" -e "$re_build" "$f"; then
         copies_named="$copies_named
@@ -599,7 +599,7 @@ if [ -z "$conda_tree" ]; then
       fi
       what=" (build.zig's copy of the env's $src, as it is)"
     elif [ "$OS" = windows ] && [ "${f%/*}" = "$TREE/$rh/bin/x64" ]; then
-      what=" (R's own DLL, or one an earlier vendor-libs.sh run copied that the env no longer has: then remove it)"
+      what=" (R's own DLL, or one an earlier build vendored that the env no longer has: then remove it)"
     fi
     offenders="$offenders
   $rel$what: $(first_match "$f" "$re")"
@@ -615,7 +615,7 @@ if [ -z "$conda_tree" ]; then
     exit 1
   fi
   n_vendored_named="$(echo $vendored_named | wc -w | tr -d ' ')"
-  echo "== build paths verified: no file of R's own names the checkout, the tree's own place, zig's caches, the env or \$HOME ($((n_all - n_vendored)) files besides vendor-libs.sh's, $n_ser of them read uncompressed; $n_paths distinct paths, either separator)"
+  echo "== build paths verified: no file of R's own names the checkout, the tree's own place, zig's caches, the env or \$HOME ($((n_all - n_vendored)) files besides the vendored ones, $n_ser of them read uncompressed; $n_paths distinct paths, either separator)"
   echo "   $n_vendored files vendored from the env, $n_vendored_named of them naming one of those paths, compiled in by conda:${vendored_named:- none}"
   if [ "$n_copies" -gt 0 ]; then
     echo "   build.zig's verbatim copies of env files that name only \$HOME's path, conda-forge's build path: $n_copies$copies_named"
@@ -624,13 +624,13 @@ fi
 
 # The tree's records (feat-standalone-toolchain B33 a, PHASE8; written
 # by zigbuild/toolchain/build.zig's installBase, which zig-build.sh runs
-# after vendor-libs.sh), in a tree that is not a conda env:
+# after zig build), in a tree that is not a conda env:
 # share/licenses/SOURCES (Windows: Library/share/licenses/SOURCES) has a
 # `file:` line for every file the tree has from the env, and for no
 # other, and each file's sha256 is its line's (the package's), or the
 # `changed:` line's under it; every package named there has its licence
 # texts in share/licenses/<package>/, and nothing else is there. The
-# files, as installBase lists them: vendor-libs.sh's (vendored_files,
+# files, as installBase lists them: the vendored ones (vendored_files,
 # links left out: they name a copy), and what build.zig's
 # installEnvRuntime installs, unix ssl/ (the CA bundle), etc/fonts/ and
 # full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/.
@@ -643,7 +643,7 @@ if [ -z "$conda_tree" ]; then
     env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8)
   fi
   [ -f "$TREE/$lic/SOURCES" ] ||
-    { echo "error: $lic/SOURCES is missing (zig-build.sh writes it after vendor-libs.sh)" >&2; exit 1; }
+    { echo "error: $lic/SOURCES is missing (zig-build.sh writes it after zig build)" >&2; exit 1; }
   {
     while IFS= read -r f; do
       [ -L "$f" ] || printf '%s\n' "${f#"$TREE"/}"
@@ -694,8 +694,8 @@ fi
 # (SHLIB_OPENMP_CFLAGS non-empty: every variant but minimal), the base has
 # the libomp runtime where the loader finds it, which is also what makes
 # rzig count the group's openmp/ (B40): unix, libR links libomp, which
-# vendor-libs.sh copies into lib/; Windows, libomp.dll in R_HOME/bin/x64
-# beside R's executables, which vendor-libs.sh copies there because
+# the build's vendor step copies into lib/; Windows, libomp.dll in
+# R_HOME/bin/x64 beside R's executables, which it copies there because
 # Makeconf offers OpenMP (and R.dll imports it: below). Where Makeconf offers none
 # (minimal), the base has no runtime, so rzig leaves openmp/ alone and a
 # configure script's flagless omp.h probe finds no header. (That a package
@@ -766,7 +766,7 @@ fi
 # the toolchain compiles for is verify-bundle.sh's check (the LLVM IR's
 # target-cpu, every arch); this one is the backstop on what shipped.
 # R's own: every binary under R_HOME but the conda libraries
-# vendor-libs.sh copied there (vendored_files: Windows' bin/x64) and the
+# the build's vendor step copied there (vendored_files: Windows' bin/x64) and the
 # env files build.zig copies as they are (Windows' Tcl/Tk in R_HOME/Tcl;
 # in the toolchain directory only rzig is R's own binary, not a conda
 # env's win-64 usr/; the loop below takes no other file from
@@ -899,7 +899,7 @@ if [ "$OS" = windows ]; then
 
   # R's own PE files, by name: the core DLLs, the front-ends, the modules
   # and the base packages' DLLs. bin/x64 also holds the conda DLLs
-  # vendor-libs.sh copies, which are not R's.
+  # the build's vendor step copies, which are not R's.
   r_pe="$WORK/r-pe.txt"
   {
     for f in R Rblas Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
@@ -1027,8 +1027,8 @@ if [ "$OS" = windows ]; then
 
     # The DLL closure: every DLL a PE file in the tree imports is found in
     # the tree, where the loader looks for it (the file's own directory;
-    # R_HOME/bin/x64, the directory of R's executables, where vendor-libs.sh
-    # copies conda's DLLs; R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is the
+    # R_HOME/bin/x64, the directory of R's executables, where the build's
+    # vendor step copies conda's DLLs; R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is the
     # system's (System32, or an API set). A conda DLL missing here would
     # load from the build machine's PATH in every check that has the env
     # on PATH, and fail only on a user's machine.
@@ -1056,7 +1056,7 @@ if [ "$OS" = windows ]; then
       done
     done < "$pe_list"
     if [ -n "$bad" ]; then
-      echo "error: DLLs imported but not in the tree (vendor-libs.sh copies conda's into $rh/bin/x64) nor the system's:$bad" >&2
+      echo "error: DLLs imported but not in the tree (the build's vendor step copies conda's into $rh/bin/x64) nor the system's:$bad" >&2
       exit 1
     fi
     echo "== DLL closure verified: $n_pe PE files; $(sort -fu "$WORK/in-tree.txt" | wc -l | tr -d ' ') DLLs they import are in the tree, $(sort -fu "$WORK/system.txt" | wc -l | tr -d ' ') the system's"
@@ -1261,7 +1261,7 @@ echo "== rpaths verified: $n_bins binaries, all relative$tree_unread"
 # records the path it was given for a library with no DT_SONAME (zig gives
 # it the env's absolute one): conda-forge's libtcl and libtk have none,
 # which build.zig works around for tcltk.so. Such an entry names the build
-# machine, and vendor-libs.sh's walk does not see it. (macOS: the load
+# machine, and the build's vendor walk does not see it. (macOS: the load
 # command check below.)
 if [ "$OS" = linux ]; then
   bad=""
@@ -1284,7 +1284,7 @@ fi
 # linux: C++ is gcc's libstdc++ (feat-linux-libstdcxx): libR needs
 # libstdc++.so.6 and libgcc_s.so.1 (build.zig's linkCxxRuntime), so its
 # RUNPATH loads the tree's runtime first in every variant, the tree's
-# lib/ has both (vendor-libs.sh), its libstdc++ offers at least the
+# lib/ has both (the build's vendor step), its libstdc++ offers at least the
 # newest GLIBCXX version of the libstdc++ headers packages compile with
 # (a safe bound: what the 15 headers compile needs at most
 # GLIBCXX_3.4.32, CXX-STDLIB.md), and no R binary needs libc++
@@ -1331,7 +1331,7 @@ if [ "$OS" = linux ]; then
       { echo "error: lib/R/lib/libR.so does not need $so (build.zig's linkCxxRuntime; feat-linux-libstdcxx)" >&2; exit 1; }
     # the conda build's prefix is the env, whose lib/ has them too
     [ -f "$TREE/lib/$so" ] ||
-      { echo "error: lib/$so is missing: libR needs it (vendor-libs.sh copies libR's closure)" >&2; exit 1; }
+      { echo "error: lib/$so is missing: libR needs it (the build's vendor step copies libR's closure)" >&2; exit 1; }
   done
   # the newest GLIBCXX version the libstdc++ headers reference
   read -r hdr hdr_so <<< "$(devel_libstdcxx)" || true

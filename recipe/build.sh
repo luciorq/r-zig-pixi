@@ -32,7 +32,7 @@ chmod +x scripts/*.sh
 # compilers in lib/R/bin/toolchain (feat-no-host-paths PLAN.md, F1 and
 # F3); nothing rewrites it after. What a standalone tree takes from the env
 # (build.zig's installEnvRuntime: the CA bundle, fontconfig's
-# configuration, Tcl/Tk; vendor-libs.sh: the shared libraries) is left
+# configuration, Tcl/Tk; vendorSteps: the shared libraries) is left
 # out here, since the prefix is the env: its own packages provide all of
 # it. On Windows, etc/Renviron.site points tcltk at the tk package's DLLs
 # instead (MY_TCLTK, installEnvRuntime).

@@ -1,9 +1,10 @@
 # Helpers shared by verify-tree.sh, verify-toolchain.sh, verify-bundle.sh,
-# verify-recommended.sh, hermetic-check.sh, contract-test.sh,
-# unpack-toolchain.sh and vendor-libs.sh (whose Windows walk copies what
-# needed_of names, the imports verify-tree.sh then checks, and which
-# removes what vendored_files names, the files verify-tree.sh counts as
-# conda's), and by pkg-parity.sh and wheel-test.sh (make_recipes). Source
+# verify-recommended.sh, hermetic-check.sh, contract-test.sh and
+# unpack-toolchain.sh (vendored_files is the rule zigbuild/tools/vendor.zig's
+# `vendored` has, the files verify-tree.sh counts as conda's; needed_of
+# reads with the env's tools what vendor.zig's reader reads, its
+# independent check), and by pkg-parity.sh and wheel-test.sh
+# (make_recipes). Source
 # this after env.sh (which sets OS and holds MACOS_MIN, macho_minos and
 # version_gt); do not execute it.
 # Each reads what a binary needs and where it looks for it from the file
@@ -218,9 +219,9 @@ path_re() {
   printf '%s\n' "$re"
 }
 
-# The files vendor-libs.sh vendored from the env $2 into the tree at
-# prefix $1, one path per line, recognised by name, the one rule both
-# scripts use: unix, every file or link directly in <prefix>/lib (the
+# The files the build's vendor step (zigbuild/tools/vendor.zig) vendored
+# from the env $2 into the tree at prefix $1, one path per line,
+# recognised by name, the rule vendor.zig's `vendored` has: unix, every file or link directly in <prefix>/lib (the
 # build installs only directories there) whose name the env's lib/ has;
 # Windows, every DLL in R_HOME/bin/x64 (<prefix>/Library/lib/R/bin/x64,
 # beside R's own DLLs, none of which has a namesake in the env) whose name

@@ -448,13 +448,13 @@ test "findInEnv: a prefix placeholder found, and said so; SOURCES' changed: line
     try std.testing.expect(!(try findInEnv(&rs, "bin/make", "bin/make")).rewritten);
     try std.testing.expectError(error.NoOwner, findInEnv(&rs, "bin/gmake", "bin/make"));
     var c = f.copy;
-    c.changed = .{ .how = "conda's prefix at install; strip --strip-debug (vendor-libs.sh)", .sha256 = "bbbb" };
+    c.changed = .{ .how = "conda's prefix at install; strip --strip-debug (build.zig's vendor step)", .sha256 = "bbbb" };
     var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer aw.deinit();
     try writeSources(std.testing.allocator, &aw.writer, &.{c});
     try std.testing.expect(mem.endsWith(u8, aw.written(),
         \\file: lib/libomp.so -> lib/libomp.so aaaa
-        \\changed: conda's prefix at install; strip --strip-debug (vendor-libs.sh) bbbb
+        \\changed: conda's prefix at install; strip --strip-debug (build.zig's vendor step) bbbb
         \\
     ));
 }

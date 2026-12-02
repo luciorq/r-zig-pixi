@@ -140,8 +140,8 @@ verify-tree = "bash scripts/verify-tree.sh"
 # The base archive (dist/R-<ver>-<flavor>-<platform>.tar.gz, Windows
 # .zip, plus its sha256; its top directory R-<ver>-zig/, B36): only
 # archives the installed tree, which build made complete on every OS
-# (F1.7: zig build installs the env's runtime data, vendor-libs.sh its
-# shared libraries). It is the base (B19): the toolchain groups are
+# (F1.7: zig build installs the env's runtime data and its shared
+# libraries, zigbuild/tools/vendor.zig). It is the base (B19): the toolchain groups are
 # package-toolchain's archives, below.
 package = { cmd = "bash scripts/package-standalone.sh", depends-on = ["install"] }
 # The archives' own checks, in four scenarios (PHASE3 section 8,
@@ -297,7 +297,7 @@ flang-rt-zig = { version = "==23.1.5", build-number = "==1" }
 # --- portable userland (fetch/extract tools; coreutils are per-target below) ---
 curl = "*"
 
-# find (vendor-libs.sh, verify-tree.sh) and cmp (verify-tree.sh) from
+# find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
 # m2-findutils and m2-diffutils)
 [feature.toolchain.target.linux.dependencies]
@@ -326,10 +326,11 @@ patch = "*"
 [feature.toolchain.target.linux-64.dependencies]
 uutils-coreutils = "*"
 patchelf = "*"  # rpath rewriting for relocatable installs
-# objdump (verify-tree.sh's glibc ceiling) and strip (vendor-libs.sh,
-# minimal) from conda-forge, not the host. Puts bare ld/as/ar/nm on PATH
-# too; nothing calls them: zig links in-process, flang with ld.lld
-# (flang-zig's flang.cfg: -fuse-ld=lld), rzig's ar is `zig ar`.
+# objdump (verify-tree.sh's glibc ceiling) and strip (the vendored
+# libraries' --strip-debug, build.zig's vendor step) from conda-forge, not
+# the host. Puts bare ld/as/ar/nm on PATH too; nothing calls them: zig
+# links in-process, flang with ld.lld (flang-zig's flang.cfg:
+# -fuse-ld=lld), rzig's ar is `zig ar`.
 binutils = "*"
 # strace (hermetic-check.sh's and verify-bundle.sh's traces) from
 # conda-forge, not the host: in CI those checks fail without it.

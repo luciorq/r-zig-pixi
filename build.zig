@@ -41,9 +41,9 @@
 //! Everything installs directly into the final prefix (zig build --prefix):
 //! <prefix>/lib/R is R_HOME, <prefix>/bin holds the launchers — the same
 //! layout make install produces. That tree is the one that ships
-//! (feat-no-host-paths F1, F1.7): scripts/vendor-libs.sh adds the env's
-//! shared libraries after the build, and package-standalone.sh only
-//! archives it.
+//! (feat-no-host-paths F1, F1.7): the build adds the env's shared
+//! libraries after the bootstrap (vendorSteps, zigbuild/tools/vendor.zig),
+//! and package-standalone.sh only archives it.
 
 const std = @import("std");
 const rspec = @import("zigbuild/rspec.zig");
@@ -991,7 +991,7 @@ pub fn build(b: *std.Build) !void {
         // equivalent of the first two -I's.
         const m = newCMod(&ctx);
         // library/tcltk/libs/tcltk.so, as newPkgMod's: R_HOME/lib and
-        // <prefix>/lib, where vendor-libs.sh puts libtcl and libtk.
+        // <prefix>/lib, where vendorSteps puts libtcl and libtk.
         ctx.relRPaths(m, .pkglibs);
         ctx.linkSibling(m, ctx.libR); // as newPkgMod's
         m.addIncludePath(ctx.geninc);
@@ -1105,7 +1105,7 @@ pub fn build(b: *std.Build) !void {
     // compile-time OpenMP files are the compilers group's, TC/openmp/
     // (B22): both come from the toolchain tree zigbuild/toolchain/build.zig
     // installs, not from this build. libomp itself stays in the base
-    // (B21): libR links it where R has OpenMP, and vendor-libs.sh copies it
+    // (B21): libR links it where R has OpenMP, and vendorSteps copies it
     // into <prefix>/lib.
     // The env's runtime data, for a tree that is not the env: the CA
     // bundle (etc/Renviron names it, finalRenviron), fontconfig's
@@ -1519,7 +1519,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // default to 1 on every platform. Packages get OpenMP where Makeconf
     // offers SHLIB_OPENMP_*FLAGS = -fopenmp (the S-table's), and rzig
     // links them against the same libomp: libomp.dll in the base
-    // (vendor-libs.sh), omp.h and libomp.lib in the compilers group's
+    // (vendorSteps), omp.h and libomp.lib in the compilers group's
     // TC/openmp/ (zigbuild/toolchain/build.zig). minimal: none of it.
     linkOmp(ctx, r_final_mod);
     const libR = addSharedLib(ctx, "R", r_final_mod);
@@ -2098,8 +2098,9 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     try ctx.subst.put("CSTD", "-std=gnu2x");
     try ctx.subst.put("EOPTS", "");
     try ctx.subst.put("SANOPTS", "");
-    // SHLIB_OPENMP_*FLAGS. vendor-libs.sh reads this line back: where it
-    // offers OpenMP, the base gets libomp.dll, and rzig then counts the
+    // SHLIB_OPENMP_*FLAGS. Where it offers OpenMP (the variant table's
+    // openmp_pkgs, which checkVariantConfig holds it to), the base gets
+    // libomp.dll (vendorSteps), and rzig then counts the
     // compilers group's TC/openmp/ (feat-standalone-toolchain B40).
     try ctx.subst.put("OPENMP", ctx.subst.get("SHLIB_OPENMP_CFLAGS").?);
     try ctx.subst.put("PTHREAD", "-pthread");
@@ -2558,8 +2559,8 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 ///
 /// The environment is pixi's, as for the build, and the tree is the one
 /// that ships (F1.7): R.dll's DLLs are in bin/x64, which Windows searches
-/// before PATH (zig-build.sh runs vendor-libs.sh before and after zig
-/// build), and Tcl/Tk in R_HOME/Tcl (installEnvRuntime). MY_TCLTK and
+/// before PATH (vendorSteps copies them after the bootstrap, which the
+/// check follows), and Tcl/Tk in R_HOME/Tcl (installEnvRuntime). MY_TCLTK and
 /// TCL_LIBRARY are removed, as a user's would be absent: with MY_TCLTK
 /// set, tcltk's .onLoad (src/library/tcltk/R/windows/zzz.R) never looks
 /// at R_HOME/Tcl, and TCL_LIBRARY would point Tcl at other scripts. So
@@ -3178,7 +3179,7 @@ fn blasForwarder(ctx: *const Ctx, name: []const u8) *std.Build.Step.Compile {
 /// Rblas.dll alone the same way and keeps Rlapack.dll R's LAPACK; so does
 /// this. A forwarder needs no import, so the DLL also imports one function
 /// of openblas's: its DLL is then in Rblas.dll's import table, which the
-/// tree's DLL closure (vendor-libs.sh, verify-tree.sh) follows.
+/// tree's DLL closure (vendorSteps, verify-tree.sh) follows.
 /// Also its import library, from the same names without the forwards
 /// (b13-fixes F13): lld marks the forwarded exports of a DLL it links
 /// directly as data, so a call to one becomes a 32-bit runtime pseudo
@@ -3401,7 +3402,7 @@ fn linkCoreLibs(ctx: *const Ctx, mod: *std.Build.Module) void {
 /// --as-needed drops them. libR's RUNPATH then loads the tree's (or the
 /// env's) runtime before any package, in every variant: packages' C++
 /// is libstdc++ on linux and links against this runtime (rzig's
-/// libstdcxx.zig; feat-linux-libstdcxx). vendor-libs.sh copies both into
+/// libstdcxx.zig; feat-linux-libstdcxx). vendorSteps copies both into
 /// the tree's lib/ with libR's closure. macOS and Windows: none.
 fn linkCxxRuntime(ctx: *const Ctx, mod: *std.Build.Module) void {
     if (ctx.os != .linux) return;
@@ -3857,7 +3858,7 @@ fn makeconfValue(ctx: *const Ctx, raw: []const u8) ![]const u8 {
 }
 
 /// Whether two paths name the same directory, by real path (what
-/// vendor-libs.sh's `pwd -P` compares). One that does not resolve, such as
+/// env.sh's same_dir compares with `pwd -P`). One that does not resolve, such as
 /// an install prefix not made yet, names another.
 fn samePhysicalDir(io: std.Io, a: std.mem.Allocator, x: []const u8, y: []const u8) bool {
     const rx = std.Io.Dir.cwd().realPathFileAlloc(io, x, a) catch return false;
@@ -3874,8 +3875,8 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// that env, installed with the tree (feat-no-host-paths F1.7: the
 /// installed tree is the shipped tree on every OS, and
 /// package-standalone.sh only archives it). The env's shared libraries
-/// come after the build instead, from scripts/vendor-libs.sh, since which
-/// ones is a walk over what the built binaries need. The conda build
+/// come after the bootstrap instead (vendorSteps), since which ones is a
+/// walk over what the built binaries need. The conda build
 /// (ctx.prefix_is_env) gets none of it:
 /// the env's own packages (ca-certificates, fontconfig, tk) provide it
 /// where conda-forge's libraries look for it. Windows' tcltk is the one
@@ -3889,7 +3890,7 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     (finalRenviron). full (the variant that builds
 ///     tcltk): Tcl's and Tk's script libraries and Tcl's modules as
 ///     <prefix>/lib/{tcl8.6,tk8.6,tcl8}, beside the libtcl and libtk
-///     vendor-libs.sh copies, the layout of a Tcl install; etc/Renviron
+///     vendorSteps copies, the layout of a Tcl install; etc/Renviron
 ///     points TCL_LIBRARY at the first (finalRenviron).
 ///   - Windows, where the variant has tcltk (full; nothing at all
 ///     otherwise): the Tcl/Tk runtime in R_HOME/Tcl, where tcltk's .onLoad
@@ -3979,7 +3980,7 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         }
         // The DLLs only in Tcl/bin, CRAN's layout: a copy in bin/x64 wins
         // the search order and then looks for init.tcl relative to itself
-        // (vendor-libs.sh keeps them out of bin/x64).
+        // (vendor.zig keeps them out of bin/x64).
         inline for (.{ "tcl86t.dll", "tk86t.dll" }) |dll| {
             b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = ctx.condaDir("bin/" ++ dll) }, ctx.rhomeInstallDir("Tcl/bin"), dll).step);
         }
@@ -5129,6 +5130,14 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     check.setName("bootstrap gate");
     check.has_side_effects = true;
     check.step.dependOn(b.getInstallStep());
+    // The env's libraries an earlier build copied into the tree go first
+    // (vendorSteps): R runs from the tree here, and a stale copy there
+    // would come before the env's.
+    const vendor = vendorSteps(ctx);
+    if (vendor) |v| {
+        v.remove.step.dependOn(b.getInstallStep());
+        check.step.dependOn(&v.remove.step);
+    }
     check.addArgs(&.{ "check", stamp });
     const decision = check.addOutputFileArg("decision");
 
@@ -5544,7 +5553,48 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         if (ctx.buildLdPath()) |p| run.setEnvironmentVariable("R_LD_LIBRARY_PATH", p);
     }
 
+    // Then the env's libraries the tree's binaries need, copied into it.
+    if (vendor) |v| {
+        v.copy.step.dependOn(boot.last);
+        boot.last = &v.copy.step;
+    }
+
     return boot.last;
+}
+
+/// The tree runs on its own and is the tree that ships (F1.3, F1.7): the
+/// env's shared libraries R's binaries need go into it, <prefix>/lib on
+/// unix (R's rpaths are relative, relRPaths), R_HOME/bin/x64 on Windows.
+/// zigbuild/tools/vendor.zig (b15-rzig RV7, which replaced
+/// scripts/vendor-libs.sh): `remove` takes out what an earlier build
+/// copied, before the bootstrap runs R from the tree; `copy` copies what
+/// the tree's binaries need now, after it. linux strips the copies' debug
+/// info with the env's binutils strip (by its path: zig 0.17.1's objcopy
+/// has no --strip-debug for them); macOS points a copy's env-absolute
+/// library names at @loader_path with /usr/bin/install_name_tool and
+/// signs it again with /usr/bin/codesign (the stated macOS exception, as
+/// xcrun; b15 D3 a); Windows copies libomp.dll where packages get OpenMP
+/// (the variant table's openmp_pkgs). Null for the conda build, whose
+/// prefix is the env: its packages provide the libraries.
+fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Build.Step.Run } {
+    if (ctx.prefix_is_env) return null;
+    const b = ctx.b;
+    const exe = b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    const remove = b.addRunArtifact(exe);
+    remove.setName("unvendor: the env libraries an earlier build copied");
+    remove.addArgs(&.{ "remove", ctx.prefix, ctx.conda });
+    remove.has_side_effects = true;
+    const copy = b.addRunArtifact(exe);
+    copy.setName("vendor: the env libraries the tree needs");
+    copy.addArgs(&.{ "copy", ctx.prefix, ctx.conda });
+    if (ctx.os == .linux) copy.addArgs(&.{ "--strip", b.fmt("{s}/bin/strip", .{ctx.conda}) });
+    if (ctx.os == .windows and ctx.feat.openmp_pkgs) copy.addArg("--omp");
+    copy.has_side_effects = true;
+    return .{ .remove = remove, .copy = copy };
 }
 
 fn joinSpace(b: *std.Build, items: []const []const u8) []const u8 {
