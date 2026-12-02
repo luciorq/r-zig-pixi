@@ -386,11 +386,23 @@ build:
   # with r-zig-extras, r-zig-recommended and libR.pc (b15-wheel).
   # Windows: sessionInfo(), extSoftVersion()["BLAS"] and La_library()
   # name Rblas.dll and Rlapack.dll (R patch 0019; b15-blas OB-9).
-  # R's compilers are Rust's cc-rs compilers on every OS and R's C
-  # compiler cargo's linker on linux and macOS (etc/Renviron; Windows:
-  # etc/Rcmd_environ); Windows C image links take zig's unwinder; zig-ar
-  # on macOS reads an operation given one dash word per letter, as Go's
-  # -extar (b15-stress).
+  # Windows C image links take zig's unwinder; zig-ar on macOS reads an
+  # operation given one dash word per letter, as Go's -extar (b15-stress).
+  # R's C compiler is cargo's linker and R's compilers and archiver are
+  # cc-rs's on every OS (etc/Renviron; Windows etc/Rcmd_environ), in place
+  # of a linker the environment set, as conda-forge rust's activation
+  # does (the stress suite unsets nothing); R_ZIG_CARGO_LINKER, _CC, _CXX
+  # and _AR name other tools; on macOS MACOSX_DEPLOYMENT_TARGET=13.0.
+  # rzig takes rustc's and cc-rs's words, passes rustc's .rlib files to zig
+  # as they are (no copies in ~/.cache/r-zig) and answers Go's
+  # --print-prog-name=ar and =ranlib with its own archiver. Windows: rzig
+  # is rustc's dlltool (r-zig-build-tools' usr/bin/dlltool.exe),
+  # r-zig-slim's etc/x64/Makevars.site names R's gcc.exe as CARGO_LINKER,
+  # links take -lstdc++ as zig's libc++ and -Wl,-Bdynamic with a fallback
+  # to lib<name>.a, and every package DLL names kernel32 before the
+  # synchronization API set. In the unix Makeconf, make's TAR is tar when
+  # R's TAR is internal (first form b15-stress; b15-langs Q1 A to Q4 A,
+  # M1, M2).
   # Not this recipe: the recommended and full standalone archives, the
   # Windows zips reproducible, a release's copyleft sources mirrored, the
   # gated release.yaml and release-check.yaml, the linux binary package
