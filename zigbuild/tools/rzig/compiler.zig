@@ -38,7 +38,8 @@ pub const Lang = enum { c, cxx };
 ///          [linux C++: -nostdinc++ -nostdlib++]
 ///          <caller's, rewritten, no -mtune= (Windows links: no -flto)>
 ///          [<environments' -L/-rpath>] <environments' headers> [-lomp]
-///          [Windows DLL link: -lws2_32] [Windows C image link:
+///          [Windows DLL link: -lws2_32 -lkernel32
+///          -lapi-ms-win-core-synch-l1-2-0] [Windows C image link:
 ///          -lunwind] [linux C++: libstdc++'s
 ///          headers, -D_GLIBCXX_SYSHDR, its runtime's paths]
 ///          [-L<SDK>/usr/lib | linux, R_ZIG_SYSTEM_LIBS: -idirafter
@@ -868,12 +869,12 @@ test "Windows: -idirafter, no rpath, -lz and -lomp through the environment's -L"
     const z = f.path("env/Library/lib/libz.dll.a");
     try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-c", "z.c", "-o", "z.o", "-idirafter", inc }, try argv(c, .c, &.{ "-c", "z.c", "-o", "z.o" }));
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", z, l, "-idirafter", inc, omp, "-lws2_32" },
+        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", z, l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz" }),
     );
     // the caller's -lomp, resolved the same way; none added
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", omp, l, "-idirafter", inc, "-lws2_32", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", omp, l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lomp" }),
     );
 }
@@ -961,7 +962,7 @@ test "Windows on ARM: the environment's headers and libraries; R_ZIG_FALLBACK_SO
     // Rtools' curl closure, in no -L directory, dropped; -lz and -lomp:
     // the environment's (libz.dll.a and libomp.lib by path)
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", omp, f.path("env/Library/lib/libz.dll.a"), l, "-idirafter", inc, "-lws2_32" },
+        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", omp, f.path("env/Library/lib/libz.dll.a"), l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", "-lidn2", "-lomp", "-lz" }),
     );
     // conda-forge's real names: z.lib and libomp.lib. -lz is left to zig,
@@ -971,7 +972,7 @@ test "Windows on ARM: the environment's headers and libraries; R_ZIG_FALLBACK_SO
     try f.touch("env/Library/lib/z.lib");
     try f.touch("env/Library/include/omp.h");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz", l, "-idirafter", inc, omp, "-lws2_32", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -979,13 +980,13 @@ test "Windows on ARM: the environment's headers and libraries; R_ZIG_FALLBACK_SO
     try f.tmp.dir.deleteFile(testing.io, "env/Library/include/omp.h");
     try f.tmp.dir.deleteFile(testing.io, "env/Library/lib/libomp.lib");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, "-idirafter", inc, "-lws2_32", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }),
     );
     // an import library in the environment's lib/: by path
     try f.touch("env/Library/lib/libboost_thread-mt-a64.dll.a");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", f.path("env/Library/lib/libboost_thread-mt-a64.dll.a"), l, "-idirafter", inc, "-lws2_32", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", f.path("env/Library/lib/libboost_thread-mt-a64.dll.a"), l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-o", "pkg.dll", "a.o", "-lboost_thread-mt-a64" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -1037,10 +1038,10 @@ test "Windows: the toolchain's openmp/: -idirafter, -L openmp/lib and libomp.lib
     const oinc = f.path("env/Library/lib/R/bin/toolchain/openmp/include");
     const omp = f.path("env/Library/lib/R/bin/toolchain/openmp/lib/libomp.lib");
     // no libomp.dll beside R.dll: nothing from openmp/
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, "-lws2_32" } }), try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }), try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }));
     try f.touch("env/Library/lib/R/bin/x64/libomp.dll");
     try expectArgs(
-        try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, ol, "-idirafter", oinc, omp, "-lws2_32" } }),
+        try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, ol, "-idirafter", oinc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
         try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }),
     );
     // a compile: the headers only
@@ -1055,7 +1056,7 @@ test "Windows: R's target, the Fortran runtime before the -l lookup" {
     try f.touch("d/libz.dll.a");
     const l = f.fmt("-L{s}", .{f.path("d")});
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", l, f.path("d/libz.dll.a"), "-lws2_32", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", l, f.path("d/libz.dll.a"), "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(&f.ctx, .c, &.{ "-shared", "-o", "pkg.dll", "a.o", l, "-lz", "-lflang_rt.runtime" }),
     );
 }
@@ -1078,7 +1079,7 @@ test "every OS: -lgfortran and -lquadmath link flang's runtime, once; no gfortra
     const targets = [_]struct { os: Ctx.Os, target: Args, strip: Args = &.{}, implib: Args = &.{}, ws2: Args = &.{} }{
         .{ .os = .linux, .target = &.{ "-target", linux_target }, .strip = &.{"-Wl,--strip-debug"} },
         .{ .os = .macos, .target = mac, .strip = &.{"-Wl,--strip-debug"} },
-        .{ .os = .windows, .target = &.{ "-target", win_target, windows.iec_60559_types }, .implib = &.{ "-Xlinker", "--out-implib=p.so.rzig.lib" }, .ws2 = &.{ "-lws2_32", "-lunwind" } },
+        .{ .os = .windows, .target = &.{ "-target", win_target, windows.iec_60559_types }, .implib = &.{ "-Xlinker", "--out-implib=p.so.rzig.lib" }, .ws2 = &.{ "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" } },
     };
     for (targets) |t| {
         c.os = t.os;
@@ -1354,7 +1355,7 @@ test "linker options zig cannot take, through the whole line" {
     // StanHeaders' Makevars.win
     c.os = .windows;
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=StanHeaders.dll.rzig.lib", "-shared", "-o", "StanHeaders.dll", "a.o", "-lws2_32" },
+        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=StanHeaders.dll.rzig.lib", "-shared", "-o", "StanHeaders.dll", "a.o", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-Wl,--allow-multiple-definition", "-o", "StanHeaders.dll", "a.o" }),
     );
 }
@@ -1372,9 +1373,9 @@ test "every OS: an archive input without zig's extension goes as a copy named .a
     for ([_]Ctx.Os{ .linux, .windows }) |os| {
         c.os = os;
         const l = try argv(c, .c, &.{ "-shared", "-o", "p.so", f.path("deps/v8_monolith") });
-        // Windows: then its default system library (windows.defaultLibs)
+        // Windows: then its default system libraries (windows.defaultLibs)
         // and the unwinder of a C link (windows.unwinder)
-        const tail: usize = if (os == .windows) 2 else 0;
+        const tail: usize = if (os == .windows) 4 else 0;
         try testing.expect(mem.endsWith(u8, l[l.len - 1 - tail], "/v8_monolith.a"));
     }
 }
@@ -1494,7 +1495,7 @@ test "Windows: -target names R's arch, x86_64 and aarch64, on compiles and links
         try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, &.{ "-O2", "-c", "a.c", "-o", "a.o" } }), try argv(c, .c, &.{ "-O2", "-c", "a.c", "-o", "a.o" }));
         const stub: Args = &.{f.path(if (arch == .x86_64) "tc/cfguard.o" else "tc/clear_cache.o")};
         try expectArgs(
-            try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=p.dll.rzig.lib", "-shared", "-o", "p.dll", "a.o", "-lws2_32", "-lunwind" } }),
+            try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=p.dll.rzig.lib", "-shared", "-o", "p.dll", "a.o", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" } }),
             try argv(c, .c, &.{ "-shared", "-o", "p.dll", "a.o" }),
         );
         // a caller's own -target comes after R's, so zig takes it
@@ -1516,9 +1517,10 @@ test "Windows links: the CFG stub and the import library before the caller's arg
     // stub, aarch64's cache flush; the rest is the same
     const stub: Args = &.{f.path(if (builtin.cpu.arch == .x86_64) "tc/cfguard.o" else "tc/clear_cache.o")};
     const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
-    // magick's link, and an executable (CMake's): -lws2_32 on the DLL only
+    // magick's link, and an executable (CMake's): the default libraries
+    // on the DLL only
     try expectArgs(
-        try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=magick.dll.rzig.lib", "-shared", "-s", "-o", "magick.dll", "tmp.def", "a.o", "-lrsvg-2", "-lws2_32" } }),
+        try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=magick.dll.rzig.lib", "-shared", "-s", "-o", "magick.dll", "tmp.def", "a.o", "-lrsvg-2", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
         try argv(c, .cxx, &.{ "-shared", "-s", "-o", "magick.dll", "tmp.def", "a.o", "-lrsvg-2" }),
     );
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=cmTC_1.exe.rzig.lib", "-o", "cmTC_1.exe", "a.obj" } }), try argv(c, .cxx, &.{ "-o", "cmTC_1.exe", "a.obj" }));
@@ -1556,6 +1558,18 @@ test "Windows links: the CFG stub and the import library before the caller's arg
     try testing.expectEqual(0, c.discard.items.len);
     try testing.expect(c.env.get("_LINK_") == null and c.env_set.items.len == 0);
     try testing.expectEqualStrings("", f.takeWarnings());
+}
+
+test "Windows: -Wl,-Bdynamic through the whole line, a -Wl, list's too; -Xlinker's left (b15-langs)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    const c = &f.ctx;
+    const got = try argv(c, .c, &.{ "-shared", "-o", "p.dll", "a.o", "-Wl,-Bstatic,-lfoo,-Bdynamic", "-lbar", "-Xlinker", "-Bdynamic", "-lbaz" });
+    var i: usize = 0;
+    while (i < got.len and !mem.eql(u8, got[i], "-lfoo")) : (i += 1) {}
+    try testing.expect(i > 0 and i + 6 <= got.len);
+    try expectArgs(&.{ "-Wl,-Bstatic", "-lfoo", "-Wl,-search_paths_first", "-lbar", "-Xlinker", "-Bdynamic", "-lbaz" }, got[i - 1 .. i + 6]);
 }
 
 test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spelling Go uses; other names and no path: zig's (b15-langs Q4 A)" {

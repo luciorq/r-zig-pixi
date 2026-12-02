@@ -28,6 +28,7 @@ pub const iec_60559_types = "-D__STDC_WANT_IEC_60559_TYPES_EXT__";
 /// -lquadmath are flang's runtime by now: flang_rt.zig.) An -l of
 /// Rtools' curl closure that no -L directory has and zig does not serve
 /// is dropped (`rtools_curl`).
+/// `-Wl,-Bdynamic` becomes zig's `-Wl,-search_paths_first` (search_first).
 /// RZIG_TRACE (on: Ctx.on): one line per -l, `lib -l<n> <file>`, the file the
 /// first -L directory with one of its names has (`resolved`), `(zig)` for
 /// a name zig serves itself whatever -L holds (`zigServes`), `(dropped:
@@ -39,11 +40,28 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
     const trace = ctx.on("RZIG_TRACE");
     var out: std.ArrayList([]const u8) = .empty;
     for (args) |x| {
+        if (mem.eql(u8, x, "-Wl,-Bdynamic")) {
+            try out.append(a, search_first);
+            continue;
+        }
         var name = cmdline.flagValue(x, "-l") orelse {
             try out.append(a, x);
             continue;
         };
         var l = x;
+        // GNU's C++ runtime is zig's libc++ here (b15-langs Q2 A, F16):
+        // every C++ object of a package, a crate's cc-rs objects too, is
+        // zig c++'s (libc++'s std::__1), and a conda env's
+        // libstdc++.dll.a (MinGW gcc's) does not have libc++'s symbols:
+        // tok's -lstdc++ (rustc's native-static-libs for esaxx-rs' C++)
+        // stopped at `undefined symbol: std::bad_array_new_length::...`
+        // (kappa, 2026-11-30). zig serves -lc++ itself, before any -L.
+        // Every package's -lstdc++, not only Rust's (b15-langs M3).
+        if (mem.eql(u8, name, "stdc++")) {
+            try out.append(a, "-lc++");
+            if (trace) ctx.warn("lib -lstdc++ -lc++ (zig)", .{});
+            continue;
+        }
         if (mingw_names.get(name)) |n| {
             name = n;
             l = try ctx.fmt("-l{s}", .{n});
@@ -63,8 +81,28 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
     return out.items;
 }
 
-/// A DLL link's default system library, after the caller's: -lws2_32
-/// (feat-win-link-fixes item 2). MinGW gcc links its LIB_SPEC set by
+/// What `-Wl,-Bdynamic` becomes (libs). rustc's windows-gnu links put a
+/// `-Wl,-Bstatic` / `-Wl,-Bdynamic` pair around the native libraries of a
+/// cdylib, proc-macro or build script (b15-langs Q2 A, F16). zig reads
+/// -Bdynamic as "dynamic, no fallback" and on Windows then looks only for
+/// <n>.dll, so an import library named lib<n>.a (winapi's
+/// libwinapi_advapi32.a, windows-targets' libwindows.0.52.0.a) is "unable
+/// to find dynamic system library ... using strategy no_fallback" (gifski
+/// on kappa, 2026-11-30). zig's -search_paths_first looks for the dynamic
+/// names, then lib<n>.a, as cargo-zigbuild does. It acts on the word
+/// `-Wl,-Bdynamic` on every package's link, not only Rust's (b15-langs
+/// M3): rustc's form, and what linker_args.rewrite leaves of a -Wl, list
+/// whose -l items it took out (`-Wl,-Bstatic,-lfoo,-Bdynamic`). A
+/// -Bdynamic after -Xlinker or among other options
+/// (`-Wl,-Bdynamic,-rpath,/x`), which rustc does not write, is left as it
+/// is. -Bstatic stays: zig finds lib<n>.a with it, and zig 0.17.1 (both)
+/// has no -search_paths_first_static ("unsupported linker arg", delta,
+/// 2026-11-30).
+const search_first = "-Wl,-search_paths_first";
+
+/// A DLL link's default system libraries, after the caller's: -lws2_32
+/// (feat-win-link-fixes item 2), then -lkernel32 and Windows'
+/// synchronization API set. MinGW gcc links its LIB_SPEC set by
 /// default (mingw32.h: advapi32, shell32, user32, kernel32), which zig
 /// links too without an -l; neither has Winsock. CRAN's R adds none
 /// (Makeconf), and a package that calls Winsock names -lws2_32 itself
@@ -82,11 +120,37 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
 /// (configure's conftests, helper programs) are left as they were. zig's
 /// own import library: after windows.libs, which would resolve it in the
 /// caller's -L directories.
+/// Then the API set of WaitOnAddress and WakeByAddress*,
+/// api-ms-win-core-synch-l1-2-0 (b15-langs Q2 A, F16): Rust's std calls
+/// them on windows-gnu and gnullvm, MinGW gcc finds them in Rtools'
+/// libkernel32.a, and zig's kernel32.def has none, so a Rust static library
+/// linked by a template that names no -lsynchronization (savvy's: -lws2_32
+/// -ladvapi32 -luserenv -lbcrypt -lntdll) stopped at `undefined symbol:
+/// WakeByAddressSingle` (kappa, 2026-11-30). The API set's other 14
+/// functions are kernel32's too (Sleep, the condition variable, InitOnce
+/// and synchronization barrier functions, SignalObjectAndWait), and lld
+/// binds a function to the first import library on the line that has it,
+/// before the kernel32 zig adds after the caller's: named alone, the API
+/// set took Sleep from every DLL (MinGW's CRT calls it), so each one
+/// imported it from there. -lkernel32 first, zig's own import library as
+/// ws2_32's (its .def is in zig's lib-common), keeps those kernel32's: a
+/// DLL that calls none of WaitOnAddress and WakeByAddress* imports what it
+/// did without the rule, and one that does imports just those from the API
+/// set (delta, cross links with both zigs 0.17.1, x86_64- and
+/// aarch64-windows-gnu: a C DLL's import table with the three names is the
+/// one without them; review of the b15-langs lane, 2026-11-30). The API set
+/// is in every Windows since 8, resolved by the loader, so a DLL that
+/// imports it loads wherever R does. The rule is on every package DLL link,
+/// so the full Windows stress runs before a release (b15-langs M3).
 pub fn defaultLibs(ctx: *Ctx, args: Args) !Args {
     if (cmdline.compileOnly(args) or !cmdline.anyWord(args, "-shared")) return args;
     for (args) |x| if (mem.eql(u8, x, "-nostdlib") or mem.eql(u8, x, "-nodefaultlibs")) return args;
-    return mem.concat(ctx.arena, []const u8, &.{ args, &.{"-lws2_32"} });
+    return mem.concat(ctx.arena, []const u8, &.{ args, &default_libs });
 }
+
+/// defaultLibs' words, in their order: kernel32 before the API set
+/// (defaultLibs).
+const default_libs = [_][]const u8{ "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" };
 
 /// A C image link's unwinder, last: -lunwind, zig's libunwind (fix-rzig-quick
 /// D9 a). MinGW gcc links libgcc_eh on a C link (-static-libgcc, R's
@@ -595,7 +659,7 @@ test "RZIG_TRACE: (zig) for a name zig serves itself, whatever -L holds" {
     try testing.expectEqualStrings(f.fmt(want, .{ "(zig)", "(zig)", f.path("t/libaclui.a"), f.path("t/libgdal.a") }), f.takeWarnings());
 }
 
-test "defaultLibs: -lws2_32 last on a DLL link, as gcc's LIB_SPEC applies; nothing elsewhere" {
+test "defaultLibs: -lws2_32, -lkernel32 and the synchronization API set last on a DLL link, as gcc's LIB_SPEC applies; nothing elsewhere" {
     var f: testutil.Fixture = undefined;
     try f.init(.windows);
     defer f.deinit();
@@ -605,7 +669,13 @@ test "defaultLibs: -lws2_32 last on a DLL link, as gcc's LIB_SPEC applies; nothi
         &.{ "-shared", "-s", "-static-libgcc", "-o", "ragg.dll", "tmp.def", "a.o", "-lfreetype", "-LC:/R/bin/x64", "-lR" },
         &.{ "-shared", "-o", "p.dll", "@C:/t/.rzig/objects.rsp" },
         &.{ "-O2", "-shared -s", "-nostartfiles", "-o", "x.dll", "x.o", "-lws2_32" },
-    }) |args| try expectArgs(try std.mem.concat(c.arena, []const u8, &.{ args, &.{"-lws2_32"} }), try defaultLibs(c, args));
+    }) |args| try expectArgs(try std.mem.concat(c.arena, []const u8, &.{ args, &.{ "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }), try defaultLibs(c, args));
+    // kernel32 right before the API set, the last two words: lld takes a
+    // function both export (Sleep) from the first library on the line, so
+    // only WaitOnAddress and WakeByAddress* come from the API set
+    // (b15-langs review)
+    const l = try defaultLibs(c, &.{ "-shared", "-o", "p.dll", "a.o" });
+    try expectArgs(&.{ "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" }, l[l.len - 2 ..]);
     // executables, compiles, -nostdlib and -nodefaultlibs, -shared inside
     // another word: unchanged
     for ([_]Args{
@@ -773,4 +843,26 @@ test "samePath and underPath: case, separators, `.` and `..`, not a longer name"
     try testing.expect(try underPath(c, "C:/zl", "C:/zl/"));
     try testing.expect(!try underPath(c, "C:/zl2/include", "C:/zl"));
     try testing.expect(!try underPath(c, "C:/z", "C:/zl"));
+}
+
+test "Windows: -Wl,-Bdynamic as zig's falling-back search mode, -Bstatic kept; other spellings as they are (b15-langs)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    // rustc's pair around a cdylib's native libraries (gifski's winapi)
+    try expectArgs(
+        &.{ "-shared", "-o", "g.dll", "a.o", "-Wl,-Bstatic", "x.rlib", "-Wl,-search_paths_first", "-lwinapi_advapi32", "-lkernel32" },
+        try libs(&f.ctx, &.{ "-shared", "-o", "g.dll", "a.o", "-Wl,-Bstatic", "x.rlib", "-Wl,-Bdynamic", "-lwinapi_advapi32", "-lkernel32" }),
+    );
+    const others: Args = &.{ "-Wl,-Bdynamic,-rpath,/x", "-Xlinker", "-Bdynamic", "-Wl,-Bdynamicx", "-Bdynamic" };
+    try expectArgs(others, try libs(&f.ctx, others));
+}
+
+test "Windows: -lstdc++ is zig's libc++, never an environment's libstdc++.dll.a (b15-langs)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    try f.touch("env/libstdc++.dll.a");
+    const l = f.fmt("-L{s}", .{f.path("env")});
+    try expectArgs(&.{ "a.o", l, "-ltok", "-lc++", "-lole32" }, try libs(&f.ctx, &.{ "a.o", l, "-ltok", "-lstdc++", "-lole32" }));
 }
