@@ -51,7 +51,7 @@ publish preflight GO.
 | 2. fresh universe env, linux-aarch64 | delta, docker `--platform linux/arm64` (qemu) | the same, all ok (F2) |
 | 2. fresh universe env, osx-arm64 | omicron | the same, all ok with C++ headers before R's (F3) |
 | 2. fresh universe env, osx-64 | omicron, Rosetta | the same, all ok with C++ headers before R's (F3) |
-| 2. fresh universe env, win-64 | kappa | KAPPA_RESULT |
+| 2. fresh universe env, win-64 | kappa (2026-12-01, after build 15's integration; fresh PIXI_CACHE_DIR and RATTLER_CACHE_DIR, pixi 0.85.0) | `r-zig-slim==4.6.2=*_14` (hb04b5bb_14) and `r-zig-toolchain==4.6.2=*_14` (h16768e2_14, with r-zig-compilers, -build-tools and -extras hbd0566b_14) install from universe. R 4.6.2 (ucrt) starts. `R CMD config CC` = the env's `Library/lib/R/bin/toolchain/gcc.exe` (rzig). C and C++ `R CMD SHLIB` build, load and run (b15/final/rfix/kappa/logs/after14.log; final review REC-1) |
 | 2. win-arm64 | none | no host. CI's conda-package / win-arm64 consume test passed (F4) |
 | 3. macOS minos | delta | 74 Mach-O files, all minos 13.0 |
 | native-tools consume test | GitHub, conda-package / win-64 and / win-arm64 | `test-native-tools.R` ran (closes chore-review-consistency F12's open env): "native tools: configure.win under busybox sh, make for Windows32, C++ through make: ok" on both |

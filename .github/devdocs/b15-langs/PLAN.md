@@ -3,7 +3,9 @@
 A design study with prototypes, before any lane changes (the user,
 2026-11-30, "User direction" in b15/DECISIONS.md: H, the Rust/Go stress
 rows, is replaced by this study; U-S1, U-S2 and U-S4 stand until the
-menu below is answered).
+menu below is answered). The user answered the menu the same day (all
+recommended); "Implementation (build 15)" at the end says what series
+062 to 073 did and what the rounds on kappa, omicron and delta found.
 
 Base: build15 a1609ac (detached worktree `wt/b15-langs`). The R under
 test is the published build 14 (`r-zig-slim ==4.6.2 *_14`,
@@ -632,6 +634,84 @@ menu):
   [F32 for packages without the recipe form]. Keeps U-S4 a. Build 15.
   Size S.
 
+## Implementation (build 15)
+
+The user's answers (b15/DECISIONS.md, "User answers, langs menu",
+2026-11-30: "All recommended.") are series 062 to 073 of the build-15
+integration (b15/integration/MERGE-LOG.md, merge-langs; lane scratch
+b15/lanes/langs/, evidence b15/lanes/langs/ev/):
+
+| decision | series | what |
+|---|---|---|
+| the record | 062 | this file, as the study left it, and its row in the devdocs map |
+| M1 | 063 | make's TAR is `tar` when R's TAR is `internal` (F12) |
+| Q4 A | 064, 069 | rzig answers `--print-prog-name=ar` and `=ranlib` with its own archiver; the cgo row passes CXX, no `-extar`, and keeps Go's files in the build directory |
+| Q2 A, Q3 A, M3 | 065 | rzig's Windows link rules on every package DLL: `-Wl,-Bdynamic` falls back to `lib<name>.a`, `-lstdc++` is zig's libc++, kernel32 before the synchronization API set |
+| Q1 A, Q2 A, Q3 A | 066 | rzig takes rustc's and cc-rs's words on every OS (rust.zig) and is rustc's dlltool on Windows |
+| M2 | 067 | rustc's `.rlib` goes to zig as it is: no copies in ~/.cache/r-zig (F13, R4) |
+| Q1 A, Q2 A, Q3 A | 068 | R's etc/Renviron (unix) and etc/Rcmd_environ (Windows) name rzig as cargo's linker and cc-rs's compilers, with `R_ZIG_CARGO_*` to name others; Windows' Makevars.site CARGO_LINKER, and usr/bin/dlltool.exe |
+| Q3 A | 070, 071 | the Windows on ARM probe's Rust rows from source with rustup's Rust (stress.R `--rust`, stress.yaml's `rustup` input) |
+| Q1 A | 072 | the Rust rows test R's own lines: stress.R unsets nothing |
+| M3 | 073 | README's Rust and Go text; stress/README.md and RELEASE.md: the full Windows stress before any release |
+
+The implementation's rounds (trees: 928187d8 for round 1, 20e3cb20 =
+series 073 for round 2; lock 1cf4c9cd521a):
+
+- **kappa round 1 (V; ev/test-kappa-r1/rm-longpath-summary.txt,
+  B/rm-longpath.log).** A blocker outside this lane: busybox-w32's
+  `rm -Rf` could not delete a path past MAX_PATH ("rm: can't remove
+  ...: Directory not empty", rc 1) although kappa has LongPathsEnabled=1;
+  build 14's MSYS2 rm could. Since ND-D1 e busybox is the only rm under
+  R CMD, so a package that deletes its cargo target directory failed:
+  gifski's Makevars.ucrt:14 (a 207-character directory under R's TMPDIR)
+  and tok's `rust_clean` (Makevars.win:36, 201 characters), in the cells
+  cf-gnu-gifski-gnu, cf-gnullvm-gifski-gnu, up-gnu-gifski-gnu,
+  up-gnullvm-gifski-gnu, cf-gnullvm-tok, up-gnullvm-tok and
+  notrace-cf-gnu-tok (cf-gnu-tok and up-gnu-tok, at 197 characters,
+  passed). With a 39-character TMPDIR the six cells installed, loaded
+  and passed their smoke (B2/B2-rust.log). Fixed by busybox patch 0004
+  (b15-native ND-LP1, series 081): with it 7 of 7 of these cells pass on
+  kappa, and 2 of 2 fail again with the series' busybox put back
+  (b15-native F57).
+- **kappa round 2 (V; ev/test-kappa-r2/, collected by
+  b15/final/collect-kappa-r2/summary.txt).** The full Windows stress
+  (M3): `stress all --strict --trace --libs-smoke=main`, conda-forge zig
+  0.17.1, 102.6 minutes: 51 targets, 50 ok, 1 install-failed, 0
+  unexpected, 127 dependencies ok, libs smoke pass (21 checks;
+  all-cf/report.md:9-11). The one non-ok row is arrow, install-failed,
+  class abi, expect fail-abi (lld-link: undefined
+  `arrow::ChunkResolver::ChunkResolver(...)`, the known libc++/libstdc++
+  ABI split; stress/packages.tsv). autovars is ok (RV9). The DLL scan:
+  120 DLLs, 0 bad imports, 0 msvcrt (all-cf/dllscan.log:1). The Rust
+  matrix (rust-matrix.tsv), each non-ok row with its cause:
+  cf-gnullvm-tok and up-gnu-gifski-gnu stop at the long-path `rm` of
+  round 1 (install.log: "rm: can't remove ...: Directory not empty",
+  Makevars.win:36 and Makevars.ucrt:14; round 2's tree is before series
+  081), and their short-TMPDIR reruns (short-cf-gnullvm-tok,
+  short-up-gnu-gifski-gnu) install and pass their smoke with UCRT,
+  kernel32 and synch imports; cfrust-tok uses conda-forge's win-64 Rust,
+  the MSVC host, whose build scripts link with Visual Studio's link.exe,
+  which kappa does not have ("`link.exe` returned an unexpected error"):
+  expected, as R's Windows Rust is rustup's gnu or gnullvm (Q2 A). The
+  other rows (up-gnu-rxtpl, -string2path, -svtpl, -tok) are ok. cgo
+  (cgo.tsv): conda-forge's Go with conda-forge zig and upstream Go with
+  upstream zig both install and pass the smoke, with no `-extar`, Go's
+  archive step run by R's ar.exe (from `--print-prog-name=ar`), and
+  nothing written to HOME.
+- **omicron rounds 1 and 2, delta round 1 (V; ev/test-omicron-r1,
+  -r2, ev/test-delta-r1).** No lane failure on macOS or linux. The
+  non-ok rows: gifski on macOS without the Command Line Tools (F39, a
+  `-lresolv` link with no SDK); the empty opt-outs, which fail as
+  README says ("Do not set one empty": cargo passes rustc an empty
+  `-C linker=`, "couldn't extract file stem from specified linker";
+  test-omicron-r2 optout-empty install.log:42 and :48 on both arches,
+  and round 1's and delta's optout-empty logs); and on delta qemu's tar
+  1.35 under ubuntu 24.04 (the chain-arm64 finding; debian:12's tar
+  passes) and the gifski cross row for gnullvm (its vendor tree lacks
+  windows_x86_64_gnullvm, F20, the package's).
+
+The final review's fixes to this code are below.
+
 ## Final review (2026-12-01)
 
 The final review of the build-15 series found six things in the rzig
@@ -653,5 +733,7 @@ Checks (V, lock 1cf4c9cd521a): delta, the working tree with series
 upstream zig 0.17.1 (PyPI ziglang); rzig-test with each zig: 6/6
 steps, 275/275 tests (two more than 082: target.name's and dlltool's
 quiet), the check suite 68/0, link-objects-test ok
-(b15/final/rfix/logs/10-, 11-rzig-test-*.log). kappa: rzig-test on a
-Windows host (b15/final/rfix/kappa/logs/rzig-test.log).
+(b15/final/rfix/logs/delta1/10-, 11-rzig-test-*.log). kappa (win-64,
+conda-forge zig): rzig-test 6/6 steps, 244/275 tests with 31 skipped
+for the OS (as every Windows run of the series), its three Zig test
+suites 12/12, 5/5 and 5/5 (b15/final/rfix/kappa/logs/rzig-test.log).

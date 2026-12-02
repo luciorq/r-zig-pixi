@@ -22,8 +22,8 @@ read from a source or a record, not run.
 | ST8 | `rfront` row; unix bin/R under busybox sh | done on delta (row ok, both zigs; busybox: front ends, R CMD INSTALL, rscript-test.sh 75 of 75); test stage: Windows argument line fixed (D15), ok under busybox and MSYS2 sh | stress/local/rfront, smoke/rfront.R |
 | ST9 | rstan's Windows smoke with `-std=gnu++17` (U-S6 a) | done; kappa: compiled and sampled with both zigs (test stage); expect `?` until a CI run id | smoke/rstan.R, packages.tsv |
 | ST10 | os-arch in every row filter; the report names the zig binary | done | stress.R |
-| ST11 | `autovars` row (N1) | done; kappa: tier 1 `#error` (N1, as designed), ok with `R_ZIG_PKG_BUILDER=make` | stress/local/autovars, packages.tsv |
-| ST12 | zig-arrow request to libs-zig-pixi | drafted, not sent (user approves): b15/lanes/stress/LIBS-MESSAGE.md | lane notes |
+| ST11 | `autovars` row (N1) | done; kappa: tier 1 `#error` (N1, as designed), ok with `R_ZIG_PKG_BUILDER=make`. 2026-12-01 (final review REC-13): with b15-rzig's RV9 in the series, rzig build sends the package to make, and the row is ok (b15/lanes/langs/ev/test-kappa-r2/all-cf/rows.tsv: `autovars target g0 ? ok`) | stress/local/autovars, packages.tsv |
+| ST12 | zig-arrow request to libs-zig-pixi | drafted, not sent (user approves): b15/lanes/stress/LIBS-MESSAGE.md. 2026-11-30, user: ST12 a, send it after integration, re-checked against the merged tree; the re-checked copy is b15/integration/merge-stress/handoff/LIBS-MESSAGE.md (its claims still hold on series 082: packages.tsv's arrow expects, Rcmd_environ's zig-libs-first PKG_CONFIG_PATH); not sent yet (the main session sends it; final review REC-15) | lane notes |
 | ST13 | record the windows-11-arm runs on 73676a7 | done (findings F14) | this record |
 | ST14 | README and records | done | stress/README.md, CXX-STDLIB.md, RELEASE.md, TODO.md, BACKLOG.md, devdocs README |
 | b14-review:305 | `RZIG_SMOKE_CRAN=1` never run | run on delta (Tests) | - |
@@ -171,11 +171,11 @@ part (D20).
   fallback the command does not have, now says windows-11-arm needs
   OB-5. Integration checks the commands against the merged stress.yaml
   (integration notes). Lane.
-- **D21 (an assistant named in a touched file, R7).** CXX-STDLIB.md's
+- **D21 (a tool named in a dated record, R7).** CXX-STDLIB.md's
   heading and sentence of 2026-11-18 now say "a default, not the user's"
-  (DECISIONS: no mention of an assistant in repo files; the text predates
-  this lane, the file is in its docs commit). Other tracked files that
-  name one are not this lane's (V, `git grep -i`, 2026-11-30): 65 lines
+  (DECISIONS: records name the person or "a default", no tool; the text
+  predates this lane, the file is in its docs commit). Other tracked
+  files that do are not this lane's (V, `git grep -i`, 2026-11-30): 65 lines
   in 9 records (feat-winarm-gaps/PLAN.md 33, feat-linux-libstdcxx/PLAN.md
   16, feat-zig-pkg-build/consolidation/FINDINGS.md 10, six with one
   each), and the build path in the debug strings of
@@ -551,7 +551,7 @@ against the code, then fixed or recorded. Lock **3e8d3cdbbc30** (delta:
 | R4 (low) | the "Not run on kappa" paragraph contradicts the test stage | it predates the test stage | confirmed; marked superseded |
 | R5 (low) | cxxmix's docs say it loads every C++, Rust and Go package of the run | cxxmix.R's `pkgs` is a fixed list of 25 | confirmed; D19 (README, the row's note, cxxmix.R's header, CXX-STDLIB.md) |
 | R6 (low) | the report's zig can be `python3` | find_zig.zig returns `python3 -m ziglang` (step 6), printed one word per line (main.zig `printArgv`); F34 | confirmed; D18 |
-| R7 (low) | CXX-STDLIB.md, edited here, names an assistant | lines 268 and 270, text of 2026-11-18 | confirmed; D21 |
+| R7 (low) | CXX-STDLIB.md, edited here, names a tool where a record names who decided | lines 268 and 270, text of 2026-11-18 | confirmed; D21 |
 
 ### Findings of the review stage
 
@@ -643,8 +643,8 @@ lines are in chain2.log). Remote scratch removed: delta ~/rz/b15-stress
   `deps` line ND-7 changes (`r-zig-msys2-tools`), D16's in `mine` further
   down: textual neighbours (a merge may flag the first), no overlap in
   meaning.
-- Not this lane's (D21): the assistant mentions left in 9 older records
-  and in a test object's debug strings, for the docs lane.
+- Not this lane's (D21): those mentions left in 9 older records and in
+  a test object's debug strings, for the user's next-wave list.
 
 ## Integration (2026-11-30)
 

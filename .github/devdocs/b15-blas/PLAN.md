@@ -59,7 +59,7 @@ changed (V: `diff` 96 added, 0 removed lines; `pixi lock --check` ok).
 | U1 | M-23 on macOS (OB-8) | (a) Zig re-export tool + R_HOME/lib link; (b) confirm on omicron, document, report the zig gaps; (c) record only | (b) | no published artifact can hit it (the flavor is not packaged, the binary repository is linux-only); (a) stacks two workarounds for two zig gaps | wave decision (default), 2026-11-30 |
 | U2 | openblas parity in CI (OB-5, OB-6) | (a) win-arm64 env + windows-11-arm, macos-latest, macos-15-intel legs (24); (b) win-arm64 only (22); (c) none | (a) | the flavor then holds on all six; the full tier runs on request only | wave decision (default), 2026-11-30 |
 | U3 | Windows BLAS/LAPACK reporting (OB-9) | (a) R patch 0019 + one smoke assertion for every OS; (b) smoke checks OpenBLAS's `Core:` line on Windows; (c) none | (a), numbered 0019 (lane native changes 0018; integration may renumber) | uniform for users, not only the test; small C, Windows only | wave decision (default), 2026-11-30 |
-| U4 | upstream (OB-12) | (a) three drafts; (b) (a) + a feedstock PR; (c) nothing | (a): drafts only, the user posts | cheap; the first may bring the build that ends the pin | wave decision (default), 2026-11-30 |
+| U4 | upstream (OB-12) | (a) three drafts; (b) (a) + a feedstock PR; (c) nothing | (a): drafts only, the user posts. (2026-11-30, user: I, no upstream reports yet; the drafts stay unposted) | cheap; the first may bring the build that ends the pin | wave decision (default), 2026-11-30 |
 | U5 | the BLAS route (OB-13) | (a) no change in build 15; (b) ask libs-zig-pixi for a zig-built OpenBLAS later; (c) conda-forge's switchable libblas + a published flavor | (a) | no build-15 goal needs it; (b) and (c) each add a package and CI. (b) stays the candidate for a later build: one toolchain, no gfortran runtime, no pin | wave decision (default), 2026-11-30 |
 | D1 | where OB-3 lives | (a) scratch + this record; (b) a repo test | (a) | a diagnostic of one upstream bug | scoping default, 2026-11-29 |
 | D2 | the pin's form | (a) `0.3.33.*`; (b) `0.3.33.*\|>=0.3.35` | (a) | an unpin is a reviewed change with the check's output | scoping default |
@@ -527,7 +527,8 @@ rzig's, owner.txt `b15-rzig`). Script and logs:
   lane's; for lane native or rzig.
 - F32 (the closure checks accept System32's VC++ runtime): not this
   lane's; for the owner of verify-helpers.sh (lane rzig this wave).
-- The three upstream drafts are the user's to post (U4 a).
+- The three upstream drafts are the user's to post (U4 a). (2026-11-30,
+  user: I, not posted yet.)
 - For integration (the commit split with files and hunks:
   `b15/lanes/blas/COMMITS.md`):
   - patch 0019's number follows lane native's change to 0018; if it is

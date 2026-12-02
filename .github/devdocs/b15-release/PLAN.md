@@ -640,7 +640,9 @@ them):
   verify-package, so each Windows leg runs the bootstrap twice. Its
   cause is for the owner of build.zig's bootstrap:
   R_ZIG_BOOTGATE_LIST's lists of a new checkout's first and second
-  build show which entry changes.
+  build show which entry changes. (2026-12-01, final review PKG-2:
+  diagnosed, the lazy cairo fetch in the first build; F62 to F64 and
+  the options below.)
 - stress.yaml's own R build has no SOURCE_DATE_EPOCH (a report-only
   run; its toolchain legs get it through toolchain.yaml), and
   release.yaml's sources tar keeps the downloads' order and times (it
@@ -706,6 +708,42 @@ other changed workflows), rc 0, no finding (b15/final/rfix/logs/).
 | PKG-9 | toolchain.yaml's header said the build-tools group is "unix usr/bin/make and Windows usr/ and etc/"; since build 15 Windows has no etc/, and unix usr/ holds zip too | "usr/ (build-tools: make and zip; Windows also busybox-w32, the applet launcher, cygpath and pkgconf)" |
 | PKG-10 | build-r.yaml said CI pins "the pixi that wrote pixi.lock, bumped with it"; the relock 1cf4c9cd521a (series 057) was written by pixi 0.85.0, and every workflow pins v0.84.2 (which reads it: `lock --check` rc 0, review-packaging probe/lockcheck.log) | the comment now says a pixi that reads pixi.lock unchanged, bumped when the lock needs a newer one. Bumping setup-pixi to v0.85.0 in every workflow is a CI change for a later wave |
 | REC-20 | build.yaml said each commit on main "can publish"; only a dispatch on main can (conda-publish's `if`). The windows-11-arm timeout comments said "its MSYS2 tools run under x64 emulation" | merge-release Deferred 8's sentence. The emulation comments stay true for the build (the dev env's and the recipe's m2 packages are noarch x64 binaries until decision 5 a's `zig build conda`); they now say they are the build scripts' tools, and that the build tools R ships there are aarch64 builds |
+
+### PKG-2: why a new Windows checkout's second build runs R's bootstrap (series 091)
+
+The review (V from the series' own logs, refute-pkg7) found CX-F2's aim
+unmet on Windows: the second zig build of a new checkout runs R's
+bootstrap again, and in CI that build is the check step, so the base is
+re-bootstrapped after verify-tree, smoke, contract and pkg-parity
+checked it (F54, F61). Diagnosed on kappa (win-64, heavy lock
+2026-12-01 17:21-18:28, the series' code of 083-089, lock 1cf4c9cd521a,
+SOURCE_DATE_EPOCH=1764000001; b15/final/rfix/kappa/logs/):
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F62 | V | **Not the environment.** Checkout a (R_ZIG_BOOTGATE_LIST on from its first build, which since series 085 is out of the key) and checkout b (off): build 1 runs the bootstrap, build 2 runs it again ("initializing class and method definitions" in a-build-2.log and b-build-2.log), a third build skips it (b-package.log: "bootstrap inputs unchanged ... not running it again"). Bootgate's key lists of a's builds 1 and 2 are the same bytes (a-1, a-2), so no environment entry, order or value changed |
+| F63 | V | **What changed: the staged payload and the DLLs linked against R.dll.** Between a's stamp list (build 1) and its check list (build 2) the staged library payload's path (key line 2) is another one, and R.dll, Rblas.dll, Rlapack.dll, Rgraphapp.dll, the front ends, modules/x64's DLLs and include/'s headers have new times, same sizes. The two payload directories, both still in zig's cache, hold the same 798 files; ten differ in bytes, at the same sizes: every base package's DLL and winCairo.dll (kappa/cmpstage.out). These link against R.dll's import library (rzig dlltool), which F-RZ37 found to change bytes from run to run (I): so build 2 linked them again |
+| F64 | V | **The trigger: the first build fetched zig's lazy `cairo` dependency.** a's and b's first builds print "fetching lazy dependency N-V-__8AAHq1o..." (build.zig.zon's cairo, buildCairo's dependencyLazy) and configure twice; that happens only in a checkout whose zig cache has no cairo yet, which is why a new prefix in an old checkout (F61's diag run) skipped. Checkout c, the same tree with `zig build --fetch=all` run first with env.sh's caches (kappa/prefetch.sh), configures once in build 1, and builds 2 and 3 skip the bootstrap ("not running it again" in both; build 2's summary: 235/235 steps, all R steps gated off; c-1's stamp list equals c-2's check list byte for byte). Which step of the double configure changes the import library's inputs is not found (I: a configure-time difference between the pass before and the pass after the fetch) |
+
+Options for the user's next menu (not decided here; CI's Windows legs
+cost about 3 minutes and an extra bootstrap until then):
+
+- (a) ★ zig-build.sh fetches the lazy dependencies the build needs
+  before its first configure: `"$ZIG" build --fetch` with the build's
+  own options (needed mode: cairo on Windows without -Dcairo only;
+  the conda build passes -Dcairo and fetches nothing). One line beside
+  the `zig build fetch` line; to verify on kappa and in CI (C checked
+  `--fetch=all`, which would also fetch cairo on linux and macOS).
+- (b) build.zig.zon's cairo not lazy: every OS and the conda build
+  fetch it.
+- (c) find the configure difference in build.zig and remove it (cost
+  unknown; the underlying F-RZ37 import library bytes stay).
+- (d) leave it: each Windows CI leg bootstraps twice and ships the tree
+  of its second bootstrap.
+
+The review's other step, reading a CI Windows leg's check and
+verify-package logs for "bootstrap inputs unchanged", needs a CI run
+(the user's dispatch).
 
 ## Not done here, and why
 

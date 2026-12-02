@@ -556,6 +556,20 @@ with COMMITS.md's messages.
   ("Build 15, recipe lane") is merged into recipe.yaml's `14 → 15`
   entry, and the number is 15 (MERGE-LOG.md, section "bump").
 
+## Next wave: no MSYS2 at build time (user decision 5 a, 2026-12-01)
+
+FX-4 (b15/integration, fixups) asked whether the conda build should
+stop using MSYS2's m2 packages now. The user's answer 5 a: in the next
+wave, by approach A, one Zig entry, `zig build conda`, that reads
+rattler-build's variables and does what recipe/build.sh, zig-build.sh,
+zig-toolchain.sh, zig-recommended.sh and env.sh's recipe part do today
+(make from this recipe's own toolchain build; the licence copy with
+std.json), one script line on all six subdirs, and no m2 package in the
+recipe. Until then recipe.yaml keeps its m2 build dependencies (build
+time only: no package ships an m2 file or depends on one), and the dev
+env's m2 packages and their bash scripts stay until a later step.
+Recorded here as the decision asks (final review PKG-11).
+
 ## Files
 
 recipe/recipe.yaml, recipe/build.sh, recipe/test-env.R (new),

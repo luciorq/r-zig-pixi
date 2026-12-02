@@ -15,7 +15,9 @@ are busybox-w32, GNU make, Info-ZIP zip and pkgconf, built from their
 release sources with zig, in `R_HOME/bin/toolchain/usr/bin`, the same
 place as on unix: one build-tools group on every OS, no MSYS2 file in a
 package, archive or wheel (ND-D1 a). MSYS2 stays one `pixi add` away for
-build 15 (r-zig-msys2-tools). Info-ZIP zip joins the unix group too
+build 15 (r-zig-msys2-tools). (2026-11-30, user: ND-D1 e, MSYS2 removed
+now: no r-zig-msys2-tools, R_CUSTOM_TOOLS_PATH for an MSYS2 userland;
+see Integration.) Info-ZIP zip joins the unix group too
 (WD11 a). And the census of CRAN and Bioconductor Windows build scripts
 (ND-6) says which packages need MSYS2.
 
@@ -41,7 +43,7 @@ implemented as written unless a line below says otherwise:
 
 | id | choice | how it is implemented |
 |---|---|---|
-| ND-D1 a | one build-tools group on every OS; r-zig-msys2-tools as a build-15 opt-in through R's `R_CUSTOM_TOOLS_PATH` and `CMAKE_GENERATOR`; patch 0018 dropped | zigbuild/toolchain/build.zig, recipe/recipe.yaml, patches 0014 and 0018, build.zig rcmdEnviron |
+| ND-D1 a | one build-tools group on every OS; r-zig-msys2-tools as a build-15 opt-in through R's `R_CUSTOM_TOOLS_PATH` and `CMAKE_GENERATOR`; patch 0018 dropped. (2026-11-30, user: ND-D1 e; no r-zig-msys2-tools, see Integration) | zigbuild/toolchain/build.zig, recipe/recipe.yaml, patches 0014 and 0018, build.zig rcmdEnviron |
 | ND-D2 | build 14 is published: r-zig-native-tools stays in build 15 as an empty Windows package depending on r-zig-build-tools (exact); build 16 drops it | recipe/recipe.yaml, recipe/test-native-tools.R |
 | ND-D4 a | R_ZIG_TOOLCHAIN_ENV's build tools on PATH on every OS, after R's own | Rcmd_environ's third R_ZIG_TOOLS_PATH entry; unix etc/Renviron's third PATH entry with R_ZIG_ENV_ROOT and R_ZIG_TOOLCHAIN_ROOT; Windows sessions: patch 0014's third entry (review R1, N-27) |
 | ND-D3 a | a std-only Zig launcher for aliases and MSYS2's long tail; the hot 56 stay busybox copies | zigbuild/busybox/applet.zig (the `applet` artifact of zigbuild/busybox/build.zig), copied by installBusybox under busybox.long_tail (32 names) and busybox.aliases (`gawk`) |
@@ -892,4 +894,15 @@ Checks (V, lock 1cf4c9cd521a): toolchain-test with conda-forge zig and
 upstream zig on delta, 32/32 steps, 109/109 tests (the busyboxPath test
 the one more than 082; b15/final/rfix/logs/delta1/20-, 21-*.log); the
 launcher cross-built for x86_64- and aarch64-windows-gnu with both zigs
-(05-launcher.log). kappa: see the record's kappa lines below.
+(05-launcher.log). kappa (win-64, heavy lock 2026-12-01 17:21-18:17,
+b15/final/rfix/kappa/logs/): toolchain-test 32/32 steps, 109/109
+tests; refute-rev's W2 probe with the fixed launcher (probe.log):
+started by an 8.3 path whose long form puts busybox.exe at about 355
+characters, both the launcher and its variant without longPathAware
+start busybox (rc 42; the variant gave 127 before the fix), and at 150
+and 250 characters too; W6, a real busybox under the name echo.exe
+started as `sh" "ort\echo.exe a b`, prints `a b` (before the fix busybox
+got `ort\echo.exe a b`). package-toolchain, verify-toolchain ("usr/
+verified: 123 tools run with PATH = System32; busybox.exe and 2 copies,
+87 launcher names") and verify-package (both passes, scenarios 1 to 5)
+pass with the new launcher in the build-tools archive.
