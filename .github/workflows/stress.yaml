@@ -57,16 +57,12 @@ on:
         type: choice
         options: [auto, make]
         default: auto
-      msys_from_tree:
-        description: 'Windows tree legs (stress.R --msys-from-tree): the stress env''s Library/usr/bin and Library/mingw-w64/bin off PATH, so the build-tools group''s usr/bin alone answers for sh, make and the tools R''s makefiles run'
-        type: boolean
-        default: false
-      # b14-l4: the Windows rows with the native build tools (busybox-w32,
-      # zig-built GNU make, zip and pkgconf) and no MSYS2, report-only, beside
-      # a default leg (user decision U1 b: the default flips when its
-      # rows match the MSYS2 leg's)
-      native_tools:
-        description: 'Windows legs (stress.R --native-tools): build with the native build tools (R_ZIG_NATIVE_TOOLS=1; the tree''s native/, conda: r-zig-native-tools) and no MSYS2 on PATH'
+      # b15-native ND-7: the Windows legs build with the build tools
+      # (busybox-w32, GNU make, zip and pkgconf built with zig; the default
+      # since build 15, ND-D1 a), the env's MSYS2 off PATH; this input is
+      # the report-only comparison with MSYS2's userland, build 15's opt-in
+      msys_tools:
+        description: 'Windows legs (stress.R --msys-tools), report-only: build with MSYS2''s userland instead of the build tools, as build 15''s opt-in (R_CUSTOM_TOOLS_PATH the env''s Library/usr/bin first, CMAKE_GENERATOR MSYS Makefiles; conda: r-zig-msys2-tools)'
         type: boolean
         default: false
       # b13-stress (W9): libs-zig-pixi's own R smoke test after the rows
@@ -179,8 +175,7 @@ jobs:
           STRESS_JOBS: ${{ inputs.jobs }}
           STRESS_CHANNEL: ${{ matrix.dist == 'conda' && inputs.channel || '' }}
           STRESS_TRACE: ${{ inputs.trace }}
-          STRESS_MSYS_FROM_TREE: ${{ inputs.msys_from_tree }}
-          STRESS_NATIVE_TOOLS: ${{ inputs.native_tools }}
+          STRESS_MSYS_TOOLS: ${{ inputs.msys_tools }}
           STRESS_LIBS_SMOKE: ${{ inputs.libs_smoke }}
           R_ZIG_PKG_BUILDER: ${{ inputs.builder }}
         run: |
@@ -189,8 +184,7 @@ jobs:
           if [ -n "$STRESS_CHANNEL" ]; then args+=("--conda=$STRESS_CHANNEL"); fi
           if [ -n "$STRESS_SKIP" ]; then args+=("--skip=$STRESS_SKIP"); fi
           if [ "$STRESS_TRACE" = true ]; then args+=("--trace"); fi
-          if [ "$STRESS_MSYS_FROM_TREE" = true ] && [ "$RUNNER_OS" = Windows ]; then args+=("--msys-from-tree"); fi
-          if [ "$STRESS_NATIVE_TOOLS" = true ] && [ "$RUNNER_OS" = Windows ]; then args+=("--native-tools"); fi
+          if [ "$STRESS_MSYS_TOOLS" = true ] && [ "$RUNNER_OS" = Windows ]; then args+=("--msys-tools"); fi
           if [ -n "$STRESS_LIBS_SMOKE" ]; then args+=("--libs-smoke=$STRESS_LIBS_SMOKE"); fi
           if [ "$STRESS_R_ENV" = default ]; then
             # one target per word

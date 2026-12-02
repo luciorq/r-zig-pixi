@@ -55,8 +55,8 @@ The tree: the compile tree, build/compile-tree/slim/R-<ver>-zig, with the
 stress env's libraries. The stress task makes it on every run (it depends
 on `compile-tree`) from the dev tree that `pixi run build` makes and the
 toolchain tree's group directories but zig/ and flang/ (openmp/, linux's
-libstdcxx/, usr/ and cmake/; Windows also etc/ and native/;
-`scripts/compile-tree.sh`), so both must exist first:
+libstdcxx/, usr/ and cmake/; `scripts/compile-tree.sh`), so both must
+exist first:
 
 ```sh
 pixi run build
@@ -102,24 +102,31 @@ Useful options (`--help` lists them all):
   leaves Homebrew out of CMake's searches. A tree that ships its own
   toolchain file (build 7's `etc/r-zig.cmake`) gets none from the runner
   and leaves Homebrew out either way.
-- `--msys-from-tree`: Windows and the tree only. The runner's PATH then
-  leaves out the libraries env's `Library/usr/bin` and
-  `Library/mingw-w64/bin`, so sh, make and the tools R's makefiles and
-  `configure.win` scripts run come from the tree's build-tools group alone
-  (`R_HOME/bin/toolchain/usr/bin`, which R puts first on PATH under R CMD
-  and in its sessions). The env keeps cmake and the libraries. A tool the
-  group lacks then fails its row with "command not found" instead of being
-  found in the env. A conda run ignores it, with a note: there the tools
-  are the env's.
-- `--native-tools`: Windows only (b14-l4, user decision U1 b). The rows
-  build with the native build tools, busybox-w32, GNU make, zip and pkgconf
-  built with zig (`R_HOME/bin/toolchain/native/bin`: the tree's
-  build-tools group; a conda run adds `r-zig-native-tools` to its env),
-  and no MSYS2: `R_ZIG_NATIVE_TOOLS=1` (patch 0018), `R_CUSTOM_TOOLS_PATH`
-  the native directory and the extras' `cmake/bin`, and the env's
-  `Library/usr/bin` and `Library/mingw-w64/bin` off PATH. A report-only
-  leg to compare with a default one: the default switches when its rows
-  match. report.md says "Build tools: native".
+- On Windows the rows build with the build tools, busybox-w32, GNU make,
+  zip and pkgconf built with zig (`R_HOME/bin/toolchain/usr/bin`, which R
+  puts first on PATH under R CMD and in its sessions; the default since
+  build 15). The runner's PATH leaves out the libraries env's
+  `Library/usr/bin` and `Library/mingw-w64/bin` (its MSYS2 and MinGW
+  programs), so a tool the build tools lack fails its row with "command
+  not found" instead of being found in the env. The env keeps cmake and
+  the libraries. report.md says "Build tools: r-zig".
+- `--msys-tools`: Windows only, a report-only leg to compare with a
+  default one (b15-native ND-7). The rows build with MSYS2's userland
+  instead, as a user of build 15's opt-in has it: `R_CUSTOM_TOOLS_PATH`
+  the libraries env's `Library/usr/bin` (its m2 packages; a conda run adds
+  `r-zig-msys2-tools` to its env), then the build tools' `usr/bin` and the
+  extras' `cmake/bin`, `CMAKE_GENERATOR=MSYS Makefiles`, and the env's
+  `Library/usr/bin` and `Library/mingw-w64/bin` on PATH. report.md says
+  "Build tools: MSYS2". On tree legs that directory is the stress env's,
+  whose m2 packages (pixi.toml's, for the repository's scripts) also
+  include m2-zip, m2-unzip and m2-diffutils, which r-zig-msys2-tools does
+  not bring: MSYS2's zip (`R CMD INSTALL --build`, `utils::zip()`),
+  unzip, diff and cmp then answer, where a user of the opt-in gets the
+  build tools' (Info-ZIP's zip, busybox's others), and the report line
+  says so. The conda legs have r-zig-msys2-tools' set alone. Build 16
+  removes it with r-zig-msys2-tools.
+  (Build 14's `--native-tools` and `--msys-from-tree` are gone: the first
+  is the default, the second is what the default does.)
 - `--strict`: exit 1 when a result differs from its `expect`, or when
   `--libs-smoke` was given and its line is not "pass" (FAIL, or not run).
 - `--libs-smoke[=REF]`: after the rows, run libs-zig-pixi's own
@@ -140,8 +147,7 @@ gh workflow run stress.yaml -f oses='["ubuntu-latest","macos-latest"]' -f packag
 gh workflow run stress.yaml -f packages=g2 -f distribution=both -f channel=universe
 gh workflow run stress.yaml -f packages=all -f skip=heavy -f jobs=2
 gh workflow run stress.yaml -f packages='g3 g4' -f trace=true
-gh workflow run stress.yaml -f oses='["windows-latest"]' -f packages='g3 g4' -f msys_from_tree=true
-gh workflow run stress.yaml -f oses='["windows-latest"]' -f packages=all -f skip=heavy -f native_tools=true
+gh workflow run stress.yaml -f oses='["windows-latest"]' -f packages=all -f skip=heavy -f msys_tools=true
 gh workflow run stress.yaml -f oses='["windows-latest","windows-11-arm"]' -f packages='g2 g3 g4' \
   -f distribution=both -f trace=true
 gh workflow run stress.yaml -f oses='["ubuntu-latest","windows-latest"]' -f packages='RcppArmadillo igraph' -f variant=openblas
@@ -154,9 +160,8 @@ upstream's from `pixi run fetch-zig`), `trace` (`--trace`), the builder
 (`R_ZIG_PKG_BUILDER`: auto, R CMD INSTALL and R CMD SHLIB through rzig
 build where the call qualifies, patch 0013; or make, the make path for
 every package and shared object, a make reference) and
-`msys_from_tree` (false by default; true passes `--msys-from-tree` on
-Windows), `native_tools` (false by default; true passes `--native-tools`
-on Windows) and `libs_smoke` (a libs-zig-pixi git ref, empty by
+`msys_tools` (false by default; true passes `--msys-tools` on Windows)
+and `libs_smoke` (a libs-zig-pixi git ref, empty by
 default; set, it passes `--libs-smoke=<ref>`), and `variant` (slim by
 default; full or openblas): the R the tree legs build, with that pixi
 env (`pixi run -e full build`), and run, from its compile tree
