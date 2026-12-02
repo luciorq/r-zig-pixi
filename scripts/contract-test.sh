@@ -107,6 +107,7 @@ cat > "$LIB/contract.R" <<'RCODE'
   # the builder each took, from its kept install log (keep_outputs)
   outs <- file.path(lib, "install-logs")
   dir.create(outs, showWarnings = FALSE)
+  # CRAN: env.sh's R_ZIG_CRAN, a dated snapshot (RV11).
   # CRAN mirror hiccups are real (main-branch openblas leg, 2026-09-20:
   # "SSL connect error" downloading Rcpp, then minqa failed on the
   # missing dependency): bounded retries, and fail *here* with a clear
@@ -114,7 +115,7 @@ cat > "$LIB/contract.R" <<'RCODE'
   # only warns on a failed download.
   options(timeout = 300)
   for (attempt in 1:3) {
-    install.packages(pkgs, repos = "https://cloud.r-project.org",
+    install.packages(pkgs, repos = Sys.getenv("R_ZIG_CRAN"),
                      lib = lib, type = "source", Ncpus = 4, keep_outputs = outs)
     missing <- setdiff(pkgs, rownames(installed.packages(lib.loc = lib)))
     if (!length(missing)) break

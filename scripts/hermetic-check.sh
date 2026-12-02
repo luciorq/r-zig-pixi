@@ -16,7 +16,8 @@
 #     no make and no sh, rzig's config mode (patch 0010,
 #     feat-config-rzig), exit 0 and the path of R's own CC,
 #   - installs R6 from CRAN when it is reachable (download, TLS, R's
-#     internal untar),
+#     internal untar): env.sh's R_ZIG_CRAN, a dated snapshot, as the
+#     Windows binary package's,
 #   - Windows, where the variant has tcltk (full): loads tcltk, whose
 #     Tcl/Tk must then come from the tree's own R_HOME/Tcl,
 #   - requires R to have removed its session temp directories.
@@ -93,11 +94,11 @@ if [ "$OS" = windows ]; then
   HERMETIC_ENV=(SYSTEMROOT="$(w "$sysdir")" WINDIR="$(w "$sysdir")"
     USERPROFILE="$(w "$WORK")" HOME="$(w "$WORK")" LOCALAPPDATA="$(w "$WORK")"
     TMPDIR="$(w "$WORK/tmp")" TMP="$(w "$WORK/tmp")" TEMP="$(w "$WORK/tmp")"
-    PATH="$R_BINDIR:$sysdir/System32")
+    PATH="$R_BINDIR:$sysdir/System32" R_ZIG_CRAN="$R_ZIG_CRAN")
 else
   R_BINDIR="$T/bin"
   R_START=("$T/bin/R" --vanilla --no-echo -f check.R)
-  HERMETIC_ENV=(HOME="$WORK" TMPDIR="$WORK/tmp" PATH="$T/bin")
+  HERMETIC_ENV=(HOME="$WORK" TMPDIR="$WORK/tmp" PATH="$T/bin" R_ZIG_CRAN="$R_ZIG_CRAN")
 fi
 test -x "${R_START[0]}" || { echo "error: ${R_START[0]} missing from the copied tree" >&2; exit 1; }
 mkdir -p "$WORK/lib" "$WORK/tmp" "$WORK/pk"
@@ -120,7 +121,8 @@ stopifnot(!nzchar(Sys.which("make")))   # the scenario is the base alone: no bui
 windows <- .Platform$OS.type == "windows"
 lib <- normalizePath("lib")
 .libPaths(c(lib, .libPaths()))
-repo <- "https://cloud.r-project.org"
+repo <- Sys.getenv("R_ZIG_CRAN")   # env.sh's dated snapshot (RV11)
+stopifnot(nzchar(repo))
 online <- tryCatch(length(curlGetHeaders(repo)) > 0L, error = function(e) FALSE)
 if (!windows) {
     install.packages("pk/hermeticA", repos = NULL, type = "source", lib = lib,

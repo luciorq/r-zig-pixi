@@ -190,7 +190,7 @@ no_runner() {
   [ -z "${2:-}" ] || link_object_named "$2" || fail "$1: no traced link names R_HOME/bin/toolchain/$(link_object) ($2)"
 }
 
-# --- the fixtures, from CRAN once -------------------------------------------
+# --- the fixtures, from CRAN once (env.sh's R_ZIG_CRAN, a dated snapshot) ----
 have_all=1
 for p in $PKGS; do ls "$SRC/${p}_"*.tar.gz > /dev/null 2>&1 || have_all=0; done
 if [ "$have_all" = 0 ]; then
@@ -199,7 +199,7 @@ if [ "$have_all" = 0 ]; then
     pkgs <- strsplit(Sys.getenv("PKG_PARITY_PKGS"), " ")[[1]]; dest <- Sys.getenv("PKG_PARITY_SRC")
     options(timeout = 300)
     for (attempt in 1:3) {
-      got <- tryCatch(download.packages(pkgs, destdir = dest, repos = "https://cloud.r-project.org", type = "source", quiet = TRUE),
+      got <- tryCatch(download.packages(pkgs, destdir = dest, repos = Sys.getenv("R_ZIG_CRAN"), type = "source", quiet = TRUE),
                       error = function(e) { message("download: ", conditionMessage(e)); NULL })
       if (!is.null(got) && nrow(got) == length(pkgs)) break
       if (attempt == 3) stop("could not download ", paste(pkgs, collapse = " "), " from CRAN")

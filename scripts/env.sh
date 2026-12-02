@@ -241,6 +241,16 @@ njobs() {
   nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4
 }
 
+# The CRAN of the package tests (contract-test.sh, pkg-parity.sh,
+# hermetic-check.sh): a dated Posit Package Manager snapshot, so that a
+# CRAN release cannot turn them red with no change here (b15-rzig RV11,
+# chore-review-consistency N5). It serves the sources and R 4.6's Windows
+# binaries (hermetic-check's win.binary step) as CRAN had them that day.
+# The date moves at each release; set R_ZIG_CRAN to test against another
+# (https://cloud.r-project.org: today's CRAN). The stress suite keeps
+# today's CRAN: it measures what users meet.
+export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-11-27}"
+
 # macOS deployment target: build.zig's macos_min, rzig's
 # "<arch>-native.13.0". The checks assert every Mach-O is at or below it.
 MACOS_MIN=13.0
