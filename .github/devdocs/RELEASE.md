@@ -86,8 +86,11 @@ excepted), and that every wheel says the same version.
 
 1. The release code is on one sha: a release PR with the `full-ci` and
    `upstream-zig` labels (build-r full tier and upstream-zig), plus the
-   stress dispatches the stress record names. Read every result table
-   row by row, never just the job status.
+   stress gate's dispatches on it (stress/README.md, "The release gate":
+   strict legs for conda-forge's zig on both distributions, upstream
+   zig, the full and openblas variants, and the report-only MSYS2 leg on
+   Windows). Read every result table row by row, never just the job
+   status.
 2. The bump: `build.number` is the number after universe's newest on
    every subdir (`pixi run -e pkg conda-channel-list universe <subdir>`
    for linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64).

@@ -188,7 +188,7 @@ Ordered by value.
 | M-12 | Older libstdc++ hosts (Ubuntu 22.04, RHEL 8) | R-E3 | gamma container |
 | M-13 | Standalone builds against distro GDAL and Magick++ (22.04/24.04) | R-E11 | gamma container |
 | M-14 | rpy2 or another embedder loading an older libstdc++ first | R-E4 | gamma |
-| M-15 | cargo and go in a stress feature (gifski, string2path); the Windows Rust `-lunwind` rule (O-A3) | R-E5, O-A3 | gamma + CI |
+| M-15 (b15: done, b15-stress ST2-ST5) | cargo and go in a stress feature (gifski, string2path); the Windows Rust `-lunwind` rule (O-A3). 2026-11-30: rows gifski, tok (string2path archived on CRAN) and cgo; rzig's `-lunwind` (windows.zig unwinder) and R's compilers for cc-rs and cargo (rust.zig, build.zig rustEnv) | R-E5, O-A3 | gamma + CI |
 | M-16 | `-isystem` vs `-I` for env dirs on linux | R-F10 | gamma |
 | M-17 (done b13) | gen-config captures with rzig; remove the 834-line bash shims | R-F6 | gamma + gen-config CI |
 | M-18 | Tier-2 `cflags` in rpkg LibraryOptions | O-A2 | gamma |

@@ -1229,13 +1229,17 @@ Needs (answered): B14 (a), with B37 (a).
 - [ ] Menu: `compression-level: 0` on toolchain.yaml's upload (the
       archives are already compressed), with windows-latest's step times
       (PHASE5 T a, Cc7)
-- [ ] Windows: Rust static libraries built for the r-windows clang
+- [x] Windows: Rust static libraries built for the r-windows clang
       bundles (gifski's prebuilt one) need an unwinder in a C link
       through gcc.exe: 9 undefined `_Unwind_*`/`_GCC_specific_handler`
       with both zigs; `SHLIB_LIBADD = -lunwind` fixes it (kappa,
       2026-10-15, phase 5 step 3b). Options when it comes back: a
       windows.zig rule adding `-lunwind` to image links through gcc.exe,
       or leave it to packages
+      Done 2026-11-30 (b15-stress ST3, fix-rzig-quick D9 a): windows.zig's
+      `unwinder` adds `-lunwind` to every C image link; the stress row
+      gifski (Windows: the prebuilt library) tests it: ok on kappa with
+      conda-forge's and upstream zig (b15-stress test stage)
 - [ ] Windows `-lmsvcrt` with upstream zig (PHASE5 open point L a): map
       `msvcrt` in `mingw_names` only if a real package needs it (magick
       and gifski did not reach it, 2026-10-15)
