@@ -1,0 +1,424 @@
+# b15-release: the standalone archives, the GitHub Release, PyPI and L5
+
+Build 15, lane "release". Scope: b15/scope/standalone-release.md (SR1 to
+SR14), W8 of b15/scope/wheel.md and RV12 of b15/scope/rzig-review.md,
+with the critic's corrections (b15/scope/CRITIC.md) and the resolved
+decisions (b15/DECISIONS.md, "Release"). Base: build14 head 73676a7,
+lock 0b512c3435b4 (not changed here). 2026-11-29.
+
+Nothing here publishes: every channel stays gated, and the first real
+runs (the rehearsal, then the release) are the user's, in the order of
+.github/devdocs/RELEASE.md. SR6 (the acceptance pass on the hosts) ran
+in the Test stage (2026-11-30: "Test stage" below, R-D24 to R-D28, F25
+to F41, two questions for the user); an independent review's findings
+R1 to R10 were checked and fixed in the Fix stage (2026-11-30: R-D29 to
+R-D38, F42 to F50); SR13 (the number bump) is the integration's.
+
+Tags: **V** verified (command or file:line), **I** inferred, **A**
+assumption.
+
+## What is here
+
+| file | what |
+|---|---|
+| `.github/workflows/release.yaml` | rewritten (SR3, SR8, W8, RV12): inputs `run_id`, `tag`, `github`, `draft`, `pypi` (none, testpypi, pypi); jobs `assemble` → `github-release` (draft, attestations) → `sources` (SR4) → `publish-release` (draft=false only); `pypi` (environment pypi or testpypi, pypa/gh-action-pypi-publish@v1.14.3) |
+| `scripts/release-assets.py` | new: the release's file set checked before any upload (exact archive list per platform, each `.sha256`, one wheel per name and platform tag at `<R>.post<N>`, no build tag, at most 100 MiB, METADATA name, version and `==` pins, classifiers), and SHA256SUMS |
+| `.github/workflows/release-check.yaml` | new (SR7): after a publish, on the six runners, as a user: github (curl, SHA256SUMS, `gh attestation verify`, the OS's extractors, relocate-check.R, moved), pypi or testpypi (a fresh venv, pip check, relocate-check.R `nofortran`, lane wheel's offline wheel_checks.py checks), conda (`pixi exec` from universe, relocate-check.R) |
+| `scripts/relocate-check.R` | new (SR5): R's side of a relocation check, run by the R under test: R.home() under the root, `R CMD config CC`, rlA through rzig build's tier 1, rlB through a Makevars rule (make), a Fortran R CMD SHLIB, all loaded; after a move they load again and rlC builds |
+| `scripts/verify-bundle.sh` | the recommended archive (SR1, SR2): its list, `.sha256`, in the two-archive check, extracted over the base alone in scenario 1 with recipe/test-recommended.R under the clean environment, removed after; scenario 5 (SR5): every archive by the OS's tools into a non-ASCII root, relocate-check.R, moved, again; Windows' member path budget |
+| `.github/workflows/build-r.yaml` | the recommended step archives them (`package-recommended`); `full` is packaged, verified and uploaded too (UD6 a); base and recommended archives kept 30 days from a dispatch, 7 otherwise |
+| `.github/workflows/build.yaml` | `build-full` passes `recommended: matrix.env == 'minimal' \|\| matrix.env == 'full'` (R-D29: the core `build` job's minimal leg is lane wheel's hunk) |
+| `zigbuild/toolchain/mirror.zig` | new (SR4): the copyleft sources of every SOURCES file, fetched once per URL, checksummed, with SOURCES-MANIFEST.tsv |
+| `zigbuild/toolchain/conda.zig` | `readSources`, the SOURCES writer's inverse, with tests on the writer's own output; the writer gives every git source its `rev:`, empty too (R-D30) |
+| `zigbuild/toolchain/build.zig` | mirror.zig's tests in the `test` step (one line, and the header); installBase records an env header beside R's (`lib/R/include`, the names the env's `include/` has: macOS full's libintl.h; Test stage, R-D25). Lane native owns this file (WD11): two hunks here, R-D38 |
+| `build.zig` | macOS with NLS (full): the env's libintl.h into R_HOME/include, as the Windows tree carries R's own (Test stage, R-D25, F26) |
+| `scripts/verify-tree.sh` | the records check lists that header among the env's files, and a macOS tree with ENABLE_NLS and no libintl.h fails (Test stage, R-D25) |
+| `scripts/package-standalone.sh` | the Windows `.zip` reproducible (SR11) |
+| `.github/workflows/repo.yaml` | L5 on GitHub Pages (SR10, UD7 a): one deploy of both platforms, then `verify` from the published URL |
+| `repo/README.md`, `repo/build-repo.R` | the Pages URL; repo/README.md's "Open (experimental)" |
+| `.github/devdocs/RELEASE.md` | every channel: switches, rules, one-time setup, before, publish, rehearsal, after, failures, limits (SR9) |
+| `.github/devdocs/README.md` | this record's row |
+| `.github/devdocs/feat-standalone-toolchain/TODO.md` | dated notes on three boxes (SR9) |
+
+README text (the standalone section, install from PyPI, the CI and L5
+paragraphs) is the docs lane's to integrate: b15/lanes/release/DOCS-HANDOFF.md.
+
+## Decisions
+
+The user's (DECISIONS.md, implemented as defaults the user may still
+override): UD1 a (conda, GitHub Release, PyPI after TestPyPI, L5
+experimental), UD4/WD6 a (environments pypi and testpypi with the user
+as reviewer, main only; input none/testpypi/pypi), UD5/WD7 a (mirror the
+copyleft sources with a manifest), UD6 a (full bases and their
+recommended archive), UD7 a (immutable releases; L5 on GitHub Pages;
+Pages is the user's switch), UD8 a (no signing; document quarantine and
+Mark of the Web), UD9 (measure; document R-admin's rule, no build-16
+quoting item), WD1 (`<R>.post<build>`), D6 a (exact tag of
+pypa/gh-action-pypi-publish).
+
+Mine, by default (2026-11-29):
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D1 | where release.yaml's file checks live | **a stdlib Python script, scripts/release-assets.py**; inline bash in the workflow | one implementation run on real artifacts locally (F14-F16); bash cannot read wheel METADATA without unzip and a parser; the runner's python3 runs it |
+| R-D2 | the PyPI jobs | **one `pypi` job, `environment: ${{ inputs.pypi }}`**; two jobs (W8) | one step list; a trusted publisher binds the environment's name, which is literally `pypi` or `testpypi` |
+| R-D3 | PyPI and the GitHub Release in one dispatch | **pypi=pypi only with github=false, after the release is published, its SHA256SUMS equal to the run's**; both in one run | PyPI's files are the only irreversible upload: they go only once the release they mirror is public and checked (release-check github) |
+| R-D4 | which runs may skip conda | **only a rehearsal: github=true, draft=true, pypi none or testpypi**; draft with pypi none only (SR3 point 4) | SR9's rehearsal uses TestPyPI; a rehearsal draft says so in its first line |
+| R-D5 | publishing with immutable releases | **every file into a draft first; `publish-release` publishes after `sources` when draft=false** | an immutable release takes no file after it is published (UD7 a) |
+| R-D6 | the sources' shape on the release | **one tar (`R-<ver>-<N>-sources.tar`) and SOURCES-MANIFEST.tsv, both attested**; one asset per source | 47 assets more on a page of 147 otherwise; one download; the manifest lists each file's URL and sha256 |
+| R-D7 | how mirror.zig runs | **`zig run -OReleaseSafe zigbuild/toolchain/mirror.zig`, its tests in the toolchain build's `test` step**; a `mirror` step of that build (SR4's design) | a step would need an early return before that build's CONDA_PREFIX check, in lane native's file; `zig run` needs no env; one line in the test list |
+| R-D8 | mirror.zig's downloader | **its own, fetch.zig's loop for one URL (about 40 lines), plus an http retry for checksummed URLs (F2)**; fetch.zig's `download` factored into a shared module (SR4) | lane rzig reshapes fetch.zig in this wave (RV2, RV5); factoring now would collide with it. Integration or build 16 can merge the two |
+| R-D9 | what mirror.zig fetches | **every `source:` of a record whose licence names GPL, LGPL, AGPL or MPL (anywhere in the expression, a disjunction too), minus MSYS2's binary `.pkg.tar.*`; its feedstock at the recorded commit; R's tarball (one more SOURCES block, written by the workflow)**; also r-zig's own feedstock lines | the binary package is not source (its `.src.tar.*` beside it is); r-zig's own lines name this repository and a path: the release tag's source archive |
+| R-D10 | relocation tests: where the archives are extracted | **verify-bundle.sh (bash) with the OS's tools, the R checks in relocate-check.R, shared with release-check.yaml**; extraction inside R (SR5) | the OS's extractors are what the README tells users (System32 tar.exe, macOS bsdtar, GNU tar), and R's untar only for Windows' `.tar.xz`, as the README says |
+| R-D11 | the path CI relocates into | **non-ASCII without a space: `rzü` (Windows `rzü中`), then `movedü`**; with a space | R's own rule (critic 4, UD9): a space is not supported (F5) |
+| R-D12 | the locale of the relocation runs on unix | **a UTF-8 locale (linux C.UTF-8, macOS en_US.UTF-8), the rest of `env -i` as before** | in the C locale R's own system2() stops on a non-ASCII command (F6); a shell that shows such a path has a UTF-8 locale |
+| R-D13 | Windows' path budget | **150 characters under the top directory, checked per archive in scenario 5** | measured maximum 120 (F11); leaves 109 of MAX_PATH's 259 to the user's directory |
+| R-D14 | release-check.yaml's channel inputs | **booleans `github`, `conda`, a choice `pypi` (none, testpypi, pypi)**; one text list | `testpypi` contains `pypi` as text |
+| R-D15 | release-check's wheel leg | **relocate-check.R `install nofortran` with the venv's Rscript, then lane wheel's `scripts/wheel_checks.py` `user-library`, `finder` and `frontend` with the command line wheel-test.sh uses (a warning while the script is not in the tree)**; self-contained wheel checks; also its `rpy2` checks | the wheels have no flang (PyPI has none); the critic: reuse, do not duplicate; the offline checks only, so a third-party rpy2 release cannot fail a release check (wheel-test runs those on every commit) |
+| R-D16 | which legs make a recommended archive | **every leg that builds the recommended packages (the build-r step); the release expects slim, minimal and full (release-assets.py's default)** | WD3 a builds them on every minimal leg; one rule for every flavor. The legs: build's default legs in the full tier (slim), build-full's `minimal \|\| full` (here, R-D29) and build's linux-64 minimal leg (lane wheel's hunk) |
+| R-D17 | artifact retention of the bases | **30 days from a dispatch, 7 otherwise** | a release a week after its build run would find no bases (SR1); the groups keep 30 |
+| R-D18 | L5's site | **one Pages deploy with both platforms, `site/linux/<key>/<x.y>/src/contrib` (binaries and PACKAGES* only), then `verify` from the published URL**; per-arch deploys | a deploy replaces the site, so both must be in it; a user's URL check closes b14-l5 F2's kind of doubt with the real host |
+| R-D19 | SR11 | **reproducible now: the tree's mtimes set to the epoch (at least 1980) before zip, names sorted, `zip -X`, TZ=UTC0**; defer to build 16 (SR11's default) | six lines; tar's `--mtime` done the only way zip allows; the next `zig build` copies the touched files again (seconds) |
+| R-D20 | SR14, one-line installers | **none in build 15** | two more scripts (sh and PowerShell) against the simplicity rule; `curl ... \| sh` would bypass the SHA256SUMS and attestation checks the release otherwise asks for; the archives need only tar, and pixi, conda and pip are the managed ways. Revisit if users ask |
+| R-D21 | the release text | **release.yaml writes the fixed part (files, install, requirements, browser marks, verify, source) and includes `chore-release-<N>/NOTES.md` when it is on main** | the critic's split (DOC-14 writes NOTES.md) |
+| R-D22 | the PyPI names release.yaml expects | **six: r-zig, r-zig-compilers, r-zig-build-tools, r-zig-extras, r-zig-recommended, r-zig-toolchain** (release-assets.py's default) | b15/lanes/wheel/PYPI-NAMES.md (lane wheel owns the list, WD1): the same six names, the same `<R>.post<N>` version and the same six platform tags as release-assets.py's table (checked 2026-11-29) |
+| R-D23 | the other actions' pins | **as the repository's (major tags): attest-build-provenance@v4, upload-pages-artifact@v5, deploy-pages@v5, checkout@v7, upload/download-artifact@v7/@v8; pypa/gh-action-pypi-publish@v1.14.3 exact** | RV12/D6 a covers the publish action, the only one that was on a branch |
+
+Test stage (2026-11-30), mine by default; R-D25 is also a menu for the
+user below:
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D24 | release-assets.py's `--recommended` default | **`slim minimal full`**; `slim full` (the code before) | R-D16 and RELEASE.md's count (147) say three; with WD3 a the minimal legs run build-r's recommended step, which now archives them, so `slim full` would stop the release on "unexpected file R-<v>-minimal-<P>-recommended" (F25) |
+| R-D25 | macOS full's packages with NLS cannot compile (F26), which SR2's full recommended step turns into a failing full-tier leg on both macOS runners | **(a) the env's libintl.h (libintl-devel) into R_HOME/include on macOS with NLS (build.zig), installBase records it, verify-tree checks it**; (b) full's recommended archive on linux and Windows only; (c) no full recommended archive in build 15 | (a) is what the Windows tree already does with R's own header (build.zig, the include step) and what CRAN's macOS toolchain provides; it fixes every user's NLS package on macOS full too, not only the recommended ones; measured on both macOS arches (F26). (b) and (c) ship a full macOS base on which Matrix and nlme cannot be installed from source |
+| R-D26 | mirror.zig against a server zig's TLS cannot reach | **no retry after TlsInitializationFailed, six tries over http**; three over http (before); curl as a fallback | F27: the handshake fails the same way every time; over http savannah's redirector picks a mirror per request and one run met three timeouts in a row; curl would add a host tool to a Zig step |
+| R-D27 | the notes' Linux requirements | **name `tar` and `xz`** (xz-utils) | F30: GNU tar runs xz for the compilers' `.tar.xz`, and minimal images lack it |
+| R-D28 | base.rdx naming the builder's R user library (F28) | **recorded for the owner of the build's R runs (lanes recipe/rzig), not fixed here**; fixed here | not this lane's code (build.zig's R runs); the Test stage's own runs avoid it: an empty XDG_DATA_HOME on delta, and on omicron the user libraries the Test stage's wheel runs had made removed |
+
+Fix stage (2026-11-30): an independent review of the lane's diff
+reported R1 to R10 (one medium, nine low); each was checked against the
+code (F42 to F49) and handled as below, mine by default. The review text
+the lane received ends inside R10, so a finding after R10, if any, was
+not seen here.
+
+| id | review | question | options (chosen in bold) | reason |
+|---|---|---|---|---|
+| R-D29 | R1 | which legs of build.yaml build the recommended packages, with lane wheel's minimal (WD3 a) | **build-full here `matrix.env == 'minimal' \|\| matrix.env == 'full'`; the core `build` job's minimal leg stays lane wheel's hunk**; `full` only, the union left to integration; also copy lane wheel's core line here | the integrator takes this lane's build-full line and lane wheel's build line, no new text; either lane's build-full line alone loses one flavor's recommended archives on six platforms (assemble: `missing archive`); a copy of lane wheel's core line would be a second hunk on the same lines with other comments |
+| R-D30 | R2 | a git source with no revision in SOURCES | **the writer gives every git source `rev:`, empty too; mirror.zig lists a git source with no revision as a problem**; mirror.zig guesses (a checksum-less URL ending `.git`); every checksum-less URL a problem | the round trip is then exact, with no guess (`https://github.com/o/r` has no `.git`); conda-build packages may have a URL with no checksum, which mirror.zig still takes (as feedstocks); no SOURCES of run 46319705915 has a git source, so no tree changes (F50) |
+| R-D31 | R3 | archives whose SOURCES the sources job cannot read | **every archive but the recommended ones must extract (tar or unzip status 0) and hold at least one SOURCES; the recommended ones are skipped**; tolerate tar's "not found" only | the recommended archives have none by design (package-standalone.sh's recommended mode archives the packages' library alone), their source is R's tarball (`src/library/Recommended`), which the job mirrors; tar's "not found" and a damaged archive share exit status 2 |
+| R-D32 | R4 | a re-run of `sources` after a partial upload | **`gh release upload --clobber`**; delete the two names first | the target is still a draft (publish-release needs sources), where replacing is allowed; one flag |
+| R-D33 | R5 | URLs mirror.zig cannot name a file for | **a problem each (`names no file`; a file name two other URLs took), the run goes on and exits 1**; the error returns | the header's contract: everything not mirrored is listed, then status 1 |
+| R-D34 | R6 | release-check's Windows paths in clean_r's PATH | **`T`, RUNNER_TEMP as bash's path (`cygpath -u` on Windows), written into clean.sh; the extract and PyPI steps root their trees and the venv there**; leave RUNNER_TEMP | GitHub's RUNNER_TEMP is `D:\a\_temp`, and its drive colon splits clean_r's `:`-separated PATH; verify-bundle.sh's scenario 5 uses MSYS paths for the same check (F47) |
+| R-D35 | R7 | the PyPI leg's PATH on linux and macOS | **the comment corrected: PATH is /usr/bin:/bin alone (rzig finds zig through Renviron.site's ZIG_BIN), Windows the venv's Scripts first**; prepend the venv's bin on unix | the run the Test stage passed (F38) and the stricter case: with the venv's python3 on PATH, rzig's `python3 -m ziglang` fallback would hide a broken ZIG_BIN |
+| R-D36 | R8 | attestation coverage in the notes and RELEASE.md | **the text says what is attested: each archive and wheel (the files SHA256SUMS lists), the sources tar and SOURCES-MANIFEST.tsv; the `.sha256` files and SHA256SUMS are checksums**; attest those too | SHA256SUMS's entries are attested one by one; attesting a checksum of attested files adds nothing |
+| R-D37 | R9 | where RELEASE.md's one-time setup finds the PyPI names | **`scripts/release-assets.py`'s `--names` default (what release.yaml checks and uploads), the six named beside it**; the wheel lane's scratch file | the checklist must not point outside the repository |
+| R-D38 | R10 | this lane's two hunks in zigbuild/toolchain/build.zig, lane native's file (WD11) | **keep both, recorded here and in INTEGRATION.md: mirror.zig's line in the test list (the critic's order for that file names SR4) and installBase's unix `lib/R/include` row (R-D25)**; move them to lane native | the row is part of R-D25: without it verify-tree fails on the copied libintl.h (`from the env, no file: line`, scripts/verify-tree.sh's records check); W11's reason below is corrected: it is not taken because no stage of this lane took new features, not because of the file's owner |
+
+### Questions for the user from the Test stage (★ is implemented or proposed)
+
+**Q1. macOS full and libintl.h (R-D25, F26).**
+(a) ★ keep the fix: the env's libintl.h (libintl-devel, LGPL-2.1, the
+header of the libintl.8.dylib the tree already ships) in R_HOME/include
+on macOS with NLS, recorded in share/licenses/SOURCES and checked by
+verify-tree; full's recommended archive on all six platforms.
+(b) drop it: full's recommended archive on linux and Windows only
+(build-full's `recommended`, release-assets.py and the notes get a
+macOS exception); macOS full cannot compile Matrix, nlme, foreign, rpart
+or cluster from source.
+(c) drop it and full's recommended archive on every platform in build
+15.
+
+**Q2. An R user library on the build host ends up in base.rdx (F28, F40).**
+(a) ★ in build 15: build.zig runs its R steps with `R_LIBS_USER=NULL`
+(the lane that owns those runs, recipe or rzig), so a host where a
+wheel's R created its user library builds the same tree.
+(b) document "no r-zig user library on a build host" now; fix in build 16.
+(c) leave it: CI runners start empty.
+
+## SR10: L5's second design review
+
+| # | question | answer | evidence |
+|---|---|---|---|
+| R1 | hosting | GitHub Pages (UD7 a): implemented in repo.yaml, never run; Pages is the user's switch | F17 (the layout served under a sub-path installs) |
+| R2 | key | keep `linux-<arch>-rzig1` | F12: libR exports identical, build 13 against this tree; check build 15's final libR again before the first publish |
+| R3 | list | the 14 rows (16 packages) for the first publish | unchanged (experimental) |
+| R4 | cadence | a dispatch per release (RELEASE.md Publish 12) and by hand; no schedule | a schedule needs a gate that works without inputs |
+| R5 | xml2 carries ICU | keep (U7) | unchanged |
+| R6 | label | still experimental in build 15 | first publish |
+| R7 | macOS and Windows binaries | not in build 15 | unchanged |
+| R8 | a deploy holds one R x.y | open: a run for a new x.y drops the old x.y until the site is assembled from both | repo/README.md "Open (experimental)" |
+| R9 | b14-l5's "Not verified" | listed in repo/README.md's "Open": another OpenMP runtime already loaded, Python `-S`, rpy2 3.5 and `pip install -e` | the critic, section 2.4 |
+
+The first publish needs a published build of at least 14 on universe;
+`_14` was not there on 2026-11-29 (F20).
+
+## Findings
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F1 | V | **The Windows archives' `.sha256` files say `<hash> *<name>`** (sha256sum's binary mode, MSYS's on Windows): all twelve Windows ones of run 46319705915. `sha256sum -c` takes both; release-assets.py first rejected them (its harness run), now accepts the `*` |
+| F2 | V | **zig 0.17.1's TLS client cannot reach download.savannah.gnu.org**: `TlsInitializationFailed`, three tries (the server: TLS 1.2, ECDHE-ECDSA-AES256-GCM-SHA384, P-384; curl succeeds); its http URL redirects to a mirror and works. mirror.zig retries a checksummed https URL over http (freetype-2.14.3.tar.gz, sha256 checked) |
+| F3 | V | **zig 0.17.1's std.http.Client panics** (`client.now.?`, std/http/Client.zig:352) when an http URL redirects to https and no request had loaded the CA bundle. mirror.zig loads it before the first request |
+| F4 | V | **The mirror on run 46319705915's six platforms**: 49 SOURCES files, 47 copyleft sources, 806,650,421 bytes, every checksum verified; largest gcc-16.2.0 (193 MB), gcc-15.3.0 (179 MB), msys2-runtime's source (129 MB), MSYS2 gcc's source (107 MB), R (40 MB). With ND-D1 a the m2 sources (about 300 MB) leave the archives. Licences: 15 GPL-3.0-or-later, 13 LGPL-2.1-or-later, 4 GPL-3.0-only WITH GCC-exception-3.1 and others (delta, ~/rz/b15-release-mirror2.log) |
+| F5 | V | **A space in the install path (UD9)**: R starts and installs an R-only package; `R CMD config CC` and `R CMD INSTALL` of a C package fail at Makeconf line 10, `include $(R_SHARE_DIR)/make/vars.mk`, whose comment in R's own Makeconf is "This fails if it contains spaces, or if it is quoted". linux-64 (delta, `r z ü`) and osx-arm64 (omicron). R-admin's rule, documented; no build-16 item |
+| F6 | V | **The C locale and a non-ASCII path**: R's system2() stops with "unable to translate ... to UTF-8" (delta, `env -i` without LANG). With LANG=C.UTF-8 it runs (scenario 5) |
+| F7 | V | **Scenario 5 and relocate-check.R pass**: delta linux-64 slim, full and minimal through verify-package, both passes (`rzü` to `movedü`; GNU tar); omicron osx-arm64 on run 46319705915's archives (bsdtar, `rzü`, moved); kappa win-64 on its archives (System32 tar.exe for the zips, R's untar for the `.tar.xz`, `rzü中` then `movedü中`) |
+| F8 | V | **kappa's C: makes 8.3 names**, so R's paths there are short ones (`R CMD config CC`: `C:/Users/admin/RZD899~1/RZ8B89~1/R-46~1.2-Z/.../gcc.exe`) and make never sees the non-ASCII name. A volume without 8.3 names is not verified (UD9's VHDX needs the user's yes) |
+| F9 | V | **macOS quarantine** (omicron, macOS 26): `/usr/bin/tar` copies a quarantined archive's attribute to every file (`0283;...`); the quarantined R blocks at exec over ssh (no dialog possible; `spctl --assess`: rejected); `xattr -dr com.apple.quarantine R-4.6.2-zig` before the first run lets it run at once; after a blocked run, removing the attribute did not unblock it within 40 s |
+| F10 | V | **Windows Mark of the Web** (kappa, Windows 11 22H2, 22621): a zip with Zone.Identifier ZoneId=3: neither System32's tar.exe nor PowerShell 5.1's Expand-Archive copies it to R.exe; Rscript runs from ssh; `Unblock-File` removes the zip's mark. Explorer's extractor (which copies it) not tested here: the Test stage |
+| F11 | V | **The longest member path** under `R-4.6.2-zig/`: 120 characters (the extras zip's cmake module, the compilers `.tar.xz`'s mingw `.def`), bases 81, build tools 92 (run 46319705915) |
+| F12 | V | **libR's exports did not change**: 1258 defined dynamic symbols in universe's `_13` libR.so and in this tree's (build 14 base), no difference (`readelf --dyn-syms`, delta) |
+| F13 | V | **Wheels `.post14` to `.post15`** (fixtures of run 46319705915's linux-64 wheels): `pip install -U r-zig-toolchain` and `uv pip install --upgrade r-zig-toolchain` move all four together, `pip check` clean, R runs; `pip install -U r-zig` alone breaks the groups' `==` pins (pip says so; `pip check` exits 1): the README's rule is to upgrade r-zig-toolchain |
+| F14 | V | **twine 7.0.0 `check --strict`** passes on the 24 fixture wheels; their classifiers are in trove-classifiers 2026.9.21.13 |
+| F15 | V | **release-assets.py**, 17 cases on run 46319705915's files as a `v4.6.2-14` release: the real set passes (30 archives, 24 wheels, SHA256SUMS of 54 lines that `sha256sum -c` verifies); each of 16 doctored sets fails with its reason (archive missing, extra file, no or wrong `.sha256`, tag's R or build not the checkout's, a build-tagged wheel, two wheels of a name, a missing wheel, an old version, a wrong pin, an unknown classifier, a wheel over 100 MiB, an unknown name, the six names, the full flavor) |
+| F16 | V | **release.yaml's assemble checks**, 22 cases against a fake gh (scratch harness): release, rehearsals, conda skipped, pypi ordering, docs-only commits since the run, code changed, not an ancestor, published or draft release, tag elsewhere, push run, branch, workflow, failed run, existing release, bad inputs: each as designed |
+| F17 | V | **The Pages layout**: repo.yaml's site step on a two-platform artifact tree keeps only binaries and PACKAGES*; served under `/r-zig-pixi/linux/linux-x86_64-rzig1/4.6`, `install.packages()` of a binary from it with universe's `_13` R works |
+| F18 | V | **The reproducible zip**: the same tree zipped after other mtimes and under another TZ gives identical bytes and the members of run 46319705915's zip (delta, conda-forge's zip). MSYS's zip on Windows: CI only |
+| F19 | V | The critic's wrong claim 2 holds: release.yaml's old regex skipped a build-tagged wheel; release-assets.py reports it (F15) |
+| F20 | V | `r-zig-slim ==4.6.2 *_14` is not on universe (2026-11-29, 22:3x): L5's first build and the conda leg of release-check wait for a published build |
+| F21 | V | **SR1/SR2 on delta**: `package-recommended` for slim and full (24,977,249 and 24,981,659 bytes, 681 files), verify-package passes with them (test-recommended.R under `env -i`: 15 loaded), full's tcltk check passes (`tcltk OK`) |
+| F22 | V | All twelve PyPI and TestPyPI names were free (404) on 2026-11-29 |
+| F23 | V | actionlint with shellcheck: no finding on any workflow; `shellcheck -S warning` on verify-bundle.sh and package-standalone.sh: the same 2 and 1 findings as the base |
+| F24 | V | `pixi run toolchain-test` passes with conda-forge zig and with upstream zig (`ZIG_BIN=$(pixi run fetch-zig)`), its `test` step now 10 runs (mirror.zig's added; `--summary all`); `zig fmt --check zigbuild/toolchain/` clean; relocate-check.R's `nofortran` mode and its usage error checked on delta |
+
+Test stage (2026-11-30, lock 0b512c3435b4):
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F25 | V | **release-assets.py's `--recommended` default was `slim full`**, while R-D16, RELEASE.md's count (147) and INTEGRATION.md say slim, minimal and full. With WD3 a the minimal legs run build-r's recommended step, which archives them, and `slim full` then reports `unexpected file R-4.6.2-minimal-<P>-recommended.<ext>` (5 of 5 left in the harness's set): fixed (R-D24). The default set, 54 archives and 36 wheels (full, minimal's and full's recommended archives, r-zig-extras and r-zig-recommended fixtures), passes with SHA256SUMS of 90 lines that `sha256sum -c` verifies; one minimal recommended archive removed fails (delta, harness-assets.sh) |
+| F26 | V | **macOS full: packages with NLS do not compile.** Rconfig.h has `#define ENABLE_NLS 1` and lib/ has libintl.8.dylib, but R_HOME/include has no libintl.h and Makeconf's CPPFLAGS is empty, so `pixi run -e full recommended` fails on osx-arm64: `./foreign.h:34:10: fatal error: 'libintl.h' file not found` (foreign, rpart, Matrix, nlme, cluster; 7 of 16 steps). linux has glibc's header; Windows' full has R's own in R_HOME/include (build.zig's include step). SR2's `recommended: matrix.env == 'full'` would fail both macOS full-tier legs, and users could not install Matrix or nlme from source on macOS full. Experiment: the env's libintl.h (libintl-devel 0.25.1, the libintl.8.dylib's) placed beside R's headers: 15 of 15 build, load and compute; foreign.so and rpart.so leave `libintl_dgettext` undefined with no libintl load command (`-undefined dynamic_lookup`), resolved from the libintl.8.dylib libR loads. The fix (R-D25) on osx-arm64 and osx-64: full builds, verify-tree passes (480 records, libintl-devel's licence texts; without the header the new check fails), recommended, verify-recommended, package-recommended and verify-package (both passes, the recommended archive, scenario 5, Tcl/Tk) pass. linux: the trees' SOURCES keep the same file, package and source lines (F37) |
+| F27 | V | **mirror.zig and download.savannah.gnu.org**: zig 0.17.1's TLS fails there and on download-mirror.savannah.gnu.org (TlsInitializationFailed, every try); mirrors.kernel.org/nongnu has another layout (404). Over http savannah's redirector picks a mirror per request: in one harness run three http tries timed out (`error: 1 source(s) not mirrored`), in five probes the http fallback worked, once after two timeouts. curl from delta: https 1.3 s, http 15.5 s (other mirrors). With R-D26 (no retry after a failed handshake, six http tries) the sources step passes: 70 SOURCES files (the full and recommended archives added), 49 copyleft sources, 810,084,329 bytes, every checksum verified, the tar and SOURCES-MANIFEST.tsv; a re-run downloads nothing (delta) |
+| F28 | V | **base.rdx stores the builder's R user library.** R's build serializes `.libPaths()`'s closure into base.rdx; with `~/.local/share/R/<platform>-zig/4.6` present at build time, `.lib.loc` there is that path and `"library"`, and verify-tree fails with `lib/R/library/base/R/base.rdx ... names the build machine` (delta: default, full, minimal; omicron osx-64). The r-zig wheel's R creates that directory at its first start (make-wheel.py's Rprofile addition, by design), so running a wheel on a host and then building R there leaks the path (delta's dated 22:46 on 2026-11-29; omicron's two were the Test stage's own wheel runs, removed). The same tree built with an empty XDG_DATA_HOME: verify-tree passes, `.lib.loc` is `"library"` (delta, all three flavors). Not this lane's code (R-D28); a candidate fix: the build's R runs with `R_LIBS_USER=NULL` |
+| F29 | V | **SR6, docker on delta, this tree's linux-64 slim, its recommended archive and the groups**, extracted by the image's tar into `/w/rzü` under `env -i` with the image's UTF-8 locale: centos 7 (glibc 2.17, en_US.utf8), rocky 8.10, ubuntu 20.04, 22.04 and 24.04, debian 12, fedora 45, opensuse leap 15.6, arch: R starts, `capabilities()`, relocate-check.R (C through rzig build, a Makevars rule through make, Fortran), a C++ package (string, vector, an exception), test-recommended.R (15), the move: all pass, 18 to 31 s each. alpine 3.20 (musl): `.../bin/exec/R: not found` (no glibc loader), as documented. linux-aarch64 (run 46319705915's archives) under qemu: ubuntu 24.04, rocky 8.10, debian 12 pass |
+| F30 | V | **xz and tar in minimal images**: debian 12, ubuntu 20.04 to 24.04 and rocky 8 have no `xz`, so GNU tar cannot unpack the compilers' `.tar.xz`; opensuse/leap has no tar. The notes and the docs handoff now name xz (R-D27) |
+| F31 | V | Under qemu-user (arm64 on delta) the image's GNU tar failed some mkdirs with "Invalid argument"; the same archives extract natively. A qemu artifact; the arm64 runs used a host-extracted copy |
+| F32 | V | `check-wheel-contents` on the 24 fixtures: warnings only, W002 (byte-identical copies: COPYING, Rscript, zoneinfo), W007/W008 (r-zig-toolchain; r-zig-compilers on macOS and Windows carry no files), W010 (data only); no error, exit 1 since warnings fail by default. `twine check --strict` (release.yaml's) passes on all 36 wheels of the default set |
+| F33 | V | The GitHub API gives what assemble parses: `compare/18df265...e999d92` is `ahead` with 50 files, the reverse `behind`; run 45381914199's path, event, branch and conclusion; build.yaml's job is named `conda-publish` (:386). Every action ref of the changed workflows exists; attest-build-provenance@v4 takes `subject-checksums`; pypa/gh-action-pypi-publish v1.14.3 is the newest v1 release (2026-10-20) |
+| F34 | V | **Explorer's extractor** (kappa, Shell.Application CopyHere, Windows 11 22H2): from a zip with ZoneId=3 every file gets the mark (R.exe and the DLLs: `ZoneId=3 ReferrerUrl=<the zip>`); after `Unblock-File` on the zip, none. Rscript runs from ssh either way (SmartScreen asks only for interactive starts). With F10: tar.exe and Expand-Archive copy no mark |
+| F35 | V | **SR8 upgrade**, `.post14` to `.post15` fixtures of run 46319705915: win-64 (kappa), osx-arm64 and osx-64 (omicron, an x86_64 Python under Rosetta): `pip install -U r-zig-toolchain` and `uv pip install --upgrade r-zig-toolchain` move all four, pip check and uv pip check clean, R runs; `pip install -U r-zig` alone breaks the pins (pip check says so), as on linux (F13) |
+| F36 | V | **SR11 on delta** (Info-ZIP 3.0, the zip branch's commands): the same tree zipped after every mtime changed and under TZ=Asia/Tokyo gives the same bytes; every member has one DOS time and no extra field; an epoch of 0 becomes 1980-01-01 |
+| F37 | V | linux trees of the fixed build against the first: SOURCES differs only in `changed:` sha256 lines of files conda rewrote with each env's own prefix (the two checkouts' envs differ), the file, package and source lines are identical (slim 74, full 484, minimal 23 files), and include/ has no libintl.h |
+| F38 | V | **release-check's legs on delta** from the workflow's own steps: github (curl shim for the release URLs, SHA256SUMS of the default set, `/usr/bin/tar`, relocate-check in `rzü`, moved), pypi (the linux-64 fixtures through PIP_FIND_LINKS: pip check, `R --version`, relocate-check nofortran; with the wheel lane's wheel_checks.py: user-library and finder pass, frontend fails on these pre-W1 wheels at `-lpcre2-8`, the LIBS that WD5 a removes), conda for real (universe's `_13`: relocate-check install in that env). `gh attestation verify`: CI only |
+| F39 | V | **L5 into the standalone R (SR6's cross-channel case).** universe's `_13`: build-repo.R refuses every compiled binary (`rpath other than $ORIGIN ... rzig before build 14 ignores R_ZIG_ENV_RPATH`), as designed. With this tree's own conda packages (`pixi run -e pkg conda-package`, the fixed tree: 7 linux-64 packages `_14`, rattler-build's tests included, 898 s) as a local channel: build-repo.R builds 16 of 16; install-test.R passes 14 of 14 smokes with that `_14` R and with this tree's standalone slim R (the base archive alone, `env -i`), whose bundled libraries load from R's own lib/ (delta) |
+| F40 | V | **F28 on Windows too**: kappa's default `verify-tree` names `C:/Users/admin/AppData/Local/R/win-64-zig/4.6` in base.rdx; that directory dates from 23:02 on 2026-11-29 (another lane's wheel test), before this stage's kappa runs. kappa's first `package-toolchain` failed on `cannot open file '...\zig\include\popcntintrin.h': permission denied` in the freshly installed env (busybox's compile); the retry passed (a transient lock on a new file, I) |
+| F41 | V | **SR11 on Windows** (kappa, MSYS's zip through package-standalone.sh): the recommended, build-tools and extras zips packaged again, the toolchain tree installed afresh (new mtimes), have the same sha256; the base zip of one tree twice has the same sha256 (`bash scripts/package-standalone.sh` alone). The `package` task itself gives another base zip each time: on Windows every `pixi run build` runs R's base packages again (methods' "initializing class and method definitions" in each log, the first time before any zip had touched dist/slim), where linux and macOS reuse the cache, and 54 of 2,170 members differ (DESCRIPTION's `Built:`, Meta/package.rds, R.dll, R.exe, ...). The zip is reproducible; a rebuilt Windows base is not. The rebuild is the build's (I: pre-existing, not this lane's change) |
+
+Fix stage (2026-11-30, lock 0b512c3435b4): the review's findings
+checked against the code. All ten hold; the evidence is the base of
+this stage's edits (line numbers before them).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F42 | V | **R1, build.yaml's build-full `recommended`.** This tree passed `matrix.env == 'full'` (build.yaml:245), lane wheel's tree `matrix.env == 'minimal'` on the same line (wt/b15-wheel build.yaml:244), and release-assets.py's default expects a recommended archive for slim, minimal and full (:213). Either line alone stops assemble (`missing archive`). This tree's make-wheel.py makes four names (scripts/make-wheel.py:92-94), so this tree alone fails assemble anyway (12 wheels missing): the release needs both lanes. Fixed: R-D29 |
+| F43 | V | **R2, a git source with no revision.** writeUpstream wrote ` rev:` only when non-empty (conda.zig:350-351), readSources read a one-word `source:` back as a URL with no checksum, and mirror.zig fetched it and took any content (mirror.zig:228-230). recipeSources gives an empty rev for a `git:` source pinned by a branch only. Fixed: R-D30; conda.zig's two writer tests cover it, mirror.zig's new test the problem |
+| F44 | V | **R3, the sources job's extraction.** `tar ... 2> /dev/null \|\| true` (release.yaml:389-390) and `unzip ... \|\| [ $? = 11 ]` let a damaged archive, or one whose SOURCES moved, drop out of the mirror with no error. The real recommended archives have no SOURCES (package-standalone.sh's recommended mode archives R's library only; the Test stage's real linux-64 recommended archives gave none, logs/test-stage/delta/rel). Fixed: R-D31 |
+| F45 | V | **R4, `gh release upload` without `--clobber`** (release.yaml:419): a re-run after a partial upload stops on the asset name the first attempt left, while RELEASE.md said to re-run. Fixed: R-D32 |
+| F46 | V | **R5, mirror.zig's error returns.** plan() returned error.BadUrl (no `/`, or a URL ending in `/`; mirror.zig:146-147) and error.FileNameTaken (:167), ending the run with a Zig error trace instead of the header's list of problems and status 1. Fixed: R-D33. Side effect: a record whose only sources are listed problems no longer also gets `no source recorded` |
+| F47 | V | **R6, release-check's Windows PATH.** GitHub gives RUNNER_TEMP in Windows form (`D:\a\_temp`), which Git Bash keeps; the extract step's root and the PyPI step's venv were built from it (release-check.yaml:135, :149, :160), so clean_r's `PATH="$bin:/c/Windows/System32"` held a drive colon in a `:`-separated list. On kappa (Git for Windows' bash 5.2.37, the shell of `shell: bash` there, RUNNER_TEMP `C:\Users\admin\rz-b15-release\tmp`) a native program started by clean_r with the old bin sees PATH `C` ; `C:\Users\...\movedü中\...\bin\x64` ; `C:\Windows\System32`: MSYS splits at the drive colon and the rest resolves against the current drive, so R's bin\x64 is there only because the current drive is the same (on a runner, `D`). With `T` (`/c/Users/...`): exactly R's bin\x64 and System32. Fixed: R-D34 |
+| F48 | V | **R7, R8, R9: records that said more than the code.** release-check's PyPI leg said the venv's Rscript directory was first on PATH (release-check.yaml:168), but on unix clean_r sets PATH=/usr/bin:/bin (:101); the notes offered `gh attestation verify` for "any file" (release.yaml:336) and RELEASE.md said "attests each" (:126), but the `.sha256` files and SHA256SUMS are not attested (`subject-checksums: release/SHA256SUMS`, :248); RELEASE.md's one-time setup named a scratch file outside the repository (:63). Fixed: R-D35 to R-D37; DOCS-HANDOFF.md's attestation sentence too |
+| F49 | V | **R10, file ownership.** zigbuild/toolchain/build.zig is lane native's (DECISIONS.md WD11); this lane has two hunks there (the test list, installBase's unix list), while this record gave that ownership as the reason for not taking W11. Kept, with the reason (R-D38); W11's note corrected |
+| F50 | V | **The Fix stage on delta** (run 46319705915's set as v4.6.2-14, full and the recommended archives copies of slim's): the strict sources step extracts 36 archives (the 18 recommended skipped) into 55 SOURCES files, 577 `source:` lines, none a git source and none a one-word URL, so R-D30's writer change alters no tree; mirror.zig -n plans 47 sources with no problem, the Test stage's manifest less readline's two (full's real linux-64 SOURCES there); each negative case stops the step: a base without SOURCES (tar: Not found, status 2), a truncated tar.gz (Unexpected EOF), a zip without SOURCES (unzip status 11), a bad .tar.xz (status 2); a recommended archive alone is skipped; the fake gh records `release upload ... --clobber` |
+
+## Tests (where and what)
+
+Logs, the mirror's SOURCES-MANIFEST.tsv and the scratch harnesses:
+b15/lanes/release/logs/ (the shared scratch on gamma).
+
+| host | what | result |
+|---|---|---|
+| delta | unit tests: `zig test` mirror.zig (20) and conda.zig (17); `pixi run toolchain-test` | pass |
+| delta | build default, full and minimal; `recommended`, `verify-recommended`, `package-recommended` (default, full); `verify-package` (both passes, scenario 5) for all three | pass (F21, F7) |
+| delta | mirror dry run and full run on run 46319705915's 49 SOURCES | pass after F2, F3 (F4) |
+| delta | release-assets.py cases, twine, SHA256SUMS | pass (F14, F15) |
+| gamma | release.yaml assemble step with a fake gh; the notes rendered | pass (F16) |
+| delta | actionlint + shellcheck | clean (F23) |
+| delta | space measurement | F5 |
+| delta | Pages prototype; libR exports; wheel upgrade with pip and uv; reproducible zip | F17, F12, F13, F18 |
+| omicron | relocate-check.R on osx-arm64 archives; a space; quarantine | F7, F5, F9 |
+| kappa | relocate-check.R on win-64 archives; 8.3; Mark of the Web | F7, F8, F10 |
+
+## Test stage (2026-11-30): what ran where
+
+Every run used lock 0b512c3435b4 (unchanged). delta, omicron and
+kappa ran this worktree; kappa's copy predates the Test stage's edits
+(R-D24 to R-D27) but for verify-tree.sh, copied before its full and
+clean runs; none of the others reaches a Windows code path (build.zig's
+edit is in installStaticTree, after `buildWindows`'s return;
+installBase's is in its unix list). CI only: linux-aarch64 and
+win-arm64 builds, and the first real runs of release.yaml (with
+attestations, TestPyPI), release-check.yaml and repo.yaml (Pages).
+Logs and harnesses: b15/lanes/release/logs/test-stage/.
+
+| host | command | result |
+|---|---|---|
+| delta | `actionlint` (with shellcheck) on every workflow; `bash -n` and `shellcheck -S warning` on verify-bundle.sh, package-standalone.sh, verify-tree.sh; `py_compile` release-assets.py; `zig fmt --check` build.zig zigbuild/toolchain/ | clean; shellcheck's findings the base's (2, 1, 4 before and after) |
+| delta | `pixi run toolchain-test`, conda-forge zig and upstream zig (`ZIG_BIN=$(pixi run fetch-zig)`), before and after R-D25/R-D26; `zig test mirror.zig` (20) | pass |
+| delta | `package-toolchain`, `verify-toolchain` | pass |
+| delta | default, full, minimal: `build`, `recommended-test`, `recommended`, `verify-recommended`, `package-recommended`, `verify-package` (both passes: the recommended archive over the base, scenario 5 in `rzü`, moved; full's Tcl/Tk) | pass |
+| delta | `verify-tree`, default, full, minimal | fail: base.rdx names `~/.local/share/R/linux-64-zig/4.6` (F28, the host's); with an empty XDG_DATA_HOME (and R-D25's edits): pass, `.lib.loc` "library"; SOURCES as before (F37) |
+| delta | release-assets.py: the 17 cases; the default set; twine 7.0.0 `check --strict`; check-wheel-contents | 17 as designed; default set passes (54 archives, 36 wheels, 90 SHA256SUMS lines, `sha256sum -c` OK) after R-D24 (F25); twine PASSED (24, 36); F32 |
+| delta | release.yaml's assemble step against the fake gh (22 cases) | 22 as designed |
+| delta | release.yaml's run blocks end to end with a fake gh: download (108 files, 36 wheels), the set check with the workflow's pins, SHA256SUMS against a published release's (equal, then doctored), the draft (145 files; notes, rehearsal line), sources (70 SOURCES files, mirror.zig, the tar), a re-run | pass after R-D26 (F27): 49 sources, 810,084,329 bytes, every checksum; the re-run downloads nothing |
+| delta | release-check.yaml's steps: github (v4.6.2-14 set, curl shim), pypi (linux-64 fixtures; then with lane wheel's wheel_checks.py), conda (universe `_13`, for real) | pass (F38); wheel_checks.py's frontend fails on pre-W1 wheels (`-lpcre2-8`) |
+| delta | SR10: repo.yaml's site step and a sub-path server, `install.packages()` with `_13`'s R; libR exports `_13` against this tree; `_14` on universe | install OK; 1258 = 1258, no difference; `_14` not there (2026-11-30T05:03Z) |
+| delta | SR11: the zip branch's commands twice (mtimes changed, TZ=Asia/Tokyo), Info-ZIP 3.0 | identical bytes (F36) |
+| delta | conda-package of the fixed tree; L5 with it into the conda R and into the standalone slim R | pass (F39) |
+| delta (docker) | SR6: linux-64 slim + recommended + groups in nine glibc images and alpine | nine pass, alpine fails as documented (F29, F30) |
+| delta (docker linux/arm64, qemu) | SR5/SR6: run 46319705915's linux-aarch64 slim and groups in ubuntu 24.04, rocky 8, debian 12: relocate-check, C++ package, the move | pass (F29, F31) |
+| omicron (osx-arm64) | `toolchain-test` both zigs; `package-toolchain` (zig's lazy packages seeded from another lane's cache: LuLu holds this env's zig's fetch); `verify-toolchain` | pass |
+| omicron (osx-arm64) | default, minimal: `build`, `verify-tree`, `recommended*`, `verify-package` (both passes, recommended archive, scenario 5 with bsdtar) | pass |
+| omicron (osx-arm64) | full: `recommended` | fail (F26), then with R-D25: `build`, `verify-tree`, `recommended`, `verify-recommended`, `package-recommended`, `verify-package` pass; the guard fails a tree without the header |
+| omicron (osx-arm64) | SR8 upgrade with pip and uv; SR6 quarantine on this tree's archive | pass (F35); F9 again: 2,226 marked entries, Gatekeeper rejects, `xattr -dr` first: R runs |
+| omicron-rosetta (osx-64) | `package-toolchain`, `verify-toolchain`; default: `build`, `recommended*`, `verify-package` (scenario 5) | pass |
+| omicron-rosetta (osx-64) | default `verify-tree` | fail F28 (the Test stage's own wheel run had made the user library); removed, a clean rebuild: pass |
+| omicron-rosetta (osx-64) | full with R-D25: `build`, `verify-tree`, `recommended*`, `verify-package` | pass (verify-tree: the libintl.h record; verify-package: both passes, the recommended archive, scenario 5, Tcl/Tk) |
+| omicron-rosetta (osx-64) | SR8 upgrade, an x86_64 Python | pass (F35) |
+| kappa (win-64) | SR8 upgrade with pip and uv; SR6 Explorer's extractor and Unblock-File | pass (F35); F34 |
+| kappa (win-64, heavy lock) | `toolchain-test` both zigs; `package-toolchain` (first try: a transient "permission denied" opening a header of the freshly installed env, retried: pass); `verify-toolchain` | pass |
+| kappa (win-64, heavy lock) | default and full: `build`, `recommended-test`, `recommended`, `verify-recommended`, `package-recommended`, `verify-package` (both passes; the recommended archive over the base; scenario 5: System32 tar.exe for the zips, R's untar for the `.tar.xz`, `rzü中` then `movedü中`, 8.3 names enabled on C:, longest members 81, 82, 120, 92 and 120 characters; full's Tcl/Tk from R_HOME/Tcl) | pass |
+| kappa (win-64, heavy lock) | `verify-tree`, default and full | fail F40 (the host's user library); rebuilt from a cleared zig local cache with `R_LIBS_USER` naming a missing directory: pass (default 29 records, 16 packages; full 1,059 records, 20 packages), with the edited verify-tree.sh |
+| kappa (win-64, heavy lock) | SR11: the base, recommended and group zips packaged again | F41: the zips of one tree and the groups' are the same bytes; a rebuilt base is not |
+
+## Fix stage (2026-11-30): what ran where
+
+Lock 0b512c3435b4 (unchanged). Logs and harnesses:
+b15/lanes/release/logs/fix-stage/ (delta/, kappa/, harness/,
+kappa-bundle/ without its archives, kappa-probe.out).
+
+| host | command | result |
+|---|---|---|
+| delta | `zig fmt --check build.zig zigbuild/toolchain/`; `zig test` mirror.zig and conda.zig; `pixi run toolchain-test` with conda-forge zig and upstream zig (`ZIG_BIN=$(pixi run fetch-zig)`) | clean; 21 and 17 tests pass; toolchain-test passes with both zigs (10 test runs) |
+| delta | actionlint 1.7.12 with shellcheck 0.11.0 on every workflow (a probe file shows its shellcheck findings); `bash -n` and `shellcheck -S warning` on verify-bundle.sh, package-standalone.sh, verify-tree.sh; `py_compile` release-assets.py | no finding; shellcheck's counts the base's (2, 1, 4) |
+| delta | release.yaml's run blocks with a fake gh: download (108 files, 36 wheels), the set check with twine (54 archives, 36 wheels, SHA256SUMS of 90), the strict sources step, mirror.zig `-n`, the upload | pass (F50); the upload is `gh release upload v4.6.2-14 ... --clobber out/...` |
+| delta | the sources step on one doctored archive each: a base without SOURCES, a truncated tar.gz, a zip without SOURCES, a bad .tar.xz; a recommended archive alone; a base zip alone | the four doctored ones stop it (status 2, 2, 11, 2); the recommended one is skipped (only R's block is written); the base zip passes |
+| delta | release-check.yaml's linux legs with `T`: the tag, the clean environment, github (curl shim, SHA256SUMS, `/usr/bin/tar`, relocate-check in `rzü`, moved), PyPI (.post14 fixtures through PIP_FIND_LINKS, ziglang 0.17.1) | pass: rlA, rlB, Fortran, moved, rlC; PyPI: pip check, `R --version`, relocate-check nofortran; the wheel_checks.py warning (not in this tree). A first PyPI try failed in the harness: its `pip download --platform manylinux_2_17_x86_64` finds no ziglang (its wheel is manylinux_2_12); downloaded natively, it passes |
+| kappa (win-64) | release-check.yaml's Windows steps under Git for Windows' bash 5.2.37, RUNNER_TEMP and GITHUB_WORKSPACE in Windows form as on a runner: the clean environment, github (run 46319705915's slim zip and groups, a stand-in recommended zip, curl shim: SHA256SUMS), extract (System32 tar.exe, R's untar for the .tar.xz, `rzü中`), relocate-check install, moved to `movedü中`, moved; PyPI (win-64 .post14 fixtures, ziglang's win_amd64 wheel, a pixi python 3.13 venv) | pass (227 s, 74 s): rlA, rlB and Fortran built and loaded, after the move they load and rlC builds; PyPI: pip check, R 4.6.2 ucrt, relocate-check install nofortran in the venv. The first Windows runs of these two steps; no heavy lock (under 2 GB) |
+| kappa (win-64) | the PATH probe: python started by clean_r with the new and the old bin | F47 |
+
+Not run in the Fix stage: release-check's macOS legs (`T` is RUNNER_TEMP
+there, no change); win-arm64 and linux-aarch64 (CI only); the full
+mirror download (its download code is unchanged; `-n` plans the same
+47 sources). Remote scratch removed: delta ~/rz/b15-release*, kappa
+C:\Users\admin\rz-b15-release (omicron: nothing left from this lane).
+
+## Integration (2026-11-30)
+
+The build-15 integration (b15/integration, MERGE-LOG.md section
+merge-release) put this lane sixth, after lanes rzig (series 002-013),
+recipe (014-019), native (020-024), wheel (025-031) and blas (032-038).
+Series 039 to 044 are this lane's six commits, in COMMITS.md's order and
+with its messages.
+
+- **V (gamma).** COMMITS.md's staging commands, run into a lane index
+  from 73676a7 (no commit), give six trees; the last equals the
+  worktree's files. No pixi.lock change (0b512c3435b4).
+- **Conflicts, both lanes kept (V, gamma).** build-r.yaml's
+  `recommended` description: one line with lane wheel's minimal legs
+  ("Build, verify and archive R's recommended packages (build.yaml's
+  full tier, and every minimal leg for the r-zig-recommended wheel)").
+  build-r.yaml's standalone-archive comment: this lane's text; lane
+  blas's clause on hermetic dropped, as lane blas asked (hermetic's own
+  comment says it). build.yaml's build-full `recommended`: this lane's
+  line and comment (`minimal || full`, R-D29) in place of lane wheel's
+  `minimal`; lane wheel's line of the core `build` job stays, so the
+  full tier makes the recommended archives of slim, minimal and full
+  on all six platforms (R-D16; V: the matrix). .github/devdocs/README.md:
+  one "Build 15 (in progress)" table, lane blas's row and this record's.
+- **Lane rzig removed scripts/vendor-libs.sh** (series 011): build.zig's
+  libintl comment and conda.zig's readSources test name build.zig's
+  vendor step (zigbuild/tools/vendor.zig) instead.
+- **release-check.yaml (R-D15, INTEGRATION.md coupling 4).** Lane
+  wheel's scripts/wheel_checks.py is in the tree (series 029), and its
+  command line is wheel-test.sh's (V: its argparse, wheel-test.sh:227,
+  :230, :265; `r_zig.r_home()` exists). The PyPI leg runs the three
+  offline checks directly; the "not in this tree" warning branch is
+  gone.
+- **RELEASE.md.** After 1 gains the build-15 count: r-zig-tcltk on
+  win-arm64 (lane recipe), so seven outputs per unix subdir and eight
+  on each Windows subdir, with no r-zig-msys2-tools (the user's ND-D1
+  (e), done by the build-16 folds step). Publish 12 gains SR10 R2's
+  check of libR's exports before L5's first publish (INTEGRATION.md
+  coupling 8).
+- **Kept as the lane decided.** R-D25 (Q1 a, macOS full's libintl.h):
+  the three hunks together in series 040. F28 (Q2): closed by lane
+  rzig's series 008 (the bootstrap's R sees only R's own library); V
+  below, with the user library present on delta.
+- **R-D30 meets lane native (I, from the writer; Windows only).** The
+  build tools' r-zig record (the launcher and cygpath,
+  zigbuild/toolchain/build.zig installBusybox) has a git source with no
+  revision, so its SOURCES line is now `source:
+  https://github.com/luciorq/r-zig-pixi rev:`. mirror.zig skips the
+  record (MIT, not copyleft; V: plan()), and no check reads the words of
+  a `source:` line (V: grep of scripts/, recipe/, the workflows).
+- **Couplings (V, reading).** release-assets.py's six names and six
+  platform tags are b15/lanes/wheel/PYPI-NAMES.md's; make-wheel.py's
+  source link `releases/tag/v{r}-{n}` is release.yaml's tag format;
+  release.yaml's old four-name loop is gone; every publishing job is
+  gated (`R_ZIG_RELEASE`, `R_ZIG_REPO_PUBLISH`, `ENABLE_HOSTED_JOBS`, a
+  dispatch on main), so nothing publishes without the user's variables
+  and dispatch (user direction, 2026-11-30).
+- **V (delta, linux-64, lock 0b512c3435b4 before and after, `pixi
+  install --frozen`).** On the merged tree: `zig fmt --check` build.zig,
+  mirror.zig, conda.zig and zigbuild/toolchain/build.zig (0.17.1);
+  `bash -n` of verify-bundle.sh, verify-tree.sh and
+  package-standalone.sh; shellcheck 0.11.0 `-S warning`: the same six
+  findings as series 038; `py_compile` and pyflakes of
+  release-assets.py, its `--help`; YAML parse and actionlint 1.7.12
+  (with shellcheck) of build.yaml, build-r.yaml, release.yaml,
+  release-check.yaml and repo.yaml: no finding; relocate-check.R and
+  build-repo.R parse; `pixi run fetch`: "Applied the 18 patches";
+  `zig build -l` for slim and for full (`-e full`, `-Dvariant=full`):
+  8 steps each; `rzig-test`: 253/253, fetch 12/12, bootgate 5/5, vendor
+  4/4, check-test.sh 68 passed; `toolchain-test --summary all` with
+  conda-forge zig and with `fetch-zig`'s upstream 0.17.1: 30/30 steps,
+  98/98 tests each (series 038: 28/28 and 73/73; mirror.zig's tests
+  and conda.zig's new ones).
+- **V (delta, linux-64 slim, `~/.local/share/R/linux-64-zig/4.6`
+  present, `R_LIBS_USER` unset).** `build` (137 s), `verify-tree`
+  ("installed tree verified (linux/slim)": F28 closed),
+  `toolchain`, `verify-toolchain`, `package-toolchain`, `recommended`
+  (128 s), `verify-recommended`, `package-recommended` (24,974,611
+  bytes), `verify-package` (97 s): the recommended archive over the
+  base alone (recipe/test-recommended.R), scenario 5 (GNU tar, `rzü`,
+  rlA, rlB, Fortran, moved to `movedü`, rlC) with lane native's unix
+  build-tools archive (make and zip, 5 files), both passes. Then
+  mirror.zig `-n` over the SOURCES of the six archives made there (7
+  files; the recommended archive has none, R-D31): 21 copyleft sources,
+  0 problems, among them lane native's zig-built GNU make record
+  (make-4.4.1.tar.gz with its sha256, no feedstock fetched: r-zig's
+  own path); Info-ZIP zip is not copyleft and is not mirrored.
+- Not run here: Windows and macOS (scenario 5 there, macOS full's
+  libintl.h; this lane's Test and Fix stages ran them before the merge,
+  and the merge changed only a comment in that build.zig hunk), the CI
+  legs, the first runs of release.yaml, release-check.yaml and
+  repo.yaml (the user's rehearsal, RELEASE.md). Open items with owners:
+  MERGE-LOG.md, "Deferred to Fixups" (merge-release).
+
+## Not done here, and why
+
+- SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests
+  section). Not run: a volume without 8.3 names on kappa (an elevated
+  diskpart, the user's yes, UD9); linux-aarch64 R builds (qemu ran only
+  run 46319705915's archives); win-arm64 (CI only).
+- SR13 (the 14 to 15 bump): the integration.
+- release.yaml, release-check.yaml and repo.yaml's Pages path never
+  ran: they run only on main, so their first runs are the rehearsal
+  (RELEASE.md). The one-time setup is the user's.
+- Windows: the Test stage ran verify-package (scenario 5 included) and
+  the zips twice on kappa (win-64, the tests section). linux-aarch64
+  and win-arm64 builds: CI only.
+- release-check.yaml's wheel leg calls lane wheel's scripts/wheel_checks.py
+  (in that lane's worktree, not in this one): until integration it warns
+  that they did not run (R-D15). Its command line was run once with that
+  lane's file (F38).
+- F28 (base.rdx and the builder's R user library): recorded for the
+  lane that owns build.zig's R runs (R-D28).
+- W11's tree part (installBase writes share/licenses/r-zig and zig; the
+  critic's orphan table and lane wheel's HANDOFFS.md section 3 propose
+  this lane): DECISIONS.md's release list does not name it, the
+  implementers did not take it, and the Test and Fix stages added no
+  features; left to the integrator. (This lane does edit
+  zigbuild/toolchain/build.zig, lane native's: R-D38.)
+- The review text this lane received ends inside R10 (Fix stage): a
+  finding after R10, if the review had one, was not checked here.
+- fetch.zig's downloader is not shared with mirror.zig (R-D8).

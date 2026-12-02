@@ -1183,10 +1183,17 @@ Needs (answered): B14 (a), with B37 (a).
 - [ ] GNU make built with zig (B7 b)
 - [ ] The release job (B12): `v*` tags, GitHub Release, GPL sources
       mirrored
+      2026-11-29 (b15-release SR3, SR4): release.yaml finished (draft
+      first, attestations, sources job with zigbuild/toolchain/mirror.zig,
+      PyPI through environments); not run yet (its rehearsal is on main)
 - [ ] The four PyPI names (r-zig, r-zig-compilers, r-zig-build-tools,
       r-zig-toolchain), all free on 2026-10-13: reserve or publish them
       with B12's wheel publishing; until then the README and wheel-test
       install the group wheels with `--no-index` (PHASE4 Cc14)
+      2026-11-29 (b15-release SR8): six names with build 15 (plus
+      r-zig-extras, r-zig-recommended), all twelve free on pypi.org and
+      test.pypi.org; the pending publishers are the user's step
+      (RELEASE.md, one-time setup)
 - [ ] The toolchain in an environment of its own (feat-no-host-paths
       item 4; D14 a)
 - [ ] Windows minimal and the Windows wheel (C1-C3 a), after phase 7
@@ -1233,10 +1240,12 @@ Needs (answered): B14 (a), with B37 (a).
       `msvcrt` in `mingw_names` only if a real package needs it (magick
       and gifski did not reach it, 2026-10-15)
       Watch (chore-release-12 M11, decision D11, 2026-11-23): no stress row has needed it since.
-- [ ] package-standalone.sh's "== done:" size is `du -h`'s, the blocks
+- [x] package-standalone.sh's "== done:" size is `du -h`'s, the blocks
       used (97M on APFS, 45M on gamma's compressed filesystem, for an
       87-88 MB compilers archive): print the byte size instead, as
       verify-bundle's cache size does (phase 5, 2026-10-15)
+      Done before build 15: it prints `wc -c`'s bytes
+      (package-standalone.sh, b15-release SR9, 2026-11-29)
 - [ ] macOS without the Command Line Tools: observe a Mac that never had
       them, then put rzig's `xcrun` handling to the user as a menu
 

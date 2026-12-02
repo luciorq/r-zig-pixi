@@ -46,6 +46,7 @@ which are history.
 | Directory | Topic |
 | --- | --- |
 | `b15-blas/` | The openblas flavor on all six platforms, `sessionInfo()`'s BLAS and LAPACK on Windows (patch 0019), the win-64 pin's check, the smoke test's file-based run; its upstream drafts and probe programs |
+| `b15-release/` | Build 15's release lane: the standalone archives (recommended, full, relocation), release.yaml, release-check.yaml, the source mirror, PyPI, L5 on GitHub Pages; its Test stage (every host, docker distributions, macOS full's libintl.h) and the fixes from its review |
 
 ### Build 14 (in progress)
 
