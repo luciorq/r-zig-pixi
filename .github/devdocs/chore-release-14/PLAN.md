@@ -120,7 +120,8 @@ libs slice3 S3-F10).
 
 - The recipe comment on the published number (RELEASE.md After 4):
   "published 2026-11-30, build.yaml run 46411525937 on main a1609ac",
-  written at the 14 to 15 bump.
+  written at the 14 to 15 bump. Done there (build15, 2026-11-30), with
+  README's "newest is build 14; build 15 is next".
 - The binary package repository (repo.yaml) is not published at `_14`.
   Its first publish waits for the build-15 decision on immutable
   releases and GitHub Pages (b15 DECISIONS.md, UD7).

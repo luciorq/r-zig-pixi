@@ -735,6 +735,10 @@ five commits, one each, with COMMITS.md's messages.
     and needs no other change than busybox.zig's two lists.
   - Not run: win-arm64 (CI's windows-11-arm legs; the launcher is
     11 KB there, F15).
+- **Bump (integration, 2026-11-30).** X-7's paragraph is in recipe.yaml's
+  `14 → 15` entry with the fixups' changes: no r-zig-msys2-tools and no
+  package depending on an m2 package (ND-D1 e), busybox copies for sh
+  and bash only (ND-D6 a), r-zig-native-tools empty and exact (ND-D2).
 
 ## Proposed commits (the user commits)
 

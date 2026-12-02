@@ -27,8 +27,8 @@ The packages target `linux-64`, `linux-aarch64`, `osx-64`, `osx-arm64`,
 `universe` channel on prefix.dev.
 The channel is public: adding it is all it takes, with no login.
 A release is published by hand, not on every merge: universe's newest
-is build 13 (R 4.6.2, all six platforms, published 2026-11-26); build
-14 is next. `win-arm64` is published since build
+is build 14 (R 4.6.2, all six platforms, published 2026-11-30); build
+15 is next. `win-arm64` is published since build
 11: R and the groups go through the same CI steps as `win-64`, on
 GitHub's `windows-11-arm` runner, where the build tools (MSYS2's x64
 binaries) run under x64 emulation.
@@ -820,8 +820,8 @@ to GitHub Releases only with its `publish` input and
 
 Build internals, platform-specific fixes, and the CI/publish pipeline are
 tracked in `.github/devdocs/`, one directory per branch. The current
-release's plan is `.github/devdocs/chore-release-13/PLAN.md` (build 14's
-tracks: `.github/devdocs/b14-*/`), and the
+release's plan is `.github/devdocs/chore-release-14/PLAN.md` (build 15's
+tracks: `.github/devdocs/b15-*/`), and the
 steps every release follows are `.github/devdocs/RELEASE.md`. The
 original build design that code comments cite is
 `.github/devdocs/feat-zig-build/PLAN.md` (milestone 5, 2026-07).

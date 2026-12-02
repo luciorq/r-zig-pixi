@@ -552,6 +552,9 @@ with COMMITS.md's messages.
 - The lane's notes for other lanes and the CI wave ("Text for other
   lanes", "Open") are in MERGE-LOG.md, "Deferred to Fixups"
   (merge-recipe), with their owners.
+- **Bump (integration, 2026-11-30).** The lane's note above `number:`
+  ("Build 15, recipe lane") is merged into recipe.yaml's `14 → 15`
+  entry, and the number is 15 (MERGE-LOG.md, section "bump").
 
 ## Files
 

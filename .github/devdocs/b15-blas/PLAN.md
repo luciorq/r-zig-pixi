@@ -645,6 +645,8 @@ messages.
   files"), verify-recommended (13 binaries), hermetic and verify-package
   all pass with the rule, so every VC++ runtime DLL a Windows tree
   imports is its own copy. win-arm64: CI's windows-11-arm legs.
+- **Bump (integration, 2026-11-30).** The changelog lines (patch 0019,
+  OB-9) are in recipe.yaml's `14 → 15` entry as written above.
 
 ## Suggested commits (one per topic)
 

@@ -347,8 +347,19 @@ build:
   # the experimental binary package repository, repo/; b14-l5).
   # Wheels (not this recipe): the wheel's Rprofile.site creates
   # R_LIBS_USER at the first start, r_zig.pth sets R_HOME for rpy2 when
-  # unset, and the Rscript launcher passes --file= (b14-l5).
-  # Build 15, recipe lane (b15-recipe; the bump to 15 is integration's):
+  # unset, and the Rscript launcher passes --file= (b14-l5). Published
+  # 2026-11-30, build.yaml run 46411525937 on main a1609ac. Record:
+  # .github/devdocs/chore-release-14/PLAN.md.
+  # 14 → 15 (2026-11-30, build15; not yet published: no release before
+  # every lane works on every host, the user's direction of 2026-11-30):
+  # `zig build fetch` applies R's patch series in Zig and stops without a
+  # pinned checksum; the bootstrap's and the check's file steps are Zig
+  # (no rm, cp, unzip, gzip or sh from PATH), and so is the vendor step
+  # (scripts/vendor-libs.sh removed), so the unix build deps drop patch,
+  # unzip and gzip; no utils/iconvlist on any OS; base.rdx names no user
+  # library of the build machine; tcltk.so links zig-built stand-ins for
+  # libtcl8.6 and libtk8.6; a Makevars with an automatic variable or a
+  # per-target <stem>-CPPFLAGS goes to make (b15-rzig).
   # r-zig-tcltk on win-arm64 too, against conda-forge's win-arm64 tk
   # 8.6.13, so win-arm64's r-zig-slim has HAVE_TCLTK and no tcltk package,
   # as every other subdir's. On macOS R's package and module objects
@@ -357,8 +368,34 @@ build:
   # rattler-build's linking check allows R's own libraries and glibc's,
   # and overlinking is an error on every subdir. The recipe tests reset the
   # caller's settings in one file (test-env.R); test-toolchain.R loads the
-  # make-built packages in a fresh R and tests R CMD INSTALL --build.
-  number: 14
+  # make-built packages in a fresh R and tests R CMD INSTALL --build
+  # (b15-recipe).
+  # Windows' r-zig-build-tools is the native set (busybox-w32, GNU make,
+  # Info-ZIP zip and pkgconf built with zig) in R_HOME/bin/toolchain/usr/:
+  # busybox copies for sh and bash only, r-zig's launcher for every other
+  # name, a cygpath; no package depends on an m2 package and r-zig has no
+  # MSYS2 path (R's own R_CUSTOM_TOOLS_PATH names another userland);
+  # r-zig-native-tools is an empty transitional package depending on
+  # r-zig-build-tools (exact); Info-ZIP zip in the unix build-tools group
+  # too; patch 0018 dropped; CMAKE_GENERATOR defaults to Unix Makefiles;
+  # R puts R_ZIG_TOOLCHAIN_ENV's build tools on PATH on every OS
+  # (b15-native; ND-D1 e, ND-D2, ND-D6 a).
+  # Makeconf's LIBS names only -lm -ldl -lrt -lpthread, so a front end
+  # links against libR alone (F46); on Windows rzig asks python, too, for
+  # ziglang. Wheels (not this recipe): six, versioned <R>.post<build>,
+  # with r-zig-extras, r-zig-recommended and libR.pc (b15-wheel).
+  # Windows: sessionInfo(), extSoftVersion()["BLAS"] and La_library()
+  # name Rblas.dll and Rlapack.dll (R patch 0019; b15-blas OB-9).
+  # R's compilers are Rust's cc-rs compilers on every OS and R's C
+  # compiler cargo's linker on linux and macOS (etc/Renviron; Windows:
+  # etc/Rcmd_environ); Windows C image links take zig's unwinder; zig-ar
+  # on macOS reads an operation given one dash word per letter, as Go's
+  # -extar (b15-stress).
+  # Not this recipe: the recommended and full standalone archives, the
+  # Windows zips reproducible, a release's copyleft sources mirrored, the
+  # gated release.yaml and release-check.yaml, the linux binary package
+  # repository on GitHub Pages (b15-release).
+  number: 15
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
