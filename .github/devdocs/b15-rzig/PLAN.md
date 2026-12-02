@@ -814,6 +814,13 @@ build-14 release record.
   for slim and full (8 steps, check among them); `pixi run rzig-test`
   (252/252, fetch 12/12, bootgate 5/5, vendor 4/4, check-test.sh 68
   passed 0 failed, link-objects ok); `pixi run toolchain-test`: all pass.
+- **V (gamma, fixups).** D-RZ31 done: rv10-transform.py on the merged
+  verify-bundle.sh (every lane merged; lanes native and release had
+  edited it) printed "16 guards removed, 4 dead branches removed;
+  re-indent checked with declare -f"; the commit's two comments applied
+  with a 69-line offset; `bash -n` ok. The commit keeps this lane's
+  message. The integration's MERGE-LOG.md, section "fixups", has the
+  delta run.
 
 ## Not verified
 
