@@ -73,7 +73,8 @@
 #   - every OS (a tree that is not a conda env): share/licenses/SOURCES
 #     (Windows: Library/share/licenses) records every file the tree has
 #     from the env, with its package and sha256, and each package's
-#     licence texts are beside it (feat-standalone-toolchain B33 a);
+#     licence texts are beside it (feat-standalone-toolchain B33 a), and
+#     so are r-zig's and zig's, what built the binaries (b15 W11);
 #   - unix (a tree that is not a conda env): <prefix>/ssl/cacert.pem
 #     holds certificates and etc/Renviron names it in R_ZIG_CA_BUNDLE;
 #     with fonts (slim, full), etc/Renviron points FONTCONFIG_PATH at
@@ -727,6 +728,13 @@ fi
 # links left out: they name a copy), and what build.zig's
 # installEnvRuntime installs, unix ssl/ (the CA bundle), etc/fonts/ and
 # full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/.
+# Besides them, what built the tree's binaries and is no file of it (b15
+# W11, decision 4 a): SOURCES' blocks with no file: line are r-zig's and
+# zig's, r-zig/LICENSE is this repository's LICENSE (rzig and the build),
+# and zig/ holds the texts of the zig that built R at their path in zig's
+# source: LICENSE (compiler_rt), and of what it links from its lib/,
+# libunwind, libc++, libc++abi and the libc start files (glibc's on
+# linux, mingw-w64's on Windows).
 if [ -z "$conda_tree" ]; then
   if [ "$OS" = windows ]; then
     lic="Library/share/licenses"
@@ -771,19 +779,37 @@ if [ -z "$conda_tree" ]; then
   $f: sha256 $got, its record says $sha ($pkg)"
   done < "$WORK/records.txt"
   cut -d' ' -f3 "$WORK/records.txt" | LC_ALL=C sort -u > "$WORK/record-pkgs.txt"
+  # the blocks with no file: line
+  awk '/^package: / {if (p != "" && n == 0) print p; p = $2; n = 0}
+       /^file: / {n++}
+       END {if (p != "" && n == 0) print p}' "$TREE/$lic/SOURCES" | LC_ALL=C sort > "$WORK/built-by.txt"
+  [ "$(tr '\n' ' ' < "$WORK/built-by.txt")" = "r-zig zig " ] || bad="$bad
+  $lic/SOURCES: the blocks with no file: line are [$(tr '\n' ' ' < "$WORK/built-by.txt")], not r-zig's and zig's (installBase)"
+  cmp -s "$TREE/$lic/r-zig/LICENSE" "$ROOT/LICENSE" || bad="$bad
+  $lic/r-zig/LICENSE: missing, or not this repository's LICENSE"
+  zig_texts=(LICENSE lib/libunwind/LICENSE.TXT lib/libcxx/LICENSE.TXT lib/libcxxabi/LICENSE.TXT)
+  case "$OS" in
+    linux) zig_texts+=(lib/libc/glibc/LICENSES) ;;
+    windows) zig_texts+=(lib/libc/mingw/COPYING) ;;
+  esac
+  for t in "${zig_texts[@]}"; do
+    [ -s "$TREE/$lic/zig/$t" ] || bad="$bad
+  $lic/zig/$t: missing (the zig that built R, installBase)"
+  done
+  LC_ALL=C sort -u "$WORK/record-pkgs.txt" "$WORK/built-by.txt" > "$WORK/lic-pkgs.txt"
   while IFS= read -r pkg; do
     [ -n "$(find "$TREE/$lic/$pkg" -type f 2>/dev/null | head -1)" ] || bad="$bad
   $lic/$pkg/: no licence texts"
-  done < "$WORK/record-pkgs.txt"
+  done < "$WORK/lic-pkgs.txt"
   while IFS= read -r e; do
-    grep -qxF -- "$e" "$WORK/record-pkgs.txt" || bad="$bad
+    grep -qxF -- "$e" "$WORK/lic-pkgs.txt" || bad="$bad
   $lic/$e: no package of SOURCES"
   done < <(cd "$TREE/$lic" && ls | grep -vx SOURCES)
   if [ -n "$bad" ]; then
     echo "error: the tree's records ($lic):$bad" >&2
     exit 1
   fi
-  echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts"
+  echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts; r-zig's and zig's texts ($(find "$TREE/$lic/zig" -type f | wc -l | tr -d ' ') of zig $(awk '/^package: zig$/ {z = 1} z && /^url: / {print $2; exit}' "$TREE/$lic/SOURCES"))"
 fi
 
 # OpenMP for packages (feat-standalone-toolchain B22, B40), in a tree that

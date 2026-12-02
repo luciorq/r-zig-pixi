@@ -942,7 +942,9 @@ def main() -> None:
         copying = f.read()
     # r-zig's licences: R's COPYING, and the tree's records, SOURCES and
     # each vendored package's texts, at their place under share/licenses
-    # (B33 a; PHASE8 open point E a). No License-File lines: METADATA is
+    # (B33 a; PHASE8 open point E a), r-zig's and zig's among them
+    # (installBase, b15 W11), at the paths zig_built gives them: the same
+    # texts, kept once (write_wheel). No License-File lines: METADATA is
     # version 2.1, and License-File is 2.4's.
     records = [(rel[len("share/licenses/"):], data) for rel, data in files if rel.startswith("share/licenses/")]
     entry_points = f"[console_scripts]\nR = {IMPORT_NAME}:main\nRscript = {IMPORT_NAME}:main_rscript\n"

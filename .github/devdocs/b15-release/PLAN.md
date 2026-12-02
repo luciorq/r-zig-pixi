@@ -400,7 +400,8 @@ with its messages.
   package's info/licenses or the ziglang texts the wheels carry): not a
   small change. The standalone base archive still ships rzig (MIT) and
   zig's runtime pieces without their texts; the wheels and the conda
-  packages have them. On lane docs' next-wave list.
+  packages have them. On lane docs' next-wave list. Done in the final
+  wave (below).
 - **V (kappa, fixups, the merged tree with every fixup).** SR11: the
   Windows zips packaged twice from the same tree give the same sha256
   (R-4.6.2-win-64-build-tools.zip d83ead2be61e, 4,412,282 B;
@@ -436,6 +437,108 @@ with its messages.
   zip a copy of the members (the tree keeps its mtimes), or set
   SOURCE_DATE_EPOCH for Windows packaging; MERGE-LOG.md, chainfix.
 
+## Final wave (2026-12-01): W11, r-zig's and zig's texts in the base
+
+The user's decision 4 a (DECISIONS.md, "User answers, integration menu,
+2026-12-01"): the standalone base archive carries the licence texts of
+rzig and of the zig runtime pieces its binaries hold, written by
+installBase, with a non-conda block in verify-tree's records check,
+consistent with the wheels' texts (b15-wheel D6), for both zigs. Made on
+the series' last tree 20e3cb2 (lock 1cf4c9cd521a) by the final wave's
+agent w11; evidence in b15/final/w11/ (ev/, logs copied from delta and
+kappa).
+
+- **installBase** (zigbuild/toolchain/build.zig) writes, besides the
+  env's records, share/licenses/r-zig/LICENSE (Windows:
+  Library/share/licenses/), the repository's LICENSE, and
+  share/licenses/zig/, the texts of the zig that runs it, which is the
+  zig that built R (zig-build.sh runs both with $ZIG), at their path in
+  zig's source tree (installZigTexts). SOURCES ends with two blocks with
+  no `file:` line, r-zig's and zig's (conda.zig writeRecord, writeSources'
+  block header). installZig and installZigTexts share readZiglang (the
+  wheel's record), installLicenses and installZigTexts share installTexts,
+  installBusybox and installBase share ownLicense.
+- **conda.zig**: writeRecord, sourcesNamed (R-D42), and readSources reads
+  `key:` with nothing after it as an empty value (R-D43, F52), with tests.
+- **verify-tree.sh**'s records check: the blocks with no `file:` line are
+  exactly r-zig's and zig's; r-zig/LICENSE is the repository's LICENSE;
+  zig/ has LICENSE (compiler_rt), lib/libunwind/LICENSE.TXT,
+  lib/libcxx/LICENSE.TXT, lib/libcxxabi/LICENSE.TXT and the libc start
+  files' text (linux lib/libc/glibc/LICENSES, Windows
+  lib/libc/mingw/COPYING); beside SOURCES only its packages and those
+  two.
+- make-wheel.py and zig-build.sh: comments only. The conda packages are
+  unchanged: recipe/build.sh copies the zig package's info/licenses/ into
+  licenses/zig/, the same files (R-D41).
+
+Mine, by default (w11, 2026-12-01):
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D39 | which zig's texts the base names | **the zig that built R, from its own distribution: conda-forge's zig package's info/licenses/ (the env's zig record, in the package cache, as recipe/build.sh takes them) when the running zig is the env's, fetch-zig's ziglang wheel's dist-info licenses/ziglang/ when it is ziglang/zig in an unpacked wheel; any other zig stops installBase with both named**; (b) always the toolchain tree's zig/LICENSES/ziglang/; (c) the texts in zig's lib dir (conda-forge's env has no zig LICENSE) | each tree names the zig that made its binaries, with both zigs; the two sets are the same texts (F51) |
+| R-D40 | which of zig's texts | **every text the distribution ships (zig's LICENSE, compiler_rt's; libunwind, libc++, libc++abi; the glibc, mingw-w64, musl, FreeBSD and wasi libcs'; ziglang also libtsan's, conda-forge also its mingw-defs' public domain note)**, as the wheels and the conda packages carry; (b) only what each OS's binaries link | one rule with the other channels and no per-OS list to keep; verify-tree checks that the linked pieces' texts are there |
+| R-D41 | their paths | **zig/ plus the path in zig's source (zig/LICENSE, zig/lib/libc/glibc/LICENSES, ...): conda-forge's zig-source/ level left out, its building/ kept**; (b) the distribution's own layout (zig/zig-source/... for conda-forge) | the wheels' dist-info has the same paths (make-wheel's `zig/`), so write_wheel keeps one copy of each text; the conda packages keep recipe/build.sh's layout, the same files under zig-source/ |
+| R-D42 | the two SOURCES blocks | **after writeSources' blocks, with no `file:` line: r-zig (version R_VERSION, build zig<v>_<arch>-<os>, url and source this repository, MIT, feedstock this repository and `build.zig zigbuild/`, as busybox's own block) and zig (conda-forge: its record, of its recipe's sources only zig-<v>.tar.xz, by sourcesNamed; ziglang: the wheel's record as the toolchain tree's zig/SOURCES has it, named zig)**; (b) conda-forge's record with every recipe source | the source named is what lib/'s runtime pieces are built from; conda-forge's recipe also fetches a bootstrap zig binary per platform, which mirror.zig would fetch as a source (the record's licence names LGPL-2.1-or-later) |
+| R-D43 | readSources and an empty field | **`key:` with nothing after it is an empty value**; (b) r-zig's blocks get a made-up sha256 | the writer writes `sha256: ` for a record with none, and the reader must read the writer's output (F52) |
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F51 | V | **conda-forge's zig and PyPI's ziglang ship the same texts.** On the six platforms of the lock (zig-0.17.1 89c0722_0, 67d5fe1_0, 5874f75_0, 0ccaba2_0, bd21d8f_0, d7e684b_0; fetch-zig.sh's six wheels), the zig package's info/licenses/zig-source/ and the wheel's dist-info licenses/ziglang/ hold 15 files byte for byte the same: LICENSE and lib/'s libc (freebsd, glibc, mingw, musl, wasi), libcxx, libcxxabi and libunwind texts. Each has one more: conda-forge building/mingw-defs/DISCLAIMER.PD, ziglang lib/libtsan/LICENSE.TXT (ev/texts-6.log). conda-forge's zig_impl_<platform> package spells the LLVM texts LICENSE.txt; recipe/build.sh and installBase take the zig package's |
+| F52 | V | **readSources refused its writer's empty field.** writeSources writes `sha256: ` for a record with none; readSources trims the blank and finds no `: ` in `sha256:`: BadSourcesLine (delta: the new writeRecord test against the old reader, ev/delta/logs/conda-test-oldreader.log). Before W11 this was Windows' usr/SOURCES: busybox's own block (r-zig's launcher and cygpath, ND-D3, ND-D5) has no sha256, so release.yaml's sources job, mirror.zig over every archive's SOURCES, would have stopped on the Windows build-tools archive (I: release.yaml runs only on main and has not run with it) |
+
+- **V (delta, lock 1cf4c9cd521a; logs and lists in ev/delta/).** The
+  scratch tree with W11: toolchain-test passes (conda.zig 19 tests, the
+  two new among them; zig fmt clean). With conda-forge's zig: build
+  ("the R tree's records ...: 74 files from the env (49 changed), 35
+  packages; r-zig's and zig's texts (zig 0.17.1 89c0722_0)"),
+  verify-tree ("r-zig's and zig's texts (16 of zig
+  .../zig-0.17.1-89c0722_0.conda)"), package-toolchain, package,
+  recommended, package-recommended, verify-package (both passes,
+  scenario 5, the recommended archive's 15 packages). With fetch-zig's
+  ziglang (ZIG_BIN): the same steps; verify-tree names 16 texts of the
+  wheel, and verify-package runs the toolchain pass only (the build's zig
+  is TC/zig's bytes). The base archive R-4.6.2-slim-linux-64.tar.gz holds
+  share/licenses/r-zig/LICENSE, share/licenses/zig/ and SOURCES with
+  the two blocks (ev/delta/ev/{conda,upstream}/list-*.txt).
+- **V (delta), make-wheel.** The six wheels made from each run's trees,
+  and from the same trees with r-zig/, zig/ and the two blocks taken out
+  (the base before W11): no die, and the dist-info licences differ only
+  in r_zig's: its SOURCES (the two blocks) and, with conda-forge's zig,
+  zig/building/mingw-defs/DISCLAIMER.PD added; every other text of the
+  six wheels the same bytes (ev/delta/ev/*/wheel-licenses.diff).
+- **V (delta), mirror.zig -n** over the archives' SOURCES as
+  release.yaml's sources job extracts them: conda-forge's zig, 23
+  copyleft sources, zig-0.17.1.tar.xz and the zig-feedstock archive at
+  096bd6b among them (the zig record's licence names
+  LGPL-2.1-or-later), no bootstrap zig; ziglang (MIT), 21; no problem in
+  either (ev/delta/logs/*/mirror-*.log).
+- **V (delta), any other zig.** installBase run alone with the same
+  upstream zig copied to another directory stops: "zig .../bin/zig is
+  neither the env's (conda-forge's) nor fetch-zig's PyPI ziglang ...:
+  the R tree's records cannot name its licence texts and source"
+  (ev/delta/logs/probe/neg-base.log; the status line's rc=0 is the
+  probe script's, which read $? after date).
+- **V (delta), verify-tree's new check.** On copies of the conda run's
+  tree: without r-zig/, zig/ and the two blocks (the tree before W11) it
+  fails naming the blocks, r-zig/LICENSE, zig/LICENSE and
+  zig/lib/libunwind/LICENSE.TXT; with only that libunwind text removed it
+  fails naming it; the copy as built passes
+  (ev/delta/logs/probe/negvt-*.log).
+- **V (kappa, win-64, lock 1cf4c9cd521a; ev/kappa/logs/).** With
+  conda-forge's zig: toolchain-test, build, verify-tree
+  ("Library/share/licenses/SOURCES, 29 files from the env (0 changed),
+  16 packages, each with its licence texts; r-zig's and zig's texts (16
+  of zig .../win-64/zig-0.17.1-bd21d8f_0.conda)"), package:
+  R-4.6.2-slim-win-64.zip holds Library/share/licenses/r-zig/LICENSE and
+  zig/ (zig/LICENSE, zig/lib/libc/mingw/COPYING, ...: 37 entries,
+  base-zip-list.txt), and verify-tree passes after it. Then installBase
+  alone with fetch-zig's ziglang (ZIG_BIN=C:/.../ziglang/zig.exe): "r-zig's
+  and zig's texts (zig 0.17.1 py3-none-win_amd64)", and verify-tree passes
+  with the wheel's 16 texts (SOURCES-conda.txt, SOURCES-upstream.txt).
+- Not run: macOS and the arm64 platforms (the CI legs; the code takes no
+  per-OS branch but verify-tree's list of linked texts); the conda
+  packages (unchanged files).
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests
@@ -460,7 +563,8 @@ with its messages.
   this lane): DECISIONS.md's release list does not name it, the
   implementers did not take it, and the Test and Fix stages added no
   features; left to the integrator. (This lane does edit
-  zigbuild/toolchain/build.zig, lane native's: R-D38.)
+  zigbuild/toolchain/build.zig, lane native's: R-D38.) Done in the final
+  wave (above).
 - The review text this lane received ends inside R10 (Fix stage): a
   finding after R10, if the review had one, was not checked here.
 - fetch.zig's downloader is not shared with mirror.zig (R-D8).

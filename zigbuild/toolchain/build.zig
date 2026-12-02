@@ -690,16 +690,11 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
     // r-zig's launcher, under each name but sh and bash (b15 ND-D3 a,
     // ND-D6 a), and cygpath (ND-D5 a), built beside busybox by the same
     // dependency;
-    // their record is this repository's, LICENSES/r-zig/ its MIT text:
-    // the checkout's LICENSE, or in the conda build's work directory the
-    // copy recipe.yaml puts in licenses/r-zig/ (it has no ../LICENSE).
+    // their record is this repository's, LICENSES/r-zig/ its MIT text
+    // (ownLicense).
     const launcher = dep.artifact("applet").getEmittedBin();
     const cygpath = dep.artifact("cygpath").getEmittedBin();
-    const root = try buildRoot(b, io);
-    const own_license = for ([_][]const u8{ "LICENSE", "licenses/r-zig/LICENSE" }) |rel| {
-        const p = b.fmt("{s}/../../{s}", .{ root, rel });
-        if (pathExists(io, p)) break p;
-    } else return fail("r-zig's LICENSE is missing ({s}/../../LICENSE, or licenses/r-zig/LICENSE in the conda build): LICENSES/r-zig/LICENSE", .{root});
+    const own_license = try ownLicense(b, io, "LICENSES/r-zig/LICENSE");
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(own_license), dest, "LICENSES/r-zig/LICENSE").step);
     const own = try arena.create(conda.Record);
     own.* = .{
@@ -791,10 +786,15 @@ const BaseDir = struct {
 /// the package's file it names. A copy that is not the package's file has
 /// a `changed:` line (conda rewrote it at install, the vendor step stripped
 /// or re-linked it, build.zig took the env's directories out of
-/// fonts.conf), with the copy's sha256, which verify-tree.sh checks. An
-/// earlier run's records go first, as the vendor step's copies do. The conda
-/// build (the prefix is the env) has none: conda keeps every package's
-/// licences in its info/.
+/// fonts.conf), with the copy's sha256, which verify-tree.sh checks. Then
+/// what built the tree's binaries, which is no file from the env (b15 W11,
+/// decision 4 a): r-zig/LICENSE, this repository's MIT text (rzig, in
+/// bin/, and the build), and zig/, the texts of the zig that built R
+/// (installZigTexts), each with a SOURCES block of its own that has no
+/// `file:` line, last. An earlier run's records go first, as the vendor
+/// step's copies do. The conda build (the prefix is the env) has none:
+/// conda keeps every package's licences in its info/ (recipe/build.sh
+/// puts r-zig's and zig's there).
 fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, prefix_is_env: bool, os: std.Target.Os.Tag) !void {
     const arena = b.allocator;
     if (prefix_is_env) {
@@ -869,8 +869,9 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
 
     // The records that list one of those paths: findInEnv then sees every
     // owner of each (a clobber stops the build), and reads no other.
+    const env_records = try readRecords(b, io, env, null);
     var records: std.ArrayList(conda.Record) = .empty;
-    for (try readRecords(b, io, env, null)) |r| {
+    for (env_records) |r| {
         for (r.files) |f| {
             const path = try mem.replaceOwned(u8, arena, f, "\\", "/");
             if (!wanted.contains(path)) continue;
@@ -924,13 +925,103 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         r.upstream = try readUpstream(b, io, r);
         try installLicenses(b, io, r, dest, r.name);
     }
+
+    // What built the binaries (b15 W11): r-zig, whose block names this
+    // repository and the build's files, and the zig that built R.
+    const r_version = b.graph.environ_map.get("R_VERSION") orelse
+        return fail("R_VERSION is not set: run through pixi (pixi run build)", .{});
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(try ownLicense(b, io, b.fmt("{s}/r-zig/LICENSE", .{share}))), dest, "r-zig/LICENSE").step);
+    const own: conda.Record = .{
+        .name = "r-zig",
+        .version = r_version,
+        .build = b.fmt("zig{s}_{t}-{t}", .{ @import("builtin").zig_version_string, b.graph.host.result.cpu.arch, os }),
+        .url = "https://github.com/luciorq/r-zig-pixi",
+        .license = "MIT",
+        .upstream = .{
+            .sources = try arena.dupe(conda.Source, &.{.{ .git = "https://github.com/luciorq/r-zig-pixi" }}),
+            .feedstock = "https://github.com/luciorq/r-zig-pixi",
+            .commit = "build.zig zigbuild/",
+        },
+    };
+    const zig = try installZigTexts(b, io, env_real, env_records, dest);
+
     var sources: std.Io.Writer.Allocating = .init(arena);
     try conda.writeSources(arena, &sources.writer, copies.items);
+    // the blocks with no file: line, last (verify-tree.sh's records check)
+    for ([_]*const conda.Record{ &own, zig }) |r| {
+        try sources.writer.writeByte('\n');
+        try conda.writeRecord(&sources.writer, r);
+    }
     const wf = b.addWriteFiles();
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(wf.add("SOURCES", sources.written()), dest, "SOURCES").step);
-    std.debug.print("r-zig: the R tree's records {s}/{s}: {d} files from the env ({d} changed), {d} packages\n", .{
-        prefix, share, copies.items.len, n_changed, packages.items.len,
+    std.debug.print("r-zig: the R tree's records {s}/{s}: {d} files from the env ({d} changed), {d} packages; r-zig's and zig's texts ({s} {s} {s})\n", .{
+        prefix, share, copies.items.len, n_changed, packages.items.len, zig.name, zig.version, zig.build,
     });
+}
+
+/// The zig running this build, the one that built R (zig-build.sh runs
+/// both with $ZIG), in the R tree's records (b15 W11, decision 4 a): its
+/// texts in `dest`/zig/ at their path in zig's source tree, LICENSE
+/// (compiler_rt's) and lib/'s of what it links (lib/libunwind/,
+/// lib/libcxx/, lib/libcxxabi/, the libc start files' lib/libc/glibc/ and
+/// lib/libc/mingw/) and of the rest of lib/, as the wheels' dist-info
+/// zig/ has them (make-wheel.py, b15-wheel D6); and its SOURCES block,
+/// named zig, which has no `file:` line. R builds with two zigs
+/// (feat-no-host-paths F4):
+/// - fetch-zig's PyPI ziglang (ZIG_BIN), ziglang/zig in the unpacked
+///   wheel: the wheel's record as the toolchain tree's zig/SOURCES has it
+///   (readZiglang), and its dist-info licenses/ziglang/;
+/// - conda-forge's, the env's: the env's zig record, its source zig's
+///   release tarball alone (its recipe also fetches a bootstrap zig, no
+///   source of lib/), and its info/licenses/, where zig's texts are under
+///   zig-source/ (its recipe's target directory) and conda-forge's
+///   building/mingw-defs/'s beside them: recipe/build.sh copies the same
+///   directory into the conda packages' info/licenses/zig/.
+/// The two have the same texts (V, 2026-12-01, the six platforms of the
+/// lock), but for ziglang's lib/libtsan/ and conda-forge's mingw-defs.
+/// Any other zig stops the build: its texts and source are unknown.
+fn installZigTexts(b: *std.Build, io: std.Io, env_real: []const u8, env_records: []conda.Record, dest: std.Build.InstallDir) !*const conda.Record {
+    const arena = b.allocator;
+    const exe = try realPath(b, io, b.graph.zig_exe);
+    const exe_dir = exe[0 .. mem.lastIndexOfScalar(u8, exe, '/') orelse 0];
+    if (mem.startsWith(u8, exe, env_real) and exe.len > env_real.len and exe[env_real.len] == '/') {
+        const r = for (env_records) |*r| {
+            if (mem.eql(u8, r.name, "zig")) break r;
+        } else return fail("zig {s} is the env's, and the env has no zig package (conda-meta/zig-*.json): its licence texts are unknown", .{exe});
+        var u = try readUpstream(b, io, r);
+        u.sources = try conda.sourcesNamed(arena, u.sources, b.fmt("zig-{s}.tar.xz", .{r.version}));
+        r.upstream = u;
+        const src = b.fmt("{s}/info/licenses", .{r.extracted_package_dir});
+        if (try installTexts(b, io, "zig", cache_how, src, "zig-source/", &.{}, dest, "zig") == 0)
+            return fail("zig: no licence files in {s}; {s}", .{ src, cache_how });
+        return r;
+    }
+    if (mem.endsWith(u8, exe_dir, "/ziglang")) {
+        const dir = exe_dir[0 .. exe_dir.len - "/ziglang".len];
+        const how = b.fmt("remove {s} and run pixi run fetch-zig, which unpacks the wheel again", .{dir});
+        const zl = try readZiglang(b, io, dir, how);
+        const src = b.fmt("{s}/licenses/ziglang", .{zl.info});
+        if (try installTexts(b, io, "ziglang", how, src, "", &.{}, dest, "zig") == 0)
+            return fail("ziglang: no licence files in {s}; {s}", .{ src, how });
+        const r = try arena.create(conda.Record);
+        r.* = zl.record.*;
+        r.name = "zig";
+        return r;
+    }
+    return fail("zig {s} is neither the env's (conda-forge's) nor fetch-zig's PyPI ziglang (ZIG_BIN=\"$(pixi run fetch-zig)\"): the R tree's records cannot name its licence texts and source", .{exe});
+}
+
+/// r-zig's MIT text, for a record that names this repository (`place`,
+/// where it goes, for the error): the checkout's LICENSE, or in the conda
+/// build's work directory the copy recipe.yaml puts in licenses/r-zig/
+/// (it has no ../LICENSE).
+fn ownLicense(b: *std.Build, io: std.Io, place: []const u8) ![]const u8 {
+    const root = try buildRoot(b, io);
+    for ([_][]const u8{ "LICENSE", "licenses/r-zig/LICENSE" }) |rel| {
+        const p = b.fmt("{s}/../../{s}", .{ root, rel });
+        if (pathExists(io, p)) return p;
+    }
+    return fail("r-zig's LICENSE is missing ({s}/../../LICENSE, or licenses/r-zig/LICENSE in the conda build): {s}", .{ root, place });
 }
 
 fn realPath(b: *std.Build, io: std.Io, p: []const u8) ![]const u8 {
@@ -952,45 +1043,16 @@ fn sha256Hex(b: *std.Build, io: std.Io, p: []const u8) ![64]u8 {
 /// points A, B, C): ziglang/zig (zig.exe) and ziglang/lib as the wheel has
 /// them, the wheel's dist-info licences as LICENSES/ziglang/, and SOURCES,
 /// one block in the shape of conda's (one writer, one checker): the
-/// wheel's URL and sha256 (fetch-zig's marker), its tag as the build, the
-/// version, licence and source repository (`feedstock:`) of its METADATA,
-/// the source of its zig (the marker), and a file line per copy with the
+/// wheel's record (readZiglang) and a file line per copy with the
 /// wheel's sha256 of it (its RECORD). Left out: ziglang/'s Python files,
 /// README.md and LICENSE, which LICENSES/ziglang/ has.
 fn installZig(b: *std.Build, io: std.Io, dir: []const u8, tc: []const u8, os: std.Target.Os.Tag) !void {
     const arena = b.allocator;
     const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/zig", .{tc}) };
     const fetch_how = b.fmt("remove {s} and run pixi run toolchain, whose fetch-zig unpacks the wheel again", .{dir});
-    var missing: []const u8 = "";
+    const zl = try readZiglang(b, io, dir, fetch_how);
+    const info = zl.info;
 
-    const marker_path = b.fmt("{s}/.complete", .{dir});
-    const marker = wheel.parseMarker(try readWheelFile(b, io, marker_path), &missing) catch |err| return switch (err) {
-        error.MissingField => fail("{s} has no `{s}:` line (fetch-zig.sh writes url, sha256 and source): {s}", .{ marker_path, missing, fetch_how }),
-        else => fail("{s}: {t}", .{ marker_path, err }),
-    };
-    const tag = wheel.tag(marker.url[if (mem.lastIndexOfScalar(u8, marker.url, '/')) |i| i + 1 else 0..]) catch
-        return fail("{s}: its url names no wheel ({s})", .{ marker_path, marker.url });
-
-    // The wheel's one dist-info directory.
-    var dist_info: ?[]const u8 = null;
-    {
-        var d = std.Io.Dir.cwd().openDir(io, dir, .{ .iterate = true }) catch |err|
-            return fail("cannot read {s} ({t}): -Dziglang names fetch-zig.sh's unpacked wheel", .{ dir, err });
-        defer d.close(io);
-        var it = d.iterate();
-        while (try it.next(io)) |e| {
-            if (e.kind != .directory or !mem.startsWith(u8, e.name, "ziglang-") or !mem.endsWith(u8, e.name, ".dist-info")) continue;
-            if (dist_info != null) return fail("{s}: two ziglang-*.dist-info directories; {s}", .{ dir, fetch_how });
-            dist_info = b.fmt("{s}/{s}", .{ dir, e.name });
-        }
-    }
-    const info = dist_info orelse return fail("{s}: no ziglang-*.dist-info directory; {s}", .{ dir, fetch_how });
-
-    const metadata_path = b.fmt("{s}/METADATA", .{info});
-    const metadata = wheel.parseMetadata(try readWheelFile(b, io, metadata_path), &missing) catch |err| return switch (err) {
-        error.MissingField => fail("{s} has no {s} header", .{ metadata_path, missing }),
-        else => fail("{s}: {t}", .{ metadata_path, err }),
-    };
     const record_path = b.fmt("{s}/RECORD", .{info});
     const exe = if (os == .windows) "zig.exe" else "zig";
     const entries = wheel.parseRecord(arena, try readWheelFile(b, io, record_path), exe) catch |err|
@@ -1035,7 +1097,56 @@ fn installZig(b: *std.Build, io: std.Io, dir: []const u8, tc: []const u8, os: st
         .install_subdir = "LICENSES/ziglang",
     }).step);
 
-    // SOURCES from a record of the wheel, by conda.zig's one writer.
+    // SOURCES from the wheel's record, by conda.zig's one writer.
+    const record = zl.record;
+    const copies = try arena.alloc(conda.Copy, entries.len);
+    for (entries, copies) |e, *c| c.* = .{ .record = record, .from = e.from, .to = e.to, .sha256 = e.sha256 };
+    var sources: std.Io.Writer.Allocating = .init(arena);
+    conda.writeSources(arena, &sources.writer, copies) catch |err|
+        return fail("ziglang: cannot write zig/SOURCES ({t})", .{err});
+    const wf = b.addWriteFiles();
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(wf.add("SOURCES", sources.written()), dest, "SOURCES").step);
+}
+
+/// The wheel fetch-zig unpacked into `dir`: its one dist-info directory,
+/// and its record for SOURCES, named ziglang: the wheel's URL and sha256
+/// (fetch-zig's marker), its tag as the build, the version, licence and
+/// source repository (`feedstock:`) of its METADATA, and the source of its
+/// zig (the marker). installZig's zig/ and the R tree's zig texts
+/// (installZigTexts) read it; `how` says how to unpack it again.
+const Ziglang = struct { info: []const u8, record: *const conda.Record };
+
+fn readZiglang(b: *std.Build, io: std.Io, dir: []const u8, how: []const u8) !Ziglang {
+    const arena = b.allocator;
+    var missing: []const u8 = "";
+    const marker_path = b.fmt("{s}/.complete", .{dir});
+    const marker = wheel.parseMarker(try readWheelFile(b, io, marker_path), &missing) catch |err| return switch (err) {
+        error.MissingField => fail("{s} has no `{s}:` line (fetch-zig.sh writes url, sha256 and source): {s}", .{ marker_path, missing, how }),
+        else => fail("{s}: {t}", .{ marker_path, err }),
+    };
+    const tag = wheel.tag(marker.url[if (mem.lastIndexOfScalar(u8, marker.url, '/')) |i| i + 1 else 0..]) catch
+        return fail("{s}: its url names no wheel ({s})", .{ marker_path, marker.url });
+
+    // The wheel's one dist-info directory.
+    var dist_info: ?[]const u8 = null;
+    {
+        var d = std.Io.Dir.cwd().openDir(io, dir, .{ .iterate = true }) catch |err|
+            return fail("cannot read {s} ({t}): fetch-zig.sh's unpacked wheel", .{ dir, err });
+        defer d.close(io);
+        var it = d.iterate();
+        while (try it.next(io)) |e| {
+            if (e.kind != .directory or !mem.startsWith(u8, e.name, "ziglang-") or !mem.endsWith(u8, e.name, ".dist-info")) continue;
+            if (dist_info != null) return fail("{s}: two ziglang-*.dist-info directories; {s}", .{ dir, how });
+            dist_info = b.fmt("{s}/{s}", .{ dir, e.name });
+        }
+    }
+    const info = dist_info orelse return fail("{s}: no ziglang-*.dist-info directory; {s}", .{ dir, how });
+
+    const metadata_path = b.fmt("{s}/METADATA", .{info});
+    const metadata = wheel.parseMetadata(try readWheelFile(b, io, metadata_path), &missing) catch |err| return switch (err) {
+        error.MissingField => fail("{s} has no {s} header", .{ metadata_path, missing }),
+        else => fail("{s}: {t}", .{ metadata_path, err }),
+    };
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "ziglang",
@@ -1046,13 +1157,7 @@ fn installZig(b: *std.Build, io: std.Io, dir: []const u8, tc: []const u8, os: st
         .license = metadata.license,
         .upstream = .{ .sources = try arena.dupe(conda.Source, &.{marker.source}), .feedstock = metadata.source_code },
     };
-    const copies = try arena.alloc(conda.Copy, entries.len);
-    for (entries, copies) |e, *c| c.* = .{ .record = record, .from = e.from, .to = e.to, .sha256 = e.sha256 };
-    var sources: std.Io.Writer.Allocating = .init(arena);
-    conda.writeSources(arena, &sources.writer, copies) catch |err|
-        return fail("ziglang: cannot write zig/SOURCES ({t})", .{err});
-    const wf = b.addWriteFiles();
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(wf.add("SOURCES", sources.written()), dest, "SOURCES").step);
+    return .{ .info = info, .record = record };
 }
 
 /// cmake/ from Kitware's release archive for this machine (cmake.zig),
@@ -1133,7 +1238,7 @@ fn installCmake(b: *std.Build, io: std.Io, tc: []const u8, os: std.Target.Os.Tag
 
 fn readWheelFile(b: *std.Build, io: std.Io, path: []const u8) ![]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(io, path, b.allocator, .limited(64 * 1024 * 1024)) catch |err|
-        return fail("cannot read {s} ({t}): the toolchain tree's zig/ comes from fetch-zig's unpacked wheel", .{ path, err });
+        return fail("cannot read {s} ({t}): fetch-zig's unpacked wheel", .{ path, err });
 }
 
 /// Prints a configure error of this build and returns the error that
@@ -1310,18 +1415,28 @@ fn buildRoot(b: *std.Build, io: std.Io) ![]const u8 {
 /// an env restored from a CI cache (setup-pixi's `cache: true`) has a
 /// record whose directory does not exist (PHASE3 C33, risk 2).
 fn installLicenses(b: *std.Build, io: std.Io, r: *const conda.Record, dest: std.Build.InstallDir, sub: []const u8) !void {
-    const arena = b.allocator;
     if (r.extracted_package_dir.len == 0)
         return fail("{s}: its conda-meta record names no extracted_package_dir; {s}", .{ r.name, cache_how });
     const own = if (r.upstream) |u| u.licenses_from != null else false;
     const src = if (own) licensesDir(b, r) else b.fmt("{s}/info/licenses", .{r.extracted_package_dir});
+    const skip: []const []const u8 = if (own) &.{ "VERSION", "ORIGIN" } else &.{};
+    if (try installTexts(b, io, r.name, cache_how, src, "", skip, dest, sub) == 0)
+        return fail("{s}: no licence files in {s}; {s}", .{ r.name, src, cache_how });
+}
+
+/// Every file under `src` (a link to a file arrives as that file), but
+/// those `skip` names, into `dest`/`sub`/ at its path under `src` less a
+/// leading `strip`. Returns how many. `what` and `how` are for the error:
+/// whose texts, and how to get them again.
+fn installTexts(b: *std.Build, io: std.Io, what: []const u8, how: []const u8, src: []const u8, strip: []const u8, skip: []const []const u8, dest: std.Build.InstallDir, sub: []const u8) !usize {
+    const arena = b.allocator;
     var dir = std.Io.Dir.cwd().openDir(io, src, .{ .iterate = true }) catch |err|
-        return fail("{s}: cannot read {s} ({t}); {s}", .{ r.name, src, err, cache_how });
+        return fail("{s}: cannot read {s} ({t}); {s}", .{ what, src, err, how });
     defer dir.close(io);
     var walker = try dir.walk(arena);
     defer walker.deinit();
     var n: usize = 0;
-    while (try walker.next(io)) |e| {
+    walk: while (try walker.next(io)) |e| {
         const from = b.fmt("{s}/{s}", .{ src, e.path });
         switch (e.kind) {
             .file => {},
@@ -1331,12 +1446,13 @@ fn installLicenses(b: *std.Build, io: std.Io, r: *const conda.Record, dest: std.
             },
             else => continue,
         }
-        const rel = try mem.replaceOwned(u8, arena, e.path, "\\", "/");
-        if (own and (mem.eql(u8, rel, "VERSION") or mem.eql(u8, rel, "ORIGIN"))) continue;
+        var rel = try mem.replaceOwned(u8, arena, e.path, "\\", "/");
+        for (skip) |k| if (mem.eql(u8, rel, k)) continue :walk;
+        if (strip.len > 0 and mem.startsWith(u8, rel, strip)) rel = rel[strip.len..];
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(from), dest, b.fmt("{s}/{s}", .{ sub, rel })).step);
         n += 1;
     }
-    if (n == 0) return fail("{s}: no licence files in {s}; {s}", .{ r.name, src, cache_how });
+    return n;
 }
 
 /// Whether two paths name the same directory, by real path (build.zig's

@@ -56,8 +56,10 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # The tree's records (feat-standalone-toolchain B33 a, PHASE8): which
 # conda package each file it has from the env comes from, and that
 # package's licences, in <prefix>/share/licenses (Windows:
-# <prefix>/Library/share/licenses). The toolchain build's conda-meta
-# reader and SOURCES writer write them (zigbuild/toolchain/build.zig,
-# installBase), after the build's vendor step, on the tree as it ships. Nothing
-# for the conda build, whose packages keep their own.
+# <prefix>/Library/share/licenses), and r-zig's and zig's texts, what
+# built the binaries (b15 W11): this zig's, so it runs with $ZIG too. The
+# toolchain build's conda-meta reader and SOURCES writer write them
+# (zigbuild/toolchain/build.zig, installBase), after the build's vendor
+# step, on the tree as it ships. Nothing for the conda build, whose
+# packages keep their own.
 "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase

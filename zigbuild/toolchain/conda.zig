@@ -327,10 +327,8 @@ pub fn writeSources(gpa: mem.Allocator, w: *std.Io.Writer, copies: []const Copy)
             return error.BlankInPath;
         if (last != c.record) {
             if (last != null) try w.writeByte('\n');
-            const r = c.record;
-            try w.print("package: {s}\nversion: {s}\nbuild: {s}\nurl: {s}\nsha256: {s}\nlicense: {s}\n", .{ r.name, r.version, r.build, r.url, r.sha256, r.license });
-            if (r.upstream) |u| try writeUpstream(w, u);
-            last = r;
+            try writeRecord(w, c.record);
+            last = c.record;
         }
         try w.print("file: {s} -> {s} {s}\n", .{ c.from, c.to, c.sha256 });
         if (c.changed) |ch| {
@@ -338,6 +336,28 @@ pub fn writeSources(gpa: mem.Allocator, w: *std.Io.Writer, copies: []const Copy)
             try w.print("changed: {s} {s}\n", .{ ch.how, ch.sha256 });
         }
     }
+}
+
+/// A block's lines before its `file:` lines: the package's fields and its
+/// upstream. A block with no `file:` line is one the R tree writes for what
+/// built its binaries and is no file of it (r-zig and zig; the toolchain
+/// build's installBase, b15 W11), after writeSources' blocks.
+pub fn writeRecord(w: *std.Io.Writer, r: *const Record) !void {
+    try w.print("package: {s}\nversion: {s}\nbuild: {s}\nurl: {s}\nsha256: {s}\nlicense: {s}\n", .{ r.name, r.version, r.build, r.url, r.sha256, r.license });
+    if (r.upstream) |u| try writeUpstream(w, u);
+}
+
+/// The sources whose URL names the file `file`, or all of them when none
+/// does: the R tree's zig block names zig's release tarball, where lib/'s
+/// runtime pieces come from, and not the bootstrap zig conda-forge's
+/// recipe also fetches (b15 W11).
+pub fn sourcesNamed(arena: mem.Allocator, sources: []const Source, file: []const u8) ![]const Source {
+    var out: std.ArrayList(Source) = .empty;
+    for (sources) |s| {
+        const name = s.url[if (mem.lastIndexOfScalar(u8, s.url, '/')) |i| i + 1 else 0..];
+        if (s.url.len > 0 and mem.eql(u8, name, file)) try out.append(arena, s);
+    }
+    return if (out.items.len == 0) sources else out.toOwnedSlice(arena);
 }
 
 fn writeUpstream(w: *std.Io.Writer, u: Upstream) !void {
@@ -398,9 +418,12 @@ pub fn readSources(arena: mem.Allocator, text: []const u8) ![]const Record {
             if (raw == null) break;
             continue;
         }
-        const colon = mem.indexOf(u8, l, ": ") orelse return error.BadSourcesLine;
+        // `key: value`, or `key:` where the writer wrote an empty field
+        // (r-zig's blocks have no sha256), its blank trimmed above
+        const colon = mem.indexOf(u8, l, ": ") orelse
+            if (mem.endsWith(u8, l, ":")) l.len - 1 else return error.BadSourcesLine;
         const key = l[0..colon];
-        const val = l[colon + 2 ..];
+        const val = if (colon + 2 <= l.len) l[colon + 2 ..] else "";
         if (mem.eql(u8, key, "package")) {
             if (cur != null or noted) return error.BadSourcesLine;
             cur = .{ .name = val, .version = "", .build = "" };
@@ -997,6 +1020,66 @@ test "readSources: the writer's own output read back; file lines and a written: 
     try std.testing.expectEqual(@as(usize, 1), own.len);
     try std.testing.expectEqualStrings("zigbuild/zip/build.zig", own[0].upstream.?.commit);
     try std.testing.expectEqualStrings("f0e8", own[0].upstream.?.sources[0].sha256);
+}
+
+test "writeRecord: the R tree's blocks with no file line, read back; r-zig's empty sha256 too" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    const arena = a.allocator();
+    const rs = try fixtures(arena);
+    const own: Record = .{
+        .name = "r-zig",
+        .version = "4.6.2",
+        .build = "zig0.17.1_x86_64-linux",
+        .url = "https://github.com/luciorq/r-zig-pixi",
+        .license = "MIT",
+        .upstream = .{
+            .sources = &.{.{ .git = "https://github.com/luciorq/r-zig-pixi" }},
+            .feedstock = "https://github.com/luciorq/r-zig-pixi",
+            .commit = "build.zig zigbuild/",
+        },
+    };
+    const zig: Record = .{
+        .name = "zig",
+        .version = "0.17.1",
+        .build = "89c0722_0",
+        .url = "https://conda.anaconda.org/conda-forge/linux-64/zig-0.17.1-89c0722_0.conda",
+        .sha256 = "5e4c",
+        .license = "MIT AND LGPL-2.1-or-later",
+        .upstream = .{
+            .sources = &.{.{ .url = "https://ziglang.org/download/0.17.1/zig-0.17.1.tar.xz", .sha256 = "1e89" }},
+            .feedstock = "https://github.com/conda-forge/zig-feedstock",
+            .commit = "096b",
+        },
+    };
+    const copies = [_]Copy{try find(&rs, "bin/make", "bin/make")};
+    var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer aw.deinit();
+    try writeSources(std.testing.allocator, &aw.writer, &copies);
+    for ([_]*const Record{ &own, &zig }) |r| {
+        try aw.writer.writeByte('\n');
+        try writeRecord(&aw.writer, r);
+    }
+    try std.testing.expect(mem.indexOf(u8, aw.written(), "\nsha256: \nlicense: MIT\n") != null);
+    const back = try readSources(arena, aw.written());
+    try std.testing.expectEqual(@as(usize, 3), back.len);
+    try expectSameRecord(own, back[1]);
+    try expectSameRecord(zig, back[2]);
+}
+
+test "sourcesNamed: zig's release tarball, not the bootstrap zig; every source when none is" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    const arena = a.allocator();
+    const both = [_]Source{
+        .{ .url = "https://ziglang.org/download/0.17.1/zig-0.17.1.tar.xz", .sha256 = "1e89" },
+        .{ .url = "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz", .sha256 = "3581" },
+    };
+    const got = try sourcesNamed(arena, &both, "zig-0.17.1.tar.xz");
+    try std.testing.expectEqual(@as(usize, 1), got.len);
+    try std.testing.expectEqualStrings("1e89", got[0].sha256);
+    const git = [_]Source{.{ .git = "https://github.com/ziglang/zig", .rev = "0.17.1" }};
+    try std.testing.expectEqual(@as(usize, 1), (try sourcesNamed(arena, &git, "zig-0.17.1.tar.xz")).len);
 }
 
 test "readSources: a line it does not know is an error" {

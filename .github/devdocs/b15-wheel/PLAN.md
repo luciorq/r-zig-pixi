@@ -290,6 +290,13 @@ native's ND-10 patch and this lane's HANDOFFS.md §2 between them.
 - **W11's tree part: not taken at integration (fixups).** The reason is
   in b15-release's record (Integration); D6 holds: the wheels carry
   r-zig's and zig's texts from make-wheel. Lane docs' next-wave list.
+- **W11's tree part, done in the final wave (2026-12-01, the user's
+  decision 4 a).** installBase writes share/licenses/{r-zig,zig}: the
+  repository's LICENSE and the texts of the zig that built R, at the
+  paths make-wheel gives them (`zig/LICENSE`, `zig/lib/...`). D6 holds,
+  with no change to make-wheel.py but a comment: the r-zig wheel gets
+  each text once (write_wheel's dedupe of a path given twice with one
+  content). Record and checks: b15-release's PLAN.md, "Final wave".
 
 ## Handoffs (lanes/wheel/)
 
@@ -313,7 +320,8 @@ native's ND-10 patch and this lane's HANDOFFS.md §2 between them.
   on linux and macOS); the lines are in HANDOFFS.md.
 - W11's tree part (installBase writes share/licenses/{r-zig,zig} for the
   standalone base archive): lane release's file order (CRITIC 1.3/1.5);
-  the wheels carry the texts from make-wheel already (D6).
+  the wheels carry the texts from make-wheel already (D6). Done in the
+  final wave (Integration, above).
 - W7's README, repo/README.md, RELEASE.md and devdocs/README.md text:
   lane docs integrates them (DOC-7, DOC-12); the text is in
   lanes/wheel/DOCS-HANDOFF.md. release.yaml's notes and set check: lane
