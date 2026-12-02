@@ -525,13 +525,14 @@ R_BUILD_VARIANT = "full"
 # External optimized BLAS/LAPACK instead of R's internal reference
 # implementation: build.zig's -Dblas=openblas (R_BLAS, scripts/env.sh).
 # libRblas/libRlapack (Windows: Rblas.dll) forward to openblas, so a
-# package links the same names in every flavor (b13-build D6-D8). No
-# win-arm64: conda-forge has no openblas there. The openblas environment
+# package links the same names in every flavor (b13-build D6-D8). All six
+# platforms: conda-forge has built win-arm64 openblas since 2026-09-11
+# (openblas-feedstock PR #195; b15-blas OB-5). The openblas environment
 # takes these platforms.
 # Numerical results may differ in last-bit rounding from the reference
 # BLAS — that is inherent to optimized BLAS, not a build defect.
 [feature.openblas]
-platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
 [feature.openblas.dependencies]
 openblas = "*"

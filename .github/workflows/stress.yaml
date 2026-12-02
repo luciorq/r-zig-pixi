@@ -116,20 +116,15 @@ jobs:
       STRESS_R_ENV: ${{ inputs.variant == 'slim' && 'default' || inputs.variant }}
     steps:
       # full and openblas are dev-tree variants: the conda legs install
-      # r-zig-slim (stress.R --conda); pixi.toml's openblas feature has no
-      # win-arm64 (no conda-forge openblas there)
+      # r-zig-slim (stress.R --conda). Every runner has both (openblas on
+      # win-arm64 since b15-blas OB-5).
       - name: Check the inputs
-        if: inputs.variant != 'slim' && (matrix.dist == 'conda' || (inputs.variant == 'openblas' && runner.os == 'Windows' && runner.arch == 'ARM64'))
+        if: inputs.variant != 'slim' && matrix.dist == 'conda'
         shell: bash
         env:
-          DIST: ${{ matrix.dist }}
           VARIANT: ${{ inputs.variant }}
         run: |
-          if [ "$DIST" = conda ]; then
-            echo "::error::variant=$VARIANT is for the tree legs; the conda legs test r-zig-slim (distribution=tree)"
-          else
-            echo "::error::variant=openblas: pixi.toml's openblas env has no win-arm64"
-          fi
+          echo "::error::variant=$VARIANT is for the tree legs; the conda legs test r-zig-slim (distribution=tree)"
           exit 1
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
