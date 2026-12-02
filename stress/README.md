@@ -19,7 +19,7 @@ gate" below).
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
 | `local/<name>/` | a `local` row's package source (rfront, autovars, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
-| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries), so win-64 keeps only conda-forge's libprotobuf and imagemagick; win-arm64 has neither (conda-forge has no build there; protolite takes r-windows' protobuf bundle, chore-env-ci M-3, magick its own bundle), which the report lists as sysdeps missing from the env. |
+| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 
 The groups follow the brief:
@@ -37,7 +37,10 @@ The runner installs the rows in file order (cheap groups first), each after
 its dependencies, and the `name:variant` rows last. The tag `heavy` marks
 the longest builds (duckdb, mlpack, arrow:source, and arrow on linux, where
 it builds libarrow from source in about 15 min), so `--skip=heavy` leaves
-them out. A tag written `name@os` (arrow's `heavy@linux`) counts on that OS
+them out. arrow's timeout is 60 min; on macos-x86_64 its expect is `?`,
+since hosted macos-15-intel runners differ about 2x in speed (b14-review
+F-C12, D-S2); arrow:source runs on linux and macOS arm64 only (a row's
+`oses` takes an os-arch, D-S1). A tag written `name@os` (arrow's `heavy@linux`) counts on that OS
 only. A `name:variant` row installs the same package again with other
 env vars, into a library of its own (for example `stringi:bundled` builds
 stringi's own ICU). A row tagged `local` is no CRAN package: `stress.R`
@@ -108,8 +111,8 @@ again with that env's R. The compile tree's R starts it, so `build` and
 `toolchain` must have run first here too. The env's channels are
 `dist/conda` (plain `--conda`), then universe, then conda-forge: universe
 must come before conda-forge (the main README's install section says
-why). `--conda=universe` tests what universe has published (its newest
-on 2026-11-26: build 13, R 4.6.2).
+why). `--conda=universe` tests what universe has published (the main
+README's install section names its newest build).
 
 Useful options (`--help` lists them all):
 
@@ -342,8 +345,11 @@ stop when pixi installed an environment for another platform than the
 machine's.
 
 The timeout uses `system2(timeout=)`: on Linux and macOS R kills the child's
-process group, on Windows its job object. Only the Linux path has been seen
-working (the harness test); no row has timed out on macOS or Windows yet.
+process group, on Windows its job object. Seen working on Linux (the
+harness test) and on macOS: arrow on macos-15-intel timed out in stress
+46202789484 (tree, 40 min) and 46280492506 (conda, 60 min), `make:
+Interrupt` in its log and the row `timeout` (b14-review F-C10, F-C12).
+No row has timed out on Windows yet.
 
 ## Read the report
 
@@ -405,6 +411,15 @@ the log.
   [results/2026-10-08-round2.md](results/2026-10-08-round2.md). The user
   answered its decisions on 2026-10-09; this branch applies decisions 5
   to 9.
+- Later runs are read row by row in the branch records: build 12,
+  feat-zig-libs-universe F4 to F7 and chore-release-12 (45219870330);
+  build 13, b13-slice2 F12 and chore-release-13 (45714066676,
+  45714071892, 45714077623); build 14, b14-review "Stress on 65ee6c1" and
+  "Stress on 1565809" (46202782519, 46202784678, 46202787240,
+  46202789484, 46280487370, 46280489810, 46280492506) and its final gate
+  on 73676a7; build 15, the full Windows stress on kappa (win-64, both
+  zigs, 0 unexpected; b15-langs, "Implementation (build 15)"). Build
+  15's release gate is "The release gate" above.
 
 ## Rust and Go
 
@@ -535,7 +550,8 @@ package cannot link (the abi rows: s2, terra, gdalraster). With zig-libs:
 
 The rows name them as `zig-gdal@windows` and the like (unix keeps
 conda-forge's libgdal-core, geos, proj, openssl). They are on universe
-since 2026-11-23 (libs-zig-pixi M5; slice 2 since 2026-11-25, b13-slice2), so the stress env has them on both
+since 2026-11-23 (libs-zig-pixi M5; slice 2 since 2026-11-25, b13-slice2;
+slice 3 since 2026-11-27, libs run 46079530353, b14-rhtslib), so the stress env has them on both
 Windows platforms (pixi.toml), a tree run takes them from there and a
 conda run's env gets them from universe with the rows' other sysdeps.
 
@@ -599,7 +615,11 @@ other MinGW names), so a package's DLL has one libc++, zig's.
   with sf, terra, lwgeom or gdalraster stops at `pixi install` and its report
   says so (class `upstream`). The tree is not affected: the lock holds
   libdeflate 1.25. Branch fix-stress-round1 pins `libdeflate <1.26` in the
-  recipe's host (build 7).
+  recipe's host (build 7). Since build 11 the recipe takes conda-forge's
+  global pins (recipe/variants.yaml: libdeflate 1.26), the version
+  conda-forge's libgdal-core is built against, and the cap is gone; the
+  conda legs with sf, terra and gdalraster are ok (stress 46202789484;
+  dated note, b15-docs).
 - The conda env holds only the libraries of the rows the run installs: the
   selected rows and the rows among their dependencies (units and s2 for
   sf). A run's env can therefore change a package's build path: on macOS,
