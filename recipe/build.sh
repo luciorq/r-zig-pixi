@@ -18,8 +18,9 @@ export CONDA_PREFIX="$PREFIX"
 mkdir -p build
 mv R-src "build/R-$R_VERSION"
 # rattler-build extracted a pristine source: mark it as such (empty patch
-# stamp, as `zig build fetch` does), so zig-build.sh applies zigbuild/patches/
-# to it instead of extracting it again from a tarball it doesn't have.
+# stamp, as `zig build fetch` does after extracting), so zig-build.sh's
+# `zig build fetch` applies zigbuild/patches/ to it instead of extracting
+# it again from a tarball it doesn't have (zigbuild/tools/rsource.zig).
 : > "build/R-$R_VERSION/.r-zig-patches"
 chmod +x scripts/*.sh
 

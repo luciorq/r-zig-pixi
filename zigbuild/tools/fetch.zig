@@ -1,10 +1,16 @@
-//! fetch: R's source tarball, for `zig build fetch` (build.zig; backlog
-//! M-20, .github/devdocs/b13-build/PLAN.md). It replaced scripts/fetch-r.sh
-//! with the same sources and checks:
+//! fetch: R's source with r-zig's patch series applied, for `zig build
+//! fetch` (build.zig; backlog M-20, .github/devdocs/b13-build/PLAN.md;
+//! b15-rzig RV5). It replaced scripts/fetch-r.sh with the same sources and
+//! checks, and zig-build.sh's GNU patch loop:
 //!
-//!   fetch <tarball> <checksum-file> <src-dir> <url>...
+//!   fetch [--pin] <tarball> <checksum-file> <src-dir> <patch-dir> <url>...
 //!
-//! - <src-dir>/configure there: nothing to do.
+//! - <src-dir>/configure there: its stamp (rsource.zig) decides. The
+//!   series applied: nothing to do. Pristine: the series is applied.
+//!   Anything else (another series, no stamp: a tree patched by an older
+//!   series or a run that stopped half-way): the tree is removed and
+//!   extracted again, then the series applied, so a changed patch never
+//!   meets an old one.
 //! - <tarball> missing: each url in turn (CRAN, then its CDN,
 //!   cloud.r-project.org), three tries each, into <tarball>.part, renamed
 //!   once complete. TLS with the system's roots (as zig's own package
@@ -12,8 +18,12 @@
 //!   (HTTPS_PROXY, ALL_PROXY, ...), as zig's fetch.
 //! - Its sha256 against <checksum-file>'s first word ("<sha256>  R-<v>.tar.gz",
 //!   scripts/checksums/). A mismatch stops, and the tarball is removed so
-//!   the next run downloads it again. No checksum file: the sha256 is
-//!   written there, to commit (a new R version).
+//!   the next run downloads it again. No checksum file stops too, the
+//!   tarball kept: a sha256 computed from the download itself checks
+//!   nothing (chore-review-consistency N8, b15-rzig RV2). For a new R
+//!   version, compare the tarball's sha256 with R's release announcement
+//!   and recipe/recipe.yaml's source sha256, then write the file, or run
+//!   `zig build fetch -Dpin-r-checksum` (`--pin`), which writes it.
 //! - Extracted (gzip, then tar) into a new directory beside <src-dir>, whose
 //!   one top directory is then renamed to <src-dir>: an interrupted run
 //!   leaves no half tree. Any extraction failure stops, except, on
@@ -23,44 +33,137 @@
 //!   (`materialize`), as Git's MSYS tar did for fetch-r.sh. R's tarball
 //!   has 16: src/library/Recommended/<pkg>.tgz -> <pkg>_<ver>.tar.gz (15;
 //!   no step reads them, the tree is fetch-r.sh's) and tests/Pkgs/pkgA ->
-//!   xDir/pkg (`check` copies tests/ with `cp -R`, whose MSYS copy of a
-//!   link to a directory failed: upstream-zig run 45447897929). A
+//!   xDir/pkg (`check` copies tests/, and the MSYS `cp -R` that did it
+//!   then failed on a link to a directory: upstream-zig run 45447897929). A
 //!   target is resolved against the link's directory and must stay inside
 //!   the archive's top directory. The copies get their targets' tar times.
 //!   linux and macOS keep real symbolic links.
-//! - <src-dir>/.r-zig-patches, empty: the tree is pristine (zig-build.sh
-//!   applies zigbuild/patches/ to a tree with this empty stamp only).
+//! - The extracted tree gets the empty stamp (pristine), then the series
+//!   (`applySeries`): each <patch-dir>/*.patch in name order, each of its
+//!   files in turn, by zigbuild/busybox/patch.zig (strict as `patch -p1
+//!   -F0`: a hunk applies at its header's line, shifted by the hunks
+//!   before it, or at its one match), then the series' stamp. A patch
+//!   that does not apply stops, naming the patch and the file, with no
+//!   stamp: the next run extracts again.
 const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
 const Sha256 = std.crypto.hash.sha2.Sha256;
+const patch = @import("patch");
+const rsource = @import("rsource.zig");
 
-const usage = "usage: fetch <tarball> <checksum-file> <src-dir> <url>...\n";
+const usage = "usage: fetch [--pin] <tarball> <checksum-file> <src-dir> <patch-dir> <url>...\n";
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
-    const io = init.io;
-    const args = try init.minimal.args.toSlice(arena);
-    if (args.len < 5) {
+    const all = try init.minimal.args.toSlice(arena);
+    const pin = all.len > 1 and std.mem.eql(u8, all[1], "--pin");
+    const args = if (pin) all[1..] else all;
+    if (args.len < 6) {
         std.debug.print("{s}", .{usage});
         return 2;
     }
-    const tarball = args[1];
-    const checksum_file = args[2];
-    const src_dir = args[3];
-    const urls = args[4..];
+    return prepare(arena, init.io, init.environ_map, .{
+        .tarball = args[1],
+        .checksum_file = args[2],
+        .src_dir = args[3],
+        .patch_dir = args[4],
+        .urls = args[5..],
+        .pin = pin,
+    });
+}
+
+const Options = struct {
+    tarball: []const u8,
+    checksum_file: []const u8,
+    src_dir: []const u8,
+    patch_dir: []const u8,
+    urls: []const []const u8,
+    pin: bool = false,
+};
+
+/// R's source at `o.src_dir` with the series in `o.patch_dir` applied, as
+/// the file's header says: 0 when it is, else 1 (2 for a bad call), with
+/// the reason on stderr.
+fn prepare(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, o: Options) !u8 {
     const cwd = Io.Dir.cwd();
-
-    if (cwd.access(io, try std.fmt.allocPrint(arena, "{s}/configure", .{src_dir}), .{})) |_| {
-        std.debug.print("R source already present at {s}\n", .{src_dir});
-        return 0;
+    const series = rsource.load(arena, io, o.patch_dir) catch |err| {
+        std.debug.print("error: cannot read the patch series {s}: {t}\n", .{ o.patch_dir, err });
+        return 1;
+    };
+    if (cwd.access(io, try std.fmt.allocPrint(arena, "{s}/configure", .{o.src_dir}), .{})) |_| {
+        switch (try rsource.state(arena, io, o.src_dir, series.stamp)) {
+            .applied => {
+                std.debug.print("R source at {s}, with the {d} patches of {s}\n", .{ o.src_dir, series.names.len, o.patch_dir });
+                return 0;
+            },
+            .pristine => return applySeries(arena, io, o.src_dir, series),
+            .other => {
+                std.debug.print("{s} does not carry the patch series {s}: extracting it again\n", .{ o.src_dir, o.patch_dir });
+                try cwd.deleteTree(io, o.src_dir);
+            },
+        }
     } else |_| {}
+    const rc = try extract(arena, io, environ_map, o);
+    if (rc != 0) return rc;
+    return applySeries(arena, io, o.src_dir, series);
+}
 
+/// Applies `series` to the pristine tree `src_dir`, each patch in name
+/// order and each of its files in turn (read, patched in memory, written
+/// back in place: the file keeps its mode), then writes the series' stamp.
+/// The stamp goes first, so a run that stops half-way leaves a tree the
+/// next one extracts again.
+fn applySeries(arena: std.mem.Allocator, io: Io, src_dir: []const u8, series: rsource.Series) !u8 {
+    const cwd = Io.Dir.cwd();
+    const stamp = try std.fmt.allocPrint(arena, "{s}/{s}", .{ src_dir, rsource.stamp_name });
+    cwd.deleteFile(io, stamp) catch |err| switch (err) {
+        error.FileNotFound => {},
+        else => |e| return e,
+    };
+    var src = try cwd.openDir(io, src_dir, .{});
+    defer src.close(io);
+    for (series.names, series.texts) |name, text| {
+        const files = patch.parse(arena, text) catch |err| {
+            std.debug.print("error: {s}: not a patch ({t})\n", .{ name, err });
+            return 1;
+        };
+        if (files.len == 0) {
+            std.debug.print("error: {s}: no file in it\n", .{name});
+            return 1;
+        }
+        for (files) |f| {
+            if ((try normalize(arena, f.path)) == null or hasDotDot(f.path)) {
+                std.debug.print("error: {s}: {s} is outside the source tree\n", .{ name, f.path });
+                return 1;
+            }
+            const original = src.readFileAlloc(io, f.path, arena, .limited(1 << 26)) catch |err| {
+                std.debug.print("error: {s}: cannot read {s}/{s}: {t}\n", .{ name, src_dir, f.path, err });
+                return 1;
+            };
+            const out = patch.apply(arena, original, f) catch |err| {
+                std.debug.print("error: {s} did not apply to {s}/{s} ({t})\n", .{ name, src_dir, f.path, err });
+                return 1;
+            };
+            try src.writeFile(io, .{ .sub_path = f.path, .data = out });
+        }
+    }
+    try cwd.writeFile(io, .{ .sub_path = stamp, .data = series.stamp });
+    std.debug.print("Applied the {d} patches of the series to {s}\n", .{ series.names.len, src_dir });
+    return 0;
+}
+
+/// The tarball (downloaded when missing), checked against the pinned
+/// sha256 and extracted to `o.src_dir` with the empty (pristine) stamp.
+fn extract(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, o: Options) !u8 {
+    const cwd = Io.Dir.cwd();
+    const tarball = o.tarball;
+    const src_dir = o.src_dir;
     const build_dir = std.fs.path.dirname(tarball) orelse ".";
     try cwd.createDirPath(io, build_dir);
 
     if (cwd.access(io, tarball, .{})) |_| {} else |_| {
-        if (!try download(arena, io, init.environ_map, tarball, urls)) {
+        if (!try download(arena, io, environ_map, tarball, o.urls)) {
             std.debug.print("error: could not download {s}\n", .{std.fs.path.basename(tarball)});
             return 1;
         }
@@ -70,25 +173,24 @@ pub fn main(init: std.process.Init) !u8 {
     var digest: [Sha256.digest_length]u8 = undefined;
     Sha256.hash(bytes, &digest, .{});
     const actual = std.fmt.bytesToHex(digest, .lower);
-    if (cwd.readFileAlloc(io, checksum_file, arena, .limited(4096))) |pinned| {
-        var words = std.mem.tokenizeAny(u8, pinned, " \t\r\n");
-        const expected = words.next() orelse "";
-        if (!std.mem.eql(u8, expected, &actual)) {
+    switch (try checkPin(arena, io, cwd, o.checksum_file, std.fs.path.basename(tarball), &actual, o.pin)) {
+        .ok => std.debug.print("Checksum OK\n", .{}),
+        .pinned => std.debug.print("Pinned new checksum in {s}: commit this file.\n", .{o.checksum_file}),
+        .missing => {
+            std.debug.print(
+                \\error: no checksum for {s} in {s}.
+                \\  For a new R version, compare the tarball's sha256 ({s}) with R's
+                \\  release announcement (r-announce lists it) and recipe/recipe.yaml's
+                \\  source sha256, then write the file, or run `zig build fetch -Dpin-r-checksum`.
+                \\
+            , .{ std.fs.path.basename(tarball), o.checksum_file, &actual });
+            return 1;
+        },
+        .mismatch => |expected| {
             std.debug.print("error: checksum mismatch for {s}\n  expected: {s}\n  actual:   {s}\n", .{ tarball, expected, &actual });
             cwd.deleteFile(io, tarball) catch {};
             return 1;
-        }
-        std.debug.print("Checksum OK\n", .{});
-    } else |err| switch (err) {
-        error.FileNotFound => {
-            if (std.fs.path.dirname(checksum_file)) |d| try cwd.createDirPath(io, d);
-            try cwd.writeFile(io, .{
-                .sub_path = checksum_file,
-                .data = try std.fmt.allocPrint(arena, "{s}  {s}\n", .{ &actual, std.fs.path.basename(tarball) }),
-            });
-            std.debug.print("Pinned new checksum in {s}: commit this file.\n", .{checksum_file});
         },
-        else => |e| return e,
     }
 
     std.debug.print("Extracting to {s}\n", .{src_dir});
@@ -157,9 +259,42 @@ pub fn main(init: std.process.Init) !u8 {
     try setMtimes(arena, io, std.fs.path.dirname(src_dir) orelse ".", tar, links);
     try cwd.access(io, try std.fmt.allocPrint(arena, "{s}/configure", .{src_dir}), .{});
     // Pristine: no patches applied yet.
-    try cwd.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{s}/.r-zig-patches", .{src_dir}), .data = "" });
-    std.debug.print("Done.\n", .{});
+    try cwd.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{s}/{s}", .{ src_dir, rsource.stamp_name }), .data = "" });
+    std.debug.print("Extracted.\n", .{});
     return 0;
+}
+
+const Pin = union(enum) {
+    /// the checksum file names this sha256
+    ok,
+    /// there was none; --pin wrote it
+    pinned,
+    /// there is none, and no --pin
+    missing,
+    /// the checksum file names another sha256 (this one)
+    mismatch: []const u8,
+};
+
+/// The tarball's sha256 `actual` against `checksum_file` (in `dir`): its
+/// first word. A missing file is written only with `pin`, as
+/// "<sha256>  <tarball_name>\n" (sha256sum's form).
+fn checkPin(arena: std.mem.Allocator, io: Io, dir: Io.Dir, checksum_file: []const u8, tarball_name: []const u8, actual: []const u8, pin: bool) !Pin {
+    if (dir.readFileAlloc(io, checksum_file, arena, .limited(4096))) |pinned| {
+        var words = std.mem.tokenizeAny(u8, pinned, " \t\r\n");
+        const expected = words.next() orelse "";
+        return if (std.mem.eql(u8, expected, actual)) .ok else .{ .mismatch = expected };
+    } else |err| switch (err) {
+        error.FileNotFound => {
+            if (!pin) return .missing;
+            if (std.fs.path.dirname(checksum_file)) |d| try dir.createDirPath(io, d);
+            try dir.writeFile(io, .{
+                .sub_path = checksum_file,
+                .data = try std.fmt.allocPrint(arena, "{s}  {s}\n", .{ actual, tarball_name }),
+            });
+            return .pinned;
+        },
+        else => |e| return e,
+    }
 }
 
 /// Each url, three tries each, until one gives the whole file with 200.
@@ -598,4 +733,198 @@ test "materialize: a link into itself is an error" {
     try tmp.dir.createDirPath(testing.io, "R/a");
     try testing.expectError(error.LinkCycle, materialize(arena.allocator(), testing.io, tmp.dir, &.{.{ .name = "R/a/self", .target = "R/a" }}));
     try testing.expectError(error.LinkCycle, materialize(arena.allocator(), testing.io, tmp.dir, &.{ .{ .name = "R/x", .target = "R/y" }, .{ .name = "R/y", .target = "R/x" } }));
+}
+
+test "checkPin: the pinned sha256 or a mismatch; no file stops, unless --pin writes it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sum = "c297040f6392b1dac6e5c0eb398422cfdaedf540ae2205edb9ad0d10cb10ee00";
+    const other = "0000000000000000000000000000000000000000000000000000000000000000";
+    // absent, no --pin: nothing written
+    try testing.expectEqual(Pin.missing, try checkPin(ar, io, tmp.dir, "sums/R-9.9.9.sha256", "R-9.9.9.tar.gz", sum, false));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(io, "sums/R-9.9.9.sha256", .{}));
+    // absent, --pin: written in sha256sum's form, then it holds
+    try testing.expectEqual(Pin.pinned, try checkPin(ar, io, tmp.dir, "sums/R-9.9.9.sha256", "R-9.9.9.tar.gz", sum, true));
+    try testing.expectEqualStrings(sum ++ "  R-9.9.9.tar.gz\n", try tmp.dir.readFileAlloc(io, "sums/R-9.9.9.sha256", ar, .limited(4096)));
+    try testing.expectEqual(Pin.ok, try checkPin(ar, io, tmp.dir, "sums/R-9.9.9.sha256", "R-9.9.9.tar.gz", sum, false));
+    // another sha256: a mismatch naming the pinned one; --pin never rewrites
+    for ([_]bool{ false, true }) |pin| {
+        const r = try checkPin(ar, io, tmp.dir, "sums/R-9.9.9.sha256", "R-9.9.9.tar.gz", other, pin);
+        try testing.expectEqualStrings(sum, r.mismatch);
+    }
+    try testing.expectEqualStrings(sum ++ "  R-9.9.9.tar.gz\n", try tmp.dir.readFileAlloc(io, "sums/R-9.9.9.sha256", ar, .limited(4096)));
+}
+
+test "the R source's two pins agree: scripts/checksums/R-<version>.sha256 and recipe/recipe.yaml's sha256" {
+    // One release, pinned twice (zig build fetch reads the first, the
+    // conda recipe the second): the same sha256, for recipe.yaml's
+    // version. Run from zigbuild/tools (rzig/test.sh) or anywhere below
+    // the repository's root.
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const io = testing.io;
+    var root: []const u8 = ".";
+    var up: usize = 0;
+    while (true) : (up += 1) {
+        if (Io.Dir.cwd().access(io, try std.fmt.allocPrint(ar, "{s}/recipe/recipe.yaml", .{root}), .{})) |_| break else |_| {}
+        if (up == 4) return error.RecipeNotFound;
+        root = try std.fmt.allocPrint(ar, "{s}/..", .{root});
+    }
+    const recipe = try Io.Dir.cwd().readFileAlloc(io, try std.fmt.allocPrint(ar, "{s}/recipe/recipe.yaml", .{root}), ar, .limited(1 << 20));
+    // context's `version: "<v>"`, then the sha256 that follows R's url
+    var version: ?[]const u8 = null;
+    var recipe_sum: ?[]const u8 = null;
+    var after_url = false;
+    var lines = std.mem.splitScalar(u8, recipe, '\n');
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t\r");
+        if (version == null and std.mem.startsWith(u8, line, "version: \"")) version = std.mem.trim(u8, line["version: ".len..], "\"");
+        if (std.mem.endsWith(u8, line, "/src/base/R-4/R-${{ version }}.tar.gz")) after_url = true;
+        if (after_url and recipe_sum == null and std.mem.startsWith(u8, line, "sha256: ")) recipe_sum = std.mem.trim(u8, line["sha256: ".len..], " ");
+    }
+    const v = version orelse return error.NoRecipeVersion;
+    const want = recipe_sum orelse return error.NoRecipeSha256;
+    const file = try Io.Dir.cwd().readFileAlloc(io, try std.fmt.allocPrint(ar, "{s}/scripts/checksums/R-{s}.sha256", .{ root, v }), ar, .limited(4096));
+    var words = std.mem.tokenizeAny(u8, file, " \t\r\n");
+    try testing.expectEqualStrings(want, words.next() orelse "");
+    try testing.expectEqualStrings(try std.fmt.allocPrint(ar, "R-{s}.tar.gz", .{v}), words.next() orelse "");
+}
+
+test {
+    _ = rsource;
+}
+
+/// `data` in a gzip container, as R's tarball is.
+fn testGzip(a: std.mem.Allocator, data: []const u8) ![]u8 {
+    // the compressor writes its header into the output's buffer at once
+    var out: Io.Writer.Allocating = try .initCapacity(a, 4096);
+    var window: [std.compress.flate.max_window_len]u8 = undefined;
+    var c: std.compress.flate.Compress = try .init(&out.writer, &window, .gzip, .default);
+    try c.writer.writeAll(data);
+    try c.finish();
+    return out.toOwnedSlice();
+}
+
+/// A source tarball and its checksum in `dir`: R-9.9.9/ with configure,
+/// a.txt and sub/b.txt.
+fn testSource(a: std.mem.Allocator, io: Io, dir: Io.Dir) !void {
+    var buf: Io.Writer.Allocating = .init(a);
+    var w: std.tar.Writer = .{ .underlying_writer = &buf.writer };
+    const t: std.tar.Writer.Options = .{ .mode = 0o644, .mtime = 1_700_000_000 };
+    try w.writeDir("R-9.9.9", t);
+    try w.writeFileBytes("R-9.9.9/configure", "#!/bin/sh\n", .{ .mode = 0o755, .mtime = 1_700_000_000 });
+    try w.writeFileBytes("R-9.9.9/a.txt", "one\ntwo\nthree\n", t);
+    try w.writeDir("R-9.9.9/sub", t);
+    try w.writeFileBytes("R-9.9.9/sub/b.txt", "alpha\nbeta\n", t);
+    try w.finishPedantically();
+    const gz = try testGzip(a, buf.written());
+    try dir.writeFile(io, .{ .sub_path = "R-9.9.9.tar.gz", .data = gz });
+    var d: [Sha256.digest_length]u8 = undefined;
+    Sha256.hash(gz, &d, .{});
+    try dir.writeFile(io, .{ .sub_path = "R-9.9.9.sha256", .data = try std.fmt.allocPrint(a, "{s}  R-9.9.9.tar.gz\n", .{&std.fmt.bytesToHex(d, .lower)}) });
+}
+
+const test_p1 =
+    \\Two files, one hunk each.
+    \\--- a/a.txt
+    \\+++ b/a.txt
+    \\@@ -1,3 +1,3 @@
+    \\ one
+    \\-two
+    \\+TWO
+    \\ three
+    \\--- a/sub/b.txt
+    \\+++ b/sub/b.txt
+    \\@@ -1,2 +1,3 @@
+    \\ alpha
+    \\+alpha and a half
+    \\ beta
+    \\
+;
+const test_p2 =
+    \\The same file again, after the first patch.
+    \\--- a/a.txt
+    \\+++ b/a.txt
+    \\@@ -2,2 +2,2 @@
+    \\ TWO
+    \\-three
+    \\+THREE
+    \\
+;
+
+test "prepare: extracted and patched; applied: untouched; a changed series: extracted again; a failing hunk: no stamp" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try testSource(ar, io, tmp.dir);
+    try tmp.dir.createDirPath(io, "patches");
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0001-two.patch", .data = test_p1 });
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0002-three.patch", .data = test_p2 });
+    const root = try tmp.dir.realPathFileAlloc(io, ".", ar);
+    const o: Options = .{
+        .tarball = try std.fmt.allocPrint(ar, "{s}/R-9.9.9.tar.gz", .{root}),
+        .checksum_file = try std.fmt.allocPrint(ar, "{s}/R-9.9.9.sha256", .{root}),
+        .src_dir = try std.fmt.allocPrint(ar, "{s}/R-9.9.9", .{root}),
+        .patch_dir = try std.fmt.allocPrint(ar, "{s}/patches", .{root}),
+        .urls = &.{},
+    };
+    var env: std.process.Environ.Map = .init(ar);
+
+    // no tree: extracted, both patches applied in order, the series' stamp
+    try testing.expectEqual(@as(u8, 0), try prepare(ar, io, &env, o));
+    try testing.expectEqualStrings("one\nTWO\nTHREE\n", try tmp.dir.readFileAlloc(io, "R-9.9.9/a.txt", ar, .limited(100)));
+    try testing.expectEqualStrings("alpha\nalpha and a half\nbeta\n", try tmp.dir.readFileAlloc(io, "R-9.9.9/sub/b.txt", ar, .limited(100)));
+    const series = try rsource.load(ar, io, o.patch_dir);
+    try testing.expectEqualStrings(series.stamp, try tmp.dir.readFileAlloc(io, "R-9.9.9/" ++ rsource.stamp_name, ar, .limited(4096)));
+
+    // applied: nothing done (a file the tree did not have stays, times kept)
+    try tmp.dir.writeFile(io, .{ .sub_path = "R-9.9.9/marker", .data = "" });
+    const before = (try tmp.dir.statFile(io, "R-9.9.9/a.txt", .{})).mtime;
+    try testing.expectEqual(@as(u8, 0), try prepare(ar, io, &env, o));
+    try tmp.dir.access(io, "R-9.9.9/marker", .{});
+    try testing.expectEqual(before.nanoseconds, (try tmp.dir.statFile(io, "R-9.9.9/a.txt", .{})).mtime.nanoseconds);
+
+    // pristine (the empty stamp, as recipe/build.sh writes it): applied
+    // in place, no extraction (the marker stays)
+    try tmp.dir.deleteTree(io, "R-9.9.9");
+    try testing.expectEqual(@as(u8, 0), try extract(ar, io, &env, o));
+    try tmp.dir.writeFile(io, .{ .sub_path = "R-9.9.9/marker", .data = "" });
+    try testing.expectEqualStrings("", try tmp.dir.readFileAlloc(io, "R-9.9.9/" ++ rsource.stamp_name, ar, .limited(4096)));
+    if (builtin.os.tag != .windows) try tmp.dir.setFilePermissions(io, "R-9.9.9/sub/b.txt", .fromMode(0o640), .{});
+    const mode = (try tmp.dir.statFile(io, "R-9.9.9/sub/b.txt", .{})).permissions;
+    try testing.expectEqual(@as(u8, 0), try prepare(ar, io, &env, o));
+    try tmp.dir.access(io, "R-9.9.9/marker", .{});
+    // a patched file keeps its mode
+    try testing.expectEqual(mode, (try tmp.dir.statFile(io, "R-9.9.9/sub/b.txt", .{})).permissions);
+    try testing.expectEqualStrings("one\nTWO\nTHREE\n", try tmp.dir.readFileAlloc(io, "R-9.9.9/a.txt", ar, .limited(100)));
+
+    // a changed patch: the tree is extracted again (the marker goes), then
+    // the new series applied
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0002-three.patch", .data = test_p2 ++ "--- a/sub/b.txt\n+++ b/sub/b.txt\n@@ -3,1 +3,1 @@\n-beta\n+BETA\n" });
+    try testing.expectEqual(@as(u8, 0), try prepare(ar, io, &env, o));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(io, "R-9.9.9/marker", .{}));
+    try testing.expectEqualStrings("alpha\nalpha and a half\nBETA\n", try tmp.dir.readFileAlloc(io, "R-9.9.9/sub/b.txt", ar, .limited(100)));
+
+    // a hunk that matches nowhere: 1, and no stamp, so the next run
+    // extracts again
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0003-bad.patch", .data = "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-four\n+FOUR\n" });
+    try testing.expectEqual(@as(u8, 1), try prepare(ar, io, &env, o));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(io, "R-9.9.9/" ++ rsource.stamp_name, .{}));
+    try tmp.dir.deleteFile(io, "patches/0003-bad.patch");
+    try tmp.dir.writeFile(io, .{ .sub_path = "R-9.9.9/marker", .data = "" });
+    try testing.expectEqual(@as(u8, 0), try prepare(ar, io, &env, o));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(io, "R-9.9.9/marker", .{}));
+    try testing.expectEqualStrings((try rsource.load(ar, io, o.patch_dir)).stamp, try tmp.dir.readFileAlloc(io, "R-9.9.9/" ++ rsource.stamp_name, ar, .limited(4096)));
+
+    // a patch naming a file outside the tree: refused
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0003-out.patch", .data = "--- a/../x\n+++ b/../x\n@@ -1,1 +1,1 @@\n-a\n+b\n" });
+    try testing.expectEqual(@as(u8, 1), try prepare(ar, io, &env, o));
 }

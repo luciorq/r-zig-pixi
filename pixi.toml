@@ -318,7 +318,9 @@ tar = "*"
 gzip = "*"
 unzip = "*"
 zip = "*"
-patch = "*"  # zig-build.sh applies zigbuild/patches/ (m2-patch on Windows)
+# R's build applies zigbuild/patches/ in Zig (zig build fetch); patch
+# stays for packages' configure scripts that run it (hdf5r's, stress)
+patch = "*"
 
 # Rust coreutils everywhere conda-forge ships them; GNU coreutils on linux-aarch64.
 [feature.toolchain.target.linux-64.dependencies]
@@ -382,7 +384,7 @@ m2-grep = "*"
 m2-gawk = "*"
 m2-unzip = "*"
 m2-zip = "*"
-m2-patch = "*"  # zig-build.sh applies zigbuild/patches/; conda-forge has no Windows `patch`; also TC/usr/bin's patch
+m2-patch = "*"  # TC/usr/bin's patch (packages' configure scripts); conda-forge has no Windows `patch`
 
 # uutils-coreutils on win-64 only: its builds for win-arm64 (0.11, 0.12)
 # refuse m2-coreutils (a run constraint), which the build-tools group

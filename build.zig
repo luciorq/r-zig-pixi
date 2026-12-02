@@ -32,9 +32,11 @@
 //!
 //! Prerequisites: run inside the pixi env (`pixi run build`, or
 //! `pixi run -e full build`/`-e openblas build` for the other profiles) with the R
-//! source tree fetched at build/R-<version> (`zig build fetch`, which
-//! scripts/zig-build.sh runs when the tree is missing: CRAN's tarball,
-//! sha256-checked against scripts/checksums/, zigbuild/tools/fetch.zig).
+//! source tree fetched at build/R-<version> with r-zig's patch series
+//! applied (`zig build fetch`, which scripts/zig-build.sh runs: CRAN's
+//! tarball, sha256-checked against scripts/checksums/, and
+//! zigbuild/patches/R-<version>/, zigbuild/tools/fetch.zig). A tree whose
+//! stamp does not name the series builds nothing (rsource.zig).
 //!
 //! Everything installs directly into the final prefix (zig build --prefix):
 //! <prefix>/lib/R is R_HOME, <prefix>/bin holds the launchers — the same
@@ -54,6 +56,8 @@ const floors = @import("zigbuild/tools/rzig/floors.zig");
 const libcxx_mirror = @import("zigbuild/tools/rzig/libcxx_mirror.zig");
 // The on/off rule for R_ZIG_* switches (R_ZIG_BOOTGATE_LIST here).
 const onoff = @import("zigbuild/tools/rzig/onoff.zig");
+// R's source tree against its patch series (the fetch step's stamp).
+const rsource = @import("zigbuild/tools/rsource.zig");
 const cairo = @import("zigbuild/cairo.zig");
 
 const r_version = "4.6.2";
@@ -362,36 +366,70 @@ pub fn build(b: *std.Build) !void {
     const arena = b.allocator;
     const io = b.graph.io;
 
-    // `zig build fetch` (backlog M-20): R's source tarball from CRAN, then
-    // its CDN, its sha256 checked against scripts/checksums/, extracted to
-    // build/R-<ver> with the empty patch stamp (zigbuild/tools/fetch.zig).
-    // Before everything else: the rest of this configure step reads that
-    // tree, so with no tree only this step (and the error below) exists.
-    const fetch_step = b.step("fetch", "Download R's source (CRAN, then its CDN), check its sha256 and extract it to build/R-" ++ r_version);
+    // `zig build fetch` (backlog M-20, b15-rzig RV5): R's source tarball
+    // from CRAN, then its CDN, its sha256 checked against
+    // scripts/checksums/, extracted to build/R-<ver>, and the patch series
+    // zigbuild/patches/R-<ver>/ applied (zigbuild/tools/fetch.zig, with
+    // zigbuild/busybox/patch.zig; the tree's stamp, rsource.zig, says what
+    // it carries). Before everything else: the rest of this configure step
+    // reads that tree, so with no tree, or one without the series, only
+    // this step (and the error below) exists. -Dfetch-only stops here in
+    // any case (scripts/zig-build.sh), so a fetch never configures the
+    // whole build for nothing.
+    const fetch_step = b.step("fetch", "Download R's source (CRAN, then its CDN), check its sha256, extract it to build/R-" ++ r_version ++ " and apply zigbuild/patches/R-" ++ r_version);
+    // Without a checksum file fetch stops (b15-rzig RV2); this writes it
+    // from the download, for a new R version whose sha256 was checked
+    // against R's announcement and recipe.yaml's.
+    const pin_r_checksum = b.option(bool, "pin-r-checksum", "zig build fetch: write scripts/checksums/R-" ++ r_version ++ ".sha256 from the downloaded tarball when it is missing (a new R version)") orelse false;
+    const fetch_only = b.option(bool, "fetch-only", "Define the fetch step only (scripts/zig-build.sh: `zig build fetch -Dfetch-only`)") orelse false;
+    const patch_dir = "zigbuild/patches/R-" ++ r_version;
     {
-        const fetch_exe = b.addExecutable(.{ .name = "fetch", .root_module = b.createModule(.{
+        const fetch_mod = b.createModule(.{
             .root_source_file = b.path("zigbuild/tools/fetch.zig"),
             .target = b.graph.host,
             .optimize = .ReleaseSafe,
-        }) });
+        });
+        fetch_mod.addImport("patch", b.createModule(.{ .root_source_file = b.path("zigbuild/busybox/patch.zig") }));
+        const fetch_exe = b.addExecutable(.{ .name = "fetch", .root_module = fetch_mod });
         const run = b.addRunArtifact(fetch_exe);
         run.setName("fetch R " ++ r_version);
         run.has_side_effects = true;
         const tar_name = "R-" ++ r_version ++ ".tar.gz";
+        if (pin_r_checksum) run.addArg("--pin");
         run.addArgs(&.{
             rootPath(b, "build/" ++ tar_name),
             rootPath(b, "scripts/checksums/R-" ++ r_version ++ ".sha256"),
             rootPath(b, "build/R-" ++ r_version),
+            rootPath(b, patch_dir),
             "https://cran.r-project.org/src/base/R-4/" ++ tar_name,
             "https://cloud.r-project.org/src/base/R-4/" ++ tar_name,
         });
         fetch_step.dependOn(&run.step);
     }
     const have_src = if (std.Io.Dir.cwd().access(io, rootPath(b, "build/R-" ++ r_version ++ "/VERSION"), .{})) |_| true else |_| false;
-    if (!have_src) {
+    // What the tree carries (rsource.zig): only a tree with this series
+    // builds, so `zig build` alone never builds an unpatched R.
+    const src_state: rsource.State = if (have_src) blk: {
+        const series = rsource.load(arena, io, rootPath(b, patch_dir)) catch |err| {
+            std.debug.print("error: cannot read the patch series {s}: {t}\n", .{ patch_dir, err });
+            return error.PatchSeries;
+        };
+        break :blk try rsource.state(arena, io, rootPath(b, "build/R-" ++ r_version), series.stamp);
+    } else .other;
+    if (fetch_only or src_state != .applied) {
         // Only `zig build fetch` can succeed; any other step says why.
-        const fail = b.addFail("R source tree not found at build/R-" ++ r_version ++ ": run `zig build fetch` first (scripts/zig-build.sh does)");
-        b.getInstallStep().dependOn(&fail.step);
+        if (!fetch_only) {
+            // This graph depends on the tree, which zig's configure cache
+            // does not see (its key is the -D options and the build files):
+            // a cached refusal would outlive the `zig build fetch` it asks
+            // for. -Dfetch-only's graph does not depend on the tree.
+            b.graph.poisonCache();
+            const fail = b.addFail(if (!have_src)
+                "R source tree not found at build/R-" ++ r_version ++ ": run `zig build fetch` first (scripts/zig-build.sh does)"
+            else
+                "build/R-" ++ r_version ++ " does not carry the patch series " ++ patch_dir ++ " (its stamp, .r-zig-patches): run `zig build fetch`, which applies it (scripts/zig-build.sh does)");
+            b.getInstallStep().dependOn(&fail.step);
+        }
         _ = b.option([]const u8, "prefix", "The same directory as --prefix (zig 0.17's configure step does not see --prefix): R's install tree");
         _ = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal");
         _ = b.option(Blas, "blas", "BLAS/LAPACK flavor: internal (default) or openblas");

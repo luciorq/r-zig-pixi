@@ -411,8 +411,6 @@ outputs:
             - gzip
             - tar
             - zip
-            # zig-build.sh applies R's source patches (zigbuild/patches/)
-            - patch
         # Windows: MSYS2's userland, as pixi.toml's
         # [feature.toolchain.target.win.dependencies]. m2-bash runs this
         # build.sh (rattler-build has no bld.bat here) and the scripts it
@@ -440,7 +438,7 @@ outputs:
             - m2-gawk
             - m2-unzip
             - m2-zip
-            - m2-patch  # zigbuild/patches/; conda-forge has no Windows `patch`
+            - m2-patch  # packages' patch; R's own series is applied in Zig (zig build fetch)
       host:
         # Fortran runtime: linked into libR (statically for flang's
         # libflang_rt.runtime.a on every platform, see build.zig's

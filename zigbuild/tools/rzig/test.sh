@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # rzig's tests (feat-no-host-paths F3): its unit tests on this machine
-# (and those of zigbuild/tools/fetch.zig, `zig build fetch`'s tool), then,
+# (and those of zigbuild/tools/fetch.zig, `zig build fetch`'s tool, with
+# rsource.zig's and the patch.zig it applies R's series with), then,
 # on linux, check-test.sh: its check mode, `rzig build` and
 # `rzig build --shlib` end to end, the real binary in a fake installed
 # tree. Needs no R build: `pixi run rzig-test`. The repo's build.zig runs
@@ -22,7 +23,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 # zig as zig-build.sh runs it: env.sh's $ZIG (ZIG_BIN, else the env's)
 echo "rzig-test: zig = $ZIG ($("$ZIG" version))"
 "$ZIG" build --build-file "$here/build.zig" test --summary all
-(cd "$here/.." && "$ZIG" test fetch.zig)
+(cd "$here/.." && "$ZIG" test --dep patch -Mroot=fetch.zig -Mpatch=../busybox/patch.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"
