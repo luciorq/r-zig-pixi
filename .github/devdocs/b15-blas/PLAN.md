@@ -639,6 +639,12 @@ messages.
   `concrt140.*`, whatever System32 holds, so verify-tree's closure,
   hermetic, verify-toolchain and verify-recommended want the tree's own
   copy. The host runs are in MERGE-LOG.md, section "fixups".
+  V (kappa, win-64, the merged tree with every fixup): verify-tree
+  ("DLL closure verified: 68 PE files; 35 DLLs they import are in the
+  tree, 20 the system's"), verify-toolchain ("closures verified: 98 PE
+  files"), verify-recommended (13 binaries), hermetic and verify-package
+  all pass with the rule, so every VC++ runtime DLL a Windows tree
+  imports is its own copy. win-arm64: CI's windows-11-arm legs.
 
 ## Suggested commits (one per topic)
 

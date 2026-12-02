@@ -821,6 +821,19 @@ build-14 release record.
   with a 69-line offset; `bash -n` ok. The commit keeps this lane's
   message. The integration's MERGE-LOG.md, section "fixups", has the
   delta run.
+- **V (fixups, delta and kappa).** After RV10: verify-package (both
+  passes) and `verify-bundle.sh build` pass on delta (linux-64); on
+  kappa (win-64) verify-package passes both passes (scenario 5, the
+  no-zig preflight with the Windows text, Git for Windows' MSYS first
+  and after on PATH). The last five items above: RV3's Windows side,
+  `R_compiled_by()` on kappa's tree, says "clang version 22.1.8" and
+  "flang version 23.1.5" (this zig's clang and flang-zig); kappa's
+  default user library exists (AppData/Local/R/win-64-zig/4.6) and
+  verify-tree passes there (D-RZ23 on Windows); the other lanes' edits
+  to this lane's lines hold (grep: no unix patch, unzip or gzip build
+  dependency, the iconvlist checks, "strip --strip-debug (build.zig's
+  vendor step)"); RELEASE.md's CRAN snapshot line is lane docs'
+  (MERGE-LOG.md, merge-rzig, Deferred 3).
 
 ## Not verified
 

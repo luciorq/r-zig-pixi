@@ -393,6 +393,19 @@ with its messages.
   legs, the first runs of release.yaml, release-check.yaml and
   repo.yaml (the user's rehearsal, RELEASE.md). Open items with owners:
   MERGE-LOG.md, "Deferred to Fixups" (merge-release).
+- **W11 not taken at integration either (fixups, by default).** Its tree
+  part needs a non-conda block in share/licenses/SOURCES and in
+  verify-tree.sh's records check (only SOURCES' packages may be there),
+  and a choice of which zig's texts the base names (conda-forge's zig
+  package's info/licenses or the ziglang texts the wheels carry): not a
+  small change. The standalone base archive still ships rzig (MIT) and
+  zig's runtime pieces without their texts; the wheels and the conda
+  packages have them. On lane docs' next-wave list.
+- **V (kappa, fixups, the merged tree with every fixup).** SR11: the
+  Windows zips packaged twice from the same tree give the same sha256
+  (R-4.6.2-win-64-build-tools.zip d83ead2be61e, 4,412,282 B;
+  R-4.6.2-win-64-extras.zip 76403eb7b4a5). verify-package passes both
+  passes, scenario 5 included (`rzü中`, then `movedü中`).
 
 ## Not done here, and why
 

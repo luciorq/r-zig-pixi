@@ -280,7 +280,16 @@ native's ND-10 patch and this lane's HANDOFFS.md §2 between them.
   string); groups.zig's `test report` builds its expectation the same
   way, and verify-bundle.sh's `no_zig_line` takes the Windows words when
   `OS=windows`. check.zig and pkgbuild.zig use `groups.no_zig` by name.
-  The checks are in MERGE-LOG.md, section "fixups".
+  The checks are in MERGE-LOG.md, section "fixups". V: rzig-test 258/258
+  with both zigs (delta); on kappa `gcc.exe --rzig-check` of the slim
+  tree with PATH = System32 and ZIG_BIN=C:/nonexistent/zig.exe exits 127
+  with `zig-cc: no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin,
+  R_HOME/bin/toolchain/zig, the environment's bin, PATH, python3 or
+  python -m ziglang)`, and verify-package's no-zig scenario passes there
+  with the Windows `no_zig_line`.
+- **W11's tree part: not taken at integration (fixups).** The reason is
+  in b15-release's record (Integration); D6 holds: the wheels carry
+  r-zig's and zig's texts from make-wheel. Lane docs' next-wave list.
 
 ## Handoffs (lanes/wheel/)
 
