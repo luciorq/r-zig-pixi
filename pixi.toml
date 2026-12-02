@@ -237,7 +237,7 @@ configure = { cmd = "bash zigbuild/tools/configure-only.sh", depends-on = ["fetc
 
 [tasks]
 # --- CI (build.yaml, workflow build-r, on GitHub Actions; needs `gh auth login`) ---
-# The full tier on demand, on main: all 21 legs and conda-package on all
+# The full tier on demand, on main: all 24 legs and conda-package on all
 # 6 platforms; this dispatch is the only run that publishes (build.yaml's
 # conda-publish job, once, after all six conda-package legs passed), and
 # only while the repository variable CONDA_PUBLISH is `true` (a release

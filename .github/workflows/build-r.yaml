@@ -157,22 +157,26 @@ jobs:
         run: pixi run -e ${{ inputs.env }} pkg-parity
       - name: Regression suite (Examples/Specific/Reg)
         run: pixi run -e ${{ inputs.env }} check
-      # Windows openblas only, after a failed step: stats' ar.ols example
-      # dies with 0xC0000005 on AMD runners with AVX-512 (EPYC 9V45, Zen 5;
-      # b13-fixes F14, chore-release-13 F1). Likely cause: OpenBLAS 0.3.34's
+      # Windows x64 openblas only, after a failed step. stats' ar.ols
+      # example died with 0xC0000005 on AMD runners with AVX-512 (EPYC 9V45,
+      # Zen 5; b13-fixes F14, chore-release-13 F1). Cause: OpenBLAS 0.3.34's
       # Zen 4/5 block sizes (dgemm Q 512) overrun the Haswell DGEMM kernel's
       # Windows stack buffer (k <= 128); OpenBLAS #6013, b14-openblas F1.
+      # pixi.toml pins win-64 to 0.3.33, which has no such block; the step
+      # goes with that pin (b15-blas OB-1). x86_64 only: the block and the
+      # kernel are x86 code, and the cdb search below is for x64.
       # In the installed tree, one Rterm process per case:
       #   1. each BLAS/LAPACK call ar.ols makes, alone (inputs built with
       #      matprod "internal", so no other BLAS call runs first);
       #   2. cdb (Debugging Tools for Windows) at the fault: registers,
       #      stack, disassembly, modules;
       #   3. other OPENBLAS_CORETYPE values, one thread, OPENBLAS_L2_SIZE;
-      #   4. libopenblas 0.3.33 (pixi exec) in a copy of the tree.
+      #   4. the newest conda-forge libopenblas (pixi exec) in a copy of
+      #      the tree: does a build newer than the pin fail the same way?
       # Prints the CPU, each case's exit code and output, and a summary.
       # Reports only: the leg stays failed by the step that failed.
       - name: openblas crash diagnostics (Windows, after a failure)
-        if: failure() && runner.os == 'Windows' && inputs.env == 'openblas'
+        if: failure() && runner.os == 'Windows' && runner.arch == 'X64' && inputs.env == 'openblas'
         shell: pwsh
         timeout-minutes: 30
         run: |
@@ -270,19 +274,24 @@ jobs:
           # OpenBLAS's L2 override: the Zen 4/5 block needs L2 = 1024 KB.
           Invoke-Case 'ar.ols' @{ OPENBLAS_L2_SIZE = '2048' } $rterm
 
-          "== 4. conda-forge libopenblas 0.3.33 in a copy of the tree (pixi exec; pixi.lock unchanged)"
-          $old = pixi exec --spec 'libopenblas=0.3.33=pthreads*' -- where.exe openblas.dll 2>$null |
+          "== 4. the newest conda-forge libopenblas in a copy of the tree (pixi exec; pixi.lock unchanged)"
+          $new = pixi exec --spec 'libopenblas >=0.3.34 pthreads*' -- where.exe openblas.dll 2>$null |
             Where-Object { $_ -notmatch '\\\.pixi\\envs\\' } | Select-Object -First 1
-          if ($old -and (Test-Path $old)) {
-            $old
+          if ($new -and (Test-Path $new)) {
+            $new
+            # its version, from the exec env's conda-meta (Library\bin\openblas.dll -> the env)
+            $meta = Get-ChildItem (Join-Path (Split-Path (Split-Path (Split-Path $new))) 'conda-meta') -Filter 'libopenblas-*.json' -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty BaseName
+            $tag = if ($meta) { $meta } else { 'newest' }
+            $tag
             try {
               $copy = Join-Path $d 'R'
               Copy-Item -Recurse -Force (Split-Path (Split-Path $rt.DirectoryName)) $copy
-              Copy-Item -Force $old (Join-Path $copy 'bin\x64\openblas.dll')
+              Copy-Item -Force $new (Join-Path $copy 'bin\x64\openblas.dll')
               $rt2 = Join-Path $copy 'bin\x64\Rterm.exe'
-              foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853', 'dgemm Y %*% X k=1853') { Invoke-Case $c @{} $rt2 '0.3.33 copy' }
+              foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853', 'dgemm Y %*% X k=1853') { Invoke-Case $c @{} $rt2 $tag }
             } catch { "copy of the tree failed: $_" }
-          } else { "pixi exec gave no openblas.dll for libopenblas 0.3.33" }
+          } else { "pixi exec gave no openblas.dll for libopenblas>=0.3.34" }
 
           "== summary"
           $results | Format-Table -AutoSize -Wrap -Property case, tree, env, exit, output | Out-String -Width 400
@@ -307,16 +316,20 @@ jobs:
       # R and installs source R-only and binary packages with an empty
       # environment and only its own bin/ on PATH (unix: plus /bin/sh, and
       # on linux strace fails any other program; Windows: bin\x64 plus
-      # System32). Also full on every OS, as verify-tree: on Windows full
-      # it loads tcltk from R_HOME/Tcl (hermetic-check.sh).
+      # System32). Also full and openblas on every OS, as verify-tree: on
+      # Windows full it loads tcltk from R_HOME/Tcl, and openblas starts R,
+      # whose libRblas (Rblas.dll) loads OpenBLAS, with no env (b15-blas
+      # OB-7). That the tree holds each library R loads is verify-tree's
+      # closure check, which on Windows counts any DLL in System32 as the
+      # system's, the VC++ runtime too (b15-blas F32).
       - name: Hermetic tier 0/1 check (installed tree, empty environment)
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full' || inputs.env == 'openblas'
         run: pixi run -e ${{ inputs.env }} hermetic
       # Standalone archive: package-standalone.sh only archives this job's
       # installed tree (cheap), the base (feat-standalone-toolchain B19).
       # Only the default (slim) and minimal variants, on every OS,
-      # are packaged in CI for now — full/openblas relocation is exercised
-      # manually, not automated yet (B31 a). minimal's tree is the wheel's
+      # are packaged in CI for now (B31 a); hermetic relocates full's and
+      # openblas' trees (b15-blas OB-7). minimal's tree is the wheel's
       # input, so it can't be skipped. verify-package checks the archives
       # themselves, the base and this platform's three group archives as
       # downloaded above (it does not rebuild them), extracted elsewhere
