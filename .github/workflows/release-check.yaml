@@ -1,0 +1,207 @@
+name: release-check
+
+# The release as a user gets it, on all six platforms, after a publish
+# (b15-release SR7; RELEASE.md's "After"): read-only, by public URLs and
+# indexes, never the build's artifacts. Per channel:
+# - github: the platform's slim base, its recommended packages and the
+#   three groups from the GitHub Release's download URLs (curl, no
+#   token), checked against SHA256SUMS and their build provenance
+#   attestations (gh attestation verify), extracted with the OS's own
+#   tools into a non-ASCII root (as verify-bundle.sh's scenario 5), where
+#   scripts/relocate-check.R builds and loads packages, then moved, where
+#   they load again and one more builds;
+# - pypi or testpypi: r-zig-toolchain==<R>.post<N> into a fresh venv of
+#   the runner's Python (TestPyPI with PyPI as the extra index, for
+#   ziglang and cmake), pip check, then relocate-check.R with the venv's
+#   Rscript (no Fortran: the wheels' compilers are zig alone), and the
+#   wheel lane's offline checks of an installed set
+#   (scripts/wheel_checks.py user-library, finder, frontend; W2);
+# - conda: r-zig-slim and r-zig-toolchain `<R> *_<N>` from prefix.dev's
+#   universe (before conda-forge) through `pixi exec`, then
+#   relocate-check.R in that env.
+# Manual dispatch only, behind ENABLE_HOSTED_JOBS, as build.yaml.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release, v<R version>-<build number>, e.g. v4.6.2-15'
+        type: string
+        required: true
+      github:
+        description: "Check the GitHub Release's archives"
+        type: boolean
+        default: true
+      conda:
+        description: "Check universe's conda packages"
+        type: boolean
+        default: false
+      pypi:
+        description: 'Check the wheels on: none, testpypi or pypi'
+        type: choice
+        options: [none, testpypi, pypi]
+        default: none
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    if: vars.ENABLE_HOSTED_JOBS == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux-64, ext: tar.gz }
+          - { os: ubuntu-24.04-arm, platform: linux-aarch64, ext: tar.gz }
+          - { os: macos-latest, platform: osx-arm64, ext: tar.gz }
+          - { os: macos-15-intel, platform: osx-64, ext: tar.gz }
+          - { os: windows-latest, platform: win-64, ext: zip }
+          - { os: windows-11-arm, platform: win-arm64, ext: zip }
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ inputs.tag }}
+      P: ${{ matrix.platform }}
+      X: ${{ matrix.ext }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]] || { echo "::error::tag is not v<R version>-<build number>: $TAG"; exit 1; }
+          v="${TAG#v}"
+          { echo "V=${v%-*}"; echo "N=${v##*-}"; } >> "$GITHUB_ENV"
+      # What every check below runs R under: a fresh HOME and TMPDIR,
+      # nothing of the runner's environment, a UTF-8 locale (unix; the C
+      # locale stops R's system2() on a non-ASCII path), and PATH unix
+      # /usr/bin:/bin, Windows R's bin\x64 and System32 (clean_r). T is
+      # RUNNER_TEMP as bash's path: on Windows RUNNER_TEMP is D:\a\_temp,
+      # whose drive colon would split clean_r's ':'-separated PATH (as
+      # verify-bundle.sh's scenario 5, MSYS paths).
+      - name: The clean environment
+        run: |
+          t="$RUNNER_TEMP"
+          [ "$RUNNER_OS" != Windows ] || t="$(cygpath -u "$t")"
+          home="$t/home"
+          mkdir -p "$home/tmp"
+          # shellcheck disable=SC2016,SC2028 # it writes a script: its $ and \n are that script's
+          {
+            echo "T='$t'"
+            echo 'clean_r() {  # clean_r <R bin dir> <Rscript> <args>...'
+            echo '  local bin="$1"; shift'
+            if [ "$RUNNER_OS" = Windows ]; then
+              sys32="$(cygpath -u "$SYSTEMROOT")/System32"
+              echo "  env -i SYSTEMROOT='$SYSTEMROOT' WINDIR='$SYSTEMROOT' COMSPEC='$(cygpath -w "$sys32/cmd.exe")' PATHEXT='.COM;.EXE;.BAT;.CMD' \\"
+              echo "    USERPROFILE='$(cygpath -w "$home")' HOME='$(cygpath -w "$home")' LOCALAPPDATA='$(cygpath -w "$home")' \\"
+              echo "    TMPDIR='$(cygpath -w "$home/tmp")' TMP='$(cygpath -w "$home/tmp")' TEMP='$(cygpath -w "$home/tmp")' \\"
+              echo "    PATH=\"\$bin:$sys32\" \"\$@\""
+            else
+              utf8=C.UTF-8
+              [ "$RUNNER_OS" != macOS ] || utf8=en_US.UTF-8
+              echo "  env -i HOME='$home' TMPDIR='$home/tmp' LANG=$utf8 PATH=/usr/bin:/bin \"\$@\""
+            fi
+            echo '}'
+            # a path as the R in clean_r takes it
+            if [ "$RUNNER_OS" = Windows ]; then echo 'rpath() { cygpath -m "$1"; }'; else echo 'rpath() { printf "%s\n" "$1"; }'; fi
+          } > "$RUNNER_TEMP/clean.sh"
+          cat "$RUNNER_TEMP/clean.sh"
+
+      - name: GitHub Release (download as a user, SHA256SUMS, attestations)
+        if: inputs.github
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          files=("R-$V-slim-$P.$X" "R-$V-slim-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X")
+          mkdir -p "$RUNNER_TEMP/dl" && cd "$RUNNER_TEMP/dl"
+          for f in "${files[@]}" SHA256SUMS; do curl -fsSL --retry 3 -o "$f" "$url/$f"; done
+          printf '%s\n' "${files[@]}" > want
+          awk 'NR == FNR { w[$0]; next } ($2 in w)' want SHA256SUMS > mine
+          [ "$(wc -l < mine | tr -d ' ')" = "${#files[@]}" ] || { echo "::error::SHA256SUMS lists $(wc -l < mine) of the ${#files[@]} files"; exit 1; }
+          if command -v sha256sum > /dev/null; then sha256sum -c mine; else shasum -a 256 -c mine; fi
+          for f in "${files[@]}"; do gh attestation verify "$f" -R "$GITHUB_REPOSITORY"; done
+      # Extracted as the README says: linux and macOS `tar -xf` (the OS's
+      # tar), Windows System32's tar.exe for the .zip files and R's own
+      # untar for the compilers' .tar.xz; into a non-ASCII root, then
+      # moved (no space: R does not support one in R_HOME, R-admin).
+      - name: GitHub Release (extract, build packages, move)
+        if: inputs.github
+        run: |
+          set -euo pipefail
+          . "$RUNNER_TEMP/clean.sh"
+          dl="$RUNNER_TEMP/dl"
+          if [ "$RUNNER_OS" = Windows ]; then names=("rzü中" "movedü中"); else names=("rzü" "movedü"); fi
+          root="$T/${names[0]}"
+          mkdir -p "$root" && cd "$root"
+          top="R-$V-zig"
+          if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
+          for f in "R-$V-slim-$P.$X" "R-$V-slim-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
+            case "$RUNNER_OS:$f" in
+              Windows:*.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$dl/$f")" ;;
+              Windows:*.tar.xz) clean_r "$root/$top/$rbin" "$top/$rbin/$rs" --vanilla -e "untar('$(rpath "$dl/$f")', exdir = '.', tar = 'internal')" ;;
+              *) env -i PATH=/usr/bin:/bin /usr/bin/tar -xf "$dl/$f" ;;
+            esac
+          done
+          cd "$T"
+          clean_r "$root/$top/$rbin" "$root/$top/$rbin/$rs" --vanilla "$(rpath "$GITHUB_WORKSPACE/scripts/relocate-check.R")" "$(rpath "$root")" install
+          mv "$root" "$T/${names[1]}"
+          root="$T/${names[1]}"
+          clean_r "$root/$top/$rbin" "$root/$top/$rbin/$rs" --vanilla "$(rpath "$GITHUB_WORKSPACE/scripts/relocate-check.R")" "$(rpath "$root")" moved
+
+      - name: PyPI (a fresh venv)
+        if: inputs.pypi != 'none'
+        env:
+          INDEX: ${{ inputs.pypi }}
+        run: |
+          set -euo pipefail
+          . "$RUNNER_TEMP/clean.sh"
+          py=python3; [ "$RUNNER_OS" != Windows ] || py=python
+          venv="$T/venv"
+          "$py" -m venv "$venv"
+          if [ "$RUNNER_OS" = Windows ]; then vbin="$venv/Scripts"; else vbin="$venv/bin"; fi
+          idx=()
+          [ "$INDEX" != testpypi ] || idx=(--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/)
+          "$vbin/python" -m pip install "${idx[@]}" "r-zig-toolchain==$V.post$N"
+          "$vbin/python" -m pip check
+          "$vbin/R" --version
+          # the venv's Rscript by its path: on linux and macOS PATH is
+          # /usr/bin:/bin alone (no venv python: rzig finds zig through
+          # Renviron.site's ZIG_BIN), on Windows the venv's Scripts first
+          clean_r "$vbin" "$vbin/Rscript" --vanilla "$(rpath "$GITHUB_WORKSPACE/scripts/relocate-check.R")" "$(rpath "$venv")" install nofortran
+          # The wheel lane's checks of an installed set (b15-wheel W2,
+          # scripts/wheel_checks.py, as wheel-test.sh runs them), the ones
+          # that need no network: the per-user library, r_zig.pth's finder,
+          # a front end embedding R.
+          wc="$GITHUB_WORKSPACE/scripts/wheel_checks.py"
+          rhome="$("$vbin/python" -c 'import r_zig; print(r_zig.r_home())' | tr -d '\r')"
+          "$py" "$wc" user-library --python "$vbin/python" --work "$RUNNER_TEMP/wc-user-library"
+          "$py" "$wc" finder --python "$vbin/python" --r-home "$rhome" --work "$RUNNER_TEMP/wc-finder"
+          "$py" "$wc" frontend --python "$vbin/python" --work "$RUNNER_TEMP/wc-frontend"
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        if: inputs.conda
+        with:
+          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          run-install: false
+      # Through the env's activation, as a conda user runs R; Windows'
+      # Rscript there is a .bat (Library/bin), which bash cannot start by
+      # its bare name, so R_HOME's Rscript.exe by its path.
+      - name: conda (universe)
+        if: inputs.conda
+        run: |
+          set -euo pipefail
+          check="$GITHUB_WORKSPACE/scripts/relocate-check.R"
+          [ "$RUNNER_OS" != Windows ] || check="$(cygpath -m "$check")"
+          # shellcheck disable=SC2016 # $CONDA_PREFIX is the exec env's
+          pixi exec -c https://prefix.dev/universe -c conda-forge \
+            -s "r-zig-slim==$V=*_$N" -s "r-zig-toolchain==$V=*_$N" -- \
+            bash -c 'rs=Rscript
+              [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe"
+              "$rs" --vanilla "$1" "$CONDA_PREFIX" install' bash "$check"
