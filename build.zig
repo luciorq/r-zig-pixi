@@ -4609,7 +4609,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
     try assertNoBuildPath(ctx, "etc/Makeconf", makeconf_in, makeconf);
-    _ = stage.add("etc/Makeconf", makeconf);
+    _ = stage.add("etc/Makeconf", try std.mem.concat(b.allocator, u8, &.{ makeconf, makeconf_tar }));
     _ = stage.add("etc/javaconf", try substFile(ctx, io, "etc/javaconf.in"));
     _ = stage.addCopyFile(ctx.path("etc/repositories"), "etc/repositories");
     _ = stage.add("etc/r-zig.cmake", cmakeToolchain(ctx.os, ctx.target.result.cpu.arch));
@@ -4911,6 +4911,27 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
         else => unix,
     };
 }
+
+/// etc/Makeconf's last lines, unix (b15-langs M1, F12): make's $(TAR) is
+/// `tar` when it would be `internal`. etc/Renviron sets
+/// TAR=${TAR-'internal'} (finalRenviron), so that R's untar() uses its own
+/// code where a machine has no tar, and make imports it: a package recipe
+/// that runs `$(TAR) --extract ...` (Rust packages unpacking vendored
+/// crates: string2path, rsamplr, sezgi, clarabel, WebGestaltR,
+/// gglinedensity, prqlr) ran `internal` ("internal: not found"). Make
+/// passes the new value to the recipes, as it does a variable from the
+/// environment a makefile assigns, so an R a recipe starts keeps `tar`.
+/// A TAR naming a program stays. R's own sessions keep `internal`
+/// (Renviron is not changed). Measured on delta (b15-langs F12): rsamplr
+/// installs, and R6 still installs in a container without tar.
+const makeconf_tar =
+    \\
+    \\## r-zig: a package recipe's $(TAR) is tar, unless TAR names another tar (R itself keeps TAR=internal for untar()).
+    \\ifeq ($(TAR),internal)
+    \\TAR = tar
+    \\endif
+    \\
+;
 
 /// etc/Renviron as it ships (phase A4, F1.4), unix only (Windows R reads
 /// etc/Rcmd_environ, rcmdEnviron, and etc/Renviron.site,

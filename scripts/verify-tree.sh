@@ -22,7 +22,8 @@
 #     (pkgconf) excepted;
 #   - Makeconf names no build path and has no rpath; CPPFLAGS and LDFLAGS
 #     are empty; FLIBS is the bare -lflang_rt.runtime; FC is zig-fc;
-#     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1);
+#     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1); unix:
+#     make's $(TAR) is tar when R's TAR is internal (b15-langs M1);
 #   - Windows (every tree): CRAN's layout, Makeconf's R_ARCH is /x64 and
 #     its NM_FILTER CRAN's, R_HOME/bin has R.exe and Rscript.exe, and
 #     every front-end carries R's UTF-8 manifest; gnuwin32's doc/html/
@@ -323,6 +324,11 @@ if grep -q -- '-rpath' "$mk"; then bad="$bad -rpath"; fi
 grep -q '^FLIBS = .*-lflang_rt\.runtime' "$mk" || bad="$bad FLIBS"
 # (on Windows inside the template's USE_LLVM else branch, indented)
 grep -Eq '^ *FC = \$\(R_HOME\)/bin/toolchain/zig-fc *'$'\r''?$' "$mk" || bad="$bad FC-not-zig-fc"
+# unix: make's $(TAR) is tar when etc/Renviron's TAR is internal
+# (build.zig's makeconf_tar; b15-langs M1)
+if [ "$OS" != windows ]; then
+  { grep -qxF 'ifeq ($(TAR),internal)' "$mk" && grep -qxF 'TAR = tar' "$mk"; } || bad="$bad TAR-rule"
+fi
 for v in CPPFLAGS LDFLAGS; do
   # (the x64 Makeconf has CRLF line ends)
   grep -Eq "^$v = *"$'\r'"?\$" "$mk" || bad="$bad $v-not-empty"
