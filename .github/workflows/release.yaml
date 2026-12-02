@@ -24,11 +24,12 @@ name: release
 # Inputs and order (RELEASE.md, "Publish"):
 # 1. the conda publish: a dispatch of build.yaml on main with
 #    CONDA_PUBLISH set; its run id is this workflow's run_id;
-# 2. github=true (draft=true): every file as a draft release with build
-#    provenance attestations, then the sources job adds the copyleft
-#    sources. A draft is reviewed and published by hand (`gh release edit
-#    <tag> --draft=false --latest`), which creates the tag at the run's
-#    commit; draft=false publishes it at the end of this run;
+# 2. github=true (draft=true): every file as a draft release with
+#    attestations (made here, from the run's files), then the sources
+#    job adds the copyleft sources. A draft is reviewed and published by
+#    hand (`gh release edit <tag> --draft=false --latest`), which creates
+#    the tag at the run's commit (a tag of that name elsewhere stops the
+#    run first); draft=false publishes it at the end of this run;
 # 3. github=false, pypi=pypi: the wheels to PyPI, only once the release
 #    is published and only the wheels it holds (SHA256SUMS compared).
 # A rehearsal (RELEASE.md) is step 2 with pypi=testpypi on a run that
@@ -44,7 +45,8 @@ name: release
 # rehearsal draft excepted). The tag is v<R version>-<build number> of
 # that code (pixi.toml, recipe/recipe.yaml), so one number names one
 # content on every channel: conda `_N`, the tag `v<R>-N`, PyPI
-# `<R>.postN`. The files are exactly the expected set, every archive
+# `<R>.postN`; a tag of that name already there must be at the run's
+# commit. The files are exactly the expected set, every archive
 # matches its .sha256, and the wheels pass twine's strict check and
 # scripts/release-assets.py's (names, versions, pins, classifiers,
 # sizes); SHA256SUMS covers every archive and wheel.
@@ -159,6 +161,16 @@ jobs:
           if [ "$GITHUB_RELEASE" = true ]; then
             # (drafts are checked again by github-release, whose token sees them)
             if gh release view "$TAG" -R "$R" > /dev/null 2>&1; then die "release $TAG exists already"; fi
+            # a tag of that name with no release: publishing the draft
+            # would release the tag's commit, as gh release create's
+            # --target names the commit only of a tag it creates (final
+            # review REL-1)
+            if gh api "repos/$R/git/ref/tags/$TAG" > /dev/null 2>&1; then
+              tag_sha="$(gh api "repos/$R/commits/$TAG" --jq .sha)"
+              [ "$tag_sha" = "$run_sha" ] ||
+                die "tag $TAG exists at $tag_sha, and run $RUN_ID built $run_sha: delete the tag (git push origin :refs/tags/$TAG) or take the next build number"
+              echo "tag $TAG exists already, at run $RUN_ID's commit"
+            fi
           else
             draft="$(gh release view "$TAG" -R "$R" --json isDraft --jq .isDraft)" ||
               die "no published release $TAG: github=false uploads what a published release holds"
@@ -216,9 +228,14 @@ jobs:
           compression-level: 0
 
   # The GitHub Release, a draft with every file: each archive and its
-  # .sha256, the wheels, SHA256SUMS, and a build provenance attestation
-  # of each archive and wheel, the files SHA256SUMS lists (`gh attestation
-  # verify <file> -R <owner>/<repo>`); the sources job attests its two.
+  # .sha256, the wheels, SHA256SUMS, and an attestation of each archive
+  # and wheel, the files SHA256SUMS lists (`gh attestation verify <file>
+  # -R <owner>/<repo> --signer-workflow <owner>/<repo>/.github/workflows/
+  # release.yaml`); the sources job attests its two. This workflow makes
+  # them, at the dispatch's commit (GITHUB_SHA, refs/heads/main), which
+  # may be later than the run's (RUN_SHA, the tag's) by records and docs:
+  # they say which workflow published a file, and the notes name the
+  # build-r run and commit that made it (final review REL-2).
   github-release:
     needs: assemble
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github
@@ -236,13 +253,21 @@ jobs:
         with:
           name: release-files
           path: release
-      - name: No release of this tag, not even a draft
+      - name: No release of this tag, not even a draft, and no tag elsewhere
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          RUN_SHA: ${{ needs.assemble.outputs.run_sha }}
         run: |
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "::error::release $TAG exists already (a draft? delete it: gh release delete $TAG)"; exit 1
+          fi
+          # the tag may have appeared since assemble (final review REL-1)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" || exit 1
+            if [ "$tag_sha" != "$RUN_SHA" ]; then
+              echo "::error::tag $TAG is at $tag_sha, not at the run's commit $RUN_SHA: the release would be the tag's commit"; exit 1
+            fi
           fi
       - uses: actions/attest-build-provenance@v4
         with:
@@ -334,7 +359,7 @@ jobs:
 
           ## Verify
 
-          \`sha256sum -c --ignore-missing SHA256SUMS\` (macOS \`shasum -a 256 -c\`, Windows \`certutil -hashfile <file> SHA256\` or PowerShell \`Get-FileHash\`), and the build provenance of an archive, a wheel, the sources tar or \`SOURCES-MANIFEST.tsv\`: \`gh attestation verify <file> -R $R\` (the \`.sha256\` files and \`SHA256SUMS\` are checksums, not attested).
+          \`sha256sum -c --ignore-missing SHA256SUMS\` (macOS \`shasum -a 256 -c\`, Windows \`certutil -hashfile <file> SHA256\` or PowerShell \`Get-FileHash\`), and the attestation of an archive, a wheel, the sources tar or \`SOURCES-MANIFEST.tsv\`: \`gh attestation verify <file> -R $R --signer-workflow $R/.github/workflows/release.yaml\` (the \`.sha256\` files and \`SHA256SUMS\` are checksums, not attested). The release workflow made the attestations when it took the files from build-r run $RUN_ID: their source commit is that dispatch's, which is $RUN_SHA or a later one with only records and docs changed, so \`--source-digest $RUN_SHA\` may not match; this release's commit is the tag's, $RUN_SHA.
 
           ## Source
 
@@ -444,9 +469,12 @@ jobs:
   # TestPyPI or PyPI through trusted publishing (OIDC, the environment
   # named after the index; its reviewer approves the job). skip-existing:
   # a re-run after a partial upload resumes it (PyPI never takes a file
-  # name twice). The action uploads release/wheels/* in name order, so
-  # r_zig- comes before the groups (r_zig_*), which require it; it
-  # verifies the metadata again and attests each file (its defaults).
+  # name twice), and a second rehearsal at one build number uploads
+  # nothing new to TestPyPI (RELEASE.md, Rehearsal). PyPI checks no
+  # dependency at upload, so the order of the files does not matter
+  # beyond a few minutes in which a group's r-zig pin may not resolve yet
+  # (final review REL-6). The action verifies the metadata again and
+  # attests each file (its defaults).
   pypi:
     needs: assemble
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.pypi != 'none'

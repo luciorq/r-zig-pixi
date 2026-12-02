@@ -685,6 +685,19 @@ mirror.zig skips this MIT block either way.
 |---|---|---|---|
 | R-D52 | R-D42's amendment: what names r-zig's build and commit | **build `zig<v>_<arch>-<os>_<N>`, rev GITHUB_SHA when set**; (b) rev `v<R>-<N>`, the release tag (it exists only after the release, and names a build, not the tree a dev build came from); (c) leave R-D42 as it was | the build number is in the tree (the recipe), so every build can name it; the commit is known only where a checkout is CI's (GITHUB_SHA is the same in two runs of one push or dispatch, so SOURCE_DATE_EPOCH's sameness holds). rfix, 2026-12-01, by default |
 
+### release.yaml and RELEASE.md (series 088)
+
+| id | what was wrong | fix |
+|---|---|---|
+| REL-1 | nothing checked that the tag v<R>-<N> did not already exist: `gh release create --target` names the commit only of a tag it creates, so a stray tag of that name on another commit would become the published (immutable) release's commit. assemble and github-release ran only `gh release view`, which sees releases, not bare tags (refute-rel/evidence.txt) | assemble (github=true) and github-release look the tag up (`gh api repos/<repo>/git/ref/tags/<tag>`) and stop unless it is at the run's commit; RELEASE.md Before 5 adds `git ls-remote --tags origin v4.6.2-N` |
+| REL-2 | the notes and RELEASE.md called the attestations "build provenance" of each file, but release.yaml makes them at the dispatch's commit (GITHUB_SHA, refs/heads/main), which may be later than the run's (RUN_SHA, the tag's) by records and docs, and its builder is release.yaml, which only downloaded the files: `--source-ref refs/tags/v4.6.2-N` never matches, `--source-digest <tag commit>` only when nothing landed (refute-rel: provenance.ts) | reworded, not moved: the notes give `gh attestation verify <file> -R <repo> --signer-workflow <repo>/.github/workflows/release.yaml`, say which commit the attestation names and that the release's commit is the tag's (RUN_SHA, with build-r run R); RELEASE.md Publish 5 says the same. Attesting in build-r.yaml and toolchain.yaml, where the files are made, is for the user's next menu (R-D36 chose the files, not the workflow) |
+| REL-3 | a second rehearsal at one build number tests no new wheel on TestPyPI: skip-existing passes over every file (Warehouse's 400 "File already exists", twine's skip), and release-check's testpypi leg installs the first rehearsal's wheels (refute-rel: twine_upload.py, warehouse_legacy.py) | said in RELEASE.md (Rehearsal, "When a step fails") and in the pypi job's comment: the github leg and the conda dispatch test a fix; its wheels are tested on PyPI's day (Publish 10) or by a rehearsal at the next number. A job that fails when TestPyPI's files differ from SHA256SUMS is for the next menu |
+| REL-6 | the pypi job's comment and RELEASE.md said the action uploads r_zig- first because the groups "require it"; PyPI checks no dependency at upload, and nothing here pins the action's order | the claim dropped: the order is cosmetic, a few minutes in which a group's pin may not resolve |
+| REC-14 | RELEASE.md's Before 6 needed the rehearsal "after the merge", while the merge was Publish 1 | Before 6 says the rehearsal runs after the merge (Publish 1) and before Publish 2; Publish 1 says to run it there unless one ran after this merge; the Rehearsal section says the same |
+
+Checks: actionlint 1.7.12 with shellcheck on release.yaml (and the
+other changed workflows), rc 0, no finding (b15/final/rfix/logs/).
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

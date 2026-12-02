@@ -101,9 +101,13 @@ excepted), and that every wheel says the same version.
    OIDC trusted publishing, so no token is needed there; a host that
    uploads by hand needs a live prefix.dev token (401 means stop).
    Any no-go stops the release.
-5. The tag is free (`gh release view v4.6.2-N` fails, no draft either)
-   and the PyPI names are still free or ours (setup 1).
-6. The rehearsal (below) ran for this build number after the merge.
+5. The tag is free: `gh release view v4.6.2-N` fails (no draft
+   either) and `git ls-remote --tags origin v4.6.2-N` prints nothing (a
+   tag with no release would become the release's commit when the draft
+   is published; release.yaml stops at one that is not at the run's
+   commit). The PyPI names are still free or ours (setup 1).
+6. The rehearsal (below) is planned: it runs after the merge (Publish
+   1) and before Publish 2.
 
 ## Publish
 
@@ -111,7 +115,9 @@ In this order, with nothing but records and docs landing on main in
 between. R is the dispatch's run id, N the build number.
 
 1. Merge the release PR (the user). The merge's push run on main
-   publishes nothing: only a dispatch does.
+   publishes nothing: only a dispatch does. Then the rehearsal (below),
+   unless one ran for this build number after this merge; step 2 waits
+   for it.
 2. conda:
    `gh variable set CONDA_PUBLISH --body true`, then
    `gh workflow run build.yaml --ref main`. The job `conda-publish`
@@ -131,7 +137,13 @@ between. R is the dispatch's run id, N the build number.
    wheels and `SHA256SUMS`, attests each archive and wheel (the files
    `SHA256SUMS` lists; not the `.sha256` files or `SHA256SUMS`), then
    adds the copyleft sources (`R-<ver>-N-sources.tar`,
-   `SOURCES-MANIFEST.tsv`, both attested).
+   `SOURCES-MANIFEST.tsv`, both attested). The attestations are
+   release.yaml's, made at this dispatch's commit, which is the run's
+   (R's, the tag's) or a later one with only records and docs: verify
+   with `gh attestation verify <file> -R luciorq/r-zig-pixi
+   --signer-workflow luciorq/r-zig-pixi/.github/workflows/release.yaml`,
+   not with `--source-ref` or the tag's `--source-digest`; the notes name
+   run R and its commit (final review REL-2).
 6. Read the draft: `gh release view v4.6.2-N --json assets --jq '.assets | length'`
    is 6 platforms x (the bases, the recommended archives and the three
    groups, each with its `.sha256`) + 6 x the wheels + 3 (147 with 3
@@ -144,7 +156,9 @@ between. R is the dispatch's run id, N the build number.
 8. `gh workflow run release-check.yaml --ref main -f tag=v4.6.2-N` (github).
 9. PyPI: `gh workflow run release.yaml --ref main -f run_id=R -f tag=v4.6.2-N -f github=false -f pypi=pypi`,
    then approve the `pypi` environment's deployment. It uploads only the
-   wheels the published release holds (SHA256SUMS compared), r-zig first.
+   wheels the published release holds (SHA256SUMS compared). PyPI checks
+   no dependency at upload: until r-zig's file is up, a group's pin may
+   not resolve for a few minutes.
 10. `gh workflow run release-check.yaml --ref main -f tag=v4.6.2-N -f github=false -f pypi=pypi`
 11. `gh variable delete R_ZIG_RELEASE`
 12. L5 (experimental, when in scope): `gh variable set R_ZIG_REPO_PUBLISH --body true`,
@@ -162,9 +176,9 @@ the packages are built, tested and kept as the artifacts
 
 ## Rehearsal
 
-Once per build number, after the release PR merges and before release
-day: release.yaml's publishing path runs only on main, so this is its
-first real run.
+Once per build number, after the release PR merges (Publish 1) and
+before the conda dispatch (Publish 2): release.yaml's publishing path
+runs only on main, so this is its first real run.
 
 1. `gh workflow run build.yaml --ref main` without `CONDA_PUBLISH`: run R0.
 2. `gh variable set R_ZIG_RELEASE --body true`
@@ -179,6 +193,12 @@ first real run.
 
 TestPyPI keeps the rehearsal's `.postN` files (a name is never
 uploaded twice, `skip-existing`), so release day goes to PyPI directly.
+A second rehearsal at the same build number (after a fix) uploads
+nothing new to TestPyPI: its pypi job passes over every file, and step
+4's testpypi leg installs the first rehearsal's wheels, not the fixed
+ones. Its github leg and the conda dispatch test the fix; the fixed
+wheels are tested on PyPI's day by Publish 10, or by a rehearsal at the
+next build number (final review REL-3).
 
 ## After
 
@@ -233,7 +253,8 @@ uploaded twice, `skip-existing`), so release day goes to PyPI directly.
 - `publish-release` (draft=false): publish the draft by hand
   (`gh release edit v4.6.2-N --draft=false --latest`).
 - `pypi` after some files went up: re-run that job alone; `skip-existing`
-  resumes. A file PyPI holds can never be replaced: if one is wrong,
+  resumes. A rehearsal run again at the same build number tests no new
+  wheel on TestPyPI (Rehearsal, above). A file PyPI holds can never be replaced: if one is wrong,
   yank the release on PyPI and publish `N+1` on every channel.
 - A published GitHub Release that is wrong: it cannot change (immutable);
   say so in a new release `N+1`.
