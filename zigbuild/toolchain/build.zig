@@ -256,6 +256,9 @@ pub fn build(b: *std.Build) !void {
         b.path("wheel.zig"),
         // the openblas-zen-check task's tool (b15-blas OB-1), run by `zig run`
         b.graph.cwdRelativePath(b.fmt("{s}/../tools/openblas_zen_check.zig", .{root_abs})),
+        // the Windows zips' DOS times (package-standalone.sh; b15
+        // decision CX-F5 d), run by `zig run`
+        b.graph.cwdRelativePath(b.fmt("{s}/../tools/ziptime.zig", .{root_abs})),
         b.path("pkgconf.zig"),
         b.path("make.zig"),
         b.path("busybox.zig"),

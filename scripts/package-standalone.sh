@@ -59,18 +59,21 @@ mkdir -p "$ROOT/dist"
 # The tar archives are reproducible (N9, M-22): the same tree gives the
 # same bytes. GNU tar (conda-forge's tar, every unix env) with members in
 # name order, owner and group 0, and every mtime SOURCE_DATE_EPOCH (the
-# reproducible-builds variable; default the checkout's HEAD commit time,
-# else 0); gzip -n keeps no name or time in its header; xz -T0 is
-# always its multi-threaded compressor (xz 5.4 and later, also on one
-# core), whose output does not depend on the thread count (-T1, the
-# single-threaded one, gives other bytes). The .zip (Windows) is too
-# (N9's remainder, b15-release SR11): zip has no --mtime, so the tree's
-# own files and directories get SOURCE_DATE_EPOCH as their mtime before
-# it is archived (the next `zig build` copies them again, as their
-# mtimes changed: a few seconds); the members go in name order, with no
-# extra fields (-X: no UT timestamps, uid or gid), and zip writes DOS
-# times, local times, in UTC (TZ=UTC0). DOS times start in 1980, so the
-# epoch is at least 1980-01-01 (315532800) for a zip.
+# reproducible-builds variable, which CI sets to the commit's time;
+# default the checkout's HEAD commit time, else 0); gzip -n keeps no
+# name or time in its header; xz -T0 is always its multi-threaded
+# compressor (xz 5.4 and later, also on one core), whose output does
+# not depend on the thread count (-T1, the single-threaded one, gives
+# other bytes). The .zip (Windows) is too (N9's remainder, b15-release
+# SR11, decision CX-F5 d): zip has no --mtime, so it archives the tree
+# as it is, the members in name order with no extra fields (-X: no UT
+# times, uid or gid), and then zigbuild/tools/ziptime.zig sets every
+# entry's DOS date and time, in its local header and in the central
+# directory, to the epoch in UTC (at least 1980-01-01, where DOS dates
+# start), as strip-nondeterminism does: the bytes `TZ=UTC0 zip -X`
+# gives for a tree whose every mtime is the epoch. The tree is never
+# touched: bootgate keys on its mtimes, so touching them made the next
+# `zig build` run R's bootstrap again.
 epoch="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2> /dev/null || true)}"
 epoch="${epoch:-0}"
 tar_repro=(--sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --format=gnu)
@@ -83,9 +86,11 @@ archive() {
   echo "== creating $artifact"
   rm -f "$artifact" "$artifact.sha256"
   if [ "${artifact##*.}" = zip ]; then
-    local zip_epoch=$((epoch < 315532800 ? 315532800 : epoch))
-    (cd "$parent" && find "$@" -exec touch -h -d "@$zip_epoch" {} + &&
-      find "$@" | LC_ALL=C sort | TZ=UTC0 zip -qX "$artifact" -@)
+    [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/ziptime.zig, which sets the zip's times" >&2; exit 1; }
+    (cd "$parent" && find "$@" | LC_ALL=C sort | zip -qX "$artifact" -@)
+    # env.sh's zig, from $ROOT: every archive is in dist/, so no path
+    # needs its Windows form
+    (cd "$ROOT" && "$ZIG" run zigbuild/tools/ziptime.zig -- "dist/${artifact##*/}" "$epoch")
   elif [ "${artifact##*.}" = xz ]; then
     # one level for every platform; -T0: as many threads as xz finds
     # cores and memory for (PHASE6 risk 7)
