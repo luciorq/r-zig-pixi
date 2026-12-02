@@ -63,8 +63,14 @@ mkdir -p "$ROOT/dist"
 # else 0); gzip -n keeps no name or time in its header; xz -T0 is
 # always its multi-threaded compressor (xz 5.4 and later, also on one
 # core), whose output does not depend on the thread count (-T1, the
-# single-threaded one, gives other bytes). The .zip (Windows) is not:
-# zip stores each file's mtime, and nothing here rewrites them.
+# single-threaded one, gives other bytes). The .zip (Windows) is too
+# (N9's remainder, b15-release SR11): zip has no --mtime, so the tree's
+# own files and directories get SOURCE_DATE_EPOCH as their mtime before
+# it is archived (the next `zig build` copies them again, as their
+# mtimes changed: a few seconds); the members go in name order, with no
+# extra fields (-X: no UT timestamps, uid or gid), and zip writes DOS
+# times, local times, in UTC (TZ=UTC0). DOS times start in 1980, so the
+# epoch is at least 1980-01-01 (315532800) for a zip.
 epoch="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2> /dev/null || true)}"
 epoch="${epoch:-0}"
 tar_repro=(--sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --format=gnu)
@@ -77,7 +83,9 @@ archive() {
   echo "== creating $artifact"
   rm -f "$artifact" "$artifact.sha256"
   if [ "${artifact##*.}" = zip ]; then
-    (cd "$parent" && zip -qr "$artifact" "$@")
+    local zip_epoch=$((epoch < 315532800 ? 315532800 : epoch))
+    (cd "$parent" && find "$@" -exec touch -h -d "@$zip_epoch" {} + &&
+      find "$@" | LC_ALL=C sort | TZ=UTC0 zip -qX "$artifact" -@)
   elif [ "${artifact##*.}" = xz ]; then
     # one level for every platform; -T0: as many threads as xz finds
     # cores and memory for (PHASE6 risk 7)
