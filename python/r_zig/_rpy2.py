@@ -3,9 +3,11 @@
 rpy2 looks for R through ``R_HOME``, then ``R RHOME`` from an ``R`` on
 ``PATH``, then (Windows) the registry (``rpy2.situation.get_r_home``),
 both when it runs and when pip builds rpy2-rinterface from its source
-package (PyPI has no linux wheel of it). From the python of a venv that
-is not activated it finds no ``R`` of this wheel, and with no other R it
-stops: ``r_home is None`` at run time, ``sys.exit`` in the build.
+package (PyPI has no linux wheel of it, and on macOS and Windows none for
+a Python newer than its wheels: 3.15 builds it everywhere). From the
+python of a venv that is not activated it finds no ``R`` of this wheel,
+and with no other R it stops: ``r_home is None`` at run time,
+``sys.exit`` in the build.
 
 ``r_zig.pth``, which the wheel puts in site-packages, imports this
 module at every start of that Python. It adds a meta path finder that

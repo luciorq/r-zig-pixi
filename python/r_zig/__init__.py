@@ -9,16 +9,20 @@ Packages without compiled code install with this wheel alone. It carries
 rzig, the compiler front R's Makeconf names, in ``R_HOME/bin/toolchain``;
 the compiler and the build tools come in their own wheels. To compile
 packages, ``pip install r-zig-toolchain`` (r-zig-compilers, which brings
-the PyPI ``ziglang`` package as the C/C++ compiler, and
-r-zig-build-tools, which brings GNU make). r-zig-compilers alone installs
-packages that have no configure script and no make rules. Without a
-group, R CMD INSTALL stops and names the wheel to add. rzig runs
-``$ZIG_BIN``: the console scripts and ``environ()`` set it from the
-importable ``ziglang``, and when R is started some other way
-``R_HOME/etc/Renviron.site`` points it at a ``ziglang`` installed in the
-same site-packages directory. PyPI has no Fortran compiler: packages
-with Fortran sources need LLVM flang on PATH (feat-standalone-toolchain
-B29).
+the PyPI ``ziglang`` package as the C/C++ compiler; r-zig-build-tools,
+which brings GNU make; r-zig-extras, which brings the PyPI ``cmake``
+package). r-zig-compilers alone installs packages that have no configure
+script and no make rules. Without a group, R CMD INSTALL stops and names
+the wheel to add. rzig runs ``$ZIG_BIN``: the console scripts and
+``environ()`` set it from the importable ``ziglang``, and when R is
+started some other way ``R_HOME/etc/Renviron.site`` points it at a
+``ziglang`` installed in the same site-packages directory, and
+``R_HOME/etc/Rprofile.site`` puts the ``cmake`` installed there first on
+``PATH``. PyPI has no Fortran
+compiler: packages with Fortran sources need LLVM flang on PATH
+(feat-standalone-toolchain B29). R's 15 recommended packages are the
+r-zig-recommended wheel. Every r-zig wheel of one build has the same
+version, ``<R version>.post<build>``, and requires the others exactly.
 """
 
 from __future__ import annotations

@@ -601,14 +601,18 @@ minimal-check = "bash scripts/check-minimal.sh"
 
 # Wheel assembly + test: only Python (stdlib zipfile/hashlib, venv, pip).
 # Not the build env: python's own closure (readline, tk, sqlite, ...)
-# has no business being visible to R's configure. Four wheels, as the
-# conda packages (B29 a): r-zig from the minimal build's installed,
-# vendored tree (`pixi run -e minimal build`), dist/minimal/R-<ver>-zig,
-# with rzig; r-zig-build-tools from the toolchain tree's usr/, GNU make
-# (`pixi run -e minimal toolchain`), dist/toolchain/R-<ver>-zig;
-# r-zig-compilers (it requires ziglang) and r-zig-toolchain (both
-# groups) hold no file. R_BUILD_VARIANT is set here too, as env.sh's
-# prefix and make-wheel.py's --prefix default need it.
+# has no business being visible to R's configure. Six wheels, as the
+# conda packages (B29 a; b15-wheel W4, W6): r-zig from the minimal
+# build's installed, vendored tree (`pixi run -e minimal build`),
+# dist/minimal/R-<ver>-zig, with rzig; r-zig-build-tools from the
+# toolchain tree's usr/, GNU make (`pixi run -e minimal toolchain`),
+# dist/toolchain/R-<ver>-zig; r-zig-recommended from
+# dist/recommended/minimal/R-<ver>-zig (`pixi run -e minimal
+# recommended`); r-zig-compilers (it requires ziglang; linux: libstdc++'s
+# headers), r-zig-extras (it requires PyPI's cmake) and r-zig-toolchain
+# (the three groups) hold no file. Version <R>.post<build> (the recipe's
+# build number; b15-wheel W9). R_BUILD_VARIANT is set here too, as
+# env.sh's prefix and make-wheel.py's --prefix default need it.
 # Windows too since b13-env-ci (L2): win_amd64 and win_arm64 wheels from
 # the Windows minimal tree (make-wheel.py), tested by
 # scripts/wheel-test-windows.py (the env is python alone there).
@@ -634,10 +638,12 @@ coreutils = "*"
 wheel = "python scripts/make-wheel.py"
 # Installs the wheels the way a pip user would, into throwaway venvs with
 # the pixi env scrubbed from the environment, and uses them: r-zig alone
-# (recipe/test-preflight.R); + r-zig-compilers, which brings ziglang
-# from PyPI (needs network), and an R CMD INSTALL of a C/C++ package
-# through it; + r-zig-build-tools (make); + r-zig-toolchain; then the
-# groups uninstalled (scripts/wheel-test.sh).
+# (recipe/test-preflight.R); r-zig-recommended; + r-zig-compilers, which
+# brings ziglang from PyPI (needs network), and an R CMD INSTALL of a
+# C/C++ package through it; + r-zig-build-tools (make); + r-zig-toolchain
+# with r-zig-extras (cmake from PyPI); rpy2 from PyPI; then the groups
+# uninstalled (scripts/wheel-test.sh; the checks both OSes share are
+# scripts/wheel_checks.py's).
 wheel-test = "bash scripts/wheel-test.sh"
 
 # Windows: the same scenarios in Python (no bash in this env there)

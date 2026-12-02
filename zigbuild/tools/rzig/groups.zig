@@ -40,8 +40,9 @@
 //!   libstdcxx-devel_linux-*, the pip wheel and the archive carry them
 //!   in libstdcxx/). extras holds cmake
 //!   (Kitware's release archive), R-<ver>-<plat>-extras.tar.gz (.zip on
-//!   Windows); conda's r-zig-extras depends on conda-forge's cmake; on
-//!   PyPI cmake itself is the group (no r-zig wheel of it yet).
+//!   Windows); conda's r-zig-extras depends on conda-forge's cmake, and
+//!   the r-zig-extras wheel, which holds no file, on PyPI's cmake
+//!   (b15-wheel W4).
 //!
 //! rzig does not read R_ZIG_TOOLCHAIN_HINT. Nothing writes it since phase
 //! 4, which ships rzig with R on every channel (B19, B35). The preflight
@@ -143,8 +144,9 @@ pub fn text(a: mem.Allocator, g: Group, p: Platform) ![]const u8 {
         else
             "  pip:         pip install r-zig-compilers (zig only: PyPI has no Fortran compiler)" ++ all ++ "\n",
         .build_tools => "  pip:         pip install r-zig-build-tools" ++ all ++ "\n",
-        // PyPI's cmake is the group there; the pip r-zig-toolchain has none
-        .extras => "  pip:         pip install cmake\n",
+        // the r-zig-extras wheel holds no file: it requires PyPI's cmake,
+        // which R_HOME/etc/Rprofile.site puts on PATH (b15-wheel W4, D7)
+        .extras => "  pip:         pip install r-zig-extras" ++ all ++ "\n",
     };
     // the group's archive (B17), which the standalone line names
     const archive = try std.fmt.allocPrint(a, "R-{s}-{s}-{s}.{s}", .{ p.r, p.name, g.name(), archiveExt(g, p) });
@@ -273,14 +275,14 @@ test "one text per group, the same on every channel" {
         \\Packages that build a bundled library with CMake need the r-zig extras for R 4.6.2 on linux-64: cmake.
         \\  standalone:  extract R-4.6.2-linux-64-extras.tar.gz where you extracted R, or put cmake on PATH
         \\  conda, pixi: pixi add r-zig-extras (or conda install r-zig-extras); r-zig-toolchain installs every group
-        \\  pip:         pip install cmake
+        \\  pip:         pip install r-zig-extras; r-zig-toolchain installs every group
         \\
     , try text(a, .extras, linux));
     try testing.expectEqualStrings(
         \\Packages that build a bundled library with CMake need the r-zig extras for R 4.6.2 on win-64: cmake.
         \\  standalone:  extract R-4.6.2-win-64-extras.zip where you extracted R, or put cmake on PATH
         \\  conda, pixi: pixi add r-zig-extras (or conda install r-zig-extras); r-zig-toolchain installs every group
-        \\  pip:         pip install cmake
+        \\  pip:         pip install r-zig-extras; r-zig-toolchain installs every group
         \\
     , try text(a, .extras, win));
 }
