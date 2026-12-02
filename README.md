@@ -548,7 +548,7 @@ pixi run build         # zig build, no autoconf/make/gnuwin32 (first zig build f
 pixi run verify-tree   # static checks of the installed tree (Makeconf, rpaths, floors)
 pixi run smoke         # quick sanity check
 pixi run check         # R's own regression suite
-pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, cmake; Windows sh, make, pkg-config)
+pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, zip, cmake; Windows also busybox's sh and tools, cygpath, pkg-config)
 pixi run contract      # CRAN packages compiled with the tree and the groups (Rcpp, data.table, minqa)
 ```
 
