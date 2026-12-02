@@ -88,9 +88,10 @@ excepted), and that every wheel says the same version.
    `upstream-zig` labels (build-r full tier and upstream-zig), plus the
    stress gate's dispatches on it (stress/README.md, "The release gate":
    strict legs for conda-forge's zig on both distributions, upstream
-   zig, the full and openblas variants, and the report-only MSYS2 leg on
-   Windows). Read every result table row by row, never just the job
-   status.
+   zig, and the full and openblas variants). Read every result table row
+   by row, never just the job status. Their Windows legs are the full
+   Windows stress every release needs since build 15: rzig's Windows
+   link rules for Rust act on every package DLL (b15-langs M3).
 2. The bump: `build.number` is the number after universe's newest on
    every subdir (`pixi run -e pkg conda-channel-list universe <subdir>`
    for linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64).

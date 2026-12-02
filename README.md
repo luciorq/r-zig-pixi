@@ -276,6 +276,92 @@ and a package that copies Rtools' link line, such as Rhtslib, still
 links. `RZIG_TRACE=1` prints each one as
 `lib -l<name> (dropped: Rtools curl closure)`.
 
+### Rust and Go packages
+
+R makes its own compilers those of a package's Rust and Go builds, so
+these need no second C toolchain (build 15 on;
+`.github/devdocs/b15-langs/PLAN.md`).
+
+Rust: R names rzig cargo's linker and cc-rs's C compiler, C++ compiler
+and archiver for each Rust host triple of R's platform
+(`CARGO_TARGET_<TRIPLE>_LINKER`, `CC_<triple>`, `CXX_<triple>`,
+`AR_<triple>`), whatever was set before R started (conda-forge rust's
+activation sets conda's gcc), and on macOS `MACOSX_DEPLOYMENT_TARGET=13.0`:
+in `etc/Renviron` (R sessions and `R CMD`), on Windows in
+`etc\Rcmd_environ` (`R CMD` only). rzig takes the words rustc and cc-rs
+pass (`zigbuild/tools/rzig/rust.zig`), so build scripts, proc-macros and a
+crate's C and C++ are compiled and linked by zig for R's floor (glibc
+2.17, macOS 13.0, UCRT). The Rust that works:
+
+| OS | Rust | triples |
+|---|---|---|
+| linux, macOS | conda-forge's `rust`, or rustup's | `<arch>-unknown-linux-gnu`, `<arch>-apple-darwin` |
+| Windows x64 | rustup's `x86_64-pc-windows-gnu` or `x86_64-pc-windows-gnullvm` host | both: packages ask for either |
+| Windows on ARM | rustup's `aarch64-pc-windows-gnullvm` host | that one; checked by cross builds only, never on the hardware |
+
+conda-forge's Windows `rust` is an MSVC host, whose build scripts need
+MSVC's `link.exe`: it builds no R package. On Windows R also ships
+`etc\x64\Makevars.site` with
+`CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)`
+(savvy's template exports `$(CARGO_LINKER)`, Rtools' linker name in its
+own Makevars.win, to cargo: R's site file sets it after the package's),
+and rzig as `usr\bin\dlltool.exe` in `R_HOME\bin\toolchain`, the build
+tools' directory (rustc runs it for windows-gnu import libraries; conda
+and the wheel ship it in r-zig-build-tools, the standalone set in the
+base). rzig's Windows rules for rustc's link lines act on every package
+DLL: `-Wl,-Bdynamic` falls back to `lib<name>.a`, `-lstdc++` is zig's
+libc++, and each DLL link names `-lkernel32
+-lapi-ms-win-core-synch-l1-2-0` last, so a DLL that calls `WaitOnAddress`
+or `WakeByAddress*` (Rust's std does) imports those from that API set,
+and every other import stays where it was. A cargo that an R session
+starts on Windows (rextendr's `rust_source()`) does not read
+`Rcmd_environ` and keeps cargo's own linker: with rustup's gnu host,
+rust-mingw's gcc, whose DLLs import `msvcrt.dll`, not R's UCRT. Run such
+code under `R CMD` (`R CMD Rscript file.R`), or set
+`CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER` (the triple's in use) to R's
+`bin\toolchain\gcc.exe` in the session first.
+
+To use another tool, name it before R starts, one at a time:
+`R_ZIG_CARGO_LINKER` (cargo's linker, on Windows also Makevars.site's
+`CARGO_LINKER`), `R_ZIG_CARGO_CC`, `R_ZIG_CARGO_CXX`, `R_ZIG_CARGO_AR`
+(cc-rs's); for conda's gcc,
+`R_ZIG_CARGO_LINKER=$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER`. Unset,
+each is R's tool. Do not set one empty. Under `R CMD` on linux and macOS
+the variable it feeds is then empty: cargo passes rustc an empty
+`-C linker=` and every link stops (`couldn't extract file stem from
+specified linker`), and cc-rs takes an empty `CC_`, `CXX_` or
+`AR_<triple>` as unset and runs its own default (`cc`, `c++`, `ar`). On
+Windows `R CMD` removes the variable, so cargo and cc-rs take their own
+defaults. On no OS does the variable get back the value it had before R
+started. A
+package that exports a linker of its own in its Makevars (not
+`$(CARGO_LINKER)`, which R's site file sets on Windows), or passes
+`-C linker=` in `RUSTFLAGS`, keeps it; a user Makevars or
+`R_MAKEVARS_SITE` overrides the site file.
+A crate built with `panic = "abort"` (savvy's template's release
+profile) ends R when it panics; with unwinding (extendr's) the panic
+comes back as an R error.
+
+Go: no CRAN package uses Go. A package that does passes R's compilers to
+go in its recipe, with Go's caches and user files in the build
+directory (`stress/local/cgo` is a working example):
+
+```make
+$(GOARCHIVE):
+	cd go && CGO_ENABLED=1 CC="$(CC)" CXX="$(CXX)" GOCACHE="$$PWD/.gocache" GOPATH="$$PWD/.gopath" \
+	  HOME="$$PWD/.gohome" XDG_CONFIG_HOME="$$PWD/.gohome" APPDATA="$$PWD/.gohome" GOENV=off \
+	  GOTOOLCHAIN=local GOPROXY=off go build -buildmode=c-archive -buildvcs=false -o libpkg.a .
+```
+
+Go asks `$(CC) --print-prog-name=ar` for its archiver and rzig answers
+with its own, so no `-extar` and no host `ar` are needed; the three home
+variables keep Go's telemetry files out of the user's home
+(`GOTELEMETRY=off` does not).
+
+On linux and macOS, a package recipe's `$(TAR)` (Rust packages unpacking
+their vendored crates) is `tar` when R's `TAR` is `internal`; R's own
+`untar()` stays internal.
+
 ### Install binary packages (linux)
 
 Experimental: the repository's layout, its key and the way binaries
@@ -381,7 +467,8 @@ and its libraries, with only rzig, the compiler front Makeconf names, and
 its link object (linux `dso_fini.o`, win-64 `cfguard.o`, win-arm64
 `clear_cache.o`) in
 `R_HOME/bin/toolchain`, and on linux `libstdcxx-shim/`, rzig's two
-shim headers for libstdc++ (`.github/devdocs/CXX-STDLIB.md`). `toolchain` copies the toolchain groups' files
+shim headers for libstdc++ (`.github/devdocs/CXX-STDLIB.md`), on Windows
+rzig again as `usr/bin/dlltool.exe`, for rustc ("Rust and Go packages"). `toolchain` copies the toolchain groups' files
 from the environment into `dist/toolchain/R-<ver>-zig/`, and upstream
 zig from PyPI's `ziglang` wheel into its `zig/`, each directory with its
 `SOURCES` (package, version, sha256, where its source is) and
@@ -604,7 +691,10 @@ beside it:
   `R_HOME/bin/toolchain` holds only rzig, the compiler front R's
   Makeconf names, and the object rzig adds to links (linux
   `dso_fini.o`, win-64 `cfguard.o`, win-arm64 `clear_cache.o`), plus on
-  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig). Each
+  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig) and on
+  Windows rzig again as `usr/bin/dlltool.exe`, the dlltool rustc runs:
+  the base's own file in the build-tools group's directory, which no
+  `SOURCES` lists (conda and the wheel ship it with the build tools). Each
   flavor has the same features
   on every OS, except where the Variants table says otherwise
   (readline, memory profiling).

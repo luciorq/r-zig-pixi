@@ -35,6 +35,15 @@ Each: the options, the choice, the reason, who, the date (2026-11-30
 unless said). "Lane" means this lane's default within the user's
 decision; each is easy to change.
 
+Later in build 15 (b15-langs, the user's Q1 A to Q4 A, 2026-11-30;
+`.github/devdocs/b15-langs/PLAN.md`): R's Rust lines are unconditional
+on every OS, with the `R_ZIG_CARGO_*` opt-outs, cargo's linker included
+on Windows, which replaces D1's Windows fallback (c), D3 (cc-rs's names
+no longer default to the environment's `CC`, `CXX`, `AR`) and D4
+(stress.R unsets nothing; R's line replaces conda-forge rust's), and
+makes D16's Rust names moot; the cgo row passes `CXX` and no `-extar`
+(rzig answers Go's `--print-prog-name=ar`), which replaces D11.
+
 - **D1 (U-S2 b's gate, per OS).** (a) (b) everywhere; (b) (b) where the
   probe ran, (c) elsewhere; (c) (c) everywhere. Took (b): linux and
   macOS get cc-rs's `CC_/CXX_/AR_<target>` and cargo's

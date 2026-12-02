@@ -18,7 +18,7 @@ gate" below).
 | `packages.tsv` | the data: one row per target, with its group, OSes, system libraries, env vars, timeout, expected result, smoke call and a note. The header explains each column. |
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
-| `local/<name>/` | a `local` row's package source (rfront, autovars, zigcmake, cgo, cxxmix), copied into the run directory before each install. |
+| `local/<name>/` | a `local` row's package source (rfront, autovars, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
 | `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries), so win-64 keeps only conda-forge's libprotobuf and imagemagick; win-arm64 has neither (conda-forge has no build there; protolite takes r-windows' protobuf bundle, chore-env-ci M-3, magick its own bundle), which the report lists as sysdeps missing from the env. |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 
@@ -28,7 +28,7 @@ The groups follow the brief:
 |---|---|---|
 | g3 | C libraries from the env (rzig's `-I`/`-L` rule) | curl, openssl, xml2, gert, units, systemfonts, textshaping, ragg, jpeg, magick, hdf5r, ncdf4, gsl, Rmpfr, RPostgres |
 | g4 | own build systems and bundled code | nloptr, s2, igraph, stringi, stringi:bundled, qs2, fst, geos, Rhdf5lib, Rsamtools, zigcmake (Windows) |
-| g5 | code from another language's toolchain, linked by rzig ("Rust and Go" below) | gifski, tok (linux, macOS), cgo |
+| g5 | code from another language's toolchain, linked by rzig ("Rust and Go" below) | gifski, tok (linux, macOS), cgo; with rustup's Rust (`--rust`, Windows on ARM, the b15-langs probe): rxtpl, svtpl, gifski:rustup, tok:rustup |
 | g2 | C++ across a library boundary (the C++ ABI risk) | lwgeom, sf, terra, gdalraster, RcppParallel, RcppParallel:system-tbb, protolite, RProtoBuf, arrow, arrow:source, V8, cxxmix (last) |
 | g1 | heavy C++ | Rcpp, RcppArmadillo, lme4, DESeq2, scran, StanHeaders, rstan, duckdb, mlpack |
 | g0 | rzig itself: many tiny jobs at a high `-j`, repeated; R's front ends from package scripts; a per-file flag (Windows) | tinyjobs, rfront, autovars (Windows) |
@@ -220,10 +220,14 @@ gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree 
 ```
 
 The Windows legs build with the build tools built with zig (busybox-w32,
-GNU make, zip, pkgconf), the only Windows set since build 15. A strict
-leg can still
-fail on CRAN's churn (a new arrow, rstan or StanHeaders) or the network
-after three tries: rerun it, or change the expect with the run id.
+GNU make, zip, pkgconf), the only Windows set since build 15. They are
+also the full Windows stress that b15-langs M3 asks for before a release:
+rzig's Windows link rules for Rust (`-Wl,-Bdynamic`, `-lstdc++` as zig's
+libc++, `-lkernel32` and the synchronization API set on every package
+DLL link) act on every package, so a release needs dispatches 1 to 4's
+Windows legs read row by row. A strict leg can still fail on CRAN's
+churn (a new arrow, rstan or StanHeaders) or the network after three
+tries: rerun it, or change the expect with the run id.
 
 ## What a run does
 
@@ -281,6 +285,10 @@ nothing else on the machine:
   entry, so what a killed run left stays.
   Another build that uses the cache during the run loses what it added
   there; rzig makes it again when it needs it.
+- cargo's home in the run directory: `CARGO_HOME` is its `cargo-home`,
+  so the crates the rows tagged `rustup` fetch from crates.io, and
+  cargo's `.global-cache`, stay out of the user's `~/.cargo`. A package
+  that sets its own `CARGO_HOME` (tok's Makevars) keeps it.
 - A narrow PATH. On Linux and macOS: `<env>/bin:/usr/bin:/bin`, the rule
   `scripts/env.sh` uses for the build. On Windows, where env.sh keeps PATH,
   the runner's own list: R's `bin/x64`, the env's directories, and System32.
@@ -399,57 +407,93 @@ the log.
 
 ## Rust and Go
 
-Group g5 (b15-stress ST2, ST4, ST5; decisions U-S1 a to U-S4 a). How the
-code reaches a package's shared object:
+Group g5 (b15-stress ST2, ST4, ST5; decisions U-S1 a to U-S4 a; since
+b15-langs, decisions Q1 A to Q4 A, R's compilers for both on every OS;
+the user's side is the README's "Rust and Go packages"). How the code
+reaches a package's shared object:
 
 - Rust: cargo builds the crate as a static library (`staticlib`); R's
-  link (rzig) links it into the package's .so or .dll, so that is where
-  zig links Rust code. Cargo itself links only the crate's build scripts
-  and proc-macros, for the host, with its own linker; cc-rs, in a build
-  script, compiles the crate's C and C++. Since build 15 R's environment
-  names R's compilers for both (build.zig's rustEnv): etc/Renviron (unix)
-  sets cc-rs's `CC_<target>`, `CXX_<target>` and `AR_<target>` (the
-  environment's `CC`, `CXX`, `AR` when set, else zig-cc, zig-cxx, zig-ar)
-  and cargo's `CARGO_TARGET_<TARGET>_LINKER` (zig-cc), each only when
-  unset; etc/Rcmd_environ (Windows) sets cc-rs's three only (gcc.exe,
-  g++.exe, ar.exe), cargo's linker stays its own. rzig drops the
-  `--target=<LLVM triple>` cc-rs gives a clang when it names R's
-  platform, and stops on another, and rustc's linux-aarch64
-  `-Wl,--fix-cortex-a53-843419`, which zig's linker refuses (rust.zig).
-  So a Rust package needs no second C toolchain: delta has no `cc` or
-  `c++`, and tok, whose cc-rs compiles oniguruma (C) and esaxx (C++),
-  failed there with cargo's defaults ("failed to find tool c++") and
-  built with these
-  (2026-11-30). conda-forge's rust sets `CARGO_TARGET_*_LINKER` to
-  conda's gcc in its activation (linux); stress.R unsets it for the
-  rows, so they test R's default. A `--conda` leg also unsets the cc-rs
-  names the starting R's own etc/Renviron set (its tree's tools), so the
-  conda R's lines are the ones the rows test (b15-stress F32).
+  link (rzig) links it into the package's .so or .dll. Cargo itself
+  links the crate's build scripts and proc-macros, and cc-rs, in a build
+  script, compiles the crate's C and C++. R's environment names rzig for
+  both (build.zig's rustEnv): cargo's `CARGO_TARGET_<TRIPLE>_LINKER`
+  and cc-rs's `CC_<triple>`, `CXX_<triple>` and `AR_<triple>` for each
+  Rust host triple of R's platform, unconditionally (etc/Renviron;
+  Windows etc/Rcmd_environ, both gnu and gnullvm on x64), with the
+  `R_ZIG_CARGO_*` opt-outs; macOS also `MACOSX_DEPLOYMENT_TARGET=13.0`.
+  rzig takes rustc's and cc-rs's words (rust.zig): it drops cc-rs's
+  `--target=<LLVM triple>` of R's platform and stops on another, drops
+  macOS' `-arch` of R's arch, rustc's linux-aarch64
+  `-Wl,--fix-cortex-a53-843419` and `-Wl,-O<n>`, reads rustc's response
+  file, and on Windows maps rustc's runtime libraries to UCRT and zig's
+  libunwind. conda-forge's rust sets `CARGO_TARGET_*_LINKER` to conda's
+  gcc in its activation (linux); R's line replaces it, so the rows test
+  R's default with nothing unset by stress.R (b15-langs Q1 A replaced
+  b15-stress D4; a `--conda` leg needs no unset either, F32 is moot).
+  Checks: `RZIG_TRACE` shows rustc's links only for path crates (rustc
+  prints its linker's output through a lint cargo caps for registry and
+  vendored crates, b15-langs F14), so count links with strace, or read
+  cargo's `-C linker=` word with `CARGO_TERM_VERBOSE=true`.
 - The env: conda-forge's `rust` in the stress env on linux and macOS.
   Windows has none: conda-forge's Windows rustc is an MSVC host (it links
-  build scripts with MSVC's link.exe) with no windows-gnu or gnullvm
-  target, so Rust from source is not tested on Windows. There gifski
-  takes its prebuilt Rust library, r-windows' clang bundle
-  (`FORCE_STATIC_GIFSKI=1` makes configure.ucrt skip the runners' rustup
-  in `~/.cargo/bin`), whose C link needs an unwinder: rzig adds zig's
-  `-lunwind` to every C image link on Windows (windows.zig's unwinder,
-  fix-rzig-quick D9; without it, 9 undefined `_Unwind_*` and
-  `_GCC_specific_handler`), and tok is left out.
+  build scripts with MSVC's link.exe). There gifski takes its prebuilt
+  Rust library, r-windows' clang bundle (`FORCE_STATIC_GIFSKI=1` makes
+  configure.ucrt skip the runners' rustup in `~/.cargo/bin`), whose C
+  link needs an unwinder: rzig adds zig's `-lunwind` to every C image
+  link on Windows (windows.zig's unwinder, fix-rzig-quick D9; without
+  it, 9 undefined `_Unwind_*` and `_GCC_specific_handler`), and tok is
+  left out (U-S1 a, until build 16's from-source Windows x64 rows,
+  b15-langs Q2 A).
+- Rust from source on Windows on ARM, the probe below: the rows tagged
+  `rustup` (rxtpl, rextendr's template; svtpl, savvy's template;
+  gifski:rustup; tok:rustup), whose oses is `windows-aarch64`, run only
+  with `stress.R --rust=<dir>`, a Rust toolchain's bin directory put
+  first on the rows' PATH; stress.yaml's `rustup` input installs
+  rustup's Rust 1.100.0 with the aarch64-pc-windows-gnullvm host in the
+  runner's temp directory on windows-11-arm and passes it. They need
+  crates.io.
 - Rows: gifski (pure Rust, rayon threads; its smoke encodes two PNG
   frames and checks a Rust error comes back as an R error), tok (extendr
   over tokenizers, with oniguruma and esaxx through cc-rs; string2path,
-  the first named Rust row, was archived on CRAN on 2026-05-15).
+  the first named Rust row, was archived on CRAN on 2026-05-15 and stays
+  out, b15-langs L2).
 - Go: no CRAN package names Go. The local row `cgo` builds a Go package
-  as a C archive (`go build -buildmode=c-archive`) with cgo, whose C
-  compiler is R's `CC` and archiver R's `AR` (Go's `-extar`), offline,
-  with Go's caches in the build directory; R's link links the archive
-  (Go runs its archiver as `-q -c -s <archive>`, which rzig's macOS
-  archive rule reads since build 15's test stage).
+  as a C archive (`go build -buildmode=c-archive`) with cgo, whose C and
+  C++ compilers are R's `CC` and `CXX`, offline, with Go's caches and
+  its HOME, XDG_CONFIG_HOME and APPDATA in the build directory (Go writes
+  telemetry counters to the user's config directory on every command;
+  `GOTELEMETRY=off` does not stop it, b15-langs F35). Go asks `CC
+  --print-prog-name=ar` for its archiver, and rzig names its own (zig-ar,
+  ar.exe), so the row passes no `-extar` (b15-langs Q4 A); Go runs it as
+  `-q -c -s <archive>`, which rzig's macOS archive rule reads since
+  build 15. R's link links the archive.
   Its smoke starts goroutines inside R. The env has conda-forge's `go`
   nocgo builds (no dependencies, all six platforms; cgo is in every
   build, the Makevars sets `CGO_ENABLED=1`), and a `--conda` leg's env
   the same spec (an unpinned `go` takes the cgo builds on osx-arm64 and
   win-64, b15-stress F33).
+
+### The Windows on ARM probe (b15-langs Q3 A)
+
+R's Rust lines for aarch64-pc-windows-gnullvm are checked by cross
+builds only (no host ran them; b15-langs F27, F28). The probe is one
+dispatch (the user's, with `ENABLE_HOSTED_JOBS=true`, as every stress
+job): this branch's win-arm64 conda packages, built in the leg, then the
+Rust rows with rustup's aarch64-pc-windows-gnullvm host and the Go row:
+
+```sh
+gh workflow run stress.yaml --ref <branch> -f oses='["windows-11-arm"]' -f distribution=conda \
+  -f channel=local -f packages='rustup cgo' -f rustup=true -f trace=true
+```
+
+Its job summary (report.md) names R's arch, R_ARCH, WIN, R_COMPILED_BY,
+`CC -dumpmachine` and the Rust it used, then a row per package. Until it
+has run, the rows' expects stay `?` and arm64 Rust is "cross-checked
+only". tok:rustup asks for x86_64-pc-windows-gnu on ARM too (a package
+bug, F29), so it cannot build there. Windows x64's rows from source
+come in build 16 (b15-langs Q2 A); until then the stress job runs none
+there (the `rustup` input acts on windows-11-arm legs only), and Rust on
+win-64 stands on the study's kappa runs (F17).
 
 ## Windows: zig-libs
 
