@@ -828,12 +828,14 @@ glpk = "*"              # igraph
 tbb-devel = "*"
 # gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
 # Windows: conda-forge's Windows rustc is an MSVC host (it links build
-# scripts with MSVC's link.exe) and has no windows-gnu/gnullvm target,
-# so the Windows gifski row takes its prebuilt Rust library
+# scripts with MSVC's link.exe; conda-forge has the gnu std,
+# rust-std-x86_64-pc-windows-gnu, but no gnullvm one: b15-langs F15,
+# F26), so the Windows gifski row takes its prebuilt Rust library
 # (FORCE_STATIC_GIFSKI=1) and tok is left out there. On linux it brings
 # conda's gcc (gcc_impl, no g++), which its activation makes cargo's
-# linker (CARGO_TARGET_<T>_LINKER); stress.R unsets that, so the rows
-# test R's own (etc/Renviron: zig-cc).
+# linker (CARGO_TARGET_<T>_LINKER); R's etc/Renviron replaces that with
+# zig-cc (b15-langs Q1 A), so stress.R unsets nothing and the rows test
+# R's own.
 rust = "*"
 
 [feature.stress.target.win-64.dependencies]
