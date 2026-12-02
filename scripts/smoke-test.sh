@@ -13,19 +13,28 @@
 #     "Tcl/Tk support is not available";
 #   - NLS: full translates a base message (German), where the locale lets
 #     LANGUAGE work (a C locale does not; on Windows it always must);
-#   - BLAS: the internal libRblas or openblas (unix; sessionInfo()'s BLAS
-#     field is a library path there).
+#   - BLAS and LAPACK: sessionInfo() names the library that serves them,
+#     on every OS (Windows since patch 0019): openblas or R's own Rblas;
+#     LAPACK is OpenBLAS's in the unix openblas flavor and R's own
+#     Rlapack everywhere else. The openblas flavor also prints the CPU and
+#     the OpenBLAS core it chose (prints only; b15-blas OB-2).
 . "$(dirname "$0")/env.sh"
 
 # R_TEST_R_BIN: another tree's R (unix bin/R; Windows
 # R_HOME/bin/x64/Rscript.exe) instead of the installed tree's, which is
-# also what zig-smoke.sh names.
+# also what zig-smoke.sh names. The program goes through a file, as in
+# contract-test.sh: R's front end omits a `-e` expression over 10000
+# bytes once bin/R has encoded it (spaces as `~+~`), with a warning and
+# exit 0; this one grew past that, and passed without running
+# (b15-blas F15).
+smoke_r="$BUILD_DIR/smoke-$FLAVOR.R"
+mkdir -p "$BUILD_DIR"
 if [ "$OS" = windows ]; then
   R_BIN="${R_TEST_R_BIN:-$R_HOME_DIR/bin/x64/Rscript.exe}"
-  run_r() { "$R_BIN" --vanilla -e "$1"; }
+  run_r() { printf '%s\n' "$1" > "$smoke_r" && "$R_BIN" --vanilla "$smoke_r"; }
 else
   R_BIN="${R_TEST_R_BIN:-$R_HOME_DIR/bin/R}"
-  run_r() { "$R_BIN" --vanilla --quiet -e "$1"; }
+  run_r() { printf '%s\n' "$1" > "$smoke_r" && "$R_BIN" --vanilla --quiet --no-echo --file="$smoke_r"; }
 fi
 test -x "$R_BIN" || { echo "error: $R_BIN not built yet — run 'pixi run build'" >&2; exit 1; }
 
@@ -41,8 +50,6 @@ R_SMOKE_VARIANT="$VARIANT" R_SMOKE_BLAS="$BLAS" run_r '
   stopifnot(abs(det(qr.R(qr(m)))) > 0)
   stopifnot(max(Mod(fft(fft(1:8), inverse = TRUE) / 8 - 1:8)) < 1e-9)
   # regex (pcre2), iconv, compression paths
-  # NB: no backslash escapes here — R'\''s sh wrapper passes -e through echo,
-  # and macOS /bin/sh has xpg_echo, which eats one backslash level.
   stopifnot(grepl("[0-9]+", "R 4", perl = TRUE),
             identical(memDecompress(memCompress("x")), charToRaw("x")))
   cat("numerics OK\n")
@@ -160,12 +167,47 @@ R_SMOKE_VARIANT="$VARIANT" R_SMOKE_BLAS="$BLAS" run_r '
 
   cat("\nsessionInfo BLAS/LAPACK:\n")
   si <- sessionInfo(); cat(si$BLAS, "\n", si$LAPACK, "\n")
-  if (!windows) {
-    if (Sys.getenv("R_SMOKE_BLAS") == "openblas") {
-      stopifnot(grepl("openblas", si$BLAS, ignore.case = TRUE))
-    } else {
-      stopifnot(grepl("libRblas", si$BLAS))
-    }
+  # BLAS: openblas in the openblas flavor, else the internal one (libRblas,
+  # Windows Rblas.dll). LAPACK: the one in OpenBLAS in the unix openblas
+  # flavor, the internal one (libRlapack, Rlapack.dll) in every other
+  # case, as Windows keeps the internal LAPACK in the openblas flavor
+  # (b13-build D8). The file names only: the openblas tree is in
+  # dist/slim-openblas.
+  openblas <- Sys.getenv("R_SMOKE_BLAS") == "openblas"
+  la <- if (openblas && !windows) "openblas" else "Rlapack"
+  if (!grepl(if (openblas) "openblas" else "Rblas", basename(si$BLAS), ignore.case = TRUE) ||
+      !grepl(la, basename(si$LAPACK), ignore.case = TRUE))
+    stop("sessionInfo() names BLAS ", dQuote(si$BLAS, FALSE), " and LAPACK ",
+         dQuote(si$LAPACK, FALSE), " in the ", Sys.getenv("R_SMOKE_BLAS"), " flavor")
+
+  # openblas: the CPU, and the core OpenBLAS chose for it (DYNAMIC_ARCH
+  # builds print one; a build for one core prints none). A child R, as
+  # OpenBLAS reads OPENBLAS_VERBOSE when it loads. Prints only: a CPU-
+  # specific kernel fault (b14-openblas F1) is readable from a log only
+  # with them (b15-blas OB-2).
+  if (openblas) {
+    cpu <- tryCatch(
+      if (windows) {
+        key <- paste("HARDWARE", "DESCRIPTION", "System", "CentralProcessor", "0", sep = "\\")
+        # (a value of a type readRegistry() does not read sits there too)
+        paste0(trimws(suppressWarnings(utils::readRegistry(key, "HLM"))$ProcessorNameString),
+               " (", Sys.getenv("PROCESSOR_IDENTIFIER"), ")")
+      } else if (file.exists("/proc/cpuinfo")) {
+        l <- grep("^(model name|CPU part)", readLines("/proc/cpuinfo"), value = TRUE)
+        sub("^[^:]*:[[:space:]]*", "", l[1L])
+      } else {
+        system2("/usr/sbin/sysctl", c("-n", "machdep.cpu.brand_string"), stdout = TRUE)
+      }, error = function(e) paste("unknown:", conditionMessage(e)))
+    cat("CPU:", cpu, "\n")
+    old <- Sys.getenv("OPENBLAS_VERBOSE", unset = NA)
+    Sys.setenv(OPENBLAS_VERBOSE = "2")
+    out <- tryCatch(suppressWarnings(system2(
+      file.path(R.home("bin"), "Rscript"),
+      c("--vanilla", "-e", shQuote("invisible(crossprod(matrix(1, 64, 64)))")),
+      stdout = TRUE, stderr = TRUE)), error = function(e) conditionMessage(e))
+    if (is.na(old)) Sys.unsetenv("OPENBLAS_VERBOSE") else Sys.setenv(OPENBLAS_VERBOSE = old)
+    core <- grep("Core:", out, value = TRUE)
+    cat("OpenBLAS", if (length(core)) trimws(core[1L]) else "Core: none printed", "\n")
   }
 '
 echo "Smoke test passed ($OS/$VARIANT)."
