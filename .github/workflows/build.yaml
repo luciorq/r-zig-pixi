@@ -174,11 +174,13 @@ jobs:
       build_args: ${{ matrix.build_args }}
       timeout: ${{ matrix.timeout || 180 }}
       # R's recommended packages (pixi run recommended, verify-recommended)
-      # in the full tier only, on the default (slim) leg of each of the six
-      # runners: slim is the flavor r-zig-recommended is built for
+      # in the full tier on the default (slim) leg of each of the six
+      # runners: slim is the flavor conda's r-zig-recommended is built for
       # (recipe/build.sh). The full tier is build-full's condition
-      # (chore-env-ci M-5).
-      recommended: ${{ matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
+      # (chore-env-ci M-5). And on every minimal leg, every tier: the
+      # r-zig-recommended wheel is built from them (make-wheel.py needs
+      # them; b15-wheel W6, decision WD3 a; about 3 min on linux-64).
+      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
 
   # The full tier's other 14 legs, on the same runners: full on all six,
   # openblas (external optimized BLAS/LAPACK: linux, both archs, and
@@ -238,6 +240,8 @@ jobs:
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
       timeout: ${{ matrix.timeout || 180 }}
+      # the minimal legs' wheels include r-zig-recommended (as build's)
+      recommended: ${{ matrix.env == 'minimal' }}
 
   # Does the pull request change what conda-package builds from? The
   # recipe, the envs (pixi.toml, pixi.lock), the build (build.zig,

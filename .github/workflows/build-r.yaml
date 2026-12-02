@@ -33,7 +33,7 @@ on:
         type: string
         default: conda
       recommended:
-        description: Build and verify R's recommended packages (build.yaml's full tier)
+        description: Build and verify R's recommended packages (build.yaml's full tier, and every minimal leg for the r-zig-recommended wheel)
         type: boolean
         default: false
 
@@ -347,10 +347,13 @@ jobs:
           if-no-files-found: error
           # .tar.gz/.zip (and a .sha256): compressing again only costs time
           compression-level: 0
-      # The r-zig wheel: the minimal tree verify-package just packaged,
-      # zipped with the r_zig Python package, then pip-installed into a
-      # fresh venv (ziglang from PyPI) and used with the pixi env scrubbed
-      # away — including R CMD INSTALL of a C/C++ package through ziglang.
+      # The r-zig wheels: the minimal tree verify-package just packaged,
+      # zipped with the r_zig Python package, the toolchain groups and the
+      # recommended packages above (six wheels, <R>.post<build>; b15-wheel
+      # W4, W6, W9), then pip-installed into fresh venvs (ziglang, cmake
+      # and rpy2 from PyPI) and used with the pixi env scrubbed away —
+      # including R CMD INSTALL of a C/C++ package through ziglang, a front
+      # end that embeds R and rpy2 (scripts/wheel_checks.py).
       # Every OS since b13-env-ci (L2): on Windows make-wheel.py wraps the
       # Library/ tree (win_amd64, win_arm64) and wheel-test runs
       # scripts/wheel-test-windows.py, the same scenarios in Python. The
