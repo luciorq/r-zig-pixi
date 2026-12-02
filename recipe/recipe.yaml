@@ -348,7 +348,71 @@ build:
   # Wheels (not this recipe): the wheel's Rprofile.site creates
   # R_LIBS_USER at the first start, r_zig.pth sets R_HOME for rpy2 when
   # unset, and the Rscript launcher passes --file= (b14-l5).
+  # Build 15, recipe lane (b15-recipe; the bump to 15 is integration's):
+  # r-zig-tcltk on win-arm64 too, against conda-forge's win-arm64 tk
+  # 8.6.13, so win-arm64's r-zig-slim has HAVE_TCLTK and no tcltk package,
+  # as every other subdir's. On macOS R's package and module objects
+  # carry their file name as install name and name only the dylibs they
+  # use (build.zig, macShlib). r-zig-recommended depends on llvm-openmp.
+  # rattler-build's linking check allows R's own libraries and glibc's,
+  # and overlinking is an error on every subdir. The recipe tests reset the
+  # caller's settings in one file (test-env.R); test-toolchain.R loads the
+  # make-built packages in a fresh R and tests R CMD INSTALL --build.
   number: 14
+  # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
+  # needs must be the package's own, or resolve in the host prefix to a
+  # file of a run dependency (or, unresolved, carry the file name of one
+  # in the staging host), or be named here. Every output takes this block
+  # unless it sets a `dynamic_linking` of its own, which replaces it whole
+  # (r-zig-build-tools repeats it; rattler-build 0.80.1, b15-recipe F2).
+  # On macOS R's package and module objects carry their file name as
+  # install name and name only the dylibs they use (build.zig, macShlib).
+  # overlinking_behavior: an error, naming the file and the library, on
+  # every subdir: delta, kappa and omicron measured no warning (linux-64,
+  # win-64, osx-arm64, osx-64; b15-recipe SF8, D2); linux-aarch64 and
+  # win-arm64 have their siblings' names.
+  dynamic_linking:
+    overlinking_behavior: error
+    missing_dso_allowlist:
+      # R's own libraries, r-zig-slim's, which every output with binaries
+      # pins exactly (D-O1 a on every OS: b15-recipe D1, F1). R loads them
+      # before any package, and rattler-build cannot place them: the
+      # recommended packages, built by R CMD INSTALL, name libR, libRblas
+      # and libRlapack with no rpath into R_HOME/lib (unresolved names),
+      # and Windows' DLLs live in R_HOME/bin/x64, where its DLL search
+      # (the DLL's own directory, the host prefix's Library/bin, System32,
+      # PATH) does not look (unresolved, or resolved to a CRAN R on the
+      # build machine's PATH: the runners')
+      - if: linux
+        then:
+          - "**/libR.so"
+          - "**/libRblas.so"
+          - "**/libRlapack.so"
+      - if: osx
+        then:
+          - "**/libR.dylib"
+          - "**/libRblas.dylib"
+          - "**/libRlapack.dylib"
+      - if: win
+        then:
+          - "**/R.dll"
+          - "**/Rblas.dll"
+          - "**/Rlapack.dll"
+          - "**/Rgraphapp.dll"
+          - "**/Riconv.dll"
+      # linux: glibc is the system's (zig links its stubs; floors.zig sets
+      # the version floor, verify-tree.sh checks the ceiling). rattler-build
+      # takes a system library only from a sysroot_<subdir> package in the
+      # output's own build requirements (D-O2 a: these names instead)
+      - if: linux
+        then:
+          - "**/libc.so.6"
+          - "**/libm.so.6"
+          - "**/libdl.so.2"
+          - "**/libpthread.so.0"
+          - "**/librt.so.1"
+          - "**/ld-linux-x86-64.so.2"
+          - "**/ld-linux-aarch64.so.1"
 
 outputs:
   # One build (scripts/zig-build.sh, then scripts/zig-toolchain.sh), eight
@@ -891,9 +955,22 @@ outputs:
       # .dynamic into a new segment below the image) leaves lld's
       # __dso_handle (the old image base) unmapped on linux-aarch64's 64K
       # segment alignment: atexit() read it and make crashed (SIGSEGV,
-      # b13-make-aarch64 F1).
+      # b13-make-aarch64 F1). This block replaces the top level's, so it
+      # repeats its overlinking_behavior and glibc's names (make needs libc
+      # and libdl).
       dynamic_linking:
         binary_relocation: false
+        overlinking_behavior: error
+        missing_dso_allowlist:
+          - if: linux
+            then:
+              - "**/libc.so.6"
+              - "**/libm.so.6"
+              - "**/libdl.so.2"
+              - "**/libpthread.so.0"
+              - "**/librt.so.1"
+              - "**/ld-linux-x86-64.so.2"
+              - "**/ld-linux-aarch64.so.1"
     requirements:
       run:
         - ${{ pin_subpackage("r-zig-slim", exact=True) }}
@@ -1247,9 +1324,10 @@ outputs:
   # R and the compilers this build made (feat-recommended-packages
   # PLAN.md). Opt-in: no other package depends on it (the user,
   # 2026-11-12: "Recommended packages need to ship on their own conda
-  # package"). Its binaries need libR, Rblas, Rlapack and (mgcv) libomp,
-  # all r-zig-slim's (the Fortran runtime is static), so it pins the
-  # exact r-zig-slim build and has no run export of the staging host.
+  # package"). Its binaries need libR, Rblas and Rlapack, r-zig-slim's
+  # (the Fortran runtime is static), so it pins the exact r-zig-slim
+  # build, and (mgcv) libomp, llvm-openmp's, which it names itself; no
+  # run export of the staging host.
   - package:
       name: r-zig-recommended
     inherit:
@@ -1262,6 +1340,10 @@ outputs:
     requirements:
       run:
         - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        # mgcv links libomp itself (rattler-build's linking check takes it
+        # as llvm-openmp's, by file name, only from a run dependency;
+        # b15-recipe SF3); named as r-zig-slim's and r-zig-compilers'
+        - llvm-openmp >=23.1.5 zig_*
     tests:
       - package_contents:
           files:
