@@ -399,16 +399,12 @@ outputs:
             - sed
             - grep
             - gawk
-            # unzip: build.zig shells out to it directly for share/zoneinfo
-            # (zoneinfo.zip); gzip: grDevices' afm compression; tar/zip: not
-            # invoked by the R build itself but kept for parity with pixi.
-            # toml's own [target.unix.dependencies] set this recipe otherwise
-            # mirrors — real gap found via a real `pixi run -e pkg
-            # conda-package` run ("failed to spawn ... unzip: FileNotFound"),
-            # since the old autoconf path apparently never needed them in the
-            # rattler-build sandbox specifically (or was never exercised there).
-            - unzip
-            - gzip
+            # tar/zip: not invoked by the R build itself but kept for
+            # parity with pixi.toml's own [target.unix.dependencies] set
+            # this recipe otherwise mirrors. No unzip, gzip or patch: R's
+            # build unpacks share/zoneinfo, compresses grDevices' afm files
+            # (bootgate's ops, zigbuild/tools/fsops.zig) and applies its
+            # source patches (zig build fetch) in Zig (b15-rzig RV5, RV6).
             - tar
             - zip
         # Windows: MSYS2's userland, as pixi.toml's

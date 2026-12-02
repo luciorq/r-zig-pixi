@@ -58,6 +58,8 @@ const libcxx_mirror = @import("zigbuild/tools/rzig/libcxx_mirror.zig");
 const onoff = @import("zigbuild/tools/rzig/onoff.zig");
 // R's source tree against its patch series (the fetch step's stamp).
 const rsource = @import("zigbuild/tools/rsource.zig");
+// The file ops bootgate runs for the bootstrap and the check (isOp).
+const fsops = @import("zigbuild/tools/fsops.zig");
 const cairo = @import("zigbuild/cairo.zig");
 
 const r_version = "4.6.2";
@@ -247,6 +249,10 @@ const Ctx = struct {
     rzig: std.Build.LazyPath, // rzig_build.Artifacts.bin
     rzig_object: ?rzig_build.LinkObject, // installed beside it (installRzig)
     rzig_shim: ?std.Build.LazyPath, // linux: libstdcxx-shim/ beside it (installRzig)
+    // bootgate (zigbuild/tools/bootgate.zig), built once for the
+    // bootstrap's gate and the file ops of the bootstrap and the check
+    // (fsops.zig): bootgateExe
+    bootgate: ?*std.Build.Step.Compile = null,
 
     /// Link a library this build makes (libR, libRblas, libRlapack). Off
     /// Windows by its file: `linkLibrary` would also add the library's
@@ -2466,17 +2472,15 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 
     const dir = wf.getDirectory();
 
-    const chmod = b.addSystemCommand(&.{"chmod"});
-    chmod.setName("chmod +x check bin/R");
-    chmod.addArg("+x");
+    // bootgate's ops (fsops.zig), not chmod (b15-rzig RV6)
+    const chmod = fileOp(ctx, "chmod +x check bin/R", &.{"@executable"});
     chmod.addFileArg(dir.path(b, "bin/R"));
     chmod.step.dependOn(&wf.step);
     chmod.step.dependOn(r_top);
 
     // zig cache artifacts can be read-only; make needs to write .Rout files
     // (and directories to create Examples/*.Rd, .Rin etc) under this tree.
-    const chmod_w = b.addSystemCommand(&.{ "chmod", "-R", "u+w" });
-    chmod_w.setName("chmod -R u+w check tree");
+    const chmod_w = fileOp(ctx, "chmod -R u+w check tree", &.{"@writable"});
     chmod_w.addDirectoryArg(dir);
     chmod_w.step.dependOn(&chmod.step);
 
@@ -2515,7 +2519,8 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 /// include then looks for src/gnuwin32/MkRules in the installed tree.
 ///
 /// The stand-in is made fresh on every run, in the output directory of
-/// a first step (removed, then copied again): the files written here
+/// a first step (removed, then copied again, by bootgate's @fresh-tree,
+/// fsops.zig: no sh, rm or cp from PATH; b15-rzig RV6): the files written here
 /// (a WriteFiles in the zig cache, which make never writes to) plus R's
 /// tests directory, copied from the R source. make writes into that
 /// copy, so each run starts from R's own files and nothing an earlier
@@ -2578,12 +2583,10 @@ fn addCheckStepWindows(ctx: *Ctx, r_top: *std.Build.Step) void {
         _ = wf.add(b.fmt("bin/x64/{s}", .{exe}), b.fmt("#!/bin/sh\nexec \"{s}/bin/x64/{s}.exe\" \"$@\"\n", .{ ctx.rhome, exe }));
     }
 
-    const fresh = b.addSystemCommand(&.{ "sh", "-c", "rm -rf \"$3\" && cp -R \"$1\" \"$3\" && cp -R \"$2\" \"$3/tests\"", "check-tree" });
-    fresh.setName("check: fresh tests tree");
-    fresh.addDirectoryArg(wf.getDirectory());
-    fresh.addDirectoryArg(ctx.path("tests"));
+    const fresh = fileOp(ctx, "check: fresh tests tree", &.{"@fresh-tree"});
     const tests = fresh.addOutputDirectoryArg("check").path(b, "tests");
-    fresh.has_side_effects = true;
+    fresh.addDirectoryArg(wf.getDirectory());
+    fresh.addPrefixedDirectoryArg("tests=", ctx.path("tests"));
     fresh.step.dependOn(r_top);
 
     const check = b.step("check", "Run R's regression suite (Examples/Specific/Reg) against the zig-built R");
@@ -5042,8 +5045,15 @@ const Boot = struct {
     }
 
     /// A step that runs on every build, after the gated ones before it.
+    /// A command that starts with an op (`@executable`, fsops.zig) is
+    /// that op, run by bootgate.
     fn always(self: *Boot, name: []const u8, argv: []const []const u8) *std.Build.Step.Run {
-        const run = self.ctx.b.addSystemCommand(argv);
+        const run = if (fsops.isOp(argv[0])) blk: {
+            const op = self.ctx.b.addRunArtifact(self.exe);
+            op.addArg("op");
+            op.addArgs(argv);
+            break :blk op;
+        } else self.ctx.b.addSystemCommand(argv);
         run.setName(name);
         run.has_side_effects = true;
         run.step.dependOn(self.last);
@@ -5075,6 +5085,32 @@ const Boot = struct {
     }
 };
 
+/// bootgate for the build machine, built once: the bootstrap's gate, and
+/// the runner of the file ops (zigbuild/tools/fsops.zig) of the bootstrap
+/// and of `zig build check`, so neither starts rm, cp, chmod, mkdir,
+/// unzip, gzip or sh (b15-rzig RV6).
+fn bootgateExe(ctx: *Ctx) *std.Build.Step.Compile {
+    if (ctx.bootgate) |exe| return exe;
+    const b = ctx.b;
+    const exe = b.addExecutable(.{ .name = "bootgate", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/bootgate.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    ctx.bootgate = exe;
+    return exe;
+}
+
+/// `bootgate op <argv>`: one file op (fsops.zig), run on every build.
+fn fileOp(ctx: *Ctx, name: []const u8, argv: []const []const u8) *std.Build.Step.Run {
+    const run = ctx.b.addRunArtifact(bootgateExe(ctx));
+    run.setName(name);
+    run.addArg("op");
+    run.addArgs(argv);
+    run.has_side_effects = true;
+    return run;
+}
+
 fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Build.Step {
     const b = ctx.b;
     const rhome = ctx.rhome;
@@ -5085,11 +5121,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // tree and source state it compares is the one the bootstrap would
     // start from. One stamp per prefix, in zig's local cache, beside the
     // results of the steps it lets zig's cache skip.
-    const gate_exe = b.addExecutable(.{ .name = "bootgate", .root_module = b.createModule(.{
-        .root_source_file = b.path("zigbuild/tools/bootgate.zig"),
-        .target = b.graph.host,
-        .optimize = .ReleaseSafe,
-    }) });
+    const gate_exe = bootgateExe(ctx);
     const stamp = b.fmt("{s}/r-zig-bootstrap/{x}.stamp", .{
         try localCacheDir(b, io), std.hash.Wyhash.hash(0, ctx.prefix),
     });
@@ -5118,15 +5150,15 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 
     // Reset library/ to the pristine staged payload: the bootstrap mutates
     // it in place (lazyload DBs, Meta/, baseloader), so an interrupted or
-    // repeated build must never start from half-bootstrapped state.
-    _ = boot.cmd("reset library", &.{ "rm", "-rf", lib });
+    // repeated build must never start from half-bootstrapped state. The
+    // copy's files are user-writable, as R must write there (zig cache
+    // artifacts can carry read-only modes). The file steps of the
+    // bootstrap are bootgate's ops (fsops.zig): no rm, cp, chmod, mkdir,
+    // unzip or gzip from PATH (b15-rzig RV6).
     {
-        const run = boot.cmd("copy library payload", &.{ "cp", "-R" });
+        const run = boot.cmd("reset library", &.{ "@fresh-tree", lib });
         run.addDirectoryArg(libstage_dir);
-        run.addArg(lib);
     }
-    // zig cache artifacts can carry read-only modes; R must write here
-    _ = boot.cmd("make library writable", &.{ "chmod", "-R", "u+w", lib });
 
     // executable bits: WriteFiles/InstallDir produce 0644 files. Windows has
     // neither a bin/R wrapper script nor the unix scripts_s/scripts_b shell
@@ -5135,7 +5167,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // not: the install step gives these files their 0644 back each time.
     if (ctx.os != .windows) {
         var argv = std.ArrayList([]const u8).empty;
-        try argv.appendSlice(b.allocator, &.{ "chmod", "+x" });
+        try argv.append(b.allocator, "@executable");
         try argv.append(b.allocator, b.fmt("{s}/bin/R", .{ctx.prefix}));
         try argv.append(b.allocator, b.fmt("{s}/bin/Rscript", .{ctx.prefix}));
         try argv.append(b.allocator, b.fmt("{s}/bin/R", .{rhome}));
@@ -5145,10 +5177,10 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         _ = boot.always("chmod scripts", argv.items);
     }
 
-    // share/zoneinfo (internal tzcode database; needs conda unzip)
+    // share/zoneinfo (internal tzcode database)
     _ = boot.cmd("unzip zoneinfo", &.{
-        "unzip",                                                   "-qo",
-        b.fmt("{s}/src/extra/tzone/zoneinfo.zip", .{ctx.src_abs}), "-d",
+        "@unzip",
+        b.fmt("{s}/src/extra/tzone/zoneinfo.zip", .{ctx.src_abs}),
         b.fmt("{s}/share", .{rhome}),
     });
 
@@ -5194,7 +5226,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // but .install_package_description writes into the package dir, so
     // it has to exist)
     if (ctx.variant == .minimal) {
-        _ = boot.cmd("mkdir translations", &.{ "mkdir", "-p", b.fmt("{s}/translations", .{lib}) });
+        _ = boot.cmd("mkdir translations", &.{ "@mkdir", b.fmt("{s}/translations", .{lib}) });
     }
     try mkdesc(&boot, ctx, io, "translations");
 
@@ -5206,7 +5238,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         run.setEnvironmentVariable("R_COMPILER_SUPPRESS_ALL", "1");
     }
     _ = boot.cmd("install baseloader", &.{
-        "cp", b.fmt("{s}/base/baseloader.R", .{srclib}), b.fmt("{s}/base/R/base", .{lib}),
+        "@copy-file", b.fmt("{s}/base/baseloader.R", .{srclib}), b.fmt("{s}/base/R/base", .{lib}),
     });
 
     // tools: its own makeLazyLoad.R + makeLazyLoading (needs R_SYSTEM_ABI)
@@ -5251,11 +5283,11 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
             ));
             const afms = try listFiles(ctx, io, "src/library/grDevices/inst/afm", ".afm");
             var argv = std.ArrayList([]const u8).empty;
-            // -n: omit the original filename/mtime from the gzip header —
-            // without it every .afm.gz embeds the compression wall-clock
-            // time, breaking reproducibility (F2.2) even with identical
-            // input bytes and a fixed SOURCE_DATE_EPOCH.
-            try argv.appendSlice(b.allocator, &.{ "gzip", "-9fn" });
+            // gzip -9fn: no name and no time in the gzip header, which
+            // would otherwise hold the compression's wall-clock time and
+            // break reproducibility (F2.2) even with identical input bytes
+            // and a fixed SOURCE_DATE_EPOCH.
+            try argv.append(b.allocator, "@gzip");
             for (afms) |f| try argv.append(b.allocator, b.fmt("{s}/grDevices/afm/{s}", .{ lib, f }));
             _ = boot.cmd("gzip grDevices afm", argv.items);
         }
@@ -5281,7 +5313,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         if (std.mem.eql(u8, pkg, "datasets")) {
             _ = boot.r("datasets data db", "tools:::data2LazyLoadDB(\"datasets\", compress=3)");
             _ = boot.cmd("restore morley.tab", &.{
-                "cp", b.fmt("{s}/datasets/data/morley.tab", .{srclib}), b.fmt("{s}/datasets/data/", .{lib}),
+                "@copy-file", b.fmt("{s}/datasets/data/morley.tab", .{srclib}), b.fmt("{s}/datasets/data/", .{lib}),
             });
             continue; // no R code
         }
@@ -5292,7 +5324,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
             run.setEnvironmentVariable("_R_COMPILE_PKGS_", "1");
             run.setEnvironmentVariable("R_COMPILER_SUPPRESS_ALL", "1");
             _ = boot.cmd("install methods nspackloader", &.{
-                "cp", b.fmt("{s}/share/R/nspackloader.R", .{ctx.src_abs}), b.fmt("{s}/methods/R/methods", .{lib}),
+                "@copy-file", b.fmt("{s}/share/R/nspackloader.R", .{ctx.src_abs}), b.fmt("{s}/methods/R/methods", .{lib}),
             });
         } else {
             const run = boot.r(b.fmt("{s} mklazycomp", .{pkg}), b.fmt("tools:::makeLazyLoading(\"{s}\")", .{pkg}));
@@ -5312,7 +5344,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         ));
         run.setEnvironmentVariable("R_DEFAULT_PACKAGES", "tools");
     }
-    _ = boot.cmd("rm nsInfo cache", &.{ "rm", "-f", b.fmt("{s}/tools/Meta/nsInfo.rds", .{lib}) });
+    _ = boot.cmd("rm nsInfo cache", &.{ "@rm-file", b.fmt("{s}/tools/Meta/nsInfo.rds", .{lib}) });
     {
         const run = boot.r("namespaces as RDS", b.fmt(
             "tools:::.vinstall_package_namespaces_as_RDS(\"{s}\", \"{s}\")",
@@ -5472,9 +5504,9 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 
     // The stamp: the tree as the bootstrap left it, and its time. Then
     // the gate's key, for check and stamp alike: the steps' digest, the
-    // staged library's path (zig's cache names it by content), and the
-    // trees the bootstrap reads and writes: R_HOME, the launchers in
-    // <prefix>/bin, R's sources.
+    // staged library's path and bootgate's (zig's cache names both by
+    // content), and the trees the bootstrap reads and writes: R_HOME, the
+    // launchers in <prefix>/bin, R's sources.
     const stamp_run = b.addRunArtifact(gate_exe);
     stamp_run.setName("bootstrap stamp");
     stamp_run.has_side_effects = true;
@@ -5487,6 +5519,10 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     for ([_]*std.Build.Step.Run{ check, stamp_run }) |run| {
         run.addArg(key);
         run.addDirectoryArg(libstage_dir);
+        // bootgate's own path, which zig's cache names by content: its
+        // file ops (fsops.zig) are bootstrap steps, so a change to one
+        // runs the bootstrap again
+        run.addArtifactArg(gate_exe);
         run.addArgs(&.{ "--", rhome, b.fmt("{s}/bin", .{ctx.prefix}), ctx.src_abs });
     }
 

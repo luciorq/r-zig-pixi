@@ -5,10 +5,12 @@
 //!   bootgate check <stamp> <decision-out> <key>... -- <dir>...
 //!   bootgate run <decision> -- <command>...
 //!   bootgate stamp <stamp> <decision> <key>... -- <dir>...
+//!   bootgate op <op> <arg>...
 //!
 //! The state is one digest: the keys (build.zig's digest of every bootstrap
-//! step's command, stdin, environment and working directory, and the
-//! staged library payload's path, which zig's cache names by content) and,
+//! step's command, stdin, environment and working directory, the staged
+//! library payload's path and bootgate's own, which zig's cache names by
+//! content: an op that changes runs the bootstrap again) and,
 //! for each dir, every entry under it: path, kind, size and mtime (not the
 //! mode: the install step resets the launchers' mode on every build, and
 //! the bootstrap's chmod, which always runs, sets it again; a directory's
@@ -23,7 +25,13 @@
 //!
 //! run wraps every bootstrap step: on "run" it runs the command (exec on
 //! unix; on Windows a child whose exit code it passes on), on "skip" it
-//! reads its stdin to the end (the R steps' code) and exits 0.
+//! reads its stdin to the end (the R steps' code) and exits 0. A command
+//! whose first word is an op (`@fresh-tree`, `@gzip`, ...: fsops.zig) is
+//! that op, run in process: R's bootstrap starts no rm, cp, chmod,
+//! mkdir, unzip or gzip (b15-rzig RV6).
+//!
+//! op runs one op on every build, for the steps no gate decides (the
+//! launchers' +x, `zig build check`'s trees).
 //!
 //! stamp, after the last step, writes the digest of the tree as the
 //! bootstrap left it, with its time.
@@ -36,13 +44,15 @@ const builtin = @import("builtin");
 const Io = std.Io;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const onoff = @import("rzig/onoff.zig");
+const fsops = @import("fsops.zig");
 
 const usage =
     \\usage: bootgate check <stamp> <decision-out> <key>... -- <dir>...
     \\       bootgate run <decision> -- <command>...
     \\       bootgate stamp <stamp> <decision> <key>... -- <dir>...
+    \\       bootgate op <op> <arg>...
     \\
-;
+++ fsops.usage;
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
@@ -52,6 +62,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 5 and std.mem.eql(u8, args[1], "run") and std.mem.eql(u8, args[3], "--")) {
         return runStep(arena, io, args[2], args[4..]);
     }
+    if (args.len >= 3 and std.mem.eql(u8, args[1], "op")) return fsops.run(arena, io, args[2..]);
     if (args.len < 5) {
         std.debug.print("{s}", .{usage});
         return 2;
@@ -121,6 +132,7 @@ fn runStep(arena: std.mem.Allocator, io: Io, decision_path: []const u8, argv: []
         return 0;
     }
     if (!std.mem.startsWith(u8, d, "run\n")) return error.BadDecision;
+    if (fsops.isOp(argv[0])) return fsops.run(arena, io, argv);
     if (builtin.os.tag == .windows) {
         var child = try std.process.spawn(io, .{ .argv = argv });
         return switch (try child.wait(io)) {
@@ -206,4 +218,8 @@ fn builtTime(arena: std.mem.Allocator, io: Io, env: *const std.process.Environ.M
         yd.year,              md.month.numeric(),      md.day_index + 1,
         ds.getHoursIntoDay(), ds.getMinutesIntoHour(), ds.getSecondsIntoMinute(),
     });
+}
+
+test {
+    _ = fsops;
 }
