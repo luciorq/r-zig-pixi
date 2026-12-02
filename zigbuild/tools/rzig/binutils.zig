@@ -1662,9 +1662,9 @@ test "nm: GNU's letters for a COFF object, sorted, BSD and POSIX formats" {
             if (mem.find(u8, n, ".refptr.") == null and mem.find(u8, n, ".weak.") == null) try sed.append(f.ctx.arena, n);
         }
     }
-    var defs: std.ArrayList([]const u8) = .empty;
+    var defs: @import("def.zig").Names = .{};
     try @import("def.zig").exports(f.ctx.arena, win_syms, &defs);
-    try testing.expectEqual(defs.items.len, sed.items.len);
+    try testing.expectEqual(defs.list.items.len, sed.items.len);
     // -Pg: sotools.R's columns, externals only
     const posix = try nmText(&f, &.{ "-Pg", f.path("w.o") });
     try testing.expect(mem.find(u8, posix, "exported_fn T 0000000000000000\n") != null or mem.find(u8, posix, "exported_fn T ") != null);
