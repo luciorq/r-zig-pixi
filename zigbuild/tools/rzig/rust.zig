@@ -22,7 +22,12 @@
 //!     (target.zig), so a triple that names R's platform is dropped; one
 //!     that names another platform stops the command with a message (R's
 //!     packages are built for R's platform; zig could not have parsed the
-//!     triple either): tok and string2path ask for x86_64-pc-windows-gnu
+//!     triple either). A triple of four words is LLVM's whatever its vendor
+//!     (conda-forge's x86_64-conda-linux-gnu, a distribution's
+//!     x86_64-redhat-linux-gnu): no zig target query has four. The words
+//!     after -Xlinker, -Xclang and the other -X<tool> options are that
+//!     tool's, never the driver's -target or -arch (final review RZ-3,
+//!     RZ-6). tok and string2path ask for x86_64-pc-windows-gnu
 //!     on Windows on ARM too (b15-langs F29), and stop at cc-rs's first
 //!     compile, not at R's link. Any other -target (zig's own spelling,
 //!     x86_64-windows-msvc) is the caller's, as before: zig takes the last.
@@ -54,12 +59,15 @@
 //! words (`-nodefaultlibs -lSystem -lm`, `-Wl,-dead_strip`, `-dynamiclib`,
 //! `-Wl,-exported_symbols_list,<f>`) zig 0.17.1 takes.
 //!
-//! linux-aarch64: rustc links every build script with
-//! `-Wl,--fix-cortex-a53-843419` (the Cortex-A53 erratum's linker fix),
-//! which zig's linker refuses: "unsupported linker arg" (gifski's and
-//! tok's build scripts, delta, docker linux/arm64, both zigs, 2026-11-30).
-//! Dropped: only cargo's build scripts and proc-macros, programs that run
-//! on the build machine, had it. linux-x86_64's dist rustc adds
+//! linux-aarch64: rustc passes `-Wl,--fix-cortex-a53-843419` (the
+//! Cortex-A53 erratum's linker fix) on every link it makes: build
+//! scripts, proc-macros and cdylibs, the library R loads from
+//! rextendr::rust_source() among them (b15-langs results, "aarch64
+//! Cortex-A53 word"). zig's linker refuses it: "unsupported linker arg"
+//! (gifski's and tok's build scripts, delta, docker linux/arm64, both
+//! zigs, 2026-11-30). Dropped, as zig has no such fix: no zig link in R
+//! gets it, R's own and every package's included (final review RZ-5).
+//! linux-x86_64's dist rustc adds
 //! `-fuse-ld=lld -B<sysroot>/.../gcc-ld` (self-contained lld): clang
 //! options zig ignores on a link; rzig leaves them. Its `-lgcc_s` is the
 //! environment's libgcc_s.so.1 (libstdcxx.zig); the package's own .so
@@ -116,22 +124,26 @@ const target = @import("target.zig");
 const response = @import("response.zig");
 const Args = cmdline.Args;
 
-/// The vendors of LLVM's and Rust's triples for the six platforms
-/// (x86_64-unknown-linux-gnu, aarch64-apple-darwin, arm64-apple-macosx,
-/// x86_64-pc-windows-gnu, x86_64-w64-mingw32), which no zig target query
-/// has in its second place.
+/// The vendors of LLVM's and Rust's three-word triples for the six
+/// platforms (aarch64-apple-darwin, arm64-apple-macosx,
+/// x86_64-w64-mingw32), which no zig target query has in its second
+/// place, and of the four-word ones cc-rs gives (x86_64-unknown-linux-gnu,
+/// x86_64-pc-windows-gnu).
 const vendors = std.StaticStringMap(void).initComptime(.{ .{"unknown"}, .{"pc"}, .{"apple"}, .{"w64"} });
 
 /// Whether `triple` (arch-vendor-os[-env]) names R's platform: true, it
 /// does; false, another one; null, it is no LLVM or Rust triple (a zig
-/// target query, left to zig).
+/// target query, left to zig). Four words are a triple whatever the
+/// vendor (x86_64-conda-linux-gnu, x86_64-redhat-linux-gnu): a zig
+/// target query has three at most (arch-os-abi).
 fn ownTriple(ctx: *const Ctx, triple: []const u8) ?bool {
     var it = mem.splitScalar(u8, triple, '-');
     const arch = it.next() orelse return null;
     const vendor = it.next() orelse return null;
     const os = it.next() orelse return null;
     const env = it.next() orelse "";
-    if (!vendors.has(vendor)) return null;
+    if (it.next() != null) return null;
+    if (!vendors.has(vendor) and env.len == 0) return null;
     const a: target.Arch = if (mem.eql(u8, arch, "x86_64"))
         .x86_64
     else if (mem.eql(u8, arch, "aarch64") or mem.eql(u8, arch, "arm64"))
@@ -158,7 +170,7 @@ fn ownArch(ctx: *const Ctx, name: []const u8) bool {
 }
 
 fn otherPlatform(ctx: *Ctx, what: []const u8) error{OtherPlatform} {
-    ctx.warn("cannot compile for {s}: R's packages are built for R's platform ({s})", .{ what, target.zig(ctx.os, ctx.arch) orelse "unknown" });
+    ctx.warn("cannot compile for {s}: R's packages are built for R's platform ({s})", .{ what, target.name(ctx.os, ctx.arch) orelse "unknown" });
     return error.OtherPlatform;
 }
 
@@ -167,11 +179,19 @@ fn otherPlatform(ctx: *Ctx, what: []const u8) error{OtherPlatform} {
 /// without macOS' `-arch <R's arch>`, and without rustc's
 /// `-Wl,--fix-cortex-a53-843419` (module doc). error.OtherPlatform,
 /// after a message, when a triple or an -arch names another platform.
+/// The word after -Xlinker, -Xclang, -Xpreprocessor, -Xassembler and the
+/// other -X<tool> options (-Xarch_<arch> too) is that tool's: kept as it
+/// is (`-Xlinker -arch -Xlinker x86_64`, final review RZ-3).
 pub fn ownPlatform(ctx: *Ctx, caller: Args) !Args {
     var out: std.ArrayList([]const u8) = .empty;
     var i: usize = 0;
     while (i < caller.len) : (i += 1) {
         const x = caller[i];
+        if (mem.startsWith(u8, x, "-X") and (cmdline.takesValue(x) or mem.startsWith(u8, x, "-Xarch_")) and i + 1 < caller.len) {
+            try out.appendSlice(ctx.arena, caller[i .. i + 2]);
+            i += 1;
+            continue;
+        }
         if (mem.eql(u8, x, "-Wl,--fix-cortex-a53-843419")) continue;
         if (ctx.os == .macos and mem.eql(u8, x, "-arch") and i + 1 < caller.len) {
             if (!ownArch(ctx, caller[i + 1])) return otherPlatform(ctx, try ctx.fmt("-arch {s}", .{caller[i + 1]}));
@@ -366,12 +386,14 @@ test "cc-rs's --target=<LLVM triple> of R's platform dropped, every OS and arch"
     defer f.deinit();
     const c = &f.ctx;
     const cases = [_]struct { os: Ctx.Os, arch: target.Arch, triples: []const []const u8 }{
-        .{ .os = .linux, .arch = .x86_64, .triples = &.{"x86_64-unknown-linux-gnu"} },
-        .{ .os = .linux, .arch = .aarch64, .triples = &.{"aarch64-unknown-linux-gnu"} },
+        // any vendor's four words (final review RZ-6): a distribution's,
+        // conda-forge's own (target.flang's)
+        .{ .os = .linux, .arch = .x86_64, .triples = &.{ "x86_64-unknown-linux-gnu", "x86_64-pc-linux-gnu", "x86_64-conda-linux-gnu", "x86_64-redhat-linux-gnu" } },
+        .{ .os = .linux, .arch = .aarch64, .triples = &.{ "aarch64-unknown-linux-gnu", "aarch64-conda-linux-gnu" } },
         .{ .os = .macos, .arch = .x86_64, .triples = &.{ "x86_64-apple-macosx", "x86_64-apple-darwin", "x86_64-apple-macosx10.13.0" } },
         .{ .os = .macos, .arch = .aarch64, .triples = &.{ "arm64-apple-macosx", "aarch64-apple-darwin", "arm64-apple-macosx11.0.0" } },
-        .{ .os = .windows, .arch = .x86_64, .triples = &.{ "x86_64-pc-windows-gnu", "x86_64-pc-windows-gnullvm", "x86_64-w64-mingw32" } },
-        .{ .os = .windows, .arch = .aarch64, .triples = &.{ "aarch64-pc-windows-gnu", "aarch64-pc-windows-gnullvm", "aarch64-w64-mingw32" } },
+        .{ .os = .windows, .arch = .x86_64, .triples = &.{ "x86_64-pc-windows-gnu", "x86_64-pc-windows-gnullvm", "x86_64-w64-mingw32", "x86_64-w64-windows-gnu" } },
+        .{ .os = .windows, .arch = .aarch64, .triples = &.{ "aarch64-pc-windows-gnu", "aarch64-pc-windows-gnullvm", "aarch64-w64-mingw32", "aarch64-w64-windows-gnu" } },
     };
     for (cases) |k| for (k.triples) |t| {
         c.os = k.os;
@@ -393,10 +415,10 @@ test "a triple of another platform stops, with a message" {
     defer f.deinit();
     const c = &f.ctx;
     c.arch = .x86_64;
-    for ([_][]const u8{ "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-gnu", "wasm32-unknown-unknown", "i686-unknown-linux-gnu", "x86_64-apple-darwin" }) |t| {
+    for ([_][]const u8{ "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-gnu", "wasm32-unknown-unknown", "i686-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-conda-linux-gnu", "x86_64-conda-linux-musl" }) |t| {
         try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ f.fmt("--target={s}", .{t}), "-c", "a.c" }));
         const w = f.takeWarnings();
-        try testing.expect(mem.find(u8, w, f.fmt("cannot compile for {s}: R's packages are built for R's platform (x86_64-linux-gnu.", .{t})) != null);
+        try testing.expect(mem.find(u8, w, f.fmt("cannot compile for {s}: R's packages are built for R's platform (x86_64-linux-gnu)\n", .{t})) != null);
     }
     // Windows on ARM: an x86_64 triple from a package that derives it from
     // WIN or R_ARCH (tok, string2path: x86_64-pc-windows-gnu; survey-rust
@@ -443,6 +465,18 @@ test "macOS: -arch of R's arch dropped, compile and link; another arch stops" {
         try testing.expect(mem.find(u8, f.takeWarnings(), f.fmt("cannot compile for -arch {s}: R's packages are built for R's platform", .{k.other})) != null);
         // a universal build: R's arch, then another
         try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "-arch", k.own[0], "-arch", k.other, "-c", "a.c" }));
+        _ = f.takeWarnings();
+        // the value of -Xlinker and the other -X<tool> options is that
+        // tool's, R's arch or another (final review RZ-3)
+        for ([_][]const u8{ k.own[0], k.other }) |a| for ([_][]const u8{ "-Xlinker", "-Xclang", "-Xpreprocessor", "-Xassembler", "-Xarch_arm64" }) |xt| {
+            const xs: Args = &.{ "-o", "a.out", "a.o", xt, "-arch", xt, a };
+            try expectArgs(xs, try ownPlatform(c, xs));
+            const xtarget: Args = &.{ "-c", "a.c", xt, "-target", xt, "x86_64-unknown-linux-gnu", xt, "--target=x86_64-pc-windows-gnu" };
+            try expectArgs(xtarget, try ownPlatform(c, xtarget));
+        };
+        // ... and the driver's own word after them is the driver's
+        try expectArgs(&.{ "-Xlinker", "-dead_strip", "-c", "a.c" }, try ownPlatform(c, &.{ "-Xlinker", "-dead_strip", "-arch", k.own[0], "-c", "a.c" }));
+        try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "-Xlinker", "-dead_strip", "-arch", k.other, "-c", "a.c" }));
         _ = f.takeWarnings();
     }
     // linux and Windows: -arch is the caller's (clang ignores it there);

@@ -133,7 +133,7 @@ fn named(ctx: *Ctx, comptime name: []const u8) !?Env {
 
 fn realRoot(ctx: *const Ctx, comptime name: []const u8, v: []const u8) !?[]const u8 {
     var root: []const u8 = Io.Dir.cwd().realPathFileAlloc(ctx.io, v, ctx.arena) catch |err| {
-        ctx.warn("warning: " ++ name ++ "={s}: {t}; ignored", .{ v, err });
+        if (!ctx.quiet) ctx.warn("warning: " ++ name ++ "={s}: {t}; ignored", .{ v, err });
         return null;
     };
     if (builtin.os.tag == .windows) root = try mem.replaceOwned(u8, ctx.arena, root, "\\", "/");

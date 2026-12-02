@@ -297,6 +297,7 @@ pub fn main(init: std.process.Init) !u8 {
         .os = Ctx.Os.host,
         .name = t.shimName(),
         .self_exe = selfExe(io, arena, arg0),
+        .quiet = quiet(t),
     };
     const dry_run = ctx.on("RZIG_PRINT_ARGV");
     ctx.dry_run = dry_run;
@@ -452,13 +453,21 @@ pub fn main(init: std.process.Init) !u8 {
     };
 }
 
-/// Whether RZIG_TRACE prints the command `t` runs. Not dlltool's: rustc
-/// takes any stderr of dlltool as its failure ("dlltool returns '0' on
-/// failure, so check for error output instead", rustc's archive.rs), so
-/// RZIG_TRACE=1 stopped every raw-dylib import library of a windows-gnu
-/// crate (b15-langs Q2 A, F16).
+/// Whether rzig writes nothing to stderr for `t` but what stops the
+/// command: dlltool's. rustc takes any stderr of dlltool as its failure
+/// ("dlltool returns '0' on failure, so check for error output instead",
+/// rustc's archive.rs), so a line there stops every raw-dylib import
+/// library of a windows-gnu crate: RZIG_TRACE's (b15-langs Q2 A, F16),
+/// and the warning of an R_ZIG_TOOLCHAIN_ENV that names no directory
+/// (find_zig asks for it before every command; final review RZ-1), which
+/// a C compile only prints. ctx.quiet keeps those warnings to itself.
+fn quiet(t: Tool) bool {
+    return t == .dlltool;
+}
+
+/// Whether RZIG_TRACE prints the command `t` runs: not for a quiet one.
 fn traces(ctx: *Ctx, t: Tool) bool {
-    return t != .dlltool and ctx.on("RZIG_TRACE");
+    return !quiet(t) and ctx.on("RZIG_TRACE");
 }
 
 /// One command rzig runs or prints: its argv, and whether it is zig's,
@@ -808,4 +817,30 @@ test "RZIG_TRACE: every command but dlltool's, whose stderr rustc reads as a fai
     try f.env.put("RZIG_TRACE", "1");
     for ([_]Tool{ .cc, .cxx, .fc, .ar, .ranlib, .nm, .windres, .as }) |t| try std.testing.expect(traces(&f.ctx, t));
     try std.testing.expect(!traces(&f.ctx, .dlltool));
+}
+
+test "dlltool is quiet: an R_ZIG_TOOLCHAIN_ENV that names no directory, or a switch that is neither on nor off, writes nothing (final review RZ-1)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    for (std.enums.values(Tool)) |t| try std.testing.expectEqual(t == .dlltool, quiet(t));
+    // what main does for dlltool: find_zig, then RZIG_PRINT_ARGV's switch
+    f.ctx.quiet = quiet(.dlltool);
+    try f.env.put("R_ZIG_TOOLCHAIN_ENV", f.path("removed-env"));
+    try f.env.put("RZIG_PRINT_ARGV", "maybe");
+    _ = try find_zig.find(&f.ctx);
+    try std.testing.expect(!f.ctx.on("RZIG_PRINT_ARGV"));
+    try std.testing.expectEqualStrings("", f.takeWarnings());
+    // any other tool says both
+    var g: testutil.Fixture = undefined;
+    try g.init(.windows);
+    defer g.deinit();
+    g.ctx.quiet = quiet(.cc);
+    try g.env.put("R_ZIG_TOOLCHAIN_ENV", g.path("removed-env"));
+    try g.env.put("RZIG_PRINT_ARGV", "maybe");
+    _ = try find_zig.find(&g.ctx);
+    _ = g.ctx.on("RZIG_PRINT_ARGV");
+    const w = g.takeWarnings();
+    try std.testing.expect(mem.find(u8, w, "warning: R_ZIG_TOOLCHAIN_ENV=") != null);
+    try std.testing.expect(mem.find(u8, w, "RZIG_PRINT_ARGV='maybe'") != null);
 }

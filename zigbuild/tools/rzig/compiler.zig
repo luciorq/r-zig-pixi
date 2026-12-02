@@ -260,7 +260,9 @@ const cpu_flag = "-mcpu=baseline";
 /// linkerFlagSupported probe with the flag among a link's words), and
 /// reads the whole output, stderr too, as the path: main.zig prints it
 /// before any zig or trace line. null for any other name or command,
-/// which zig answers (clang prints the bare name). A compile or link in
+/// which zig answers (clang prints the bare name), and when that file is
+/// not there (a lone rzig, such as a dev build of rzig's own build.zig,
+/// which installs `rzig` only; final review RZ-7). A compile or link in
 /// the same command does not run: clang prints and stops there too.
 pub fn progName(ctx: *Ctx, caller: Args) !?[]const u8 {
     var i: usize = 0;
@@ -275,7 +277,8 @@ pub fn progName(ctx: *Ctx, caller: Args) !?[]const u8 {
         else
             return null;
         const dir = environment.toolchain(ctx) orelse return null;
-        return try ctx.fmt("{s}/{s}", .{ dir, own });
+        const path = try ctx.fmt("{s}/{s}", .{ dir, own });
+        return if (ctx.isFile(path)) path else null;
     }
     return null;
 }
@@ -1667,22 +1670,38 @@ test "macOS: rustc's build-script link keeps R's target, drops -arch; another ar
     }
 }
 
-test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spelling Go uses; other names and no path: zig's (b15-langs Q4 A)" {
+test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spelling Go uses; other names, no path and no file: zig's (b15-langs Q4 A)" {
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
     defer f.deinit();
     const c = &f.ctx;
-    c.self_exe = "/r/lib/R/bin/toolchain/zig-cc";
-    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ar", (try progName(c, &.{"--print-prog-name=ar"})).?);
+    const tc = "r/lib/R/bin/toolchain";
+    try f.tmp.dir.createDirPath(testing.io, tc);
+    c.self_exe = f.path(tc ++ "/zig-cc");
+    // a lone rzig (rzig's own build.zig installs `rzig` only): no file
+    // beside it, zig answers (final review RZ-7)
+    try testing.expect(try progName(c, &.{"--print-prog-name=ar"}) == null);
+    try f.touchExe(tc ++ "/zig-ar");
+    try f.touchExe(tc ++ "/zig-ranlib");
+    const zig_ar = f.path(tc ++ "/zig-ar");
+    const zig_ranlib = f.path(tc ++ "/zig-ranlib");
+    try testing.expectEqualStrings(zig_ar, (try progName(c, &.{"--print-prog-name=ar"})).?);
     // Go's linkerFlagSupported probe: the flag among a link's words
-    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ar", (try progName(c, &.{ "-m64", "-o", "/t/a.out", "--print-prog-name=ar", "/t/trivial.c" })).?);
+    try testing.expectEqualStrings(zig_ar, (try progName(c, &.{ "-m64", "-o", "/t/a.out", "--print-prog-name=ar", "/t/trivial.c" })).?);
     // Go's findExtLinkTool: the name as the next word, after -arch
-    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ar", (try progName(c, &.{ "-arch", "arm64", "--print-prog-name", "ar" })).?);
-    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ranlib", (try progName(c, &.{"-print-prog-name=ranlib"})).?);
+    try testing.expectEqualStrings(zig_ar, (try progName(c, &.{ "-arch", "arm64", "--print-prog-name", "ar" })).?);
+    try testing.expectEqualStrings(zig_ranlib, (try progName(c, &.{"-print-prog-name=ranlib"})).?);
     c.os = .windows;
-    c.self_exe = "C:/r/Library/lib/R/bin/toolchain/gcc.exe";
-    try testing.expectEqualStrings("C:/r/Library/lib/R/bin/toolchain/ar.exe", (try progName(c, &.{"--print-prog-name=ar"})).?);
-    try testing.expectEqualStrings("C:/r/Library/lib/R/bin/toolchain/ranlib.exe", (try progName(c, &.{"--print-prog-name=ranlib"})).?);
+    const wtc = "w/Library/lib/R/bin/toolchain";
+    try f.tmp.dir.createDirPath(testing.io, wtc);
+    c.self_exe = f.path(wtc ++ "/gcc.exe");
+    try testing.expect(try progName(c, &.{"--print-prog-name=ranlib"}) == null);
+    try f.touch(wtc ++ "/ar.exe");
+    try f.touch(wtc ++ "/ranlib.exe");
+    const ar_exe = f.path(wtc ++ "/ar.exe");
+    const ranlib_exe = f.path(wtc ++ "/ranlib.exe");
+    try testing.expectEqualStrings(ar_exe, (try progName(c, &.{"--print-prog-name=ar"})).?);
+    try testing.expectEqualStrings(ranlib_exe, (try progName(c, &.{"--print-prog-name=ranlib"})).?);
     for ([_]Args{ &.{"--print-prog-name=ld"}, &.{"--print-prog-name"}, &.{ "-c", "a.c" }, &.{"-print-prog-name=nm"}, &.{"--print-file-name=ar"} }) |a| try testing.expect(try progName(c, a) == null);
     c.self_exe = null;
     try testing.expect(try progName(c, &.{"--print-prog-name=ar"}) == null);

@@ -631,3 +631,27 @@ menu):
 - **C** Way 3: nothing in R; the U-S4 row as it is (with `-extar`).
   [F32 for packages without the recipe form]. Keeps U-S4 a. Build 15.
   Size S.
+
+## Final review (2026-12-01)
+
+The final review of the build-15 series found six things in the rzig
+code series 064 and 066 added (b15/final/rev-rzig; each confirmed in
+b15/final/refute-rev, V). Fixed in series 083 (the user commits;
+scratch and evidence b15/final/rfix/):
+
+| id | what was wrong | fix |
+|---|---|---|
+| RZ-1 | rzig as rustc's dlltool still wrote to stderr: find_zig asks for R_ZIG_TOOLCHAIN_ENV before every command, and when it names no directory environment.realRoot warns. rustc fails a raw-dylib import library on any dlltool stderr (F16), while a C compile in the same build only warns. V: delta, rc 0 and 109 bytes on stderr (refute-rev/logs/probe-rzig.log 5-6, 31-32) | main.zig's `quiet(t)` (dlltool) sets Ctx.quiet, and then `Ctx.on` (a switch neither on nor off) and realRoot print nothing; what stops the command is still said. RZIG_TRACE's rule is the same function. Test "dlltool is quiet: ..." (main.zig) |
+| RZ-3 | ownPlatform read the word after -Xlinker (-Xclang, -Xpreprocessor, -Xassembler) as the driver's -arch or -target: `-Xlinker -arch -Xlinker x86_64` stopped with "cannot compile for -arch -Xlinker" | the word after an -X<tool> option (cmdline.takesValue's -X names, and -Xarch_<arch>) is kept as it is; cases in the test "macOS: -arch of R's arch dropped" |
+| RZ-4 | the other-platform message named R's platform by zig's query (`x86_64-native.13.0`, `x86_64-linux-gnu.2.17`) | target.name: `x86_64-linux-gnu`, `aarch64-macos 13.0`, `x86_64-windows-gnu`; its test in target.zig |
+| RZ-5 | the module doc said only build scripts and proc-macros get `-Wl,--fix-cortex-a53-843419`; rustc passes it on cdylib links too (test-delta-r1 a64-linkargs.out, the results row "aarch64 Cortex-A53 word") | doc only: every rustc link on linux-aarch64 has it, zig cannot take it, and no zig link in R gets the fix |
+| RZ-6 | a triple of another vendor (conda-forge's `x86_64-conda-linux-gnu`, `x86_64-redhat-linux-gnu`) went to zig unchanged and stopped it ("unable to parse target query"; build 14 did the same, no caller known) | a triple of four words is LLVM's whatever its vendor (no zig target query has four); the test adds `x86_64-pc-linux-gnu`, conda's, redhat's and flang's `x86_64-w64-windows-gnu`, and conda's musl and aarch64 as other platforms |
+| RZ-7 | `--print-prog-name=ar` answered `<rzig dir>/zig-ar` without looking: a lone rzig (rzig's own build.zig installs `rzig` only) sent Go to a file that is not there | rzig answers only with a file that is there, else zig answers (clang's bare name); the test makes the files and checks a lone rzig |
+
+Checks (V, lock 1cf4c9cd521a): delta, the working tree with series
+083-086's code, `zig fmt --check` clean with conda-forge zig 0.17.1 and
+upstream zig 0.17.1 (PyPI ziglang); rzig-test with each zig: 6/6
+steps, 275/275 tests (two more than 082: target.name's and dlltool's
+quiet), the check suite 68/0, link-objects-test ok
+(b15/final/rfix/logs/10-, 11-rzig-test-*.log). kappa: rzig-test on a
+Windows host (b15/final/rfix/kappa/logs/rzig-test.log).
