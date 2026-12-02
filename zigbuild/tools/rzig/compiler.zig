@@ -235,6 +235,35 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
 /// them too, which is why dropTune drops it.
 const cpu_flag = "-mcpu=baseline";
 
+/// The answer to `--print-prog-name=ar` and `=ranlib` (also
+/// `-print-prog-name=`, and the name as the next word): rzig's own
+/// archiver beside this binary (zig-ar and zig-ranlib; Windows ar.exe and
+/// ranlib.exe), so a caller needs no host ar (b15-langs Q4 A, F31). Go
+/// asks its C compiler so for the archiver of a -buildmode=c-archive
+/// build when no -extar names one (cmd/link's findExtLinkTool, after its
+/// linkerFlagSupported probe with the flag among a link's words), and
+/// reads the whole output, stderr too, as the path: main.zig prints it
+/// before any zig or trace line. null for any other name or command,
+/// which zig answers (clang prints the bare name). A compile or link in
+/// the same command does not run: clang prints and stops there too.
+pub fn progName(ctx: *Ctx, caller: Args) !?[]const u8 {
+    var i: usize = 0;
+    while (i < caller.len) : (i += 1) {
+        const x = caller[i];
+        const tool = cmdline.flagValue(x, "--print-prog-name=") orelse cmdline.flagValue(x, "-print-prog-name=") orelse
+            if ((mem.eql(u8, x, "--print-prog-name") or mem.eql(u8, x, "-print-prog-name")) and i + 1 < caller.len) caller[i + 1] else continue;
+        const own: []const u8 = if (mem.eql(u8, tool, "ar"))
+            (if (ctx.os == .windows) "ar.exe" else "zig-ar")
+        else if (mem.eql(u8, tool, "ranlib"))
+            (if (ctx.os == .windows) "ranlib.exe" else "zig-ranlib")
+        else
+            return null;
+        const dir = environment.toolchain(ctx) orelse return null;
+        return try ctx.fmt("{s}/{s}", .{ dir, own });
+    }
+    return null;
+}
+
 /// The caller's -mtune=<cpu>, dropped. zig cc reads it as the CPU to
 /// compile for, as it reads -mcpu and -march, never as tuning alone:
 /// after -mcpu=baseline, -mtune=native gives target-cpu "skylake-avx512"
@@ -1526,5 +1555,27 @@ test "Windows links: the CFG stub and the import library before the caller's arg
     }
     try testing.expectEqual(0, c.discard.items.len);
     try testing.expect(c.env.get("_LINK_") == null and c.env_set.items.len == 0);
+    try testing.expectEqualStrings("", f.takeWarnings());
+}
+
+test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spelling Go uses; other names and no path: zig's (b15-langs Q4 A)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    c.self_exe = "/r/lib/R/bin/toolchain/zig-cc";
+    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ar", (try progName(c, &.{"--print-prog-name=ar"})).?);
+    // Go's linkerFlagSupported probe: the flag among a link's words
+    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ar", (try progName(c, &.{ "-m64", "-o", "/t/a.out", "--print-prog-name=ar", "/t/trivial.c" })).?);
+    // Go's findExtLinkTool: the name as the next word, after -arch
+    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ar", (try progName(c, &.{ "-arch", "arm64", "--print-prog-name", "ar" })).?);
+    try testing.expectEqualStrings("/r/lib/R/bin/toolchain/zig-ranlib", (try progName(c, &.{"-print-prog-name=ranlib"})).?);
+    c.os = .windows;
+    c.self_exe = "C:/r/Library/lib/R/bin/toolchain/gcc.exe";
+    try testing.expectEqualStrings("C:/r/Library/lib/R/bin/toolchain/ar.exe", (try progName(c, &.{"--print-prog-name=ar"})).?);
+    try testing.expectEqualStrings("C:/r/Library/lib/R/bin/toolchain/ranlib.exe", (try progName(c, &.{"--print-prog-name=ranlib"})).?);
+    for ([_]Args{ &.{"--print-prog-name=ld"}, &.{"--print-prog-name"}, &.{ "-c", "a.c" }, &.{"-print-prog-name=nm"}, &.{"--print-file-name=ar"} }) |a| try testing.expect(try progName(c, a) == null);
+    c.self_exe = null;
+    try testing.expect(try progName(c, &.{"--print-prog-name=ar"}) == null);
     try testing.expectEqualStrings("", f.takeWarnings());
 }

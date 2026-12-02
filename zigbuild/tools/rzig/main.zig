@@ -27,6 +27,10 @@
 //!   rzig config ...   R CMD config without make or sh (config.zig;
 //!                     R CMD's dispatch, patch 0010)
 //!
+//! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
+//! rzig's own archiver beside them, which is how Go finds its archiver
+//! (compiler.progName).
+//!
 //! gcc-ar and gcc-ranlib are the names Makeconf.win's LTO lines use
 //! (feat-standalone-toolchain B43); Windows has those copies from phase 3.
 //! ar and ranlib are the names CMake looks for beside the C compiler
@@ -312,6 +316,13 @@ pub fn main(init: std.process.Init) !u8 {
             return r.code;
         }
     }
+    // `--print-prog-name=ar|ranlib`, Go's question: rzig's own archiver,
+    // before any zig run or trace line, as Go reads stderr too
+    // (compiler.progName)
+    if (t == .cc or t == .cxx) if (try compiler.progName(&ctx, caller)) |p| {
+        stdio.writeAll(io, .stdout(), try ctx.fmt("{s}\n", .{p})) catch return 1;
+        return 0;
+    };
     // zig, found first. zig-fc's compiles run flang alone, so a missing
     // zig stops only a command that runs zig (below).
     ctx.zig = if (try find_zig.find(&ctx)) |z| z.argv else null;
