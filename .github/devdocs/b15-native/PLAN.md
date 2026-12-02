@@ -653,6 +653,14 @@ five commits, one each, with COMMITS.md's messages.
   build-16 fold of ND-D1 to (e)) are in MERGE-LOG.md, "Deferred to
   Fixups" (merge-native), with their owners. X-3, X-5, X-8 and X-9 are
   closed by this merge (rows above).
+- **X-1 closed (merge-wheel, series 030).** b15/lanes/native/ND-10-wheel.patch
+  lands right after lane wheel's commits 1 to 5 (series 025-029), whose
+  make-wheel.py and wheel-test-windows.py it edits: made a git patch on
+  lane wheel's last tree, then applied three-way, with no conflict (lane
+  rzig's make-wheel.py docstring line, build.zig's vendor step, kept). The
+  same commit adds lane wheel's HANDOFFS.md §2 check to wheel-test.sh
+  (utils::zip() runs usr/bin/zip with PATH = the venv alone). Checks:
+  b15/integration/MERGE-LOG.md, section merge-wheel.
 
 ## Proposed commits (the user commits)
 

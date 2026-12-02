@@ -10,12 +10,12 @@ etc/Renviron) with the conda libraries it needs vendored into lib/ by
 zig build (zigbuild/tools/vendor.zig), and the records of those (share/licenses:
 SOURCES and each package's licence texts, B33 a), which r-zig's
 dist-info/licenses also holds beside R's COPYING (PHASE8 open point E a).
-GNU make is not in it: it is the
+GNU make and Info-ZIP zip are not in it: they are the
 build-tools group's, in the toolchain tree `pixi run -e minimal
-toolchain` leaves in dist/toolchain/R-<ver>-zig, as
-lib/R/bin/toolchain/usr/bin/make with its SOURCES and LICENSES/
-(feat-standalone-toolchain B23, B30), where etc/Renviron's PATH line
-finds it (B25).
+toolchain` leaves in dist/toolchain/R-<ver>-zig, in
+lib/R/bin/toolchain/usr/bin with their SOURCES and LICENSES/
+(feat-standalone-toolchain B23, B30; zip since build 15, b15-native
+WD11), where etc/Renviron's PATH line finds them (B25).
 That tree already runs from anywhere, so a wheel is that tree under
 `r_zig/R/` plus the small `r_zig` Python package (python/r_zig/) and the
 console scripts `R`/`Rscript`. Six wheels come out of it, the base, a
@@ -34,9 +34,10 @@ phase 4; b15-wheel W4, W6):
   (lib/libstdc++.so.6, which libR needs); elsewhere no files. PyPI has
   no Fortran compiler, and the wheel's R offers no OpenMP, so the
   toolchain tree's openmp/ is in no wheel.
-- `r-zig-build-tools`: the toolchain tree's usr/ (unix: GNU make; its
-  SOURCES and LICENSES/), under the licences its SOURCES names (PHASE4
-  open point E a; b15-wheel W3: one rule on every OS).
+- `r-zig-build-tools`: the toolchain tree's usr/ (unix: GNU make and
+  Info-ZIP zip, b15-native WD11; its SOURCES and LICENSES/), under the
+  licences its SOURCES names (PHASE4 open point E a; b15-wheel W3: one
+  rule on every OS).
 - `r-zig-extras`: no files; it requires PyPI's `cmake` (b15-wheel W4,
   decision WD4 a: the pip channel keeps PyPI's cmake), which
   R_HOME/etc/Rprofile.site puts on PATH from the same site-packages.
@@ -83,12 +84,13 @@ Windows (win-64 and win-arm64; b13-env-ci L2): the tree is conda's
 layout, everything under Library/ (Library/lib/R is R_HOME), and the
 wheel takes Library/'s contents, so r_zig/R/lib/R is R_HOME on every OS
 and Rcmd_environ's ${R_HOME}/../.. paths keep their meaning. The tag is
-win_amd64 or win_arm64, from the machine field of the R tree's PE files
-alone: the build tools are MSYS2's x86_64 programs on both arches (they
-run under emulation on win-arm64). The tree is recognised by its
-Library/lib/R/bin/x64/R.dll, not by the host, so a Windows tree (a CI
-artifact) can be wrapped on linux too. r-zig-build-tools takes the
-build-tools group's usr/ and etc/ (MSYS's fstab). The Windows tree has
+win_amd64 or win_arm64, from the machine field of the PE files of the R
+tree and the build tools: one machine (since build 15 the build tools
+are busybox-w32, GNU make, zip and pkgconf built with zig for the
+platform, b15-native ND-10; MSYS2's x86_64 programs until then). The
+tree is recognised by its Library/lib/R/bin/x64/R.dll, not by the host,
+so a Windows tree (a CI artifact) can be wrapped on linux too.
+r-zig-build-tools takes the build-tools group's usr/. The Windows tree has
 no ssl/cacert.pem to check (wheel-test-windows.py makes an HTTPS
 request through R's libcurl instead).
 
@@ -125,10 +127,10 @@ TOOLCHAIN_DIST = "r-zig-toolchain"
 RECOMMENDED_DIST = "r-zig-recommended"
 TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in the R tree's
 # What r-zig-build-tools takes from the toolchain tree: the build-tools
-# group's usr/ (GNU make, its SOURCES and LICENSES/).
+# group's usr/ (GNU make and zip; on Windows also busybox-w32, r-zig's
+# applet launcher and cygpath, and pkgconf; its SOURCES and LICENSES/),
+# on every OS (b15-native ND-10: Windows' etc/, MSYS2's fstab, is gone)
 TOOLCHAIN_USR = TOOLCHAIN_PREFIX + "usr/"
-# and on Windows its etc/: MSYS2's fstab, which its programs read
-TOOLCHAIN_ETC = TOOLCHAIN_PREFIX + "etc/"
 # rzig's names in the R tree's R_HOME/bin/toolchain on Windows
 # (verify-helpers.sh's rzig_names) and the link object beside them
 # (link_object: win-64's cfguard.o, win-arm64's clear_cache.o)
@@ -143,8 +145,8 @@ WINDOWS_LINK_OBJECTS = {"win_amd64": "cfguard.o", "win_arm64": "clear_cache.o"}
 TOOLCHAIN_CXX = TOOLCHAIN_PREFIX + "libstdcxx/"
 TOOLCHAIN_SHIM = TOOLCHAIN_PREFIX + "libstdcxx-shim/"
 # The licence each wheel states (PHASE4 open point E a): R's own, but for
-# r-zig-build-tools the licences its usr/SOURCES names (GNU make's alone
-# on unix) and for r-zig-recommended the recipe's r-zig-recommended
+# r-zig-build-tools the licences its usr/SOURCES names (GNU make's and
+# Info-ZIP zip's on unix) and for r-zig-recommended the recipe's r-zig-recommended
 # expression, which the recipe's own line must equal (recommended_license).
 R_LICENSE = "GPL-2.0-only OR GPL-3.0-only"
 MAKE_LICENSE = "GPL-3.0-or-later"
@@ -277,8 +279,9 @@ def pe_machine(data: bytes) -> int | None:
 
 
 def windows_tags(files: list[tuple[str, bytes]]) -> list[str]:
-    """win_amd64 or win_arm64, from every PE file of the R tree: one
-    machine, or the tree is not one platform's."""
+    """win_amd64 or win_arm64, from every PE file of the R tree and the
+    build tools: one machine, or the trees are not one platform's (an
+    x86_64 build-tools group beside an arm64 R dies here)."""
     seen: dict[int, str] = {}
     for rel, data in files:
         m = pe_machine(data)
@@ -286,10 +289,10 @@ def windows_tags(files: list[tuple[str, bytes]]) -> list[str]:
             seen.setdefault(m, rel)
     tags = {PE_MACHINES.get(m, hex(m)) for m in seen}
     if len(tags) != 1 or not tags <= set(PE_MACHINES.values()):
-        die("the R tree's PE files are not one Windows platform's: "
+        die("the PE files of the R tree and the build tools are not one Windows platform's: "
             + ", ".join(f"{PE_MACHINES.get(m, hex(m))} ({rel})" for m, rel in sorted(seen.items())))
     tag = tags.pop()
-    print(f"make-wheel: Windows platform {tag} (the R tree's PE files)")
+    print(f"make-wheel: Windows platform {tag} (the PE files of the R tree and the build tools)")
     return [tag]
 
 
@@ -483,8 +486,8 @@ r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)
 package as the C/C++ compiler, so no system compiler is needed; alone, it
 installs packages that have no configure script and no make rules, and
 compiles such code at run time (`R CMD SHLIB`: Rcpp's `sourceCpp()`,
-inline, TMB) with no make. r-zig-build-tools brings GNU make, for the
-rest: configure scripts, Makevars rules, Objective-C, and installing
+inline, TMB) with no make. r-zig-build-tools brings GNU make (and zip),
+for the rest: configure scripts, Makevars rules, Objective-C, and installing
 pkgbuild, pak or devtools from source once. r-zig-extras brings PyPI's
 [`cmake`](https://pypi.org/project/cmake/), for packages that build a
 bundled library with CMake. Without a group, an install that needs it
@@ -546,14 +549,17 @@ flang on PATH.
 
 The build tools for the [`r-zig`](https://pypi.org/project/r-zig/) wheel
 (R {r_version}): GNU make, which R runs for configure scripts, Makevars
-rules and Objective-C. Installing pkgbuild, pak or
-devtools from source needs it once: processx has Makevars rules, and ps
+rules and Objective-C, and Info-ZIP zip, which `R CMD INSTALL --build`
+and `utils::zip()` run. Installing pkgbuild, pak or
+devtools from source needs make once: processx has Makevars rules, and ps
 and pak have configure scripts. It requires exactly the `r-zig` it was
 built with. """ + TOOLCHAIN_LINE + """
-GNU make is built from its release source with zig (zigbuild/make), in
-R_HOME/bin/toolchain/usr/bin, which r-zig's etc/Renviron puts first on
-PATH: `usr/SOURCES` names its package and where its source is, and
-`usr/LICENSES/` holds its licence, the GPL version 3 or later.
+GNU make and zip are built from their release sources with zig
+(zigbuild/make, zigbuild/zip), in R_HOME/bin/toolchain/usr/bin, which
+r-zig's etc/Renviron puts first on PATH: `usr/SOURCES` names each
+package and where its source is, and `usr/LICENSES/` holds their
+licences (make: the GPL version 3 or later; zip: the Info-ZIP
+licence).
 
 """ + SOURCES_LINE,
     BUILD_TOOLS_DIST + "-windows": """\
@@ -561,8 +567,8 @@ PATH: `usr/SOURCES` names its package and where its source is, and
 
 The build tools for the [`r-zig`](https://pypi.org/project/r-zig/) wheel
 (R {r_version}) on Windows: sh, GNU make and the tools R's makefiles run
-(MSYS2's bash, make, coreutils, sed, grep, gawk, findutils, tar, patch,
-which, and pkgconf), for configure scripts, Makevars rules and
+(busybox-w32's sh, sed, awk, grep and coreutils, GNU make, Info-ZIP zip,
+cygpath and pkgconf), for configure scripts, Makevars rules and
 installing pkgbuild, pak or devtools from source. It requires exactly
 the `r-zig` it was built with. To compile packages, add
 r-zig-toolchain (r-zig-compilers, r-zig-build-tools and r-zig-extras):
@@ -571,12 +577,15 @@ r-zig-toolchain (r-zig-compilers, r-zig-build-tools and r-zig-extras):
 pip install r-zig-toolchain
 ```
 
-The programs are conda-forge's m2-* packages, unchanged, except
-pkgconf and zip, which are built from their release sources with zig, in
-R_HOME/bin/toolchain/usr/bin, which r-zig's etc/Rcmd_environ puts first
-on PATH (MSYS2's etc/fstab beside it): `usr/SOURCES` names each package
-and where its source is, and `usr/LICENSES/` holds the licence files
-each package ships.
+The programs are built from their release sources with zig, for this
+platform (aarch64 on win_arm64), in R_HOME/bin/toolchain/usr/bin, which
+r-zig's etc/Rcmd_environ puts first on PATH: `usr/SOURCES` names each
+package and where its source is, and `usr/LICENSES/` holds their licence
+files (busybox-w32: GPL-2.0-only, with r-zig's patches to it, which with
+its release tarball are its complete source). No MSYS2 program is in
+it; an MSYS2 userland (Rtools45's or Git for Windows' usr\bin) still
+works through R's own `R_CUSTOM_TOOLS_PATH`, with
+`CMAKE_GENERATOR=MSYS Makefiles`.
 
 """ + SOURCES_LINE,
     EXTRAS_DIST: """\
@@ -596,7 +605,8 @@ setup, also from a venv that is not activated. """ + TOOLCHAIN_LINE,
 Everything the [`r-zig`](https://pypi.org/project/r-zig/) wheel (R
 {r_version}) needs to compile packages: r-zig-compilers (the PyPI
 [`ziglang`](https://pypi.org/project/ziglang/) package as the C/C++
-compiler), r-zig-build-tools (GNU make) and r-zig-extras (the PyPI
+compiler), r-zig-build-tools (GNU make and zip; on Windows also
+busybox-w32's sh and tools and pkgconf) and r-zig-extras (the PyPI
 [`cmake`](https://pypi.org/project/cmake/) package). It holds no files.
 
 ```sh
@@ -644,7 +654,7 @@ def metadata(dist: str, version: str, r_version: str, release: str, cxx: bool = 
                          + (", and libstdc++'s C++ headers" if cxx else ""),
                          CXX_LICENSE if cxx else R_LICENSE, [f"{DIST_NAME}=={version}", ZIGLANG_REQUIREMENT]),
         BUILD_TOOLS_DIST: (f"The r-zig build tools for R {r_version}: "
-                           + ("sh, GNU make and MSYS2's tools" if windows else "GNU make"),
+                           + ("busybox-w32's sh and tools, GNU make, zip and pkgconf" if windows else "GNU make and zip"),
                            bt_license, [f"{DIST_NAME}=={version}"]),
         EXTRAS_DIST: (f"The r-zig extras for R {r_version}: cmake, from the PyPI cmake package",
                       R_LICENSE, [f"{DIST_NAME}=={version}", CMAKE_REQUIREMENT]),
@@ -783,8 +793,8 @@ def main() -> None:
     base = f"{IMPORT_NAME}/R/"
     tree = collect_tree(prefix)
     print(f"make-wheel: {len(tree)} files from {prefix}")
-    # the build-tools group's usr/; on Windows also its etc/ (MSYS's fstab)
-    bt_dirs = (TOOLCHAIN_USR, TOOLCHAIN_ETC) if windows else (TOOLCHAIN_USR,)
+    # the build-tools group's usr/, on every OS
+    bt_dirs = (TOOLCHAIN_USR,)
     tc_tree = [(rel, path) for rel, path in collect_tree(tc_prefix)
                if rel.startswith(bt_dirs) or (linux and rel.startswith(TOOLCHAIN_CXX))]
     print(f"make-wheel: {len(tc_tree)} files from {tc_prefix}/{' and '.join(bt_dirs)}" + (f" and {TOOLCHAIN_CXX}" if linux else ""))
@@ -835,7 +845,7 @@ def main() -> None:
     # r-zig-build-tools). The R tree's files come first in `files`.
     rzig = dict(files)[TOOLCHAIN_PREFIX + ("gcc.exe" if windows else "zig-cc")]
     if windows:
-        win_tags = windows_tags(files[:len(tree)])
+        win_tags = windows_tags(files[:len(tree)] + [f for f in files[len(tree):] if f[0].startswith(bt_dirs)])
         link_object = TOOLCHAIN_PREFIX + WINDOWS_LINK_OBJECTS[win_tags[0]]
         missing = [n for n in WINDOWS_RZIG_NAMES if dict(files[:len(tree)]).get(TOOLCHAIN_PREFIX + n) != rzig]
         if missing:
@@ -873,9 +883,9 @@ def main() -> None:
     cc_files = [(r, d) for r, d in files if r.startswith(TOOLCHAIN_CXX)]
     files = [(r, d) for r, d in files if not r.startswith(bt_dirs) and not r.startswith(TOOLCHAIN_CXX)]
     # r-zig-build-tools' licence, one rule on every OS (b15-wheel W3): every
-    # package's that the group's SOURCES name (unix: GNU make's alone), and
-    # its dist-info licences the texts its usr/LICENSES/ holds, at their
-    # place there (make/COPYING)
+    # package's that the group's SOURCES name (unix: GNU make's and
+    # Info-ZIP zip's), and its dist-info licences the texts its
+    # usr/LICENSES/ holds, at their place there (make/COPYING)
     bt_licenses = sorted({line[len("license: "):].strip() for r, d in bt_files if r.endswith("/SOURCES")
                           for line in d.decode("utf-8", "replace").splitlines() if line.startswith("license: ")})
     if not bt_licenses:
@@ -897,7 +907,7 @@ def main() -> None:
         with open(path, "rb") as f:
             zig_built.append((f"zig/{rel}", f.read()))
 
-    # Windows: the R tree's alone (the build tools are x86_64 on both arches)
+    # Windows: windows_tags' one machine, of the R tree and the build tools
     tags = win_tags if windows else platform_tags(files + bt_files + rec_files)
     build = f"-{args.build_tag}" if args.build_tag else ""
     remove_stale(args.out_dir, r_version, ".".join(tags))

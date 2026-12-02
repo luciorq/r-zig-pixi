@@ -605,8 +605,10 @@ minimal-check = "bash scripts/check-minimal.sh"
 # conda packages (B29 a; b15-wheel W4, W6): r-zig from the minimal
 # build's installed, vendored tree (`pixi run -e minimal build`),
 # dist/minimal/R-<ver>-zig, with rzig; r-zig-build-tools from the
-# toolchain tree's usr/, GNU make (`pixi run -e minimal toolchain`),
-# dist/toolchain/R-<ver>-zig; r-zig-recommended from
+# toolchain tree's usr/, GNU make and zip (Windows: also busybox-w32,
+# r-zig's applet launcher and cygpath, pkgconf; b15-native WD11, ND-10)
+# (`pixi run -e minimal toolchain`), dist/toolchain/R-<ver>-zig;
+# r-zig-recommended from
 # dist/recommended/minimal/R-<ver>-zig (`pixi run -e minimal
 # recommended`); r-zig-compilers (it requires ziglang; linux: libstdc++'s
 # headers), r-zig-extras (it requires PyPI's cmake) and r-zig-toolchain

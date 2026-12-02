@@ -49,7 +49,9 @@
 #     on PATH" and the build tools' pip line, building nothing
 #   - + r-zig-build-tools: make is its R_HOME/bin/toolchain/usr/bin/make,
 #     which etc/Renviron puts first on PATH, and MAKE is plain `make`
-#     (B23, B25); the Makevars-rule package builds with it, the
+#     (B23, B25); zip is its usr/bin/zip, which utils::zip() runs with
+#     PATH = the venv alone (b15-wheel W3, WD11; b15-native's zip in the
+#     unix group); the Makevars-rule package builds with it, the
 #     Makevars-rule R CMD SHLIB too (rzig build's reason, then make's
 #     echoed compile), and so does
 #     the C/C++ package through the bundled bin/R with ZIG_BIN unset (the
@@ -454,6 +456,16 @@ run Rscript -e '
   stopifnot(nzchar(mk), file.exists(mk), grepl("bin/toolchain/usr/bin/make$", mk),
             identical(Sys.getenv("MAKE"), "make"))
   cat("make =", mk, "\n")
+'
+
+echo "== zip: the build tools' usr/bin/zip, utils::zip() with PATH = the venv alone (b15-wheel W3, WD11)"
+run_venv Rscript -e '
+  z <- Sys.which("zip")
+  stopifnot(nzchar(z), grepl("bin/toolchain/usr/bin/zip$", z))
+  d <- tempfile(); dir.create(file.path(d, "zd"), recursive = TRUE); setwd(d)
+  writeLines("x", "zd/a.txt")
+  stopifnot(utils::zip("z.zip", "zd", flags = "-r9Xq") == 0L, "zd/a.txt" %in% utils::unzip("z.zip", list = TRUE)$Name)
+  cat("ok: utils::zip() with", z, "\n")
 '
 
 echo "== the Makevars-rule package, built by the wheel's make"
