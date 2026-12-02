@@ -744,6 +744,29 @@ commits, in COMMITS.md's order and with its messages.
   env's six libs-zig-pixi Windows packages stay at their `_0` builds
   (pixi keeps locked builds when it re-solves; MERGE-LOG.md, section
   "bump").
+- **F25 fixed (integration chainfix, 2026-12-01; MERGE-LOG.md,
+  chain-delta CF-1).** The final tree's stress on delta had nloptr (!)
+  in every leg again ("No CMAKE_CXX_COMPILER could be found"). R's CMake
+  toolchain file (build.zig's cmakeToolchain, etc/r-zig.cmake) now names
+  R's compilers when a build names none (no -DCMAKE_<LANG>_COMPILER, CC
+  or CXX unset or empty): R_HOME/bin/toolchain's zig-cc and zig-cxx,
+  gcc.exe and g++.exe on Windows, when they exist; verify-tree checks
+  the two lines and the files. nloptr's configure still says "Could not
+  detect C++ compiler with R CMD config"; CMake then takes zig-cxx. V
+  (delta, linux-64, `--strict`): nloptr, lme4, s2 and RcppParallel ok on
+  the tree with conda-forge zig; nloptr ok with upstream zig and on the
+  conda leg (channel local: this tree's `_15` packages); each nloptr log
+  has "The CXX compiler identification is Clang 22.1.8" and the tree's
+  (or the conda env's) zig-cxx. V (omicron, osx-arm64 and osx-64): nloptr
+  ok, NLopt built with zig-cxx, where the Test stage's runs took the
+  host's AppleClang. V (kappa, win-64): under `R CMD BATCH` (CC and CXX
+  unset, Rcmd_environ's CMAKE_TOOLCHAIN_FILE and Unix Makefiles) a C and
+  C++ CMake project configured with R_HOME/bin/toolchain's gcc.exe and
+  g++.exe, built and ran; with CXX naming a compiler that does not
+  exist, CMake took it and stopped (a named compiler wins); zigcmake
+  (which names its compilers) ok; verify-tree passes. The row's expect
+  stays ok; CI's runners now build NLopt with R's compiler too, not
+  /usr/bin/c++.
 
 ## Proposed commits (the user commits)
 

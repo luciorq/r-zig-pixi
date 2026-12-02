@@ -62,7 +62,8 @@
 #   - every OS (every tree): etc/r-zig.cmake, a CMake toolchain file that
 #     puts R's env and R_ZIG_EXTRA_ENV's first in CMake's searches (on
 #     macOS it also leaves out Homebrew's, Fink's and MacPorts'
-#     prefixes), and etc/Renviron (Windows: etc/Rcmd_environ) makes it
+#     prefixes) and names R's C and C++ compilers for a build that names
+#     none, and etc/Renviron (Windows: etc/Rcmd_environ) makes it
 #     CMAKE_TOOLCHAIN_FILE's default;
 #   - every OS (a tree that is not a conda env): share/licenses/SOURCES
 #     (Windows: Library/share/licenses) records every file the tree has
@@ -480,6 +481,11 @@ if [ "$OS" = windows ]; then
     bad="$bad
   $rh/etc/r-zig.cmake still reads R_ZIG_FALLBACK_SOFT (retired in build 14)"
   fi
+  # and R's compilers for a build that names none (b15-stress F25)
+  { has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_C_COMPILER "${_r_zig_tc}/gcc.exe")' &&
+    has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/g++.exe")' &&
+    [ -f "$TREE/$rh/bin/toolchain/gcc.exe" ] && [ -f "$TREE/$rh/bin/toolchain/g++.exe" ]; } || bad="$bad
+  $rh/etc/r-zig.cmake does not name R's gcc.exe and g++.exe for a build that names no compiler"
 else
   for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../..' 'R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}' \
     'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}' \
@@ -1144,11 +1150,16 @@ if [ "$OS" != windows ]; then
   grep -qxF 'R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake' "$TREE/$rh/etc/Renviron" &&
     grep -qxF 'CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}' "$TREE/$rh/etc/Renviron" ||
     bad="$bad etc/Renviron(no CMAKE_TOOLCHAIN_FILE)"
+  # R's compilers for a build that names none (b15-stress F25)
+  grep -qxF '  set(CMAKE_C_COMPILER "${_r_zig_tc}/zig-cc")' "$TREE/$rh/etc/r-zig.cmake" 2>/dev/null &&
+    grep -qxF '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/zig-cxx")' "$TREE/$rh/etc/r-zig.cmake" &&
+    [ -f "$TREE/$rh/bin/toolchain/zig-cc" ] && [ -f "$TREE/$rh/bin/toolchain/zig-cxx" ] ||
+    bad="$bad etc/r-zig.cmake(no zig-cc and zig-cxx for a build that names no compiler)"
   if [ -n "$bad" ]; then
     echo "error: CMake's toolchain file:$bad" >&2
     exit 1
   fi
-  echo "== CMake's toolchain file verified: etc/r-zig.cmake, CMAKE_TOOLCHAIN_FILE's default in etc/Renviron"
+  echo "== CMake's toolchain file verified: etc/r-zig.cmake (R's compilers where a build names none), CMAKE_TOOLCHAIN_FILE's default in etc/Renviron"
 fi
 
 # TLS trust (build.zig's installEnvRuntime): a tree that is not a conda env

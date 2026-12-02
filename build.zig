@@ -4803,6 +4803,14 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     stays first (Darwin.cmake inserts it at 0): zlib from the SDK.
 ///   - CMake reads a toolchain file more than once per configure; each
 ///     read appends the two prefixes again, which only repeats a search.
+///   - R's compilers (b15-stress F25): a build that names no C or C++
+///     compiler (no -DCMAKE_<LANG>_COMPILER, CC or CXX unset or empty)
+///     gets R_HOME/bin/toolchain's zig-cc and zig-cxx (Windows: gcc.exe
+///     and g++.exe), when they exist, not CMake's search of PATH: nloptr
+///     2.2.1 reads `R CMD config CXX11`, defunct (empty) in R 4.6, so its
+///     NLopt took the host's c++ (AppleClang on macOS) or stopped where
+///     PATH has none ("No CMAKE_CXX_COMPILER could be found"). A compiler
+///     the build or the environment names wins.
 ///   - No target (chore-release-11 finding 29): rzig names R's on every
 ///     command CMake's compiler runs, so CMAKE_<LANG>_COMPILER_TARGET would
 ///     only add a second one, and CMAKE_SYSTEM_NAME or
@@ -4874,12 +4882,28 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
         \\set(CMAKE_SYSTEM_IGNORE_PREFIX_PATH /opt/homebrew /usr/local /opt/local /sw $ENV{HOMEBREW_PREFIX})
         \\
     ;
-    const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail;
-    const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail;
+    const compilers = struct {
+        fn f(comptime cc: []const u8, comptime cxx: []const u8) []const u8 {
+            return "# R's C and C++ compilers (R_HOME/bin/toolchain) where the build names none:\n" ++
+                "# no -DCMAKE_<LANG>_COMPILER and CC or CXX unset or empty. Not one from PATH.\n" ++
+                "get_filename_component(_r_zig_tc \"${CMAKE_CURRENT_LIST_DIR}/../bin/toolchain\" ABSOLUTE)\n" ++
+                "if(NOT DEFINED CMAKE_C_COMPILER AND \"$ENV{CC}\" STREQUAL \"\" AND EXISTS \"${_r_zig_tc}/" ++ cc ++ "\")\n" ++
+                "  set(CMAKE_C_COMPILER \"${_r_zig_tc}/" ++ cc ++ "\")\n" ++
+                "endif()\n" ++
+                "if(NOT DEFINED CMAKE_CXX_COMPILER AND \"$ENV{CXX}\" STREQUAL \"\" AND EXISTS \"${_r_zig_tc}/" ++ cxx ++ "\")\n" ++
+                "  set(CMAKE_CXX_COMPILER \"${_r_zig_tc}/" ++ cxx ++ "\")\n" ++
+                "endif()\n" ++
+                "unset(_r_zig_tc)\n";
+        }
+    }.f;
+    const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
+    const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
+    const macos = comptime head ++ own_env ++ unix_extra ++ tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+    const unix = comptime head ++ own_env ++ unix_extra ++ tail ++ compilers("zig-cc", "zig-cxx");
     return switch (os) {
         .windows => if (arch == .aarch64) windows_a64 else windows_x64,
-        .macos => head ++ own_env ++ unix_extra ++ tail ++ macos_ignore,
-        else => head ++ own_env ++ unix_extra ++ tail,
+        .macos => macos,
+        else => unix,
     };
 }
 
