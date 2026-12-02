@@ -646,6 +646,29 @@ them):
   release.yaml's sources tar keeps the downloads' order and times (it
   builds nothing). Both left as they are.
 
+## Final review (2026-12-01)
+
+The final review of the build-15 series (b15/final/review-build,
+review-packaging, rev-release; confirmed in b15/final/refute-rev,
+refute-pkg7, refute-rel, V) found these in this lane's work and in the
+final wave's (W11, CX-F2, SR11). Fixes in series 085 to 091 (the user
+commits; scratch and evidence b15/final/rfix/).
+
+### The bootstrap's key (series 085)
+
+| id | what was wrong | fix |
+|---|---|---|
+| BLD-1 | pixi's INIT_CWD (the directory a task starts from) was in every gated step's environment and so in bootgate's key: `pixi run build` at the root, then `check` or `package` from a subdirectory, ran R's bootstrap again (on Windows the import library step too). V: refute-rev/logs/probe-boot.log 11-13, 64-65 (43 gated steps differ in INIT_CWD alone) | INIT_CWD joins volatile_env |
+| BLD-2 | the key took each step's environment in the map's order, which depends on what the caller had set: r()'s removeEnvironmentVariable (R_LIBS, R_LIBS_SITE) is zig's swapRemove, and setEnvironmentVariable appends a name the caller had not set (TZ, LC_ALL, R_LIBS_USER, ...). A shell with R_LIBS, LC_ALL or TZ set and one without gave the same variables in another order and two keys. V: probe-boot.log 33, 43, 53 (boot-k4/k5/k6 lists) | Boot.keyDigest feeds each step's entries sorted by name (R-D44's option c, here for bootgate's key alone); dropVolatileEnv keeps orderedRemove for zig's own key of winDlltool's step |
+| BLD-4 | R_ZIG_BOOTGATE_LIST, the switch that lists why the bootstrap ran, was itself in the key, so turning it on ran the bootstrap | it joins volatile_env: only build.zig's configure and bootgate's check read it, each from its own environment |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D51 | how bootgate's key stops depending on the environment's order (BLD-2) | **sort each gated step's entries by name in Boot.keyDigest**; (b) orderedRemove for R_LIBS and R_LIBS_SITE alone (the review's minimum); (c) leave it | (a) covers the removes, the appends and dropVolatileEnv in one place; the gated steps have side effects, so zig's own Run key plays no part for them. rfix, 2026-12-01, by default |
+
+Checks: zig fmt with both zigs on delta (b15/final/rfix/logs/02-fmt.log);
+kappa, two new checkouts built twice each (below, PKG-2).
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

@@ -5214,16 +5214,20 @@ fn stagedBuiltTime(b: *std.Build) []const u8 {
 
 /// Variables that differ between two shells (an SSH client's port, a
 /// terminal's session), two `pixi run`s (pixi's own, e.g.
-/// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order) or two steps of one CI
-/// job (GitHub Actions' per-step GITHUB_ACTION and files, b15 CX-F2), and
-/// that no step reads. A Run step that sets a variable holds a copy of the
-/// whole environment, and zig hashes every entry into the step's key (and
+/// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order, and INIT_CWD, the
+/// directory a task was started from) or two steps of one CI job (GitHub
+/// Actions' per-step GITHUB_ACTION and files, b15 CX-F2), and that no
+/// step reads; and R_ZIG_BOOTGATE_LIST, which only build.zig and
+/// bootgate's check read, from their own environment (final review BLD-1,
+/// BLD-4). A Run step that sets a variable holds a copy of the whole
+/// environment, and zig hashes every entry into the step's key (and
 /// bootgate's key has each gated step's environment), so with them the
 /// step would run again on every build.
 const volatile_env = [_][]const u8{
-    "SSH_CLIENT",    "SSH_CONNECTION",  "SSH_TTY",    "SSH_AUTH_SOCK", "OLDPWD",       "SHLVL",               "_",
-    "WINDOWID",      "TERM_SESSION_ID", "TMUX",       "TMUX_PANE",     "STY",          "XDG_SESSION_ID",      "GPG_TTY",
-    "GITHUB_ACTION", "GITHUB_OUTPUT",   "GITHUB_ENV", "GITHUB_PATH",   "GITHUB_STATE", "GITHUB_STEP_SUMMARY",
+    "SSH_CLIENT",          "SSH_CONNECTION",  "SSH_TTY",    "SSH_AUTH_SOCK", "OLDPWD",       "SHLVL",               "_",
+    "WINDOWID",            "TERM_SESSION_ID", "TMUX",       "TMUX_PANE",     "STY",          "XDG_SESSION_ID",      "GPG_TTY",
+    "GITHUB_ACTION",       "GITHUB_OUTPUT",   "GITHUB_ENV", "GITHUB_PATH",   "GITHUB_STATE", "GITHUB_STEP_SUMMARY", "INIT_CWD",
+    "R_ZIG_BOOTGATE_LIST",
 };
 const volatile_env_prefix = "PIXI_";
 
@@ -5232,11 +5236,12 @@ const volatile_env_prefix = "PIXI_";
 /// steps and winDlltool's step. The last are cmd.exe's hidden =ExitCode
 /// (the exit code of the program cmd ran last) and =C: (a drive's
 /// directory), which zig keeps, and which Cygwin's bash passes on as
-/// !EXITCODE and !C:. The others keep their order: both keys take the
-/// entries in the map's order, and removeEnvironmentVariable's swapRemove
-/// moves the last entry into the gap, so the order, and so the key, would
-/// depend on which of these were set (b15 CX-F2: a build with GitHub's
-/// variables set after one without ran R's bootstrap again).
+/// !EXITCODE and !C:. The others keep their order: zig's key of
+/// winDlltool's step takes the entries in the map's order, and
+/// removeEnvironmentVariable's swapRemove moves the last entry into the
+/// gap, so the order, and so the key, would depend on which of these were
+/// set (b15 CX-F2: a build with GitHub's variables set after one without
+/// ran R's bootstrap again). bootgate's key sorts them (Boot.keyDigest).
 fn dropVolatileEnv(run: *std.Build.Step.Run) void {
     const env = run.getEnvMap();
     for (volatile_env) |k| _ = env.orderedRemove(k);
@@ -5374,14 +5379,28 @@ const Boot = struct {
 
     /// The key's last part, once every gated step exists: each one's
     /// environment (null: the build's own, whose changes do not reach the
-    /// bootstrap's results) and working directory.
+    /// bootstrap's results), by name, and working directory. By name, not
+    /// in the map's order, which depends on what the caller had set: r()'s
+    /// removeEnvironmentVariable is the map's swapRemove, and its
+    /// setEnvironmentVariable appends a name the caller had not set, so a
+    /// shell with R_LIBS, LC_ALL or TZ set and one without gave the same
+    /// variables in another order and ran the bootstrap again (final
+    /// review BLD-2; b15-release R-D44 c).
     fn keyDigest(self: *Boot) []const u8 {
         for (self.runs.items) |run| {
             const env = run.environ_map orelse continue;
-            for (env.keys(), env.values()) |k, v| {
-                self.feed(k);
+            const keys = env.keys();
+            const order = self.ctx.b.allocator.alloc(usize, keys.len) catch @panic("OOM");
+            for (order, 0..) |*o, i| o.* = i;
+            std.mem.sort(usize, order, keys, struct {
+                fn lessThan(ks: [][]const u8, x: usize, y: usize) bool {
+                    return std.mem.lessThan(u8, ks[x], ks[y]);
+                }
+            }.lessThan);
+            for (order) |i| {
+                self.feed(keys[i]);
                 self.feed("=");
-                self.feed(v);
+                self.feed(env.values()[i]);
                 self.feed("\x00");
             }
             if (run.cwd) |c| switch (c) {
