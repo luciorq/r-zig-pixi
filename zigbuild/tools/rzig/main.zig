@@ -35,7 +35,7 @@
 //!
 //! zig is found by find_zig.zig: ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, the
 //! compilers group's zig/ in rzig's own directory, the environment's bin,
-//! PATH, python3 -m ziglang.
+//! PATH, python3 -m ziglang (on Windows then python -m ziglang).
 //! None: rzig names the compilers group and how to install it (groups.zig)
 //! and exits 127. `<name> --rzig-check[=fortran|build-tools|extras|package]`
 //! checks a group's tools instead of compiling (check.zig): the install
