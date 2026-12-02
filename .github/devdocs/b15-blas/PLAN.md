@@ -634,6 +634,11 @@ messages.
   to Fixups" (merge-blas): the recipe changelog line (the bump), the
   relock, the devdocs index table and build-r.yaml's archive comment
   (merge-release), F31 and F32, F24 and F29.
+- **F32 taken (fixups).** `win_system_dll` (scripts/verify-helpers.sh)
+  never accepts `vcruntime140*`, `msvcp140*`, `vcomp140.*` or
+  `concrt140.*`, whatever System32 holds, so verify-tree's closure,
+  hermetic, verify-toolchain and verify-recommended want the tree's own
+  copy. The host runs are in MERGE-LOG.md, section "fixups".
 
 ## Suggested commits (one per topic)
 

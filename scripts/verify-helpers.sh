@@ -258,11 +258,18 @@ needed_of() {
 # Windows: succeeds when DLL $1 is the system's: an API set name
 # (api-ms-win-*, ext-ms-*, resolved by the loader, no file of that name) or
 # a file in System32. (MSYS file tests ignore case, as the loader does.)
+# The VC++ runtime (vcruntime140*, msvcp140*, vcomp140, concrt140) never
+# is, even where System32 has it: Windows does not ship it (the VC++
+# redistributable does, as on GitHub's images and kappa), so a tree whose
+# binary imports it must hold its own copy (b15-blas F32).
 if [ "$OS" = windows ]; then
   WIN_SYSTEM32="$(cygpath -u "${SYSTEMROOT:-C:\Windows}")/System32"
 fi
 win_system_dll() {
-  case "$1" in [Aa][Pp][Ii]-[Mm][Ss]-[Ww][Ii][Nn]-*|[Ee][Xx][Tt]-[Mm][Ss]-*) return 0 ;; esac
+  case "$1" in
+    [Aa][Pp][Ii]-[Mm][Ss]-[Ww][Ii][Nn]-*|[Ee][Xx][Tt]-[Mm][Ss]-*) return 0 ;;
+    [Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]140*|[Mm][Ss][Vv][Cc][Pp]140*|[Vv][Cc][Oo][Mm][Pp]140.*|[Cc][Oo][Nn][Cc][Rr][Tt]140.*) return 1 ;;
+  esac
   [ -f "$WIN_SYSTEM32/$1" ]
 }
 
