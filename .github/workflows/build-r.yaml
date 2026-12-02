@@ -361,11 +361,12 @@ jobs:
       # is not packaged. verify-package checks the archives
       # themselves, the base and this platform's three group archives as
       # downloaded above (it does not rebuild them), extracted elsewhere
-      # one after the other, in four scenarios: the base alone (and the
+      # one after the other, in five scenarios: the base alone (and the
       # recommended packages' archive over it, when the step above made
-      # one), then with
-      # the compilers group, then with the build-tools group, then with
-      # the extras group (cmake, feat-extras-group). R and
+      # one), then with the compilers group, then with the build-tools
+      # group, then with the extras group (cmake, feat-extras-group), then
+      # all of them extracted by the OS's own tools into a non-ASCII path,
+      # used and moved (b15-release SR5). R and
       # packages compiled with them run with nothing from the build env
       # (unix: env -i, TLS with the shipped CA bundle; Windows: what must
       # load from the tree alone runs with only bin\x64 and System32 on

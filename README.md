@@ -30,8 +30,9 @@ A release is published by hand, not on every merge: universe's newest
 is build 14 (R 4.6.2, all six platforms, published 2026-11-30); build
 15 is next. `win-arm64` is published since build
 11: R and the groups go through the same CI steps as `win-64`, on
-GitHub's `windows-11-arm` runner, where the build tools (MSYS2's x64
-binaries) run under x64 emulation.
+GitHub's `windows-11-arm` runner. Its build tools are aarch64 builds
+since build 15 (until build 14 they were MSYS2's x64 binaries, run
+under x64 emulation).
 
 ```bash
 pixi init my-r-project
@@ -91,17 +92,16 @@ pixi add r-zig-toolchain
   (`.github/devdocs/b14-l4/PLAN.md`, F39, U6).
 - `r-zig-extras` (cmake, conda-forge's) is for packages that build a
   bundled library with CMake (nloptr, for example).
-- `r-zig-msys2-tools` (build 15 only, Windows only, an opt-in add-on;
-  removed in build 16): MSYS2's userland (conda-forge's m2 packages:
-  bash, make, coreutils, sed, grep, gawk, which, findutils, patch, tar,
-  gzip), the build tools until build 14, for a package whose Windows
-  scripts need MSYS2. R does not take it by itself: set
-  `R_CUSTOM_TOOLS_PATH` to the environment's `Library\usr\bin`, then
-  `Library\lib\R\bin\toolchain\usr\bin` (the build tools' pkg-config
-  and zip), separated by `;`, and `CMAKE_GENERATOR=MSYS Makefiles` (with
-  pixi, in `[activation.env]`). With the standalone archives or the
-  wheels, point `R_CUSTOM_TOOLS_PATH` at Rtools45's or Git for Windows'
-  `usr\bin` the same way.
+- No group holds MSYS2 since build 15 (until build 14 the build tools
+  were MSYS2's, conda-forge's m2 packages). For a package whose Windows
+  scripts need an MSYS2 userland, set R's own `R_CUSTOM_TOOLS_PATH` to
+  Rtools45's or Git for Windows' `usr\bin`, then R's build tools'
+  `usr\bin` (`R_HOME\bin\toolchain\usr\bin`; in a conda env
+  `Library\lib\R\bin\toolchain\usr\bin`) for their pkg-config and
+  zip, separated by `;`, and `CMAKE_GENERATOR=MSYS Makefiles` (with
+  pixi, in `[activation.env]`). It replaces the build tools on R's
+  `PATH`, the same with the conda packages, the standalone archives and
+  the wheels.
 - `r-zig-native-tools` (Windows): build 14's opt-in native set, which
   is `r-zig-build-tools` itself since build 15. Build 15 keeps the name
   as an empty package that depends on `r-zig-build-tools`; build 16
@@ -127,9 +127,9 @@ included. It needs no group to use:
 pixi add r-zig-recommended
 ```
 
-R's tcltk package is the add-on `r-zig-tcltk` (build 13 on; every
-platform but win-arm64, where conda-forge has no Tk 8.6), pinned the
-same way and bringing conda-forge's `tk`:
+R's tcltk package is the add-on `r-zig-tcltk` (build 13 on; win-arm64
+too from build 15, with conda-forge's Tk 8.6.13), pinned the same way
+and bringing conda-forge's `tk`:
 
 ```bash
 pixi add r-zig-tcltk
@@ -156,7 +156,7 @@ the environment (`pixi shell`, `conda activate`) or start R with
 - On Windows, Rtools is not needed: r-zig's build tools take its place.
   R puts the build tools first on `PATH`, in R and under `R CMD`,
   whatever `PATH` holds; set `R_CUSTOM_TOOLS_PATH` to use others (an
-  MSYS2 userland: `r-zig-msys2-tools` above). pkgbuild's
+  MSYS2 userland, above). pkgbuild's
   "Rtools is required" warning, printed by `with_build_tools()` callers
   such as devtools, can be ignored. With the tools first, R code's `system()` and `Sys.which()`
   still find `find`, `sort`, `expand`, `hostname`, `timeout`, `whoami`,
@@ -371,13 +371,13 @@ carry their libraries are to be reviewed again in a later build
 On linux-64 and linux-aarch64, a curated set of CRAN packages (Rcpp,
 data.table, xml2, cli, vctrs, ... and their dependencies) is built by
 r-zig into a CRAN-like binary repository, served from this repository's
-GitHub Releases (from build 14; not published yet). With it first in
+GitHub Pages site (from build 15; not published yet). With it first in
 `repos`, `install.packages()` installs binaries with no compiler, then
 falls back to CRAN's sources:
 
 ```r
 options(repos = c(
-  RZIG = sprintf("https://github.com/luciorq/r-zig-pixi/releases/download/repo/linux-%s-rzig1/%s",
+  RZIG = sprintf("https://luciorq.github.io/r-zig-pixi/linux/linux-%s-rzig1/%s",
                  R.version$arch, sub("^([0-9]+\\.[0-9]+).*", "\\1", getRversion())),
   CRAN = "https://cloud.r-project.org"))
 ```
@@ -421,8 +421,9 @@ pixi run -e pkg conda-consume
 `dist/conda/<platform>/r-zig-slim-*.conda`, `r-zig-compilers-*.conda`,
 `r-zig-build-tools-*.conda`, `r-zig-extras-*.conda`,
 `r-zig-toolchain-*.conda`, `r-zig-recommended-*.conda`,
-`r-zig-tcltk-*.conda` (not on win-arm64) and, on Windows,
-`r-zig-native-tools-*.conda`, via
+`r-zig-tcltk-*.conda` and, on Windows, `r-zig-native-tools-*.conda`
+(build 14's name, now an empty package that brings
+`r-zig-build-tools`), via
 `rattler-build`, using this repo's own recipe (`recipe/recipe.yaml`), and
 tests each one in a fresh environment of its own. Useful for testing a
 change to the build before publishing, or for producing a package for a
@@ -430,9 +431,8 @@ platform not published upstream. Each run empties `dist/conda` first, so
 the previous run's packages do not survive it. `conda-consume` then
 installs them as a user does: a fresh pixi workspace from `dist/conda`,
 with `r-zig-slim` alone, with each group, with `r-zig-toolchain` and
-with `r-zig-recommended`, with `r-zig-tcltk` (not on win-arm64) and, on
-Windows, with `r-zig-compilers` and `r-zig-native-tools` (no MSYS2
-tools), each in an environment of its own, where it
+with `r-zig-recommended`, with `r-zig-tcltk` and, on Windows, with
+`r-zig-native-tools`, each in an environment of its own, where it
 runs the recipe's tests through pixi's activation. CI runs
 both on every `conda-package` leg, before the publish.
 
@@ -488,7 +488,7 @@ archives and their checks:
 ```bash
 pixi run package-toolchain   # the three group archives (runs toolchain first)
 pixi run verify-toolchain    # static checks of the toolchain tree (records, copies, closures)
-pixi run verify-package      # the base archive, then the four scenarios with the group archives
+pixi run verify-package      # the base archive, then the five scenarios with the group archives
 ```
 
 R's recommended packages have a tree of their own,
@@ -629,37 +629,61 @@ environment, without `ZIG_BIN`. `wheel-test` always compiles with the
 pixi run -e minimal build              # the installed tree, libraries vendored
 pixi run -e minimal verify-tree        # its static checks
 pixi run -e minimal package-toolchain  # the toolchain tree and its three group archives
+pixi run -e minimal recommended        # R's 15 recommended packages for this flavor
 pixi run -e minimal verify-package     # archive the tree, check the archives relocated
-pixi run -e wheel wheel                # -> dist/wheel/{r_zig,r_zig_compilers,r_zig_build_tools,r_zig_toolchain}-4.6.2-*.whl
+pixi run -e wheel wheel                # -> dist/wheel/r_zig{,_compilers,_build_tools,_extras,_toolchain,_recommended}-4.6.2.post15-*.whl
 pixi run -e wheel wheel-test           # pip-install them into fresh venvs, a group at a time, and use them
 ```
 
-`wheel` takes GNU make for `r-zig-build-tools` from the toolchain tree,
-so it needs `pixi run -e minimal toolchain` first (`package-toolchain`
-runs it, and `verify-package` needs the group archives it makes).
+`wheel` takes the build tools for `r-zig-build-tools` from the toolchain
+tree (`pixi run -e minimal toolchain`, which `package-toolchain` runs)
+and the recommended packages from `dist/recommended/minimal/R-<ver>-zig`
+(`pixi run -e minimal recommended`); it stops, naming the task, when
+either is missing.
 
-The four wheels split as the conda packages do, for Linux, macOS and
-Windows (win_amd64 and win_arm64 since build 13; there `wheel-test` runs
-`scripts/wheel-test-windows.py`), less the extras group and the recommended packages,
-which have no wheel yet. `r-zig` (import name `r_zig`) is the whole
-relocatable `minimal` tree, rzig included, plus console scripts
-`R`/`Rscript` and `r_zig.r_home()` for embedders such as rpy2; it
-installs packages that need no compiling. To compile packages, add
-r-zig-toolchain (r-zig-compilers and r-zig-build-tools). r-zig-compilers
-brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/) package
-as the C/C++ compiler, so no system compiler is needed; alone, it
-installs packages that have no configure script and whose Makevars only
-sets variables, and compiles such code at run time (`R CMD SHLIB`:
+Six wheels split as the conda packages do, for Linux, macOS and Windows
+(win_amd64 and win_arm64; there `wheel-test` runs
+`scripts/wheel-test-windows.py`):
+
+| wheel | holds | requires | conda package |
+|---|---|---|---|
+| `r-zig` | the relocatable `minimal` R tree, rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-slim (minimal profile) |
+| `r-zig-compilers` | linux: libstdc++'s C++ headers; else nothing | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
+| `r-zig-build-tools` | unix: GNU make and zip; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf) | `r-zig` | r-zig-build-tools |
+| `r-zig-extras` | nothing | `r-zig`, PyPI `cmake>=4.4,<4.5` | r-zig-extras |
+| `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
+| `r-zig-recommended` | R's 15 recommended packages, built for minimal | `r-zig` | r-zig-recommended |
+
+No wheel: r-zig-tcltk (the minimal profile has no Tcl/Tk), and on
+Windows r-zig-native-tools (conda only, an empty package for build 14's
+environments; the build-tools wheel is the same set).
+
+`r-zig` (import name `r_zig`) installs packages that need no compiling.
+r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)
+package as the C/C++ compiler, so no system compiler is needed; alone,
+it installs packages that have no configure script and whose Makevars
+only sets variables, and compiles such code at run time (`R CMD SHLIB`:
 Rcpp's `sourceCpp()`, inline, TMB) with no make. r-zig-build-tools
-brings GNU make, for the rest: configure scripts, Makevars rules,
-Objective-C, and installing pkgbuild, pak or devtools
-from source once. There is no r-zig-extras wheel yet: `pip install
-cmake` gives PyPI's cmake. None of the four is on PyPI yet: install them from
-`dist/wheel`, ziglang first, so that pip needs no index for the rest:
+brings make and the tools for the rest: configure scripts, Makevars
+rules, Objective-C, and installing pkgbuild, pak or devtools from
+source once. r-zig-extras holds no file: r-zig's `R_HOME/etc/Rprofile.site`
+puts the PyPI cmake installed next to it first on `PATH` at every R
+start (not with `--vanilla`), so a configure script or
+`Sys.which("cmake")` finds it with no setup.
+
+Every wheel of one build has the version `<R version>.post<build>`
+(4.6.2.post15 is build 15 of R 4.6.2, the conda build number) and
+requires the others exactly (`==`). Upgrade them together:
+`pip install -U r-zig-toolchain` (and `r-zig-recommended` when
+installed); `pip install -U r-zig` alone leaves the groups at the old
+build, and `pip check` names their pins.
+
+Not on PyPI yet: install from `dist/wheel`, ziglang and cmake first, so
+that pip needs no index for the rest:
 
 ```bash
-pip install 'ziglang>=0.17.1,<0.17.2'
-pip install --no-index --find-links dist/wheel r-zig-toolchain
+pip install 'ziglang>=0.17.1,<0.17.2' 'cmake>=4.4,<4.5'
+pip install --no-index --find-links dist/wheel r-zig-toolchain r-zig-recommended
 ```
 
 ziglang is an upstream zig build. On macOS it links its own libc++
@@ -712,19 +736,13 @@ beside it:
   the same files).
 - **The build-tools group**, one per platform:
   `R-<ver>-<platform>-build-tools.tar.gz` (`.zip` on Windows, about
-  18 MB). GNU make on linux and macOS, which R puts first on its `PATH`;
-  on Windows sh, make and the tools R's makefiles and `configure.win`
-  scripts run (MSYS2's, from conda-forge's m2 packages: bash, make,
-  coreutils, sed, grep, gawk, which, findutils, patch, tar and, build
-  14 on, gzip), pkg-config
-  (pkgconf) and zip (Info-ZIP's, both built from source; zip build 14
-  on), with the DLLs
-  they load, in `usr/bin`,
-  and MSYS's mount table in `etc/fstab`. R puts `usr/bin` first on
-  `PATH`, in R and under `R CMD`. On Windows it also holds, build 14
-  on, the native set in `native/bin` (busybox-w32, GNU make, zip and
-  pkgconf, built with zig),
-  which R puts first instead when `R_ZIG_NATIVE_TOOLS=1`. The binutils R's Makeconf names on
+  4.4 MB on win-64). GNU make and Info-ZIP's zip on every OS; on
+  Windows also sh and the tools R's makefiles and `configure.win`
+  scripts run: busybox-w32 (as `sh.exe` and `bash.exe`, and r-zig's
+  small applet launcher under every other tool's name, which starts
+  busybox), cygpath and pkg-config (pkgconf). All are built from source
+  with zig, in `usr/bin`; no MSYS2 program since build 15. R puts
+  `usr/bin` first on `PATH`, in R and under `R CMD`. The binutils R's Makeconf names on
   Windows (nm, objdump, strip, dlltool, windres, as) come with R itself,
   in `R_HOME/bin/toolchain` beside gcc.exe: they are rzig, which reads
   and writes COFF itself and runs `zig dlltool`, `zig rc` and `zig cc`,
@@ -786,10 +804,15 @@ rzig's message says which archive to extract or what to put on `PATH`.
 
 `pixi run package` makes the base archive of the environment's flavor,
 `pixi run package-toolchain` the group archives and `pixi run
-package-recommended` the recommended packages' archive, in `dist/`; CI
-keeps the base archives for a week and the group archives for 30 days
-(see CI), and makes no recommended packages' archive. No release
-publishes them yet.
+package-recommended` the recommended packages' archive, in `dist/`. CI
+makes all of them on the full tier's legs: the bases and the
+recommended archives of slim, minimal and full, which it keeps 30 days
+from a dispatch (7 from other runs), and the group archives (30 days).
+Each release from build 15 on publishes them on the GitHub Release
+`v<R version>-<build>` (for example `v4.6.2-15`), with `SHA256SUMS`, an
+attestation of every archive and wheel, and the source of every GPL,
+LGPL and MPL part (`R-<ver>-<build>-sources.tar` and its
+`SOURCES-MANIFEST.tsv`); none is published yet.
 
 ### Older Linux HPC servers
 
@@ -820,8 +843,9 @@ the same steps in the same order on
 every OS, on the installed tree, which is the tree the standalone base
 archive packs), and `conda-package` for all six subdirs (linux-64,
 linux-aarch64, osx-arm64, osx-64, win-64, win-arm64; it builds
-r-zig-recommended, and the full tier's `default` build legs build and
-verify R's recommended packages too). Publishing to the `universe`
+r-zig-recommended; and the build legs build and verify R's recommended
+packages too: every `minimal` leg, and in the full tier the `default`
+and `full` legs). Publishing to the `universe`
 channel on prefix.dev (OIDC trusted publishing) happens only in a
 dispatch of `build.yaml` on `main`, once, in the `conda-publish` job
 after all six `conda-package` legs passed, and only while the
@@ -853,15 +877,18 @@ the tree (`verify-toolchain`) and uploads the archives as the artifact
 `toolchain-<OS>-<arch>` (for example `toolchain-Linux-X64`). Every build
 leg downloads its platform's archives first and unpacks them
 (`unpack-toolchain`), so `contract` compiles in the compile tree. The
-packaging legs (`default` on all six platforms, `minimal`) run
-`verify-package`: the base archive, then the four scenarios with the
-downloaded group archives (the base alone, with the compilers group,
-with the build-tools group, with the extras group). They upload the base archive as
-`standalone-<env>-<runner>` (for example `standalone-default-macos-latest`).
-The base archives are kept for 7 days, the group archives for 30, as
-long as GitHub lets a run's failed legs be re-run (they download them
-again); nothing publishes the archives yet. A platform whose `toolchain` leg fails fails only its own
-build legs.
+packaging legs (`default`, `minimal` and `full`) run `verify-package`: the base archive, then the five scenarios with the
+downloaded group archives (the base alone, with the recommended
+packages' archive over it when the leg made one; with the compilers
+group; with the build-tools group; with the extras group; and the
+archives extracted by the OS's own tools into a non-ASCII path, used,
+then moved). They upload the base archive and the recommended
+packages' archive as `standalone-<env>-<runner>` (for example
+`standalone-default-macos-latest`). The base and recommended archives
+are kept 30 days from a dispatch (a release takes them from that run)
+and 7 days from other runs, the group archives 30; a release
+(release.yaml) publishes them. A platform whose `toolchain` leg fails
+fails only its own build legs.
 
 `upstream-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
 shared by both workflows) on `default` for all six runners
@@ -873,11 +900,10 @@ requests labelled `upstream-zig`. Every commit already compiles packages
 with upstream zig through the wheel tests, whose compiler is PyPI's
 `ziglang`.
 
-The build, upstream-zig, stress, repo and win-binary workflows are
-gated behind one repo variable, an emergency kill switch rather than a
-cost control (hosted runners are free for this public repo); gen-config
-(a dispatch, or a push that changes its own files) and release (its own
-switch, below) do not read it:
+The build, upstream-zig, stress, repo, release-check, win-binary and
+gen-config workflows are gated behind one repo variable, an emergency
+kill switch rather than a cost control (hosted runners are free for
+this public repo); release (its own switch, below) does not read it:
 
 ```bash
 gh variable set ENABLE_HOSTED_JOBS --body false  # pause all CI jobs
@@ -897,14 +923,17 @@ gh variable delete CONDA_PUBLISH             # after universe and a fresh env ch
 ```
 
 Two more workflows publish, each only on a manual dispatch on `main`
-with a switch of its own, unset by default and set for one publish:
-`release.yaml` (the standalone archives and the wheels of one full-tier
-`build.yaml` run on `main`, as a GitHub Release, and with its `pypi`
-input on PyPI, whose trusted publishers are not registered yet) needs
-`R_ZIG_RELEASE=true`; `repo.yaml` (the linux binary package
-repository, experimental) builds and tests on any dispatch and uploads
-to GitHub Releases only with its `publish` input and
-`R_ZIG_REPO_PUBLISH=true`. Neither has published anything yet.
+with a switch of its own, unset by default and set for one release:
+`release.yaml` (`R_ZIG_RELEASE=true`) puts the archives and wheels of
+the dispatch that published conda on a GitHub Release, first as a
+draft, with the copyleft sources and attestations, and, once that
+release is published, the wheels on PyPI (a TestPyPI rehearsal first;
+each index's upload waits for the owner's approval of its GitHub
+environment); `repo.yaml` (`R_ZIG_REPO_PUBLISH=true` and its `publish`
+input; experimental) deploys the linux binary package repository to
+GitHub Pages and installs from it. `release-check.yaml` then checks a
+release on all six platforms as a user gets it. The steps are
+`.github/devdocs/RELEASE.md`'s. Neither has published anything yet.
 
 ## More detail
 

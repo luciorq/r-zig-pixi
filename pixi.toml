@@ -144,10 +144,12 @@ verify-tree = "bash scripts/verify-tree.sh"
 # libraries, zigbuild/tools/vendor.zig). It is the base (B19): the toolchain groups are
 # package-toolchain's archives, below.
 package = { cmd = "bash scripts/package-standalone.sh", depends-on = ["install"] }
-# The archives' own checks, in four scenarios (PHASE3 section 8,
+# The archives' own checks, in five scenarios (PHASE3 section 8,
 # feat-extras-group): the base archive extracted elsewhere, then the
 # compilers, the build-tools and the extras archive beside it, one after
-# the other; R and packages compiled with them run
+# the other, then all of them extracted by the OS's own tools into a
+# non-ASCII path, used and moved (b15-release SR5); R and packages
+# compiled with them run
 # with nothing from the build env (unix: env -i, TLS with the shipped CA
 # bundle; Windows: rzig's dry runs, the binutils Makeconf names (rzig's), OpenMP C
 # and Fortran packages loaded with PATH = bin\x64 + System32), and the

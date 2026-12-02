@@ -26,14 +26,14 @@ What the project aims for (the user, 2026-11-26):
   `/bin/sh -c` line that runs `cp` and `chmod` from PATH, then
   `codesign`) and, for a vendored library that names another by the
   env's path, `install_name_tool` and `codesign`; and it names no shell
-  from PATH on any OS (b15-hostleaks-small HL2, D-H2 a; b15-rzig RV6,
-  RV7, F-RZ40).
+  from PATH on any OS (b15-rzig HL2, D-H2 a; RV6, RV7, F-RZ40).
 - **Packages just build.** CRAN and Bioconductor packages, with C++,
   Fortran or system libraries, install from source. On Windows the
   system libraries come from zig-built `zig-*` packages
   (libs-zig-pixi).
 - **Binary packages where they help.** A curated linux binary package
-  repository, and native Windows build tools without MSYS2.
+  repository, and native Windows build tools without MSYS2 (build 15:
+  busybox-w32, make, zip, cygpath and pkgconf, built with zig).
 
 How the work is done:
 
@@ -44,10 +44,10 @@ How the work is done:
   Everything comes from the env or the toolchain.
 - **Layered toolchain.** A minimal base (R, `r-zig-slim`) plus
   optional groups (compilers, build tools, extras) and add-ons (the
-  recommended packages, tcltk, Windows' native tools; the native tools
-  are a separate package on conda only, and in the standalone
-  toolchain they are `native/` in the build-tools archive). A user installs
-  only what they need.
+  recommended packages, tcltk). Since build 15 Windows' native tools
+  are the build-tools group itself, on every channel (conda's
+  r-zig-native-tools is an empty package that brings it, for build
+  14's environments). A user installs only what they need.
 - **Both zigs.** Everything works with conda-forge zig and with
   upstream zig (PyPI ziglang), the reference. A conda-forge quirk gets
   an isolated workaround.

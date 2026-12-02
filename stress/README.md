@@ -27,7 +27,7 @@ The groups follow the brief:
 | group | what it tests | rows |
 |---|---|---|
 | g3 | C libraries from the env (rzig's `-I`/`-L` rule) | curl, openssl, xml2, gert, units, systemfonts, textshaping, ragg, jpeg, magick, hdf5r, ncdf4, gsl, Rmpfr, RPostgres |
-| g4 | own build systems and bundled code | nloptr, s2, igraph, stringi, stringi:bundled, qs2, fst, geos, Rhdf5lib, Rsamtools, zigcmake (Windows) |
+| g4 | own build systems and bundled code | nloptr, s2, igraph, stringi, stringi:bundled, qs2, fst, geos, Rhdf5lib, Rsamtools, maps, zigcmake (Windows) |
 | g5 | code from another language's toolchain, linked by rzig ("Rust and Go" below) | gifski, tok (linux, macOS), cgo; with rustup's Rust (`--rust`, Windows on ARM, the b15-langs probe): rxtpl, svtpl, gifski:rustup, tok:rustup |
 | g2 | C++ across a library boundary (the C++ ABI risk) | lwgeom, sf, terra, gdalraster, RcppParallel, RcppParallel:system-tbb, protolite, RProtoBuf, arrow, arrow:source, V8, cxxmix (last) |
 | g1 | heavy C++ | Rcpp, RcppArmadillo, lme4, DESeq2, scran, StanHeaders, rstan, duckdb, mlpack |
@@ -59,10 +59,11 @@ runs Rscript through make's `$(shell)` in its Makevars; its smoke checks
 the lines that name R_HOME and prints the others (R and Rscript by bare
 name, which R CMD does not put on PATH on linux: delta, 2026-11-30).
 `autovars` (Windows, b15-stress ST11) has a Makevars.win per-file flag,
-`f1-CPPFLAGS`, which Makeconf.win adds through `$($*-CPPFLAGS)`: make
-compiles it, and rzig build's tier 1, which expands make's automatic
-variables to nothing, stops at f1.c's `#error` until the rzig lane's RV9
-(chore-review-consistency N1). `cgo` is the Go row ("Rust and Go").
+`f1-CPPFLAGS`, which Makeconf.win adds through `$($*-CPPFLAGS)`: rzig
+build sends a package with such a flag to make (b15-rzig RV9, D-RZ4),
+which compiles f1.c with it (kappa, the b15-langs round 2 run: ok).
+Before build 15 tier 1 read the automatic variable as "" and stopped at
+f1.c's `#error` (chore-review-consistency N1). `cgo` is the Go row ("Rust and Go").
 `cxxmix` (b15-stress ST7), the last row, has no code: its smoke loads
 into one R process those of a fixed list of 25 C++, Rust and Go
 packages (smoke/cxxmix.R's `pkgs`: Rcpp to cgo) that the run installed,
