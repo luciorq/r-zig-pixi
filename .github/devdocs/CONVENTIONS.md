@@ -18,7 +18,16 @@ What the project aims for (the user, 2026-11-26):
   without it), and rzig adds the SDK's `System/Library/Frameworks` and
   `usr/lib` to package compiles when `xcrun` finds one, and warns on a
   link when it finds none (rzig darwin.zig; b13-rzig D3, D4). Installing
-  the published packages needs no SDK.
+  the published packages needs no SDK. On every unix, R's scripts and
+  make's recipes run the system's `/bin/sh`, as for any R (POSIX names
+  it; hermetic-check.sh allows it). Beyond that, R's build takes no
+  program from the host on linux; on macOS only the SDK exception's
+  `xcrun`, rzig's ad-hoc signature (zigbuild/tools/rzig/build.zig: a
+  `/bin/sh -c` line that runs `cp` and `chmod` from PATH, then
+  `codesign`) and, for a vendored library that names another by the
+  env's path, `install_name_tool` and `codesign`; and it names no shell
+  from PATH on any OS (b15-hostleaks-small HL2, D-H2 a; b15-rzig RV6,
+  RV7, F-RZ40).
 - **Packages just build.** CRAN and Bioconductor packages, with C++,
   Fortran or system libraries, install from source. On Windows the
   system libraries come from zig-built `zig-*` packages
