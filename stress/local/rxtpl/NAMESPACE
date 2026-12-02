@@ -1,0 +1,4 @@
+useDynLib(rxtpl, .registration = TRUE)
+export(hello)
+export(rx_panic)
+export(rx_catch)

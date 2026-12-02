@@ -1,0 +1,13 @@
+Package: svtpl
+Version: 0.1.0
+Title: The savvy 0.11.0 Template, for r-zig's Stress Suite
+Description: Made with savvy-cli 0.11.0's init for r-zig's stress suite
+    (stress/README.md). Its Makevars.win exports CC and CARGO_LINKER to
+    cargo and takes the target from R's C compiler (-dumpmachine); its
+    release profile aborts on a panic.
+License: MIT
+Encoding: UTF-8
+SystemRequirements: Cargo (Rust's package manager), rustc
+NeedsCompilation: yes
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>
