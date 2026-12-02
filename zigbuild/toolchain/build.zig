@@ -253,6 +253,8 @@ pub fn build(b: *std.Build) !void {
     for ([_]std.Build.LazyPath{
         b.path("conda.zig"),
         b.path("wheel.zig"),
+        // the openblas-zen-check task's tool (b15-blas OB-1), run by `zig run`
+        b.graph.cwdRelativePath(b.fmt("{s}/../tools/openblas_zen_check.zig", .{root_abs})),
         b.path("pkgconf.zig"),
         b.path("make.zig"),
         b.path("busybox.zig"),
@@ -831,7 +833,7 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         if (d.vendored) {
             var it = dir.iterate();
             while (try it.next(io)) |e| {
-                // links (lib/libopenblas.so, the vendor step's) name a copy
+                // links name a copy (the vendor step makes none since b13-build N7)
                 if (e.kind != .file) continue;
                 if (os == .windows and !std.ascii.endsWithIgnoreCase(e.name, ".dll")) continue;
                 if (!pathExists(io, b.fmt("{s}/{s}/{s}", .{ env, d.from, e.name }))) continue;

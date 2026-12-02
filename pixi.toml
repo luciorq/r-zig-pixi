@@ -252,6 +252,15 @@ ci-trigger = "gh workflow run build.yaml --ref main"
 # databaseId if you need an exact target instead — see `gh run view
 # <run-id> --json jobs --jq '.jobs[] | {name, databaseId}'`.
 ci-rerun-failed = "gh run rerun --failed $(gh run list --workflow=build.yaml --limit 1 --json databaseId --jq '.[0].databaseId')"
+# --- the win-64 openblas pin (b15-blas OB-1) ---
+# Exits 0 when a candidate's openblas.dll has no OpenBLAS 0.3.34 Zen 4/5
+# block (b14-openblas F1): then [feature.openblas.target.win-64] may go.
+# Reads the DLL only, on any OS: `pixi run openblas-zen-check <dll>...`.
+# A .conda's DLL: `unzip -p <pkg>.conda 'pkg-*.tar.zst' | zstd -d | tar -x
+# Library/bin/openblas.dll` (this env's tools). Its unit tests run in
+# toolchain-test (CI's toolchain job), or alone: `zig test
+# zigbuild/tools/openblas_zen_check.zig`.
+openblas-zen-check = "zig run zigbuild/tools/openblas_zen_check.zig --"
 
 # No [dependencies]: what R's build envs install is in three features
 # (b13-env-ci L8), so that minimal does not repeat the toolchain:
@@ -541,7 +550,10 @@ openblas = "*"
 # PRs #6014 and #6027 (b14-openblas). 0.3.34's dgemm blocking for AMD
 # AVX-512 CPUs overruns the Haswell kernel's stack buffer on Windows
 # (OpenBLAS #6013, conda-forge/openblas-feedstock#196): ar.ols crashed
-# on Zen 4/5 runners (b13-fixes F14, chore-release-13 F1).
+# on Zen 4/5 runners (b13-fixes F14, chore-release-13 F1). win-arm64 keeps
+# 0.3.34: the block and the kernel are x86_64 code. The unpin check
+# (b15-blas OB-1): `pixi run openblas-zen-check` on the candidate's
+# openblas.dll exits 0.
 [feature.openblas.target.win-64.dependencies]
 libopenblas = "0.3.33.*"
 openblas = "0.3.33.*"
