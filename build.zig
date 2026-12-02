@@ -5012,6 +5012,15 @@ const Boot = struct {
         // tcltk loads without starting Tk (unix; the rewrite step loads it
         // in full): no display is opened, and none is warned about
         run.setEnvironmentVariable("R_DONT_USE_TK", "1");
+        // .libPaths() holds R's own library only: base's code database
+        // keeps the list the bootstrap ran with, and the R_HOME step below
+        // makes only R_HOME's entries relative. A user library that
+        // exists on the build machine (patch 0001's XDG one, from
+        // etc/Renviron's R_LIBS_USER default) or the caller's R_LIBS or
+        // R_LIBS_SITE would ship in base.rdx (b15-rzig F-RZ25).
+        run.setEnvironmentVariable("R_LIBS_USER", b.fmt("{s}/library", .{self.ctx.rhome}));
+        run.removeEnvironmentVariable("R_LIBS");
+        run.removeEnvironmentVariable("R_LIBS_SITE");
         if (self.ctx.buildLdPath()) |p| run.setEnvironmentVariable("R_LD_LIBRARY_PATH", p);
         for (volatile_env) |k| run.removeEnvironmentVariable(k);
         const env = run.getEnvMap();
