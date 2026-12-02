@@ -89,8 +89,8 @@ jobs:
           - os: windows-latest
             build_args: "-- --verbose"
             timeout: 90
-          # as build.yaml's windows-11-arm leg (its MSYS2 tools run under
-          # x64 emulation)
+          # as build.yaml's windows-11-arm leg (its build scripts' MSYS2
+          # tools, x64 binaries, run under x64 emulation)
           - os: windows-11-arm
             build_args: "-- --verbose"
             timeout: 150

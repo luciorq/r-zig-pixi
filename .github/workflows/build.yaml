@@ -53,11 +53,11 @@ on:
 
 # A newer push to a pull request cancels its older run (the group is the
 # pull request's number): the old commit's result no longer matters.
-# Runs on main are never cancelled, since each commit on main is tested
-# and can publish, and neither are manual dispatches: each such run has a
-# group of its own, its run id. So does a pull request event that runs
-# nothing here (another label added), so that it cannot cancel a run of
-# the legs.
+# Runs on main are never cancelled (each commit on main is tested; a
+# dispatch there is the only run that can publish), and neither are
+# manual dispatches: each such run has a group of its own, its run id. So
+# does a pull request event that runs nothing here (another label
+# added), so that it cannot cancel a run of the legs.
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: true
@@ -161,8 +161,10 @@ jobs:
             env: default
             build_args: "-- --verbose"
             timeout: 90
-          # Windows on ARM: as windows-latest; longer, for a runner whose
-          # MSYS2 tools run under x64 emulation.
+          # Windows on ARM: as windows-latest; longer, for a runner where
+          # the build scripts' MSYS2 tools (the dev env's m2 packages, x64
+          # binaries, until `zig build conda`, decision 5 a) run under x64
+          # emulation. The build tools R ships there are aarch64 builds.
           - os: windows-11-arm
             env: default
             build_args: "-- --verbose"
@@ -329,7 +331,7 @@ jobs:
             runner: windows-latest
           - name: win-arm64
             runner: windows-11-arm
-            timeout: 120  # its MSYS2 tools run under x64 emulation
+            timeout: 120  # the recipe's MSYS2 build tools (m2, x64) run under x64 emulation
     # 90, not 300: the longest leg (win-64, from-scratch rattler-build
     # sandbox) takes ~15 min when healthy; windows-latest's MSYS spawn
     # flake has hung a build inside this sandbox before (2026-09-20),

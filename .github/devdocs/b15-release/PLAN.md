@@ -698,6 +698,15 @@ mirror.zig skips this MIT block either way.
 Checks: actionlint 1.7.12 with shellcheck on release.yaml (and the
 other changed workflows), rc 0, no finding (b15/final/rfix/logs/).
 
+### Workflow comments (series 089)
+
+| id | what was wrong | fix |
+|---|---|---|
+| PKG-1, REL-4, REC-2 | build-r.yaml's SOURCE_DATE_EPOCH comment (series 079) said the step makes "two runs of one commit give the same archives", the base's `Built:` and the wheels included. F59 and F60 say otherwise: only the three group archives and a zip of one tree are the same bytes; the base and recommended archives, and the r-zig and r-zig-recommended wheels made from those trees (I), still carry R's clocks and tempdir() paths. On a pull request the checkout is the test merge commit, whose time changes when GitHub makes it again (I) | the comment says what holds and names F59, F60 as open. Options a/b/c ("Open after the follow-up", above) stay for the user's next menu, before the publish dispatch. RELEASE.md says nothing on it until the user picks (b would add its sentence) |
+| PKG-9 | toolchain.yaml's header said the build-tools group is "unix usr/bin/make and Windows usr/ and etc/"; since build 15 Windows has no etc/, and unix usr/ holds zip too | "usr/ (build-tools: make and zip; Windows also busybox-w32, the applet launcher, cygpath and pkgconf)" |
+| PKG-10 | build-r.yaml said CI pins "the pixi that wrote pixi.lock, bumped with it"; the relock 1cf4c9cd521a (series 057) was written by pixi 0.85.0, and every workflow pins v0.84.2 (which reads it: `lock --check` rc 0, review-packaging probe/lockcheck.log) | the comment now says a pixi that reads pixi.lock unchanged, bumped when the lock needs a newer one. Bumping setup-pixi to v0.85.0 in every workflow is a CI change for a later wave |
+| REC-20 | build.yaml said each commit on main "can publish"; only a dispatch on main can (conda-publish's `if`). The windows-11-arm timeout comments said "its MSYS2 tools run under x64 emulation" | merge-release Deferred 8's sentence. The emulation comments stay true for the build (the dev env's and the recipe's m2 packages are noarch x64 binaries until decision 5 a's `zig build conda`); they now say they are the build scripts' tools, and that the build tools R ships there are aarch64 builds |
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

@@ -681,3 +681,13 @@ notes (`b15/lanes/blas/COMMITS.md`), in this order:
    (.github/devdocs/README.md, .github/devdocs/b15-blas/PLAN.md,
    .github/devdocs/b15-blas/UPSTREAM-DRAFTS.md,
    .github/devdocs/b15-blas/PROBES.md)
+
+## Final review (2026-12-01)
+
+W5 (b15/final/review-windows, V): build-r.yaml's hermetic step comment
+(series 035) said verify-tree's closure check "on Windows counts any
+DLL in System32 as the system's, the VC++ runtime too (F32)". Since
+series 052 (fixups) win_system_dll never counts the VC++ runtime as the
+system's (verify-helpers.sh: vcruntime140*, msvcp140*, vcomp140,
+concrt140), so the tree must hold it. The comment says so now (series
+089).
