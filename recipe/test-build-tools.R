@@ -5,7 +5,7 @@
 ## U4; linux and macOS since build 15, WD11 a); on Windows also
 ## busybox-w32 (sh, sed, awk, grep and coreutils, one exe with a copy per
 ## name; b14-l4) and pkgconf as pkgconf and pkg-config (B43), and no
-## MSYS2 file (its m2 packages until build 14; r-zig-msys2-tools' since).
+## MSYS2 file (b15 ND-D1 e).
 ## rzig's check finds make (Windows: also sh) there, names
 ## r-zig-compilers for what is missing, and says when the tools are R's
 ## own but not on PATH; R puts that directory first on PATH itself
@@ -294,8 +294,8 @@ if (windows) {
     ## B39's names, the group's: R's Sys.which looks in System32 before
     ## PATH, so a name System32 has too (find, sort, ...: PHASE7 amendment
     ## Am6) is checked by its file, the rest through Sys.which, the paths
-    ## compared normalised (8.3 names). gawk is MSYS2's name, which
-    ## busybox has as awk (b15 ND-4)
+    ## compared normalised (8.3 names). gawk, a name packages' makefiles
+    ## use, is busybox's awk (b15 ND-4)
     names <- c("sh", "bash", "make", "sed", "grep", "awk", "which", "find", "xargs", "patch", "tar",
                "basename", "rm", "cp", "mv", "mkdir", "cat", "tr", "sort", "uname", "chmod", "ln",
                "ls", "expr", "touch", "head", "tail", "wc", "env", "printf", "mktemp", "test")

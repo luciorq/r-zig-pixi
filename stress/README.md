@@ -135,24 +135,10 @@ Useful options (`--help` lists them all):
   `Library/usr/bin` and `Library/mingw-w64/bin` (its MSYS2 and MinGW
   programs), so a tool the build tools lack fails its row with "command
   not found" instead of being found in the env. The env keeps cmake and
-  the libraries. report.md says "Build tools: r-zig".
-- `--msys-tools`: Windows only, a report-only leg to compare with a
-  default one (b15-native ND-7). The rows build with MSYS2's userland
-  instead, as a user of build 15's opt-in has it: `R_CUSTOM_TOOLS_PATH`
-  the libraries env's `Library/usr/bin` (its m2 packages; a conda run adds
-  `r-zig-msys2-tools` to its env), then the build tools' `usr/bin` and the
-  extras' `cmake/bin`, `CMAKE_GENERATOR=MSYS Makefiles`, and the env's
-  `Library/usr/bin` and `Library/mingw-w64/bin` on PATH. report.md says
-  "Build tools: MSYS2". On tree legs that directory is the stress env's,
-  whose m2 packages (pixi.toml's, for the repository's scripts) also
-  include m2-zip, m2-unzip and m2-diffutils, which r-zig-msys2-tools does
-  not bring: MSYS2's zip (`R CMD INSTALL --build`, `utils::zip()`),
-  unzip, diff and cmp then answer, where a user of the opt-in gets the
-  build tools' (Info-ZIP's zip, busybox's others), and the report line
-  says so. The conda legs have r-zig-msys2-tools' set alone. Build 16
-  removes it with r-zig-msys2-tools.
-  (Build 14's `--native-tools` and `--msys-from-tree` are gone: the first
-  is the default, the second is what the default does.)
+  the libraries. report.md says "Build tools: r-zig". r-zig has no MSYS2
+  path since build 15 (b15 decision ND-D1 e), so there is no MSYS2 leg;
+  build 14's `--native-tools` and `--msys-from-tree` are gone too (the
+  first is the default, the second is what the default does).
 - `--strict`: exit 1 when a result differs from its `expect`, or when
   `--libs-smoke` was given and its line is not "pass" (FAIL, or not run).
 - `--libs-smoke[=REF]`: after the rows, run libs-zig-pixi's own
@@ -173,7 +159,6 @@ gh workflow run stress.yaml -f oses='["ubuntu-latest","macos-latest"]' -f packag
 gh workflow run stress.yaml -f packages=g2 -f distribution=both -f channel=universe
 gh workflow run stress.yaml -f packages=all -f skip=heavy -f jobs=2
 gh workflow run stress.yaml -f packages='g3 g4' -f trace=true
-gh workflow run stress.yaml -f oses='["windows-latest"]' -f packages=all -f skip=heavy -f msys_tools=true
 gh workflow run stress.yaml -f oses='["windows-latest","windows-11-arm"]' -f packages='g2 g3 g4' \
   -f distribution=both -f trace=true
 gh workflow run stress.yaml -f oses='["ubuntu-latest","windows-latest"]' -f packages='RcppArmadillo igraph' -f variant=openblas
@@ -185,8 +170,7 @@ distribution (tree, conda or both), the conda channel (local: this run's
 upstream's from `pixi run fetch-zig`), `trace` (`--trace`), the builder
 (`R_ZIG_PKG_BUILDER`: auto, R CMD INSTALL and R CMD SHLIB through rzig
 build where the call qualifies, patch 0013; or make, the make path for
-every package and shared object, a make reference) and
-`msys_tools` (false by default; true passes `--msys-tools` on Windows),
+every package and shared object, a make reference),
 `libs_smoke` (a libs-zig-pixi git ref, empty by
 default; set, it passes `--libs-smoke=<ref>` on the Windows legs only:
 it tests the zig-* libraries only Windows links, and its terra check is
@@ -233,15 +217,11 @@ gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree 
 # 4. the openblas variant's tree (strict; CI5), six runners: windows-11-arm
 #    has the openblas flavor since build 15 (the blas lane's OB-5)
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f variant=openblas -f strict=true
-# 5. Windows' MSYS2 tools, the comparison leg (report only, not strict;
-#    the native-default lane's msys_tools input, which replaces
-#    native_tools and msys_from_tree)
-gh workflow run stress.yaml -f oses='["windows-latest","windows-11-arm"]' -f packages=all \
-  -f distribution=both -f msys_tools=true
 ```
 
-The Windows legs of 1 and 2 build with the native build tools, the
-default since build 15 (the native-default lane). A strict leg can still
+The Windows legs build with the build tools built with zig (busybox-w32,
+GNU make, zip, pkgconf), the only Windows set since build 15. A strict
+leg can still
 fail on CRAN's churn (a new arrow, rstan or StanHeaders) or the network
 after three tries: rerun it, or change the expect with the run id.
 

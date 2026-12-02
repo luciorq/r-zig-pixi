@@ -1,8 +1,8 @@
 #!/bin/sh
 # A CMake consumer of zig-libs (chore-release-12 M-9): CMake (the tree's
 # or the env's, with R's etc/Rcmd_environ defaults: CMAKE_GENERATOR Unix
-# Makefiles for the build tools' GNU make (MSYS Makefiles until build 14
-# and with stress.R --msys-tools), CMAKE_TOOLCHAIN_FILE etc/r-zig.cmake,
+# Makefiles for the build tools' GNU make (MSYS Makefiles until build
+# 14), CMAKE_TOOLCHAIN_FILE etc/r-zig.cmake,
 # which puts each env's
 # zig-libs/<triple> on CMAKE_PREFIX_PATH) configures tools/probe with R's
 # compilers; tools/probe/CMakeLists.txt fails unless every config, library

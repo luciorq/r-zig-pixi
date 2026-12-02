@@ -59,14 +59,6 @@ on:
         type: choice
         options: [auto, make]
         default: auto
-      # b15-native ND-7: the Windows legs build with the build tools
-      # (busybox-w32, GNU make, zip and pkgconf built with zig; the default
-      # since build 15, ND-D1 a), the env's MSYS2 off PATH; this input is
-      # the report-only comparison with MSYS2's userland, build 15's opt-in
-      msys_tools:
-        description: 'Windows legs (stress.R --msys-tools), report-only: build with MSYS2''s userland instead of the build tools, as build 15''s opt-in (R_CUSTOM_TOOLS_PATH the env''s Library/usr/bin first, CMAKE_GENERATOR MSYS Makefiles; conda: r-zig-msys2-tools)'
-        type: boolean
-        default: false
       # b13-stress (W9): libs-zig-pixi's own R smoke test after the rows;
       # Windows legs only (b15-stress ST6): it tests the zig-* libraries,
       # which only Windows links, and its terra check is Windows' (TBB)
@@ -179,7 +171,6 @@ jobs:
           STRESS_JOBS: ${{ inputs.jobs }}
           STRESS_CHANNEL: ${{ matrix.dist == 'conda' && inputs.channel || '' }}
           STRESS_TRACE: ${{ inputs.trace }}
-          STRESS_MSYS_TOOLS: ${{ inputs.msys_tools }}
           STRESS_LIBS_SMOKE: ${{ inputs.libs_smoke }}
           STRESS_STRICT: ${{ inputs.strict }}
           R_ZIG_PKG_BUILDER: ${{ inputs.builder }}
@@ -189,7 +180,6 @@ jobs:
           if [ -n "$STRESS_CHANNEL" ]; then args+=("--conda=$STRESS_CHANNEL"); fi
           if [ -n "$STRESS_SKIP" ]; then args+=("--skip=$STRESS_SKIP"); fi
           if [ "$STRESS_TRACE" = true ]; then args+=("--trace"); fi
-          if [ "$STRESS_MSYS_TOOLS" = true ] && [ "$RUNNER_OS" = Windows ]; then args+=("--msys-tools"); fi
           if [ -n "$STRESS_LIBS_SMOKE" ] && [ "$RUNNER_OS" = Windows ]; then args+=("--libs-smoke=$STRESS_LIBS_SMOKE"); fi
           if [ "$STRESS_STRICT" = true ]; then args+=("--strict"); fi
           if [ "$STRESS_R_ENV" = default ]; then

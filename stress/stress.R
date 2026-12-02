@@ -31,19 +31,6 @@
 #                 programs and the OS's base directories) and, on macOS,
 #                 skip the runner's CMake toolchain file that leaves
 #                 Homebrew out (a tree with its own etc/r-zig.cmake gets none)
-#   --msys-tools  Windows, a report-only leg (b15-native ND-7): build with
-#                 MSYS2's userland instead of the build tools (busybox-w32,
-#                 GNU make, zip, pkgconf, built with zig, in
-#                 R_HOME/bin/toolchain/usr/bin: the default since build 15),
-#                 as a user of build 15's opt-in has it: R_CUSTOM_TOOLS_PATH
-#                 the libraries env's Library/usr/bin (MSYS2's m2 packages;
-#                 a conda run adds r-zig-msys2-tools to its env), then the
-#                 build tools' usr/bin and the extras' cmake/bin, and
-#                 CMAKE_GENERATOR "MSYS Makefiles"; the env's
-#                 Library/usr/bin and Library/mingw-w64/bin stay on PATH.
-#                 Without it they are off PATH on Windows, so a tool the
-#                 build tools lack fails its row. Ignored, with a note,
-#                 elsewhere
 #   --trace       RZIG_TRACE=1: rzig prints its commands into the logs, and
 #                 `rzig build` (patch 0013) its tier; R_ZIG_PKG_BUILDER=make
 #                 in the environment makes every install take the make path
@@ -71,7 +58,7 @@ opt <- function(name, default = NULL) {
   if (nzchar(v)) v else TRUE
 }
 flag <- function(name) isTRUE(opt(name))
-known <- c("skip", "tree", "conda", "out", "jobs", "resume", "keep-path", "msys-tools", "trace", "list",
+known <- c("skip", "tree", "conda", "out", "jobs", "resume", "keep-path", "trace", "list",
            "sysdeps", "strict", "help", "libs-smoke")
 bad <- setdiff(sub("=.*", "", sub("^--", "", grep("^--", argv, value = TRUE))), known)
 if (length(bad)) stop("unknown option: --", paste(bad, collapse = " --"), " (see --help)", call. = FALSE)
@@ -328,7 +315,7 @@ if (!is.null(conda) && !in_ws) {
   absent <- if (nzchar(libs) && dir.exists(libs) && basename(libs) == "stress") setdiff(needed, env_pkgs(libs)) else character()
   if (length(absent)) message("stress: not in the stress env (", libs, ") for ", subdir, ", so not in the conda env: ",
                               paste(absent, collapse = " "))
-  deps <- unique(c("r-zig-slim", "r-zig-toolchain", if (flag("msys-tools") && win) "r-zig-msys2-tools", "pkg-config",
+  deps <- unique(c("r-zig-slim", "r-zig-toolchain", "pkg-config",
                    setdiff(needed, absent)))
   q <- function(x) paste0("\"", x, "\"", collapse = ", ")
   # a sysdep's spec, as pixi.toml's stress feature has it: go's nocgo
@@ -485,39 +472,18 @@ if (os == "macos" && !flag("keep-path") && nzchar(sysroot) && !file.exists(file.
 # first, then the OS's base directories, nothing else (no Homebrew, no
 # Rtools or Strawberry gcc). On Linux and macOS this is scripts/env.sh's
 # rule; env.sh keeps PATH on Windows, so the Windows list is this script's.
-# Windows: the env's MSYS (and MinGW) directories stay off PATH, so the
-# build tools (busybox-w32, GNU make, zip, pkgconf in
-# R_HOME/bin/toolchain/usr/bin, which R puts first; b15 decision ND-D1 a)
+# Windows: the env's Library/usr/bin and Library/mingw-w64/bin (the
+# repository scripts' m2 userland, pixi.toml's toolchain feature) stay off
+# PATH, so the build tools (busybox-w32, GNU make, zip, pkgconf in
+# R_HOME/bin/toolchain/usr/bin, which R puts first; b15 decision ND-D1)
 # answer alone and a tool they lack fails its row, the env keeping cmake
-# and the libraries. --msys-tools (b15-native ND-7, a report-only leg):
-# MSYS2's userland instead, as a user of build 15's opt-in
-# (r-zig-msys2-tools) sets it: R CMD's and the session's PATH start with
-# R_CUSTOM_TOOLS_PATH, the env's Library/usr/bin (its m2 packages), then
-# the build tools' usr/bin (MSYS2's set has no pkg-config) and the extras'
-# cmake/bin; CMake writes MSYS makefiles for MSYS2's make; the env's
-# directories stay on PATH. On tree legs that directory is the stress
-# env's, whose m2 set (pixi.toml's toolchain feature, for the repository's
-# scripts) also has m2-zip, m2-unzip and m2-diffutils, which
-# r-zig-msys2-tools does not bring: there MSYS2's zip (R CMD INSTALL
-# --build, utils::zip()), unzip, diff and cmp answer, where a user of the
-# opt-in gets the build tools' (Info-ZIP's zip, busybox's others;
-# b15-native review R7). The conda legs' env has r-zig-msys2-tools' set
-# alone.
-msys_tools <- flag("msys-tools") && win
-if (flag("msys-tools") && !win) message("stress: --msys-tools is for Windows; ignored (", os, ")")
-if (msys_tools) {
-  mb <- file.path(sysroot, "Library", "usr", "bin")
-  if (!file.exists(file.path(mb, "msys-2.0.dll")))
-    stop("--msys-tools: ", mb, " has no msys-2.0.dll (the stress env's m2 packages, or r-zig-msys2-tools)", call. = FALSE)
-  Sys.setenv(R_CUSTOM_TOOLS_PATH = paste(c(mb, file.path(rhome, "bin", "toolchain", c("usr", "cmake"), "bin")), collapse = ";"),
-             CMAKE_GENERATOR = "MSYS Makefiles")
-}
+# and the libraries (b15 ND-D1 e: no MSYS2 path for R's builds).
 # zig-libs/<triple>/bin (protoc from zig-protobuf, for protolite): a
 # tree's Rcmd_environ puts only its own env's zig-libs bin on R CMD's
 # PATH, not the stress env's (R_ZIG_EXTRA_ENV); b14-rhtslib F28.
 if (!flag("keep-path") && nzchar(sysroot)) Sys.setenv(PATH = paste(if (win) c(
   file.path(rhome, "bin/x64"), sysroot, if (nzchar(zig_libs)) file.path(zig_libs, "bin"),
-  file.path(sysroot, c(if (msys_tools) c("Library/mingw-w64/bin", "Library/usr/bin"), "Library/bin", "Scripts", "bin")),
+  file.path(sysroot, c("Library/bin", "Scripts", "bin")),
   file.path(Sys.getenv("SystemRoot", "C:/Windows"), c("System32", ""))) else c(file.path(sysroot, "bin"), "/usr/bin", "/bin"),
   collapse = .Platform$path.sep))
 # R's C compiler (rzig), and the zig it runs: find_zig.zig's order
@@ -547,9 +513,9 @@ info <- list(
   zig_libs = zig_libs,
   zig_pkgs = paste(meta("^zig-[a-z].*\\.json$"), collapse = " "),
   r_home = rhome, libraries_env = sysroot, commit = commit, jobs = jobs, path = if (flag("keep-path")) "kept" else "narrowed",
-  # what sh, make and the tools R's makefiles run are (Windows): r-zig's
-  # build tools, or MSYS2's (--msys-tools); elsewhere the group's make and zip
-  build_tools = if (msys_tools) "msys2" else "r-zig",
+  # what sh, make and the tools R's makefiles run are: r-zig's build
+  # tools (Windows: busybox-w32, make, zip, pkgconf; elsewhere make and zip)
+  build_tools = "r-zig",
   zig = if (nzchar(zig[1])) tryCatch(system2(zig[1], c(zig[-1], "version"), stdout = TRUE, stderr = FALSE)[1], error = function(e) "") else "",
   zig_path = paste(zig, collapse = " "),
   cc = cc,
@@ -590,9 +556,7 @@ write_report <- function(final = FALSE) {
                   if (dist == "conda") sprintf(" (%s from %s)", info$r_zig, info$channel) else ""),
           # R_HOME names the tree, so the variant stress.yaml built (b13-leftovers CI5)
           sprintf("Builder %s (R_ZIG_PKG_BUILDER); R_HOME `%s`.", builder, rhome),
-          if (win) if (msys_tools) paste0("Build tools: MSYS2 (opt-in: R_CUSTOM_TOOLS_PATH the env's Library/usr/bin first, CMAKE_GENERATOR MSYS Makefiles",
-                                          if (dist != "conda") "; the stress env's m2 set, with m2-zip, m2-unzip and m2-diffutils beyond r-zig-msys2-tools'", ").") else
-            "Build tools: r-zig (busybox-w32, GNU make, zip, pkgconf; no MSYS2 on PATH).",
+          if (win) "Build tools: r-zig (busybox-w32, GNU make, zip, pkgconf; no MSYS2 on PATH).",
           if (win)
             sprintf("zig-libs `%s` (%s).", if (nzchar(info$zig_libs)) info$zig_libs else "none",
                     if (nzchar(info$zig_pkgs)) info$zig_pkgs else "no zig-* package"),

@@ -1,7 +1,7 @@
 #!/bin/sh
 # rfront (stress/README.md, b15-stress ST8): configure's lines, from the
-# shell R CMD INSTALL runs configure.win with (busybox sh, or MSYS2's sh
-# under --msys-tools), plus Windows' own names: Rscript.exe, R.exe (the
+# shell R CMD INSTALL runs configure.win with (the build tools' busybox
+# sh), plus Windows' own names: Rscript.exe, R.exe (the
 # front end in bin/), Rterm.exe.
 mkdir -p inst
 q='cat(normalizePath(R.home(), winslash = "/"))'

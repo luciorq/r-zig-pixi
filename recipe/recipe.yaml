@@ -415,12 +415,11 @@ build:
           - "**/ld-linux-aarch64.so.1"
 
 outputs:
-  # One build (scripts/zig-build.sh, then scripts/zig-toolchain.sh), nine
+  # One build (scripts/zig-build.sh, then scripts/zig-toolchain.sh), eight
   # packages (feat-standalone-toolchain B28 a; r-zig-extras and
   # r-zig-recommended since build 11, r-zig-tcltk since build 13,
   # Windows' r-zig-native-tools since build 14, an empty transitional
-  # package since build 15, and Windows' r-zig-msys2-tools, build 15
-  # only). The
+  # package since build 15). The
   # base, r-zig-slim, owns R and its compiler front rzig
   # (R_HOME/bin/toolchain's compiler names, which Makeconf points at, and
   # share/zig/rpkg), as the standalone base
@@ -428,9 +427,10 @@ outputs:
   # third-party software only: r-zig-compilers depends on zig, flang and
   # llvm-openmp; r-zig-build-tools owns R_HOME/bin/toolchain/usr/, built
   # from source on every OS (GNU make and zip; on Windows also busybox-w32
-  # and pkgconf: b15 decision ND-D1 a, no MSYS2 file). Windows'
-  # r-zig-msys2-tools (no files) brings MSYS2's userland from
-  # conda-forge's m2 packages as an opt-in for build 15.
+  # and pkgconf: b15 decision ND-D1, no MSYS2 file). No package depends
+  # on an m2 package (ND-D1 e: no MSYS2 opt-in; R's own
+  # R_CUSTOM_TOOLS_PATH names another userland, such as Rtools45's or Git
+  # for Windows' usr\bin).
   # Windows' binutils are rzig's own names, r-zig-slim's
   # (feat-win-zig-binutils). r-zig-toolchain is the
   # metapackage of the groups (with r-zig-extras, cmake). Without a
@@ -475,12 +475,13 @@ outputs:
             # source patches (zig build fetch) in Zig (b15-rzig RV5, RV6).
             - tar
             - zip
-        # Windows: MSYS2's userland, as pixi.toml's
+        # Windows: MSYS2's userland at build time only, as pixi.toml's
         # [feature.toolchain.target.win.dependencies]. m2-bash runs this
         # build.sh (rattler-build has no bld.bat here) and the scripts it
         # calls (zig-build.sh, zig-toolchain.sh), with the m2 tools they
-        # run. Build-time only: since build 15 no package ships an m2 file
-        # (the build-tools group's usr/ is built from source; b15 ND-D1 a).
+        # run. No package ships an m2 file or depends on an m2 package
+        # (the build-tools group's usr/ is built from source; b15 ND-D1,
+        # MSYS2 removed for users in build 15, option e).
         # uutils-coreutils on win-64 only: its win-arm64 builds refuse
         # m2-coreutils (pixi.toml's [target.win-64.dependencies])
         - if: build_platform == "win-64"
@@ -951,8 +952,8 @@ outputs:
       # long tail's names and gawk, and cygpath (zigbuild/busybox/applet.zig,
       # cygpath.zig; b15 ND-D3 a, ND-D5 a), and pkgconf as pkgconf.exe and
       # pkg-config.exe (zigbuild/toolchain/pkgconf.zig). No MSYS2 file:
-      # until build 14 Windows' set was conda-forge's m2 packages, an
-      # opt-in now (r-zig-msys2-tools). R puts usr/bin first on PATH
+      # until build 14 Windows' set was conda-forge's m2 packages (b15
+      # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and patch 0014), before the
       # env's.
       files:
@@ -989,7 +990,7 @@ outputs:
         - ${{ pin_subpackage("r-zig-slim", exact=True) }}
         # nothing else: every tool is the package's own (files, above).
         # conda-forge's make on unix until build 13; MSYS2's m2 packages on
-        # Windows until build 14 (r-zig-msys2-tools' since build 15)
+        # Windows until build 14
     tests:
       - package_contents:
           files:
@@ -1111,69 +1112,6 @@ outputs:
             - test-env.R
     about:
       summary: "Transitional, build 15 only: build 14's native Windows build tools are r-zig-build-tools since build 15, which this empty package depends on"
-
-  # MSYS2's userland as an opt-in, Windows only, build 15 only (b15
-  # decision ND-D1 a; removed in build 16): no files, conda-forge's m2
-  # packages r-zig-build-tools depended on until build 14 (m2-bash's sh,
-  # m2-make, coreutils, sed, grep, gawk, which, findutils, patch, tar and
-  # gzip), for a package whose Windows scripts need MSYS2 (bash-only
-  # syntax, cygpath). R does not take them by itself: the user sets R's own
-  # R_CUSTOM_TOOLS_PATH to this env's Library/usr/bin, then the build
-  # tools' R_HOME/bin/toolchain/usr/bin (pkg-config and zip, which MSYS2's
-  # set lacks), which replaces the build tools on R CMD's PATH and the
-  # session's (Rcmd_environ, patch 0014), and CMAKE_GENERATOR="MSYS
-  # Makefiles", whose /c/ paths MSYS2's make reads (pixi:
-  # [activation.env]). It depends on r-zig-build-tools for those two.
-  - package:
-      name: r-zig-msys2-tools
-    inherit:
-      from: r-zig-build
-      run_exports: false
-    build:
-      skip:
-        - not win
-      files: []
-    requirements:
-      run:
-        - ${{ pin_subpackage("r-zig-build-tools", exact=True) }}
-        - m2-bash
-        - m2-make
-        - m2-coreutils
-        - m2-sed
-        - m2-grep
-        - m2-gawk
-        - m2-which
-        - m2-findutils
-        # a configure script that patches its sources (hdf5r's unix
-        # configure; feat-win-link-fixes item 4)
-        - m2-patch
-        # a configure script that unpacks its sources (duckdb 2.0.0:
-        # `tar xf duckdb.tar`; chore-release-11 finding 34)
-        - m2-tar
-        # tar xzf runs gzip (jpeg's configure.win fallback: "tar (child):
-        # gzip: Cannot exec"; b13-fixes F10)
-        - m2-gzip
-    tests:
-      - package_contents:
-          files:
-            not_exists:
-              - Library/lib/R/**
-      - script:
-          content:
-            - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-msys2-tools.R'
-          # the tests' shared zig cache, as r-zig-slim's test
-          secrets:
-            - R_ZIG_TEST_ZIG_CACHE
-        requirements:
-          run:
-            - ${{ pin_subpackage("r-zig-compilers", exact=True) }}
-        files:
-          recipe:
-            - test-msys2-tools.R
-            - test-env.R
-    about:
-      summary: "MSYS2's userland for r-zig on Windows (conda-forge's m2 packages), an opt-in for build 15 only: set R_CUSTOM_TOOLS_PATH and CMAKE_GENERATOR"
-      # the top level's (no files; the m2 packages ship their own)
 
   # The extras group (feat-extras-group): cmake, for packages that build
   # a bundled library with it (nloptr, s2, RcppParallel's TBB...).
@@ -1404,8 +1342,8 @@ about:
   # info/licenses (rattler-build reads the work dir, then recipe/): R's
   # texts and r-zig's own MIT text (recipe sources); the payload-less
   # packages (r-zig-compilers, r-zig-extras, r-zig-toolchain, Windows'
-  # r-zig-native-tools and r-zig-msys2-tools) take these, their
-  # dependencies (zig, flang-zig, cmake, the m2 packages...) ship their own.
+  # r-zig-native-tools) take these, their dependencies (zig, flang-zig,
+  # cmake...) ship their own.
   # r-zig-slim, r-zig-build-tools, r-zig-tcltk and r-zig-recommended
   # list theirs.
   license_file:

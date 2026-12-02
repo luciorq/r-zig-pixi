@@ -723,6 +723,16 @@ commits, in COMMITS.md's order and with its messages.
   tools and build 14's `--native-tools`); autovars should be `ok` there
   with lane rzig's RV9 (series 004). omicron: ar.zig's D13 and the Rust
   rows on the merged tree. The `--conda` leg.
+- **The build-16 fold (fixups; user, 2026-11-30: ND-D1 e).** r-zig has
+  no MSYS2 path in build 15, so the release gate (D7, D20) has four
+  dispatches: dispatch 5 (`msys_tools=true`, report-only) is gone with
+  the `msys_tools` input and stress.R's `--msys-tools` (stress.yaml has
+  12 inputs). R3 checked again on the folded tree (V, gamma, PyYAML;
+  b15/integration/fixups/scripts/gate-check.py): every `-f` of the 10
+  `gh workflow run` lines in stress/README.md names one of the 12 inputs
+  with a valid value. rfront's configure.win and smoke, packages.tsv's
+  rfront and maps notes and zigcmake's header no longer name an MSYS2
+  shell.
 
 ## Proposed commits (the user commits)
 

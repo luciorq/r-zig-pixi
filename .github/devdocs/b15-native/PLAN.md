@@ -559,7 +559,9 @@ says so.
 - ND-D6 (the hot list's size, F23, F24): the user's call.
 
 - Build 16: remove r-zig-msys2-tools, r-zig-native-tools and
-  test-msys2-tools.R/test-native-tools.R (ND-D1 a, ND-D2).
+  test-msys2-tools.R/test-native-tools.R (ND-D1 a, ND-D2). Folded into
+  build 15 for MSYS2 (user, 2026-11-30: ND-D1 e; section "Integration",
+  the fold); r-zig-native-tools stays for the next release (ND-D2).
 - The Windows session's R_ZIG_TOOLCHAIN_ENV entry, open here until the
   review, is closed by R1 (N-27, F41).
 
@@ -661,6 +663,22 @@ five commits, one each, with COMMITS.md's messages.
   same commit adds lane wheel's HANDOFFS.md §2 check to wheel-test.sh
   (utils::zip() runs usr/bin/zip with PATH = the venv alone). Checks:
   b15/integration/MERGE-LOG.md, section merge-wheel.
+- **The build-16 fold: ND-D1 a becomes e (fixups; user, 2026-11-30).**
+  MSYS2 is removed for users in build 15: no r-zig-msys2-tools output
+  and no recipe/test-msys2-tools.R (N-1's run deps and ND-13's opt-in
+  are gone with it), no stress `--msys-tools` flag or `msys_tools`
+  input (N-17, N-24: stress.yaml has 12 inputs; `--msys-tools` is an
+  unknown option now, as `--native-tools`), conda-consume.sh without the
+  msys2-tools environment, and the texts that named the opt-in (recipe
+  comments, build.zig's rcmdEnviron doc, pixi.toml's MSYS2 comment,
+  test-env.R's and test-build-tools.R's headers). R's own
+  `R_CUSTOM_TOOLS_PATH` stays documented for another userland (Rtools45's
+  or Git for Windows' usr\bin). r-zig-native-tools stays, empty, depending
+  on r-zig-build-tools (exact) (ND-D2, the user's answer). The recipe's
+  staging build keeps its Windows m2 packages at build time only (m2-bash
+  runs build.sh and the repository's scripts; no output depends on one).
+  X-7's changelog line for r-zig-msys2-tools goes (the Bump agent). The
+  checks are in MERGE-LOG.md, section "fixups".
 
 ## Proposed commits (the user commits)
 

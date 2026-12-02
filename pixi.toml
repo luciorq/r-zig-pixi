@@ -372,16 +372,16 @@ uutils-coreutils = "*"
 # build.zig's import stubs and Makeconf.win's binutils are rzig's
 # (binutils.zig; feat-win-zig-binutils), and the toolchain tree copies
 # none.
-# MSYS2's userland, for this repository's own bash scripts (zig-build.sh,
-# the verify and packaging scripts, and the tools they run; patch:
-# packages' configure scripts (R's build applies zigbuild/patches/ in
-# Zig); unzip: fetch-zig.sh and the archives' checks; diff, cmp: the
-# parity checks; zip: the packaging) and for the stress env's
-# --msys-tools leg (b15-native ND-7). R's build-tools group copies none
-# of it since build 15: its usr/bin is busybox-w32, GNU make, zip and
-# pkgconf built with zig (b15 decision ND-D1 a; until build 14 it copied
-# m2-bash, m2-make, m2-coreutils, m2-sed, m2-grep, m2-gawk, m2-which,
-# m2-findutils, m2-patch, m2-tar and m2-gzip's usr/bin, phase 7).
+# MSYS2's userland, for this repository's own bash scripts only
+# (zig-build.sh, the verify and packaging scripts, and the tools they run;
+# unzip: fetch-zig.sh and the archives' checks; diff, cmp: the parity
+# checks; zip: the packaging). No R build runs it: R's build-tools group
+# copies none of it since build 15 (its usr/bin is busybox-w32, GNU make,
+# zip and pkgconf built with zig; b15 decision ND-D1; until build 14 it
+# copied m2-bash, m2-make, m2-coreutils, m2-sed, m2-grep, m2-gawk,
+# m2-which, m2-findutils, m2-patch, m2-tar and m2-gzip's usr/bin, phase
+# 7), r-zig has no MSYS2 path for users (ND-D1 e), and the stress suite
+# keeps it off PATH on Windows.
 [feature.toolchain.target.win.dependencies]
 llvm-tools = "*"
 m2-bash = "*"
@@ -397,7 +397,7 @@ m2-grep = "*"
 m2-gawk = "*"
 m2-unzip = "*"
 m2-zip = "*"
-m2-patch = "*"  # packages' configure scripts that run patch (stress); conda-forge has no Windows `patch`
+m2-patch = "*"  # no script here runs patch now (R's series is applied in Zig, b15-rzig RV5): a candidate to drop at a relock
 
 # uutils-coreutils on win-64 only: its builds for win-arm64 (0.11, 0.12)
 # refuse m2-coreutils (a run constraint), which the scripts' userland

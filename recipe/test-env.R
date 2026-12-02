@@ -1,7 +1,6 @@
 ## The recipe tests' one reset of the caller's settings (b15-recipe SF2).
 ## Sourced first by test-preflight.R, test-compilers.R, test-build-tools.R,
-## test-extras.R, test-toolchain.R, test-native-tools.R and
-## test-msys2-tools.R, each run as
+## test-extras.R, test-toolchain.R and test-native-tools.R, each run as
 ## `Rscript <file>`: rattler-build's test env passes the caller's
 ## environment on win-64 (only PATH on unix, SC §3), and pixi run, conda
 ## run, conda-consume.sh, wheel-test.sh and wheel-test-windows.py always

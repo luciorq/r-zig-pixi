@@ -4,7 +4,7 @@
 # Rscript ...) compiled in. The lines R_HOME names are checked: R CMD
 # config CC answers, Rscript sees this R's home and arch, R --slave
 # prints, and Rscript gets the first three arguments as given (the last,
-# /c/d, is the shell's to convert: MSYS2 and busybox differ, printed
+# /c/d, is the shell's to convert: shells differ, printed
 # only). R and Rscript by bare name (PATH) and the shell are printed only.
 x <- rfront::front_ends()
 print(x)

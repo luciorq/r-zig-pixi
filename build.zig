@@ -2874,9 +2874,9 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     group's usr/bin in Rtools' place (feat-standalone-toolchain B25):
 ///     the sh, make and the rest R's makefiles run (busybox-w32, GNU make,
 ///     zip and pkgconf, built with zig; b15 decision ND-D1 a) come first,
-///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: an MSYS2
-///     userland (r-zig-msys2-tools' Library/usr/bin, Rtools45's or Git for
-///     Windows' usr\bin), the opt-in of build 15. rcmdfn.c then puts
+///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: another
+///     userland, such as Rtools45's or Git for Windows' usr\bin (r-zig
+///     ships no MSYS2 path since build 15, b15 ND-D1 e). rcmdfn.c then puts
 ///     R_HOME/bin/x64 before it. One line on every channel: a conda env's
 ///     r-zig-build-tools, the standalone build-tools archive and the
 ///     r-zig-build-tools wheel all put the tools in R_HOME/bin/toolchain/usr/bin.
