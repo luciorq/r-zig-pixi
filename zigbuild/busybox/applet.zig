@@ -1,7 +1,8 @@
-//! r-zig's applet launcher for busybox-w32 (b15 decision ND-D3 a): one
-//! small exe, copied into the build tools' usr/bin under each name of
-//! zigbuild/toolchain/busybox.zig's `long_tail` and `aliases`, beside
-//! busybox.exe and its 56 copies (`applets`). Inside busybox's sh every
+//! r-zig's applet launcher for busybox-w32 (b15 decisions ND-D3 a, ND-D6
+//! a): one small exe, copied into the build tools' usr/bin under each name
+//! of zigbuild/toolchain/busybox.zig's `applets`, `long_tail` and
+//! `aliases`, beside busybox.exe and its copies sh.exe and bash.exe
+//! (`copies`). Inside busybox's sh every
 //! applet runs by name without a file; a program that starts one itself
 //! (GNU make's recipe line without a metacharacter, R's system2(),
 //! cmake's execute_process: CreateProcess) needs a file named so. A copy

@@ -45,8 +45,8 @@
 //! Beside it, r-zig's own two small programs for the same target (b15
 //! decisions ND-D3 a and ND-D5 a), Zig with std only, which need no
 //! busybox source: <prefix>/bin/applet.exe (applet.zig), the launcher
-//! the toolchain build copies under each long-tail and alias name
-//! (zigbuild/toolchain/busybox.zig), and <prefix>/bin/cygpath.exe
+//! the toolchain build copies under every busybox name but sh and bash
+//! (zigbuild/toolchain/busybox.zig; ND-D6 a), and <prefix>/bin/cygpath.exe
 //! (cygpath.zig). Both carry `manifest`.
 const std = @import("std");
 const mem = std.mem;

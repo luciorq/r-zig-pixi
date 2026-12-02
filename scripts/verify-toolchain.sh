@@ -52,8 +52,8 @@
 #   - Windows' build tools (the build-tools group's usr/, B39; PHASE7
 #     open point O a; b15 ND-D1 a): each name R's makefiles and configure
 #     scripts run is an .exe in usr/bin that runs with PATH = System32
-#     alone, each of busybox's a copy of busybox.exe, each long-tail and
-#     alias name a copy of r-zig's applet launcher (ND-D3 a); every exe
+#     alone, sh and bash copies of busybox.exe, every other busybox name
+#     a copy of r-zig's applet launcher (ND-D3 a, ND-D6 a); every exe
 #     there is a PE file for this arch; make and zip say the versions
 #     SOURCES records, busybox's sh says uname -s Windows_NT (no MSYS) and
 #     uname -m this arch (ND-19), cygpath (ND-D5 a) turns drive paths, zip
@@ -414,9 +414,10 @@ fi
 # GNU make, zip and pkgconf, all built from source (b14-l4's native set),
 # with r-zig's applet launcher and cygpath (zigbuild/busybox/; ND-D3 a,
 # ND-D5 a), no MSYS2 file. Each name R's makefiles and configure scripts
-# run is an .exe in usr/bin: busybox's names copies of busybox.exe and the
-# long tail's and aliases' copies of the launcher (as usr/SOURCES records
-# them: `file: busybox.exe -> ...` and `file: applet.exe -> ...`), each one
+# run is an .exe in usr/bin: sh and bash copies of busybox.exe, every
+# other busybox name a copy of the launcher (ND-D6 a; as usr/SOURCES
+# records them: `file: busybox.exe -> ...` and `file: applet.exe -> ...`),
+# each one
 # answering as its applet (`--help`: not "applet not found", not exit 127,
 # and gawk as awk), and pkg-config and pkgconf (B43) running `--version`;
 # make and zip say the versions SOURCES records, busybox's sh says uname -s

@@ -42,37 +42,48 @@ pub const patches = [_][]const u8{
     "patches/0003-short-name-applet.patch",
 };
 
-/// The names usr/bin has busybox.exe under, each a copy: GNU make on
+/// The names usr/bin has busybox.exe under, each a copy (b15 decision
+/// ND-D6 a): the shell, which GNU make runs every recipe line with a
+/// metacharacter through (SHELL, sh.exe on PATH), autoconf's CONFIG_SHELL
+/// and R CMD sh start, and which runs its applets in its own process or
+/// as its own exe (FEATURE_PREFER_APPLETS, FEATURE_SH_STANDALONE in
+/// config/<arch>.config), so no launcher comes between. Its 8.3 name works
+/// too (patch 0003). Until ND-D6 every name of `applets` was a copy too
+/// (0.74 MB each).
+pub const copies = [_][]const u8{ "sh", "bash" };
+
+/// The names a program outside busybox's sh starts by name: GNU make on
 /// Windows starts a recipe line without a metacharacter itself
 /// (CreateProcess, so a real <name>.exe), and R, cmake and configure
-/// scripts start sh, bash and a few tools by name. Inside busybox's sh
-/// every applet runs by name without one (FEATURE_PREFER_APPLETS and
-/// FEATURE_SH_STANDALONE in config/<arch>.config). The list: what ran on
-/// kappa under MSYS2 in 50 package installs (b13-build F11: basename,
-/// cat, cp, cut, echo, rm, sed, sh, touch, tr), phase 7's names (awk,
-/// grep, find, xargs, which), the configure-script and makefile commands
-/// of R-exts and winshlib.mk (mkdir, mv, ln, chmod, test, expr, ...), and
-/// the archive and patch tools configure scripts run (tar, gzip, unzip,
-/// patch, diff), and the checksum tools packages' scripts start from R
-/// (system2: no sh), as arrow's tools/nixlibs.R checks its libarrow with
-/// `sha512sum --status -c` (md5sum, sha1sum, sha256sum, sha512sum;
-/// b14-review F-C9). `busybox --install DIR` makes the rest (179 names);
-/// `long_tail` below has the ones MSYS2's set had, as the launcher's
-/// copies.
+/// scripts start a few tools by name. Each is a copy of r-zig's launcher
+/// (zigbuild/busybox/applet.zig), as `long_tail`'s are (b15 decision
+/// ND-D6 a: one more process start, a few KB in place of 0.74 MB per
+/// name). The list: what ran on kappa under MSYS2 in 50 package installs
+/// (b13-build F11: basename, cat, cp, cut, echo, rm, sed, touch, tr),
+/// phase 7's names (awk, grep, find, xargs, which), the configure-script
+/// and makefile commands of R-exts and winshlib.mk (mkdir, mv, ln, chmod,
+/// test, expr, ...), and the archive and patch tools configure scripts run
+/// (tar, gzip, unzip, patch, diff), and the checksum tools packages'
+/// scripts start from R (system2: no sh), as arrow's tools/nixlibs.R
+/// checks its libarrow with `sha512sum --status -c` (md5sum, sha1sum,
+/// sha256sum, sha512sum; b14-review F-C9). `busybox --install DIR` makes
+/// the rest (179 names); `long_tail` below has the ones MSYS2's set had.
+/// Each name's CONFIG_ symbol is the name in upper case (the test checks
+/// both configurations build it).
 pub const applets = [_][]const u8{
-    "sh",     "bash",  "awk",    "basename", "cat",    "chmod",   "cmp",       "cp",
-    "cut",    "date",  "diff",   "dirname",  "echo",   "env",     "expr",      "false",
-    "find",   "grep",  "egrep",  "fgrep",    "gunzip", "gzip",    "head",      "install",
-    "ln",     "ls",    "md5sum", "mkdir",    "mktemp", "mv",      "od",        "patch",
-    "printf", "pwd",   "rm",     "rmdir",    "sed",    "sha1sum", "sha256sum", "sha512sum",
-    "sleep",  "sort",  "tail",   "tar",      "tee",    "test",    "touch",     "tr",
-    "true",   "uname", "uniq",   "unzip",    "wc",     "which",   "xargs",     "xz",
+    "awk",    "basename", "cat",    "chmod",   "cmp",       "cp",        "cut",    "date",
+    "diff",   "dirname",  "echo",   "env",     "expr",      "false",     "find",   "grep",
+    "egrep",  "fgrep",    "gunzip", "gzip",    "head",      "install",   "ln",     "ls",
+    "md5sum", "mkdir",    "mktemp", "mv",      "od",        "patch",     "printf", "pwd",
+    "rm",     "rmdir",    "sed",    "sha1sum", "sha256sum", "sha512sum", "sleep",  "sort",
+    "tail",   "tar",      "tee",    "test",    "touch",     "tr",        "true",   "uname",
+    "uniq",   "unzip",    "wc",     "which",   "xargs",     "xz",
 };
 
 /// The long tail (b15 decision ND-D3 a): the names MSYS2's set had as
 /// programs (its 11 m2 packages' usr/bin until build 14, less what no
 /// build ran: build 14's m2_exclude) that busybox implements and that are
-/// not in `applets`. Each is a copy of r-zig's launcher
+/// not in `copies` or `applets`. Each is a copy of r-zig's launcher
 /// (zigbuild/busybox/applet.zig, a few KB), which starts busybox.exe
 /// beside it as that applet: a file for make's, R's and cmake's direct
 /// starts, at no busybox copy's 0.74 MB. Inside busybox's sh they ran as
@@ -167,6 +178,7 @@ test "zigbuild/busybox applies these patches, which exist" {
 /// cygpath, and the other tools'.
 fn allNames(a: mem.Allocator) ![]const []const u8 {
     var names: std.ArrayList([]const u8) = .empty;
+    try names.appendSlice(a, &copies);
     try names.appendSlice(a, &applets);
     for (long_tail) |l| try names.append(a, l.name);
     for (aliases) |al| try names.append(a, al[0]);
@@ -203,7 +215,7 @@ fn configured(config: []const u8, sym: []const u8) bool {
     return false;
 }
 
-test "busybox builds each long-tail name and each alias's applet, on both arches" {
+test "busybox builds each launcher name's applet (applets, the long tail, the aliases'), on both arches" {
     const a = std.testing.allocator;
     const io = std.testing.io;
     const dir = std.fs.path.dirname(@import("paths").busybox).?;
@@ -214,6 +226,7 @@ test "busybox builds each long-tail name and each alias's applet, on both arches
         defer a.free(config);
         var wanted: std.ArrayList(Applet) = .empty;
         defer wanted.deinit(a);
+        for (applets) |n| try wanted.append(a, .{ .name = n });
         try wanted.appendSlice(a, &long_tail);
         for (aliases) |al| try wanted.append(a, .{ .name = al[1] });
         for (wanted.items) |w| {

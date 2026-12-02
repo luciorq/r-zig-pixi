@@ -51,12 +51,13 @@
 //!                           zip as usr/bin/zip (zip.zig, installZip;
 //!                           b14-l4 U4, linux and macOS since build 15,
 //!                           WD11 a); Windows also busybox-w32 (sh, sed,
-//!                           awk, grep, coreutils: busybox.exe and a copy
-//!                           per name of busybox.applets; busybox.zig,
-//!                           installBusybox; b14-l4), r-zig's applet
-//!                           launcher under the long tail's names and
-//!                           cygpath.exe (zigbuild/busybox/; b15 ND-D3 a,
-//!                           ND-D5 a), and pkgconf as
+//!                           awk, grep, coreutils: busybox.exe and its
+//!                           copies sh.exe and bash.exe, busybox.copies;
+//!                           busybox.zig, installBusybox; b14-l4, b15
+//!                           ND-D6 a), r-zig's applet launcher under every
+//!                           other name (busybox.applets, the long tail,
+//!                           gawk) and cygpath.exe (zigbuild/busybox/; b15
+//!                           ND-D3 a, ND-D5 a), and pkgconf as
 //!                           pkgconf.exe and pkg-config.exe (pkgconf.zig,
 //!                           installPkgconf; B43). No MSYS2 file: until
 //!                           build 14 Windows' usr/ held conda-forge's m2
@@ -609,15 +610,17 @@ fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]co
 /// sed, awk, grep and coreutils since build 15, ND-D1 a; native/ of the
 /// opt-in r-zig-native-tools in build 14): busybox.zig, compiled by
 /// zigbuild/busybox/build.zig (the r_zig_busybox path dependency), as
-/// bin/busybox.exe and a copy under each name of busybox.applets.
+/// bin/busybox.exe and a copy under each name of busybox.copies (sh and
+/// bash, b15 ND-D6 a).
 /// LICENSES/busybox-w32/: its LICENSE, the mingw-w64 CRT's, r-zig's
 /// patches (patches/, busybox.patches), and SOURCE, where its source is
 /// (GPL-2.0-only: the exact tarball, which SOURCES names with its sha256,
 /// and those patches are the complete source). The source: `dir`
 /// (-Dbusybox, the conda build's unpacked source), else build.zig.zon's
 /// lazy `busybox`. Beside them r-zig's own two programs from the same
-/// build (b15 ND-D3 a, ND-D5 a): the applet launcher under each name of
-/// busybox.long_tail and busybox.aliases, and cygpath.exe, in a SOURCES
+/// build (b15 ND-D3 a, ND-D5 a, ND-D6 a): the applet launcher under each
+/// name of busybox.applets, busybox.long_tail and busybox.aliases, and
+/// cygpath.exe, in a SOURCES
 /// block of their own (busybox.own_package, MIT, LICENSES/r-zig/).
 fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
     const arena = b.allocator;
@@ -647,7 +650,7 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
     };
     var files: std.ArrayList(BuiltFile) = .empty;
     try files.append(arena, .{ .record = record, .from = "busybox.exe", .to = "bin/busybox.exe", .file = bin });
-    for (busybox.applets) |a| try files.append(arena, .{ .record = record, .from = "busybox.exe", .to = b.fmt("bin/{s}.exe", .{a}), .file = bin });
+    for (busybox.copies) |a| try files.append(arena, .{ .record = record, .from = "busybox.exe", .to = b.fmt("bin/{s}.exe", .{a}), .file = bin });
     for (files.items) |f| b.getInstallStep().dependOn(&b.addInstallFileWithDir(f.file, dest, f.to).step);
     const license = b.fmt("{s}/LICENSE", .{abs});
     if (!pathExists(io, license)) return fail("busybox: {s} is missing (LICENSES/busybox-w32/LICENSE)", .{license});
@@ -684,8 +687,9 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/busybox-w32/{s}", .{p})).step);
     }
 
-    // r-zig's launcher, under each long-tail and alias name (b15 ND-D3 a),
-    // and cygpath (ND-D5 a), built beside busybox by the same dependency;
+    // r-zig's launcher, under each name but sh and bash (b15 ND-D3 a,
+    // ND-D6 a), and cygpath (ND-D5 a), built beside busybox by the same
+    // dependency;
     // their record is this repository's, LICENSES/r-zig/ its MIT text:
     // the checkout's LICENSE, or in the conda build's work directory the
     // copy recipe.yaml puts in licenses/r-zig/ (it has no ../LICENSE).
@@ -711,6 +715,7 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
         },
     };
     var own_files: std.ArrayList(BuiltFile) = .empty;
+    for (busybox.applets) |a| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{a}), .file = launcher });
     for (busybox.long_tail) |l| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{l.name}), .file = launcher });
     for (busybox.aliases) |al| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{al[0]}), .file = launcher });
     try own_files.append(arena, .{ .record = own, .from = "cygpath.exe", .to = "bin/cygpath.exe", .file = cygpath });

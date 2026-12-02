@@ -188,15 +188,16 @@ if (windows) {
     narrow(usr_bin = TRUE)
     cat("build tools: usr/bin's pkgconf", r$out[1L], "under both names, with its SOURCES and LICENSES: OK\n")
 
-    ## busybox-w32 (b14-l4): busybox.exe and each name a copy of it, as
-    ## usr/SOURCES records them, its licence, r-zig's patches and the
+    ## busybox-w32 (b14-l4): busybox.exe and its copies sh.exe and bash.exe
+    ## (b15 ND-D6 a), as usr/SOURCES records them, its licence, r-zig's
+    ## patches and the
     ## SOURCE note in LICENSES/busybox-w32/ (GPL-2.0-only: the complete
     ## source); sh runs with System32 alone and says Windows_NT, make
     ## says Windows32
     bb <- block("busybox-w32")
     names_bb <- sub("^file: busybox[.]exe -> bin/([^ ]+) .*$", "\\1", bb[startsWith(bb, "file: busybox.exe -> bin/")])
     lic <- file.path(ub, "LICENSES", "busybox-w32")
-    stopifnot(c("busybox.exe", "sh.exe", "bash.exe", "sha512sum.exe") %in% names_bb,
+    stopifnot(setequal(names_bb, c("busybox.exe", "sh.exe", "bash.exe")),
               all(vapply(names_bb, function(n) recorded("busybox-w32", "busybox.exe", paste0("bin/", n)), NA)),
               file.exists(file.path(lic, c("LICENSE", "SOURCE"))),
               length(list.files(file.path(lic, "patches"), pattern = "[.]patch$")) >= 3L)
@@ -209,15 +210,16 @@ if (windows) {
               m$status == 0L, any(grepl("Windows32", m$out, fixed = TRUE)))
     cat("build tools: busybox-w32 (", length(names_bb), "names), its sh says Windows_NT, make Windows32: OK\n")
 
-    ## r-zig's applet launcher (b15 ND-D3 a) under the long tail's names
-    ## and gawk, and cygpath (ND-D5 a): usr/SOURCES' r-zig block, its MIT
+    ## r-zig's applet launcher under every other busybox name (b15 ND-D3
+    ## a, ND-D6 a: the hot names, the long tail and gawk), and cygpath
+    ## (ND-D5 a): usr/SOURCES' r-zig block, its MIT
     ## text; each started by R without sh (system2: CreateProcess), the
     ## launcher passing its arguments on unchanged (a separator with a
     ## space, quoted by shQuote) and by its 8.3 short name too (as R's
     ## Sys.which gives it, F-C11)
     rz <- block("r-zig")
     names_l <- sub("^file: applet[.]exe -> bin/([^ ]+) .*$", "\\1", rz[startsWith(rz, "file: applet.exe -> bin/")])
-    stopifnot(c("gawk.exe", "seq.exe", "nproc.exe", "stat.exe", "sha384sum.exe") %in% names_l,
+    stopifnot(c("gawk.exe", "seq.exe", "nproc.exe", "stat.exe", "sha384sum.exe", "sha512sum.exe", "sed.exe", "rm.exe") %in% names_l,
               all(vapply(names_l, function(n) recorded("r-zig", "applet.exe", paste0("bin/", n)), NA)),
               recorded("r-zig", "cygpath.exe", "bin/cygpath.exe"),
               file.exists(file.path(ub, "LICENSES", "r-zig", "LICENSE")))

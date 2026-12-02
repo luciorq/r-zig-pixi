@@ -117,7 +117,10 @@ find's children), where the launcher costs one more process start.
   makefiles and configure scripts start directly), the launcher for the
   rest.
 
-Not implemented: the spec makes it the user's call.
+Not implemented by the lane: the spec makes it the user's call. The
+user chose (a), "if there are no major problems to that approach"
+(2026-11-30); the integration implemented and checked it (section
+"Integration", ND-D6).
 
 ## Findings
 
@@ -556,7 +559,8 @@ says so.
 
 ## Open items
 
-- ND-D6 (the hot list's size, F23, F24): the user's call.
+- ND-D6 (the hot list's size, F23, F24): (a), the user's answer,
+  implemented at integration (section "Integration").
 
 - Build 16: remove r-zig-msys2-tools, r-zig-native-tools and
   test-msys2-tools.R/test-native-tools.R (ND-D1 a, ND-D2). Folded into
@@ -679,6 +683,58 @@ five commits, one each, with COMMITS.md's messages.
   runs build.sh and the repository's scripts; no output depends on one).
   X-7's changelog line for r-zig-msys2-tools goes (the Bump agent). The
   checks are in MERGE-LOG.md, section "fixups".
+- **ND-D6 (a), implemented at integration (fixups; user, 2026-11-30).**
+  busybox.exe has two copies, sh.exe and bash.exe (busybox.zig's new
+  `copies`); the other 54 hot names (`applets`) are copies of the
+  launcher, as the long tail and gawk are: 87 launcher names.
+  installBusybox, verify-toolchain.sh's and test-build-tools.R's texts
+  and checks (busybox-w32 has exactly busybox.exe, sh.exe and bash.exe;
+  the launcher list has sha512sum, sed and rm), applet.zig's and
+  busybox/build.zig's docs follow. toolchain-test checks that both
+  configurations build each launcher name's applet (V, delta, both
+  zigs: 30/30 steps, 98/98 tests). The user's check, on kappa (win-64,
+  conda-forge zig, the merged tree with every fixup, heavy lock held):
+  - **V correctness.** verify-toolchain: "123 tools run with PATH =
+    System32; busybox.exe and 2 copies, 87 launcher names". recipe/
+    test-build-tools.R with the compile tree's R and PATH = System32:
+    every block OK (busybox-w32 3 names; the launcher's 87 names: seq's
+    quoted separator, gawk as awk, nproc, stat, sha384sum by its 8.3
+    name; `sha512sum --status -c` from R, as arrow's nixlibs.R, through
+    the launcher; exit codes 0 and 1). verify-package (verify-bundle.sh,
+    both passes, scenario 5 in `rzü中`, btTools' 22 tool steps through
+    sh, Git for Windows' MSYS first and after on PATH), recommended and
+    verify-recommended, hermetic: all pass.
+  - **V Ctrl+C.** Lane native's ctrlc.exe (CTRL_C_EVENT to the
+    command's own console): `sleep.exe 1000` and `tail.exe -f` (hot
+    names, now the launcher) and `yes.exe` exit 0xC000013A, as
+    `busybox.exe sleep 1000` does; no busybox process left.
+  - **V cost (b15/integration/fixups/kappa/nd6time.R).** The same
+    compile tree, usr/bin's 54 hot names swapped between the launcher
+    (a) and busybox.exe (b), one warm-up of each, then a b a b a b, the
+    zig cache warm; medians of 3: a direct start of `sed.exe` from R
+    17.1 ms (a) against 9.9 ms (b), from GNU make (`@touch $@`, 200
+    recipes) 16.4 against 9.8 ms; R CMD INSTALL of Matrix (make,
+    SuiteSparse's sub-makes) 232.7 against 233.9 s (a/b 0.995), of an
+    autoconf configure package (59 checks) 21.9 against 21.4 s (1.023,
+    within the runs' spread, 21.1-22.6 s), of nd6conf, a synthetic
+    worst case of 500 one-command recipe lines that make starts itself
+    plus 100 rounds of pipelines in configure.win, 20.6 against 16.9 s
+    (1.218); the three together 275.2 against 272.2 s (1.011).
+  - **V sizes.** usr/bin 95 files, 8,193,536 B on disk (F24's
+    estimate: 8.2 MB); R-4.6.2-win-64-build-tools.zip 4,412,282 B
+    (F24: 4.4 MB; F23's (b): 25.8 MB), the same sha256 when packaged
+    twice (SR11).
+  - **Decision (integration, by default): (a) stays.** The user's
+    fallback rule is a failure or a build slower by more than about
+    10%: nothing failed, and the real builds (Matrix, the autoconf
+    package) are within 2.3%. Only the synthetic package, which is
+    nothing but direct starts, is 22% slower: about 7 ms per program
+    that make or R starts by name. If the user weighs that case, (c)
+    (busybox copies for the names makefiles start most, such as rm, cp,
+    mkdir, touch, sed; the launcher for the rest) costs 0.74 MB per name
+    and needs no other change than busybox.zig's two lists.
+  - Not run: win-arm64 (CI's windows-11-arm legs; the launcher is
+    11 KB there, F15).
 
 ## Proposed commits (the user commits)
 

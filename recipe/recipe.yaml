@@ -947,9 +947,9 @@ outputs:
       # (zigbuild/make/build.zig; backlog L7) and Info-ZIP zip
       # (zigbuild/zip/build.zig; b14-l4 U4, linux and macOS since build 15,
       # WD11 a); on Windows also busybox-w32, sh, sed, awk, grep and
-      # coreutils as one exe with a copy per name
-      # (zigbuild/busybox/build.zig), r-zig's applet launcher under the
-      # long tail's names and gawk, and cygpath (zigbuild/busybox/applet.zig,
+      # coreutils as one exe with copies as sh and bash
+      # (zigbuild/busybox/build.zig; b15 ND-D6 a), r-zig's applet launcher
+      # under every other name and gawk, and cygpath (zigbuild/busybox/applet.zig,
       # cygpath.zig; b15 ND-D3 a, ND-D5 a), and pkgconf as pkgconf.exe and
       # pkg-config.exe (zigbuild/toolchain/pkgconf.zig). No MSYS2 file:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
