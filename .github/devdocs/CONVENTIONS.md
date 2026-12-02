@@ -1,18 +1,21 @@
 # Project conventions
 
 Rules that hold across branches. A branch's own decisions stay in its
-directory here (`.github/devdocs/<branch>/`).
+directory here (`.github/devdocs/<branch>/`); [README.md](README.md) is
+the map of these directories.
 
 ## Goals and principles
 
-What the project aims for (the user, 2026-11-26):
+What the project aims for (the user, 2026-11-26; the wheels and the
+parity bullet, the user's answer G = UD-2 a, 2026-11-30, b15-docs):
 
 - **R built with one toolchain everywhere.** R and R packages compile
   with Zig (`zig cc`, LLVM flang) on Linux, macOS and Windows, x86_64
   and arm64.
 - **Installable without system setup.** R comes as conda packages on
-  prefix.dev `universe` (`r-zig-slim` plus add-on groups) or as a
-  standalone archive. No Rtools, Xcode command line tools or system
+  prefix.dev `universe` (`r-zig-slim` plus add-on groups), as Python
+  wheels (`r-zig` plus the same groups, on PyPI once published) or as a
+  standalone archive (a GitHub Release once published). No Rtools, Xcode command line tools or system
   compiler. One exception, macOS: building R itself needs the macOS SDK
   (build.zig runs `xcrun --sdk macosx --show-sdk-path` and stops
   without it), and rzig adds the SDK's `System/Library/Frameworks` and
@@ -27,13 +30,18 @@ What the project aims for (the user, 2026-11-26):
   `codesign`) and, for a vendored library that names another by the
   env's path, `install_name_tool` and `codesign`; and it names no shell
   from PATH on any OS (b15-rzig HL2, D-H2 a; RV6, RV7, F-RZ40).
+- **The same R on six platforms.** linux-64, linux-aarch64, osx-64,
+  osx-arm64, win-64 and win-arm64 get the same features, packages and
+  checks; each exception is in the README's Platforms table, with its
+  reason.
 - **Packages just build.** CRAN and Bioconductor packages, with C++,
   Fortran or system libraries, install from source. On Windows the
   system libraries come from zig-built `zig-*` packages
   (libs-zig-pixi).
 - **Binary packages where they help.** A curated linux binary package
-  repository, and native Windows build tools without MSYS2 (build 15:
-  busybox-w32, make, zip, cygpath and pkgconf, built with zig).
+  repository, and native Windows build tools without MSYS2 (done in
+  build 15: busybox-w32, make, zip, cygpath and pkgconf, built with
+  zig; r-zig has no MSYS2 path for users, b15 ND-D1 e).
 
 How the work is done:
 
