@@ -708,6 +708,7 @@ outputs:
           recipe:
             - test-win.R
             - test-preflight.R
+            - test-env.R
       # rzig, its link object (linux, Windows; feat-r-home-link-objects)
       # and rpkg are the base's on every channel (B19); no group's
       # directory is (B28). Not `strict`: whether the packaged test files
@@ -865,6 +866,7 @@ outputs:
         files:
           recipe:
             - test-compilers.R
+            - test-env.R
     about:
       summary: The r-zig compilers for r-zig-slim (zig 0.17, LLVM flang from flang-pixi, OpenMP; on linux libstdc++'s headers)
 
@@ -994,6 +996,7 @@ outputs:
         files:
           recipe:
             - test-build-tools.R
+            - test-env.R
     about:
       summary: The r-zig build tools for r-zig-slim (GNU make; on Windows also sh, the MSYS2 tools, pkg-config and zip)
       # Windows holds pkgconf (ISC) and Info-ZIP zip (Info-ZIP), with the
@@ -1076,6 +1079,7 @@ outputs:
         files:
           recipe:
             - test-native-tools.R
+            - test-env.R
     about:
       summary: Native Windows build tools for r-zig (busybox-w32, GNU make, zip, pkgconf; built with zig, no MSYS2), an opt-in through R_ZIG_NATIVE_TOOLS
       # busybox-w32 (GPL-2.0-only; its complete source is the tarball
@@ -1124,6 +1128,7 @@ outputs:
         files:
           recipe:
             - test-extras.R
+            - test-env.R
     about:
       summary: The r-zig extras for r-zig-slim (cmake, from conda-forge)
 
@@ -1163,6 +1168,7 @@ outputs:
         files:
           recipe:
             - test-toolchain.R
+            - test-env.R
     about:
       summary: "The r-zig toolchain for r-zig-slim: r-zig-compilers, r-zig-build-tools and r-zig-extras"
 

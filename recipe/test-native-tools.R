@@ -7,9 +7,13 @@
 ## --build and utils::zip() then run native/bin's zip (b14-l4 U4).
 stopifnot(.Platform$OS.type == "windows")
 d <- tempfile("native-"); dir.create(d)
-Sys.unsetenv(c("R_ZIG_EXTRA_ENV", "ZIG_BIN", "R_ZIG_TOOLCHAIN_HINT", "R_ZIG_NO_PREFLIGHT", "R_ZIG_TOOLCHAIN_ENV",
-               "R_ZIG_PKG_BUILDER", "RZIG_TRACE", "MAKEFLAGS", "ZIG_LOCAL_CACHE_DIR", "CMAKE_GENERATOR",
-               "CONFIG_SHELL", "R_CUSTOM_TOOLS_PATH"))
+## the caller's settings (pixi run, conda run, wheel-test; rattler-build's
+## test env on win-64): one reset for every recipe test, test-env.R beside
+## this file, which Rscript names as --file=<file> (an R before build 14:
+## -f <file>; a space shows as ~+~) (b15-recipe SF2)
+source(file.path(dirname(local({a <- commandArgs(FALSE)
+    f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
+    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
 Sys.setenv(R_MAKEVARS_USER = file.path(d, "no-Makevars"),
            ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d, "zig-cache")),
            XDG_CACHE_HOME = file.path(d, "cache"))

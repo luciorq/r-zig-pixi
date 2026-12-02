@@ -11,15 +11,12 @@
 windows <- .Platform$OS.type == "windows"
 d <- tempfile("rzig-"); dir.create(d)
 ## the caller's settings (pixi run, conda run, wheel-test; rattler-build's
-## test env passes them on win-64, and only PATH on unix, SC §3):
-## R_ZIG_EXTRA_ENV (pixi.toml) adds an environment; ZIG_BIN a zig;
-## R_ZIG_NO_PREFLIGHT skips 0009; R_ZIG_PKG_BUILDER=make sends tier 1 to
-## make; RZIG_TRACE changes the logs; a MAKEFLAGS assignment makes rzig
-## build decline (0013); ZIG_LOCAL_CACHE_DIR defeats N3's per-install
-## cache; R_ZIG_TOOLCHAIN_HINT adds a line
-Sys.unsetenv(c("R_ZIG_EXTRA_ENV", "ZIG_BIN", "R_ZIG_TOOLCHAIN_HINT", "R_ZIG_NO_PREFLIGHT",
-               "R_ZIG_TOOLCHAIN_ENV", "R_ZIG_SYSTEM_LIBS",
-               "R_ZIG_PKG_BUILDER", "RZIG_TRACE", "MAKEFLAGS", "ZIG_LOCAL_CACHE_DIR"))
+## test env on win-64): one reset for every recipe test, test-env.R beside
+## this file, which Rscript names as --file=<file> (an R before build 14:
+## -f <file>; a space shows as ~+~) (b15-recipe SF2)
+source(file.path(dirname(local({a <- commandArgs(FALSE)
+    f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
+    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
 ## a user Makevars switches the preflight off. Unset, R_MAKEVARS_USER lets
 ## R (install.R's makevars_user) and rzig (pkgbuild.zig) fall back to
 ## ~/.R/Makevars*; naming a file that does not exist means "none" to both
