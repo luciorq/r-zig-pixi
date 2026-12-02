@@ -380,13 +380,21 @@ DLL: `-Wl,-Bdynamic` falls back to `lib<name>.a`, `-lstdc++` is zig's
 libc++, and each DLL link names `-lkernel32
 -lapi-ms-win-core-synch-l1-2-0` last, so a DLL that calls `WaitOnAddress`
 or `WakeByAddress*` (Rust's std does) imports those from that API set,
-and every other import stays where it was. A cargo that an R session
-starts on Windows (rextendr's `rust_source()`) does not read
-`Rcmd_environ` and keeps cargo's own linker: with rustup's gnu host,
-rust-mingw's gcc, whose DLLs import `msvcrt.dll`, not R's UCRT. Run such
-code under `R CMD` (`R CMD Rscript file.R`), or set
-`CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER` (the triple's in use) to R's
-`bin\toolchain\gcc.exe` in the session first.
+and every other import stays where it was. An R session on Windows
+does not read `Rcmd_environ`, so a cargo it starts keeps cargo's own
+linker: with rustup's gnu host, rust-mingw's gcc, whose DLLs import
+`msvcrt.dll`, not R's UCRT (as under `R CMD` with an empty
+`R_ZIG_CARGO_LINKER`). Run such a build under `R CMD` (`R CMD Rscript
+file.R`), or set `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER` (the
+triple's in use) to R's `bin\toolchain\gcc.exe` in the session first.
+rextendr (0.5.0) is the exception: its `rust_source()` and
+`rust_function()` set cargo's linker themselves, to Rtools45's gcc
+(`x86_64-w64-mingw32.static.posix-gcc.exe`, which they look for through
+`RTOOLS45_HOME`), in a session and under `R CMD` alike, over R's value
+and the session's. With Rtools45 installed they build UCRT DLLs with
+Rtools' gcc, not with R's zig; without it they stop before cargo runs,
+and with `use_rtools = FALSE` every build script fails (that linker is
+not found).
 
 To use another tool, name it before R starts, one at a time:
 `R_ZIG_CARGO_LINKER` (cargo's linker, on Windows also Makevars.site's
@@ -399,8 +407,9 @@ the variable it feeds is then empty: cargo passes rustc an empty
 specified linker`), and cc-rs takes an empty `CC_`, `CXX_` or
 `AR_<triple>` as unset and runs its own default (`cc`, `c++`, `ar`). On
 Windows `R CMD` removes the variable, so cargo and cc-rs take their own
-defaults. On no OS does the variable get back the value it had before R
-started. A
+defaults. Under `R CMD` on no OS does the variable get back the value it
+had before R started; in an R session on linux and macOS R skips the
+line, so an earlier value stays. A
 package that exports a linker of its own in its Makevars (not
 `$(CARGO_LINKER)`, which R's site file sets on Windows), or passes
 `-C linker=` in `RUSTFLAGS`, keeps it; a user Makevars or
