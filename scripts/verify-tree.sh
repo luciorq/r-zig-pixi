@@ -27,8 +27,10 @@
 #     every front-end carries R's UTF-8 manifest; gnuwin32's doc/html/
 #     index.html (and the CHANGES.html it links), etc/Rdevga, etc/rgb.txt;
 #   - the build tools (every tree): R puts the build-tools group's usr/bin
-#     first on PATH (unix: etc/Renviron, and MAKE is make; Windows:
-#     etc/Rcmd_environ; B25), and Windows' Makeconf runs ar, ranlib and
+#     first on PATH, then cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools
+#     (unix: etc/Renviron, and MAKE is make; Windows: etc/Rcmd_environ,
+#     with CMAKE_GENERATOR's and CONFIG_SHELL's defaults; B25, b15 ND-D1 a,
+#     ND-D4 a), and Windows' Makeconf runs ar, ranlib and
 #     the binutils as rzig, each $(BINPREF) name a file beside it, and
 #     pkg-config bare (B43; feat-win-zig-binutils);
 #   - every OS (a tree that is not a conda env): no file of R's own names
@@ -191,8 +193,10 @@ fi
 # (openmp/, usr/) are the toolchain tree's (zig-toolchain.sh,
 # verify-toolchain.sh), whose archives a user extracts beside this tree's.
 # A conda env is the exception: on Windows r-zig-build-tools carries usr/
-# (pkgconf) here, and r-zig-native-tools native/ (b14-l4 F27). zig's install never removes a file, so a tree
-# built before phase 3 still has the files that left it (PHASE3 C25).
+# here (busybox-w32, make, zip and pkgconf; b15 ND-D1 a; build 14's
+# r-zig-native-tools' native/ is gone, b14-l4 F27). zig's install never
+# removes a file, so a tree built before phase 3 still has the files that
+# left it (PHASE3 C25).
 # The base's own extra files (base_extra_files: linux's libstdc++ shims
 # in libstdcxx-shim/, feat-linux-libstdcxx) are checked by name below.
 lo="$(link_object)"
@@ -202,7 +206,7 @@ while IFS= read -r f; do
   n="${f##*/}"
   if [ -d "$f" ]; then
     if [ -n "$conda_tree" ] && [ "$OS" = windows ]; then
-      case "$n" in usr | native) continue ;; esac
+      case "$n" in usr) continue ;; esac
     fi
     case "$extra_dirs" in *" $n "*) continue ;; esac
     bad="$bad $n/"
@@ -420,8 +424,9 @@ if [ "$OS" = windows ]; then
   [ "$PLAT" = win-arm64 ] && zl_triple=aarch64-windows-gnu
   for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../../..' \
     'R_ZIG_TOOLCHAIN_ROOT="${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}"' \
-    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_HOME}/../../usr/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/usr/bin"' \
+    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin"' \
     'PATH="${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/"' \
+    'CMAKE_GENERATOR="${CMAKE_GENERATOR-Unix Makefiles}"' 'CONFIG_SHELL="${CONFIG_SHELL-sh}"' \
     'R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe' \
     'R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe' \
     'R_ZIG_PKG_CONFIG_PATH=${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig' \
@@ -468,7 +473,9 @@ if [ "$OS" = windows ]; then
   $rh/etc/r-zig.cmake still reads R_ZIG_FALLBACK_SOFT (retired in build 14)"
   fi
 else
-  for l in 'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${PATH}' "MAKE=\${MAKE-'make'}"; do
+  for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../..' 'R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}' \
+    'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}' \
+    "MAKE=\${MAKE-'make'}"; do
     has_line "$TREE/$rh/etc/Renviron" "$l" || bad="$bad
   $rh/etc/Renviron lacks: $l"
   done
@@ -478,9 +485,9 @@ if [ -n "$bad" ]; then
   exit 1
 fi
 if [ "$OS" = windows ]; then
-  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin and cmake/bin first on PATH and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
+  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else
-  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin and cmake/bin first on PATH, MAKE=\${MAKE-'make'}"
+  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}"
 fi
 
 # No path of the build machine in any file of R's own (feat-no-host-paths

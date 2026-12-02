@@ -116,8 +116,9 @@
 #      under R CMD, R
 #      CMD check's nm (UserNM, PHASE7 open point H), and, where Git for
 #      Windows' MSYS is installed, the same with its usr\bin first on PATH
-#      (with a configure.win that runs its diff and cygpath through TC's
-#      sh) and after it (PHASE7 open point M, amendment Am4). Every OS, with no zig (TC/zig's binary moved
+#      (with a configure.win that runs diff and cygpath through TC's sh,
+#      busybox-w32's and the group's cygpath since build 15) and after it (PHASE7 open point
+#      M, amendment Am4). Every OS, with no zig (TC/zig's binary moved
 #      aside): a package with a configure script stops in the preflight
 #      with the compilers' text, and with R_ZIG_NO_PREFLIGHT=1 gets past
 #      it, runs its configure and fails in the compile (C26).
@@ -425,7 +426,7 @@ fcconf_pkg() {
   for f in configure configure.win; do
     cat > "$d/$f" <<'CONFIGURE'
 #!/bin/sh
-case `uname -s` in MINGW*|MSYS*|CYGWIN*) x=.exe ;; *) x= ;; esac
+case `uname -s` in MINGW*|MSYS*|CYGWIN*|Windows_NT*) x=.exe ;; *) x= ;; esac
 FC=`"${R_HOME}/bin/R$x" CMD config FC | tr -d '\r'`
 rm -f conftest$x
 $FC -o conftest$x conftest.f || { echo "fcconf: $FC could not compile and link conftest.f"; exit 1; }
@@ -606,55 +607,70 @@ RCODE
   # CMD, Rcmd_environ's line, whose default R's reader expands only as a
   # whole ${...} term (hence R_ZIG_TOOLS_PATH): the entries after bin\x64,
   # which R CMD puts first, are the expanded paths, with no ${ left, the
-  # group's usr/bin, the extras' cmake/bin, then R_HOME/../../usr/bin (a conda env's MSYS dir;
-  # here none: PHASE7 F2 b), or R_CUSTOM_TOOLS_PATH's value when that is
-  # set (R's installer line).
+  # group's usr/bin, the extras' cmake/bin, then the build tools of the env
+  # R_ZIG_TOOLCHAIN_ENV names, unset here: R's own env's,
+  # R_HOME/../../../Library/lib/R/bin/toolchain/usr/bin (b15 ND-D4 a; a
+  # conda env's MSYS dir, R_HOME/../../usr/bin, until build 14), or
+  # R_CUSTOM_TOOLS_PATH's value when that is set (R's installer line).
+  # unix: the same third entry, R_HOME/../../lib/R/bin/toolchain/usr/bin.
   if [ "$OS" = windows ]; then
     cat > "$VERIFY_DIR/path.R" <<'RCODE'
 p <- strsplit(Sys.getenv("PATH"), ";", fixed = TRUE)[[1L]]
 slash <- function(x) tolower(chartr("\\", "/", x))
 i <- match(TRUE, endsWith(slash(p), "/bin/x64"))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
-want <- if (nzchar(custom)) custom else paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin", "/../../usr/bin"))
+tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
+want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin")),
+    paste0(if (nzchar(tc)) tc else paste0(R.home(), "/../../.."), "/Library/lib/R/bin/toolchain/usr/bin"))
 got <- if (is.na(i)) "" else p[i + seq_along(want)]
 if (anyNA(got) || any(grepl("${", got, fixed = TRUE)) || any(slash(got) != slash(want)))
     stop("the PATH entries after bin/x64 are '", paste(got, collapse = ";"), "', not '",
          paste(want, collapse = ";"), "'; PATH: ", Sys.getenv("PATH"))
-cat("the PATH entries after bin/x64:", got, "\n")
+cat("the PATH entries after bin/x64:", got, if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
 RCODE
     # In an R session, base's Rprofile (patch 0014; PHASE7 open point I,
-    # amendment Am4, F2 b): the first entries, R_HOME/bin/toolchain/usr/bin
-    # and R_HOME's grandparent's usr/bin, spelled without "..", which R's
-    # own command search rejects, or R_CUSTOM_TOOLS_PATH's value; one set
-    # to empty is unset, as R CMD reads it. --vanilla skips the site and
-    # user profiles, not base's.
+    # amendment Am4): the first entries, R_HOME/bin/toolchain/usr/bin,
+    # cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools, unset here: R's own
+    # env's, R_HOME's great-grandparent's Library/lib/R/bin/toolchain/usr/bin
+    # without ".." (b15 ND-D4 a; R_HOME's grandparent's usr/bin, an env's
+    # MSYS dir, until build 14), or R_CUSTOM_TOOLS_PATH's value; one set to
+    # empty is unset, as R CMD reads it. --vanilla skips the site and user
+    # profiles, not base's.
     cat > "$VERIFY_DIR/session-path.R" <<'RCODE'
 p <- strsplit(Sys.getenv("PATH"), ";", fixed = TRUE)[[1L]]
 slash <- function(x) tolower(chartr("\\", "/", x))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
+tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
 want <- if (nzchar(custom)) custom else
     c(file.path(R.home(), "bin", "toolchain", "usr", "bin"), file.path(R.home(), "bin", "toolchain", "cmake", "bin"),
-      file.path(dirname(dirname(R.home())), "usr", "bin"))
+      file.path(if (nzchar(tc)) tc else dirname(dirname(dirname(R.home()))), "Library", "lib", "R", "bin", "toolchain", "usr", "bin"))
 got <- p[seq_along(want)]
 if (anyNA(got) || any(slash(got) != slash(want)))
     stop("the session's first PATH entries are '", paste(got, collapse = ";"), "', not '",
          paste(want, collapse = ";"), "'; PATH: ", Sys.getenv("PATH"))
 cat("the session's first PATH entries:", got,
-    if (is.na(Sys.getenv("R_CUSTOM_TOOLS_PATH", NA))) "" else paste0("(R_CUSTOM_TOOLS_PATH='", custom, "')"), "\n")
+    if (is.na(Sys.getenv("R_CUSTOM_TOOLS_PATH", NA))) "" else paste0("(R_CUSTOM_TOOLS_PATH='", custom, "')"),
+    if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
 RCODE
-    for custom in unset "" "C:/r-zig-custom-tools"; do
+    # and with R_ZIG_TOOLCHAIN_ENV naming another env (b15 ND-D4 a): its
+    # Library/lib/R/bin/toolchain/usr/bin third, under R CMD and in a session
+    for custom in unset "" "C:/r-zig-custom-tools" toolchain-env; do
       custom_env=()
-      [ "$custom" = unset ] || custom_env=(R_CUSTOM_TOOLS_PATH="$custom")
+      case "$custom" in
+        unset) ;;
+        toolchain-env) custom_env=(R_ZIG_TOOLCHAIN_ENV="C:/r-zig-toolchain-env") ;;
+        *) custom_env=(R_CUSTOM_TOOLS_PATH="$custom") ;;
+      esac
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$R_EXE" CMD Rscript.exe --vanilla path.R) ||
-        { echo "error: under R CMD, the PATH entries after bin\\x64 are not ${custom_env[*]:-R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_HOME/../../usr/bin, expanded} (etc/Rcmd_environ, B25)" >&2; exit 1; }
+        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$RSCRIPT" --vanilla session-path.R) ||
-        { echo "error: in an R session, the first PATH entries are not ${custom_env[*]:-R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_HOME's grandparent's usr/bin} (base's Rprofile, patch 0014)" >&2; exit 1; }
+        { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, patch 0014)" >&2; exit 1; }
     done
-    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_HOME/../../usr/bin (or R_CUSTOM_TOOLS_PATH; empty is unset); an R session's starts with the same three, the last without .."
+    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
   else
-    tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin"
+    tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin:$(cd "$RHD" && pwd -P)/../../lib/R/bin/toolchain/usr/bin"
     in_r="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e 'cat(Sys.getenv("PATH"))')"
     in_cmd="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" CMD sh -c 'echo "$PATH"')"
     for p in "R:$in_r" "R CMD:$in_cmd"; do
@@ -663,7 +679,7 @@ RCODE
         *) echo "error: PATH in ${p%%:*} is ${p#*:}, which does not start with $tools_dir (etc/Renviron, B25)" >&2; exit 1 ;;
       esac
     done
-    echo "== PATH in R and under R CMD starts with R_HOME/bin/toolchain/usr/bin, then R_HOME/bin/toolchain/cmake/bin"
+    echo "== PATH in R and under R CMD starts with R_HOME/bin/toolchain/usr/bin, then R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools"
   fi
 
   # rzig's check mode with no group (B26, B35), the texts the install
@@ -2302,11 +2318,12 @@ if [ "$OS" != windows ]; then
     echo "== package builds skipped (no zig: ZIG_BIN unset, none on PATH)"
   fi
 else
-  # Windows. sh, make and the rest: the group's usr/bin (phase 7), which
-  # R CMD (Rcmd_environ) and an R session (base's Rprofile, patch 0014)
-  # put first on PATH: PATH here is bin\x64 and System32 alone, so no
-  # tool of the env's (its MSYS, zig, pkg-config) can stand in
-  # for the group's; zig is the pass's (TC/zig's, or ZIG_BIN's in the
+  # Windows. sh, make and the rest: the group's usr/bin (phase 7;
+  # busybox-w32, GNU make, zip and pkgconf built with zig since build 15,
+  # ND-D1 a), which R CMD (Rcmd_environ) and an R session (base's
+  # Rprofile, patch 0014) put first on PATH: PATH here is bin\x64 and
+  # System32 alone, so no tool of the env's (an MSYS, zig, pkg-config) can
+  # stand in for the group's; zig is the pass's (TC/zig's, or ZIG_BIN's in the
   # build pass).
   usr_bin="$TC/usr/bin"
   for t in make sh; do
@@ -2676,7 +2693,10 @@ RCODE
     # group's sh, the tools R's makefiles and configure scripts call
     # (coreutils, sed, grep, gawk, awk, expr, find and xargs, which, and
     # patch -p0 with a two-line diff: feat-win-link-fixes item 4), each
-    # step checked, and writes src/Makevars.win with the count as
+    # step checked, uname -s saying Windows_NT (busybox-w32's sh, no MSYS:
+    # b15 ND-D1 a; gawk is MSYS2's name, which busybox answers as awk
+    # through r-zig's applet launcher, usr/bin/gawk.exe, ND-D3 a), and
+    # writes src/Makevars.win with the count as
     # BTTOOLS and a rule of its own, so make builds it; its cleanup.win
     # (find | xargs rm, which R CMD INSTALL --preclean runs first) removes
     # a stale object. f() returns the count; it loads with PATH = bin\x64
@@ -2703,7 +2723,7 @@ test "`echo a:b | cut -d: -f2`" = b && ok || no cut
 test "`printf '1\n2\n3\n' | tail -n 1`" = 3 && ok || no tail
 test "`basename src/f.c .c`" = f && ok || no basename
 test "`dirname src/f.c`" = src && ok || no dirname
-uname -s > /dev/null && ok || no uname
+test "`uname -s`" = Windows_NT && ok || no "uname (not Windows_NT: an MSYS sh)"
 t=`mktemp` && test -f "$t" && rm -f "$t" && ok || no mktemp
 mkdir -p tt/a/b && ok || no mkdir
 cat DESCRIPTION > tt/a/b/d && cp tt/a/b/d tt/c && mv tt/c tt/e && ok || no cat/cp/mv
@@ -2794,7 +2814,7 @@ CONFIGURE
         { echo "error: btTools (f() == $n) or btPc (f() == 7) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
     }
     tools_pc_install "$bt_path" "$VERIFY_DIR/tools-pc"
-    echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
+    echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname -s Windows_NT, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
     echo "   btPc: $(tr -d '\r' < "$VERIFY_DIR/tools-pc/btPc.log" | grep '^btPc: pkg-config --\(libs\|static\|cflags\)' | sed 's/^btPc: //' | tr '\n' ';')"
     echo "== pkg-config and pkgconf (the group's pkgconf): btPc's configure.win under a path with a space: the public libraries only, the private ones with --static, pkgconf's --libs the same, the prefix the .pc file's, --cflags escaped and compiled through make and sh; loads, f() = 7"
 
@@ -2848,15 +2868,18 @@ RCODE
       { echo "error: under R CMD, a UserNM the user set is not kept (Rcmd_environ's \${UserNM-...})" >&2; exit 1; }
     echo "== R CMD check's nm: UserNM is rzig's nm.exe under R CMD (a user's is kept), and tools:::read_symbols_from_object_file reads t.o with it"
 
-    # The clash with Git for Windows' MSYS (PHASE7 open point M a,
-    # amendment Am4), where it is installed (every windows-latest image):
-    # its usr\bin first on the caller's PATH, with Git Bash's
-    # MSYSTEM=MINGW64, then after System32. For every name the group has,
-    # R CMD and the session put the group's usr/bin first whatever the
-    # caller's order, so Sys.which and the check mode name the group's;
-    # Git first, the packages build again, and btMix's configure.win runs
-    # Git's own diff and cygpath through the group's sh: two msys-2.0.dll
-    # in one process tree (PHASE7 risk 1).
+    # Git for Windows' MSYS on PATH does not shadow the group's tools
+    # (PHASE7 open point M a, amendment Am4), where it is installed (every
+    # windows-latest image): its usr\bin first on the caller's PATH, with
+    # Git Bash's MSYSTEM=MINGW64, then after System32. For every name the
+    # group has, R CMD and the session put the group's usr/bin first
+    # whatever the caller's order, so Sys.which and the check mode name the
+    # group's; Git first, the packages build again, and btMix's
+    # configure.win runs diff and cygpath through the group's sh
+    # (busybox-w32 since build 15, whose diff applet answers diff, and the
+    # group's cygpath, b15 ND-D5 a, which R CMD's PATH puts before Git's;
+    # MSYS2's sh and Git's cygpath until then: two msys-2.0.dll in one
+    # process tree, PHASE7 risk 1), and no MSYS failure shows.
     git_usr="/c/Program Files/Git/usr/bin"
     if [ -f "$git_usr/msys-2.0.dll" ]; then
       cat > "$tw/which.R" <<'RCODE'
@@ -2874,7 +2897,7 @@ RCODE
 printf 'a\n' > m1; printf 'b\n' > m2
 d=`diff m1 m2 | tr -d '\r' | tr '\n' ' '`
 echo "btMix: diff: $d"
-case "$d" in *"< a"*"> b"*) ;; *) echo "btMix: diff did not compare the files"; exit 1 ;; esac
+case "$d" in *"< a"*"> b"*|*"-a"*"+b"*) ;; *) echo "btMix: diff did not compare the files"; exit 1 ;; esac
 echo "btMix: which diff: `which diff`; cygpath -m /: `cygpath -m / | tr -d '\r'`; uname -s: `uname -s`"
 rm -f m1 m2
 CONFIGURE
@@ -2902,7 +2925,7 @@ CONFIGURE
           { cat "$fcw/install-git.log" >&2; echo "error: with Git for Windows' usr\\bin first on PATH, fcconf did not install" >&2; exit 1; }
         (cd "$mixw" && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" PATH="$cp" \
           "$R_EXE" CMD INSTALL -l lib pk/btMix) > "$mixw/install.log" 2>&1 ||
-          { cat "$mixw/install.log" >&2; echo "error: btMix (Git's diff and cygpath from the group's sh) did not install" >&2; exit 1; }
+          { cat "$mixw/install.log" >&2; echo "error: btMix (diff and cygpath from the group's sh) did not install" >&2; exit 1; }
         if grep -qiE 'cygheap|fork: retry|\*\*\* fatal error' "$bt/bt-git.log" "$VERIFY_DIR"/tools-pc-git/*.log "$fcw/install-git.log" "$mixw/install.log"; then
           grep -iE 'cygheap|fork: retry|\*\*\* fatal error' "$bt/bt-git.log" "$VERIFY_DIR"/tools-pc-git/*.log "$fcw/install-git.log" "$mixw/install.log" >&2
           echo "error: with Git for Windows' usr\\bin first on PATH, MSYS failed (two msys-2.0.dll in one process tree)" >&2; exit 1
@@ -2911,7 +2934,7 @@ CONFIGURE
         uname_s="$(cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$R_EXE" CMD sh -c "uname -s" | tr -d '\r' || true)"
         echo "   Git first (MSYSTEM=MINGW64), $((SECONDS - s0)) s: btA, btLib, btRc, btTools, btPc, fcconf and btMix built and installed; R CMD sh's uname -s: $uname_s; btMix: $mix"
       done
-      echo "== the clash with Git for Windows' MSYS (its msys-2.0.dll $git_ver): first (MSYSTEM=MINGW64) and after on PATH, Sys.which (R CMD and session) and the check name the group's sh, make, sed and pkg-config; Git first, the packages build, Git's diff and cygpath run from the group's sh, no MSYS failure"
+      echo "== Git for Windows' MSYS (its msys-2.0.dll $git_ver) does not shadow the group's tools: first (MSYSTEM=MINGW64) and after on PATH, Sys.which (R CMD and session) and the check name the group's sh, make, sed and pkg-config; Git first, the packages build, diff and cygpath run from the group's sh, no MSYS failure"
     else
       cannot_check "no Git for Windows MSYS ($git_usr/msys-2.0.dll): the clash (PHASE7 open point M) is not checked"
     fi
@@ -2976,7 +2999,7 @@ fi
 # script) builds a static library with CMake as nloptr's does (`cmake`
 # from PATH, CC from R CMD config, AR and RANLIB from it too, so no
 # host ar is reached; the generator CMake's default on unix, Unix
-# Makefiles with the group's make, and Rcmd_environ's MSYS Makefiles on
+# Makefiles with the group's make, and Rcmd_environ's Unix Makefiles on
 # Windows; CMAKE_TOOLCHAIN_FILE from etc/Renviron (Windows:
 # etc/Rcmd_environ), every OS (chore-release-11 finding 28)), and
 # src/Makevars links it. Its DESCRIPTION names cmake in SystemRequirements.
@@ -2998,7 +3021,7 @@ printf 'PKG_LIBS = cmkbuild/libcmkval.a\n' > "$cmk/pk/cmkpkg/src/Makevars.in"
 for f in configure configure.win; do
   cat > "$cmk/pk/cmkpkg/$f" <<'CONFIGURE'
 #!/bin/sh
-case `uname -s` in MINGW*|MSYS*|CYGWIN*) x=.exe ;; *) x= ;; esac
+case `uname -s` in MINGW*|MSYS*|CYGWIN*|Windows_NT*) x=.exe ;; *) x= ;; esac
 command -v cmake > /dev/null 2>&1 || { echo "cmkpkg: no cmake on PATH"; exit 1; }
 echo "cmkpkg: cmake at `command -v cmake`"
 CC=`"${R_HOME}/bin/R$x" CMD config CC | tr -d '\r'`
@@ -3049,9 +3072,9 @@ fi
 [ -n "$same" ] || { echo "error: under R CMD, rzig's check found '$r', not ${cmake_exe#"$VERIFY_DIR"/}" >&2; exit 1; }
 cmk_install with ||
   { cat "$cmk/with.log" >&2; echo "error: with the extras, cmkpkg (a static library built by CMake in its configure) did not install" >&2; exit 1; }
-# On Windows configure's sh is MSYS's, whose root is R_HOME/bin/toolchain
-# (msys-2.0.dll in TC/usr/bin), so `command -v` spells TC/cmake/bin/cmake
-# as /cmake/bin/cmake.
+# On Windows configure's sh is busybox-w32's (MSYS's until build 14,
+# whose root was R_HOME/bin/toolchain, so `command -v` spelled
+# TC/cmake/bin/cmake as /cmake/bin/cmake: still accepted).
 cmk_at='^cmkpkg: cmake at .*/bin/toolchain/cmake/bin/cmake'
 [ "$OS" != windows ] || cmk_at='^cmkpkg: cmake at (.*/bin/toolchain)?/cmake/bin/cmake'
 if starts_line "$cmk/with.log" "zig-cc: cmkpkg: note:" || ! grep -Eq "$cmk_at" "$cmk/with.log"; then

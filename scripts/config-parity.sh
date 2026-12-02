@@ -209,8 +209,12 @@ if [ "$OS" != windows ]; then
   mk_case 'export SHELL
 CFLAGS = $$SHELL'
 else
-  mk_case 'CFLAGS = $(SHELL) $(.SHELLFLAGS) $(MAKECMDGOALS)'
-  skipped=2
+  # $(SHELL): GNU make for Windows (the build tools' since build 15)
+  # names the sh.exe it finds on PATH, C:/.../usr/bin/sh.exe; rzig says
+  # make's default /bin/sh, as MSYS2's make did: a known difference
+  # (b15-native F40)
+  mk_case 'CFLAGS = $(.SHELLFLAGS) $(MAKECMDGOALS)'
+  skipped=3
 fi
 mk_case 'vpath %.c src
 CFLAGS = ok "*" '"'"'?'"'"' \['
@@ -261,4 +265,4 @@ if [ "$fail" != 0 ]; then
   echo "error: R CMD config differs from R's script in $fail of $n cases" >&2
   exit 1
 fi
-echo "== R CMD config (rzig) matches R's script with make in all $n cases, and exits 2 where only make can answer${skipped:+ ($skipped \$\$SHELL cases left out on Windows)}"
+echo "== R CMD config (rzig) matches R's script with make in all $n cases, and exits 2 where only make can answer${skipped:+ ($skipped SHELL cases left out on Windows)}"
