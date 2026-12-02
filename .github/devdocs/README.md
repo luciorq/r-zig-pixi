@@ -28,13 +28,16 @@ which are history.
 | [CXX-STDLIB.md](CXX-STDLIB.md) | The C++ standard library on each OS, and why |
 | [../../README.md](../../README.md) | What users install and how; the CI tiers |
 | [../../stress/README.md](../../stress/README.md) | The stress suite: its rows, their expectations, how to read a run |
+| [../../repo/README.md](../../repo/README.md) | The linux binary package repository (experimental): its use, layout and build |
+| [../../zigbuild/toolchain/licenses/README.md](../../zigbuild/toolchain/licenses/README.md) | How the licence texts of packages that ship none are taken |
 
 ## Release records
 
 | Build | Published | Record |
 | --- | --- | --- |
+| 14 | 2026-11-30 | `chore-release-14/` |
 | 13 | 2026-11-26 | `chore-release-13/` |
-| 12 | 2026-11-24 | `chore-release-12/` (`BACKLOG.md` is the list that builds 12 to 14 work through) |
+| 12 | 2026-11-24 | `chore-release-12/` (`BACKLOG.md` is the list that builds 12 to 15 work through; its section 6 is what is open after build 15) |
 | 11 | 2026-11-18 | `chore-release-11/` |
 | 10 | 2026-11-09 | `feat-standalone-toolchain/PLAN.md`, "Phase 9" |
 | 9 | 2026-11-05 | `feat-standalone-toolchain/PLAN.md` (dispatch 41942729382) |
@@ -45,17 +48,23 @@ which are history.
 
 | Directory | Topic |
 | --- | --- |
+| `chore-release-15/` | Build 15's release: its user-facing notes (`NOTES.md`, which release.yaml puts into the GitHub Release); the release record joins it when build 15 is published |
 | `b15-blas/` | The openblas flavor on all six platforms, `sessionInfo()`'s BLAS and LAPACK on Windows (patch 0019), the win-64 pin's check, the smoke test's file-based run; its upstream drafts and probe programs |
 | `b15-langs/` | Rust and Go through R's zig: rzig as cargo's linker and cc-rs's compiler on every OS, Windows' rustc link rules, Go's archiver, the TAR rule; the design study (prototypes, measurements on five platforms, the menu Q1 to Q4) and its implementation |
+| `b15-native/` | The native Windows build tools as the default (busybox-w32, GNU make, zip, pkgconf, the applet launcher and cygpath), no MSYS2 path for users, zip on every OS, long paths (busybox's patch 0004), the CRAN and Bioconductor census |
+| `b15-recipe/` | Build 15's recipe lane: rattler-build's linking check at zero (R's and glibc's libraries allowed, overlinking an error), macOS install names, the recipe tests' one environment reset, R CMD INSTALL --build in the tests, r-zig-tcltk on win-arm64; the next wave's `zig build conda` |
 | `b15-release/` | Build 15's release lane: the standalone archives (recommended, full, relocation), release.yaml, release-check.yaml, the source mirror, PyPI, L5 on GitHub Pages; its Test stage (every host, docker distributions, macOS full's libintl.h) and the fixes from its review |
+| `b15-rzig/` | Build 15's rzig lane: rzig def, fetch's checksum rule and the patch series in Zig, compiler-free vendored configs, the bootstrap's file steps and the vendoring in Zig, no iconvlist, tcltk without patchelf, per-target Makevars flags, verify-bundle's guards, the CRAN snapshot |
 | `b15-stress/` | Build 15's stress lane: Rust and Go rows, rzig as Rust's C toolchain, Windows' unwinder, strict runs and the release gate |
+| `b15-wheel/` | Build 15's wheels: six wheels, `.postN` versions, front-end link flags (F46), rpy2's API mode, the recommended and extras wheels |
 
-### Build 14 (in progress)
+### Build 14 (2026-11-26 to 2026-11-29, PR #60; published 2026-11-30)
 
 | Directory | Topic |
 | --- | --- |
 | `chore-review-consistency/` | A review of the whole project against its goals: rzig make-parity fixes, script checks, this page |
-| `b14-l4/` | Native Windows build tools, an opt-in (`r-zig-native-tools`) |
+| `chore-release-14/` | Build 14's release: the publish run and the checks after it |
+| `b14-l4/` | Native Windows build tools, an opt-in (`r-zig-native-tools`; the default since build 15, `b15-native/`) |
 | `b14-l5/` | The linux binary package repository (experimental) |
 | `b14-openblas/` | The Windows openblas crash at `ar.ols` |
 | `b14-rhtslib/` | Rhtslib's `regex.h` on Windows |
