@@ -275,6 +275,12 @@ native's ND-10 patch and this lane's HANDOFFS.md §2 between them.
 - Open items of this lane, with owners, are in MERGE-LOG.md, "Deferred
   to Fixups" (merge-wheel): D15's Windows no-zig text, W11's tree part,
   the release items of HANDOFFS.md §3, DOCS-HANDOFF.md.
+- **D15 done (fixups).** `groups.no_zig` names `python3 or python -m
+  ziglang` on Windows and `python3 -m ziglang` elsewhere (HANDOFFS.md 5's
+  string); groups.zig's `test report` builds its expectation the same
+  way, and verify-bundle.sh's `no_zig_line` takes the Windows words when
+  `OS=windows`. check.zig and pkgbuild.zig use `groups.no_zig` by name.
+  The checks are in MERGE-LOG.md, section "fixups".
 
 ## Handoffs (lanes/wheel/)
 

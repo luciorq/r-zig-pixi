@@ -178,9 +178,11 @@ pub fn report(ctx: *const Ctx, what: []const u8, g: Group) !void {
 }
 
 /// What a compile says when it finds no zig: every place find_zig.zig
-/// looks, in its order. This and no_flang, after `zig-cc: `, are what
-/// verify-bundle.sh asserts.
-pub const no_zig = "no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/zig, the environment's bin, PATH, python3 -m ziglang)";
+/// looks, in its order (on Windows it asks `python` after `python3`, as
+/// a venv there has no python3.exe: b15-wheel W12, D15). This and
+/// no_flang, after `zig-cc: `, are what verify-bundle.sh asserts.
+pub const no_zig = "no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/zig, the environment's bin, PATH, " ++
+    (if (builtin.os.tag == .windows) "python3 or python" else "python3") ++ " -m ziglang)";
 /// What zig-fc says when it finds no flang: every place flang_rt.flang
 /// looks, in its order.
 pub const no_flang = "no flang (R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)";
@@ -293,7 +295,8 @@ test report {
     defer f.deinit();
     try report(&f.ctx, no_zig, .compilers);
     const w = f.takeWarnings();
-    try testing.expect(mem.startsWith(u8, w, "rzig-test: no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/zig, the environment's bin, PATH, python3 -m ziglang)\nCompiling needs the r-zig compilers for R "));
+    const pythons = if (builtin.os.tag == .windows) "python3 or python" else "python3";
+    try testing.expect(mem.startsWith(u8, w, "rzig-test: no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/zig, the environment's bin, PATH, " ++ pythons ++ " -m ziglang)\nCompiling needs the r-zig compilers for R "));
     const pip = if (this.linux) "pip install r-zig-compilers (zig and libstdc++'s headers: PyPI has no Fortran compiler); r-zig-toolchain installs every group" else "pip install r-zig-compilers (zig only: PyPI has no Fortran compiler); r-zig-toolchain installs every group";
     try testing.expect(mem.endsWith(u8, w, "\n  pip:         " ++ pip ++ "\n"));
 }
