@@ -22,7 +22,7 @@ local({
   key <- sprintf("linux-%s-rzig1", R.version$arch)   # rzig1: the ABI epoch
   rxy <- sub("^([0-9]+\\.[0-9]+).*", "\\1", getRversion())
   options(repos = c(
-    RZIG = sprintf("https://github.com/luciorq/r-zig-pixi/releases/download/repo/%s/%s", key, rxy),
+    RZIG = sprintf("https://luciorq.github.io/r-zig-pixi/linux/%s/%s", key, rxy),
     CRAN = "https://cloud.r-project.org"))
 })
 install.packages("data.table")
@@ -93,8 +93,12 @@ repo/linux-<arch>-rzig<abi>/<R x.y>/src/contrib/
     PACKAGES PACKAGES.gz PACKAGES.rds
 ```
 
-`repo/linux-<arch>-rzig<abi>/<R x.y>` is the repository root, and with
-`/src/contrib` the GitHub Release tag its files are assets of. The key
+`repo/linux-<arch>-rzig<abi>/<R x.y>` is the repository root; the
+workflow publishes it on GitHub Pages as
+`https://luciorq.github.io/r-zig-pixi/linux/linux-<arch>-rzig<abi>/<R x.y>`,
+one deploy holding both platforms (b15-release SR10; until build 15 the
+design was one GitHub Release per platform, with slash tags, never
+published). The key
 is what a binary is valid for: R's x.y, the platform, and r-zig's ABI
 epoch (`abi` in build-repo.R), which bumps when binaries built before
 cannot load or behave the same in a new r-zig build (libR's ABI, the C++
@@ -105,8 +109,9 @@ epoch keeps the repository.
 ## Build it
 
 The workflow `.github/workflows/repo.yaml` builds both platforms with a
-published build, tests each, and uploads to the releases only behind
-its publish gate (its header). By hand, on linux:
+published build, tests each, deploys the site to GitHub Pages only
+behind its publish gate (its header), and then installs from the
+published URL on both platforms. By hand, on linux:
 
 ```bash
 pixi exec -c https://prefix.dev/universe -c conda-forge \
@@ -135,3 +140,15 @@ dependency changes (Rcpp, cpp11: their headers are compiled in), when a
 bundled library's SONAME changes in conda-forge (or it has a security
 fix), or after an epoch bump (a
 new repository) or a new R x.y (a new path).
+
+## Open (experimental)
+
+- A Pages deploy replaces the whole site: it holds the R x.y the run
+  built, so a run for a new R x.y drops the previous x.y's binaries until
+  the site is assembled from both (b15-release PLAN.md, SR10).
+- A Pages site may be at most 1 GB; the first set is about 13 MB per
+  platform (b14-l5 F1).
+- Not verified: a Python that already loaded another OpenMP runtime
+  (numpy, torch) loading data.table's carried libomp; a Python started
+  with `-S` (no `r_zig.pth`); rpy2 3.5's layout and `pip install -e` of an
+  rpy2 checkout (b14-l5, "Not verified").
