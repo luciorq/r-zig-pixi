@@ -4551,6 +4551,17 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.addCopyFile(ctx.geninc.path(b, "Rversion.h"), "include/Rversion.h");
     _ = stage.addCopyFile(ctx.geninc.path(b, "Rmath.h"), "include/Rmath.h");
     _ = stage.addCopyDirectory(ctx.path("src/include/R_ext"), "include/R_ext", .{ .include_extensions = &.{".h"} });
+    // libintl.h with NLS on macOS (full), as the Windows tree carries R's
+    // own (above) and CRAN's macOS toolchain has it in /opt/R/<arch>/include:
+    // with ENABLE_NLS in Rconfig.h, packages' `#ifdef ENABLE_NLS #include
+    // <libintl.h>` (Matrix, nlme, cluster, foreign, rpart) need it, and
+    // Makeconf's CPPFLAGS name no env. It is the env's (libintl-devel), the
+    // header of the libintl.8.dylib libR loads (build.zig's vendor step,
+    // zigbuild/tools/vendor.zig), whose libintl_* names packages resolve
+    // at load (-undefined dynamic_lookup); installBase records it. linux:
+    // glibc's own <libintl.h> (b15-release).
+    if (ctx.feat.nls and ctx.os == .macos)
+        _ = stage.addCopyFile(.{ .cwd_relative = ctx.condaDir("include/libintl.h") }, "include/libintl.h");
 
     // --- bin/ scripts ---
     for (rspec.scripts_s) |s| {

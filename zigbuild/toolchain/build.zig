@@ -9,7 +9,7 @@
 //! (pixi run toolchain) installs dist/toolchain/R-<ver>-zig with it, and
 //! package-standalone.sh's toolchain mode archives the groups from there
 //! (B17). `test` runs conda.zig's, wheel.zig's, pkgconf.zig's, make.zig's,
-//! busybox.zig's, zip.zig's and cmake.zig's unit tests (pixi run toolchain-test). With -Dbase it writes the R tree's records instead
+//! busybox.zig's, zip.zig's, cmake.zig's and mirror.zig's unit tests (pixi run toolchain-test). With -Dbase it writes the R tree's records instead
 //! (PHASE8 open points A a, F a; installBase, below):
 //!   zig build --build-file zigbuild/toolchain/build.zig --prefix <R tree> -Dprefix=<R tree> -Dbase
 //! which scripts/zig-build.sh runs after zig build. zig 0.17's
@@ -260,6 +260,8 @@ pub fn build(b: *std.Build) !void {
         b.path("busybox.zig"),
         b.path("zip.zig"),
         b.path("cmake.zig"),
+        // release.yaml's source mirror (b15-release SR4), run by `zig run`
+        b.path("mirror.zig"),
         b.graph.cwdRelativePath(b.fmt("{s}/../cairo.zig", .{root_abs})),
         // the patch applier and usage header writer zigbuild/busybox/build.zig
         // uses, and r-zig's launcher and cygpath it builds (their
@@ -809,6 +811,9 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
+        // macOS full's libintl.h beside R's headers (build.zig, NLS): only
+        // the files the env's include/ has too, so not R's own
+        .{ .to = "lib/R/include", .from = "include", .vendored = true },
         .{ .to = "ssl", .from = "ssl" },
         .{ .to = "etc/fonts", .from = "etc/fonts", .how = "fonts.conf without the env's directories (build.zig, installFontconfig)" },
         .{ .to = "lib/tcl8.6", .from = "lib/tcl8.6" },

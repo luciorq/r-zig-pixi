@@ -240,8 +240,12 @@ jobs:
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
       timeout: ${{ matrix.timeout || 180 }}
-      # the minimal legs' wheels include r-zig-recommended (as build's)
-      recommended: ${{ matrix.env == 'minimal' }}
+      # The recommended packages and their archive on the full and minimal
+      # legs (this job runs in the full tier only): the release ships each
+      # flavor's recommended archive beside its base (b15-release SR2, the
+      # user's decision UD6 a, for full), and the minimal legs' wheels
+      # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
+      recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
 
   # Does the pull request change what conda-package builds from? The
   # recipe, the envs (pixi.toml, pixi.lock), the build (build.zig,

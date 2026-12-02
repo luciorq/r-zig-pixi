@@ -31,7 +31,12 @@
 #      first (feat-shlib-rzig-build); hermetic-check.sh's tier 0/1 on the
 #      extracted tree, where the install preflight stops a compiled
 #      package with the compilers' text; TLS trust with the shipped CA
-#      bundle and nothing from the build env (unix).
+#      bundle and nothing from the build env (unix). Then, when dist/
+#      has the flavor's recommended packages' archive (package-
+#      recommended; b15-release SR1), it extracted over the base:
+#      recipe/test-recommended.R under the same clean environment, with
+#      no group (README: they need none); its files are removed again
+#      after, so the scenarios below see the base as before.
 #   2. + compilers: the group holds flang, TC/flang (phase 6, B9), and
 #      nothing else reaches it: no .cfg anywhere in the extracted tree and
 #      no flang on the check mode's PATH; rzig's check mode finds the
@@ -127,6 +132,13 @@
 #      name cmake gets the preflight's note and stops in its configure;
 #      after it, rzig's check under R CMD finds TC/cmake/bin/cmake, and
 #      that package installs and loads.
+#   5. (the toolchain pass) every archive extracted again by the OS's own
+#      tools (unix /usr/bin/tar; Windows System32's tar.exe, and R's
+#      untar for the .tar.xz) into a non-ASCII root, where
+#      scripts/relocate-check.R builds and loads packages; the root
+#      renamed, they load again and one more builds (b15-release SR5);
+#      Windows: each archive's longest member path within 150
+#      characters (MAX_PATH).
 # Two passes (feat-standalone-toolchain phase 5; PHASE5 open points F, G,
 # S): `verify-bundle.sh [toolchain|build]`. The toolchain pass, the
 # default, is what a user of the archives gets: no ZIG_BIN and no zig
@@ -281,13 +293,31 @@ for group in $TOOLCHAIN_GROUPS; do
   [ -z "$bad" ] ||
     { echo "error: ${a##*/} has members outside $tc/{${dirs_re//|/,}}/ (the $group group's directories):" >&2; printf '%s\n' "$bad" | sed 's/^/  /' >&2; exit 1; }
 done
+# The recommended packages' archive, when dist/ has one for this flavor
+# (package-recommended; CI's recommended legs, b15-release SR1): its
+# .sha256, files under R_HOME/library/<package>/ only (which 15, R
+# itself checks after extracting it, in scenario 1), and in the check
+# below.
+recommended="$ROOT/dist/R-$R_VERSION-$FLAVOR-$PLAT-recommended.$ARCHIVE_EXT"
+if [ -f "$recommended" ]; then
+  (cd "$ROOT/dist" && sha256sum -c --quiet "${recommended##*/}.sha256") ||
+    { echo "error: ${recommended##*/} does not match ${recommended##*/}.sha256" >&2; exit 1; }
+  archive_files "$recommended" | LC_ALL=C sort > "$lists/recommended"
+  lib_re="^${TOP//./\\.}/$RH/library/[^/]+/"
+  bad="$(grep -Ev "$lib_re" "$lists/recommended" || true)"
+  [ -z "$bad" ] ||
+    { echo "error: ${recommended##*/} has members outside $TOP/$RH/library/<package>/:" >&2; printf '%s\n' "$bad" | sed 's/^/  /' >&2; exit 1; }
+  group_lists+=("$lists/recommended")
+else
+  recommended=""
+fi
 both="$(cat "$lists/base" "${group_lists[@]}" | LC_ALL=C sort | uniq -d)"
 if [ -n "$both" ]; then
   echo "error: files in more than one archive (extracted into one directory, one archive would overwrite the other's):" >&2
   printf '%s\n' "$both" | sed 's/^/  /' >&2
   exit 1
 fi
-echo "== file lists: ${base##*/} is the R tree ($(wc -l < "$lists/base" | tr -d ' ') files and links), nothing compile-time in it and only rzig${lo_word}${extra_word} in $tc; $(for g in $TOOLCHAIN_GROUPS; do printf '%s %s, ' "$g" "$(wc -l < "$lists/$g" | tr -d ' ')"; done)each under its own directories; no file in two archives"
+echo "== file lists: ${base##*/} is the R tree ($(wc -l < "$lists/base" | tr -d ' ') files and links), nothing compile-time in it and only rzig${lo_word}${extra_word} in $tc; $(for g in $TOOLCHAIN_GROUPS ${recommended:+recommended}; do printf '%s %s, ' "$g" "$(wc -l < "$lists/$g" | tr -d ' ')"; done)each under its own directories; no file in two archives"
 
 # extract <archive> <list>: into the one directory, then every member of
 # the list is there (unzip -n skips a file that exists; the lists being
@@ -826,6 +856,29 @@ RCODE
   # linux under strace. It works on a copy of the base as extracted, rzig
   # included (B26).
   R_INSTALL_PREFIX="$BUNDLE_DIR" bash "$(dirname "$0")/hermetic-check.sh"
+
+  # The recommended packages' archive over the base (b15-release SR1):
+  # recipe/test-recommended.R (R's 15, each loaded, one computation per
+  # family of compiled code) with the extracted R, under the clean
+  # environment of the checks above (Windows: bin\x64 and System32 on
+  # PATH) and no group. Their files go again after, so scenarios 2-4 see
+  # the base alone as before.
+  if [ -n "$recommended" ]; then
+    extract "$recommended" "$lists/recommended"
+    rec_test="$ROOT/recipe/test-recommended.R"
+    if [ "$OS" = windows ]; then
+      rec_path="$R_BINDIR:$sys32"
+      rec_test="$(cygpath -m "$rec_test")"
+    else
+      rec_path=/usr/bin:/bin
+    fi
+    (cd "$home/tmp" && env -i "${base_env[@]}" PATH="$rec_path" "$RSCRIPT" --vanilla "$rec_test") ||
+      { echo "error: the recommended packages of ${recommended##*/}, extracted over the base, fail recipe/test-recommended.R" >&2; exit 1; }
+    for rp in $(sed -E "s|^${TOP//./\\.}/$RH/library/([^/]+)/.*|\1|" "$lists/recommended" | sort -u); do
+      rm -rf "${RHD:?}/library/$rp"
+    done
+    echo "== recommended packages verified over the base alone: ${recommended##*/}"
+  fi
 else
   echo "   note: scenario 1 (the base alone) runs in the toolchain pass only: it passes no zig (PHASE5 open point S)"
 fi
@@ -3084,13 +3137,79 @@ fi
   { echo "error: cmkpkg, built with the extras' cmake, does not load" >&2; exit 1; }
 echo "== extras verified: under R CMD rzig's check finds TC/cmake/bin/cmake; cmkpkg's configure builds its static library with it, and the package installs and loads"
 
+# --- Scenario 5: extracted by the OS's own tools, into a non-ASCII path, moved
+# (b15-release SR5; the toolchain pass only): every archive again, with
+# the extractors the README names, the OS's /usr/bin/tar on linux and
+# macOS, on Windows System32's tar.exe for the .zip files and R's own
+# untar(tar = "internal") for the compilers' .tar.xz, into a root whose
+# name is not ASCII (rzü; Windows rzü中), under the clean environment;
+# scripts/relocate-check.R, run by the R extracted there, builds and
+# loads packages (rzig build, a Makevars rule through make, a Fortran R
+# CMD SHLIB), the root is renamed, and the R there loads them again and
+# builds one more. A space in the path is R's own documented limit
+# (R-admin, "Installing R under Unix-alikes" and "Installing R under
+# Windows"), measured by hand, not here (b15-release PLAN.md, UD9).
+# Windows: each archive's longest member path under the top directory
+# stays within 150 characters, leaving MAX_PATH's other 109 to the
+# directory a user extracts into; and whether the volume makes 8.3
+# names, which hide a space from programs (b13-hosts F5), is printed.
+if [ "$pass" = toolchain ]; then
+  echo "== scenario 5: the archives extracted by the OS's tools into a non-ASCII path, then moved"
+  if [ "$OS" = windows ]; then rl_names=("rzü中" "movedü中"); else rl_names=("rzü" "movedü"); fi
+  rl_root="$VERIFY_DIR/${rl_names[0]}"
+  rl_moved="$VERIFY_DIR/${rl_names[1]}"
+  mkdir -p "$rl_root"
+  rl_archives=("$base" ${recommended:+"$recommended"} "${archives[@]:1}")
+  # relocate_r <root> <phase>: relocate-check.R with the R under <root>;
+  # unix with a UTF-8 locale, as a shell that shows such a path has: in
+  # the C locale R's system2() stops on a non-ASCII command ("unable to
+  # translate ... to UTF-8", R's own, b15-release PLAN.md)
+  relocate_r() {
+    if [ "$OS" = windows ]; then
+      local bin="$1/$TOP/$RH/bin/x64"
+      env -i "${base_env[@]}" PATH="$bin:$sys32" "$bin/Rscript.exe" --vanilla \
+        "$(cygpath -m "$ROOT/scripts/relocate-check.R")" "$(cygpath -m "$1")" "$2"
+    else
+      local utf8=C.UTF-8
+      [ "$OS" != macos ] || utf8=en_US.UTF-8
+      env -i "${base_env[@]}" LANG="$utf8" PATH=/usr/bin:/bin "$1/$TOP/bin/Rscript" --vanilla \
+        "$ROOT/scripts/relocate-check.R" "$1" "$2"
+    fi
+  }
+  for a in "${rl_archives[@]}"; do
+    case "$OS:$a" in
+      windows:*.zip) (cd "$rl_root" && "$sys32/tar.exe" -xf "$(w "$a")") ;;
+      windows:*.tar.xz)
+        (cd "$rl_root" && env -i "${base_env[@]}" PATH="$rl_root/$TOP/$RH/bin/x64:$sys32" "$TOP/$RH/bin/x64/Rscript.exe" --vanilla \
+          -e "untar('$(cygpath -m "$a")', exdir = '.', tar = 'internal')") ;;
+      *) (cd "$rl_root" && env -i PATH=/usr/bin:/bin /usr/bin/tar -xf "$a") ;;
+    esac || { echo "error: the OS's extractor could not extract ${a##*/} into ${rl_root#"$VERIFY_DIR"/}" >&2; exit 1; }
+  done
+  if [ "$OS" = windows ]; then
+    echo "   8.3 names on this volume: $("$sys32/fsutil.exe" 8dot3name query "$(cygpath -w "$VERIFY_DIR" | cut -c1-2)" 2>&1 | tr -d '\r' | grep -v '^$' | tr '\n' ' ' || true)"
+    for a in "${rl_archives[@]}"; do
+      longest="$(archive_files "$a" | awk -v n="${#TOP}" '{ l = length($0) - n - 1; if (l > m) { m = l; p = $0 } } END { print m + 0, p }')"
+      [ "${longest%% *}" -le 150 ] ||
+        { echo "error: ${a##*/}'s longest member is ${longest%% *} characters under $TOP/ (budget 150, MAX_PATH): ${longest#* }" >&2; exit 1; }
+      echo "   ${a##*/}: longest member ${longest%% *} characters under $TOP/"
+    done
+  fi
+  relocate_r "$rl_root" install ||
+    { echo "error: relocate-check.R failed in ${rl_names[0]} (the archives as the OS's tools extract them)" >&2; exit 1; }
+  mv "$rl_root" "$rl_moved"
+  relocate_r "$rl_moved" moved ||
+    { echo "error: relocate-check.R failed after ${rl_names[0]} was renamed ${rl_names[1]}" >&2; exit 1; }
+  rm -rf "$rl_moved"
+  echo "== scenario 5 verified: the OS's extractors, a non-ASCII root (${rl_names[0]}), packages built there (rzig build, make, Fortran R CMD SHLIB) load after a move (${rl_names[1]}), where one more builds"
+fi
+
 # The build pass (feat-standalone-toolchain phase 5, PHASE5 open point F):
 # the same archives with the build's zig, ZIG_BIN=$ZIG, so that
 # conda-forge's zig keeps its package coverage on the default legs. This
 # pass's directory goes first, so the two never take TMPDIR's space at
 # once, and the build pass's result is the script's: the log's last
 # "verified" line is the last pass that ran (Cc4).
-scenarios="the base alone, + compilers, + build-tools, + extras"
+scenarios="the base alone, + compilers, + build-tools, + extras, moved"
 [ "$pass" = toolchain ] || scenarios="+ compilers, + build-tools, + extras (the base alone in the toolchain pass)"
 echo "== standalone archives verified ($OS/$FLAVOR, the $pass pass: zig from $pass_what, $SECONDS s): $scenarios"
 if [ -n "$build_pass" ]; then

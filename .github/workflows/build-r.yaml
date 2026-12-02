@@ -33,7 +33,7 @@ on:
         type: string
         default: conda
       recommended:
-        description: Build and verify R's recommended packages (build.yaml's full tier, and every minimal leg for the r-zig-recommended wheel)
+        description: Build, verify and archive R's recommended packages (build.yaml's full tier, and every minimal leg for the r-zig-recommended wheel)
         type: boolean
         default: false
 
@@ -302,8 +302,12 @@ jobs:
       # recipe/test-recommended.R (scripts/verify-recommended.sh). Until
       # chore-env-ci (M-5) only conda-package built them in CI. First that
       # build's unit tests (recommended-test: order.zig's makefile
-      # readers), which ran in no workflow before build 14.
-      - name: Recommended packages (build + verify)
+      # readers), which ran in no workflow before build 14. Last their
+      # archive, dist/R-<ver>-<flavor>-<platform>-recommended.<ext>
+      # (b15-release SR1), before verify-package, which checks it over
+      # the extracted base, and the upload below, which takes it with the
+      # base: the release ships it.
+      - name: Recommended packages (build + verify + archive)
         if: inputs.recommended
         # bash on Windows too: pwsh would run the next line after a
         # failed one and take only the last exit code
@@ -312,6 +316,7 @@ jobs:
           pixi run -e ${{ inputs.env }} recommended-test
           pixi run -e ${{ inputs.env }} recommended
           pixi run -e ${{ inputs.env }} verify-recommended
+          pixi run -e ${{ inputs.env }} package-recommended
       # Tiers 0/1 (feat-no-host-paths): a copy of the installed tree starts
       # R and installs source R-only and binary packages with an empty
       # environment and only its own bin/ on PATH (unix: plus /bin/sh, and
@@ -327,27 +332,32 @@ jobs:
         run: pixi run -e ${{ inputs.env }} hermetic
       # Standalone archive: package-standalone.sh only archives this job's
       # installed tree (cheap), the base (feat-standalone-toolchain B19).
-      # Only the default (slim) and minimal variants, on every OS,
-      # are packaged in CI for now (B31 a); hermetic relocates full's and
-      # openblas' trees (b15-blas OB-7). minimal's tree is the wheel's
-      # input, so it can't be skipped. verify-package checks the archives
+      # The flavors the release ships, on every OS: default (slim),
+      # minimal (also the wheel's input) and full (Tcl/Tk, readline, NLS,
+      # JPEG, TIFF; the user's decision UD6 a, b15-release SR2); openblas
+      # is not packaged. verify-package checks the archives
       # themselves, the base and this platform's three group archives as
       # downloaded above (it does not rebuild them), extracted elsewhere
-      # one after the other, in four scenarios: the base alone, then with
+      # one after the other, in four scenarios: the base alone (and the
+      # recommended packages' archive over it, when the step above made
+      # one), then with
       # the compilers group, then with the build-tools group, then with
       # the extras group (cmake, feat-extras-group). R and
       # packages compiled with them run with nothing from the build env
       # (unix: env -i, TLS with the shipped CA bundle; Windows: what must
       # load from the tree alone runs with only bin\x64 and System32 on
       # PATH) (scripts/verify-bundle.sh, PHASE3 section 8).
-      - name: Package + verify the standalone archives (base, compilers, build-tools, extras)
-        if: inputs.env == 'default' || inputs.env == 'minimal'
+      - name: Package + verify the standalone archives (base, recommended, compilers, build-tools, extras)
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
         run: pixi run -e ${{ inputs.env }} verify-package
-      # The base archive verify-package checked and its .sha256, kept a
-      # short while (B12: CI's artifacts; a release job comes later). The
-      # group archives in dist/ are the toolchain job's artifact already.
-      - name: Upload the standalone base archive
-        if: inputs.env == 'default' || inputs.env == 'minimal'
+      # The base archive verify-package checked, and the recommended
+      # packages' when the leg made one, with their .sha256: release.yaml's
+      # input. The group archives in dist/ are the toolchain job's
+      # artifact already. Kept 30 days from a dispatch (a called workflow
+      # sees its caller's event), the only run a release may take, as long
+      # as the groups (toolchain.yaml); 7 from any other run.
+      - name: Upload the standalone archives
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: standalone-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
@@ -356,7 +366,7 @@ jobs:
             !dist/R-*-compilers.*
             !dist/R-*-build-tools.*
             !dist/R-*-extras.*
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 30 || 7 }}
           if-no-files-found: error
           # .tar.gz/.zip (and a .sha256): compressing again only costs time
           compression-level: 0

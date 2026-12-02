@@ -656,6 +656,14 @@ if [ -z "$conda_tree" ]; then
   else
     lic="share/licenses"
     env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8)
+    # macOS with NLS (full): the env's libintl.h beside R's headers
+    # (build.zig), which packages' `#ifdef ENABLE_NLS #include <libintl.h>`
+    # need; linux has glibc's
+    if [ "$OS" = macos ] && grep -q '^#define ENABLE_NLS 1' "$TREE/$rh/include/Rconfig.h"; then
+      [ -f "$TREE/$rh/include/libintl.h" ] ||
+        { echo "error: $rh/include/Rconfig.h has ENABLE_NLS and $rh/include has no libintl.h: a package's #include <libintl.h> fails (build.zig)" >&2; exit 1; }
+      env_dirs+=("$rh/include/libintl.h")
+    fi
   fi
   [ -f "$TREE/$lic/SOURCES" ] ||
     { echo "error: $lic/SOURCES is missing (zig-build.sh writes it after zig build)" >&2; exit 1; }
@@ -664,7 +672,7 @@ if [ -z "$conda_tree" ]; then
       [ -L "$f" ] || printf '%s\n' "${f#"$TREE"/}"
     done < "$WORK/vendored.txt"
     for d in "${env_dirs[@]}"; do
-      if [ -d "$TREE/$d" ]; then (cd "$TREE" && find "$d" -type f); fi
+      if [ -e "$TREE/$d" ]; then (cd "$TREE" && find "$d" -type f); fi
     done
   } | LC_ALL=C sort > "$WORK/from-env.txt"
   # "<path here> <sha256> <package>" per file line, the changed: line's
