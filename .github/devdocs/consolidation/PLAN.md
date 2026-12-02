@@ -197,10 +197,10 @@ maturing.
 - [x] r-zig-pixi PR #6: three CI failure classes — root-caused + fixed on the branch 2026-09-19; round 2 (glibc-ceiling tiers, osx-64 headerpad, aarch64 libmvec) also fixed; **CI fully green on run 35446891595 (all 16 jobs, 2026-09-19)**; merged to main; first OIDC publish succeeded for all five subdirs (run 35465461827). **Phase 0 complete.**
 - [x] r-zig-pixi: package-side libmvec exposure on gfortran platforms — moot since Phase 2: no gfortran platform remains (flang has no math-vector pre-include).
 - [x] prefix.dev trusted-publisher registration — done 2026-09-19; first OIDC publish of r-zig-slim for all five subdirs succeeded (run 35465461827, `workflow_dispatch` on main after the merge push's publish step failed with "GitHub publisher not found").
-- [ ] flang-pixi: contract-suite validation result drafted into docs/10 2026-09-19 (uncommitted, user's repo/commit).
-- [ ] flang-pixi: its own uncommitted Windows-OpenMP status/runbook entries (user's repo).
+- [ ] flang-pixi: contract-suite validation result drafted into docs/10 2026-09-19 (uncommitted, user's repo/commit). (2026-12-01, b15-docs: outside this repository, the user's flang-pixi; not tracked here.)
+- [ ] flang-pixi: its own uncommitted Windows-OpenMP status/runbook entries (user's repo). (2026-12-01, b15-docs: outside this repository; not tracked here.)
 - [x] Remove flang-zig-validation worktree + branch — done 2026-09-19 (uncommitted diff preserved at /data/gamma/luciorq/workspaces/temp/r-zig-validation-uncommitted.patch).
 - [x] pango/harfbuzz pin ahead of next lockfile refresh — r-zig-pixi pixi.toml pinned 2026-09-19 (pango 1.56.*, harfbuzz 14.2.*; lockfile unchanged). Still open for any other R-building repo.
 - [x] universe channel hygiene: delete superseded flang-rt `_1.._3` + wrong-metadata pixi-built files, **and r-zig-slim's five `_1` files (gfortran builds, superseded by the flang `_2` uploads of 2026-09-24)** — needs delete-scoped key (`pixi run -e pkg conda-channel-delete -- --yes universe <subdir> <file>`). (2026-11-12: done: universe's repodata for the five subdirs has no r-zig-slim `_1` and no flang-rt-zig 23.1.1 `_1`..`_3`; the pixi-built files were not re-checked.)
 - [x] gamma/omicron: leftover `actions.runner.*` services removed 2026-09-24 — omicron uninstalled/deregistered/deleted, kappa's stray runner dir deleted; gamma's systemd unit needs the user's sudo (`svc.sh stop/uninstall`), then deregistration.
-- [ ] omicron/kappa: `r-zig-pixi-test` scratch dirs — keep or remove (user call).
+- [ ] omicron/kappa: `r-zig-pixi-test` scratch dirs — keep or remove (user call). (2026-12-01, b15-docs: b13-hosts H5 listed them with the cleanup commands; the user's.)
