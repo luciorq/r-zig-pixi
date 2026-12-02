@@ -669,6 +669,22 @@ commits; scratch and evidence b15/final/rfix/).
 Checks: zig fmt with both zigs on delta (b15/final/rfix/logs/02-fmt.log);
 kappa, two new checkouts built twice each (below, PKG-2).
 
+### SOURCES' r-zig block (series 087)
+
+PKG-8: the r-zig block W11 adds to every base archive (R-D42) named no
+revision (`source: https://github.com/luciorq/r-zig-pixi rev:`), the
+version R's (4.6.2) and no build number, so a reader of SOURCES could
+not tell which r-zig build or commit made the binaries. installBase now
+puts r-zig's build number at the end of the block's build
+(`zig0.17.1_x86_64-linux_15`: recipe/recipe.yaml's one `  number: N`
+line, as make-wheel.py reads it for `.postN`) and, in CI, the commit
+built as its rev (GITHUB_SHA; a local build names none, as before).
+mirror.zig skips this MIT block either way.
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D52 | R-D42's amendment: what names r-zig's build and commit | **build `zig<v>_<arch>-<os>_<N>`, rev GITHUB_SHA when set**; (b) rev `v<R>-<N>`, the release tag (it exists only after the release, and names a build, not the tree a dev build came from); (c) leave R-D42 as it was | the build number is in the tree (the recipe), so every build can name it; the commit is known only where a checkout is CI's (GITHUB_SHA is the same in two runs of one push or dispatch, so SOURCE_DATE_EPOCH's sameness holds). rfix, 2026-12-01, by default |
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

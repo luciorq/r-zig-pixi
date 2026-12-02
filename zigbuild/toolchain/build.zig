@@ -671,10 +671,11 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
         \\  {s}
         \\  sha256 {s}
         \\with r-zig's patches in patches/ beside this file applied in name
-        \\order (MSYS2-style drive paths, make's flags; each says what it
-        \\changes and why). The configuration (zigbuild/busybox/config/) and
-        \\the build script are in r-zig's repository, {s}, and its conda
-        \\recipe's source.
+        \\order (MSYS2-style drive paths and make's flags, the checksum
+        \\applets' long options, an applet started by its 8.3 name, paths
+        \\past MAX_PATH; each says what it changes and why). The configuration
+        \\(zigbuild/busybox/config/) and the build script are in r-zig's
+        \\repository, {s}, and its conda recipe's source.
         \\
     , .{ busybox.version, busybox.url, busybox.sha256, "https://github.com/luciorq/r-zig-pixi" }));
     for ([_]struct { std.Build.LazyPath, []const u8 }{
@@ -930,18 +931,25 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     }
 
     // What built the binaries (b15 W11): r-zig, whose block names this
-    // repository and the build's files, and the zig that built R.
+    // repository and the build's files, and the zig that built R. Its
+    // build ends in r-zig's build number (the recipe's, as the wheels'
+    // .postN and the release tag's -N), and in CI its source names the
+    // commit built (GITHUB_SHA; a local build names none), so SOURCES says
+    // which build and commit made the binaries (final review PKG-8,
+    // b15-release R-D42's amendment).
     const r_version = b.graph.environ_map.get("R_VERSION") orelse
         return fail("R_VERSION is not set: run through pixi (pixi run build)", .{});
+    const build_number = try recipeBuildNumber(b, io);
+    const commit = b.graph.environ_map.get("GITHUB_SHA") orelse "";
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(try ownLicense(b, io, b.fmt("{s}/r-zig/LICENSE", .{share}))), dest, "r-zig/LICENSE").step);
     const own: conda.Record = .{
         .name = "r-zig",
         .version = r_version,
-        .build = b.fmt("zig{s}_{t}-{t}", .{ @import("builtin").zig_version_string, b.graph.host.result.cpu.arch, os }),
+        .build = b.fmt("zig{s}_{t}-{t}_{s}", .{ @import("builtin").zig_version_string, b.graph.host.result.cpu.arch, os, build_number }),
         .url = "https://github.com/luciorq/r-zig-pixi",
         .license = "MIT",
         .upstream = .{
-            .sources = try arena.dupe(conda.Source, &.{.{ .git = "https://github.com/luciorq/r-zig-pixi" }}),
+            .sources = try arena.dupe(conda.Source, &.{.{ .git = "https://github.com/luciorq/r-zig-pixi", .rev = commit }}),
             .feedstock = "https://github.com/luciorq/r-zig-pixi",
             .commit = "build.zig zigbuild/",
         },
@@ -1401,6 +1409,30 @@ fn ownLicenses(b: *std.Build, io: std.Io, r: *const conda.Record) ![]const u8 {
 fn licensesDir(b: *std.Build, r: *const conda.Record) []const u8 {
     const root = buildRoot(b, b.graph.io) catch @panic("cannot resolve the build root");
     return b.fmt("{s}/licenses/{s}", .{ root, r.name });
+}
+
+/// r-zig's build number: recipe/recipe.yaml's one `  number: N` line, as
+/// scripts/make-wheel.py reads it for the wheels' .postN (b15-wheel W9).
+fn recipeBuildNumber(b: *std.Build, io: std.Io) ![]const u8 {
+    const path = b.fmt("{s}/../../recipe/recipe.yaml", .{try buildRoot(b, io)});
+    const yaml = std.Io.Dir.cwd().readFileAlloc(io, path, b.allocator, .limited(4 * 1024 * 1024)) catch |err|
+        return fail("cannot read {s} ({t})", .{ path, err });
+    var found: ?[]const u8 = null;
+    var n: usize = 0;
+    var it = mem.splitScalar(u8, yaml, '\n');
+    while (it.next()) |line| {
+        const l = mem.trimEnd(u8, line, " \t\r");
+        if (!mem.startsWith(u8, l, "  number: ")) continue;
+        const v = l["  number: ".len..];
+        const digits = for (v) |c| {
+            if (!std.ascii.isDigit(c)) break false;
+        } else v.len > 0;
+        if (!digits) continue;
+        found = v;
+        n += 1;
+    }
+    if (n != 1) return fail("{s}: expected one `  number: N` line (r-zig's build number), found {d}", .{ path, n });
+    return found.?;
 }
 
 /// This build file's directory, absolute, with `/`: zig 0.17's configure

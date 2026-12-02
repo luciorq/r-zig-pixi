@@ -880,6 +880,14 @@ b15/final/rfix/):
 | W6 | tail() found argv[0]'s end only by a leading quote; the C runtime turns quoting on and off at every `"` inside argv[0] too, so for `C:\a"b c"\seq.exe 3` busybox got `c"\seq.exe 3` as arguments (no known caller writes that form) | tail() reads argv[0] as the C runtime does; three cases join its test |
 | W7 | Ctrl+C reaching busybox (a handler, not NULL) and the job ending busybox with the launcher have no automated check; both were verified once by hand (fixups FX-6, lane native's ctrlc.exe: 0xC000013A, 0 processes left) | not automated (nit): a check needs a console process group and a Ctrl+Break sender on the runner. Recorded here as a manual check: after any change to SetConsoleCtrlHandler or the job's flags in applet.zig, run FX-6's check again on kappa (b15/integration/fixups) |
 
+PKG-6 (series 081 left it; fixed in series 087): installBusybox's
+SOURCE note, shipped as usr/LICENSES/busybox-w32/SOURCE in
+r-zig-build-tools on Windows, the build-tools zip and wheel, named only
+"MSYS2-style drive paths, make's flags" for r-zig's patches; it now
+names all four (0001 drive paths and make's flags, 0002 the checksum
+applets' long options, 0003 an applet started by its 8.3 name, 0004
+paths past MAX_PATH), each still saying what it changes and why.
+
 Checks (V, lock 1cf4c9cd521a): toolchain-test with conda-forge zig and
 upstream zig on delta, 32/32 steps, 109/109 tests (the busyboxPath test
 the one more than 082; b15/final/rfix/logs/delta1/20-, 21-*.log); the
