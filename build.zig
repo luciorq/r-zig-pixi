@@ -1089,8 +1089,8 @@ pub fn build(b: *std.Build) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(ctx.libR.getEmittedBin(), lib_dir, libR_name).step);
     if (ctx.rblas) |rblas| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), lib_dir, libRblas_name).step);
     if (ctx.rlapack) |rlapack| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack.getEmittedBin(), lib_dir, libRlapack_name).step);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mod_lapack.getEmittedBin(), modules_dir, "lapack.so").step);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mod_internet.getEmittedBin(), modules_dir, "internet.so").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_lapack, "lapack.so").getEmittedBin(), modules_dir, "lapack.so").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_internet, "internet.so").getEmittedBin(), modules_dir, "internet.so").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rbin.getEmittedBin(), .{ .custom = "lib/R/bin/exec" }, "R").step);
     // Rscript: the POSIX sh emulator, not the compiled Rscript, which
     // embeds R_HOME as a build path (F1.4). bin/R likewise is a
@@ -1116,9 +1116,9 @@ pub fn build(b: *std.Build) !void {
     // ------------------------------------------------------------------
     const libstage = try installStaticTree(&ctx, io);
     for (pkg_libs.items) |pl| {
-        _ = libstage.addCopyFile(pl.lib.getEmittedBin(), ctx.absSub("{s}/libs/{s}.so", .{ pl.pkg, pl.pkg }));
+        _ = libstage.addCopyFile(macShlib(&ctx, pl.lib, b.fmt("{s}.so", .{pl.pkg})).getEmittedBin(), ctx.absSub("{s}/libs/{s}.so", .{ pl.pkg, pl.pkg }));
     }
-    if (mod_cairo) |mc| _ = libstage.addCopyFile(mc.getEmittedBin(), "grDevices/libs/cairo.so");
+    if (mod_cairo) |mc| _ = libstage.addCopyFile(macShlib(&ctx, mc, "cairo.so").getEmittedBin(), "grDevices/libs/cairo.so");
 
     // ------------------------------------------------------------------
     // Bootstrap: sequenced R runs (the R-level half make used to drive)
@@ -3141,6 +3141,25 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
     // can't bring them back.
     lib.each_lib_rpath = false;
     macHeaderpad(ctx, lib);
+    return lib;
+}
+
+/// macOS: one of R's package or module objects (library/<pkg>/libs/<pkg>.so,
+/// modules/<mod>.so, grDevices' cairo.so), which R loads and nothing links,
+/// installed as `file`. Its install name is that file name, as ld64 writes
+/// for R's own `-dynamiclib -o <pkg>.so` and for rzig's package links,
+/// in place of zig's default, @rpath/lib<name>.dylib, a file no package
+/// has; and it names only the dylibs it uses (-dead_strip_dylibs):
+/// cairo.so named the dylibs of cairo's and pango's own link lines too
+/// (libffi, fribidi, graphite2, libintl, pixman), which r-zig-slim does not
+/// depend on. rattler-build's linking check warned on both (b15-recipe SF6,
+/// SF7). libR, libRblas and libRlapack keep @rpath/lib*.dylib: packages
+/// link them (verify-tree.sh checks libR's).
+fn macShlib(ctx: *const Ctx, lib: *std.Build.Step.Compile, file: []const u8) *std.Build.Step.Compile {
+    if (ctx.os == .macos) {
+        lib.install_name = file;
+        lib.dead_strip_dylibs = true;
+    }
     return lib;
 }
 
