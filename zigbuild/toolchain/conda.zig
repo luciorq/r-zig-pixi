@@ -58,9 +58,10 @@ pub const Upstream = struct {
     feedstock: []const u8 = "",
     commit: []const u8 = "",
     /// Set when LICENSES/ holds texts r-zig took from this source archive,
-    /// not the package's info/licenses/: a package that ships none, an m2
-    /// one or libgcc, libstdcxx and libfreetype6 (zigbuild/toolchain/licenses/;
-    /// PHASE7 open point E a, PHASE8 open point H a).
+    /// not the package's info/licenses/: a package that ships none, libgcc,
+    /// libstdcxx, libfreetype6 or libstdcxx-devel (an m2 one until build
+    /// 14; zigbuild/toolchain/licenses/; PHASE7 open point E a, PHASE8
+    /// open point H a).
     licenses_from: ?[]const u8 = null,
 };
 
@@ -214,8 +215,9 @@ fn lessThan(_: void, a: []const u8, b: []const u8) bool {
 
 /// A file's path in a group directory: its path in the env less `strip`
 /// when it starts with it: win-64's leading `Library/`, so that flang/ has
-/// one layout on every OS (PHASE6 open point A), or `Library/usr/`, so that
-/// the m2 packages' usr/bin/ is usr/'s bin/ (PHASE7 open point C a).
+/// one layout on every OS (PHASE6 open point A), or `Library/usr/`, which
+/// made the m2 packages' usr/bin/ usr/'s bin/ until build 14 (PHASE7 open
+/// point C a; the build tools are built from source since build 15).
 pub fn inDir(path: []const u8, strip: []const u8) []const u8 {
     return if (mem.startsWith(u8, path, strip)) path[strip.len..] else path;
 }

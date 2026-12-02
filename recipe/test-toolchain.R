@@ -23,13 +23,15 @@ Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d
            XDG_CACHE_HOME = file.path(d, "cache"))
 ## only this env's programs (Windows: also R's bin\x64 and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
-## also the userland R's makefiles run besides make: on Windows m2's
-## Library\usr\bin, before the env; on unix the host's /usr/bin and /bin,
+## also the userland R's makefiles run besides make: on Windows the build
+## tools' R_HOME/bin/toolchain/usr/bin (busybox-w32's names, before the
+## env, as R puts it under R CMD and in sessions; m2's Library\usr\bin
+## until build 14, b15 ND-D1 a); on unix the host's /usr/bin and /bin,
 ## after it (B25), since GNU make runs a recipe line with no shell syntax,
 ## such as config.mk's `@echo $($(VAR))`, from PATH itself
 env_bin <- normalizePath(file.path(R.home(), "..", "..", "bin"))
 narrow <- function(usr_bin = FALSE)
-    Sys.setenv(PATH = paste(c(if (windows && usr_bin) normalizePath(file.path(env_bin, "..", "usr", "bin")),
+    Sys.setenv(PATH = paste(c(if (windows && usr_bin) normalizePath(file.path(R.home(), "bin", "toolchain", "usr", "bin")),
                               env_bin,
                               if (windows) c(R.home("bin"), file.path(Sys.getenv("SystemRoot"), "System32"))
                               else if (usr_bin) c("/usr/bin", "/bin")),

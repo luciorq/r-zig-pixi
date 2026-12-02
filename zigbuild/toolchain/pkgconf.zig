@@ -157,6 +157,26 @@ test "recipe.yaml's win source is this url and sha256" {
     try std.testing.expectEqualStrings("sha256: " ++ sha256, next);
 }
 
+test "make's, zip's and r-zig's Windows programs carry this manifest" {
+    // the literal as each build.zig spells it (b15-native ND-5): one
+    // manifest for every exe the build tools build but busybox
+    const a = std.testing.allocator;
+    var literal: std.ArrayList(u8) = .empty;
+    defer literal.deinit(a);
+    try literal.appendSlice(a, "const manifest =\n");
+    var lines = mem.splitScalar(u8, manifest, '\n');
+    while (lines.next()) |l| try literal.print(a, "    \\\\{s}\n", .{l});
+    try literal.appendSlice(a, ";\n");
+    for ([_][]const u8{ @import("paths").make_build, @import("paths").zip_build, @import("paths").busybox }) |path| {
+        const src = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, a, .limited(1 << 20));
+        defer a.free(src);
+        if (mem.indexOf(u8, src, literal.items) == null) {
+            std.debug.print("{s}: its manifest is not pkgconf.zig's\n", .{path});
+            return error.ManifestDiffers;
+        }
+    }
+}
+
 test "meson.build's strings" {
     const meson = "project(\n  'pkgconf',\n  'c',\n  version : '3.0.11',\n  license : 'ISC',\n";
     try std.testing.expectEqualStrings("3.0.11", mesonString(meson, "version : '").?);

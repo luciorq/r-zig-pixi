@@ -2,8 +2,7 @@ Rprofile.windows: the build tools first on PATH in R sessions
 
 etc/Rcmd_environ (r-zig's lines, build.zig rcmdEnviron) puts the
 build-tools group's R_HOME/bin/toolchain/usr/bin first on PATH under R
-CMD, then a conda env's MSYS dir, R_HOME/../../usr/bin, or
-R_CUSTOM_TOOLS_PATH when it is set. R sessions did not: unix's
+CMD, or R_CUSTOM_TOOLS_PATH when it is set. R sessions did not: unix's
 etc/Renviron sets the same PATH for every R process, and R's own
 installer build turns on the Rtools block of this file, but r-zig's
 Windows sessions saw only the caller's PATH. install.packages() asks
@@ -11,21 +10,28 @@ Sys.which("make") before it takes its parallel make, and whether it may
 compile from source; system("sh ...") and Sys.which("pkg-config") in R
 code asked the caller's PATH too. The same rule in the session, with an
 empty R_CUSTOM_TOOLS_PATH read as unset as Rcmd_environ's ":-" reads it.
-A missing directory (no build-tools group extracted; the standalone
-tree's Library/usr/bin) is harmless. The extras group's cmake/bin comes
-after the group's usr/bin, as in Rcmd_environ (feat-extras-group). The env's dir is spelled without
-"..": R's own command search (run.c's expandcmd, Sys.which) rejects a
-match in a PATH entry whose ".." segments shorten it by more than ten
-characters (SearchPath's second call, given the first call's size plus
-ten, reports that it does not fit: kappa 2026-10-21), so in a session
-this entry comes before Rcmd_environ's ${R_HOME}/../../usr/bin, which
-only programs that resolve ".." themselves then reach. R's disabled
-Rtools block is left as it is. feat-standalone-toolchain B25, PHASE7
-open point I a, amendment Am4, F2 b.
+A missing directory (no build-tools group extracted) is harmless. The
+extras group's cmake/bin comes after the group's usr/bin, as in
+Rcmd_environ (feat-extras-group). Since build 15 the group's tools are
+built with zig (busybox-w32, GNU make, zip, pkgconf; b15 decision ND-D1
+a), and the session no longer adds the env's MSYS2 directory
+(<env>/Library/usr/bin, the m2 packages') after them; an MSYS2 userland
+is R_CUSTOM_TOOLS_PATH's. Last, as in Rcmd_environ, the build tools of
+the env R_ZIG_TOOLCHAIN_ENV names (its r-zig-build-tools'
+Library/lib/R/bin/toolchain/usr/bin; unset or empty: R's own env's,
+which repeats the first entry), so a base-only env whose toolchain is
+another env's finds that env's make in a session too, as unix's
+etc/Renviron gives every R process (b15 decision ND-D4 a). R's own env
+is spelled without "..": R's own command search (run.c's expandcmd,
+Sys.which) rejects a match in a PATH entry whose ".." segments shorten
+it by more than ten characters (SearchPath's second call, given the
+first call's size plus ten, reports that it does not fit: kappa
+2026-10-21). R's disabled Rtools block is left as it is.
+feat-standalone-toolchain B25, PHASE7 open point I a, amendment Am4.
 
 --- a/src/library/profile/Rprofile.windows
 +++ b/src/library/profile/Rprofile.windows
-@@ -85,3 +85,21 @@
+@@ -85,3 +85,26 @@
          Sys.setenv(PATH = paste0(path, ";", Sys.getenv("PATH")))
      }
  })
@@ -33,17 +39,22 @@ open point I a, amendment Am4, F2 b.
 +## r-zig: the build-tools group's usr/bin first on PATH in R sessions, as
 +## etc/Rcmd_environ puts it under R CMD (feat-standalone-toolchain B25,
 +## PHASE7 open point I): R's installer line above, with
-+## R_HOME/bin/toolchain/usr/bin in Rtools' place, then a conda env's MSYS
-+## dir (R_HOME is <env>/Library/lib/R: Library/usr/bin, m2's), so that
-+## its tools answer whatever PATH has first (PHASE7 F2 b), spelled
-+## without "..", which R's own command search rejects; an empty
-+## R_CUSTOM_TOOLS_PATH read as unset, as Rcmd_environ's ":-" reads it. A
-+## missing directory (no build-tools group) is harmless. The extras
-+## group's cmake/bin after usr/bin, as in Rcmd_environ.
++## R_HOME/bin/toolchain/usr/bin in Rtools' place (busybox-w32, GNU make,
++## zip and pkgconf, built with zig), then the extras group's cmake/bin,
++## then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or
++## empty: R's own env's, R_HOME's great-grandparent, spelled without "..",
++## which R's own command search rejects; b15 decision ND-D4 a); an empty
++## R_CUSTOM_TOOLS_PATH read as unset, as Rcmd_environ's ":-" reads it (a
++## set one, such as an MSYS2 userland, replaces all three). A missing
++## directory (no build-tools group) is harmless.
 +local({
 +    path <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
-+    if (!nzchar(path)) path <- paste(file.path(R.home(), "bin", "toolchain", "usr", "bin"),
-+                                     file.path(R.home(), "bin", "toolchain", "cmake", "bin"),
-+                                     file.path(dirname(dirname(R.home())), "usr", "bin"), sep = ";")
++    if (!nzchar(path)) {
++        tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
++        if (!nzchar(tc)) tc <- dirname(dirname(dirname(R.home())))
++        path <- paste(file.path(R.home(), "bin", "toolchain", "usr", "bin"),
++                      file.path(R.home(), "bin", "toolchain", "cmake", "bin"),
++                      file.path(tc, "Library", "lib", "R", "bin", "toolchain", "usr", "bin"), sep = ";")
++    }
 +    Sys.setenv(PATH = paste0(path, ";", Sys.getenv("PATH")))
 +})

@@ -4,13 +4,14 @@
 # tree ($PREFIX) with the toolchain tree's group directories in its
 # R_HOME/bin/toolchain, every one env.sh's group_dirs names but zig/ and
 # flang/ (C12): openmp/, linux libstdcxx/, the build-tools group's usr/
-# (and Windows etc/, phase 7, and native/, b14-l4) and the extras group's cmake/. contract,
+# and the extras group's cmake/. contract,
 # pkg-parity and stress compile packages
 # with it (their pixi tasks depend on compile-tree) [phase3-P3-5], as a
 # user who extracted the base and the group archives into one directory
-# does. On Windows they then run the group's usr/bin first, under R CMD
-# and in their R sessions, and the env's Library/usr/bin after it (PHASE7
-# risk 8).
+# does. They then run the group's usr/bin first, under R CMD and in their
+# R sessions: on Windows busybox-w32, GNU make, zip and pkgconf, built
+# with zig (b15 decision ND-D1 a; MSYS2's tools, with the env's
+# Library/usr/bin after them, until build 14, PHASE7 risk 8).
 # It stops when the R tree is missing, when the toolchain tree has no
 # build-tools directory, and when it has no openmp/ where the R tree has
 # the libomp runtime.

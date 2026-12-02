@@ -14,8 +14,9 @@
 # r-zig-toolchain` gets it; PHASE7 open point P a), base + R's
 # recommended packages (feat-recommended-packages), base + the tcltk
 # add-on (b13-recipe; win-arm64 too since build 15, b15-recipe T1) and, on
-# Windows where the recipe has it (build 14 on, b14-l4), base + compilers
-# + r-zig-native-tools, with no MSYS2 in the environment.
+# Windows where the recipe has them (build 15), r-zig-native-tools, the
+# transitional package (b15 decision ND-D2: it brings r-zig-build-tools),
+# and base + compilers + r-zig-msys2-tools, the MSYS2 opt-in (ND-D1 a).
 # Removing a group is the package manager's, and the files that move
 # between packages are the upgrade test's.
 . "$(dirname "$0")/env.sh"
@@ -73,19 +74,31 @@ tests="default:test-preflight.R compilers:test-compilers.R build-tools:test-buil
 if [ "$OS" = windows ]; then
   # r-zig-slim's Windows recipe test runs test-win.R before the preflight
   tests="default:test-win.R $tests"
-  # r-zig-native-tools, when this checkout's recipe builds it (its test
-  # file is there): the compilers and the native set, no r-zig-build-tools
+  # r-zig-native-tools (build 15's transitional package) and
+  # r-zig-msys2-tools (the MSYS2 opt-in, with the compilers), when this
+  # checkout's recipe builds them (their test files are there)
   if [ -f "$rec/test-native-tools.R" ]; then
     cat >> "$T/pixi.toml" << EOF
 
 [feature.native-tools.dependencies]
-r-zig-compilers = "*"
 r-zig-native-tools = "*"
 
 [environments.native-tools]
 features = ["native-tools"]
 EOF
     tests="$tests native-tools:test-native-tools.R"
+  fi
+  if [ -f "$rec/test-msys2-tools.R" ]; then
+    cat >> "$T/pixi.toml" << EOF
+
+[feature.msys2-tools.dependencies]
+r-zig-compilers = "*"
+r-zig-msys2-tools = "*"
+
+[environments.msys2-tools]
+features = ["msys2-tools"]
+EOF
+    tests="$tests msys2-tools:test-msys2-tools.R"
   fi
 fi
 # the zig cache conda-package's recipe tests filled (pixi.toml)

@@ -22,6 +22,26 @@ const std = @import("std");
 
 const make_version = "4.4.1";
 
+/// Windows: the UTF-8 code page and long paths (b15-native ND-5),
+/// zigbuild/toolchain/pkgconf.zig's manifest (its test checks the copies
+/// are the same text). make reads its command line, makefiles and
+/// environment with the ANSI API: with it, a path outside the system's
+/// code page (a user profile in Chinese, R's own UTF-8 since R 4.2) reaches
+/// make and the programs it starts whole, as MSYS2's make got it through
+/// its runtime. make 4.4.1's tree has no src/w32/utf8.manifest of its own.
+const manifest =
+    \\<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    \\<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+    \\  <application>
+    \\    <windowsSettings>
+    \\      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    \\      <longPathAware  xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    \\    </windowsSettings>
+    \\  </application>
+    \\</assembly>
+    \\
+;
+
 /// configure's make_SRCS (Makefile.am), less headers.
 const common_srcs = [_][]const u8{
     "src/ar.c",          "src/arscan.c",   "src/commands.c", "src/default.c",
@@ -145,7 +165,11 @@ pub fn build(b: *std.Build) void {
         else => unreachable,
     }
 
-    const exe = b.addExecutable(.{ .name = "make", .root_module = mod });
+    const exe = b.addExecutable(.{
+        .name = "make",
+        .root_module = mod,
+        .win32_manifest = if (t.os.tag == .windows) b.addWriteFiles().add("make.manifest", manifest) else null,
+    });
     // A `load`ed object calls make's gmk_* API (gnumake.h): its symbols
     // stay in the dynamic table, as configure's -Wl,--export-dynamic.
     if (t.os.tag == .linux) exe.rdynamic = true;

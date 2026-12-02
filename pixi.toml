@@ -161,7 +161,8 @@ verify-package = { cmd = "bash scripts/verify-bundle.sh", depends-on = ["package
 # groups' third-party files, each directory with SOURCES and LICENSES/,
 # copied unchanged from this env by their own zig build
 # (zigbuild/toolchain/build.zig) into dist/toolchain/R-<ver>-zig: openmp/
-# (compilers); unix usr/bin/make, Windows usr/ and etc/ (build-tools). Phase
+# (compilers); usr/ (build-tools: unix make and zip, Windows busybox-w32
+# with r-zig's applet launcher and cygpath, make, zip and pkgconf). Phase
 # 5 adds the compilers group's zig/, upstream zig from PyPI's ziglang
 # wheel, which it runs fetch-zig for (once per platform; B4), and phase 6
 # its flang/, from this env's flang-zig and flang-rt-zig (B9 a). Needs no
@@ -362,14 +363,16 @@ uutils-coreutils = "*"
 # build.zig's import stubs and Makeconf.win's binutils are rzig's
 # (binutils.zig; feat-win-zig-binutils), and the toolchain tree copies
 # none.
-# MSYS2's userland. The toolchain tree's build-tools group copies every
-# file of m2-bash, m2-make, m2-coreutils, m2-sed, m2-grep, m2-gawk,
-# m2-which, m2-findutils, m2-patch, m2-tar and m2-gzip's usr/bin, with
-# the MSYS DLLs they import, into R_HOME/bin/toolchain/usr/bin
-# (zigbuild/toolchain/build.zig, phase 7; m2-patch: feat-win-link-fixes
-# item 4; m2-tar: chore-release-11 finding 34; m2-gzip: b13-fixes F10).
-# The others serve the scripts (unzip: fetch-zig.sh and the archives'
-# checks; diff, cmp: the parity checks; zip: the packaging).
+# MSYS2's userland, for this repository's own bash scripts (zig-build.sh,
+# the verify and packaging scripts, and the tools they run; patch:
+# packages' configure scripts (R's build applies zigbuild/patches/ in
+# Zig); unzip: fetch-zig.sh and the archives' checks; diff, cmp: the
+# parity checks; zip: the packaging) and for the stress env's
+# --msys-tools leg (b15-native ND-7). R's build-tools group copies none
+# of it since build 15: its usr/bin is busybox-w32, GNU make, zip and
+# pkgconf built with zig (b15 decision ND-D1 a; until build 14 it copied
+# m2-bash, m2-make, m2-coreutils, m2-sed, m2-grep, m2-gawk, m2-which,
+# m2-findutils, m2-patch, m2-tar and m2-gzip's usr/bin, phase 7).
 [feature.toolchain.target.win.dependencies]
 llvm-tools = "*"
 m2-bash = "*"
@@ -385,11 +388,11 @@ m2-grep = "*"
 m2-gawk = "*"
 m2-unzip = "*"
 m2-zip = "*"
-m2-patch = "*"  # TC/usr/bin's patch (packages' configure scripts); conda-forge has no Windows `patch`
+m2-patch = "*"  # packages' configure scripts that run patch (stress); conda-forge has no Windows `patch`
 
 # uutils-coreutils on win-64 only: its builds for win-arm64 (0.11, 0.12)
-# refuse m2-coreutils (a run constraint), which the build-tools group
-# copies; win-64 keeps the older build its lock has. win-arm64 has
+# refuse m2-coreutils (a run constraint), which the scripts' userland
+# above has; win-64 keeps the older build its lock has. win-arm64 has
 # m2-coreutils' tools alone.
 [feature.toolchain.target.win-64.dependencies]
 uutils-coreutils = "*"

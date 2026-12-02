@@ -1,9 +1,10 @@
-//! GNU make for the build-tools group's usr/bin/make on linux and macOS
-//! (backlog L7; .github/devdocs/b13-build/PLAN.md D10-D12): built from
-//! upstream's release tarball by zigbuild/make/build.zig (the toolchain
-//! build's r_zig_make path dependency), in place of conda-forge's make.
-//! Windows' usr/ keeps MSYS2's m2-make (D12); its native/bin/make.exe is
-//! this make built for Windows (r-zig-native-tools; b14-l4 PLAN.md).
+//! GNU make for the build-tools group's usr/bin/make on every OS (backlog
+//! L7; .github/devdocs/b13-build/PLAN.md D10-D12): built from upstream's
+//! release tarball by zigbuild/make/build.zig (the toolchain build's
+//! r_zig_make path dependency), in place of conda-forge's make on linux
+//! and macOS, and since build 15 of MSYS2's m2-make on Windows (b15
+//! decision ND-D1 a; r-zig-native-tools' native/bin/make.exe in build 14,
+//! b14-l4 PLAN.md).
 //!
 //! The tarball: `url` and `sha256` below, which usr/SOURCES records. The
 //! standalone build fetches it as build.zig.zon's lazy `make` dependency

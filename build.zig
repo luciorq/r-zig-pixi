@@ -2861,45 +2861,48 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///   - PATH: R's own installer line, which R's file ships commented out
 ///     with Rtools' directories (R_RTOOLS45_PATH), with the build-tools
 ///     group's usr/bin in Rtools' place (feat-standalone-toolchain B25):
-///     the sh, make and the rest R's makefiles run come first, unless
-///     R_CUSTOM_TOOLS_PATH names others, as R intends. rcmdfn.c then puts
-///     R_HOME/bin/x64 before it. Right after the group's usr/bin comes
-///     R_HOME/../../usr/bin, R's own conda env's MSYS dir (R_HOME is
-///     <env>/Library/lib/R, so <env>/Library/usr/bin, where the m2
-///     packages are), so that its sh, sed and make answer whatever the
-///     caller's PATH puts first: with Git for Windows' usr\bin before the
-///     activated env, Git's sed (a second msys-2.0.dll) wrote tmp.def from
-///     offset 0 under m2's sh and R CMD SHLIB exited 0 with no DLL
-///     (PHASE7 F2 b, kappa 2026-10-21). R sessions (patch 0014) put the
-///     same directory, spelled without "..", before these entries: R's own
-///     command search (run.c's expandcmd, Sys.which) rejects a match in an
-///     entry whose ".." shortens it by more than ten characters, as this
-///     one's do; programs R CMD starts resolve it. One line on every
-///     channel: in the standalone tree, <top>/Library/lib/R, it names
-///     <top>/Library/usr/bin, inside the install and never created, as
-///     usr/bin is without the group; each channel has one of the two, so
-///     one MSYS runtime. A
-///     missing directory is harmless: a tree without the group keeps the
-///     tools already on PATH (Rtools). Between the two, the extras
-///     group's cmake/bin (feat-extras-group): a package's configure or
-///     makefile runs plain `cmake`; absent in a conda env, whose own
-///     cmake (r-zig-extras' dependency, Library/bin) is on PATH already.
-///     R_CUSTOM_TOOLS_PATH replaces this entry too. B25's line names R_HOME inside the
-///     default, which would stay unexpanded, hence R_ZIG_TOOLS_PATH. Its
-///     last entry is the MSYS dir of the env R_ZIG_TOOLCHAIN_ENV names
-///     (build 13), through R_ZIG_TOOLCHAIN_ROOT, whose default is R's own
-///     env, R_ZIG_ENV_ROOT (R_HOME/../../..): Renviron.c's subterm gives
-///     "" for an unset variable without a default, and the entry was then
-///     /Library/usr/bin, a directory at the root of the current drive
+///     the sh, make and the rest R's makefiles run (busybox-w32, GNU make,
+///     zip and pkgconf, built with zig; b15 decision ND-D1 a) come first,
+///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: an MSYS2
+///     userland (r-zig-msys2-tools' Library/usr/bin, Rtools45's or Git for
+///     Windows' usr\bin), the opt-in of build 15. rcmdfn.c then puts
+///     R_HOME/bin/x64 before it. One line on every channel: a conda env's
+///     r-zig-build-tools, the standalone build-tools archive and the
+///     r-zig-build-tools wheel all put the tools in R_HOME/bin/toolchain/usr/bin.
+///     A missing directory is harmless: a tree without the group keeps the
+///     tools already on PATH (Rtools). After it the extras group's
+///     cmake/bin (feat-extras-group): a package's configure or makefile
+///     runs plain `cmake`; absent in a conda env, whose own cmake
+///     (r-zig-extras' dependency, Library/bin) is on PATH already. Last the
+///     build tools of the env R_ZIG_TOOLCHAIN_ENV names (build 13; its
+///     r-zig-build-tools' since build 15, ND-D4 a, as etc/Renviron on
+///     unix and base's Rprofile in sessions, patch 0014), through
+///     R_ZIG_TOOLCHAIN_ROOT, whose default is R's own env,
+///     R_ZIG_ENV_ROOT (R_HOME/../../..): Renviron.c's subterm gives "" for
+///     an unset variable without a default, and the entry was then a
+///     directory at the root of the current drive
 ///     (chore-review-consistency B2). Both are quoted, so a Windows path
 ///     with backslashes in R_ZIG_TOOLCHAIN_ENV keeps them.
+///     R_CUSTOM_TOOLS_PATH replaces all three. B25's line names R_HOME
+///     inside the default, which would stay unexpanded, hence
+///     R_ZIG_TOOLS_PATH. Until build 14 the MSYS2 tools were the default,
+///     and the line also named R's env's own MSYS dir, R_HOME/../../usr/bin
+///     (<env>/Library/usr/bin, the m2 packages'), right after the group's,
+///     so that Git for Windows' MSYS tools earlier on PATH could not
+///     shadow them (PHASE7 F2 b). The native tools need no such entry:
+///     GNU make for Windows starts a recipe's program from its own
+///     directory first, and busybox's sh runs its applets itself.
 ///   - CMAKE_GENERATOR: CMake builds of a package's bundled library
 ///     (RcppParallel's TBB, Rhdf5lib's HDF5 through biocmake) pass no -G,
 ///     and conda-forge's cmake then picks NMake Makefiles ("make: invalid
-///     option -- ?"). MSYS Makefiles are makefiles for make and sh, which
-///     R runs packages' own makefiles with: the build-tools group's make
-///     and sh (R_HOME/bin/toolchain/usr/bin; in a conda env m2's, in
-///     Library/usr/bin).
+///     option -- ?"). Unix Makefiles are makefiles for make and sh, which
+///     R runs packages' own makefiles with, with C:/ paths, which GNU make
+///     for Windows reads (b14-l4 D4, F17); MSYS Makefiles, the default
+///     until build 14, write /C/ paths for MSYS2's make (an MSYS2 userland
+///     in R_CUSTOM_TOOLS_PATH wants CMAKE_GENERATOR="MSYS Makefiles").
+///   - CONFIG_SHELL: sh, the build tools' (busybox's), for autoconf
+///     configure scripts that look for a better shell (b14-l4 D5, patch
+///     0018's opt-in in build 14).
 ///   - RC: CMake compiles a .rc file (TBB's) with RC, else a windres on
 ///     PATH, where there is none; R's is rzig's windres.exe beside gcc.exe
 ///     (binutils.zig: zig rc, which preprocesses itself, so no RCFLAGS
@@ -2957,8 +2960,9 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     directory once more, which only repeats a search. Renviron expands
 ///     a nested default only when it is one whole ${...} term, hence
 ///     R_ZIG_PKG_CONFIG_LIBDIR.
-/// CMAKE_GENERATOR, RC, UserNM, PKG_CONFIG_PATH's tail, PKG_CONFIG_LIBDIR,
-/// R_TOOLS_SOFT, LOCAL_SOFT and CMAKE_TOOLCHAIN_FILE are defaults:
+/// CMAKE_GENERATOR, CONFIG_SHELL, RC, UserNM, PKG_CONFIG_PATH's tail,
+/// PKG_CONFIG_LIBDIR, R_TOOLS_SOFT, LOCAL_SOFT and CMAKE_TOOLCHAIN_FILE
+/// are defaults:
 /// one set in the environment wins (`${VAR-default}`), in double quotes:
 /// unquoted, R's environ reader (Renviron.c) takes each `\` of the
 /// expanded value as an escape, and a user's `C:\x\nm.exe` or
@@ -2977,17 +2981,21 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         "## r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed.",
         b.fmt("R_ZIG_LIBS=${{R_HOME}}/../../zig-libs/{s}", .{zig_libs}),
         "## r-zig: the build tools first on PATH (feat-standalone-toolchain B25): R's",
-        "## installer line, with the build-tools group's usr/bin in Rtools' place,",
-        "## then the extras group's cmake, then a conda env's MSYS dir (Library/usr/bin; PHASE7 F2 b),",
-        "## then that of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's,",
-        "## R_ZIG_ENV_ROOT); then zig-libs' bin (zig-protobuf's protoc, which protolite",
-        "## calls by name; b14 libs request).",
+        "## installer line, with the build-tools group's usr/bin in Rtools' place",
+        "## (busybox-w32, GNU make, zip, pkgconf), then the extras group's cmake, then the",
+        "## build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's,",
+        "## R_ZIG_ENV_ROOT); R_CUSTOM_TOOLS_PATH replaces the three (an MSYS2 userland).",
+        "## Then zig-libs' bin (zig-protobuf's protoc, which protolite calls by name;",
+        "## b14 libs request).",
         "R_ZIG_ENV_ROOT=${R_HOME}/../../..",
         "R_ZIG_TOOLCHAIN_ROOT=\"${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}\"",
-        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_HOME}/../../usr/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/usr/bin\"",
+        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin\"",
         "PATH=\"${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/\"",
-        "## r-zig: CMake for packages that build a bundled library with it.",
-        "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-MSYS Makefiles}\"",
+        "## r-zig: CMake for packages that build a bundled library with it: makefiles for",
+        "## the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles).",
+        "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-Unix Makefiles}\"",
+        "## r-zig: the build tools' sh for autoconf scripts that look for a better shell.",
+        "CONFIG_SHELL=\"${CONFIG_SHELL-sh}\"",
         "R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe",
         "RC=\"${RC-${R_ZIG_RC}}\"",
         "## r-zig: R CMD check reads objects' symbols with UserNM, else nm on PATH.",
@@ -4857,9 +4865,18 @@ fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
     // again, also harmless. After it the extras group's cmake/bin
     // (feat-extras-group), by the same rule: a package's configure or
     // makefile runs plain `cmake`; a conda env has its own cmake on PATH.
+    // Last the build tools of the env R_ZIG_TOOLCHAIN_ENV names (its
+    // r-zig-build-tools' lib/R/bin/toolchain/usr/bin; unset or empty: R's
+    // own env's, R_ZIG_ENV_ROOT = R_HOME/../.., which repeats the first
+    // entry), as Windows' Rcmd_environ (b15 decision ND-D4 a): a base-only
+    // env whose toolchain is another env's finds that env's make. Both
+    // readers take these lines: R's (Renviron.c, a nested default only
+    // as a whole ${...} term, hence the helpers) and bin/Rcmd's sh.
     try out.appendSlice(b.allocator,
-        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, first on PATH (feat-standalone-toolchain B25).
-        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${PATH}
+        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's), first on PATH (feat-standalone-toolchain B25; b15 ND-D4 a).
+        \\R_ZIG_ENV_ROOT=${R_HOME}/../..
+        \\R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}
+        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}
         \\
     );
     return out.items;

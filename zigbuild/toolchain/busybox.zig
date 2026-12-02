@@ -1,18 +1,19 @@
-//! busybox-w32 for Windows' native build tools (native/, the
-//! r-zig-native-tools package; .github/devdocs/b14-l4/PLAN.md, user
-//! decision U1 b): built from the release's source (GitHub's archive of
-//! its tag: frippery.org's tarball of it refuses GitHub's hosted runners,
+//! busybox-w32 for Windows' build tools (the build-tools group's usr/,
+//! r-zig-build-tools, since build 15: b15 decision ND-D1 a; native/ of the
+//! opt-in r-zig-native-tools in build 14, .github/devdocs/b14-l4/PLAN.md):
+//! built from the release's source (GitHub's archive of its tag:
+//! frippery.org's tarball of it refuses GitHub's hosted runners,
 //! b14-review D-B1; the trees are the same but .frp_describe) by
 //! zigbuild/busybox/build.zig (the toolchain build's r_zig_busybox path
-//! dependency), with zig-built GNU make (zigbuild/make/build.zig) and
-//! pkgconf beside it, in place of MSYS2's sh, make and coreutils when
-//! R_ZIG_NATIVE_TOOLS is on (patch 0018).
+//! dependency), with zig-built GNU make (zigbuild/make/build.zig), zip and
+//! pkgconf beside it: the sh, sed, awk, grep and coreutils R's makefiles
+//! and packages' configure scripts run, in place of MSYS2's.
 //!
 //! r-zig's patches to it (`patches`; zigbuild/busybox/patches/, applied by
-//! zigbuild/busybox/build.zig) go into native/LICENSES/busybox-w32/
+//! zigbuild/busybox/build.zig) go into usr/LICENSES/busybox-w32/
 //! with LICENSE: with the tarball they are the exe's complete source.
 //!
-//! The tarball: `url` and `sha256` below, which native/SOURCES records.
+//! The tarball: `url` and `sha256` below, which usr/SOURCES records.
 //! The standalone build fetches it as build.zig.zon's lazy `busybox`
 //! dependency (zig checks its own hash of the tree); the conda build takes
 //! it as a source of recipe/recipe.yaml (rattler-build checks the sha256)
@@ -41,7 +42,7 @@ pub const patches = [_][]const u8{
     "patches/0003-short-name-applet.patch",
 };
 
-/// The names native/bin has busybox.exe under, each a copy: GNU make on
+/// The names usr/bin has busybox.exe under, each a copy: GNU make on
 /// Windows starts a recipe line without a metacharacter itself
 /// (CreateProcess, so a real <name>.exe), and R, cmake and configure
 /// scripts start sh, bash and a few tools by name. Inside busybox's sh
@@ -55,7 +56,9 @@ pub const patches = [_][]const u8{
 /// patch, diff), and the checksum tools packages' scripts start from R
 /// (system2: no sh), as arrow's tools/nixlibs.R checks its libarrow with
 /// `sha512sum --status -c` (md5sum, sha1sum, sha256sum, sha512sum;
-/// b14-review F-C9). `busybox --install DIR` makes the rest (179 names).
+/// b14-review F-C9). `busybox --install DIR` makes the rest (179 names);
+/// `long_tail` below has the ones MSYS2's set had, as the launcher's
+/// copies.
 pub const applets = [_][]const u8{
     "sh",     "bash",  "awk",    "basename", "cat",    "chmod",   "cmp",       "cp",
     "cut",    "date",  "diff",   "dirname",  "echo",   "env",     "expr",      "false",
@@ -65,6 +68,54 @@ pub const applets = [_][]const u8{
     "sleep",  "sort",  "tail",   "tar",      "tee",    "test",    "touch",     "tr",
     "true",   "uname", "uniq",   "unzip",    "wc",     "which",   "xargs",     "xz",
 };
+
+/// The long tail (b15 decision ND-D3 a): the names MSYS2's set had as
+/// programs (its 11 m2 packages' usr/bin until build 14, less what no
+/// build ran: build 14's m2_exclude) that busybox implements and that are
+/// not in `applets`. Each is a copy of r-zig's launcher
+/// (zigbuild/busybox/applet.zig, a few KB), which starts busybox.exe
+/// beside it as that applet: a file for make's, R's and cmake's direct
+/// starts, at no busybox copy's 0.74 MB. Inside busybox's sh they ran as
+/// applets already. MSYS2 names busybox lacks stay absent (arch, csplit,
+/// fmt, mkfifo, mknod, nice, nohup, pr, sha224sum, gkill, gzip's z*
+/// scripts but zcat; hostname is System32's). Each name is in `config`'s
+/// form: the busybox CONFIG_ symbol, where it is not the name in upper
+/// case (the test checks both configurations build it).
+pub const long_tail = [_]Applet{
+    .{ .name = "[", .config = "TEST1" }, .{ .name = "base64" }, .{ .name = "cksum" },      .{ .name = "comm" },
+    .{ .name = "dd" },                   .{ .name = "du" },     .{ .name = "expand" },     .{ .name = "fold" },
+    .{ .name = "id" },                   .{ .name = "join" },   .{ .name = "link" },       .{ .name = "nl" },
+    .{ .name = "nproc" },                .{ .name = "paste" },  .{ .name = "printenv" },   .{ .name = "readlink" },
+    .{ .name = "realpath" },             .{ .name = "seq" },    .{ .name = "sha384sum" },  .{ .name = "split" },
+    .{ .name = "stat" },                 .{ .name = "sum" },    .{ .name = "tac" },        .{ .name = "timeout" },
+    .{ .name = "truncate" },             .{ .name = "tsort" },  .{ .name = "unexpand" },   .{ .name = "unlink" },
+    .{ .name = "whoami" },               .{ .name = "yes" },    .{ .name = "uncompress" }, .{ .name = "zcat" },
+};
+
+/// A busybox applet by name, and its CONFIG_ symbol where that is not the
+/// name in upper case.
+pub const Applet = struct {
+    name: []const u8,
+    config: ?[]const u8 = null,
+};
+
+/// Names that start another applet (the launcher's table,
+/// zigbuild/busybox/applet.zig's `aliases`: the test checks they are the
+/// same): MSYS2's gawk is busybox's awk (maps' and mapdata's
+/// Makefile.win, `AWK = gawk`; b15 census, ND-6). Each is a copy of the
+/// launcher too.
+pub const aliases = [_][2][]const u8{
+    .{ "gawk", "awk" },
+};
+
+/// r-zig's own programs in usr/bin beside busybox (zigbuild/busybox/:
+/// the launcher, applet.zig, and cygpath.zig, b15 decision ND-D5 a), as
+/// SOURCES records them: one package, this repository's, MIT
+/// (LICENSES/r-zig/LICENSE). `own_version` is theirs: raise it with a
+/// change to either (each file line has its sha256 anyway).
+pub const own_package = "r-zig";
+pub const own_version = "1";
+pub const own_license = "MIT";
 
 test "build.zig.zon fetches this url" {
     const zon = @embedFile("build.zig.zon");
@@ -112,6 +163,82 @@ test "zigbuild/busybox applies these patches, which exist" {
     }
 }
 
-test "each applet once" {
-    for (applets, 0..) |a, i| for (applets[i + 1 ..]) |c| try std.testing.expect(!mem.eql(u8, a, c));
+/// Every name usr/bin has on Windows: busybox's copies, the launcher's,
+/// cygpath, and the other tools'.
+fn allNames(a: mem.Allocator) ![]const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    try names.appendSlice(a, &applets);
+    for (long_tail) |l| try names.append(a, l.name);
+    for (aliases) |al| try names.append(a, al[0]);
+    try names.appendSlice(a, &.{ "busybox", "cygpath", "make", "zip", "pkgconf", "pkg-config" });
+    return names.toOwnedSlice(a);
+}
+
+test "each name once, none of rzig's" {
+    const a = std.testing.allocator;
+    const names = try allNames(a);
+    defer a.free(names);
+    for (names, 0..) |x, i| for (names[i + 1 ..]) |y| {
+        if (mem.eql(u8, x, y)) {
+            std.debug.print("usr/bin/{s}.exe twice\n", .{x});
+            return error.NameTwice;
+        }
+    };
+    // rzig's own names in R_HOME/bin/toolchain (zigbuild/tools/rzig/
+    // main.zig's Tool), which R's Makeconf names by path, and busybox's
+    // strings (b13-design L4-F12): never shadowed by a copy here
+    for (names) |x| for ([_][]const u8{ "ar", "ranlib", "nm", "objdump", "strip", "dlltool", "windres", "as", "gcc", "g++", "strings" }) |r| {
+        try std.testing.expect(!mem.eql(u8, x, r));
+    };
+}
+
+/// Whether config/<arch>.config builds the applet `sym` (CONFIG_<sym>=y).
+fn configured(config: []const u8, sym: []const u8) bool {
+    var lines = mem.splitScalar(u8, config, '\n');
+    while (lines.next()) |raw| {
+        const line = mem.trimEnd(u8, raw, "\r");
+        if (line.len == "CONFIG_".len + sym.len + 2 and mem.startsWith(u8, line, "CONFIG_") and
+            mem.eql(u8, line["CONFIG_".len..][0..sym.len], sym) and mem.endsWith(u8, line, "=y")) return true;
+    }
+    return false;
+}
+
+test "busybox builds each long-tail name and each alias's applet, on both arches" {
+    const a = std.testing.allocator;
+    const io = std.testing.io;
+    const dir = std.fs.path.dirname(@import("paths").busybox).?;
+    for ([_][]const u8{ "x86_64", "aarch64" }) |arch| {
+        const path = try std.fmt.allocPrint(a, "{s}/config/{s}.config", .{ dir, arch });
+        defer a.free(path);
+        const config = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(1 << 20));
+        defer a.free(config);
+        var wanted: std.ArrayList(Applet) = .empty;
+        defer wanted.deinit(a);
+        try wanted.appendSlice(a, &long_tail);
+        for (aliases) |al| try wanted.append(a, .{ .name = al[1] });
+        for (wanted.items) |w| {
+            const sym = w.config orelse try std.ascii.allocUpperString(a, w.name);
+            defer if (w.config == null) a.free(sym);
+            if (!configured(config, sym)) {
+                std.debug.print("config/{s}.config does not build {s} (CONFIG_{s})\n", .{ arch, w.name, sym });
+                return error.NotAnApplet;
+            }
+        }
+    }
+}
+
+test "the launcher's aliases are these" {
+    const a = std.testing.allocator;
+    const io = std.testing.io;
+    const dir = std.fs.path.dirname(@import("paths").busybox).?;
+    const path = try std.fmt.allocPrint(a, "{s}/applet.zig", .{dir});
+    defer a.free(path);
+    const src = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(1 << 20));
+    defer a.free(src);
+    var list: std.ArrayList(u8) = .empty;
+    defer list.deinit(a);
+    try list.appendSlice(a, "pub const aliases = [_][2][]const u8{\n");
+    for (aliases) |al| try list.print(a, "    .{{ \"{s}\", \"{s}\" }},\n", .{ al[0], al[1] });
+    try list.appendSlice(a, "};\n");
+    try std.testing.expect(mem.indexOf(u8, src, list.items) != null);
 }
