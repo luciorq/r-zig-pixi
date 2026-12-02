@@ -2446,6 +2446,11 @@ fn winDlltool(ctx: *const Ctx, def: std.Build.LazyPath, dllname: []const u8, out
     lib_run.setName(b.fmt("win import library for {s}", .{dllname}));
     // the zig that runs this build: rzig's dlltool runs `zig dlltool`
     lib_run.setEnvironmentVariable("ZIG_BIN", b.graph.zig_exe);
+    // the step now holds the whole environment, its key too: without
+    // pixi's and cmd's per-run values it stays cached, so R's DLLs and the
+    // bootstrap after them are not made again on every build (b15-release
+    // F41: a rebuilt Windows base was another zip each time)
+    dropVolatileEnv(lib_run);
     lib_run.addArgs(&.{ "dlltool", "--dllname", dllname, "--input-def" });
     lib_run.addFileArg(def);
     lib_run.addArg("--output-lib");
@@ -5112,6 +5117,37 @@ fn stagedBuiltTime(b: *std.Build) []const u8 {
 // bootstrap: the R-level package installation, as sequenced Run steps
 // ----------------------------------------------------------------------
 
+/// Variables that differ between two shells (an SSH client's port, a
+/// terminal's session) or two `pixi run`s (pixi's own, e.g.
+/// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order), and that no step
+/// reads. A Run step that sets a variable holds a copy of the whole
+/// environment, and zig hashes every entry into the step's key (and
+/// bootgate's key has each gated step's environment), so with them the
+/// step would run again on every build.
+const volatile_env = [_][]const u8{
+    "SSH_CLIENT", "SSH_CONNECTION",  "SSH_TTY", "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
+    "WINDOWID",   "TERM_SESSION_ID", "TMUX",    "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
+};
+const volatile_env_prefix = "PIXI_";
+
+/// Leaves volatile_env, every PIXI_* variable and every name that starts
+/// with "=" or "!" out of `run`'s environment: the bootstrap's gated
+/// steps and winDlltool's step. The last are cmd.exe's hidden =ExitCode
+/// (the exit code of the program cmd ran last) and =C: (a drive's
+/// directory), which zig keeps, and which Cygwin's bash passes on as
+/// !EXITCODE and !C:.
+fn dropVolatileEnv(run: *std.Build.Step.Run) void {
+    for (volatile_env) |k| run.removeEnvironmentVariable(k);
+    const env = run.getEnvMap();
+    var i: usize = 0;
+    while (i < env.keys().len) {
+        const k = env.keys()[i];
+        if (std.mem.startsWith(u8, k, volatile_env_prefix) or (k.len > 0 and (k[0] == '=' or k[0] == '!'))) {
+            run.removeEnvironmentVariable(k);
+        } else i += 1;
+    }
+}
+
 const Boot = struct {
     ctx: *const Ctx,
     last: *std.Build.Step,
@@ -5134,17 +5170,6 @@ const Boot = struct {
         self.key.update(bytes);
         if (self.list) |l| l.appendSlice(self.ctx.b.allocator, bytes) catch @panic("OOM");
     }
-
-    /// Variables that differ between two shells (an SSH client's port,
-    /// a terminal's session) or two `pixi run`s (pixi's own, e.g.
-    /// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order), and that nothing in
-    /// the bootstrap reads: not passed to it, so they do not make it run
-    /// again.
-    const volatile_env = [_][]const u8{
-        "SSH_CLIENT", "SSH_CONNECTION",  "SSH_TTY", "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
-        "WINDOWID",   "TERM_SESSION_ID", "TMUX",    "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
-    };
-    const volatile_env_prefix = "PIXI_";
 
     /// `bootgate run <decision> -- <argv>`, next in the chain. Every gated
     /// step runs on every build, as all of them did before (has_side_
@@ -5221,14 +5246,7 @@ const Boot = struct {
         run.removeEnvironmentVariable("R_LIBS");
         run.removeEnvironmentVariable("R_LIBS_SITE");
         if (self.ctx.buildLdPath()) |p| run.setEnvironmentVariable("R_LD_LIBRARY_PATH", p);
-        for (volatile_env) |k| run.removeEnvironmentVariable(k);
-        const env = run.getEnvMap();
-        var i: usize = 0;
-        while (i < env.keys().len) {
-            if (std.mem.startsWith(u8, env.keys()[i], volatile_env_prefix)) {
-                run.removeEnvironmentVariable(env.keys()[i]);
-            } else i += 1;
-        }
+        dropVolatileEnv(run);
         return run;
     }
 

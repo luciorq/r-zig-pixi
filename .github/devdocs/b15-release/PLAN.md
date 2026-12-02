@@ -406,6 +406,35 @@ with its messages.
   (R-4.6.2-win-64-build-tools.zip d83ead2be61e, 4,412,282 B;
   R-4.6.2-win-64-extras.zip 76403eb7b4a5). verify-package passes both
   passes, scenario 5 included (`rzü中`, then `movedü中`).
+- **F41's cause, fixed (integration chainfix, 2026-12-01; MERGE-LOG.md,
+  chain-windows CW-F3).** Every Windows `zig build` ran "win import
+  library for R.dll" again, so R's DLLs and exes relinked (new COFF
+  timestamps and build ids) and R's bootstrap ran again (new `Built:`
+  times): a rebuilt base was another zip. winDlltool sets ZIG_BIN on its
+  Run step; the step then holds a copy of the whole environment, and zig
+  0.17.1 hashes each entry into its key (compiler/Maker/Step/Run.zig
+  :61-66). `pixi run` exports PIXI_ENVIRONMENT_PLATFORMS in another order
+  each time; cmd.exe's hidden =ExitCode (the exit code of the program
+  cmd ran last) reaches the step too, through bash as !EXITCODE. Only
+  Windows has the step. Fix: build.zig's dropVolatileEnv (the
+  bootstrap's list, every SSH_* and terminal variable, every PIXI_*, and
+  now every name that starts with "=" or "!") serves winDlltool too. V
+  (delta, a minimal build.zig that configures again on every run, as
+  R's does): a Run step that sets one variable ran on each of five `pixi
+  run`s, the value's order different each time; with PIXI_* left out it
+  was cached from the second. V (kappa, the same probe through the
+  project's bash): with PIXI_* left out it still ran when the exit code
+  before it changed (1, then 3); with the "=" and "!" names left out too
+  it stayed cached for 1, 3 and 0. V (kappa, R's build with PIXI_* left
+  out): two builds in a row and then `package` reused everything ("win
+  import library for R.dll cached", "bootstrap inputs unchanged ...:
+  not running it again"); verify-tree and smoke pass. Still open: `pixi
+  run package` twice gives two zips (2e38bd4007b6, then 2f42d56efa48),
+  because SR11's zip sets the tree's own mtimes to the epoch and
+  bootgate keys on mtimes, so the next build runs R's bootstrap again
+  (new `Built:` times; package-2's log). Options for the next wave:
+  zip a copy of the members (the tree keeps its mtimes), or set
+  SOURCE_DATE_EPOCH for Windows packaging; MERGE-LOG.md, chainfix.
 
 ## Not done here, and why
 
