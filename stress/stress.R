@@ -346,12 +346,12 @@ if (!is.null(conda) && !in_ws) {
   # the caller's own pixi workspace (pixi run -e stress) must not leak in
   Sys.unsetenv(c("PIXI_PROJECT_MANIFEST", "PIXI_PROJECT_ROOT", "PIXI_PROJECT_NAME", "PIXI_PROJECT_VERSION",
                  "PIXI_ENVIRONMENT_NAME", "PIXI_ENVIRONMENT_PLATFORMS", "PIXI_IN_SHELL", "PIXI_PROMPT", "R_ZIG_EXTRA_ENV"))
-  # nor what this R's etc/Renviron set for itself (its CA bundle, its
-  # CMake toolchain file, and Rust's: cc-rs's CC_/CXX_/AR_<target> and
-  # their R_ZIG_RUST_* helpers, b15-stress F32): the conda R keeps a value
-  # that is set, and its children would use this R's files, not its own
-  mine <- c("CMAKE_TOOLCHAIN_FILE", "R_ZIG_CMAKE_TOOLCHAIN_FILE", "R_ZIG_CA_BUNDLE",
-            grep("^((CC|CXX|AR)_[a-z0-9_]+|R_ZIG_RUST_[A-Z_]+)$", names(Sys.getenv()), value = TRUE))
+  # nor what this R's etc/Renviron set for itself (its CA bundle and its
+  # CMake toolchain file): the conda R keeps a value that is set, and its
+  # children would use this R's files, not its own. Rust's lines need no
+  # unset: R's reader sets them whatever the environment holds (b15-langs
+  # Q1 A), so the conda R's name its own rzig (b15-stress F32 is moot)
+  mine <- c("CMAKE_TOOLCHAIN_FILE", "R_ZIG_CMAKE_TOOLCHAIN_FILE", "R_ZIG_CA_BUNDLE")
   Sys.unsetenv(mine[startsWith(chartr("\\", "/", Sys.getenv(mine)), paste0(rhome, "/"))])
   # nor any variable that names the caller's conda env (its activation's:
   # CONDA_PREFIX, PKG_CONFIG_PATH, a package's own), PATH excepted, which
@@ -421,11 +421,10 @@ Sys.setenv(
   MAKEFLAGS = paste0("-j", jobs), CMAKE_BUILD_PARALLEL_LEVEL = jobs,
   TMPDIR = tmp, NOT_CRAN = "", R_INSTALL_STAGED = "true")
 if (win) Sys.setenv(TMP = tmp, TEMP = tmp)
-# cargo's linker: R's own default (etc/Renviron, b15-stress ST4), not the
-# one the libraries env's activation set (conda-forge rust's: conda's gcc
-# on linux), so the Rust rows test what R gives a user's cargo
-cargo_linker <- grep("^CARGO_TARGET_.*_LINKER$", names(Sys.getenv()), value = TRUE)
-if (length(cargo_linker)) Sys.unsetenv(cargo_linker)
+# cargo's linker and cc-rs's compilers are R's whatever the libraries
+# env's activation set (conda-forge rust's CARGO_TARGET_<T>_LINKER, conda's
+# gcc on linux): R's etc/Renviron replaces them (b15-langs Q1 A), so the
+# Rust rows test what R gives a user's cargo with nothing unset here
 # zig caches every object it compiles: in the run directory, whatever the
 # caller set (as scripts/env.sh does for the build). --resume reuses it.
 # ZIG_LOCAL_CACHE_DIR is the same directory: without it zig cc looks up
