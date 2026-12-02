@@ -183,9 +183,11 @@ MK
 printf 'all: $(SHLIB)\n' > "$rh/share/make/shlib.mk"
 # p3F a Makevars rule and a top-level .F (tier 3); pz src/build.zig and a
 # stray .f (tier 2); pzF src/build.zig and a .F; pzurl a URL dependency;
-# pw a configure.win, pu a configure.ucrt (Windows' rules)
-mkdir -p "$W/pkgs/p3F/src" "$W/pkgs/pz/src" "$W/pkgs/pzF/src" "$W/pkgs/pzurl/src" "$W/pkgs/pw/src" "$W/pkgs/pu/src"
-for d in p0 p1 p2 pf p3F pz pzF pzurl pw pu; do printf 'Package: %s\n' "$d" > "$W/pkgs/$d/DESCRIPTION"; done
+# pw a configure.win, pu a configure.ucrt (Windows' rules); pav an
+# automatic variable in a Makevars value
+mkdir -p "$W/pkgs/p3F/src" "$W/pkgs/pz/src" "$W/pkgs/pzF/src" "$W/pkgs/pzurl/src" "$W/pkgs/pw/src" "$W/pkgs/pu/src" "$W/pkgs/pav/src"
+for d in p0 p1 p2 pf p3F pz pzF pzurl pw pu pav; do printf 'Package: %s\n' "$d" > "$W/pkgs/$d/DESCRIPTION"; done
+: > "$W/pkgs/pav/src/a.c"; printf 'PKG_CPPFLAGS = -I$(@D)/include\n' > "$W/pkgs/pav/src/Makevars"
 : > "$W/pkgs/p1/src/a.c"; : > "$W/pkgs/p2/src/a.c"; printf 'all: $(SHLIB)\n' > "$W/pkgs/p2/src/Makevars"; : > "$W/pkgs/pf/src/a.f"
 printf 'all: $(SHLIB)\n' > "$W/pkgs/p3F/src/Makevars"; : > "$W/pkgs/p3F/src/x.F"
 : > "$W/pkgs/pz/src/build.zig"; : > "$W/pkgs/pz/src/x.f"; : > "$W/pkgs/pzF/src/build.zig"; : > "$W/pkgs/pzF/src/x.F"
@@ -216,6 +218,9 @@ if [ -n "$real_zig" ]; then
     bash -c "$pc pkg_check p2 ZIG_BIN='$real_zig' PATH='$W/nothing'; [ \$? = 127 ] &&
       grep -qx 'zig-cc: p2 needs make: src/Makevars has a rule or target line: .all: .(SHLIB).; no make on PATH' '$W/check.err' &&
       grep -q '^Building packages needs the r-zig build tools for R ' '$W/check.err'"
+  check "--rzig-check=package: an automatic variable in a Makevars value needs make, 127, rzig's reason" \
+    bash -c "$pc pkg_check pav ZIG_BIN='$real_zig' PATH='$W/nothing'; [ \$? = 127 ] &&
+      grep -qxF 'zig-cc: pav needs make: src/Makevars has an automatic variable (\$(@D)) in the value of PKG_CPPFLAGS, which make sets per target; no make on PATH' '$W/check.err'"
   check "--rzig-check=package: a configure script R runs needs make whatever the tier, 127" \
     bash -c "$pc pkg_check p1 ZIG_BIN='$real_zig' PATH='$W/nothing' R_ZIG_CONFIGURE=1; [ \$? = 127 ] &&
       grep -qxF 'zig-cc: p1 needs make: a configure script R runs; no make on PATH' '$W/check.err'"
