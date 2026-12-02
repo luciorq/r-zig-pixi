@@ -900,6 +900,9 @@ fn stripComment(a: Allocator, line: []const u8) Allocator.Error![]const u8 {
 
 /// The first automatic variable `text` refers to, as written (`$@`,
 /// `$*`, `$(@D)`, `${<}`, `$(*F)`, ...), or null; `$$` is a literal `$`.
+/// A substitution reference to one counts too (`$(@:.o=.c)`,
+/// `${<:%.c=%.h}`, `$(@F:.o=.c)`): make gives each target its own value,
+/// tier 1 would read "" (final review RZ-2).
 fn automaticIn(text: []const u8) ?[]const u8 {
     const autos = "@<^*?+|%";
     var i: usize = 0;
@@ -914,8 +917,13 @@ fn automaticIn(text: []const u8) ?[]const u8 {
         if (n == '(' or n == '{') {
             const close = matchingParen(text, i + 1) orelse continue;
             const name = text[i + 2 .. close];
-            if (name.len >= 1 and name.len <= 2 and mem.findScalar(u8, autos, name[0]) != null and
-                (name.len == 1 or name[1] == 'D' or name[1] == 'F')) return text[i .. close + 1];
+            if (name.len >= 1 and mem.findScalar(u8, autos, name[0]) != null) {
+                // the variable's name ends at a `:` (a substitution
+                // reference) or at the closing paren, after D or F
+                const rest = name[1..];
+                const after = if (rest.len > 0 and (rest[0] == 'D' or rest[0] == 'F')) rest[1..] else rest;
+                if (after.len == 0 or after[0] == ':') return text[i .. close + 1];
+            }
             // else look inside: $(patsubst %.o,%.c,$@)
         }
     }
@@ -1366,11 +1374,21 @@ test "automatic variables: in a package's value it needs make; a per-target name
         .{ .text = "PKG_CFLAGS += $(patsubst %.o,%.c,$@)\n", .ref = "$@" },
         .{ .text = "PKG_FFLAGS = $(*F)\n", .ref = "$(*F)" },
         .{ .text = "PKG_CPPFLAGS = $($*-CPPFLAGS)\n", .ref = "$*" },
+        // substitution references (final review RZ-2)
+        .{ .text = "PKG_CPPFLAGS = -DSRC=$(@:.o=.c)\n", .ref = "$(@:.o=.c)" },
+        .{ .text = "PKG_CPPFLAGS = -DHDR=${<:.c=.h}\n", .ref = "${<:.c=.h}" },
+        .{ .text = "PKG_CPPFLAGS = -DF=$(@F:.o=.c)\n", .ref = "$(@F:.o=.c)" },
+        .{ .text = "PKG_CPPFLAGS = -DP=$(@:%.o=%.c)\n", .ref = "$(@:%.o=%.c)" },
+        .{ .text = "PKG_CPPFLAGS = -DS=$(<D:src/%=%)\n", .ref = "$(<D:src/%=%)" },
     }) |c| {
         var e = testEvaluator(a);
         try testing.expectError(error.Unsupported, e.loadNamed(c.text, .makevars, ".", "src/Makevars"));
         try testing.expect(mem.startsWith(u8, e.reason, try std.fmt.allocPrint(a, "an automatic variable ({s}) in the value of ", .{c.ref})));
     }
+    // a substitution reference to a variable of its own: tier 1
+    var sr = testEvaluator(a);
+    try sr.load("OBJS = a.o b.o\nPKG_CPPFLAGS = $(OBJS:.o=.c)\n", .makevars, ".");
+    try testing.expectEqualStrings("a.c b.c", try sr.value("PKG_CPPFLAGS"));
     // `$$` is a literal `$`, for the shell: no automatic variable
     var lit = testEvaluator(a);
     try lit.load("PKG_LIBS = $$*.a $$(@D)\nOK = $(SHLIB)\n", .makevars, ".");

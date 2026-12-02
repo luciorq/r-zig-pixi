@@ -876,3 +876,38 @@ build-14 release record.
   the recipe) does not reach the refusal.
 - The proposed commits' intermediate trees were configured and
   unit-tested (F-RZ42), not built: R was built from the last one only.
+
+## Final review (2026-12-01)
+
+The final review of the build-15 series (b15/final/rev-rzig,
+b15/final/review-build; confirmed in b15/final/refute-rev, V) found two
+things in this lane's work:
+
+- **RZ-2 (series 004, RV9; fixed in series 084).** automaticIn took
+  only `$(@)`, `$(@D)`, `$(@F)` and the like for an automatic variable,
+  so a substitution reference to one (`$(@:.o=.c)`, `${<:.c=.h}`,
+  `$(@F:.o=.c)`, `$(@:%.o=%.c)`) in a package's value loaded in tier 1
+  and read "" where make gives each target its own value: the silent
+  loss RV9 was meant to stop. V: delta, a scratch test with both zigs
+  (refute-rev/logs/probe-rzig.log 15-22, 41-48). The name now ends at
+  a `:` as well as at the paren, after D or F; five forms join the test
+  "automatic variables: in a package's value it needs make", and a
+  substitution reference to a package's own variable
+  (`$(OBJS:.o=.c)`) still loads in tier 1. No CRAN or Bioconductor
+  package is known to use one (V, refute-rev: a grep of b15/cran-scan's
+  6,246 packages finds none). Checks: rzig-test with both zigs on delta,
+  275/275 (b15/final/rfix/logs/10-, 11-rzig-test-*.log).
+- **BLD-5 (series 006, RV3): not changed, for the user's next menu.**
+  gen-subst.sh's comment asks for the four CC_VER and FC_VER lines of a
+  new capture to be put back to `@CC_VER@` and `@FC_VER@` by hand, and
+  checkCompilerPlaceholders stops the build until they are. The review
+  asks gen-subst.sh to write the placeholders itself (two sed
+  expressions), as simplicity-first prefers no manual step. That is the
+  option D-RZ1 left out, because DECISIONS.md's RV3 rule says no new
+  shell logic in normalize-subst.sh or gen-subst.sh while build.zig
+  overwrites the values (critic gap 4). Options: (a) the two sed lines
+  in gen-subst.sh, the guard kept; (b) as now (D-RZ1); (c) fold the
+  capture's post-processing into Zig with the next wave's `zig build
+  conda` (decision 5 a). A capture is rare (a new R version or
+  platform), and a forgotten step stops the build with a text naming
+  the four lines.
