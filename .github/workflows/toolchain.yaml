@@ -44,6 +44,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # SOURCE_DATE_EPOCH, the commit's time, as build-r.yaml (b15
+      # decision CX-F5 d): the group archives' member times
+      # (package-standalone.sh), so two runs of one commit give the same
+      # archives.
+      - name: SOURCE_DATE_EPOCH (the commit's time)
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.84.2  # as build-r.yaml, which says why

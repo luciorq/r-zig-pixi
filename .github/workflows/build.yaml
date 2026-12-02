@@ -300,6 +300,9 @@ jobs:
   # the pull request changes what it builds from. !cancelled(), because
   # packaging is skipped in all the other cases, and a job whose need was
   # skipped is skipped too unless its condition has a status function.
+  # No SOURCE_DATE_EPOCH step, as build-r.yaml has: rattler-build gives
+  # the recipe's script its own, the build's start time, whatever the
+  # job exports (b15-release F55).
   conda-package:
     name: conda-package / ${{ matrix.name }}
     needs: packaging

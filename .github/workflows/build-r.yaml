@@ -46,6 +46,18 @@ jobs:
     timeout-minutes: ${{ inputs.timeout }}
     steps:
       - uses: actions/checkout@v7
+      # SOURCE_DATE_EPOCH, the checked-out commit's time, for every step
+      # below (b15 decision CX-F5 d), so that two runs of one commit give
+      # the same archives: the `Built:` time of R's base packages
+      # (build.zig's staged DESCRIPTIONs, bootgate's decision), the
+      # standalone archives' member times (package-standalone.sh) and
+      # the wheels' (make-wheel.py). For the whole job, not the build and
+      # package steps alone: bootgate's key holds the bootstrap steps'
+      # environment, so a value that only some steps had would run R's
+      # bootstrap again in the others (check, verify-package).
+      - name: SOURCE_DATE_EPOCH (the commit's time)
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           # The pixi that wrote pixi.lock, bumped with it (pixi.lock's
