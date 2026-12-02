@@ -277,7 +277,9 @@ the environment (`pixi shell`, `conda activate`) or start R with
 with make otherwise; `make` sends every `R CMD INSTALL` and `R CMD
 SHLIB` to make (the build tools then are needed); `zig` never runs
 make, and a package or call that needs it (a `src/Makefile`, a
-Makevars rule) stops with the reason. `R_ZIG_JOBS=<n>` sets `rzig
+Makevars rule, a Makevars value with an automatic variable such as
+`$@`, or on Windows a per-file `<file>-CPPFLAGS`) stops with the
+reason. `R_ZIG_JOBS=<n>` sets `rzig
 build`'s parallel jobs; unset, it takes `MAKEFLAGS`' `-j<n>`. Details:
 `.github/devdocs/feat-zig-pkg-build/PLAN.md`,
 `.github/devdocs/feat-shlib-rzig-build/PLAN.md`.
@@ -533,13 +535,19 @@ CI), not run by hand for `universe`; for a channel of your own, change
 For iterating on the build itself rather than consuming a package:
 
 ```bash
-pixi run build         # zig build, no autoconf/make/gnuwin32 (fetches R's sha256-pinned source first: zig build fetch)
+pixi run build         # zig build, no autoconf/make/gnuwin32 (first zig build fetch: R's sha256-pinned source, zigbuild/patches/ applied)
 pixi run verify-tree   # static checks of the installed tree (Makeconf, rpaths, floors)
 pixi run smoke         # quick sanity check
 pixi run check         # R's own regression suite
 pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, cmake; Windows sh, make, pkg-config)
 pixi run contract      # CRAN packages compiled with the tree and the groups (Rcpp, data.table, minqa)
 ```
+
+`contract`, `pkg-parity` and `hermetic` install from a dated CRAN
+snapshot (`R_ZIG_CRAN` in `scripts/env.sh`, a Posit Package Manager
+date, moved at each release); set
+`R_ZIG_CRAN=https://cloud.r-project.org` to test against today's CRAN.
+The stress suite always uses today's.
 
 `build` installs `dist/<flavor>/R-<ver>-zig/`, the base that ships: R
 and its libraries, with only rzig, the compiler front Makeconf names, and
@@ -1052,6 +1060,21 @@ are kept 30 days from a dispatch (a release takes them from that run)
 and 7 days from other runs, the group archives 30; a release
 (release.yaml) publishes them. A platform whose `toolchain` leg fails
 fails only its own build legs.
+
+The `build` and `toolchain` jobs set `SOURCE_DATE_EPOCH` to the
+checked-out commit's time for every step, so the archives' member
+times (the Windows `.zip` too: `zigbuild/tools/ziptime.zig` sets its
+entries' times after zip, and the tree is never touched), the wheels'
+and the `Built:` time of R's base packages come from the commit, not
+the clock. Two runs of one commit give the same group archives, and
+one tree zipped twice the same bytes. The base and recommended archives
+(and the r-zig and r-zig-recommended wheels made from those trees)
+still differ between two builds: R keeps clock times in methods' and
+tools' databases, and R CMD INSTALL's `Built:` and temporary paths in
+the recommended packages (`.github/devdocs/b15-release/PLAN.md`, F59,
+F60). `conda-package` does not set it: rattler-build gives the recipe
+its own. A local `pixi run package` takes `SOURCE_DATE_EPOCH` when it
+is set, else the checkout's HEAD commit time.
 
 `upstream-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
 shared by both workflows) on `default` for all six runners
