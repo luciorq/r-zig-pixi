@@ -1092,5 +1092,7 @@ comments cite is `.github/devdocs/feat-zig-build/PLAN.md` (milestone 5,
 ## Licence
 
 MIT for this repository's build scaffolding; R (GPL-2.0-only OR GPL-3.0-only),
-the patches to R in `zigbuild/patches/` and the bundled third-party components
-keep their own licences. See the scope note in `LICENSE`.
+the patches to R in `zigbuild/patches/`, r-zig's patches to busybox-w32 in
+`zigbuild/busybox/patches/` (busybox-w32's GPL-2.0-only) and the bundled
+third-party components keep their own licences. See the scope note in
+`LICENSE`.
