@@ -71,6 +71,13 @@ on:
         description: 'stress.R --strict: the leg fails when a target''s result differs from its expect (? never does), or when an asked-for libs smoke did not pass; the report is uploaded either way'
         type: boolean
         default: false
+      # b15-langs Q3 A: the Windows on ARM probe's Rust rows
+      # (stress/README.md, "The Windows on ARM probe"); Windows x64's rows
+      # from source are build 16's (Q2 A)
+      rustup:
+        description: 'windows-11-arm legs, the b15-langs Q3 A probe: install rustup''s Rust 1.100.0 with the aarch64-pc-windows-gnullvm host outside the envs and build the rows tagged rustup from source with it (stress.R --rust). Off: those rows left out. No other leg runs them'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -160,6 +167,27 @@ jobs:
       - name: Build the conda packages
         if: matrix.dist == 'conda' && inputs.channel == 'local'
         run: pixi run -e pkg conda-package
+      # rustup's Rust for the rows tagged rustup (b15-langs Q3 A's probe),
+      # windows-11-arm only: aarch64-pc-windows-gnullvm is Rust's only
+      # MinGW host there, and the rows' oses is windows-aarch64. In the
+      # runner's temp directory: the runner's own rustup in ~/.cargo/bin
+      # (if any, an MSVC host) and PATH stay as they are, and stress.R puts
+      # this toolchain's bin first for the rows (--rust). Its cargo and
+      # rustc run directly, no rustup proxy.
+      - name: Rust from rustup (the rows tagged rustup)
+        if: inputs.rustup && runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=aarch64-pc-windows-gnullvm
+          export RUSTUP_HOME="$RUNNER_TEMP/rustup" CARGO_HOME="$RUNNER_TEMP/cargo"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/rustup-init.exe" \
+            "https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe"
+          "$RUNNER_TEMP/rustup-init.exe" -y --no-modify-path --profile minimal \
+            --default-host "$host" --default-toolchain 1.100.0
+          bin="$RUSTUP_HOME/toolchains/1.100.0-$host/bin"
+          "$bin/rustc" -vV
+          echo "STRESS_RUST=$(cygpath -m "$bin")" >> "$GITHUB_ENV"
       - name: Stress
         shell: bash
         # STRESS_-prefixed: the step's environment reaches every package's
@@ -182,6 +210,7 @@ jobs:
           if [ "$STRESS_TRACE" = true ]; then args+=("--trace"); fi
           if [ -n "$STRESS_LIBS_SMOKE" ] && [ "$RUNNER_OS" = Windows ]; then args+=("--libs-smoke=$STRESS_LIBS_SMOKE"); fi
           if [ "$STRESS_STRICT" = true ]; then args+=("--strict"); fi
+          if [ -n "${STRESS_RUST:-}" ]; then args+=("--rust=$STRESS_RUST"); fi
           if [ "$STRESS_R_ENV" = default ]; then
             # one target per word
             # shellcheck disable=SC2086
