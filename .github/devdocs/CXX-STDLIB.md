@@ -30,7 +30,14 @@ opencv, RQuantLib.
 Other platforms: macOS is libc++ everywhere (Apple, conda-forge, zig).
 Windows (MinGW): the r-windows bundles are clang and libc++, as zig.
 conda-forge's win-64 C++ libraries are MSVC builds, which no MinGW
-toolchain links in any configuration.
+toolchain links in any configuration. Since build 15 rzig makes a
+package's `-lstdc++` zig's `-lc++` on every Windows package DLL link
+(rustc names it for a crate's C++, and some Makevars.win do): build 14
+took a conda environment's MinGW `libstdc++.dll.a` for it, and the link
+failed with duplicate symbols (`std::runtime_error::~runtime_error()`
+in libc++ and there; b15-langs Q2 A;
+kappa, the local package lstdcxx, b15/lanes/langs/ev/test-kappa-r1/
+localpk/LP-results.txt).
 
 ## Decisions
 
@@ -100,8 +107,10 @@ was T/abi-libstdcxx: zig c++ against the env's `libstdcxx-devel` 15.3.0.
   `-static-libstdc++` is dropped (a note under `RZIG_TRACE`; silent
   otherwise, on purpose (feat-linux-libstdcxx/PLAN.md decision L15): zig
   ignores it too, and a note on every link would reach configure and CMake checks that read stderr). The
-  two-argument `-l stdc++` is rewritten too. `-Wl,-lstdc++` is not: lld
-  then searches -L for `libstdc++.so` (a known gap).
+  two-argument `-l stdc++` is rewritten too, and so are `-Wl,-lstdc++`
+  and `-Xlinker -lstdc++` since build 12: rzig passes a linker list's
+  `-l` as the driver's own before this rule (linker_args.zig;
+  fix-rzig-quick Q24, I7).
 - libR needs `libstdc++.so.6` and `libgcc_s.so.1` (build.zig's
   `linkCxxRuntime`; a reference from `zigbuild/cxx_runtime.zig` keeps
   zig's `--as-needed` from dropping them). Its RUNPATH then loads the
@@ -144,9 +153,14 @@ was T/abi-libstdcxx: zig c++ against the env's `libstdcxx-devel` 15.3.0.
   stress row cxxmix loads those of a fixed list of 25 C++, Rust and Go
   packages that the run installed into one process and checks it holds
   at most one libstdc++ and no libc++ (stress/README.md).
-- Not tested yet (full list: feat-linux-libstdcxx/PLAN.md "Not
-  verified"): a CMake mixed C/C++ target linked through the C compiler;
-  `-Wl,-lstdc++`; a prebuilt libc++ static archive inside a package.
+- Tested in build 12 (fix-rzig-quick I7 to I9, delta; dated note,
+  b15-docs): `-Wl,-lstdc++` and `-Xlinker -lm` link (rzig passes them
+  as the driver's `-l`; both zigs); a CMake C target that links a C++
+  static library through zig-cc links and runs (NEEDED libstdc++.so.6,
+  libgcc_s.so.1); a prebuilt libc++ static archive inside a package
+  links but fails at load (`undefined symbol ...St3__1...`): unsupported
+  on linux. The rest of feat-linux-libstdcxx/PLAN.md "Not verified"
+  stands.
 
 Known differences from gcc:
 - **`-isystem` order.** rzig passes libstdc++'s directories as `-I`
