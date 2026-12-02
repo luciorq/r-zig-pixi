@@ -451,6 +451,63 @@ the same on x86_64 and ARM; its licence texts are in
 wheel wraps (every OS; Windows since build 13). minimal has no OpenMP: a
 Fortran `use omp_lib` compiles but does not link.
 
+### BLAS: R's own or OpenBLAS
+
+Every distribution (the conda packages, the standalone archives and the
+wheels) uses R's internal reference BLAS and LAPACK. An OpenBLAS flavor
+of the `default` (slim) variant builds from this repository on all six
+platforms; it is not published (feat-standalone-toolchain B31 a):
+
+```sh
+pixi run -e openblas build    # dist/slim-openblas/R-<ver>-zig
+pixi run -e openblas smoke    # also prints the CPU and the core OpenBLAS chose
+```
+
+The link contract is the same in both flavors: Makeconf's `BLAS_LIBS`
+links `-lRblas` and `LAPACK_LIBS` links `-lRlapack`. In the openblas
+flavor `libRblas` and `libRlapack` are small forwarders to OpenBLAS
+(Windows: `Rblas.dll` forwards every BLAS name to `openblas.dll`, and
+packages link `bin/x64/libRblas.dll.a`). So a package records the same
+library names whichever flavor built it.
+
+| | linux, macOS | Windows |
+|---|---|---|
+| BLAS | OpenBLAS | OpenBLAS (`openblas.dll`) |
+| LAPACK | OpenBLAS's (R-admin's advice for an OpenBLAS with a full LAPACK) | R's own `Rlapack.dll`, as upstream R's Windows OpenBLAS build |
+| OpenBLAS | conda-forge 0.3.34, with conda-forge's gfortran runtime (`libgfortran` and the libraries it needs) in the tree's `lib/` | conda-forge 0.3.33 on win-64 (0.3.34 crashes on AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013), 0.3.34 on win-arm64; `openblas.dll` and `vcruntime140.dll` in `bin/x64` |
+
+`sessionInfo()` names the BLAS and LAPACK files on every OS (on Windows
+since r-zig's R patch 0019).
+
+Packages built in one flavor and loaded in the other:
+
+- Windows: both ways (both flavors keep R's own `Rlapack.dll`).
+- linux: a package built in the internal flavor loads in both. One built
+  in the openblas flavor loads in both when it calls only BLAS; one that
+  calls LAPACK (`dgesv` and the like) does not load in the internal
+  flavor ("undefined symbol: dgesv_"): the linker drops the empty
+  `libRlapack` forwarder from the package, and the internal flavor makes
+  no LAPACK visible to packages. Build such packages in the flavor that
+  runs them.
+- macOS: a package built in the openblas flavor loads in both; one built
+  in the internal flavor does not load in the openblas flavor ("Symbol
+  not found ... expected in libRblas.dylib"): macOS binds each symbol to
+  the library it was linked against, and the forwarders do not re-export
+  OpenBLAS (zig has no way to ask for that yet). Build packages in the
+  flavor that runs them.
+- LAPACK, on linux: R's internal LAPACK exports two routines that
+  OpenBLAS's does not, `dlascl2` and `dlarscl2`. A package built in the
+  internal flavor that calls either does not load in the openblas
+  flavor.
+
+Threads: OpenBLAS runs its own threads (`OPENBLAS_NUM_THREADS`, by
+default one per core). A package that calls BLAS from inside its own
+OpenMP or parallel code can oversubscribe the CPU; set
+`OPENBLAS_NUM_THREADS=1` for it. Results can differ from R's reference
+BLAS in the last bits, and on linux between CPUs too (OpenBLAS #6021):
+that is optimized BLAS, not a build defect. The record is
+`.github/devdocs/b15-blas/PLAN.md`.
+
 ### Build with upstream zig
 
 The environment's zig is conda-forge's build. R builds just as well with
@@ -668,8 +725,7 @@ machine's (an emulated one, such as win-64 on Windows on ARM).
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain
 groups, once per platform), `build` (ubuntu-latest,
 ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest,
-windows-11-arm × slim/full/minimal, plus openblas on linux and
-windows-latest;
+windows-11-arm × slim/full/minimal/openblas;
 the same steps in the same order on
 every OS, on the installed tree, which is the tree the standalone base
 archive packs), and `conda-package` for all six subdirs (linux-64,
@@ -693,8 +749,7 @@ The full matrix above runs only on request: on a pull request labelled
 workflow run build.yaml --ref <branch>` for a branch). Every other pull
 request push and every push to `main` runs the core tier: `default` on
 all six platforms and `minimal` on linux-64 (7 legs; the full tier has
-21: `default`, `full` and `minimal` on all six, `openblas` on both linux
-runners and windows-latest). `conda-package`
+24: `default`, `full`, `minimal` and `openblas` on all six). `conda-package`
 also runs on every push to `main` (build and test only), and on a pull
 request that changes `recipe/`, `pixi.toml`, `pixi.lock`, `build.zig`,
 `zigbuild/`, `scripts/` or the workflows. See
