@@ -27,8 +27,10 @@
 //!   where R was: R-<ver>-<plat>-compilers.tar.xz on every platform since
 //!   phase 6 (archiveExt), R-<ver>-<plat>-build-tools.tar.gz (.zip on
 //!   Windows). The text names it for what it holds and the tools
-//!   themselves for the rest. build-tools holds unix make, and on Windows
-//!   sh, make and the tools R's makefiles run (usr/bin, phase 7); the
+//!   themselves for the rest. build-tools holds make and zip, and on
+//!   Windows also sh and the tools R's makefiles run (usr/bin, phase 7;
+//!   all built with zig since build 15: busybox-w32, GNU make, Info-ZIP
+//!   zip, pkgconf; b15 decision ND-D1 a); the
 //!   binutils are rzig's own names since feat-win-zig-binutils (B24's
 //!   copies gone). compilers holds zig (from phase 5, PyPI's ziglang
 //!   wheel, B4), flang (from phase 6, flang-pixi's flang-zig and
