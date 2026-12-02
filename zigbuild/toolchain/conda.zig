@@ -305,8 +305,9 @@ fn copyLess(_: void, a: Copy, b: Copy) bool {
 /// SOURCES, plain text: one block per package (by name), its fields, then
 /// where its program comes from (its upstream, when read): a `source:`
 /// line per source of its recipe, the URL and `sha256:`/`md5:` checksum
-/// or the repository and `rev:`, a `feedstock:` line, the recipe's
-/// repository and commit (`unknown` when the package has none), and a
+/// or the repository and `rev:` (empty when the recipe pins no revision),
+/// a `feedstock:` line, the recipe's repository and commit (`unknown`
+/// when the package has none), and a
 /// `licenses: from` line when LICENSES/ holds texts from that archive and
 /// not the package's (Upstream.licenses_from); then a
 /// `file:` line per copy (by its path here), the path in the package, the
@@ -349,8 +350,9 @@ fn writeUpstream(w: *std.Io.Writer, u: Upstream) !void {
                 try w.print(" md5:{s}", .{s.md5});
             }
         } else {
-            try w.print("source: {s}", .{s.git});
-            if (s.rev.len > 0) try w.print(" rev:{s}", .{s.rev});
+            // `rev:` even when empty (a recipe that pins only a branch), so
+            // that readSources reads a repository back, never a file URL
+            try w.print("source: {s} rev:{s}", .{ s.git, s.rev });
         }
         try w.writeByte('\n');
     }
@@ -361,6 +363,96 @@ fn writeUpstream(w: *std.Io.Writer, u: Upstream) !void {
         try w.print("feedstock: {s}{s}{s}\n", .{ u.feedstock, if (u.commit.len == 0) "" else " ", u.commit });
     }
     if (u.licenses_from) |url| try w.print("licenses: from {s}\n", .{url});
+}
+
+/// SOURCES read back: writeSources' inverse for what mirror.zig needs
+/// (b15-release SR4), each package block as a Record with its upstream:
+/// the fields, each `source:` line (a URL with its sha256: or md5:, a
+/// repository with its rev:; `unknown` gives none), the `feedstock:`
+/// line (`unknown` gives none; the second word, a commit or for r-zig's
+/// own builds a path in this repository, is `commit`) and `licenses:
+/// from`. The `file:` and `changed:` lines are left out, and so is a
+/// block that starts with a `written:` note instead of a package (etc/'s
+/// fstab, which r-zig's build writes). Any other line is an error: the
+/// format changed. `arena` owns the result.
+pub fn readSources(arena: mem.Allocator, text: []const u8) ![]const Record {
+    var out: std.ArrayList(Record) = .empty;
+    var cur: ?Record = null;
+    var sources: std.ArrayList(Source) = .empty;
+    var up: Upstream = .{};
+    var noted = false;
+    var lines = mem.splitScalar(u8, text, '\n');
+    while (true) {
+        const raw = lines.next();
+        const l = if (raw) |r| mem.trimEnd(u8, r, " \r") else "";
+        if (l.len == 0) {
+            if (cur) |*r| {
+                up.sources = try sources.toOwnedSlice(arena);
+                r.upstream = up;
+                try out.append(arena, r.*);
+            }
+            cur = null;
+            sources = .empty;
+            up = .{};
+            noted = false;
+            if (raw == null) break;
+            continue;
+        }
+        const colon = mem.indexOf(u8, l, ": ") orelse return error.BadSourcesLine;
+        const key = l[0..colon];
+        const val = l[colon + 2 ..];
+        if (mem.eql(u8, key, "package")) {
+            if (cur != null or noted) return error.BadSourcesLine;
+            cur = .{ .name = val, .version = "", .build = "" };
+            continue;
+        }
+        const r = if (cur) |*c| c else {
+            if (mem.eql(u8, key, "written")) {
+                noted = true;
+            } else if (!noted or !(mem.eql(u8, key, "file") or mem.eql(u8, key, "changed"))) {
+                return error.BadSourcesLine;
+            }
+            continue;
+        };
+        if (mem.eql(u8, key, "version")) {
+            r.version = val;
+        } else if (mem.eql(u8, key, "build")) {
+            r.build = val;
+        } else if (mem.eql(u8, key, "url")) {
+            r.url = val;
+        } else if (mem.eql(u8, key, "sha256")) {
+            r.sha256 = val;
+        } else if (mem.eql(u8, key, "license")) {
+            r.license = val;
+        } else if (mem.eql(u8, key, "source")) {
+            if (mem.startsWith(u8, val, "unknown")) continue;
+            var words = mem.tokenizeScalar(u8, val, ' ');
+            const first = words.next() orelse return error.BadSourcesLine;
+            var s: Source = .{ .url = first };
+            if (words.next()) |w| {
+                if (mem.startsWith(u8, w, "sha256:")) {
+                    s.sha256 = w["sha256:".len..];
+                } else if (mem.startsWith(u8, w, "md5:")) {
+                    s.md5 = w["md5:".len..];
+                } else if (mem.startsWith(u8, w, "rev:")) {
+                    s = .{ .git = first, .rev = w["rev:".len..] };
+                } else return error.BadSourcesLine;
+            }
+            if (words.next() != null) return error.BadSourcesLine;
+            try sources.append(arena, s);
+        } else if (mem.eql(u8, key, "feedstock")) {
+            if (mem.startsWith(u8, val, "unknown")) continue;
+            var words = mem.tokenizeScalar(u8, val, ' ');
+            up.feedstock = words.next() orelse return error.BadSourcesLine;
+            up.commit = words.rest();
+        } else if (mem.eql(u8, key, "licenses")) {
+            if (!mem.startsWith(u8, val, "from ")) return error.BadSourcesLine;
+            up.licenses_from = val["from ".len..];
+        } else if (!mem.eql(u8, key, "file") and !mem.eql(u8, key, "changed")) {
+            return error.BadSourcesLine;
+        }
+    }
+    return out.toOwnedSlice(arena);
 }
 
 // --- tests: fixture records, as pixi writes them (fields trimmed) -------
@@ -511,6 +603,7 @@ test "SOURCES: each kind of source, the first mirror" {
         .{ .url = "https://a/x.tar.gz", .md5 = "9e10" },
         .{ .git = "https://github.com/o/r.git", .rev = "v1.2" },
         .{ .url = "https://a/y.zip" },
+        .{ .git = "https://github.com/o/b.git" },
     }, .feedstock = "https://github.com/conda-forge/x-feedstock" };
     var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer aw.deinit();
@@ -519,6 +612,7 @@ test "SOURCES: each kind of source, the first mirror" {
         \\source: https://a/x.tar.gz md5:9e10
         \\source: https://github.com/o/r.git rev:v1.2
         \\source: https://a/y.zip
+        \\source: https://github.com/o/b.git rev:
         \\feedstock: https://github.com/conda-forge/x-feedstock
         \\
     , aw.written());
@@ -831,4 +925,88 @@ test "SOURCES: licences taken from the source archive, beside a package's own" {
         \\file: Library/bin/pkg-config.exe -> bin/pkg-config.exe 998a
         \\
     , aw.written());
+}
+
+fn expectSameRecord(want: Record, got: Record) !void {
+    const t = std.testing;
+    try t.expectEqualStrings(want.name, got.name);
+    try t.expectEqualStrings(want.version, got.version);
+    try t.expectEqualStrings(want.build, got.build);
+    try t.expectEqualStrings(want.url, got.url);
+    try t.expectEqualStrings(want.sha256, got.sha256);
+    try t.expectEqualStrings(want.license, got.license);
+    const u = want.upstream orelse Upstream{};
+    const v = got.upstream.?;
+    try t.expectEqual(u.sources.len, v.sources.len);
+    for (u.sources, v.sources) |a, b| {
+        try t.expectEqualStrings(a.url, b.url);
+        try t.expectEqualStrings(a.sha256, b.sha256);
+        try t.expectEqualStrings(a.md5, b.md5);
+        try t.expectEqualStrings(a.git, b.git);
+        try t.expectEqualStrings(a.rev, b.rev);
+    }
+    try t.expectEqualStrings(u.feedstock, v.feedstock);
+    try t.expectEqualStrings(u.commit, v.commit);
+    try t.expectEqualStrings(u.licenses_from orelse "", v.licenses_from orelse "");
+}
+
+test "readSources: the writer's own output read back; file lines and a written: note left out" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    const arena = a.allocator();
+    var rs = try fixtures(arena);
+    rs[0].upstream = .{
+        .sources = &.{
+            .{ .url = "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz", .sha256 = "dd16" },
+            .{ .url = "https://a/x.tar.gz", .md5 = "9e10" },
+            .{ .git = "https://github.com/o/r.git", .rev = "v1.2" },
+            .{ .url = "https://a/y.zip" },
+            // a repository with no revision stays a repository
+            .{ .git = "https://github.com/o/b.git" },
+        },
+        .feedstock = "https://github.com/conda-forge/make-feedstock",
+        .commit = "1060",
+        .licenses_from = "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz",
+    };
+    // no upstream read: the writer says unknown twice, read back as none
+    rs[1].upstream = .{};
+    var c = try findInEnv(&rs, "lib/libomp.so", "lib/libomp.so");
+    c.copy.changed = .{ .how = "strip --strip-debug (build.zig's vendor step)", .sha256 = "bbbb" };
+    const copies = [_]Copy{ try find(&rs, "bin/make", "bin/make"), try find(&rs, "include/omp.h", "include/omp.h"), c.copy };
+    var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer aw.deinit();
+    try aw.writer.writeAll("written: r-zig's toolchain build (zigbuild/toolchain/build.zig), a note\nfile: fstab -> fstab 7515\n\n");
+    try writeSources(std.testing.allocator, &aw.writer, &copies);
+    const back = try readSources(arena, aw.written());
+    try std.testing.expectEqual(@as(usize, 2), back.len);
+    // the writer's order, by name
+    try expectSameRecord(rs[1], back[0]);
+    try expectSameRecord(rs[0], back[1]);
+    // r-zig's own builds: the feedstock is this repository and a path
+    const own = try readSources(arena,
+        \\package: zip
+        \\version: 3.0
+        \\build: zig0.17.1_x86_64-windows-gnu
+        \\url: https://downloads.sourceforge.net/zip30.tar.gz
+        \\sha256: f0e8
+        \\license: Info-ZIP
+        \\source: https://downloads.sourceforge.net/zip30.tar.gz sha256:f0e8
+        \\feedstock: https://github.com/luciorq/r-zig-pixi zigbuild/zip/build.zig
+        \\file: zip.exe -> bin/zip.exe 1234
+    );
+    try std.testing.expectEqual(@as(usize, 1), own.len);
+    try std.testing.expectEqualStrings("zigbuild/zip/build.zig", own[0].upstream.?.commit);
+    try std.testing.expectEqualStrings("f0e8", own[0].upstream.?.sources[0].sha256);
+}
+
+test "readSources: a line it does not know is an error" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    const arena = a.allocator();
+    try std.testing.expectError(error.BadSourcesLine, readSources(arena, "package: x\nbogus: y\n"));
+    try std.testing.expectError(error.BadSourcesLine, readSources(arena, "package: x\nsource: https://a sha1:00\n"));
+    try std.testing.expectError(error.BadSourcesLine, readSources(arena, "file: a -> b 00\n"));
+    try std.testing.expectError(error.BadSourcesLine, readSources(arena, "written: a note\nlicense: MIT\n"));
+    try std.testing.expectError(error.BadSourcesLine, readSources(arena, "package: x\npackage: y\n"));
+    try std.testing.expectEqual(@as(usize, 0), (try readSources(arena, "")).len);
 }
