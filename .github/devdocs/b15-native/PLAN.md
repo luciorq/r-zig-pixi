@@ -865,3 +865,23 @@ head. Commits 4 and 5 need commit 1.
 Outside this tree: b15/lanes/native/ND-10-wheel.patch (lane wheel's
 files; lands with commit 1, X-1), b15/lanes/native/DOCS-HANDOFF.md (lane
 docs, X-6), the recipe's 14 -> 15 paragraph (integration, X-7).
+
+## Final review (2026-12-01)
+
+The final review of the build-15 series (b15/final/review-windows,
+review-packaging; confirmed in b15/final/refute-rev, V) found these in
+this lane's applet launcher (series 020, its reach widened by 054,
+ND-D6 a). Fixed in series 086 (the user commits; scratch and evidence
+b15/final/rfix/):
+
+| id | what was wrong | fix |
+|---|---|---|
+| W2 | the launcher built busybox.exe's path from its own long name (GetLongPathNameW), not from the path it was started by. R starts the tools by 8.3 paths when R_HOME has spaces, and where the long form of `<dir>\busybox.exe` passes MAX_PATH and the short one does not, CreateProcessW failed and every rm, cp or sed exited 127 ("cannot start busybox.exe beside it", Windows error 3) on a machine with LongPathsEnabled off. V: kappa, the launcher without longPathAware, busybox.exe's long form 351-353 characters (refute-rev/logs/probe-kappa.log 57-59). Build 14's busybox copies had no such step | busyboxPath: busybox.exe beside the path GetModuleFileNameW gives (the one it was started by); the long name is read for the applet's name only. Test "busyboxPath: ..." |
+| W6 | tail() found argv[0]'s end only by a leading quote; the C runtime turns quoting on and off at every `"` inside argv[0] too, so for `C:\a"b c"\seq.exe 3` busybox got `c"\seq.exe 3` as arguments (no known caller writes that form) | tail() reads argv[0] as the C runtime does; three cases join its test |
+| W7 | Ctrl+C reaching busybox (a handler, not NULL) and the job ending busybox with the launcher have no automated check; both were verified once by hand (fixups FX-6, lane native's ctrlc.exe: 0xC000013A, 0 processes left) | not automated (nit): a check needs a console process group and a Ctrl+Break sender on the runner. Recorded here as a manual check: after any change to SetConsoleCtrlHandler or the job's flags in applet.zig, run FX-6's check again on kappa (b15/integration/fixups) |
+
+Checks (V, lock 1cf4c9cd521a): toolchain-test with conda-forge zig and
+upstream zig on delta, 32/32 steps, 109/109 tests (the busyboxPath test
+the one more than 082; b15/final/rfix/logs/delta1/20-, 21-*.log); the
+launcher cross-built for x86_64- and aarch64-windows-gnu with both zigs
+(05-launcher.log). kappa: see the record's kappa lines below.

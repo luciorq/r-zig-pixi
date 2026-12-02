@@ -10,11 +10,13 @@
 //!
 //! Started as <name>.exe, it starts busybox.exe beside it as
 //!   "<dir>\busybox.exe" <applet> <the rest of its own command line>
-//! where <applet> is <name> (its long name: R starts a program by its 8.3
+//! where <dir> is its directory as it was started (an 8.3 path stays one:
+//! its long form can pass MAX_PATH where that does not, final review W2),
+//! <applet> is <name> (its long name: R starts a program by its 8.3
 //! short name, b14-review F-C11), or the applet an alias names (`gawk`:
-//! busybox's `awk`), and the rest is its command line after argv[0], as
-//! it came: nothing is unquoted or quoted again, so busybox parses the
-//! same arguments. It waits, and exits with busybox's exit code. Ctrl+C
+//! busybox's `awk`), and the rest is its command line after argv[0] (as
+//! the C runtime ends argv[0], final review W6), as it came: nothing is
+//! unquoted or quoted again, so busybox parses the same arguments. It waits, and exits with busybox's exit code. Ctrl+C
 //! reaches busybox (one console); the launcher ignores it with a handler
 //! that returns TRUE and waits. Not with a NULL handler: Windows passes
 //! that "ignore Ctrl+C" flag on to the processes it starts, and busybox
@@ -73,20 +75,35 @@ fn lower(c: u16) u8 {
     return std.ascii.toLower(b);
 }
 
-/// The command line after argv[0], as the C runtime finds argv[0]: from
-/// a leading quote to the next one, else to the first blank; then the
-/// blanks after it.
+/// The command line after argv[0], as the C runtime finds argv[0]'s end:
+/// every `"` turns quoting on or off (no backslash escapes there), and
+/// argv[0] ends at the first blank outside quotes; then the blanks after
+/// it. `C:\a"b c"\seq.exe 3` is argv[0] `C:\ab c\seq.exe` and the rest
+/// `3` (final review W6).
 pub fn tail(cmd: []const u16) []const u16 {
     var i: usize = 0;
-    if (cmd.len > 0 and cmd[0] == '"') {
-        i = 1;
-        while (i < cmd.len and cmd[i] != '"') i += 1;
-        if (i < cmd.len) i += 1;
-    } else {
-        while (i < cmd.len and cmd[i] != ' ' and cmd[i] != '\t') i += 1;
+    var quoted = false;
+    while (i < cmd.len) : (i += 1) {
+        if (cmd[i] == '"') {
+            quoted = !quoted;
+        } else if (!quoted and (cmd[i] == ' ' or cmd[i] == '\t')) break;
     }
     while (i < cmd.len and (cmd[i] == ' ' or cmd[i] == '\t')) i += 1;
     return cmd[i..];
+}
+
+/// `<the directory of started>\busybox.exe` in `buf`, NUL-terminated:
+/// started is the launcher's path as GetModuleFileNameW gives it, the
+/// path it was started by (an 8.3 one stays one). null when it names no
+/// directory or the buffer cannot hold the result.
+pub fn busyboxPath(buf: []u16, started: []const u16) ?[:0]u16 {
+    const exe = std.unicode.utf8ToUtf16LeStringLiteral("\\busybox.exe");
+    const n = mem.lastIndexOfScalar(u16, started, '\\') orelse return null;
+    if (n + exe.len + 1 > buf.len) return null;
+    @memcpy(buf[0..n], started[0..n]);
+    @memcpy(buf[n..][0..exe.len], exe);
+    buf[n + exe.len] = 0;
+    return buf[0 .. n + exe.len :0];
 }
 
 /// `"<busybox>" <applet>`, then ` <rest>` when there is a rest; the buffer
@@ -189,29 +206,27 @@ const win = struct {
 const max_path = 32768;
 var module_buf: [max_path]u16 = undefined;
 var long_buf: [max_path]u16 = undefined;
+var busybox_buf: [max_path]u16 = undefined;
 var cmd_buf: [max_path]u16 = undefined;
 
 pub fn main() noreturn {
     if (builtin.os.tag != .windows) @compileError("the applet launcher is a Windows program");
-    var n = win.GetModuleFileNameW(null, &module_buf, max_path);
+    const n = win.GetModuleFileNameW(null, &module_buf, max_path);
     if (n == 0 or n >= max_path) die("cannot read its own file name", win.GetLastError());
     module_buf[n] = 0;
-    // its long name: started by its 8.3 short name, it still knows its applet
+    const started = module_buf[0..n];
+    // its long name, for the applet's name only: started by its 8.3 short
+    // name, it still knows its applet
     const ln = win.GetLongPathNameW(module_buf[0..n :0], &long_buf, max_path);
-    const self: []const u16 = if (ln > 0 and ln < max_path) long_buf[0..ln] else module_buf[0..n];
+    const long: []const u16 = if (ln > 0 and ln < max_path) long_buf[0..ln] else started;
     var name_buf: [64]u8 = undefined;
-    const name = nameOf(&name_buf, self) orelse die("its file name names no applet", 0);
+    const name = nameOf(&name_buf, long) orelse die("its file name names no applet", 0);
     const applet = appletFor(name);
 
-    // busybox.exe beside it (module_buf: its directory, then busybox.exe)
-    n = @intCast(mem.lastIndexOfScalar(u16, self, '\\') orelse die("its file name has no directory", 0));
-    const exe = std.unicode.utf8ToUtf16LeStringLiteral("\\busybox.exe");
-    if (n + exe.len + 1 > max_path) die("its directory's name is too long", 0);
-    // self may be module_buf itself (no long name): an overlapping copy
-    mem.copyForwards(u16, module_buf[0..n], self[0..n]);
-    @memcpy(module_buf[n..][0..exe.len], exe);
-    module_buf[n + exe.len] = 0;
-    const busybox = module_buf[0 .. n + exe.len :0];
+    // busybox.exe beside it, by the path it was started by: R starts the
+    // tools by 8.3 paths when R_HOME has spaces, and the long form can
+    // pass MAX_PATH where that one does not (final review W2)
+    const busybox = busyboxPath(&busybox_buf, started) orelse die("its file name has no directory, or its directory's name is too long", 0);
 
     const own = win.GetCommandLineW();
     const cmd = commandLine(&cmd_buf, busybox, applet, tail(mem.span(own))) orelse die("its command line is too long", 0);
@@ -291,6 +306,19 @@ test "tail: the command line after argv[0], unchanged" {
     try std.testing.expectEqualSlices(u16, L("'{print $1}' f"), tail(L("C:\\R\\gawk.exe\t'{print $1}' f")));
     // an unterminated quote: all of it is argv[0]
     try std.testing.expectEqualSlices(u16, L(""), tail(L("\"C:\\a b\\seq.exe 3")));
+    // quotes inside argv[0], as the C runtime reads them (final review W6)
+    try std.testing.expectEqualSlices(u16, L("3"), tail(L("C:\\a\"b c\"\\seq.exe 3")));
+    try std.testing.expectEqualSlices(u16, L("-f \"x y\""), tail(L("\"C:\\a b\"\\rm.exe -f \"x y\"")));
+    try std.testing.expectEqualSlices(u16, L("1  2"), tail(L("C:\\r\\\"seq\".exe \t 1  2")));
+}
+
+test "busyboxPath: beside the launcher, by the path it was started by (final review W2)" {
+    var buf: [64]u16 = undefined;
+    try std.testing.expectEqualSlices(u16, L("C:\\PROGRA~1\\R\\usr\\bin\\busybox.exe"), busyboxPath(&buf, L("C:\\PROGRA~1\\R\\usr\\bin\\rm.exe")).?);
+    try std.testing.expectEqualSlices(u16, L("\\\\?\\C:\\r\\busybox.exe"), busyboxPath(&buf, L("\\\\?\\C:\\r\\seq.exe")).?);
+    try std.testing.expect(busyboxPath(&buf, L("rm.exe")) == null);
+    var small: [12]u16 = undefined;
+    try std.testing.expect(busyboxPath(&small, L("C:\\r\\rm.exe")) == null);
 }
 
 test "commandLine: busybox quoted, the applet, the rest as it came" {
