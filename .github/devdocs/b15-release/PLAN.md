@@ -30,10 +30,12 @@ assumption.
 | `.github/workflows/build.yaml` | `build-full` passes `recommended: matrix.env == 'minimal' \|\| matrix.env == 'full'` (R-D29: the core `build` job's minimal leg is lane wheel's hunk) |
 | `zigbuild/toolchain/mirror.zig` | new (SR4): the copyleft sources of every SOURCES file, fetched once per URL, checksummed, with SOURCES-MANIFEST.tsv |
 | `zigbuild/toolchain/conda.zig` | `readSources`, the SOURCES writer's inverse, with tests on the writer's own output; the writer gives every git source its `rev:`, empty too (R-D30) |
-| `zigbuild/toolchain/build.zig` | mirror.zig's tests in the `test` step (one line, and the header); installBase records an env header beside R's (`lib/R/include`, the names the env's `include/` has: macOS full's libintl.h; Test stage, R-D25). Lane native owns this file (WD11): two hunks here, R-D38 |
+| `zigbuild/toolchain/build.zig` | mirror.zig's tests in the `test` step (one line, and the header), and ziptime.zig's (SR11 follow-up); installBase records an env header beside R's (`lib/R/include`, the names the env's `include/` has: macOS full's libintl.h; Test stage, R-D25). Lane native owns this file (WD11): two hunks here, R-D38 |
 | `build.zig` | macOS with NLS (full): the env's libintl.h into R_HOME/include, as the Windows tree carries R's own (Test stage, R-D25, F26) |
 | `scripts/verify-tree.sh` | the records check lists that header among the env's files, and a macOS tree with ENABLE_NLS and no libintl.h fails (Test stage, R-D25) |
-| `scripts/package-standalone.sh` | the Windows `.zip` reproducible (SR11) |
+| `scripts/package-standalone.sh` | the Windows `.zip` reproducible (SR11); since the follow-up its times are set by ziptime, and the tree is never touched (CX-F5 d, R-D45) |
+| `zigbuild/tools/ziptime.zig` | new (SR11 follow-up, CX-F5 d): every entry's DOS date and time in a `zip -X` archive set to one time, local headers and central directory; its tests in the toolchain build's `test` step (R-D45 to R-D48) |
+| `.github/workflows/build-r.yaml`, `toolchain.yaml` | SOURCE_DATE_EPOCH, the commit's time, for every step after checkout (SR11 follow-up, R-D50); build.yaml's conda-package says why it has none (F55) |
 | `.github/workflows/repo.yaml` | L5 on GitHub Pages (SR10, UD7 a): one deploy of both platforms, then `verify` from the published URL |
 | `repo/README.md`, `repo/build-repo.R` | the Pages URL; repo/README.md's "Open (experimental)" |
 | `.github/devdocs/RELEASE.md` | every channel: switches, rules, one-time setup, before, publish, rehearsal, after, failures, limits (SR9) |
@@ -578,6 +580,71 @@ steps stop running R's bootstrap again (MERGE-LOG.md, chainfix, CX-F2).
 | id | tag | finding and evidence |
 |---|---|---|
 | F54 | V | **One bootstrap run on kappa not explained.** In the second session (build 2 above, the six set) R's bootstrap ran while the import library step stayed cached; zig's summary shows the include/ headers' step (WriteFile R.h) run in that build alone (ev/kappa/logs2/build-2-gh.log), so the headers were installed again and bootgate's digest of R_HOME changed (I). The third session did not reproduce it (above). Cause not found: open |
+
+## SR11 follow-up (2026-12-01): the zip's times by a Zig step, SOURCE_DATE_EPOCH in CI
+
+The user's answer 2 on the integration menu (b15/DECISIONS.md, CX-F5
+d): Windows packaging no longer touches the installed tree. zip
+archives the tree as it is; zigbuild/tools/ziptime.zig then sets every
+entry's DOS date and time, in its local header and in the central
+directory, to SOURCE_DATE_EPOCH (at least 1980-01-01, in UTC), as
+strip-nondeterminism does. CI exports SOURCE_DATE_EPOCH, the commit's
+time, in every build-r and toolchain job. This closes the chainfix
+paragraph's "still open" item above (`pixi run package` twice, two
+zips). Base: series tree 20e3cb2 (073), lock 1cf4c9cd521a. Logs:
+b15/final/ziptime/ (the shared scratch on gamma). The ids follow W11's
+(above): the agent's own notes call them R-D39 to R-D44 and F51 to F57.
+
+Mine, by default (ziptime, 2026-12-01):
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D45 | where the Zig step lives | **a std-only tool, zigbuild/tools/ziptime.zig, run by package-standalone.sh with `zig run` (env.sh's $ZIG: either zig); its tests in the toolchain build's `test` step**; an fsops op (`@zip-time`) run through bootgate (`zig run zigbuild/tools/bootgate.zig -- op ...`); a tool that build.zig or the toolchain build installs | `zig run` needs nothing built first, and the zig is there wherever the script runs, as for openblas-zen-check and mirror.zig (R-D7). bootgate's binary is part of the bootstrap's key, so any change to a packaging op there would run R's bootstrap again, and fsops are the bootstrap's file ops. The build's bootgate is in zig's cache under a hash the script cannot name, and an installed tool would land in a tree that ships |
+| R-D46 | an odd second | **rounded up, as Info-ZIP's zip rounds a file's time (unix2dostime)**; rounded down, as strip-nondeterminism's Archive::Zip does | the bytes then equal those of SR11's first form, the user's check (F61); either is deterministic |
+| R-D47 | what ziptime takes | **only what `zip -X` writes: one disk, no ZIP64, no encryption, no data descriptor, no extra field, each local header as its central one says, the entries back to back from the first byte, then the central directory, then the end record (a comment may follow); anything else stops with the reason and the file stays as it was**; also rewrite the times of extra fields (UT, NTFS), as strip-nondeterminism does | the decision says stop rather than guess; `zip -qX` is the only producer; an extra field can hold a time ziptime would leave |
+| R-D48 | how the file changes | **read whole, each header's 4 bytes set in memory, written to `<zip>.ziptime` and renamed over the zip**; patched in place | a refused or interrupted run leaves the zip whole; the base zip is 66 MB |
+| R-D49 | `TZ=UTC0` on zip | **dropped**; kept | ziptime sets every entry's time, so zip's own conversion no longer reaches the bytes (the unit test's zip made under TZ=Asia/Tokyo gives the UTC0 zip's bytes) |
+| R-D50 | where CI sets SOURCE_DATE_EPOCH | **one step after checkout in build-r.yaml and toolchain.yaml: `git log -1 --format=%ct` into GITHUB_ENV, so every later step of the job has it**; the build and package steps' own `env:`; also build.yaml's conda-package job | bootgate's key holds the bootstrap steps' environment and the staged payload holds the value (F57), so a value only some steps had would run R's bootstrap again in check and verify-package. rattler-build gives the recipe its own value (F55): conda-package gets a comment instead. build.yaml, upstream-zig.yaml and stress.yaml's toolchain legs get it through the two called workflows; release.yaml builds nothing (its sources tar is a set of downloads) |
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F55 | V | **rattler-build sets SOURCE_DATE_EPOCH itself.** rattler-build 0.80.1 (the pkg env's) gives the recipe's script SOURCE_DATE_EPOCH = the build's start time, whatever the caller exported: a one-line recipe built four times on delta, twice with SOURCE_DATE_EPOCH=1764000001 exported, saw 1796147016, 1796147028, 1796147041 and 1796147053; index.json's `timestamp` is the same time, and every member of the .conda has it as its mtime (sde-inspect-delta.log). So the conda packages' times are rattler-build's, run by run, and CI's export would change nothing there |
+| F56 | V | **ziptime's tests, both zigs (delta).** `zig test zigbuild/tools/ziptime.zig` 4/4 with conda-forge zig 0.17.1 and with upstream zig 0.17.1 (PyPI ziglang); `zig fmt --check` clean. The fixtures are Info-ZIP zip 3.0's (conda-forge's) of one small tree: made as it is under TZ=Asia/Tokyo and rewritten to 1764000001, it equals byte for byte the zip of the tree touched to 1764000001 under TZ=UTC0 (16:00:01 becomes :02); to 0, the zip of the tree touched to 1980-01-01; zip's default output (UT and ux extra fields), a data descriptor, encryption, a local header unlike its central one, ZIP64 values or locator, a byte before or after the archive, a wrong signature and a gap are refused with the reason, and a refused file stays as it was. `zig run` on the fixtures: exit 0, 1 for zip's default output (unchanged), 2 for 4354819199 (after 2107) and for a time that is not a number (unit-delta-2.log) |
+| F57 | V | **What SOURCE_DATE_EPOCH changes** (code read, build.zig and bootgate.zig of 20e3cb2). (1) build.zig's stagedBuiltTime (:5196): the `Built:` line of the staged base and tools DESCRIPTIONs (:4561), else the epoch; the staged payload's path is in bootgate's key (:5832-5838). (2) bootgate's builtTime (bootgate.zig:203): on a run, the decision's second line, which mkdesc writes as every base package's `Built:` (DESCRIPTION, Meta/package.rds), else now; a skip keeps the stamp's time. (3) the bootstrap's gated steps hold the whole environment, and keyDigest (build.zig:5372) hashes every variable: a new SOURCE_DATE_EPOCH runs the bootstrap once, and one that only some steps of a job had would run it again in the others (R-D50). (4) package-standalone.sh: tar's `--mtime` and ziptime's time (its fallback, HEAD's commit time, is the same value in CI). (5) make-wheel.py:1015-1017: the wheels' entry times (else now). Nothing else reads it: not the toolchain build (no reader), not R (Sys.time ignores it: F59), not the conda builds (F55) |
+| F58 | V | **actionlint 1.7.12 (shellcheck 0.11.0)** on build-r.yaml, toolchain.yaml and build.yaml: no finding, as on 20e3cb2. `shellcheck -S warning` on package-standalone.sh: the base's one SC2046 (the group members' word splitting, on purpose), no new one (lint-delta.log) |
+| F59 | V | **Two builds with one SOURCE_DATE_EPOCH (delta, linux-64, conda-forge zig).** The scratch tree in two directories, a and b, each `package`, `package-toolchain`, `recommended`, `package-recommended` with SOURCE_DATE_EPOCH=1764000001: compilers.tar.xz, build-tools.tar.gz and extras.tar.gz are the same bytes; the base and the recommended archive are not (xdiff-delta.log, why*-delta.log). The base's 13 files: 9 vendored env libraries (libcrypto, libcurl, libfontconfig, libgio, libglib, libgssapi_krb5, libkrb5, libpango, libX11) hold the env's own path, which conda writes into them at install (ENGINESDIR, the CA file, font and krb5 configuration, X11 locale), and share/licenses/SOURCES has their sha256; methods.rdb and .rdx hold the wall-clock time of methods' bootstrap (the `sourceEnvironment` class's prototype, in `.__C__sourceEnvironment` and `.classTable`: 1796147386.42 against 1796147988.59); tools.rdb holds Rd2HTML.Rd's `\Sexpr[stage=install]{Sys.time()}` ("2026-12-01 at 17:50:11" against 18:00:10). The recommended archive's 91 files, in each of the 15 packages: DESCRIPTION's `Built:` and Meta/package.rds are R CMD INSTALL's wall clock; help/paths.rds and the help databases name R CMD INSTALL's temporary directory (/tmp/Rtmp.../R.INSTALL...); the R database's `.__NAMESPACE__.$path` is the library's absolute path. The paths do not differ between two CI runs of one commit (one checkout path); the clocks and the temporary directories do (F60) |
+| F60 | V | **Two runs in one directory (delta), as two CI runs of one commit.** Directory a again from nothing (build/ and dist/ removed, the env kept), the same SOURCE_DATE_EPOCH: the three toolchain group archives are the same bytes; the base differs in methods.rdb and tools.rdb only (the two clocks of F59), the recommended archive in 75 files (each package's DESCRIPTION, Meta/package.rds, help/paths.rds and help database). So with CI's SOURCE_DATE_EPOCH two runs of one commit give the same group archives, and the same Windows zips of one tree (F61), but not the same base or recommended archive: R takes those times from Sys.time(), which ignores SOURCE_DATE_EPOCH, and the recommended packages' install directory from tempdir() (xdiff2-delta.log). Open: below |
+| F61 | V | **kappa (win-64, heavy lock, lock 1cf4c9cd521a, SOURCE_DATE_EPOCH=1764000001, conda-forge zig).** toolchain-test passes (ziptime.zig is the step's 15th test root; on delta 32/32 steps, 102 tests, with both zigs: tctest-delta.log); ziptime's tests 4/4 on Windows with conda-forge zig and upstream zig (kappa/logs/ut.log). package-standalone.sh with MSYS2's zip 3.0 (`/usr/bin/zip`, "by Cygwin. Original by Info-ZIP": kappa/whichzip.txt): every zip gets ziptime's line, "2025-11-24 16:00:02 (DOS time, UTC)" (build-tools 118 entries, extras 1,807, base 2,174, recommended 999). The base: `package` with the checkout's first build 6c169d3c399d, the next `package` f0dca615840c, verify-package's own `package` f0dca615840c ("bootstrap inputs unchanged ...: not running it again"). The second build of the new checkout ran R's bootstrap once more (methods' "initializing class and method definitions" in package-2.log), as chainfix's build-2 did with no zip in between (b15/integration/chainfix/logs/kappa/logs/build-2-summary.log): the two zips differ in methods.rdb, methods.rdx and tools.rdb, F59's clocks (oldzip.log's listing). From then on one sha: nothing touches the tree any more. The touch-based script of 20e3cb2 on a copy of the same tree: f0dca615840c, the same bytes (oldzip.log). The recommended zip twice: e5a12f900705 both times. verify-package passes both passes, scenario 5 included; `unzip -t` of a rewritten zip: no errors. The toolchain groups: the first `package-toolchain` lost Kitware's cmake download (HttpConnectionClosing, package-toolchain-1.log); the second and a third (T.bat, after the base's runs) both gave build-tools 750b8fe34b6a, extras 1c3a9829a5a8, compilers 91ade969f5bf. Then a new prefix (dist/slim removed, zig's caches kept) with R_ZIG_BOOTGATE_LIST on: the first build ran the bootstrap, the second build and two `package` runs did not, both zips 00654a1c7283 (kappa/logs/diag-*.log, kappa/logs/diag/): the extra bootstrap run follows the first build of a checkout, not of a prefix |
+
+Open after the follow-up (owners: the next wave; nothing here decides
+them):
+
+- **The base and recommended archives between two builds (F59, F60).**
+  CI's SOURCE_DATE_EPOCH makes the group archives and the Windows zips
+  of one tree the same bytes, but two builds of one commit still differ
+  in R's own clocks (methods' `sourceEnvironment` prototype, tools'
+  Rd2HTML.Rd `\Sexpr[stage=install]`), the recommended packages'
+  `Built:` (R CMD INSTALL's clock; its `--built-timestamp` option is
+  there for this, I) and their help's temporary paths (R CMD INSTALL's
+  tempdir()). Options: (a) patches and flags so that each takes
+  SOURCE_DATE_EPOCH and a fixed path (R-level: build.zig's bootstrap,
+  zigbuild/recommended); (b) say in RELEASE.md that those two archives
+  are the bytes of one build, not of any build of the commit; (c) leave
+  it. Two CI runs of one commit (the user's dispatches) would show the
+  same on the runners.
+- **The second build of a new Windows checkout runs R's bootstrap
+  once more (F61).** Pre-existing (chainfix's build-2 too); a new
+  prefix with warm caches does not. CX-F2's F54 (above, a fresh tree's
+  second build on kappa) may be the same run (I); its third session
+  did not show it. CI builds once from nothing and then runs check and
+  verify-package, so each Windows leg runs the bootstrap twice. Its
+  cause is for the owner of build.zig's bootstrap:
+  R_ZIG_BOOTGATE_LIST's lists of a new checkout's first and second
+  build show which entry changes.
+- stress.yaml's own R build has no SOURCE_DATE_EPOCH (a report-only
+  run; its toolchain legs get it through toolchain.yaml), and
+  release.yaml's sources tar keeps the downloads' order and times (it
+  builds nothing). Both left as they are.
 
 ## Not done here, and why
 
