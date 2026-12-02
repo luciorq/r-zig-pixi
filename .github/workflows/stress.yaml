@@ -2,12 +2,14 @@ name: stress
 
 # The stress suite (stress/README.md): hard-to-build CRAN/Bioconductor
 # packages compiled from source with r-zig's toolchain, one report per
-# OS x distribution. A diagnostic, never a gate: manual dispatch only, no
-# push or pull_request trigger, and a failing package does not fail the
-# job (stress.R exits 0 unless --strict). The job fails when the harness
-# itself breaks: the R build, the toolchain groups, the conda packages,
-# an env that cannot be made (stress.R exits 2 and still writes its
-# report).
+# OS x distribution. Manual dispatch only, no push or pull_request
+# trigger. A failing package fails the job only with the strict input
+# (stress.R --strict: a target whose result differs from its expect, or
+# a libs smoke that did not pass); the release gate is strict dispatches
+# (stress/README.md, "The release gate"). The job always fails when the
+# harness itself breaks: the R build, the toolchain groups, the conda
+# packages, an env that cannot be made (stress.R exits 2 and still writes
+# its report).
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +18,7 @@ on:
         type: string
         default: '["ubuntu-latest"]'
       packages:
-        description: 'stress/packages.tsv targets: package names, package:variant, groups g0 to g4, tags (heavy, local), or all'
+        description: 'stress/packages.tsv targets: package names, package:variant, groups g0 to g5, tags (heavy, local), or all'
         type: string
         default: 'g0 g3 g4'
       skip:
@@ -65,11 +67,18 @@ on:
         description: 'Windows legs (stress.R --msys-tools), report-only: build with MSYS2''s userland instead of the build tools, as build 15''s opt-in (R_CUSTOM_TOOLS_PATH the env''s Library/usr/bin first, CMAKE_GENERATOR MSYS Makefiles; conda: r-zig-msys2-tools)'
         type: boolean
         default: false
-      # b13-stress (W9): libs-zig-pixi's own R smoke test after the rows
+      # b13-stress (W9): libs-zig-pixi's own R smoke test after the rows;
+      # Windows legs only (b15-stress ST6): it tests the zig-* libraries,
+      # which only Windows links, and its terra check is Windows' (TBB)
       libs_smoke:
-        description: 'stress.R --libs-smoke=REF: after the rows, libs-zig-pixi''s tests/r/smoke.R at this git ref (empty: off) for sf, terra, gdalraster, s2'
+        description: 'Windows legs, stress.R --libs-smoke=REF: after the rows, libs-zig-pixi''s tests/r/smoke.R at this git ref (empty: off) for sf, terra, gdalraster, s2'
         type: string
         default: ''
+      # b15-stress ST6 (decision U-S5 a): the release gate's dispatches
+      strict:
+        description: 'stress.R --strict: the leg fails when a target''s result differs from its expect (? never does), or when an asked-for libs smoke did not pass; the report is uploaded either way'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -172,6 +181,7 @@ jobs:
           STRESS_TRACE: ${{ inputs.trace }}
           STRESS_MSYS_TOOLS: ${{ inputs.msys_tools }}
           STRESS_LIBS_SMOKE: ${{ inputs.libs_smoke }}
+          STRESS_STRICT: ${{ inputs.strict }}
           R_ZIG_PKG_BUILDER: ${{ inputs.builder }}
         run: |
           set -euo pipefail
@@ -180,7 +190,8 @@ jobs:
           if [ -n "$STRESS_SKIP" ]; then args+=("--skip=$STRESS_SKIP"); fi
           if [ "$STRESS_TRACE" = true ]; then args+=("--trace"); fi
           if [ "$STRESS_MSYS_TOOLS" = true ] && [ "$RUNNER_OS" = Windows ]; then args+=("--msys-tools"); fi
-          if [ -n "$STRESS_LIBS_SMOKE" ]; then args+=("--libs-smoke=$STRESS_LIBS_SMOKE"); fi
+          if [ -n "$STRESS_LIBS_SMOKE" ] && [ "$RUNNER_OS" = Windows ]; then args+=("--libs-smoke=$STRESS_LIBS_SMOKE"); fi
+          if [ "$STRESS_STRICT" = true ]; then args+=("--strict"); fi
           if [ "$STRESS_R_ENV" = default ]; then
             # one target per word
             # shellcheck disable=SC2086
@@ -200,12 +211,13 @@ jobs:
           fi
       # The report is in the job summary already (stress.R appends it to
       # $GITHUB_STEP_SUMMARY); the logs, the smoke files and the conda
-      # env's manifest and lock are here.
+      # env's manifest and lock are here. -upstream as the toolchain
+      # artifact's name, so a downloaded set says its zig.
       - name: Upload the report and logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}
+          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
           path: |
             ${{ env.STRESS_OUT }}/report.*
             ${{ env.STRESS_OUT }}/logs/
