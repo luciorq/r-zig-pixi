@@ -115,6 +115,11 @@ echo "wrote $OUT_DIR/subst.txt ($(wc -l < "$OUT_DIR/subst.txt") entries)"
 # script reading ./config.h from cwd). A configure-only objdir has no
 # Rconfig.h to copy (found via a real gen-config CI failure: `cp: cannot
 # stat .../Rconfig.h`), so run GETCONFIG here exactly as make would.
+#
+# config.h and subst.txt name configure's compilers in CC_VER and FC_VER;
+# the vendored dirs hold "@CC_VER@" and "@FC_VER@" there instead, which
+# build.zig fills from the compilers of each build and requires
+# (checkCompilerPlaceholders): put the four lines back before vendoring.
 cp "$OBJ_DIR/src/include/config.h" "$OUT_DIR/config.h"
 (cd "$OBJ_DIR/src/include" && sh "$SRC_DIR/tools/GETCONFIG" > "$OUT_DIR/Rconfig.h")
 echo "$R_VERSION" > "$OUT_DIR/GENERATED_FROM"

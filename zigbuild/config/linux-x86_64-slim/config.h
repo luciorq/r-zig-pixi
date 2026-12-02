@@ -5,7 +5,7 @@
 #define R_CONFIG_H
 
 /* Version of C Compiler */
-#define CC_VER "clang version 22.1.8 (https://github.com/conda-forge/clangdev-feedstock fb53dd81989499cc67dae1f1f8965d8e5db7af47)"
+#define CC_VER "@CC_VER@"
 
 /* Define to 1 if using 'alloca.c'. */
 /* #undef C_ALLOCA */
@@ -35,7 +35,7 @@
 #define FC_LEN_T size_t
 
 /* Version of Fortran Compiler */
-#define FC_VER "flang version 23.1.5"
+#define FC_VER "@FC_VER@"
 
 /* Define to 1 if you have the `access' function. */
 #define HAVE_ACCESS 1

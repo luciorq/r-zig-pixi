@@ -710,8 +710,8 @@ pub fn build(b: *std.Build) !void {
     // ------------------------------------------------------------------
     const geninc = b.addWriteFiles();
     {
-        // The vendored config.h, with the two lines that name the
-        // capture's compilers rewritten for this build's (setDefine).
+        // The vendored config.h, with its two compiler lines (CC_VER and
+        // FC_VER, placeholders there) naming this build's (setDefine).
         const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{config_dir})), b.allocator, .limited(4 * 1024 * 1024));
         _ = geninc.add("config.h", try setDefine(b, try setDefine(b, try tcltkConfigH(&ctx, raw), "CC_VER", ctx.cc_ver), "FC_VER", ctx.fc_ver));
     }
@@ -1120,10 +1120,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // Only a handful of @VAR@ tokens exist at all (found by grepping the
     // vendored file directly, not assumed): CC_VER/FC_VER/VERSION in
     // config.h, PACKAGE_VERSION/RMATH_HAVE_WORKING_LOG1P in Rmath.h0.in.
+    // CC_VER and FC_VER: applyVariantConfig, as on unix.
     try ctx.subst.put("VERSION", r_version);
     try ctx.subst.put("PACKAGE_VERSION", r_version);
-    try ctx.subst.put("CC_VER", ctx.cc_ver);
-    try ctx.subst.put("FC_VER", ctx.fc_ver);
     try ctx.subst.put("RMATH_HAVE_WORKING_LOG1P", "# define HAVE_WORKING_LOG1P 1");
     // libgnuintl.h.in's 4 tokens — gnuwin32's own Makefile.win generates
     // libgnuintl.h from this .in via the exact same 4 sed substitutions
@@ -2138,8 +2137,8 @@ fn compiledBy(b: *std.Build) ![]const u8 {
 /// The first line of `<compiler> --version`, as R's configure reads CC_VER
 /// and FC_VER (R_compiled_by()'s two strings): "clang version 22.1.8 (...)"
 /// from zig 0.17's `zig cc`, "flang version 23.1.5" from flang. Read from
-/// the compilers of this build on every OS: the vendored config.h names
-/// the compilers of the day it was captured, and gnuwin32's names none.
+/// the compilers of this build on every OS: no vendored config.h names
+/// one (checkCompilerPlaceholders).
 fn versionLine(b: *std.Build, argv: []const []const u8) []const u8 {
     const out = b.run(argv);
     return std.mem.trim(u8, out[0 .. std.mem.indexOfAny(u8, out, "\r\n") orelse out.len], " \t");
@@ -3520,7 +3519,46 @@ fn applyVariantConfig(ctx: *Ctx, io: std.Io) !void {
     ctx.openmp = (try substKey(ctx, "R_OPENMP_CFLAGS")).len > 0;
     ctx.devcairo = (try substKey(ctx, "BUILD_DEVCAIRO_TRUE")).len == 0;
     try checkVariantConfig(ctx, io);
+    try checkCompilerPlaceholders(ctx, io);
+    // CC_VER and FC_VER, R_compiled_by()'s two strings: this build's
+    // compilers (versionLine), on every OS. Windows' config.h takes them
+    // through substitute(); unix's through setDefine, and no unix file
+    // reads the S-table's two (R's only @CC_VER@ users are gnuwin32's
+    // config.h and src/include/Makefile.win), one rule all the same.
+    try ctx.subst.put("CC_VER", ctx.cc_ver);
+    try ctx.subst.put("FC_VER", ctx.fc_ver);
     if (ctx.tcltk_addon and !ctx.feat.tcltk) try addTcltk(ctx, io);
+}
+
+/// The vendored config names no compiler (b15-rzig RV3, chore-review-
+/// consistency N9): config.h's CC_VER and FC_VER are "@CC_VER@" and
+/// "@FC_VER@" on every OS, as gnuwin32's config.h has them, and so are a
+/// unix subst.txt's (Windows' has neither key). build.zig writes this
+/// build's compilers there (applyVariantConfig), so a capture's names
+/// would change no output, but they would mislead a reader and make every
+/// new capture differ from the vendored dir. A capture (gen-subst.sh)
+/// records configure's compilers: these four lines are put back by hand
+/// before it is vendored, and this stops the build until they are.
+fn checkCompilerPlaceholders(ctx: *const Ctx, io: std.Io) !void {
+    const b = ctx.b;
+    const config_h = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{ctx.config_dir})), b.allocator, .limited(4 * 1024 * 1024));
+    var bad: usize = 0;
+    inline for (.{ "CC_VER", "FC_VER" }) |name| {
+        const want = "@" ++ name ++ "@";
+        const have = defineValue(config_h, name) orelse "(no such line)";
+        if (!std.mem.eql(u8, have, "\"" ++ want ++ "\"")) {
+            std.debug.print("error: {s}/config.h: #define {s} {s}, not \"{s}\"\n", .{ ctx.config_dir, name, have, want });
+            bad += 1;
+        }
+        if (ctx.subst.get(name)) |v| if (!std.mem.eql(u8, v, want)) {
+            std.debug.print("error: {s}/subst.txt: S[\"{s}\"]=\"{s}\", not \"{s}\"\n", .{ ctx.config_dir, name, v, want });
+            bad += 1;
+        };
+    }
+    if (bad > 0) {
+        std.debug.print("error: {s} names a compiler in CC_VER/FC_VER: write the placeholders there (config.h `#define CC_VER \"@CC_VER@\"`, subst.txt `S[\"CC_VER\"]=\"@CC_VER@\"`, the same for FC_VER); build.zig fills them from this build's compilers\n", .{ctx.config_dir});
+        return error.VendoredCompilerName;
+    }
 }
 
 /// -Dtcltk: the variant (slim) with Tcl/Tk on top, for the conda build's
@@ -3580,14 +3618,21 @@ fn substKey(ctx: *const Ctx, key: []const u8) ![]const u8 {
 /// Whether `text` (a config.h) has a `#define <name>` line; `/* #undef
 /// <name> */` and a commented-out `// #define` are not one.
 fn hasDefine(text: []const u8, name: []const u8) bool {
+    return defineValue(text, name) != null;
+}
+
+/// The value of `text`'s (a config.h) `#define <name> <value>` line, the
+/// rest of the line trimmed ("" for a bare `#define <name>`); null when
+/// it has none.
+fn defineValue(text: []const u8, name: []const u8) ?[]const u8 {
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |raw| {
         const line = std.mem.trimEnd(u8, raw, "\r");
         const rest = if (std.mem.startsWith(u8, line, "#define ")) line["#define ".len..] else continue;
         const end = std.mem.indexOfAny(u8, rest, " \t") orelse rest.len;
-        if (std.mem.eql(u8, rest[0..end], name)) return true;
+        if (std.mem.eql(u8, rest[0..end], name)) return std.mem.trim(u8, rest[end..], " \t");
     }
-    return false;
+    return null;
 }
 
 fn hasToken(text: []const u8, tok: []const u8) bool {
