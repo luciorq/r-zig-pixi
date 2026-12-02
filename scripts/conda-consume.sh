@@ -13,7 +13,7 @@
 # (test-toolchain.R through activation, as a user's `pixi add
 # r-zig-toolchain` gets it; PHASE7 open point P a), base + R's
 # recommended packages (feat-recommended-packages), base + the tcltk
-# add-on (b13-recipe; not on win-arm64, which has no r-zig-tcltk) and, on
+# add-on (b13-recipe; win-arm64 too since build 15, b15-recipe T1) and, on
 # Windows where the recipe has it (build 14 on, b14-l4), base + compilers
 # + r-zig-native-tools, with no MSYS2 in the environment.
 # Removing a group is the package manager's, and the files that move
@@ -58,25 +58,18 @@ r-zig-toolchain = "*"
 [feature.recommended.dependencies]
 r-zig-recommended = "*"
 
+[feature.tcltk.dependencies]
+r-zig-tcltk = "*"
+
 [environments]
 compilers = ["compilers"]
 build-tools = ["build-tools"]
 extras = ["extras"]
 toolchain = ["toolchain"]
 recommended = ["recommended"]
+tcltk = ["tcltk"]
 EOF
-tests="default:test-preflight.R compilers:test-compilers.R build-tools:test-build-tools.R extras:test-extras.R toolchain:test-toolchain.R recommended:test-recommended.R"
-if [ "$PLAT" != win-arm64 ]; then
-  cat >> "$T/pixi.toml" << EOF
-
-[feature.tcltk.dependencies]
-r-zig-tcltk = "*"
-
-[environments.tcltk]
-features = ["tcltk"]
-EOF
-  tests="$tests tcltk:test-tcltk.R"
-fi
+tests="default:test-preflight.R compilers:test-compilers.R build-tools:test-build-tools.R extras:test-extras.R toolchain:test-toolchain.R recommended:test-recommended.R tcltk:test-tcltk.R"
 if [ "$OS" = windows ]; then
   # r-zig-slim's Windows recipe test runs test-win.R before the preflight
   tests="default:test-win.R $tests"

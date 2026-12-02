@@ -521,10 +521,10 @@ outputs:
         # Tcl/Tk for r-zig-tcltk, the add-on (build.sh's -Dtcltk): 8.6,
         # as pixi.toml's feature.tcltk (the vendored full configs link
         # -ltcl8.6 -ltk8.6, Windows tcl86t and tk86t). r-zig-slim ignores
-        # its run export; r-zig-tcltk depends on it.
-        - if: target_platform != "win-arm64"
-          then:
-            - tk 8.6.*
+        # its run export; r-zig-tcltk depends on it. Every subdir, win-arm64
+        # too since build 15: conda-forge's win-arm64 tk 8.6.13 (pixi.lock),
+        # which the build-13 search missed (b15-recipe T1).
+        - tk 8.6.*
         # No libjpeg-turbo, libtiff or gettext, on Windows too
         # (2026-11-14): r-zig-slim is the slim variant on every OS
         # (build.zig's variant table, zigbuild/config/win-slim). R's
@@ -555,18 +555,16 @@ outputs:
       # come from libstdcxx-devel_linux-*, r-zig-compilers' run deps), so
       # it is excluded too; libstdcxx-shim/, rzig's two shims, stays here
       # (feat-linux-libstdcxx).
-      # The tcltk package is r-zig-tcltk's where that is built (not
-      # win-arm64, where the base keeps the stub).
+      # The tcltk package is r-zig-tcltk's, on every subdir (win-arm64 since
+      # build 15).
       files:
         exclude:
           - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
           - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
           - lib/R/library/${{ recommended }}/**
           - Library/lib/R/library/${{ recommended }}/**
-          - if: target_platform != "win-arm64"
-            then:
-              - lib/R/library/tcltk/**
-              - Library/lib/R/library/tcltk/**
+          - lib/R/library/tcltk/**
+          - Library/lib/R/library/tcltk/**
     requirements:
       # tk is r-zig-tcltk's (the staging host has it for that build)
       ignore_run_exports:
@@ -649,7 +647,7 @@ outputs:
       # also checks it by what R does: png draws, jpeg() and tiff() fail
       # cleanly. tcltk (build 13): capabilities("tcltk") is TRUE (libR is
       # built with HAVE_TCLTK for r-zig-tcltk) and the package is
-      # r-zig-tcltk's, so the base has none; win-arm64 keeps the stub.
+      # r-zig-tcltk's, so the base has none (win-arm64 too since build 15).
       - script:
           content:
             - if: win
@@ -759,10 +757,8 @@ outputs:
               - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - lib/R/library/${{ recommended }}/**
               - Library/lib/R/library/${{ recommended }}/**
-              - if: target_platform != "win-arm64"
-                then:
-                  - lib/R/library/tcltk/**
-                  - Library/lib/R/library/tcltk/**
+              - lib/R/library/tcltk/**
+              - Library/lib/R/library/tcltk/**
     about:
       summary: R built with the zig toolchain, with its compiler front rzig (headless slim profile)
       # Windows: R's and, linked into winCairo.dll, cairo's (r-zig's
@@ -1181,17 +1177,15 @@ outputs:
   # capabilities("tcltk") is TRUE either way (libR's HAVE_TCLTK).
   # tcltk.so (Windows tcltk.dll) links libR and conda-forge's libtcl and
   # libtk; Windows' etc/Renviron.site (the base's) points MY_TCLTK at
-  # the env's Library/bin. Not on win-arm64 (build.skip).
+  # the env's Library/bin. On every subdir: win-arm64 since build 15,
+  # against conda-forge's win-arm64 tk 8.6.13 (build 13 skipped it on the
+  # premise that only tk 9.0 existed there; b15-recipe T1).
   - package:
       name: r-zig-tcltk
     inherit:
       from: r-zig-build
       run_exports: false
     build:
-      # conda-forge has no tk 8.6 for win-arm64 (only 9.0, whose DLL
-      # names, tcl90.dll and tcl9tk90.dll, win-full's config does not link)
-      skip:
-        - target_platform == "win-arm64"
       files:
         - lib/R/library/tcltk/**
         - Library/lib/R/library/tcltk/**

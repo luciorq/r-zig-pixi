@@ -44,13 +44,9 @@ if [ -d cairo-src ]; then
 fi
 # Tcl/Tk on top of slim (-Dtcltk: HAVE_TCLTK, the tcltk package's DLL and
 # its R code, from the full config's Tcl/Tk keys) for the add-on
-# r-zig-tcltk, against the host's tk 8.6; not on win-arm64, where
-# conda-forge has no tk 8.6 and the base keeps the stub (recipe.yaml)
-tcltk=()
-if [ "${target_platform:?}" != win-arm64 ]; then
-  tcltk=(-Dtcltk=true)
-fi
-bash scripts/zig-build.sh "${cairo[@]}" "${tcltk[@]}"
+# r-zig-tcltk, against the host's tk 8.6, on every subdir (win-arm64 since
+# build 15, b15-recipe T1)
+bash scripts/zig-build.sh "${cairo[@]}" -Dtcltk=true
 # The toolchain build (zigbuild/toolchain/build.zig), into the env itself,
 # as the dev tree's groups are installed into dist/toolchain/R-<ver>-zig.
 # Here too conda's own packages provide the groups' files where they are
@@ -69,7 +65,7 @@ if [ -d pkgconf-src ]; then
   srcs+=("-Dpkgconf=$(cygpath -m "$PWD/pkgconf-src")")
 fi
 if [ -d make-src ]; then
-  case "$target_platform" in
+  case "${target_platform:?}" in
     win-*) srcs+=("-Dmake=$(cygpath -m "$PWD/make-src")") ;;
     *) srcs+=("-Dmake=$PWD/make-src") ;;
   esac
