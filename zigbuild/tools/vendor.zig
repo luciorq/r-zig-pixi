@@ -341,12 +341,18 @@ fn loaderPaths(arena: mem.Allocator, io: Io, o: Options, dest: []const u8) !void
 // ---------------------------------------------------------------------------
 // The readers
 
-pub const Format = enum { elf, macho, pe };
+pub const Format = enum { elf, macho, fat, pe };
 
-/// By magic: ELF; a thin 64-bit little-endian Mach-O; a PE image.
+/// By magic: ELF; a thin 64-bit little-endian Mach-O; a universal (fat)
+/// Mach-O (a Java class file shares its magic: there the next word, the
+/// class file version, is 45 or more, never a count of slices); a PE image.
 pub fn format(bytes: []const u8) ?Format {
     if (bytes.len >= 4 and mem.eql(u8, bytes[0..4], "\x7fELF")) return .elf;
     if (bytes.len >= 4 and mem.eql(u8, bytes[0..4], "\xcf\xfa\xed\xfe")) return .macho;
+    if (bytes.len >= 8 and (mem.eql(u8, bytes[0..4], "\xca\xfe\xba\xbe") or mem.eql(u8, bytes[0..4], "\xca\xfe\xba\xbf"))) {
+        const n = mem.readInt(u32, bytes[4..8], .big);
+        if (n > 0 and n < 16) return .fat;
+    }
     if (bytes.len >= 0x40 and mem.eql(u8, bytes[0..2], "MZ")) {
         const off = mem.readInt(u32, bytes[0x3c..][0..4], .little);
         if (off + 4 <= bytes.len and mem.eql(u8, bytes[off..][0..4], "PE\x00\x00")) return .pe;
@@ -354,16 +360,16 @@ pub fn format(bytes: []const u8) ?Format {
     return null;
 }
 
-/// A binary of `os`'s kind, by its first four bytes: ELF on linux, thin
-/// 64-bit Mach-O on macOS.
+/// A binary of `os`'s kind, by its first eight bytes: ELF on linux, a
+/// thin 64-bit or a universal Mach-O on macOS.
 fn isBinary(io: Io, path: []const u8, os: Os) !bool {
     var f = Dir.cwd().openFile(io, path, .{}) catch return false;
     defer f.close(io);
-    var buf: [4]u8 = undefined;
+    var buf: [8]u8 = undefined;
     var r = f.reader(io, &.{});
     r.interface.readSliceAll(&buf) catch return false;
-    const want: Format = if (os == .macos) .macho else .elf;
-    return format(&buf) == want;
+    const got = format(&buf) orelse return false;
+    return if (os == .macos) got == .macho or got == .fat else got == .elf;
 }
 
 pub const Error = error{ Truncated, Unsupported, OutOfMemory };
@@ -376,6 +382,7 @@ pub fn needed(arena: mem.Allocator, bytes: []const u8) Error![]const []const u8 
     return switch (format(bytes) orelse return error.Unsupported) {
         .elf => elfNeeded(arena, bytes),
         .macho => machoNeeded(arena, bytes),
+        .fat => fatNeeded(arena, bytes),
         .pe => peNeeded(arena, bytes),
     };
 }
@@ -464,6 +471,35 @@ fn machoNeeded(arena: mem.Allocator, b: []const u8) Error![]const []const u8 {
             else => {},
         }
         off += size;
+    }
+    return out.items;
+}
+
+/// A universal (fat) Mach-O: the dependent dylibs of its thin 64-bit
+/// slices, each name once, in slice order. conda-forge's libgcc 16.2.0
+/// ships libgcc_s.1.1.dylib as a universal file with one slice, and
+/// libgfortran (openblas's) names it.
+fn fatNeeded(arena: mem.Allocator, b: []const u8) Error![]const []const u8 {
+    const is64 = b[3] == 0xbf;
+    const n = mem.readInt(u32, b[4..8], .big);
+    const es: u64 = if (is64) 32 else 20; // fat_arch_64, fat_arch
+    var out: std.ArrayList([]const u8) = .empty;
+    var i: u64 = 0;
+    while (i < n) : (i += 1) {
+        const e = 8 + i * es;
+        if (e + es > b.len) return error.Truncated;
+        const at = b[@intCast(e)..];
+        const off: u64 = if (is64) mem.readInt(u64, at[8..16], .big) else mem.readInt(u32, at[8..12], .big);
+        const size: u64 = if (is64) mem.readInt(u64, at[16..24], .big) else mem.readInt(u32, at[12..16], .big);
+        const end = std.math.add(u64, off, size) catch return error.Truncated;
+        if (end > b.len) return error.Truncated;
+        const slice = b[@intCast(off)..@intCast(end)];
+        if (format(slice) != .macho) continue; // a 32-bit slice: no R platform's
+        for (try machoNeeded(arena, slice)) |name| {
+            for (out.items) |have| {
+                if (mem.eql(u8, have, name)) break;
+            } else try out.append(arena, name);
+        }
     }
     return out.items;
 }
@@ -721,6 +757,30 @@ test "needed: ELF's DT_NEEDED through PT_LOAD; Mach-O's dependent dylibs, not it
     try expectNames(&.{"KERNEL32.dll"}, try needed(a, try testPe(a, &.{"KERNEL32.dll"}, &.{})));
     try testing.expectError(error.Unsupported, needed(a, "#!/bin/sh\n"));
     try testing.expectError(error.Truncated, needed(a, elf[0..100]));
+}
+
+test "needed: a universal Mach-O's slices, each name once (conda-forge's libgcc_s.1.1.dylib); a Java class is no binary" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const x = try testMacho(a, "@rpath/libgcc_s.1.1.dylib", &.{.{ 0xc, "/usr/lib/libSystem.B.dylib" }});
+    const y = try testMacho(a, "@rpath/libgcc_s.1.1.dylib", &.{ .{ 0xc, "/usr/lib/libSystem.B.dylib" }, .{ 0xc, "@rpath/libx.dylib" } });
+    var fat: std.ArrayList(u8) = .empty;
+    try fat.appendSlice(a, &.{ 0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2 });
+    const first: u32 = 8 + 2 * 20;
+    for ([_]struct { u32, []const u8, u32 }{ .{ 0x01000007, x, first }, .{ 0x0100000c, y, first + @as(u32, @intCast(x.len)) } }) |s| {
+        var w: [20]u8 = @splat(0);
+        mem.writeInt(u32, w[0..4], s[0], .big);
+        mem.writeInt(u32, w[8..12], s[2], .big);
+        mem.writeInt(u32, w[12..16], @intCast(s[1].len), .big);
+        try fat.appendSlice(a, &w);
+    }
+    try fat.appendSlice(a, x);
+    try fat.appendSlice(a, y);
+    try testing.expectEqual(Format.fat, format(fat.items).?);
+    try expectNames(&.{ "/usr/lib/libSystem.B.dylib", "@rpath/libx.dylib" }, try needed(a, fat.items));
+    try testing.expectError(error.Truncated, needed(a, fat.items[0 .. fat.items.len - 8]));
+    try testing.expectEqual(@as(?Format, null), format("\xca\xfe\xba\xbe\x00\x00\x00\x34"));
 }
 
 fn testWrite(dir: Dir, path: []const u8, data: []const u8) !void {

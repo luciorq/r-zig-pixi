@@ -834,6 +834,27 @@ build-14 release record.
   dependency, the iconvlist checks, "strip --strip-debug (build.zig's
   vendor step)"); RELEASE.md's CRAN snapshot line is lane docs'
   (MERGE-LOG.md, merge-rzig, Deferred 3).
+- **RV7 missed the openblas closure (integration chainfix, 2026-12-01;
+  MERGE-LOG.md, chain-macos CMF-1).** `pixi run -e openblas build`
+  stopped on osx-arm64 and osx-64: "libgcc_s.1.1.dylib: cannot read its
+  libraries: Unsupported". conda-forge's libgcc 16.2.0 (in the openblas
+  env through libopenblas, then libgfortran5) ships libgcc_s.1.1.dylib
+  as a universal Mach-O with one slice, and vendor.zig's reader knew
+  only a thin 64-bit one. The oracle (F-RZ27, F-RZ28) covered slim,
+  minimal and full, whose closures have no libgcc_s; vendor-libs.sh read
+  with otool, which takes universal files. Fix: `format()` knows a
+  universal Mach-O (`cafebabe` or `cafebabf`, 1 to 15 slices; a Java
+  class file's version word is 45 or more), `needed()` returns the
+  dependent dylibs of its thin 64-bit slices, each name once, and
+  `isBinary()` reads 8 bytes; one new unit test (vendor 5/5 where
+  records above say 4/4). V: `zig fmt --check`; rzig-test (258/258,
+  vendor 5/5) on delta and on omicron's two arches; on omicron
+  (osx-arm64, and osx-64 under Rosetta) the openblas leg's build,
+  verify-tree ("installed tree verified (macos/slim-openblas)", 65
+  Mach-O files at minos <= 13.0), smoke (libopenblas.0.dylib for BLAS
+  and LAPACK), check and hermetic exit 0; the tree's lib/ has
+  libgcc_s.1.1.dylib (still universal), libgfortran.5.dylib,
+  libquadmath.0.dylib and libopenblas.0.dylib.
 
 ## Not verified
 
