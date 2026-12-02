@@ -5213,15 +5213,17 @@ fn stagedBuiltTime(b: *std.Build) []const u8 {
 // ----------------------------------------------------------------------
 
 /// Variables that differ between two shells (an SSH client's port, a
-/// terminal's session) or two `pixi run`s (pixi's own, e.g.
-/// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order), and that no step
-/// reads. A Run step that sets a variable holds a copy of the whole
-/// environment, and zig hashes every entry into the step's key (and
+/// terminal's session), two `pixi run`s (pixi's own, e.g.
+/// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order) or two steps of one CI
+/// job (GitHub Actions' per-step GITHUB_ACTION and files, b15 CX-F2), and
+/// that no step reads. A Run step that sets a variable holds a copy of the
+/// whole environment, and zig hashes every entry into the step's key (and
 /// bootgate's key has each gated step's environment), so with them the
 /// step would run again on every build.
 const volatile_env = [_][]const u8{
-    "SSH_CLIENT", "SSH_CONNECTION",  "SSH_TTY", "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
-    "WINDOWID",   "TERM_SESSION_ID", "TMUX",    "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
+    "SSH_CLIENT",    "SSH_CONNECTION",  "SSH_TTY",    "SSH_AUTH_SOCK", "OLDPWD",       "SHLVL",               "_",
+    "WINDOWID",      "TERM_SESSION_ID", "TMUX",       "TMUX_PANE",     "STY",          "XDG_SESSION_ID",      "GPG_TTY",
+    "GITHUB_ACTION", "GITHUB_OUTPUT",   "GITHUB_ENV", "GITHUB_PATH",   "GITHUB_STATE", "GITHUB_STEP_SUMMARY",
 };
 const volatile_env_prefix = "PIXI_";
 
@@ -5230,15 +5232,19 @@ const volatile_env_prefix = "PIXI_";
 /// steps and winDlltool's step. The last are cmd.exe's hidden =ExitCode
 /// (the exit code of the program cmd ran last) and =C: (a drive's
 /// directory), which zig keeps, and which Cygwin's bash passes on as
-/// !EXITCODE and !C:.
+/// !EXITCODE and !C:. The others keep their order: both keys take the
+/// entries in the map's order, and removeEnvironmentVariable's swapRemove
+/// moves the last entry into the gap, so the order, and so the key, would
+/// depend on which of these were set (b15 CX-F2: a build with GitHub's
+/// variables set after one without ran R's bootstrap again).
 fn dropVolatileEnv(run: *std.Build.Step.Run) void {
-    for (volatile_env) |k| run.removeEnvironmentVariable(k);
     const env = run.getEnvMap();
+    for (volatile_env) |k| _ = env.orderedRemove(k);
     var i: usize = 0;
     while (i < env.keys().len) {
         const k = env.keys()[i];
         if (std.mem.startsWith(u8, k, volatile_env_prefix) or (k.len > 0 and (k[0] == '=' or k[0] == '!'))) {
-            run.removeEnvironmentVariable(k);
+            _ = env.orderedRemove(k);
         } else i += 1;
     }
 }

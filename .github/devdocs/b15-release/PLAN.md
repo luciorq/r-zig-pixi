@@ -437,7 +437,7 @@ with its messages.
   zip a copy of the members (the tree keeps its mtimes), or set
   SOURCE_DATE_EPOCH for Windows packaging; MERGE-LOG.md, chainfix.
 
-## Final wave (2026-12-01): W11, r-zig's and zig's texts in the base
+## Final wave (2026-12-01): W11, r-zig's and zig's texts in the base; CX-F2
 
 The user's decision 4 a (DECISIONS.md, "User answers, integration menu,
 2026-12-01"): the standalone base archive carries the licence texts of
@@ -538,6 +538,46 @@ Mine, by default (w11, 2026-12-01):
 - Not run: macOS and the arm64 platforms (the CI legs; the code takes no
   per-OS branch but verify-tree's list of linked texts); the conda
   packages (unchanged files).
+
+### CX-F2: GitHub's per-step variables out of the bootstrap's key
+
+The user's decision 3 a (DECISIONS.md, the same menu): GITHUB_ACTION,
+GITHUB_OUTPUT, GITHUB_ENV, GITHUB_PATH, GITHUB_STATE and
+GITHUB_STEP_SUMMARY join build.zig's volatile_env (dropVolatileEnv,
+series 061; F41's cause above), so that CI's check and verify-package
+steps stop running R's bootstrap again (MERGE-LOG.md, chainfix, CX-F2).
+
+- **build.zig**: the six names in volatile_env; dropVolatileEnv removes
+  every volatile name with the map's orderedRemove instead of
+  removeEnvironmentVariable (R-D44, F53).
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D44 | how dropVolatileEnv takes a name out | **orderedRemove: the other entries keep the order the process gave them**; (b) removeEnvironmentVariable, zig's swapRemove, as before; (c) orderedRemove and the map sorted by name | with (b) the key depends on which volatile names were set (F53): a build with GitHub's variables after one without runs the bootstrap again, and by the same order so would one over SSH after a local one (I); (c) would also cover a runner that orders a step's environment differently, which no run has shown: the CI wave's check step tells (open) |
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F53 | V | **The keys follow the environment's order, and swapRemove changes it.** Both bootgate's key (Boot.keyDigest) and zig's key of a Run step that sets a variable take the step's environment in the map's order; zig 0.17.1's Run.removeEnvironmentVariable is the map's swapRemove (lib/std/Build/Step/Run.zig:681-683), which moves the last entry into the gap. So with the six names in volatile_env alone, a build with them set after one without ran R's bootstrap again: delta, copy x of the scratch tree, R_ZIG_BOOTGATE_LIST=1 (ev/delta/ev/probe/, ev/delta/logs/probe/): plain p6 skips, p7 with the six set runs it ("initializing class and method definitions"), p8 with other values skips, plain p9 runs it, W11_PROBE=1 p10 runs it; bootgate's check lists differ in the key line alone, p6 and p9 have one key, p7 and p8 another, and the key lists hold the same variables with the same values in another order. The same in the w11 conda run (builds 2 and 3, ev/delta/logs/conda/). With orderedRemove (q0: build.zig 55aa225e7be7, zig fmt clean): q1 plain runs it (the code changed), q2 with the six set (absent before) skips, q3 with other values skips, q4 plain (set before) skips, all with one key; q5 with W11_PROBE=1 runs it (another key) |
+- **V (kappa, win-64; ev/kappa/logs2/, build.zig 55aa225e7be7).** A
+  fresh tree: build 1; build 2 with the six set: "win import library for
+  R.dll cached", but R's bootstrap ran (F54); build 3 plain: the import
+  library cached, "bootstrap inputs unchanged since 2026-12-01 19:33:49
+  UTC: not running it again"; build 4 with W11_PROBE=1: both run again
+  ("win import library for R.dll success", "initializing class and
+  method definitions"); verify-tree passes. The first kappa session,
+  with swapRemove (ev/kappa/logs/): build 2 with the six set ran both
+  the import library step and the bootstrap.
+- **V (kappa, a third session, build.zig 55aa225e7be7,
+  R_ZIG_BOOTGATE_LIST=1; ev/kappa/logs3/).** A fresh tree: build 1 runs
+  the bootstrap; build 2 plain, build 3 with the six set (absent before)
+  and build 4 plain each print "bootstrap inputs unchanged since
+  2026-12-01 20:32:06 UTC" and "win import library for R.dll cached";
+  bootgate's key is one value in all four (f6842c4f), and the key lists
+  of builds 2 and 3 are the same bytes.
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F54 | V | **One bootstrap run on kappa not explained.** In the second session (build 2 above, the six set) R's bootstrap ran while the import library step stayed cached; zig's summary shows the include/ headers' step (WriteFile R.h) run in that build alone (ev/kappa/logs2/build-2-gh.log), so the headers were installed again and bootgate's digest of R_HOME changed (I). The third session did not reproduce it (above). Cause not found: open |
 
 ## Not done here, and why
 
