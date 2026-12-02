@@ -1,0 +1,18 @@
+# cgo (stress/README.md): as Makevars, with the Windows libraries the Go
+# runtime imports from.
+GOARCHIVE = go/libcgopkg.a
+PKG_LIBS = $(GOARCHIVE) -lws2_32 -lwinmm -lntdll
+
+all: $(SHLIB) gocleanup
+
+$(SHLIB): $(GOARCHIVE)
+
+$(GOARCHIVE):
+	cd go && CGO_ENABLED=1 CC="$(CC)" GOCACHE="$$PWD/.gocache" GOPATH="$$PWD/.gopath" GOENV=off GOTELEMETRY=off \
+	  GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod \
+	  go build -buildmode=c-archive -buildvcs=false -ldflags="-extar=$(AR)" -o libcgopkg.a .
+
+gocleanup: $(SHLIB)
+	rm -rf go/.gocache go/.gopath
+
+.PHONY: all gocleanup

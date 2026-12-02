@@ -1,0 +1,24 @@
+# cgo (stress/README.md): the Go package in go/ as a C archive, built by
+# cgo with R's C compiler (CC, rzig) and R's archiver (AR, as Go's
+# -extar), then linked into the shared object by R's link (rzig). Go's
+# caches in the build directory, offline, no user Go settings, no VCS
+# stamp (the run directory can be inside a git checkout).
+GOARCHIVE = go/libcgopkg.a
+# linux: the Go runtime cannot be unloaded (Go's own c-shared links add
+# -z nodelete)
+NODELETE_Linux = -Wl,-z,nodelete
+PKG_LIBS = $(GOARCHIVE) -lpthread $(NODELETE_$(shell uname -s))
+
+all: $(SHLIB) gocleanup
+
+$(SHLIB): $(GOARCHIVE)
+
+$(GOARCHIVE):
+	cd go && CGO_ENABLED=1 CC="$(CC)" GOCACHE="$$PWD/.gocache" GOPATH="$$PWD/.gopath" GOENV=off GOTELEMETRY=off \
+	  GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod \
+	  go build -buildmode=c-archive -buildvcs=false -ldflags="-extar=$(AR)" -o libcgopkg.a .
+
+gocleanup: $(SHLIB)
+	rm -rf go/.gocache go/.gopath
+
+.PHONY: all gocleanup

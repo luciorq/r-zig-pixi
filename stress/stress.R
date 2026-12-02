@@ -17,7 +17,7 @@
 #
 # Usage: stress.R [options] [target ...]
 #   target        a row of packages.tsv (package or package:variant), a group
-#                 (g0 to g4), a tag (heavy), or all. Default: all of this OS's rows.
+#                 (g0 to g5), a tag (heavy), or all. Default: all of this OS's rows.
 #   --skip=X,Y    leave out these rows, groups or tags (--skip=heavy)
 #   --tree        test the R that runs this script (the default)
 #   --conda[=CH]  test r-zig-slim + r-zig-toolchain from channel CH: local
@@ -137,13 +137,16 @@ tab$name <- sub(":.*", "", tab$package)
 tab$variant <- ifelse(grepl(":", tab$package), sub(".*:", "", tab$package), "")
 # name@os in tags and sysdeps: that OS only (any_os: every OS, to check names)
 on_os <- function(x, any_os = FALSE) { d <- words(x); sub("@.*", "", d[any_os | !grepl("@", d) | sub(".*@", "", d) == os]) }
+# a row's oses names this platform: all, its os, or its os-arch (R's arch:
+# macos-aarch64); every row filter uses it (b14-review D-S1, b15-stress ST10)
+on_this <- function(oses) any(words(oses) %in% c("all", os, paste0(os, "-", arch)))
 labels <- function(t, any_os = FALSE) lapply(seq_len(nrow(t)), function(i) c(t$package[i], t$group[i], on_os(t$tags[i], any_os)))
 named <- function(t, sel) vapply(labels(t), function(l) any(l %in% sel), NA)
 targets_arg <- argv[!startsWith(argv, "--")]
 skip <- if (is.null(opt("skip"))) character() else words(opt("skip"))
 unknown <- setdiff(c(targets_arg, skip), c(unlist(labels(tab, any_os = TRUE)), "all"))
 if (length(unknown)) stop("not in ", tsv, ": ", paste(unknown, collapse = " "), call. = FALSE)
-rows <- tab[vapply(tab$oses, function(x) any(words(x) %in% c("all", os, paste0(os, "-", arch))), NA), ]   # os or os-arch (macos-aarch64)
+rows <- tab[vapply(tab$oses, on_this, NA), ]
 if (length(targets_arg) && !"all" %in% targets_arg) rows <- rows[named(rows, targets_arg), ]
 rows <- rows[!named(rows, skip), ]
 if (!nrow(rows)) stop("no rows of ", tsv, " left for ", os, ": ", paste(argv, collapse = " "), call. = FALSE)
@@ -189,7 +192,7 @@ items$target <- items$package %in% rows$package
 # rows among their dependencies (sf installs units and s2, whose rows need
 # udunits2, cmake and openssl), as the stress env holds them all
 inst <- tab[tab$package %in% c(rows$package, items$package), ]
-inst <- inst[vapply(inst$oses, function(x) any(words(x) %in% c("all", os)), NA), ]
+inst <- inst[vapply(inst$oses, on_this, NA), ]
 needed <- sort(unique(unlist(lapply(inst$sysdeps, on_os))))
 if (flag("sysdeps")) { writeLines(needed); quit(status = 0) }
 if (flag("list")) {
@@ -328,19 +331,26 @@ if (!is.null(conda) && !in_ws) {
   deps <- unique(c("r-zig-slim", "r-zig-toolchain", if (flag("msys-tools") && win) "r-zig-msys2-tools", "pkg-config",
                    setdiff(needed, absent)))
   q <- function(x) paste0("\"", x, "\"", collapse = ", ")
+  # a sysdep's spec, as pixi.toml's stress feature has it: go's nocgo
+  # builds (the cgo builds bring conda's gcc runtime libraries, on win-64
+  # a shared libstdc++; b15-stress F33); any version of the others
+  spec <- c(go = "{ version = \"*\", build = \"nocgo*\" }")
   for (d in c(ws, file.path(out, "logs"))) dir.create(d, showWarnings = FALSE)
   writeLines(c("# written by stress/stress.R --conda", "[workspace]", "name = \"stress-conda\"",
                sprintf("channels = [%s]", q(channels)), sprintf("platforms = [%s]", q(subdir)), "",
-               "[dependencies]", sprintf("%s = \"*\"", deps)), file.path(ws, "pixi.toml"))
+               "[dependencies]", sprintf("%s = %s", deps, ifelse(deps %in% names(spec), spec[deps], "\"*\""))),
+             file.path(ws, "pixi.toml"))
   pixi <- Sys.getenv("PIXI_EXE", Sys.which("pixi"))
   if (!nzchar(pixi)) stop("--conda needs pixi on PATH", call. = FALSE)
   # the caller's own pixi workspace (pixi run -e stress) must not leak in
   Sys.unsetenv(c("PIXI_PROJECT_MANIFEST", "PIXI_PROJECT_ROOT", "PIXI_PROJECT_NAME", "PIXI_PROJECT_VERSION",
                  "PIXI_ENVIRONMENT_NAME", "PIXI_ENVIRONMENT_PLATFORMS", "PIXI_IN_SHELL", "PIXI_PROMPT", "R_ZIG_EXTRA_ENV"))
-  # nor what this R's etc/Renviron set for itself (its CA bundle and its
-  # CMake toolchain file): the conda R keeps a value that is
-  # set, and its children would use this R's files, not its own
-  mine <- c("CMAKE_TOOLCHAIN_FILE", "R_ZIG_CMAKE_TOOLCHAIN_FILE", "R_ZIG_CA_BUNDLE")
+  # nor what this R's etc/Renviron set for itself (its CA bundle, its
+  # CMake toolchain file, and Rust's: cc-rs's CC_/CXX_/AR_<target> and
+  # their R_ZIG_RUST_* helpers, b15-stress F32): the conda R keeps a value
+  # that is set, and its children would use this R's files, not its own
+  mine <- c("CMAKE_TOOLCHAIN_FILE", "R_ZIG_CMAKE_TOOLCHAIN_FILE", "R_ZIG_CA_BUNDLE",
+            grep("^((CC|CXX|AR)_[a-z0-9_]+|R_ZIG_RUST_[A-Z_]+)$", names(Sys.getenv()), value = TRUE))
   Sys.unsetenv(mine[startsWith(chartr("\\", "/", Sys.getenv(mine)), paste0(rhome, "/"))])
   # nor any variable that names the caller's conda env (its activation's:
   # CONDA_PREFIX, PKG_CONFIG_PATH, a package's own), PATH excepted, which
@@ -410,6 +420,11 @@ Sys.setenv(
   MAKEFLAGS = paste0("-j", jobs), CMAKE_BUILD_PARALLEL_LEVEL = jobs,
   TMPDIR = tmp, NOT_CRAN = "", R_INSTALL_STAGED = "true")
 if (win) Sys.setenv(TMP = tmp, TEMP = tmp)
+# cargo's linker: R's own default (etc/Renviron, b15-stress ST4), not the
+# one the libraries env's activation set (conda-forge rust's: conda's gcc
+# on linux), so the Rust rows test what R gives a user's cargo
+cargo_linker <- grep("^CARGO_TARGET_.*_LINKER$", names(Sys.getenv()), value = TRUE)
+if (length(cargo_linker)) Sys.unsetenv(cargo_linker)
 # zig caches every object it compiles: in the run directory, whatever the
 # caller set (as scripts/env.sh does for the build). --resume reuses it.
 # ZIG_LOCAL_CACHE_DIR is the same directory: without it zig cc looks up
@@ -505,7 +520,24 @@ if (!flag("keep-path") && nzchar(sysroot)) Sys.setenv(PATH = paste(if (win) c(
   file.path(sysroot, c(if (msys_tools) c("Library/mingw-w64/bin", "Library/usr/bin"), "Library/bin", "Scripts", "bin")),
   file.path(Sys.getenv("SystemRoot", "C:/Windows"), c("System32", ""))) else c(file.path(sysroot, "bin"), "/usr/bin", "/bin"),
   collapse = .Platform$path.sep))
-zig <- Sys.getenv("ZIG_BIN", Sys.which("zig"))
+# R's C compiler (rzig), and the zig it runs: find_zig.zig's order
+# (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's, the compilers group's, R's env's, PATH),
+# from rzig's dry run (RZIG_PRINT_ARGV: the command, one word per line, the
+# zig first: one path, or find_zig's `python3 -m ziglang`, three words).
+# Both zigs are 0.17.1, so the report names the binary (b15-stress ST10,
+# F34). Without an answer: ZIG_BIN, else the zig on PATH.
+cc <- tryCatch(system2(file.path(R.home("bin"), "R"), c("CMD", "config", "--no-user-files", "CC"), stdout = TRUE)[1],
+               error = function(e) "")
+zig <- local({
+  prog <- if (file.exists(cc)) cc else sub(" .*", "", cc)
+  old <- Sys.getenv("RZIG_PRINT_ARGV", unset = NA)
+  Sys.setenv(RZIG_PRINT_ARGV = "1")
+  x <- tryCatch(suppressWarnings(system2(prog, "--version", stdout = TRUE, stderr = FALSE)), error = function(e) character())
+  if (is.na(old)) Sys.unsetenv("RZIG_PRINT_ARGV") else Sys.setenv(RZIG_PRINT_ARGV = old)
+  x <- x[!startsWith(x, "ZIG_LIB_DIR=")]
+  if (length(x) >= 3 && identical(x[2:3], c("-m", "ziglang"))) x[1:3] else
+    if (length(x) && !is.na(x[1]) && nzchar(x[1])) x[1] else Sys.getenv("ZIG_BIN", Sys.which("zig"))
+})
 # the builder R CMD INSTALL takes (patch 0013), as the hook reads it
 builder <- Sys.getenv("R_ZIG_PKG_BUILDER")
 if (!nzchar(builder)) builder <- "auto"
@@ -518,8 +550,9 @@ info <- list(
   # what sh, make and the tools R's makefiles run are (Windows): r-zig's
   # build tools, or MSYS2's (--msys-tools); elsewhere the group's make and zip
   build_tools = if (msys_tools) "msys2" else "r-zig",
-  zig = if (nzchar(zig)) tryCatch(system2(zig, "version", stdout = TRUE, stderr = FALSE)[1], error = function(e) "") else "",
-  cc = tryCatch(system2(file.path(R.home("bin"), "R"), c("CMD", "config", "--no-user-files", "CC"), stdout = TRUE)[1], error = function(e) ""),
+  zig = if (nzchar(zig[1])) tryCatch(system2(zig[1], c(zig[-1], "version"), stdout = TRUE, stderr = FALSE)[1], error = function(e) "") else "",
+  zig_path = paste(zig, collapse = " "),
+  cc = cc,
   # the cmake a package's configure runs under R CMD: a tree's extras group
   # (R_HOME/bin/toolchain/cmake/bin, which R puts before this PATH's
   # entries, feat-extras-group) when it has one, else the env's
@@ -553,7 +586,7 @@ write_report <- function(final = FALSE) {
           sprintf("%s. %s, commit %s. %s min, jobs %d, PATH %s.", info$date, info$r,
                   if (nzchar(commit)) sub("^([0-9a-f]{12})[0-9a-f]+", "\\1", commit) else "unknown",
                   info$minutes, jobs, info$path),
-          sprintf("zig %s; CC `%s`; cmake `%s`; libraries env `%s`%s.", info$zig, info$cc, info$cmake, sysroot,
+          sprintf("zig %s (`%s`); CC `%s`; cmake `%s`; libraries env `%s`%s.", info$zig, info$zig_path, info$cc, info$cmake, sysroot,
                   if (dist == "conda") sprintf(" (%s from %s)", info$r_zig, info$channel) else ""),
           # R_HOME names the tree, so the variant stress.yaml built (b13-leftovers CI5)
           sprintf("Builder %s (R_ZIG_PKG_BUILDER); R_HOME `%s`.", builder, rhome),
@@ -664,7 +697,7 @@ local_pkg <- function(p, n = 64L) {
 # env made without them).
 row_zig <- function(name) {
   d <- c(name, if (name %in% rownames(db)) unlist(tools::package_dependencies(name, db = db, which = hard, recursive = TRUE)))
-  r <- tab[tab$name %in% d & vapply(tab$oses, function(x) any(words(x) %in% c("all", os)), NA), ]
+  r <- tab[tab$name %in% d & vapply(tab$oses, on_this, NA), ]
   z <- unique(unlist(lapply(r$sysdeps, on_os)))
   sort(z[startsWith(z, "zig-")])
 }

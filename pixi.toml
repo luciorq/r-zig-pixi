@@ -780,6 +780,12 @@ libjpeg-turbo = "*"     # ragg
 libwebp-base = "*"      # ragg
 fontconfig = "*"        # systemfonts
 zstd = "*"              # qs2
+# cgo (stress/local/cgo, b15-stress ST5): Go's toolchain, whose cgo runs
+# rzig as its C compiler. The nocgo builds: no dependencies (the cgo
+# builds bring conda's gcc runtime libraries, on win-64 a shared
+# libstdc++), and on all six platforms (win-arm64 has only nocgo).
+# cgo itself is in every build; the row's Makevars sets CGO_ENABLED=1.
+go = { version = "*", build = "nocgo*" }
 
 # Not on win-arm64, where conda-forge has none of these (win-arm64
 # repodata, 2026-11-15); pixi has no "all but one platform" target, so
@@ -820,6 +826,15 @@ glpk = "*"              # igraph
 # MSVC build that MinGW cannot link, and where it put -ltbb ahead of
 # RcppParallel's bundled TBB (round 1's R2, decision 18).
 tbb-devel = "*"
+# gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
+# Windows: conda-forge's Windows rustc is an MSVC host (it links build
+# scripts with MSVC's link.exe) and has no windows-gnu/gnullvm target,
+# so the Windows gifski row takes its prebuilt Rust library
+# (FORCE_STATIC_GIFSKI=1) and tok is left out there. On linux it brings
+# conda's gcc (gcc_impl, no g++), which its activation makes cargo's
+# linker (CARGO_TARGET_<T>_LINKER); stress.R unsets that, so the rows
+# test R's own (etc/Renviron: zig-cc).
+rust = "*"
 
 [feature.stress.target.win-64.dependencies]
 imagemagick = "*"

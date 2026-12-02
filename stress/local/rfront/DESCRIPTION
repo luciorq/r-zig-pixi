@@ -1,0 +1,11 @@
+Package: rfront
+Version: 0.1
+Title: R's Front Ends Started from Package Scripts
+Description: Written for r-zig's stress suite (stress/README.md). Its
+    configure (configure.win on Windows) starts R's front ends the ways
+    CRAN packages do, from the shell R CMD INSTALL runs it with, and
+    records what each printed; its src/Makevars runs Rscript through
+    make's $(shell).
+License: GPL-3
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>

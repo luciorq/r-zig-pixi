@@ -1,0 +1,21 @@
+#!/bin/sh
+# rfront (stress/README.md, b15-stress ST8): R's front ends as CRAN
+# packages' configure scripts start them, from the shell R CMD INSTALL
+# runs this with (dash, bash, busybox sh); one "<name>=<value>" line each
+# into inst/rfront.txt, which the row's smoke reads. R and Rscript by bare
+# name come from PATH, where R CMD may not put them: recorded, not checked.
+mkdir -p inst
+q='cat(normalizePath(R.home(), winslash = "/"))'
+{
+  echo "config_cc=$("${R_HOME}/bin/R" CMD config CC)"
+  echo "rscript_rhome=$("${R_HOME}/bin${R_ARCH_BIN}/Rscript" -e "$q")"
+  echo "rscript_vanilla=$("${R_HOME}/bin/Rscript" --vanilla -e 'cat(R.version$arch)')"
+  echo "r_slave=$("${R_HOME}/bin/R" --vanilla --slave -e 'cat("a b")')"
+  echo "path_r=$(R RHOME 2>&1)"
+  echo "path_rscript=$(Rscript -e 'cat(1L)' 2>&1)"
+  # the separator without quotes: on Windows bin/Rscript.exe starts bin/x64's
+  # through cmd.exe (R's rcmdfn.c, system()), where "|" in -e is a pipe
+  echo "args=$("${R_HOME}/bin/Rscript" -e 'cat(commandArgs(TRUE), sep = intToUtf8(124L))' 'x y' C:/a/b -Ic:/z /c/d)"
+  echo "shell=$(uname -s) $(command -v sh)"
+} > inst/rfront.txt
+cat inst/rfront.txt
