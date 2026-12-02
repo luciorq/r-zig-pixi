@@ -131,7 +131,22 @@ pixi add r-zig-toolchain
   busybox's sh to read MSYS2-style `/c/...` paths and convert them for
   native programs as MSYS2 does (a bare `/c` stays a switch, as in
   `cmd /c`), for packages that ask for CMake's MSYS Makefiles themselves
-  (RcppParallel's TBB build). GNU make is built with
+  (RcppParallel's TBB build). Such a path works as a program, as a `cd`
+  target and in the arguments of a native program the shell starts; not
+  in a redirection, an environment value or a path list (only its first
+  entry is converted), and busybox's own commands (cp, rm, ...) get it
+  unchanged. busybox.exe is `sh.exe` and `bash.exe`; every other name
+  (busybox's tools, MSYS2's names busybox implements, such as `seq`,
+  `stat`, `nproc`, `realpath` and `[`, and `gawk` for busybox's `awk`)
+  is r-zig's small launcher, which starts busybox, so R's `system2()`
+  and CMake start them by name too. `cygpath` converts drive paths
+  (`-u`, `-w`, `-m`, `-a`, `-p`) without a mount table; `-u` gives
+  `C:/dir`, the form busybox's sh uses. `uname -s` says `Windows_NT`,
+  not `MSYS_NT-*` or `MINGW64_NT-*`: a script that needs MSYS2 (one that
+  tests `uname` for MINGW or MSYS, or uses bash arrays) needs an MSYS2
+  userland (below). A make recipe line with no shell metacharacter is
+  started by make itself, not by the shell: its arguments are passed as
+  written. GNU make is built with
   `-DBATCH_MODE_ONLY_SHELL` (`zigbuild/make/build.zig`): it runs each
   recipe from a temporary sh file, so a package DLL link with several
   hundred objects (igraph) stays under Windows' command-line limit
@@ -237,13 +252,17 @@ the environment (`pixi shell`, `conda activate`) or start R with
   `CPATH`, `C_INCLUDE_PATH` and `CPLUS_INCLUDE_PATH` and the `-L` ones in
   `LIBRARY_PATH`. Neither R's install path nor that environment's path
   may contain spaces (pkg-config escapes them, and some packages'
-  scripts then split), and keep R's install path short (past about 260
-  characters R and make stop finding files).
-- From Git Bash on Windows (`MSYSTEM=MINGW64`), configure scripts see
-  the build system `x86_64-pc-mingw64`, not `x86_64-pc-msys`; packages
-  build either way. Running the toolchain's make directly from Git for
-  Windows' bash is not supported on Windows on ARM (it segfaults); run
-  builds from R (`R CMD INSTALL`, `install.packages()`).
+  scripts then split), and keep R's install path and `TMPDIR` short:
+  busybox takes paths past Windows' 260 characters (r-zig's patch 0004,
+  build 15: a package's `rm -Rf` of a deep cargo target directory needs
+  it), but make stops reading a directory past them, zip leaves such
+  files out, and R itself takes them only with Windows' long-path
+  setting (`LongPathsEnabled`) on.
+- From Git Bash on Windows (`MSYSTEM=MINGW64`), `R CMD` still puts the
+  build tools first on `PATH`, and configure scripts run busybox's sh,
+  not Git's bash; packages build either way. Run builds from R
+  (`R CMD INSTALL`, `install.packages()`), not with the toolchain's make
+  from Git's bash.
 - A TMB installed by an earlier r-zig build (universe's build 8 or before)
   keeps make, as it keeps a copy of R's own SHLIB code: reinstall it.
   TMB's `precompile()` speeds up only the recompiles of one model name:
