@@ -647,6 +647,15 @@ messages.
   imports is its own copy. win-arm64: CI's windows-11-arm legs.
 - **Bump (integration, 2026-11-30).** The changelog lines (patch 0019,
   OB-9) are in recipe.yaml's `14 → 15` entry as written above.
+- **Relock (integration, 2026-11-30).** pixi.lock 0b512c3435b4 ->
+  1cf4c9cd521a (`pixi lock` on delta, pixi 0.85.0, on series 056). Its
+  openblas part is this lane's lock change exactly: the same 96 added
+  lines as 0e84cc740c52, the openblas env's new win-arm64 section (70
+  packages, libopenblas 0.3.34 `pthreads_h0d97b43_2` and openblas 0.3.34
+  `pthreads_h2a8e138_2`); win-64's openblas env keeps 0.3.33 (OB-1); no
+  other environment changed on win-arm64. V (delta): `pixi lock --check`
+  ok; `pixi install --locked -e openblas` ok. Package diff: MERGE-LOG.md,
+  section "bump".
 
 ## Suggested commits (one per topic)
 

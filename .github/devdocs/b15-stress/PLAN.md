@@ -733,6 +733,17 @@ commits, in COMMITS.md's order and with its messages.
   with a valid value. rfront's configure.win and smoke, packages.tsv's
   rfront and maps notes and zigcmake's header no longer name an MSYS2
   shell.
+- **Relock (integration, 2026-11-30).** pixi.lock 0b512c3435b4 ->
+  1cf4c9cd521a (`pixi lock` on delta, pixi 0.85.0, on series 056). Its
+  stress part is this lane's lock change exactly: the same 234 added
+  lines as 3e8d3cdbbc30, go 1.27.4's nocgo builds on all six subdirs (no
+  `cgo_` build), rust 1.100.0 and its rust-std on the four unix subdirs
+  and none on Windows, gcc_impl and libsanitizer 15.3.0 `_7` on the two
+  linux subdirs. V (delta): `pixi lock --check` ok; `pixi install
+  --locked -e stress` ok, go1.27.4, rustc and cargo 1.100.0. The stress
+  env's six libs-zig-pixi Windows packages stay at their `_0` builds
+  (pixi keeps locked builds when it re-solves; MERGE-LOG.md, section
+  "bump").
 
 ## Proposed commits (the user commits)
 
