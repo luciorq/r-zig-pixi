@@ -3,9 +3,11 @@
 # pixi env out of the picture: fresh venv, no CONDA_PREFIX, and PATH
 # scrubbed to the venv + /usr/bin:/bin (`run`), or to the venv alone
 # (`run_venv`) where a host make or zig would stand in for a group the
-# venv does not have (R itself needs no more: hermetic-check.sh). Four
-# wheels, the base and a package per toolchain group, added one at a time
-# (feat-standalone-toolchain B29 a; phase 4):
+# venv does not have (R itself needs no more: hermetic-check.sh). Six
+# wheels, the base, a package per toolchain group, the one that installs
+# every group and R's recommended packages, added one at a time
+# (feat-standalone-toolchain B29 a; phase 4; b15-wheel W4, W6). The checks
+# both wheel tests share are scripts/wheel_checks.py's (b15-wheel W2):
 #   - r-zig alone (no ziglang, no make): the R/Rscript console scripts and
 #     `python -m r_zig` run R, the minimal capability profile, rzig in
 #     R_HOME/bin/toolchain with no group's files (B19), TLS; then
@@ -15,7 +17,12 @@
 #     whose pip line names r-zig-compilers, and R CMD SHLIB stops with that
 #     text too, and of a Makevars rule with both groups' texts
 #     (feat-shlib-rzig-build). It narrows PATH to R's bin itself, so no
-#     host zig, and no python3 with ziglang, is reachable
+#     host zig, and no python3 with ziglang, is reachable; lib/pkgconfig/
+#     libR.pc is in the wheel (W10); the per-user library and the 15
+#     checks of r_zig.pth's finder (wheel_checks.py user-library, finder)
+#   - r-zig-recommended (no ziglang needed): recipe/test-recommended.R with
+#     the venv's R, then uninstalled: R_HOME/library holds the base
+#     packages alone again (W6)
 #   - + r-zig-compilers (which brings ziglang, and no make): zig-fc with no
 #     flang stops with exit 127 and the compilers group's text, whose pip
 #     line says PyPI has no Fortran compiler (B35; PHASE4 Cg3); R CMD
@@ -32,7 +39,10 @@
 #     CONDA_PREFIX and honour R_ZIG_EXTRA_ENV (an env's header, -L and
 #     rpath), feat-no-host-paths F3b; a package whose Makevars has a rule
 #     (a static library through $(AR)) needs make, and stops in the
-#     preflight naming r-zig-build-tools; R CMD SHLIB with no make
+#     preflight naming r-zig-build-tools; a front end that embeds R links
+#     with `R CMD config` through rzig, the host's C compiler and
+#     pkg-config's libR when the host has them (wheel_checks.py frontend;
+#     W1, F46); R CMD SHLIB with no make
 #     (feat-shlib-rzig-build, patch 0013's one hook): pkgbuild's probe
 #     shape and a C++ file build through rzig build and load (no shared
 #     C++ runtime), and a Makevars rule stops with rzig's reason, "no make
@@ -45,13 +55,20 @@
 #     the C/C++ package through the bundled bin/R with ZIG_BIN unset (the
 #     path an embedder such as rpy2 takes: Renviron.site finds ziglang
 #     next door) and R_ZIG_PKG_BUILDER=make
-#   - + r-zig-toolchain: it resolves from the installed groups, and it and
-#     r-zig-compilers hold no file outside their .dist-info (linux:
-#     r-zig-compilers holds libstdc++'s headers, R_HOME/bin/toolchain/
-#     libstdcxx/, and nothing else; feat-linux-libstdcxx); in a second
-#     venv, r-zig-toolchain from dist/wheel with no index brings the other
-#     three, and that R's make is its own (PHASE4 Cc5)
-#   - uninstalling the three groups leaves r-zig whole: rzig's names, its
+#   - + r-zig-toolchain: it resolves from the installed groups and brings
+#     r-zig-extras, which brings PyPI's cmake (W4): R started with
+#     PATH=/usr/bin:/bin finds that cmake through Rprofile.site, rzig's
+#     extras check passes, and a package whose configure runs cmake
+#     installs; r-zig-toolchain, r-zig-extras and r-zig-compilers hold no
+#     file outside their .dist-info (linux: r-zig-compilers holds
+#     libstdc++'s headers, R_HOME/bin/toolchain/libstdcxx/, and nothing
+#     else; feat-linux-libstdcxx); in a second venv, r-zig-toolchain from
+#     dist/wheel with no index brings the other four, and that R's make
+#     is its own (PHASE4 Cc5)
+#   - rpy2 from PyPI beside a fresh r-zig, not activated (ABI on the
+#     wheel's R), and in API mode against it where a C compiler works
+#     (wheel_checks.py rpy2, rpy2-api; W5, W1)
+#   - uninstalling the four groups leaves r-zig whole: rzig's names, its
 #     link object and on linux the libstdc++ shims (base_extra_files) and
 #     nothing else under R_HOME/bin/toolchain, and a C package still
 #     builds, since ziglang stays; a C++ one on linux stops in the
@@ -59,30 +76,38 @@
 #     with r-zig-compilers; feat-linux-libstdcxx), on macOS it builds;
 #     with ziglang uninstalled too, recipe/test-preflight.R again (PHASE4
 #     Cc6)
-# None of the four names is on PyPI (PHASE4 Cc14): the group wheels are
-# installed by file, and pip asks no index for the r-zig they require,
-# which is installed by then; the second venv uses --no-index. pip
-# fetches ziglang (~100 MB) from PyPI, so this needs network; point
-# PIP_FIND_LINKS at a directory holding the ziglang wheel to avoid that.
+# None of the six names is on PyPI before the first release (PHASE4
+# Cc14): the wheels are installed by file, and pip asks no index for the
+# r-zig they require, which is installed by then; the second venv uses
+# --no-index. pip fetches ziglang (~100 MB), cmake and rpy2 from PyPI, so
+# this needs network; point PIP_FIND_LINKS at a directory holding those
+# wheels to avoid that.
 . "$(dirname "$0")/env.sh"
 . "$(dirname "$0")/verify-helpers.sh"
 
-# one wheel of each name for this R (make-wheel.py), r-zig's first
+# One wheel of each name for this R (make-wheel.py), r-zig's first. The
+# version is r-zig's, <R version>.post<build> (b15-wheel W9), from its
+# file name; every other name has the same.
 shopt -s nullglob
+w=("$ROOT"/dist/wheel/r_zig-"$R_VERSION"[.-]*.whl)
+[ "${#w[@]}" = 1 ] || { echo "error: expected exactly one r_zig-$R_VERSION wheel in dist/wheel, found ${#w[@]} — run 'pixi run -e wheel wheel'" >&2; exit 1; }
+ver="$(basename "${w[0]}" | cut -d- -f2)"
 wheels=()
-for n in r_zig r_zig_compilers r_zig_build_tools r_zig_toolchain; do
-  w=("$ROOT"/dist/wheel/"$n"-"$R_VERSION"-*.whl)
-  [ "${#w[@]}" = 1 ] || { echo "error: expected exactly one $n-$R_VERSION wheel in dist/wheel, found ${#w[@]} — run 'pixi run -e wheel wheel'" >&2; exit 1; }
+for n in r_zig r_zig_compilers r_zig_build_tools r_zig_extras r_zig_toolchain r_zig_recommended; do
+  w=("$ROOT"/dist/wheel/"$n"-"$ver"-*.whl)
+  [ "${#w[@]}" = 1 ] || { echo "error: expected exactly one $n-$ver wheel in dist/wheel, found ${#w[@]} — run 'pixi run -e wheel wheel'" >&2; exit 1; }
   wheels+=("${w[0]}")
 done
-wheel="${wheels[0]}" cc_wheel="${wheels[1]}" bt_wheel="${wheels[2]}" tc_wheel="${wheels[3]}"
+wheel="${wheels[0]}" cc_wheel="${wheels[1]}" bt_wheel="${wheels[2]}" ex_wheel="${wheels[3]}" tc_wheel="${wheels[4]}" rec_wheel="${wheels[5]}"
+echo "== the wheels of $ver: $(for x in "${wheels[@]}"; do basename "$x"; done | tr '\n' ' ')"
+checks() { python "$ROOT/scripts/wheel_checks.py" "$@"; }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/wheel-test.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 echo "== installing $(basename "$wheel") alone into a fresh venv"
 python -m venv "$T/venv"
 pip_() { "$T/venv/bin/python" -m pip --disable-pip-version-check "$@"; }
-listed() { pip_ list 2>/dev/null | grep -iE '^(r-zig[a-z-]*|ziglang) ' || true; }
+listed() { pip_ list 2>/dev/null | grep -iE '^(r-zig[a-z-]*|ziglang|cmake) ' || true; }
 pip_ install --quiet "$wheel"
 listed
 if pip_ show ziglang > /dev/null 2>&1; then
@@ -191,72 +216,16 @@ run Rscript -e '
   cat("profile OK\n")
 '
 
-echo "== the per-user library: created at the first start, used by install.packages() (b14-l5 U5)"
-# make-wheel.py's Rprofile.site: R_LIBS_USER (patch 0001's XDG default,
-# under this test's HOME) exists after one start and is first in
-# .libPaths(), so install.packages() with its defaults installs there and
-# a new session finds the package. No option, no variable.
-U="$T/userlib-pkg"
-mkdir -p "$U/R"
-printf 'Package: rzigUserLib\nVersion: 0.1\nTitle: t\nDescription: t.\nLicense: MIT\nAuthor: t\nMaintainer: t <t@t.org>\n' > "$U/DESCRIPTION"
-echo 'export(hi)' > "$U/NAMESPACE"
-echo 'hi <- function() "hi"' > "$U/R/hi.R"
-run Rscript -e '
-  u <- Sys.getenv("R_LIBS_USER")
-  # R builds the default from normalizePath("~"): on macOS TMPDIR is under
-  # /var, a link to /private/var (PR #60 CI, b14-review F-C2).
-  stopifnot(dir.exists(u), startsWith(normalizePath(u),
-              normalizePath(file.path(Sys.getenv("HOME"), ".local", "share", "R"))),
-            .libPaths()[1] == normalizePath(u))
-  install.packages(commandArgs(TRUE)[1], repos = NULL, type = "source", quiet = TRUE)' "$U" > "$T/userlib.log" 2>&1 ||
-  { cat "$T/userlib.log" >&2; echo "error: the per-user library is not first in .libPaths(), or the install failed" >&2; exit 1; }
-run Rscript -e 'stopifnot(rzigUserLib::hi() == "hi", dirname(find.package("rzigUserLib")) == .libPaths()[1]); cat("ok:", find.package("rzigUserLib"), "\n")'
+echo "== lib/pkgconfig/libR.pc: in the wheel, relative to itself (b15-wheel W10)"
+pc="$r_home/../../lib/pkgconfig/libR.pc"
+grep -qx 'rhome=${pcfiledir}/../R' "$pc" || { cat "$pc" >&2; echo "error: no relocatable $pc in the r-zig wheel" >&2; exit 1; }
+echo "ok: $(cd "$(dirname "$pc")" && pwd)/libR.pc"
 
-echo "== rpy2 finds this R when it would find no other (r_zig.pth; b14-l5 D25-D27)"
-# rpy2 reads R_HOME or runs `R RHOME` from PATH, at run time and when pip
-# builds rpy2-rinterface from source (linux). The wheel's r_zig.pth
-# (python/r_zig/_rpy2.py) acts only where rpy2 would see no R or this
-# wheel's R (R_HOME this R, or unset with no R on PATH or an r-zig R):
-# on the first import of rpy2 it sets R_HOME (unless set) and
-# RPY2_CFFI_MODE=ABI (keeping a set RPY2_CFFI_MODE); on the first import
-# of setuptools in an rpy2 source tree (where pip runs the build backend)
-# RPY2_CFFI_MODE=ABI only, unless it is set. With another R on PATH, or
-# R_HOME set to another R, it does nothing. A
-# process that imports neither is left alone. Stand-in rpy2, setuptools
-# and other R (no network here) record what they see; PATH holds only
-# the directories each check names.
-mkdir -p "$T/fake-rpy2/rpy2" "$T/fake-st/setuptools" "$T/rpy2-src/src/rpy2/rinterface_lib" "$T/other-src" "$T/no-r" "$T/other-r"
-see='import os; print(os.environ.get("R_HOME", "-"), os.environ.get("RPY2_CFFI_MODE", "-"))'
-echo "$see" > "$T/fake-rpy2/rpy2/__init__.py"
-echo "$see" > "$T/fake-st/setuptools/__init__.py"
-touch "$T/rpy2-src/src/rpy2/rinterface_lib/_rinterface_cffi_build.py"
-printf '#!/bin/sh\necho /other/R\n' > "$T/other-r/R"
-chmod +x "$T/other-r/R"
-py_() { run_with "$T/no-r" PYTHONPATH="$T/fake-rpy2:$T/fake-st" "$@"; }
-py_path() { local p="$1"; shift; run_with "$p" PYTHONPATH="$T/fake-rpy2:$T/fake-st" "$@"; }
-in_() { local d="$1"; shift; (cd "$d" && py_ "$@"); }
-in_path() { local d="$1" p="$2"; shift 2; (cd "$d" && py_path "$p" "$@"); }
-rpy2_check() { # label, expected, command...
-  local label="$1" want="$2" got; shift 2
-  got="$("$@" 2>&1)" || true
-  [ "$got" = "$want" ] || { printf 'got:  %s\nwant: %s\n' "$got" "$want" >&2; echo "error: r_zig.pth: $label" >&2; exit 1; }
-  echo "ok: $label: $(echo "$got" | tr '\n' ' ')"
-}
-rpy2_check "plain start untouched" "- -" py_ "$T/venv/bin/python" -c "$see"
-rpy2_check "import rpy2, no R on PATH: R_HOME and ABI" "$r_home ABI" py_ "$T/venv/bin/python" -c 'import rpy2'
-rpy2_check "import rpy2, the venv's R on PATH (activated): R_HOME and ABI" "$r_home ABI" py_path "$T/venv/bin:$T/other-r" "$T/venv/bin/python" -c 'import rpy2'
-rpy2_check "import rpy2, another R first on PATH: untouched" "- -" py_path "$T/other-r:$T/venv/bin" "$T/venv/bin/python" -c 'import rpy2'
-rpy2_check "a set R_HOME is kept, mode untouched" "/elsewhere -" py_ R_HOME=/elsewhere "$T/venv/bin/python" -c 'import rpy2'
-rpy2_check "R_HOME set to this R: ABI" "$r_home ABI" py_ R_HOME="$r_home" "$T/venv/bin/python" -c 'import rpy2'
-rpy2_check "a set RPY2_CFFI_MODE is kept" "$r_home API" py_ RPY2_CFFI_MODE=API "$T/venv/bin/python" -c 'import rpy2'
-rpy2_check "setuptools in an rpy2 source tree, no R: ABI, no R_HOME" "- ABI" in_ "$T/rpy2-src" "$T/venv/bin/python" -c 'import setuptools'
-rpy2_check "setuptools in an rpy2 source tree, another R on PATH: untouched" "- -" in_path "$T/rpy2-src" "$T/other-r" "$T/venv/bin/python" -c 'import setuptools'
-rpy2_check "setuptools elsewhere untouched" "- -" in_ "$T/other-src" "$T/venv/bin/python" -c 'import setuptools'
-rpy2_check "setuptools: a set RPY2_CFFI_MODE is kept" "- API" in_ "$T/rpy2-src" RPY2_CFFI_MODE=API "$T/venv/bin/python" -c 'import setuptools'
-rpy2_check "setuptools: a set R_HOME leaves the mode alone" "/elsewhere -" in_ "$T/rpy2-src" R_HOME=/elsewhere "$T/venv/bin/python" -c 'import setuptools'
-rpy2_check "setuptools: R_HOME set to this R: ABI" "$r_home ABI" in_ "$T/rpy2-src" R_HOME="$r_home" "$T/venv/bin/python" -c 'import setuptools'
-rpy2_check "setuptools then rpy2: both fire" "$(printf -- '- -\n%s ABI' "$r_home")" in_ "$T/other-src" "$T/venv/bin/python" -c 'import setuptools, rpy2'
-rpy2_check "the finder leaves once both fired" "$(printf '%s ABI\n%s ABI\nFalse' "$r_home" "$r_home")" py_ "$T/venv/bin/python" -c 'import sys, rpy2, setuptools; print(any(getattr(f, "__name__", "") == "_Rpy2Finder" for f in sys.meta_path))'
+echo "== the per-user library: created at the first start, used by install.packages() (b14-l5 U5; wheel_checks.py)"
+checks user-library --python "$T/venv/bin/python" --work "$T/checks"
+
+echo "== rpy2 finds this R when it would find no other (r_zig.pth; b14-l5 D25-D27; wheel_checks.py)"
+checks finder --python "$T/venv/bin/python" --r-home "$r_home" --work "$T/finder"
 
 echo "== TLS trust (CA bundle shipped in the wheel, also under --vanilla)"
 # conda-forge's libcurl/OpenSSL in the wheel carry the build env's CA path
@@ -269,11 +238,29 @@ run Rscript --vanilla "$(cd "$(dirname "$0")" && pwd)/tls-check.R"
 echo "== r-zig alone: r-zig-slim's own test (recipe/test-preflight.R)"
 run Rscript "$ROOT/recipe/test-preflight.R"
 
+echo "== + $(basename "$rec_wheel"): r-zig-recommended's own test (recipe/test-recommended.R), then uninstalled (b15-wheel W6)"
+# R's 15 recommended packages in R_HOME/library, which r-zig holds none
+# of; they need no ziglang (prebuilt) and no make
+# (pip may leave a package's empty directories, C32: a package is a
+# directory with a file in it)
+lib_pkgs() { (cd "$r_home/library" && for d in *; do [ -z "$(find "$d" -type f | head -1)" ] || echo "$d"; done | LC_ALL=C sort | tr '\n' ' '); }
+base_pkgs="$(lib_pkgs)"
+pip_ install --quiet "$rec_wheel"
+listed
+run Rscript "$ROOT/recipe/test-recommended.R"
+pip_ uninstall --quiet -y r-zig-recommended
+left="$(lib_pkgs)"
+[ "$left" = "$base_pkgs" ] || { echo "error: R_HOME/library after uninstalling r-zig-recommended holds '$left', not the base's '$base_pkgs'" >&2; exit 1; }
+echo "ok: r-zig-recommended installed, tested and uninstalled; R_HOME/library holds the base packages alone again"
+
 echo "== + $(basename "$cc_wheel") (+ ziglang from PyPI)"
 pip_ install --quiet "$cc_wheel"
 listed
 pip_ show ziglang > /dev/null 2>&1 || { echo "error: r-zig-compilers did not bring ziglang" >&2; exit 1; }
 [ ! -e "$tc/usr" ] || { echo "error: r-zig-compilers brought $tc/usr" >&2; exit 1; }
+
+echo "== a front end that embeds R, linked with R CMD config (b15-wheel W1, F46; wheel_checks.py)"
+checks frontend --python "$T/venv/bin/python" --work "$T/frontend"
 
 echo "== zig-fc: the base's, and with no flang it stops naming flang"
 # FC is zig-fc (feat-no-host-paths F3c), rzig like zig-cc. No wheel brings
@@ -498,17 +485,49 @@ run "$r_home/bin/Rscript" -e "
   cat('compiled package OK (bundled bin/R)\n')
 "
 
-echo "== + $(basename "$tc_wheel"): resolves from the installed groups"
-pip_ install --quiet "$tc_wheel"
+echo "== + $(basename "$tc_wheel"): resolves from the installed groups and r-zig-extras (+ cmake from PyPI)"
+# r-zig-extras is not installed yet: pip takes it from its file, the
+# rest from the venv (cmake from PyPI)
+pip_ install --quiet "$tc_wheel" "$ex_wheel"
 listed
-# The two wheels of requirements alone hold no file outside their
+pip_ show cmake > /dev/null 2>&1 || { echo "error: r-zig-extras did not bring cmake" >&2; exit 1; }
+
+echo "== the extras group: PyPI's cmake, found through Rprofile.site with no setup (b15-wheel W4)"
+# R started with PATH=/usr/bin:/bin, a venv that is not activated
+# (bin/Rscript, not the console script; the venv's bin has PyPI cmake's
+# own cmake script): Rprofile.site puts <site-packages>/cmake/data/bin
+# first on PATH, where a configure script and rzig's extras check (as
+# test-extras.R runs it) find cmake
+cm_dir="$(cd "$r_home/../../../../cmake/data/bin" && pwd -P)"
+run_with /usr/bin:/bin "$r_home/bin/Rscript" -e "
+  w <- Sys.which('cmake')
+  stopifnot(nzchar(w), normalizePath(dirname(w)) == '$cm_dir')
+  v <- system2('cmake', '--version', stdout = TRUE)[1]
+  stopifnot(grepl('^cmake version 4[.]4[.]', v))
+  out <- suppressWarnings(system2(file.path(R.home('bin'), 'toolchain', 'zig-cc'), '--rzig-check=extras', stdout = TRUE, stderr = TRUE))
+  cat(out, sep = '\n')
+  stopifnot(is.null(attr(out, 'status')), startsWith(out[1], 'zig-cc: extras ok: cmake at '),
+            normalizePath(dirname(sub('^.*cmake at ', '', out[1]))) == '$cm_dir')
+  cat('cmake:', v, 'at', w, '\n')
+"
+X="$T/src/rzigwheelcmake"
+mkdir -p "$X/R" "$T/libx"
+printf 'Package: rzigwheelcmake\nVersion: 0.1\nTitle: Test\nDescription: Test package.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' > "$X/DESCRIPTION"
+printf 'export(v)\n' > "$X/NAMESPACE"
+printf '#!/bin/sh\nmkdir -p inst\ncmake --version > cmv || exit 1\nhead -1 cmv > inst/cmake_version\n' > "$X/configure"
+chmod +x "$X/configure"
+echo 'v <- function() readLines(system.file("cmake_version", package = "rzigwheelcmake"))' > "$X/R/v.R"
+run_with /usr/bin:/bin "$r_home/bin/R" CMD INSTALL -l "$T/libx" "$X" > "$T/installx.log" 2>&1 || { cat "$T/installx.log" >&2; echo "error: a package whose configure runs cmake did not install" >&2; exit 1; }
+run Rscript -e "library(rzigwheelcmake, lib.loc = '$T/libx'); stopifnot(grepl('^cmake version 4[.]4[.]', v())); cat('ok: its configure ran', v(), '\n')"
+
+# The wheels of requirements alone hold no file outside their
 # .dist-info. pip lists that directory's own files (METADATA, RECORD,
 # INSTALLER, ...) under Files:, so "no file" cannot be the test (PHASE4
 # Cc6). linux: r-zig-compilers also holds libstdc++'s headers, under
 # r_zig/R/lib/R/bin/toolchain/libstdcxx/ (make-wheel.py), and rzig finds
 # them there (the C++ compiles above).
-for d in r-zig-compilers r-zig-toolchain; do
-  di="$(printf '%s' "$d" | tr - _)-$R_VERSION.dist-info/"
+for d in r-zig-compilers r-zig-extras r-zig-toolchain; do
+  di="$(printf '%s' "$d" | tr - _)-$ver.dist-info/"
   own="$di"
   [ "$OS" = linux ] && [ "$d" = r-zig-compilers ] && own="r_zig/R/lib/R/bin/toolchain/libstdcxx/"
   files="$(pip_ show -f "$d" | sed -n '/^Files:/,$p' | sed -e 1d -e 's/^ *//')"
@@ -520,17 +539,17 @@ for d in r-zig-compilers r-zig-toolchain; do
     echo "error: $d holds no libstdc++ headers under $own" >&2; exit 1
   fi
 done
-echo "ok: r-zig-compilers and r-zig-toolchain hold their .dist-info alone$([ "$OS" = linux ] && echo ", and r-zig-compilers libstdc++'s headers")"
+echo "ok: r-zig-compilers, r-zig-extras and r-zig-toolchain hold their .dist-info alone$([ "$OS" = linux ] && echo ", and r-zig-compilers libstdc++'s headers")"
 
-echo "== a second venv: r-zig-toolchain from dist/wheel, no index, brings the other three"
+echo "== a second venv: r-zig-toolchain from dist/wheel, no index, brings the other four"
 python -m venv "$T/venv2"
 pip2_() { "$T/venv2/bin/python" -m pip --disable-pip-version-check "$@"; }
-# ziglang first (PyPI or PIP_FIND_LINKS: the version the first venv
-# solved); then no index at all, so no name can come from PyPI, where
-# none of the four is registered (PHASE4 Cc14)
-pip2_ install --quiet "ziglang==$(pip_ show ziglang | sed -n 's/^Version: //p')"
-pip2_ install --quiet --no-index --find-links "$ROOT/dist/wheel" "r-zig-toolchain==$R_VERSION"
-for n in r-zig r-zig-compilers r-zig-build-tools r-zig-toolchain ziglang; do
+# ziglang and cmake first (PyPI or PIP_FIND_LINKS: the versions the first
+# venv solved); then no index at all, so no r-zig name can come from PyPI
+# (PHASE4 Cc14)
+pip2_ install --quiet "ziglang==$(pip_ show ziglang | sed -n 's/^Version: //p')" "cmake==$(pip_ show cmake | sed -n 's/^Version: //p')"
+pip2_ install --quiet --no-index --find-links "$ROOT/dist/wheel" "r-zig-toolchain==$ver"
+for n in r-zig r-zig-compilers r-zig-build-tools r-zig-extras r-zig-toolchain ziglang cmake; do
   pip2_ show "$n" > /dev/null 2>&1 || { echo "error: the second venv has no $n" >&2; exit 1; }
 done
 # its R's make is its own usr/bin/make, not a host make (PHASE4 Cc5)
@@ -540,8 +559,12 @@ run_with "$T/venv2/bin:/usr/bin:/bin" Rscript -e '
   cat("second venv: make =", mk, "\n")
 '
 
-echo "== uninstalling the three group wheels leaves r-zig whole"
-pip_ uninstall --quiet -y r-zig-toolchain r-zig-build-tools r-zig-compilers
+echo "== rpy2 from PyPI beside a fresh r-zig, venv not activated, and its API mode (b15-wheel W5, W1; wheel_checks.py)"
+checks rpy2 --wheel "$wheel" --work "$T/rpy2"
+checks rpy2-api --wheel "$wheel" --work "$T/rpy2"
+
+echo "== uninstalling the four group wheels leaves r-zig whole"
+pip_ uninstall --quiet -y r-zig-toolchain r-zig-extras r-zig-build-tools r-zig-compilers
 # R_HOME/bin/toolchain keeps the base's files, rzig under each of its
 # names, its link object and on linux the libstdc++ shims
 # (verify-helpers.sh; linux's dso_fini.o, base_extra_files), and nothing
@@ -591,4 +614,4 @@ run Rscript -e "
 echo "== and with ziglang uninstalled too: r-zig alone again (recipe/test-preflight.R)"
 pip_ uninstall --quiet -y ziglang
 run Rscript "$ROOT/recipe/test-preflight.R"
-echo "== wheel test passed ($(basename "$wheel"), $(basename "$cc_wheel"), $(basename "$bt_wheel"), $(basename "$tc_wheel"))"
+echo "== wheel test passed ($(for x in "${wheels[@]}"; do basename "$x"; done | tr '\n' ' '))"
