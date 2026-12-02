@@ -41,6 +41,12 @@ which are history.
 
 ## Branch records, newest first
 
+### Build 15 (in progress)
+
+| Directory | Topic |
+| --- | --- |
+| `b15-blas/` | The openblas flavor on all six platforms, `sessionInfo()`'s BLAS and LAPACK on Windows (patch 0019), the win-64 pin's check, the smoke test's file-based run; its upstream drafts and probe programs |
+
 ### Build 14 (in progress)
 
 | Directory | Topic |
