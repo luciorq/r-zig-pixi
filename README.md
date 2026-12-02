@@ -18,6 +18,41 @@ the working principles (simplicity first, no host leakage, a layered
 toolchain, both zigs, evidence over job status, careful releases) are
 in [.github/devdocs/CONVENTIONS.md](.github/devdocs/CONVENTIONS.md#goals-and-principles).
 
+## Platforms
+
+The same R on six platforms, through every channel:
+
+| | linux-64 | linux-aarch64 | osx-64 | osx-arm64 | win-64 | win-arm64 |
+|---|---|---|---|---|---|---|
+| conda packages on prefix.dev `universe`: r-zig-slim, -compilers, -build-tools, -extras, -toolchain, -recommended, -tcltk | yes | yes | yes | yes | yes | yes (r-zig-tcltk from build 15) |
+| conda: r-zig-native-tools, an empty package for build 14's environments | no | no | no | no | yes | yes |
+| Python wheels: r-zig, -compilers, -build-tools, -extras, -toolchain, -recommended (not on PyPI yet) | manylinux2014 | manylinux2014 | macOS 13 | macOS 13 | win_amd64 | win_arm64 |
+| standalone archives: the slim, minimal and full bases, their recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
+| linux binary package repository (experimental; not published yet) | yes | yes | no | no | no | no |
+| Rust for R packages ("Rust and Go packages") | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | rustup's gnu or gnullvm host | rustup's gnullvm host, checked by cross builds only |
+| CI runner | ubuntu-latest | ubuntu-24.04-arm | macos-15-intel | macos-latest | windows-latest | windows-11-arm |
+
+What differs, and why:
+
+- readline is in the full flavor on linux and macOS only: Windows R has
+  its own console line editing. Memory profiling (`Rprofmem()`) is on in
+  every Windows variant and off on unix, as in CRAN's R (Variants).
+- No r-zig-tcltk wheel: the wheels wrap the minimal variant, which has
+  no Tcl/Tk. r-zig-native-tools is conda only (Windows).
+- The binary package repository serves linux only (`repo/README.md`).
+- `R_ZIG_SYSTEM_LIBS` (the distribution's libraries in `/usr`) is linux
+  only.
+- macOS: R and compiled packages run on macOS 13 or newer; compiling
+  packages needs macOS 15 or newer, zig 0.17's floor for its own
+  binary. Building R itself needs the macOS SDK.
+- linux: glibc 2.17 or newer, but the extras group's cmake (Kitware's
+  build) needs glibc 2.28 on aarch64.
+- Rust on Windows on ARM: R's lines for rustup's
+  `aarch64-pc-windows-gnullvm` host are checked by cross builds only,
+  until the Windows on ARM probe has run (`stress/README.md`).
+- The per-user library's name on Windows on ARM is `win-aarch64-zig`
+  (R's machine name), not the conda subdir's `win-arm64`.
+
 ## Use cases
 
 ### Install R from the built conda packages
@@ -48,11 +83,22 @@ flang-pixi's libomp (LLVM 23.1.5), which only universe has; conda-forge
 has an `llvm-openmp` too. With pixi's default (strict) channel priority
 the first channel that has a package name is the only one it takes that
 package from, so with conda-forge first the solve finds no `zig_*` build
-and fails. With conda or mamba, list universe first the same way
-(`-c https://prefix.dev/universe -c conda-forge`). r-zig uses this
+and fails. r-zig uses this
 libomp on every platform: it is the one R is built and tested with, and
 conda-forge's win-arm64 `libomp.dll` breaks parallel regions with more
 than six shared variables (data.table crashed).
+
+With conda, mamba or micromamba, list universe first the same way
+(mamba and micromamba take the same arguments):
+
+```bash
+conda create -n r-zig --override-channels -c https://prefix.dev/universe -c conda-forge r-zig-slim r-zig-toolchain
+conda activate r-zig
+Rscript -e 'R.version.string'
+```
+
+`--override-channels` keeps the channels a `.condarc` lists (such as
+`defaults`) out of the solve.
 
 `r-zig-slim` is R alone: it runs R and installs packages that need no
 compiling (R-only source packages and binary packages). It is the slim
@@ -389,17 +435,31 @@ licences in `<pkg>/rzig-bundled/`. The same binaries load in R from a
 conda env, in the r-zig wheel's R in a plain venv, and in R embedded in
 a Python from outside any conda env (ctypes, as rpy2 does), with no
 environment variable. Where a library of the same name is already
-loaded (an R with OpenMP has libomp), that one is used. The wheel's R
-creates its per-user library (`R_LIBS_USER`: `$XDG_DATA_HOME`, else
-`~/.local/share`, then `R/<platform>-zig/<x.y>`, such as
-`R/linux-aarch64-zig/4.6`) at its first start, so `install.packages()`
-installs there and later sessions find the packages. Where rpy2 would
+loaded (an R with OpenMP has libomp), that one is used. Every r-zig R
+names its per-user library (`R_LIBS_USER`) after its platform:
+`$XDG_DATA_HOME`, else `~/.local/share`, then `R/<platform>-zig/<x.y>`
+(`linux-64-zig`, `linux-aarch64-zig`, `osx-64-zig`, `osx-arm64-zig`,
+such as `R/linux-aarch64-zig/4.6`), and on Windows
+`%LOCALAPPDATA%\R\win-64-zig\<x.y>` on x64 and `win-aarch64-zig` on
+ARM. The wheel's R creates it at its first start, so
+`install.packages()` installs there and later sessions find the
+packages. Where rpy2 would
 find no other R (no `R_HOME`, no other `R` on `PATH`), it installs and
 finds the wheel's R with no setup, from a venv that is not activated
-too: `pip install r-zig`, then `pip install rpy2` (the wheel's
-`r_zig.pth` makes rpy2's source build on linux use its ABI mode, and
-points rpy2 at the wheel's R; with another R on `PATH` rpy2 uses that R
-as it does without r-zig; `repo/README.md`).
+too: install the r-zig wheel (`pip install r-zig` once it is on PyPI;
+until then from `dist/wheel`, "Build R as Python wheels"), then `pip
+install rpy2` (the wheel's `r_zig.pth` makes rpy2's source build use its
+ABI mode, and points rpy2 at the wheel's R; with another R on `PATH`
+rpy2 uses that R as it does without r-zig; `repo/README.md`). This
+works on linux (x86_64 and aarch64), macOS (both arches) and Windows
+x64. rpy2's API mode builds against the wheel's R too, on linux and
+macOS, with a C compiler: `R_HOME=$(python -c 'import r_zig;
+print(r_zig.r_home())') RPY2_CFFI_MODE=API pip install --no-binary
+rpy2-rinterface rpy2`, then run with `RPY2_CFFI_MODE=API` (the default
+stays ABI). With pixi's `[pypi-dependencies]` add r-zig first and
+install, then add rpy2: in one solve rpy2-rinterface's build finds no R,
+as with one pip command (`.github/devdocs/b15-wheel/PLAN.md`, F5, F6,
+F16 to F19, F24, F30).
 `repo/README.md` has the details, the layout and its ABI key, and how
 `.github/workflows/repo.yaml` builds and publishes it (behind a gate;
 nothing is published until it runs).
@@ -686,6 +746,29 @@ pip install 'ziglang>=0.17.1,<0.17.2' 'cmake>=4.4,<4.5'
 pip install --no-index --find-links dist/wheel r-zig-toolchain r-zig-recommended
 ```
 
+Once a release has put them on PyPI (`.github/devdocs/RELEASE.md`), the
+same from the index, at the release's build (`4.6.2.post<N>`, the same
+code as conda's `_N` and the GitHub Release `v4.6.2-<N>`):
+
+```bash
+pip install r-zig                 # R; packages that need no compiling
+pip install r-zig-toolchain       # + the compilers, the build tools and cmake
+pip install r-zig-recommended     # + MASS, Matrix, mgcv, survival, ...
+R --version
+```
+
+A front end that embeds R (littler, RInside, Rserve's executable,
+rpy2's API mode) links with `R CMD config --cppflags` and `--ldflags`,
+on every channel: Makeconf's `LIBS` names only the C library's own
+libraries (`-lm -ldl -lrt -lpthread` on linux, `-ldl -lm` on macOS,
+`-lm` on Windows), since libR names its own (b15-wheel F46). With the
+wheel, `pkg-config --cflags --libs libR` works too, with
+`PKG_CONFIG_PATH=<site-packages>/r_zig/R/lib/pkgconfig` (linux,
+macOS). R's headers need a C compiler that takes C23's enum base types
+(R_ext/Boolean.h's `typedef enum :int {...} Rboolean`, which R's own
+configure turns on for zig's clang): gcc 13 or newer, or clang; gcc 12
+(Debian 12's) stops there with `expected '{' before ':' token`.
+
 ziglang is an upstream zig build. On macOS it links its own libc++
 statically, so compiled C++ packages need no C++ runtime (with
 conda-forge's zig, which would link conda's shared libc++, rzig keeps
@@ -711,6 +794,10 @@ beside it:
   `R-<ver>-<flavor>-<platform>.tar.gz`, for example
   `R-4.6.2-slim-linux-64.tar.gz`. R alone, with its libraries: it runs R,
   installs packages that need no compiling and answers `R CMD config`.
+  A release has three flavors: `slim` (the conda package's features,
+  without Tcl/Tk), `minimal` (no OpenMP, ICU, cairo or libdeflate: the
+  wheel's R) and `full` (slim plus Tcl/Tk, readline, NLS, JPEG and
+  TIFF).
   Its
   `R_HOME/bin/toolchain` holds only rzig, the compiler front R's
   Makeconf names, and the object rzig adds to links (linux
@@ -814,6 +901,63 @@ attestation of every archive and wheel, and the source of every GPL,
 LGPL and MPL part (`R-<ver>-<build>-sources.tar` and its
 `SOURCES-MANIFEST.tsv`); none is published yet.
 
+#### Download and verify
+
+Once a release is published (none is yet), with curl and the
+[GitHub CLI](https://cli.github.com) for the attestation:
+
+```bash
+v=4.6.2; n=15; url=https://github.com/luciorq/r-zig-pixi/releases/download/v$v-$n
+curl -LO $url/R-$v-slim-linux-64.tar.gz -LO $url/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c R-$v-slim-osx-arm64.tar.gz.sha256
+gh attestation verify R-$v-slim-linux-64.tar.gz -R luciorq/r-zig-pixi \
+  --signer-workflow luciorq/r-zig-pixi/.github/workflows/release.yaml
+```
+
+Windows (cmd): `curl -LO` the `.zip` and its `.sha256`, compare
+`certutil -hashfile R-4.6.2-slim-win-64.zip SHA256` with it, then
+`tar -xf`. The `.sha256` files and `SHA256SUMS` are checksums; the
+archives, wheels and sources are attested.
+
+#### Requirements and limits
+
+- Linux: glibc 2.17 or newer, x86_64 or aarch64; musl (Alpine) is not
+  supported. `tar`, and `xz` for the compilers' `.tar.xz`: minimal
+  container images often lack it (the debian 12, ubuntu 20.04 to 24.04
+  and rocky 8 images; opensuse/leap's has no tar).
+- macOS: 13 or newer to run R, 15 or newer to compile packages.
+- Windows: 10 or 11 on x64, 11 on arm64.
+- The path: R does not support a directory with spaces in it (R's own
+  rule, R-admin, "Installing R under Unix-alikes" and "Installing R
+  under Windows"): R starts and installs R-only packages there, but
+  `R CMD config` and every compiled package stop at Makeconf's
+  `include`. Other non-ASCII characters work, on linux and macOS with a
+  UTF-8 locale (in the C locale R's `system2()` stops on such a path).
+  On Windows keep the directory you extract into within about 100
+  characters: the longest file is 120 characters below `R-4.6.2-zig\`
+  (MAX_PATH).
+- Moving the extracted tree, with packages installed in it, keeps them
+  working: CI builds packages there, renames the directory, and loads
+  and builds them again (verify-package's scenario 5, every platform).
+
+#### Downloads from a browser
+
+The programs are not signed. curl, pip and conda set no quarantine
+mark; a browser does.
+
+- macOS: `tar` copies the archive's quarantine attribute to every file,
+  and Gatekeeper then blocks R. Remove it after extracting and before R
+  first runs: `xattr -dr com.apple.quarantine R-4.6.2-zig` (after a
+  blocked first run, removing it was not enough).
+- Windows: System32's `tar -xf` and PowerShell's `Expand-Archive` do
+  not copy the Mark of the Web to the files; Explorer's "Extract all"
+  does, so run `Unblock-File` on the zip first if you use Explorer.
+  SmartScreen may ask before an unsigned program first runs from
+  Explorer; Smart App Control blocks unsigned programs.
+
+The facts behind these are in `.github/devdocs/b15-release/PLAN.md`
+(F5, F6, F9 to F11, F29, F30, F34).
+
 ### Older Linux HPC servers
 
 The Linux build targets glibc 2.17 by default (both the R build itself
@@ -851,8 +995,8 @@ dispatch of `build.yaml` on `main`, once, in the `conda-publish` job
 after all six `conda-package` legs passed, and only while the
 repository variable `CONDA_PUBLISH` is `true`; a push never publishes.
 That variable is a release switch: it is set only for a build-number
-bump's publish and deleted after it (build 13 was published on
-2026-11-26; chore-review-consistency M3).
+bump's publish and deleted after it (chore-review-consistency M3; the
+install section names universe's newest build).
 There is no self-hosted fleet — the former gamma/omicron/kappa runners
 were decommissioned in September 2026 and fully removed on 2026-09-24.
 Docs-only changes (`*.md`, `.github/devdocs/`, `LICENSE`) skip the
@@ -938,12 +1082,12 @@ release on all six platforms as a user gets it. The steps are
 ## More detail
 
 Build internals, platform-specific fixes, and the CI/publish pipeline are
-tracked in `.github/devdocs/`, one directory per branch. The current
-release's plan is `.github/devdocs/chore-release-14/PLAN.md` (build 15's
-tracks: `.github/devdocs/b15-*/`), and the
-steps every release follows are `.github/devdocs/RELEASE.md`. The
-original build design that code comments cite is
-`.github/devdocs/feat-zig-build/PLAN.md` (milestone 5, 2026-07).
+tracked in `.github/devdocs/`, one directory per branch.
+`.github/devdocs/README.md` maps them: the newest release's record, the
+current build's tracks and the history. The steps every release follows
+are `.github/devdocs/RELEASE.md`. The original build design that code
+comments cite is `.github/devdocs/feat-zig-build/PLAN.md` (milestone 5,
+2026-07).
 
 ## Licence
 
