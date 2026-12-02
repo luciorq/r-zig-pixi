@@ -50,6 +50,7 @@ which are history.
 | --- | --- |
 | `chore-release-15/` | Build 15's release: its user-facing notes (`NOTES.md`, which release.yaml puts into the GitHub Release); the release record joins it when build 15 is published |
 | `b15-blas/` | The openblas flavor on all six platforms, `sessionInfo()`'s BLAS and LAPACK on Windows (patch 0019), the win-64 pin's check, the smoke test's file-based run; its upstream drafts and probe programs |
+| `b15-docs/` | Build 15's documentation lane: README's platform table and install text for every channel, the release notes, CONVENTIONS' goals, LICENSE's busybox note, the old records' boxes and the backlog's next-wave list |
 | `b15-langs/` | Rust and Go through R's zig: rzig as cargo's linker and cc-rs's compiler on every OS, Windows' rustc link rules, Go's archiver, the TAR rule; the design study (prototypes, measurements on five platforms, the menu Q1 to Q4) and its implementation |
 | `b15-native/` | The native Windows build tools as the default (busybox-w32, GNU make, zip, pkgconf, the applet launcher and cygpath), no MSYS2 path for users, zip on every OS, long paths (busybox's patch 0004), the CRAN and Bioconductor census |
 | `b15-recipe/` | Build 15's recipe lane: rattler-build's linking check at zero (R's and glibc's libraries allowed, overlinking an error), macOS install names, the recipe tests' one environment reset, R CMD INSTALL --build in the tests, r-zig-tcltk on win-arm64; the next wave's `zig build conda` |
