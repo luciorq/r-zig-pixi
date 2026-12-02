@@ -640,8 +640,10 @@ test "a split on macOS and Windows: R's target and the floor on each compile; li
         try zigCc(&f, cat(&f, &.{ &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-framework", "Accelerate", "-F/x", "-O2", "-o", "x.so", a0 }, flibs(.macos) })),
         try command(c, &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-framework", "Accelerate", "-F/x", "-O2", "-o", "x.so", "a.f90" }),
     );
-    // every measured option, with its value
-    const refused: Args = &.{ "-bundle", "-weak_framework", "W", "-F", "/f", "-install_name", "n", "-current_version", "1", "-compatibility_version", "1", "-exported_symbols_list", "e", "-unexported_symbols_list", "u", "-bundle_loader", "b", "-multiply_defined", "suppress", "-force_load", "l.a", "-headerpad_max_install_names", "-single_module", "-flat_namespace", "-dead_strip", "-arch", "arm64", "-z", "now", "-u", "s", "-T", "t.ld", "-e", "main" };
+    // every measured option, with its value; -arch of R's arch (rzig
+    // stops at another: rust.zig)
+    const own_arch = if (builtin.cpu.arch == .aarch64) "arm64" else "x86_64";
+    const refused: Args = &.{ "-bundle", "-weak_framework", "W", "-F", "/f", "-install_name", "n", "-current_version", "1", "-compatibility_version", "1", "-exported_symbols_list", "e", "-unexported_symbols_list", "u", "-bundle_loader", "b", "-multiply_defined", "suppress", "-force_load", "l.a", "-headerpad_max_install_names", "-single_module", "-flat_namespace", "-dead_strip", "-arch", own_arch, "-z", "now", "-u", "s", "-T", "t.ld", "-e", "main" };
     try expectSplit(
         &.{cat(&f, &.{ &.{ m.fc, fl_macos, floors.macos_min_flag }, q, &.{ "a.f90", "-o", a0 }, m.flag })},
         try zigCc(&f, cat(&f, &.{ refused, &.{ "-o", "x", a0 }, flibs(.macos) })),

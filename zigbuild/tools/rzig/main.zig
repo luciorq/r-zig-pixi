@@ -49,7 +49,9 @@
 //! directory Makeconf names (Windows: gcc.exe and g++.exe, Makeconf.win's
 //! $(BINPREF)gcc and g++, zig-fc.exe, its FC, zig-ar.exe and
 //! zig-ranlib.exe, its AR and RANLIB, gcc-ar.exe and gcc-ranlib.exe, and
-//! ar.exe and ranlib.exe for CMake).
+//! ar.exe and ranlib.exe for CMake). Windows has one more copy, the build
+//! tools' usr/bin/dlltool.exe, which rustc runs from PATH
+//! (environment.zig's toolchain: it is R_HOME/bin/toolchain's rzig).
 //! On unix rzig replaces itself with the program it runs, zig or flang
 //! (execve); on Windows it runs it and exits with its exit code. A
 //! command of several steps (zig-fc's split) is run step by step on every
@@ -109,11 +111,13 @@
 //!   RZIG_TRACE=1       print the command rzig runs to stderr (one line,
 //!                      shell-quoted, a response file's words in place of
 //!                      its @file), then run it: R CMD INSTALL's log
-//!                      then shows every flag rzig added. Under `rzig
-//!                      build`, the compiles and the link are rzig's own
-//!                      children (tier1.zig, also tier 2's `rzig t1`), so
-//!                      the line shows after the command rzig build echoed,
-//!                      as under make. Before it: `self <path>`, each
+//!                      then shows every flag rzig added. Not dlltool's,
+//!                      whose stderr rustc reads as its failure (traces).
+//!                      Under `rzig build`, the compiles and the link are
+//!                      rzig's own children (tier1.zig, also tier 2's
+//!                      `rzig t1`), so the line shows after the command
+//!                      rzig build echoed, as under make. Before it:
+//!                      `self <path>`, each
 //!                      `environment <dir>` (`(conda)` or `(zig-libs)`
 //!                      after it), and `cache <dir>`, rzig's
 //!                      cache (cache.zig's root; `(none)` without one),
@@ -406,7 +410,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     if (dry_run) return printArgv(io, .stdout(), env, blocks.items);
-    if (ctx.on("RZIG_TRACE")) {
+    if (traces(&ctx, t)) {
         // what the environment rule saw: this binary's path, and the
         // environments it chose (environment.zig)
         ctx.warn("self {s}", .{ctx.self_exe orelse "(unknown)"});
@@ -446,6 +450,15 @@ pub fn main(init: std.process.Init) !u8 {
         .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
         else => run(&ctx, blocks.items[0].argv, if (zig_env) env else null),
     };
+}
+
+/// Whether RZIG_TRACE prints the command `t` runs. Not dlltool's: rustc
+/// takes any stderr of dlltool as its failure ("dlltool returns '0' on
+/// failure, so check for error output instead", rustc's archive.rs), so
+/// RZIG_TRACE=1 stopped every raw-dylib import library of a windows-gnu
+/// crate (b15-langs Q2 A, F16).
+fn traces(ctx: *Ctx, t: Tool) bool {
+    return t != .dlltool and ctx.on("RZIG_TRACE");
 }
 
 /// One command rzig runs or prints: its argv, and whether it is zig's,
@@ -785,4 +798,14 @@ test "rzig's root panic and debug are crash.zig's (K4)" {
     // rzig-test's root is zig's test runner, so tier1.zig's crash test
     // runs testdata/crash.zig's decls, never these
     comptime std.debug.assert(panic == crash.panic and debug == crash.debug);
+}
+
+test "RZIG_TRACE: every command but dlltool's, whose stderr rustc reads as a failure (b15-langs)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    try std.testing.expect(!traces(&f.ctx, .cc));
+    try f.env.put("RZIG_TRACE", "1");
+    for ([_]Tool{ .cc, .cxx, .fc, .ar, .ranlib, .nm, .windres, .as }) |t| try std.testing.expect(traces(&f.ctx, t));
+    try std.testing.expect(!traces(&f.ctx, .dlltool));
 }
