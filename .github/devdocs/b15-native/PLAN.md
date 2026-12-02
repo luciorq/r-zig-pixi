@@ -568,6 +568,14 @@ says so.
   the fold); r-zig-native-tools stays for the next release (ND-D2).
 - The Windows session's R_ZIG_TOOLCHAIN_ENV entry, open here until the
   review, is closed by R1 (N-27, F41).
+- Next wave (ND-LP2): make.exe's directory reading past MAX_PATH (F54:
+  an opendir/readdir for make's Windows build in place of mingw-w64's)
+  and, with the setting off, its stat; zip.exe leaving out files past
+  MAX_PATH (F55). busybox: `cd` past MAX_PATH, link(), symlink(),
+  readlink() and realpath() (patch 0004's header); upstream's
+  FEATURE_LONG_PATHS if it is merged (F51).
+- Lane docs: LICENSE's busybox-w32 note (UD-3 a) covers patches 0001 to
+  0004.
 
 ## Integration (2026-11-30)
 
@@ -739,6 +747,84 @@ five commits, one each, with COMMITS.md's messages.
   `14 → 15` entry with the fixups' changes: no r-zig-msys2-tools and no
   package depending on an m2 package (ND-D1 e), busybox copies for sh
   and bash only (ND-D6 a), r-zig-native-tools empty and exact (ND-D2).
+
+## Long paths (build-15 final wave, 2026-12-01)
+
+The blocker langs' kappa round 1 found (b15/integration/MERGE-LOG.md,
+"Open for the final workflow"): since ND-D1 e busybox-w32 is the only rm
+under R CMD, and its `rm -Rf` could not remove a path past MAX_PATH (260
+characters), although kappa has LongPathsEnabled=1; build 14's MSYS2 rm
+could. gifski's Makevars.ucrt and tok's rust_clean failed after a good
+cargo build. Evidence and scripts: b15/final/longpath/ (ev/, kt/,
+kstage/, logs/). Series tree 20e3cb20 plus this section's commit; lock
+1cf4c9cd521a on gamma, delta and kappa.
+
+### Decisions
+
+| id | question | options (chosen ★) | reason |
+|---|---|---|---|
+| ND-LP1 | busybox-w32 and paths past MAX_PATH | (a) longPathAware in busybox.exe's manifest (upstream's long_paths line); (b) ★ r-zig patch 0004-long-paths: busybox's file calls take a long path in its `\\?\` form (GetFullPathNameW's absolute path), as MSYS2 and Git for Windows (core.longpaths) do; (c) both | (b) works with the system setting off, Windows' default, and on; (a) only with it on (F46): CI's runners and kappa have it on (F50), a user's machine mostly not, so (a) would pass CI and fail users. (a) also keeps opendir's own 257-character limit (F48: ls, find, cp -R and rm -Rf of a deeper tree fail). (c) adds to (b) only `cd` into a directory past MAX_PATH, where Windows then starts no program (F49), and needs the toolchain build to patch a .rc file. (b) is the smallest: 154 lines added and 22 removed in two .c files, nothing in the build, +1.5 KB per exe. Upstream's maintainer prefers (a) behind a FEATURE_LONG_PATHS option, off by default and not merged; a `\\?\` PR (#564) is open (F51). If upstream ships FEATURE_LONG_PATHS, r-zig can turn it on and keep 0004 for machines with the setting off |
+| ND-LP2 | make.exe and zip.exe, which have their own limits (F54, F55) | (a) ★ record them; the next wave fixes make's directory reading (an opendir/readdir for its Windows build in place of mingw-w64's, which reads a directory past MAX_PATH from an unset buffer) and decides zip; (b) fix make here | the blocker's cells pass with 0004 alone (F57): a package's makefile names cargo's library (gifski's, 130-odd characters under R's TMPDIR), not the build scripts' directories, and R CMD INSTALL --build zips the installed package, whose paths are short (I). pkgconf, rzig and R itself take a long path with the setting on (F56); with it off, R fails as R does without r-zig (its front ends are longPathAware only, F52) |
+| ND-LP3 | where the check lives | ★ recipe/test-build-tools.R's Windows block: a tree of 287 characters made, changed, copied, moved, archived, listed and removed by busybox through sh, then removed by rm started from R; each path checked by busybox | it runs in conda-package (r-zig-build-tools' test), CI's windows-latest and windows-11-arm legs, and kappa; busybox.exe is not longPathAware, so 0004's code runs there as on a machine with the setting off. It fails with the series' busybox (F58) |
+| ND-LP4 | busybox's `link` (the launcher's link.exe) under R CMD comes before MSVC's link.exe | ★ keep | Rtools45's usr/bin and Git for Windows' have a link.exe too (GNU coreutils 8.32's), as build 14's MSYS2 set had: a package meets the same name under Rtools45. Only an MSVC-host rustc (conda-forge's) starts a bare `link.exe` from PATH, when it finds no Visual C++ tools itself (F53); that host builds none of R's Rust packages with or without the name (b15-langs F15, R7) |
+
+Who: lane native's default for the final wave (2026-12-01); the user
+may override ND-LP1 (to (c)) and ND-LP2 (to (b)).
+
+### Findings
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F45 | V | reproduced, kappa (LongPathsEnabled=1): the series' busybox (patches 0001-0003, delta's cross build `d0ab938a0f27`) fails every operation on a tree with a 276-character directory and files of 280 and 350 characters, under its sh with PATH = System32 (mkdir -p, redirection, touch, cat, test, ls, find, chmod, sed -i, mv, cp -R, tar c and x, rm -Rf, rmdir; du exits 0 counting 4 of the tree's 24 KB; ev/deep-kappa.tsv, column v0; "can't remove '...out': Directory not empty" in ev/deep-kappa-stderr.log), and so does its rm.exe started from cmd. Under R CMD sh in the compile tree (logs/kappa/B-deep-rcmd-series.tsv) the same rows fail, and gifski's and tok's cells fail at their `rm -Rf` again (logs/rust-cells.tsv, series-* rows; logs/collect/series-*/install.log: Makevars.ucrt:14, Makevars.win:36) |
+| F46 | V | Windows' file calls and a path past MAX_PATH (kappa, Windows 11 Pro 22621; ev/probe-kappa.txt, ev/lpprobe.c.txt): without longPathAware (RtlAreLongPathsEnabled() = 0) the ANSI calls (CreateDirectoryA, CreateFileA, GetFileAttributesExA, FindFirstFileExA, MoveFileExA, DeleteFileA, RemoveDirectoryA), the wide ones and the UCRT's narrow ones (_mkdir, _open, _stat64, rename, _unlink, _rmdir) fail on plain paths of 300, 1000 and 2000 characters (error 3) and succeed on their `\\?\` form; with longPathAware (RtlAreLongPathsEnabled() = 1, the setting on) both forms succeed. So busybox's ANSI calls take the `\\?\` form with no change to wide calls. Windows needs the program's longPathAware and the system's LongPathsEnabled together (Microsoft's "Maximum Path Length Limitation"; A for the setting-off case, which kappa cannot show: a program without longPathAware behaves the same) |
+| F47 | V | busybox-w32's causes (FRP-6354-g5f09fb446): busybox.exe's manifest (win32/resources/resources.rc) has no longPathAware (F16); its file calls are ANSI or the C runtime's, with the path as given (win32/mingw.c); opendir() (win32/dirent.c) returns ENAMETOOLONG for a name of 258 characters or more; mkstemp() (sed -i's temp file) opens with the C runtime's open, not the wrapper |
+| F48 | V | four busybox builds on that tree, kappa, the setting on (ev/deep-kappa.tsv; kt/deep.sh, kt/deep.bat; delta's cross builds, conda-forge zig): v0 (the series') fails 25 of 26 rows; vA (the manifest only, upstream's line) fails ls, find, cp -R and rm -Rf by absolute paths (opendir's limit; du counts 12 KB) and passes the rest, relative paths under 258 characters included; vB (patch 0004 only) passes all but `cd` into the 276-character directory; vC (both) passes all 26. rm.exe (the launcher) started from cmd: v0 fails, vA, vB and vC pass. vB is not longPathAware, so its column is (b)'s result with the setting off as well as on (F46) |
+| F49 | V | a current directory past MAX_PATH (kappa, ev/cwd-kappa.txt): vC's sh changes into a 277-character directory and runs `pwd` and an applet in its own process there, but starts no program: vB's and vC's busybox.exe and System32's cmd.exe all fail with "Invalid argument" (CreateProcess) |
+| F50 | V | GitHub's Windows runners set LongPathsEnabled=1: actions/runner-images' Configure-BaseImage.ps1 ("Enable long path behavior", `Set-ItemProperty ... LongPathsEnabled -Value 1`) is in build.windows-2025.pkr.hcl (windows-latest) and build.windows-11-arm64.pkr.hcl (windows-11-arm) (ev/github-runners-and-upstream.txt, read 2026-12-01; I: the runs use these images). Windows' default is 0 (A) |
+| F51 | V | upstream busybox-w32: issue #562 and PR #564 (`\\?\` and wide calls; open; the maintainer prefers the manifest), branch long_paths commit ed525e2 (FEATURE_LONG_PATHS, default n: longPathAware and wide calls in opendir, readdir and get_file_attr; needs LongPathsEnabled), in neither master nor FRP-6354 (ev/upstream-ed525e2.patch.txt) |
+| F52 | V | R 4.6.2's front ends are longPathAware only (src/gnuwin32/front-ends/*.manifest; build.zig's manifest for them, line 2802): R takes a long path with the setting on, as F56 shows |
+| F53 | V | Rtools45 on kappa: C:\rtools45\usr\bin\link.exe is "link (GNU coreutils) 8.32"; Git for Windows has usr\bin\link.exe. langs round 1's conda-forge rust (MSVC host) ran a bare `link.exe` and got busybox's ("Usage: link FILE LINK", b15/lanes/langs/ev/test-kappa-r1/B/raw/runs/cfrust-rxtpl/install.log); kappa has Visual Studio 2022 Build Tools without the VC tools. rustc runs the link.exe of Visual C++ tools it finds itself before trying PATH (I) |
+| F54 | V | make.exe (GNU make 4.4.1 built with zig, longPathAware), kappa, the setting on (kstage/lp-tools.R, logs/kappa/lp-tools-tree-0004.tsv): a target in a 279-character directory stops make with "make: *** readdir <dir>: Illegal byte sequence.  Stop.", for the build, an up-to-date run and `$(wildcard)`; `make -C` into it: "getcwd: Result too large". make's Windows build uses mingw-w64's opendir (zig's lib/libc/mingw/misc/dirent.c), which copies `_tfullpath(szFullPath, szPath, MAX_PATH)`'s result unchecked: past MAX_PATH the buffer is unset |
+| F55 | V | zip.exe (Info-ZIP 3.0 built with zig, longPathAware), the same tree and setting: `zip -r -q t.zip target` exits 0 with the 2 files under 260 characters and without the one under the 279-character directory (busybox's unzip lists 2) |
+| F56 | V | the same tree and setting: pkgconf finds a .pc in the 279-character directory through PKG_CONFIG_PATH; rzig's gcc.exe compiles a source there with an include from there into an object there, with conda-forge's and upstream zig; R's dir.create(recursive), writeLines, file.exists, readLines, list.files(recursive), file.copy, file.rename and unlink(recursive) on 288 to 294 characters all work (logs/kappa/lp-tools-tree-0004.tsv) |
+| F57 | V | the blocker's cells, kappa, the compile tree with patch 0004 (busybox `865ac04bfba0`), test-kappa-r1's driver at its path lengths (runs-lp1 for runs) and R's default TMPDIR under it: cf-gnu-gifski-gnu, cf-gnullvm-gifski-gnu, up-gnu-gifski-gnu, up-gnullvm-gifski-gnu, cf-gnullvm-tok, up-gnullvm-tok and cf-gnu-tok install, load and pass their smoke, with UCRT, kernel32 and synch imports, nothing in HOME or rzig's cache (logs/rust-cells.tsv; the `rm -Rf ... ./rust/target` lines and "DONE" in logs/collect/*/install.log). With the series' busybox put back in usr/bin, cf-gnullvm-gifski-gnu and cf-gnullvm-tok fail at their rm again (F45) |
+| F58 | V | recipe/test-build-tools.R with the compile tree's Rscript and PATH = System32 (kappa, logs/kappa/A-test-build-tools.log): every block OK, the new one "busybox makes, copies, moves, archives and removes a tree of 287 characters"; test-native-tools.R OK; verify-toolchain: "123 tools run with PATH = System32; busybox.exe and 2 copies, 87 launcher names". The new block fails with the series' busybox ("Kappa checks") |
+
+### Kappa checks (2026-12-01, the heavy lock 14:47-15:24, 15:46 and 15:47)
+
+| what | result |
+|---|---|
+| `pixi run package-toolchain` (busybox with 0004 built by the toolchain build, conda-forge's win-64 zig), `verify-toolchain`, `build`, `compile-tree` | ok; R-4.6.2-win-64-build-tools.zip 4,418,792 B (4,412,282 before, ND-D6's measure); usr/LICENSES/busybox-w32/patches/ has 0001-0004 |
+| recipe/test-build-tools.R, test-native-tools.R | ok (F58) |
+| kt/deep.sh under `Rcmd.exe sh`, the tree's busybox and the series' (logs/deep-rcmd.tsv) | 0004: 24 of 25 rows ok, `cd` into 277 characters fails as designed (F49); series: 24 of 25 fail, du exits 0 (F45) |
+| lp-tools.R: make, zip, pkgconf, rzig with both zigs, R | F54, F55, F56 |
+| the Rust cells | F57: 7 of 7 ok with 0004; 2 of 2 fail with the series' busybox |
+| the check bites (kstage/C.bat, D.bat) | test-build-tools.R with the series' busybox in usr/bin stops earlier, at the busybox block (that exe is not SOURCES' file); its deep-tree block alone (kstage/lp-block.R, the block's text verbatim): mkdir fails with the series' busybox, OK with 0004's (286 characters); test-build-tools.R with 0004's back: every block OK (logs/kappa/C-*.log, D-*.log) |
+
+### Not verified
+
+- The system setting off on a real machine: kappa keeps it on (no
+  registry change); vB, which is not longPathAware, stands for it (F46,
+  F48), as does CI's runners' busybox (setting on, no manifest).
+- win-arm64 on hardware: 0004 builds for aarch64-windows-gnu with both
+  zigs (delta, ev/bb-matrix.tsv); CI's windows-11-arm legs run the new
+  check.
+- Upstream zig's busybox on Windows hosts: delta's cross builds with
+  upstream zig (ev/bb-matrix.tsv); kappa built with conda-forge's.
+- Paths with non-ASCII names past MAX_PATH (a 255-character component in
+  UTF-8 can pass find data's 260 bytes; upstream's wide readdir is for
+  that).
+
+### Commits (the user commits; b15/final/longpath/)
+
+1. `fix: busybox-w32 takes paths past MAX_PATH in their \\?\ form, so a package's rm -Rf of a cargo target directory works on Windows (b15-native ND-LP1)`:
+   zigbuild/busybox/patches/0004-long-paths.patch (new),
+   zigbuild/busybox/build.zig, zigbuild/toolchain/busybox.zig (the
+   patch lists, and the manifest note), recipe/test-build-tools.R
+   (ND-LP3), recipe/recipe.yaml (r-zig-build-tools' file list and the
+   14 → 15 entry).
+2. `docs: the b15-native record of long paths: busybox's patch 0004, make, zip and R, GitHub's runners and the link applet (ND-LP1 to ND-LP4)`:
+   this section and the open items.
 
 ## Proposed commits (the user commits)
 
