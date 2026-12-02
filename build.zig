@@ -1004,24 +1004,23 @@ pub fn build(b: *std.Build) !void {
         // linux: conda-forge's libtcl8.6.so and libtk8.6.so carry no
         // DT_SONAME, and for such a library lld records in DT_NEEDED the
         // path it was given, which zig makes the env's absolute one. So
-        // tcltk.so named the build machine, vendor-libs.sh's walk (ldd, by
-        // name) never copied the two, and anywhere else library(tcltk)
-        // failed in dyn.load. The link takes copies that carry their own
-        // file name as DT_SONAME instead (patchelf, in the cache, used for
-        // this link only, never installed): tcltk.so then needs them by
-        // name, through its relative rpath in <prefix>/lib, where
-        // vendor-libs.sh copies the env's. (macOS: their install names are
-        // @rpath/..., nothing to do.)
+        // tcltk.so named the build machine, the vendor walk (by name) never
+        // copied the two, and anywhere else library(tcltk)
+        // failed in dyn.load. The link takes zig-built stand-ins for the
+        // two instead (soStub, used for this link only, never installed):
+        // tcltk.so then needs them by name, through its relative rpath in
+        // <prefix>/lib, where vendorSteps copies the env's, and its
+        // Tcl and Tk references, left undefined by the link, bind to those
+        // at load time. (Until build 15 a patchelf copy of each with its
+        // file name as DT_SONAME, b15-rzig RV8. macOS: their install names
+        // are @rpath/..., nothing to do.)
         var libs = std.ArrayList(u8).empty;
         var lt = std.mem.tokenizeScalar(u8, ctx.subst.get("TCLTK_LIBS").?, ' ');
         while (lt.next()) |tok| {
-            if (ctx.os == .linux and (std.mem.eql(u8, tok, "-ltcl8.6") or std.mem.eql(u8, tok, "-ltk8.6"))) {
-                const so = b.fmt("lib{s}.so", .{tok[2..]});
-                const named = b.addSystemCommand(&.{ "patchelf", "--set-soname", so, "--output" });
-                named.setName(b.fmt("{s} with DT_SONAME", .{so}));
-                const copy = named.addOutputFileArg(so);
-                named.addFileArg(.{ .cwd_relative = ctx.absSub("{s}/lib/{s}", .{ ctx.conda, so }) });
-                m.addObjectFile(copy);
+            if (ctx.os == .linux and std.mem.eql(u8, tok, "-ltcl8.6")) {
+                m.addObjectFile(soStub(&ctx, "tcl8.6", "Tcl_CreateInterp"));
+            } else if (ctx.os == .linux and std.mem.eql(u8, tok, "-ltk8.6")) {
+                m.addObjectFile(soStub(&ctx, "tk8.6", "Tk_Init"));
             } else {
                 try libs.appendSlice(arena, tok);
                 try libs.append(arena, ' ');
@@ -3143,6 +3142,31 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
     lib.each_lib_rpath = false;
     macHeaderpad(ctx, lib);
     return lib;
+}
+
+/// A link-time stand-in for the env's lib<name>.so (linux): a shared
+/// library zig builds with DT_SONAME lib<name>.so and one function,
+/// `symbol`, which the library linked against it calls (tcltk.c calls
+/// Tcl_CreateInterp and Tk_Init). Zig links shared libraries
+/// --as-needed, so a stub with no symbol the link uses would leave no
+/// DT_NEEDED at all; with it, lld records lib<name>.so by name. The
+/// link's other references to the real library stay undefined (a shared
+/// library may leave them so) and bind to it at load time. Never
+/// installed or loaded (b15-rzig RV8).
+fn soStub(ctx: *const Ctx, name: []const u8, symbol: []const u8) std.Build.LazyPath {
+    const b = ctx.b;
+    const mod = b.createModule(.{
+        .target = ctx.target,
+        .optimize = .ReleaseSmall,
+        .strip = true,
+        .root_source_file = b.addWriteFiles().add(b.fmt("{s}_stub.zig", .{name}), b.fmt(
+            \\//! lib{s}.so for a link only (build.zig, soStub): its name and
+            \\//! one function the linked library calls.
+            \\export fn {s}() callconv(.c) void {{}}
+            \\
+        , .{ name, symbol })),
+    });
+    return b.addLibrary(.{ .linkage = .dynamic, .name = name, .root_module = mod }).getEmittedBin();
 }
 
 /// The BLAS link contract for binary packages (backlog M-23,
