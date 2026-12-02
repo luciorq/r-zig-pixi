@@ -86,12 +86,15 @@ excepted), and that every wheel says the same version.
 
 1. The release code is on one sha: a release PR with the `full-ci` and
    `upstream-zig` labels (build-r full tier and upstream-zig), plus the
-   stress gate's dispatches on it (stress/README.md, "The release gate":
-   strict legs for conda-forge's zig on both distributions, upstream
-   zig, and the full and openblas variants). Read every result table row
-   by row, never just the job status. Their Windows legs are the full
-   Windows stress every release needs since build 15: rzig's Windows
-   link rules for Rust act on every package DLL (b15-langs M3).
+   stress gate's four dispatches on it (stress/README.md, "The release
+   gate": strict legs for conda-forge's zig on both distributions,
+   upstream zig, and the full and openblas variants) and the Windows on
+   ARM probe (stress/README.md, "The Windows on ARM probe": R's Rust
+   lines for aarch64-pc-windows-gnullvm have run on no host until it
+   does, b15-langs Q3 A). Read every result table row by row, never just
+   the job status. The gate's Windows legs are the full Windows stress
+   every release needs since build 15: rzig's Windows link rules for
+   Rust act on every package DLL (b15-langs M3).
 2. The bump: `build.number` is the number after universe's newest on
    every subdir (`pixi run -e pkg conda-channel-list universe <subdir>`
    for linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64).
@@ -108,6 +111,11 @@ excepted), and that every wheel says the same version.
    commit). The PyPI names are still free or ours (setup 1).
 6. The rehearsal (below) is planned: it runs after the merge (Publish
    1) and before Publish 2.
+7. In the release PR, before item 1's runs: move the CRAN snapshot date
+   of the package tests (scripts/env.sh, `R_ZIG_CRAN`, a Posit Package
+   Manager date) to a recent day, and run contract, pkg-parity and
+   hermetic once with it (b15-rzig RV11; this line is the only record of
+   when the date moves).
 
 ## Publish
 
@@ -231,7 +239,10 @@ next build number (final review REL-3).
 5. The release record gets the run ids, the date and the build strings;
    the recipe comment on the published number is updated; open records
    that waited for "published as `_N`" are closed; README lines that
-   said "not published yet" change.
+   said "not published yet" change. README's install section names the
+   published build and its date (the one place that names it:
+   stress/README.md and README's CI section point there), and the
+   release table of `.github/devdocs/README.md` gets the row.
 6. Only now may older `_N-1` files be deleted from universe, if at all.
 
 ## When a step fails
