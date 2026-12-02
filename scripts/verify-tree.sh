@@ -22,6 +22,7 @@
 #     (pkgconf) excepted;
 #   - Makeconf names no build path and has no rpath; CPPFLAGS and LDFLAGS
 #     are empty; FLIBS is the bare -lflang_rt.runtime; FC is zig-fc;
+#     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1);
 #   - Windows (every tree): CRAN's layout, Makeconf's R_ARCH is /x64 and
 #     its NM_FILTER CRAN's, R_HOME/bin has R.exe and Rscript.exe, and
 #     every front-end carries R's UTF-8 manifest; gnuwin32's doc/html/
@@ -326,11 +327,18 @@ for v in CPPFLAGS LDFLAGS; do
   grep -Eq "^$v = *"$'\r'"?\$" "$mk" || bad="$bad $v-not-empty"
   if [ "$OS" != windows ] && grep -Eq "'$v=" "$mk"; then bad="$bad $v-in-configure-line"; fi
 done
+# LIBS (R CMD config --ldflags) names the C library's own libraries
+# alone (b15-wheel W1, F46): a front end links -lR, and libR names the
+# rest itself; the tree holds those under their soname only.
+libs="$(sed -n 's/\r$//; s/^LIBS = *//p' "$mk")"
+for w in $libs; do
+  case "$w" in -lm | -ldl | -lrt | -lpthread) ;; *) bad="$bad LIBS:$w" ;; esac
+done
 if [ -n "$bad" ]; then
   echo "error: ${mk#$TREE/} names build paths or lacks the relative forms:$bad" >&2
   exit 1
 fi
-echo "== Makeconf verified: no build path, no rpath, CPPFLAGS and LDFLAGS empty, FLIBS = -lflang_rt.runtime, FC = zig-fc"
+echo "== Makeconf verified: no build path, no rpath, CPPFLAGS and LDFLAGS empty, FLIBS = -lflang_rt.runtime, FC = zig-fc, LIBS = ${libs:-(empty)}"
 
 # A file's line, compared whole with its CR dropped: R's Windows files
 # have CRLF ends, and so does a checkout with autocrlf (C20). (Not grep

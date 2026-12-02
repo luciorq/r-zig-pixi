@@ -729,6 +729,17 @@ pub fn build(b: *std.Build) !void {
     // R's own build keeps the absolute values (ctx.subst).
     try ctx.mk_subst.put("CPPFLAGS", "");
     try ctx.mk_subst.put("LDFLAGS", "");
+    // Makeconf's LIBS (`R CMD config --ldflags`, which a front end such as
+    // rpy2's API mode, littler or RInside links with) keeps only the C
+    // library's own -lm -ldl -lrt -lpthread on every channel (b15-wheel
+    // W1, F46; decision WD5 a): libR names its own libraries (DT_NEEDED,
+    // LC_LOAD_DYLIB) and its rpath finds them, so a front end needs -lR
+    // alone, and the standalone tree and the wheel hold the env's
+    // libraries under their soname only (no libpcre2-8.so for
+    // -lpcre2-8). R's configure strips the static ones on darwin for the
+    // same reason (configure.ac: "not part of a binary distribution").
+    // R's own link keeps the S-table's LIBS (ctx.subst).
+    try ctx.mk_subst.put("LIBS_PKGS", try makeconfLibs(b.allocator, try substKey(&ctx, "LIBS_PKGS")));
     // openblas has no vendored config of its own (F3.2: a link-time swap),
     // so it inherits the internal-BLAS S-table, and with it Makeconf's
     // BLAS_LIBS `-lRblas` and LAPACK_LIBS `-lRlapack`: since backlog M-23
@@ -3906,6 +3917,23 @@ fn makeconfValue(ctx: *const Ctx, raw: []const u8) ![]const u8 {
     v = try std.mem.replaceOwned(u8, a, v, "\\$", "$");
     v = try std.mem.replaceOwned(u8, a, v, "\\\"", "\"");
     return v;
+}
+
+/// Makeconf's LIBS from the S-table's LIBS_PKGS: its -lm, -ldl, -lrt and
+/// -lpthread words, in their order, and nothing else (no -L, no other
+/// library). linux minimal: `-lrt -ldl -lm`; macOS: `-ldl -lm`.
+fn makeconfLibs(a: std.mem.Allocator, raw: []const u8) ![]const u8 {
+    var kept: std.ArrayList([]const u8) = .empty;
+    var words = std.mem.tokenizeAny(u8, raw, " \t");
+    while (words.next()) |w| {
+        for ([_][]const u8{ "-lm", "-ldl", "-lrt", "-lpthread" }) |sys| {
+            if (std.mem.eql(u8, w, sys)) {
+                try kept.append(a, w);
+                break;
+            }
+        }
+    }
+    return std.mem.join(a, " ", kept.items);
 }
 
 /// Whether two paths name the same directory, by real path (what
