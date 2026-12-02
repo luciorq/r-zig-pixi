@@ -178,6 +178,15 @@ for t in $tc_names; do
     exit 1
   fi
 done
+
+# No utils/iconvlist on any OS: iconvlist() returns the linked converter's
+# own list (HAVE_ICONVLIST, which build.zig requires of every config), and
+# the file was the build machine's `iconv -l` (build.zig's
+# installStaticTree; b15-hostleaks-small HL1).
+if [ -e "$TREE/$rh/library/utils/iconvlist" ]; then
+  echo "error: $rh/library/utils/iconvlist is there: R's build writes none (a tree from an older build: build into a clean prefix)" >&2
+  exit 1
+fi
 # And nothing else is there (B19, B30): the toolchain groups' files
 # (openmp/, usr/) are the toolchain tree's (zig-toolchain.sh,
 # verify-toolchain.sh), whose archives a user extracts beside this tree's.

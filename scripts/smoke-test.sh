@@ -72,6 +72,10 @@ R_SMOKE_VARIANT="$VARIANT" R_SMOKE_BLAS="$BLAS" run_r '
   # or quartz. long.double is intentionally not asserted: on arm64 macOS
   # long double IS double (hardware fact; CRAN arm64 builds report FALSE).
   stopifnot(caps[["iconv"]], caps[["libcurl"]])
+  # iconvlist(): the list of the converter R links, and no utils/iconvlist
+  # file (build.zig installStaticTree; b15-hostleaks-small HL1)
+  ic <- iconvlist()
+  stopifnot(length(ic) > 100L, "UTF-8" %in% ic, !nzchar(system.file("iconvlist", package = "utils")))
   if (!windows) stopifnot(!caps[["X11"]], !caps[["aqua"]])
   cat("long.double:", caps[["long.double"]], "(informational)\n")
 

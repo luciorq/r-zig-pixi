@@ -39,6 +39,9 @@ stopifnot(
   caps[["libcurl"]],
   caps[["tcltk"]] == !arm64, !caps[["jpeg"]], !caps[["tiff"]], !caps[["NLS"]]
 )
+## iconvlist(): Riconv.dll's own list; no utils/iconvlist file on any OS
+## (build.zig's installStaticTree)
+stopifnot(length(iconvlist()) > 100L, !nzchar(system.file("iconvlist", package = "utils")))
 ## the cairo devices draw: winCairo.dll loads on first use, and
 ## capabilities("cairo") is TRUE even when it cannot load
 f <- tempfile(fileext = ".svg"); svg(f); plot(1:10); invisible(dev.off())

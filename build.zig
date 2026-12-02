@@ -2389,11 +2389,8 @@ fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win
     // unix, installed under the Windows R_HOME layout.
     installCommonPayload(ctx);
 
-    // No utils/iconvlist on Windows, as upstream (utils/Makefile.win has
-    // no iconvlist target, unlike Makefile.in's `iconv -l`): config.h's
-    // HAVE_ICONVLIST makes iconvlist() return Riconv.dll's own list, and R
-    // reads the file only when that list is empty (base's New-Internal.R).
-    // No recipe package has an iconv.exe (b13-leftovers item 1).
+    // No utils/iconvlist, as on unix (installStaticTree says why);
+    // upstream's utils/Makefile.win has no iconvlist target either.
 
     return libstage;
 }
@@ -3704,6 +3701,9 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
         .{ "HAVE_OPENMP_SIMDRED", f.openmp_r },
         .{ "HAVE_LIBREADLINE", f.readline },
         .{ "R_MEMORY_PROFILING", f.memory_profiling },
+        // every variant, every OS: iconvlist() takes the linked converter's
+        // own list, and no utils/iconvlist ships (installStaticTree)
+        .{ "HAVE_ICONVLIST", true },
     };
     for (defines) |d| try rows.append(b.allocator, .{ .file = "config.h", .what = d[0], .want = d[1], .have = hasDefine(config_h, d[0]) });
     // unix configure defines HAVE_OPENMP whenever the compiler has it,
@@ -4492,10 +4492,14 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // share/ and doc/ wholesale from the source tree
     installCommonPayload(ctx);
 
-    // utils iconvlist (basepkg iconvlist target: `iconv -l`)
-    const iconv_run = b.addSystemCommand(&.{ "iconv", "-l" });
-    const iconv_out = iconv_run.captureStdOut(.{});
-    _ = libstage.addCopyFile(iconv_out, "utils/iconvlist");
+    // No utils/iconvlist, on any OS: every vendored config.h defines
+    // HAVE_ICONVLIST (checkVariantConfig stops the build otherwise), so
+    // iconvlist() returns the list of the converter R links (libiconv,
+    // Riconv.dll) and reads the file only when that list is empty (base's
+    // New-Internal.R). Upstream's unix Makefile wrote the build machine's
+    // `iconv -l`, another converter's list and the only host program
+    // R's build ran on linux (b15-hostleaks-small HL1, D-I1 a; Windows
+    // since b13-leftovers L1). verify-tree.sh checks there is none.
 
     return libstage;
 }
