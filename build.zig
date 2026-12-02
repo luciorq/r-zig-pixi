@@ -2149,6 +2149,26 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     const mkc_wf = b.addWriteFiles();
     const mkc_out = mkc_wf.add("Makeconf", mkc);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(mkc_out, ctx.rhomeInstallDir("etc/x64"), "Makeconf").step);
+    // etc/x64/Makevars.site (b15-langs Q2 A, F17): cargo's linker for a
+    // package whose Makevars.win exports its own CARGO_LINKER to cargo
+    // (savvy's template and string2path: `CARGO_LINKER =
+    // x86_64-w64-mingw32.static.posix-gcc.exe`, Rtools' name, which r-zig
+    // has not): R_ZIG_CARGO_LINKER when set and not empty, as for
+    // Rcmd_environ's CARGO_TARGET_<T>_LINKER (rustEnv), else R's gcc.exe,
+    // rzig. R CMD INSTALL runs make with `-f Makevars.win -f Makeconf -f
+    // Makevars.site -f winshlib.mk` then the user's Makevars, so this
+    // assignment wins over the package's and a user Makevars' over it;
+    // R_MAKEVARS_SITE names another file (or, set empty, none) instead.
+    // $(R_HOME), so the tree stays relocatable. rzig build (tier 1) reads
+    // it as make would (pkgplan.zig; makefile.zig has $(or)), an
+    // assignment of a variable no compile line names.
+    const site_wf = b.addWriteFiles();
+    const site = site_wf.add("Makevars.site",
+        \\## r-zig: cargo's linker for packages whose Makevars.win exports CARGO_LINKER (Rtools' gcc there): R_ZIG_CARGO_LINKER, else R's C compiler.
+        \\CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)
+        \\
+    );
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc/x64"), "Makevars.site").step);
 
     // Library/bin/R.bat and Rscript.bat: a conda env's activation puts
     // Library/bin on PATH, never Library/lib/R/bin/x64, so without these
@@ -3043,7 +3063,15 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
     return out.items;
 }
 
-/// Rust's target names for R's platform (rustc's), for rustEnv.
+/// Rust's names for R's platform, the host triples of a rustc that builds
+/// R's packages (rustEnv). Windows: x86_64-pc-windows-gnu and
+/// x86_64-pc-windows-gnullvm, rustup's two MinGW hosts and the two a
+/// package asks for with --target (rextendr's template and gifski: gnullvm
+/// when R_COMPILED_BY says clang, as r-zig's does; savvy's template, tok
+/// and string2path: gnu; b15-langs F21); aarch64-pc-windows-gnullvm,
+/// Rust's only MinGW target on ARM64 (F26). Never *-pc-windows-msvc,
+/// conda-forge's Windows rustc: rzig is no MSVC-flavor linker and zig ships
+/// no MSVC libraries, so an MSVC host keeps its own linker (F15).
 fn rustTargets(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) []const []const u8 {
     const a64 = arch == .aarch64;
     return switch (os) {
@@ -3054,57 +3082,92 @@ fn rustTargets(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) []const []const
     };
 }
 
-/// Rust under R CMD (b15-stress ST4, decision U-S2 b): etc/Renviron's
-/// (unix) and etc/Rcmd_environ's (Windows) lines that make R's compilers
-/// those of cc-rs, which compiles a crate's C and C++ in its build script
-/// (CC_<target>, CXX_<target>, AR_<target>, rustc's target name with `_`
-/// for `-`), so a Rust package needs no second C toolchain. cc-rs reads
-/// CC_<target> before CC, so each defaults to the environment's CC (CXX,
-/// AR) when that is set, else to R's tool: a user's choice of either wins.
-/// rzig drops the --target=<LLVM triple> cc-rs gives a clang when it names
-/// R's platform (rust.zig). On linux and macOS also
-/// cargo's linker for build scripts and proc-macros
-/// (CARGO_TARGET_<TARGET>_LINKER, unless set: conda-forge rust's
-/// activation sets conda's gcc on linux), R's C compiler; the default is
-/// the host's `cc`. Measured on delta, a linux-64 host with no C compiler
-/// (2026-11-30): tok's cc-rs found no `c++` by default and built with these
-/// names and rust.zig; gifski's build scripts linked through rzig; and on
-/// omicron (osx-arm64) both built and ran with rzig for cc-rs and as
-/// cargo's linker (b15-stress F3). Windows
-/// keeps cargo's linker (decision U-S2's fallback c there): no
-/// windows-gnu Rust toolchain is in the stress suite to test rustc's link
-/// arguments through gcc.exe (U-S1 a), only cc-rs's compiles are R's.
+/// Rust under R CMD (b15-langs, decisions Q1 A, Q2 A, Q3 A; first form
+/// b15-stress ST4): etc/Renviron's (unix, finalRenviron) and
+/// etc/Rcmd_environ's (Windows, rcmdEnviron) lines that make rzig cargo's
+/// linker for R's platform (CARGO_TARGET_<TRIPLE>_LINKER: build scripts,
+/// proc-macros, a cdylib) and cc-rs's C and C++ compilers and archiver
+/// (CC_<triple>, CXX_<triple>, AR_<triple>, which cc-rs reads before CC,
+/// CXX and AR), so every link and every C and C++ compile of a package's
+/// cargo build is R's; rzig's rust.zig takes rustc's and cc-rs's words.
+/// Per Rust host triple of R's platform (rustTargets):
+///   R_ZIG_CC, R_ZIG_CXX, R_ZIG_AR       R's tools (zig-cc, zig-cxx,
+///                                       zig-ar; Windows gcc.exe, g++.exe,
+///                                       ar.exe), helpers: R's reader
+///                                       expands a nested default only as
+///                                       one whole ${...} term
+///   CARGO_TARGET_<T>_LINKER=${R_ZIG_CARGO_LINKER-${R_ZIG_CC}}
+///   CC_<t>=${R_ZIG_CARGO_CC-${R_ZIG_CC}}, CXX_<t>, AR_<t> likewise
+///   MACOSX_DEPLOYMENT_TARGET=13.0       macOS: R's floor (floors.macos),
+///                                       which rzig's -target says for
+///                                       every object it makes already;
+///                                       rustc builds its own objects for
+///                                       it, cc-rs passes the same
+///                                       -mmacosx-version-min (its default
+///                                       is 11.0 on arm64, 10.7 on
+///                                       x86_64), and CMake takes it as
+///                                       its deployment target (F6)
+/// Unconditional: R's reader assigns every line (Renviron.c's setenv with
+/// overwrite), so a CARGO_TARGET_<T>_LINKER that conda-forge rust's
+/// activation set (x86_64-conda-linux-gnu-cc) or a user set before R
+/// started is replaced (R1, F1). The opt-out is R_ZIG_CARGO_LINKER,
+/// R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR, each naming the tool
+/// to use instead, one tool at a time (F8): unset, R's tool; set to a
+/// command, that command. Never empty, on any OS: unix's bin/Rcmd sources
+/// etc/Renviron with sh first (patch 0008), which exports the variable
+/// empty, and R's reader then skips the line, so cargo or cc-rs gets an
+/// empty name under R CMD (in a plain R session the line is skipped and the
+/// earlier value stays): cargo passes rustc `-C linker=` with no name and
+/// every link stops ("couldn't extract file stem from specified linker"),
+/// and cc-rs takes an empty name as unset and runs its own default (cc,
+/// c++, ar); Windows' Rcmd_environ line is quoted, so R's
+/// reader writes `""`, and Rcmd's putenv with an empty value removes the
+/// variable (R 4.6.1 src/main/Renviron.c's Putenv, under
+/// RENVIRON_WIN32_STANDALONE; src/gnuwin32/fixed/h/config.h's
+/// HAVE_PUTENV_UNSET2), so cargo or cc-rs falls back to its own default,
+/// not to the value set before R CMD started. R's reader has no
+/// conditional, so no 0/1 switch can choose between R's value and the
+/// environment's: a user who wants conda's linker names it
+/// (R_ZIG_CARGO_LINKER=$CARGO_TARGET_..._LINKER before R starts). cc-rs
+/// reads <TOOL>_<triple> before <TOOL>_<triple with _ for ->; only the
+/// second is set: GNU make (4.4.1, R CMD INSTALL's) does not pass a
+/// variable whose name has a `-` to its recipes, so the first never reaches
+/// a cargo a Makevars runs, whoever set it, and bin/Rcmd's sh takes such a
+/// line of etc/Renviron for a command ("not found" on every R CMD; F9).
+/// Rcmd_environ quotes a value with a default, as rcmdEnviron does; it
+/// reaches R CMD only, so a cargo an R session starts on Windows
+/// (rextendr's rust_source()) keeps cargo's own linker (b15-langs F23):
+/// under rustup's gnu host rust-mingw's gcc, whose images import
+/// msvcrt.dll, not R's UCRT (F18). etc/x64/Makevars.site's CARGO_LINKER
+/// takes R_ZIG_CARGO_LINKER too (installWindowsCompilerContract).
 fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
     const b = ctx.b;
     const t = ctx.target.result;
     const win = t.os.tag == .windows;
     const targets = rustTargets(t.os.tag, t.cpu.arch);
     if (targets.len == 0) return;
-    // Rcmd_environ quotes a value with a default (rcmdEnviron)
     const q = if (win) "\"" else "";
     const tools = [_]struct { env: []const u8, name: []const u8 }{
         .{ .env = "CC", .name = if (win) "gcc.exe" else "zig-cc" },
         .{ .env = "CXX", .name = if (win) "g++.exe" else "zig-cxx" },
         .{ .env = "AR", .name = if (win) "ar.exe" else "zig-ar" },
     };
-    try out.appendSlice(b.allocator, b.fmt("## r-zig: Rust's cc-rs compiles a crate's C and C++ with R's compilers (<TOOL>_<target>, after CC, CXX and AR){s}; a value set in the environment wins.{s}", .{
-        if (win) "" else ", and cargo links build scripts with R's C compiler", eol,
-    }));
+    try out.appendSlice(b.allocator, b.fmt("## r-zig: Rust. cargo links build scripts, proc-macros and cdylibs with R's C compiler, and cc-rs compiles a crate's C and C++ with R's compilers and archiver; R_ZIG_CARGO_LINKER, R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR name other tools (unset: R's; not empty).{s}", .{eol}));
     for (tools) |tool| {
-        try out.appendSlice(b.allocator, b.fmt("R_ZIG_RUST_{s}=${{R_HOME}}/bin/toolchain/{s}{s}", .{ tool.env, tool.name, eol }));
-        try out.appendSlice(b.allocator, b.fmt("R_ZIG_RUST_{s}_DEFAULT={s}${{{s}-${{R_ZIG_RUST_{s}}}}}{s}{s}", .{ tool.env, q, tool.env, tool.env, q, eol }));
+        try out.appendSlice(b.allocator, b.fmt("R_ZIG_{s}=${{R_HOME}}/bin/toolchain/{s}{s}", .{ tool.env, tool.name, eol }));
     }
     for (targets) |name| {
         const lower = try b.allocator.dupe(u8, name);
         std.mem.replaceScalar(u8, lower, '-', '_');
-        for (tools) |tool| {
-            const v = b.fmt("{s}_{s}", .{ tool.env, lower });
-            try out.appendSlice(b.allocator, b.fmt("{s}={s}${{{s}-${{R_ZIG_RUST_{s}_DEFAULT}}}}{s}{s}", .{ v, q, v, tool.env, q, eol }));
-        }
-        if (win) continue;
         const upper = try std.ascii.allocUpperString(b.allocator, lower);
-        const l = b.fmt("CARGO_TARGET_{s}_LINKER", .{upper});
-        try out.appendSlice(b.allocator, b.fmt("{s}=${{{s}-${{R_ZIG_RUST_CC}}}}{s}", .{ l, l, eol }));
+        try out.appendSlice(b.allocator, b.fmt("CARGO_TARGET_{s}_LINKER={s}${{R_ZIG_CARGO_LINKER-${{R_ZIG_CC}}}}{s}{s}", .{ upper, q, q, eol }));
+        for (tools) |tool| {
+            try out.appendSlice(b.allocator, b.fmt("{s}_{s}={s}${{R_ZIG_CARGO_{s}-${{R_ZIG_{s}}}}}{s}{s}", .{ tool.env, lower, q, tool.env, tool.env, q, eol }));
+        }
+    }
+    if (t.os.tag == .macos) {
+        try out.appendSlice(b.allocator, b.fmt("## r-zig: R's macOS floor for rustc's objects, cc-rs's flags and CMake's deployment target.{s}", .{eol}));
+        try out.appendSlice(b.allocator, b.fmt("MACOSX_DEPLOYMENT_TARGET={s}{s}", .{ floors.majorMinor(floors.macos), eol }));
     }
 }
 
@@ -3158,6 +3221,11 @@ fn zigLibsTriple(arch: std.Target.Cpu.Arch) []const u8 {
 ///            CMake finds beside gcc.exe, rzig's own (binutils.zig; until
 ///            feat-win-zig-binutils conda-forge's MinGW binutils in the
 ///            build-tools group's bin/toolchain/binutils/, B24).
+/// Windows also has rzig as usr/bin/dlltool.exe, the build-tools group's
+/// directory (Rcmd_environ's PATH), for rustc (b15-langs Q2 A): the R
+/// tree's only file there, so the standalone base archive carries it;
+/// conda's r-zig-build-tools and the r-zig-build-tools wheel take it with
+/// the rest of usr/ (verify-helpers.sh's base_extra_files).
 /// Before rzig these were bash scripts (toolchain/), and on Windows a C
 /// forwarder that ran them through the env's bash; rzig needs neither
 /// bash nor CONDA_PREFIX to compile.
@@ -3174,6 +3242,12 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     for (names) |n| {
         step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain"), n).step);
     }
+    // Windows: one more copy as the build tools' usr/bin/dlltool.exe, on
+    // Rcmd_environ's PATH: rustc runs `dlltool.exe` from PATH for a
+    // windows-gnu crate's raw-dylib import libraries (windows-targets',
+    // string2path's), where it found none (b15-langs Q2 A, F16, F17).
+    // rzig there is R_HOME/bin/toolchain's (environment.toolchain).
+    if (ctx.os == .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain/usr/bin"), "dlltool.exe").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: libstdc++'s two shim headers (libstdcxx.zig), R's base
     if (ctx.rzig_shim) |d| step.dependOn(&b.addInstallDirectory(.{ .source_dir = d, .install_dir = ctx.rhomeInstallDir("bin/toolchain"), .install_subdir = rzig_build.shim_dir }).step);

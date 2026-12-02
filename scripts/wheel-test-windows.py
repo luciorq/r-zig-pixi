@@ -426,6 +426,24 @@ def main() -> None:
         cat("make =", mk, "\\n")
     """)
 
+    # Rust on Windows (b15-langs Q2 A, L4): rzig as rustc's dlltool, which
+    # the wheels ship with the build tools, the r-zig wheel's rzig byte
+    # for byte; and R's etc/x64/Makevars.site, CARGO_LINKER for packages
+    # whose Makevars.win exports it to cargo, in the r-zig wheel
+    step("Rust: r-zig-build-tools' usr/bin/dlltool.exe is rzig; r-zig has etc/x64/Makevars.site")
+    dlltool = "r_zig/R/lib/R/bin/toolchain/usr/bin/dlltool.exe"
+    site = "r_zig/R/lib/R/etc/x64/Makevars.site"
+    with zipfile.ZipFile(wheel) as z:
+        rzig = z.read("r_zig/R/lib/R/bin/toolchain/gcc.exe")
+        site_lines = z.read(site).decode().splitlines() if site in z.namelist() else []
+    with zipfile.ZipFile(bt_wheel) as z:
+        dt = z.read(dlltool) if dlltool in z.namelist() else b""
+    if dt != rzig:
+        die(f"r-zig-build-tools has no {dlltool}, or it is not r-zig's rzig (gcc.exe)")
+    if "CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)" not in site_lines:
+        die(f"r-zig has no {site} with R's CARGO_LINKER line: {site_lines}")
+    print("ok: dlltool.exe is rzig, Makevars.site sets CARGO_LINKER")
+
     # zip (Info-ZIP, built with zig) is the build-tools group's on Windows
     # (b14-l4 U4): in the wheel's RECORD, under its licence, and what R CMD
     # INSTALL --build and utils::zip() run (b15-wheel W3)

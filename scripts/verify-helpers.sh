@@ -84,12 +84,19 @@ link_object() {
 # The base's files in R_HOME/bin/toolchain besides rzig and its link
 # object, as paths below it: on linux libstdc++'s two shim headers in
 # libstdcxx-shim/, which every C++ compile there takes (rzig's
-# libstdcxx.zig; feat-linux-libstdcxx); none elsewhere. The checks that
+# libstdcxx.zig; feat-linux-libstdcxx); on Windows rzig's copy
+# usr/bin/dlltool.exe, on Rcmd_environ's PATH for rustc (build.zig's
+# installRzig; b15-langs Q2 A), the R tree's and so the standalone base
+# archive's, while conda's r-zig-build-tools and the r-zig-build-tools
+# wheel carry it with the rest of usr/; none on macOS. The checks that
 # the base holds nothing more (verify-tree.sh, verify-bundle.sh,
 # wheel-test.sh, the recipe's package_contents and test-preflight.R)
 # allow these and no other.
 base_extra_files() {
-  case "$PLAT" in linux-*) echo "libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;; esac
+  case "$PLAT" in
+    linux-*) echo "libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;;
+    win-*) echo "usr/bin/dlltool.exe" ;;
+  esac
 }
 
 # The top-level directories of base_extra_files: what the base may hold

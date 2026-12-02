@@ -82,7 +82,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # A copy: R must not rely on the place it was built in. It is the base
 # as it ships, R_HOME/bin/toolchain holding rzig and its link object
-# alone (B19, B30; feat-r-home-link-objects):
+# alone (B19, B30; feat-r-home-link-objects), with verify-helpers.sh's
+# base_extra_files (linux libstdc++'s shims, Windows rzig as
+# usr/bin/dlltool.exe, b15-langs Q2 A):
 # nothing is removed from it (B26: the preflight asks rzig what is
 # missing).
 cp -a "$TREE" "$WORK/"

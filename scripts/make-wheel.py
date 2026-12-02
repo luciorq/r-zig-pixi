@@ -90,9 +90,10 @@ are busybox-w32, GNU make, zip and pkgconf built with zig for the
 platform, b15-native ND-10; MSYS2's x86_64 programs until then). The
 tree is recognised by its Library/lib/R/bin/x64/R.dll, not by the host,
 so a Windows tree (a CI artifact) can be wrapped on linux too.
-r-zig-build-tools takes the build-tools group's usr/. The Windows tree has
-no ssl/cacert.pem to check (wheel-test-windows.py makes an HTTPS
-request through R's libcurl instead).
+r-zig-build-tools takes the build-tools group's usr/, on Windows with
+the R tree's usr/bin/dlltool.exe (rzig, build.zig's installRzig). The
+Windows tree has no ssl/cacert.pem to check (wheel-test-windows.py makes
+an HTTPS request through R's libcurl instead).
 
 Usage (from the `wheel` pixi env, which sets R_VERSION/R_BUILD_VARIANT):
     pixi run -e wheel wheel [--prefix DIR] [--toolchain-prefix DIR]
@@ -129,7 +130,10 @@ TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in 
 # What r-zig-build-tools takes from the toolchain tree: the build-tools
 # group's usr/ (GNU make and zip; on Windows also busybox-w32, r-zig's
 # applet launcher and cygpath, and pkgconf; its SOURCES and LICENSES/),
-# on every OS (b15-native ND-10: Windows' etc/, MSYS2's fstab, is gone)
+# on every OS (b15-native ND-10: Windows' etc/, MSYS2's fstab, is gone).
+# On Windows also the R tree's usr/bin/dlltool.exe, rzig, the dlltool
+# rustc runs from PATH for a windows-gnu crate (b15-langs Q2 A): r-zig's
+# MIT text covers it, as it covers the launcher and cygpath
 TOOLCHAIN_USR = TOOLCHAIN_PREFIX + "usr/"
 # rzig's names in the R tree's R_HOME/bin/toolchain on Windows
 # (verify-helpers.sh's rzig_names) and the link object beside them
@@ -568,7 +572,8 @@ licence).
 The build tools for the [`r-zig`](https://pypi.org/project/r-zig/) wheel
 (R {r_version}) on Windows: sh, GNU make and the tools R's makefiles run
 (busybox-w32's sh, sed, awk, grep and coreutils, GNU make, Info-ZIP zip,
-cygpath and pkgconf), for configure scripts, Makevars rules and
+cygpath and pkgconf, and r-zig's dlltool for Rust's windows-gnu
+crates), for configure scripts, Makevars rules and
 installing pkgbuild, pak or devtools from source. It requires exactly
 the `r-zig` it was built with. To compile packages, add
 r-zig-toolchain (r-zig-compilers, r-zig-build-tools and r-zig-extras):
@@ -877,8 +882,9 @@ def main() -> None:
     files = [(r, d) for r, d in files if r != rprof] + [(rprof, rprofile_site(existing))]
     modes.setdefault(rprof, 0o644)
 
-    # r-zig-build-tools' files: the toolchain tree's usr/. Everything else,
-    # rzig under each of its names included, is r-zig's (B19, B29 a).
+    # r-zig-build-tools' files: the toolchain tree's usr/, and on Windows
+    # the R tree's usr/bin/dlltool.exe. Everything else, rzig under each
+    # of its other names included, is r-zig's (B19, B29 a).
     bt_files = [(r, d) for r, d in files if r.startswith(bt_dirs)]
     cc_files = [(r, d) for r, d in files if r.startswith(TOOLCHAIN_CXX)]
     files = [(r, d) for r, d in files if not r.startswith(bt_dirs) and not r.startswith(TOOLCHAIN_CXX)]

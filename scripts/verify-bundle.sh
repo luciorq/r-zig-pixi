@@ -258,7 +258,9 @@ if [ -n "$compile_time" ]; then
   printf '%s\n' "$compile_time" | sed 's/^/  /' >&2
   exit 1
 fi
-# and on linux libstdc++'s shims (base_extra_files; feat-linux-libstdcxx)
+# and on linux libstdc++'s shims (base_extra_files; feat-linux-libstdcxx),
+# on Windows rzig's usr/bin/dlltool.exe (b15-langs Q2 A): the base
+# archive's only file in the build-tools group's directory
 names=" $(rzig_names) $(link_object) $(base_extra_files) "
 not_rzig=""
 while IFS= read -r m; do
@@ -270,7 +272,7 @@ if [ -n "$not_rzig" ]; then
 fi
 for f in $(base_extra_files); do
   grep -qxF "$tc/$f" "$lists/base" ||
-    { echo "error: ${base##*/} has no $tc/$f (base_extra_files; feat-linux-libstdcxx)" >&2; exit 1; }
+    { echo "error: ${base##*/} has no $tc/$f (base_extra_files; feat-linux-libstdcxx, b15-langs Q2 A)" >&2; exit 1; }
 done
 lo_word=""
 if [ -n "$(link_object)" ]; then
@@ -279,7 +281,7 @@ if [ -n "$(link_object)" ]; then
   lo_word=" and its $(link_object)"
 fi
 extra_word=""
-[ -z "$(base_extra_files)" ] || extra_word=" and the shims $(base_extra_files)"
+[ -z "$(base_extra_files)" ] || extra_word=" and $(base_extra_files)"
 # Each group archive holds only its group's directories (env.sh's
 # group_dirs), as unpack-toolchain.sh requires, and no file is in two of
 # the three archives.

@@ -18,12 +18,16 @@
 #     the same bytes once unsigned), and its link object (linux, Windows;
 #     feat-r-home-link-objects), nothing else:
 #     the groups' files are the toolchain tree's (feat-standalone-toolchain
-#     B19, B30; verify-toolchain.sh), a conda env's win-64 usr/
-#     (pkgconf) excepted;
+#     B19, B30; verify-toolchain.sh), a conda env's Windows usr/
+#     excepted; Windows also rzig as usr/bin/dlltool.exe (b15-langs Q2 A);
 #   - Makeconf names no build path and has no rpath; CPPFLAGS and LDFLAGS
 #     are empty; FLIBS is the bare -lflang_rt.runtime; FC is zig-fc;
 #     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1); unix:
 #     make's $(TAR) is tar when R's TAR is internal (b15-langs M1);
+#   - Rust (every tree): R's lines make rzig cargo's linker and cc-rs's
+#     compilers (unix etc/Renviron, macOS also MACOSX_DEPLOYMENT_TARGET;
+#     Windows etc/Rcmd_environ and etc/x64/Makevars.site's CARGO_LINKER;
+#     b15-langs Q1 A, Q2 A, Q3 A);
 #   - Windows (every tree): CRAN's layout, Makeconf's R_ARCH is /x64 and
 #     its NM_FILTER CRAN's, R_HOME/bin has R.exe and Rscript.exe, and
 #     every front-end carries R's UTF-8 manifest; gnuwin32's doc/html/
@@ -201,7 +205,8 @@ fi
 # removes a file, so a tree built before phase 3 still has the files that
 # left it (PHASE3 C25).
 # The base's own extra files (base_extra_files: linux's libstdc++ shims
-# in libstdcxx-shim/, feat-linux-libstdcxx) are checked by name below.
+# in libstdcxx-shim/, feat-linux-libstdcxx; Windows' usr/bin/dlltool.exe,
+# rzig, b15-langs Q2 A) are checked by name below.
 lo="$(link_object)"
 extra_dirs=" $(base_extra_dirs) "
 bad=""
@@ -225,10 +230,13 @@ fi
 # a missing directory fails find, and under set -e and pipefail the
 # assignment would end the script before the message below.
 for d in $(base_extra_dirs); do
+  # a conda env's usr/ is r-zig-build-tools' (its tools, and rzig's
+  # dlltool.exe, which it carries; the Rust check below looks at that)
+  if [ -n "$conda_tree" ] && [ "$OS" = windows ] && [ "$d" = usr ]; then continue; fi
   got="$(cd "$TREE/$tc_dir" && find "$d" -type f 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')" || true
   want="$(printf '%s\n' $(base_extra_files) | grep "^$d/" | LC_ALL=C sort | tr '\n' ' ')" || true
   if [ "$got" != "$want" ]; then
-    echo "error: $tc_dir/$d holds '$got', not '$want' (base_extra_files; feat-linux-libstdcxx)" >&2
+    echo "error: $tc_dir/$d holds '$got', not '$want' (base_extra_files: feat-linux-libstdcxx; b15-langs Q2 A)" >&2
     exit 1
   fi
 done
@@ -247,7 +255,9 @@ if [ -n "$lo" ]; then
   fi
 fi
 extra_files="$(base_extra_files)"
-echo "== compilers verified: $tc_dir/{${tc_names// /,}} are rzig${lo:+, $tc_dir/$lo is its link object}${extra_files:+, $tc_dir/{${extra_files// /,}\} the libstdc++ shims}, and nothing else is there"
+extra_what="the libstdc++ shims"
+[ "$OS" != windows ] || extra_what="rzig, rustc's dlltool"
+echo "== compilers verified: $tc_dir/{${tc_names// /,}} are rzig${lo:+, $tc_dir/$lo is its link object}${extra_files:+, $tc_dir/{${extra_files// /,}\} $extra_what}, and nothing else is there"
 
 # R's target, named on every command rzig runs, every OS
 # (zigbuild/tools/rzig/target.zig; chore-release-11 finding 29): rzig
@@ -505,43 +515,61 @@ if [ -n "$bad" ]; then
   exit 1
 fi
 
-# Rust's cc-rs with R's compilers, and on unix cargo's linker too
-# (build.zig's rustEnv, b15-stress ST4): R's Rust target's lines in
-# etc/Renviron (Windows: etc/Rcmd_environ, quoted, no linker line)
+# Rust: rzig as cargo's linker and cc-rs's compilers and archiver for
+# R's Rust host triples (build.zig's rustEnv; b15-langs Q1 A, Q2 A, Q3
+# A), each value R's tool unless R_ZIG_CARGO_LINKER, _CC, _CXX or _AR
+# names another: etc/Renviron's lines (Windows: etc/Rcmd_environ's,
+# quoted), on macOS R's floor as MACOSX_DEPLOYMENT_TARGET; Windows also
+# etc/x64/Makevars.site's CARGO_LINKER and rzig as usr/bin/dlltool.exe
+# (installRzig), which rustc runs from Rcmd_environ's PATH.
 case "$PLAT" in
-  linux-64) rt=x86_64_unknown_linux_gnu ;;
-  linux-aarch64) rt=aarch64_unknown_linux_gnu ;;
-  osx-64) rt=x86_64_apple_darwin ;;
-  osx-arm64) rt=aarch64_apple_darwin ;;
-  win-64) rt=x86_64_pc_windows_gnullvm ;;
-  win-arm64) rt=aarch64_pc_windows_gnullvm ;;
+  linux-64) rts=x86_64_unknown_linux_gnu ;;
+  linux-aarch64) rts=aarch64_unknown_linux_gnu ;;
+  osx-64) rts=x86_64_apple_darwin ;;
+  osx-arm64) rts=aarch64_apple_darwin ;;
+  win-64) rts="x86_64_pc_windows_gnu x86_64_pc_windows_gnullvm" ;;
+  win-arm64) rts=aarch64_pc_windows_gnullvm ;;
 esac
-RT=$(printf '%s' "$rt" | tr '[:lower:]' '[:upper:]')
 rust_lines() {
-  if [ "$OS" = windows ]; then
-    printf '%s\n' 'R_ZIG_RUST_CC=${R_HOME}/bin/toolchain/gcc.exe' 'R_ZIG_RUST_CC_DEFAULT="${CC-${R_ZIG_RUST_CC}}"' \
-      "CC_$rt=\"\${CC_$rt-\${R_ZIG_RUST_CC_DEFAULT}}\"" "CXX_$rt=\"\${CXX_$rt-\${R_ZIG_RUST_CXX_DEFAULT}}\"" \
-      "AR_$rt=\"\${AR_$rt-\${R_ZIG_RUST_AR_DEFAULT}}\""
-  else
-    printf '%s\n' 'R_ZIG_RUST_CC=${R_HOME}/bin/toolchain/zig-cc' 'R_ZIG_RUST_CC_DEFAULT=${CC-${R_ZIG_RUST_CC}}' \
-      "CC_$rt=\${CC_$rt-\${R_ZIG_RUST_CC_DEFAULT}}" "CXX_$rt=\${CXX_$rt-\${R_ZIG_RUST_CXX_DEFAULT}}" \
-      "AR_$rt=\${AR_$rt-\${R_ZIG_RUST_AR_DEFAULT}}" "CARGO_TARGET_${RT}_LINKER=\${CARGO_TARGET_${RT}_LINKER-\${R_ZIG_RUST_CC}}"
-  fi
+  local q="" cc=zig-cc cxx=zig-cxx ar=zig-ar rt RT
+  if [ "$OS" = windows ]; then q='"' cc=gcc.exe cxx=g++.exe ar=ar.exe; fi
+  printf '%s\n' "R_ZIG_CC=\${R_HOME}/bin/toolchain/$cc" "R_ZIG_CXX=\${R_HOME}/bin/toolchain/$cxx" \
+    "R_ZIG_AR=\${R_HOME}/bin/toolchain/$ar"
+  for rt in $rts; do
+    RT=$(printf '%s' "$rt" | tr '[:lower:]' '[:upper:]')
+    printf '%s\n' "CARGO_TARGET_${RT}_LINKER=$q\${R_ZIG_CARGO_LINKER-\${R_ZIG_CC}}$q" \
+      "CC_$rt=$q\${R_ZIG_CARGO_CC-\${R_ZIG_CC}}$q" "CXX_$rt=$q\${R_ZIG_CARGO_CXX-\${R_ZIG_CXX}}$q" \
+      "AR_$rt=$q\${R_ZIG_CARGO_AR-\${R_ZIG_AR}}$q"
+  done
+  if [ "$OS" = macos ]; then echo "MACOSX_DEPLOYMENT_TARGET=13.0"; fi
 }
 file="$TREE/$rh/etc/Renviron"
 [ "$OS" = windows ] && file="$TREE/$rh/etc/Rcmd_environ"
 bad=$(rust_lines | while IFS= read -r l; do
   has_line "$file" "$l" || printf '\n  %s lacks: %s' "${file#"$TREE/"}" "$l"
 done)
-if [ "$OS" = windows ] && tr -d '\r' < "$file" | grep -q '^CARGO_TARGET_'; then
-  bad="$bad
-  ${file#"$TREE/"} sets cargo's linker (Windows keeps cargo's own)"
+if [ "$OS" = windows ]; then
+  site="$TREE/$rh/etc/x64/Makevars.site"
+  site_line='CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)'
+  has_line "$site" "$site_line" ||
+    bad="$bad
+  $rh/etc/x64/Makevars.site lacks: $site_line"
+  # (a conda env has it with r-zig-build-tools only)
+  if [ -z "$conda_tree" ] || [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
+    same_rzig "$TREE/$tc_dir/usr/bin/dlltool.exe" "$TREE/$tc_dir/gcc.exe" ||
+      bad="$bad
+  $tc_dir/usr/bin/dlltool.exe is missing or not rzig"
+  fi
 fi
 if [ -n "$bad" ]; then
   echo "error: the Rust lines are not build.zig's:$bad" >&2
   exit 1
 fi
-echo "== Rust verified: ${file#"$TREE/"} makes R's compilers cc-rs's for $rt$([ "$OS" = windows ] || echo ", and R's C compiler cargo's linker")"
+if [ "$OS" = windows ]; then
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER), and $tc_dir/usr/bin/dlltool.exe is rzig"
+else
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
+fi
 if [ "$OS" = windows ]; then
   echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else

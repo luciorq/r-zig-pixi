@@ -243,22 +243,24 @@ if (windows) {
     ## CONFIG_SHELL sh and CMAKE_GENERATOR Unix Makefiles (their defaults,
     ## unset here), and no MSYS DLL in a directory of R_ZIG_TOOLS_PATH
     ## (its three entries: the group's usr/bin and cmake/bin, then
-    ## R_ZIG_TOOLCHAIN_ENV's build tools, here R's own env's). Rcmd.exe
-    ## quotes an argument with a space without escaping a quote in it: the
-    ## script has none
+    ## R_ZIG_TOOLCHAIN_ENV's build tools, here R's own env's), and the
+    ## dlltool rustc runs from PATH is rzig's in the group's usr/bin
+    ## (b15-langs Q2 A). Rcmd.exe quotes an argument with a space without
+    ## escaping a quote in it: the script has none
     Sys.setenv(PATH = paste(c(env_bin, sys32), collapse = ";"))
     r <- run_to(file.path(R.home("bin"), "Rcmd.exe"),
-                c("sh", "-c", shQuote("uname -s; command -v sh; command -v make; echo $CONFIG_SHELL; echo $CMAKE_GENERATOR; echo $R_ZIG_TOOLS_PATH")))
+                c("sh", "-c", shQuote("uname -s; command -v sh; command -v make; echo $CONFIG_SHELL; echo $CMAKE_GENERATOR; echo $R_ZIG_TOOLS_PATH; command -v dlltool")))
     narrow(usr_bin = TRUE)
     cat(r$out, sep = "\n")
     fwd <- function(p) tolower(gsub("\\\\", "/", p))
     tools_path <- strsplit(r$out[6L], ";", fixed = TRUE)[[1]]
-    stopifnot(r$status == 0L, length(r$out) == 6L, r$out[1L] == "Windows_NT",
+    stopifnot(r$status == 0L, length(r$out) == 7L, r$out[1L] == "Windows_NT",
               grepl("usr/bin/sh", fwd(r$out[2L]), fixed = TRUE),
               grepl("usr/bin/make", fwd(r$out[3L]), fixed = TRUE),
               r$out[4L] == "sh", r$out[5L] == "Unix Makefiles", length(tools_path) == 3L,
-              !any(file.exists(file.path(tools_path, "msys-2.0.dll"))))
-    cat("build tools: under R CMD, sh and make are the group's, CONFIG_SHELL sh, CMAKE_GENERATOR Unix Makefiles, no MSYS DLL: OK\n")
+              !any(file.exists(file.path(tools_path, "msys-2.0.dll"))),
+              grepl("bin/toolchain/usr/bin/dlltool", fwd(r$out[7L]), fixed = TRUE))
+    cat("build tools: under R CMD, sh, make and dlltool are the group's, CONFIG_SHELL sh, CMAKE_GENERATOR Unix Makefiles, no MSYS DLL: OK\n")
 
     ## under R CMD (Rcmd_environ): PKG_CONFIG_PATH, unset, zig-libs'
     ## lib/pkgconfig (libs-zig-pixi's zig-* packages, feat-zig-libs) then

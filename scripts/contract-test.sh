@@ -274,7 +274,8 @@ grep -q '^contract program ran to the end$' "$LIB/contract.out" || { echo "error
 
 # Run-time compiles with no make (feat-shlib-rzig-build, patch 0013's one
 # hook in .shlib_internal; Cc1, Cc6): the base tree (env.sh's
-# R_HOME_DIR), which has no build tools, with the packages installed
+# R_HOME_DIR), which has no build tools (on Windows rzig as
+# usr/bin/dlltool.exe, base_extra_files), with the packages installed
 # above (R_LIBS), under env -i as pkg-parity's no-make install: zig
 # through ZIG_BIN, with env.sh's global cache and rzig's cache above
 # (XDG_CACHE_HOME), and on PATH only a directory holding sh, flang and,
@@ -328,7 +329,14 @@ else
   fi
 fi
 test -x "$base_rscript" || { echo "error: no base tree at $R_HOME_DIR: run 'pixi run build'" >&2; exit 1; }
-test ! -e "$R_HOME_DIR/bin/toolchain/usr" || { echo "error: $R_HOME_DIR/bin/toolchain has usr/: not the base alone" >&2; exit 1; }
+# the base alone: no build tools in bin/toolchain/usr, where Windows'
+# base has only rzig as usr/bin/dlltool.exe (base_extra_files; b15-langs
+# Q2 A) and the others nothing
+if [ -e "$R_HOME_DIR/bin/toolchain/usr" ]; then
+  got="$(cd "$R_HOME_DIR/bin/toolchain" && find usr ! -type d | LC_ALL=C sort | tr '\n' ' ')"
+  want="$(printf '%s\n' $(base_extra_files) | grep '^usr/' | LC_ALL=C sort | tr '\n' ' ')" || true
+  [ "$got" = "$want" ] || { echo "error: $R_HOME_DIR/bin/toolchain/usr holds '$got', not '$want': not the base alone" >&2; exit 1; }
+fi
 test -n "$ZIG" || { echo "error: no zig for the no-make program (ZIG_BIN, or zig on PATH)" >&2; exit 1; }
 cat > "$NM/nomake.R" <<'RCODE'
   windows <- .Platform$OS.type == "windows"

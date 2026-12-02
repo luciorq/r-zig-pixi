@@ -833,6 +833,9 @@ outputs:
                   - Library/lib/R/bin/toolchain/windres.exe
                   - Library/lib/R/bin/toolchain/as.exe
                   - Library/lib/R/share/zig/rpkg/build_t2.zig
+                  # cargo's linker for a Makevars.win that exports
+                  # CARGO_LINKER (b15-langs Q2 A)
+                  - Library/lib/R/etc/x64/Makevars.site
                   # cairo, r-zig's build, linked into winCairo.dll
                   - Library/lib/R/library/grDevices/libs/x64/winCairo.dll
                   - Library/lib/R/share/licenses/cairo/COPYING
@@ -992,7 +995,9 @@ outputs:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
       # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and patch 0014), before the
-      # env's.
+      # env's. On Windows usr/bin also holds rzig as dlltool.exe, which R's
+      # build installs there for rustc's windows-gnu import libraries
+      # (build.zig's installRzig; b15-langs Q2 A).
       files:
         - if: win
           then:
@@ -1047,6 +1052,8 @@ outputs:
                   - Library/lib/R/bin/toolchain/usr/bin/zip.exe
                   - Library/lib/R/bin/toolchain/usr/bin/pkgconf.exe
                   - Library/lib/R/bin/toolchain/usr/bin/pkg-config.exe
+                  # rzig, for rustc (b15-langs Q2 A)
+                  - Library/lib/R/bin/toolchain/usr/bin/dlltool.exe
                   - Library/lib/R/bin/toolchain/usr/SOURCES
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/LICENSE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/SOURCE
@@ -1094,7 +1101,7 @@ outputs:
             - test-build-tools.R
             - test-env.R
     about:
-      summary: The r-zig build tools for r-zig-slim (GNU make and zip; on Windows also busybox-w32's sh and tools, cygpath and pkg-config; all built from source with zig)
+      summary: The r-zig build tools for r-zig-slim (GNU make and zip; on Windows also busybox-w32's sh and tools, cygpath, pkg-config and rzig's dlltool; all built from source with zig)
       # unix: GNU make (GPL-3.0-or-later) and Info-ZIP zip (Info-ZIP).
       # Windows also busybox-w32 (GPL-2.0-only: its complete source is the
       # release tarball usr/LICENSES/busybox-w32/SOURCE names, with r-zig's
