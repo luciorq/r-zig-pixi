@@ -820,7 +820,7 @@ test "no flang: nothing runs, the compilers group's text; R_ZIG_TOOLCHAIN_HINT n
     const c = &f.ctx;
     try f.env.put("PATH", f.path("nothing"));
     // the same text a compile with no zig and the check mode print (groups.zig)
-    const msg = f.fmt("rzig-test: no flang (R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)\n{s}", .{try groups.text(c.arena, .compilers, groups.this)});
+    const msg = f.fmt("rzig-test: no flang (R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)\n{s}", .{try groups.text(c.arena, .compilers, groups.this)});
     try testing.expect(mem.find(u8, msg, "\nCompiling needs the r-zig compilers for R ") != null);
     for ([_]Args{ &.{ "-c", "a.f" }, &.{"--version"}, &.{ "-shared", "-o", "p.so", "a.o" } }) |call| {
         try testing.expectError(error.NoFlang, command(c, call));

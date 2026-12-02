@@ -444,8 +444,8 @@ CONFIGURE
 # for gcc.exe too, then what is missing; then the group's first line:
 # zigbuild/tools/rzig/check.zig and groups.zig, B35). starts_line <file>
 # <text>: a line of the file starts with the text (CRs dropped).
-no_zig_line="zig-cc: no zig (ZIG_BIN, R_HOME/bin/toolchain/zig, the environment's bin, PATH, python3 -m ziglang)"
-no_flang_line="zig-cc: no flang (R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)"
+no_zig_line="zig-cc: no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/zig, the environment's bin, PATH, python3 -m ziglang)"
+no_flang_line="zig-cc: no flang (R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)"
 no_make_line="zig-cc: no make on PATH"
 compilers_head="Compiling needs the r-zig compilers for R $R_VERSION on $PLAT: "
 build_tools_head="Building packages needs the r-zig build tools for R $R_VERSION on $PLAT: "
