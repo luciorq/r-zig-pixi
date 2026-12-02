@@ -379,7 +379,10 @@ build:
   # r-zig-build-tools (exact); Info-ZIP zip in the unix build-tools group
   # too; patch 0018 dropped; CMAKE_GENERATOR defaults to Unix Makefiles;
   # R puts R_ZIG_TOOLCHAIN_ENV's build tools on PATH on every OS
-  # (b15-native; ND-D1 e, ND-D2, ND-D6 a).
+  # (b15-native; ND-D1 e, ND-D2, ND-D6 a). busybox-w32 takes paths past
+  # MAX_PATH (r-zig's patch 0004-long-paths: their \\?\ form, with or
+  # without LongPathsEnabled), so a package's `rm -Rf` of a cargo target
+  # directory under R's TMPDIR works (b15-native ND-LP1).
   # Makeconf's LIBS names only -lm -ldl -lrt -lpthread, so a front end
   # links against libR alone (F46); on Windows rzig asks python, too, for
   # ziglang. Wheels (not this recipe): six, versioned <R>.post<build>,
@@ -1073,6 +1076,7 @@ outputs:
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/patches/0001-msys-drive-paths.patch
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/patches/0002-sum-long-options.patch
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/patches/0003-short-name-applet.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/patches/0004-long-paths.patch
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/mingw-w64-crt-COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE

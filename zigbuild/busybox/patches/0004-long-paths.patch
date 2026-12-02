@@ -1,0 +1,422 @@
+busybox-w32: paths past MAX_PATH
+
+busybox-w32 passed each path to Windows as it came, and Windows' file
+calls (the ANSI ones busybox makes and the C runtime's) take a path of
+up to MAX_PATH (260) characters only, unless the program's manifest is
+longPathAware and the system's LongPathsEnabled is set; busybox.exe's
+manifest is not, and Windows' default setting is off. opendir() also
+refused a directory name of more than 257 characters itself. So under
+R's build tools `rm -Rf` of a cargo target directory in R's TMPDIR left
+it ("rm: can't remove '.../out': Directory not empty": its 275-character
+file was not found, and -f hid that): gifski's Makevars.ucrt and tok's
+rust_clean on kappa, where LongPathsEnabled is 1 (b15-native F45);
+build 14's MSYS2 rm removed it. With this patch a path whose absolute
+form has MAX_PATH less 12 characters (CreateDirectory's limit) or more
+goes to Windows in its \\?\ form, as MSYS2 and Git for Windows
+(core.longpaths) do: GetFullPathNameW's absolute path ('/' made '\', "."
+and ".." resolved) after "\\?\", or "\\?\UNC\" for \\server\share.
+Windows takes that form in the ANSI calls and the C runtime's too, with
+the system setting off or on (F46). Shorter paths go as before. It is
+done in open(), fopen(), mkstemp(), stat() and lstat() (attributes, find
+data, the file's handle), opendir() (no length limit), unlink(),
+rmdir(), mkdir(), rename(), chmod(), access() and utimensat(): what rm,
+cp, mv, mkdir, find, ls, du, tar, touch, sed -i, test, cat and the
+shell's redirections use (F48). Not done: chdir(), as Windows keeps a
+current directory of at most MAX_PATH characters without the system
+setting (and starts no program in a longer one, F49), link(),
+symlink(), readlink() and realpath(). opendir() gets the \\?\ form
+through mingw_find_first_file(), a function with FEATURE_UTF8_MANIFEST
+only (busybox-w32's other configurations call FindFirstFileA there).
+
+Applied by zigbuild/busybox/build.zig (patch.zig) to the release tarball.
+r-zig, 2026-12-01.
+
+--- a/win32/dirent.c
++++ b/win32/dirent.c
+@@ -26,7 +26,7 @@
+ 
+ DIR * FAST_FUNC opendir(const char *name)
+ {
+-	char pattern[MAX_PATH];
++	char *pattern;
+ 	WIN32_FIND_DATAA fdata;
+ 	HANDLE h;
+ 	int len;
+@@ -37,13 +37,10 @@
+ 		errno = EINVAL;
+ 		return NULL;
+ 	}
+-	/* check that the pattern won't be too long for FindFirstFileA */
++	/* r-zig: copy name to a buffer as long as it needs: past MAX_PATH,
++	 * mingw_find_first_file takes the \\?\ form of the pattern */
+ 	len = strlen(name);
+-	if (len + 2 >= MAX_PATH) {
+-		errno = ENAMETOOLONG;
+-		return NULL;
+-	}
+-	/* copy name to temp buffer */
++	pattern = xmalloc(len + 3);
+ 	strcpy(pattern, name);
+ 
+ 	/* append optional '/' and wildcard '*' */
+@@ -59,8 +56,10 @@
+ 	if (h == INVALID_HANDLE_VALUE && !is_volume_mount(name)) {
+ 		DWORD err = GetLastError();
+ 		errno = (err == ERROR_DIRECTORY) ? ENOTDIR : err_win_to_posix();
++		free(pattern);
+ 		return NULL;
+ 	}
++	free(pattern);
+ 
+ 	/* initialize DIR structure and copy first dir entry */
+ 	dir = xzalloc(sizeof(DIR));
+--- a/win32/mingw.c
++++ b/win32/mingw.c
+@@ -233,6 +233,72 @@
+ 	return get_dev_fd(filename);
+ }
+ 
++/*
++ * r-zig: a path past MAX_PATH. Windows' file calls take one only in its
++ * \\?\ form, unless the program is long-path aware and the system's
++ * LongPathsEnabled is set (Windows' default is not). long_path() gives
++ * that form, allocated, for a path whose absolute form is that long, less
++ * 12 for a directory's (CreateDirectory's limit), and NULL for any other:
++ * GetFullPathNameW's absolute path ('/' made '\\', "." and ".." gone)
++ * with "\\?\" before it, or "\\?\UNC" for "\\server\share". The ANSI
++ * calls take it too. MSYS2 and Git for Windows (core.longpaths) do the
++ * same.
++ */
++static char *long_path(const char *path)
++{
++	wchar_t *wpath, *full;
++	DWORD n;
++	int len;
++	char *out = NULL;
++
++	if (!path || (is_dir_sep(path[0]) && is_dir_sep(path[1]) &&
++			(path[2] == '?' || path[2] == '.') && is_dir_sep(path[3])))
++		return NULL;
++	len = strlen(path);
++	if (!(has_dos_drive_prefix(path) && is_dir_sep(path[2])) &&
++			!is_unc_path(path))
++		len += GetCurrentDirectoryW(0, NULL);
++	if (len < MAX_PATH - 12)
++		return NULL;
++
++	n = MultiByteToWideChar(CP_ACP, 0, path, -1, NULL, 0);
++	wpath = xmalloc(n * sizeof(wchar_t));
++	MultiByteToWideChar(CP_ACP, 0, path, -1, wpath, n);
++	n = GetFullPathNameW(wpath, 0, NULL, NULL);
++	full = xmalloc((n + 6) * sizeof(wchar_t));
++	if (n && GetFullPathNameW(wpath, n, full + 6, NULL) < n &&
++			/* not a device's (\\.\nul) or a \\?\ path */
++			!(full[6] == L'\\' && full[7] == L'\\' &&
++				(full[8] == L'?' || full[8] == L'.') && full[9] == L'\\')) {
++		wchar_t *start = full + 2;
++
++		if (full[6] == L'\\' && full[7] == L'\\') {
++			/* \\server\share: \\?\UNC\server\share */
++			start = full;
++			memcpy(start, L"\\\\?\\UNC", 7 * sizeof(wchar_t));
++		} else {
++			memcpy(start, L"\\\\?\\", 4 * sizeof(wchar_t));
++		}
++		n = WideCharToMultiByte(CP_ACP, 0, start, -1, NULL, 0, NULL, NULL);
++		out = xmalloc(n);
++		WideCharToMultiByte(CP_ACP, 0, start, -1, out, n, NULL, NULL);
++	}
++	free(full);
++	free(wpath);
++	return out;
++}
++
++/* free() of long_path()'s result, keeping errno and the Windows error */
++static void free_long_path(char *lpath)
++{
++	int err = errno;
++	DWORD werr = GetLastError();
++
++	free(lpath);
++	errno = err;
++	SetLastError(werr);
++}
++
+ static int mingw_is_directory(const char *path);
+ #undef open
+ int mingw_open (const char *filename, int oflags, ...)
+@@ -240,6 +306,7 @@
+ 	va_list args;
+ 	int pmode, mode = 0666;
+ 	int fd;
++	char *lpath;
+ 	// Special case: /dev/urandom and /dev/zero for internal use
+ 	int special = (oflags & O_SPECIAL);
+ 	int dev = get_dev_type(filename);
+@@ -268,7 +335,9 @@
+ 	pmode = ((mode & S_IWUSR) ? _S_IWRITE : 0) |
+ 					((mode & S_IRUSR) ? _S_IREAD : 0);
+ 
+-	fd = open(filename, oflags&~O_SPECIAL, pmode);
++	lpath = long_path(filename);
++	fd = open(lpath ?: filename, oflags&~O_SPECIAL, pmode);
++	free_long_path(lpath);
+ 	if (fd >= 0) {
+ 		update_special_fd(dev, fd);
+ 	}
+@@ -305,6 +374,7 @@
+ {
+ 	int fd;
+ 	FILE *stream;
++	char *lpath;
+ 	int dev = get_dev_type(filename);
+ 
+ 	if (dev == DEV_NULL)
+@@ -320,7 +390,9 @@
+ 		return fd == -1 ? NULL : fdopen(fd, "rb");
+ 	} else if ((fd=get_dev_fd(filename)) >= 0)
+ 		return fdopen(fd, otype);
+-	stream = fopen(filename, otype);
++	lpath = long_path(filename);
++	stream = fopen(lpath ?: filename, otype);
++	free_long_path(lpath);
+ 	if (stream == NULL && errno == EACCES && strcmp(otype, "r") == 0 &&
+ 			mingw_is_directory(filename))
+ 		errno = EISDIR;
+@@ -415,7 +487,7 @@
+ }
+ 
+ #if ENABLE_FEATURE_UTF8_MANIFEST
+-HANDLE mingw_find_first_file(LPCSTR lpFileName, LPVOID lpFindFileData)
++static HANDLE find_first_file(LPCSTR lpFileName, LPVOID lpFindFileData)
+ {
+ # if !ENABLE_FEATURE_FAIL_IF_UTF8_MANIFEST_UNSUPPORTED
+ 	// UTF8 manifest is present but we may be running on Windows 8
+@@ -440,11 +512,22 @@
+ 							FindExSearchNameMatch, NULL, 0);
+ # endif
+ }
++
++/* r-zig: and past MAX_PATH */
++HANDLE mingw_find_first_file(LPCSTR lpFileName, LPVOID lpFindFileData)
++{
++	char *lpath = long_path(lpFileName);
++	HANDLE h = find_first_file(lpath ?: lpFileName, lpFindFileData);
++
++	free_long_path(lpath);
++	return h;
++}
+ #endif
+ 
+ static int get_file_attr(const char *fname, WIN32_FILE_ATTRIBUTE_DATA *fdata)
+ {
+-	char *want_dir;
++	char *want_dir, *lpath;
++	BOOL ok;
+ 	int dev = get_dev_type(fname);
+ 
+ #if !ENABLE_DD
+@@ -462,7 +545,10 @@
+ 	}
+ 
+ 	want_dir = last_char_is_dir_sep(fname);
+-	if (GetFileAttributesExA(fname, GetFileExInfoStandard, fdata)) {
++	lpath = long_path(fname);
++	ok = GetFileAttributesExA(lpath ?: fname, GetFileExInfoStandard, fdata);
++	free_long_path(lpath);
++	if (ok) {
+ 		if (!(fdata->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && want_dir)
+ 			return ENOTDIR;
+ 		fdata->dwFileAttributes &= ~FILE_ATTRIBUTE_DEVICE;
+@@ -839,12 +925,15 @@
+ 			DWORD flags;
+ 			HANDLE fh;
+ 			BY_HANDLE_FILE_INFORMATION hdata;
++			char *lpath;
+ 
+ 			flags = FILE_FLAG_BACKUP_SEMANTICS;
+ 			if (S_ISLNK(buf->st_mode))
+ 				flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+-			fh = CreateFile(file_name, READ_CONTROL, 0, NULL,
++			lpath = long_path(file_name);
++			fh = CreateFile(lpath ?: file_name, READ_CONTROL, 0, NULL,
+ 								OPEN_EXISTING, flags, NULL);
++			free_long_path(lpath);
+ 			if (fh != INVALID_HANDLE_VALUE) {
+ 				if (GetFileInformationByHandle(fh, &hdata)) {
+ 					buf->st_dev = hdata.dwVolumeSerialNumber;
+@@ -1045,6 +1134,7 @@
+ 	int rc = -1;
+ 	HANDLE fh;
+ 	DWORD cflag = FILE_FLAG_BACKUP_SEMANTICS;
++	char *lpath;
+ 
+ 	if (is_relative_path(path) && fd != AT_FDCWD) {
+ 		errno = ENOSYS;	// partial implementation
+@@ -1054,8 +1144,10 @@
+ 	if (flags & AT_SYMLINK_NOFOLLOW)
+ 		cflag |= FILE_FLAG_OPEN_REPARSE_POINT;
+ 
+-	fh = CreateFile(path, FILE_WRITE_ATTRIBUTES, 0, NULL, OPEN_EXISTING,
+-					cflag, NULL);
++	lpath = long_path(path);
++	fh = CreateFile(lpath ?: path, FILE_WRITE_ATTRIBUTES, 0, NULL,
++					OPEN_EXISTING, cflag, NULL);
++	free_long_path(lpath);
+ 	if (fh == INVALID_HANDLE_VALUE) {
+ 		errno = err_win_to_posix();
+ 		return rc;
+@@ -1127,7 +1219,8 @@
+ 	char *filename = mktemp(template);
+ 	if (filename == NULL)
+ 		return -1;
+-	return open(filename, O_RDWR | O_CREAT, 0600);
++	/* r-zig: and past MAX_PATH */
++	return mingw_open(filename, O_RDWR | O_CREAT, 0600);
+ }
+ 
+ int gettimeofday(struct timeval *tv, void *tz UNUSED_PARAM)
+@@ -1224,7 +1317,7 @@
+ }
+ 
+ #undef rename
+-int FAST_FUNC mingw_rename(const char *pold, const char *pnew)
++static int rename_path(const char *pold, const char *pnew)
+ {
+ 	DWORD attrs;
+ 
+@@ -1260,6 +1353,17 @@
+ 	return -1;
+ }
+ 
++/* r-zig: and past MAX_PATH */
++int FAST_FUNC mingw_rename(const char *pold, const char *pnew)
++{
++	char *lold = long_path(pold), *lnew = long_path(pnew);
++	int ret = rename_path(lold ?: pold, lnew ?: pnew);
++
++	free_long_path(lold);
++	free_long_path(lnew);
++	return ret;
++}
++
+ static char *gethomedir(void)
+ {
+ 	static char *buf = NULL;
+@@ -1913,7 +2017,7 @@
+ }
+ 
+ #undef mkdir
+-int FAST_FUNC mingw_mkdir(const char *path, int mode UNUSED_PARAM)
++static int mkdir_path(const char *path)
+ {
+ 	int ret;
+ 	struct stat st;
+@@ -1930,6 +2034,16 @@
+ 	return ret;
+ }
+ 
++/* r-zig: and past MAX_PATH */
++int FAST_FUNC mingw_mkdir(const char *path, int mode UNUSED_PARAM)
++{
++	char *lpath = long_path(path);
++	int ret = mkdir_path(lpath ?: path);
++
++	free_long_path(lpath);
++	return ret;
++}
++
+ #undef chdir
+ int FAST_FUNC mingw_chdir(const char *dirname)
+ {
+@@ -1953,10 +2067,18 @@
+ #undef chmod
+ int FAST_FUNC mingw_chmod(const char *path, int mode)
+ {
++	/* r-zig: and past MAX_PATH */
++	char *lpath = long_path(path);
++	int ret;
++
++	if (lpath)
++		path = lpath;
+ 	if (mingw_is_directory(path))
+ 		mode |= 0222;
+ 
+-	return chmod(path, mode);
++	ret = chmod(path, mode);
++	free_long_path(lpath);
++	return ret;
+ }
+ 
+ int fcntl(int fd, int cmd, ...)
+@@ -2004,7 +2126,7 @@
+ 
+ #undef unlink
+ #undef rmdir
+-int FAST_FUNC mingw_unlink(const char *pathname)
++static int unlink_path(const char *pathname)
+ {
+ 	int ret;
+ 
+@@ -2022,6 +2144,16 @@
+ 	return ret;
+ }
+ 
++/* r-zig: and past MAX_PATH */
++int FAST_FUNC mingw_unlink(const char *pathname)
++{
++	char *lpath = long_path(pathname);
++	int ret = unlink_path(lpath ?: pathname);
++
++	free_long_path(lpath);
++	return ret;
++}
++
+ struct pagefile_info {
+ 	SIZE_T total;
+ 	SIZE_T in_use;
+@@ -2167,7 +2299,7 @@
+ }
+ 
+ #undef access
+-int FAST_FUNC mingw_access(const char *name, int mode)
++static int access_path(const char *name, int mode)
+ {
+ 	int ret;
+ 	struct stat s;
+@@ -2193,7 +2325,17 @@
+ 	return ret;
+ }
+ 
+-int FAST_FUNC mingw_rmdir(const char *path)
++/* r-zig: and past MAX_PATH */
++int FAST_FUNC mingw_access(const char *name, int mode)
++{
++	char *lpath = long_path(name);
++	int ret = access_path(lpath ?: name, mode);
++
++	free_long_path(lpath);
++	return ret;
++}
++
++static int rmdir_path(const char *path)
+ {
+ 	/* On Linux rmdir(2) doesn't remove symlinks */
+ 	if (is_symlink(path)) {
+@@ -2206,6 +2348,16 @@
+ 	return rmdir(path);
+ }
+ 
++/* r-zig: and past MAX_PATH */
++int FAST_FUNC mingw_rmdir(const char *path)
++{
++	char *lpath = long_path(path);
++	int ret = rmdir_path(lpath ?: path);
++
++	free_long_path(lpath);
++	return ret;
++}
++
+ void mingw_sync(void)
+ {
+ 	HANDLE h;

@@ -200,7 +200,7 @@ if (windows) {
     stopifnot(setequal(names_bb, c("busybox.exe", "sh.exe", "bash.exe")),
               all(vapply(names_bb, function(n) recorded("busybox-w32", "busybox.exe", paste0("bin/", n)), NA)),
               file.exists(file.path(lic, c("LICENSE", "SOURCE"))),
-              length(list.files(file.path(lic, "patches"), pattern = "[.]patch$")) >= 3L)
+              length(list.files(file.path(lic, "patches"), pattern = "[.]patch$")) >= 4L)
     Sys.setenv(PATH = sys32)
     r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote("uname -s")))
     m <- run_to(file.path(make_dir, "make.exe"), "--version")
@@ -331,4 +331,32 @@ if (windows) {
     stopifnot(length(sums) == 1L, grepl("^[0-9a-f]{128}  sum.txt$", sums), good == 0L, bad == 1L, good256 == 0L,
               file.exists(file.path(make_dir, paste0(c("md5sum", "sha1sum", "sha256sum", "sha512sum"), ".exe"))))
     cat("build tools: sha512sum --status -c from R (as arrow's nixlibs.R): OK\n")
+
+    ## a tree past MAX_PATH (busybox patch 0004, b15-native ND-LP1): a
+    ## cargo target directory's depth, as gifski's and tok's makefiles
+    ## remove one under R's TMPDIR, made, changed, copied, moved, archived,
+    ## listed and removed by the group's busybox through sh, then removed
+    ## by its rm started by R (system2, as make starts a recipe line). Each
+    ## path is checked by busybox itself, which needs no LongPathsEnabled;
+    ## R's file functions would (R is longPathAware only).
+    top <- file.path(shown(d), "lp")
+    deep <- file.path(top, "target/x86_64-pc-windows-gnu/release/build/winapi-x86_64-pc-windows-gnu/e56ace1753eaea47/out")
+    while (nchar(deep) < 280L) deep <- file.path(deep, strrep("d", 40L))
+    Sys.setenv(LP_TOP = top, LP_DEEP = deep)
+    script <- c('set -e', 'mkdir -p "$LP_DEEP"', 'echo r-zig > "$LP_DEEP/f.txt"', 'touch "$LP_DEEP/g.o"',
+                'sed -i s/r-zig/zig/ "$LP_DEEP/f.txt"', 'test "$(cat "$LP_DEEP/f.txt")" = zig',
+                'cp -R "$LP_TOP/target" "$LP_TOP/copy"', 'mv "$LP_TOP/copy" "$LP_TOP/moved"',
+                'cd "$LP_TOP"', 'tar -cf t.tar target', 'mkdir x', 'tar -xf t.tar -C x',
+                'echo "files $(find . -type f | wc -l)"', 'rm -Rf moved', 'find x -name "*.o" -delete',
+                'echo "left $(find x -type f | wc -l)"', 'rm -Rf x', 'ls "$LP_DEEP"')
+    writeLines(script, file.path(d, "lp.sh"))
+    r <- run_to(file.path(make_dir, "sh.exe"), shQuote(file.path(shown(d), "lp.sh")))
+    cat(r$out, sep = "\n")
+    stopifnot(nchar(deep) + nchar("/f.txt") > 260L, r$status == 0L,
+              identical(r$out, c("files 7", "left 1", "f.txt", "g.o")))
+    rm_st <- system2("rm", c("-Rf", shQuote(file.path(top, "target"))))
+    r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote('test ! -e "$LP_TOP/target" && find "$LP_TOP" | wc -l')))
+    Sys.unsetenv(c("LP_TOP", "LP_DEEP"))
+    stopifnot(rm_st == 0L, r$status == 0L, identical(r$out, "2"))
+    cat("build tools: busybox makes, copies, moves, archives and removes a tree of", nchar(deep) + 6L, "characters: OK\n")
 }

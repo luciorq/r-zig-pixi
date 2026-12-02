@@ -56,7 +56,9 @@ const patch = @import("patch.zig");
 /// manifest (its test checks this copy, and make's and zip's, are the
 /// same text): r-zig's programs here use Windows' wide API, so only long
 /// paths matter to them. busybox.exe has its own (FEATURE_UTF8_MANIFEST,
-/// win32/resources/resources.rc).
+/// win32/resources/resources.rc), without longPathAware: patch 0004 gives
+/// its file calls a long path's \\?\ form instead, which needs no system
+/// setting (b15-native ND-LP1).
 const manifest =
     \\<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     \\<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
@@ -81,6 +83,7 @@ pub const patches = [_][]const u8{
     "patches/0001-msys-drive-paths.patch",
     "patches/0002-sum-long-options.patch",
     "patches/0003-short-name-applet.patch",
+    "patches/0004-long-paths.patch",
 };
 
 /// The top Makefile's core-y and libs-y: the directories whose Kbuild

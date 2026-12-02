@@ -35,11 +35,14 @@ pub const repository = "https://github.com/rmyorston/busybox-w32";
 /// order (the test checks): MSYS2-style drive paths and make's flags
 /// (b14-l4 PLAN.md, U5); GNU long options for the checksum applets
 /// (b14-review F-C9); an applet started by its 8.3 short name, as R
-/// starts a program (b14-review F-C11).
+/// starts a program (b14-review F-C11); paths past MAX_PATH in their
+/// \\?\ form, with or without the system's LongPathsEnabled (b15-native
+/// ND-LP1).
 pub const patches = [_][]const u8{
     "patches/0001-msys-drive-paths.patch",
     "patches/0002-sum-long-options.patch",
     "patches/0003-short-name-applet.patch",
+    "patches/0004-long-paths.patch",
 };
 
 /// The names usr/bin has busybox.exe under, each a copy (b15 decision
