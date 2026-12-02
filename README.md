@@ -73,31 +73,41 @@ pixi add r-zig-toolchain
   Rcpp's `sourceCpp()`, inline, TMB, knitr's engines) with no make: R
   builds both with `rzig build`. Once pkgbuild or pak is installed,
   their compiler check passes too.
-- `r-zig-build-tools` (make; on Windows also sh, the MSYS2 tools,
-  pkg-config and, build 14 on, zip) is for configure scripts, Makevars
-  rules and Objective-C. Installing pkgbuild, pak, devtools or the
-  packages cpp11's `cpp_source()` requires from source needs it once:
-  processx has Makevars rules, and ps and pak have configure scripts.
+- `r-zig-build-tools` (GNU make and Info-ZIP zip; on Windows also
+  busybox-w32's sh, sed, awk, grep and coreutils, and pkg-config; all
+  built from source with zig, no MSYS2 since build 15) is for configure
+  scripts, Makevars rules and Objective-C. Installing pkgbuild, pak,
+  devtools or the packages cpp11's `cpp_source()` requires from source
+  needs it once: processx has Makevars rules, and ps and pak have
+  configure scripts. On Windows CMake's default generator is Unix
+  Makefiles and `CONFIG_SHELL` is `sh` under R CMD. r-zig patches
+  busybox's sh to read MSYS2-style `/c/...` paths and convert them for
+  native programs as MSYS2 does (a bare `/c` stays a switch, as in
+  `cmd /c`), for packages that ask for CMake's MSYS Makefiles themselves
+  (RcppParallel's TBB build). GNU make is built with
+  `-DBATCH_MODE_ONLY_SHELL` (`zigbuild/make/build.zig`): it runs each
+  recipe from a temporary sh file, so a package DLL link with several
+  hundred objects (igraph) stays under Windows' command-line limit
+  (`.github/devdocs/b14-l4/PLAN.md`, F39, U6).
 - `r-zig-extras` (cmake, conda-forge's) is for packages that build a
   bundled library with CMake (nloptr, for example).
-- `r-zig-native-tools` (build 14 on, Windows only, an opt-in add-on):
-  native build tools in
-  place of MSYS2's, all built from source with zig: busybox-w32 (sh,
-  sed, awk, grep, coreutils), GNU make, Info-ZIP zip and pkgconf.
-  Install it instead of `r-zig-build-tools` and set
-  `R_ZIG_NATIVE_TOOLS=1`; R CMD INSTALL, R CMD SHLIB and R sessions then
-  put them first on `PATH`, and CMake's default generator becomes Unix
-  Makefiles. r-zig patches busybox's sh to read MSYS2-style `/c/...`
-  paths and convert them for native programs as MSYS2 does (a bare `/c`
-  stays a switch, as in `cmd /c`), for packages that ask for CMake's
-  MSYS Makefiles themselves (RcppParallel's TBB build). This make is
-  built with `-DBATCH_MODE_ONLY_SHELL` (`zigbuild/make/build.zig`): it
-  runs each recipe from a temporary sh file, so a package DLL link with
-  several hundred objects (igraph) stays under Windows' command-line
-  limit (`.github/devdocs/b14-l4/PLAN.md`, F39, U6).
+- `r-zig-msys2-tools` (build 15 only, Windows only, an opt-in add-on;
+  removed in build 16): MSYS2's userland (conda-forge's m2 packages:
+  bash, make, coreutils, sed, grep, gawk, which, findutils, patch, tar,
+  gzip), the build tools until build 14, for a package whose Windows
+  scripts need MSYS2. R does not take it by itself: set
+  `R_CUSTOM_TOOLS_PATH` to the environment's `Library\usr\bin`, then
+  `Library\lib\R\bin\toolchain\usr\bin` (the build tools' pkg-config
+  and zip), separated by `;`, and `CMAKE_GENERATOR=MSYS Makefiles` (with
+  pixi, in `[activation.env]`). With the standalone archives or the
+  wheels, point `R_CUSTOM_TOOLS_PATH` at Rtools45's or Git for Windows'
+  `usr\bin` the same way.
+- `r-zig-native-tools` (Windows): build 14's opt-in native set, which
+  is `r-zig-build-tools` itself since build 15. Build 15 keeps the name
+  as an empty package that depends on `r-zig-build-tools`; build 16
+  drops it.
 
-r-zig-toolchain has the three groups from the start (not
-r-zig-native-tools).
+r-zig-toolchain has the three groups from the start.
 
 `R CMD config` needs no group, on every OS: R CMD runs rzig, which reads
 Makeconf and the site's and user's Makevars itself, with no make and no
@@ -144,9 +154,9 @@ the environment (`pixi shell`, `conda activate`) or start R with
   too, so with `r-zig-slim` alone it installs no source package:
   `install.packages()` does.
 - On Windows, Rtools is not needed: r-zig's build tools take its place.
-  R puts the build tools first on `PATH`, in R and under `R CMD` (in a
-  conda environment its own MSYS2 tools, `Library\usr\bin`, whatever
-  `PATH` holds); set `R_CUSTOM_TOOLS_PATH` to use others. pkgbuild's
+  R puts the build tools first on `PATH`, in R and under `R CMD`,
+  whatever `PATH` holds; set `R_CUSTOM_TOOLS_PATH` to use others (an
+  MSYS2 userland: `r-zig-msys2-tools` above). pkgbuild's
   "Rtools is required" warning, printed by `with_build_tools()` callers
   such as devtools, can be ignored. With the tools first, R code's `system()` and `Sys.which()`
   still find `find`, `sort`, `expand`, `hostname`, `timeout`, `whoami`,
@@ -216,11 +226,12 @@ finds is another version; a user Makevars (its own compiler) skips the
 preflight too.
 
 r-zig's on/off variables (`R_ZIG_NO_PREFLIGHT`, `R_ZIG_SYSTEM_LIBS`,
-`R_ZIG_NATIVE_TOOLS`, `RZIG_TRACE`, `RZIG_KEEP_ROOT`, ...) share one
-rule from build 14 on: on when set to `1`, `true` or `yes` (any case);
+`RZIG_TRACE`, `RZIG_KEEP_ROOT`, ...) share one rule from build 14 on: on when set to `1`, `true` or `yes` (any case);
 off when unset, empty, `0`, `false` or `no`; any other value is off,
 with a warning naming the variable. Before build 14 rzig took any value
 but `0` as on, and the preflight any value but an empty one.
+`R_ZIG_NATIVE_TOOLS` (build 14's opt-in) has no effect since build 15:
+the native tools are the build tools.
 
 `R_ZIG_EXTRA_ENV=<env root>` names one more environment to compile
 against, after R's own: rzig adds its `include/` and `lib/`
@@ -234,9 +245,14 @@ and test runs.
 that holds the toolchain when it is not R's own: rzig takes zig and
 flang from its `bin/` (`Library\bin` on Windows) before the compilers
 group's, and on linux libstdc++'s headers from its `lib/gcc`. It gives
-no headers or libraries to packages (that is `R_ZIG_EXTRA_ENV`); make
-and cmake stay `PATH`'s, so put that environment's `bin/` on `PATH` for
-packages that need them.
+no headers or libraries to packages (that is `R_ZIG_EXTRA_ENV`). From
+build 15 on R puts that environment's build tools (its
+r-zig-build-tools' `lib/R/bin/toolchain/usr/bin`,
+`Library\lib\R\bin\toolchain\usr\bin` on Windows: make, zip and on
+Windows sh and the rest) on `PATH` after R's own, in R sessions and
+under `R CMD`, on every OS; cmake stays `PATH`'s, so put that
+environment's `bin/` (`Library\bin`) on `PATH` for packages that need
+it.
 
 `R_ZIG_SYSTEM_LIBS=1` (build 13 on, linux only; ignored elsewhere)
 compiles and links against the distribution's libraries in `/usr`: the
