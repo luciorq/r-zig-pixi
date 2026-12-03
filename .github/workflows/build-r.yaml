@@ -44,6 +44,19 @@ jobs:
     name: ${{ inputs.zig == 'upstream' && format('{0} (upstream zig)', inputs.env) || inputs.env }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: ${{ inputs.timeout }}
+    # CX-F2 diagnostics (b15-release F68, R-D54): with this switch on,
+    # build.zig and bootgate write what the bootstrap's key covers beside
+    # the stamp, in zig's local cache (<stamp>.key.list, .stamp.list,
+    # .check.list), outside R's tree. The switch is not in the key
+    # (volatile_env, BLD-4), so it runs nothing again. The two "bootgate's
+    # lists" steps below copy the lists after the build and after check,
+    # and the upload keeps them: when check runs R's bootstrap again (in
+    # round 2, 5 of 26 linux and 11 of 26 Windows checks, at random), the
+    # build's stamp list against check's list names the entry that
+    # changed. For the whole job, as SOURCE_DATE_EPOCH. Remove it with
+    # the fix (backlog N15-24).
+    env:
+      R_ZIG_BOOTGATE_LIST: "1"
     steps:
       - uses: actions/checkout@v7
       # SOURCE_DATE_EPOCH, the checked-out commit's time, for every step
@@ -147,6 +160,17 @@ jobs:
       # that tree, and the archive is made from it last (F1.6).
       - name: Build R (zig build alone, no autoconf/make)
         run: pixi run -e ${{ inputs.env }} build ${{ inputs.build_args }}
+      # The build's lists (the job's env above): check's gate rewrites
+      # .check.list, and a bootstrap that runs again rewrites .stamp.list.
+      # Outside the checkout, so no step of the leg sees them.
+      - name: bootgate's lists after the build (CX-F2 diagnostics)
+        if: always()
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/bootgate-lists/1-build"
+          mkdir -p "$d"
+          find build/zig-cache -path '*/r-zig-bootstrap/*.list' -exec cp -p {} "$d"/ \; 2>/dev/null || true
+          ls -l "$d"
       # Static checks of the installed tree, before anything runs it:
       # Makeconf, the compilers are rzig, the CA bundle, relative rpaths,
       # the glibc and macOS floors, the C++ runtime, load commands,
@@ -179,6 +203,24 @@ jobs:
         run: pixi run -e ${{ inputs.env }} pkg-parity
       - name: Regression suite (Examples/Specific/Reg)
         run: pixi run -e ${{ inputs.env }} check
+      # check's lists, then both sets as an artifact (7 days): the
+      # first gated step after the build is where round 2's reruns were.
+      - name: bootgate's lists after check (CX-F2 diagnostics)
+        if: always()
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/bootgate-lists/2-check"
+          mkdir -p "$d"
+          find build/zig-cache -path '*/r-zig-bootstrap/*.list' -exec cp -p {} "$d"/ \; 2>/dev/null || true
+          ls -l "$d"
+      - name: Upload bootgate's lists (CX-F2 diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bootgate-lists-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: ${{ runner.temp }}/bootgate-lists
+          retention-days: 7
+          if-no-files-found: warn
       # Windows x64 openblas only, after a failed step. stats' ar.ols
       # example died with 0xC0000005 on AMD runners with AVX-512 (EPYC 9V45,
       # Zen 5; b13-fixes F14, chore-release-13 F1). Cause: OpenBLAS 0.3.34's
