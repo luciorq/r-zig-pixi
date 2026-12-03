@@ -562,8 +562,9 @@ GNU make and zip are built from their release sources with zig
 (zigbuild/make, zigbuild/zip), in R_HOME/bin/toolchain/usr/bin, which
 r-zig's etc/Renviron puts first on PATH: `usr/SOURCES` names each
 package and where its source is, and `usr/LICENSES/` holds their
-licences (make: the GPL version 3 or later; zip: the Info-ZIP
-licence).
+licences (make: the GPL version 3 or later, with r-zig's patch to it,
+which with its release tarball is its complete source; zip: the
+Info-ZIP licence).
 
 """ + SOURCES_LINE,
     BUILD_TOOLS_DIST + "-windows": """\
@@ -586,8 +587,9 @@ The programs are built from their release sources with zig, for this
 platform (aarch64 on win_arm64), in R_HOME/bin/toolchain/usr/bin, which
 r-zig's etc/Rcmd_environ puts first on PATH: `usr/SOURCES` names each
 package and where its source is, and `usr/LICENSES/` holds their licence
-files (busybox-w32: GPL-2.0-only, with r-zig's patches to it, which with
-its release tarball are its complete source). No MSYS2 program is in
+files (busybox-w32: GPL-2.0-only, and GNU make: GPL-3.0-or-later, each
+with r-zig's patches to it, which with its release tarball are its
+complete source). No MSYS2 program is in
 it; an MSYS2 userland (Rtools45's or Git for Windows' usr\bin) still
 works through R's own `R_CUSTOM_TOOLS_PATH`, with
 `CMAKE_GENERATOR=MSYS Makefiles`.

@@ -126,18 +126,35 @@ w <- trimws(sub("^make: ", "", grep("^make: ", r$out, value = TRUE)))
 stopifnot(r$status == 0L, length(w) == 1L, same_path(shown(dirname(w)), shown(make_dir)))
 cat("build tools: R's session finds the group's make: OK\n")
 
-## the group's make is SOURCES' file and runs a makefile with $(shell)
-## and a recipe (Windows: through busybox's sh, make's batch file)
+## the group's make is SOURCES' file, with its licence, r-zig's patch and
+## the SOURCE note in LICENSES/make/ (GPL-3.0-or-later: the complete
+## source), and runs a makefile with $(shell) and a recipe (Windows: a
+## line with a metacharacter through busybox's sh, make's batch file). A
+## line with none and no shell builtin first make starts itself, echo's
+## too, so on Windows echo gets a backslash path whole, as from MSYS2's
+## make (Rtools', build 14's), where unix make reads the backslashes as
+## escapes, as sh does; a line with `~` (an 8.3 name) and one that starts
+## with `unset` go to sh on every OS, as under MSYS2's make (patch 0001,
+## b15-native CX-J1)
 ver <- sub("^version: ", "", grep("^version: ", block("make"), value = TRUE))
 mk <- file.path(ub, "bin", paste0("make", exe))
-stopifnot(length(ver) == 1L, recorded("make", paste0("make", exe), paste0("bin/make", exe)))
+lic <- file.path(ub, "LICENSES", "make")
+stopifnot(length(ver) == 1L, recorded("make", paste0("make", exe), paste0("bin/make", exe)),
+          file.exists(file.path(lic, c("COPYING", "SOURCE"))),
+          length(list.files(file.path(lic, "patches"), pattern = "[.]patch$")) >= 1L)
 mf <- file.path(d, "Makefile.t")
 writeLines(c("x := $(patsubst %.c,%.o,a.c b.c) $(shell echo s)",
-             "all: ; @echo \"make $(MAKE_VERSION) $(x)\""), mf)
+             "all: ; @echo \"make $(MAKE_VERSION) $(x)\"",
+             "\t@echo C:\\a\\b c\\d",
+             "\t@echo C:\\PROGRA~1\\x",
+             "\t@unset R_ZIG_NOPE"), mf)
 r <- run_to(mk, c("-f", mf))
 cat(r$out, sep = "\n")
-stopifnot(r$status == 0L, identical(r$out, paste("make", ver, "a.o b.o s")))
-cat("build tools: the group's make is SOURCES' file and runs a makefile: OK\n")
+stopifnot(r$status == 0L, identical(r$out, c(paste("make", ver, "a.o b.o s"),
+                                             if (windows) "C:\\a\\b c\\d" else "C:ab cd",
+                                             "C:PROGRA~1x")))
+cat(paste0("build tools: the group's make is SOURCES' file with its source note and runs a makefile",
+           if (windows) " (echo keeps C:\\a\\b)", ": OK\n"))
 
 ## zip (R CMD INSTALL --build, utils::zip; b14-l4 U4, WD11 a): SOURCES'
 ## file, and utils::zip() with R_ZIPCMD unset runs "zip" from PATH, the

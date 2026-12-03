@@ -315,7 +315,10 @@ fn printVariable(ctx: *Ctx, e: *makefile.Evaluator, name: []const u8, named: boo
 }
 
 /// What `echo <line>` prints under the shell make runs it with: its words
-/// joined by one space. `$NAME` is what make exports (makefile.zig
+/// joined by one space. On a Windows host make (MSYS2's, and the build
+/// tools' since its patch 0001) starts echo itself when the line has no
+/// metacharacter, keeping its backslashes (shellwords.zig's
+/// `.msys_make`; b15-native CX-J1). `$NAME` is what make exports (makefile.zig
 /// `exported`), with make's values; SHELL is the environment's unless
 /// exported by name, MAKELEVEL one more than make's. null with e.reason
 /// set when sh would do more than expand and split, or when the name is
@@ -654,5 +657,40 @@ test "what make exports to the echo, and the variables make sets itself" {
         try testing.expectEqual(2, x.code);
         try testing.expectEqualStrings("", x.out);
         try testing.expect(mem.startsWith(u8, x.err, f.fmt("R CMD config: {s}:1: ", .{f.path("mine.mk")})));
+    }
+}
+
+test "a backslash path in a value: make for Windows keeps it where it starts echo, sh reads escapes" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    _ = try unixHome(&f);
+    // the host's make: on Windows (MSYS2's, the build tools' since patch
+    // 0001) a line with no metacharacter is make's own; unix make's line
+    // gets sh's reading of escapes (b15-native CX-J1)
+    const w = builtin.os.tag == .windows;
+    try f.env.put("R_MAKEVARS_USER", f.path("mine.mk"));
+    try f.write("mine.mk", "CFLAGS += -IC:\\inc\\x \"-DQ=C:\\q x\"\nFFLAGS = -IC:\\inc\\x\n", .default_file);
+    try f.env.put("JAVA_HOME", "C:\\Program Files\\jdk\\17\\x64");
+    var x = try runConfig(&f, &.{"JAVA_HOME"});
+    try testing.expectEqualStrings(if (w) "C:\\Program Files\\jdk\\17\\x64\n" else "C:Program Filesjdk17x64\n", x.out);
+    x = try runConfig(&f, &.{"FFLAGS"});
+    try testing.expectEqualStrings(if (w) "-IC:\\inc\\x\n" else "-IC:incx\n", x.out);
+    // a double quote, or a `~` (an 8.3 name), sends the line to sh on
+    // every host
+    x = try runConfig(&f, &.{"CFLAGS"});
+    try testing.expectEqualStrings("-O2 -IC:incx -DQ=C:\\q x\n", x.out);
+    try f.env.put("JAVA_HOME", "C:\\PROGRA~1\\jdk");
+    x = try runConfig(&f, &.{"JAVA_HOME"});
+    try testing.expectEqualStrings("C:PROGRA~1jdk\n", x.out);
+    // a trailing backslash: make drops it where it starts echo; sh's
+    // reading of it needs make
+    try f.env.put("JAVA_HOME", "C:\\jdk\\");
+    x = try runConfig(&f, &.{"JAVA_HOME"});
+    if (w) {
+        try testing.expectEqualStrings("C:\\jdk\n", x.out);
+    } else {
+        try testing.expectEqual(2, x.code);
+        try testing.expectEqualStrings("", x.out);
     }
 }

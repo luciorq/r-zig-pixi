@@ -267,10 +267,11 @@ pub fn build(b: *std.Build) !void {
         // release.yaml's source mirror (b15-release SR4), run by `zig run`
         b.path("mirror.zig"),
         b.graph.cwdRelativePath(b.fmt("{s}/../cairo.zig", .{root_abs})),
-        // the patch applier and usage header writer zigbuild/busybox/build.zig
-        // uses, and r-zig's launcher and cygpath it builds (their
+        // the patch applier zigbuild/busybox/build.zig and
+        // zigbuild/make/build.zig use (zigbuild/patcher), busybox's usage
+        // header writer, and r-zig's launcher and cygpath it builds (their
         // host-testable parts)
-        b.graph.cwdRelativePath(b.fmt("{s}/../busybox/patch.zig", .{root_abs})),
+        b.graph.cwdRelativePath(b.fmt("{s}/../patcher/patch.zig", .{root_abs})),
         b.graph.cwdRelativePath(b.fmt("{s}/../busybox/usage_h.zig", .{root_abs})),
         b.graph.cwdRelativePath(b.fmt("{s}/../busybox/applet.zig", .{root_abs})),
         b.graph.cwdRelativePath(b.fmt("{s}/../busybox/cygpath.zig", .{root_abs})),
@@ -524,10 +525,14 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
 /// r_zig_make path dependency) for this machine at R's floors (glibc
 /// 2.17, macOS 13.0, baseline CPU; Windows: the GNU ABI), on both
 /// channels, as usr/bin/make (backlog L7; Windows make.exe, since build 15:
-/// m2-make until then, b13-build D12); LICENSES/make/COPYING (Windows also
-/// the mingw-w64 CRT's, which zig links into every exe); and the record
-/// SOURCES writes for it, as installPkgconf's. The source: `dir` (-Dmake,
-/// the conda build's unpacked source), else build.zig.zon's lazy `make`.
+/// m2-make until then, b13-build D12); LICENSES/make/: COPYING (Windows
+/// also the mingw-w64 CRT's, which zig links into every exe), r-zig's
+/// patches (patches/, make.patches) and SOURCE, where its source is
+/// (GPL-3.0-or-later: the exact tarball, which SOURCES names with its
+/// sha256, and those patches are the complete source), as
+/// installBusybox's; and the record SOURCES writes for it, as
+/// installPkgconf's. The source: `dir` (-Dmake, the conda build's
+/// unpacked source), else build.zig.zon's lazy `make`.
 fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
     const arena = b.allocator;
     const src = if (dir) |d| d else blk: {
@@ -546,6 +551,29 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(copying), dest, "LICENSES/make/COPYING").step);
     if (host.os.tag == .windows)
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING"), dest, "LICENSES/make/mingw-w64-crt-COPYING").step);
+    const source_note = b.addWriteFiles().add("SOURCE", b.fmt(
+        \\{s} in bin/, which SOURCES (beside LICENSES/) lists under make,
+        \\is GNU make {s}, licensed GPL-3.0-or-later (COPYING), modified and
+        \\built with zig by r-zig's zigbuild/make/build.zig. Its complete
+        \\source is this release tarball
+        \\  {s}
+        \\  sha256 {s}
+        \\with r-zig's patches in patches/ beside this file applied in name
+        \\order (make for Windows' shell lists as unix make's; each says
+        \\what it changes and why). The configuration (zigbuild/make/config/;
+        \\Windows: the tarball's src/config.h.W32) and the build script are
+        \\in r-zig's repository and its conda recipe's source:
+        \\  {s}
+        \\
+    , .{ name, make.version, make.url, make.sha256, "https://github.com/luciorq/r-zig-pixi" }));
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(source_note, dest, "LICENSES/make/SOURCE").step);
+    // r-zig's patches to make, part of its source (SOURCE)
+    const patch_dir = b.fmt("{s}/../make", .{try buildRoot(b, io)});
+    for (make.patches) |p| {
+        const file = b.fmt("{s}/{s}", .{ patch_dir, p });
+        if (!pathExists(io, file)) return fail("make: {s} is missing (LICENSES/make/{s})", .{ file, p });
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/make/{s}", .{p})).step);
+    }
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "make",

@@ -60,7 +60,10 @@ source:
   # R_HOME/bin/toolchain/usr/bin/make (Windows make.exe) for
   # r-zig-build-tools on every OS (zigbuild/make/build.zig,
   # zigbuild/toolchain/make.zig; recipe/build.sh passes the directory as
-  # -Dmake). The url and sha256 are make.zig's, as its test checks.
+  # -Dmake). The url and sha256 are make.zig's, as its test checks; this
+  # exact tarball with r-zig's patches (zigbuild/make/patches/, which
+  # build.zig applies and the package ships beside the licence) is the
+  # GPL-3.0 complete source the package names (usr/LICENSES/make/SOURCE).
   # Mirrors: ftp.gnu.org timed out in stress 45512789892 (b13-fixes F12)
   - url:
       - https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz
@@ -1078,7 +1081,9 @@ outputs:
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/patches/0003-short-name-applet.patch
                   - Library/lib/R/bin/toolchain/usr/LICENSES/busybox-w32/patches/0004-long-paths.patch
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/COPYING
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/SOURCE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/mingw-w64-crt-COPYING
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/mingw-w64-crt-COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/pkgconf/COPYING
@@ -1089,6 +1094,8 @@ outputs:
                   - lib/R/bin/toolchain/usr/bin/zip
                   - lib/R/bin/toolchain/usr/SOURCES
                   - lib/R/bin/toolchain/usr/LICENSES/make/COPYING
+                  - lib/R/bin/toolchain/usr/LICENSES/make/SOURCE
+                  - lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
                   - lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
             not_exists:
               # unix: only usr/ under lib/R (the base's files stay r-zig-slim's)
@@ -1118,7 +1125,9 @@ outputs:
             - test-env.R
     about:
       summary: The r-zig build tools for r-zig-slim (GNU make and zip; on Windows also busybox-w32's sh and tools, cygpath, pkg-config and rzig's dlltool; all built from source with zig)
-      # unix: GNU make (GPL-3.0-or-later) and Info-ZIP zip (Info-ZIP).
+      # unix: GNU make (GPL-3.0-or-later: its complete source is the
+      # release tarball usr/LICENSES/make/SOURCE names, with r-zig's
+      # patches beside it) and Info-ZIP zip (Info-ZIP).
       # Windows also busybox-w32 (GPL-2.0-only: its complete source is the
       # release tarball usr/LICENSES/busybox-w32/SOURCE names, with r-zig's
       # patches beside it), pkgconf (ISC), r-zig's applet launcher and

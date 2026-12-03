@@ -144,13 +144,24 @@ pixi add r-zig-toolchain
   `C:/dir`, the form busybox's sh uses. `uname -s` says `Windows_NT`,
   not `MSYS_NT-*` or `MINGW64_NT-*`: a script that needs MSYS2 (one that
   tests `uname` for MINGW or MSYS, or uses bash arrays) needs an MSYS2
-  userland (below). A make recipe line with no shell metacharacter is
-  started by make itself, not by the shell: its arguments are passed as
-  written. GNU make is built with
-  `-DBATCH_MODE_ONLY_SHELL` (`zigbuild/make/build.zig`): it runs each
-  recipe from a temporary sh file, so a package DLL link with several
+  userland (below). GNU make decides as MSYS2's make (Rtools') does
+  which lines go to the shell: r-zig's patch
+  (`zigbuild/make/patches/`) gives make for Windows unix make's shell
+  metacharacters and builtins (`.github/devdocs/b15-native/PLAN.md`,
+  CX-J1). A recipe line or `$(shell ...)` command with no shell
+  metacharacter (`~` and `!` among them) and no shell builtin first is
+  started by make itself, `echo` included: its arguments are passed as
+  written, a backslash path whole (a backslash before `\`, `'`, a blank
+  or a metacharacter quotes it). Any other line goes to sh, which reads a
+  backslash as an escape, as under Rtools: `echo C:\PROGRA~1\x` prints
+  `C:PROGRA~1x`. make is built with `-DBATCH_MODE_ONLY_SHELL`
+  (`zigbuild/make/build.zig`): a line for sh goes to it through a
+  temporary file, not a command line, so a package DLL link with several
   hundred objects (igraph) stays under Windows' command-line limit
-  (`.github/devdocs/b14-l4/PLAN.md`, F39, U6).
+  (`.github/devdocs/b14-l4/PLAN.md`, F39, U6). A line make starts
+  itself is a command line and meets that limit: an `echo` of more than
+  32k characters with no metacharacter fails (`e=87`), where MSYS2's
+  echo has no limit (CX-J1, F73).
 - `r-zig-extras` (cmake, conda-forge's) is for packages that build a
   bundled library with CMake (nloptr, for example).
 - No group holds MSYS2 since build 15 (until build 14 the build tools
@@ -1144,6 +1155,7 @@ comments cite is `.github/devdocs/feat-zig-build/PLAN.md` (milestone 5,
 
 MIT for this repository's build scaffolding; R (GPL-2.0-only OR GPL-3.0-only),
 the patches to R in `zigbuild/patches/`, r-zig's patches to busybox-w32 in
-`zigbuild/busybox/patches/` (busybox-w32's GPL-2.0-only) and the bundled
+`zigbuild/busybox/patches/` (busybox-w32's GPL-2.0-only), r-zig's patch to
+GNU make in `zigbuild/make/patches/` (make's GPL-3.0-or-later) and the bundled
 third-party components keep their own licences. See the scope note in
 `LICENSE`.

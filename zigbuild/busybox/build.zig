@@ -33,10 +33,11 @@
 //!     without bzip2 (FEATURE_COMPRESS_USAGE is off).
 //!   - win32/resources/resources.rc is compiled by zig's resource compiler.
 //!   - r-zig's patches (patches/*.patch, `patches` below) are applied in
-//!     Zig (patch.zig) to copies of the sources they change, which compile
-//!     in place of the release's; a hunk that does not apply exactly
-//!     stops the build. A patch may change .c files only (a header is
-//!     found by its includer's "..." include, next to it).
+//!     Zig (zigbuild/patcher/patch.zig, the path dependency r_zig_patcher,
+//!     as zigbuild/make's are) to copies of the sources they change, which
+//!     compile in place of the release's; a hunk that does not apply
+//!     exactly stops the build. A patch may change .c files only (a
+//!     header is found by its includer's "..." include, next to it).
 //! The compile flags are Makefile.flags' for clang and mingw (CONFIG_
 //! values as in config/<arch>.config), less warnings; the exe links
 //! Windows system DLLs and the UCRT only, with --gc-sections as
@@ -50,7 +51,7 @@
 //! (cygpath.zig). Both carry `manifest`.
 const std = @import("std");
 const mem = std.mem;
-const patch = @import("patch.zig");
+const patch = @import("r_zig_patcher").patch;
 
 /// The UTF-8 code page and long paths, zigbuild/toolchain/pkgconf.zig's
 /// manifest (its test checks this copy, and make's and zip's, are the

@@ -40,7 +40,7 @@
 //!   linux and macOS keep real symbolic links.
 //! - The extracted tree gets the empty stamp (pristine), then the series
 //!   (`applySeries`): each <patch-dir>/*.patch in name order, each of its
-//!   files in turn, by zigbuild/busybox/patch.zig (strict as `patch -p1
+//!   files in turn, by zigbuild/patcher/patch.zig (strict as `patch -p1
 //!   -F0`: a hunk applies at its header's line, shifted by the hunks
 //!   before it, or at its one match), then the series' stamp. A patch
 //!   that does not apply stops, naming the patch and the file, with no

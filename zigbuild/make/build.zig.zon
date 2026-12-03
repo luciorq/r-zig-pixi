@@ -12,6 +12,8 @@
             .hash = "N-V-__8AAO76hQBfZsum_DO5EZUzn1Bhfyix3mKAatVWJH40",
             .lazy = true,
         },
+        // zigbuild/patcher: patch.zig, which applies `patches` (build.zig)
+        .r_zig_patcher = .{ .path = "../patcher" },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "config" },
+    .paths = .{ "build.zig", "build.zig.zon", "config", "patches" },
 }

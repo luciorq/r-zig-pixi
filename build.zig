@@ -376,7 +376,7 @@ pub fn build(b: *std.Build) !void {
     // from CRAN, then its CDN, its sha256 checked against
     // scripts/checksums/, extracted to build/R-<ver>, and the patch series
     // zigbuild/patches/R-<ver>/ applied (zigbuild/tools/fetch.zig, with
-    // zigbuild/busybox/patch.zig; the tree's stamp, rsource.zig, says what
+    // zigbuild/patcher/patch.zig; the tree's stamp, rsource.zig, says what
     // it carries). Before everything else: the rest of this configure step
     // reads that tree, so with no tree, or one without the series, only
     // this step (and the error below) exists. -Dfetch-only stops here in
@@ -395,7 +395,7 @@ pub fn build(b: *std.Build) !void {
             .target = b.graph.host,
             .optimize = .ReleaseSafe,
         });
-        fetch_mod.addImport("patch", b.createModule(.{ .root_source_file = b.path("zigbuild/busybox/patch.zig") }));
+        fetch_mod.addImport("patch", b.createModule(.{ .root_source_file = b.path("zigbuild/patcher/patch.zig") }));
         const fetch_exe = b.addExecutable(.{ .name = "fetch", .root_module = fetch_mod });
         const run = b.addRunArtifact(fetch_exe);
         run.setName("fetch R " ++ r_version);

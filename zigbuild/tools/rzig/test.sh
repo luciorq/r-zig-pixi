@@ -24,7 +24,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 # zig as zig-build.sh runs it: env.sh's $ZIG (ZIG_BIN, else the env's)
 echo "rzig-test: zig = $ZIG ($("$ZIG" version))"
 "$ZIG" build --build-file "$here/build.zig" test --summary all
-(cd "$here/.." && "$ZIG" test --dep patch -Mroot=fetch.zig -Mpatch=../busybox/patch.zig)
+(cd "$here/.." && "$ZIG" test --dep patch -Mroot=fetch.zig -Mpatch=../patcher/patch.zig)
 # bootgate's, with the file ops of R's bootstrap and check (fsops.zig),
 # and vendor's (the env's libraries copied into the tree)
 (cd "$here/.." && "$ZIG" test bootgate.zig)

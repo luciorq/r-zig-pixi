@@ -1,0 +1,62 @@
+GNU make for Windows: a unixy shell's lists are unix make's
+
+make 4.4.1 built for Windows32 decides which recipe lines (and $(shell)
+commands) it starts itself and which it gives to sh by two lists in
+job.c's construct_command_argv_internal: the shell metacharacters
+(sh_chars_sh) and the shell builtins (sh_cmds_sh). Its Windows32 lists
+differ from the unix ones, which MSYS2's make (Rtools', r-zig's build
+14's m2-make) uses with the same sh: '~' and '!' are no metacharacters;
+"switch" is a builtin and alias, bg, fc, fg, getopts, hash, jobs,
+return, type, ulimit, unalias and unset are not; and with
+BATCH_MODE_ONLY_SHELL, which r-zig builds make with so a long DLL link
+goes to sh through a temporary file instead of a command line past
+Windows' 32k limit (b14-l4 PLAN.md, F39, U6), "echo" is a builtin. So
+every echo line went to busybox's sh, which reads a backslash as an
+escape: config.mk's `@echo $(JAVA_HOME)` printed
+C:\hostedtoolcache\...\x64 as C:hostedtoolcache...x64 where MSYS2's
+make starts echo itself and keeps the backslashes, and R CMD config
+(rzig) differed from R's own script on every Windows CI leg of build 15
+(b15-native PLAN.md, CX-J1). A line with '~' (an 8.3 name such as
+C:\PROGRA~1\...) or '!', or one that starts with `unset` or `type`,
+was started by make itself, where MSYS2's make gives it to sh.
+
+With this patch the Windows32 lists are the unix ones: with sh (a
+unixy shell, as always under R) make decides like MSYS2's make
+(Rtools') for every line, and batch mode (main.c) still sends a line
+with a metacharacter, or a builtin first, to sh through a temporary
+file. The block keeps its number of lines, so job.c's __LINE__ after
+it, and make for linux and macOS, are unchanged. Without sh (make's
+DOS mode: no sh.exe on PATH, or SHELL = cmd) make keeps its cmd lists,
+but the fast path's backslash rule reads sh_chars_sh in either mode,
+so there a backslash before '~' or '!' is now dropped, where make for
+Windows kept it.
+
+Applied by zigbuild/make/build.zig (zigbuild/patcher/patch.zig) to the
+release tarball on every OS. r-zig, 2026-12-02.
+
+--- a/src/job.c
++++ b/src/job.c
+@@ -2825,15 +2825,15 @@
+       "set", "setlocal", "shift", "time", "title", "type", "ver", "verify",
+       "vol", ":", 0 };
+ 
+-  static const char *sh_chars_sh = "#;\"*?[]&|<>(){}$`^";
++  /* r-zig: unix make's lists, as MSYS2's make uses them with sh: echo is
++     no builtin, '~' and '!' are metacharacters (same line count).  */
++  static const char *sh_chars_sh = "#;\"*?[]&|<>(){}$`^~!";
+   static const char *sh_cmds_sh[] =
+-    { "cd", "eval", "exec", "exit", "login", "logout", "set", "umask", "wait",
+-      "while", "for", "case", "if", ":", ".", "break", "continue", "export",
+-      "read", "readonly", "shift", "times", "trap", "switch", "test", "command",
+-#ifdef BATCH_MODE_ONLY_SHELL
+-      "echo",
+-#endif
+-      0 };
++    { ".", ":", "alias", "bg", "break", "case", "cd", "command", "continue",
++      "eval", "exec", "exit", "export", "fc", "fg", "for", "getopts", "hash",
++      "if", "jobs", "login", "logout", "read", "readonly", "return", "set",
++      "shift", "test", "times", "trap", "type", "ulimit", "umask", "unalias",
++      "unset", "wait", "while", 0 };
+ 
+   const char *sh_chars;
+   const char **sh_cmds;

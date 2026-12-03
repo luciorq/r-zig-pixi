@@ -1,9 +1,11 @@
 //! A unified diff (`diff -u`, `git diff`) applied in Zig, for build.zig's
-//! patches of a release tarball (zigbuild/busybox/patches/): no patch(1),
-//! no sed. Strict, as `patch -F0`: each hunk's old lines (context and
-//! removed) must match exactly, at the line its header names (shifted by
-//! the hunks before it) or else at one place in the file only; a hunk
-//! that matches nowhere or more than once fails the build.
+//! patches of a release tarball (zigbuild/busybox/patches/,
+//! zigbuild/make/patches/) and R's series (zigbuild/patches/, `zig build
+//! fetch`): no patch(1), no sed. Strict, as `patch -F0`: each hunk's old
+//! lines (context and removed) must match exactly, at the line its header
+//! names (shifted by the hunks before it) or else at one place in the
+//! file only; a hunk that matches nowhere or more than once fails the
+//! build.
 const std = @import("std");
 const mem = std.mem;
 

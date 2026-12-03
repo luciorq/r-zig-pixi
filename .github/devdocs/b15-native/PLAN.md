@@ -906,3 +906,324 @@ got `ort\echo.exe a b`). package-toolchain, verify-toolchain ("usr/
 verified: 123 tools run with PATH = System32; busybox.exe and 2 copies,
 87 launcher names") and verify-package (both passes, scenarios 1 to 5)
 pass with the new launcher in the build-tools archive.
+
+## CX-J1: echo under the build tools' make (PR #61's gate, 2026-12-02)
+
+The release gate of build 15 (PR #61, 1f304a9989ba, lock 1cf4c9cd521a)
+failed on every Windows leg in "Package contract test" (`pixi run -e
+<env> contract`, scripts/config-parity.sh): "R CMD config differs from
+R's script in 7 of 309 cases". Fixed in series 109c (on 7074305a, which
+is 2a07bfb3 with RC-1's 108): ND-J1 (c), r-zig's patch to make's job.c,
+the user's direction of 2026-12-02 ("C would be the preferable fix"),
+its decision pending; ND-J1 (a), series 109 (tree 4aa74877), built and
+checked on delta and kappa, is the tested fallback. 109c is checked on
+delta and on kappa (win-64), with both zigs (Checks, Kappa); a review of
+tree af2ffee8 (delta's rounds 1 and 2 with this record's first version)
+found no blocker (Review); round 3 (tree 464b24d8 with this record)
+changes text only and keeps every binary's bytes (F78). Scratch and
+evidence: b15/cxj1/diag/ (the diagnosis, kappa), b15/cxj1/design/ and
+b15/cxj1/fix/ (option (a), delta; fix/ci/ has every failing Windows
+job's log), b15/cxj1/kappa/ (option (a) on kappa), b15/cxj1c/design/
+(109c, delta: ev/logs/, scripts/; 109c-r1.patch is tree af2ffee8's),
+b15/cxj1c/kappa/ (af2ffee8 on kappa: ev/, stage/s/, scripts/),
+b15/cxj1c/r2/ (round 3: delta/, kappa/, plan/) and b15/cxj1c/kappa-in/
+(the final tree's tarball).
+
+### Findings
+
+| id | tag | finding and evidence |
+|---|---|---|
+| CX-J1 | V | config.mk's `print: @echo $($(VAR))` and `print-name-and-value: @echo $(VAR) = $($(VAR))` under the build tools' make printed JAVA_HOME `C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64` as `C:hostedtoolcachewindowsJava_Temurin-Hotspot_jdk17.0.21-100000002x64`; rzig's R CMD config printed it with its backslashes. GitHub's Windows runners set JAVA_HOME, kappa does not, so the host chains on 2a07bfb3 passed. The 7 cases: `--all` (its line 47) and `JAVA_HOME` in base, home-Makevars and site, and `--all` in "make: MAKECMDGOALS". CI, every Windows job on 1f304a99 but the toolchain ones, each "7 of 309" with the same 7 cases (logs fetched read-only, fix/ci/ci-windows.tsv and jobs.tsv): upstream-zig run 46824338622 (jobs 143271946003 and 143271946073: windows-11-arm and windows-latest, default); build-r runs 46824338663 (pull_request; jobs 143307052800, 143307052913, 143307053282, 143307053365, 143307053401, 143307053415, 143307053467, 143307053507), 46824357029 (workflow_dispatch; jobs 143326159851, 143326159880, 143326160018, 143326160029, 143326160130, 143326160193, 143326160216, 143326160223) and 46824361070 (workflow_dispatch; jobs 143414026203, 143414026399, 143414026454, 143414026798, 143414026807, 143414026936, 143414026946, 143414026954): default, minimal, full and openblas on both runners, 24 build-r jobs and 2 upstream-zig jobs. The steps after the contract (Package parity, Regression suite, Recommended, Hermetic, the standalone archives, the wheel) did not run on any Windows leg. Reproduced on kappa (tree 7074305a, conda-forge's zig): from PowerShell with the runner's JAVA_HOME, `pixi run --locked -e default contract` gives the same 7 of 309 (diag/ev/kappa-logs/X1-contract-jh.log); without JAVA_HOME all 309 cases match (X1-cp-nojh.log) |
+| F59 | V | The cause: zigbuild/make/build.zig compiled every source with `-DBATCH_MODE_ONLY_SHELL` (b14-l4 U6), and in make 4.4.1's job.c the macro puts `echo` in the Windows builtin list (sh_cmds_sh, job.c:2829-2836), so a line that starts with echo goes to sh (job.c:3151-3159, 3190-3192). In batch mode make writes the line unescaped to a temporary `make<pid>-N.sh` (job.c:3521, 3556-3592) and runs `sh.exe <file>`; busybox's sh reads `\h` as `h`. make's `--debug=v,j` trace of R's own query under `R CMD sh` (diag/ev/kappa-logs/mk/q-ci-noshell.log): "Creating temporary batch file", "Batch file contents: echo C:\hostedtoolcache\...\x64", CreateProcess of usr/bin/sh.exe, output `C:hostedtoolcache...x64`. A line that is not a builtin and has no metacharacter is still make's own: argv.exe got `C:\hostedtoolcache\windows\jdk\x64` whole (mk/m-b15-*.log, ev/matrix.tsv). config.h.W32:607 leaves the macro commented out; the build passed it on the command line |
+| F60 | V | Refutes the first hypothesis (SHELL from the environment): make for Windows never takes SHELL from the environment (variable.c:948-964 replaces it with default_shell, origin file; default_shell is the first sh.exe on PATH, main.c:1056-1107, 1804, under R CMD the tree's usr/bin/sh.exe), whatever R's caller exports: unset (CI: A, the runner sets none and a bash that imports no SHELL exports none; kappa V for Git for Windows' bash, kappa/ev/kappa-logs/M3-gitbash.log: a shell variable, not exported), C:\windows\system32\cmd.exe (kappa's sshd), /usr/bin/bash, sh, the tree's sh.exe in either slash form: each gave the same stripped output (diag/ev/kappa-logs/contexts.tsv). The SHELL-differs slow path (job.c:2902-2913) needs a command-line SHELL that is not default_shell (V: `make SHELL=sh` sends every line to sh, diag/ev/kappa-logs/mk/m-b15-cmd-sh.log); a makefile SHELL that make finds becomes default_shell itself, and one it does not find is ignored (I, variable.c:1527-1576; the test step's `SHELL := $(T)/sh.exe` (option (a)'s and 109c's) is the first kind: option (a)'s echo line stayed make's own, kappa/ev/kappa-logs/M-maketest-cf.log). GNU make's manual ("Choosing the Shell") says MS-Windows takes SHELL from the environment; 4.4.1's code does not |
+| F61 | V | Rtools45's make (GNU Make 4.4.1, x86_64-pc-msys) and the pixi env's m2-make (4.4.1.3, x86_64-pc-cygwin, build 14's lineage), each through R_CUSTOM_TOOLS_PATH on kappa: an echo line with no metacharacter is make's own (a stand-in echo.exe first on PATH got the backslash path), env SHELL ignored in every case, and R's script prints JAVA_HOME with its backslashes, as rzig does (contexts.tsv rows rtools and m2env: match). So rzig's model (shellwords.zig's then `.msys_make`, checked 2026-11-15 against MSYS2's make) was right for MSYS2's make and wrong for build 15's |
+| F62 | V | Package recipes too: `R CMD INSTALL` of a test package (bsl) whose Makevars.win echoes `$(JAVA_HOME)`, a literal `C:\x\y\z` and a double-quoted one: with build 15's tools `BSL-ECHO-ENV C:hostedtoolcache...x64`, `BSL-ECHO-LIT C:xyz`, `BSL-ECHO-QUOTED C:\x\y\z` under every SHELL value; with Rtools45's or the env's MSYS2 usr/bin, all three with their backslashes (diag/ev/kappa-logs/pkg-*.log). Only lines that are make's own under MSYS2's make and sh's under build 15's changed: the first word echo, no metacharacter, an unquoted backslash. R's compile and link lines have `"` (Makeconf's `-I"..."`), so both makes give them to sh. With option (a)'s make (tree 250509ef, kappa V, kappa/ev/kappa-logs/M-pkg.log, pkg-*.log): all three with their backslashes with SHELL unset, /usr/bin/bash and cmd.exe, the same as the rtools and m2env runs. A `$(shell ...)` command goes the same way (V, b15/cxj1c/kappa/ev/mx.tsv rows R11-R14, F76; on WINDOWS32 func_shell_base builds it with construct_command_argv, function.c:1842-1862): under option (a)'s and 109c's make `$(shell echo C:\a\b)` is `C:\a\b`, as with Rtools45's and m2-make, where 7074305a's make gave `C:ab`; rzig exits 2 on `$(shell)` |
+| F63 | V | A second, separate difference: R started from a Windows environment (cmd, PowerShell, RStudio: a mixed-case `Path`, `ComSpec` or `ProgramData`) runs R's script under busybox's sh, which imports every variable with its backslashes as slashes (but COMSPEC and SYSTEMROOT, and MAKEFLAGS, MFLAGS and GNUMAKEFLAGS since r-zig's busybox patch 0001, zigbuild/busybox/patches/0001-msys-drive-paths.patch: its setwinxp hunk) and exports SHELL=/bin/sh (busybox-w32 ash.c 16635-16681, setwinxp 3104-3128; mingw.c windows_env 2695): R's script printed `C:/hostedtoolcache/.../x64`, rzig `C:\hostedtoolcache\...\x64` (diag/ev/kappa-logs/X2-plaincmd.log). It does not depend on make, and the contract never runs that way: in the CI shape busybox's sh converted nothing (F59's trace has the backslashes in the batch file), so pixi's MSYS2 bash hands on no such name (I). R's script is the test's reference only; the tree does not ship it (ND-J2). Git for Windows' bash is such a parent too (F75); what it means for values sh expands: F77, ND-J6 |
+| F64 | V | Corrects README.md (build 15's text) and ND-21 above ("With BATCH_MODE_ONLY_SHELL make runs every recipe through sh"): a line with no metacharacter whose first word is no builtin was always make's own, started by CreateProcess (F59's argv.exe and printenv lines), so such a line still meets the 32k command-line limit; with 109c an echo line is such a line too, and one over 32k characters fails (F73) |
+| F65 | V | delta's cross-built Windows makes (design/ev/bin, x86_64 5a1d0bcbdc69, built with `-Dtarget=x86_64-windows-gnu`) are not the bytes of the native build that ships (87ded81252d2, no -Dtarget; I: the two resolve the target differently). Rebuilding make and rzig on kappa from tree 250509ef's own recipe (option (a)) gives the tree's bytes: make 87ded81252d2, rzig 0fe8072ee839 (kappa/ev/kappa-logs/pieces.tsv). So cross-built Windows binaries stand in for behaviour, not for the shipped bytes |
+| F66 | V | On win-64, upstream zig's make (bf1dfc4b8867) differs from conda-forge zig's (87ded81252d2), while rzig is the same bytes from both (0fe8072ee839); config-parity.sh passes with either make (kappa/ev/kappa-logs/pieces.tsv, P-afterup-cp-new-jh.log) |
+| F67 | V | Harness only: under busybox's sh (kappa's P-after-bb run of a copy), config-parity.sh's EXIT trap `rm -rf "$work"` fails with "Permission denied", because the script is in $work and Windows does not remove a process's current directory. The run still passes; CI's MSYS2 bash is not affected. A `cd /` in the trap would fix it if busybox ever runs the script (not done) |
+| F68 | I, V | From make 4.4.1's source: the Windows32 lists differ from unix make's (MSYS2's) in more than echo. Its metacharacters (sh_chars_sh, job.c:2828) lack `~` and `!` (unix: job.c:2844, and 2857 for MSYS2's HAVE_DOS_PATHS build); its builtins (sh_cmds_sh, 2829-2836) have `switch` and lack alias, bg, fc, fg, getopts, hash, jobs, return, type, ulimit, unalias and unset (unix: 2845-2849). So under 7074305a's make, and under option (a)'s, a recipe line or `$(shell ...)` command with a `~` or `!` and no other metacharacter, or one that starts with one of those builtins, is started by make itself (CreateProcess), where MSYS2's make (Rtools', build 14's) gives it to sh: `~/x` is not tilde-expanded, `unset FOO` fails (no program), and `echo C:\PROGRA~1\Java\jdk-17` (an 8.3 name; GitHub's runners have TEMP=C:\Users\RUNNER~1\...) keeps its backslashes under option (a) where Rtools prints `C:PROGRA~1Javajdk-17`; and the fast path keeps a backslash before a character not in the list (3100-3103), so `a\~b` stays `a\~b` (Rtools: `a~b`). Under 109c the lists are unix's: each of these goes as under MSYS2's make. V on kappa for 109c's, 7074305a's and option (a)'s make against Rtools45's and m2-make (F76: option (a) differs from Rtools in R2, R3, R4, R6, R7, R13 and R14) |
+| F69 | V, I | 109c's make decides like MSYS2's make for every line: V on kappa, where it takes Rtools45's (and m2-make's) path in all 16 rows of F76's matrix; the rule-by-rule reading that follows is I, from job.c (line numbers are the release's; the patch keeps them): with a unixy shell (sh.exe found: always under R, whose PATH has the group's usr/bin) the lists are sh_chars_sh and sh_cmds_sh (2874-2883), now unix's. Every other `#ifdef WINDOWS32` rule of construct_command_argv_internal's fast path needs `!unixy_shell` (a double-quoted `*` or `?`, 3023-3024; a backslash before whitespace, 3074-3078; case-insensitive builtins, 3157-3159) or cannot be reached with one (`\"` inside double quotes, 3025-3026: a double quote is a metacharacter, 3031-3033, and a backslash inside one goes to sh first, 3018-3019). The rest is common code, the same in MSYS2's build: a backslash kept before a character that is not `\`, `'`, ISSPACE or a metacharacter (HAVE_DOS_PATHS, config.h.W32:115, 3100-3103; MSYS2's make has it too, F61 and the 2026-11-15 check), a trailing backslash dropped (3080: nothing is copied when p[1] is the end), an `=` in a word before the first without one (3046-3052), a builtin as the first word (3146-3160 and 3187-3193), words split at blanks only. What differs is how a line runs, not which way: a line make starts itself goes through CreateProcess with make_command_line's quoting (sub_proc.c:1196-), which busybox's argument parsing reads back (r-zig's launcher passes its tail on, zigbuild/busybox/applet.zig), where MSYS2's make hands MSYS2's echo its argv; a line for sh goes to a temporary file (batch mode, 3556-3592) where MSYS2's make runs `sh -c <line>`; both give sh the line as written. Without sh (DOS mode) the patch changes one spelling: F74 |
+| F70 | V | The patch keeps job.c's line count (3828 lines before and after), and make's build.zig compiles the patched copy with `#line 1 "src/job.c"` first, so __FILE__ and __LINE__ are the release's: make for x86_64- and aarch64-linux-gnu and x86_64- and aarch64-macos from 109c's build files is 7074305a's bytes with conda-forge's zig and with upstream zig (ev/logs/{cf,up}/make-sha.tsv); for both Windows targets the bytes differ, and the strings show the lists: unalias, getopts and ulimit in 109c's make.exe, none in 7074305a's, the batch-file code in both (win-make-strings.txt) |
+| F71 | V | zigbuild/busybox with patch.zig moved to zigbuild/patcher (the r_zig_patcher path dependency): busybox.exe, applet.exe and cygpath.exe for x86_64-windows-gnu are 7074305a's bytes with both zigs (make-sha.tsv's busybox rows) |
+| F72 | V | make's GPL corresponding source ships as busybox's does: the toolchain tree's usr/LICENSES/make/ has COPYING, SOURCE (the tarball's URL and sha256, the patches beside it) and patches/0001-unix-shell-lists.patch, the same bytes as zigbuild/make/patches/'s (licenses-make.txt), on every OS since the patch applies on every OS (ND-J3); verify-toolchain passes with it (verify-toolchain.log) |
+| F73 | V | A regression against 7074305a that F64 did not name: an echo line over 32k characters with no metacharacter. 7074305a's make gave it to sh (echo was a builtin), and Rtools45's and m2-make's start MSYS2's echo, which has no command-line limit; 109c's make (and option (a)'s) starts r-zig's echo.exe itself, a native program, and CreateProcess fails: kappa's matrix row R10 (b15/cxj1c/kappa/ev/kappa-logs/mx/c-real.log:19-20 "make (e=87): The parameter is incorrect", a-real.log:24-25; rt-real.log:19, m2-real.log:19 and o-real.log:24 print the 44003-character line). With a native stand-in echo first on PATH Rtools45's make fails too (rt-fake.log: "echo: Argument list too long"): only echo is affected, and any native program on such a line fails under every make. A line with a metacharacter goes to sh through the batch file under 109c and is not affected (R9, 44003 characters through `\| wc -c`). No known package's recipe echoes 32k characters with no metacharacter; ND-J7 |
+| F74 | I | The patch also changes make's DOS mode (no unixy shell: no sh.exe on PATH, or a Makevars `SHELL = cmd`), which R never uses: the fast path's HAVE_DOS_PATHS backslash rule reads sh_chars_sh whatever the shell (job.c:3100-3103; the cmd lists are sh_chars_dos and sh_cmds_dos, job.c:2819-2825, chosen at 2874-2878), so there `C:\~x` and `a\!b` now lose the backslash, where make for Windows kept it. Patch 0001's header says so |
+| F75 | V | Git for Windows' bash is a Windows environment for busybox's sh: it keeps `ProgramData` mixed case (COMSPEC and PATH upper case), and busybox tests PATH, COMSPEC and PROGRAMDATA (mingw.c 2695), while pixi's MSYS2 bash and busybox's sh upper-case all three (b15/cxj1c/kappa/ev/j2-envn.tsv rows gitbash, ci, bbsh). af2ffee8's P-gitbash run of config-parity.sh (329/329) started Git for Windows' bash from pixi's bash, so its names were already upper case; a runner's `shell: bash` step (Git for Windows' bash) that ran R directly would see the conversion (I), with F77's consequences |
+| F76 | V | Kappa's Rtools parity matrix (b15/cxj1c/kappa/ev/mx.tsv, kappa-logs/mx/<make>-<fake\|real>.log, stage/s/rt.mk; plain cmd, each make with its own tools first on PATH; fake: a stand-in echo.exe that prints its command line): 109c's make takes Rtools45's path in all 16 rows, and m2-make equals Rtools45 in every row; the output differs only in how HOME is spelled (busybox `C:/...`, MSYS2 `/c/...`) and in what sh calls itself (R7, R8, R12). Option (a)'s make differs from Rtools in 7 rows (R2, R3, R4, R6, R7, R13, R14: the `~`, `!` and builtin lines of F68), 7074305a's in 6 (R1, R10, R11, R16 go to sh; R6 and R7 fail, e=2). The table is under Kappa |
+| F77 | V, I | J2 (ND-J2's "consistent"): for a value make expands (`$(VAR)`), R CMD config prints what a package's recipe echo prints in every parent of R kappa ran (CI's shape, PowerShell, cmd, Git for Windows' bash, busybox's sh; the runner's JAVA_HOME, an 8.3 one and one with a space; b15/cxj1c/kappa/ev/j2.tsv, columns a and b). For a value sh expands (`~`, `$$VAR` in a Makevars) it does not under a Windows-environment parent: busybox's sh, started by make for the recipe and by R CMD sh for R's script, imports every value with slashes (F63), while rzig expands from R's environment (zigbuild/tools/rzig/config.zig:317-370, `echoed`), so `R CMD config` keeps R's backslashes and the recipe prints slashes (V for `$$JAVA_HOME` lines: j2.tsv's sh_env column `/`, a `\`). When HOME or TMPDIR is unset R sets it with backslashes (rcmdfn.c:446-456; system.c:914-916; rhome.c:199-208 with fixslash 0), so `~/inc` and `$$HOME` differ under RStudio, cmd and PowerShell too: V in round 3's probe (Kappa, F77's probe), where with `OBJCFLAGS = ~/inc $$JAVA_HOME` under PowerShell and Git for Windows' bash `R CMD config OBJCFLAGS` printed `C:\Users\admin\Documents/inc C:\...\x64` and the recipe, configure.win and R's script `C:/Users/admin/Documents/inc C:/.../x64`, while in CI's shape all four printed the first. Under Rtools R's script and the recipe both run under MSYS2's sh, which converts HOME, TMP, TEMP and TMPDIR to `/c/...` and nothing else (kappa-logs/j2/j2-pwsh.log, "conv rtools-bash"), so they agree with each other there; `sh -X` (busybox's switch for no conversion, ash.c 520, 713, 11619; README.md:38) converts nothing, but cannot be passed where it matters without a patch: R CMD INSTALL starts configure.win as `sh <file>` (src/library/tools/R/install.R:1295) and make starts sh for a recipe itself. ND-J6 |
+| F78 | V | Round 3 (tree 464b24d8: patch 0001's header, patch.zig's doc comment, README.md, scripts/make-wheel.py) changes no binary: on delta make for six targets and busybox for x86_64-windows-gnu are af2ffee8's bytes with both zigs (b15/cxj1c/r2/delta/logs/{cf,up}/make-sha.tsv), and on kappa make.exe and rzig.exe built from it are af2ffee8's (b15/cxj1c/r2/kappa/ev/kappa-logs/pieces.tsv: make.exe 511720c7f76c with conda-forge's zig and 7b1c5fb1c74f with upstream zig, rzig.exe 3f38a5df0175 with both), so kappa's af2ffee8 results stand for it; the shipped patch is the repository's new bytes (licenses-make.txt, Q-lic.log) |
+
+### Decisions (★ recommended; 109c implements (c) of ND-J1)
+
+| id | question | options | reason | who, date |
+|---|---|---|---|---|
+| ND-J1 | how R CMD config (rzig) and R's script under the build tools' make agree on Windows | (a) make's build: `-DBATCH_MODE_ONLY_SHELL` for main.c alone (batch mode kept, F39), not job.c, where it made echo a builtin; rzig's Windows model (`.windows_make`) the Windows32 lists: series 109, tree 4aa74877, checked on delta and kappa (b15/cxj1/kappa/ev/). (b) rzig reads every echo line as sh on Windows, make as it is (prototype b15/cxj1/design/alt-b.patch): parity, but packages' echo lines keep losing their backslashes (F62), unlike Rtools. (c) ★ r-zig's patch to make's job.c (zigbuild/make/patches/0001-unix-shell-lists.patch, applied by zigbuild/make/build.zig in Zig): the Windows32 lists are unix make's, so make decides as MSYS2's make (Rtools', build 14's) for every line (F69); rzig keeps the model verified against MSYS2's make on 2026-11-15 (`.msys_make`) and drops a trailing backslash, as both makes do: series 109c. (d) R CMD's environment sets SHELL: no effect (F60) | (c) is the one that gives Rtools' behaviour whole: echo (CX-J1), `~` and `!` (an 8.3 name goes to sh and loses its backslashes, as under Rtools, where (a) kept them), and the unix builtins (`unset`, `type`, ... go to sh; under (a) make started them as programs and failed) (F68); rzig's model is then the one checked on a real MSYS2 make. Its costs: a source patch to carry (one hunk; a make upgrade must re-apply it, and a hunk that does not apply stops the build), make's patch shipped as its GPL source on every OS (F72), a shared package for the applier (ND-J4). Residual differences from MSYS2's make, in how a line runs (F69; I): a line make starts itself is a CreateProcess command line (32k limit: an echo line of more than 32k characters with no metacharacter now fails with e=87, where 7074305a's make gave it to sh and MSYS2's echo has no limit, F73, V; ND-J7), two processes for echo (the launcher, then busybox), and busybox started outside sh expands `*`, `?` and `[` in its arguments when BB_GLOBBING is unset (only an escaped glob character in such a line could differ); contexts rzig does not model, as before (b15/cxj1 review R5, I): a Makevars `SHELL = cmd` (DOS mode, main.c:1025-1037), a `.SHELLFLAGS` other than `-c`/`-ec` or an IFS with other than blanks (job.c:2944-2958); `$(SHELL)` is the found sh.exe (F40). DOS mode, which R never uses: a backslash before `~` or `!` is dropped (F74, I). An 8.3 name in a value, or in a tool's path (R uses R_HOME's short name when it has a space, rhome.c:95-110; kappa's sh on PATH was `C:/Users/admin/B15-CX~2/.../TOOLCH~1/usr/bin/sh.exe`, b15/cxj1c/kappa/ev/kappa-logs/J-ci.log), sends its line to sh, which drops its backslashes, as under Rtools. Kappa (V, both zigs): 329/329 config-parity.sh cases in every parent context, the same path as Rtools45 in all 16 matrix rows (F76), the CI steps after the contract pass (Kappa) | user's direction 2026-12-02 ("from what I am understanding C would be the preferable fix"), decision pending; (a) the tested fallback |
+| ND-J2 | F63: R's caller a Windows environment | (a) ★ R CMD config's answer does not depend on what started R: rzig prints the value R holds (`C:\...`), which is what the build tools' make gives a recipe of R CMD INSTALL (make started by R, with R's environment: F62) and what Rtools' make gives; R's script under busybox's sh prints `C:/...` there, and config-parity.sh runs under MSYS2's bash only. (b) rzig on a Windows host imports the environment as busybox's sh does for a Windows parent (names upper case, `\` as `/` but COMSPEC and SYSTEMROOT, SHELL=/bin/sh): agreement with R's script there too, but the answer would depend on R's parent (RStudio: `C:/...`, a bash: `C:\...`) | the user's: "keep our response independent of what started R. But also make sure it is consistent". What 109c gives (F77): for a value make expands (`$(VAR)`; every config-parity.sh case: JAVA_HOME's forms, Makevars values, `--all`, SHELL exported and not) R CMD config prints what a package's recipe prints, in every parent kappa ran (V). For a value sh expands (`~`, `$$VAR`) only where busybox's sh converts nothing (CI's shape: pixi's MSYS2 bash, a busybox sh parent); under a Windows-environment parent (PowerShell, cmd, RStudio, Git for Windows' bash: F75) the recipe and R's script get busybox's slash form and R CMD config R's backslash form. Closing that is ND-J6, the user's to choose | user, 2026-12-02: (a); the rest of "consistent": ND-J6, pending |
+| ND-J3 | where make's patch applies | (a) ★ every OS: one build path; the patch changes only the Windows32 block, so linux and macOS make are the same bytes (F70); the patch ships with make on every OS (F72). (b) Windows only: unix make untouched, its LICENSES unchanged | (a): one way to build make everywhere (simplicity first), proven harmless by the bytes | default (109c), 2026-12-02 |
+| ND-J4 | how make's build root gets the patch applier (a build root cannot import a file outside its directory) | (a) ★ zigbuild/patcher/, a package of its own (patch.zig moved there from zigbuild/busybox/, a build.zig that exposes it): zigbuild/busybox and zigbuild/make name it as the path dependency `r_zig_patcher` and `@import("r_zig_patcher").patch`; the root build (fetch), rzig's test.sh and toolchain-test take it by path. (b) zigbuild/make depends on zigbuild/busybox's package and imports patch.zig through its build.zig: no move, but make tied to busybox's package. (c) a copy of patch.zig in zigbuild/make: duplicated code. (d) apply at make time by a host tool built from patch.zig: more steps | (a): one applier, no copy, each user names it; works with both zigs and through the toolchain build's r_zig_make and r_zig_busybox path dependencies (Checks) | default (109c), 2026-12-02 |
+| ND-J5 | `-DBATCH_MODE_ONLY_SHELL` | (a) ★ on every source, as at 7074305a: with the patch, job.c no longer reads it, so it acts in main.c alone (batch mode, F39). (b) main.c alone, as option (a) of ND-J1 | (a): no build change for it; the same object code either way (job.c has no other use of the macro) | default (109c), 2026-12-02 |
+| ND-J6 | J2's remaining gap (F77): busybox's sh imports a Windows-environment parent's values with slashes, so a value sh expands (`~`, `$$VAR`) differs between R CMD config and a recipe, configure.win or R's script | (a) ★ busybox's sh converts no imported value (as `sh -X` does today): a few lines in r-zig's busybox patch 0001's setwinxp hunk, which already exempts make's flags. R CMD config, recipes, configure.win and R CMD sh scripts then see R's values in every parent, as in CI's shape today (the shape every CI step and package check ran in); HOME, TMP, TEMP and TMPDIR stay `C:\...` where Rtools' MSYS2 sh shows `/c/...`, and PATH keeps its backslashes inside sh (busybox's own `;` PATH works with either). Risk (I): a script that compares `$TMPDIR` or `$HOME` with `pwd` (busybox prints `C:/...`) or puts it in a sed pattern sees mixed separators, which CI's shape already has. Cost: the hunk, a config-parity.sh case run from a Windows-environment parent (PowerShell), F77's probe again, a kappa rerun. (b) convert only MSYS2's list (PATH, HOME, TMP, TEMP, TMPDIR), pass every other value through: JAVA_HOME and other values agree, but `~`, `$$HOME` and `$$TMP*` still differ (F77), so not consistent. (c) R's front ends upper-case PATH, COMSPEC and PROGRAMDATA before they start anything, as CI's shape has them: busybox then converts nothing under R, but it is a patch to R's sources that must cover Rterm, Rgui, Rcmd and RStudio's sessions (`system()`), heavier than (a). (d) keep and document: under cmd, PowerShell, RStudio or Git for Windows' bash a configure.win or R CMD sh script and a `$$VAR` or `~` recipe line see `/` where R CMD config gives `\` (Rtools' MSYS2 sh: `\` for JAVA_HOME and the like, `/c/...` for HOME and TMP*). (e) rzig mimics the conversion: its answer would depend on R's parent, against ND-J2 (a) | (a) is the only one that makes R CMD config, the recipe and R's script agree for every form in every parent, and it makes every parent behave as the one CI tests; (b) leaves the `~` and `$$HOME` gap. Not in 109c: a busybox change, after the user's choice | pending, the user's to choose (2026-12-02); ★ the recommendation |
+| ND-J7 | F73: an echo line over 32k characters with no metacharacter | (a) ★ record it (F73, README.md's build tools paragraph): only echo is affected (a native program on such a line fails under every make), and no known recipe does it. (b) a Windows32-only length check in job.c that sends such a line to sh: it would work, but echo's backslashes would then go (sh), and the patch grows past the shell lists (same-line edit or a second hunk with __LINE__ shifted, ND-J3) | (a): the smallest patch; (b) on a real case | default (109c round 3), 2026-12-02 |
+| ND-J8 | the SOURCE notes (usr/LICENSES/make/SOURCE, busybox-w32's) name r-zig's repository without a version (review m5) | (a) ★ as busybox's since build 15: the tarball's URL and sha256 and the patches beside the note are the source, and the conda package's and the release's own source records name the version (the release notes' `$TAG`, the recipe's source). (b) put the release tag or commit in both notes: zigbuild/toolchain/build.zig would need the build number or the commit at build time | (a): no change in this series; (b) is a separate item for both notes | default (109c round 3), 2026-12-02 |
+
+### What 109c changes
+
+- zigbuild/make/patches/0001-unix-shell-lists.patch (new): job.c's
+  Windows32 sh_chars_sh and sh_cmds_sh as unix make's (`~` and `!`
+  metacharacters; no `echo`, no `switch`; alias, bg, fc, fg, getopts,
+  hash, jobs, return, type, ulimit, unalias and unset builtins), in the
+  same number of lines; its header says what, why and the evidence, as
+  busybox's patches do.
+- zigbuild/make/build.zig: `patches`, applied at configure time with
+  zigbuild/patcher/patch.zig to a copy of each source they change
+  (gen's patched/<path>, with `#line 1 "<path>"` first), compiled in its
+  place in the link order, with -iquote its source directory; a hunk
+  that does not apply, a file patched twice or one no target compiles
+  stops the build. The batch-mode comment says what the flag does now
+  (F64). Its Windows test step has stand-ins for echo.exe and sh.exe:
+  `@echo ... C:\a\b c\d` reaches echo.exe whole; `@echo C:\a\b;`, a `~`
+  line, a `!` line, `@unset FOO` and `@type sh` reach sh through the
+  temporary file (F39's batch mode). build.zig.zon: the r_zig_patcher
+  path dependency, `patches` in its paths.
+- zigbuild/patcher/ (new; ND-J4): patch.zig (moved from zigbuild/busybox/,
+  its doc comment names its users), build.zig (exposes it),
+  build.zig.zon. zigbuild/busybox/build.zig and build.zig.zon import it
+  as the r_zig_patcher path dependency; build.zig (fetch),
+  zigbuild/tools/rzig/test.sh and zigbuild/toolchain/build.zig's test step
+  take it by its new path; zigbuild/tools/fetch.zig's comment.
+- zigbuild/toolchain/build.zig (installMake) and make.zig: make's
+  patches and a SOURCE note in usr/LICENSES/make/ on every OS, as
+  busybox's (F72); make.zig's `patches` and a test that
+  zigbuild/make/build.zig applies them and they exist.
+- recipe/recipe.yaml: r-zig-build-tools' file list has LICENSES/make/
+  SOURCE and patches/0001-unix-shell-lists.patch on every OS; the
+  source's and the licence's comments. LICENSE (scope note), README.md
+  (licence; the build tools' make: which lines go to sh, as under
+  Rtools, F64, F68).
+- zigbuild/tools/rzig/shellwords.zig: `.msys_make` now also names the
+  build tools' make; a trailing backslash is dropped where make runs the
+  line itself, and a backslash before \v or \f goes (make's ISSPACE),
+  both common code (F69); tests of JAVA_HOME's forms, a trailing
+  backslash, \v, an 8.3 name, a `~` word and a `!` going to sh.
+  config.zig: echoed()'s comment and a test of backslash values from the
+  environment and a Makevars on the host's make (unix: sh's reading; a
+  trailing backslash still needs make there).
+- scripts/config-parity.sh: backslash cases on every OS, each with
+  SHELL exported and not: JAVA_HOME set by the script with and without a
+  space and in the 8.3 form, and with a trailing backslash on Windows;
+  Makevars values with a double quote (FFLAGS, CFLAGS), with `~` in an
+  8.3 name and `\~`, `\!` (FCFLAGS), with `\~`, `\!` and a backslash path
+  and no metacharacter (CXXFLAGS), and `~` words (OBJCFLAGS); `--all`.
+  A line that starts with a builtin cannot be asked through R CMD config
+  (its line is `echo ...`). Comments say what build 15's tools are.
+- recipe/test-build-tools.R: LICENSES/make/ has COPYING, SOURCE and the
+  patch; the group's make echoes `C:\a\b c\d` whole on Windows (unix:
+  `C:ab cd`), `C:\PROGRA~1\x` as `C:PROGRA~1x` (sh) on every OS, and runs
+  `unset` (sh) with status 0.
+- Round 3 (after the review, text only, F78): patch 0001's header (a
+  line with a builtin first goes to sh too; DOS mode, F74),
+  zigbuild/patcher/patch.zig's doc comment wrapped, README.md (the 32k
+  limit of a line make starts itself, F73), scripts/make-wheel.py (the
+  unix build tools' README: make's patch and complete source).
+
+### Checks
+
+V, delta, conda-forge's zig (the env's) and upstream zig 0.17.1 (PyPI
+ziglang through fetch-zig, ZIG_BIN), lock 1cf4c9cd521a before and
+after, `pixi lock --check` 0, every install and run `--locked`
+(b15/cxj1c/design/ev/logs/{cf,up}/, scripts/). Round 1 is tree
+a46d228c; round 2 (r2-*, rest-*) tree cf75165b, which changed comments,
+make's SOURCE note's layout, test-build-tools.R's message and the
+wheel's and release notes' licence text; tree af2ffee8 is round 2's
+with this record's first version (kappa ran it, the review read it).
+Round 3 (b15/cxj1c/r2/delta/) is tree 464b24d8, af2ffee8 with the
+review's text changes; the commit's tree adds this record to it.
+
+| check | conda-forge zig | upstream zig |
+|---|---|---|
+| `zig fmt --check` of every changed .zig and .zon file (rounds 1 and 2) | ok | ok |
+| `pixi run rzig-test` | 277/277 unit tests, fetch 12/12, bootgate 5/5, vendor 5/5, check-test.sh 70/70, link-objects ok | the same |
+| rzig's unit tests with config.zig's Windows branch forced (`.msys_make = true` and the new test's `w`; wbranch.diff) | 277/277 | 277/277 |
+| `pixi run toolchain-test` (rounds 1 and 2) | 32/32 steps, 110/110 tests (make.zig's new test the one more) | the same |
+| make's `zig build test` (linux; rounds 1 and 2) | 6/6 steps | 6/6 steps |
+| make from 109c's build files against 7074305a's (make-sha.tsv, r2-make-sha.tsv) | x86_64- and aarch64-linux-gnu, x86_64- and aarch64-macos: the same bytes (1f1d80d9e643, 7835653e8ea7, 10aa30f64ab5, 4c0af1935ea8); x86_64- and aarch64-windows-gnu: different (dd90462a5d7d against 3848d2e5f1ec, a7c7a633e99a against f590feae716c) | the same bytes (13393129e0fd, 65e86d1dcba1, 10aa30f64ab5, 4c0af1935ea8); Windows different (dd90462a5d7d, 2a455eb0264c against 3848d2e5f1ec, 9dd131851b85) |
+| the Windows makes' strings (win-make-strings.txt) | 109c: unalias, getopts and ulimit present, switch absent; 7074305a: the reverse; "temporary batch file" in both | the same |
+| zigbuild/busybox for x86_64-windows-gnu, patch.zig from zigbuild/patcher (F71) | busybox.exe 733ebd389b1b, applet.exe fbc0dba76e6c, cygpath.exe 7e5845030eb7: 7074305a's bytes | busybox.exe f34ea4a0195a, the rest as cf's: 7074305a's bytes |
+| the test step's stand-ins (stage/echo.zig, sh.zig, make/build.zig's text) built for x86_64- and aarch64-windows-gnu | ok | ok |
+| `pixi run toolchain`, `verify-toolchain` | round 1: the toolchain build's fetch of cmake's archive failed in DNS (`NameServerFailure`, toolchain.log), not this change; round 2: ok (rest-toolchain.log, rest-verify-toolchain.log: "toolchain tree verified (linux)") | ok (rounds 1 and 2) |
+| usr/LICENSES/make/ in the toolchain tree (licenses-make.txt) | round 2: COPYING, SOURCE, patches/0001-unix-shell-lists.patch, the same bytes as the repository's (rest-licenses-make.txt) | COPYING, SOURCE, patches/0001-unix-shell-lists.patch, the same bytes as the repository's (rounds 1 and 2) |
+| `pixi run build`, `compile-tree` (linux-64) | build ok (round 1); compile-tree ok (round 2) | ok |
+| scripts/config-parity.sh on the compile tree | 324 cases match, exit 2 where only make answers (round 2) | 324 cases match (306 at 7074305a; 18 backslash cases), exit 2 where only make answers (rounds 1 and 2) |
+| recipe/test-build-tools.R with the compile tree's Rscript | ok: `C:ab cd`, `C:PROGRA~1x`, `unset` through sh, LICENSES/make/ (round 2) | ok: `C:ab cd`, `C:PROGRA~1x`, `unset` through sh, LICENSES/make/ (rounds 1 and 2) |
+| the compile tree's make against 7074305a's linux make (ct-make.txt) | 1f1d80d9e643, 7074305a's with this zig | 13393129e0fd, 7074305a's with this zig |
+| `bash -n` and shellcheck 0.11.0 `-S warning -x` of scripts/config-parity.sh and zigbuild/tools/rzig/test.sh (shellcheck.log, r2-shellcheck.log); make-wheel.py parses | config-parity.sh: one finding, SC2164 at `cd "$work"`, as at 7074305a; test.sh: none; make-wheel.py parses (round 2) | |
+| round 3 (tree 464b24d8, text only; b15/cxj1c/r2/delta/logs/{cf,up}/, setup.sh, checks.sh, all.sh; lock 1cf4c9cd521a before and after, `pixi lock --check` 0): `zig fmt --check`; make for six targets and busybox for x86_64-windows-gnu from round 3's and af2ffee8's build files (make-sha.tsv) | fmt ok; every make and busybox.exe, applet.exe and cygpath.exe the same bytes as round 1 (F78) | the same |
+| round 3: make's `zig build test`, `pixi run rzig-test`, `toolchain-test`, `toolchain`, `verify-toolchain` | 6/6 steps; 277/277 unit tests, fetch 12/12, bootgate 5/5, vendor 5/5, check-test.sh 70/70, link-objects ok; 32/32 steps, 110/110 tests; "toolchain tree verified (linux)" | the same |
+| round 3: usr/LICENSES/make/patches/ in the toolchain tree (licenses-make.txt); `bash -n`, make-wheel.py parses and its new text (misc.log) | the repository's new bytes (af2ffee8's differ: the header); the toolchain tree's make is round 3's x86_64-linux-gnu make (1f1d80d9e643); ok | the same (13393129e0fd) |
+
+### Kappa
+
+V, kappa (Windows 11 x64, win-64), the heavy lock held throughout,
+lock 1cf4c9cd521a and pixi.toml 98f85281964b at the start and end of
+every phase, `pixi lock --check` 0, every install and run `--locked`.
+Tree af2ffee8 (tarball sha256 3692d9d71255), 2026-12-02
+11:49-14:19 kappa time, conda-forge's zig (the env's) unless a row says
+upstream (0.17.1 by fetch-zig, ZIG_BIN), JAVA_HOME the runner's, SHELL
+removed; logs b15/cxj1c/kappa/ev/kappa-logs/ (drivers stage/s/,
+scripts/), scratch removed and the lock released (ev/Z.txt). Its first J
+pass ran R CMD INSTALL outside pixi with no zig and is kept as ev/J-run1/
+(harness only); the J pass was run again with ZIG_BIN.
+
+| check (af2ffee8) | result | log |
+|---|---|---|
+| lock --check, install, rzig-test, package-toolchain, unpack-toolchain, build, verify-tree, smoke, compile-tree | all rc 0; rzig-test "246/277 tests passed (31 skipped)", none of the skips in config.zig or shellwords.zig (no SkipZigTest there, I) | B.status, B-*.log |
+| make.exe and rzig.exe rebuilt from the tree (pc.sh pieces) | make 511720c7f76c (conda-forge zig) = the toolchain tree's and the compile tree's; 7b1c5fb1c74f (upstream zig); rzig 3f38a5df0175 from both zigs = the installed and compile trees'; 7074305a's make 8777a36a5152 and rzig 2071109006b5, option (a)'s make 87ded81252d2 (F65) | pieces.tsv |
+| make.exe's lists (strings) | unalias, getopts, ulimit 1, switch 0, the new sh_chars 1, the old 0, the batch-file code: Rtools45's and m2-make's set; 7074305a's and option (a)'s make the reverse | P-lic.log |
+| usr/LICENSES/make in the toolchain and compile trees | COPYING, SOURCE, mingw-w64-crt-COPYING, patches/0001-unix-shell-lists.patch (the repository's bytes); SOURCES lists make.exe 511720c7f76c | P-lic.log |
+| toolchain-test, verify-toolchain | rc 0, "toolchain tree verified (windows)" (the task prints no step counts on kappa; delta: 32/32 steps, 110/110 tests) | T.status, T-*.log |
+| the contract from PowerShell (CI's step) | "matches R's script with make in all 329 cases ... (3 SHELL cases left out on Windows)", "Contract test passed (slim/windows)", with conda-forge's zig and with upstream zig | P-contract-cf.log, P-contract-up.log |
+| config-parity.sh alone | 329/329 without JAVA_HOME, with kappa's sshd SHELL (cmd.exe), under busybox's sh, with Git for Windows' bash as R's parent (started from pixi's bash: F75), and with upstream zig's make (7b1c5fb1c74f) swapped in | parity-runs.tsv, P-cp-*.log, P-bb.log, P-gitbash.log, P-up-cp-jh.log |
+| guards: make.exe and rzig swapped, then the compile tree remade (restored 4 times, checked) | 7074305a's make and rzig with its script: 7 of 309 (CI's 7 cases); with 109c's script and no JAVA_HOME: 12 of 329; 7074305a's make alone: 12 of 329 (the plain echo cases and the trailing backslash); option (a)'s make alone: 10 of 329, only the `~` and `!` cases (the 8.3 JAVA_HOME, FCFLAGS, CXXFLAGS' `a\~b`, OBJCFLAGS' `~/inc`, `--all`, each with SHELL exported and not) | parity-runs.tsv, P-before-*.log, P-makeonly-*.log, P-amake-cp-new-nojh.log, P-restore-*.log |
+| make's `zig build test` (the Windows stand-ins: echo keeps `C:\a\b c\d`; the `;`, `~`, `!`, `unset` and `type` lines reach sh through the batch file) | 12/12 steps with conda-forge's zig and with upstream zig | M-maketest-cf.log, M-maketest-up.log |
+| recipe/test-build-tools.R with the compile tree's Rscript (PATH = System32) | rc 0: `make 4.4.1 a.o b.o s`, `C:PROGRA~1x`, "runs a makefile (echo keeps C:\a\b): OK" | M-test-build-tools.log |
+| F39: manyobj (420 objects) through R CMD INSTALL | the DLL link went through a batch file of 150558 characters in 12 lines; the longest CreateProcess line 300 characters; "manyobj loads: 420 objects, sum 88410" | M-manyobj.log |
+| the diagnosis' caller contexts (b15/cxj1/diag) with 109c's tools | 12 of 12 match | kappa-logs/contexts.tsv |
+| the Rtools parity matrix | F76; table below | ev/mx.tsv, kappa-logs/mx/ |
+| bsl's recipe lines, 109c's tools against Rtools45's, 6 parents × 3 JAVA_HOME forms | all 36 installs rc 0. The same with both tool sets: ECHO-ENV, LIT, QUOTED, 8.3, BANG, PRINTENV, a bare `unset` (no error), `unset; echo`, `type echo`, both `$(shell)` lines; the `~/x` and `$$HOME` lines differ only in HOME's spelling (busybox `C:/...` or as given, MSYS2 `/c/...`); `$$JAVA_HOME` under a Windows-environment parent: F77 | ev/j2.tsv, kappa-logs/j2/ |
+| the steps after the contract: pkg-parity, check, recommended (Git for Windows' bash), hermetic, verify-package (scenarios 1 to 5) | all rc 0 | S.status, S-*.log |
+
+The Rtools parity matrix (F76; mx.tsv; c = 109c's make, rt = Rtools45's,
+o = 7074305a's, a = option (a)'s; m2-make was Rtools45's in every row;
+fast = make starts the program, sh = make gives the line to sh):
+
+| row | recipe line | c | rt | o | a |
+|---|---|---|---|---|---|
+| R1 | `echo C:\a\b\c` | fast, `C:\a\b\c` | fast, the same | sh, `C:abc` | fast, `C:\a\b\c` |
+| R2 | `echo C:\PROGRA~1\x` | sh, `C:PROGRA~1x` | sh, the same | sh, the same | fast, `C:\PROGRA~1\x` |
+| R3 | `echo ~/x` | sh, `C:/.../mxhome/x` | sh, `/c/.../mxhome/x` | sh, `C:/...` | fast, `~/x` |
+| R4 | `echo a!b C:\a\b` | sh, `a!b C:ab` | sh, the same | sh, the same | fast, `a!b C:\a\b` |
+| R5 | `unset FOO; echo ok` | sh, ok | sh, ok | sh, ok | sh, ok |
+| R6 | `unset FOO` | sh, ok | sh, ok | CreateProcess fails (e=2) | e=2 |
+| R7 | `type sh` | sh, "sh is a builtin applet" | sh, "sh is /usr/bin/sh" | e=2 | e=2 |
+| R8 | `command -v sh` | sh (its own path) | sh | sh | sh |
+| R9 | a 44k-character line with `\|` | sh (batch file), 44003 | sh, 44003 | sh, 44003 | sh, 44003 |
+| R10 | a 44k-character echo, no metacharacter | fast, e=87 (F73) | fast, prints it (MSYS2's echo) | sh, prints it | fast, e=87 |
+| R11 | `$(shell echo C:\a\b)` | fast, `C:\a\b` | fast, the same | sh, `C:ab` | fast, `C:\a\b` |
+| R12 | `$(shell command -v sh)` | sh | sh | sh | sh |
+| R13 | `$(shell echo ~/x)` | sh, expanded | sh, expanded | sh, expanded | fast, `~/x` |
+| R14 | `$(shell echo C:\PROGRA~1\x)` | sh, `C:PROGRA~1x` | sh, the same | sh, the same | fast, `C:\PROGRA~1\x` |
+| R15 | `echo "R15" C:\a\b` | sh, `C:ab` | sh, the same | sh, the same | sh, the same |
+| R16 | `echo $(JAVA_HOME)` | fast, keeps `\` | fast, keeps `\` | sh, strips | fast, keeps `\` |
+
+J2 (F77; ev/j2.tsv, j2-envn.tsv; the runner's JAVA_HOME; `\` the
+backslash form, `/` the slash form; a = R CMD config JAVA_HOME, b = a
+recipe's `@echo $(JAVA_HOME)`, c = what configure.win sees, d = R's
+script under R CMD sh):
+
+| R's parent | Windows environment for busybox | a | b | `$$JAVA_HOME` in a recipe | c | R CMD config inside configure.win | d | d with `sh -X` | Rtools45 (c, d) |
+|---|---|---|---|---|---|---|---|---|---|
+| CI's shape: PowerShell, pixi, pixi's MSYS2 bash | no | `\` | `\` | `\` | `\` | `\` | `\` | `\` | `\` |
+| Git for Windows' bash, from PowerShell | yes (F75) | `\` | `\` | `/` | `/` | `/` | `/` | `\` | `\` |
+| PowerShell | yes | `\` | `\` | `/` | `/` | `/` | `/` | `\` | `\` |
+| cmd (kappa's sshd) | yes | `\` | `\` | `/` | `/` | `/` | `/` | `\` | `\` |
+| busybox's sh, the value set in it | no | `\` | `\` | `\` | `\` | `\` | `\` | `\` | `\` |
+| busybox's sh, the value inherited from PowerShell | (its own parent converted it) | `/` | `/` | `/` | `/` | `/` | `/` | `/` | `/` |
+
+The 8.3 JAVA_HOME `C:\PROGRA~1\Java\jdk-17`: a and b print
+`C:PROGRA~1Javajdk-17` in every parent with both tool sets (its `~` sends
+config.mk's echo line to sh, as under Rtools); under a Windows-environment
+parent c, the R CMD config inside configure.win and d print
+`C:/PROGRA~1/Java/jdk-17`, Rtools45 and `sh -X` `C:PROGRA~1Javajdk-17`.
+One with a space: the same pattern, `C:/Program Files/...` against
+`C:\Program Files\...`. What each sh converts when started from
+PowerShell (kappa-logs/j2/j2-pwsh.log, "conv"): Rtools45's bash and Git
+for Windows' bash HOME, TMP, TEMP and TMPDIR (and PATH) to `/c/...`,
+JAVA_HOME and an arbitrary `C:\a\b c\d` kept; busybox's sh every imported
+value to slashes; `sh -X` none.
+
+F77's probe of values sh expands (round 3, tree 464b24d8;
+b15/cxj1c/r2/kappa/ev/kappa-logs/j3/j3-<parent>.log; stage/s/j3.ps1,
+j3.sh, j3.mk, pkg/bsl3): HOME and TMPDIR unset, so R sets them
+(`C:\Users\admin\Documents` and `C:\Users\admin\AppData\Local\Temp`, by
+`R CMD printenv`); a user Makevars (R_MAKEVARS_USER) with `OBJCFLAGS =
+~/inc $$JAVA_HOME` and `OBJCXXFLAGS = $$HOME/x $$TMPDIR/y`; the runner's
+JAVA_HOME. a = `R CMD config OBJCFLAGS`, d = R's script, b = bsl3's
+recipe `@echo $(OBJCFLAGS)`, c' = `R CMD config OBJCFLAGS` inside its
+configure.win:
+
+| R's parent | tools | a | d | d with `sh -X` | b | c' | the recipe's `$$HOME/x $$TMPDIR/y` |
+|---|---|---|---|---|---|---|---|
+| CI's shape: PowerShell, pixi, pixi's MSYS2 bash | the build tools | `C:\Users\admin\Documents/inc C:\...\x64` | the same | the same | the same | the same | `C:\Users\admin\Documents/x C:\Users\admin\AppData\Local\Temp/y` |
+| PowerShell | the build tools | `C:\Users\admin\Documents/inc C:\...\x64` | `C:/Users/admin/Documents/inc C:/.../x64` | as a | as d | as d | `C:/Users/admin/Documents/x C:/Users/admin/AppData/Local/Temp/y` |
+| Git for Windows' bash, from PowerShell | the build tools | as PowerShell's | as PowerShell's | as a | as d | as d | as PowerShell's |
+| each of the three | Rtools45 (R_CUSTOM_TOOLS_PATH) | `C:\Users\admin\Documents/inc C:\...\x64` (rzig) | `/c/Users/admin/Documents/inc C:\...\x64` | (bash has no `-X`) | as d | as a | `/c/Users/admin/Documents/x /c/Users/admin/AppData/Local/Temp/y` |
+
+So with the build tools R CMD config, R's script, a recipe and
+configure.win agree for `~` and `$$VAR` in CI's shape and disagree under
+a Windows-environment parent, where `sh -X` (no conversion: ND-J6 (a))
+gives R CMD config's answer. Under Rtools45's tools MSYS2's sh turns
+HOME and TMPDIR into `/c/...` in every parent, so rzig's `C:\...` differs
+from R's script and the recipe there too (rzig is the tree's R CMD
+config whatever the tools; I: an MSYS2 userland is opt-in, ND-J6 does
+not change it). `OBJCXXFLAGS` is not one of R CMD config's variables on
+Windows: rzig and R's script both answer "ERROR: no information for
+variable 'OBJCXXFLAGS'" (rc 1); its recipe line shows HOME and TMPDIR.
+
+Round 3 (tree 464b24d8, tarball sha256 330db8f7f2d9; b15/cxj1c/r2/kappa/:
+ev/kappa-logs/, stage/s/, scripts/; 2026-12-02 14:43-15:16 kappa time,
+the heavy lock taken without a wait and released, lock 1cf4c9cd521a and
+pixi.toml 98f85281964b at the start and end of every phase, scratch
+C:\Users\admin\b15-cxj1c-r2 removed, ev/Z.txt):
+
+| check (round 3, 464b24d8) | result | log |
+|---|---|---|
+| lock --check, install, rzig-test, package-toolchain, unpack-toolchain, build, verify-tree, smoke, compile-tree, toolchain-test, verify-toolchain (conda-forge's zig) | all rc 0; rzig-test "246/277 tests passed (31 skipped)"; "toolchain tree verified (windows)" | B.status, B-*.log |
+| make.exe and rzig.exe rebuilt from the tree (q.sh pieces) | make 511720c7f76c (conda-forge's zig) and 7b1c5fb1c74f (upstream zig), rzig 3f38a5df0175 (both): af2ffee8's bytes; the toolchain and compile trees' make.exe and the installed and compile trees' rzig.exe the same (F78) | pieces.tsv, Q-pieces-*.log |
+| usr/LICENSES/make in the toolchain and compile trees | COPYING, SOURCE, mingw-w64-crt-COPYING as af2ffee8's; patches/0001-unix-shell-lists.patch the repository's new bytes (9e8072dc000c, 3257 bytes); make.exe's strings as af2ffee8's (unalias, getopts, ulimit, unset, hash, type, alias 1, switch 0, the new sh_chars 1, the old 0) | Q-lic.log |
+| make's `zig build test` (the Windows stand-ins) | 12/12 steps with conda-forge's zig and with upstream zig | Q-maketest-cf.log, Q-maketest-up.log |
+| recipe/test-build-tools.R (PATH = System32) | rc 0, `C:PROGRA~1x`, "echo keeps C:\a\b" | Q-test-build-tools.log |
+| F77's probe (PowerShell, CI's shape, Git for Windows' bash; both tool sets) | the table above; every bsl3 install rc 0 | J.status, J-*.log, j3/ |
+
+### Review of tree af2ffee8 (2026-12-02)
+
+No blocker. Each finding verified again (V: run or log; I: source) and
+acted on in round 3 (b15/cxj1c/r2/); the review's "checked and held"
+list (job.c's fast and slow paths with a unixy shell, rzig's model
+against 109c's make, linux and macOS bytes, the patch mechanism, the
+guards, kappa's evidence against its logs, the message) needed no
+change.
+
+| id | finding | verdict | action |
+|---|---|---|---|
+| M1 | "Kappa (to run)" and "Not verified" stale against kappa's run; F69 and F62's `$(shell)` part still I | confirmed (b15/cxj1c/kappa/ev/ covers them) | Kappa and Not verified rewritten; F62's `$(shell)` part and F69's path V (F76); F73, F75, F77 added |
+| M2 | ND-J2's "consistent" overstated: values sh expands (`~`, `$$VAR`) are not probed and differ under a Windows-environment parent; kappa's option (A) (convert only MSYS2's list) does not close it | confirmed: I from config.zig:317-370 and R's sources (HOME and TMPDIR set with backslashes when unset), V from kappa's af2ffee8 run (j2.tsv `$$JAVA_HOME`) and round 3's probe (F77) | ND-J2 narrowed; F77; ND-J6 a menu for the user, re-ranked: no conversion (a) is the option that closes it, MSYS2's list (b) is not |
+| m1 | R10, the long echo line, recorded nowhere | confirmed (mx/c-real.log:19-20, a-real.log:24-25, rt-real.log:19) | F73, ND-J1's residuals, README.md's build tools paragraph, ND-J7 (record; a length check as the option) |
+| m2 | the patch changes DOS mode's spelling of `\~` and `\!` | confirmed (I, job.c:3100-3103 reads sh_chars_sh in either mode) | F74; patch 0001's header |
+| m3 | F63's exception list misses MAKEFLAGS, MFLAGS, GNUMAKEFLAGS | confirmed (busybox patch 0001's setwinxp hunk) | F63 corrected |
+| m4 | the unix build tools' wheel README names make's licence only | confirmed (scripts/make-wheel.py, BUILD_TOOLS_DIST) | the patch and complete source named, as the Windows text |
+| m5 | the SOURCE notes name the repository without a version | confirmed; busybox's has the same pattern | ND-J8: unchanged in this series |
+| n1 | a hunk that does not apply returns before the `make` artifact exists, so the toolchain build panics at `.artifact("make")` | confirmed (I; busybox's build stops the same way) | none: the build stops after the printed error, as busybox's; continuing with an unpatched make would be worse |
+| n2 | `poisonCache()` on linux and macOS too | confirmed | none: configure time only, the patches read the source on every OS (ND-J3) |
+| n3 | make's Windows `zig build test` step runs in no CI workflow or pixi task | confirmed (no `--build-file zigbuild/make/build.zig` in .github/workflows/ or pixi.toml) | recorded here: run by hand (delta, kappa); CI's guards against 7074305a's or option (a)'s make are config-parity.sh (12 or 10 cases on Windows) and test-build-tools.R |
+| n4 | kappa's mx.tsv R9 output column empty | confirmed (mxsumm.py missed wc's bare count) | b15/cxj1c/kappa/scripts/mxsumm.py fixed, ev/mx.tsv regenerated (44003 for every make; ev/mx-r1.tsv is the file as first written), other rows unchanged |
+| n5 | kappa cited R's install.R line 1293 | confirmed: pristine R 4.6.2 has `system(paste("sh", f))` at line 1295 | cited as 1295 here |
+| n6 | zigbuild/patcher/patch.zig: an overlong doc line | confirmed (line 4, 92 columns) | rewrapped |
+| n7 | the patch header's batch-mode sentence names a metacharacter only | confirmed | "or a builtin first" added |
+| J1 note | with an 8.3 path in a value or in the tools' path, lines go to sh | confirmed in part: R_HOME is short only when it has a space (rhome.c:95-110); kappa's tools' path was 8.3 (J-ci.log) | ND-J1's residuals |
+
+### Not verified
+
+- macOS: config-parity.sh's new cases and test-build-tools.R's new
+  checks ran on linux (delta) only; CI's macOS legs run them.
+- win-arm64: cross builds only; CI's windows-11-arm legs.
+- conda-package (rattler-build) with make's new LICENSES files in
+  r-zig-build-tools' file list: not run here; CI's conda-package legs.
+- GitHub's hosted Windows runners (CI's gate): kappa ran CI's shape from
+  PowerShell; the runners' legs run on the PR.
+- ND-J1's residual differences that kappa did not run: busybox's glob
+  expansion of an argument outside sh, `SHELL = cmd` (DOS mode, F74), a
+  `.SHELLFLAGS` other than `-c`/`-ec` (I).
+- ND-J6's options: not built; (a)'s effect is I from busybox's `-X`
+  (F77's d with `sh -X`).

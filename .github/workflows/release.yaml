@@ -363,7 +363,7 @@ jobs:
 
           ## Source
 
-          R's source is CRAN's \`R-$v.tar.gz\`; this repository at \`$TAG\` holds r-zig's patches to R and to busybox-w32 and the whole build. \`R-$v-$n-sources.tar\` holds the source of every GPL, LGPL and MPL component the archives and wheels ship (\`SOURCES-MANIFEST.tsv\` lists each file, its URL, sha256, licence, packages and platforms); each archive directory's \`SOURCES\` names the package of every file and where its source is.
+          R's source is CRAN's \`R-$v.tar.gz\`; this repository at \`$TAG\` holds r-zig's patches to R, busybox-w32 and GNU make and the whole build. \`R-$v-$n-sources.tar\` holds the source of every GPL, LGPL and MPL component the archives and wheels ship (\`SOURCES-MANIFEST.tsv\` lists each file, its URL, sha256, licence, packages and platforms); each archive directory's \`SOURCES\` names the package of every file and where its source is.
           EOF
           } > notes.md
           gh release create "$TAG" -R "$R" --draft --target "$RUN_SHA" \
