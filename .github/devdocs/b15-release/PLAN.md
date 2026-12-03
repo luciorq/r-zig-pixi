@@ -581,6 +581,13 @@ steps stop running R's bootstrap again (MERGE-LOG.md, chainfix, CX-F2).
 |---|---|---|
 | F54 | V | **One bootstrap run on kappa not explained.** In the second session (build 2 above, the six set) R's bootstrap ran while the import library step stayed cached; zig's summary shows the include/ headers' step (WriteFile R.h) run in that build alone (ev/kappa/logs2/build-2-gh.log), so the headers were installed again and bootgate's digest of R_HOME changed (I). The third session did not reproduce it (above). Cause not found: open |
 
+- **CI round 1 of pull request #61 (2026-12-02): the six names were not
+  enough.** GitHub's runner 2.336 and later give every step two more
+  per-step names, so on every linux and macOS leg check and
+  verify-package ran R's bootstrap again; series 110 leaves every
+  GITHUB_* name out by prefix instead of by name (below, "CX-F2 in CI",
+  F65 to F67, R-D53).
+
 ## SR11 follow-up (2026-12-01): the zip's times by a Zig step, SOURCE_DATE_EPOCH in CI
 
 The user's answer 2 on the integration menu (b15/DECISIONS.md, CX-F5
@@ -744,6 +751,54 @@ cost about 3 minutes and an extra bootstrap until then):
 The review's other step, reading a CI Windows leg's check and
 verify-package logs for "bootstrap inputs unchanged", needs a CI run
 (the user's dispatch).
+
+## CX-F2 in CI round 1: runner 2.336's per-step variables (PR #61, series 110, 2026-12-02)
+
+CI round 1 of pull request #61 (head 1f304a99, tree 2a07bfb3, lock
+1cf4c9cd521a; build.yaml runs 46824338663, 46824357029 and 46824361070,
+upstream-zig run 46824338622) showed CX-F2's aim unmet on linux and
+macOS as well: on all 52 of their build legs (48 in the three
+build.yaml runs, 4 upstream-zig legs), R's bootstrap ran in the build
+step, again in check ("initializing class and method definitions") and
+again in verify-package (the openblas legs have no verify-package), and
+no log has "bootstrap inputs unchanged" (b15/ci1/build-legs/
+bootstrap-reruns.tsv: 48 build, 48 check, 36 verify-package, no skip
+line; b15/ci1/build-pkg/cxf2-bootstrap.tsv: 3 runs on each upstream
+leg; b15/cxf2/forensics/ci-legs-builds.tsv; for example
+b15/ci1/build-legs/logs/143326159895.log, ubuntu-latest default:
+check's bootstrap at L3885, verify-package's at L5328). On the four
+legs measured (ubuntu-latest, ubuntu-24.04-arm, macos-latest and an
+upstream-zig leg) each later zig build took 80 to 102 s
+(forensics/rerun-durations.txt; macos-15-intel not measured), and the
+base archive is the tree of verify-package's bootstrap, not the one
+verify-tree, smoke, contract, pkg-parity and check tested (F59's clocks
+differ). The Windows legs stopped at contract in that round, so there
+is no Windows data. Diagnosed from the logs and the runner's and zig's
+sources (b15/cxf2/forensics/) and by a replay on delta
+(b15/cxf2/replay/); fixed and checked in b15/cxf2/impl/.
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F65 | V | **The cause: two per-step names of runner 2.336 and later.** Every leg ran on runner 2.338.2 ("Current runner version: '2.338.2'", 143326159895.log:1). Since 2.336.0 (actions/runner #4527) the runner has two more file commands, GITHUB_ARTIFACTS and GITHUB_ARTIFACTS_LIST (ExtensionManager.cs:65-66), whose paths get a new GUID in every step (FileCommandManager.cs:45, :71) and reach a `run:` step's environment through the `github` context (GitHubContext.cs:18-19, :52-67; ScriptHandler.cs:293-297; forensics/runner-src/v2.338.2/). volatile_env had CX-F2's six names, not these two, so every gated step kept them and bootgate's key (Boot.keyDigest) changed at every CI step. delta (replay/results.tsv, replay/delta/): E4, a fresh CI-like replay (pixi 0.84.2, the CI toolchain archives, fresh caches, CI's GITHUB_* and RUNNER_* names, the eight per-step names new in each step) ran the bootstrap in build, check and verify-package, as CI did (e4/logs/05-build.log:29, 10-check.log:13, 13-verify-package.log:13); the stamp list of one build and the check list of the next differ in key[0] alone, all 7542 tree entries the same, and the key lists differ only in these two names, in the 43 gated steps (diffs.txt:102-127). The same replay with only the six older names (main; E1 on 4 CPUs with umask 022; E2 in an ubuntu:26.04 container with the runner's paths) ran it once. E3: the same pair in two builds skips, a new pair runs, the pair taken out runs again with the first key (diffs.txt:26-78). The host chains (b15/integration/MERGE-LOG.md) set only the six older names (V), so they skipped (I). Not the cause: a step writing into R_HOME, <prefix>/bin or build/R-4.6.2 (V on linux x64 by the replay; I on macOS, where no host ran contract, pkg-parity or recommended), F64's lazy fetch (V: linux and macOS fetch nothing), SOURCE_DATE_EPOCH, PATH, ZIG_BIN, caches, the toolchain archives (V, forensics H3 to H9), pixi 0.84.2 against 0.85.0 (V, the replay ran 0.84.2), a re-run install step as in F54 (I, forensics H12) |
+| F66 | V | **Nothing the gated steps run reads a GITHUB_* name.** In R 4.6.2's whole source tree, as the build extracts and patches it (5127 files, `grep -rI` and `grep -ra`), the only one is GITHUB_PAT, in tools' URL checks: `.check_url_db_personal_access_tokens()` and the curl handle for https://github.com/ URLs (src/library/tools/R/urltools.R:871, :1024), which R CMD check calls on a package's URLs and the bootstrap only defines (I: it calls no URL check); leaving it out of the bootstrap also keeps a token out of it. rzig, bootgate and fsops (zigbuild/tools), the other programs the gated steps and winDlltool's step start, name none (impl/delta/cf/logs/f66-grep.log, impl/logs/f66-urltools.txt). In runner 2.338.2 every name that changes from step to step is a GITHUB_<NAME>: GITHUB_ACTION and each file command's path come from its `github` context (FileCommandManager.cs:71), which it exports as GITHUB_<NAME> (GitHubContext.cs:52-67); a file command it adds later would be one too (I). Its ACTIONS_* and RUNNER_* names are the same in every step of a job (forensics H6) |
+| F67 | V | **The fix in a CI replay on delta, with both zigs** (b15/cxf2/impl/delta/, its script impl/scripts/lane.sh: the replay's emulation of build-r.yaml's ubuntu-latest default leg, with all eight per-step names new in every step and a step's GITHUB_ENV passed to the later ones). A fresh clone of 1f304a99 with 108 and this build.zig (sha256 dc569583a79d) applied, pixi 0.84.2, lock 1cf4c9cd521a before and after, SOURCE_DATE_EPOCH 1796191889, R_ZIG_BOOTGATE_LIST=1, the CI toolchain archives of run 46824357029 (cf) and of upstream-zig run 46824338622 (up). cf runs the env's zig; up runs fetch-zig's ziglang through ZIG_BIN, which a step writes to GITHUB_ENV as build-r.yaml's upstream step does. In both, every step exits 0: rzig-test, build (the bootstrap runs: cf/logs/07-build.log:29, up/logs/08-build.log:31), verify-tree, smoke, contract, pkg-parity, check ("bootstrap inputs unchanged since 2026-12-02 06:11:29 UTC: not running it again": cf 12-check.log:10, up 13-check.log:10), recommended (cf only, as upstream-zig.yaml asks for none), hermetic, verify-package (skips: cf and up 15-verify-package.log:10). bootgate's stamp list of each zig build equals the next one's check list (3 keys, 7542 entries), and no key list has a GITHUB_* entry (cf/results.txt, up/results.txt). The replay differs from CI in `pixi run --locked` for plain `pixi run`, no Rscript-launcher step, and up's SOURCE_DATE_EPOCH (1796191889, CI's upstream run 1796191896); none of them changes between steps (I). Controls, each in a new step: a new GITHUB_PROBE_NEW=1 skips (23-n7-github-new-build.log:10); a new R_ZIG_PROBE=1 runs the bootstrap (24-n8:13; all 43 gated steps hold it, key[0] changes) and skips with it again (25-n9:10); without it the bootstrap runs once more, with the first key again (26-n10:13), and verify-package then skips (27-n11:10); touching build/R-4.6.2/src/library/base/R/zzz.R runs it (21-n5:13; the lists differ in that entry's mtime alone) and check then skips (22-n6:10). toolchain-test with a new local zig cache: 32/32 steps, 109/109 tests, both zigs (30-toolchain-test-fresh.log); `zig fmt --check build.zig zigbuild/tools/bootgate.zig` clean with both zigs (cf 05-fmt.log, up 06-fmt.log). The script's own retries are in the logs too: 04 (up 05) fmt before the array's alignment was fixed, n1 and n2 run without their variable (repeated as n7 and n8), 29 a cache flag zig 0.17 lacks. Not run: macOS, linux-aarch64 and Windows (CI) |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D53 | how GitHub's per-step names stay out of the bootstrap's key (F65) | (a) GITHUB_ARTIFACTS and GITHUB_ARTIFACTS_LIST added to volatile_env, the smallest change (the replay's E5 probe: three later builds skip); **(b) every GITHUB_* name left out by prefix, as PIXI_* already is, the six names leaving the list**; (c) the gated steps get an allowlist of variables instead of the caller's environment less a denylist; (d) CX-F2 recorded as open, no code change | (b) is as small as (a) and also covers the runner's next per-step name, which would be a GITHUB_* name too (I, F66); with (a) the runner's next file command breaks it again and nothing in CI fails, as in this round: it costs two bootstraps a leg and ships the tree of a bootstrap that verify-tree, smoke, contract, pkg-parity and check never saw. (c) would make the key independent of whatever starts the build, but needs a per-OS list (Windows' SystemRoot, TEMP, PATHEXT, ...) and a CI round on six platforms for what (b) already does. (d) keeps three bootstraps on every linux and macOS leg (two on the openblas legs). None weakens the gate: a name left out of the key is also left out of the environment the R steps (Boot.r) run with, so the key holds every variable they get; the file-op steps (Boot.cmd) keep the build's environment and are not in the key, as before 110, and read none (I). R's sources and any other variable still run the bootstrap (F67's controls); the staged payload and the tree's libraries are in the key by design (key[1], the tree digest; I). With (b) a caller's GITHUB_TOKEN also stays out of the R steps and of the key's list (R_ZIG_BOOTGATE_LIST). The user's choice (b), 2026-12-02 (b15/DECISIONS.md, R-D53) |
+
+- **build.zig** (series 110): volatile_env loses the six GITHUB_* names;
+  volatile_env_prefixes (`PIXI_`, `GITHUB_`) replaces
+  volatile_env_prefix, and dropVolatileEnv leaves out every name with
+  one of them (hasVolatilePrefix), in the gated R steps and winDlltool's
+  step alike.
+- Not checked here: macOS, linux-aarch64 and Windows, which take the
+  same code path (the key holds the environment on every OS: I), and
+  the next CI round is where check and verify-package should print
+  "bootstrap inputs unchanged ... not running it again". On Windows, winDlltool's step
+  held the two names too, so it ran again in every CI step (I); PKG-2's
+  F64 (the lazy cairo fetch) still makes a new checkout's second build
+  run the bootstrap there until its option (a) is taken.
 
 ## Not done here, and why
 

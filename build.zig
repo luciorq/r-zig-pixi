@@ -5213,31 +5213,37 @@ fn stagedBuiltTime(b: *std.Build) []const u8 {
 // ----------------------------------------------------------------------
 
 /// Variables that differ between two shells (an SSH client's port, a
-/// terminal's session), two `pixi run`s (pixi's own, e.g.
-/// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order, and INIT_CWD, the
-/// directory a task was started from) or two steps of one CI job (GitHub
-/// Actions' per-step GITHUB_ACTION and files, b15 CX-F2), and that no
-/// step reads; and R_ZIG_BOOTGATE_LIST, which only build.zig and
-/// bootgate's check read, from their own environment (final review BLD-1,
-/// BLD-4). A Run step that sets a variable holds a copy of the whole
-/// environment, and zig hashes every entry into the step's key (and
-/// bootgate's key has each gated step's environment), so with them the
-/// step would run again on every build.
+/// terminal's session) or two `pixi run`s (INIT_CWD, the directory a task
+/// was started from), and that no step reads; and R_ZIG_BOOTGATE_LIST,
+/// which only build.zig and bootgate's check read, from their own
+/// environment (final review BLD-1, BLD-4). A Run step that sets a
+/// variable holds a copy of the whole environment, and zig hashes every
+/// entry into the step's key (and bootgate's key has each gated step's
+/// environment), so with them the step would run again on every build.
 const volatile_env = [_][]const u8{
-    "SSH_CLIENT",          "SSH_CONNECTION",  "SSH_TTY",    "SSH_AUTH_SOCK", "OLDPWD",       "SHLVL",               "_",
-    "WINDOWID",            "TERM_SESSION_ID", "TMUX",       "TMUX_PANE",     "STY",          "XDG_SESSION_ID",      "GPG_TTY",
-    "GITHUB_ACTION",       "GITHUB_OUTPUT",   "GITHUB_ENV", "GITHUB_PATH",   "GITHUB_STATE", "GITHUB_STEP_SUMMARY", "INIT_CWD",
-    "R_ZIG_BOOTGATE_LIST",
+    "SSH_CLIENT", "SSH_CONNECTION",      "SSH_TTY", "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
+    "WINDOWID",   "TERM_SESSION_ID",     "TMUX",    "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
+    "INIT_CWD",   "R_ZIG_BOOTGATE_LIST",
 };
-const volatile_env_prefix = "PIXI_";
+/// The same, by prefix: pixi's own (e.g. PIXI_ENVIRONMENT_PLATFORMS, in
+/// no fixed order) and GitHub Actions'. The runner gives every step of a
+/// job new values of some of its names (GITHUB_ACTION and its file
+/// commands' paths: GITHUB_ENV to GITHUB_STEP_SUMMARY, and since runner
+/// 2.336 GITHUB_ARTIFACTS and GITHUB_ARTIFACTS_LIST), and it exports each
+/// name of its `github` context as GITHUB_<NAME>, so a file command it
+/// adds later is one too. With the two newer ones in their environment,
+/// CI's check and verify-package ran R's bootstrap again (b15-release
+/// CX-F2, F65, R-D53). No step reads one (F66), and a caller's
+/// GITHUB_TOKEN stays out of the R steps and of the key's list.
+const volatile_env_prefixes = [_][]const u8{ "PIXI_", "GITHUB_" };
 
-/// Leaves volatile_env, every PIXI_* variable and every name that starts
-/// with "=" or "!" out of `run`'s environment: the bootstrap's gated
-/// steps and winDlltool's step. The last are cmd.exe's hidden =ExitCode
-/// (the exit code of the program cmd ran last) and =C: (a drive's
-/// directory), which zig keeps, and which Cygwin's bash passes on as
-/// !EXITCODE and !C:. The others keep their order: zig's key of
-/// winDlltool's step takes the entries in the map's order, and
+/// Leaves volatile_env, every name with a volatile_env_prefixes prefix
+/// and every name that starts with "=" or "!" out of `run`'s environment:
+/// the bootstrap's gated steps and winDlltool's step. The last are
+/// cmd.exe's hidden =ExitCode (the exit code of the program cmd ran last)
+/// and =C: (a drive's directory), which zig keeps, and which Cygwin's bash
+/// passes on as !EXITCODE and !C:. The others keep their order: zig's key
+/// of winDlltool's step takes the entries in the map's order, and
 /// removeEnvironmentVariable's swapRemove moves the last entry into the
 /// gap, so the order, and so the key, would depend on which of these were
 /// set (b15 CX-F2: a build with GitHub's variables set after one without
@@ -5248,10 +5254,15 @@ fn dropVolatileEnv(run: *std.Build.Step.Run) void {
     var i: usize = 0;
     while (i < env.keys().len) {
         const k = env.keys()[i];
-        if (std.mem.startsWith(u8, k, volatile_env_prefix) or (k.len > 0 and (k[0] == '=' or k[0] == '!'))) {
+        if (hasVolatilePrefix(k) or (k.len > 0 and (k[0] == '=' or k[0] == '!'))) {
             _ = env.orderedRemove(k);
         } else i += 1;
     }
+}
+
+fn hasVolatilePrefix(name: []const u8) bool {
+    for (volatile_env_prefixes) |p| if (std.mem.startsWith(u8, name, p)) return true;
+    return false;
 }
 
 const Boot = struct {
