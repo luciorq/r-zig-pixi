@@ -699,11 +699,12 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
         \\  {s}
         \\  sha256 {s}
         \\with r-zig's patches in patches/ beside this file applied in name
-        \\order (MSYS2-style drive paths and make's flags, the checksum
-        \\applets' long options, an applet started by its 8.3 name, paths
-        \\past MAX_PATH; each says what it changes and why). The configuration
-        \\(zigbuild/busybox/config/) and the build script are in r-zig's
-        \\repository, {s}, and its conda recipe's source.
+        \\order (MSYS2-style drive paths and the shell's imported values as
+        \\they are, the checksum applets' long options, an applet started by
+        \\its 8.3 name, paths past MAX_PATH; each says what it changes and
+        \\why). The configuration (zigbuild/busybox/config/) and the build
+        \\script are in r-zig's repository, {s}, and its conda recipe's
+        \\source.
         \\
     , .{ busybox.version, busybox.url, busybox.sha256, "https://github.com/luciorq/r-zig-pixi" }));
     for ([_]struct { std.Build.LazyPath, []const u8 }{

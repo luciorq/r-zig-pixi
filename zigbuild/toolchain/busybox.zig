@@ -32,8 +32,9 @@ pub const license = "GPL-2.0-only";
 /// busybox-w32's source repository (the tarball is its release tag's).
 pub const repository = "https://github.com/rmyorston/busybox-w32";
 /// zigbuild/busybox/build.zig's `patches`, the same files in the same
-/// order (the test checks): MSYS2-style drive paths and make's flags
-/// (b14-l4 PLAN.md, U5); GNU long options for the checksum applets
+/// order (the test checks): MSYS2-style drive paths (b14-l4 PLAN.md, U5)
+/// and the shell's imported values as they are, backslashes kept
+/// (b15-native ND-J6 a); GNU long options for the checksum applets
 /// (b14-review F-C9); an applet started by its 8.3 short name, as R
 /// starts a program (b14-review F-C11); paths past MAX_PATH in their
 /// \\?\ form, with or without the system's LongPathsEnabled (b15-native

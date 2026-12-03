@@ -385,7 +385,11 @@ build:
   # (b15-native; ND-D1 e, ND-D2, ND-D6 a). busybox-w32 takes paths past
   # MAX_PATH (r-zig's patch 0004-long-paths: their \\?\ form, with or
   # without LongPathsEnabled), so a package's `rm -Rf` of a cargo target
-  # directory under R's TMPDIR works (b15-native ND-LP1).
+  # directory under R's TMPDIR works (b15-native ND-LP1). busybox's sh
+  # keeps every value it imports as R holds it, as `sh -X` (patch 0001),
+  # so R CMD config, a recipe, configure.win and an R CMD sh script see
+  # HOME, TMPDIR and JAVA_HOME as C:\... whatever started R (build 14's
+  # MSYS2 sh: /c/... for HOME and TMP*; b15-native ND-J6 a).
   # Makeconf's LIBS names only -lm -ldl -lrt -lpthread, so a front end
   # links against libR alone (F46); on Windows rzig asks python, too, for
   # ziglang. Wheels (not this recipe): six, versioned <R>.post<build>,

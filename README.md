@@ -144,7 +144,18 @@ pixi add r-zig-toolchain
   `C:/dir`, the form busybox's sh uses. `uname -s` says `Windows_NT`,
   not `MSYS_NT-*` or `MINGW64_NT-*`: a script that needs MSYS2 (one that
   tests `uname` for MINGW or MSYS, or uses bash arrays) needs an MSYS2
-  userland (below). GNU make decides as MSYS2's make (Rtools') does
+  userland (below). The shell sees R's environment as R holds it,
+  whatever started R: `HOME`, `TMPDIR` or `JAVA_HOME` keep their
+  backslashes (`C:\...`), as `R CMD config` prints them (r-zig's patch;
+  busybox-w32 itself turns them into `C:/...` when R was started from
+  PowerShell, cmd, RStudio or Git for Windows' bash, and MSYS2's sh
+  turns `HOME`, `TMP`, `TEMP` and `TMPDIR` into `/c/...`;
+  `.github/devdocs/b15-native/PLAN.md`, ND-J6). Where a script uses such
+  a value as a pattern (an unquoted `$VAR` in a glob such as
+  `ls $LOCAL_SOFT/lib/libjpeg.*`, a `case` pattern, sed), its
+  backslashes are escapes and the path does not match, so set
+  `LOCAL_SOFT` and other paths a package's scripts read with `/`
+  (`C:/...`; F84). GNU make decides as MSYS2's make (Rtools') does
   which lines go to the shell: r-zig's patch
   (`zigbuild/make/patches/`) gives make for Windows unix make's shell
   metacharacters and builtins (`.github/devdocs/b15-native/PLAN.md`,

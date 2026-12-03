@@ -227,6 +227,23 @@ if (windows) {
               m$status == 0L, any(grepl("Windows32", m$out, fixed = TRUE)))
     cat("build tools: busybox-w32 (", length(names_bb), "names), its sh says Windows_NT, make Windows32: OK\n")
 
+    ## busybox's sh started by R from a Windows environment, a mixed-case
+    ## ProgramData (R started from PowerShell, cmd or RStudio has one;
+    ## busybox-w32's windows_env): it upper-cases the names (the probe's)
+    ## and keeps every value as R holds it, a backslash path whole
+    ## (r-zig's patch 0001, b15-native ND-J6 a), as under any other parent.
+    ## Then ProgramData as R had it: its spelling, or none
+    pdn <- grep("^programdata$", names(Sys.getenv()), ignore.case = TRUE, value = TRUE)
+    pd <- Sys.getenv("PROGRAMDATA", "C:\\ProgramData")
+    Sys.unsetenv("PROGRAMDATA")
+    Sys.setenv(ProgramData = pd, rzig_winenv = "1", RZIG_BS = "C:\\a\\b c\\d")
+    r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote('echo "$RZIG_WINENV|$RZIG_BS"')))
+    Sys.unsetenv(c("ProgramData", "rzig_winenv", "RZIG_BS"))
+    if (length(pdn)) do.call(Sys.setenv, structure(list(pd), names = pdn[1L]))
+    cat(r$out, sep = "\n")
+    stopifnot(r$status == 0L, identical(r$out, "1|C:\\a\\b c\\d"))
+    cat("build tools: busybox's sh started from a Windows environment keeps C:\\a\\b c\\d: OK\n")
+
     ## r-zig's applet launcher under every other busybox name (b15 ND-D3
     ## a, ND-D6 a: the hot names, the long tail and gawk), and cygpath
     ## (ND-D5 a): usr/SOURCES' r-zig block, its MIT

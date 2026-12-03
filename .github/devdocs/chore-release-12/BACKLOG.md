@@ -294,6 +294,7 @@ final-review-fix). Each row names its source.
 | N15-17 | The toolchain build owns rzig's dlltool.exe, so the build-tools group has it on every channel (today the standalone base carries it) | b15-langs L4 |
 | N15-18 | libs-zig-pixi: zig-arrow (W2), zig-libs on linux and macOS (W8) | b15-stress ST12; W2, W8 |
 | N15-19 | Older items still open: L9 (design only), M-23 on macOS (no Mach-O re-export in zig), Q19 (watch), Q20 (the user's note) | rows above |
+| N15-20 | A path variable accepted whether written `C:\x` or `C:/x`, for every parent of R (PowerShell, cmd, RStudio, Git for Windows' bash, CI's shape), without breaking anything CRAN or Bioconductor packages build with Rtools: since 111, jpeg 0.1-11 with a LOCAL_SOFT written `C:\...` does not install (kappa: PowerShell and CI's shape), as in CI's shape before. Work: V on kappa of Rtools45 and build 14 with a backslash LOCAL_SOFT (jpeg); a survey of CRAN and Bioconductor configure.win and Makevars.win for environment variables used as paths (LOCAL_SOFT, `LIB_*`, `*_HOME`, R_TOOLS_SOFT, ...) and how they use them; options to prototype and judge: (a) R CMD's environment normalizes known path variables to `/` before package builds, as R's own installer build does for LOCAL_SOFT (Makeconf:51), (b) busybox converts a named list of path variables only, (c) others; a stress row with a backslash LOCAL_SOFT, expect fail until fixed | b15-native F84, ND-J9; the user, 2026-12-03 |
 
 ### 6c. Before build 15's release (the user's dispatches, not the next wave)
 

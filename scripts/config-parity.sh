@@ -22,11 +22,13 @@
 # export, unexport, `export` alone, .EXPORT_ALL_VARIABLES and vpath, and
 # the variables make sets itself (CURDIR, MAKELEVEL, SHELL, ...);
 # backslash paths from the environment and from a Makevars, with SHELL
-# exported and not (b15-native CX-J1). HOME is a fresh directory. On
-# unix also the Windows branch of both (R_OSTYPE=windows): its help text
-# and variables. Then what only make can answer ($(shell), define, !=,
-# MAKEFLAGS, MAKEFILE_LIST, a glob): rzig exits 2 and names the file and
-# line (the user's decision of 2026-11-13), where make answers.
+# exported and not (b15-native CX-J1); on Windows also R started from a
+# Windows environment, with a recipe's view (b15-native ND-J6). HOME is
+# a fresh directory. On unix also the Windows branch of both
+# (R_OSTYPE=windows): its help text and variables. Then what only make
+# can answer ($(shell), define, !=, MAKEFLAGS, MAKEFILE_LIST, a glob):
+# rzig exits 2 and names the file and line (the user's decision of
+# 2026-11-13), where make answers.
 #
 # Usage: config-parity.sh [TREE]   (default: env.sh's prefix, the tree
 # zig-build.sh installed). Called by zig-contract.sh on the compile tree.
@@ -52,7 +54,10 @@ trap 'rm -rf "$work"' EXIT
 if command -v cygpath > /dev/null 2>&1; then work="$(cygpath -m -l "$work")"; fi
 export HOME="$work/home"
 mkdir -p "$HOME/.R"
-unset R_MAKEVARS_USER R_MAKEVARS_SITE MAKEFLAGS
+# the caller's settings, as the recipe tests reset them (test-env.R):
+# a user Makevars, make's flags and, on Windows, R_CUSTOM_TOOLS_PATH
+# (another userland's make and sh before the tree's under R CMD)
+unset R_MAKEVARS_USER R_MAKEVARS_SITE MAKEFLAGS R_CUSTOM_TOOLS_PATH
 cd "$work"
 
 fail=0
@@ -259,6 +264,62 @@ SHELL="$shell_was"
 [ -n "$shell_exp" ] || export -n SHELL
 unset R_MAKEVARS_USER
 rm -f "$HOME/.R/Makevars-$plat" "$HOME/.R/Makevars"
+
+# R started from a Windows environment (b15-native ND-J6, F77): from
+# PowerShell, cmd, RStudio or Git for Windows' bash, whose Path, ComSpec
+# or ProgramData is mixed case, busybox's sh (started by R CMD for R's
+# script and configure.win, by make for a recipe line) takes R's
+# environment for a Windows one (busybox-w32's windows_env): it
+# upper-cases every name, and without r-zig's busybox patch 0001 it
+# turned the backslashes of every value into slashes, so a value sh
+# expands (`~`, `$$JAVA_HOME`) or passes on to make ($(JAVA_HOME) in R's
+# script) was C:/... where R CMD config printed C:\.... This script's
+# bash, as pixi's MSYS2 bash, hands R upper-case names; here R runs with
+# ProgramData mixed case, HOME a backslash path outside the scratch
+# directory (as R sets it when unset), and a lower-case probe that only
+# such a parent's sh sees upper-cased. R CMD config against R's script
+# and against a recipe (R CMD make).
+if [ "$OS" = windows ]; then
+  r_exe="$R" pd="${PROGRAMDATA:-C:\ProgramData}" winhome='C:\r-zig-parity\home'
+  winparent() {
+    ( unset PROGRAMDATA
+      export ProgramData="$pd" HOME="$winhome" rzig_parity_winenv=1
+      exec "$r_exe" "$@" )
+  }
+  # R CMD config OBJCFLAGS against a recipe's `@echo $(OBJCFLAGS)`; R
+  # CMD config's answer is R's values, backslashes kept, or the
+  # comparison would prove nothing
+  compare_recipe() {
+    local rc_a=0 rc_b=0
+    "$R" CMD config OBJCFLAGS > a.out 2> a.err || rc_a=$?
+    "$R" CMD make -s -f "$work/recipe.mk" > b.out 2> b.err || rc_b=$?
+    n=$((n + 1))
+    if [ "$(cat a.out)" != "$winhome/inc $JAVA_HOME" ]; then
+      echo "error: R CMD config OBJCFLAGS printed '$(cat a.out)', not '$winhome/inc $JAVA_HOME'" >&2
+      exit 1
+    fi
+    if [ "$rc_a" != "$rc_b" ] || ! cmp -s a.out b.out; then
+      fail=$((fail + 1))
+      echo "MISMATCH [$1] R CMD config OBJCFLAGS: exit $rc_a (rzig) vs $rc_b (a recipe under R CMD make)" >&2
+      diff b.out a.out >&2 || true
+      cat b.err >&2
+    fi
+  }
+  R=winparent
+  probe="$("$R" CMD sh -c 'echo "$RZIG_PARITY_WINENV"' || true)"
+  if [ "$probe" != 1 ]; then
+    echo "error: R started with ProgramData mixed case: R CMD sh did not see the probe's name upper-cased, so the tree's busybox sh took R's environment for no Windows one (probe '$probe', expected 1)" >&2
+    exit 1
+  fi
+  printf '%s\n' 'OBJCFLAGS = ~/inc $$JAVA_HOME' > "$work/user.mk"
+  printf '%s\n' "include $work/user.mk" 'all: ; @echo $(OBJCFLAGS)' > "$work/recipe.mk"
+  export R_MAKEVARS_USER="$work/user.mk"
+  jh='C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64'
+  for v in JAVA_HOME OBJCFLAGS --all; do JAVA_HOME="$jh" compare "Windows-environment parent" "$v"; done
+  JAVA_HOME="$jh" compare_recipe "Windows-environment parent"
+  unset R_MAKEVARS_USER
+  R="$r_exe"
+fi
 
 if [ "$OS" != windows ]; then
   compare_win windows --help

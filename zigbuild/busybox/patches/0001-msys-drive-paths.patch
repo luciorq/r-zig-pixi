@@ -1,4 +1,4 @@
-busybox-w32: MSYS2-style drive paths and make's flags
+busybox-w32: MSYS2-style drive paths, and imported values as they are
 
 CMake's "MSYS Makefiles" generator writes the paths in its makefiles'
 commands as MSYS2 spells them, /c/dir for c:/dir, and passes them to the
@@ -26,15 +26,35 @@ Only drive letters: there is no MSYS mount table. Unlike MSYS2, a bare
 busybox's own libtool workaround (tryexec) turns "cmd //c echo" into
 "cmd /c echo", which must reach cmd.exe as it is.
 
-And the shell's import of the environment (setwinxp) no longer turns
-backslashes into slashes in MAKEFLAGS, MFLAGS and GNUMAKEFLAGS: there a
-backslash escapes ("OBJECTS=a.o\ b.o", as make writes a command-line
-variable with spaces), and a make the shell starts read "a.o/ b.o" and
-failed ("No rule to make target 'b.o/'", RcppParallel's tbb build: make,
-sh, R, cmake, make).
+And the shell keeps every value it imports from the environment as it
+is. busybox-w32's sh takes an environment with a mixed-case Path,
+ComSpec or ProgramData for a Windows one (windows_env, win32/mingw.c),
+and R started from PowerShell, cmd, RStudio or Git for Windows' bash
+passes such an environment to the sh R CMD, configure.win and make
+start. There the shell upper-cases every name, as before, and it turned
+the backslashes of every value but COMSPEC's and SYSTEMROOT's into
+slashes (setwinxp) unless started with -X: R's script, configure.win and
+a recipe's `$$JAVA_HOME` or `~` line saw C:/... where R CMD config, R
+itself and the same commands under MSYS2's bash (CI's) saw C:\...
+(OBJCFLAGS = ~/inc $$JAVA_HOME, HOME unset: R CMD config's
+"C:\...\Documents/inc C:\...\x64" against the recipe's, configure.win's
+and R's script's "C:/.../Documents/inc C:/.../x64"; b15-native PLAN.md,
+F63, F77). With this patch the shell behaves as with -X whatever its
+options (b15-native ND-J6 (a)): -X and `set -o winxp` are accepted and
+change nothing; HOME, USER, LOGNAME and SHELL are still set when
+missing. As under CI's MSYS2 bash, a backslash in such a value is an
+escape where a script uses the value as a pattern (an unquoted $VAR in
+a glob, a case pattern, sed): CRAN's jpeg finds no libjpeg in a
+LOCAL_SOFT written C:\... (b15-native F84). Keeping every value keeps
+make's flags whole too, which this patch exempted alone until then
+(MAKEFLAGS, MFLAGS, GNUMAKEFLAGS): there a backslash escapes
+("OBJECTS=a.o\ b.o", as make writes a command-line variable with
+spaces), and a make the shell started read "a.o/ b.o" and failed ("No
+rule to make target 'b.o/'", RcppParallel's tbb build: make, sh, R,
+cmake, make).
 
 Applied by zigbuild/busybox/build.zig (patch.zig) to the release tarball.
-r-zig, 2026-11-26.
+r-zig, 2026-11-26; the imported values 2026-12-02.
 
 --- a/win32/process.c
 +++ b/win32/process.c
@@ -136,22 +156,7 @@ r-zig, 2026-11-26.
  
 --- a/shell/ash.c
 +++ b/shell/ash.c
-@@ -3119,7 +3119,13 @@
- 			if ((vp->flags & VIMPORT)) {
- 				char *end = strchr(vp->var_text, '=');
- 				if (!end || is_prefixed_with(vp->var_text, "COMSPEC=") ||
--						is_prefixed_with(vp->var_text, "SYSTEMROOT="))
-+						is_prefixed_with(vp->var_text, "SYSTEMROOT=") ||
-+						/* r-zig: make's flags, whose backslashes
-+						 * escape ("OBJECTS=a.o\ b.o"), for a make
-+						 * this shell starts */
-+						is_prefixed_with(vp->var_text, "MAKEFLAGS=") ||
-+						is_prefixed_with(vp->var_text, "MFLAGS=") ||
-+						is_prefixed_with(vp->var_text, "GNUMAKEFLAGS="))
- 					continue;
- 				if (!on)
- 					bs_to_slash(end + 1);
-@@ -7134,6 +7140,10 @@
+@@ -7134,6 +7134,10 @@
  #endif
  
  #if ENABLE_PLATFORM_MINGW32
@@ -162,7 +167,7 @@ r-zig, 2026-11-26.
  # if !ENABLE_FEATURE_SH_STANDALONE
  #  define tryexec(c, p, n, a, e) tryexec(c, a, e)
  # endif
-@@ -7155,6 +7165,13 @@
+@@ -7155,6 +7159,13 @@
  		argv[1]++;	/* drop extra slash */
  	}
  
@@ -176,7 +181,18 @@ r-zig, 2026-11-26.
  	/* cmd was allocated on the stack with room for an extension */
  	add_win32_extension((char *)cmd);
  
-@@ -11995,6 +12012,11 @@
+@@ -11616,7 +11627,9 @@
+ 	hide_console(noconsole);
+ #endif
+ #if ENABLE_PLATFORM_MINGW32
+-	setwinxp(winxp);
++	/* r-zig: imported values keep their backslashes, as with -X,
++	 * whatever the options say (setwinxp converts nothing) */
++	setwinxp(1);
+ #endif
+ }
+ 
+@@ -11995,6 +12008,11 @@
  	}
  	if (!dest)
  		dest = nullstr;
