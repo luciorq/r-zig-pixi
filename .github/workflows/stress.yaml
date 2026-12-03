@@ -27,7 +27,7 @@ on:
         default: ''
       # b13-leftovers (CI5): the R the tree legs build and run
       variant:
-        description: 'tree legs: the R variant built and run: slim (pixi env default), full or openblas (their pixi envs; compile tree build/compile-tree/<flavor>); conda legs are slim only'
+        description: 'tree legs: the R variant built and run: slim (pixi env default), full or openblas (their pixi envs; compile tree build/compile-tree/<flavor>; openblas: not on windows-11-arm); conda legs are slim only'
         type: choice
         options: [slim, full, openblas]
         default: slim
@@ -124,15 +124,22 @@ jobs:
       STRESS_R_ENV: ${{ inputs.variant == 'slim' && 'default' || inputs.variant }}
     steps:
       # full and openblas are dev-tree variants: the conda legs install
-      # r-zig-slim (stress.R --conda). Every runner has both (openblas on
-      # win-arm64 since b15-blas OB-5).
+      # r-zig-slim (stress.R --conda). pixi.toml's openblas feature has no
+      # win-arm64 in build 15: conda-forge's win-arm64 OpenBLAS cannot
+      # detect the CPU on Windows, and its generic ARMV8 kernels fail R's
+      # make check (b15-blas OB5-R2 c, backlog N15-21).
       - name: Check the inputs
-        if: inputs.variant != 'slim' && matrix.dist == 'conda'
+        if: inputs.variant != 'slim' && (matrix.dist == 'conda' || (inputs.variant == 'openblas' && runner.os == 'Windows' && runner.arch == 'ARM64'))
         shell: bash
         env:
+          DIST: ${{ matrix.dist }}
           VARIANT: ${{ inputs.variant }}
         run: |
-          echo "::error::variant=$VARIANT is for the tree legs; the conda legs test r-zig-slim (distribution=tree)"
+          if [ "$DIST" = conda ]; then
+            echo "::error::variant=$VARIANT is for the tree legs; the conda legs test r-zig-slim (distribution=tree)"
+          else
+            echo "::error::variant=openblas: pixi.toml's openblas env has no win-arm64 in build 15 (b15-blas OB5-R2 c, backlog N15-21)"
+          fi
           exit 1
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3

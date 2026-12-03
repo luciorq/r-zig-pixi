@@ -660,8 +660,13 @@ Fortran `use omp_lib` compiles but does not link.
 
 Every distribution (the conda packages, the standalone archives and the
 wheels) uses R's internal reference BLAS and LAPACK. An OpenBLAS flavor
-of the `default` (slim) variant builds from this repository on all six
-platforms; it is not published (feat-standalone-toolchain B31 a):
+of the `default` (slim) variant builds from this repository on five
+platforms, all but win-arm64; it is not published
+(feat-standalone-toolchain B31 a). Build 15 has no OpenBLAS flavor on
+win-arm64: conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the
+CPU on Windows, so every Windows ARM64 CPU gets its generic ARMV8
+kernels, and with them R's `make check` fails (`reg-tests-1e.R`, the
+`nlminb` block of R Bug 19086; b15-blas OB5-R2, backlog N15-21).
 
 ```sh
 pixi run -e openblas build    # dist/slim-openblas/R-<ver>-zig
@@ -675,11 +680,11 @@ flavor `libRblas` and `libRlapack` are small forwarders to OpenBLAS
 packages link `bin/x64/libRblas.dll.a`). So a package records the same
 library names whichever flavor built it.
 
-| | linux, macOS | Windows |
+| | linux, macOS | Windows (win-64) |
 |---|---|---|
 | BLAS | OpenBLAS | OpenBLAS (`openblas.dll`) |
 | LAPACK | OpenBLAS's (R-admin's advice for an OpenBLAS with a full LAPACK) | R's own `Rlapack.dll`, as upstream R's Windows OpenBLAS build |
-| OpenBLAS | conda-forge 0.3.34, with conda-forge's gfortran runtime (`libgfortran` and the libraries it needs) in the tree's `lib/` | conda-forge 0.3.33 on win-64 (0.3.34 crashes on AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013), 0.3.34 on win-arm64; `openblas.dll` and `vcruntime140.dll` in `bin/x64` |
+| OpenBLAS | conda-forge 0.3.34, with conda-forge's gfortran runtime (`libgfortran` and the libraries it needs) in the tree's `lib/` | conda-forge 0.3.33 (0.3.34 crashes on AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013); `openblas.dll` and `vcruntime140.dll` in `bin/x64` |
 
 `sessionInfo()` names the BLAS and LAPACK files on every OS (on Windows
 since r-zig's R patch 0019).
@@ -1040,7 +1045,8 @@ machine's (an emulated one, such as win-64 on Windows on ARM).
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain
 groups, once per platform), `build` (ubuntu-latest,
 ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest,
-windows-11-arm × slim/full/minimal/openblas;
+windows-11-arm × slim/full/minimal, plus openblas on all but
+windows-11-arm;
 the same steps in the same order on
 every OS, on the installed tree, which is the tree the standalone base
 archive packs), and `conda-package` for all six subdirs (linux-64,
@@ -1065,7 +1071,8 @@ The full matrix above runs only on request: on a pull request labelled
 workflow run build.yaml --ref <branch>` for a branch). Every other pull
 request push and every push to `main` runs the core tier: `default` on
 all six platforms and `minimal` on linux-64 (7 legs; the full tier has
-24: `default`, `full`, `minimal` and `openblas` on all six). `conda-package`
+23: `default`, `full` and `minimal` on all six, `openblas` on all but
+windows-11-arm). `conda-package`
 also runs on every push to `main` (build and test only), and on a pull
 request that changes `recipe/`, `pixi.toml`, `pixi.lock`, `build.zig`,
 `zigbuild/`, `scripts/` or the workflows. See

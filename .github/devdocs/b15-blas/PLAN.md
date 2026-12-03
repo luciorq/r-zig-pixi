@@ -1,4 +1,4 @@
-# b15-blas: the openblas flavor on six platforms, and Windows' BLAS names
+# b15-blas: the openblas flavor (five platforms in build 15), and Windows' BLAS names
 
 Build 15, lane blas, worktree `wt/b15-blas` (base 73676a7, uncommitted),
 2026-11-29; TEST stage 2026-11-29/30; review fixes 2026-11-30. Items OB-1
@@ -23,6 +23,20 @@ this lane's):
 Tags: V verified (command, run or file:line given), I inferred, A
 assumption.
 
+**Status, 2026-12-03.** The gate's second CI round on PR #61 (build15
+at 65671a6be2bf) failed on windows-11-arm / openblas, the first R check
+of OB-5 (F33). The cause: on Windows ARM64 OpenBLAS never detects the
+CPU and runs its generic kernels, and these push one of R's regression
+tests over a limit that the test sits at on its own (F34 to F37). The
+user withdrew OB-5 from build 15 (OB5-R2 c): win-arm64 is back to build
+14's state, and the openblas flavor builds and runs in CI on the other
+five platforms. The next wave brings it back through an Rblas.dll
+written in Zig that chooses the core from the CPU id (backlog N15-21).
+The user also set an end goal: a BLAS switch like CRAN's R has (backlog
+N15-22). The sections "CI round 2: OB-5 withdrawn (2026-12-03)" and
+"End goal: a BLAS switch like CRAN's (user, 2026-12-03)", at the end of
+this record, hold the details.
+
 ## What changed
 
 | item | change | files |
@@ -31,12 +45,12 @@ assumption.
 | OB-2 | the openblas flavor's smoke prints the CPU and the OpenBLAS core | scripts/smoke-test.sh |
 | OB-3 | Intel reproduction of the crash mechanism (scratch only, no repo change) | - |
 | OB-4 | the diagnostics step: x64 only; section 4 runs the newest conda-forge build in a copy of the tree (was 0.3.33, the tree's own since the pin); cause stated as confirmed | .github/workflows/build-r.yaml |
-| OB-5 | openblas env on win-arm64; a windows-11-arm openblas leg; stress.yaml no longer rejects openblas on ARM64 Windows | pixi.toml, pixi.lock, build.yaml, stress.yaml |
-| OB-6 | macos-latest and macos-15-intel openblas legs in the full tier (21 -> 24 legs) | build.yaml, pixi.toml (count) |
+| OB-5 | openblas env on win-arm64; a windows-11-arm openblas leg; stress.yaml no longer rejects openblas on ARM64 Windows. **Withdrawn 2026-12-03** (OB5-R2 c, the user): all of it is reverted; section "CI round 2: OB-5 withdrawn" | pixi.toml, pixi.lock, build.yaml, stress.yaml |
+| OB-6 | macos-latest and macos-15-intel openblas legs in the full tier (21 -> 24 legs; 23 since OB-5's withdrawal, 2026-12-03) | build.yaml, pixi.toml (count) |
 | OB-7 | hermetic tier 0/1 on the openblas legs | build-r.yaml |
 | OB-8 | U1 b: the macOS limitation confirmed on omicron; documented in README's BLAS section | - (README.md: OB-10) |
 | OB-9 | U3 a: R patch 0019, Windows `sessionInfo()`, `extSoftVersion()` and `La_library()` name the DLLs; smoke asserts BLAS and LAPACK on every OS; recipe test-win.R asserts them for r-zig-slim | zigbuild/patches/R-4.6.2/0019-windows-blas-lapack-path.patch (new), scripts/smoke-test.sh, recipe/test-win.R |
-| OB-10 | README: a BLAS section after Variants; the CI section's leg list and count (24, openblas on all six; OB-5, OB-6); the devdocs index row (D11, review L1) | README.md, .github/devdocs/README.md |
+| OB-10 | README: a BLAS section after Variants; the CI section's leg list and count (24, openblas on all six; OB-5, OB-6); the devdocs index row (D11, review L1). 2026-12-03: 23 legs, openblas on all but windows-11-arm, and the BLAS section says why (OB5-R2 c) | README.md, .github/devdocs/README.md |
 | OB-11 | the LAPACK cross-load gap re-verified on 4.6.2 | - (documented in README's BLAS section: OB-10) |
 | OB-12 | three upstream drafts (U4 a: the user posts) | .github/devdocs/b15-blas/UPSTREAM-DRAFTS.md (new) |
 | OB-13 | U5 a recorded: no BLAS route change in build 15 | - |
@@ -57,7 +71,7 @@ changed (V: `diff` 96 added, 0 removed lines; `pixi lock --check` ok).
 | id | question | options | chosen | reason | who, date |
 |---|---|---|---|---|---|
 | U1 | M-23 on macOS (OB-8) | (a) Zig re-export tool + R_HOME/lib link; (b) confirm on omicron, document, report the zig gaps; (c) record only | (b) | no published artifact can hit it (the flavor is not packaged, the binary repository is linux-only); (a) stacks two workarounds for two zig gaps | wave decision (default), 2026-11-30 |
-| U2 | openblas parity in CI (OB-5, OB-6) | (a) win-arm64 env + windows-11-arm, macos-latest, macos-15-intel legs (24); (b) win-arm64 only (22); (c) none | (a) | the flavor then holds on all six; the full tier runs on request only | wave decision (default), 2026-11-30 |
+| U2 | openblas parity in CI (OB-5, OB-6) | (a) win-arm64 env + windows-11-arm, macos-latest, macos-15-intel legs (24); (b) win-arm64 only (22); (c) none | (a). **Amended 2026-12-03 by OB5-R2 c (the user):** parity on five platforms in build 15: the macOS legs (OB-6) stay, 23 legs; win-arm64's env and leg wait for N15-21 | the flavor then holds on all six; the full tier runs on request only. The amendment: F33 to F37 | wave decision (default), 2026-11-30; amended by the user, 2026-12-03 |
 | U3 | Windows BLAS/LAPACK reporting (OB-9) | (a) R patch 0019 + one smoke assertion for every OS; (b) smoke checks OpenBLAS's `Core:` line on Windows; (c) none | (a), numbered 0019 (lane native changes 0018; integration may renumber) | uniform for users, not only the test; small C, Windows only | wave decision (default), 2026-11-30 |
 | U4 | upstream (OB-12) | (a) three drafts; (b) (a) + a feedstock PR; (c) nothing | (a): drafts only, the user posts. (2026-11-30, user: I, no upstream reports yet; the drafts stay unposted) | cheap; the first may bring the build that ends the pin | wave decision (default), 2026-11-30 |
 | U5 | the BLAS route (OB-13) | (a) no change in build 15; (b) ask libs-zig-pixi for a zig-built OpenBLAS later; (c) conda-forge's switchable libblas + a published flavor | (a) | no build-15 goal needs it; (b) and (c) each add a package and CI. (b) stays the candidate for a later build: one toolchain, no gfortran runtime, no pin | wave decision (default), 2026-11-30 |
@@ -76,6 +90,12 @@ changed (V: `diff` 96 added, 0 removed lines; `pixi lock --check` ok).
 | D13 | OB-14's comment (review L4) | (a) keep the hunk, applied last; (b) drop it here, the corrected line to integration | (b) | lane rzig rewrites the same line (`vendor-libs.sh's` -> `the vendor step's`, keeping `lib/libopenblas.so`): `git merge-file` gives a conflict, and this lane's text named vendor-libs.sh, which lane rzig's RV7 replaces with zigbuild/tools/vendor.zig. Integration writes, on lane rzig's line: `// links name a copy (the vendor step makes none since b13-build N7)`; neither vendor-libs.sh nor vendor.zig makes a link (V: no symlink call in either) | default (lane), 2026-11-30 |
 | D14 | the hermetic comment's VCRUNTIME140 claim (review L3) | (a) reword the comment, record F32 for the closure check's owner; (b) an openblas-only verify-tree check that openblas.dll's imports are files in bin/x64 | (a) | F32 is not the flavor's: every Windows tree vendors VCRUNTIME140.dll and every check accepts System32's copy; the fix is one rule in verify-helpers.sh's `win_system_dll`, a file lane rzig rewrites this wave; (b) would cover one DLL of thirty | default (lane), 2026-11-30 |
 | D15 | the record's files outside the repository (review L6) | (a) the drafts and the probe programs into this directory; (b) say they are transient | (a), and (b) for the host drivers and logs | the lane scope put the drafts in the record; F18, F19, F21 and F22 need their programs to be rerun; the drivers only moved files and held locks | default (lane), 2026-11-30 |
+| OB5-R2 | windows-11-arm / openblas fails R's make check (F33 to F37): what build 15 does with OB-5 | First menu: (A) keep OB-5 and set `OPENBLAS_CORETYPE=NEOVERSEN1` in the win-arm64 openblas env's pixi activation; (A') the same after a full R check on the Windows ARM VM, else B in the same commit; (B) ★ withdraw OB-5 from build 15, back to build 14's state, OB-5 to the backlog; (C) keep the env and the leg, that leg's `check` report-only; (D) keep the env, remove only the leg (23 legs); (E) no change, a known red leg. After the user asked how a core can be chosen (F38), the second menu: (a) a static pixi activation `OPENBLAS_CORETYPE=NEOVERSEN1` on win-arm64; (b) an Rblas.dll written in Zig that chooses the core, in PR #61; (c) ★ B now, and in the next wave the Zig Rblas.dll and a draft of the upstream OpenBLAS fix, OB-5 back after a full R check on the omicron Windows ARM VM and in CI; (d) (a) now, (b) later | (c) | The flavor is not published, so withdrawing it costs users and CRAN or Bioconductor packages nothing (F37). (A) and (a) tune a dependency at run time to pass a test that sits at its own limit: pixi only (not the tree started directly, by RStudio or from an archive), unconditional, NEOVERSEN1 not run on Cobalt 100 itself, and the rest of test-Reg never ran on that leg. Builds 13 and 14 did not take a CI-only core switch either (b13-fixes D13 B, b14-openblas D4 b). (C) and (E) hide a failure; (D) keeps an env that no leg runs; (b) is new code at the gate's tail; (d) ships (a) first. (c) removes a part and keeps the cause on record and upstream | the user ("keep the recommended"), 2026-12-03 |
+| U-R2 | upstream reports for F34 and F36 | (a) ★ draft both, as files the user posts (U4 a's pattern): an OpenBLAS issue (Windows ARM64 never detects the core) and an R bugzilla follow-up to PR#19086 (the p=22 check sits at eval.max); the menu's other options are not recorded | (a): UPSTREAM-DRAFTS.md, drafts 4 and 5; not posted | cheap; draft 4 asks for the fix that makes N15-21's core choice unnecessary, draft 5 for a test that does not depend on last bits | the user ("keep the recommended"), 2026-12-03 |
+| BS-1 | the end goal for BLAS, and the user's question: does the Zig Rblas.dll allow a switch like CRAN's? | none (the user's direction, no menu) | a BLAS switch like CRAN's R has is an end goal (N15-22), on all six platforms (the record's reading of "like in CRAN"); the Zig Rblas is its building block, under the four conditions of section "End goal" | the user's goal; the answer (yes, under conditions) is analysis (I) from F39 to F41 | the user, 2026-12-03 |
+| D16 | ids for CI round 2 | (a) F33 onward, OB5-R2 and U-R2 as the menus named them; the code comments cite "OB5-R2 c" and "N15-21" with no F number; (b) also an F number in each code comment | (a) | the comments' ids lead to this record, where the F numbers are; (b) changes five files for no new information | default (record), 2026-12-03 |
+| D17 | stress/README.md's release gate: dispatch 4 sent openblas to six runners | (a) five runners, the gate's intro says so, and the variant paragraph says that a windows-11-arm openblas leg stops at its first step; (b) leave it | (a) | with (b) the gate's windows-11-arm openblas leg fails at stress.yaml's "Check the inputs" | default (withdrawal), 2026-12-03 |
+| D18 | where drafts 4 and 5 go | (a) UPSTREAM-DRAFTS.md, after U4's three; (b) a new file | (a) | one place for every unposted draft of this lane (D15) | default (record), 2026-12-03 |
 
 ## Findings
 
@@ -356,6 +376,270 @@ Found in the review (section "Review stage" below):
   (`vcruntime140*.dll`, `msvcp140*.dll`, `vcomp140.dll`,
   `concrt140.dll`), so the tree must hold them. Not changed here (D14).
 
+Found in CI round 2 (2026-12-03; section "CI round 2: OB-5 withdrawn").
+Evidence outside the repository: the wave's notes `b15/ob5nlminb/`
+(`ci/`, `vm/`, `mac/`, `research/`, `synth/`). R sources: R 4.6.2;
+OpenBLAS sources: the 0.3.34 release tarball (sha256 cd7e1298..., the
+one conda-forge's recipe names).
+
+- **F33 (V) windows-11-arm / openblas fails R's make check, in
+  reg-tests-1e.R.** build-r pull request run 47035215638 on
+  65671a6be2bf, job 144025153350: the leg's first R check (CI round 1
+  stopped earlier, at b15-native CX-J1). build, verify-tree and smoke
+  pass; contract passes ("Contract test passed (slim/windows)", log line
+  5310: CRAN packages built from source and loaded) and pkg-parity
+  passes ("pkg-parity verified", :5355). `pixi run -e openblas check`
+  fails in test-Reg (:5503-5517): R's Bug 19086 block
+  (tests/reg-tests-1e.R:3328-3349, nlminb() with active bounds for p =
+  5 to 22) gives "function evaluation limit reached without convergence
+  (9)" for p=22, so `stopifnot(grepl("^relative convergence ", msgs))`
+  (:3335) stops the file. OB-2's smoke lines (:1015-1016): "CPU: Cobalt
+  100 (ARMv8 (64-bit) Family 8 Model D49 Revision   0, MICROSOFT
+  CORPORATION)" (three spaces before the 0, as in the log) and "OpenBLAS
+  Core: armv8". The same check passes in
+  the same run on windows-11-arm default, minimal and full (R's
+  reference BLAS; jobs 144025152728, 144025153164, 144025153238),
+  ubuntu-latest openblas (144025153373), ubuntu-24.04-arm openblas
+  (144025153177) and windows-latest openblas (144025153305), and passed
+  in build 14's windows-11-arm default (run 46319705915, job
+  141528985639).
+- **F34 (V) Cause: OpenBLAS 0.3.34 never detects the core on Windows
+  ARM64.** driver/others/dynamic_arm64.c: `get_coretype()` returns
+  VORTEX (or VORTEXM4) on macOS (:350-357), reads MIDR_EL1 on linux and
+  Android, and returns NULL on every other OS (:359-360,
+  `#if (!defined OS_LINUX && !defined OS_ANDROID) return NULL;`).
+  `gotoblas_dynamic_init()` takes `OPENBLAS_CORETYPE` first (:564),
+  else `get_coretype()`; on NULL it warns "Falling back to generic ARMV8
+  core" (printed only at OPENBLAS_VERBOSE 1 or more; the default is 0,
+  openblas_env.c:36) and takes `gotoblas_ARMV8` (:574-578). So
+  conda-forge's win-arm64 libopenblas 0.3.34 `pthreads_h0d97b43_2`
+  (config "OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY", 14 `gotoblas_*`
+  core tables, built with clang-cl and flang) runs the ARMV8 kernels on
+  every Windows ARM64 CPU; on the Windows VM of F35 it prints that
+  warning. OpenBLAS's build-time detection does read Windows' registry
+  (getarch, cpuid_arm64.c:413-435, OpenBLAS PR #5082 of 2025-01-18:
+  `ProcessorNameString` "Snapdragon(R) X Elite" and "Ampere(R) Altra"
+  give NEOVERSEN1, two Snapdragon names CORTEXX1), but the run-time path
+  has no Windows branch. OpenBLAS develop at 2377500406 (2026-12-03,
+  `gh api`) still returns NULL there (:362-363). On linux the same CPU
+  is detected: ubuntu-24.04-arm / openblas (job 144025153177, the same
+  Azure Cobalt 100) prints "CPU: 0xd49" and "OpenBLAS Core: neoversev2"
+  (log :694-695: part 0xd49 with SVE takes the NEOVERSEN2 table,
+  dynamic_arm64.c:447-452, and `gotoblas_corename()` names that table
+  neoversev2, as NEOVERSEV2 is defined to it, :227 and :278-300) and
+  passes reg-tests-1e.R (:3998).
+- **F35 (V) Which kernels fail the test, reproduced on Windows and on
+  macOS.** nlminb()'s bounded PORT code calls BLAS ddot (dd7tpr,
+  src/library/stats/src/port.c:75-79), dnrm2 (dv2nrm, :229-233) and
+  dswap (dv7swp, :283-287). OpenBLAS's kernel lists
+  (kernel/arm64/KERNEL.*): ARMV8, CORTEXA53 and CORTEXA57 take ddot
+  `dot.S` and dnrm2 `nrm2.S`; NEOVERSEN1 and NEOVERSEN2 `dot.c` and
+  `nrm2.S`; THUNDERX2T99 `dot.c` and `dznrm2_thunderx2t99.c`. `dot.S`
+  sums blocks of four in two lanes with separate fmul and fadd, then
+  faddp, then an fmadd tail (disassembly of the DLL's `ddot_k_ARMV8`).
+  - Windows 11 ARM64 VM on omicron (Apple M2 Pro, QEMU 10.2.2 with hvf,
+    no guest network): CI's own R (the run's `standalone-default-windows-11-arm`
+    artifact, R-4.6.2-slim-win-arm64.zip sha256 23f3734f...), its
+    Rblas.dll replaced by the forwarder as winBlasForwarder makes it
+    (PROBES.md's `ob5-forwarder-build.zig`, zig 0.17.1) and the locked
+    openblas.dll (.conda sha256 79fdf741...). The whole reg-tests-1e.R
+    (sha256 1dc0634a..., R 4.6.2's) fails with CI's Rout.fail tail, byte
+    for byte; the same tree with R's own Rblas.dll passes. The block's
+    p=22 with nlminb()'s defaults (eval.max 200, iter.max 150:
+    nlminb.Rd:80-83), per `OPENBLAS_CORETYPE` (the core OpenBLAS prints):
+
+    | OPENBLAS_CORETYPE (core) | p=22: iterations, evaluations | block |
+    |---|---|---|
+    | unset (armv8, "Falling back to generic ARMV8 core"); the same with OPENBLAS_NUM_THREADS=1 | 147, 200 | fails |
+    | ARMV8, CORTEXA53, CORTEXA57, CORTEXA72 (cortexa57), a name OpenBLAS does not know (armv8) | 147, 200 | fails, identical |
+    | NEOVERSEN1, VORTEX (both neoversen1) | 146, 192 | passes |
+    | THUNDERX2T99 | 140, 177 | passes |
+    | NEOVERSEN2 (neoversev2), NEOVERSEV1, ARMV8SVE | - | exit 0xC000001D, illegal instruction: the VM has no SVE |
+    | R's own Rblas.dll (no OpenBLAS) | 139, 181 | passes |
+
+  - Hybrid forwarders on the VM (the named routines to openblas.dll,
+    the other names to R's own Rblas.dll under another name): ddot alone
+    184 evaluations (armv8) and 189 (neoversen1), dnrm2 alone 188 and
+    188, dswap alone 181 and 181 (the reference run exactly), ddot and
+    dnrm2 together 147 iterations and 200 evaluations (armv8: the full
+    OpenBLAS run exactly, fails) and 192 (neoversen1, passes). So the
+    failure needs ARMV8's ddot and OpenBLAS's dnrm2 together; dswap and
+    the forwarder change nothing.
+  - The whole reg-tests-1e.R passes on the VM with
+    `OPENBLAS_CORETYPE=NEOVERSEN1`. With the block's two `stopifnot()`
+    in `try()`, the ARMV8 run fails only the first: the second (the
+    objective within 1e-9, the parameters within 4e-5) holds, so the
+    optimum is reached, and the rest of the file passes.
+  - macOS (omicron, osx-arm64, native): r-zig-slim 4.6.2 `_14` with its
+    libRblas.dylib replaced by OpenBLAS 0.3.34 built from the same
+    tarball with DYNAMIC_ARCH (NO_SVE, NO_SME): `OPENBLAS_CORETYPE=ARMV8`
+    fails the same way (p=22: 147, 200; the whole file: CI's Rout.fail
+    tail), also with one thread; NEOVERSEN1 passes (146, 192); R's own
+    libRblas passes (140, 182). conda-forge's osx-arm64 libopenblas is
+    built for one core ("OpenBLAS 0.3.34 NO_AFFINITY VORTEX", the N1
+    `dot.c`; read from its build `pthreads_hb42d564_1`, the lock's
+    `openmp_h4f80526_1` not read, I), so CI's macos-latest openblas leg
+    runs no ARMV8 ddot (I). That leg passed (V: job 144025153258,
+    success at 11:35 UTC; the wave's notes,
+    `b15/ob5r3/jobs-run47035215638.tsv`).
+  - Mechanism (I): last-bit rounding differences in ddot and dnrm2 move
+    an optimizer that ends at its evaluation budget. Not an OpenBLAS
+    defect, not the forwarder (the dswap hybrid), not threads, not
+    Windows' arithmetic (an Apple M2 under QEMU gives Cobalt 100's
+    result).
+- **F36 (V) R's test sits at its own limit.** R Bug 19086 (reported
+  2026-06-12: since R 3.5.0, nlminb() with bounds failed to converge on
+  some platforms, from a Fortran argument aliasing in portsrc.f that
+  compiler optimization exposes) was fixed in R-devel r90163
+  (2026-06-16), with the block above as its test; r90165 the same day
+  raised the parameter tolerance from 1e-5 to 4e-5 ("ARM less accurate",
+  the comment "p=20, 1.5656e-5 (Windows - arm)"). R 4.6.2 has the fix
+  (portsrc.f:9620-9622, doc/NEWS:15-17); R-devel r91020's block is
+  byte-identical to 4.6.2's (unconditional on platform). The block's own
+  comments mark the counts "platform dep." and give p=22 148 iterations
+  against iter.max 150. Measured on aarch64, p=22 needs 177 to 200
+  evaluations in every configuration (F35's tables; conda-forge's R
+  with OpenBLAS: 186 and 196). conda-forge r-base 4.6.2 (osx-arm64,
+  `habde58f_4`) with netlib's reference BLAS 3.9.0 fails the same
+  assertion (p=22: 140 iterations, 200 evaluations), and its second
+  assertion too (`|obj/(p-1) - log(0.01)|` 1.6e-7 against 1e-9;
+  `max |par - 1|` 2.0e-4; `all.equal()`'s mean relative difference not
+  measured). So the test fails with a reference BLAS on another build
+  of R; the R 4.6 branch's macOS arm64 nightly check on
+  mac.r-project.org (log of 2026-11-30) passes it. Searches of GitHub issues and of the r-devel
+  list's 2026 subjects (2026-12-03) found no report of this test
+  failing with an external BLAS.
+- **F37 (V) CRAN and Bioconductor: no impact found; what is not
+  known.** The openblas flavor is not published (README's BLAS section,
+  feat-standalone-toolchain B31 a): the conda packages, the standalone
+  archives and the wheels use R's reference BLAS. On the failing leg,
+  contract and pkg-parity passed before `check` (F33): packages built
+  and loaded. The link contract (`-lRblas`, `-lRlapack`) is the same in
+  both flavors, and the windows-11-arm default, minimal and full legs
+  are green. A kernel choice does not change how a package compiles,
+  and R's regression tests are not part of installing or checking a
+  package (I). Not known (V that they never ran): the rest of test-Reg
+  after reg-tests-1e.R (tests/Makefile.common:56-63: reg-tests-2.R,
+  reg-examples1.R, reg-examples2.R, reg-packages.R,
+  p-qbeta-strict-tst.R, d-p-q-r-tst-2.R, r-strict-tst.R, reg-IO.R,
+  reg-IO2.R, reg-plot.R, reg-S4.R, reg-S4-examples.R, reg-BLAS.R, and
+  on Windows reg-win.R, tests/Makefile.win:39) and R's later check
+  targets with win-arm64 OpenBLAS, with any core; and
+  any core but ARMV8 on Cobalt 100 itself under Windows.
+- **F38 (V) Today only an environment variable set before R.dll loads
+  can choose the core on Windows.** OpenBLAS reads `OPENBLAS_CORETYPE`
+  once, in its load-time initialisation (dynamic_arm64.c:556-564, `if
+  (gotoblas) return;`; memory.c:3401, the `gotoblas_init` constructor,
+  in the branch without USE_TLS that conda-forge's build.bat builds,
+  whose TLS copy is :1512; `OpenBLASDllMain`, :3489 and :1608, is
+  compiled only for MSVC without clang, and conda-forge builds with
+  clang-cl; b14-openblas F5). R's front ends load R.dll; R.dll imports
+  Rblas.dll (llvm-readobj of build 14's win-arm64 R.dll); the openblas
+  flavor's Rblas.dll forwards its 76 exports to openblas.dll and
+  imports `openblas_get_config` (build.zig:3396-3440,
+  `r_zig_blas_provider`). So openblas.dll loads,
+  and chooses, before R reads a line: Renviron, Rprofile, R code and a
+  DllMain in Rblas.dll all run after (a dependency initialises first).
+  The CPU can be identified on Windows: PROCESSOR_IDENTIFIER in F33's
+  smoke line has "Model D49", the MIDR part number of Neoverse N2,
+  for which OpenBLAS's linux table gives NEOVERSEN2 with SVE and
+  NEOVERSEN1 without (dynamic_arm64.c:447-452). Where a choice could
+  live (analysis; nothing built):
+  1. pixi's activation (a static `OPENBLAS_CORETYPE` or an activation
+     script with a condition): `pixi run` and `pixi shell` only, not the
+     tree started directly, by RStudio or from the standalone archive.
+  2. An Rblas.dll written in Zig that loads openblas.dll itself on the
+     first BLAS call, after it chose the core from the CPU id: every
+     process that loads R. New code.
+  3. The fix in OpenBLAS (Windows ARM64 detection in dynamic_arm64.c):
+     upstream, or in a patched build (conda-forge's feedstock, or
+     libs-zig-pixi).
+  OpenBLAS's version is known only after it has loaded and chosen
+  (`openblas_get_config()`), so a rule can depend on the version only
+  at build time (the locked OpenBLAS) or as a recorded removal trigger.
+
+Found for the end goal (section "End goal: a BLAS switch like CRAN's";
+evidence outside the repository: the wave's notes `b15/ob5r3/switch/`,
+whose NOTES.txt gives every source with file:line; the web pages were
+read on 2026-12-03, in their versions for R 4.6.2):
+
+- **F39 (V) How CRAN's R changes the BLAS after it is installed.**
+  - Windows (R for Windows FAQ 8.2): "BLAS support is supplied by the
+    single DLL R_HOME\bin\x64\Rblas.dll, and you can add a fast BLAS
+    just by replacing that"; on ARM without `\x64`. R's LAPACK stays R's
+    own: Rlapack.dll is always built from R's sources and links
+    `-lRblas` (src/modules/lapack/Makefile.win:35, 50); Rblas.dll
+    imports `xerbla_` from R.dll, and R's OpenBLAS or ATLAS options
+    relink only Rblas.dll (src/extra/blas/Makefile.win:6-24).
+  - macOS (R for macOS FAQ 10.5): the CRAN binary ships
+    `libRblas.0.dylib` (R's reference BLAS) and `libRblas.vecLib.dylib`
+    (Apple's), and the link `libRblas.dylib` chooses: `ln -sf
+    libRblas.vecLib.dylib libRblas.dylib` in the framework's
+    `Resources/lib`. The default is R's BLAS, "recommended for
+    precision"; "This feature is only present in the R CRAN binary";
+    `sessionInfo()` shows the BLAS. R 4.5.0 broke it ("Symbol not
+    found: _dgemmtr_ ... Expected in ... libRblas.vecLib.dylib",
+    R-SIG-Mac, 2025-04); R's macOS nightly builds use `--with-2025blas`
+    since (the same thread, r88147 and later), and the FAQ for R 4.6.2
+    still gives the switch.
+  - linux (R-admin A.3.1.4): with `--enable-BLAS-shlib` (the default
+    unless an external BLAS is given) "all references to the BLAS go
+    through libRblas, and that can be replaced", or linked to another
+    BLAS; since R 4.5.0 only to one with `dgemmtr` and `zgemmtr`, or R
+    built `--with-2025blas`. Debian and Ubuntu: R built `--with-blas`
+    and `update-alternatives` (system-wide, root). Fedora: R built
+    `--with-blas=flexiblas`, and CRAN's flexiblas package switches the
+    backend inside a session (unix only).
+  - Since R 4.5.0 R's own LAPACK calls `dgemmtr_` and `zgemmtr_`:
+    r-zig's win-arm64 `_14` Rlapack.dll imports 66 names from
+    Rblas.dll, those two among them (llvm-readobj).
+- **F40 (V) conda-forge's BLAS switch does not reach r-zig.** conda-forge
+  switches by package (`libblas=*=*_openblas`, `_mkl`, `_blis`,
+  `_accelerate`, `_netlib`, ...): packages link netlib's
+  `libblas.so.3`, and the variant makes that name a link to the chosen
+  library (conda-forge's knowledge base). r-zig's R and packages never
+  link `libblas`: Makeconf's `BLAS_LIBS` and `LAPACK_LIBS` are
+  `-lRblas` and `-lRlapack` in every flavor (README's BLAS section);
+  the openblas flavor's libR links OpenBLAS directly on linux and macOS
+  (build.zig:293-299), and Windows' Rblas.dll forwards to openblas.dll.
+  A libblas variant changes nothing r-zig loads (I), and it would reach
+  conda users only (U5 c, not taken).
+- **F41 (V on linux; I on macOS and Windows) R makes no BLAS call while
+  it starts, and reads its environment files first.**
+  - A probe (an `LD_PRELOAD` library that defines Rblas.def's 76 names,
+    prints the first one called and exits 97) with an r-zig 4.6.2
+    linux-64 tree on omega: `R --vanilla`, R without `--vanilla` (site
+    files read; R_ENVIRON_USER and R_PROFILE_USER empty, so no user
+    files, Renviron.c:469-471), Rscript, and `loadNamespace()` inside
+    `try()` of tools, compiler, parallel, splines, stats4, grid and tcltk
+    (a load failure would not show) all exit 0 with no BLAS call; `%*%`
+    stops at `dgemm_`, `qr()` and `lm()` at `dnrm2_`, `solve()` at
+    `lsame_`.
+    `sessionInfo()`'s BLAS names the preloaded library with no BLAS call
+    (platform.c:3818-3900: `dladdr()` of `dlsym(RTLD_DEFAULT,
+    "dgemm_")`).
+  - Order on unix: R_HOME/etc/Renviron (src/unix/system.c:337), then
+    Renviron.site and ~/.Renviron (:500-504), inside Rf_initialize_R;
+    base, the profiles and the default packages come later
+    (src/main/Rmain.c:28; main.c:822, 1071, 1081, 1113-1129). On
+    Windows, Renviron.site and .Renviron are read in cmdlineoptions
+    (src/gnuwin32/system.c:1221-1229), before Rf_mainloop
+    (front-ends/rterm.c:133, 146); R_HOME/etc/Renviron is unix only
+    (Renviron.c:353-383). src/gnuwin32 has no BLAS call (I: the same
+    startup code otherwise).
+  - Windows' environment: Renviron's values go through `putenv`
+    (Renviron.c:202-250; gnuwin32 config.h:668 has HAVE_PUTENV, :717 no
+    HAVE_SETENV), `Sys.setenv()` through `_wputenv` (sysutils.c:434-445).
+    R.dll imports `_putenv`, `_wputenv` and `getenv` from UCRT
+    (api-ms-win-crt-environment); win-arm64 openblas.dll imports `getenv`
+    from the same and `GetEnvironmentVariableA` from KERNEL32. UCRT's
+    source (setenv.cpp:329-353, a mirror) shows `_putenv` also setting
+    the process's OS environment, which Microsoft's `_putenv` page
+    contradicts: both readers see the value (I for the shipped
+    ucrtbase).
+  - R already loads its LAPACK module on first use
+    (src/main/lapack.c:31-50): the same pattern.
+
 ## Tests
 
 Hosts and locks: delta and kappa ran lock 0e84cc740c52 from this
@@ -529,6 +813,19 @@ rzig's, owner.txt `b15-rzig`). Script and logs:
   lane's; for the owner of verify-helpers.sh (lane rzig this wave).
 - The three upstream drafts are the user's to post (U4 a). (2026-11-30,
   user: I, not posted yet.)
+- Added 2026-12-03 (CI round 2):
+  - OB-5's return through an Rblas.dll written in Zig that chooses the
+    core (N15-21; section "CI round 2: OB-5 withdrawn", "Next wave").
+  - The end goal, a BLAS switch like CRAN's (N15-22; section "End
+    goal").
+  - Drafts 4 and 5 are the user's to post (U-R2 a).
+  - The rest of test-Reg has never run with win-arm64 OpenBLAS (F37).
+  - The round's macOS openblas legs (OB-6): macos-latest passed (job
+    144025153258, 11:35 UTC); macos-15-intel (144025153435) was still
+    queued at 11:41 UTC (`b15/ob5r3/jobs-run47035215638.tsv`): the gate
+    reads it.
+  - windows-11-arm's tests/iec60559.Rout diff (pre-existing, not
+    OB-5's): backlog N15-23.
 - For integration (the commit split with files and hunks:
   `b15/lanes/blas/COMMITS.md`):
   - patch 0019's number follows lane native's change to 0018; if it is
@@ -692,3 +989,338 @@ series 052 (fixups) win_system_dll never counts the VC++ runtime as the
 system's (verify-helpers.sh: vcruntime140*, msvcp140*, vcomp140,
 concrt140), so the tree must hold it. The comment says so now (series
 089).
+
+## CI round 2: OB-5 withdrawn (2026-12-03)
+
+### What failed, and why
+
+The gate's second round on 65671a6be2bf (build-r pull request run
+47035215638; labels `full-ci` and `upstream-zig`) ran R's check with
+win-arm64 OpenBLAS for the first time. windows-11-arm / openblas failed
+in `check` (F33). In short:
+
+1. conda-forge's win-arm64 OpenBLAS 0.3.34 never detects the CPU on
+   Windows. It runs its generic ARMV8 kernels on every Windows ARM64
+   CPU, Azure Cobalt 100 (Neoverse N2) included (F34).
+2. With ARMV8's ddot and OpenBLAS's dnrm2 together, nlminb() at p=22
+   ends at its limit of 200 function evaluations, and R's regression
+   test for Bug 19086 stops `make check`. Reproduced byte for byte on a
+   Windows 11 ARM64 VM and natively on macOS arm64; the Neoverse N1
+   kernels pass (F35).
+3. The test sits at that limit on its own: conda-forge's R with netlib's
+   reference BLAS fails it on osx-arm64 (F36).
+4. Nothing published is affected: the flavor is not published (F37).
+5. Today only an environment variable set before R.dll loads can choose
+   OpenBLAS's core on Windows (F38).
+
+At 11:41 UTC (the wave's notes, `b15/ob5r3/jobs-run47035215638.tsv`)
+the round's other openblas legs read: ubuntu-latest, ubuntu-24.04-arm,
+windows-latest and macos-latest succeeded (jobs 144025153373,
+144025153177, 144025153305, 144025153258); macos-15-intel (OB-6;
+144025153435) was still queued.
+
+The round also shows a diff in tests/iec60559.Rout on windows-11-arm
+(two subnormals printed as `10.000000e-309` and `10.000000e-317`; the
+comparison does not fail). It is not OB-5's: the default leg, with R's
+reference BLAS, shows it too, and so did build 14's. Backlog N15-23.
+
+### The decision (OB5-R2 c)
+
+The user, 2026-12-03, on the second menu (Decisions, OB5-R2): "Okay,
+let's keep the recommended if that would help wrap up this PR. But
+document it well." So:
+
+- OB-5 leaves build 15. win-arm64 is back to build 14's state: no
+  openblas env, no windows-11-arm openblas leg, and stress.yaml rejects
+  openblas on windows-11-arm, as in build 14.
+- The next wave (N15-21): an Rblas.dll written in Zig that loads
+  openblas.dll itself on the first BLAS call, after it chose the core
+  from the CPU id ("Next wave" below), and a draft of the upstream
+  OpenBLAS fix (UPSTREAM-DRAFTS.md, draft 4).
+- OB-5 returns after a full R check on the omicron Windows ARM VM and
+  in CI ("Return triggers" below).
+- U-R2 a: both upstream reports drafted, for the user to post (drafts 4
+  and 5).
+- U2 is amended: openblas parity on five platforms in build 15.
+
+### What is reverted, and what stays
+
+OB-5's parts of commits e776492, 510b233, df0b434 and 894e6db are
+reverted. OB-6's macOS legs, which share those commits, stay.
+
+| file | reverted | stays |
+|---|---|---|
+| pixi.toml | win-arm64 out of `[feature.openblas]`'s platforms; the comment says why and what brings it back; the win-64 pin comment says the pin is win-64's only; the full tier's leg count 24 -> 23 | the win-64 pin to 0.3.33 and the `openblas-zen-check` task (OB-1) |
+| pixi.lock | the openblas env's win-arm64 section and its two package records, 96 lines ("pixi.lock" below) | every other line, the stress env's go and rust included |
+| .github/workflows/build.yaml | build-full's windows-11-arm / openblas include; the counts (24 -> 23 legs, build-full 17 -> 16); the comments say why (OB5-R2 c, N15-21) | macos-latest and macos-15-intel openblas (OB-6) and windows-latest openblas |
+| .github/workflows/stress.yaml | "Check the inputs" stops a windows-11-arm openblas leg again, with its own message; the `variant` input's text says so | the conda legs' check (full and openblas are tree variants) |
+| .github/workflows/build-r.yaml | nothing: no part of it is OB-5's | the diagnostics step on X64 only (OB-4), hermetic on openblas (OB-7) |
+| README.md | the BLAS section: five platforms, and why not win-arm64; its table's Windows column is win-64's; the CI section's leg list and count (23) | the rest of the BLAS section |
+| stress/README.md | the release gate's dispatch 4 runs on five runners, and the gate's intro says so; the variant paragraph says that a windows-11-arm openblas leg stops at its first step (D17) | dispatches 1, 2, 3 and 5 |
+
+Also unchanged: OB-2's CPU and core lines in smoke-test.sh, patch 0019
+(OB-9), build.zig's `winBlasForwarder` (unchanged since build 14; it
+serves win-64, and F18 stays the proof that it links for win-arm64),
+and openblas_zen_check.zig's "win-arm64 needs no check" (it describes
+the DLL, which is still true). scripts/ hold no win-arm64 openblas
+case; upstream-zig.yaml and the release workflows have no openblas leg.
+
+### pixi.lock
+
+1cf4c9cd521a -> **3e8d3cdbbc30** (sha256
+3e8d3cdbbc30c9933c5e85d0e41b95d2309dc64af2b089de34e9961d1132c5d3),
+933,420 -> 925,792 bytes, by `pixi lock` on omega (pixi 0.84.2), then
+`pixi lock --check`: "Lock-file was already up-to-date", exit 0. The
+diff only deletes: 96 lines in three hunks, the openblas env's
+win-arm64 section (71 lines), libopenblas 0.3.34 `pthreads_h0d97b43_2`
+(15) and openblas 0.3.34 `pthreads_h2a8e138_2` (10). These 96 lines
+equal, in order, OB-5's part of the lines df0b434 added (V, `diff`);
+df0b434's other 234 added lines (b15-stress: go, rust and rust-std,
+gcc_impl, libsanitizer) stay. Against build 14's lock (0b512c3435b4)
+only the stress env differs, and the openblas env has build 14's five
+platforms. The new lock is b15-stress's own lane lock, 3e8d3cdbbc30
+(build 14's lock plus the stress env's go and rust; I from the equal
+12-digit sha256 prefix).
+
+### Tests of the withdrawal
+
+Tree: wt/b15-r3 (65671a6be2bf plus the withdrawal, not committed).
+
+| host | what | result |
+|---|---|---|
+| omega | `pixi lock`, `pixi lock --check` (pixi 0.84.2) | as above |
+| gamma | `diff` of the old and new locks; the deleted lines against df0b434's added lines | 96 deleted, 0 added; the deleted lines are OB-5's part, in order |
+| omega | `pixi info --json`; `pixi task list -e openblas` | the openblas env on linux-64, linux-aarch64, osx-64, osx-arm64, win-64; every other env on all six; the task list parses, exit 0 |
+| omega | actionlint 1.7.12 (with shellcheck) on build.yaml, stress.yaml, build-r.yaml | 0 findings (65671a6: 0) |
+| gamma | build.yaml's two matrices, expanded with GitHub's include rules | build 7 legs, build-full 16, 23 distinct (65671a6: 24); openblas on ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest |
+| gamma | stress.yaml's "Check the inputs" `if:` over variant x distribution x the six runners, and its `run:` in bash | openblas tree on windows-11-arm: the new message, exit 1; full or openblas on a conda leg: the conda message, exit 1; the other 23 combinations pass, the openblas tree on the five other runners among them |
+
+Not run: no R build. The change takes a platform and a leg away and
+changes no code path of the other five platforms. The gate's next
+round, on the new head commit, runs every leg again. Scratch: omega's
+was deleted (V, `ls`); the evidence is in the wave's notes,
+`b15/ob5r3/impl/`.
+
+### Next wave: the core chosen from the CPU id (N15-21)
+
+The user's plan (OB5-R2 c) is an Rblas.dll written in Zig for the
+win-arm64 openblas flavor. It loads openblas.dll itself on the first
+BLAS call, after it chose the core. It takes the place, on win-arm64,
+of winBlasForwarder (which win-64 keeps), whose static import loads
+openblas.dll with R.dll (F38).
+Unlike b14-openblas D4 (c), which was rejected (a patch of OpenBLAS's
+private core table from Rblas.dll), it uses only OpenBLAS's documented
+`OPENBLAS_CORETYPE`. The rules, from the user's decision and F34 to
+F38:
+
+1. **Once, on the first BLAS call.** A run-once primitive
+   (`InitOnceExecuteOnce`): the first call can come from several
+   threads. Nothing in DllMain; the DLL is never unloaded.
+2. **A user-set `OPENBLAS_CORETYPE` wins.** If the variable is set,
+   the DLL does not change it.
+3. **Otherwise the CPU id gives the core, by OpenBLAS's own linux
+   table** (dynamic_arm64.c:429-538 in 0.3.34: implementer and part
+   number of MIDR_EL1). A CPU that the table does not list gets ARMV8,
+   as on linux without SVE or SME (linux gives ARMV8SVE or ARMV9SME
+   otherwise, :540-550; not taken here, rule 4). The table follows the
+   locked OpenBLAS version: a new
+   release that changes the table changes it here too.
+4. **No SVE core on Windows until one is verified on Windows hardware
+   with SVE.** The Arm parts for which the table gives an SVE core
+   (0xd49 Neoverse N2; 0xd40 Neoverse V1; 0xd4f, 0xd83, 0xd84, 0xd85,
+   0xd87) take NEOVERSEN1, which is OpenBLAS's own answer when linux
+   reports no SVE (:447-470). On Cobalt 100 that is NEOVERSEN1: on the
+   VM it passes the block and the whole reg-tests-1e.R (F35); on Cobalt
+   100 itself it has not run. The VM has no SVE (its SVE cores stop
+   with 0xC000001D), so it cannot verify one. Fujitsu's 0x46/0x001
+   (A64FX, :493-501), whose table needs SVE and has no fallback, gets
+   ARMV8. ARMV8SVE and ARMV9SME (:540-550) and Apple's VORTEXM4 (SME,
+   :532) are not taken either (SME by the same rule, I: SME is not
+   verified on Windows).
+5. **Where the CPU id comes from.** PROCESSOR_IDENTIFIER ("ARMv8
+   (64-bit) Family 8 Model D49 Revision   0, MICROSOFT CORPORATION",
+   with three spaces before the 0, V: F33) has the part number and the
+   revision, but no implementer code
+   (its vendor string is a name). On linux the same CPU took the
+   table's entry for implementer 0x41 (Arm), part 0xd49 (I from F34:
+   0.3.34 reaches the NEOVERSEN2 table for part 0xd49 only there). The
+   registry key
+   `HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0` has the
+   value `CP 4000`, which holds MIDR_EL1 (I: not read yet). The first
+   step of N15-21 reads both on the VM and on a windows-11-arm runner.
+6. **How OpenBLAS gets the core.** The DLL sets the variable with
+   UCRT's `_putenv` (openblas.dll reads it with UCRT's `getenv`,
+   dynamic_arm64.c:564; F41). Then it loads openblas.dll by its absolute
+   path beside Rblas.dll (`LoadLibraryExW`, with the safe search flags),
+   and resolves Rblas.def's 76 names with `GetProcAddress`. Child
+   processes inherit the variable (I), so they get the same core.
+7. **The OpenBLAS version.** OpenBLAS's version is known only after it
+   has loaded and chosen (F38). A rule that depends on the version is
+   either a build-time one (build.zig reads the locked OpenBLAS
+   version) or a removal trigger: when the lock has an OpenBLAS that
+   detects the core on Windows, the core choice goes.
+8. **Reporting.** Patch 0019 finds the DLL that serves `dgemm_` through
+   GetProcAddress on Rblas.dll, which follows a forwarded export. With
+   real exports it would name Rblas.dll. The DLL exports a query of its
+   backend, and patch 0019 or the smoke test uses it (the end goal's
+   item 4).
+9. **Tests.** Zig unit tests of the table (implementer, part, SVE rule);
+   the VM's core matrix (F35) through the new DLL; a full R check on
+   the omicron Windows ARM VM; then CI's windows-11-arm openblas leg.
+
+N15-21 is built so that it grows into N15-22: the same first-call
+loading, one backend.
+
+**Return triggers.** OB-5 returns when one of these holds, each time
+after a full R check on the omicron Windows ARM VM and in CI:
+
+1. The Zig Rblas.dll passes these checks.
+2. A conda-forge OpenBLAS detects the core on Windows (draft 4). Then
+   the Zig core choice is not needed for it (rule 7).
+3. R relaxes the test (draft 5). The ARMV8 kernels would then pass
+   reg-tests-1e.R (I; the rest of test-Reg never ran, F37), but they
+   stay generic, and on a Neoverse N2 probably slower (I: not
+   measured).
+
+To bring OB-5 back: pixi.toml's openblas platforms and comment, `pixi
+lock`, build.yaml's include, counts and comments, stress.yaml's check
+and its `variant` text, README's BLAS section (its table's "Windows
+(win-64)" header too) and CI section, stress/README.md's variant
+paragraph, release-gate intro and dispatch 4, the devdocs index row.
+
+### Upstream drafts (U-R2 a)
+
+UPSTREAM-DRAFTS.md, draft 4 (OpenBLAS: DYNAMIC_ARCH on Windows ARM64
+never detects the core) and draft 5 (R bugzilla: the PR#19086 check at
+p=22 sits at eval.max). Both are for the user to post; not posted.
+
+### The commit
+
+`fix: win-arm64 drops the openblas flavor, as OpenBLAS detects no core
+on Windows (b15-blas F34, OB5-R2 c)`: pixi.toml, pixi.lock,
+.github/workflows/build.yaml, .github/workflows/stress.yaml, README.md,
+stress/README.md, this record, UPSTREAM-DRAFTS.md,
+.github/devdocs/README.md, b15-stress/PLAN.md (a dated note) and
+chore-release-12/BACKLOG.md (N15-21, N15-22, and N15-23 for the round's
+iec60559 diff).
+
+## End goal: a BLAS switch like CRAN's (user, 2026-12-03)
+
+The user, 2026-12-03: "And add that one of the end goals would be to
+allow the BLAS switch to be possible like in CRAN, is the zig Rblas.dll
+something that would allow that?" (decision BS-1, backlog N15-22).
+
+### The answer
+
+Yes: the Zig Rblas is the building block of such a switch, under four
+conditions (I, from F39 to F41):
+
+1. **It is the BLAS library of every configuration, on every OS**
+   (Rblas.dll, libRblas.so, libRblas.dylib), not a file of the openblas
+   flavor only. On linux and macOS libR then links `-lRblas` in every
+   configuration; today the openblas flavor's libR links OpenBLAS
+   directly (build.zig:293-299).
+2. **It chooses its backend on the first BLAS call.** R makes no BLAS
+   call while it starts and reads its environment files before (F41).
+   So a setting in Renviron.site, in ~/.Renviron, in the process
+   environment or from `Sys.setenv()` in .Rprofile reaches it (unless
+   the profile itself calls BLAS). With `--vanilla` or `--no-environ` R
+   skips the site and user files.
+3. **At least two backends**, one of them R's reference BLAS.
+4. **A way to say which backend serves**, for `sessionInfo()` and the
+   smoke test.
+
+N15-21's DLL for Windows ARM64 is its first step: the same first-call
+loading, with one backend (OpenBLAS) and the core choice.
+
+### CRAN's R, per OS (F39)
+
+| OS | how CRAN's R changes the BLAS | what changes | LAPACK |
+|---|---|---|---|
+| Windows | `R_HOME\bin\x64\Rblas.dll` (`bin\` on ARM) is the only BLAS: replace it (R for Windows FAQ 8.2) | one file | R's own Rlapack.dll |
+| macOS | `libRblas.0.dylib` (R's) and `libRblas.vecLib.dylib` (Apple's) ship; the link `libRblas.dylib` chooses; R's is the default (R for macOS FAQ 10.5); since R 4.5.0 the vecLib library needs R built `--with-2025blas` | one link, in the framework | R's own |
+| linux | `--enable-BLAS-shlib` (the default): replace `libRblas.so` or link it to another BLAS (R-admin A.3.1.4); Debian and Ubuntu: `update-alternatives`; Fedora: FlexiBLAS, also inside a session | a file or a link, or the distribution's switch (root) | R's own, unless R is built with an external LAPACK |
+| every OS | since R 4.5.0 the replacement must have `dgemmtr` and `zgemmtr`, or R is built `--with-2025blas` | | |
+
+### What it adds beyond CRAN's
+
+- No file copy, no link, no admin rights: one environment variable,
+  per process, per user (~/.Renviron) or per installation
+  (Renviron.site). Its name is open (for example `R_ZIG_BLAS`); an
+  admin default in a file under R_HOME/etc is possible, as FlexiBLAS
+  reads its flexiblasrc.
+- One build per platform in place of two flavors. Every distribution
+  can offer the choice; which backends ship where is open.
+- Packages link the same `-lRblas -lRlapack` in every configuration
+  and load under every choice. With R's own Rlapack in every
+  configuration this closes F22 (macOS: a package built in the
+  internal flavor does not load in the openblas one), F29 (linux: an
+  openblas-built LAPACK caller does not load in the internal flavor)
+  and the `dlascl2_`/`dlarscl2_` gap (F23) (I).
+- R's reference BLAS is also the fallback for each name a backend
+  lacks, so a backend without `dgemmtr_` (Accelerate, MKL, older BLIS)
+  still serves the rest. This is FlexiBLAS's model.
+- On macOS, Accelerate as a backend, on every Mac and with no file
+  shipped: CRAN's vecLib switch. It needs wrappers for its conventions
+  and for its new entry points (R-admin C.3.5.1).
+- The Windows ARM64 core choice (N15-21) is a step of the OpenBLAS
+  backend.
+- CRAN's own method still works: the names and the link contract do
+  not change, so the file can still be replaced.
+
+### What it needs
+
+1. The Zig Rblas in every configuration (condition 1).
+2. Backends: R's reference BLAS built in (the default, and the per-name
+   fallback); OpenBLAS, shipped or optional; Accelerate on macOS; a
+   path the user gives (MKL, BLIS, AOCL) under the same rule.
+3. The setting: one environment variable, read at the first call, and
+   an optional admin default. A user-set `OPENBLAS_CORETYPE` is left
+   alone.
+4. Reporting: `sessionInfo()`'s BLAS is the library that defines
+   `dgemm_` (unix: `dladdr()`, platform.c:3818-3900; Windows: patch
+   0019). With a dispatcher that is the dispatcher, so it exports a
+   query of its backend, and patch 0019 or the smoke test prints it.
+5. LAPACK: CRAN's rule keeps R's own Rlapack in every configuration
+   (CRAN's Windows and macOS builds do). On linux that drops OpenBLAS's
+   LAPACK, which the openblas flavor uses today. The other way is a
+   LAPACK dispatcher with R's as the per-name fallback. A decision.
+6. A full R check for each backend offered. R's tests are themselves
+   fragile at the last bits (F36).
+7. CRAN's method keeps working (above).
+
+### Problems to solve
+
+| problem | rule | evidence |
+|---|---|---|
+| the first call from several threads at once | a run-once setup (`pthread_once`, `InitOnceExecuteOnce`); the table of routines is full before any thread uses it | R-admin A.3: BLAS and LAPACK "may be used inside threaded code, for example in OpenMP sections in packages such as mgcv" |
+| loading from DllMain or a constructor | load on the first call only; never unload a backend | FlexiBLAS's Windows DllMain loads its backend under the loader lock (flexiblas.c:1013-1019); on linux it opens backends with RTLD_NODELETE (sh_utils.c:207-208) |
+| two thread pools | OpenBLAS's threads and a package's OpenMP oversubscribe the CPU | README's BLAS section |
+| a switch inside a running session | out of scope: one choice per process (CRAN's switch also needs a restart) | FlexiBLAS's switch is one pointer store (flexiblas_api.c:116-125): calls in flight keep the old backend, and two thread pools can live at once |
+| `zdotc_`, `zdotu_` return a complex value | match R's declaration and each backend's convention; a test against the reference | R_ext/BLAS.h:297-310 ("may not be compatible between C and Fortran"); FlexiBLAS probes each backend (loader.c:139-180) |
+| Fortran's hidden string lengths | typed wrappers declare and forward them | R_ext/BLAS.h:38-45 (FCLEN) |
+| `xerbla_` | R's raises an R error (libR, R.dll); OpenBLAS has its own | src/main/print.c:1201; src/extra/blas/Makefile.win:6 |
+| linux: a backend calls BLAS names itself (its LAPACK calls `dgemm_`) | resolve every routine with `dlsym(handle, ...)`, never `RTLD_DEFAULT`, or calls come back into the dispatcher; open the backend RTLD_LOCAL (RTLD_DEEPBIND per backend if needed); its own libraries must load (R-admin: etc/ldpaths) | ELF lookup order (I); FlexiBLAS's per-backend RTLD_DEEPBIND (sh_utils.c:257-262) |
+| macOS: two-level names | the dispatcher exports every name; the backend loads RTLD_LOCAL and is resolved by its handle | F22 |
+| Windows: which DLL loads | the absolute path beside Rblas.dll, `LoadLibraryExW` with the safe search flags; UCRT's `_putenv` for a variable the backend reads | F41 |
+| stubs or typed wrappers | typed wrappers generated from R_ext/BLAS.h: plain Zig, a fallback per name, one more call frame per BLAS call (I: negligible). Tail-jump stubs need no per-routine knowledge, but hand assembly for four ABIs (SysV x86_64, Win64, AAPCS64, Windows ARM64) | the rule "Zig over assembly" |
+
+### Open, for a menu when N15-22 starts
+
+- Which backends each distribution ships (conda, standalone, wheel).
+- LAPACK on linux: R's own Rlapack always, or a dispatcher.
+- The variable's name, and an admin default under R_HOME/etc.
+- How `sessionInfo()` names the backend.
+- Typed wrappers or stubs (the rule above favours wrappers).
+- A switch inside a running session: out of scope until asked.
+
+### Other routes seen, not taken
+
+- FlexiBLAS: it chooses when it loads (it reads FLEXIBLAS in its
+  initialisation, flexiblas.c:281-285 and :627-629), so Renviron cannot
+  choose; its Windows support is experimental (its INSTALL.md); CRAN's
+  flexiblas package is unix only.
+- conda-forge's libblas variants: they do not reach r-zig (F40; U5 c).
+- CRAN's file replacement alone: it needs a file per backend and OS,
+  and write access to R_HOME. It keeps working with the Zig Rblas (I:
+  not tried on r-zig's trees).

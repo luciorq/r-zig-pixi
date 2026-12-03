@@ -187,7 +187,9 @@ env (`pixi run -e full build`), and run, from its compile tree
 (`build/compile-tree/full` or `build/compile-tree/slim-openblas`, made by
 `pixi run -e <env> compile-tree`), in the stress env as for slim. The
 conda legs test r-zig-slim only: a conda leg with another variant fails
-at its first step.
+at its first step, and so does a windows-11-arm leg with openblas
+(pixi.toml's openblas env has no win-arm64 in build 15; the blas lane's
+OB5-R2 c, backlog N15-21).
 Each OS and distribution is one job.
 Jobs never stop each other (`fail-fast: false`) and may take up to 6 hours.
 
@@ -203,7 +205,9 @@ smoke files and the conda env's `pixi.toml` and `pixi.lock`.
 
 Before a release (RELEASE.md, "Before"), on the release sha, after every
 other lane's change is merged and with `ENABLE_HOSTED_JOBS=true`: these
-dispatches, all six runners, `packages=all`, every table read row by row
+dispatches, all six runners (dispatch 4: the five with the openblas
+flavor, as windows-11-arm has none in build 15), `packages=all`, every
+table read row by row
 (a green leg is not enough). Strict legs must show 0 unexpected, or the
 row's expect changes, with the run id, before the release (decision
 U-S5 a, b15-stress ST6; critic gap 3, CI5).
@@ -218,9 +222,10 @@ gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree 
   -f trace=true -f strict=true
 # 3. the full variant's tree (strict; CI5)
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f variant=full -f strict=true
-# 4. the openblas variant's tree (strict; CI5), six runners: windows-11-arm
-#    has the openblas flavor since build 15 (the blas lane's OB-5)
-gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f variant=openblas -f strict=true
+# 4. the openblas variant's tree (strict; CI5), five runners: windows-11-arm
+#    has no openblas flavor in build 15 (the blas lane's OB5-R2 c)
+five='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest"]'
+gh workflow run stress.yaml -f oses="$five" -f packages=all -f distribution=tree -f variant=openblas -f strict=true
 ```
 
 The Windows legs build with the build tools built with zig (busybox-w32,

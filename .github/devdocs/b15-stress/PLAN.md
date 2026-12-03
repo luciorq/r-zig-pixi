@@ -86,7 +86,9 @@ makes D16's Rust names moot; the cgo row passes `CXX` and no `-extar`
   (six runners once the blas lane's OB-5 lands, else five); 5 Windows
   `msys_tools=true` report-only. The list lives in stress/README.md
   ("The release gate"); RELEASE.md's "Before" 1 points to it. Lane, from
-  the user's U-S5 a.
+  the user's U-S5 a. (2026-12-03: five runners. OB-5 is withdrawn from
+  build 15, b15-blas OB5-R2 c; see the dated note under "Two texts
+  changed at the merge".)
 - **D8 (which zig, ST10).** (a) `ZIG_BIN`, else `Sys.which("zig")` (the
   scope); (b) rzig's own answer, `RZIG_PRINT_ARGV=1 <CC> --version`'s
   first word, falling back to (a). Took (b): rzig's lookup order puts
@@ -681,6 +683,12 @@ commits, in COMMITS.md's order and with its messages.
   flavor since build 15 (lane blas's OB-5, series 034 and 035;
   stress.yaml's "Check the inputs" step no longer stops it), in place of
   "needs ... without it the leg's Check the inputs step fails".
+  (2026-12-03: no longer true. The gate's CI round 2 failed on
+  windows-11-arm / openblas, and the user withdrew OB-5 from build 15,
+  b15-blas OB5-R2 c (F33 to F38 there). stress.yaml's "Check the
+  inputs" stops a windows-11-arm openblas leg again, with its own
+  message, and dispatch 4 in stress/README.md runs on the five other
+  runners. OB-5's return: backlog N15-21.)
 - **The gate against the merged stress.yaml (D20; V, gamma).** 13
   inputs; every `-f` of the five dispatches names one of them with a
   valid value (`zig=upstream`, `variant=full|openblas`,

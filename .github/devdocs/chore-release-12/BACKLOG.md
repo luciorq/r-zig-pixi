@@ -92,8 +92,9 @@ Build 12 is no longer a separate release step. It is the final batch after every
   Go: b15-stress, b15-langs), L4 as the default with no MSYS2 path for
   users (b15-native ND-D1 e), L3's tcltk on win-arm64 (b15-recipe), L1's
   release workflow finished and gated, L5 on GitHub Pages (b15-release),
-  the wheels at six (b15-wheel), the openblas flavor on all six
-  platforms (b15-blas), N7's cache question answered (b15-rzig D-RZ7).
+  the wheels at six (b15-wheel), the openblas flavor on five platforms
+  (b15-blas; win-arm64 withdrawn 2026-12-03, OB5-R2 c, N15-21), N7's
+  cache question answered (b15-rzig D-RZ7).
   Rows carry their b15 state; what stays open is section 6.
 
 ---
@@ -273,6 +274,7 @@ final-review-fix). Each row names its source.
 | N15-1 | `zig build conda`: one Zig entry for the conda build that reads rattler-build's variables and does what recipe/build.sh, zig-build.sh, zig-toolchain.sh, zig-recommended.sh and env.sh's recipe part do (make from the recipe's own toolchain build, the licence copy with std.json), one script line on all six subdirs and no m2 package in the recipe; then the dev env's bash scripts and its m2 packages (m2-patch has no user left) | user decision 5 a (FX-4 b), b15-recipe "Next wave"; b15-rzig RV17 (zig-build.sh retired); fixups FXF-3; final review BLD-5 (c), PKG-11 |
 | N15-2 | Windows x64's from-source Rust stress rows (rustup's gnu host in the stress job) | b15-langs Q2 A |
 | N15-3 | r-zig-native-tools and test-native-tools.R dropped, in the release after build 15's | b15-native ND-D2 (user, 2026-11-30) |
+| N15-21 | The openblas flavor back on win-arm64 (OB-5, withdrawn from build 15: conda-forge's OpenBLAS 0.3.34 never detects the core on Windows, and its generic ARMV8 kernels fail R's `make check` in reg-tests-1e.R). Work: (1) an Rblas.dll written in Zig for win-arm64 that loads openblas.dll itself on the first BLAS call, once, after it chose the core from the CPU id: OpenBLAS's own linux MIDR table; a user-set `OPENBLAS_CORETYPE` wins; no SVE core on Windows until one is verified on Windows hardware with SVE (so Neoverse N2, Cobalt 100's core, takes NEOVERSEN1, OpenBLAS's own answer without SVE); a version rule only at build time, from the locked OpenBLAS, or as a removal trigger; `_putenv`, then `LoadLibraryExW` of the absolute path; a query of the backend for `sessionInfo()`. First step: read `CP 4000` and PROCESSOR_IDENTIFIER on the omicron Windows ARM VM and on a windows-11-arm runner. Built so that it grows into N15-22. (2) The upstream OpenBLAS fix: draft 4 for the user to post. OB-5 returns when one holds, each time after a full R check on the omicron Windows ARM VM and in CI: (a) the Zig Rblas.dll passes them; (b) a conda-forge OpenBLAS detects the core on Windows; (c) R relaxes the test (draft 5). Then: pixi.toml's openblas platforms and comment, `pixi lock`, build.yaml's include, counts and comments, stress.yaml's check and its `variant` text, README's BLAS section (its table's "Windows (win-64)" header too) and CI section, stress/README.md's variant paragraph, release-gate intro and dispatch 4, the devdocs index row | b15-blas F33 to F38, OB5-R2 c (user, 2026-12-03), U-R2 a; its section "CI round 2: OB-5 withdrawn", "Next wave"; UPSTREAM-DRAFTS.md drafts 4 and 5 |
 
 ### 6b. Open, with options or an owner, not decided
 
@@ -295,6 +297,8 @@ final-review-fix). Each row names its source.
 | N15-18 | libs-zig-pixi: zig-arrow (W2), zig-libs on linux and macOS (W8) | b15-stress ST12; W2, W8 |
 | N15-19 | Older items still open: L9 (design only), M-23 on macOS (no Mach-O re-export in zig), Q19 (watch), Q20 (the user's note) | rows above |
 | N15-20 | A path variable accepted whether written `C:\x` or `C:/x`, for every parent of R (PowerShell, cmd, RStudio, Git for Windows' bash, CI's shape), without breaking anything CRAN or Bioconductor packages build with Rtools: since 111, jpeg 0.1-11 with a LOCAL_SOFT written `C:\...` does not install (kappa: PowerShell and CI's shape), as in CI's shape before. Work: V on kappa of Rtools45 and build 14 with a backslash LOCAL_SOFT (jpeg); a survey of CRAN and Bioconductor configure.win and Makevars.win for environment variables used as paths (LOCAL_SOFT, `LIB_*`, `*_HOME`, R_TOOLS_SOFT, ...) and how they use them; options to prototype and judge: (a) R CMD's environment normalizes known path variables to `/` before package builds, as R's own installer build does for LOCAL_SOFT (Makeconf:51), (b) busybox converts a named list of path variables only, (c) others; a stress row with a backslash LOCAL_SOFT, expect fail until fixed | b15-native F84, ND-J9; the user, 2026-12-03 |
+| N15-22 | End goal (the user, 2026-12-03): a BLAS switch like CRAN's R has, on all six platforms (the record's reading of "like in CRAN"). CRAN's R changes the BLAS after install without reinstalling packages: Windows by replacing `bin\x64\Rblas.dll`, macOS by the `libRblas.dylib` link (`libRblas.0.dylib` or `libRblas.vecLib.dylib`), linux by replacing `libRblas.so` (or update-alternatives, FlexiBLAS); R's own LAPACK stays on Windows and macOS (on linux unless R is built with an external LAPACK). r-zig's route: one Rblas per OS written in Zig (Rblas.dll, libRblas.so, libRblas.dylib) that exports Rblas.def's names in every configuration and loads its backend on the first BLAS call (R's reference BLAS built in, also the fallback for names a backend lacks such as `dgemmtr_`; OpenBLAS; Accelerate on macOS; a path), chosen by one environment variable that Renviron.site, ~/.Renviron or the process sets (R makes no BLAS call while it starts). One build per platform then replaces the two flavors; packages link the same `-lRblas -lRlapack` and load under every choice; N15-21 is its first step; replacing the file as CRAN documents still works (I). Open, for a menu: the backends each distribution ships, LAPACK on linux (R's own always, or a dispatcher), the variable's name, how `sessionInfo()` names the backend, typed wrappers or stubs. Out of scope: a switch inside a running session | b15-blas BS-1, F39 to F41, its section "End goal: a BLAS switch like CRAN's"; U5 (the BLAS route) |
+| N15-23 | windows-11-arm: tests/iec60559.Rout differs from R's .Rout.save (the comparison does not fail, so `make check` passes): R prints the subnormals 1e-308 and 1e-316 as `10.000000e-309` and `10.000000e-317`. V in the saved logs of build 15's windows-11-arm default and openblas legs (build-r run 47035215638, jobs 144025152728 and 144025153350) and of build 14's windows-11-arm default (run 46319705915, job 141528985639); ubuntu-latest / openblas (job 144025153373) compares OK. Not OB-5's: R's reference BLAS gives it too. Cause (I): on Windows R maps snprintf to trio (src/gnuwin32/fixed/h/trioremap.h:35-36), whose long double has 64 bits on Windows ARM64 and 80 bits on x86_64. Work: `sprintf("%e", 1e-308)` and `print(c(1e-309, 1e-308))` on the omicron Windows ARM VM, the same with CRAN's R for Windows on ARM, then a menu (a record of a known diff, a fix, an R report) | CI round 2 of PR #61 (2026-12-03, finding F-R2-2 of the wave's notes) |
 
 ### 6c. Before build 15's release (the user's dispatches, not the next wave)
 
@@ -306,8 +310,9 @@ final-review-fix). Each row names its source.
   "bootstrap inputs unchanged" (CX-F2); two dispatches of one commit for
   SOURCE_DATE_EPOCH (b15-release F57, F60); windows-11-arm for ND-D6's
   launcher, F32's rule, r-zig-tcltk's tests, busybox patch 0004 and the
-  openblas legs; the macOS openblas legs (series 058); nloptr (series
-  060); ziptime with upstream zig on Windows; W11 on macOS, linux-aarch64
+  openblas legs (2026-12-03: windows-11-arm's openblas leg is withdrawn,
+  b15-blas OB5-R2 c; N15-21); the macOS openblas legs (series 058);
+  nloptr (series 060); ziptime with upstream zig on Windows; W11 on macOS, linux-aarch64
   and win-arm64; release.yaml's and release-check.yaml's first runs (the
   rehearsal); chain-arm64 CA-3 (stats-Ex on aarch64) and CA-4 (openblas
   threads).

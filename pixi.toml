@@ -239,7 +239,7 @@ configure = { cmd = "bash zigbuild/tools/configure-only.sh", depends-on = ["fetc
 
 [tasks]
 # --- CI (build.yaml, workflow build-r, on GitHub Actions; needs `gh auth login`) ---
-# The full tier on demand, on main: all 24 legs and conda-package on all
+# The full tier on demand, on main: all 23 legs and conda-package on all
 # 6 platforms; this dispatch is the only run that publishes (build.yaml's
 # conda-publish job, once, after all six conda-package legs passed), and
 # only while the repository variable CONDA_PUBLISH is `true` (a release
@@ -536,14 +536,20 @@ R_BUILD_VARIANT = "full"
 # External optimized BLAS/LAPACK instead of R's internal reference
 # implementation: build.zig's -Dblas=openblas (R_BLAS, scripts/env.sh).
 # libRblas/libRlapack (Windows: Rblas.dll) forward to openblas, so a
-# package links the same names in every flavor (b13-build D6-D8). All six
-# platforms: conda-forge has built win-arm64 openblas since 2026-09-11
-# (openblas-feedstock PR #195; b15-blas OB-5). The openblas environment
-# takes these platforms.
+# package links the same names in every flavor (b13-build D6-D8). No
+# win-arm64 in build 15: conda-forge has built win-arm64 openblas since
+# 2026-09-11 (openblas-feedstock PR #195), but its OpenBLAS 0.3.34 cannot
+# detect the CPU on Windows, so every Windows ARM64 CPU gets the generic
+# ARMV8 kernels, and with them R's make check fails (reg-tests-1e.R, the
+# nlminb block of R Bug 19086). win-arm64 comes back by one of backlog
+# N15-21's routes (a Zig Rblas.dll that chooses the core from the CPU
+# id, a conda-forge OpenBLAS that detects it, or R relaxing the test),
+# after a full R check on Windows ARM64 (b15-blas OB5-R2 c). The
+# openblas environment takes these platforms.
 # Numerical results may differ in last-bit rounding from the reference
 # BLAS — that is inherent to optimized BLAS, not a build defect.
 [feature.openblas]
-platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"]
 
 [feature.openblas.dependencies]
 openblas = "*"
@@ -552,8 +558,8 @@ openblas = "*"
 # PRs #6014 and #6027 (b14-openblas). 0.3.34's dgemm blocking for AMD
 # AVX-512 CPUs overruns the Haswell kernel's stack buffer on Windows
 # (OpenBLAS #6013, conda-forge/openblas-feedstock#196): ar.ols crashed
-# on Zen 4/5 runners (b13-fixes F14, chore-release-13 F1). win-arm64 keeps
-# 0.3.34: the block and the kernel are x86_64 code. The unpin check
+# on Zen 4/5 runners (b13-fixes F14, chore-release-13 F1). The pin is
+# win-64's only: the block and the kernel are x86_64 code. The unpin check
 # (b15-blas OB-1): `pixi run openblas-zen-check` on the candidate's
 # openblas.dll exits 0.
 [feature.openblas.target.win-64.dependencies]
