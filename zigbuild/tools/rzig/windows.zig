@@ -500,7 +500,14 @@ const zig_runtimes = std.StaticStringMap(void).initComptime(.{
     .{"unwind"}, .{"gcc"},    .{"gcc_s"},   .{"gcc_eh"},
 });
 
-fn zigLibDir(ctx: *Ctx) !?[]const u8 {
+/// The lib dir of the zig rzig runs (ctx.zig): ZIG_LIB_DIR as set (not
+/// checked, as zig takes it), else <dir>/lib (upstream's, the wheel's, the
+/// toolchain tree's zig/) or <dir>/../lib/zig (conda's, Library/bin's on
+/// Windows), the first that holds std/std.zig; null for `python3 -m
+/// ziglang` or a zig with neither beside it. The link trace's zigServes
+/// reads it, and windres' INCLUDE (binutils.zig's zigHeaders).
+/// libcxx_mirror.zig has its own (ZIG_LIB_DIR, else conda's layout).
+pub fn zigLibDir(ctx: *Ctx) !?[]const u8 {
     if (ctx.getenv("ZIG_LIB_DIR")) |d| return d;
     const argv = ctx.zig orelse return null;
     if (argv.len != 1) return null;

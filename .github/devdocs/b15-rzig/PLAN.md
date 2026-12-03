@@ -911,3 +911,171 @@ things in this lane's work:
   conda` (decision 5 a). A capture is rare (a new R version or
   platform), and a forgotten step stops the build with a text naming
   the four lines.
+
+## RC-1: zig rc without clang's headers (2026-12-02)
+
+Found after the series was committed (b15/DECISIONS.md, "libs slice 4
+findings"). The user's RC-1 a: the fix made and tested in scratch and
+held as a patch, for PR #61 only if its gate needs a fix round, else the
+next wave. Scratch, scripts and logs in b15/rc1: impl/ (the first form),
+review/ (its review), kappa/ (its Windows run), fix2/ (this form; its
+logs in fix2/ev/).
+
+- **RC-1 (V).** zig rc 0.17.1 with `/:auto-includes gnu`, conda-forge's
+  zig and upstream's (PyPI ziglang) alike, stops on any .rc that
+  includes <stdlib.h> or <malloc.h>, for `/:target` x64 and arm64:
+  "any-windows-any/malloc.h:138:10: fatal error: 'mm_malloc.h' not
+  found". MinGW's malloc.h, which stdlib.h includes, includes
+  mm_malloc.h, one of clang's own headers in zig's lib/include
+  (conda-forge: <env>/lib/zig/include; ziglang: <pkg>/ziglang/lib/include),
+  and zig rc's auto-includes name only MinGW's directories (its
+  preprocessor runs with -nostdinc; lib/compiler/resinator/preprocess.zig).
+  MinGW's float.h fails the same way: it does `#include_next <float.h>`,
+  clang's. A .rc with <windows.h> alone passes. rzig's windres ran
+  exactly that command plus the caller's -I as /i, so an R package whose
+  .rc includes stdlib.h did not install on Windows. V: delta, 2a07bfb3's
+  rzig built with each zig: its windres exits 1 on stdlib.h, malloc.h
+  and float.h .rc files, both targets (fix2/ev/{cf,up}/probes/table.tsv,
+  column orig). kappa (Windows 11 x64, both zigs): R CMD INSTALL of a
+  test package whose res.rc includes stdlib.h (rcstdlib) stops in
+  $(RESCOMP) with that line (kappa/ev/kappa-logs/before-{cf,up}-install.log).
+- **D-RZ32.** Where zig rc gets clang's headers. Options: (a) `/i <zig
+  lib dir>/include` after the caller's /i, which zig rc searches before
+  the auto-includes; (b) `zig env`'s lib_dir: one more zig process per
+  windres, a second way to find the lib dir (it would also serve
+  `python3 -m ziglang`); **(c) <zig lib dir>/include first in zig rc's
+  INCLUDE, a caller's INCLUDE after it**; (d) `/:auto-includes none` and
+  every directory named by rzig: a copy of zig rc's per-target list. zig
+  rc hands its preprocessor the /i dirs as -I, then the auto-includes as
+  -isystem, then INCLUDE's dirs as -isystem (preprocess.zig's
+  appendAroArgs), so (c) searches the package's dirs, MinGW's, clang's,
+  then the caller's INCLUDE. The first form took (a) by default, for GNU
+  windres' order (gcc's -I, its own include dir, MinGW's). Its review
+  found (F1 below) that zig rc must read MinGW's headers before clang's.
+  So (c): the user's ("All recommended": the review's recommendation),
+  2026-12-02. With (c) the command line is the one rzig gave before, and
+  clang's headers serve only what MinGW's lack or #include_next
+  (mm_malloc.h, float.h). The lib dir is windows.zig's zigLibDir, now pub
+  (the link trace's zigServes reads it too): ZIG_LIB_DIR as set, not
+  checked, as zig takes it; else <dir>/lib or <dir>/../lib/zig beside the
+  zig rzig runs, the first that holds std/std.zig. libcxx_mirror.zig has
+  a reader of its own (ZIG_LIB_DIR, else conda's layout) for the unix
+  compiles. zig rc splits INCLUDE at its host's delimiter (`;` on
+  Windows, `:` elsewhere), so a lib dir that holds it is left out, and
+  zig rc runs as before. INCLUDE goes into ctx.env_set: RZIG_TRACE shows
+  it before zig's line (RZIG_PRINT_ARGV prints the argv only).
+- **The first form's review (b15/rc1/review).** F1 (V there, and V
+  again here): with (a), clang's lib/include/limits.h came before
+  MinGW's. It #undefs MinGW's hex values after its #include_next and
+  defines them again with `*` (`(__SCHAR_MAX__*2  +1)`), and zig rc's
+  parser has no `*` (its lexer's operators are + & | - ~;
+  resinator/lex.zig). So with the first form an RCDATA's UCHAR_MAX gave
+  the word 0x80, not 0xff (fix2/ev/{cf,up}/probes/uchar-word.txt), and
+  UINT_MAX, ULONG_MAX, USHRT_MAX and a VERSIONINFO's `FILEFLAGSMASK
+  USHRT_MAX` stopped with "expected ')'" (probes/table.tsv, column r1),
+  both zigs, both targets; 2a07bfb3's windres compiled each, and this
+  form gives 2a07bfb3's objects. Exposure (I): about 14 of b15/cran-scan's
+  6,246 compiled packages have a .rc file, none known to use a limits.h
+  value. F2: the first form's record named zigLibDir rzig's one reader of
+  the lib dir, said ZIG_LIB_DIR was checked, cited toolchain-test's count
+  from a log of cached steps, and still said kappa had not run; this
+  record replaces it. F3: no commit message was held; one is now
+  (b15/rc1/impl/108.msg).
+- **V (delta, conda-forge's zig and upstream zig 0.17.1, lock
+  1cf4c9cd521a).** `zig fmt --check` of binutils.zig and windows.zig;
+  `pixi run rzig-test`: 276/276 unit tests, fetch 12/12, bootgate 5/5,
+  vendor 5/5, check-test.sh 70/70, link-objects ok; rzig cross-built for
+  x86_64-windows-gnu and aarch64-windows-gnu, and its unit tests as a
+  Windows program (fix2/ev/{cf,up}/summary.tsv). `pixi run
+  toolchain-test` 109/109, which does not build rzig. The linux rzig's
+  windres of 2a07bfb3, of the first form and of this form, each zig, x64
+  and arm64, on 44 .rc and .res inputs per target
+  (fix2/ev/{cf,up}/probes/table.tsv): each of the 38 that 2a07bfb3's
+  windres compiled gives the same object with this form, byte for byte:
+  RC-1's windows.h and limits.h files, and its stdlib.h and limits.h
+  ones with a package dir that has its own mm_malloc.h and limits.h; 17
+  that use a limits.h or stdint.h value in a resource, and one with
+  windows.h alone; a .res input, two ways; R's nine .rc files
+  (src/gnuwin32, extra, modules; a stub Rversion.h) and oneTBB 2023.1's
+  four; a header named only by a caller's INCLUDE. The 6 it did not
+  compile now do: stdlib.h, malloc.h, three float.h values, and a .rc
+  with stdlib.h, limits.h's UCHAR_MAX and USHRT_MAX and a caller's
+  INCLUDE header (RCDATA words 0x1234 0xff 0xffff 0x5678;
+  probes/own-words.txt). The order, from zig rc's dependency list: with
+  the package dir, its limits.h, then MinGW's (#include_next), and its
+  mm_malloc.h, no clang header; stdlib.h alone reads one clang header,
+  lib/include/mm_malloc.h. kappa's test
+  package's res.rc as Makeconf.win's rule runs it (`-Iinc -i res.rc`),
+  each zig, x64 and arm64: fails with 2a07bfb3's windres, compiles with
+  this form, the same objects as the first form's (pkgrc/). The zig in
+  each layout rzig finds, no ZIG_BIN and no zig on PATH: the toolchain
+  tree's zig/ under "T dir/R 4.6/bin/toolchain" beside rzig as windres,
+  then the root renamed; a copy of conda-forge's layout under "C env"
+  through ZIG_BIN; -I of "pkg inc": each passes for both targets with
+  INCLUDE in its trace, and GNU make 4.4.1 reads the dependency rule
+  (paths with spaces escaped) with every prerequisite a file (`make -q`
+  0; layouts/table.tsv). A zig through a symlink in another directory:
+  no lib dir, RC-1's error as before (see Open).
+- **Depfiles (V, delta).** zig rc's list names a clang header only when
+  one is read (lib/include/mm_malloc.h for stdlib.h); a windows.h-only
+  .rc and a limits.h one give the same list as with 2a07bfb3's windres
+  (probes/rc1-*.d). Make rebuilds the object when that header changes
+  (I: from the rule; not run).
+- **Tests (V, delta, both zigs).** binutils.zig: a new test, "windres:
+  zig's lib/include first in INCLUDE, the command line unchanged, for
+  each zig rzig finds": no INCLUDE without a lib dir (no zig, `python3
+  -m ziglang`, a lone zig) or with one that holds the delimiter; the
+  wheel's, TC/zig under a root with a space, conda's on unix and
+  Windows' Library/bin, ZIG_LIB_DIR first; a caller's INCLUDE after it,
+  an empty one as none. The GNU-options test is unchanged.
+  check-test.sh: two checks run rzig's windres with the real zig rc, x64
+  and arm64, on a .rc with stdlib.h, limits.h's UCHAR_MAX and USHRT_MAX in
+  an RCDATA, and a header only the caller's INCLUDE names; the .res must
+  hold 0x1234 0x00ff 0xffff 0x5678. Both fail with 2a07bfb3's rzig and
+  with the first form's, and pass with this form's (fix2/ev/guard/table.tsv).
+  verify-bundle.sh: btRc's res.rc includes <stdlib.h> and <limits.h>
+  before <windows.h> and puts UCHAR_MAX and USHRT_MAX in an RCDATA, so
+  both Windows passes (TC/zig, and on the default legs conda-forge's zig)
+  need clang's mm_malloc.h and MinGW's limits.h, through $(RESCOMP) and
+  tools.mk's `$(RESCOMP) -i r.rc` (not run here; see Not verified).
+- **kappa (V, the first form: tree 5258d4bb; kappa/ev).** R built from
+  the patched tree with conda-forge's zig. rcstdlib installed through
+  $(RESCOMP), loaded, f() = 3, and its DLL's VERSIONINFO read back
+  (ProductName rcstdlib, FileVersion 0.1.0.0 from the package's -Iinc),
+  with each zig; 2a07bfb3's rzig swapped in as windres.exe brought RC-1's
+  error back, each zig, and the fixed one put back fixed it. Direct runs
+  on windows.h, stdlib.h, malloc.h and limits.h .rc files, x64 and arm64;
+  the package's res.rc for arm64 (Aarch64 COFF, sha256 021325503371,
+  each zig: the bytes this form gives on delta); `pixi run
+  verify-package` with btRc's stdlib.h in both passes; rzig-test there,
+  245 passed, 31 skipped. That run shows RC-1 on Windows and how to test
+  it, with the /i form.
+- **kappa (V, this form: tree 7074305a, lock 1cf4c9cd521a before and
+  after; b15/rc1/kappa/ev/r2/, rows.tsv).** rzig-test 245 passed, 31
+  skipped (Windows), with each zig, and delta's rzig-test build the same;
+  package-toolchain, build, verify-tree and compile-tree rc 0. rcstdlib
+  installs through $(RESCOMP), loads, f() = 3, FileVersion 0.1.0.0, with
+  each zig; 2a07bfb3's rzig swapped in as windres.exe alone brings the
+  mm_malloc.h error back, and the fixed one put back passes again (its
+  objects equal the first fixed run's, 77/77 per zig). `-F pe-aarch64-little`: rc 0, the
+  same object as delta's and round 1's. A caller's INCLUDE as INCLUDE,
+  Include, include, a `;` list or empty: one entry, <zig lib>/include
+  first, the caller's name kept (an envdump.exe as ZIG_BIN shows the
+  environment block zig rc gets). All 72 RCDATA outputs hold 3412 ff00
+  ffff 7856. `pixi run verify-package` rc 0 in both passes, btRc's
+  res.rc with stdlib.h and limits.h's RCDATA through $(RESCOMP).
+- **Open (I).** `python3 -m ziglang` and a zig whose lib dir is not
+  beside it (a symlink from another directory, scoop's shims) have no
+  lib dir in zigLibDir: their windres runs as before, without clang's
+  headers. The gap itself is zig rc's (its gnu auto-includes leave out
+  zig's lib/include). The user's answers, 2026-12-02 (b15/DECISIONS.md,
+  "User answers, CI rerun and RC-1 open items"): R1 a, those zigs keep
+  the old windres failure, recorded here as open (ZIG_BIN, the bundled
+  zig, the conda env's zig and the wheel's are covered), and D-RZ32 (b),
+  which would cover them, is not taken; R2 b (not the starred a), no
+  report upstream for now, so rzig keeps its INCLUDE workaround.
+- **Not verified here.** win-arm64 through CI's verify-bundle. GNU make
+  reading a Windows depfile (one line, backslash paths): kappa's runs
+  checked only the include order in it. (This form on a Windows host,
+  zig rc reading INCLUDE split at `;`, a caller's `Include` and btRc's
+  limits.h RCDATA in verify-bundle ran on kappa: above.)

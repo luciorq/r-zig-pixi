@@ -39,7 +39,11 @@
 //!             -F, -I, -D, -U, -l, --preprocessor and its args) as `zig rc`
 //!             takes them: /:output-format coff (or res), /:target the
 //!             machine, /:auto-includes gnu (zig's MinGW headers, the same
-//!             on every machine, never an installed Visual Studio's). zig
+//!             on every machine, never an installed Visual Studio's), and
+//!             zig's lib/include first in INCLUDE, which zig rc searches
+//!             after those (clang's own headers, which the auto-includes
+//!             leave out: MinGW's malloc.h, and so stdlib.h, includes
+//!             mm_malloc.h; zigHeaders). zig
 //!             rc preprocesses itself and defines RC_INVOKED, so windres'
 //!             --preprocessor, which named rzig's gcc.exe, is dropped, and
 //!             of its args only the depfile request is kept
@@ -56,6 +60,7 @@ const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const stdio = @import("stdio.zig");
 const rzig_target = @import("target.zig");
+const windows = @import("windows.zig");
 
 pub const Error = error{ BadFile, OutOfMemory };
 
@@ -1439,7 +1444,30 @@ pub fn windres(ctx: *Ctx, args: []const []const u8) !Windres {
     const dep = try depfileRequest(ctx, pp.items, out);
     if (dep) |d| try argv.appendSlice(a, &.{ "/:depfile", d.json });
     try argv.appendSlice(a, &.{ "/fo", out, "--", in });
+    try zigHeaders(ctx);
     return .{ .argv = argv.items, .depfile = dep };
+}
+
+/// clang's own headers for zig rc: zig's lib/include, which its
+/// /:auto-includes gnu leave out. MinGW's malloc.h, and so stdlib.h,
+/// includes mm_malloc.h ("'mm_malloc.h' not found", both zigs 0.17.1, x64
+/// and arm64; b15 RC-1). The dir goes first in INCLUDE, a caller's INCLUDE
+/// after it, for zig rc's environment (ctx.env_set: RZIG_TRACE shows it).
+/// zig rc searches INCLUDE after the caller's /i and the auto-includes,
+/// so a package's headers come first, then MinGW's, then clang's (D-RZ32).
+/// The order matters: zig rc's parser has no `*`, and clang's limits.h,
+/// read before MinGW's, redefines UCHAR_MAX and USHRT_MAX with one, so a
+/// resource that uses them would get another value or fail to parse. The
+/// command line is unchanged. Nothing is set when rzig knows no lib dir
+/// for its zig (`python3 -m ziglang`), or when the dir holds the delimiter
+/// zig rc splits INCLUDE at (its host's: `;` on Windows, `:` elsewhere).
+fn zigHeaders(ctx: *Ctx) !void {
+    const lib = try windows.zigLibDir(ctx) orelse return;
+    const dir = try ctx.fmt("{s}/include", .{lib});
+    const sep = std.fs.path.delimiter;
+    if (mem.findScalar(u8, dir, sep) != null) return;
+    try ctx.env.put("INCLUDE", if (ctx.getenv("INCLUDE")) |old| try ctx.fmt("{s}{c}{s}", .{ dir, sep, old }) else dir);
+    try ctx.env_set.append(ctx.arena, "INCLUDE");
 }
 
 /// The depfile the preprocessor's args ask for (Depfile), or none; the
@@ -1826,6 +1854,71 @@ test "windres: GNU's options as zig rc's, the gcc preprocessor dropped" {
     var gnu = false;
     while (lines.next()) |l| gnu = gnu or mem.find(u8, l, "GNU windres") != null;
     try testing.expect(gnu);
+}
+
+test "windres: zig's lib/include first in INCLUDE, the command line unchanged, for each zig rzig finds (b15 RC-1)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    const c = &f.ctx;
+    const sep = std.fs.path.delimiter;
+    const W = struct {
+        /// windres for a package's two include dirs (one with a space)
+        /// and a define, with INCLUDE `old` (null: unset) before it: the
+        /// same command line with a lib dir or without one (no dir of
+        /// zig's in it), and INCLUDE after; ctx.env_set names INCLUDE
+        /// when rzig set it, and is empty when INCLUDE is as it was
+        fn include(fx: *testutil.Fixture, old: ?[]const u8) !?[]const u8 {
+            const cx = &fx.ctx;
+            if (old) |o| try cx.env.put("INCLUDE", o) else _ = cx.env.swapRemove("INCLUDE");
+            cx.env_set = .empty;
+            const w = try windres(cx, &.{ "-I", "inc", "-DX=1", "--include-dir=C:/pkg dir/h", "-F", "pe-aarch64-little", "r.rc", "r.o" });
+            try expectArgs(&.{ "rc", "/:output-format", "coff", "/:target", "arm64", "/:auto-includes", "gnu", "/i", "inc", "/d", "X=1", "/i", "C:/pkg dir/h", "/fo", "r.o", "--", "r.rc" }, w.argv);
+            const now = cx.env.get("INCLUDE");
+            if (cx.env_set.items.len == 0) {
+                if (old) |o| try testing.expectEqualStrings(o, now.?) else try testing.expect(now == null);
+            } else try expectArgs(&.{"INCLUDE"}, cx.env_set.items);
+            return now;
+        }
+    };
+    const old = f.fmt("sdk inc{c}more", .{sep});
+    // no zig known, `python3 -m ziglang`, or a zig with neither layout
+    // beside it: no lib dir, INCLUDE as it was
+    try testing.expect(try W.include(&f, null) == null);
+    try testing.expectEqualStrings(old, (try W.include(&f, old)).?);
+    c.zig = &.{ "python3", "-m", "ziglang" };
+    try testing.expect(try W.include(&f, null) == null);
+    c.zig = &.{try f.touchProgram("alone/zig")};
+    try testing.expect(try W.include(&f, null) == null);
+    // upstream's layout: PyPI's ziglang (ZIG_BIN=<site>/ziglang/zig); a
+    // caller's INCLUDE after it, an empty one as none
+    try f.touch("site/ziglang/lib/std/std.zig");
+    c.zig = &.{f.path("site/ziglang/zig")};
+    const up = f.path("site/ziglang/lib/include");
+    try testing.expectEqualStrings(up, (try W.include(&f, null)).?);
+    try testing.expectEqualStrings(f.fmt("{s}{c}{s}", .{ up, sep, old }), (try W.include(&f, old)).?);
+    try testing.expectEqualStrings(up, (try W.include(&f, "")).?);
+    // the toolchain tree's zig/ (TC/zig), under a root with a space
+    try f.touch("R 4.6/bin/toolchain/zig/lib/std/std.zig");
+    c.zig = &.{f.path("R 4.6/bin/toolchain/zig/zig")};
+    try testing.expectEqualStrings(f.path("R 4.6/bin/toolchain/zig/lib/include"), (try W.include(&f, null)).?);
+    // conda's: <env>/bin/zig, <env>/lib/zig; on Windows
+    // <env>/Library/bin\<arch>-w64-mingw32-zig.exe as find_zig names it
+    try f.touch("env/lib/zig/std/std.zig");
+    c.zig = &.{try f.touchProgram("env/bin/zig")};
+    try testing.expectEqualStrings(f.path("env/bin/../lib/zig/include"), (try W.include(&f, null)).?);
+    try f.touch("wenv/Library/lib/zig/std/std.zig");
+    try f.touch("wenv/Library/bin/x86_64-w64-mingw32-zig.exe");
+    c.zig = &.{f.fmt("{s}\\x86_64-w64-mingw32-zig.exe", .{f.path("wenv/Library/bin")})};
+    try testing.expectEqualStrings(f.path("wenv/Library/bin/../lib/zig/include"), (try W.include(&f, null)).?);
+    // ZIG_LIB_DIR, which zig itself takes first, wins over the layout
+    try f.env.put("ZIG_LIB_DIR", f.path("z lib"));
+    try testing.expectEqualStrings(f.path("z lib/include"), (try W.include(&f, null)).?);
+    // a lib dir that holds INCLUDE's delimiter cannot be named there:
+    // INCLUDE as it was
+    try f.env.put("ZIG_LIB_DIR", f.path(f.fmt("z{c}lib", .{sep})));
+    try testing.expect(try W.include(&f, null) == null);
+    try testing.expectEqualStrings(old, (try W.include(&f, old)).?);
 }
 
 test "windres: -D/--define values unescaped as GNU windres' shell does: backslash-quote and double backslash only" {

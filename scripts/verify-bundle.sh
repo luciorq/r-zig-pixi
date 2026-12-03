@@ -2228,7 +2228,10 @@ echo "== scenario 3: base + compilers + build-tools"
 # $(AR) and $(RANLIB), mkpkg's `lib`: a Makevars rule) through the group's
 # make, and on Windows btRc, whose OBJECTS hold a .rc file compiled by
 # Makeconf's %.o: %.rc rule ($(RESCOMP), rzig's windres.exe, zig rc),
-# through make too; each
+# through make too (the .rc includes <stdlib.h>, whose malloc.h needs
+# clang's mm_malloc.h from zig's lib/include, and puts <limits.h>'s
+# USHRT_MAX in an RCDATA, which zig rc parses from MinGW's limits.h but
+# not from clang's: b15 RC-1, D-RZ32); each
 # asserted from its kept install log (keep_outputs, RZIG_TRACE=1). A
 # repository, not repos = NULL: install.packages installs local paths one
 # at a time and never reads Ncpus, while from a repository Ncpus = 2 has it
@@ -2244,9 +2247,9 @@ mkpkg "$bt/pk" btA 1
 mkpkg "$bt/pk" btLib 42 lib
 if [ "$OS" = windows ]; then
   mkpkg "$bt/pk" btRc 3
-  printf '%s\n' '#include <windows.h>' '1 VERSIONINFO' 'FILEVERSION 0,1,0,0' 'PRODUCTVERSION 0,1,0,0' \
+  printf '%s\n' '#include <stdlib.h>' '#include <limits.h>' '#include <windows.h>' '1 VERSIONINFO' 'FILEVERSION 0,1,0,0' 'PRODUCTVERSION 0,1,0,0' \
     'FILEOS VOS__WINDOWS32' 'FILETYPE VFT_DLL' 'BEGIN' '  BLOCK "StringFileInfo"' '  BEGIN' '    BLOCK "040904b0"' \
-    '    BEGIN' '      VALUE "ProductName", "r-zig\0"' '    END' '  END' 'END' > "$bt/pk/btRc/src/res.rc"
+    '    BEGIN' '      VALUE "ProductName", "r-zig\0"' '    END' '  END' 'END' '2 RCDATA' 'BEGIN' '  UCHAR_MAX, USHRT_MAX' 'END' > "$bt/pk/btRc/src/res.rc"
   printf '%s\n' 'OBJECTS = f.o val.o res.o' > "$bt/pk/btRc/src/Makevars.win"
 fi
 mkdir -p "$bt/repo/src/contrib" "$bt/lib"

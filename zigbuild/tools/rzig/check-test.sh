@@ -2,7 +2,8 @@
 # End-to-end tests of rzig's own modes, the real binary in a fake
 # installed tree: the check mode (check.zig: --rzig-check and its groups'
 # texts and exit codes), `rzig build` (pkgbuild.zig: tiers, preflight,
-# the build root) and `rzig build --shlib` (R CMD SHLIB's call). Cases
+# the build root) and `rzig build --shlib` (R CMD SHLIB's call); and
+# its windres with the real zig rc, cross from linux (binutils.zig). Cases
 # that need a real zig, make or flang run when they are found. Linux only
 # (test.sh); how rzig turns arguments into zig command lines for every OS
 # is its unit tests' business.
@@ -494,6 +495,25 @@ if [ -n "$real_zig" ]; then
         sh_build 12 \$sh_env PATH='$W/sh/flang' -- --output fm.so -j 8 -- mod_m.f90 use_m.f90 && [ -f '$W/sh/12/fm.so' ] &&
         ! ls -d '$W/sh/12'/.rzig.* > /dev/null 2>&1 || exit 1; done"
   fi
+fi
+# windres (binutils.zig) running the real zig rc, for both Windows
+# targets, on a .rc that includes <stdlib.h> (MinGW's malloc.h needs
+# clang's mm_malloc.h from zig's lib/include: b15 RC-1), a header found
+# only through the caller's INCLUDE, and <limits.h>, whose UCHAR_MAX and
+# USHRT_MAX go into an RCDATA between two marks. zig rc's parser has no
+# `*`, so they must be MinGW's values, not clang's, which use it (0x80
+# for UCHAR_MAX, or "expected ')'"; D-RZ32): the .res holds the words
+# 0x1234 0x00ff 0xffff 0x5678.
+if [ -n "$real_zig" ]; then
+  mkdir -p "$W/rc/own"
+  printf '#define RC_OWN_MARK 0x5678\n' > "$W/rc/own/rcown.h"
+  printf '%s\n' '#include <stdlib.h>' '#include <limits.h>' '#include <rcown.h>' '1 RCDATA' 'BEGIN' '  0x1234, UCHAR_MAX, USHRT_MAX, RC_OWN_MARK' 'END' > "$W/rc/r.rc"
+  rc_env="ZIG_BIN='$real_zig' INCLUDE='$W/rc/own' ZIG_GLOBAL_CACHE_DIR='${ZIG_GLOBAL_CACHE_DIR:-$W/zig-global}'"
+  for f in pe-x86-64 pe-aarch64-little; do
+    check "windres -F $f, zig rc: <stdlib.h>, the caller's INCLUDE, <limits.h>'s values MinGW's (b15 RC-1)" \
+      bash -c "cd '$W/rc' && env -i $rc_env '$RZIG' windres -F $f -O res -i r.rc -o $f.res &&
+        od -An -tx1 -v $f.res | tr -d ' \n' | grep -q 3412ff00ffff7856"
+  done
 fi
 check "--rzig-check=other: usage, 2" \
   bash -c "env -i '$tc/zig-cc' --rzig-check=other 2> /dev/null; [ \$? = 2 ]"
