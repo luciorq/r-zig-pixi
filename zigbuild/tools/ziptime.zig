@@ -8,8 +8,9 @@
 //! with SOURCE_DATE_EPOCH, as strip-nondeterminism does to a zip: the
 //! archive's bytes then follow the tree's names, contents and modes, never
 //! its mtimes, and the tree is never touched (touching it to the epoch, the
-//! first form of SR11, changed the mtimes bootgate keys on, so the next
-//! `zig build` ran R's bootstrap again). The time is in UTC, at least
+//! first form of SR11, changed the mtimes bootgate keyed on until
+//! b15-release F69, so the next `zig build` ran R's bootstrap again; it
+//! keys on the bytes now). The time is in UTC, at least
 //! 1980-01-01, where DOS dates start, and an odd second is rounded up, as
 //! Info-ZIP's zip rounds a file's time (unix2dostime): the bytes equal those
 //! `TZ=UTC0 zip -qX` writes for a tree whose every mtime is that time.

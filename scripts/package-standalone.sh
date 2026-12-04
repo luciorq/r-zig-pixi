@@ -72,8 +72,9 @@ mkdir -p "$ROOT/dist"
 # directory, to the epoch in UTC (at least 1980-01-01, where DOS dates
 # start), as strip-nondeterminism does: the bytes `TZ=UTC0 zip -X`
 # gives for a tree whose every mtime is the epoch. The tree is never
-# touched: bootgate keys on its mtimes, so touching them made the next
-# `zig build` run R's bootstrap again.
+# touched: bootgate keyed on its mtimes until b15-release F69, so touching
+# them made the next `zig build` run R's bootstrap again; it keys on the
+# bytes now, and a touched file is only hashed again.
 epoch="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2> /dev/null || true)}"
 epoch="${epoch:-0}"
 tar_repro=(--sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --format=gnu)

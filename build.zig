@@ -2767,7 +2767,7 @@ fn newCMod(ctx: *const Ctx) *std.Build.Module {
         .link_libc = true,
         .pic = true,
         .sanitize_c = .off,
-        // No debug info in R's binaries on linux and macOS, in every
+        // No debug info in R's binaries, on every OS and in every
         // variant (the user, 2026-10-08: "D1: Strip Linux debug info";
         // fix-no-build-leftovers PLAN.md). R's own DWARF names no build
         // path (filePathFlags), but zig builds its runtime libraries
@@ -2777,13 +2777,18 @@ fn newCMod(ctx: *const Ctx) *std.Build.Module {
         // cache, and the binary names those files (N_OSO entries,
         // absolute paths that zig's Mach-O linker writes as they are).
         // Size: ReleaseFast carries full DWARF otherwise (linux libR.so
-        // 11.3 MiB, 3.3 MiB without). Windows as before (unset): the debug
-        // info goes to a .pdb beside each DLL in zig's cache, which
-        // nothing installs, and the DLL names only that file's name.
-        .strip = switch (ctx.os) {
-            .linux, .macos => true,
-            .windows => null,
-        },
+        // 11.3 MiB, 3.3 MiB without). Windows too since b15-release F69:
+        // with debug info, zig 0.17 links each DLL and EXE with -DEBUG
+        // -PDB:<its zig cache dir>\<name>.pdb -BREPRO; the .pdb holds the
+        // objects' random temporary names in zig's cache and the cache
+        // directories of the output and the import libraries, lld's GUID
+        // for it is a hash of it, and -BREPRO's PE timestamp a hash of the
+        // binary with that GUID. So a relink into another cache directory
+        // (zig's cache does that at random, F69) gave 20 other bytes, as
+        // two builds in fresh caches did (I: the PE part of N15-4).
+        // Stripped, a binary has no CodeView record and its timestamp is
+        // the hash of its code alone. The .pdb was never installed.
+        .strip = true,
     });
     // LDFLAGS from Makeconf: -L$CONDA/lib -Wl,-rpath,$CONDA/lib on every
     // link (addCondaLibPath skips the rpath half on Windows — see its
@@ -3463,8 +3468,8 @@ fn macHeaderpad(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
 /// R's own error messages print ("long vectors not supported yet:
 /// src/main/character.c:1806", where upstream's make build prints
 /// "character.c:1806"), the OpenMP runtime's source locations, and the
-/// debug info's file names and compilation directory (Windows' .pdb;
-/// linux and macOS build R without debug info, newCMod). clang's
+/// debug info's file names and compilation directory (R builds without
+/// debug info on every OS, newCMod; they matter to a debug build). clang's
 /// -ffile-prefix-map (both -fmacro-prefix-map and -fdebug-prefix-map)
 /// rewrites a path that starts with OLD; the compilation directory is
 /// "." (-ffile-compilation-dir, not clang's getcwd, which a symlinked
@@ -5461,7 +5466,8 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // The gate (zigbuild/tools/bootgate.zig), after the install step: the
     // tree and source state it compares is the one the bootstrap would
     // start from. One stamp per prefix, in zig's local cache, beside the
-    // results of the steps it lets zig's cache skip.
+    // results of the steps it lets zig's cache skip, with bootgate's cache
+    // of the files' digests (<stamp>.digests).
     const gate_exe = bootgateExe(ctx);
     const stamp = b.fmt("{s}/r-zig-bootstrap/{x}.stamp", .{
         try localCacheDir(b, io), std.hash.Wyhash.hash(0, ctx.prefix),
@@ -5852,10 +5858,13 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     , .{ rhome, lib }));
 
     // The stamp: the tree as the bootstrap left it, and its time. Then
-    // the gate's key, for check and stamp alike: the steps' digest, the
-    // staged library's path and bootgate's (zig's cache names both by
-    // content), and the trees the bootstrap reads and writes: R_HOME, the
-    // launchers in <prefix>/bin, R's sources.
+    // what the gate digests, for check and stamp alike: the steps' digest
+    // (a key, as text); the staged library payload and bootgate itself
+    // (paths, which bootgate hashes by their contents, not their zig
+    // cache paths: zig's cache can put the same bytes in another o/<hash>,
+    // b15-release F69); and the trees the bootstrap reads and writes, each
+    // file by its bytes (dirs): R_HOME, the launchers in <prefix>/bin, R's
+    // sources.
     const stamp_run = b.addRunArtifact(gate_exe);
     stamp_run.setName("bootstrap stamp");
     stamp_run.has_side_effects = true;
@@ -5866,11 +5875,10 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     const key = boot.keyDigest();
     if (boot.list) |l| try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}.key.list", .{stamp}), .data = l.items });
     for ([_]*std.Build.Step.Run{ check, stamp_run }) |run| {
-        run.addArg(key);
+        run.addArgs(&.{ key, "--" });
         run.addDirectoryArg(libstage_dir);
-        // bootgate's own path, which zig's cache names by content: its
-        // file ops (fsops.zig) are bootstrap steps, so a change to one
-        // runs the bootstrap again
+        // bootgate itself, by its contents: its file ops (fsops.zig) are
+        // bootstrap steps, so a change to one runs the bootstrap again
         run.addArtifactArg(gate_exe);
         run.addArgs(&.{ "--", rhome, b.fmt("{s}/bin", .{ctx.prefix}), ctx.src_abs });
     }
