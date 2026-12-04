@@ -1027,7 +1027,16 @@ def write_wheel(args: argparse.Namespace, dist: str, tags: list[str], build: str
     with zipfile.ZipFile(out + ".part", "w") as zf:
         for arcname, data, mode in entries:
             info = zipfile.ZipInfo(arcname, date_time)
-            info.external_attr = (stat.S_IFREG | mode) << 16
+            # 0755 for a file with an execute bit, else 0644, as
+            # package-standalone.sh's tar --mode (b15-release F70): the
+            # trees' modes are what the umask left (0664 and 0775 under
+            # umask 0002), and on Windows os.stat gives 0666, or 0777 for
+            # an .exe, .bat, .cmd or .com. The linux and macOS wheels made
+            # under CI's umask 0022 kept their bytes; the Windows wheels'
+            # modes changed in build 15, 0666 and 0777 to 0644 and 0755,
+            # which pip ignores there (it only adds +x for an execute bit,
+            # a no-op on Windows; I)
+            info.external_attr = (stat.S_IFREG | (0o755 if mode & 0o111 else 0o644)) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(info, data, compresslevel=9)
             writer.writerow([arcname, record_hash(data), len(data)])

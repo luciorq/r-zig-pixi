@@ -915,6 +915,36 @@ sources (b15/cxf2/forensics/) and by a replay on delta
     4). The bootgate-lists steps stay for round 4 (the main session's
     default).
 
+## C-1: the same archive bytes on any host (round 4, 2026-12-04)
+
+The host chains of round 2 made other group archive bytes than CI at
+CI's SOURCE_DATE_EPOCH on two hosts: omega (linux-64: the three groups,
+two wheels) and omicron (the macOS build-tools group)
+(b15/final/chains-r2-consolidated/mergelog-r2.md, C-1). Diagnosed in
+b15/c1/ (notes, omega-out/, omicron-out/) and reviewed in
+b15/review-c1/: no CPU, path or time leak; on linux only the members'
+modes (F70), on macOS the SDK version that make and zip record (the
+next commit). The user chose "Fix both" (R-D56). Round 4's tests:
+b15/fixround-r4/topics/c1/ (notes.md; ev/ below).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F70 | V | **The members' modes followed the build host: its umask, and on Windows Python's stat.** zig build installs the toolchain tree's directories and many of its files with the mode the umask leaves: omega's tree under umask 0002 has 2596 files 0664, 11 files 0775 and 1407 directories 0775, where umask 0022 gives 0644, 0755 and 0755 (ev/logs/omega-tree-modes-u002.txt, -u022.txt). package-standalone.sh's tar had no --mode (6db481e's line 79), so omega's three linux-64 group archives under 0002 differ from CI's in members' modes alone (b15/c1/cmp-omega.txt), and make-wheel.py wrote each file's os.stat mode into its wheel member (lines 815, 838, 1030). On Windows os.stat gives 0666, or 0777 for an .exe, .bat, .cmd or .com: CI's win_amd64 and win_arm64 wheels r-zig, r-zig-build-tools and r-zig-recommended hold such members (1441, 113 and 681 on win_amd64; 1423, 113 and 681 on win_arm64). Every other CI member is 0644 or 0755, each directory 0755, with no symlink or hard link: dispatch A's (47158575322) 38 tar archives, 172,638 members (the toolchain groups of all six platforms, the two Windows compilers archives included, and the minimal, slim and full base and recommended archives of linux-64, linux-aarch64, osx-64 and osx-arm64), and its 24 linux and macOS wheels, 10,626 members (ev/logs/ci-modes-dispatchA.txt, ev/scripts/ci-modes.py). The Windows .zip archives are zip's, not tar's: their members are 0644, 0755 and directories 0755 as MSYS2 reads the tree, and this round does not change them. **Tested** (tree 65635a08: 6db481e with this commit's code and the next one's, the macOS make and zip target; lock 3e8d3cdbbc30 before and after every run): omega, toolchain.yaml's linux-64 job (toolchain-test, package-toolchain, verify-toolchain) at umask 0002 and at 0022, each in a new directory with its own caches, then the minimal base and recommended archives and the six wheels from CI's minimal trees (dispatch A), which under 0002 first got g+w (2638 entries, as a tree built under that umask): both give CI's bytes for the three groups (build-tools 89242ef50f00, compilers 955d79370e78, extras 307fbe8968f9), the base (63a45659644a), the recommended archive (1914c8286ca3) and all six wheels; 6db481e's two scripts on the 0002 trees give other bytes for the three groups (round 3's: 4b743c60a348, 48b8959a00ed, 0c165ac5ff88), the base and four wheels (ev/logs/omega-vs-ci.txt, ev/omega/run.log). conda-forge's GNU tar 1.35 with --mode=u=rwX,go=rX,a-s: a file with any execute bit (0501, 0555, 0611, 0655, 0700 to 0777, setuid and setgid ones) is 0755, any other file 0644, every directory 0755 (0500, 1777 and 2775 too), with no setuid, setgid or sticky bit left (ev/omega/run.log, "#### extras"). Delta's win2025 VM (win-64): package-standalone.sh runs MSYS2's GNU tar 1.35 (/usr/bin/tar, ahead of System32's bsdtar on PATH), which takes --mode; its compilers .tar.xz is CI's bytes and 6db481e's script's (f4bd00fabd30), the build-tools and extras zips are CI's (5146dc11231e, c1ca39f1c9d7). From CI's minimal trees 6db481e's make-wheel.py gives CI's six win_amd64 wheels; this round's gives the same bytes for r-zig-compilers, r-zig-extras and r-zig-toolchain, and for r-zig, r-zig-build-tools and r-zig-recommended bytes that differ only in the central directory's external attributes of 1441, 113 and 681 members, 0666 to 0644 and 0777 to 0755 (ev/logs/win-compare.txt, ev/logs/win-run.log). pip reads a wheel member's mode only to add +x when it has an execute bit, which is a no-op on Windows (pip 26.2.2, _internal/utils/unpacking.py:103-115, operations/install/wheel.py:371-372): so an install does not see the change (I: not run) |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D56 | the archives' bytes on any host (C-1: F70, and macOS make and zip) | **(a) fix both: tar --mode=u=rwX,go=rX,a-s in package-standalone.sh and modes 0644/0755 in make-wheel.py; macOS make and zip built with zig's own SDK files, not the host's**; (b) one of the two; (c) neither, CI's bytes the only reference | The user's choice (a), 2026-12-04 (b15/DECISIONS.md, "C-1 fix"). A member's mode then comes from the rule, not from the host. CI's tar archives and its linux and macOS wheels keep their bytes (F70); the Windows wheels r-zig, r-zig-build-tools and r-zig-recommended change once, 0666 and 0777 to 0644 and 0755, which pip does not act on there (I); macOS make and zip change once (next commit) |
+
+- **scripts/package-standalone.sh**: tar_repro gains
+  `--mode=u=rwX,go=rX,a-s`; the comment says the rule, why, and that
+  the Windows compilers archive goes through MSYS2's m2-tar (F70).
+  The .zip path (Windows) is unchanged.
+- **scripts/make-wheel.py**: write_wheel writes each member's mode as
+  0755 when it has an execute bit, else 0644, and says why; the RECORD
+  and the file data are unchanged.
+- Not checked here: win-arm64 (the same MSYS2 tar and make-wheel.py
+  path: I), and CI itself (round 4).
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

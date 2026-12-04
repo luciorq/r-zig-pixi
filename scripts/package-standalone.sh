@@ -57,27 +57,33 @@ parent="$(cd "$tree/.." && pwd)"
 mkdir -p "$ROOT/dist"
 
 # The tar archives are reproducible (N9, M-22): the same tree gives the
-# same bytes. GNU tar (conda-forge's tar, every unix env) with members in
-# name order, owner and group 0, and every mtime SOURCE_DATE_EPOCH (the
+# same bytes. GNU tar (conda-forge's tar in every unix env, MSYS2's
+# m2-tar for Windows' compilers group) with members in name order,
+# owner and group 0, every mtime SOURCE_DATE_EPOCH (the
 # reproducible-builds variable, which CI sets to the commit's time;
-# default the checkout's HEAD commit time, else 0); gzip -n keeps no
-# name or time in its header; xz -T0 is always its multi-threaded
-# compressor (xz 5.4 and later, also on one core), whose output does
-# not depend on the thread count (-T1, the single-threaded one, gives
-# other bytes). The .zip (Windows) is too (N9's remainder, b15-release
-# SR11, decision CX-F5 d): zip has no --mtime, so it archives the tree
-# as it is, the members in name order with no extra fields (-X: no UT
-# times, uid or gid), and then zigbuild/tools/ziptime.zig sets every
-# entry's DOS date and time, in its local header and in the central
-# directory, to the epoch in UTC (at least 1980-01-01, where DOS dates
-# start), as strip-nondeterminism does: the bytes `TZ=UTC0 zip -X`
-# gives for a tree whose every mtime is the epoch. The tree is never
-# touched: bootgate keyed on its mtimes until b15-release F69, so touching
-# them made the next `zig build` run R's bootstrap again; it keys on the
-# bytes now, and a touched file is only hashed again.
+# default the checkout's HEAD commit time, else 0) and every mode 0755
+# for a directory or a file with an execute bit, else 0644
+# (--mode=u=rwX,go=rX,a-s; b15-release F70): zig build installs the
+# tree's directories and many of its files with the mode the umask
+# leaves, so a umask of 0002 made 0775 and 0664 members, other bytes
+# than under CI's 0022. gzip -n keeps no name or time in its header;
+# xz -T0 is always its multi-threaded compressor (xz 5.4 and later,
+# also on one core), whose output does not depend on the thread count
+# (-T1, the single-threaded one, gives other bytes). The .zip (Windows)
+# is too (N9's remainder, b15-release SR11, decision CX-F5 d): zip has
+# no --mtime, so it archives the tree as it is, the members in name
+# order with no extra fields (-X: no UT times, uid or gid), and then
+# zigbuild/tools/ziptime.zig sets every entry's DOS date and time, in
+# its local header and in the central directory, to the epoch in UTC
+# (at least 1980-01-01, where DOS dates start), as strip-nondeterminism
+# does: the bytes `TZ=UTC0 zip -X` gives for a tree whose every mtime
+# is the epoch. The tree is never touched: bootgate keyed on its mtimes
+# until b15-release F69, so touching them made the next `zig build` run
+# R's bootstrap again; it keys on the bytes now, and a touched file is
+# only hashed again.
 epoch="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2> /dev/null || true)}"
 epoch="${epoch:-0}"
-tar_repro=(--sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --format=gnu)
+tar_repro=(--sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --mode=u=rwX,go=rX,a-s --format=gnu)
 # archive <file> <member>...: the members (paths relative to $parent) as
 # one archive, plus its sha256, named by its basename in the checksum line
 # (sha256sum -c next to it).
