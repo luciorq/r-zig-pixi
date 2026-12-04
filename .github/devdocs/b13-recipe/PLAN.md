@@ -120,6 +120,10 @@ and CI11's recipe side if b13-env-ci needs it. Branched from main
   lld-zig 6 / flang-zig 7 / flang-rt-zig 11 is pinned by no r-zig
   package." Telling flang-pixi, and deciding whether r-zig deletes its
   4.6.1 builds (which would free the retained set), is the user's.
+  (2026-12-04, build 15: answered. The note reached flang-pixi's
+  session; its user dropped the 6/7/11 entry from the retain list
+  (flang-pixi commit 5788e80), and 5/6/10 stays retained while r-zig
+  4.6.1 builds pin it; consolidation/FLANG_PIXI_HANDOFF.md section 12.)
 - **F12 (V) CI11 now: no zstd overlinking on win-64; other warnings.**
   Run 45381914199, job 138402832839 (conda-package / win-64), 37
   "Overlinking against" lines, none for zstd.dll: 36 against the

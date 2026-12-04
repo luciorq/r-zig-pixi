@@ -57,3 +57,49 @@ every change to the conda packages.
 - They are published only by the release workflow, after the conda
   packages (`.github/devdocs/RELEASE.md`); the linux binary package
   repository moves to GitHub Pages and is still unpublished.
+
+### Known issue: some Fortran packages do not compile on macOS
+
+On macOS (arm64 and x86_64), the bundled flang 23.1.5 (flang-pixi's
+flang-zig) cannot evaluate math intrinsics such as atan, acos, log or
+exp, or a power with a real exponent (x**y with y real), at compile
+time. Where Fortran needs a constant there (a PARAMETER, an initializer
+in a type declaration, array bounds, KIND or LEN, DATA, CASE), the
+compile stops, for example:
+
+    error: Value of named constant 'pi' (4._8*atan(1._8)) cannot be
+    computed as a constant value
+
+Anywhere else flang only warns ("atan(real(kind=8)) cannot be folded on
+host [-Wfolding-failure]") and the value is computed at run time. Those
+warnings, R's own build among them, are harmless. Linux builds are not
+affected. Earlier builds that use flang-zig on macOS have the same
+defect. In December 2026 we compiled every CRAN and Bioconductor 3.23
+package with Fortran sources (414 packages). 8 CRAN packages fail to
+install on macOS for this reason: BTSR, Delaporte, dglars, fmri,
+HMMextra0s, LMest, QTLRel and tweedie. 21 more packages cannot be
+installed because they depend on these (Depends, Imports or LinkingTo):
+17 on CRAN, among them cplm, mvabund and ChainLadder, and 4 on
+Bioconductor (Chicago, Maaslin2, Macarron, benchdamic). No Bioconductor
+package fails on its own. There is no supported workaround in this
+release, because r-zig compiles Fortran only with its own flang. A
+fixed flang build will come in a later r-zig build.
+
+### Known issue: some pointers in macOS binaries load with a wrong offset
+
+zig's macOS linker (zig 0.17.1, which every r-zig build so far uses)
+drops part of the information dyld needs for some pointers it fills in
+when a library loads: a pointer to an offset inside an exported weak
+definition (C++ inline or template static data, C weak data, an
+explicitly instantiated class with virtual bases), or several pointers
+at different offsets into one symbol of another library. Such a
+pointer can point at the start of the object, or at another pointer's
+offset, without any error. This defect is the cause of the Fortran
+issue above, inside flang. R itself is not affected (none of its
+11,680 such pointers is wrong), nor are the 36 compiled CRAN packages
+we checked, among them Rcpp, RcppEigen, RcppArmadillo, data.table,
+Matrix, stringi, igraph and duckdb (their tests pass). Other packages
+were not checked; code compiled with -fvisibility=hidden is not
+affected. A later r-zig build adds a link-time check that stops a
+package whose link has such a pointer; the defect is not fixed in zig
+yet.

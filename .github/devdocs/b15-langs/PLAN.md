@@ -884,15 +884,33 @@ What round 2 says about round 1's fixes:
 
 ### Not verified, and what stays open
 
-- Windows on ARM: R's Rust lines for aarch64-pc-windows-gnullvm are
+- Windows on ARM: R's Rust lines for aarch64-pc-windows-gnullvm were
   checked by cross builds only (delta r1: five rows with each zig) until
-  the user dispatches the probe (stress/README.md, "The Windows on ARM
-  probe"); tok:rustup (F29) and gifski:rustup (F20) are expected to fail
-  there. The release gate lists it (RELEASE.md "Before" 1).
+  the probe ran (stress/README.md, "The Windows on ARM probe"). The
+  release gate lists it (RELEASE.md "Before" 1). PR #61's probes,
+  46824352872 (CI round 1, job 143280602469) and 47035222658 (round 2,
+  job 144025496453) (V): rxtpl, svtpl, cgo and gifski:rustup ok,
+  tok:rustup install-failed, class package (F29, as expected). So
+  gifski:rustup is ok on Windows on ARM, not expected to fail: it builds
+  for aarch64-pc-windows-gnullvm from its vendored crates ("Building for
+  aarch64-pc-windows-gnullvm", gifski-rustup.log:19; "Compiling
+  windows_aarch64_gnullvm v0.52.6", :23), and F20 is win-64's (no
+  windows_x86_64_gnullvm libraries in its vendor.tar.xz). Caveat (V/I):
+  the runner's rustup cargo proxy in ~/.cargo/bin was first on PATH for
+  that row (:5, :21); which toolchain it picked is not printed (I).
+  Evidence: b15/ci2r/stress-d4-probe/stress-windows-11-arm-conda/
+  (report.md:14-18, logs/gifski-rustup.log).
 - M3: the full Windows stress on CI, the release gate's four dispatches'
   Windows legs read row by row, before any release. kappa's local runs
   (round 1 with both zigs, round 2 with conda-forge zig) are not CI's
-  runners.
+  runners. The DLL scan (all UCRT) has no CI source: no workflow, stress
+  script or CI log runs one (V, PR #61's CI rounds 1 and 2). Its
+  evidence is the hosts' (V): kappa round 2 above (dllscan.log:1), and
+  the build-15 host chains of 2026-12-03 on tree ef5f87c3, kappa and
+  delta's Windows VM: 120 DLLs, 0 with bad imports, 0 msvcrt, all UCRT,
+  the synchronization API set in gifski.dll and magick.dll only
+  (b15/final/chain-kappa-r2/logs/kappa/all-cf/dllscan.log:1-2,
+  chain-vm-r2/logs/vm/all-cf/dllscan.log:1-2).
 - Windows x64's from-source Rust stress rows: build 16 (Q2 A).
 - A plain cargo started from a Windows R session, not through rextendr
   (I4).

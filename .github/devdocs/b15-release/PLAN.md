@@ -639,6 +639,49 @@ them):
   are the bytes of one build, not of any build of the commit; (c) leave
   it. Two CI runs of one commit (the user's dispatches) would show the
   same on the runners.
+  They did, and show more (V; PR #61, CI rounds 1 and 2: dispatches
+  46824357029 and 46824361070 on 1f304a99, b15/ci1/archives/; A
+  47035226617 and B 47035230332 on 65671a6, b15/ci2r/archives/). The
+  toolchain group archives, the group wheels and the Windows
+  build-tools and extras zips are the same bytes. The base and
+  recommended archives, and the r_zig and r_zig_recommended wheels,
+  differ in: (1) F59's clocks and tempdir() paths; (2) the derived .rdx
+  indexes of the changed .rdb files (round 1: methods.rdx in 12 of 12
+  base trees, tools.rdx in 4) and the wheels' RECORD, which holds the
+  other files' hashes; (3) on Windows, lld's PE build ids: 182 members
+  of the six base zips and the two r_zig Windows wheels, differing only
+  inside 20 bytes (167 members in all 20, 8 in 19, 7 in 17): the
+  /Brepro TimeDateStamp (COFF header, CODEVIEW and REPRO debug
+  entries) and the first 8 bytes of the RSDS GUID
+  (b15/ci2r/archives/analysis/pe-diff.tsv); (4) on windows-11-arm,
+  methods' and tools' Meta/package.rds, whose DESCRIPTION text is
+  folded at one place or another (3 members;
+  analysis/standalone-default-windows-11-arm_R-4.6.2-slim-win-arm64.zip.txt:46-50;
+  I: R's .vinstall_package_descriptions_as_RDS and a file_test("-nt")
+  timing). (3) shows inside one checkout too: on delta's Windows VM the
+  second build of a new flavor relinked 10 base-package DLLs, other
+  bytes at equal sizes; for utils.dll and winCairo.dll only the PE
+  TimeDateStamp and the build id differ, 20 bytes (V,
+  b15/final/chain-vm-r2/logs/ra-dll-bytes.txt; I for the other eight;
+  host chains C-3, N15-24). Across hosts at one SOURCE_DATE_EPOCH
+  (host chains C-1, open): the group archives equal CI round 2's on
+  linux-aarch64 and win-64, but not omega's linux-64 compilers,
+  build-tools and extras (two linux wheels too, at equal sizes) nor
+  omicron's build-tools on both arches. package-standalone.sh fixes tar's
+  headers (scripts/package-standalone.sh:79-99), so a member's content
+  differs (I). Option (a) for (3): no PDB, or a deterministic one.
+  Backlog N15-4. CI round 3 (V; A 47158575322 and B 47158580169 on
+  6db481e, b15/ci3r/read-build/archives/): the same classes and the
+  same per-archive counts (158 PE members, plus the 24 of the full
+  win-arm64 zip A did not make: 182), package.rds folding in 4 members
+  (win-arm64's default zip, methods and tools; win-64's minimal zip and
+  the win_amd64 r_zig wheel, methods), and macOS, compared for the
+  first time, only (1) and (2); all 18 toolchain group archives the
+  same bytes. C-1's cause was found later: tar and the wheels kept the
+  host's umask modes, and macOS make and zip recorded the host's SDK
+  version (F70, F71; fixed by the series' 116 and 117). The PE
+  part of (3): R's Windows binaries are stripped since 115 (R-D55), so
+  round 4's A and B should not show it (I).
 - **The second build of a new Windows checkout runs R's bootstrap
   once more (F61).** Pre-existing (chainfix's build-2 too); a new
   prefix with warm caches does not. CX-F2's F54 (above, a fresh tree's
@@ -804,6 +847,23 @@ sources (b15/cxf2/forensics/) and by a replay on delta
 - Round 2 (F68): verify-package skips on every leg, check on most;
   check still runs the bootstrap on some linux and Windows legs, at
   random. Round 3 keeps bootgate's lists to find why (R-D54, N15-24).
+- The host chains on tree ef5f87c3 (65671a6 with 112; 2026-12-03,
+  b15/final/chains-r2-consolidated/mergelog-r2.md C-2, C-3; V): linux
+  and macOS replays with the eight per-step names, new in each step,
+  ran it again in none of 32 gated steps (omega 12, linux-aarch64 7,
+  omicron 13). On delta's Windows VM each new flavor's second build ran
+  it again, 4 of 4. In RA's lists the build's and check's key lists are
+  the same (0 GITHUB_ entries); check's list differs from the build's
+  stamp in key[1] (the staged payload directory) and in 20 tree entries
+  with new times at equal sizes (R.dll, Rblas.dll, Rlapack.dll,
+  Rgraphapp.dll, the front ends R.exe, Rcmd.exe, Rscript.exe and
+  Rterm.exe, 10 headers, two modules; mergelog-r2.md:112-114); 10
+  base-package DLLs in the payload have other bytes at equal sizes
+  (for utils.dll and winCairo.dll only the PE TimeDateStamp and build
+  id: F60's open item (3)). kappa's B
+  verify-package ran it again too. F63's shape, without F64's lazy
+  fetch (minimal fetches nothing and ran it); one cause with CI's PE
+  build-id difference is I. Round 3 found the cause: F69.
 
 ## Not done here, and why
 
