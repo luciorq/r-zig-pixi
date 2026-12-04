@@ -70,6 +70,14 @@ pub fn build(b: *std.Build) void {
         },
         .macos => {
             if (query.os_version_min == null) query.os_version_min = .{ .semver = .{ .major = 13, .minor = 0, .patch = 0 } };
+            // macOS by name: a query with neither an OS tag nor an ABI
+            // counts its ABI as native (std.Target.Query.isNativeAbi), so
+            // zig compiled and linked against the SDK xcrun finds and
+            // wrote that SDK's version into LC_BUILD_VERSION: the bytes
+            // depended on the build machine's Xcode or Command Line Tools
+            // (b15-release F71). Named, zig uses its own macOS headers and
+            // libSystem stubs on every host; minos stays the floor above.
+            query.os_tag = .macos;
         },
         .windows => {
             if (query.abi == null) query.abi = .gnu;
