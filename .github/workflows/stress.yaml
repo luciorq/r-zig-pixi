@@ -110,7 +110,10 @@ jobs:
     if: vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled()
     runs-on: ${{ matrix.os }}
     # Hosted jobs stop at 360 minutes. Each package has its own timeout
-    # (packages.tsv), so a hang costs one row, not the job.
+    # (packages.tsv), so a hang costs one row, not the job. The Stress
+    # step has no limit of its own: a job at its limit is cancelled, and
+    # the runner still runs the `if: always()` steps after a cancel (the
+    # report of an unfinished run, the upload; b15-stress F35, D22).
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -234,6 +237,23 @@ jobs:
             if [ "$RUNNER_OS" = Windows ]; then rscript="$tree/Library/lib/R/bin/x64/Rscript.exe"; fi
             # shellcheck disable=SC2086
             pixi run -e stress "$rscript" stress/stress.R "${args[@]}" $STRESS_TARGETS
+          fi
+      # stress.R puts its report in the job summary at its end. A Stress
+      # step stopped before that (the job's timeout, a cancel or a crash)
+      # leaves the report it wrote after its last package, whose first
+      # line says "(running)": that one goes to the summary here. No `$`
+      # in the pattern: R writes report.md with CRLF on Windows.
+      - name: The report of an unfinished run
+        if: always()
+        shell: bash
+        run: |
+          f="$STRESS_OUT/report.md"
+          if [ -f "$f" ] && head -n 1 "$f" | grep -qF '(running)'; then
+            {
+              echo "**The Stress step did not finish (the job's timeout, a cancel or a crash): the report as it last wrote it.**"
+              echo
+              cat "$f"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       # The report is in the job summary already (stress.R appends it to
       # $GITHUB_STEP_SUMMARY); the logs, the smoke files and the conda

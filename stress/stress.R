@@ -572,19 +572,34 @@ info <- list(
   platform = platform_facts, rust = rust,
   sysdeps_missing = paste(sysdeps_missing, collapse = " "), tsv = tsv, out = out, rzig_cache = rzig_cache,
   rzig_cache_removed = "", libs_smoke = "", args = paste(argv, collapse = " "), minutes = 0, finished = FALSE,
-  error = "")
+  not_run = "", error = "")
 
 # --- the report (written after every package, so a killed run keeps one) ------
+# Each file whole or not at all: written beside itself, then renamed over
+# the old one, so a run stopped at any moment (the job's timeout, a cancel
+# or a crash) leaves the last complete report.json and report.md, and an
+# upload while this R still runs (on linux and macOS a cancel stops the
+# step's shell only) reads whole files. The name matches no upload
+# pattern (report.*).
+put <- function(x, f) {
+  part <- file.path(dirname(f), paste0(".", basename(f), ".part"))
+  writeLines(x, part)
+  if (!suppressWarnings(file.rename(part, f))) { writeLines(x, f); unlink(part) }
+}
 results <- list()
 write_report <- function(final = FALSE) {
   info$minutes <- round(as.numeric(difftime(Sys.time(), t_start, units = "mins")), 1)
   info$finished <- final
+  # a report written during the run names the items still to run, in
+  # order: a run stopped there never finished them (b15-stress F35)
+  left <- if (final) character() else items$package[seq_len(nrow(items)) > length(results)]
+  info$not_run <- paste(left, collapse = " ")
   res <- if (length(results)) do.call(rbind, lapply(results, as.data.frame, stringsAsFactors = FALSE)) else
     data.frame(package = character(), role = character(), group = character(), status = character(), class = character(),
                expect = character(), minutes = numeric(), size_mb = numeric(), first_error = character(), zig_libs = character())
   res$unexpected <- res$role == "target" & res$expect != "?" &
     ifelse(res$expect == "ok", res$status != "ok", res$status == "ok" | sub("^fail-", "", res$expect) != res$class)
-  writeLines(js(list(info = info, results = res)), file.path(out, "report.json"))
+  put(js(list(info = info, results = res)), file.path(out, "report.json"))
   tg <- res[res$role == "target", , drop = FALSE]
   deps <- res[res$role == "dependency", , drop = FALSE]
   count <- function(s) if (length(s)) paste(sprintf("%d %s", table(s), names(table(s))), collapse = ", ") else "none"
@@ -606,7 +621,8 @@ write_report <- function(final = FALSE) {
                                                        info$rzig_cache, info$rzig_cache_removed),
           if (nzchar(info$libs_smoke)) sprintf("libs smoke (`logs/libs-smoke.log`): %s.", info$libs_smoke),
           if (nzchar(info$error)) c("", sprintf("**The harness stopped: %s**", cell(info$error))), "",
-          sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)))
+          sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)),
+          if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)))
   # the zig-libs column on Windows only (the zig-* packages are Windows')
   if (nrow(tg)) md <- c(md, "", if (win) "| package | group | status | class | expect | min | MB | zig-libs | first error |" else
     "| package | group | status | class | expect | min | MB | first error |",
@@ -618,7 +634,7 @@ write_report <- function(final = FALSE) {
   if (nrow(bad)) md <- c(md, "", "Dependencies that failed:", "",
     sprintf("- %s: %s, %s: %s", bad$package, bad$status, bad$class, cell(bad$first_error)))
   md <- c(md, "", "Logs: `logs/<package>.log` (install) and `logs/<package>-smoke.log` in the run directory.")
-  writeLines(md, file.path(out, "report.md"))
+  put(md, file.path(out, "report.md"))
   if (final && nzchar(Sys.getenv("GITHUB_STEP_SUMMARY"))) cat(md, file = Sys.getenv("GITHUB_STEP_SUMMARY"), sep = "\n", append = TRUE)
   invisible(res)
 }

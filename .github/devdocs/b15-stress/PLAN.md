@@ -797,3 +797,77 @@ compiler.zig, so they stay one commit.
 3. `test: stress rows for Rust, Go, R's front ends, one-process C++ and per-file flags` — stress/packages.tsv, stress/stress.R, stress/smoke/{gifski,tok,rfront,cxxmix,rstan}.R, stress/local/{cgo,rfront,autovars,cxxmix}/, pixi.toml, pixi.lock
 4. `chore(ci): stress strict input, libs smoke on Windows only, upstream artifact name` — .github/workflows/stress.yaml
 5. `docs: the stress release gate, Rust and Go, and b15-stress's record` — stress/README.md, .github/devdocs/{b15-stress/PLAN.md,README.md,RELEASE.md,CXX-STDLIB.md,chore-release-12/BACKLOG.md,feat-standalone-toolchain/TODO.md}
+
+## The Stress step's time limit (CI round 2, F-R2-6; 2026-12-03)
+
+- **F35 (V) A leg at the job's limit.** CI round 2's stress dispatch 1,
+  macos-15-intel / conda (job 144017653351), used 355.2 of the 360
+  minutes: 59.6 before the Stress step (60.3 from the start of its first
+  step, review-r4), the step 294.5, 1.0 after it. Round 1's same leg
+  took 40.3, 210.9 and 0.3. Over 96 stress jobs of 19 runs (build 14
+  and build 15 rounds 1 to 3) the longest start before the step is that
+  59.6 min and the longest time after it 1.0 min
+  (b15/fixround-r4/timing/steps.tsv). stress.R rewrote report.json and
+  report.md in place after every package, so a run stopped while it
+  wrote could leave half a file, and a report written during the run
+  did not say which items it had not run.
+- **What a job at its limit does (V: actions/runner 59540b3's source;
+  I: that a job's `timeout-minutes` reaches the runner as this cancel,
+  and how long the hosted service lets the cancel run).** A job cancel
+  evaluates the `if` of the running step and of every later step again
+  (StepsRunner.cs:145-200): the running Stress step (its condition is
+  the default `success()`) is cancelled, and `if: always()` steps still
+  run. The runner kills the job's worker only after the cancel
+  message's timeout, at least 60 s, less 15 s (JobDispatcher.cs:140-155,
+  :1269-1285); the steps after Stress took at most 1.0 min (above). So
+  after a timeout the summary step and the upload are expected to run,
+  with the report as last written (I until a hosted job shows it). A
+  job cancel and a step timeout cancel the same token of the step
+  (StepsRunner.cs:184, :313), so the step's process sees the same
+  sequence: a `run` step is cancelled without a forced kill
+  (ScriptHandler.cs:346): SIGINT to the step's bash, 7.5 s later
+  SIGTERM, then Process.Kill of bash if it is still alive
+  (ProcessInvoker.cs:443-481). On linux and macOS the signals go to bash
+  alone (`kill(pid)`, :836-852), and the step ends 5 s after bash exits
+  while its children still hold the output (:485-497). The job's end
+  kills what is left (JobExtension.cs:893, "Cleaning up orphan
+  processes"). On Windows CTRL_C and CTRL_BREAK go to every process of
+  the console, then the process tree from bash is killed
+  (SendCtrlSignal, WindowsKillProcessTree).
+- **The same sequence on omega (V, b15/fixround-r4/omega/cut3.log).** A
+  python driver ran the Stress step's shape (`bash --noprofile --norc
+  -eo pipefail`, `pixi run --locked -e stress stress --strict tinyjobs
+  duckdb rfront`) and cut it 30 s into duckdb's compile. SIGINT changed
+  nothing in 7.5 s (bash waits for pixi); SIGTERM ended bash. pixi,
+  stress.R's R, R CMD INSTALL, make and the compilers kept running
+  (pixi's parent became 1) and were still compiling duckdb 60 s after
+  the step's end, until the driver killed them as the job's end would.
+  report.json stayed valid JSON with `finished` false and `not_run`
+  "duckdb"; report.md's first line ended "(running)" and it said "Still
+  to run: 1 of 4 items, in order: duckdb."; no `.part` file was left. An
+  earlier cut that came 5 s before the run's end (cut.log): bash waited
+  for it and exited 0, the report final. Windows not run (I).
+- **D22 (the Stress step's limit, F35).** (a) `timeout-minutes: 295` on
+  the Stress step, 360 minus 60 (the longest start, 59.6) minus 5 (after
+  it, at most 1.0); (b) a deadline inside stress.R from the job's start
+  (a first step records the time): no new row after it, each row's
+  timeout capped, a final report with the rows not run, so a leg uses
+  all of its time; (c) split the macos-15-intel conda leg (heavy rows in
+  a leg of their own); (d) no limit on the step: the job's cancel at 360
+  minutes, with each report file written beside itself and renamed over
+  the old one, a report written during the run that names the items
+  still to run (`info.not_run`, a "Still to run" line), and an `if:
+  always()` step after Stress that puts such a report into the job
+  summary (stress.R writes the summary only at its end); (e) a limit
+  from the job's start: a first step records the time, a step before
+  Stress outputs 360 minus the minutes gone minus 5, and Stress takes
+  `timeout-minutes: ${{ fromJSON(steps.budget.outputs.min) }}` (the
+  runner evaluates a step's timeout with the steps context,
+  StepsRunner.cs:100, :301, V; whether GitHub's workflow schema accepts
+  it, I). The first draft took (a), on the premise that a job stopped
+  at its limit runs no later step; the review (review-r4 P1) found the
+  runner's source says otherwise (above), and (a) fails a leg whose
+  Stress step needs between 295 and about 300 minutes. Took (d): the
+  user, 2026-12-04 ("No step limit"). A leg that reaches 360 minutes
+  still fails; its report and logs are expected in the job summary and
+  the artifact (I). (b), (c) and (e) are for the next wave (backlog).

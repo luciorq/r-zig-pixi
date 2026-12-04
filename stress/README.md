@@ -192,6 +192,11 @@ at its first step, and so does a windows-11-arm leg with openblas
 OB5-R2 c, backlog N15-21).
 Each OS and distribution is one job.
 Jobs never stop each other (`fail-fast: false`) and may take up to 6 hours.
+A job that reaches the 6 hours is cancelled, and the runner still runs
+the steps after Stress that run always (the report of an unfinished run,
+the upload), so the job summary and the artifact hold the report as last
+written (actions/runner's source; not yet seen on a hosted runner;
+b15-stress F35, D22). The Stress step has no limit of its own.
 
 Every job builds the dev tree. The conda job with the local channel also
 builds the conda packages. The report goes to the job summary (its
@@ -262,8 +267,10 @@ A package whose dependency failed is skipped. A dependency counts as failed
 when its install or its load failed. A package that loads but fails its
 smoke call, its unload or R's exit does not skip its dependents (in round 1,
 before this rule, stringi's smoke call skipped textshaping and ragg on
-Windows). The report is rewritten after every package, so a killed run
-still has one.
+Windows). The report is rewritten after every package, whole (a new file
+renamed over the old one), so a killed run still has one; until the end
+its first line says `(running)` and a "Still to run" line names the items
+not finished yet, in order (`info.not_run` in report.json).
 
 What the runner sets for the children, so that the run tests r-zig and
 nothing else on the machine:
