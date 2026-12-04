@@ -108,6 +108,10 @@ TMP = os.path.join(T, "tmp")
 LOCALAPPDATA = os.path.join(HOME, "AppData", "Local")
 for d in (HOME, TMP, LOCALAPPDATA):
     os.makedirs(d)
+# pip's cache in the test's directory, removed with it: pip() runs with
+# this environment, and its default is the user's %LOCALAPPDATA%\pip\Cache
+# (b15-wheel F44). A caller's PIP_CACHE_DIR is kept.
+os.environ.setdefault("PIP_CACHE_DIR", os.path.join(T, "pip-cache"))
 SYSROOT = os.environ.get("SYSTEMROOT", r"C:\Windows")
 
 

@@ -343,3 +343,38 @@ native's ND-10 patch and this lane's HANDOFFS.md §2 between them.
   file; its worktree already has it (Review table).
 - Review R4 (the build-tools wheel's texts under ND-D1 a and WD11): the
   integration, with HANDOFFS.md 1 and 2 (D16).
+
+## The wheel tests and pip's cache (host chains round 2, C-10; 2026-12-03)
+
+- **F44 (V) The wheel tests wrote the user's pip cache.** wheel-test.sh's
+  `pip_` and wheel-test-windows.py's `pip()` run pip with the caller's
+  environment, so pip used its default cache, the user's: in round 2's
+  host chains omega got a new ~/.cache/pip in wheel-test's window (44
+  entries), the delta VM %LOCALAPPDATA%\pip, kappa two entries
+  (b15/final/chains-r2-consolidated/mergelog-r2.md, C-10; b15
+  DECISIONS.md, KAPPA-C). The test's own R runs (`run_with`, `env -i`)
+  and wheel_checks.py's calls already had a home in the test's
+  directory; wheel_checks.py passes `PIP_*` through.
+- **D19 (where the wheel tests' pip caches, F44).** (a) `PIP_CACHE_DIR`
+  in the test's temporary directory, removed with it, unless the caller
+  set one; (b) `--no-cache-dir` on every pip call; (c) a scratch HOME
+  for the whole test. Took (a): one line per test; within one run pip
+  keeps its cache, so the second venv's ziglang (about 100 MB) can come
+  from it as before (I); a caller's own cache setting still wins. (b)
+  drops that reuse, (c) also moves pixi's and R's per-user files. Each
+  test is on its own OS (unix, Windows). Default, 2026-12-03.
+- **Checked (V, omega, b15/fixround-r4/omega/wheel.log).** CI round 3's
+  six linux-64 wheels (build-r 47158556967, `r-zig-wheel-ubuntu-latest`),
+  `pixi run --locked -e wheel`, each run with its own empty HOME:
+  6db481e's wheel-test.sh passed and left 12 files in HOME/.cache/pip;
+  the new one passed and left no file under HOME, and no wheel-test
+  directory in TMPDIR. The tested copy differs from the committed one
+  in its comment only. Again with the committed files (2026-12-04,
+  b15/fixround-r4/topics/stress/omega/ev/wheel.log): passed, no file
+  under HOME.
+- **Checked on Windows (V, the win11-arm VM,
+  b15/fixround-r4/topics/stress/vm/logs/run.status, wheel.log).** CI
+  round 3's six win-arm64 wheels (`r-zig-wheel-windows-11-arm`),
+  `pixi run --locked -e wheel wheel-test` (wheel-test-windows.py):
+  passed; %LOCALAPPDATA%\pip absent before and after the run, and
+  nothing left in the run's TMP. win-64 not run (I).

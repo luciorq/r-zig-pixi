@@ -871,3 +871,29 @@ compiler.zig, so they stay one commit.
   user, 2026-12-04 ("No step limit"). A leg that reaches 360 minutes
   still fails; its report and logs are expected in the job summary and
   the artifact (I). (b), (c) and (e) are for the next wave (backlog).
+
+## Go's telemetry and the cgo row (host chains round 2, C-11 F3; 2026-12-03)
+
+- **F36 (V) The cgo row writes nothing under HOME; the omicron files
+  came from the chain's own `go version`.** Round 2's omicron chain
+  found two new Go counter files in the user's ~/Library/Application
+  Support/go/telemetry/local, `go@go1.27.4-...-darwin-arm64` at 09:52:21
+  and `...-darwin-amd64` at 10:15:39 local time, and upload.token
+  touched (b15/final/chain-omicron-r2/logs/gocheck-1.txt). Only `go@`
+  files, the go command's own counters, none of compile, asm, cgo or
+  link. The chain's rows harness ran `go version` with the user's HOME
+  when it wrote each row's env.log (chain-omicron-r2/scripts/inner.sh:42),
+  and its first row's env.log started at 09:52:17 (arm64) and 10:15:08
+  (x64), and printed "go version go1.27.4 darwin/arm64" (and amd64)
+  (omicron/runs/{arm64,x64}/cf-cf/tok/env.log:2, :15). The stress cgo
+  row already gives the go command a HOME, XDG_CONFIG_HOME and APPDATA in
+  its build directory (stress/local/cgo/src/Makevars, Makevars.win;
+  b15-langs F35, L9). omega (V, b15/fixround-r4/omega/cgo.log):
+  `pixi run --locked -e stress stress --strict cgo` with an empty
+  scratch HOME, cgo ok; 70 s after the run no file under HOME newer than
+  its start (outside pixi's and rattler's caches) and no HOME/.config.
+- **D23 (Go's telemetry in stress, F36).** (a) no change: the row's
+  Makevars keeps go's files in the build directory, and `GOTELEMETRY=off`
+  in the environment does nothing (b15-langs F35); (b) set it anyway.
+  Took (a). For the next host chains: their harness runs `go version`
+  with a scratch HOME, as their deps.sh does. Default, 2026-12-03.

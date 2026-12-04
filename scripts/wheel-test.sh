@@ -106,6 +106,11 @@ checks() { python "$ROOT/scripts/wheel_checks.py" "$@"; }
 
 T="$(mktemp -d "${TMPDIR:-/tmp}/wheel-test.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
+# pip's cache in the test's directory, removed with it: pip writes
+# nothing under the user's home (its default, ~/.cache/pip or
+# ~/Library/Caches/pip; b15-wheel F44). A caller's PIP_CACHE_DIR is
+# kept.
+export PIP_CACHE_DIR="${PIP_CACHE_DIR:-$T/pip-cache}"
 echo "== installing $(basename "$wheel") alone into a fresh venv"
 python -m venv "$T/venv"
 pip_() { "$T/venv/bin/python" -m pip --disable-pip-version-check "$@"; }
