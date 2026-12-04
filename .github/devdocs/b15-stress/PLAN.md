@@ -897,3 +897,65 @@ compiler.zig, so they stay one commit.
   in the environment does nothing (b15-langs F35); (b) set it anyway.
   Took (a). For the next host chains: their harness runs `go version`
   with a scratch HOME, as their deps.sh does. Default, 2026-12-03.
+
+## A guard row for flang's macOS folding (F-flang-fold; 2026-12-04)
+
+- **F37 (V) flang-zig 23.1.5's macOS builds compute no libm function
+  (atan, acos, log, exp, a real power) at compile time.** A PARAMETER whose value needs atan, acos, log,
+  exp or a power with a real exponent, in real(4) or real(8), stops the
+  compile: "Value of named constant 'pi' (4._8*atan(1._8)) cannot be
+  computed as a constant value"; outside constant expressions flang
+  only warns ("cannot be folded on host") and computes the value at
+  run time. Cause (I here; V on flang-pixi's side and in
+  b15/macho-verify/): zig's Mach-O linker drops weak-bind addends
+  (F-macho-addend, chore-release-15/PLAN.md "Known issues"), so
+  flang's folding tables load empty. flang-pixi's own
+  measurement found it on osx-arm64 and osx-64; linux-64's flang-zig
+  computes the same constants (b15/flang-fold/confirm/env/probe-arm64.txt,
+  probe-linux.txt). 8 CRAN packages of the 414 with Fortran fail to
+  install on macOS for this, none in this suite
+  (b15/flang-fold/confirm/files-affected.tsv, synthesis/stress-check.tsv).
+  The new local row `foldconst` (stress/local/foldconst): src/fold.f90
+  sets ten PARAMETERs from atan, acos, log, exp and a real power, five
+  in real(4) and five in real(8); src/fold77.f the fixed-form spelling
+  of CRAN's QTLRel, LMest and fmri (DATAN, DACOS, 0.1D0**300.0D0);
+  values() returns them through .Fortran, and the smoke
+  (smoke/foldconst.R) compares them with R's own (relative error:
+  real(4) at most 1e-6, real(8) at most 1e-13). Runs of the row alone,
+  `stress --strict foldconst`, on the tested tree 5707375f (a `git
+  archive` of this commit's tree before these records and the row's
+  dated note):
+  - omega, linux-64, the tree with CI round 3's toolchain groups
+    (build-r 47158556967): ok, strict exit 0; relative errors real(4)
+    3.0e-8, real(8) 2.2e-16, fixed form 0
+    (b15/fixround-r4/topics/stress/omega/ev2/).
+  - omicron, osx-arm64, the same with the stress env's flang-zig
+    23.1.5 zig_679338f_0: install-failed, class package, as expected
+    (strict exit 0, 0 unexpected); first error "error: Semantic errors
+    in fold.f90", then the line "Value of named constant 'pi4'
+    (4._4*atan(1._4)) cannot be computed as a constant value" and nine
+    more; rzig build stopped at fold.f90, and flang -fsyntax-only on
+    fold77.f gives the same error for its three constants
+    (b15/fixround-r4/topics/stress/omicron/ev/, f77.log).
+  - the win11-arm VM (Windows 11 ARM64, windows-aarch64), the same with
+    CI round 3's win-arm64 toolchain groups, the row run from Git bash
+    as the Stress step runs it: ok, strict exit 0; both Fortran files
+    compiled; relative errors real(4) 3.0e-8, real(8) 0, fixed form 0
+    (b15/fixround-r4/topics/stress/vm/logs/).
+  - Not run: osx-64 (flang-pixi's measurement and the fold check's
+    osx-64 compiles agree with osx-arm64, b15/flang-fold/confirm/
+    x64-agreement.tsv; I for this row), win-64 (the delta VM was
+    taken by the other round-4 topics; I).
+  - The first omega run (ev/) failed the smoke: the test compared
+    real(4)'s 2**(-0.5) with 2^-52.5; both kinds now take 2**(-52.5).
+- **D24 (a guard for F37).** (a) a local row, expect ok, `fail-package`
+  on macOS (both arches), whose note says the expect changes when
+  flang-pixi's fix reaches r-zig; (b) the same row with `?` on macOS:
+  no strict leg would notice the fix; (c) a CRAN row (tweedie or
+  QTLRel): the real case, but CRAN's changes and their dependencies
+  decide it, and one spelling only. Took (a): the user, 2026-12-04
+  ("Ship + note + guard row"); the row's shape (two files, g0 after
+  autovars, the tolerances) is the lane's default. When a flang-zig
+  build that folds on macOS is pinned (build 16, the user's "Next for
+  both"), the macOS legs show the row as unexpected (status ok): its
+  expect becomes ok then.

@@ -1,0 +1,11 @@
+Package: foldconst
+Version: 0.1
+Title: Fortran Constants that Need a Math Function
+Description: Written for r-zig's stress suite (stress/README.md). Its
+    Fortran sets PARAMETERs from atan, acos, log, exp and a real power,
+    in real(4) and real(8), in free and fixed form: the compiler must
+    compute them at compile time. values() returns them, so that R can
+    compare them with its own.
+License: GPL-3
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>
