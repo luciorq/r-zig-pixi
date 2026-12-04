@@ -2,6 +2,59 @@
 # Every tool referenced here comes from the pixi environment (conda-forge).
 set -euo pipefail
 
+# A record of the command that ends a script (b15-release F72, R-D57):
+# on windows-11-arm, pixi tasks ended with status 1 and no message
+# (F-R3-1). Off unless R_ZIG_ERRTRAP_DIR names a directory, as the
+# windows-11-arm legs of build-r.yaml and stress.yaml set it
+# ($RUNNER_TEMP\errtrap, uploaded when the job fails; cygpath makes
+# Windows' D:\... /d/...). When set -e then ends the script at a failed
+# command, the ERR trap appends one record to <dir>/errtrap.<pid>.log:
+# the time (UTC), the status, the file and line, the call chain, the
+# command, the PIDs, and whether stderr was still open (`printf '' >&2`,
+# which writes no byte: a pipe whose reader is gone passes it, and bash
+# dies of SIGPIPE on a write to it, before any ERR). errtrace takes the
+# trap into functions (else set -e ends a script inside one unrecorded).
+# Command substitutions and subshells get it too and write nothing:
+# errexit is off in a command substitution, and a failure there ends the
+# script, if at all, through the command around it (`x="$(...)"`), which
+# is recorded. The trap prints nothing and changes no exit status (bash
+# restores $? after a trap; errexit is ignored in the handler, whose
+# call ends in `|| :`, and its record's stderr is /dev/null). An
+# explicit `exit N` is not a failed command and leaves no record. bootgate's key leaves the variable out (build.zig's
+# volatile_env).
+if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ]; then
+  _rz_errtrap_dir="$R_ZIG_ERRTRAP_DIR"
+  if command -v cygpath > /dev/null 2>&1; then
+    _rz_errtrap_dir="$(cygpath -u "$R_ZIG_ERRTRAP_DIR" 2> /dev/null)" || _rz_errtrap_dir="$R_ZIG_ERRTRAP_DIR"
+  fi
+  if [ -d "$_rz_errtrap_dir" ]; then
+    # $1 status, $2 line, $3 command, $4 PIPESTATUS
+    _rz_errtrap() {
+      case $- in *e*) ;; *) return 0 ;; esac
+      [ "$BASH_SUBSHELL" = 0 ] || return 0
+      local probe=ok fd2=none chain="" ts="" i
+      printf '' >&2 || probe=failed
+      if [ -t 2 ]; then fd2="tty"; elif [ -p /dev/fd/2 ]; then fd2="pipe"; elif [ -f /dev/fd/2 ]; then fd2="file"; elif [ -e /dev/fd/2 ]; then fd2="other"; fi
+      {
+        for ((i = 1; i < ${#FUNCNAME[@]}; i++)); do
+          chain="$chain ${FUNCNAME[i]-}@${BASH_SOURCE[i]-}:${BASH_LINENO[i - 1]-}"
+        done
+        TZ=UTC0 printf -v ts '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+        printf '== errtrap %s rc=%s pipestatus=%s\n' "$ts" "$1" "$4"
+        printf 'at: %s:%s\n' "${BASH_SOURCE[1]-}" "$2"
+        printf 'command: %s\n' "${3//$'\n'/\\n}"
+        printf 'chain:%s\n' "$chain"
+        printf 'BASH_SOURCE: %s\nBASH_LINENO: %s\nFUNCNAME: %s\n' "${BASH_SOURCE[*]:1}" "${BASH_LINENO[*]}" "${FUNCNAME[*]:1}"
+        printf 'pid: %s ppid: %s bashpid: %s\n' "$$" "$PPID" "${BASHPID-}"
+        printf "stderr: printf '' >&2 %s, fd 2 %s\n" "$probe" "$fd2"
+        printf 'script: %s pwd: %s bash: %s opts: %s epoch: %s\n' "$0" "$PWD" "$BASH_VERSION" "$-" "${EPOCHREALTIME-}"
+      } 2> /dev/null >> "$_rz_errtrap_dir/errtrap.$$.log"
+    }
+    set -o errtrace
+    trap '_rz_errtrap "$?" "$LINENO" "$BASH_COMMAND" "${PIPESTATUS[*]-}" || :' ERR
+  fi
+fi
+
 ROOT="${PIXI_PROJECT_ROOT:?run scripts through 'pixi run <task>'}"
 R_VERSION="${R_VERSION:?set in pixi.toml [activation.env]}"
 

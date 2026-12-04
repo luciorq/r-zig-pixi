@@ -126,6 +126,19 @@ jobs:
       # input): slim is default's
       STRESS_R_ENV: ${{ inputs.variant == 'slim' && 'default' || inputs.variant }}
     steps:
+      # F-R3-1 diagnostics, as build-r.yaml's first step (b15-release F72,
+      # R-D57): scripts/env.sh's ERR trap on windows-11-arm, its records
+      # uploaded by the last step when the job fails, and the volumes'
+      # file systems.
+      - name: ERR trap directory and volumes (F-R3-1 diagnostics)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP errtrap
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
+          foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
+          exit 0
       # full and openblas are dev-tree variants: the conda legs install
       # r-zig-slim (stress.R --conda). pixi.toml's openblas feature has no
       # win-arm64 in build 15: conda-forge's win-arm64 OpenBLAS cannot
@@ -270,3 +283,11 @@ jobs:
             ${{ env.STRESS_OUT }}/smoke/
             ${{ env.STRESS_OUT }}/conda/pixi.*
           if-no-files-found: warn
+      - name: Upload the ERR trap records (F-R3-1 diagnostics)
+        if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: errtrap-${{ env.STRESS_R_ENV }}-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: ${{ runner.temp }}/errtrap
+          retention-days: 7
+          if-no-files-found: ignore

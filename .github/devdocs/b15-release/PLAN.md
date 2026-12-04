@@ -950,6 +950,57 @@ b15/fixround-r4/topics/c1/ (notes.md; ev/ below).
 - Not checked here: win-arm64 (the same MSYS2 tar and make-wheel.py
   path: I), CI's macOS runners and CI itself (round 4).
 
+## F-R3-1: an ERR trap on the windows-11-arm legs (PR #61 round 4, series 121, 2026-12-04)
+
+In CI round 3 (head 6db481e) two windows-11-arm pixi tasks ended with
+status 1 and no message: stress dispatch 2's tree leg (run 47158542943,
+job 144449320260), `zig="$(pixi run -e stress fetch-zig)"` under Git
+bash, 5.4 s after pixi's task line and before fetch-zig's "downloading"
+line (b15/ci3r/logs/144449320260.log L480-489); and build dispatch A's
+full leg (job 144474772498), `pixi run -e full verify-tree` under pwsh,
+3.3 s after "== verifying the installed tree"
+(b15/n1524/joblogs/144474772498.log L1987-2003). The omicron
+win11-arm VM ran the first step 55 times and 3 x 1500 command
+substitutions with no failure, with files for stdio, not pipes
+(b15/final/chain-winarm-vm-r3/critic/mergelog-winarm-vm-r3.md). Two
+hypotheses (b15/final/chain-winarm-vm-r3/static/): H1, m2 bash cannot
+write to its stderr, so the first write ends the script under set -e
+and its message is lost on that stderr; H2, the child of a command
+substitution exits 1 with no message and set -e ends the script on the
+assignment. Tests: b15/fixround-r4/topics/trap/ (omega: ev/omega/p1-sem.log,
+p2-matrix.log, p3-volatile.log, p3b-keylist.log, p4-lint.log; delta's
+Windows VM: logs/delta/, ev/delta/).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F72 | V | **The trap records the command that ends a script, prints nothing and changes no exit status; a dead stderr pipe on Windows kills m2 bash with SIGPIPE before any ERR.** omega (the default env's bash 5.3.0, lock 3e8d3cdbbc30 before and after): 27 scenarios, each with 6db481e's env.sh, the new one with R_ZIG_ERRTRAP_DIR unset and set (ev/omega/p1-sem.log): the same exit codes, stdout and stderr in all three (only S01b, which prints `$-` and the ERR trap, differs when set); no file when unset, and when set none for the passing runs, `&&`, `\|\|`, `if`, `while`, `set +e`, a failure inside a command substitution or a process substitution, `local x="$(false)"` and `exit 3`; one record for `x="$(false)"` (at the script's line 2, rc=1), `x="$(exit 2)"` (rc=2), a failure two functions deep (chain g, f, main with their lines), a sourced file, a subshell, a pipeline (pipestatus "1 0"), `(exit 7)` (rc=7), a command not found (127), `(( n ))`, a nested script (two records), and a cygpath that exits 1 with no message, which ends 6db481e's env.sh silently: the record names `ROOT="$(cygpath -u "$ROOT")"` at env.sh:64, H2's shape. A closed stderr gives "printf '' >&2 failed, fd 2 none"; a stderr pipe whose reader is gone passes that probe, as `printf ''` makes no write(2) (strace), and the record names the failed `echo ... 1>&2` when SIGPIPE is ignored; with SIGPIPE's default bash dies of it (141) and no record is written. A missing or read-only directory: no record, no output, same status. Real tasks with the three env.sh (ev/omega/p2-matrix.log): fetch-zig, unpack-toolchain, verify-toolchain, build, verify-tree, smoke and rzig-test pass with the same exit codes and outputs (rzig-test's stderr differs in zig's step timings only) and no file; verify-tree on a missing tree exits 1 with its message and no record (an explicit exit); fetch-zig with a silent failing cygpath on PATH exits 1 with no message in all three, and the set run's record names env.sh:64 (chain source@scripts/env.sh:64 main@scripts/fetch-zig.sh:22). bootgate (ev/omega/p3-volatile.log, p3b-keylist.log): with 6db481e's build.zig a build with the variable set ran R's bootstrap again ("initializing class and method definitions"); with the new build.zig the builds with it set skip ("bootstrap inputs unchanged") and the key list (748 lines) has no R_ZIG_ERRTRAP_DIR. Cost of errtrace in command substitutions, which bash then no longer execs in place (one fork more each, strace: ev/omega/p5-fork.log): 4000 `$(...)` 6.9-7.0 s unset, 8.5-8.6 s set (omega). delta's Windows Server 2025 VM (win-64, m2 bash 5.3.20, Git bash 5.3.15, pwsh 7.6.10; round 3's toolchain groups and slim base archive of PR run 47158556967; launch.ps1 gives the shell pipes as Runner.Worker does, with the runner's pwsh and Git bash command lines; logs/delta/vm-tests.log): the workflow step itself exits 0 and writes `R_ZIG_ERRTRAP_DIR=D:\a\r4-trap\rt\errtrap` to GITHUB_ENV, and fsutil prints both volumes (NTFS there; a missing drive prints "Error 3" and the step still exits 0); fetch-zig under both parents and verify-tree under pwsh (twice) pass with no file, and the same rc and output as unset (verify-tree 82.9-86.5 s either way); an injected `x="$(exit 1)"` (fetch-zig.sh with it at line 23) exits 1 with no message in both parents, unset and set alike, and the set runs' record says "at: scripts/inj-fz.sh:23", "command: x="$(exit 1)"", "fd 2 pipe", pwd D:\a\r4-trap\src, for the directory as D:\..., D:/..., /d/..., d:\... and a path with a space. 100 `$(uname -s)`: 2.48 s unset, 3.30 s set. A stderr pipe whose reader is closed (at the start, or 1.5 s in): the step exits 1 with no stdout and no record in both parents (logs/delta/vm-tests2.log), F-R3-1's symptom; inside, m2 bash died of SIGPIPE (status 141 to a bash parent; the step's status was 1), and with SIGPIPE trapped or ignored the same write fails with status 1 and the record names it (logs/delta/vm-tests3.log). Not run: windows-11-arm (the omicron VM was in use by another topic); the trap in a CI run |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D57 | what round 4 does about F-R3-1 (cause open) | **(a) a diagnostic ERR trap in scripts/env.sh, on only when R_ZIG_ERRTRAP_DIR names a directory, set by the windows-11-arm legs of build-r.yaml and stress.yaml to $RUNNER_TEMP\errtrap and uploaded if the job fails, plus `fsutil fsinfo volumeinfo` of C: and D: once per job**; (b) the steps on the VM 100+ times under a launcher with pipes; (c) rerun and keep it open; (d) a retry wrapper on windows-11-arm steps | The user's choice (a), 2026-12-04 (b15/DECISIONS.md, "User answers (~00:20Z 2026-12-04)"). It rides the round's CI and costs nothing elsewhere: unset, no trap is set; set, it prints nothing and changes no status (F72). (d) would hide real failures; (b) may not reproduce on another host; (c) gives no evidence. What a failed windows-11-arm leg's errtrap-* artifact will say: a record with `x="$(...)"` or another assignment and rc 1 is H2, the line and the substitution named (a child that died of a signal shows its status, 141 for SIGPIPE); a record whose command writes to stderr is H1 with SIGPIPE ignored; a leg that failed with no record means bash ended without a failed command: a signal, as SIGPIPE on its own write to a dead stderr (F72: the F-R3-1 symptom on delta's VM), an explicit exit, or pixi itself. The fsutil lines say whether D: is ReFS (runner-images #15315). A SIGPIPE trap that writes a record and dies of SIGPIPE again would show H1 too, but in a signal trap bash's LINENO is 1, and a builtin's write to a broken stdout would then print "write error: Broken pipe" where bash now dies silently (V, bash 5.2: ev/gamma-sigpipe/README.txt): not taken here, a menu after round 4 |
+
+- **scripts/env.sh**: the trap, set right after `set -euo pipefail`,
+  before env.sh's own command substitutions (cygpath, uname, sed):
+  `set -o errtrace` and an ERR trap whose handler writes only in the
+  script's own shell with errexit on (`$-` has e, BASH_SUBSHELL 0),
+  each record: time (UTC), rc, PIPESTATUS, file and line, command,
+  call chain (FUNCNAME@BASH_SOURCE:BASH_LINENO) and the three arrays,
+  PID, PPID, BASHPID, the stderr probe and fd 2's type, $0, PWD, bash's
+  version, `$-` and EPOCHREALTIME. The directory through `cygpath -u`
+  when cygpath is there (the raw value if it fails).
+- **build.zig**: R_ZIG_ERRTRAP_DIR joins volatile_env (as
+  R_ZIG_BOOTGATE_LIST, BLD-4).
+- **build-r.yaml, stress.yaml**: a first step on windows-11-arm (pwsh:
+  the directory, GITHUB_ENV, fsutil for C: and D:, `exit 0`) and a last
+  step `if: failure()` on windows-11-arm that uploads
+  $RUNNER_TEMP/errtrap as errtrap-<env>-<os>[-upstream]
+  (stress: errtrap-<env>-<os>-<dist>[-upstream]), 7 days,
+  if-no-files-found: ignore. actionlint 1.7.12 with shellcheck 0.11.0:
+  no finding before or after; env.sh's shellcheck findings are
+  6db481e's; `zig fmt --check build.zig` clean.
+- After round 4: the trap and the steps go with F-R3-1's fix, or stay
+  while it is open (a menu then).
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

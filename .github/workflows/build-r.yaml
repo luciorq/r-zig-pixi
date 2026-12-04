@@ -58,6 +58,24 @@ jobs:
     env:
       R_ZIG_BOOTGATE_LIST: "1"
     steps:
+      # F-R3-1 diagnostics (b15-release F72, R-D57), windows-11-arm only:
+      # pixi tasks there ended with status 1 and no message (round 3:
+      # fetch-zig, verify-tree). R_ZIG_ERRTRAP_DIR turns on
+      # scripts/env.sh's ERR trap, which writes a record of the command
+      # that ends a script into this directory and prints nothing; the
+      # last step uploads it when the job fails. Set by a step: job-level
+      # env cannot read the runner context. Also the volumes' file
+      # systems, as D: (the workspace, RUNNER_TEMP) may be ReFS on newer
+      # images.
+      - name: ERR trap directory and volumes (F-R3-1 diagnostics)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP errtrap
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
+          foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
+          exit 0
       - uses: actions/checkout@v7
       # SOURCE_DATE_EPOCH, the checked-out commit's time, for every step
       # below (b15 decision CX-F5 d): the `Built:` time of R's base
@@ -463,3 +481,13 @@ jobs:
           path: dist/wheel/*.whl
           if-no-files-found: error
           compression-level: 0  # a wheel is a zip
+      # The ERR trap's records (the first step), last, so that a failure
+      # in any step is in them.
+      - name: Upload the ERR trap records (F-R3-1 diagnostics)
+        if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: errtrap-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: ${{ runner.temp }}/errtrap
+          retention-days: 7
+          if-no-files-found: ignore

@@ -5219,16 +5219,18 @@ fn stagedBuiltTime(b: *std.Build) []const u8 {
 
 /// Variables that differ between two shells (an SSH client's port, a
 /// terminal's session) or two `pixi run`s (INIT_CWD, the directory a task
-/// was started from), and that no step reads; and R_ZIG_BOOTGATE_LIST,
+/// was started from), and that no step reads; R_ZIG_BOOTGATE_LIST,
 /// which only build.zig and bootgate's check read, from their own
-/// environment (final review BLD-1, BLD-4). A Run step that sets a
+/// environment (final review BLD-1, BLD-4); and R_ZIG_ERRTRAP_DIR, which
+/// only scripts/env.sh reads, a diagnostic that CI's windows-11-arm legs
+/// set (b15-release F72). A Run step that sets a
 /// variable holds a copy of the whole environment, and zig hashes every
 /// entry into the step's key (and bootgate's key has each gated step's
 /// environment), so with them the step would run again on every build.
 const volatile_env = [_][]const u8{
-    "SSH_CLIENT", "SSH_CONNECTION",      "SSH_TTY", "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
-    "WINDOWID",   "TERM_SESSION_ID",     "TMUX",    "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
-    "INIT_CWD",   "R_ZIG_BOOTGATE_LIST",
+    "SSH_CLIENT", "SSH_CONNECTION",      "SSH_TTY",           "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
+    "WINDOWID",   "TERM_SESSION_ID",     "TMUX",              "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
+    "INIT_CWD",   "R_ZIG_BOOTGATE_LIST", "R_ZIG_ERRTRAP_DIR",
 };
 /// The same, by prefix: pixi's own (e.g. PIXI_ENVIRONMENT_PLATFORMS, in
 /// no fixed order) and GitHub Actions'. The runner gives every step of a
