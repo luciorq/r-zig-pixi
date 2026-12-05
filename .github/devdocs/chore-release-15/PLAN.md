@@ -2,9 +2,10 @@
 
 Build 15 is not published yet. It is PR #61 (branch build15). CI round
 3 ran on head 6db481e (tree d7759fd63aea, lock 3e8d3cdbbc30, recipe
-number 15, 113 commits on main a1609ac, build 14's merge). Round 4, the
-final gate, runs on series 114 to 121 on top of it (this record is
-114). The release follows the merge, when the user decides it
+number 15, 113 commits on main a1609ac, build 14's merge), round 4 on
+7701375 (series 114 to 121, tree 51c6f6e63c42). Round 5, the final
+gate, runs on series 122 to 128 on top of it (122 brings this record
+up to round 4). The release follows the merge, when the user decides it
 (RELEASE.md "Publish"). This record then gets the publish run and the
 checks after it, as chore-release-14/PLAN.md has them for build 14.
 Build 14 was published on 2026-11-30 (run 46411525937).
@@ -31,13 +32,18 @@ keep their records in .github/devdocs/b15-*/:
   source mirror, PyPI; GitHub's per-step names out of the bootstrap's
   key (CX-F2, R-D53 b); bootgate keyed on bytes (F69, R-D55); one mode
   rule for archive members and macOS make and zip without the host's
-  SDK (C-1: F70, F71, R-D56); the windows-11-arm ERR trap (F72, R-D57).
+  SDK (C-1: F70, F71, R-D56); the windows-11-arm ERR trap (F72, R-D57),
+  on every windows-11-arm job since round 5 (R-D66); scenario 5's tree
+  retried on Windows (F73, R-D58); pkg-parity's message and evidence
+  (F74, F75, R-D59); on linux R's TLS stack and fontconfig under
+  private names and R's cairo module loading the tree's fonts.conf
+  (F76 to F80, R-D62, R-D63, R-D71).
 - b15-wheel: six PyPI wheels at 4.6.2.post15.
 - b15-blas: the openblas flavor on five platforms (win-arm64 withdrawn,
   OB5-R2 c) and `sessionInfo()`'s BLAS and LAPACK on Windows.
 - b15-recipe: rattler-build's linking check, r-zig-tcltk on win-arm64.
 - b15-stress: the Rust and Go rows, strict runs, the release gate, the
-  foldconst row, a report written whole.
+  foldconst and foldconst77 rows, a report written whole.
 - b15-docs: README, the release notes, the backlog's next-wave list.
 
 Commits (V, `git log a1609ac..6db481e`): 113. Series 001 to 107 (the
@@ -47,7 +53,67 @@ openblas flavor, OB5-R2 c) and 113 (build legs keep bootgate's lists,
 R-D54 b). Round 4 adds 114 (this record), 115 (bootgate on bytes,
 N15-24), 116 and 117 (C-1), 118 (the stress report written whole, no
 step limit), 119 (the wheel tests' pip cache), 120 (the foldconst row)
-and 121 (the F-R3-1 diagnostic trap).
+and 121 (the F-R3-1 diagnostic trap). Round 5 adds 122 (this record's
+round 4 gate), 123 (F73), 124 (F74, F75), 125 (F76 to F80: fonts and
+TLS), 126 (the trap on every windows-11-arm job, R4-N3), 127 (foldconst
+split, R4-N5) and 128 (stress.R offline, R-D69).
+
+## Gate on 7701375 (CI round 4)
+
+Round 4 ran series 114 to 121 on head 7701375 (tree 51c6f6e63c42),
+created 2026-12-04 by the user's block
+(b15/fixround-r4/final2/COMMANDS.txt). SOURCE_DATE_EPOCH: 1796384902
+(7701375's commit time) in the dispatches and the stress runs,
+1796384908 (the merge commit) in the pull request's runs. All 177 jobs
+have head_sha 7701375 and run_attempt 1. Each table was read row by
+row (V: b15/ci4r/synthesis.md, read-build/notes.md,
+read-stress/notes.txt, topics/notes.md; a critic's corrections W1 to W7
+applied, critic/notes.md). The findings R4-N1 to R4-N11 and the user's
+decisions R-D64 to R-D70 are in b15-release PLAN.md ("CI round 4 on
+7701375").
+
+| run | what | result |
+|---|---|---|
+| 47328506373 | build-r, pull_request, full tier | failure: 34 of 35 jobs that ran; windows-11-arm / full (job 145040911874) failed R's reg-tests-1c, `t2/t1 < 30` with 40, a timing flake (R4-N1, R-D64 a: rerun) |
+| 47328506235 | upstream-zig, pull_request | failure: 11 of 12; windows-11-arm / default (job 145037642785) verify-package scenario 5, mv "Permission denied" (b15-release F73; fixed by 123) |
+| 47328519835 | build.yaml dispatch A | success: 35 of 35 |
+| 47328523619 | build.yaml dispatch B | failure: 34 of 35; windows-11-arm / default (job 145095218956) pkg-parity, one rzig trace line missing on the zig path and no message (F74, F75; 124), so no check, no verify-package and no slim windows-11-arm archive in B |
+| 47328497556 | stress dispatch 1: conda-forge zig, tree and conda, strict, libs smoke | success: 18 jobs |
+| 47328502384 | stress dispatch 2: upstream zig | failure: macos-latest / tree (job 145033805217): DNS, Biobase and abind download-failed, DESeq2, scran and rstan skipped (R4-N2) |
+| 47328506721 | stress dispatch 3: the full variant | failure: macos-15-intel / tree / full (job 145044965622): about 12 minutes of DNS failures, 8 unexpected rows, none for a build reason (R4-N2) |
+| 47328511154 | stress dispatch 4: openblas, five runners | success: 10 jobs |
+| 47328515439 | the Windows on ARM probe | success: tok:rustup install-failed (?) as in rounds 1 to 3 |
+
+- V, the build runs: toolchain 24 of 24, conda-package 18 of 18 (every
+  package `_15`, names and build hashes PR == A == B == round 3); config
+  parity 75 of 75 (324 cases on linux and macOS, 333 on Windows);
+  verify-tree and smoke 75 of 75; pkg-parity 74 of 75; check 73 of 74
+  that ran; verify-package 57 of 58; wheels 18 of 18. No `##[error]` or
+  `##[warning]` beyond the failures.
+- V, the series: check skipped R's bootstrap on 74 of 74 legs and
+  verify-package on 58 of 58 (115, N15-24 fixed); A against B 0
+  differing PE, ELF or Mach-O members (round 3: 158 PE pairs), the 18
+  toolchain archives and 24 non-R wheels the same bytes, the R archives
+  only R's known classes (N15-4); 178 archives and wheels with modes
+  0644, 0755 and d755 only and macOS LC_BUILD_VERSION minos 13.0, sdk
+  27.0 (116, 117; C-1 itself needs a host chain, R4-N4); 30 of 30
+  stress reports written whole (118); 18 of 18 wheel tests (119);
+  foldconst fail-package on 10 of 10 macOS legs and ok on 19 of 19
+  others, win-64 for the first time (120; R4-N5); an errtrap artifact
+  for each of the 3 failed windows-11-arm jobs, each naming its script
+  line, and no silent exit (121; R4-N3).
+- V, stress: on the 29 full legs 0 missing, 0 extra and 0 mismatched
+  rows (53 targets on linux and macOS arm64, 52 on macOS x86_64 and
+  Windows), 0 timeouts; arrow on macos-15-intel ok 5 of 5 (29.0 to
+  52.8 min); the known non-ok rows as before (cxxmix ? on macos-latest,
+  arrow fail-abi on windows-latest and fail-package on windows-11-arm).
+
+Round 4's verdict (V): green but five jobs: R's timing test on
+windows-11-arm (a flake, R-D64), two windows-11-arm failures fixed or
+instrumented in round 5 (F73; F74 and F75), and two macOS stress legs
+lost to DNS (R4-N2). Round 5 (series 122 to 128) is the final gate,
+with the same nine runs; what it has to show is in b15-release PLAN.md
+("CI round 4 on 7701375", last paragraph).
 
 ## Gate on 6db481e (CI round 3)
 
@@ -136,7 +202,7 @@ Windows contract on all 26 Windows legs (CX-J1, fixed by 109c), and
 ran R's bootstrap again in check on 52 of 52 linux and macOS legs
 (CX-F2, fixed by 110; b15/DECISIONS.md, CI round 1).
 
-### Round 4: the final gate
+### Round 4: what it had to show
 
 The user's choice (b15/DECISIONS.md, "User answers (~00:00Z
 2026-12-04)"): one more round before the merge, on series 114 to 121,
@@ -149,8 +215,8 @@ difference (115, I), the archives' modes and macOS make and zip bytes
 (116, 117: the Windows wheels and macOS build-tools change once),
 foldconst fail-package on macOS and ok elsewhere (120), and an errtrap-*
 artifact if a windows-11-arm leg exits silently again (121). Its
-results go into a last docs commit after round 4, as build 14's final
-gate did (f171d9b).
+results are in "Gate on 7701375" (above); round 5 became the final gate
+(b15-release R-D64 to R-D70).
 
 ### Counts that changed since round 1 (V)
 
@@ -307,13 +373,13 @@ phase; SOURCE_DATE_EPOCH 1796317582):
 
 The list in chore-release-12/BACKLOG.md, "6c". Status from CI round 2
 (V) unless the line says otherwise; round 3 repeats every pass below
-(V, b15/ci3r/read-build/notes.md, read-stress/notes.txt), and round 4
-is the final gate. Log paths are under b15/ci2r/.
+(V, b15/ci3r/read-build/notes.md, read-stress/notes.txt), round 4 again
+but its five failures (Gate on 7701375), and round 5 is the final gate. Log paths are under b15/ci2r/.
 
 | item | status | evidence |
 |---|---|---|
-| The release gate: a PR with full-ci and upstream-zig, the four strict stress dispatches, the Windows on ARM probe, every table read row by row | round 3's nine runs on 6db481e read row by row (Gate); rounds 1 and 2 too; round 4 on 114 to 121 is the final gate | V: b15/DECISIONS.md "PR #61 fix round pushed"; b15/ci1/, b15/ci2r/, b15/ci3r/ |
-| CX-F2: every leg's check and verify-package print "bootstrap inputs unchanged" | not met on 6db481e. Round 2: verify-package skipped on every leg, check on 22 of 22 macOS legs, 21 of 26 linux, 15 of 26 Windows (F-R2-5). Round 3: check reran on 13 of 74 legs, verify-package on 1 of 49. Cause found (b15-release F69), fixed by 115 (R-D55); round 4 shows it (N15-24) | V: critic/cxf2-all.tsv, handover-checks.tsv (c)1.1 and (c)1.2; late-macos/build/notes.txt; b15/ci3r/read-build/cxf2.tsv |
+| The release gate: a PR with full-ci and upstream-zig, the four strict stress dispatches, the Windows on ARM probe, every table read row by row | round 3's nine runs on 6db481e and round 4's on 7701375 read row by row (Gate); rounds 1 and 2 too; round 5 on 122 to 128 is the final gate | V: b15/DECISIONS.md "PR #61 fix round pushed"; b15/ci1/, b15/ci2r/, b15/ci3r/ |
+| CX-F2: every leg's check and verify-package print "bootstrap inputs unchanged" | met on 7701375: check skipped on 74 of 74 legs, verify-package on 58 of 58 (115). Not met on 6db481e. Round 2: verify-package skipped on every leg, check on 22 of 22 macOS legs, 21 of 26 linux, 15 of 26 Windows (F-R2-5). Round 3: check reran on 13 of 74 legs, verify-package on 1 of 49. Cause found (b15-release F69), fixed by 115 (R-D55); round 4 shows it (N15-24) | V: critic/cxf2-all.tsv, handover-checks.tsv (c)1.1 and (c)1.2; late-macos/build/notes.txt; b15/ci3r/read-build/cxf2.tsv |
 | Two dispatches of one commit (SOURCE_DATE_EPOCH, b15-release F57, F60) | round 2: the 15 comparable toolchain group archives, the 16 group wheels and the Windows zips of one tree are the same bytes in A and B; macOS not comparable (F-R2-3). Round 3: all 18 toolchain archives and 4 of 6 wheels per OS the same; the base and recommended archives and the r_zig and r_zig_recommended wheels differ only by clocks, tempdir() paths, the .rdx indexes and RECORD, on Windows the PE TimeDateStamp and RSDS GUID (158 members, plus the 24 of the zip A did not make: round 2's 182) and Meta/package.rds folding (4 members); macOS, compared for the first time, only by the first four (b15-release F60's open item, N15-4) | V: archives/shatable.tsv, archives/analysis/pe-diff.tsv; handover-checks.tsv (c)5.1 to (c)5.5; b15/ci3r/read-build/archives/ |
 | windows-11-arm: ND-D6's launcher | pass, conda-package win-arm64 3 of 3: "the launcher's 87 names ... and cygpath from R: OK" | V: build-pkg/logs/144009581765.log:5868 |
 | windows-11-arm: F32's rule | pass: "== DLL closure verified" on 12 of 12 windows-11-arm legs | V: build-windows/logs/144025152728.log:973 |
@@ -329,6 +395,7 @@ is the final gate. Log paths are under b15/ci2r/.
 | CA-4 (openblas threads) | not slower: the arm64 openblas contract took 177, 188 and 198 s against default's 204, 205 and 192 s (PR, A, B) | V: build-linux/step-times.tsv |
 | The DLL scan (dispatch 1 Windows, "all UCRT"; not a 6c line, the handover's (c)3) | no CI source: no dllscan in the workflows, stress scripts or logs (round 3 the same). The hosts' scans of the full Windows stress: 120 DLLs, 0 bad imports, 0 msvcrt, all UCRT, the synchronization API set only in gifski.dll and magick.dll (kappa and delta's VM, round 2; kappa round 2 of b15-langs, PLAN.md:826-828) | V: b15/final/chain-kappa-r2/logs/kappa/all-cf/dllscan.log:1-2, chain-vm-r2/logs/vm/all-cf/dllscan.log:1-2 |
 | ST12 | sent 2026-12-02 (next section) | V |
+| C-1 on the hosts (R4-N4) | open: after round 5's isolation tests, omega's linux-64 toolchain groups and omicron's macOS build-tools at SOURCE_DATE_EPOCH 1796384902 against dispatch A's shas | b15/ci4r/critic/A-tc.txt; b15-release R4-N4 |
 
 ## ST12: the stress lane's message to libs-zig-pixi
 
@@ -348,7 +415,7 @@ is the final gate. Log paths are under b15/ci2r/.
 
 ## Decisions and the open ones (the user's)
 
-From b15/DECISIONS.md (V); none open blocks round 4.
+From b15/DECISIONS.md (V); none open blocks round 5.
 
 | id | what | options and status | record |
 |---|---|---|---|
@@ -359,6 +426,7 @@ From b15/DECISIONS.md (V); none open blocks round 4.
 | stress limit | F-R2-6, the job's 360 minutes | decided (2026-12-04): no step limit; the report written whole and a summary step (118); follow-ups N15-26 | b15-stress D22 |
 | round 4 | one more round before the merge | decided (2026-12-04): round 4 with the fixes, then the merge | b15/DECISIONS.md "User answers (~00:00Z 2026-12-04)" |
 | F-R3-1 | the windows-11-arm silent exits | decided (2026-12-04): the diagnostic ERR trap (121); TRAP-1 a, 121 as it is (no SIGPIPE record) | b15-release R-D57; N15-27 |
+| round 5 | round 4's five failures and its findings | decided (2026-12-04): F73 (R-D58 a), F74 and F75 (R-D59 a), the fonts and TLS isolation (R-D60 to R-D63, R-D71), reg-tests-1c a flake to rerun (R-D64 a), a stress source cache in the backlog (R-D65, N15-32), the trap on every windows-11-arm job (R-D66, R-D68 a), foldconst split (R-D67), stress.R offline (R-D69 b), their platform parts in round 5's CI (R-D70 a) | b15-release, "CI round 4 on 7701375", F73 to F80 |
 | FOLD | F-flang-fold for build 15 | decided (2026-12-04): ship with a known-issue note (NOTES.md) and the foldconst guard row (120); the fix: flang-pixi's next item, then a small r-zig build 16 that pins it (N15-28) | Known issues, below; b15-stress D24 |
 | MACHO | F-macho-addend | decided (2026-12-04): build 15 ships with a known-issue note; a post-link bind check in rzig in build 16 (both zigs); an upstream zig report, filed by the user from b15/macho-addend/upstream/zig-issue-draft.md; a conda-forge feedstock patch only if upstream is slow (N15-25) | Known issues, below |
 | BLD-5 | gen-subst.sh's four CC_VER and FC_VER lines, put back by hand after a capture | open: (a) two sed lines in gen-subst.sh, the guard kept; (b) as now; (c) into Zig with `zig build conda` (N15-1) | b15-rzig PLAN.md, "BLD-5" |
@@ -369,7 +437,7 @@ From b15/DECISIONS.md (V); none open blocks round 4.
 | PKG-10 | setup-pixi's pixi 0.85.0 (CI pins 0.84.2, which reads the lock) | open | b15-release PKG-10; BACKLOG N15-13 |
 | REC-21 | its rest: the older records' tool mentions, zigbuild/tools/rzig/testdata/win-syms.o's build path | open | BACKLOG N15-13 |
 | U-R2 | the upstream reports: OpenBLAS (draft 4), R (draft 5) | a: drafted as files; posting them is the user's (I: not posted yet) | b15-blas UPSTREAM-DRAFTS.md |
-| the release | merge PR #61, the rehearsal, the publish | the user's call, after round 4's reading | RELEASE.md |
+| the release | merge PR #61, the rehearsal, the publish | the user's call, after round 5's reading | RELEASE.md |
 
 ## Known issues (build 15 ships with them)
 

@@ -1001,6 +1001,78 @@ Windows VM: logs/delta/, ev/delta/).
 - After round 4: the trap and the steps go with F-R3-1's fix, or stay
   while it is open (a menu then).
 
+## CI round 4 on 7701375: the read and the user's decisions (PR #61, 2026-12-04)
+
+Round 4 ran series 114 to 121 on head 7701375 (tree 51c6f6e63c42):
+the pull request's build-r 47328506373 and upstream-zig 47328506235,
+build.yaml dispatches A 47328519835 and B 47328523619, stress
+dispatches 47328497556 (conda-forge zig, tree and conda), 47328502384
+(upstream zig), 47328506721 (full), 47328511154 (openblas, five
+runners) and the Windows on ARM probe 47328515439. Each table was read
+row by row, with a critic's second reading (b15/ci4r/synthesis.md;
+read-build/, read-stress/, topics/, critic/). chore-release-15/PLAN.md
+has the gate's table ("Gate on 7701375").
+
+- V: 177 jobs, 171 ran, 5 failed. PR windows-11-arm / full: R's
+  reg-tests-1c (R4-N1); upstream-zig windows-11-arm / default: F73;
+  B windows-11-arm / default: pkg-parity (F74, F75); stress dispatch 2
+  macos-latest / tree and dispatch 3 macos-15-intel / tree / full: DNS
+  (R4-N2). No row set had a missing, extra or mismatched row on the 29
+  full legs; no timeout; arrow on macos-15-intel ok 5 of 5.
+- V, the series: 115 met (check skipped R's bootstrap on 74 of 74 legs,
+  verify-package on 58 of 58; A against B 0 differing PE, ELF or
+  Mach-O members); 116 and 117 met for the modes (178 archives and
+  wheels: 0644, 0755 and d755 only) and the macOS SDK fields (minos
+  13.0, sdk 27.0), C-1 itself needs a host chain (R4-N4); 118 met for
+  the report written whole (the unfinished path did not run); 119 met
+  (the cache's place not shown by the logs); 120 met (foldconst
+  fail-package on 10 of 10 macOS legs, ok on 19 of 19 others, win-64
+  for the first time), with R4-N5; 121 met (an errtrap artifact for each
+  of the 3 failed windows-11-arm jobs, each naming its script line; no
+  silent exit), with R4-N3.
+
+| id | tag | finding and evidence |
+|---|---|---|
+| R4-N1 | V for the failure, I for the cause | **reg-tests-1c's `stopifnot(t2/t1 < 30)` (R's tests/reg-tests-1c.R:54-62) failed with 40 on windows-11-arm / full (job 145040911874).** Windows' process time comes from GetProcessTimes in 15.625 ms ticks, floored to 0.01 s (sys-win32.c:189-192), so with t1 at the floor three ticks of t2 fail it. 2 failures in 22 windows-11-arm runs (rounds 2 to 4 and an earlier one, 2026-11-23), both exactly 40, on two images; never on windows-latest |
+| R4-N2 | V | **Stress macOS legs lose downloads to DNS outages.** Dispatch 2 macos-latest / tree: the dependencies Biobase and abind download-failed ("Could not resolve hostname"), so the targets DESeq2, scran and rstan (!) were skipped; dispatch 3 macos-15-intel / tree / full: 12 such lines over about 12 minutes, 3 targets and 9 dependencies download-failed, 6 targets (!) skipped. 3 tries do not outlast it. No row failed for a build reason |
+| R4-N3 | V for the gap | **121's trap does not cover every windows-11-arm job:** the toolchain jobs (toolchain.yaml, in build-r, upstream-zig and stress runs) and build.yaml's conda-package win-arm64 job set no R_ZIG_ERRTRAP_DIR, so a silent exit there leaves no record |
+| R4-N4 | I | **C-1 (archive bytes across hosts) cannot be shown by CI:** it needs a host chain at the CI's SOURCE_DATE_EPOCH 1796384902 (omega's linux-64 toolchain groups, omicron's macOS build-tools) compared with dispatch A's shas (b15/ci4r/critic/A-tc.txt) |
+| R4-N5 | V | **foldconst's fixed-form half (fold77.f) was never compiled on macOS:** fold.f90 stops the package's build first on 10 of 10 macOS legs |
+| R4-N6 | V for the shas | osx-64 and osx-arm64 extras archives have one sha (conda 9af904cbd6d5, upstream f11b156a9437): the extras look platform-independent (I) |
+| R4-N7 | V for the pick | B windows-latest's OpenBLAS picked Haswell on an EPYC 9V45 (job 145095219806:1045-1046); linux picked Cooperlake on that CPU in round 3. Speed, not correctness |
+| R4-N8 | V for the rename, I for round 3 | On 3 windows-11-arm legs check's stamp saw one zig-cache `o/<hash>` directory renamed with the same content digest; 115's byte key absorbed it, and it may explain round 3's windows-11-arm bootstrap reruns |
+| R4-N9 | V | The Windows wheels record create_system 0 but carry Unix mode bits (make-wheel.py sets the bits only); harmless (I) |
+| R4-N10 | V for the times | Some legs ran longer than in round 3 (macos-15-intel / minimal 62.7 to 80.3 min, UP windows-11-arm / default 37.6 to 57.5 min; longest 97.5 min): runner variance (I) |
+| R4-N11 | V | windows-11-arm build legs ran on image 20261127.230.1 (round 3: 20261123.225.2); its toolchain jobs stayed on 20261123.225.2 |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D64 | R4-N1, reg-tests-1c on windows-11-arm | **(a) accept it as a known timing flake and rerun the leg**; (b) patch the test in our R; (c) let reg-tests-1c fail on windows-11-arm only; (d) report it to R-core | The user's choice (a), 2026-12-04 (b15/DECISIONS.md). R's tests stay as R ships them (CRAN compatibility); (d) stays possible |
+| R-D65 | R4-N2, stress downloads during DNS outages | **a backlog row: a CRAN and Bioconductor source cache keyed by the package list, next wave (N15-32)**; retries with backoff | The user, 2026-12-04. The legs are rerun meanwhile |
+| R-D66 | R4-N3, the trap's coverage | **the trap on every windows-11-arm job in round 5: toolchain.yaml and build.yaml's conda-package win-arm64 job** | The user, 2026-12-04 |
+| R-D67 | R4-N5, foldconst's two halves | **split them in round 5: foldconst keeps fold.f90, a new local package foldconst77 holds fold77.f, its own row** | The user, 2026-12-04. Each half is then compiled on its own on every OS |
+| R-D68 | how the conda-package job's variable reaches the recipe's build script | **(a) a recipe secret (`secrets: [R_ZIG_ERRTRAP_DIR]`)**; (b) no recipe change, conda-consume only; (c) `env:` with env.get | The user's choice (a), 2026-12-04 (b15/r5/small/verdict.md). rattler-build 0.80.1 clears the script's environment; a secret reaches build.sh, records only its name and keeps every build string (render and two full linux-64 builds, set and unset); (c) records the runner's path |
+| R-D69 | stress.R reads the repository index when every target is a local row, and so fails offline | (a) a finding for a later wave; **(b) fix it in round 5: no index when all targets are local** | The user, 2026-12-04 |
+| R-D70 | where the platform parts of R-D66 to R-D68 are checked | **(a) round 5's full CI: the win-arm64 conda-package and toolchain traps, foldconst77 on both macOS arches (fail-package expected)**; (b) omicron by hand first | The user's choice (a), 2026-12-04 |
+
+R4-N4's chain (the same answer of the user, no id of its own) runs
+after round 5's isolation tests: omega's linux-64 toolchain groups and
+omicron's macOS build-tools at SOURCE_DATE_EPOCH 1796384902, against
+b15/ci4r/critic/A-tc.txt.
+
+Round 5 (series 122 to 128 on 7701375): 122 is this record; 123 F73
+(R-D58); 124 F74 and F75 (R-D59); 125 F76 to F80 (R-D60 to R-D63,
+R-D71); 126 R4-N3 (R-D66, R-D68); 127 R4-N5 (R-D67); 128 R-D69. R-D66
+to R-D69 have no section of their own: this table and their commits'
+messages are their record. What round 5 has to show, beyond round 4's
+rows: upstream-zig green (a tree_retry note and the holders report if a
+rename is refused), pkg-parity green on every leg (F75's evidence if
+it recurs), reg-tests-1c counted on every windows-11-arm leg, the
+fonts and TLS checks on every OS, the stress rows curl, openssl, gert,
+systemfonts, Rsamtools and sf on linux, foldconst77 fail-package on
+macOS and ok elsewhere, and an errtrap-* artifact for any failed
+windows-11-arm job, toolchain and conda-package included.
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests
