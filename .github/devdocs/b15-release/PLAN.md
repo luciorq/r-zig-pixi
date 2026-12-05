@@ -1217,6 +1217,48 @@ run in this round.
 | R5-N1 | V | stress 47471312904 macos-15-intel / tree: 5 downloads "Could not resolve hostname" (RcppParallel, charport, fstcore, libgeos, filelock) within 6 s, so 7 rows (!) skipped or download-failed; every other row as expected (foldconst and foldconst77 fail-package, their macOS expect). The network (R4-N2's kind; the package cache is in the backlog) |
 | R5-N2 | V for the rows, I for the cause | stress 47471315907 ubuntu-latest / tree (upstream zig): ps's download "SSL connect error" 3 times, so rstan (!) skipped; the other 123 dependencies downloaded with the same R. No certificate text: a connection error to the mirror. The same tree's TLS checks passed in build-r |
 
+## CI round 6 on 079a4d2: R6-N1 to R6-N6, R-D72, R-D75 (PR #61, the gate, 2026-12-05)
+
+Round 6 (head 079a4d2, series 130 to 132): build-r on the PR
+47509675395, the build dispatches A 47509682996 and B 47509685817,
+upstream-zig 47509675283; stress 47509665496 (distribution both),
+47509669018 (upstream zig), 47509672454 (full), 47509675439 (openblas),
+47509679455 (windows-11-arm conda, rustup and cgo); the user's reruns
+47520673581 (windows-11-arm, tree, full) and 47509665496 attempt 2 (its
+three macOS legs). Each table read row by row (b15/ci6r/).
+
+- V: build-r on the PR 37 of 37 jobs; upstream-zig 12 of 12; the PR's
+  checks 47 pass, 2 skipped. F81 fixed: every Windows leg passed "rzig
+  tests" and went on to verify-package. Round 5's open items, from the
+  job logs: "R's libcurl verified private: libcurl.dll imports no
+  libssl/libcrypto (Schannel)" on windows-latest and windows-11-arm;
+  private names verified on every unix leg (linux-aarch64 and osx-64
+  included); fonts verified on the default and full legs; TLS trust
+  and "packages' libcurl verified apart from R's ... either order" on
+  the 12 unix default, full and minimal legs (no offline skip); the
+  wheel test on all 6 minimal legs; conda-package 6 of 6, windows-11-arm
+  with the ERR trap set.
+- V: stress upstream zig, openblas and windows-11-arm conda:
+  Unexpected 0 on every leg, dependencies 127 ok; the known non-ok rows
+  as in round 5 (arrow fail-abi on windows-latest and fail-package on
+  windows-11-arm, foldconst and foldconst77 fail-package on macOS,
+  cxxmix ? on macos-latest, arrow ? on macos-15-intel, tok:rustup ?).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| R6-N1 | V for the shape, I for the cause | stress 47509672454 windows-11-arm / toolchain (job 145641876913), verify-toolchain: "== layout verified: 21451 files" and 7.4 s later status 1, no message; R_ZIG_ERRTRAP_DIR set and no record: the third F-R3-1 occurrence, the first with the trap on; per R-D57 bash ended without a failed command in its shell. Its tree job then found no toolchain groups. Rerun 47520673581 (the leg dispatched alone): toolchain and tree / full passed, Unexpected 0 |
+| R6-N2 | V for the rows, I for the cause | stress 47509665496 macos-latest / tree: arrow (!) timeout at 60.04 min (17.6 to 18.9 min on this leg in rounds 4 and 5); its log ends inside libarrow's cmake at the bundled AWS SDK step, which fetches sources; runner speed normal (arrow:source ok, 19.67 min); the same job lost DNS twice later, so DESeq2, scran and mlpack (!) skipped. A dependency fetch with no timeout stalled (I); the stress source cache of build 16 covers arrow's third-party sources |
+| R6-N3 | V | the same run's macos-15-intel / tree: its table Unexpected 0; the job failed only in "Upload the report and logs": "Failed to CreateArtifact: Unable to make request: ENOTFOUND" |
+| R6-N4 | V | the same run's macos-15-intel / conda: bitops "Could not resolve hostname" 3 times, so Rsamtools (!) skipped; all else as expected |
+| R6-N5 | V | stress 47509672454 macos-15-intel / tree / full: Unexpected 13, all DNS (hdf5r, gsl, nloptr, gmp, glue, charport, libgeos, filelock; one nloptr "Failure when receiving data from the peer"); no build or test failure |
+| R6-N6 | V | archives, dispatch A against B (one commit): the 18 toolchain group archives the same bytes; every R base and recommended archive different. In the slim zips only R's databases differ: win-64 methods.rdb, methods.rdx and tools/help/tools.rdb; win-arm64 those and methods' and tools' Meta/package.rds; no .dll or .exe (R-D55's strip holds, as in round 4). The rest is N15-4 |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D72 | F-R3-1 after its third occurrence | **(a) merge with it as a known windows-11-arm flake under the rerun policy; the next diagnostic (a SIGPIPE trap and a watcher recording the child's status) in build 16**; (b) that trap now as a round 7; (c) a retry wrapper (hides real failures, R-D57) | The user's choice, 2026-12-05. A rerun passed each time; a round 7 for diagnostics only delays the merge |
+| R-D75 | rerun R6-N5's leg | **(a) no rerun**: round 6 changes nothing a macOS stress row builds or loads (vendor.zig's linux match, tls-bind.R and its step, docs), and round 5's full run had that leg at Unexpected 0 with these rows ok; (b) rerun | The user's choice, 2026-12-05 |
+| R-D76 | merge before the last macOS legs | **(a) the gate commit and the merge now**; the late legs (dispatch A's and B's macOS legs, the archive comparison's macOS part; stress 47509665496 attempt 2) read after the merge as a record; (b) wait | The user's choice, 2026-12-05: the PR run's macOS legs passed on the same commit, and the late legs cannot change a gate result |
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

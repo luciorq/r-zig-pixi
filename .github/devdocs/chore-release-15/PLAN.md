@@ -3,9 +3,10 @@
 Build 15 is not published yet. It is PR #61 (branch build15). CI round
 3 ran on head 6db481e (tree d7759fd63aea, lock 3e8d3cdbbc30, recipe
 number 15, 113 commits on main a1609ac, build 14's merge), round 4 on
-7701375 (series 114 to 121, tree 51c6f6e63c42). Round 5, the final
-gate, runs on series 122 to 128 on top of it (122 brings this record
-up to round 4). The release follows the merge, when the user decides it
+7701375 (series 114 to 121, tree 51c6f6e63c42), round 5 on 089d87e
+(series 122 to 129), round 6, the final gate, on 079a4d2 (series 130
+to 132, tree 029e48beec74); 133 is this record of it. The merge follows
+round 6 (R-D76); the release follows the merge, when the user decides it
 (RELEASE.md "Publish"). This record then gets the publish run and the
 checks after it, as chore-release-14/PLAN.md has them for build 14.
 Build 14 was published on 2026-11-30 (run 46411525937).
@@ -56,7 +57,46 @@ step limit), 119 (the wheel tests' pip cache), 120 (the foldconst row)
 and 121 (the F-R3-1 diagnostic trap). Round 5 adds 122 (this record's
 round 4 gate), 123 (F73), 124 (F74, F75), 125 (F76 to F80: fonts and
 TLS), 126 (the trap on every windows-11-arm job, R4-N3), 127 (foldconst
-split, R4-N5) and 128 (stress.R offline, R-D69).
+split, R4-N5), 128 (stress.R offline, R-D69) and 129 (the host checks
+before CI, C-1 met). Round 6 adds 130 (F81: vendor.zig's module match
+on a Windows host), 131 (F82: tls-bind.R's network errors a skip) and
+132 (round 5's record); 133 records round 6, the gate.
+
+## Gate on 079a4d2 (CI rounds 5 and 6)
+
+Round 5 ran series 122 to 129 on 089d87e. Its Windows build legs all
+stopped at "rzig tests" (F81, a test of vendor.zig's linux renaming on
+a Windows host), and tls-bind.R failed on a DNS timeout in one macOS
+leg (F82); its stress runs had only network rows (R5-N1, R5-N2), and
+its full and openblas runs Unexpected 0 on every leg. Round 6 ran
+130 to 132 on 079a4d2, created 2026-12-05 by the user's block
+(b15/fixround-r6/final/COMMANDS.txt), and is the gate. Read row by row
+(V: b15/ci6r/; findings R6-N1 to R6-N6 and the user's R-D72, R-D75,
+R-D76 in b15-release PLAN.md, "CI round 6 on 079a4d2").
+
+| run | what | result |
+|---|---|---|
+| 47509675395 | build-r, pull_request, full tier | success: 37 of 37 (toolchain 6, default, full and minimal 6 each, openblas 5, conda-package 6); the PR's checks 47 pass, 2 skipped |
+| 47509675283 | upstream-zig, pull_request | success: 12 of 12 |
+| 47509682996, 47509685817 | build.yaml dispatches A and B | linux and Windows legs success; their macOS legs still in GitHub's queue at the merge (R-D76: read after it). A against B: 18 of 18 toolchain archives the same bytes, R archives only N15-4's classes, no PE member different (R6-N6) |
+| 47509665496 | stress 1: tree and conda, strict, libs smoke | failure: three macOS legs, all network (R6-N2 arrow timeout in a source fetch and DNS skips, R6-N3 the artifact upload, R6-N4); the other 9 legs Unexpected 0; attempt 2 of the three legs after the merge |
+| 47509669018 | stress 2: upstream zig | success: 6 of 6 legs Unexpected 0 |
+| 47509672454 | stress 3: the full variant | failure: windows-11-arm toolchain, F-R3-1 (R6-N1; rerun 47520673581 success, Unexpected 0); macos-15-intel DNS, 13 rows (R6-N5, no rerun, R-D75); the other 4 legs Unexpected 0 |
+| 47509675439 | stress 4: openblas, five runners | success: Unexpected 0 |
+| 47509679455 | the Windows on ARM probe | success: tok:rustup install-failed (?) as before |
+
+- V, round 5's open items now shown: Windows' libcurl private
+  (Schannel, no libssl or libcrypto import) on both Windows arches;
+  private names on linux-aarch64 and osx-64 as on the other unix legs;
+  fonts on the default and full legs; the packages' libcurl apart from
+  R's in either order on the 12 unix default, full and minimal legs;
+  the wheel test on 6 of 6; the ERR trap on windows-11-arm's
+  conda-package job; foldconst77 fail-package on macOS as expected
+  for flang-zig build 0 (build 16 pins build 1, N15-28).
+
+Verdict (V): every failure of round 6 is the network (R6-N2 to R6-N5)
+or F-R3-1 (R6-N1, rerun green); no build, check or test failure. The
+gate is met.
 
 ## Gate on 7701375 (CI round 4)
 
@@ -416,7 +456,7 @@ gate. Log paths are under b15/ci2r/.
 
 ## Decisions and the open ones (the user's)
 
-From b15/DECISIONS.md (V); none open blocks round 5.
+From b15/DECISIONS.md (V); none open blocks the merge.
 
 | id | what | options and status | record |
 |---|---|---|---|
@@ -438,7 +478,10 @@ From b15/DECISIONS.md (V); none open blocks round 5.
 | PKG-10 | setup-pixi's pixi 0.85.0 (CI pins 0.84.2, which reads the lock) | open | b15-release PKG-10; BACKLOG N15-13 |
 | REC-21 | its rest: the older records' tool mentions, zigbuild/tools/rzig/testdata/win-syms.o's build path | open | BACKLOG N15-13 |
 | U-R2 | the upstream reports: OpenBLAS (draft 4), R (draft 5) | a: drafted as files; posting them is the user's (I: not posted yet) | b15-blas UPSTREAM-DRAFTS.md |
-| the release | merge PR #61, the rehearsal, the publish | the user's call, after round 5's reading | RELEASE.md |
+| F-R3-1, round 6 | its third occurrence (R6-N1) | decided (2026-12-05): a known windows-11-arm flake under the rerun policy; a SIGPIPE trap and a watcher in build 16 | b15-release R-D72; N15-27 |
+| R6-N5 | rerun the network-lost full leg | decided (2026-12-05): no rerun (round 6 touches nothing it builds; round 5 had it at Unexpected 0) | b15-release R-D75 |
+| the merge | before the last macOS dispatch legs | decided (2026-12-05): gate commit and merge now, the late legs read after | b15-release R-D76 |
+| the release | merge PR #61, the rehearsal, the publish | the merge: decided (R-D76); the rehearsal and the publish: the user's call (no release for now) | RELEASE.md |
 
 ## Known issues (build 15 ships with them)
 
