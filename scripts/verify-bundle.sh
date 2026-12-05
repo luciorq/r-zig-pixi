@@ -3171,12 +3171,56 @@ if [ "$pass" = toolchain ]; then
       echo "   ${a##*/}: longest member ${longest%% *} characters under $TOP/"
     done
   fi
+  # tree_retry <tree> <command...>: Windows refuses to rename or delete a
+  # directory while a process holds a file in it open without delete
+  # sharing, or has its current directory in it (a running exe or a
+  # loaded DLL does not stop it: delta's and omicron's VMs), and one can
+  # for a moment after relocate-check.R returns (b15-release F73:
+  # windows-11-arm's mv, "Permission denied", upstream-zig run
+  # 47328506235). There the command is tried 5 times, with 10 s of sleeps
+  # between; after the first refusal scripts/tree-holders.ps1 (before
+  # try 2) prints the processes that hold a file of the tree open, run
+  # from it or load a module from it, those started in the last 10
+  # minutes, and Defender's state, to the log and, when the leg sets
+  # R_ZIG_ERRTRAP_DIR, to a file in that directory (uploaded when the
+  # job fails). PSModulePath is left out as a precaution: the step's
+  # pwsh puts PowerShell 7's module directories in it (no failure seen on
+  # delta's or omicron's VM, even with only those directories). RZ_TREE
+  # reaches env through its environment, not its command line, so the
+  # report does not list env as naming the tree. A refusal that outlasts
+  # the tries ends with an error line and the command's status; elsewhere
+  # the command runs once, as before. A mv is not tried again once its
+  # source is gone or its target exists, so a retry never moves the tree
+  # into the target.
+  tree_retry() {
+    local tree="$1" i rc out
+    shift
+    if [ "$OS" != windows ]; then "$@"; return; fi
+    for i in 1 2 3 4 5; do
+      "$@" && rc=0 || rc=$?
+      if [ "$rc" = 0 ]; then
+        [ "$i" = 1 ] || echo "   note: $1 of ${tree##*/} succeeded at try $i, after Windows refused it (b15-release F73)"
+        return 0
+      fi
+      [ "$i" != 5 ] && [ -d "$tree" ] && { [ "$1" != mv ] || [ ! -e "${!#}" ]; } || break
+      if [ "$i" = 1 ]; then
+        out="$(RZ_TREE="$(w "$tree")" env -u PSModulePath "$sys32/WindowsPowerShell/v1.0/powershell.exe" -NoLogo -NoProfile \
+          -NonInteractive -ExecutionPolicy Bypass -File "$(w "$ROOT/scripts/tree-holders.ps1")" 2>&1 | tr -d '\r')" || true
+        printf '%s\n' "$out" | sed 's/^/   /'
+        [ ! -d "${_rz_errtrap_dir:-}" ] ||
+          printf '%s\n' "$1 ${tree##*/}" "$out" 2> /dev/null > "$_rz_errtrap_dir/holders.$$.$SECONDS.log" || true
+      fi
+      sleep "$i"
+    done
+    echo "error: $1 of ${tree##*/} failed (exit $rc) at try $i of 5 (b15-release F73)" >&2
+    return "$rc"
+  }
   relocate_r "$rl_root" install ||
     { echo "error: relocate-check.R failed in ${rl_names[0]} (the archives as the OS's tools extract them)" >&2; exit 1; }
-  mv "$rl_root" "$rl_moved"
+  tree_retry "$rl_root" mv "$rl_root" "$rl_moved"
   relocate_r "$rl_moved" moved ||
     { echo "error: relocate-check.R failed after ${rl_names[0]} was renamed ${rl_names[1]}" >&2; exit 1; }
-  rm -rf "$rl_moved"
+  tree_retry "$rl_moved" rm -rf "$rl_moved"
   echo "== scenario 5 verified: the OS's extractors, a non-ASCII root (${rl_names[0]}), packages built there (rzig build, make, Fortran R CMD SHLIB) load after a move (${rl_names[1]}), where one more builds"
 fi
 

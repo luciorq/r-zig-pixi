@@ -1073,6 +1073,29 @@ systemfonts, Rsamtools and sf on linux, foldconst77 fail-package on
 macOS and ok elsewhere, and an errtrap-* artifact for any failed
 windows-11-arm job, toolchain and conda-package included.
 
+## F73: a refused rename of scenario 5's tree on Windows (PR #61, after round 4, 2026-12-04)
+
+In CI round 4 (head 7701375) upstream-zig run 47328506235's
+windows-11-arm leg (job 145037642785) failed in verify-package's
+scenario 5: right after "relocate-check: install OK",
+`mv "$rl_root" "$rl_moved"` (scripts/verify-bundle.sh:3176) printed
+"Permission denied" and the step ended with status 1. F72's trap wrote
+one record (errtrap.613.log): rc=1, the mv at line 3176, stderr alive
+(fd 2 a pipe), so not F-R3-1's silent shape. No earlier log in b15/ has
+it. Tests: b15/r5/mvhold/ (vm-delta, vm-omicron, review: round 1;
+vm2-delta, vm2-omicron, review2: round 2; vm3-delta: round 3; the
+verdicts verdict.md and verdict2.md).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F73 | V for the retry and the report, I for the cause | **Windows refused the rename of scenario 5's tree for a moment after R ran in it; what refuses one is a file of the tree held open without delete sharing, or a process whose current directory is in the tree, not a running exe or a loaded DLL.** delta's Windows Server 2025 VM (x64, Git bash 5.3.15, Windows PowerShell 5.1.26100.7462) and omicron's Windows 11 ARM64 VM (Git bash 5.3.20 under emulation, PowerShell 5.1.26100.9457), each reset to golden before and after: a plain mv of a directory fails with "Permission denied" and rm -rf with "Device or resource busy" (after deleting the rest) while a file in it is open without FILE_SHARE_DELETE (H3) or a process has its current directory in it (H4); an exe running from it (by its long or 8.3 path), a native DLL loaded from it (LoadLibraryW) and a .NET assembly loaded with LoadFile do not stop either. runner-images' Configure-WindowsDefender.ps1, which the windows-11-arm image runs too, turns real-time monitoring off and excludes C:\ and D:\; both VMs report RealTimeProtectionEnabled=False (I for the runner: Windows 11 may undo some of those settings). relocate_r has no cd: the places where a process of the check has its current directory in the tree are relocate-check.R's R CMD SHLIB in <root>/relocate-shlib (relocate-check.R:125-127) and the Rscript untar from <root> (verify-bundle.sh:3160). **tree_retry** (verify-bundle.sh): on Windows the command is tried 5 times with 1+2+3+4 s of sleeps; a mv is not tried again once its source is gone or its target exists; a refusal that outlasts the tries prints an error line and returns the command's status; elsewhere the command runs once. **scripts/tree-holders.ps1**, run once after the first refusal (Windows PowerShell 5.1, PSModulePath unset, RZ_TREE in its environment, not on a command line), prints: the processes holding a file of the tree open (Restart Manager, rstrtmgr.dll; paths of 260 or more characters left out and counted, as one of them makes RmRegisterResources fail with 29; RmGetList asked again on 234), the processes that run from the tree, load a module from it or name it, those started in the last 10 minutes with parent and command line (H4 shows only there), and Defender's state; to the log and, when the leg sets R_ZIG_ERRTRAP_DIR, a holders.*.log file there. Results (round 3, delta): no holder exit 0 in 3.8 s; H3 named (also a holder that lets go after 3 s, 3 of 3, which round 2's order missed); four holders, one started after the script, all named; the 234 path forced in a test copy: 9 of 9 named; 15,005 files with H3 deep: named, 5.7 s; a 265-character path: the "not asked" line and H3 named; tree_retry with H3 released after 3 s: try 2, the note line, the holders file, the tree moved. Round 2 (both VMs): H3 by its 8.3 path named; H4 in the recent list; omicron 15,010 files 14-16 s (5.4 s of it starting x64 PowerShell from emulated Git bash); `rzü中` correct in every line; PowerShell 5.1 started from pwsh 7 with pwsh's PSModulePath worked (the unset stays, as a precaution); tree_retry with H3 held 30 s: 5 tries, the error line, status 1, the source intact (13.6 s delta, 34.2 s omicron). Round 1's v1 report listed neither H3 nor H4; round 2's listed its own env.exe and gave a false 0 with a long path; both fixed (b15/r5/mvhold/verdict2.md B1, B2) |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D58 | what verify-bundle.sh does about F73 | **(a) retry the rename and the delete on Windows, and after the first refusal print what holds the tree (scripts/tree-holders.ps1)**; (b) retry only; (c) leave it, a rerun of the leg | The user's choice (a), 2026-12-04, and the user's yes to a .ps1 in scripts/ for it (b15/DECISIONS.md). A holder that lets go within 10 s no longer fails the leg, and one that does not is named, so the cause can be fixed rather than retried. The report runs only after a refusal and exits 0 |
+
+- Not changed here, the same pattern: release-check.yaml:154 (`mv "$root"` right after relocate-check.R), and verify-bundle.sh's other `rm -rf` of directories R, zig or make used (lines 216, 883, 1374, 1765, 1786, 2184, 2218, 2822, 2952, 2956, 3226) and its two executables moved aside after they ran (214, 2997, 3022). tree_retry is defined in the toolchain-pass block; using it there means moving it to the top of the script. A backlog row if F73 is seen at one of them.
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests
