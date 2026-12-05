@@ -18,7 +18,7 @@ gate" below).
 | `packages.tsv` | the data: one row per target, with its group, OSes, system libraries, env vars, timeout, expected result, smoke call and a note. The header explains each column. |
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
-| `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
+| `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
 | `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 
@@ -31,7 +31,7 @@ The groups follow the brief:
 | g5 | code from another language's toolchain, linked by rzig ("Rust and Go" below) | gifski, tok (linux, macOS), cgo; with rustup's Rust (`--rust`, Windows on ARM, the b15-langs probe): rxtpl, svtpl, gifski:rustup, tok:rustup |
 | g2 | C++ across a library boundary (the C++ ABI risk) | lwgeom, sf, terra, gdalraster, RcppParallel, RcppParallel:system-tbb, protolite, RProtoBuf, arrow, arrow:source, V8, cxxmix (last) |
 | g1 | heavy C++ | Rcpp, RcppArmadillo, lme4, DESeq2, scran, StanHeaders, rstan, duckdb, mlpack |
-| g0 | rzig itself: many tiny jobs at a high `-j`, repeated; R's front ends from package scripts; a per-file flag (Windows); Fortran constants flang computes at compile time | tinyjobs, rfront, autovars (Windows), foldconst |
+| g0 | rzig itself: many tiny jobs at a high `-j`, repeated; R's front ends from package scripts; a per-file flag (Windows); Fortran constants flang computes at compile time | tinyjobs, rfront, autovars (Windows), foldconst, foldconst77 |
 
 The runner installs the rows in file order (cheap groups first), each after
 its dependencies, and the `name:variant` rows last. The tag `heavy` marks
@@ -68,9 +68,11 @@ which compiles f1.c with it (kappa, the b15-langs round 2 run: ok).
 Before build 15 tier 1 read the automatic variable as "" and stopped at
 f1.c's `#error` (chore-review-consistency N1). `cgo` is the Go row ("Rust and Go").
 `foldconst` (b15-stress F37) sets Fortran PARAMETERs from atan, acos,
-log, exp and a real power, in real(4) and real(8), free and fixed form,
-which flang must compute at compile time; its smoke compares them with
-R's own values. It guards flang-zig 23.1.5's macOS bug (F-flang-fold:
+log, exp and a real power, in real(4) and real(8), in free form, which
+flang must compute at compile time; its smoke compares them with R's
+own values. `foldconst77` holds the fixed-form half (DATAN, DACOS, a
+real power), as its own package so that it is compiled even where
+foldconst's build stops (R4-N5). It guards flang-zig 23.1.5's macOS bug (F-flang-fold:
 its macOS builds compute no libm function (atan, acos, log, exp, a
 real power) at compile time, so the compile stops at "cannot be
 computed as a constant value"; 8 CRAN packages fail to install on

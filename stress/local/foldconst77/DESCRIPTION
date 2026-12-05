@@ -1,0 +1,12 @@
+Package: foldconst77
+Version: 0.1
+Title: Fixed-Form Fortran Constants that Need a Math Function
+Description: Written for r-zig's stress suite (stress/README.md). Its
+    fixed-form Fortran sets PARAMETERs from DATAN, DACOS and a real
+    power, as CRAN's QTLRel, LMest and fmri do: the compiler must
+    compute them at compile time. values() returns them, so that R can
+    compare them with its own. foldconst holds the free-form half, so
+    that each half is compiled on its own.
+License: GPL-3
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>
