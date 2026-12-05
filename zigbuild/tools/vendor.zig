@@ -304,6 +304,20 @@ pub fn copy(arena: mem.Allocator, io: Io, o: Options) ![]const []const u8 {
     return copied.items;
 }
 
+/// Whether `f` is lib/R/modules/internet.so. Its directories may be
+/// separated by `\` too: a walk on a Windows host, as vendor.zig's tests
+/// run there, gives them so (b15-release F81).
+fn isInternetModule(f: []const u8) bool {
+    const want = "/lib/R/modules/internet.so";
+    if (f.len < want.len) return false;
+    for (f[f.len - want.len ..], want) |c, w| {
+        if (c == w) continue;
+        if (w == '/' and c == '\\') continue;
+        return false;
+    }
+    return true;
+}
+
 /// Libraries that get a private name wherever the tree has them, beside
 /// the internet module's own closure: fontconfig, which R's cairo module
 /// configures itself (patch 0020; b15-release R-D63).
@@ -355,7 +369,7 @@ fn privatize(arena: mem.Allocator, io: Io, o: Options, dest: []const u8, bins: [
     while (it.next()) |k| is_copy[k.*] = true;
     for (bins, 0..) |f, k| {
         if (is_copy[k]) continue;
-        if (mem.endsWith(u8, f, "/lib/R/modules/internet.so"))
+        if (isInternetModule(f))
             try reach(arena, k, deps, &copy_of, by_module)
         else
             try reach(arena, k, deps, &copy_of, by_others);
@@ -1326,6 +1340,14 @@ test "macOS: @rpath and env-lib names the env has; the system's and @loader_path
     try testing.expectError(error.FileNotFound, t.access(io, "pre/lib/libRblas.dylib", .{}));
     try testing.expectEqualStrings("libz.1.dylib", envName(try std.fmt.allocPrint(a, "{s}/lib/libz.1.dylib", .{env}), o).?);
     try testing.expect(envName("/usr/lib/libz.1.dylib", o) == null);
+}
+
+test "isInternetModule: lib/R/modules/internet.so, its directories by / or \\ (a walk on a Windows host)" {
+    try testing.expect(isInternetModule("/t/pre/lib/R/modules/internet.so"));
+    try testing.expect(isInternetModule("C:\\t\\pre/lib/R\\modules\\internet.so"));
+    try testing.expect(!isInternetModule("/t/pre/lib/R/modules/lapack.so"));
+    try testing.expect(!isInternetModule("/t/pre/lib/R/library/x/modules/internet.so.1"));
+    try testing.expect(!isInternetModule("internet.so"));
 }
 
 test "privateName and envFileName: the first .so. (or a final .so) as .rz., and back" {
