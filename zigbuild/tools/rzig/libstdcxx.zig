@@ -37,7 +37,8 @@
 //!   headers: lib/gcc/<triple>/<highest version>/include/c++ in R's own
 //!     environment (conda: libstdcxx-devel_linux-*), then the compilers
 //!     group's <rzig dir>/libstdcxx/ (the standalone tree, the wheel),
-//!     then R_ZIG_EXTRA_ENV's;
+//!     then R_ZIG_TOOLCHAIN_ENV's (conda's r-zig-compilers in another
+//!     env), then R_ZIG_EXTRA_ENV's;
 //!   runtime: lib/libstdc++.so.6 and lib/libgcc_s.so.1 in the first
 //!     environment that has both (environment.list: R's own, then
 //!     R_ZIG_EXTRA_ENV's). R's own is the one libR.so loads (it needs
@@ -62,8 +63,9 @@ pub const Flags = struct {
 };
 
 /// What a compile says when it finds no headers, before the compilers
-/// group's text. verify-bundle.sh and wheel-test.sh grep it.
-pub const no_headers = "no libstdc++ headers for C++ on linux (lib/gcc/<triple>/<version>/include/c++ in R's environment, R_HOME/bin/toolchain/libstdcxx, R_ZIG_EXTRA_ENV)";
+/// group's text: every place headersDir looks, in its order.
+/// verify-bundle.sh and wheel-test.sh grep it.
+pub const no_headers = "no libstdc++ headers for C++ on linux (lib/gcc/<triple>/<version>/include/c++ in R's environment, R_HOME/bin/toolchain/libstdcxx, R_ZIG_TOOLCHAIN_ENV, R_ZIG_EXTRA_ENV)";
 
 /// The triple directory name conda-forge's gcc uses.
 pub fn triple(ctx: *const Ctx) []const u8 {

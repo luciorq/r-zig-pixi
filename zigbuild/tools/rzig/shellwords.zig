@@ -18,7 +18,11 @@
 //! and keeps a backslash that does not precede `\`, `'`, whitespace or a
 //! metacharacter (GNU make's HAVE_DOS_PATHS): `echo C:\jdk\x64` prints
 //! `C:\jdk\x64` there, and `C:jdkx64` through sh. Checked on kappa with
-//! R's toolchain make (GNU Make 4.4.1, MSYS), 2026-11-15.
+//! R's toolchain make (GNU Make 4.4.1, MSYS), 2026-11-15. A trailing
+//! backslash goes (job.c's construct_command_argv_internal copies nothing
+//! for it). The build tools' make (GNU make for Windows32, zigbuild/make)
+//! decides the same since its patch 0001 gave it unix make's lists
+//! (b15-native CX-J1).
 const std = @import("std");
 const mem = std.mem;
 const Allocator = mem.Allocator;
@@ -28,7 +32,8 @@ pub const Error = error{ Unsupported, OutOfMemory };
 pub const Options = struct {
     /// Read as sh does; null: quoting only (split).
     shell: ?*const std.process.Environ.Map = null,
-    /// The line is a recipe line of MSYS's make (see above).
+    /// The line is a recipe line of MSYS's make, or of the build tools'
+    /// make for Windows (see above).
     msys_make: bool = false,
 };
 
@@ -113,14 +118,18 @@ pub fn splitWith(a: Allocator, text: []const u8, opts: Options, reason: *[]const
                 }
             },
             '\\' => {
-                if (i + 1 >= text.len) return refuse(reason, a, "a trailing backslash in '{s}'", .{text});
+                if (i + 1 >= text.len) {
+                    if (dos_backslash) break;
+                    return refuse(reason, a, "a trailing backslash in '{s}'", .{text});
+                }
                 if (text[i + 1] == '\n') {
                     i += 1;
                     continue;
                 }
                 in_word = true;
                 const n = text[i + 1];
-                if (dos_backslash and mem.findScalar(u8, "\\' \t\r", n) == null and mem.findScalar(u8, sh_chars, n) == null)
+                // make's ISSPACE: blanks, newline, \v, \f and \r
+                if (dos_backslash and mem.findScalar(u8, "\\' \t\r\x0b\x0c", n) == null and mem.findScalar(u8, sh_chars, n) == null)
                     try word.append(a, '\\');
                 try word.append(a, n);
                 i += 1;
@@ -289,9 +298,15 @@ test "splitWith: MSYS make's backslashes (Windows host)" {
     var env: std.process.Environ.Map = .init(a);
     try env.put("HOME", "/c/Users/u");
     const T = struct { line: []const u8, words: []const []const u8 };
-    // the outputs of `echo <line>` under R's toolchain make on kappa
+    // the outputs of `echo <line>` under R's toolchain make on kappa, and
+    // the build tools' make since patch 0001 (CX-J1)
     for ([_]T{
         .{ .line = "C:\\host\\windows\\jdk\\17\\x64", .words = &.{"C:\\host\\windows\\jdk\\17\\x64"} },
+        .{ .line = "C:\\Program Files\\Java\\jdk 17\\x64", .words = &.{ "C:\\Program", "Files\\Java\\jdk", "17\\x64" } },
+        // a trailing backslash goes; one before \v or \f too (ISSPACE)
+        .{ .line = "C:\\jdk\\", .words = &.{"C:\\jdk"} },
+        .{ .line = "C:\\jdk\\ x \\", .words = &.{"C:\\jdk x"} },
+        .{ .line = "a\\\x0bb a\\\x0cb", .words = &.{ "a\x0bb", "a\x0cb" } },
         .{ .line = "a\\\\b", .words = &.{"a\\b"} },
         .{ .line = "a\\ b", .words = &.{"a b"} },
         .{ .line = "a\\'b", .words = &.{"a'b"} },
@@ -302,6 +317,10 @@ test "splitWith: MSYS make's backslashes (Windows host)" {
         // through sh: a metacharacter in the line ($), or a double quote
         .{ .line = "C:\\x $HOME", .words = &.{ "C:x", "/c/Users/u" } },
         .{ .line = "\"C:\\q x\" C:\\y", .words = &.{ "C:\\q x", "C:y" } },
+        // `~` and `!` are metacharacters: an 8.3 name, a tilde, a `!`
+        .{ .line = "C:\\PROGRA~1\\Java\\jdk-17", .words = &.{"C:PROGRA~1Javajdk-17"} },
+        .{ .line = "-IC:\\inc ~/x", .words = &.{ "-IC:inc", "/c/Users/u/x" } },
+        .{ .line = "C:\\x a!", .words = &.{ "C:x", "a!" } },
     }) |t| {
         var reason: []const u8 = "";
         const got = try splitWith(a, t.line, .{ .shell = &env, .msys_make = true }, &reason);

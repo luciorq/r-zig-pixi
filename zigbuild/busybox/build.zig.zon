@@ -13,6 +13,8 @@
             .hash = "N-V-__8AAPEAvgBuQupMj-ICN-yT2RYz3ygu9awV7iCqhFX8",
             .lazy = true,
         },
+        // zigbuild/patcher: patch.zig, which applies `patches` (build.zig)
+        .r_zig_patcher = .{ .path = "../patcher" },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "usage_h.zig", "patch.zig", "config", "patches" },
+    .paths = .{ "build.zig", "build.zig.zon", "usage_h.zig", "applet.zig", "cygpath.zig", "config", "patches" },
 }

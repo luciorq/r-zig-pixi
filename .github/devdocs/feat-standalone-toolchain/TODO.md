@@ -304,7 +304,7 @@ the results; B24's routing check moved no tool (follow-up PRs).
       2026-10-11, uncommitted: `zig-cc` and `zig-cxx` dropped; kappa's
       verify-tree finds exactly the nine names, PLAN.md's "Phase 3
       record: step 4" and "step 6")
-- [ ] rzig routing check (B24): dlltool (zig dlltool, GNU long options
+- [x] rzig routing check (B24): dlltool (zig dlltool, GNU long options
       and `--as`), windres (zig rc behind a windres-syntax front), strip
       (zig objcopy), nm and as (none in zig 0.16.0); move each one that
       passes, here or in a follow-up PR; record the result in PLAN.md
@@ -319,6 +319,10 @@ the results; B24's routing check moved no tool (follow-up PRs).
       silently, R CMD check did not run, and RcppParallel's TBB build ran
       windres through Rcmd_environ's RC, unseen; the table adds no
       evidence on B24 either way [stress-S2])
+      Closed 2026-12-01 (b15-docs): since build 11 Windows' nm, objdump,
+      strip, dlltool, windres and as are rzig (feat-win-zig-binutils;
+      README, the build-tools group's paragraph), and since build 15
+      rzig is rustc's dlltool too (b15-langs Q2 A).
 - [x] unix etc/Renviron: `PATH=${R_HOME}/bin/toolchain/usr/bin:${PATH}`,
       `MAKE=${MAKE-'make'}` for every flavor (minimal's `R_ZIG_MAKE` goes)
       (step 3, 2026-10-10, uncommitted: the file's last line; tested on
@@ -915,6 +919,9 @@ None blocks phase 8. Each is its own small PR unless it says otherwise.
 - [ ] The icu pin's lift: when conda-forge's libxml2-16 is built against
       icu 79, drop both bounds of r-zig-build's `icu 78.*`, with a
       build-number bump (fix-icu-pin/PLAN.md, "Lifting it")
+      Watch 2026-12-01 (b15-docs): recipe/variants.yaml keeps icu 78; a
+      solve of libxml2-16 with icu 79 had no solution on any subdir
+      (chore-env-ci Q19, 2026-11-23).
 - [x] evex512 (X1, F2): `-mcpu=baseline+evex512` in rzig's x86_64
       target flags. It fixes arrow and arrow:source on the x86_64
       runners, and RcppSimdJson, which `_9` ships with. Not needed since
@@ -943,15 +950,18 @@ None blocks phase 8. Each is its own small PR unless it says otherwise.
       to the run directory (a `.zig-cache` appears in the checkout root).
       stress.R sets it to the run's `zig-cache`; a local stress run
       leaves none (test-stress-rows PLAN.md D3, F7)
-- [ ] N7: check that a user's runtime zig cache does not mix
+- [x] N7: check that a user's runtime zig cache does not mix
       conda-forge's and upstream zig objects of one version (0.17.0 and
       0.17.1 today, so the keys differ; the case returns when both have
       the same version: the cache key has only the version)
+      2026-11-29 (b15-rzig F-RZ7): tested with both 0.17.1 zigs in one
+      ZIG_GLOBAL_CACHE_DIR on delta: separate runtimes, shared objects
+      of identical code; harmless, no per-zig cache (D-RZ7).
 - [x] N8: never delete a universe `_8` file before the next number is
       out (a rebuilt `_8` differs from universe's); a rule for every
       release, recorded here. Now in the durable checklist
       `.github/devdocs/RELEASE.md` (2026-11-23, docs-backlog-hygiene)
-- [ ] N9: test-preflight.R:75 (no link object on macOS) and
+- [x] N9: test-preflight.R:75 (no link object on macOS) and
       wheel-test.sh:71 (`mktemp -d "${TMPDIR:-/tmp}/wheel-test.XXXXXX"`):
       done (chore-release-11). Left: package-standalone.sh's tar (not
       reproducible; more shell there is the wrong direction, so it waits
@@ -960,6 +970,11 @@ None blocks phase 8. Each is its own small PR unless it says otherwise.
       :313-318, :322-327 (stale wording)
       Wording: done 2026-11-23 (docs-backlog-hygiene; an "Observed"
       note in that section). The tar stays open (chore-release-12 M-22).
+      Closed 2026-12-01 (b15-docs): the tar archives are reproducible
+      since build 12 (fix-verify-scripts M-22), the Windows zip since
+      build 15 (b15-release SR11: zigbuild/tools/ziptime.zig sets its
+      entries' times, b15 decision CX-F5 d);
+      scripts/package-standalone.sh.
 
 Next: phase 8, then phase 9, pkgconf from source, the zig 0.17 port,
 Windows on ARM (the user's order, 2026-10-22).
@@ -1071,11 +1086,15 @@ Needs (answered): B14 (a), with B37 (a).
 - [ ] Which full-only features can become add-on R components (tcltk
       first); drop the separate full build only if readline/NLS can be
       settled
+      Partly, 2026-12-01 (b15-docs): tcltk is the add-on r-zig-tcltk
+      since build 13, on win-arm64 too since build 15 (b15-recipe); NLS,
+      JPEG, TIFF and readline stay in the full flavor (build.zig's
+      variantFeatures).
 - [x] Make Windows slim really slim (B42, the user's note of 2026-10-08;
       relates to C1, Windows minimal); until then it has full's content
       (2026-11-14: done in release 11, with Windows full and minimal:
       .github/devdocs/feat-win-variants/PLAN.md.)
-- [ ] Depend less on make for package installs (Windows needs sh/make
+- [x] Depend less on make for package installs (Windows needs sh/make
       for now): done for `R CMD INSTALL` of tier 0 to 2 packages by
       feat-zig-pkg-build (rzig build; its PLAN.md, "What the build-tools
       group is for"). R CMD SHLIB is done by feat-shlib-rzig-build
@@ -1107,6 +1126,10 @@ Needs (answered): B14 (a), with B37 (a).
       alone, the Makevars-rule stop; on unix also the configure-only and
       no-flang stops; Windows since the review follow-up
       [phase3-P3-9]) are the gate for the group's scope
+      Closed 2026-12-01 (b15-docs): rzig build, R CMD SHLIB and R CMD
+      config through rzig (above), GNU make for Windows built with zig
+      (b14-l4), and since build 15 one build-tools group built with zig
+      on every OS (b15-native).
 - [x] A stress dispatch of g3 g4 with trace and `shared_cache = false`
       on main after feat-shared-build-runner merges: rzig build's
       default cache, as a user's install has it, should bring the small
@@ -1122,7 +1145,7 @@ Needs (answered): B14 (a), with B37 (a).
       shared runner brings tier-1 installs back to the shared-cache
       times on every CI runner, the runner compile paid once per runner
       per leg
-- [ ] A stress dispatch of g1 with trace (Rcpp's cppFunction, rstan's
+- [x] A stress dispatch of g1 with trace (Rcpp's cppFunction, rstan's
       stan_model): run-time compilation, `R CMD SHLIB`, which the g3 g4
       dispatch of 2026-10-12 did not exercise (no smoke compiled)
       [stress-S6, records-REC-9]. The smoke's result is the evidence, not
@@ -1132,7 +1155,10 @@ Needs (answered): B14 (a), with B37 (a).
       RcppParallel's configure scripts run SHLIB) with trace on its
       branch, Rcpp's smoke with `showOutput = TRUE`, so its log carries
       `rzig build: R CMD SHLIB, tier 1`; ticked with that run
-- [ ] pkgbuild's Windows `has_rtools()` on base + compilers
+      Closed 2026-12-01 (b15-docs): `rzig build: R CMD SHLIB, tier 1` in
+      Rcpp-smoke.log on all 12 jobs of stress 45305358893 (b13-stress
+      F8).
+- [x] pkgbuild's Windows `has_rtools()` on base + compilers
       (feat-shlib-rzig-build's open point H, (a): no change to 0010 now,
       the README says Rtools is not needed and the warning can be
       ignored). Seen on kappa, 2026-10-15: with no sh, `R CMD config CC`
@@ -1149,6 +1175,9 @@ Needs (answered): B14 (a), with B37 (a).
       `has_rtools(debug = TRUE)` is TRUE and `check_build_tools(debug =
       TRUE)` says "Your system is ready to build packages!" (PLAN.md's
       Phase 7 record)
+      Closed 2026-12-01 (b15-docs): b13-hosts F2 (kappa, RTOOLS4x_HOME
+      at missing directories): TRUE through `R CMD config CC`, "Your
+      system is ready to build packages!".
 - [ ] TMB's precompile across model names (feat-shlib-rzig-build's open
       point D): under rzig build each new model name compiles libTMB.cpp
       again (about 45 s and 4 MB of zig cache on linux-64), where make
@@ -1165,80 +1194,131 @@ Needs (answered): B14 (a), with B37 (a).
       adds `-c` to a version query (compiler.zig; feat-shlib-rzig-build's
       "Host fixes, round 1"). Drop it when a zig writes none; no upstream
       report (L)
-- [ ] Tier 2's own compile flags: an optional `cflags` in rpkg's
+      Watch 2026-12-01 (b15-docs): 0.17.1 still writes it with both
+      zigs; the `-c` stays (b13-rzig D1 b, F1).
+- [x] Tier 2's own compile flags: an optional `cflags` in rpkg's
       LibraryOptions, appended to each C/C++ source's flags, when a zig
       package needs its own include paths or defines (tier 2 does not
       read src/Makevars; fix-zig-pkg-build-review's PLAN.md, code-4)
+      Closed 2026-12-01 (b15-docs): done in build 12 (wave2-rzig M-18).
 - [x] Optional extras group: cmake on every OS (stress round 1's
       decision 16, 2026-10-08), built 2026-11-13 (feat-extras-group
       PLAN.md: TC/cmake/ from Kitware's release archives (first PyPI's
       wheel; switched the same day), r-zig-extras on conda,
       in r-zig-toolchain; macOS and Windows runs still to do there)
-- [ ] After the stress suite: reassess B39's list and B43's pkg-config
+- [x] After the stress suite: reassess B39's list and B43's pkg-config
       and objdump, and whether a gcc-nm from conda-forge is really
       needed (B43-2) (what is really needed, what zig cc/rzig
       already covers)
-- [ ] The rest of the Windows binutils through rzig as zig gains them
+      Closed 2026-12-01 (b15-docs): b13-build D14 left 35 MSYS2 files
+      out, pkgconf is built from source (build 11), the binutils go
+      through rzig (build 11), and since build 15 no package has an
+      MSYS2 file (b15-native ND-D1 e).
+- [x] The rest of the Windows binutils through rzig as zig gains them
       (B24); LLVM's tools are the other way out of GPL-3 binaries
-- [ ] GNU make built with zig (B7 b)
+      Closed 2026-12-01 (b15-docs): as the B24 box above
+      (feat-win-zig-binutils, build 11).
+- [x] GNU make built with zig (B7 b)
+      Closed 2026-12-01 (b15-docs): unix since build 13 (b13-build L7),
+      Windows since build 14 (b14-l4), in every OS's build-tools group
+      since build 15 (b15-native).
 - [ ] The release job (B12): `v*` tags, GitHub Release, GPL sources
       mirrored
+      2026-11-29 (b15-release SR3, SR4): release.yaml finished (draft
+      first, attestations, sources job with zigbuild/toolchain/mirror.zig,
+      PyPI through environments); not run yet (its rehearsal is on main)
 - [ ] The four PyPI names (r-zig, r-zig-compilers, r-zig-build-tools,
       r-zig-toolchain), all free on 2026-10-13: reserve or publish them
       with B12's wheel publishing; until then the README and wheel-test
       install the group wheels with `--no-index` (PHASE4 Cc14)
-- [ ] The toolchain in an environment of its own (feat-no-host-paths
+      2026-11-29 (b15-release SR8): six names with build 15 (plus
+      r-zig-extras, r-zig-recommended), all twelve free on pypi.org and
+      test.pypi.org; the pending publishers are the user's step
+      (RELEASE.md, one-time setup)
+- [x] The toolchain in an environment of its own (feat-no-host-paths
       item 4; D14 a)
-- [ ] Windows minimal and the Windows wheel (C1-C3 a), after phase 7
+      Closed 2026-12-01 (b15-docs): `R_ZIG_TOOLCHAIN_ENV` since build 13
+      (b13-rzig L6); since build 15 R also puts that environment's build
+      tools on PATH (b15-native ND-D4 a).
+- [x] Windows minimal and the Windows wheel (C1-C3 a), after phase 7
+      Closed 2026-12-01 (b15-docs): feat-win-variants (build 11),
+      b13-env-ci L2; the Windows wheel chain passes on kappa (b15-wheel
+      F24, F43).
 - [ ] zig's global cache: after phase 5's measurement, put pre-seeding
       to the user as a menu (measured 2026-10-15, PLAN.md "Phase 5
       record: the measurements"); in the same menu, two zigs sharing
       zig's default cache on a user's machine, a standalone R's and a
       conda R's (PHASE5 open point N a)
-- [ ] Menu: the groups' licence completeness, zig/ and flang/ (zig/:
+      Deferred 2026-12-01 (b15-docs): docs-backlog-hygiene D9
+      (2026-11-23, later); two zigs of one version share a cache
+      harmlessly (b15-rzig D-RZ7).
+- [x] Menu: the groups' licence completeness, zig/ and flang/ (zig/:
       LLVM's attribution, Apple's SDK headers and libSystem.tbd, the
       NetBSD and OpenBSD headers; flang/, checked in phase 6: the LLVM
       text is there, no zlib or zstd in any driver, zig's static libc++
       and compiler_rt in the linux driver, so a flang/ shipped alone
       would need zig's MIT text); B33 covers only the base's runtime
       files (PHASE5 Cc5, Cg2; PHASE6 Cc12)
-- [ ] Menu: drop r-zig-compilers' explicit `lld-zig ==23.1.1 *_5` pin,
+      Closed 2026-12-01 (b15-docs): docs-backlog-hygiene D12 found
+      nothing trivially missing; since build 15 the standalone base
+      carries rzig's and zig's texts too (b15 W11, decision 4 a).
+- [x] Menu: drop r-zig-compilers' explicit `lld-zig ==23.1.1 *_5` pin,
       redundant since phase 6 (nothing of ours links with lld-zig;
       flang-zig run-depends on it anyway); a dependency change, the
       user's (PHASE6 Cg5, Q a)
+      Closed 2026-12-01 (b15-docs): recipe/recipe.yaml has no lld-zig
+      pin since build 11 (flang-zig pins its own).
 - [ ] Menu: leave zig/ out of the legs that never read it (build-r's
       build-only legs, stress, the local dev chains), with phase 5's
       unpack timings (Cg6)
+      Not taken 2026-12-01 (b15-docs): chore-env-ci D10 took only
+      compression-level 0.
 - [ ] Menu: upstream-zig.yaml reuses build.yaml's toolchain artifact,
       which carries the same TC/zig since phase 5 (Cg9)
+      Not taken 2026-12-01 (b15-docs): upstream-zig.yaml builds its own
+      toolchain with `zig: upstream` (its artifacts end in `-upstream`).
 - [ ] Menu: verify-package's build pass: keep, reduce to the package
       blocks (PHASE5 F b), or run it only under full-ci, with CI's
       per-pass times (Cg1)
-- [ ] Menu: the one-zig case (TC/zig is the build's zig) on
+      Not taken 2026-12-01 (b15-docs): chore-env-ci D10.
+- [x] Menu: the one-zig case (TC/zig is the build's zig) on
       linux-aarch64 and osx-64, which no CI leg runs: upstream-zig.yaml
       has ubuntu-latest, macos-latest and windows-latest only, and PHASE5
       K (a) took no upstream osx-64 leg; their mixed case is covered
       (omicron's osx-64 by hand, CI's default legs)
-- [ ] Menu: `compression-level: 0` on toolchain.yaml's upload (the
+      Closed 2026-12-01 (b15-docs): upstream-zig.yaml has all six
+      runners since build 12 (chore-env-ci M-4).
+- [x] Menu: `compression-level: 0` on toolchain.yaml's upload (the
       archives are already compressed), with windows-latest's step times
       (PHASE5 T a, Cc7)
-- [ ] Windows: Rust static libraries built for the r-windows clang
+      Closed 2026-12-01 (b15-docs): toolchain.yaml and build-r.yaml
+      upload with compression-level 0 (chore-env-ci D10).
+- [x] Windows: Rust static libraries built for the r-windows clang
       bundles (gifski's prebuilt one) need an unwinder in a C link
       through gcc.exe: 9 undefined `_Unwind_*`/`_GCC_specific_handler`
       with both zigs; `SHLIB_LIBADD = -lunwind` fixes it (kappa,
       2026-10-15, phase 5 step 3b). Options when it comes back: a
       windows.zig rule adding `-lunwind` to image links through gcc.exe,
       or leave it to packages
+      Done 2026-11-30 (b15-stress ST3, fix-rzig-quick D9 a): windows.zig's
+      `unwinder` adds `-lunwind` to every C image link; the stress row
+      gifski (Windows: the prebuilt library) tests it: ok on kappa with
+      conda-forge's and upstream zig (b15-stress test stage)
 - [ ] Windows `-lmsvcrt` with upstream zig (PHASE5 open point L a): map
       `msvcrt` in `mingw_names` only if a real package needs it (magick
       and gifski did not reach it, 2026-10-15)
       Watch (chore-release-12 M11, decision D11, 2026-11-23): no stress row has needed it since.
-- [ ] package-standalone.sh's "== done:" size is `du -h`'s, the blocks
+- [x] package-standalone.sh's "== done:" size is `du -h`'s, the blocks
       used (97M on APFS, 45M on gamma's compressed filesystem, for an
       87-88 MB compilers archive): print the byte size instead, as
       verify-bundle's cache size does (phase 5, 2026-10-15)
-- [ ] macOS without the Command Line Tools: observe a Mac that never had
+      Done before build 15: it prints `wc -c`'s bytes
+      (package-standalone.sh, b15-release SR9, 2026-11-29)
+- [x] macOS without the Command Line Tools: observe a Mac that never had
       them, then put rzig's `xcrun` handling to the user as a menu
+      Closed 2026-12-01 (b15-docs): b13-rzig M-28, F4, D3, D4;
+      CONVENTIONS.md names the macOS SDK as the one exception (the
+      user's M4 a).
 
 ## History: phases 0 and 1 (done, recorded in 9bbce0b, #15; verbatim from 9bbce0b)
 

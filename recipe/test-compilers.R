@@ -11,14 +11,12 @@
 windows <- .Platform$OS.type == "windows"
 d <- tempfile("rzig-"); dir.create(d)
 ## the caller's settings (pixi run, conda run, wheel-test; rattler-build's
-## test env passes them on win-64, and only PATH on unix, SC §3):
-## R_ZIG_EXTRA_ENV (pixi.toml) adds an environment; ZIG_BIN a zig;
-## R_ZIG_NO_PREFLIGHT skips 0009; R_ZIG_PKG_BUILDER=make sends tier 1 to
-## make; RZIG_TRACE changes the logs; a MAKEFLAGS assignment makes rzig
-## build decline (0013); ZIG_LOCAL_CACHE_DIR defeats N3's per-install
-## cache; R_ZIG_TOOLCHAIN_HINT adds a line
-Sys.unsetenv(c("R_ZIG_EXTRA_ENV", "ZIG_BIN", "R_ZIG_TOOLCHAIN_HINT", "R_ZIG_NO_PREFLIGHT",
-               "R_ZIG_PKG_BUILDER", "RZIG_TRACE", "MAKEFLAGS", "ZIG_LOCAL_CACHE_DIR"))
+## test env on win-64): one reset for every recipe test, test-env.R beside
+## this file, which Rscript names as --file=<file> (an R before build 14:
+## -f <file>; a space shows as ~+~) (b15-recipe SF2)
+source(file.path(dirname(local({a <- commandArgs(FALSE)
+    f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
+    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
 ## a user Makevars switches the preflight off. Unset, R_MAKEVARS_USER lets
 ## R (install.R's makevars_user) and rzig (pkgbuild.zig) fall back to
 ## ~/.R/Makevars*; naming a file that does not exist means "none" to both
@@ -29,13 +27,15 @@ Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d
            XDG_CACHE_HOME = file.path(d, "cache"))
 ## only this env's programs (Windows: also R's bin\x64 and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
-## also the userland R's makefiles run besides make: on Windows m2's
-## Library\usr\bin, before the env; on unix the host's /usr/bin and /bin,
-## after it (B25), since GNU make runs a recipe line with no shell syntax,
-## such as config.mk's `@echo $($(VAR))`, from PATH itself
+## also the userland R's makefiles run besides make: on Windows the build
+## tools' R_HOME/bin/toolchain/usr/bin, before the env (m2's
+## Library\usr\bin until build 14, b15 ND-D1 a); on unix the host's
+## /usr/bin and /bin, after it (B25), since GNU make runs a recipe line
+## with no shell syntax, such as config.mk's `@echo $($(VAR))`, from PATH
+## itself
 env_bin <- normalizePath(file.path(R.home(), "..", "..", "bin"))
 narrow <- function(usr_bin = FALSE)
-    Sys.setenv(PATH = paste(c(if (windows && usr_bin) normalizePath(file.path(env_bin, "..", "usr", "bin")),
+    Sys.setenv(PATH = paste(c(if (windows && usr_bin) normalizePath(file.path(R.home(), "bin", "toolchain", "usr", "bin")),
                               env_bin,
                               if (windows) c(R.home("bin"), file.path(Sys.getenv("SystemRoot"), "System32"))
                               else if (usr_bin) c("/usr/bin", "/bin")),
@@ -56,11 +56,13 @@ run_to <- function(cmd, args) {
 readelf <- Sys.which("readelf")
 narrow()
 ## the group's boundary: a run dependency that brought make would show
-## here (Sys.which scans PATH in R, patch 0002). On Windows m2's make and
-## sh install into Library\usr\bin, which narrow() leaves off PATH, so
-## that directory is looked at itself
+## here (Sys.which scans PATH in R, patch 0002). On Windows the build
+## tools' make and sh install into R_HOME/bin/toolchain/usr/bin (m2's into
+## Library\usr\bin until build 14), which narrow() leaves off PATH, so
+## those directories are looked at themselves
+tool_dirs <- c(file.path(R.home(), "bin", "toolchain", "usr", "bin"), file.path(env_bin, "..", "usr", "bin"))
 mk <- c(Sys.which("make"),
-        if (windows) Filter(file.exists, file.path(env_bin, "..", "usr", "bin", c("make.exe", "sh.exe"))))
+        if (windows) Filter(file.exists, outer(tool_dirs, c("make.exe", "sh.exe"), file.path)))
 mk <- mk[nzchar(mk)]
 if (length(mk)) stop("build tools in an env without r-zig-build-tools: ", paste(mk, collapse = ", "))
 

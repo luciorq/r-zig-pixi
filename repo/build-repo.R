@@ -19,9 +19,10 @@
 ## `<out>/repo/linux-<arch>-rzig<abi>/<R x.y>` is a repository root for
 ## `options(repos = ...)`: R adds /src/contrib to it and installs the
 ## binaries as "source" packages, which R CMD INSTALL recognizes as built
-## (Posit P3M's linux trick; no R change). The path below <out> is also
-## the GitHub Release tag the workflow uploads it to, so the URL of the
-## root is .../releases/download/repo/linux-<arch>-rzig<abi>/<R x.y>.
+## (Posit P3M's linux trick; no R change). The workflow publishes it on
+## GitHub Pages at the same path below linux/, so the URL of the root is
+## https://<owner>.github.io/<repo>/linux/linux-<arch>-rzig<abi>/<R x.y>
+## (b15-release SR10; slash-tagged GitHub Releases before, never used).
 ##
 ## The key, what a binary is valid for (b13-design D9): R's x.y, the
 ## platform, and r-zig's package ABI epoch (`abi` below). The r-zig build

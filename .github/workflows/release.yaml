@@ -1,125 +1,224 @@
 name: release
 
-# The standalone and PyPI release (backlog L1; b13-env-ci): the archives
-# and wheels one build-r run made, as a GitHub Release, and the wheels on
-# PyPI. GATED OFF. It does nothing unless both hold:
-# - the repository variable R_ZIG_RELEASE is `true` (unset by default;
-#   `gh variable set R_ZIG_RELEASE --body true` for one release, then
-#   `gh variable delete R_ZIG_RELEASE`, as CONDA_PUBLISH in build.yaml);
-# - the run is a manual dispatch on main (no push, tag or pull request
-#   trigger exists, and every job checks the ref).
-# PyPI needs a third switch, the `pypi` input, and a trusted publisher
-# that does not exist yet: the four names (r-zig, r-zig-compilers,
-# r-zig-build-tools, r-zig-toolchain) are not registered on PyPI, and no
-# token or secret is stored for it (the user's decision D7 in
-# docs-backlog-hygiene/PLAN.md: conda only until the parity gate, M7).
-# The publish uses PyPI's trusted publishing (OIDC, as prefix.dev's in
-# build.yaml): register this repository and workflow, with the `pypi`
-# environment, as each project's trusted publisher first.
+# The standalone and PyPI release (backlog L1; b13-env-ci; finished in
+# b15-release SR3/SR8): what one build-r run made and verified (the
+# standalone archives, the toolchain groups' archives and the wheels) as
+# a GitHub Release, the source of its copyleft parts beside them (SR4),
+# and the wheels on TestPyPI or PyPI. Nothing is rebuilt. The order and
+# the commands are .github/devdocs/RELEASE.md's.
 #
-# Input: a build-r run on main that ran the full tier, i.e. a dispatch
-# of build.yaml on main (a push to main runs the core tier; a `full-ci`
-# pull request's run is on its branch), checked by six platforms of each
-# artifact, whose artifacts are still kept: the standalone base
-# archives (standalone-<env>-<os>, 7 days), the toolchain groups (toolchain-<os>-<arch>) and the wheels
-# (r-zig-wheel-<os>, every OS since b13-env-ci L2). Nothing is rebuilt:
-# what is released is what that run verified (verify-package,
-# wheel-test). Each archive's .sha256 is checked before anything is
-# published.
+# GATED OFF. No job runs unless all of these hold:
+# - the repository variable R_ZIG_RELEASE is `true` (unset between
+#   releases; `gh variable set R_ZIG_RELEASE --body true` for one
+#   release, `gh variable delete R_ZIG_RELEASE` after, as CONDA_PUBLISH in
+#   build.yaml);
+# - the run is a manual dispatch on main (no push, tag or pull request
+#   trigger exists, and every job checks the ref);
+# - PyPI also needs the `pypi` input (testpypi or pypi), the GitHub
+#   environment of that name, whose required reviewer (the repository
+#   owner) approves the job, and each name's trusted publisher on that
+#   index (owner luciorq, repository r-zig-pixi, workflow release.yaml,
+#   environment pypi or testpypi). No token or secret is stored: PyPI's
+#   trusted publishing mints one per run (OIDC).
+#
+# Inputs and order (RELEASE.md, "Publish"):
+# 1. the conda publish: a dispatch of build.yaml on main with
+#    CONDA_PUBLISH set; its run id is this workflow's run_id;
+# 2. github=true (draft=true): every file as a draft release with
+#    attestations (made here, from the run's files), then the sources
+#    job adds the copyleft sources. A draft is reviewed and published by
+#    hand (`gh release edit <tag> --draft=false --latest`), which creates
+#    the tag at the run's commit (a tag of that name elsewhere stops the
+#    run first); draft=false publishes it at the end of this run;
+# 3. github=false, pypi=pypi: the wheels to PyPI, only once the release
+#    is published and only the wheels it holds (SHA256SUMS compared).
+# A rehearsal (RELEASE.md) is step 2 with pypi=testpypi on a run that
+# published nothing to conda: allowed for a draft only, and its notes say
+# so. Releases are immutable once published (the repository setting,
+# UD7): every file goes into the draft first, and nothing is uploaded to
+# a published release.
+#
+# The run's checks (assemble): it is build.yaml's, a dispatch on main,
+# successful, at this dispatch's commit or at an older one with only
+# records and docs changed since (.github/devdocs/ and *.md: the release
+# record, a README fix), and its conda-publish job succeeded (a
+# rehearsal draft excepted). The tag is v<R version>-<build number> of
+# that code (pixi.toml, recipe/recipe.yaml), so one number names one
+# content on every channel: conda `_N`, the tag `v<R>-N`, PyPI
+# `<R>.postN`; a tag of that name already there must be at the run's
+# commit. The files are exactly the expected set, every archive
+# matches its .sha256, and the wheels pass twine's strict check and
+# scripts/release-assets.py's (names, versions, pins, classifiers,
+# sizes); SHA256SUMS covers every archive and wheel.
 on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: 'The build-r run (build.yaml) on main whose artifacts are released: its databaseId'
+        description: 'The build-r run (a dispatch of build.yaml on main) whose files are released: its databaseId'
         type: string
         required: true
       tag:
-        description: 'The release tag, v<R version>-<build number>, e.g. v4.6.2-13 (the conda build number of the same code)'
+        description: 'The release tag, v<R version>-<build number>, e.g. v4.6.2-15 (the conda build number of the same code)'
         type: string
         required: true
+      github:
+        description: 'Create the GitHub Release (false: only PyPI, from the published release of this tag)'
+        type: boolean
+        default: true
       draft:
-        description: 'Create the GitHub Release as a draft (publish it by hand after a look)'
+        description: 'Leave the GitHub Release a draft, to publish by hand after a look'
         type: boolean
         default: true
       pypi:
-        description: 'Also upload the wheels to PyPI (needs the trusted publishers; see the header)'
-        type: boolean
-        default: false
+        description: 'Upload the wheels to: none, testpypi (the rehearsal) or pypi (with github=false, once the release is published)'
+        type: choice
+        options: [none, testpypi, pypi]
+        default: none
 
 permissions:
   contents: read
 
+# One release at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The check tools, pinned (assemble's venv).
+  TWINE_VERSION: "7.0.0"
+  TROVE_VERSION: "2026.9.21.13"
+
 jobs:
-  # The run's artifacts, checked: the run is build-r's, on main, at this
-  # dispatch's commit, and succeeded; every archive matches its .sha256;
-  # one wheel of each name per platform. Uploaded as one artifact for the
-  # publishing jobs.
+  # The run, its files and the release's state, checked; the files go
+  # on as one artifact for the publishing jobs.
   assemble:
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
+    outputs:
+      run_sha: ${{ steps.run.outputs.run_sha }}
+      rehearsal: ${{ steps.run.outputs.rehearsal }}
     steps:
-      - name: Check the inputs and the build-r run
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the inputs, the build-r run and the release
+        id: run
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
           TAG: ${{ inputs.tag }}
+          GITHUB_RELEASE: ${{ inputs.github }}
+          DRAFT: ${{ inputs.draft }}
+          PYPI: ${{ inputs.pypi }}
         run: |
           set -euo pipefail
-          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::run_id is not a run id: $RUN_ID"; exit 1; }
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]] || { echo "::error::tag is not v<R version>-<build>: $TAG"; exit 1; }
-          read -r name branch sha conclusion < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
-            --jq '[.name, .head_branch, .head_sha, .conclusion] | @tsv')
-          echo "run $RUN_ID: $name on $branch at $sha, $conclusion"
-          [ "$name" = build-r ] || { echo "::error::run $RUN_ID is $name, not build-r"; exit 1; }
-          [ "$branch" = main ] || { echo "::error::run $RUN_ID is on $branch, not main"; exit 1; }
-          [ "$sha" = "$GITHUB_SHA" ] || { echo "::error::run $RUN_ID built $sha; this dispatch is at $GITHUB_SHA"; exit 1; }
-          [ "$conclusion" = success ] || { echo "::error::run $RUN_ID concluded $conclusion"; exit 1; }
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::release $TAG exists already"; exit 1
+          die() { echo "::error::$*"; exit 1; }
+          R="$GITHUB_REPOSITORY"
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || die "run_id is not a run id: $RUN_ID"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]] || die "tag is not v<R version>-<build number>: $TAG"
+          if [ "$GITHUB_RELEASE" = true ] && [ "$PYPI" = pypi ]; then
+            die "pypi=pypi uploads what a published release holds: publish the release first, then run again with github=false"
           fi
+          if [ "$GITHUB_RELEASE" = false ] && [ "$PYPI" = none ]; then
+            die "github=false and pypi=none: nothing to do"
+          fi
+          read -r path event branch run_sha conclusion < <(gh api "repos/$R/actions/runs/$RUN_ID" \
+            --jq '[.path, .event, .head_branch, .head_sha, .conclusion] | @tsv')
+          echo "run $RUN_ID: $path, $event on $branch at $run_sha, $conclusion"
+          [ "$path" = .github/workflows/build.yaml ] || die "run $RUN_ID is $path's, not build.yaml's"
+          # a dispatch on main is the full tier (all six platforms, every
+          # flavor) and the only run with a conda-publish job
+          [ "$event" = workflow_dispatch ] || die "run $RUN_ID is a $event run, not a dispatch (the full tier)"
+          [ "$branch" = main ] || die "run $RUN_ID is on $branch, not main"
+          [ "$conclusion" = success ] || die "run $RUN_ID concluded $conclusion"
+          # The run's code is this dispatch's, or main moved on with
+          # records and docs only (the release record, a README fix).
+          if [ "$run_sha" != "$GITHUB_SHA" ]; then
+            gh api "repos/$R/compare/$run_sha...$GITHUB_SHA" --jq '.status, (.files | length), .files[].filename' > "$RUNNER_TEMP/compare"
+            { read -r status; read -r nfiles; } < "$RUNNER_TEMP/compare"
+            [ "$status" = ahead ] || die "run $RUN_ID's commit $run_sha is not an ancestor of $GITHUB_SHA ($status)"
+            [ "$nfiles" -lt 300 ] || die "$nfiles files changed since $run_sha (the compare API lists 300 at most)"
+            code="$(tail -n +3 "$RUNNER_TEMP/compare" | grep -Ev '^\.github/devdocs/|\.md$' || true)"
+            [ -z "$code" ] || die "files other than records and docs changed since run $RUN_ID's commit: $(echo "$code" | tr '\n' ' ')"
+            echo "since $run_sha: $nfiles record or docs file(s) changed, nothing else"
+          fi
+          # conda first: a release takes the run that published conda's _N
+          conda="$(gh api --paginate "repos/$R/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "conda-publish") | .conclusion')"
+          rehearsal=false
+          if [ "$conda" != success ]; then
+            if [ "$GITHUB_RELEASE" = true ] && [ "$DRAFT" = true ] && [ "$PYPI" != pypi ]; then
+              rehearsal=true
+              echo "::warning::a rehearsal: run $RUN_ID's conda-publish is '${conda:-absent}'; the draft says so, delete it after"
+            else
+              die "run $RUN_ID's conda-publish is '${conda:-absent}': only a draft with pypi none or testpypi may use a run that published nothing to conda"
+            fi
+          fi
+          if [ "$GITHUB_RELEASE" = true ]; then
+            # (drafts are checked again by github-release, whose token sees them)
+            if gh release view "$TAG" -R "$R" > /dev/null 2>&1; then die "release $TAG exists already"; fi
+            # a tag of that name with no release: publishing the draft
+            # would release the tag's commit, as gh release create's
+            # --target names the commit only of a tag it creates (final
+            # review REL-1)
+            if gh api "repos/$R/git/ref/tags/$TAG" > /dev/null 2>&1; then
+              tag_sha="$(gh api "repos/$R/commits/$TAG" --jq .sha)"
+              [ "$tag_sha" = "$run_sha" ] ||
+                die "tag $TAG exists at $tag_sha, and run $RUN_ID built $run_sha: delete the tag (git push origin :refs/tags/$TAG) or take the next build number"
+              echo "tag $TAG exists already, at run $RUN_ID's commit"
+            fi
+          else
+            draft="$(gh release view "$TAG" -R "$R" --json isDraft --jq .isDraft)" ||
+              die "no published release $TAG: github=false uploads what a published release holds"
+            [ "$draft" = false ] || die "release $TAG is a draft: publish it first"
+            tag_sha="$(gh api "repos/$R/commits/$TAG" --jq .sha)"
+            [ "$tag_sha" = "$run_sha" ] || die "tag $TAG is at $tag_sha, run $RUN_ID built $run_sha"
+          fi
+          { echo "run_sha=$run_sha"; echo "rehearsal=$rehearsal"; } >> "$GITHUB_OUTPUT"
       - name: Download the archives and wheels
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
         run: |
           set -euo pipefail
+          # standalone-<env>-<os>: the bases and recommended archives with
+          # their .sha256; toolchain-<OS>-<arch>: the groups'; r-zig-wheel-<os>
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -D dl \
-            -p 'standalone-default-*' -p 'standalone-minimal-*' -p 'toolchain-*' -p 'r-zig-wheel-*'
-          # all six platforms: a core-tier run (no full-ci) succeeds with
-          # linux-64's artifacts alone
-          for a in standalone-default standalone-minimal toolchain r-zig-wheel; do
-            n="$(find dl -mindepth 1 -maxdepth 1 -type d -name "$a-*" | wc -l)"
-            [ "$n" = 6 ] || { echo "::error::run $RUN_ID has $n $a-* artifacts, not 6 (not a full-tier run?)"; exit 1; }
-          done
+            -p 'standalone-*' -p 'toolchain-*' -p 'r-zig-wheel-*'
           mkdir -p release/files release/wheels
-          # standalone-*/ and toolchain-*/ hold the archives and their
-          # .sha256 (the upstream-zig legs' -upstream artifacts are not
-          # build-r's); r-zig-wheel-*/ the wheels
-          find dl -path 'dl/r-zig-wheel-*' -name '*.whl' -exec cp {} release/wheels/ \;
-          find dl \( -path 'dl/standalone-*' -o -path 'dl/toolchain-*' \) -type f -exec cp {} release/files/ \;
-      - name: Check the archives' sha256 and the wheel set
-        working-directory: release
+          find dl -type f -print0 | while IFS= read -r -d '' f; do
+            case "$f" in *.whl) d=release/wheels ;; *) d=release/files ;; esac
+            [ ! -e "$d/${f##*/}" ] || { echo "::error::${f##*/} is in two artifacts"; exit 1; }
+            cp "$f" "$d/"
+          done
+          ls -l release/files release/wheels
+      # The whole set before anything is uploaded anywhere: a file PyPI
+      # rejects would stop its upload after earlier files were already
+      # on PyPI, whose file names can never be used again.
+      - name: Check the set and write SHA256SUMS (twine, scripts/release-assets.py)
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          (cd files && for s in *.sha256; do sha256sum -c "$s"; done)
-          n="$(find files -type f ! -name '*.sha256' | wc -l)"
-          [ "$n" = "$(find files -name '*.sha256' | wc -l)" ] || { echo "::error::an archive without its .sha256, or the reverse"; exit 1; }
-          # one wheel of each name per platform tag
-          find wheels -name '*.whl' -printf '%f\n' | sed -E 's/^(r_zig[a-z_]*)-[^-]+-py3-none-(.*)\.whl$/\2 \1/' | sort | uniq -c |
-            awk '$1 != 1 {print "::error::" $0; bad = 1} END {exit bad}'
-          for w in wheels/r_zig-*.whl; do
-            t="$(basename "$w" | sed -E 's/.*-py3-none-(.*)\.whl$/\1/')"
-            for n in r_zig_compilers r_zig_build_tools r_zig_toolchain; do
-              ls wheels/"$n"-*-py3-none-"$t".whl > /dev/null || { echo "::error::no $n wheel for $t"; exit 1; }
-            done
-          done
-          (cd wheels && sha256sum ./*.whl) > files/wheels.sha256
-          cp wheels/*.whl files/
-          ls -l files
+          python3 -m venv "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/bin/pip" install --quiet "twine==$TWINE_VERSION" "trove-classifiers==$TROVE_VERSION"
+          "$RUNNER_TEMP/check/bin/twine" check --strict release/wheels/*.whl
+          "$RUNNER_TEMP/check/bin/python" scripts/release-assets.py --tag "$TAG" \
+            --files release/files --wheels release/wheels --require-trove --sums release/SHA256SUMS
+      - name: The published release holds these files (github=false)
+        if: ${{ !inputs.github }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O "$RUNNER_TEMP/SHA256SUMS.release"
+          cmp release/SHA256SUMS "$RUNNER_TEMP/SHA256SUMS.release" ||
+            { echo "::error::release $TAG's SHA256SUMS is not this run's files'"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: release-files
@@ -128,52 +227,262 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # The GitHub Release: the base archives, the group archives, the
-  # wheels and their checksums, at the dispatch's commit. A draft by
-  # default.
+  # The GitHub Release, a draft with every file: each archive and its
+  # .sha256, the wheels, SHA256SUMS, and an attestation of each archive
+  # and wheel, the files SHA256SUMS lists (`gh attestation verify <file>
+  # -R <owner>/<repo> --signer-workflow <owner>/<repo>/.github/workflows/
+  # release.yaml`); the sources job attests its two. This workflow makes
+  # them, at the dispatch's commit (GITHUB_SHA, refs/heads/main), which
+  # may be later than the run's (RUN_SHA, the tag's) by records and docs:
+  # they say which workflow published a file, and the notes name the
+  # build-r run and commit that made it (final review REL-2).
   github-release:
     needs: assemble
-    if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: release-files
           path: release
-      - name: Create the release
+      - name: No release of this tag, not even a draft, and no tag elsewhere
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN_SHA: ${{ needs.assemble.outputs.run_sha }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::release $TAG exists already (a draft? delete it: gh release delete $TAG)"; exit 1
+          fi
+          # the tag may have appeared since assemble (final review REL-1)
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" || exit 1
+            if [ "$tag_sha" != "$RUN_SHA" ]; then
+              echo "::error::tag $TAG is at $tag_sha, not at the run's commit $RUN_SHA: the release would be the tag's commit"; exit 1
+            fi
+          fi
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: release/SHA256SUMS
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           RUN_ID: ${{ inputs.run_id }}
-          DRAFT: ${{ inputs.draft }}
+          RUN_SHA: ${{ needs.assemble.outputs.run_sha }}
+          REHEARSAL: ${{ needs.assemble.outputs.rehearsal }}
         run: |
           set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          v="${TAG#v}"; v="${v%-*}"; n="${TAG##*-}"
+          url="https://github.com/$R/releases/download/$TAG"
           {
-            echo "R ${TAG#v} built with zig (r-zig-pixi), from build-r run $RUN_ID at $GITHUB_SHA."
+            if [ "$REHEARSAL" = true ]; then
+              echo "**A rehearsal, not a release:** build-r run $RUN_ID published nothing to conda. Delete this draft (\`gh release delete $TAG\`)."
+              echo
+            fi
+            echo "R $v built with zig, r-zig build $n: the same code as conda's \`_$n\` on prefix.dev/universe and PyPI's \`$v.post$n\`, from build-r run $RUN_ID at $RUN_SHA."
             echo
-            echo "- R-<version>-<variant>-<platform>: the base, R itself (slim and minimal)."
-            echo "- R-<version>-<platform>-{compilers,build-tools,extras}: the toolchain groups; extract them where you extracted R."
-            echo "- r_zig*.whl: the pip wheels (minimal profile); also on PyPI when that step ran."
-            echo
-            echo "Every archive has a .sha256; wheels.sha256 lists the wheels'."
-          } > notes.md
-          flags=()
-          if [ "$DRAFT" = true ]; then flags+=(--draft); fi
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "R ${TAG#v} (r-zig)" \
-            --notes-file notes.md "${flags[@]}" release/files/*
+            if [ -f ".github/devdocs/chore-release-$n/NOTES.md" ]; then
+              echo "## Changes"
+              echo
+              cat ".github/devdocs/chore-release-$n/NOTES.md"
+              echo
+            fi
+            cat <<EOF
+          ## Files
 
-  # PyPI, a separate switch: the wheels through trusted publishing (OIDC,
-  # the `pypi` environment). Fails until the publishers are registered;
-  # no token is used or stored.
+          For each platform: linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64 (\`.tar.gz\`; Windows \`.zip\`).
+
+          | file | what |
+          |---|---|
+          | \`R-$v-slim-<platform>\` | the base, R alone: the conda package's features, without Tcl/Tk |
+          | \`R-$v-minimal-<platform>\` | the base without OpenMP, ICU, cairo or libdeflate (the wheel's R) |
+          | \`R-$v-full-<platform>\` | the base with Tcl/Tk, readline, NLS, JPEG and TIFF |
+          | \`R-$v-<flavor>-<platform>-recommended\` | R's 15 recommended packages for that flavor, extracted over its base (they need no group) |
+          | \`R-$v-<platform>-compilers.tar.xz\` | zig, flang and OpenMP's headers (linux: libstdc++'s C++ headers) |
+          | \`R-$v-<platform>-build-tools\` | make and the tools R's makefiles run |
+          | \`R-$v-<platform>-extras\` | cmake |
+          | \`r_zig*-$v.post$n-*.whl\` | the Python wheels (minimal profile), the files PyPI's r-zig, r-zig-compilers, r-zig-build-tools, r-zig-extras, r-zig-recommended and r-zig-toolchain hold |
+          | \`SHA256SUMS\` | the sha256 of every archive and wheel (each archive also has its \`.sha256\`) |
+          | \`R-$v-$n-sources.tar\`, \`SOURCES-MANIFEST.tsv\` | the source of every GPL, LGPL and MPL component the files ship (below) |
+
+          Every archive extracts into \`R-$v-zig/\`: extract the base and the archives you need into one directory, one directory per flavor.
+
+          ## Install
+
+          Linux (aarch64: \`linux-aarch64\`) and macOS (\`osx-arm64\`, \`osx-64\`; check with \`shasum -a 256 -c\`):
+
+          \`\`\`sh
+          curl -LO $url/R-$v-slim-linux-64.tar.gz -LO $url/R-$v-slim-linux-64.tar.gz.sha256
+          sha256sum -c R-$v-slim-linux-64.tar.gz.sha256
+          tar -xzf R-$v-slim-linux-64.tar.gz
+          R-$v-zig/bin/Rscript -e 'R.version.string'
+          # to compile packages: the compilers and the build tools beside it
+          curl -LO $url/R-$v-linux-64-compilers.tar.xz -LO $url/R-$v-linux-64-build-tools.tar.gz
+          tar -xJf R-$v-linux-64-compilers.tar.xz && tar -xzf R-$v-linux-64-build-tools.tar.gz
+          \`\`\`
+
+          Windows (cmd; Windows on ARM: \`win-arm64\`):
+
+          \`\`\`bat
+          curl -LO $url/R-$v-slim-win-64.zip
+          certutil -hashfile R-$v-slim-win-64.zip SHA256
+          tar -xf R-$v-slim-win-64.zip
+          R-$v-zig\\Library\\lib\\R\\bin\\x64\\Rscript.exe -e "R.version.string"
+          \`\`\`
+
+          The compilers \`.tar.xz\` on Windows: \`R-$v-zig\\Library\\lib\\R\\bin\\x64\\Rscript.exe -e "untar('R-$v-win-64-compilers.tar.xz', exdir = '.', tar = 'internal')"\`.
+
+          Python: \`pip install r-zig-toolchain==$v.post$n\` (R, the compilers and the build tools; \`pip install r-zig\` for R alone), once on PyPI. conda: \`r-zig-slim\` and \`r-zig-toolchain\` \`$v *_$n\` on https://prefix.dev/universe (the README's install section).
+
+          ## Requirements
+
+          - Linux: glibc 2.17 or newer, x86_64 or aarch64. musl (Alpine) is not supported. \`tar\`, and \`xz\` for the compilers' \`.tar.xz\` (xz-utils; minimal container images often lack it).
+          - macOS: 13 or newer to run R; 15 or newer to compile packages (zig 0.17's floor).
+          - Windows: 10 or 11 on x64; 11 on arm64.
+          - The install path: R does not support a path with spaces (R's own rule, R-admin "Installing R under Unix-alikes" and "Installing R under Windows"); a path with other non-ASCII characters works, with a UTF-8 locale on linux and macOS; on Windows a path of at most about 100 characters (MAX_PATH).
+
+          ## Downloads from a browser
+
+          The programs are not signed. curl, pip and conda set no quarantine mark; a browser does:
+          - macOS: after extracting and before R first runs, \`xattr -dr com.apple.quarantine R-$v-zig\` (macOS's tar copies the mark to every file, and Gatekeeper then blocks R).
+          - Windows: extract with \`tar -xf\` from cmd (it does not copy the mark to the files), or run \`Unblock-File\` on the zip before Explorer extracts it. SmartScreen may ask before an unsigned program first runs; Smart App Control blocks unsigned programs.
+
+          ## Verify
+
+          \`sha256sum -c --ignore-missing SHA256SUMS\` (macOS \`shasum -a 256 -c\`, Windows \`certutil -hashfile <file> SHA256\` or PowerShell \`Get-FileHash\`), and the attestation of an archive, a wheel, the sources tar or \`SOURCES-MANIFEST.tsv\`: \`gh attestation verify <file> -R $R --signer-workflow $R/.github/workflows/release.yaml\` (the \`.sha256\` files and \`SHA256SUMS\` are checksums, not attested). The release workflow made the attestations when it took the files from build-r run $RUN_ID: their source commit is that dispatch's, which is $RUN_SHA or a later one with only records and docs changed, so \`--source-digest $RUN_SHA\` may not match; this release's commit is the tag's, $RUN_SHA.
+
+          ## Source
+
+          R's source is CRAN's \`R-$v.tar.gz\`; this repository at \`$TAG\` holds r-zig's patches to R, busybox-w32 and GNU make and the whole build. \`R-$v-$n-sources.tar\` holds the source of every GPL, LGPL and MPL component the archives and wheels ship (\`SOURCES-MANIFEST.tsv\` lists each file, its URL, sha256, licence, packages and platforms); each archive directory's \`SOURCES\` names the package of every file and where its source is.
+          EOF
+          } > notes.md
+          gh release create "$TAG" -R "$R" --draft --target "$RUN_SHA" \
+            --title "R $v (r-zig build $n)" --notes-file notes.md \
+            release/files/* release/wheels/* release/SHA256SUMS
+
+  # The source of every GPL, LGPL and MPL component of the files (UD5 a,
+  # SR4): every SOURCES of every archive, their copyleft records'
+  # sources, de-duplicated and sha256-checked by
+  # zigbuild/toolchain/mirror.zig, with R's own tarball, as one tar and
+  # its manifest, uploaded to the draft.
+  sources:
+    needs: [assemble, github-release]
+    if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          run-install: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: release
+      # trees/<platform>/<archive>/.../SOURCES; R's tarball as one more
+      # SOURCES block (its sha256 is scripts/checksums/'). Every archive
+      # but the recommended ones has SOURCES: an extraction that fails or
+      # finds none stops the job. The recommended archives have none: their
+      # packages' source is in R's tarball (src/library/Recommended).
+      - name: The archives' SOURCES files
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"; v="${v%-*}"
+          for a in release/files/R-*; do
+            case "$a" in *.sha256 | *-recommended.*) continue ;; esac
+            name="${a##*/}"
+            plat="$(echo "$name" | grep -oE '(linux-64|linux-aarch64|osx-64|osx-arm64|win-64|win-arm64)')"
+            d="trees/$plat/$name"
+            mkdir -p "$d"
+            case "$a" in
+              *.zip) unzip -q "$a" '*/SOURCES' -d "$d" ;;
+              *.tar.xz) tar -xJf "$a" -C "$d" --wildcards '*/SOURCES' ;;
+              *) tar -xzf "$a" -C "$d" --wildcards '*/SOURCES' ;;
+            esac
+            [ -n "$(find "$d" -name SOURCES)" ] || { echo "::error::$name: no SOURCES in it"; exit 1; }
+          done
+          mkdir -p trees/source/R
+          {
+            echo "package: R"
+            echo "version: $v"
+            echo "license: GPL-2.0-only OR GPL-3.0-only"
+            echo "source: https://cran.r-project.org/src/base/R-${v%%.*}/R-$v.tar.gz sha256:$(cut -d' ' -f1 "scripts/checksums/R-$v.sha256")"
+          } > trees/source/R/SOURCES
+          find trees -name SOURCES | sort
+      - name: Fetch the copyleft sources (mirror.zig)
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          pixi exec --spec zig==0.17.1 -- zig run -OReleaseSafe zigbuild/toolchain/mirror.zig -- trees sources
+          v="${TAG#v}"; n="${v##*-}"; v="${v%-*}"
+          mkdir out
+          tar -cf "out/R-$v-$n-sources.tar" -C sources --exclude SOURCES-MANIFEST.tsv .
+          cp sources/SOURCES-MANIFEST.tsv out/
+          ls -l out
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: out/*
+      # --clobber: a re-run replaces what a failed attempt uploaded (the
+      # release is still a draft)
+      - name: Upload them to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber out/*
+
+  # draft=false: the release published once every file is in it (with
+  # immutable releases nothing can be added after).
+  publish-release:
+    needs: [github-release, sources]
+    if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github && !inputs.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
+
+  # TestPyPI or PyPI through trusted publishing (OIDC, the environment
+  # named after the index; its reviewer approves the job). skip-existing:
+  # a re-run after a partial upload resumes it (PyPI never takes a file
+  # name twice), and a second rehearsal at one build number uploads
+  # nothing new to TestPyPI (RELEASE.md, Rehearsal). PyPI checks no
+  # dependency at upload, so the order of the files does not matter
+  # beyond a few minutes in which a group's r-zig pin may not resolve yet
+  # (final review REL-6). The action verifies the metadata again and
+  # attests each file (its defaults).
   pypi:
     needs: assemble
-    if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.pypi
+    if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.pypi != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: pypi
+    environment:
+      name: ${{ inputs.pypi }}
+      url: ${{ inputs.pypi == 'testpypi' && 'https://test.pypi.org/project/r-zig/' || 'https://pypi.org/project/r-zig/' }}
     permissions:
       id-token: write
     steps:
@@ -181,6 +490,11 @@ jobs:
         with:
           name: release-files
           path: release
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      # an exact release tag, as every other action here is on a tag
+      # (RV12, D6 a; the newest v1 release on 2026-11-29)
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: release/wheels/
+          repository-url: ${{ inputs.pypi == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
+          skip-existing: true
+          print-hash: true

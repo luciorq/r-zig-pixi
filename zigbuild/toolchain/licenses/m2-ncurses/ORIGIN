@@ -1,5 +1,0 @@
-package: m2-ncurses 6.6.2 ha3ae583_11
-license: MIT (conda-meta)
-source: https://repo.msys2.org/msys/sources/ncurses-6.6-2.src.tar.zst sha256:f5df12bd297e6b6930e2aa68e8014347b2193592645d93acce6774e05cbf15e6
-mirror: https://github.com/conda-forge/m2-binary-packages-feedstock/releases/download/20261029/ncurses-6.6-2.src.tar.zst
-file: COPYING 708999f95527e1ffa670c6fce288c6c600cb477dd04afcc1171422b3dd4ee226 <- ncurses/ncurses-6.6.tar.gz:ncurses-6.6/COPYING

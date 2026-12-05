@@ -5,7 +5,7 @@ name: build-r
 # - core, on every pull request push and every push to main: the default
 #   leg on all 6 platforms and minimal on linux-64, the wheel's (7 legs);
 # - full, on a pull request labelled `full-ci` and on a manual dispatch,
-#   nothing else: all 21 legs (full, openblas and minimal too, Windows
+#   nothing else: all 23 legs (full, openblas and minimal too, Windows
 #   included).
 # conda-package (6 jobs) runs on every push to main, in the full tier,
 # and on a pull request that changes what it builds from. Only a manual
@@ -53,11 +53,11 @@ on:
 
 # A newer push to a pull request cancels its older run (the group is the
 # pull request's number): the old commit's result no longer matters.
-# Runs on main are never cancelled, since each commit on main is tested
-# and can publish, and neither are manual dispatches: each such run has a
-# group of its own, its run id. So does a pull request event that runs
-# nothing here (another label added), so that it cannot cancel a run of
-# the legs.
+# Runs on main are never cancelled (each commit on main is tested; a
+# dispatch there is the only run that can publish), and neither are
+# manual dispatches: each such run has a group of its own, its run id. So
+# does a pull request event that runs nothing here (another label
+# added), so that it cannot cancel a run of the legs.
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: true
@@ -77,7 +77,7 @@ jobs:
   # and build-full on that platform downloads them: contract compiles in
   # the compile tree (the installed tree plus the groups), and the
   # packaging legs test the base archive with them (verify-package's
-  # four scenarios). One leg per platform the build legs run on,
+  # five scenarios). One leg per platform the build legs run on,
   # conda-package's six runners; build's condition, which every event
   # that runs a leg of build or build-full meets.
   toolchain:
@@ -104,7 +104,7 @@ jobs:
   # calls too (the same legs with upstream zig, F4): one step list. A leg
   # reads "<os> / <env>": this job is named after the runner, the called
   # one after the env. This job runs the core tier's 7 legs, build-full
-  # the full tier's other 14.
+  # the full tier's other 16.
   build:
     name: ${{ matrix.os }}
     needs: toolchain
@@ -148,7 +148,8 @@ jobs:
           # Windows: default (slim) here. full and minimal are in
           # build-full, as on unix (one variant table for every OS since
           # 2026-11-14: .github/devdocs/feat-win-variants/PLAN.md).
-          # openblas on windows-latest is in build-full too.
+          # openblas on windows-latest is in build-full too (windows-11-arm
+          # has no openblas leg: see build-full).
           # build_args: zig build prints nothing until it finishes, so a
           # hung step leaves an empty log; with --verbose the last command
           # started is the last line, which is the diagnosis.
@@ -161,8 +162,10 @@ jobs:
             env: default
             build_args: "-- --verbose"
             timeout: 90
-          # Windows on ARM: as windows-latest; longer, for a runner whose
-          # MSYS2 tools run under x64 emulation.
+          # Windows on ARM: as windows-latest; longer, for a runner where
+          # the build scripts' MSYS2 tools (the dev env's m2 packages, x64
+          # binaries, until `zig build conda`, decision 5 a) run under x64
+          # emulation. The build tools R ships there are aarch64 builds.
           - os: windows-11-arm
             env: default
             build_args: "-- --verbose"
@@ -174,16 +177,22 @@ jobs:
       build_args: ${{ matrix.build_args }}
       timeout: ${{ matrix.timeout || 180 }}
       # R's recommended packages (pixi run recommended, verify-recommended)
-      # in the full tier only, on the default (slim) leg of each of the six
-      # runners: slim is the flavor r-zig-recommended is built for
+      # in the full tier on the default (slim) leg of each of the six
+      # runners: slim is the flavor conda's r-zig-recommended is built for
       # (recipe/build.sh). The full tier is build-full's condition
-      # (chore-env-ci M-5).
-      recommended: ${{ matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
+      # (chore-env-ci M-5). And on every minimal leg, every tier: the
+      # r-zig-recommended wheel is built from them (make-wheel.py needs
+      # them; b15-wheel W6, decision WD3 a; about 3 min on linux-64).
+      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
 
-  # The full tier's other 14 legs, on the same runners: full on all six,
-  # openblas (external optimized BLAS/LAPACK: linux, both archs, and
-  # win-64, b13-build M-7; conda-forge has no win-arm64 openblas), and
-  # minimal on the five build doesn't run. The Windows legs
+  # The full tier's other 16 legs, on the same runners: full on all six,
+  # openblas (external optimized BLAS/LAPACK, conda-forge's; b13-build
+  # M-7, the macOS legs since b15-blas OB-6) on all but windows-11-arm,
+  # and minimal on the five build doesn't run. No openblas on
+  # windows-11-arm in build 15: conda-forge's win-arm64 OpenBLAS 0.3.34
+  # cannot detect the CPU on Windows, and with its generic ARMV8 kernels
+  # R's make check fails (reg-tests-1e.R; pixi.toml's openblas feature
+  # has no win-arm64; b15-blas OB5-R2 c, backlog N15-21). The Windows legs
   # take build's Windows build_args and timeouts (see there). Only on
   # a pull request labelled `full-ci` (its `labeled` event, then every
   # push while the label stays) and on a manual dispatch. It needs the
@@ -200,12 +209,8 @@ jobs:
       fail-fast: false
       matrix:
         os: ["${{ inputs.linux_runner || 'ubuntu-latest' }}", ubuntu-24.04-arm, macos-latest, macos-15-intel]
-        env: [full]
+        env: [full, openblas]
         include:
-          - os: ${{ inputs.linux_runner || 'ubuntu-latest' }}
-            env: openblas
-          - os: ubuntu-24.04-arm
-            env: openblas
           - os: ubuntu-24.04-arm
             env: minimal
           - os: macos-latest
@@ -238,6 +243,12 @@ jobs:
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
       timeout: ${{ matrix.timeout || 180 }}
+      # The recommended packages and their archive on the full and minimal
+      # legs (this job runs in the full tier only): the release ships each
+      # flavor's recommended archive beside its base (b15-release SR2, the
+      # user's decision UD6 a, for full), and the minimal legs' wheels
+      # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
+      recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
 
   # Does the pull request change what conda-package builds from? The
   # recipe, the envs (pixi.toml, pixi.lock), the build (build.zig,
@@ -292,6 +303,9 @@ jobs:
   # the pull request changes what it builds from. !cancelled(), because
   # packaging is skipped in all the other cases, and a job whose need was
   # skipped is skipped too unless its condition has a status function.
+  # No SOURCE_DATE_EPOCH step, as build-r.yaml has: rattler-build gives
+  # the recipe's script its own, the build's start time, whatever the
+  # job exports (b15-release F55).
   conda-package:
     name: conda-package / ${{ matrix.name }}
     needs: packaging
@@ -318,7 +332,7 @@ jobs:
             runner: windows-latest
           - name: win-arm64
             runner: windows-11-arm
-            timeout: 120  # its MSYS2 tools run under x64 emulation
+            timeout: 120  # the recipe's MSYS2 build tools (m2, x64) run under x64 emulation
     # 90, not 300: the longest leg (win-64, from-scratch rattler-build
     # sandbox) takes ~15 min when healthy; windows-latest's MSYS spawn
     # flake has hung a build inside this sandbox before (2026-09-20),
@@ -326,6 +340,21 @@ jobs:
     # fast, re-run the leg.
     timeout-minutes: ${{ matrix.timeout || 90 }}
     steps:
+      # F-R3-1 diagnostics on windows-11-arm, as build-r.yaml's first step
+      # (b15-release F72, R-D57; this job too since round 5, R4-N3): the
+      # ERR trap of scripts/env.sh writes a record of the command that ends
+      # a script, in conda-consume and in the recipe's build script (the
+      # recipe passes the variable as a secret), uploaded by the last step
+      # when the job fails, and the volumes' file systems.
+      - name: ERR trap directory and volumes (F-R3-1 diagnostics)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP errtrap
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
+          foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
+          exit 0
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
@@ -352,6 +381,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      # The ERR trap's records (the first step), last, so that a failure
+      # in any step is in them.
+      - name: Upload the ERR trap records (F-R3-1 diagnostics)
+        if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: errtrap-conda-package-${{ matrix.name }}
+          path: ${{ runner.temp }}/errtrap
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The release's upload to prefix.dev's `universe` channel: every subdir
   # in one job, after all six conda-package jobs passed, so a release

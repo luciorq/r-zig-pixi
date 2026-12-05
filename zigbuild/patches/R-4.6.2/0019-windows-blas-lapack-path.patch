@@ -1,0 +1,94 @@
+Windows: sessionInfo() names the BLAS and LAPACK DLLs, as on unix
+
+On unix, extSoftVersion()["BLAS"] and La_library() name the library
+that serves dgemm_ and ilaver_ (platform.c's do_eSoftVersion and
+Lapack.c's case 1001, with dladdr() and realpath()), so sessionInfo()
+prints "BLAS:" and "LAPACK:" lines. Windows has no dladdr(), the
+vendored config.h leaves HAVE_DLADDR undefined, and both stay "": in
+upstream R too. Windows' own calls give the same answer:
+GetProcAddress() on Rblas.dll's dgemm_ (or Rlapack.dll's ilaver_)
+follows a forwarded export, GetModuleHandleExW(FROM_ADDRESS) names the
+module that holds the code, GetModuleFileNameW() its path, written in
+UTF-8 with forward slashes, as R.home() gives. In the openblas flavor,
+whose Rblas.dll forwards every BLAS name to openblas.dll, the BLAS is
+openblas.dll; LAPACK is R's Rlapack.dll in every Windows flavor. Inert
+on unix (an #elif after the dladdr() branch). b15-blas OB-9, b13-build
+N2. Upstreamable: no other change.
+
+--- a/src/main/platform.c
++++ b/src/main/platform.c
+@@ -3896,6 +3896,29 @@
+ 	       found, report what we have from the dynamic linker. */
+ 	    SET_STRING_ELT(ans, i, mkChar(dl_info1.dli_fname));
+     }
++#elif defined(Win32)
++    /* r-zig: the DLL that serves dgemm_, as the dladdr() branch finds the
++       library on unix. GetProcAddress() follows a forwarded export, so
++       in the openblas flavor, whose Rblas.dll forwards every BLAS name
++       to openblas.dll, this names openblas.dll. UTF-8, with forward
++       slashes as R.home() gives. */
++    {
++	HMODULE hblas = GetModuleHandleW(L"Rblas.dll"), hm;
++	FARPROC addr = hblas ? GetProcAddress(hblas, "dgemm_") : NULL;
++	wchar_t wpath[4096];
++	char path[3 * 4096];
++	DWORD n;
++	if (addr
++	    && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
++				  | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++				  (LPCWSTR) (ULONG_PTR) addr, &hm)
++	    && (n = GetModuleFileNameW(hm, wpath, 4096)) > 0 && n < 4096
++	    && WideCharToMultiByte(CP_UTF8, 0, wpath, -1, path, sizeof(path),
++				   NULL, NULL) > 0) {
++	    for (char *q = path; *q; q++) if (*q == '\\') *q = '/';
++	    SET_STRING_ELT(ans, i, mkCharCE(path, CE_UTF8));
++	}
++    }
+ #endif
+     SET_STRING_ELT(nms, i++, mkChar("BLAS"));
+ 
+--- a/src/modules/lapack/Lapack.c
++++ b/src/modules/lapack/Lapack.c
+@@ -48,6 +48,11 @@
+ 
+ #include "Lapack.h"
+ 
++#ifdef Win32
++/* r-zig: for La_library() (case 1001) */
++# include <windows.h>
++#endif
++
+ /* NB: the handling of dims is odd here.  Most are coerced to be
+  * integers (which dimgets currently guarantees), but a couple were
+  * used unchecked.
+@@ -1559,6 +1564,30 @@
+ #elif defined __GNUC__
+ # pragma GCC diagnostic pop
+ #endif
++#elif defined(Win32)
++	/* r-zig: the DLL that serves ilaver_, as the dladdr() branch finds
++	   the library on unix: Rlapack.dll in every Windows flavor (the
++	   openblas flavor keeps R's LAPACK). GetProcAddress() follows a
++	   forwarded export, as for the BLAS in platform.c's
++	   do_eSoftVersion(). */
++	{
++	    HMODULE hlapack = GetModuleHandleW(L"Rlapack.dll"), hm;
++	    FARPROC addr = hlapack ? GetProcAddress(hlapack, "ilaver_") : NULL;
++	    wchar_t wpath[4096];
++	    char path[3 * 4096];
++	    DWORD n;
++	    if (addr
++		&& GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
++				      | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++				      (LPCWSTR) (ULONG_PTR) addr, &hm)
++		&& (n = GetModuleFileNameW(hm, wpath, 4096)) > 0 && n < 4096
++		&& WideCharToMultiByte(CP_UTF8, 0, wpath, -1, path,
++				       sizeof(path), NULL, NULL) > 0) {
++		for (char *q = path; *q; q++) if (*q == '\\') *q = '/';
++		ans = ScalarString(mkCharCE(path, CE_UTF8));
++		break;
++	    }
++	}
+ #endif
+ 	ans = mkString(""); /* LAPACK library not known */
+ 	break;

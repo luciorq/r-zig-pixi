@@ -1,0 +1,90 @@
+cairo: the tree's fontconfig configuration, loaded by the module itself
+
+The standalone tree vendors conda-forge's libfontconfig, whose default
+configuration is the build env's (linux: <env>/etc/fonts/fonts.conf as
+an absolute file; macOS: fonts.conf in <env>/etc/fonts), so the tree
+ships its own as <prefix>/etc/fonts (build.zig's installFontconfig).
+Until build 15 etc/Renviron pointed FONTCONFIG_PATH and FONTCONFIG_FILE
+at it, which every program R starts inherited (b15-release F76). Now,
+as patch 0011 does for libcurl's CA file, the module that uses this
+fontconfig configures it itself and nothing is exported (b15-release
+R-D63): at the module's load (R_init_cairo, before cairo or pango asks
+fontconfig for anything), unless the user set FONTCONFIG_FILE or
+FONTCONFIG_PATH, a configuration is made from
+R_HOME/../../etc/fonts/fonts.conf, then that directory's conf.d (the
+tree's fonts.conf has no relative <include> of it: fontconfig looks
+such a name up in its compiled-in directory, the build env's), and
+made fontconfig's current one, which cairo and pango then use. A
+user's FONTCONFIG_FILE is left to fontconfig; a user's FONTCONFIG_PATH
+alone gets the module's load of "fonts.conf", which fontconfig looks up
+in that path: linux's libfontconfig would read its absolute default
+file, the build env's, instead (b15-release F76). On
+linux this libfontconfig has a private soname (libfontconfig.rz.1,
+zigbuild/tools/vendor.zig), so packages linked to the system's
+fontconfig keep the system's configuration. Compiled only where
+build.zig defines R_ZIG_FONTCONFIG (a unix tree that ships the
+configuration); the conda build, whose fontconfig is the env's, and
+Windows, which loads no fontconfig configuration, behave as upstream.
+The X11 module is not built, and the tree's Tk has no Xft: cairo.so is
+the tree's one user of fontconfig.
+
+--- a/src/library/grDevices/src/cairo/cairoBM.c
++++ b/src/library/grDevices/src/cairo/cairoBM.c
+@@ -696,3 +696,57 @@
+     return mkString("");
+ #endif
+ }
++
++#if defined(R_ZIG_FONTCONFIG) && !defined(Win32)
++/* r-zig: fontconfig's configuration; see zigbuild/patches/
++   (cairo-fontconfig). */
++#include <fontconfig/fontconfig.h>
++#include <R_ext/Rdynload.h>
++#include <R_ext/Visibility.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++static void R_zig_fontconfig(void)
++{
++    const char *file = getenv("FONTCONFIG_FILE");
++    const char *path = getenv("FONTCONFIG_PATH");
++    const char *home = getenv("R_HOME");
++    FcConfig *config;
++    /* a user's own file: fontconfig reads it */
++    if (file && file[0]) return;
++    /* a user's own directory: its fonts.conf (a relative name is looked
++       up in FONTCONFIG_PATH); linux's libfontconfig would read its
++       absolute default, the build env's, instead (b15-release F76) */
++    if (path && path[0]) {
++	if (!(config = FcConfigCreate())) return;
++	if (!FcConfigParseAndLoad(config, (const FcChar8 *) "fonts.conf", FcTrue) ||
++	    !FcConfigSetCurrent(config))
++	    FcConfigDestroy(config);
++	return;
++    }
++    if (!home || !home[0]) return;
++    char conf[R_PATH_MAX], dir[R_PATH_MAX];
++    if (snprintf(conf, sizeof conf, "%s/../../etc/fonts/fonts.conf", home) >= (int) sizeof conf ||
++	snprintf(dir, sizeof dir, "%s/../../etc/fonts/conf.d", home) >= (int) sizeof dir ||
++	access(conf, R_OK) != 0)
++	return;
++    config = FcConfigCreate();
++    if (!config) return;
++    /* conf.d after fonts.conf: fonts.conf's relative <include> of it
++       would be looked up in the build env's etc/fonts, so the tree's
++       copy has none (build.zig's fontsConfWithoutEnv) */
++    if (FcConfigParseAndLoad(config, (const FcChar8 *) conf, FcTrue) &&
++	(access(dir, R_OK) != 0 ||
++	 FcConfigParseAndLoad(config, (const FcChar8 *) dir, FcTrue)) &&
++	FcConfigSetCurrent(config))
++	return; /* fontconfig's current one now; this reference is kept */
++    FcConfigDestroy(config);
++}
++
++void attribute_visible R_init_cairo(DllInfo *dll)
++{
++    (void) dll;
++    R_zig_fontconfig();
++}
++#endif

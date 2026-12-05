@@ -251,35 +251,35 @@ fn buildToolsFound(ctx: *Ctx) !Found {
 }
 
 /// Where a conda env's package puts a group's tool, under the env's
-/// <dir>: unix bin; on Windows (<dir> is <root>/Library) m2's usr/bin for
-/// the build tools, bin for cmake. `own`: where the group puts it beside
-/// rzig, in R_HOME/bin/toolchain (the build tools' usr/bin: unix make
-/// since build 13, the wheel's make on Windows; the extras' cmake/bin).
+/// <dir>: the build tools in r-zig-build-tools' lib/R/bin/toolchain/usr/bin
+/// on every OS (<dir> is <root>/Library on Windows; built with zig: unix
+/// make since build 13, Windows' set since build 15, b15 decision ND-D1
+/// a, m2's <dir>/usr/bin until then), cmake in bin. `own`: where the group
+/// puts it beside rzig, in R_HOME/bin/toolchain (the build tools' usr/bin;
+/// the extras' cmake/bin).
 const Sub = struct { unix: []const u8, windows: []const u8, own: []const u8 };
-const usr_bin: Sub = .{ .unix = "bin", .windows = "usr/bin", .own = "usr/bin" };
+const usr_bin: Sub = .{ .unix = "lib/R/bin/toolchain/usr/bin", .windows = "lib/R/bin/toolchain/usr/bin", .own = "usr/bin" };
 const env_bin: Sub = .{ .unix = "bin", .windows = "bin", .own = "cmake/bin" };
 
-/// `what`, the line for a tool PATH does not have, saying so when R's
-/// own environment has it where its group's package installs it (PHASE4 open
-/// point I a): unix <dir>/bin (conda-forge's cmake; since build 13 the
-/// unix build-tools group's make is its own, in R_HOME/bin/toolchain/usr/bin,
-/// which etc/Renviron's PATH line names), Windows m2's
-/// <dir>/usr/bin (make and sh) and <dir>/bin (cmake; <dir> is
-/// <root>/Library there). That is an
+/// `what`, the line for a tool PATH does not have, saying so when an
+/// environment has it where its group's package installs it (PHASE4 open
+/// point I a). First of all R's own toolchain directory, rzig's: R puts
+/// its usr/bin and cmake/bin on PATH itself (etc/Renviron, Rcmd_environ,
+/// base's Rprofile on Windows), so a tool there is missing only from a
+/// check run outside R, which is told the directory to put on PATH
+/// (b13-leftovers item 2). Then R's own environment: <dir>/bin
+/// (conda-forge's cmake; <dir> is <root>/Library on Windows), an
 /// environment used without activation: an IDE pointed at <env>/bin/R, or
-/// win-64's R.bat, which adds nothing to PATH. On Windows R itself puts
-/// <dir>/usr/bin on PATH, after the group's usr/bin, under R CMD and in
-/// sessions (PHASE7 F2 b), so there this line comes only from a check run
-/// outside R. Finding the tool stays PATH's (B34's note); this only says
-/// why it was not found. The standalone tree and the wheel have none
-/// there.
-/// The environment R_ZIG_TOOLCHAIN_ENV names (backlog L6) the same way:
-/// rzig finds zig and flang there by itself, make and cmake stay PATH's.
-/// First of all R's own toolchain directory, rzig's: R puts its usr/bin
-/// and cmake/bin on PATH itself (etc/Renviron, Rcmd_environ, base's
-/// Rprofile on Windows), so a tool there is missing only from a check run
-/// outside R, which is told the directory to put on PATH (b13-leftovers
-/// item 2).
+/// win-64's R.bat, which adds nothing to PATH. (Its build tools are R's
+/// own directory's, named first.) Finding the tool stays PATH's (B34's
+/// note); this only says why it was not found. The standalone tree and
+/// the wheel have none there.
+/// The environment R_ZIG_TOOLCHAIN_ENV names (backlog L6) the same way,
+/// its r-zig-build-tools' lib/R/bin/toolchain/usr/bin (Windows
+/// Library/lib/R/...) included: rzig finds zig and flang there by itself;
+/// R puts its build tools on PATH after R's own (etc/Renviron,
+/// Rcmd_environ, base's Rprofile on Windows; b15 decision ND-D4 a), cmake
+/// stays PATH's.
 fn notOnPath(ctx: *Ctx, what: []const u8, name: []const u8, sub: Sub) ![]const u8 {
     // only where rzig is R's (R_HOME/bin/toolchain): elsewhere a usr/bin
     // beside it is not R's own
@@ -891,9 +891,33 @@ test "build-tools: installed in R_ZIG_TOOLCHAIN_ENV, not on PATH, named as such 
     c.self_exe = f.path("env/lib/R/bin/toolchain/zig-cc");
     try f.tmp.dir.createDirPath(testing.io, "tc/bin");
     try f.env.put("R_ZIG_TOOLCHAIN_ENV", f.path("tc"));
-    const make = try f.touchProgram("tc/bin/make");
+    // conda-forge's make in its bin (before build 13) is not the group's
+    _ = try f.touchProgram("tc/bin/make");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
-    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} is installed in R_ZIG_TOOLCHAIN_ENV, which is not on PATH: put {s} on PATH\n{s}", .{ make, f.path("tc/bin"), text }), f.takeWarnings());
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH\n{s}", .{text}), f.takeWarnings());
+    // r-zig-build-tools' make there (ND-3)
+    const make = try f.touchProgram("tc/lib/R/bin/toolchain/usr/bin/make");
+    try testing.expectEqual(127, (try run(c, .build_tools)).code);
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} is installed in R_ZIG_TOOLCHAIN_ENV, which is not on PATH: put {s} on PATH\n{s}", .{ make, f.path("tc/lib/R/bin/toolchain/usr/bin"), text }), f.takeWarnings());
+    // Windows: <root>/Library/lib/R/bin/toolchain/usr/bin, make and sh
+    c.os = .windows;
+    try f.tmp.dir.createDirPath(testing.io, "wenv/Library/lib/R/bin/toolchain");
+    c.self_exe = f.path("wenv/Library/lib/R/bin/toolchain/gcc.exe");
+    try f.env.put("R_ZIG_TOOLCHAIN_ENV", f.path("wtc"));
+    try f.tmp.dir.createDirPath(testing.io, "wtc/Library/bin");
+    // m2's make (the build tools until build 14) is not named
+    _ = try f.touchProgram("wtc/Library/usr/bin/make");
+    try testing.expectEqual(127, (try run(c, .build_tools)).code);
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH\n{s}", .{text}), f.takeWarnings());
+    const wbin = f.path("wtc/Library/lib/R/bin/toolchain/usr/bin");
+    const wmake = try f.touchProgram("wtc/Library/lib/R/bin/toolchain/usr/bin/make");
+    try testing.expectEqual(127, (try run(c, .build_tools)).code);
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} is installed in R_ZIG_TOOLCHAIN_ENV, which is not on PATH: put {s} on PATH\n{s}", .{ slashed(&f, wmake), slashed(&f, wbin), text }), f.takeWarnings());
+    _ = try f.touchProgram("p/make");
+    try f.env.put("PATH", f.path("p"));
+    const wsh = try f.touchProgram("wtc/Library/lib/R/bin/toolchain/usr/bin/sh");
+    try testing.expectEqual(127, (try run(c, .build_tools)).code);
+    try testing.expectEqualStrings(f.fmt("rzig-test: no sh on PATH; {s} is installed in R_ZIG_TOOLCHAIN_ENV, which is not on PATH: put {s} on PATH\n{s}", .{ slashed(&f, wsh), slashed(&f, wbin), text }), f.takeWarnings());
 }
 
 test "build-tools: R's own make and cmake beside rzig, not on PATH outside R, named with the directory" {
@@ -938,34 +962,38 @@ test "build-tools: R's own make and cmake beside rzig, not on PATH outside R, na
     try testing.expect(mem.find(u8, f.takeWarnings(), "R's own") == null);
 }
 
-test "build-tools: installed in R's environment, not on PATH, named as such" {
-    // PHASE4 open point I (a): an environment used without activation
+test "build-tools: in R's environment, not on PATH, named as R's own (ND-3)" {
+    // PHASE4 open point I (a): an environment used without activation.
+    // Its build tools are r-zig-build-tools', in R_HOME/bin/toolchain/usr/bin
+    // on every OS (b15 ND-D1 a), so the line is R's own directory's
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
     defer f.deinit();
     const c = &f.ctx;
     const text = try groups.text(c.arena, .build_tools, groups.this);
-    const tail = "is installed in R's environment, which is not on PATH: activate it (pixi shell, conda activate) or start R with pixi run";
+    const tail = "is R's own, on PATH in R and under R CMD only: outside R, put";
     try f.env.put("PATH", f.path("nothing"));
     try f.tmp.dir.createDirPath(testing.io, "env/lib/R/bin/toolchain");
     c.self_exe = f.path("env/lib/R/bin/toolchain/zig-cc");
     // in neither: today's line
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
     try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH\n{s}", .{text}), f.takeWarnings());
-    // conda-forge's make in <env>/bin
-    const make = try f.touchProgram("env/bin/make");
+    // conda-forge's make in <env>/bin (before build 13) is not the group's
+    _ = try f.touchProgram("env/bin/make");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
-    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} {s}\n{s}", .{ make, tail, text }), f.takeWarnings());
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH\n{s}", .{text}), f.takeWarnings());
+    const dir = f.path("env/lib/R/bin/toolchain/usr/bin");
+    const make = try f.touchProgram("env/lib/R/bin/toolchain/usr/bin/make");
     // MAKE's first word, as R runs it; a path is not PATH's matter
     try f.env.put("MAKE", "make -j4");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
-    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH (MAKE=make -j4); {s} {s}\n{s}", .{ make, tail, text }), f.takeWarnings());
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH (MAKE=make -j4); {s} {s} {s} on PATH\n{s}", .{ make, tail, dir, text }), f.takeWarnings());
     try f.env.put("MAKE", f.path("gnu/make"));
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
     try testing.expectEqualStrings(f.fmt("rzig-test: no {s} (MAKE={s})\n{s}", .{ f.path("gnu/make"), f.path("gnu/make"), text }), f.takeWarnings());
     _ = f.env.swapRemove("MAKE");
     // on PATH: found there, as before (B34's note)
-    try f.env.put("PATH", f.path("env/bin"));
+    try f.env.put("PATH", dir);
     try testing.expectEqualStrings(f.fmt("build-tools ok: make at {s}", .{make}), (try run(c, .build_tools)).line);
     try f.env.put("PATH", f.path("nothing"));
     // the preflight's line, after the package's reason
@@ -975,25 +1003,28 @@ test "build-tools: installed in R's environment, not on PATH, named as such" {
         try f.write("m/src/Makevars", "all: $(SHLIB)\n", .default_file);
         try f.touch("m/src/a.c");
         try testing.expectEqual(127, (try packageIn(c, r, f.path("m"))).code);
-        try testing.expectEqualStrings(f.fmt("rzig-test: m needs make: src/Makevars has a rule or target line: 'all: $(SHLIB)'; no make on PATH; {s} {s}\n{s}", .{ make, tail, text }), f.takeWarnings());
+        try testing.expectEqualStrings(f.fmt("rzig-test: m needs make: src/Makevars has a rule or target line: 'all: $(SHLIB)'; no make on PATH; {s} {s} {s} on PATH\n{s}", .{ make, tail, dir, text }), f.takeWarnings());
     }
-    // Windows: m2's make and sh in <root>/Library/usr/bin
+    // Windows: the group's make and sh in <root>/Library/lib/R/bin/toolchain/usr/bin;
+    // m2's in <root>/Library/usr/bin (the build tools until build 14) are not named
     c.os = .windows;
     try f.tmp.dir.createDirPath(testing.io, "wenv/Library/lib/R/bin/toolchain");
     c.self_exe = f.path("wenv/Library/lib/R/bin/toolchain/gcc.exe");
+    _ = try f.touchProgram("wenv/Library/usr/bin/make");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
     try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH\n{s}", .{text}), f.takeWarnings());
-    const wmake = try f.touchProgram("wenv/Library/usr/bin/make");
+    const wdir = f.path("wenv/Library/lib/R/bin/toolchain/usr/bin");
+    const wmake = try f.touchProgram("wenv/Library/lib/R/bin/toolchain/usr/bin/make");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
-    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} {s}\n{s}", .{ slashed(&f, wmake), tail, text }), f.takeWarnings());
-    // make on PATH, sh only in the environment
+    try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} {s} {s} on PATH\n{s}", .{ slashed(&f, wmake), tail, wdir, text }), f.takeWarnings());
+    // make on PATH, sh only in R's own directory
     _ = try f.touchProgram("p/make");
     try f.env.put("PATH", f.path("p"));
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
     try testing.expectEqualStrings(f.fmt("rzig-test: no sh on PATH\n{s}", .{text}), f.takeWarnings());
-    const wsh = try f.touchProgram("wenv/Library/usr/bin/sh");
+    const wsh = try f.touchProgram("wenv/Library/lib/R/bin/toolchain/usr/bin/sh");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
-    try testing.expectEqualStrings(f.fmt("rzig-test: no sh on PATH; {s} {s}\n{s}", .{ slashed(&f, wsh), tail, text }), f.takeWarnings());
+    try testing.expectEqualStrings(f.fmt("rzig-test: no sh on PATH; {s} {s} {s} on PATH\n{s}", .{ slashed(&f, wsh), tail, wdir, text }), f.takeWarnings());
 }
 
 test "package: a tier-2 package whose plan needs make, 1 and why, no group's text" {

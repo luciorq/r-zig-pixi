@@ -27,6 +27,10 @@
 //!   rzig config ...   R CMD config without make or sh (config.zig;
 //!                     R CMD's dispatch, patch 0010)
 //!
+//! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
+//! rzig's own archiver beside them, which is how Go finds its archiver
+//! (compiler.progName).
+//!
 //! gcc-ar and gcc-ranlib are the names Makeconf.win's LTO lines use
 //! (feat-standalone-toolchain B43); Windows has those copies from phase 3.
 //! ar and ranlib are the names CMake looks for beside the C compiler
@@ -35,7 +39,7 @@
 //!
 //! zig is found by find_zig.zig: ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, the
 //! compilers group's zig/ in rzig's own directory, the environment's bin,
-//! PATH, python3 -m ziglang.
+//! PATH, python3 -m ziglang (on Windows then python -m ziglang).
 //! None: rzig names the compilers group and how to install it (groups.zig)
 //! and exits 127. `<name> --rzig-check[=fortran|build-tools|extras|package]`
 //! checks a group's tools instead of compiling (check.zig): the install
@@ -45,7 +49,9 @@
 //! directory Makeconf names (Windows: gcc.exe and g++.exe, Makeconf.win's
 //! $(BINPREF)gcc and g++, zig-fc.exe, its FC, zig-ar.exe and
 //! zig-ranlib.exe, its AR and RANLIB, gcc-ar.exe and gcc-ranlib.exe, and
-//! ar.exe and ranlib.exe for CMake).
+//! ar.exe and ranlib.exe for CMake). Windows has one more copy, the build
+//! tools' usr/bin/dlltool.exe, which rustc runs from PATH
+//! (environment.zig's toolchain: it is R_HOME/bin/toolchain's rzig).
 //! On unix rzig replaces itself with the program it runs, zig or flang
 //! (execve); on Windows it runs it and exits with its exit code. A
 //! command of several steps (zig-fc's split) is run step by step on every
@@ -105,11 +111,13 @@
 //!   RZIG_TRACE=1       print the command rzig runs to stderr (one line,
 //!                      shell-quoted, a response file's words in place of
 //!                      its @file), then run it: R CMD INSTALL's log
-//!                      then shows every flag rzig added. Under `rzig
-//!                      build`, the compiles and the link are rzig's own
-//!                      children (tier1.zig, also tier 2's `rzig t1`), so
-//!                      the line shows after the command rzig build echoed,
-//!                      as under make. Before it: `self <path>`, each
+//!                      then shows every flag rzig added. Not dlltool's,
+//!                      whose stderr rustc reads as its failure (traces).
+//!                      Under `rzig build`, the compiles and the link are
+//!                      rzig's own children (tier1.zig, also tier 2's
+//!                      `rzig t1`), so the line shows after the command
+//!                      rzig build echoed, as under make. Before it:
+//!                      `self <path>`, each
 //!                      `environment <dir>` (`(conda)` or `(zig-libs)`
 //!                      after it), and `cache <dir>`, rzig's
 //!                      cache (cache.zig's root; `(none)` without one),
@@ -289,6 +297,7 @@ pub fn main(init: std.process.Init) !u8 {
         .os = Ctx.Os.host,
         .name = t.shimName(),
         .self_exe = selfExe(io, arena, arg0),
+        .quiet = quiet(t),
     };
     const dry_run = ctx.on("RZIG_PRINT_ARGV");
     ctx.dry_run = dry_run;
@@ -312,6 +321,13 @@ pub fn main(init: std.process.Init) !u8 {
             return r.code;
         }
     }
+    // `--print-prog-name=ar|ranlib`, Go's question: rzig's own archiver,
+    // before any zig run or trace line, as Go reads stderr too
+    // (compiler.progName)
+    if (t == .cc or t == .cxx) if (try compiler.progName(&ctx, caller)) |p| {
+        stdio.writeAll(io, .stdout(), try ctx.fmt("{s}\n", .{p})) catch return 1;
+        return 0;
+    };
     // zig, found first. zig-fc's compiles run flang alone, so a missing
     // zig stops only a command that runs zig (below).
     ctx.zig = if (try find_zig.find(&ctx)) |z| z.argv else null;
@@ -337,14 +353,17 @@ pub fn main(init: std.process.Init) !u8 {
     var depfile: ?binutils.Depfile = null;
     const cmd: Ctx.Command = switch (t) {
         // linux C++ with no libstdc++ headers or runtime: 127, after the
-        // compilers group's text (libstdcxx.zig)
+        // compilers group's text (libstdcxx.zig); a caller's target of
+        // another platform: 1, after its message (rust.zig)
         .cc, .cxx => .{ .zig = compiler.argv(&ctx, if (t == .cc) .c else .cxx, caller) catch |err| switch (err) {
             error.NoLibstdcxx => return 127,
+            error.OtherPlatform => return 1,
             else => |e| return e,
         } },
         // no flang: 127, as a shell gives for a command it cannot find
         .fc => fortran.command(&ctx, caller) catch |err| switch (err) {
             error.NoFlang, error.NoLibstdcxx => return 127,
+            error.OtherPlatform => return 1,
             else => |e| return e,
         },
         .ar => .{ .zig = try ar.argv(&ctx, caller) },
@@ -392,7 +411,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     if (dry_run) return printArgv(io, .stdout(), env, blocks.items);
-    if (ctx.on("RZIG_TRACE")) {
+    if (traces(&ctx, t)) {
         // what the environment rule saw: this binary's path, and the
         // environments it chose (environment.zig)
         ctx.warn("self {s}", .{ctx.self_exe orelse "(unknown)"});
@@ -432,6 +451,23 @@ pub fn main(init: std.process.Init) !u8 {
         .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
         else => run(&ctx, blocks.items[0].argv, if (zig_env) env else null),
     };
+}
+
+/// Whether rzig writes nothing to stderr for `t` but what stops the
+/// command: dlltool's. rustc takes any stderr of dlltool as its failure
+/// ("dlltool returns '0' on failure, so check for error output instead",
+/// rustc's archive.rs), so a line there stops every raw-dylib import
+/// library of a windows-gnu crate: RZIG_TRACE's (b15-langs Q2 A, F16),
+/// and the warning of an R_ZIG_TOOLCHAIN_ENV that names no directory
+/// (find_zig asks for it before every command; final review RZ-1), which
+/// a C compile only prints. ctx.quiet keeps those warnings to itself.
+fn quiet(t: Tool) bool {
+    return t == .dlltool;
+}
+
+/// Whether RZIG_TRACE prints the command `t` runs: not for a quiet one.
+fn traces(ctx: *Ctx, t: Tool) bool {
+    return !quiet(t) and ctx.on("RZIG_TRACE");
 }
 
 /// One command rzig runs or prints: its argv, and whether it is zig's,
@@ -762,6 +798,7 @@ test {
     _ = find_zig;
     _ = libcxx_mirror;
     _ = @import("libstdcxx.zig");
+    _ = @import("rust.zig");
     _ = @import("system_libs.zig");
     _ = @import("onoff.zig");
 }
@@ -770,4 +807,40 @@ test "rzig's root panic and debug are crash.zig's (K4)" {
     // rzig-test's root is zig's test runner, so tier1.zig's crash test
     // runs testdata/crash.zig's decls, never these
     comptime std.debug.assert(panic == crash.panic and debug == crash.debug);
+}
+
+test "RZIG_TRACE: every command but dlltool's, whose stderr rustc reads as a failure (b15-langs)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    try std.testing.expect(!traces(&f.ctx, .cc));
+    try f.env.put("RZIG_TRACE", "1");
+    for ([_]Tool{ .cc, .cxx, .fc, .ar, .ranlib, .nm, .windres, .as }) |t| try std.testing.expect(traces(&f.ctx, t));
+    try std.testing.expect(!traces(&f.ctx, .dlltool));
+}
+
+test "dlltool is quiet: an R_ZIG_TOOLCHAIN_ENV that names no directory, or a switch that is neither on nor off, writes nothing (final review RZ-1)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    for (std.enums.values(Tool)) |t| try std.testing.expectEqual(t == .dlltool, quiet(t));
+    // what main does for dlltool: find_zig, then RZIG_PRINT_ARGV's switch
+    f.ctx.quiet = quiet(.dlltool);
+    try f.env.put("R_ZIG_TOOLCHAIN_ENV", f.path("removed-env"));
+    try f.env.put("RZIG_PRINT_ARGV", "maybe");
+    _ = try find_zig.find(&f.ctx);
+    try std.testing.expect(!f.ctx.on("RZIG_PRINT_ARGV"));
+    try std.testing.expectEqualStrings("", f.takeWarnings());
+    // any other tool says both
+    var g: testutil.Fixture = undefined;
+    try g.init(.windows);
+    defer g.deinit();
+    g.ctx.quiet = quiet(.cc);
+    try g.env.put("R_ZIG_TOOLCHAIN_ENV", g.path("removed-env"));
+    try g.env.put("RZIG_PRINT_ARGV", "maybe");
+    _ = try find_zig.find(&g.ctx);
+    _ = g.ctx.on("RZIG_PRINT_ARGV");
+    const w = g.takeWarnings();
+    try std.testing.expect(mem.find(u8, w, "warning: R_ZIG_TOOLCHAIN_ENV=") != null);
+    try std.testing.expect(mem.find(u8, w, "RZIG_PRINT_ARGV='maybe'") != null);
 }

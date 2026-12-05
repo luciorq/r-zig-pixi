@@ -16,9 +16,11 @@
 # conda-forge's: glib on macOS (below). Update a value, with a
 # build-number bump, when conda-forge's pin moves (its migration closes).
 # conda-forge's file itself can be passed with -m only under its own
-# name: rattler-build 0.80.1 reads `# [selector]` lines from a file named
-# conda_build_config.yaml alone. Under another name it stops ("Zip key
-# elements do not all have same length: fortran_compiler_version", the
+# name: rattler-build 0.80.1 reads conda-build's selector comments from a
+# file named conda_build_config.yaml alone (and warns when this file's
+# text looks like one, so none is quoted here). Under another name it
+# stops ("Zip key elements do not all have same length:
+# fortran_compiler_version", the
 # error recorded here for 0.76); named so, `rattler-build build
 # --render-only -m conda_build_config.yaml` renders all six outputs on
 # linux-64 with the values below, warning that it ignores

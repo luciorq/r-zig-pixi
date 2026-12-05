@@ -1246,9 +1246,13 @@ which env variable pointed where.
       (2026-07-27, on omicron — see F5.1/F5.2 above)
 - [x] Windows (replaces gnuwin32 as the default — the big prize) — F6
       (2026-07-27/28, on kappa — see F6.0-F6.3 above and the Final item)
-- [ ] `zig build fetch` (retire fetch-r.sh) — not attempted; still a real
+- [x] `zig build fetch` (retire fetch-r.sh) — not attempted; still a real
       gap, low priority (fetch-r.sh is a one-line curl+checksum, no
       correctness risk in leaving it as-is)
+      Closed 2026-12-01 (b15-docs): `zig build fetch` since build 13,
+      fetch-r.sh gone (b13-build M-20); since build 15 it applies R's
+      patch series in Zig and stops without a pinned checksum (b15-rzig
+      RV5).
 - [x] config.h regeneration procedure doc + version-mismatch guard
       (2026-07-24, see F2.1 above)
 - [x] Wire `pixi run zig-build` into CI next to the autoconf path

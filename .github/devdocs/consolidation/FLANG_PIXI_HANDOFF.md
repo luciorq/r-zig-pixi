@@ -548,3 +548,41 @@ preference, the Windows CRT/atexit chain, the wrapper flag drops) all
 survived into 0.17.0 unchanged. A native `zig_impl_win-arm64` 0.17.0 now
 exists on the main label (flang-pixi still cross-builds win-arm64 from
 win-64 in this release).
+
+## 12. LLVM 23.1.5, the retained builds and the macOS fold defect (2026-12-04; written on r-zig's side, build 15)
+
+Sections 0 to 11 predate LLVM 23.1.5. What holds now (V unless tagged;
+build 15's record: chore-release-15/PLAN.md, "Known issues"):
+
+- **What r-zig pins.** Since build 11 (R 4.6.2, zig 0.17), r-zig uses
+  flang-pixi's LLVM 23.1.5 set on all six subdirs: flang-zig `_0`
+  (which pins lld-zig `_0`), flang-rt-zig `_1` and its zig-built
+  llvm-openmp `zig_*_1`, pinned by the build string's number
+  (recipe/recipe.yaml:515-516, :591), with universe listed before
+  conda-forge. flang-pixi built them with conda-forge's zig 0.17.0;
+  r-zig's CI runs them with zig 0.17.1 (both zigs).
+- **Retained builds.** flang-pixi's prune keeps the newest build of
+  its version plus `retain` (scripts/build-alignment.json there). Its
+  commit 5788e80 (2026-12-04) retains 23.1.5 lld-zig 0, flang-zig 0,
+  flang-rt-zig 1 and llvm-openmp 1, which r-zig 4.6.2 builds 11 to 15
+  pin, and keeps 23.1.1 5/6/10 (r-zig 4.6.1 builds pin it); the 23.1.1
+  set 6/7/11, which no r-zig package pins (0 of 336 pin rows in
+  universe's repodata, 2026-12-03), was dropped by flang-pixi's user.
+  This answers b13-recipe's Q20 note.
+- **The macOS fold defect.** flang-zig 23.1.5 `_0` on osx-arm64 and
+  osx-64 folds no libm function at compile time: section 2's
+  "-Wfolding-failure is harmless" holds only outside constant
+  expressions; a PARAMETER or another constant that needs atan, acos,
+  log, exp or a real power is a compile error ("cannot be computed as
+  a constant value"), and 8 CRAN packages fail on macOS for it. Cause:
+  zig's Mach-O linker writes the weak-bind addend only when the symbol
+  changes, so flang's folding tables (begin and end pointers into weak
+  template static members) load with end == begin (91 slots in flang-23
+  and in bbc on osx-arm64). Fix on flang-pixi's side (its user's
+  choice): flang-zig 23.1.5 build 1, compiled with -fvisibility=hidden
+  on macOS (no exported weak definitions); flang-rt-zig, lld-zig and
+  llvm-openmp keep their numbers. r-zig build 16 pins flang-zig `*_1`
+  (backlog N15-28); the linker defect itself is backlog N15-25.
+- **"failed command: flang ..." lines** in a zig build's summary can be
+  a successful step's stderr (flang's -Wfolding-exception at
+  dlamch.f:109 exits 0), as section 2 says for zig's report.

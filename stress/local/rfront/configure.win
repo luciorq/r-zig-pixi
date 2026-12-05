@@ -1,0 +1,23 @@
+#!/bin/sh
+# rfront (stress/README.md, b15-stress ST8): configure's lines, from the
+# shell R CMD INSTALL runs configure.win with (the build tools' busybox
+# sh), plus Windows' own names: Rscript.exe, R.exe (the
+# front end in bin/), Rterm.exe.
+mkdir -p inst
+q='cat(normalizePath(R.home(), winslash = "/"))'
+{
+  echo "config_cc=$("${R_HOME}/bin/R" CMD config CC)"
+  echo "rscript_rhome=$("${R_HOME}/bin${R_ARCH_BIN}/Rscript" -e "$q")"
+  echo "rscript_vanilla=$("${R_HOME}/bin/Rscript" --vanilla -e 'cat(R.version$arch)')"
+  echo "r_slave=$("${R_HOME}/bin/R" --vanilla --slave -e 'cat("a b")')"
+  echo "path_r=$(R RHOME 2>&1)"
+  echo "path_rscript=$(Rscript -e 'cat(1L)' 2>&1)"
+  # the separator without quotes: on Windows bin/Rscript.exe starts bin/x64's
+  # through cmd.exe (R's rcmdfn.c, system()), where "|" in -e is a pipe
+  echo "args=$("${R_HOME}/bin/Rscript" -e 'cat(commandArgs(TRUE), sep = intToUtf8(124L))' 'x y' C:/a/b -Ic:/z /c/d)"
+  echo "shell=$(uname -s) $(command -v sh)"
+  echo "rscript_exe=$("${R_HOME}/bin${R_ARCH_BIN}/Rscript.exe" -e "$q")"
+  echo "r_exe=$("${R_HOME}/bin/R.exe" --vanilla --slave -e 'cat("a b")')"
+  echo "rterm_exe=$("${R_HOME}/bin${R_ARCH_BIN}/Rterm.exe" --vanilla --slave -e 'cat("a b")')"
+} > inst/rfront.txt
+cat inst/rfront.txt

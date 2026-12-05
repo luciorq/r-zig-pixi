@@ -29,6 +29,14 @@
 //! changed archive is another entry. The price: reading the input once
 //! per link, and one copy per distinct input. Such inputs are rare (two
 //! packages in the stress suite).
+//!
+//! rustc's `.rlib` (an ar archive of a crate's objects and its lib.rmeta)
+//! is one of zig's static-library names, so it passes unchanged, as rustc
+//! names it on the links of a crate's build scripts, proc-macros and
+//! cdylibs. When rzig copied them, each install of a Rust package added
+//! its crates' rlibs to the cache again, as rustc writes the build
+//! directory's path into them (std's were copied once): tok 55 MB in 36
+//! files, 82 MB after its second install (b15-langs M2, F13, R4).
 const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
@@ -58,10 +66,12 @@ pub fn rename(ctx: *Ctx, args: Args) !Args {
 
 /// zig's extensions for libraries and objects, the names zig 0.16's cc
 /// took an archive under (each tried, 2026-10-08): .a .lib .o .obj .lo
-/// .so .so.<N>[.<M>...] .dylib .tbd .dll.
+/// .so .so.<N>[.<M>...] .dylib .tbd .dll; and .rlib, a static library
+/// to zig since 0.14 (its Compilation.zig, hasStaticLibraryExt: .a .lib
+/// .rlib).
 fn zigTakes(x: []const u8) bool {
     const base = cmdline.baseName(x);
-    for ([_][]const u8{ ".a", ".lib", ".o", ".obj", ".lo", ".so", ".dylib", ".tbd", ".dll" }) |e| {
+    for ([_][]const u8{ ".a", ".lib", ".rlib", ".o", ".obj", ".lo", ".so", ".dylib", ".tbd", ".dll" }) |e| {
         if (mem.endsWith(u8, base, e)) return true;
     }
     // a versioned shared library: .so. then digits and dots
@@ -189,8 +199,38 @@ const testutil = @import("testutil.zig");
 const expectArgs = testutil.expectArgs;
 
 test zigTakes {
-    for ([_][]const u8{ "a.a", "x/libz.lib", "a.o", "a.obj", "a.lo", "libx.so", "libx.so.1", "libx.so.1.2", "a.dylib", "a.tbd", "a.dll", "libz.dll.a" }) |x| try testing.expect(zigTakes(x));
-    for ([_][]const u8{ "v8_monolith", "a.so.x", "libx.so.", "a.A", "a.la", "a.a.1", ".deps/v8.d/x", "a.ar" }) |x| try testing.expect(!zigTakes(x));
+    for ([_][]const u8{ "a.a", "x/libz.lib", "a.o", "a.obj", "a.lo", "libx.so", "libx.so.1", "libx.so.1.2", "a.dylib", "a.tbd", "a.dll", "libz.dll.a", "deps/libcc-2172f676642d7e6f.rlib" }) |x| try testing.expect(zigTakes(x));
+    for ([_][]const u8{ "v8_monolith", "a.so.x", "libx.so.", "a.A", "a.la", "a.a.1", ".deps/v8.d/x", "a.ar", "a.rlib.1", "a.RLIB" }) |x| try testing.expect(!zigTakes(x));
+}
+
+test "rustc's .rlib: passed as zig takes it, nothing in the cache" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    try f.env.put("XDG_CACHE_HOME", f.path("cache"));
+    // a build script's link as rustc 1.100 words it: the crate's rlibs and
+    // std's, ar archives (lib.rmeta first)
+    try f.write("target/release/deps/libcc-2172f676642d7e6f.rlib", "!<arch>\nlib.rmeta/      0           0     0     644     8         `\nrmeta...", .default_file);
+    try f.write("rust/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd-7d3c8b3343c9c95a.rlib", "!<arch>\nstd", .default_file);
+    const args: Args = &.{
+        "-m64",
+        "/t/rustcX/symbols.o",
+        "build_script_build-1.build_script_build.0.rcgu.o",
+        "-Wl,--as-needed",
+        "-Wl,-Bstatic",
+        f.path("target/release/deps/libcc-2172f676642d7e6f.rlib"),
+        f.path("rust/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd-7d3c8b3343c9c95a.rlib"),
+        "-Wl,-Bdynamic",
+        "-lgcc_s",
+        "-lc",
+        "-o",
+        "target/release/build/x-1/build_script_build-1",
+        "-nodefaultlibs",
+    };
+    try expectArgs(args, try rename(c, args));
+    try testing.expect(!c.exists(f.path("cache")));
+    try testing.expectEqualStrings("", f.takeWarnings());
 }
 
 test "an archive without zig's extension: a copy named .a, keyed by its bytes; everything else unchanged" {

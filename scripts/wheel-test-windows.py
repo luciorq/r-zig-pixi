@@ -1,39 +1,58 @@
 #!/usr/bin/env python3
 """The Windows half of the wheel test (scripts/wheel-test.sh is unix's).
 
-Installs the four r-zig wheels for win-64 or win-arm64 (make-wheel.py,
-b13-env-ci L2) the way a pip user would, into fresh venvs, and uses them
+Installs the six r-zig wheels for win-64 or win-arm64 (make-wheel.py,
+b13-env-ci L2; b15-wheel W4, W6) the way a pip user would, into fresh
+venvs, and uses them
 with the pixi env out of the picture: every R command runs with a
 reduced environment (SYSTEMROOT, WINDIR, the temp, home and
 LOCALAPPDATA dirs) and
 PATH = the venv's Scripts plus System32 and Windows, so no host or env
 make, sh or zig is reachable. The scenarios follow wheel-test.sh's, one
-wheel at a time:
+wheel at a time, and the checks both tests share are
+scripts/wheel_checks.py's (b15-wheel W2):
   - r-zig alone (no ziglang): the R/Rscript console scripts and
     `python -m r_zig` run R; R_HOME is r_zig/R/lib/R; the minimal
     profile (no ICU; libcurl, iconv); rzig under its Windows names in
-    R_HOME/bin/toolchain, no usr/; an HTTPS request through R's libcurl
-    (a certificate error fails, an offline host skips); then recipe/test-preflight.R,
-    r-zig-slim's own test, with this R;
-  - + r-zig-compilers (brings ziglang, no make): R CMD INSTALL of a C and
-    C++ package that calls BLAS goes through `rzig build` (RZIG_TRACE=1:
-    `rzig build: tier 1`), loads, and a C++ exception reaches R as an
-    error; a package with a Makevars rule stops in the preflight naming
-    r-zig-build-tools and installs nothing;
+    R_HOME/bin/toolchain, no usr/; the per-user library and the 15
+    checks of r_zig.pth's finder (wheel_checks.py; a registry R named);
+    an HTTPS request through R's libcurl (a certificate error fails, an
+    offline host skips); then recipe/test-preflight.R, r-zig-slim's own
+    test, with this R;
+  - r-zig-recommended: recipe/test-recommended.R, then uninstalled
+    (R_HOME/library holds the base packages alone again; W6);
+  - + r-zig-compilers (brings ziglang, no make): a front end embedding R
+    links with `R CMD config` through rzig and runs (wheel_checks.py
+    frontend; W1); zig-fc with no flang stops with exit 127 and the
+    compilers group's text; rzig ignores CONDA_PREFIX (its argv); R CMD
+    INSTALL of a C and C++ package that calls BLAS goes through `rzig
+    build` (RZIG_TRACE=1: `rzig build: tier 1`), loads, and a C++
+    exception reaches R as an error; the same with ZIG_BIN pointing
+    nowhere and no zig on PATH (`python -m ziglang`, the venv's python;
+    W12); a package with a Makevars rule stops in the preflight naming
+    r-zig-build-tools and installs nothing; R CMD SHLIB with no make
+    builds through rzig build, and of a Makevars rule stops with rzig's
+    reason and the build tools' pip line;
   - + r-zig-build-tools: make is R_HOME/bin/toolchain/usr/bin/make.exe
-    (Rcmd_environ's PATH); the Makevars-rule package builds with it, and
-    the C/C++ package through R_HOME/bin/R.exe with ZIG_BIN unset
-    (Renviron.site finds ziglang next door) and R_ZIG_PKG_BUILDER=make;
-  - + r-zig-toolchain: r-zig-compilers and r-zig-toolchain hold their
-    .dist-info alone; a second venv gets all four from dist/wheel with
-    no index (ziglang first, from PyPI);
-  - uninstalling the three groups leaves R_HOME/bin/toolchain with
+    (Rcmd_environ's PATH); zip.exe is in the wheel, under Info-ZIP's
+    licence, and `R CMD INSTALL --build` and utils::zip() use it (W3);
+    the Makevars-rule package builds with it, and the C/C++ package
+    through R_HOME/bin/R.exe with ZIG_BIN unset (Renviron.site finds
+    ziglang next door) and R_ZIG_PKG_BUILDER=make;
+  - + r-zig-toolchain, which brings r-zig-extras and PyPI's cmake: R with
+    PATH = System32 finds that cmake through Rprofile.site, rzig's extras
+    check passes and a configure.win that runs cmake installs (W4);
+    r-zig-compilers, r-zig-extras and r-zig-toolchain hold their
+    .dist-info alone; a second venv gets the other four from dist/wheel
+    with no index (ziglang and cmake first, from PyPI);
+  - rpy2 from PyPI beside a fresh r-zig, venv not activated (W5);
+  - uninstalling the four groups leaves R_HOME/bin/toolchain with
     rzig's names and its link object alone, and the C package still
     builds (ziglang stays); with ziglang uninstalled too,
     recipe/test-preflight.R again.
-pip fetches ziglang from PyPI, so this needs network (PIP_FIND_LINKS
-works as for wheel-test.sh). Run as `pixi run -e wheel wheel-test` on
-Windows.
+pip fetches ziglang, cmake and rpy2 from PyPI, so this needs network
+(PIP_FIND_LINKS works as for wheel-test.sh). Run as `pixi run -e wheel
+wheel-test` on Windows.
 """
 
 from __future__ import annotations
@@ -45,8 +64,11 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import zipfile
 
 ROOT = os.environ.get("PIXI_PROJECT_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import wheel_checks  # noqa: E402  (scripts/wheel_checks.py: the checks both wheel tests share)
 R_VERSION = os.environ.get("R_VERSION") or sys.exit("wheel-test-windows: R_VERSION not set: run through `pixi run -e wheel wheel-test`")
 RZIG_NAMES = ["gcc.exe", "g++.exe", "zig-fc.exe", "zig-ar.exe", "zig-ranlib.exe", "gcc-ar.exe", "gcc-ranlib.exe",
               "ar.exe", "ranlib.exe", "nm.exe", "objdump.exe", "strip.exe", "dlltool.exe", "windres.exe", "as.exe",
@@ -63,11 +85,21 @@ def step(msg: str) -> None:
     print(f"== {msg}", flush=True)
 
 
-def wheel_of(name: str) -> str:
-    found = glob.glob(os.path.join(ROOT, "dist", "wheel", f"{name}-{R_VERSION}-*-win_*.whl"))
+def wheel_of(name: str, version: str) -> str:
+    found = glob.glob(os.path.join(ROOT, "dist", "wheel", f"{name}-{version}-*-win_*.whl"))
     if len(found) != 1:
-        die(f"expected exactly one {name}-{R_VERSION} Windows wheel in dist/wheel, found {len(found)}: run `pixi run -e wheel wheel`")
+        die(f"expected exactly one {name}-{version} Windows wheel in dist/wheel, found {len(found)}: run `pixi run -e wheel wheel`")
     return found[0]
+
+
+def version_of_wheels() -> str:
+    """r-zig's version, <R version>.post<build> (b15-wheel W9), from its
+    one Windows wheel's file name; every other name has the same."""
+    found = [f for f in glob.glob(os.path.join(ROOT, "dist", "wheel", "r_zig-*-win_*.whl"))
+             if os.path.basename(f).split("-")[1] == R_VERSION or os.path.basename(f).split("-")[1].startswith(R_VERSION + ".post")]
+    if len(found) != 1:
+        die(f"expected exactly one r_zig-{R_VERSION} Windows wheel in dist/wheel, found {len(found)}: run `pixi run -e wheel wheel`")
+    return os.path.basename(found[0]).split("-")[1]
 
 
 T = tempfile.mkdtemp(prefix="wheel-test-")
@@ -76,6 +108,10 @@ TMP = os.path.join(T, "tmp")
 LOCALAPPDATA = os.path.join(HOME, "AppData", "Local")
 for d in (HOME, TMP, LOCALAPPDATA):
     os.makedirs(d)
+# pip's cache in the test's directory, removed with it: pip() runs with
+# this environment, and its default is the user's %LOCALAPPDATA%\pip\Cache
+# (b15-wheel F44). A caller's PIP_CACHE_DIR is kept.
+os.environ.setdefault("PIP_CACHE_DIR", os.path.join(T, "pip-cache"))
 SYSROOT = os.environ.get("SYSTEMROOT", r"C:\Windows")
 
 
@@ -144,8 +180,11 @@ def rpath(p: str) -> str:
 
 
 def main() -> None:
-    wheel, cc_wheel, bt_wheel, tc_wheel = (wheel_of(n) for n in ("r_zig", "r_zig_compilers", "r_zig_build_tools", "r_zig_toolchain"))
+    ver = version_of_wheels()
+    wheel, cc_wheel, bt_wheel, ex_wheel, tc_wheel, rec_wheel = (wheel_of(n, ver) for n in (
+        "r_zig", "r_zig_compilers", "r_zig_build_tools", "r_zig_extras", "r_zig_toolchain", "r_zig_recommended"))
     venv = os.path.join(T, "venv")
+    py = os.path.join(venv_scripts(venv), "python.exe")
     step(f"installing {os.path.basename(wheel)} alone into a fresh venv")
     subprocess.run([sys.executable, "-m", "venv", venv], check=True)
     pip(venv, "install", "--quiet", wheel)
@@ -220,7 +259,7 @@ def main() -> None:
           "static SEXP twice(SEXP x) { return ScalarReal(2 * REAL(x)[0]); }\n"
           'static const R_CallMethodDef calls[] = {{"C_twice", (DL_FUNC) &twice, 1}, {NULL, NULL, 0}};\n'
           "void R_init_rzigwheelc(DllInfo *dll) { R_registerRoutines(dll, NULL, calls, NULL, NULL); R_useDynamicSymbols(dll, FALSE); }\n")
-    libs = {n: os.path.join(T, n) for n in ("lib1", "lib2", "lib6", "lib7")}
+    libs = {n: os.path.join(T, n) for n in ("lib1", "lib2", "lib3", "lib6", "lib7", "libx", "libz")}
     for d in libs.values():
         os.makedirs(d)
 
@@ -238,10 +277,18 @@ def main() -> None:
         stopifnot(grepl("/r_zig/R/lib/R$", R.home()))
         tc <- file.path(R.home(), "bin", "toolchain")
         stopifnot(file.exists(file.path(tc, c({", ".join(repr(n) for n in RZIG_NAMES)}))), !dir.exists(file.path(tc, "usr")))
+        # R's PATH keeps the backslashes of the one it started with (an
+        # unquoted PATH expansion in Renviron.site dropped them: b15-wheel F20)
+        stopifnot(nzchar(Sys.which("cmd")))
         set.seed(1); m <- matrix(rnorm(64), 8)
         stopifnot(max(abs(solve(m) %*% m - diag(8))) < 1e-9)
         cat("profile OK\\n")
     """)
+
+    step("the per-user library: created at the first start, used by install.packages() (b14-l5 U5; wheel_checks.py)")
+    wheel_checks.user_library(py, os.path.join(T, "checks"))
+    step("rpy2 finds this R when it would find no other (r_zig.pth; b14-l5 D25-D27; wheel_checks.py)")
+    wheel_checks.finder(py, r_home, os.path.join(T, "finder"))
 
     step("TLS: an HTTPS request through R's libcurl (no CA bundle in the Windows tree)")
     rscript(venv, """
@@ -254,12 +301,56 @@ def main() -> None:
     step("r-zig alone: r-zig-slim's own test (recipe/test-preflight.R)")
     print(run(venv, ["Rscript", os.path.join(ROOT, "recipe", "test-preflight.R")])[1].rstrip())
 
+    step(f"+ {os.path.basename(rec_wheel)}: r-zig-recommended's own test (recipe/test-recommended.R), then uninstalled (b15-wheel W6)")
+    lib_dir = os.path.join(r_home, "library")
+
+    def lib_pkgs() -> list[str]:
+        # (pip may leave a package's empty directories, C32)
+        return sorted(d for d in os.listdir(lib_dir) if any(fs for _, _, fs in os.walk(os.path.join(lib_dir, d))))
+    base_pkgs = lib_pkgs()
+    pip(venv, "install", "--quiet", rec_wheel)
+    print(run(venv, ["Rscript", os.path.join(ROOT, "recipe", "test-recommended.R")])[1].rstrip())
+    pip(venv, "uninstall", "--quiet", "-y", "r-zig-recommended")
+    if lib_pkgs() != base_pkgs:
+        die(f"R_HOME/library after uninstalling r-zig-recommended holds {lib_pkgs()}, not the base's {base_pkgs}")
+    print("ok: r-zig-recommended installed, tested and uninstalled; R_HOME/library holds the base packages alone again")
+
     step(f"+ {os.path.basename(cc_wheel)} (+ ziglang from PyPI)")
     pip(venv, "install", "--quiet", cc_wheel)
     if not installed(venv, "ziglang"):
         die("r-zig-compilers did not bring ziglang")
     if os.path.exists(os.path.join(tc, "usr")):
         die(f"r-zig-compilers brought {tc}\\usr")
+    zig = run(venv, ["python", "-c", "import r_zig; print(r_zig.zig_bin())"])[1].strip()
+
+    step("a front end that embeds R, linked with R CMD config (b15-wheel W1, F46; wheel_checks.py)")
+    wheel_checks.frontend(py, os.path.join(T, "frontend"), host=False)
+
+    # wheel-test.sh's: zig-fc is the base's rzig, and with no flang (none
+    # on PyPI, none on this PATH) a Fortran compile stops at once, exit
+    # 127, with rzig's compilers text, whose pip line says PyPI has none
+    step("zig-fc: the base's, and with no flang it stops naming flang")
+    with open(os.path.join(tc, "zig-fc.exe"), "rb") as a, open(os.path.join(tc, "gcc.exe"), "rb") as b:
+        if a.read() != b.read():
+            die(f"{tc}\\zig-fc.exe is not the same rzig as gcc.exe")
+    write(os.path.join(T, "nofc.f"), "      end\n")
+    rc, log = run(venv, [os.path.join(tc, "zig-fc.exe"), "-c", "nofc.f", "-o", "nofc.o"], ok=False, cwd=T, ZIG_BIN=zig)
+    if (rc != 127 or not log.startswith(("zig-fc: no flang (", "zig-fc.exe: no flang (")) or "flang and the OpenMP files" not in log
+            or "pip install r-zig-compilers (zig only: PyPI has no Fortran compiler)" not in log):
+        die(f"zig-fc with no flang: exit {rc}, or not the compilers group's text (flang and the OpenMP files; pip: no Fortran compiler)", log)
+    print(f"ok: exit 127: {log.splitlines()[0]}")
+
+    # wheel-test.sh's decoy, its argv part (feat-no-host-paths F3b): an
+    # activated env R is not installed in adds nothing to rzig's commands
+    step("CONDA_PREFIX ignored by the compilers (rzig, feat-no-host-paths F3b): rzig's link line")
+    decoy = os.path.join(T, "decoy")
+    for d in ("conda-meta", "include", "lib", os.path.join("Library", "include"), os.path.join("Library", "lib")):
+        os.makedirs(os.path.join(decoy, d), exist_ok=True)
+    _, argv = run(venv, [os.path.join(tc, "gcc.exe"), "-shared", "-o", "x.dll", "x.o", "-lz"], ok=False, cwd=T,
+                  CONDA_PREFIX=decoy, RZIG_PRINT_ARGV="1", ZIG_BIN=zig)
+    if not argv.strip() or decoy.lower() in argv.lower() or rpath(decoy).lower() in argv.lower() or "-rpath" in argv:
+        die("rzig's link line names CONDA_PREFIX, or an rpath, or is empty", argv)
+    print("ok: rzig's link line names no CONDA_PREFIX and no rpath")
 
     step("R CMD INSTALL via the console script (ZIG_BIN from import ziglang), no make on PATH: rzig build")
     _, log = run(venv, ["R", "CMD", "INSTALL", "--preclean", "-l", libs["lib1"], P], RZIG_TRACE="1")
@@ -273,19 +364,62 @@ def main() -> None:
         cat('compiled package OK (console script; a C++ exception caught)\\n')
     """)
 
+    # rzig's last resort, a python with ziglang on PATH: a Windows venv
+    # has python.exe and no python3.exe (b15-wheel W12)
+    step("R CMD INSTALL with ZIG_BIN pointing nowhere and no zig on PATH (python -m ziglang, the venv's python): rzig build")
+    # the zig found is that one, not an earlier lookup's (find_zig.zig)
+    _, log = run(venv, [os.path.join(tc, "gcc.exe"), "--rzig-check"], ZIG_BIN="C:/nonexistent/zig.exe")
+    want = (os.path.join(venv_scripts(venv), "python.exe") + " -m ziglang").replace("\\", "/").lower()
+    if want not in log.replace("\\", "/").lower():
+        die(f"rzig's compilers check did not find zig as {want}", log)
+    print(f"ok: {log.strip().splitlines()[0]}")
+    _, log = run(venv, [os.path.join(r_home, "bin", "R.exe"), "CMD", "INSTALL", "--preclean", "-l", libs["lib3"], P],
+                 ZIG_BIN="C:/nonexistent/zig.exe", RZIG_TRACE="1")
+    if "rzig build: tier 1" not in log:
+        die("the python -m ziglang install did not build through rzig build (no 'rzig build: tier 1' in its log)", log)
+    rscript(venv, f"library(rzigwheeltest, lib.loc = '{rpath(libs['lib3'])}'); stopifnot(dot(1:3, 4:6) == 32, cxx_sum(1:10) == 55); "
+                  "cat('compiled package OK (python -m ziglang fallback)\\n')")
+
     step("a package that needs make (a Makevars rule), with no build tools: the preflight stops")
     rc, log = run(venv, ["R", "CMD", "INSTALL", "-l", libs["lib6"], A], ok=False)
     if rc == 0:
         die("the Makevars-rule package installed with no make", log)
-    # rzig's pip line: `pip install r-zig-build-tools` once groups.zig
-    # knows the Windows wheels; until then "no wheels for Windows"
-    # (b13-env-ci PLAN.md, Needs from other topics)
-    pip_line = "pip install r-zig-build-tools" in log
-    if ("rzigwheelar needs make" not in log or "r-zig-build-tools" not in log
-            or not (pip_line or "pip:         no wheels for Windows" in log)
-            or os.path.exists(os.path.join(libs["lib6"], "rzigwheelar"))):
+    # rzig's reason, the build-tools group's text with its pip line, and
+    # 0009's stop [tests-T11]; nothing installed
+    if ("rzigwheelar needs make" not in log or "  pip:         pip install r-zig-build-tools" not in log
+            or "which is incomplete (see above)" not in log or os.path.exists(os.path.join(libs["lib6"], "rzigwheelar"))):
         die("the Makevars-rule package did not stop in the preflight naming r-zig-build-tools", log)
-    print("ok: stops naming r-zig-build-tools" + ("" if pip_line else " (note: rzig's pip line still says no wheels for Windows)"))
+    print("ok: stops naming r-zig-build-tools")
+
+    # wheel-test.sh's R CMD SHLIB with no make (feat-shlib-rzig-build):
+    # pkgbuild's probe shape and a C++ file build through rzig build and
+    # load; a Makevars rule stops with rzig's reason, "no make on PATH"
+    # and the build tools' pip line, and builds nothing
+    step("R CMD SHLIB with no make on PATH: rzig build")
+    S = os.path.join(T, "shlib")
+    write(os.path.join(S, "probe", "foo.c"), "void foo(int *bar) { *bar = 1; }\n")
+    write(os.path.join(S, "probe", "junk.c"), "this is not C (\n")
+    write(os.path.join(S, "cx", "cx.cpp"), '#include <string>\n#include <R.h>\n#include <Rinternals.h>\n'
+          'extern "C" SEXP cx(void) { std::string s("r-zig"); return ScalarInteger((int) s.size()); }\n')
+    write(os.path.join(S, "rule", "x.c"), "void x(int *n) { *n = 1; }\n")
+    write(os.path.join(S, "rule", "Makevars"), "all: $(SHLIB) extra\nextra:\n\t@echo extra\n")
+    for d, args in (("probe", ["foo.c"]), ("cx", ["-o", "cx.dll", "cx.cpp"])):
+        _, log = run(venv, ["R", "CMD", "SHLIB", *args], cwd=os.path.join(S, d), RZIG_TRACE="1")
+        if "rzig build: R CMD SHLIB, tier 1" not in log:
+            die(f"R CMD SHLIB ({d}) did not build through rzig build", log)
+    if os.path.exists(os.path.join(S, "probe", "foo.o")) or os.path.exists(os.path.join(S, "cx", "cx.o")):
+        die("R CMD SHLIB through rzig build left an object beside its sources")
+    rscript(venv, f"""
+        dyn.load('{rpath(os.path.join(S, "probe", "foo.dll"))}'); dyn.load('{rpath(os.path.join(S, "cx", "cx.dll"))}')
+        stopifnot(.C('foo', 0L)[[1]] == 1L, .Call('cx') == 5L)
+        cat('R CMD SHLIB libraries load\\n')
+    """)
+    rc, log = run(venv, ["R", "CMD", "SHLIB", "x.c"], ok=False, cwd=os.path.join(S, "rule"))
+    if (rc == 0 or "x.dll needs make: Makevars has a rule or target line" not in log or "no make on PATH" not in log
+            or "  pip:         pip install r-zig-build-tools; r-zig-toolchain installs every group" not in log
+            or os.path.exists(os.path.join(S, "rule", "x.dll")) or os.path.exists(os.path.join(S, "rule", "x.o"))):
+        die("R CMD SHLIB of a Makevars rule did not stop with rzig's reason and the build tools' pip line, or built something", log)
+    print("ok: foo.c and a C++ file build through rzig build and load; a Makevars rule stops naming r-zig-build-tools")
 
     step(f"+ {os.path.basename(bt_wheel)}")
     pip(venv, "install", "--quiet", bt_wheel)
@@ -295,6 +429,68 @@ def main() -> None:
                   endsWith(tolower(normalizePath(mk, winslash = "/")), "/bin/toolchain/usr/bin/make.exe"))
         cat("make =", mk, "\\n")
     """)
+
+    # Rust on Windows (b15-langs Q2 A, L4): rzig as rustc's dlltool, which
+    # the wheels ship with the build tools, the r-zig wheel's rzig byte
+    # for byte; and R's etc/x64/Makevars.site, CARGO_LINKER for packages
+    # whose Makevars.win exports it to cargo, in the r-zig wheel
+    step("Rust: r-zig-build-tools' usr/bin/dlltool.exe is rzig; r-zig has etc/x64/Makevars.site")
+    dlltool = "r_zig/R/lib/R/bin/toolchain/usr/bin/dlltool.exe"
+    site = "r_zig/R/lib/R/etc/x64/Makevars.site"
+    with zipfile.ZipFile(wheel) as z:
+        rzig = z.read("r_zig/R/lib/R/bin/toolchain/gcc.exe")
+        site_lines = z.read(site).decode().splitlines() if site in z.namelist() else []
+    with zipfile.ZipFile(bt_wheel) as z:
+        dt = z.read(dlltool) if dlltool in z.namelist() else b""
+    if dt != rzig:
+        die(f"r-zig-build-tools has no {dlltool}, or it is not r-zig's rzig (gcc.exe)")
+    if "CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)" not in site_lines:
+        die(f"r-zig has no {site} with R's CARGO_LINKER line: {site_lines}")
+    print("ok: dlltool.exe is rzig, Makevars.site sets CARGO_LINKER")
+
+    # zip (Info-ZIP, built with zig) is the build-tools group's on Windows
+    # (b14-l4 U4): in the wheel's RECORD, under its licence, and what R CMD
+    # INSTALL --build and utils::zip() run (b15-wheel W3)
+    step("zip: in r-zig-build-tools under Info-ZIP's licence; R CMD INSTALL --build and utils::zip() use it")
+    with zipfile.ZipFile(bt_wheel) as z:
+        names = z.namelist()
+        meta = z.read(next(n for n in names if n.endswith(".dist-info/METADATA"))).decode()
+    lic = next((line for line in meta.splitlines() if line.startswith("License: ")), "")
+    if ("r_zig/R/lib/R/bin/toolchain/usr/bin/zip.exe" not in names or "Info-ZIP" not in lic
+            or not any(n.endswith(".dist-info/licenses/zip/LICENSE") for n in names)):
+        die(f"r-zig-build-tools has no usr/bin/zip.exe, no Info-ZIP in its License ({lic}), or no licenses/zip/LICENSE")
+    build_dir = os.path.join(T, "build")
+    os.makedirs(build_dir)
+    run(venv, ["R", "CMD", "INSTALL", "--build", "-l", libs["libz"], PC], cwd=build_dir)
+    with zipfile.ZipFile(os.path.join(build_dir, "rzigwheelc_0.1.zip")) as z:
+        built = z.namelist()
+    if "rzigwheelc/DESCRIPTION" not in built or "rzigwheelc/libs/x64/rzigwheelc.dll" not in built:
+        die(f"rzigwheelc_0.1.zip lacks rzigwheelc/DESCRIPTION or rzigwheelc/libs/x64/rzigwheelc.dll: {built}")
+    rscript(venv, f"""
+        setwd('{rpath(build_dir)}'); dir.create('zd'); writeLines('x', 'zd/a.txt')
+        stopifnot(utils::zip('z.zip', 'zd', flags = '-r9Xq') == 0L, 'zd/a.txt' %in% utils::unzip('z.zip', list = TRUE)$Name)
+        cat('utils::zip():', Sys.which('zip'), '\\n')
+    """)
+    print("ok: zip.exe in the wheel (License: Info-ZIP); R CMD INSTALL --build wrote rzigwheelc_0.1.zip; utils::zip() works")
+
+    # the build tools are busybox-w32's sh and the rest, built with zig for
+    # this platform, no MSYS2 file (b15-native ND-10, ND-D1 a): R CMD's sh
+    # says Windows_NT and this machine's arch, gawk is busybox's awk through
+    # r-zig's applet launcher, and no installed wheel's RECORD names an
+    # MSYS DLL
+    step("the build tools: busybox-w32's sh (Windows_NT), gawk, no MSYS DLL in any wheel")
+    _, out = run(venv, ["R", "CMD", "sh", "-c", "uname -s; uname -m; echo 'a b' | gawk '{ print $2 }'"])
+    want_m = "aarch64" if "arm64" in os.path.basename(bt_wheel) else "x86_64"
+    if out.replace("\r", "").split() != ["Windows_NT", want_m, "b"]:
+        die(f"R CMD sh says {out!r}, not Windows_NT, {want_m} and gawk's b")
+    msys = []
+    for w in (wheel, cc_wheel, bt_wheel, ex_wheel, tc_wheel, rec_wheel):
+        with zipfile.ZipFile(w) as z:
+            msys += [f"{os.path.basename(w)}: {n}" for n in z.namelist()
+                     if os.path.basename(n).lower().startswith("msys-") and n.lower().endswith(".dll")]
+    if msys:
+        die("an MSYS DLL in the wheels: " + ", ".join(msys))
+    print(f"ok: R CMD sh says Windows_NT {want_m}; gawk answers; no MSYS DLL in the wheels")
 
     step("the Makevars-rule package, built by the wheel's make")
     _, log = run(venv, ["R", "CMD", "INSTALL", "-l", libs["lib6"], A], RZIG_TRACE="1")
@@ -314,23 +510,64 @@ def main() -> None:
                         "cat('ZIG_BIN =', normalizePath(Sys.getenv('ZIG_BIN')), '\\ncompiled package OK (R_HOME/bin/R.exe)\\n')"])
     print(out.rstrip())
 
-    step(f"+ {os.path.basename(tc_wheel)}: resolves from the installed groups")
-    pip(venv, "install", "--quiet", tc_wheel)
-    for d in ("r-zig-compilers", "r-zig-toolchain"):
-        di = f"{d.replace('-', '_')}-{R_VERSION}.dist-info/"
+    step(f"+ {os.path.basename(tc_wheel)}: resolves from the installed groups and r-zig-extras (+ cmake from PyPI)")
+    pip(venv, "install", "--quiet", tc_wheel, ex_wheel)
+    if not installed(venv, "cmake"):
+        die("r-zig-extras did not bring cmake")
+
+    # R started with PATH = System32 alone, a venv that is not activated
+    # (R_HOME/bin's Rscript.exe and R.exe, not the console scripts; the
+    # venv's Scripts has PyPI cmake's own cmake.exe): Rprofile.site puts
+    # <site-packages>/cmake/data/bin first on PATH, where a configure.win
+    # and rzig's extras check find it
+    step("the extras group: PyPI's cmake, found through Rprofile.site with no setup (b15-wheel W4)")
+    cm_dir = rpath(os.path.realpath(os.path.join(r_home, "..", "..", "..", "..", "cmake", "data", "bin")))
+    system_only = os.pathsep.join([os.path.join(SYSROOT, "System32"), SYSROOT])
+    # (a file: Rscript.exe -e runs a one-line expression only)
+    snippet = os.path.join(T, "extras.R")
+    write(snippet, textwrap.dedent(f"""\
+        w <- Sys.which('cmake')
+        np <- function(p) tolower(normalizePath(p, winslash = '/'))
+        stopifnot(nzchar(w), np(dirname(w)) == tolower('{cm_dir}'))
+        v <- system2('cmake', '--version', stdout = TRUE)[1]
+        stopifnot(grepl('^cmake version 4[.]4[.]', v))
+        out <- suppressWarnings(system2(file.path(R.home(), 'bin', 'toolchain', 'gcc.exe'), '--rzig-check=extras', stdout = TRUE, stderr = TRUE))
+        cat(out, sep = '\\n')
+        stopifnot(is.null(attr(out, 'status')), grepl('^[^:]+: extras ok: cmake at ', out[1]),
+                  np(dirname(sub('^.*cmake at ', '', out[1]))) == tolower('{cm_dir}'))
+        cat('cmake:', v, 'at', w, '\\n')
+        """))
+    _, out = run(venv, [os.path.join(r_home, "bin", "Rscript.exe"), snippet], PATH=system_only)
+    if "cmake: cmake version 4.4." not in out:
+        die("the extras check printed no cmake line", out)
+    print(out.rstrip())
+    X = os.path.join(T, "src", "rzigwheelcmake")
+    write(os.path.join(X, "DESCRIPTION"), "Package: rzigwheelcmake\nVersion: 0.1\nTitle: Test\nDescription: Test package.\n"
+          "License: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n")
+    write(os.path.join(X, "NAMESPACE"), "export(v)\n")
+    write(os.path.join(X, "configure.win"), "#!/bin/sh\nmkdir -p inst\ncmake --version > cmv || exit 1\nhead -1 cmv > inst/cmake_version\n")
+    write(os.path.join(X, "R", "v.R"), 'v <- function() readLines(system.file("cmake_version", package = "rzigwheelcmake"))\n')
+    run(venv, [os.path.join(r_home, "bin", "R.exe"), "CMD", "INSTALL", "-l", libs["libx"], X], PATH=system_only)
+    rscript(venv, f"library(rzigwheelcmake, lib.loc = '{rpath(libs['libx'])}'); stopifnot(grepl('^cmake version 4[.]4[.]', v())); "
+                  "cat('ok: its configure.win ran', v(), '\\n')")
+
+    for d in ("r-zig-compilers", "r-zig-extras", "r-zig-toolchain"):
+        di = f"{d.replace('-', '_')}-{ver}.dist-info/"
         files = pip(venv, "show", "-f", d).split("Files:", 1)[1].split()
         other = [f for f in files if not f.replace("\\", "/").startswith(di)]
         if f"{di}METADATA" not in [f.replace("\\", "/") for f in files] or other:
             die(f"{d}'s files are not its {di} alone: {other}")
-    print("ok: r-zig-compilers and r-zig-toolchain hold their .dist-info alone")
+    print("ok: r-zig-compilers, r-zig-extras and r-zig-toolchain hold their .dist-info alone")
 
-    step("a second venv: r-zig-toolchain from dist/wheel, no index, brings the other three")
+    step("a second venv: r-zig-toolchain from dist/wheel, no index, brings the other four")
     venv2 = os.path.join(T, "venv2")
     subprocess.run([sys.executable, "-m", "venv", venv2], check=True)
-    zv = [line.split(": ", 1)[1] for line in pip(venv, "show", "ziglang").splitlines() if line.startswith("Version: ")][0]
-    pip(venv2, "install", "--quiet", f"ziglang=={zv}")
-    pip(venv2, "install", "--quiet", "--no-index", "--find-links", os.path.join(ROOT, "dist", "wheel"), f"r-zig-toolchain=={R_VERSION}")
-    for n in ("r-zig", "r-zig-compilers", "r-zig-build-tools", "r-zig-toolchain", "ziglang"):
+
+    def version(name: str) -> str:
+        return [line.split(": ", 1)[1] for line in pip(venv, "show", name).splitlines() if line.startswith("Version: ")][0]
+    pip(venv2, "install", "--quiet", f"ziglang=={version('ziglang')}", f"cmake=={version('cmake')}")
+    pip(venv2, "install", "--quiet", "--no-index", "--find-links", os.path.join(ROOT, "dist", "wheel"), f"r-zig-toolchain=={ver}")
+    for n in ("r-zig", "r-zig-compilers", "r-zig-build-tools", "r-zig-extras", "r-zig-toolchain", "ziglang", "cmake"):
         if not installed(venv2, n):
             die(f"the second venv has no {n}")
     rscript(venv2, """
@@ -339,8 +576,12 @@ def main() -> None:
         cat("second venv: make =", mk, "\\n")
     """)
 
-    step("uninstalling the three group wheels leaves r-zig whole")
-    pip(venv, "uninstall", "--quiet", "-y", "r-zig-toolchain", "r-zig-build-tools", "r-zig-compilers")
+    step("rpy2 from PyPI beside a fresh r-zig, venv not activated (b15-wheel W5; wheel_checks.py)")
+    wheel_checks.rpy2(sys.executable, wheel, os.path.join(T, "rpy2"))
+    wheel_checks.rpy2_api(sys.executable, wheel, os.path.join(T, "rpy2"))
+
+    step("uninstalling the four group wheels leaves r-zig whole")
+    pip(venv, "uninstall", "--quiet", "-y", "r-zig-toolchain", "r-zig-extras", "r-zig-build-tools", "r-zig-compilers")
     left = sorted(os.path.relpath(os.path.join(dp, f), tc).replace("\\", "/") for dp, _, fs in os.walk(tc) for f in fs)
     link_object = [f for f in ("cfguard.o", "clear_cache.o") if f in left]
     if left != sorted(RZIG_NAMES + link_object) or len(link_object) != 1:
@@ -354,7 +595,7 @@ def main() -> None:
     step("and with ziglang uninstalled too: r-zig alone again (recipe/test-preflight.R)")
     pip(venv, "uninstall", "--quiet", "-y", "ziglang")
     print(run(venv, ["Rscript", os.path.join(ROOT, "recipe", "test-preflight.R")])[1].rstrip())
-    step(f"wheel test passed ({', '.join(os.path.basename(w) for w in (wheel, cc_wheel, bt_wheel, tc_wheel))})")
+    step(f"wheel test passed ({', '.join(os.path.basename(w) for w in (wheel, cc_wheel, bt_wheel, ex_wheel, tc_wheel, rec_wheel))})")
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ on:
         type: string
         default: conda
       recommended:
-        description: Build and verify R's recommended packages (build.yaml's full tier)
+        description: Build, verify and archive R's recommended packages (build.yaml's full tier, and every minimal leg for the r-zig-recommended wheel)
         type: boolean
         default: false
 
@@ -44,12 +44,65 @@ jobs:
     name: ${{ inputs.zig == 'upstream' && format('{0} (upstream zig)', inputs.env) || inputs.env }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: ${{ inputs.timeout }}
+    # CX-F2 diagnostics (b15-release F68, R-D54): with this switch on,
+    # build.zig and bootgate write what the bootstrap's key covers beside
+    # the stamp, in zig's local cache (<stamp>.key.list, .stamp.list,
+    # .check.list), outside R's tree. The switch is not in the key
+    # (volatile_env, BLD-4), so it runs nothing again. The two "bootgate's
+    # lists" steps below copy the lists after the build and after check,
+    # and the upload keeps them: when check runs R's bootstrap again (in
+    # round 2, 5 of 26 linux and 11 of 26 Windows checks, at random), the
+    # build's stamp list against check's list names the entry that
+    # changed. For the whole job, as SOURCE_DATE_EPOCH. Remove it with
+    # the fix (backlog N15-24).
+    env:
+      R_ZIG_BOOTGATE_LIST: "1"
     steps:
+      # F-R3-1 diagnostics (b15-release F72, R-D57), windows-11-arm only:
+      # pixi tasks there ended with status 1 and no message (round 3:
+      # fetch-zig, verify-tree). R_ZIG_ERRTRAP_DIR turns on
+      # scripts/env.sh's ERR trap, which writes a record of the command
+      # that ends a script into this directory and prints nothing; the
+      # last step uploads it when the job fails. Set by a step: job-level
+      # env cannot read the runner context. Also the volumes' file
+      # systems, as D: (the workspace, RUNNER_TEMP) may be ReFS on newer
+      # images.
+      - name: ERR trap directory and volumes (F-R3-1 diagnostics)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP errtrap
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
+          foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
+          exit 0
       - uses: actions/checkout@v7
+      # SOURCE_DATE_EPOCH, the checked-out commit's time, for every step
+      # below (b15 decision CX-F5 d): the `Built:` time of R's base
+      # packages (build.zig's staged DESCRIPTIONs, bootgate's decision),
+      # the standalone archives' member times (package-standalone.sh) and
+      # the wheels' (make-wheel.py). So one tree zipped twice gives the
+      # same bytes, and two runs of one commit give the same group
+      # archives (toolchain.yaml; a pull request's run checks out its test
+      # merge commit, which GitHub makes again when the base moves). The
+      # base and recommended archives, and the r-zig and r-zig-recommended
+      # wheels made from those trees, still differ between two builds: R
+      # keeps clock times in methods' and tools' databases, and R CMD
+      # INSTALL's Built: and tempdir() paths in the recommended packages
+      # (b15-release F59, F60; open).
+      # For the whole job, not the build and package steps alone:
+      # bootgate's key holds the bootstrap steps' environment, so a value
+      # that only some steps had would run R's bootstrap again in the
+      # others (check, verify-package).
+      - name: SOURCE_DATE_EPOCH (the commit's time)
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          # The pixi that wrote pixi.lock, bumped with it (pixi.lock's
-          # format 7 needs pixi 0.68 or newer). Unset, setup-pixi installs
+          # A pixi that reads pixi.lock unchanged (`pixi lock --check`
+          # passes; the lock of build 15 was written by 0.85.0, and 0.84.2
+          # reads it as it is), bumped when the lock needs a newer one
+          # (pixi.lock's format 7 needs 0.68 or newer). Unset, setup-pixi installs
           # the newest pixi on every run, and its cache key hashes the pixi
           # binary, so each pixi release would also drop every cached env.
           # The other workflows pin the same version.
@@ -119,12 +172,23 @@ jobs:
             SH=/bin/bash bash zigbuild/launchers/rscript-test.sh "$CONDA_PREFIX/lib/R"'
       # `zig build` installs the tree that ships (feat-no-host-paths F1,
       # F1.7), with the runtime data it needs from the env (the CA bundle,
-      # fontconfig's configuration, Windows full's Tcl/Tk), and zig-build.sh
-      # then copies the env's shared libraries into it (vendor-libs.sh;
+      # fontconfig's configuration, Windows full's Tcl/Tk), and then copies
+      # the env's shared libraries into it (zigbuild/tools/vendor.zig;
       # Windows: conda's DLLs into bin/x64). Every check below runs on
       # that tree, and the archive is made from it last (F1.6).
       - name: Build R (zig build alone, no autoconf/make)
         run: pixi run -e ${{ inputs.env }} build ${{ inputs.build_args }}
+      # The build's lists (the job's env above): check's gate rewrites
+      # .check.list, and a bootstrap that runs again rewrites .stamp.list.
+      # Outside the checkout, so no step of the leg sees them.
+      - name: bootgate's lists after the build (CX-F2 diagnostics)
+        if: always()
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/bootgate-lists/1-build"
+          mkdir -p "$d"
+          find build/zig-cache -path '*/r-zig-bootstrap/*.list' -exec cp -p {} "$d"/ \; 2>/dev/null || true
+          ls -l "$d"
       # Static checks of the installed tree, before anything runs it:
       # Makeconf, the compilers are rzig, the CA bundle, relative rpaths,
       # the glibc and macOS floors, the C++ runtime, load commands,
@@ -155,24 +219,57 @@ jobs:
       # on PATH (scripts/pkg-parity.sh).
       - name: Package parity (rzig build against make)
         run: pixi run -e ${{ inputs.env }} pkg-parity
+      # The two paths' install logs and argv lists, when this step (or one
+      # before it) failed: round 4's mismatch (b15-release F75) could not
+      # be read, as they stayed on the runner.
+      - name: Upload pkg-parity's logs (F75 diagnostics)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pkg-parity-logs-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: build/pkg-parity-*/logs
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Regression suite (Examples/Specific/Reg)
         run: pixi run -e ${{ inputs.env }} check
-      # Windows openblas only, after a failed step: stats' ar.ols example
-      # dies with 0xC0000005 on AMD runners with AVX-512 (EPYC 9V45, Zen 5;
-      # b13-fixes F14, chore-release-13 F1). Likely cause: OpenBLAS 0.3.34's
+      # check's lists, then both sets as an artifact (7 days): the
+      # first gated step after the build is where round 2's reruns were.
+      - name: bootgate's lists after check (CX-F2 diagnostics)
+        if: always()
+        shell: bash
+        run: |
+          d="$RUNNER_TEMP/bootgate-lists/2-check"
+          mkdir -p "$d"
+          find build/zig-cache -path '*/r-zig-bootstrap/*.list' -exec cp -p {} "$d"/ \; 2>/dev/null || true
+          ls -l "$d"
+      - name: Upload bootgate's lists (CX-F2 diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bootgate-lists-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: ${{ runner.temp }}/bootgate-lists
+          retention-days: 7
+          if-no-files-found: warn
+      # Windows x64 openblas only, after a failed step. stats' ar.ols
+      # example died with 0xC0000005 on AMD runners with AVX-512 (EPYC 9V45,
+      # Zen 5; b13-fixes F14, chore-release-13 F1). Cause: OpenBLAS 0.3.34's
       # Zen 4/5 block sizes (dgemm Q 512) overrun the Haswell DGEMM kernel's
       # Windows stack buffer (k <= 128); OpenBLAS #6013, b14-openblas F1.
+      # pixi.toml pins win-64 to 0.3.33, which has no such block; the step
+      # goes with that pin (b15-blas OB-1). x86_64 only: the block and the
+      # kernel are x86 code, and the cdb search below is for x64.
       # In the installed tree, one Rterm process per case:
       #   1. each BLAS/LAPACK call ar.ols makes, alone (inputs built with
       #      matprod "internal", so no other BLAS call runs first);
       #   2. cdb (Debugging Tools for Windows) at the fault: registers,
       #      stack, disassembly, modules;
       #   3. other OPENBLAS_CORETYPE values, one thread, OPENBLAS_L2_SIZE;
-      #   4. libopenblas 0.3.33 (pixi exec) in a copy of the tree.
+      #   4. the newest conda-forge libopenblas (pixi exec) in a copy of
+      #      the tree: does a build newer than the pin fail the same way?
       # Prints the CPU, each case's exit code and output, and a summary.
       # Reports only: the leg stays failed by the step that failed.
       - name: openblas crash diagnostics (Windows, after a failure)
-        if: failure() && runner.os == 'Windows' && inputs.env == 'openblas'
+        if: failure() && runner.os == 'Windows' && runner.arch == 'X64' && inputs.env == 'openblas'
         shell: pwsh
         timeout-minutes: 30
         run: |
@@ -270,19 +367,24 @@ jobs:
           # OpenBLAS's L2 override: the Zen 4/5 block needs L2 = 1024 KB.
           Invoke-Case 'ar.ols' @{ OPENBLAS_L2_SIZE = '2048' } $rterm
 
-          "== 4. conda-forge libopenblas 0.3.33 in a copy of the tree (pixi exec; pixi.lock unchanged)"
-          $old = pixi exec --spec 'libopenblas=0.3.33=pthreads*' -- where.exe openblas.dll 2>$null |
+          "== 4. the newest conda-forge libopenblas in a copy of the tree (pixi exec; pixi.lock unchanged)"
+          $new = pixi exec --spec 'libopenblas >=0.3.34 pthreads*' -- where.exe openblas.dll 2>$null |
             Where-Object { $_ -notmatch '\\\.pixi\\envs\\' } | Select-Object -First 1
-          if ($old -and (Test-Path $old)) {
-            $old
+          if ($new -and (Test-Path $new)) {
+            $new
+            # its version, from the exec env's conda-meta (Library\bin\openblas.dll -> the env)
+            $meta = Get-ChildItem (Join-Path (Split-Path (Split-Path (Split-Path $new))) 'conda-meta') -Filter 'libopenblas-*.json' -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty BaseName
+            $tag = if ($meta) { $meta } else { 'newest' }
+            $tag
             try {
               $copy = Join-Path $d 'R'
               Copy-Item -Recurse -Force (Split-Path (Split-Path $rt.DirectoryName)) $copy
-              Copy-Item -Force $old (Join-Path $copy 'bin\x64\openblas.dll')
+              Copy-Item -Force $new (Join-Path $copy 'bin\x64\openblas.dll')
               $rt2 = Join-Path $copy 'bin\x64\Rterm.exe'
-              foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853', 'dgemm Y %*% X k=1853') { Invoke-Case $c @{} $rt2 '0.3.33 copy' }
+              foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853', 'dgemm Y %*% X k=1853') { Invoke-Case $c @{} $rt2 $tag }
             } catch { "copy of the tree failed: $_" }
-          } else { "pixi exec gave no openblas.dll for libopenblas 0.3.33" }
+          } else { "pixi exec gave no openblas.dll for libopenblas>=0.3.34" }
 
           "== summary"
           $results | Format-Table -AutoSize -Wrap -Property case, tree, env, exit, output | Out-String -Width 400
@@ -293,8 +395,12 @@ jobs:
       # recipe/test-recommended.R (scripts/verify-recommended.sh). Until
       # chore-env-ci (M-5) only conda-package built them in CI. First that
       # build's unit tests (recommended-test: order.zig's makefile
-      # readers), which ran in no workflow before build 14.
-      - name: Recommended packages (build + verify)
+      # readers), which ran in no workflow before build 14. Last their
+      # archive, dist/R-<ver>-<flavor>-<platform>-recommended.<ext>
+      # (b15-release SR1), before verify-package, which checks it over
+      # the extracted base, and the upload below, which takes it with the
+      # base: the release ships it.
+      - name: Recommended packages (build + verify + archive)
         if: inputs.recommended
         # bash on Windows too: pwsh would run the next line after a
         # failed one and take only the last exit code
@@ -303,38 +409,50 @@ jobs:
           pixi run -e ${{ inputs.env }} recommended-test
           pixi run -e ${{ inputs.env }} recommended
           pixi run -e ${{ inputs.env }} verify-recommended
+          pixi run -e ${{ inputs.env }} package-recommended
       # Tiers 0/1 (feat-no-host-paths): a copy of the installed tree starts
       # R and installs source R-only and binary packages with an empty
       # environment and only its own bin/ on PATH (unix: plus /bin/sh, and
       # on linux strace fails any other program; Windows: bin\x64 plus
-      # System32). Also full on every OS, as verify-tree: on Windows full
-      # it loads tcltk from R_HOME/Tcl (hermetic-check.sh).
+      # System32). Also full and openblas on every OS, as verify-tree: on
+      # Windows full it loads tcltk from R_HOME/Tcl, and openblas starts R,
+      # whose libRblas (Rblas.dll) loads OpenBLAS, with no env (b15-blas
+      # OB-7). That the tree holds each library R loads is verify-tree's
+      # closure check, which on Windows counts System32's DLLs as the
+      # system's, except the VC++ runtime (vcruntime140*, msvcp140*,
+      # vcomp140, concrt140), which the tree must hold (b15-blas F32).
       - name: Hermetic tier 0/1 check (installed tree, empty environment)
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full' || inputs.env == 'openblas'
         run: pixi run -e ${{ inputs.env }} hermetic
       # Standalone archive: package-standalone.sh only archives this job's
       # installed tree (cheap), the base (feat-standalone-toolchain B19).
-      # Only the default (slim) and minimal variants, on every OS,
-      # are packaged in CI for now — full/openblas relocation is exercised
-      # manually, not automated yet (B31 a). minimal's tree is the wheel's
-      # input, so it can't be skipped. verify-package checks the archives
+      # The flavors the release ships, on every OS: default (slim),
+      # minimal (also the wheel's input) and full (Tcl/Tk, readline, NLS,
+      # JPEG, TIFF; the user's decision UD6 a, b15-release SR2); openblas
+      # is not packaged. verify-package checks the archives
       # themselves, the base and this platform's three group archives as
       # downloaded above (it does not rebuild them), extracted elsewhere
-      # one after the other, in four scenarios: the base alone, then with
-      # the compilers group, then with the build-tools group, then with
-      # the extras group (cmake, feat-extras-group). R and
+      # one after the other, in five scenarios: the base alone (and the
+      # recommended packages' archive over it, when the step above made
+      # one), then with the compilers group, then with the build-tools
+      # group, then with the extras group (cmake, feat-extras-group), then
+      # all of them extracted by the OS's own tools into a non-ASCII path,
+      # used and moved (b15-release SR5). R and
       # packages compiled with them run with nothing from the build env
       # (unix: env -i, TLS with the shipped CA bundle; Windows: what must
       # load from the tree alone runs with only bin\x64 and System32 on
       # PATH) (scripts/verify-bundle.sh, PHASE3 section 8).
-      - name: Package + verify the standalone archives (base, compilers, build-tools, extras)
-        if: inputs.env == 'default' || inputs.env == 'minimal'
+      - name: Package + verify the standalone archives (base, recommended, compilers, build-tools, extras)
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
         run: pixi run -e ${{ inputs.env }} verify-package
-      # The base archive verify-package checked and its .sha256, kept a
-      # short while (B12: CI's artifacts; a release job comes later). The
-      # group archives in dist/ are the toolchain job's artifact already.
-      - name: Upload the standalone base archive
-        if: inputs.env == 'default' || inputs.env == 'minimal'
+      # The base archive verify-package checked, and the recommended
+      # packages' when the leg made one, with their .sha256: release.yaml's
+      # input. The group archives in dist/ are the toolchain job's
+      # artifact already. Kept 30 days from a dispatch (a called workflow
+      # sees its caller's event), the only run a release may take, as long
+      # as the groups (toolchain.yaml); 7 from any other run.
+      - name: Upload the standalone archives
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: standalone-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
@@ -343,14 +461,17 @@ jobs:
             !dist/R-*-compilers.*
             !dist/R-*-build-tools.*
             !dist/R-*-extras.*
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 30 || 7 }}
           if-no-files-found: error
           # .tar.gz/.zip (and a .sha256): compressing again only costs time
           compression-level: 0
-      # The r-zig wheel: the minimal tree verify-package just packaged,
-      # zipped with the r_zig Python package, then pip-installed into a
-      # fresh venv (ziglang from PyPI) and used with the pixi env scrubbed
-      # away — including R CMD INSTALL of a C/C++ package through ziglang.
+      # The r-zig wheels: the minimal tree verify-package just packaged,
+      # zipped with the r_zig Python package, the toolchain groups and the
+      # recommended packages above (six wheels, <R>.post<build>; b15-wheel
+      # W4, W6, W9), then pip-installed into fresh venvs (ziglang, cmake
+      # and rpy2 from PyPI) and used with the pixi env scrubbed away —
+      # including R CMD INSTALL of a C/C++ package through ziglang, a front
+      # end that embeds R and rpy2 (scripts/wheel_checks.py).
       # Every OS since b13-env-ci (L2): on Windows make-wheel.py wraps the
       # Library/ tree (win_amd64, win_arm64) and wheel-test runs
       # scripts/wheel-test-windows.py, the same scenarios in Python. The
@@ -371,3 +492,13 @@ jobs:
           path: dist/wheel/*.whl
           if-no-files-found: error
           compression-level: 0  # a wheel is a zip
+      # The ERR trap's records (the first step), last, so that a failure
+      # in any step is in them.
+      - name: Upload the ERR trap records (F-R3-1 diagnostics)
+        if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: errtrap-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: ${{ runner.temp }}/errtrap
+          retention-days: 7
+          if-no-files-found: ignore

@@ -6,12 +6,16 @@
 # .github/devdocs/feat-zig-build/PLAN.md). It does NOT
 # drive a full legacy build the way the old (Milestone 7-retired)
 # scripts/configure-r.sh + scripts/build-r.sh pair did — this project's
-# actual build path is `zig build` (scripts/zig-build.sh), which owns and
-# applies the R-source patch series (zigbuild/patches/R-<version>/) that
-# the old configure-r.sh also used to carry a duplicate copy of (two of
-# them, back then) for the legacy path's benefit. Only one script should
-# own those patches now that the legacy path is gone, so this one
-# deliberately does not apply them.
+# actual build path is `zig build` (scripts/zig-build.sh), whose `zig
+# build fetch` owns and applies the R-source patch series
+# (zigbuild/patches/R-<version>/, zigbuild/tools/fetch.zig) that the old
+# configure-r.sh also used to carry a duplicate copy of (two of them, back
+# then) for the legacy path's benefit. This one applies none: a tree
+# zig-build.sh fetched carries them, one rattler-build or a bare extraction
+# made does not, and the capture is the same either way (b15-rzig RV5):
+# configure's tests read none of the files they change, and the two it
+# substitutes (src/scripts/R.sh.in, Rcmd.in) become files gen-subst.sh
+# does not keep (it keeps config.h, Rconfig.h and the S-table).
 . "$(dirname "$0")/../../scripts/env.sh"
 
 if [ "$OS" = windows ]; then

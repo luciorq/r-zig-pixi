@@ -5,8 +5,12 @@
 # (feat-config-rzig PLAN.md). R's script is the reference only; the tree
 # does not ship it. Both run under R CMD, with R CMD's environment:
 # `R CMD config ...` against `R CMD sh <R's script> ...`, so make and sh
-# must be on the PATH R CMD gives (the env's, or the build-tools group's
-# in the compile tree).
+# must be on the PATH R CMD gives: the build-tools group's in the compile
+# tree (R_HOME/bin/toolchain/usr/bin; on unix the host's serve too). On
+# Windows those are r-zig's own since build 15: busybox-w32's sh and GNU
+# make built for Windows32 (zigbuild/make, with its patch 0001: MSYS2's
+# make's shell lists), native programs; this script runs under the pixi
+# env's MSYS2 bash (m2-bash, scripts/env.sh).
 #
 # Cases: no arguments, -h/--help, -v/--version, every variable the script
 # accepts (and its Windows-only ones, unknown here), --all, --cppflags,
@@ -16,8 +20,11 @@
 # R_MAKEVARS_USER, R_MAKEVARS_SITE (set to a file, set empty), with
 # assignments that override, append, quote and refer to the environment;
 # export, unexport, `export` alone, .EXPORT_ALL_VARIABLES and vpath, and
-# the variables make sets itself (CURDIR, MAKELEVEL, SHELL, ...).
-# HOME is a fresh directory. On unix also the Windows branch of both
+# the variables make sets itself (CURDIR, MAKELEVEL, SHELL, ...);
+# backslash paths from the environment and from a Makevars, with SHELL
+# exported and not (b15-native CX-J1); on Windows also R started from a
+# Windows environment, with a recipe's view (b15-native ND-J6). HOME is
+# a fresh directory. On unix also the Windows branch of both
 # (R_OSTYPE=windows): its help text and variables. Then what only make
 # can answer ($(shell), define, !=, MAKEFLAGS, MAKEFILE_LIST, a glob):
 # rzig exits 2 and names the file and line (the user's decision of
@@ -38,29 +45,31 @@ if grep -q 'r-zig' "$script"; then
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/config-parity.XXXXXX")"
-work_sh="$work"   # as MSYS's sh spells it (Windows: /tmp/...)
+work_sh="$work"   # as this script's bash spells it (Windows: /tmp/...)
 trap 'rm -rf "$work"' EXIT
-# Windows: one spelling (C:/...) for rzig and for MSYS's sh and make, in
-# the long form: GitHub's runners have TEMP=C:\Users\RUNNER~1\..., and
-# make's CURDIR (the process's directory) comes back in the long form
+# Windows: one spelling (C:/...) for rzig and for R's script under
+# busybox's sh and make, in the long form: GitHub's runners have
+# TEMP=C:\Users\RUNNER~1\..., and make's CURDIR (the process's directory)
+# comes back in the long form
 if command -v cygpath > /dev/null 2>&1; then work="$(cygpath -m -l "$work")"; fi
 export HOME="$work/home"
 mkdir -p "$HOME/.R"
-unset R_MAKEVARS_USER R_MAKEVARS_SITE MAKEFLAGS
+# the caller's settings, as the recipe tests reset them (test-env.R):
+# a user Makevars, make's flags and, on Windows, R_CUSTOM_TOOLS_PATH
+# (another userland's make and sh before the tree's under R CMD)
+unset R_MAKEVARS_USER R_MAKEVARS_SITE MAKEFLAGS R_CUSTOM_TOOLS_PATH
 cd "$work"
 
 fail=0
 n=0
 skipped=""
-# Windows: R's script runs under MSYS's sh and make, which see the
-# environment as MSYS converts it (HOME, the working directory: /tmp/...),
-# while rzig, a native program, prints the native spellings it gets
-# (C:\... from R, C:/... for CURDIR). The values are the same directory, so
-# each output has the scratch directory's spellings replaced by
-# <work> (and a backslash after it by a slash) before the comparison.
-# R's MSYS has its own root (R_HOME/bin/toolchain) and no /tmp mount, so
-# its sh may spell the directory /c/... where this script's MSYS says
-# /tmp/... (GitHub's runners: the Temp directory).
+# Windows: this script's MSYS2 bash spells the scratch directory /tmp/...
+# (GitHub's runners: the Temp directory) or /c/...; rzig and R's script
+# under busybox's sh and make, native programs, print the native
+# spellings they get (C:\... from R, C:/... for CURDIR and sh's pwd). The
+# values are the same directory, so each output has the scratch
+# directory's spellings replaced by <work> (and a backslash after it by a
+# slash) before the comparison.
 norm_paths() {
   [ "$OS" = windows ] || return 0
   local f wm
@@ -201,24 +210,116 @@ mk_case 'HOME = /x
 override R_HOME = /y
 CFLAGS = $$HOME $$R_HOME $$VAR'
 mk_case 'CFLAGS = $(MAKE) $(MAKELEVEL) $$MAKELEVEL $(CURDIR) $(origin MAKELEVEL) $(origin CURDIR) $(flavor CURDIR)'
-# $$SHELL: on Windows MSYS's bash puts its own SHELL (/usr/bin/bash) in
-# the environment of make's sh, which a native R and rzig never see: a
-# deliberate difference there (feat-config-rzig PLAN.md)
+# $$SHELL and $(SHELL) on Windows: left out (feat-config-rzig PLAN.md,
+# b15-native F40, below)
 if [ "$OS" != windows ]; then
   mk_case 'CFLAGS = $(SHELL) $$SHELL $(.SHELLFLAGS) $(MAKECMDGOALS)'
   mk_case 'export SHELL
 CFLAGS = $$SHELL'
 else
-  mk_case 'CFLAGS = $(SHELL) $(.SHELLFLAGS) $(MAKECMDGOALS)'
-  skipped=2
+  # $(SHELL): GNU make for Windows (the build tools' since build 15)
+  # names the sh.exe it finds on PATH, C:/.../usr/bin/sh.exe; rzig says
+  # make's default /bin/sh, as MSYS2's make did: a known difference
+  # (b15-native F40). $$SHELL is what R's caller exported, and busybox's
+  # sh exports /bin/sh when R's caller is a Windows environment
+  mk_case 'CFLAGS = $(.SHELLFLAGS) $(MAKECMDGOALS)'
+  skipped=3
 fi
 mk_case 'vpath %.c src
 CFLAGS = ok "*" '"'"'?'"'"' \['
 printf 'CC = $(MAKECMDGOALS)\n' > "$work/user.mk"
 compare "make: MAKECMDGOALS" --all
 MAKELEVEL=3 mk_case 'CFLAGS = $(MAKELEVEL) $$MAKELEVEL'
+
+# Backslash paths (b15-native CX-J1): JAVA_HOME, which make takes from
+# the environment (GitHub's Windows runners set it; Makeconf.win does not),
+# with and without a space, and in the 8.3 form with a `~`; Makevars
+# values with a double quote, with a `~` (an 8.3 name, a `~` word), and
+# with none, `\~` and `\!` escaped. On Windows the build tools' make, as
+# MSYS2's (Rtools'), starts echo itself for a line with no shell
+# metacharacter (`~` and `!` among them, make's patch 0001) and keeps a
+# backslash before an ordinary character (rzig's shellwords.zig
+# .msys_make); sh, which gets every other line, reads it as an escape, as
+# make on unix does. A trailing backslash, which make for Windows drops
+# and rzig on unix leaves to make (exit 2), on Windows only. Each with
+# SHELL exported and not: make for Windows takes no SHELL from the
+# environment (make 4.4.1's variable.c), nor do MSYS2's and unix make.
+printf '%s\n' 'FFLAGS = -IC:\inc\x -DP=C:\p\q' 'CFLAGS = -I"C:\Program Files\inc" -LC:\lib\x $(FFLAGS)' \
+  'FCFLAGS = -IC:\PROGRA~1\inc -DT=a\~b a\!b' 'CXXFLAGS = -DT=a\~b a\!b -IC:\inc\x' 'OBJCFLAGS = ~/inc -I~/x' > "$work/user.mk"
+export R_MAKEVARS_USER="$work/user.mk"
+shell_was="${SHELL-}" shell_exp="$(printenv SHELL || true)"
+for sh_env in unset exported; do
+  if [ "$sh_env" = unset ]; then unset SHELL; else export SHELL="${shell_was:-/bin/sh}"; fi
+  for jh in 'C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64' \
+            'C:\Program Files\Java\jdk 17\x64' 'C:\PROGRA~1\Java\jdk-17'; do
+    JAVA_HOME="$jh" compare "backslash, SHELL $sh_env" JAVA_HOME
+  done
+  JAVA_HOME='C:\Program Files\Java\jdk 17\x64' compare "backslash, SHELL $sh_env" --all
+  for v in FFLAGS CFLAGS FCFLAGS CXXFLAGS OBJCFLAGS; do compare "backslash, SHELL $sh_env" "$v"; done
+  if [ "$OS" = windows ]; then
+    JAVA_HOME='C:\jdk\17\' compare "backslash, SHELL $sh_env" JAVA_HOME
+  fi
+done
+SHELL="$shell_was"
+[ -n "$shell_exp" ] || export -n SHELL
 unset R_MAKEVARS_USER
 rm -f "$HOME/.R/Makevars-$plat" "$HOME/.R/Makevars"
+
+# R started from a Windows environment (b15-native ND-J6, F77): from
+# PowerShell, cmd, RStudio or Git for Windows' bash, whose Path, ComSpec
+# or ProgramData is mixed case, busybox's sh (started by R CMD for R's
+# script and configure.win, by make for a recipe line) takes R's
+# environment for a Windows one (busybox-w32's windows_env): it
+# upper-cases every name, and without r-zig's busybox patch 0001 it
+# turned the backslashes of every value into slashes, so a value sh
+# expands (`~`, `$$JAVA_HOME`) or passes on to make ($(JAVA_HOME) in R's
+# script) was C:/... where R CMD config printed C:\.... This script's
+# bash, as pixi's MSYS2 bash, hands R upper-case names; here R runs with
+# ProgramData mixed case, HOME a backslash path outside the scratch
+# directory (as R sets it when unset), and a lower-case probe that only
+# such a parent's sh sees upper-cased. R CMD config against R's script
+# and against a recipe (R CMD make).
+if [ "$OS" = windows ]; then
+  r_exe="$R" pd="${PROGRAMDATA:-C:\ProgramData}" winhome='C:\r-zig-parity\home'
+  winparent() {
+    ( unset PROGRAMDATA
+      export ProgramData="$pd" HOME="$winhome" rzig_parity_winenv=1
+      exec "$r_exe" "$@" )
+  }
+  # R CMD config OBJCFLAGS against a recipe's `@echo $(OBJCFLAGS)`; R
+  # CMD config's answer is R's values, backslashes kept, or the
+  # comparison would prove nothing
+  compare_recipe() {
+    local rc_a=0 rc_b=0
+    "$R" CMD config OBJCFLAGS > a.out 2> a.err || rc_a=$?
+    "$R" CMD make -s -f "$work/recipe.mk" > b.out 2> b.err || rc_b=$?
+    n=$((n + 1))
+    if [ "$(cat a.out)" != "$winhome/inc $JAVA_HOME" ]; then
+      echo "error: R CMD config OBJCFLAGS printed '$(cat a.out)', not '$winhome/inc $JAVA_HOME'" >&2
+      exit 1
+    fi
+    if [ "$rc_a" != "$rc_b" ] || ! cmp -s a.out b.out; then
+      fail=$((fail + 1))
+      echo "MISMATCH [$1] R CMD config OBJCFLAGS: exit $rc_a (rzig) vs $rc_b (a recipe under R CMD make)" >&2
+      diff b.out a.out >&2 || true
+      cat b.err >&2
+    fi
+  }
+  R=winparent
+  probe="$("$R" CMD sh -c 'echo "$RZIG_PARITY_WINENV"' || true)"
+  if [ "$probe" != 1 ]; then
+    echo "error: R started with ProgramData mixed case: R CMD sh did not see the probe's name upper-cased, so the tree's busybox sh took R's environment for no Windows one (probe '$probe', expected 1)" >&2
+    exit 1
+  fi
+  printf '%s\n' 'OBJCFLAGS = ~/inc $$JAVA_HOME' > "$work/user.mk"
+  printf '%s\n' "include $work/user.mk" 'all: ; @echo $(OBJCFLAGS)' > "$work/recipe.mk"
+  export R_MAKEVARS_USER="$work/user.mk"
+  jh='C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64'
+  for v in JAVA_HOME OBJCFLAGS --all; do JAVA_HOME="$jh" compare "Windows-environment parent" "$v"; done
+  JAVA_HOME="$jh" compare_recipe "Windows-environment parent"
+  unset R_MAKEVARS_USER
+  R="$r_exe"
+fi
 
 if [ "$OS" != windows ]; then
   compare_win windows --help
@@ -261,4 +362,4 @@ if [ "$fail" != 0 ]; then
   echo "error: R CMD config differs from R's script in $fail of $n cases" >&2
   exit 1
 fi
-echo "== R CMD config (rzig) matches R's script with make in all $n cases, and exits 2 where only make can answer${skipped:+ ($skipped \$\$SHELL cases left out on Windows)}"
+echo "== R CMD config (rzig) matches R's script with make in all $n cases, and exits 2 where only make can answer${skipped:+ ($skipped SHELL cases left out on Windows)}"

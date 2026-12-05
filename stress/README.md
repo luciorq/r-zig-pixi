@@ -6,7 +6,10 @@ call, unloads it, and reports per package, OS and distribution whether that
 worked.
 
 It is a diagnostic. It never runs on a push or a pull request, and a failing
-package does not fail the run.
+package does not fail the run, unless the run is strict (`--strict`, the
+workflow's `strict` input): then a target whose result differs from its
+expect fails it. The release gate is strict dispatches ("The release
+gate" below).
 
 ## The files
 
@@ -15,8 +18,8 @@ package does not fail the run.
 | `packages.tsv` | the data: one row per target, with its group, OSes, system libraries, env vars, timeout, expected result, smoke call and a note. The header explains each column. |
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
-| `local/<name>/` | a `local` row's package source (zigcmake), copied into the run directory before each install. |
-| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries), so win-64 keeps only conda-forge's libprotobuf and imagemagick; win-arm64 has neither (conda-forge has no build there; protolite takes r-windows' protobuf bundle, chore-env-ci M-3, magick its own bundle), which the report lists as sysdeps missing from the env. |
+| `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
+| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 
 The groups follow the brief:
@@ -24,16 +27,20 @@ The groups follow the brief:
 | group | what it tests | rows |
 |---|---|---|
 | g3 | C libraries from the env (rzig's `-I`/`-L` rule) | curl, openssl, xml2, gert, units, systemfonts, textshaping, ragg, jpeg, magick, hdf5r, ncdf4, gsl, Rmpfr, RPostgres |
-| g4 | own build systems and bundled code | nloptr, s2, igraph, stringi, stringi:bundled, qs2, fst, geos, Rhdf5lib, Rsamtools, zigcmake (Windows) |
-| g2 | C++ across a library boundary (the C++ ABI risk) | lwgeom, sf, terra, gdalraster, RcppParallel, RcppParallel:system-tbb, protolite, arrow, arrow:source, V8 |
+| g4 | own build systems and bundled code | nloptr, s2, igraph, stringi, stringi:bundled, qs2, fst, geos, Rhdf5lib, Rsamtools, maps, zigcmake (Windows) |
+| g5 | code from another language's toolchain, linked by rzig ("Rust and Go" below) | gifski, tok (linux, macOS), cgo; with rustup's Rust (`--rust`, Windows on ARM, the b15-langs probe): rxtpl, svtpl, gifski:rustup, tok:rustup |
+| g2 | C++ across a library boundary (the C++ ABI risk) | lwgeom, sf, terra, gdalraster, RcppParallel, RcppParallel:system-tbb, protolite, RProtoBuf, arrow, arrow:source, V8, cxxmix (last) |
 | g1 | heavy C++ | Rcpp, RcppArmadillo, lme4, DESeq2, scran, StanHeaders, rstan, duckdb, mlpack |
-| g0 | rzig itself: many tiny jobs at a high `-j`, repeated | tinyjobs |
+| g0 | rzig itself: many tiny jobs at a high `-j`, repeated; R's front ends from package scripts; a per-file flag (Windows); Fortran constants flang computes at compile time | tinyjobs, rfront, autovars (Windows), foldconst, foldconst77 |
 
 The runner installs the rows in file order (cheap groups first), each after
 its dependencies, and the `name:variant` rows last. The tag `heavy` marks
 the longest builds (duckdb, mlpack, arrow:source, and arrow on linux, where
 it builds libarrow from source in about 15 min), so `--skip=heavy` leaves
-them out. A tag written `name@os` (arrow's `heavy@linux`) counts on that OS
+them out. arrow's timeout is 60 min; on macos-x86_64 its expect is `?`,
+since hosted macos-15-intel runners differ about 2x in speed (b14-review
+F-C12, D-S2); arrow:source runs on linux and macOS arm64 only (a row's
+`oses` takes an os-arch, D-S1). A tag written `name@os` (arrow's `heavy@linux`) counts on that OS
 only. A `name:variant` row installs the same package again with other
 env vars, into a library of its own (for example `stringi:bundled` builds
 stringi's own ICU). A row tagged `local` is no CRAN package: `stress.R`
@@ -48,6 +55,41 @@ compilers and R's `etc/Rcmd_environ` defaults, and its probe project fails
 unless the abseil, GEOS, oneTBB and expat CMake configs, `find_library(z)`
 and `find_path(expat.h)` all resolve under zig-libs; it then links a
 program against the four and runs it (chore-release-12 M-9).
+`rfront` (b15-stress ST8) starts R's front ends from its configure
+(configure.win) the ways CRAN packages do, from the shell R CMD INSTALL
+runs it with (dash on ubuntu, bash on macOS, busybox sh on Windows), and
+runs Rscript through make's `$(shell)` in its Makevars; its smoke checks
+the lines that name R_HOME and prints the others (R and Rscript by bare
+name, which R CMD does not put on PATH on linux: delta, 2026-11-30).
+`autovars` (Windows, b15-stress ST11) has a Makevars.win per-file flag,
+`f1-CPPFLAGS`, which Makeconf.win adds through `$($*-CPPFLAGS)`: rzig
+build sends a package with such a flag to make (b15-rzig RV9, D-RZ4),
+which compiles f1.c with it (kappa, the b15-langs round 2 run: ok).
+Before build 15 tier 1 read the automatic variable as "" and stopped at
+f1.c's `#error` (chore-review-consistency N1). `cgo` is the Go row ("Rust and Go").
+`foldconst` (b15-stress F37) sets Fortran PARAMETERs from atan, acos,
+log, exp and a real power, in real(4) and real(8), in free form, which
+flang must compute at compile time; its smoke compares them with R's
+own values. `foldconst77` holds the fixed-form half (DATAN, DACOS, a
+real power), as its own package so that it is compiled even where
+foldconst's build stops (R4-N5). It guards flang-zig 23.1.5's macOS bug (F-flang-fold:
+its macOS builds compute no libm function (atan, acos, log, exp, a
+real power) at compile time, so the compile stops at "cannot be
+computed as a constant value"; 8 CRAN packages fail to install on
+macOS for that reason): its expect is ok,
+and `fail-package` on macOS until flang-pixi's fix reaches r-zig, when
+the row passes there and a strict leg reports it as unexpected.
+`cxxmix` (b15-stress ST7), the last row, has no code: its smoke loads
+into one R process those of a fixed list of 25 C++, Rust and Go
+packages (smoke/cxxmix.R's `pkgs`: Rcpp to cgo) that the run installed,
+not every C++ package of the run (not DESeq2, StanHeaders or fst, for
+example), takes an error path through each that has one (a C++ or Rust
+exception turned into an R error in its own library) and two working
+calls (ragg's text, duckdb),
+then checks the process's C++ runtimes: on linux at most one libstdc++
+and no libc++, on Windows no libc++, libstdc++, libgcc_s or libunwind
+DLL, on macOS the libc++ dylibs printed. Alone (`stress cxxmix`) it
+loads only what `--resume` kept in the run's library.
 
 ## Run it locally
 
@@ -55,8 +97,8 @@ The tree: the compile tree, build/compile-tree/slim/R-<ver>-zig, with the
 stress env's libraries. The stress task makes it on every run (it depends
 on `compile-tree`) from the dev tree that `pixi run build` makes and the
 toolchain tree's group directories but zig/ and flang/ (openmp/, linux's
-libstdcxx/, usr/ and cmake/; Windows also etc/ and native/;
-`scripts/compile-tree.sh`), so both must exist first:
+libstdcxx/, usr/ and cmake/; `scripts/compile-tree.sh`), so both must
+exist first:
 
 ```sh
 pixi run build
@@ -81,8 +123,8 @@ again with that env's R. The compile tree's R starts it, so `build` and
 `toolchain` must have run first here too. The env's channels are
 `dist/conda` (plain `--conda`), then universe, then conda-forge: universe
 must come before conda-forge (the main README's install section says
-why). `--conda=universe` tests what universe has published (its newest
-on 2026-11-26: build 13, R 4.6.2).
+why). `--conda=universe` tests what universe has published (the main
+README's install section names its newest build).
 
 Useful options (`--help` lists them all):
 
@@ -102,24 +144,17 @@ Useful options (`--help` lists them all):
   leaves Homebrew out of CMake's searches. A tree that ships its own
   toolchain file (build 7's `etc/r-zig.cmake`) gets none from the runner
   and leaves Homebrew out either way.
-- `--msys-from-tree`: Windows and the tree only. The runner's PATH then
-  leaves out the libraries env's `Library/usr/bin` and
-  `Library/mingw-w64/bin`, so sh, make and the tools R's makefiles and
-  `configure.win` scripts run come from the tree's build-tools group alone
-  (`R_HOME/bin/toolchain/usr/bin`, which R puts first on PATH under R CMD
-  and in its sessions). The env keeps cmake and the libraries. A tool the
-  group lacks then fails its row with "command not found" instead of being
-  found in the env. A conda run ignores it, with a note: there the tools
-  are the env's.
-- `--native-tools`: Windows only (b14-l4, user decision U1 b). The rows
-  build with the native build tools, busybox-w32, GNU make, zip and pkgconf
-  built with zig (`R_HOME/bin/toolchain/native/bin`: the tree's
-  build-tools group; a conda run adds `r-zig-native-tools` to its env),
-  and no MSYS2: `R_ZIG_NATIVE_TOOLS=1` (patch 0018), `R_CUSTOM_TOOLS_PATH`
-  the native directory and the extras' `cmake/bin`, and the env's
-  `Library/usr/bin` and `Library/mingw-w64/bin` off PATH. A report-only
-  leg to compare with a default one: the default switches when its rows
-  match. report.md says "Build tools: native".
+- On Windows the rows build with the build tools, busybox-w32, GNU make,
+  zip and pkgconf built with zig (`R_HOME/bin/toolchain/usr/bin`, which R
+  puts first on PATH under R CMD and in its sessions; the default since
+  build 15). The runner's PATH leaves out the libraries env's
+  `Library/usr/bin` and `Library/mingw-w64/bin` (its MSYS2 and MinGW
+  programs), so a tool the build tools lack fails its row with "command
+  not found" instead of being found in the env. The env keeps cmake and
+  the libraries. report.md says "Build tools: r-zig". r-zig has no MSYS2
+  path since build 15 (b15 decision ND-D1 e), so there is no MSYS2 leg;
+  build 14's `--native-tools` and `--msys-from-tree` are gone too (the
+  first is the default, the second is what the default does).
 - `--strict`: exit 1 when a result differs from its `expect`, or when
   `--libs-smoke` was given and its line is not "pass" (FAIL, or not run).
 - `--libs-smoke[=REF]`: after the rows, run libs-zig-pixi's own
@@ -140,8 +175,6 @@ gh workflow run stress.yaml -f oses='["ubuntu-latest","macos-latest"]' -f packag
 gh workflow run stress.yaml -f packages=g2 -f distribution=both -f channel=universe
 gh workflow run stress.yaml -f packages=all -f skip=heavy -f jobs=2
 gh workflow run stress.yaml -f packages='g3 g4' -f trace=true
-gh workflow run stress.yaml -f oses='["windows-latest"]' -f packages='g3 g4' -f msys_from_tree=true
-gh workflow run stress.yaml -f oses='["windows-latest"]' -f packages=all -f skip=heavy -f native_tools=true
 gh workflow run stress.yaml -f oses='["windows-latest","windows-11-arm"]' -f packages='g2 g3 g4' \
   -f distribution=both -f trace=true
 gh workflow run stress.yaml -f oses='["ubuntu-latest","windows-latest"]' -f packages='RcppArmadillo igraph' -f variant=openblas
@@ -153,26 +186,74 @@ distribution (tree, conda or both), the conda channel (local: this run's
 upstream's from `pixi run fetch-zig`), `trace` (`--trace`), the builder
 (`R_ZIG_PKG_BUILDER`: auto, R CMD INSTALL and R CMD SHLIB through rzig
 build where the call qualifies, patch 0013; or make, the make path for
-every package and shared object, a make reference) and
-`msys_from_tree` (false by default; true passes `--msys-from-tree` on
-Windows), `native_tools` (false by default; true passes `--native-tools`
-on Windows) and `libs_smoke` (a libs-zig-pixi git ref, empty by
-default; set, it passes `--libs-smoke=<ref>`), and `variant` (slim by
+every package and shared object, a make reference),
+`libs_smoke` (a libs-zig-pixi git ref, empty by
+default; set, it passes `--libs-smoke=<ref>` on the Windows legs only:
+it tests the zig-* libraries only Windows links, and its terra check is
+Windows' TBB), `strict` (false by default; true passes `--strict`, so a
+row that differs from its expect, `?` never does, or an asked-for libs
+smoke that did not pass fails the leg; the report is uploaded either
+way), and `variant` (slim by
 default; full or openblas): the R the tree legs build, with that pixi
 env (`pixi run -e full build`), and run, from its compile tree
 (`build/compile-tree/full` or `build/compile-tree/slim-openblas`, made by
 `pixi run -e <env> compile-tree`), in the stress env as for slim. The
 conda legs test r-zig-slim only: a conda leg with another variant fails
-at its first step.
+at its first step, and so does a windows-11-arm leg with openblas
+(pixi.toml's openblas env has no win-arm64 in build 15; the blas lane's
+OB5-R2 c, backlog N15-21).
 Each OS and distribution is one job.
 Jobs never stop each other (`fail-fast: false`) and may take up to 6 hours.
+A job that reaches the 6 hours is cancelled, and the runner still runs
+the steps after Stress that run always (the report of an unfinished run,
+the upload), so the job summary and the artifact hold the report as last
+written (actions/runner's source; not yet seen on a hosted runner;
+b15-stress F35, D22). The Stress step has no limit of its own.
 
 Every job builds the dev tree. The conda job with the local channel also
 builds the conda packages. The report goes to the job summary (its
 R_HOME names the compile tree, so the variant). The
 artifact `stress-<os>-<dist>` (`stress-<os>-<dist>-<variant>` for full
-and openblas) holds `report.md`, `report.json`, the logs, the
+and openblas, and `-upstream` after it for the upstream zig, as the
+toolchain artifact's name) holds `report.md`, `report.json`, the logs, the
 smoke files and the conda env's `pixi.toml` and `pixi.lock`.
+
+### The release gate
+
+Before a release (RELEASE.md, "Before"), on the release sha, after every
+other lane's change is merged and with `ENABLE_HOSTED_JOBS=true`: these
+dispatches, all six runners (dispatch 4: the five with the openblas
+flavor, as windows-11-arm has none in build 15), `packages=all`, every
+table read row by row
+(a green leg is not enough). Strict legs must show 0 unexpected, or the
+row's expect changes, with the run id, before the release (decision
+U-S5 a, b15-stress ST6; critic gap 3, CI5).
+
+```sh
+six='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest","windows-11-arm"]'
+# 1. conda-forge's zig, both distributions (strict)
+gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=both -f channel=local \
+  -f trace=true -f libs_smoke=main -f strict=true
+# 2. upstream zig (PyPI ziglang), the tree (strict; ST1: linux and macOS had no upstream leg before)
+gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f zig=upstream \
+  -f trace=true -f strict=true
+# 3. the full variant's tree (strict; CI5)
+gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f variant=full -f strict=true
+# 4. the openblas variant's tree (strict; CI5), five runners: windows-11-arm
+#    has no openblas flavor in build 15 (the blas lane's OB5-R2 c)
+five='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest"]'
+gh workflow run stress.yaml -f oses="$five" -f packages=all -f distribution=tree -f variant=openblas -f strict=true
+```
+
+The Windows legs build with the build tools built with zig (busybox-w32,
+GNU make, zip, pkgconf), the only Windows set since build 15. They are
+also the full Windows stress that b15-langs M3 asks for before a release:
+rzig's Windows link rules for Rust (`-Wl,-Bdynamic`, `-lstdc++` as zig's
+libc++, `-lkernel32` and the synchronization API set on every package
+DLL link) act on every package, so a release needs dispatches 1 to 4's
+Windows legs read row by row. A strict leg can still fail on CRAN's
+churn (a new arrow, rstan or StanHeaders) or the network after three
+tries: rerun it, or change the expect with the run id.
 
 ## What a run does
 
@@ -198,8 +279,10 @@ A package whose dependency failed is skipped. A dependency counts as failed
 when its install or its load failed. A package that loads but fails its
 smoke call, its unload or R's exit does not skip its dependents (in round 1,
 before this rule, stringi's smoke call skipped textshaping and ragg on
-Windows). The report is rewritten after every package, so a killed run
-still has one.
+Windows). The report is rewritten after every package, whole (a new file
+renamed over the old one), so a killed run still has one; until the end
+its first line says `(running)` and a "Still to run" line names the items
+not finished yet, in order (`info.not_run` in report.json).
 
 What the runner sets for the children, so that the run tests r-zig and
 nothing else on the machine:
@@ -230,6 +313,10 @@ nothing else on the machine:
   entry, so what a killed run left stays.
   Another build that uses the cache during the run loses what it added
   there; rzig makes it again when it needs it.
+- cargo's home in the run directory: `CARGO_HOME` is its `cargo-home`,
+  so the crates the rows tagged `rustup` fetch from crates.io, and
+  cargo's `.global-cache`, stay out of the user's `~/.cargo`. A package
+  that sets its own `CARGO_HOME` (tok's Makevars) keeps it.
 - A narrow PATH. On Linux and macOS: `<env>/bin:/usr/bin:/bin`, the rule
   `scripts/env.sh` uses for the build. On Windows, where env.sh keeps PATH,
   the runner's own list: R's `bin/x64`, the env's directories, and System32.
@@ -282,12 +369,17 @@ stop when pixi installed an environment for another platform than the
 machine's.
 
 The timeout uses `system2(timeout=)`: on Linux and macOS R kills the child's
-process group, on Windows its job object. Only the Linux path has been seen
-working (the harness test); no row has timed out on macOS or Windows yet.
+process group, on Windows its job object. Seen working on Linux (the
+harness test) and on macOS: arrow on macos-15-intel timed out in stress
+46202789484 (tree, 40 min) and 46280492506 (conda, 60 min), `make:
+Interrupt` in its log and the row `timeout` (b14-review F-C10, F-C12).
+No row has timed out on Windows yet.
 
 ## Read the report
 
-`report.md` starts with the run: date, R, commit, minutes, jobs, zig, the
+`report.md` starts with the run: date, R, commit, minutes, jobs, zig (its
+version and the binary rzig runs, from rzig's dry run of `CC --version`:
+both zigs are 0.17.1, so the path says which; b15-stress ST10), the
 `CC` from Makeconf, the libraries env, the builder (`R_ZIG_PKG_BUILDER`,
 auto when unset), and what the run removed from rzig's cache. The commit is `GITHUB_SHA` when it is set, else the
 checkout's `git rev-parse HEAD`, plus "(modified)" when tracked files have
@@ -343,6 +435,105 @@ the log.
   [results/2026-10-08-round2.md](results/2026-10-08-round2.md). The user
   answered its decisions on 2026-10-09; this branch applies decisions 5
   to 9.
+- Later runs are read row by row in the branch records: build 12,
+  feat-zig-libs-universe F4 to F7 and chore-release-12 (45219870330);
+  build 13, b13-slice2 F12 and chore-release-13 (45714066676,
+  45714071892, 45714077623); build 14, b14-review "Stress on 65ee6c1" and
+  "Stress on 1565809" (46202782519, 46202784678, 46202787240,
+  46202789484, 46280487370, 46280489810, 46280492506) and its final gate
+  on 73676a7; build 15, the full Windows stress on kappa (win-64, both
+  zigs, 0 unexpected; b15-langs, "Implementation (build 15)"). Build
+  15's release gate is "The release gate" above.
+
+## Rust and Go
+
+Group g5 (b15-stress ST2, ST4, ST5; decisions U-S1 a to U-S4 a; since
+b15-langs, decisions Q1 A to Q4 A, R's compilers for both on every OS;
+the user's side is the README's "Rust and Go packages"). How the code
+reaches a package's shared object:
+
+- Rust: cargo builds the crate as a static library (`staticlib`); R's
+  link (rzig) links it into the package's .so or .dll. Cargo itself
+  links the crate's build scripts and proc-macros, and cc-rs, in a build
+  script, compiles the crate's C and C++. R's environment names rzig for
+  both (build.zig's rustEnv): cargo's `CARGO_TARGET_<TRIPLE>_LINKER`
+  and cc-rs's `CC_<triple>`, `CXX_<triple>` and `AR_<triple>` for each
+  Rust host triple of R's platform, unconditionally (etc/Renviron;
+  Windows etc/Rcmd_environ, both gnu and gnullvm on x64), with the
+  `R_ZIG_CARGO_*` opt-outs; macOS also `MACOSX_DEPLOYMENT_TARGET=13.0`.
+  rzig takes rustc's and cc-rs's words (rust.zig): it drops cc-rs's
+  `--target=<LLVM triple>` of R's platform and stops on another, drops
+  macOS' `-arch` of R's arch, rustc's linux-aarch64
+  `-Wl,--fix-cortex-a53-843419` and `-Wl,-O<n>`, reads rustc's response
+  file, and on Windows maps rustc's runtime libraries to UCRT and zig's
+  libunwind. conda-forge's rust sets `CARGO_TARGET_*_LINKER` to conda's
+  gcc in its activation (linux); R's line replaces it, so the rows test
+  R's default with nothing unset by stress.R (b15-langs Q1 A replaced
+  b15-stress D4; a `--conda` leg needs no unset either, F32 is moot).
+  Checks: `RZIG_TRACE` shows rustc's links only for path crates (rustc
+  prints its linker's output through a lint cargo caps for registry and
+  vendored crates, b15-langs F14), so count links with strace, or read
+  cargo's `-C linker=` word with `CARGO_TERM_VERBOSE=true`.
+- The env: conda-forge's `rust` in the stress env on linux and macOS.
+  Windows has none: conda-forge's Windows rustc is an MSVC host (it links
+  build scripts with MSVC's link.exe). There gifski takes its prebuilt
+  Rust library, r-windows' clang bundle (`FORCE_STATIC_GIFSKI=1` makes
+  configure.ucrt skip the runners' rustup in `~/.cargo/bin`), whose C
+  link needs an unwinder: rzig adds zig's `-lunwind` to every C image
+  link on Windows (windows.zig's unwinder, fix-rzig-quick D9; without
+  it, 9 undefined `_Unwind_*` and `_GCC_specific_handler`), and tok is
+  left out (U-S1 a, until build 16's from-source Windows x64 rows,
+  b15-langs Q2 A).
+- Rust from source on Windows on ARM, the probe below: the rows tagged
+  `rustup` (rxtpl, rextendr's template; svtpl, savvy's template;
+  gifski:rustup; tok:rustup), whose oses is `windows-aarch64`, run only
+  with `stress.R --rust=<dir>`, a Rust toolchain's bin directory put
+  first on the rows' PATH; stress.yaml's `rustup` input installs
+  rustup's Rust 1.100.0 with the aarch64-pc-windows-gnullvm host in the
+  runner's temp directory on windows-11-arm and passes it. They need
+  crates.io.
+- Rows: gifski (pure Rust, rayon threads; its smoke encodes two PNG
+  frames and checks a Rust error comes back as an R error), tok (extendr
+  over tokenizers, with oniguruma and esaxx through cc-rs; string2path,
+  the first named Rust row, was archived on CRAN on 2026-05-15 and stays
+  out, b15-langs L2).
+- Go: no CRAN package names Go. The local row `cgo` builds a Go package
+  as a C archive (`go build -buildmode=c-archive`) with cgo, whose C and
+  C++ compilers are R's `CC` and `CXX`, offline, with Go's caches and
+  its HOME, XDG_CONFIG_HOME and APPDATA in the build directory (Go writes
+  telemetry counters to the user's config directory on every command;
+  `GOTELEMETRY=off` does not stop it, b15-langs F35). Go asks `CC
+  --print-prog-name=ar` for its archiver, and rzig names its own (zig-ar,
+  ar.exe), so the row passes no `-extar` (b15-langs Q4 A); Go runs it as
+  `-q -c -s <archive>`, which rzig's macOS archive rule reads since
+  build 15. R's link links the archive.
+  Its smoke starts goroutines inside R. The env has conda-forge's `go`
+  nocgo builds (no dependencies, all six platforms; cgo is in every
+  build, the Makevars sets `CGO_ENABLED=1`), and a `--conda` leg's env
+  the same spec (an unpinned `go` takes the cgo builds on osx-arm64 and
+  win-64, b15-stress F33).
+
+### The Windows on ARM probe (b15-langs Q3 A)
+
+R's Rust lines for aarch64-pc-windows-gnullvm are checked by cross
+builds only (no host ran them; b15-langs F27, F28). The probe is one
+dispatch (the user's, with `ENABLE_HOSTED_JOBS=true`, as every stress
+job): this branch's win-arm64 conda packages, built in the leg, then the
+Rust rows with rustup's aarch64-pc-windows-gnullvm host and the Go row:
+
+```sh
+gh workflow run stress.yaml --ref <branch> -f oses='["windows-11-arm"]' -f distribution=conda \
+  -f channel=local -f packages='rustup cgo' -f rustup=true -f trace=true
+```
+
+Its job summary (report.md) names R's arch, R_ARCH, WIN, R_COMPILED_BY,
+`CC -dumpmachine` and the Rust it used, then a row per package. Until it
+has run, the rows' expects stay `?` and arm64 Rust is "cross-checked
+only". tok:rustup asks for x86_64-pc-windows-gnu on ARM too (a package
+bug, F29), so it cannot build there. Windows x64's rows from source
+come in build 16 (b15-langs Q2 A); until then the stress job runs none
+there (the `rustup` input acts on windows-11-arm legs only), and Rust on
+win-64 stands on the study's kappa runs (F17).
 
 ## Windows: zig-libs
 
@@ -383,7 +574,8 @@ package cannot link (the abi rows: s2, terra, gdalraster). With zig-libs:
 
 The rows name them as `zig-gdal@windows` and the like (unix keeps
 conda-forge's libgdal-core, geos, proj, openssl). They are on universe
-since 2026-11-23 (libs-zig-pixi M5; slice 2 since 2026-11-25, b13-slice2), so the stress env has them on both
+since 2026-11-23 (libs-zig-pixi M5; slice 2 since 2026-11-25, b13-slice2;
+slice 3 since 2026-11-27, libs run 46079530353, b14-rhtslib), so the stress env has them on both
 Windows platforms (pixi.toml), a tree run takes them from there and a
 conda run's env gets them from universe with the rows' other sysdeps.
 
@@ -447,7 +639,11 @@ other MinGW names), so a package's DLL has one libc++, zig's.
   with sf, terra, lwgeom or gdalraster stops at `pixi install` and its report
   says so (class `upstream`). The tree is not affected: the lock holds
   libdeflate 1.25. Branch fix-stress-round1 pins `libdeflate <1.26` in the
-  recipe's host (build 7).
+  recipe's host (build 7). Since build 11 the recipe takes conda-forge's
+  global pins (recipe/variants.yaml: libdeflate 1.26), the version
+  conda-forge's libgdal-core is built against, and the cap is gone; the
+  conda legs with sf, terra and gdalraster are ok (stress 46202789484;
+  dated note, b15-docs).
 - The conda env holds only the libraries of the rows the run installs: the
   selected rows and the rows among their dependencies (units and s2 for
   sf). A run's env can therefore change a package's build path: on macOS,

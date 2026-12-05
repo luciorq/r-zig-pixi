@@ -1,10 +1,11 @@
-//! Info-ZIP zip for Windows' build tools (.github/devdocs/b14-l4/PLAN.md,
-//! user decision U4): R CMD INSTALL --build and utils::zip() run `zip`
-//! (R_ZIPCMD, default "zip"), which neither MSYS2's set (no m2-zip in
-//! r-zig-build-tools) nor busybox-w32 (no zip applet) had. Built from
-//! Info-ZIP's release tarball by zigbuild/zip/build.zig (the toolchain
-//! build's r_zig_zip path dependency) into usr/bin/zip.exe
-//! (r-zig-build-tools) and native/bin/zip.exe (r-zig-native-tools).
+//! Info-ZIP zip for the build tools (.github/devdocs/b14-l4/PLAN.md, user
+//! decision U4; linux and macOS since build 15, b15 decision WD11 a): R
+//! CMD INSTALL --build and utils::zip() run `zip` (R_ZIPCMD, default
+//! "zip"), which neither MSYS2's set (no m2-zip in r-zig-build-tools)
+//! nor busybox-w32 (no zip applet) had, nor a linux or macOS host without
+//! one (python:*-slim). Built from Info-ZIP's release tarball by
+//! zigbuild/zip/build.zig (the toolchain build's r_zig_zip path
+//! dependency) into usr/bin/zip (Windows zip.exe; r-zig-build-tools).
 //!
 //! The tarball: `url` and `sha256` below, which SOURCES records. The
 //! standalone build fetches it as build.zig.zon's lazy `zip` dependency
@@ -33,7 +34,7 @@ test "build.zig.zon fetches the mirror" {
     try std.testing.expect(mem.indexOf(u8, own, ".url = \"" ++ mirror ++ "\",") != null);
 }
 
-test "recipe.yaml's win source is this url, the mirror and sha256" {
+test "recipe.yaml's source is this url, the mirror and sha256" {
     const recipe_path = @import("paths").recipe;
     const io = std.testing.io;
     const yaml = try std.Io.Dir.cwd().readFileAlloc(io, recipe_path, std.testing.allocator, .limited(1024 * 1024));
