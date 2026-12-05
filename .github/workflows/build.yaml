@@ -340,6 +340,21 @@ jobs:
     # fast, re-run the leg.
     timeout-minutes: ${{ matrix.timeout || 90 }}
     steps:
+      # F-R3-1 diagnostics on windows-11-arm, as build-r.yaml's first step
+      # (b15-release F72, R-D57; this job too since round 5, R4-N3): the
+      # ERR trap of scripts/env.sh writes a record of the command that ends
+      # a script, in conda-consume and in the recipe's build script (the
+      # recipe passes the variable as a secret), uploaded by the last step
+      # when the job fails, and the volumes' file systems.
+      - name: ERR trap directory and volumes (F-R3-1 diagnostics)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP errtrap
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
+          foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
+          exit 0
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
@@ -366,6 +381,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      # The ERR trap's records (the first step), last, so that a failure
+      # in any step is in them.
+      - name: Upload the ERR trap records (F-R3-1 diagnostics)
+        if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: errtrap-conda-package-${{ matrix.name }}
+          path: ${{ runner.temp }}/errtrap
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The release's upload to prefix.dev's `universe` channel: every subdir
   # in one job, after all six conda-package jobs passed, so a release

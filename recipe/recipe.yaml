@@ -659,10 +659,19 @@ outputs:
     build:
       # A staging output is not a package: rattler-build sets no PKG_NAME
       # or PKG_VERSION for it, so pass what build.sh and zig-build.sh read.
+      # R_ZIG_ERRTRAP_DIR, scripts/env.sh's ERR trap (b15-release F72,
+      # R-D57; build.yaml's win-arm64 leg sets it since round 5, R4-N3):
+      # rattler-build gives the script a clean environment, so the caller's
+      # variable reaches it only as a secret, which records its name in
+      # info/ but not its value and leaves every build string as it was
+      # (`env:` with env.get would record the runner's path). Unset,
+      # rattler-build warns and the trap stays off.
       script:
         file: build.sh
         env:
           R_VERSION: ${{ version }}
+        secrets:
+          - R_ZIG_ERRTRAP_DIR
 
   - package:
       name: r-zig-slim
