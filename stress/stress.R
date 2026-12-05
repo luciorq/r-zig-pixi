@@ -167,7 +167,12 @@ retry <- function(f, tries = 3, wait = c(5, 30)) {
 }
 options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 900)
 setRepositories(ind = 1:2)                                     # CRAN + BioCsoft for this R (3.23 for R 4.6)
-db <- retry(function() suppressWarnings(available.packages()))
+# A run whose targets are all local rows (stress/local/<p>, no CRAN
+# dependencies) reads no repository index, so it also runs offline
+# (b15-release R-D69): an empty index with the usual columns.
+all_local <- all(vapply(rows$tags, function(t) "local" %in% on_os(t), NA))
+db <- if (all_local) available.packages(contriburl = character()) else
+  retry(function() suppressWarnings(available.packages()))
 base <- rownames(installed.packages(lib.loc = .Library, priority = "base"))
 hard <- c("Depends", "Imports", "LinkingTo")
 plan <- character()
