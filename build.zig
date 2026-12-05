@@ -1056,6 +1056,9 @@ pub fn build(b: *std.Build) !void {
             try flags.appendSlice(arena, ctx.path_flags);
             try flags.appendSlice(arena, &.{ "-std=gnu23", "-fno-sanitize=undefined", "-O2", "-DHAVE_CONFIG_H" });
             if (ctx.openmp) try flags.append(arena, "-fopenmp");
+            // the tree's fontconfig configuration, loaded by the module
+            // itself (patch 0020; b15-release R-D63)
+            if (shipsFonts(&ctx, io)) try flags.append(arena, "-DR_ZIG_FONTCONFIG");
             var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_CPPFLAGS").?, ' ');
             while (it.next()) |tok| try flags.append(arena, tok);
             try flags.append(arena, ctx.absSub("-I{s}/include/libpng16", .{conda}));
@@ -1076,6 +1079,9 @@ pub fn build(b: *std.Build) !void {
         ctx.linkSibling(cairo_mod, ctx.libR);
         ctx.relRPaths(cairo_mod, .pkglibs);
         applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("CAIRO_LIBS").?);
+        // patch 0020 calls fontconfig itself (linux's CAIRO_LIBS names it
+        // not, macOS's does)
+        if (shipsFonts(&ctx, io)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
         // full only: rbitmap.c's HAVE_JPEG/HAVE_TIFF branches (from the
         // per-variant config.h) need libjpeg/libtiff — CAIRO_LIBS doesn't
         // carry them (only -lpng16), BITMAP_LIBS does (slim's BITMAP_LIBS is
@@ -4115,8 +4121,7 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     names (finalRenviron); the build fails without it. fontconfig's
 ///     configuration as <prefix>/etc/fonts, without the env's own
 ///     directories (installFontconfig), when the env has one (minimal has
-///     no fontconfig); etc/Renviron points FONTCONFIG_PATH there
-///     (finalRenviron). full (the variant that builds
+///     no fontconfig); R's cairo module loads it (patch 0020). full (the variant that builds
 ///     tcltk): Tcl's and Tk's script libraries and Tcl's modules as
 ///     <prefix>/lib/{tcl8.6,tk8.6,tcl8}, beside the libtcl and libtk
 ///     vendorSteps copies, the layout of a Tcl install; etc/Renviron
@@ -4160,6 +4165,10 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         // compiled-in path is never used. Not CURL_CA_BUNDLE itself:
         // Renviron exports to every program R starts, and curl or Python's
         // requests would drop their own trust for this frozen copy.
+        // Packages never bind this libcurl, so it is R's module's alone:
+        // on linux the vendored TLS stack has private sonames (vendorSteps,
+        // libcurl.rz.4), on macOS the two-level namespace binds each
+        // image to the library it names (b15-release F77, F80, R-D63).
         // Interim fix: the per-platform curl in
         // .github/devdocs/feat-no-host-paths/PLAN.md ("libcurl") replaces
         // it. Windows needs none of this: conda-forge's curl there uses
@@ -4300,9 +4309,10 @@ fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
 /// the user's font directories and caches: /usr/share/fonts on linux,
 /// /System/Library/Fonts and the rest on macOS, then the XDG ones and
 /// ~/.fonts; the cache in the XDG cache directory (~/.cache/fontconfig)
-/// and ~/.fontconfig. etc/Renviron points FONTCONFIG_PATH here
-/// (finalRenviron), since the vendored libfontconfig names only the build
-/// env's etc/fonts.
+/// and ~/.fontconfig. R's cairo module makes it fontconfig's current
+/// configuration when it loads (patch 0020), since the vendored
+/// libfontconfig names only the build env's etc/fonts; nothing is
+/// exported to the environment (b15-release F76, R-D63).
 fn installFontconfig(ctx: *const Ctx, io: std.Io, dest: std.Build.InstallDir) !void {
     const b = ctx.b;
     const src = ctx.condaDir("etc/fonts");
@@ -4318,7 +4328,12 @@ fn installFontconfig(ctx: *const Ctx, io: std.Io, dest: std.Build.InstallDir) !v
 /// <cachedir> element on a line of its own, as fontconfig writes the file
 /// (fonts.conf.in); a line naming the env that is not one of those stops
 /// the build, so a change in fontconfig's format cannot ship the env's
-/// path or a broken file.
+/// path or a broken file. Also without its `<include ...>conf.d</include>`
+/// line, which names the env too: fontconfig looks a relative include up
+/// in FONTCONFIG_PATH, else in its compiled-in directory, the build env's
+/// etc/fonts. R's cairo module loads the tree's conf.d after this file
+/// instead (patch 0020; b15-release R-D63); a fonts.conf without that line
+/// stops the build.
 fn fontsConfWithoutEnv(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
     const b = ctx.b;
     const a = b.allocator;
@@ -4332,7 +4347,15 @@ fn fontsConfWithoutEnv(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
     var out = std.ArrayList(u8).empty;
     var lines = std.mem.splitScalar(u8, raw, '\n');
     var first = true;
+    var conf_d = false;
     while (lines.next()) |line| {
+        if (std.mem.eql(u8, std.mem.trim(u8, line, " \t\r"), "<include ignore_missing=\"yes\">conf.d</include>")) {
+            conf_d = true;
+            if (!first) try out.append(a, '\n');
+            first = false;
+            try out.appendSlice(a, "\t<!-- r-zig: conf.d is loaded after this file by R's cairo module (patch 0020) -->");
+            continue;
+        }
         const names_env = for (forms.items) |f| {
             if (std.mem.indexOf(u8, line, f) != null) break true;
         } else false;
@@ -4349,6 +4372,10 @@ fn fontsConfWithoutEnv(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
         if (!first) try out.append(a, '\n');
         first = false;
         try out.appendSlice(a, line);
+    }
+    if (!conf_d) {
+        std.debug.print("error: the env's fonts.conf has no <include ignore_missing=\"yes\">conf.d</include> line, which R's cairo module replaces (patch 0020)\n", .{});
+        return error.FontconfigNoConfD;
     }
     return out.items;
 }
@@ -4683,7 +4710,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.addCopyFile(ctx.path("doc/html/index-default.html"), "doc/html/index.html");
 
     // --- etc/ ---
-    _ = stage.add("etc/Renviron", try finalRenviron(ctx, io, try substFile(ctx, io, "etc/Renviron.in")));
+    _ = stage.add("etc/Renviron", try finalRenviron(ctx, try substFile(ctx, io, "etc/Renviron.in")));
     _ = stage.add("etc/ldpaths", ldpaths(ctx));
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
@@ -5027,7 +5054,7 @@ const makeconf_tar =
 /// whole ${...} term, hence the R_ZIG_ helper variables below. The tool
 /// defaults PAGER/R_BROWSER/... come from the normalized configure table
 /// (zigbuild/tools/normalize-subst.sh).
-fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
+fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
     const b = ctx.b;
     var out = std.ArrayList(u8).empty;
     var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, raw, "\n"), '\n');
@@ -5066,18 +5093,10 @@ fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
             \\
         );
     }
-    // fontconfig's configuration: the vendored libfontconfig names only
-    // the build env's etc/fonts. Here rather than in the launchers, so that
-    // R started as lib/R/bin/R, or embedded, finds it too (PHASE8 open
-    // point G a).
-    if (shipsFonts(ctx, io)) {
-        try out.appendSlice(b.allocator,
-            \\## r-zig: fontconfig's configuration, shipped in the tree.
-            \\R_ZIG_FONTCONFIG_PATH=${R_HOME}/../../etc/fonts
-            \\FONTCONFIG_PATH=${FONTCONFIG_PATH-${R_ZIG_FONTCONFIG_PATH}}
-            \\
-        );
-    }
+    // No fontconfig variable: R's cairo module loads the tree's
+    // etc/fonts itself (patch 0020), so programs R starts keep their own
+    // fontconfig configuration (b15-release F76, R-D63; until build 15
+    // FONTCONFIG_PATH and FONTCONFIG_FILE were set here).
     // full: Tcl's script library, which installEnvRuntime installs as
     // <prefix>/lib/tcl8.6 (R_HOME is <prefix>/lib/R); the vendored libtcl
     // names only the build env's. A Tcl that R starts gets this too, and
@@ -5924,8 +5943,13 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 /// library names at @loader_path with /usr/bin/install_name_tool and
 /// signs it again with /usr/bin/codesign (the stated macOS exception, as
 /// xcrun; b15 D3 a); Windows copies libomp.dll where packages get OpenMP
-/// (the variant table's openmp_pkgs). Null for the conda build, whose
-/// prefix is the env: its packages provide the libraries.
+/// (the variant table's openmp_pkgs). linux then gives the copies only
+/// R's internet module needs (libcurl, OpenSSL and the rest of its own
+/// closure), and libfontconfig, private sonames (libcurl.rz.4), so that
+/// packages linked to the system's libraries of those names never bind
+/// the tree's copies, which carry the build env's paths, nor R's module
+/// the system's (b15-release F77, F80, R-D62, R-D63). Null for the conda
+/// build, whose prefix is the env: its packages provide the libraries.
 fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Build.Step.Run } {
     if (ctx.prefix_is_env) return null;
     const b = ctx.b;

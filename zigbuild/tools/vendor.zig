@@ -15,7 +15,9 @@
 //! a namesake in the env) whose name the env's Library/bin has. The build
 //! runs R from the tree, and a copy there comes before the env's library
 //! (Windows: bin/x64 before PATH; macOS: the rpath before the fallback
-//! path): after a `pixi update` it would be the env's old one. A library
+//! path): after a `pixi update` it would be the env's old one. A
+//! privately named copy (linux, `libcurl.rz.4`) is recognised by its
+//! original name (`envFileName`). A library
 //! the env no longer has at all (a soname bump) is not recognised and
 //! stays; nothing needs it, and removing the tree drops it.
 //!
@@ -31,6 +33,23 @@
 //!   stripped; zig 0.17.1's objcopy has no --strip-debug for them).
 //!   R's binaries find the copies through the relative rpaths build.zig
 //!   writes, the copies each other through conda-forge's $ORIGIN.
+//!   Then private names (`privatize`): the copies only R's internet
+//!   module needs (the closure of lib/R/modules/internet.so minus the
+//!   closure of every other binary of the tree: libcurl, OpenSSL, libssh2,
+//!   nghttp2, libpsl, krb5 and its helpers today), and libfontconfig, are
+//!   renamed `.so.` -> `.rz.` (libcurl.so.4 -> libcurl.rz.4), and every
+//!   ELF file of the tree is rewritten to name them so (`elfRename`:
+//!   DT_NEEDED, DT_SONAME, Verneed's vn_file and the base Verdef name,
+//!   with its vd_hash; same length, in place). A
+//!   package linked to the system's libcurl.so.4 (or libssl.so.3,
+//!   libfontconfig.so.1) then binds the system's even after R loaded
+//!   its own, and R's module still binds the tree's after a package
+//!   loaded the system's: the vendored copies carry the build env's
+//!   CA file and OPENSSLDIR compiled in, and on OpenSSL 3.0 systems the
+//!   tree's libcurl cannot use the system's libssl.so.3 (b15-release F77,
+//!   F80, R-D62, R-D63). R's own modules configure their copies
+//!   themselves (patch 0011's CA rule; the cairo module's fontconfig
+//!   configuration, patch 0020), nothing is exported to the environment.
 //! - macOS: `@rpath/<name>` and `<env>/lib/<name>` names the env's lib/
 //!   has, copied the same way, without strip. A copy that names another
 //!   library by the env's absolute path (the full variant's libncurses
@@ -168,7 +187,8 @@ pub fn vendored(arena: mem.Allocator, io: Io, o: Options) ![]const []const u8 {
             if (st != null and st.?.kind == .directory) continue;
         }
         if (o.os == .windows and !mem.endsWith(u8, e.name, ".dll")) continue;
-        const in_env = try std.fmt.allocPrint(arena, "{s}/{s}", .{ env, e.name });
+        const env_name = if (o.os == .linux) try envFileName(arena, e.name) else e.name;
+        const in_env = try std.fmt.allocPrint(arena, "{s}/{s}", .{ env, env_name });
         // unix: a file or a link there (even a dangling one), as `[ -e ] || [ -L ]`
         const there = if (o.os == .windows) isFile(io, in_env) else blk: {
             if (exists(io, in_env)) break :blk true;
@@ -183,6 +203,33 @@ pub fn vendored(arena: mem.Allocator, io: Io, o: Options) ![]const []const u8 {
 
 fn lessThan(_: void, a: []const u8, b: []const u8) bool {
     return mem.lessThan(u8, a, b);
+}
+
+/// A library's private name (linux, `privatize`): its first `.so.`, or a
+/// final `.so`, as `.rz.`/`.rz` (libcurl.so.4 -> libcurl.rz.4): the same
+/// length, so `elfRename` rewrites the names in place, and no `.so`, so
+/// no link (-lcurl, -l:libssl.so.3) can find the copy. null: no `.so`.
+pub fn privateName(arena: mem.Allocator, name: []const u8) !?[]const u8 {
+    return swapSuffix(arena, name, ".so", ".rz");
+}
+
+/// The env's name of a copy in the tree: `privateName` undone
+/// (libcurl.rz.4 -> libcurl.so.4); any other name as it is.
+pub fn envFileName(arena: mem.Allocator, name: []const u8) ![]const u8 {
+    return (try swapSuffix(arena, name, ".rz", ".so")) orelse name;
+}
+
+fn swapSuffix(arena: mem.Allocator, name: []const u8, from: []const u8, to: []const u8) !?[]const u8 {
+    const at = blk: {
+        var i: usize = 0;
+        while (mem.indexOfPos(u8, name, i, from)) |k| : (i = k + 1) {
+            if (k + from.len == name.len or name[k + from.len] == '.') break :blk k;
+        }
+        return null;
+    };
+    const out = try arena.dupe(u8, name);
+    @memcpy(out[at..][0..to.len], to);
+    return out;
 }
 
 /// Removes what `vendored` finds; how many.
@@ -227,24 +274,148 @@ pub fn copy(arena: mem.Allocator, io: Io, o: Options) ![]const []const u8 {
             try copied.append(arena, omp);
         }
     }
+    // linux: each binary's names, for `privatize`
+    var deps: std.ArrayList([]const []const u8) = .empty;
     var i: usize = 0;
     while (i < bins.items.len) : (i += 1) {
         const f = bins.items[i];
         const names = try neededOf(arena, io, f);
+        try deps.append(arena, names);
         for (names) |n| {
-            const name = envName(n, o) orelse continue;
+            // linux: a name `privatize` gave an earlier copy (a binary not
+            // reinstalled since) stands for the env's
+            const name = if (o.os == .linux) try envFileName(arena, n) else envName(n, o) orelse continue;
             if (o.os == .windows and (std.ascii.eqlIgnoreCase(name, "tcl86t.dll") or std.ascii.eqlIgnoreCase(name, "tk86t.dll"))) continue;
             const from = try std.fmt.allocPrint(arena, "{s}/{s}", .{ env, name });
             if (!isFile(io, from)) continue;
             const to = try std.fmt.allocPrint(arena, "{s}/{s}", .{ dest, std.fs.path.basenamePosix(name) });
             if (exists(io, to) or isLink(io, to)) continue;
+            if (o.os == .linux) {
+                if (try privateName(arena, std.fs.path.basenamePosix(name))) |p|
+                    if (exists(io, try std.fmt.allocPrint(arena, "{s}/{s}", .{ dest, p }))) continue;
+            }
             try copyOne(io, from, to, o);
             try bins.append(arena, to);
             try copied.append(arena, to);
         }
     }
+    if (o.os == .linux) try privatize(arena, io, o, dest, bins.items, deps.items);
     if (o.os == .macos) try loaderPaths(arena, io, o, dest);
     return copied.items;
+}
+
+/// Libraries that get a private name wherever the tree has them, beside
+/// the internet module's own closure: fontconfig, which R's cairo module
+/// configures itself (patch 0020; b15-release R-D63).
+const always_private = [_][]const u8{"libfontconfig.so."};
+
+/// linux, after the copies (see the header): which copies get a private
+/// name, computed from `deps` (each of `bins`' names, in order): the
+/// copies lib/R/modules/internet.so reaches, minus those any other binary
+/// of the tree reaches (R's own, rzig, the other copies through them),
+/// plus `always_private`'s. Each is renamed in `dest` (over an earlier
+/// copy of that name), then every ELF file of `bins` names it so
+/// (`elfRename`), written back only when it changed. Idempotent: a tree
+/// already renamed reaches the same copies through `envFileName`. A copy
+/// is never renamed back: when the set changes, a copy no longer private
+/// keeps its `.rz.` name, so a `copy` run by hand starts with `remove`
+/// (build.zig's vendor step always does).
+fn privatize(arena: mem.Allocator, io: Io, o: Options, dest: []const u8, bins: [][]const u8, deps: []const []const []const u8) !void {
+    const env = try envDir(arena, o);
+    // the copies in `dest`, by their env name
+    var copy_of: std.StringHashMapUnmanaged(usize) = .empty;
+    for (bins, 0..) |f, k| {
+        const dir = std.fs.path.dirnamePosix(f) orelse continue;
+        if (!mem.eql(u8, dir, dest)) continue;
+        const name = try envFileName(arena, std.fs.path.basenamePosix(f));
+        if (!exists(io, try std.fmt.allocPrint(arena, "{s}/{s}", .{ env, name }))) continue;
+        try copy_of.put(arena, name, k);
+    }
+    const reach = struct {
+        fn walk(a: mem.Allocator, from: usize, d: []const []const []const u8, c: *const std.StringHashMapUnmanaged(usize), seen: []bool) !void {
+            var stack: std.ArrayList(usize) = .empty;
+            try stack.append(a, from);
+            while (stack.pop()) |k| {
+                for (d[k]) |n| {
+                    const j = c.get(try envFileName(a, n)) orelse continue;
+                    if (seen[j]) continue;
+                    seen[j] = true;
+                    try stack.append(a, j);
+                }
+            }
+        }
+    }.walk;
+    const by_module = try arena.alloc(bool, bins.len);
+    const by_others = try arena.alloc(bool, bins.len);
+    @memset(by_module, false);
+    @memset(by_others, false);
+    const is_copy = try arena.alloc(bool, bins.len);
+    @memset(is_copy, false);
+    var it = copy_of.valueIterator();
+    while (it.next()) |k| is_copy[k.*] = true;
+    for (bins, 0..) |f, k| {
+        if (is_copy[k]) continue;
+        if (mem.endsWith(u8, f, "/lib/R/modules/internet.so"))
+            try reach(arena, k, deps, &copy_of, by_module)
+        else
+            try reach(arena, k, deps, &copy_of, by_others);
+    }
+    // old (env) name -> private name
+    var map: std.ArrayList([2][]const u8) = .empty;
+    var cit = copy_of.iterator();
+    while (cit.next()) |e| {
+        const k = e.value_ptr.*;
+        const name = e.key_ptr.*;
+        const always = for (always_private) |p| {
+            if (mem.startsWith(u8, name, p)) break true;
+        } else false;
+        if (!always and !(by_module[k] and !by_others[k])) continue;
+        const priv = try privateName(arena, name) orelse continue;
+        try map.append(arena, .{ name, priv });
+        const to = try std.fmt.allocPrint(arena, "{s}/{s}", .{ dest, priv });
+        if (!mem.eql(u8, bins[k], to)) {
+            try Dir.cwd().rename(bins[k], Dir.cwd(), to, io);
+            bins[k] = to;
+        }
+    }
+    if (map.items.len == 0) return;
+    mem.sort([2][]const u8, map.items, {}, struct {
+        fn lt(_: void, a: [2][]const u8, b: [2][]const u8) bool {
+            return mem.lessThan(u8, a[0], b[0]);
+        }
+    }.lt);
+    var n_files: usize = 0;
+    var n_names: usize = 0;
+    for (bins) |f| {
+        const gpa = std.heap.page_allocator;
+        const bytes = try Dir.cwd().readFileAlloc(io, f, gpa, .limited(1 << 31));
+        defer gpa.free(bytes);
+        var scratch: std.heap.ArenaAllocator = .init(gpa);
+        defer scratch.deinit();
+        const n = elfRename(scratch.allocator(), bytes, map.items) catch |err| {
+            std.debug.print("error: {s}: cannot give its libraries their private names: {t}\n", .{ f, err });
+            return err;
+        };
+        if (n == 0) continue;
+        try writeOver(io, f, bytes);
+        n_files += 1;
+        n_names += n;
+    }
+    var names: std.ArrayList([]const u8) = .empty;
+    for (map.items) |m| try names.append(arena, m[1]);
+    std.debug.print("== private names (b15-release F77, F80): {s}; {d} names rewritten in {d} files\n", .{ try mem.join(arena, " ", names.items), n_names, n_files });
+}
+
+/// `bytes` as the file at `path`, through a new file renamed over it
+/// (a hard link to the file, e.g. in a cache, keeps the old bytes), with
+/// the old file's permissions.
+fn writeOver(io: Io, path: []const u8, bytes: []const u8) !void {
+    const cwd = Dir.cwd();
+    const st = try cwd.statFile(io, path, .{});
+    var buf: [4096]u8 = undefined;
+    const tmp = try std.fmt.bufPrint(&buf, "{s}.rz-tmp", .{path});
+    try cwd.writeFile(io, .{ .sub_path = tmp, .data = bytes, .flags = .{ .permissions = st.permissions } });
+    try cwd.rename(tmp, cwd, path, io);
 }
 
 /// `needed` of the file at `path`, the names copied into `arena`: the
@@ -430,23 +601,201 @@ fn elfNeeded(arena: mem.Allocator, b: []const u8) Error![]const []const u8 {
         }
     }
     if (offs.items.len == 0) return &.{};
-    const addr = strtab orelse return error.Truncated;
-    // the file offset of that address: the PT_LOAD that holds it
-    const str_off = blk: {
-        k = 0;
-        while (k < phnum) : (k += 1) {
-            const ph = phoff + k * phentsize;
-            if (try int(u32, b, ph) != 1) continue; // PT_LOAD
-            const p_offset = try int(u64, b, ph + 8);
-            const p_vaddr = try int(u64, b, ph + 16);
-            const p_filesz = try int(u64, b, ph + 32);
-            if (addr >= p_vaddr and addr < p_vaddr + p_filesz) break :blk addr - p_vaddr + p_offset;
-        }
-        return error.Truncated;
-    };
+    const str_off = try elfFileOff(b, strtab orelse return error.Truncated);
     var out: std.ArrayList([]const u8) = .empty;
     for (offs.items) |o| try out.append(arena, try cstr(b, str_off + o));
     return out.items;
+}
+
+/// The file offset of ELF address `addr`: through the PT_LOAD that maps it.
+fn elfFileOff(b: []const u8, addr: u64) Error!u64 {
+    const phoff = try int(u64, b, 0x20);
+    const phentsize = try int(u16, b, 0x36);
+    const phnum = try int(u16, b, 0x38);
+    var k: u64 = 0;
+    while (k < phnum) : (k += 1) {
+        const ph = phoff + k * phentsize;
+        if (try int(u32, b, ph) != 1) continue; // PT_LOAD
+        const p_offset = try int(u64, b, ph + 8);
+        const p_vaddr = try int(u64, b, ph + 16);
+        const p_filesz = try int(u64, b, ph + 32);
+        if (addr >= p_vaddr and addr < p_vaddr + p_filesz) return addr - p_vaddr + p_offset;
+    }
+    return error.Truncated;
+}
+
+pub const RenameError = Error || error{TailMerged};
+
+/// ELF64, little-endian: each library name the file's DT_NEEDED,
+/// DT_SONAME and Verneed vn_file entries, and its base version
+/// definition (VER_FLG_BASE: the library's own name, as DT_SONAME), hold
+/// that is a first column of `map` is overwritten in DT_STRTAB with its
+/// second column, a name of the same length (`privateName`); how many
+/// entries were. glibc's loader matches DT_NEEDED and vn_file against the
+/// sonames of loaded objects, so a vn_file left with the old name fails at
+/// load ("version ... not found"); it skips the base definition, whose
+/// vd_hash is set to the new name's ELF hash all the same. Version names
+/// (OPENSSL_3.0.0) are not names of libraries and stay, so no vna_hash
+/// changes. Refused, with nothing
+/// changed (error.TailMerged), when any other reference into the string
+/// table points inside one of those names: another such entry,
+/// DT_RPATH/DT_RUNPATH, DT_AUXILIARY/DT_FILTER, a Vernaux or Verdaux name,
+/// or a .dynsym symbol's name (a linker may store "curl.so.4" as the
+/// tail of "libcurl.so.4", and the rewrite would change both), or when
+/// such a reference names a longer string whose tail is one of those
+/// names (a name stored as the tail of "xlibcurl.so.4"). The
+/// symbols are found through the section headers: a file without them
+/// whose names would change is refused too (error.Unsupported). Running it
+/// again changes nothing. b15-release F77, F80; R-D63.
+pub fn elfRename(arena: mem.Allocator, b: []u8, map: []const [2][]const u8) RenameError!usize {
+    if (b.len < 64 or b[4] != 2 or b[5] != 1) return error.Unsupported;
+    const phoff = try int(u64, b, 0x20);
+    const phentsize = try int(u16, b, 0x36);
+    const phnum = try int(u16, b, 0x38);
+    var dyn_off: ?u64 = null;
+    var dyn_size: u64 = 0;
+    var k: u64 = 0;
+    while (k < phnum) : (k += 1) {
+        const ph = phoff + k * phentsize;
+        if (try int(u32, b, ph) == 2) { // PT_DYNAMIC
+            dyn_off = try int(u64, b, ph + 8);
+            dyn_size = try int(u64, b, ph + 32);
+        }
+    }
+    const doff = dyn_off orelse return 0;
+    // string table offsets: the library names this may rewrite, and
+    // every other reference
+    var names: std.ArrayList(u64) = .empty;
+    var others: std.ArrayList(u64) = .empty;
+    var strtab: ?u64 = null;
+    var strsz: u64 = 0;
+    var verneed: ?u64 = null;
+    var verneednum: u64 = 0;
+    var verdef: ?u64 = null;
+    var verdefnum: u64 = 0;
+    var e: u64 = 0;
+    while (e + 16 <= dyn_size) : (e += 16) {
+        const tag = try int(i64, b, doff + e);
+        const val = try int(u64, b, doff + e + 8);
+        switch (tag) {
+            0 => break, // DT_NULL
+            1, 14 => try names.append(arena, val), // DT_NEEDED, DT_SONAME
+            15, 29, 0x7ffffffd, 0x7fffffff => try others.append(arena, val), // DT_RPATH, DT_RUNPATH, DT_AUXILIARY, DT_FILTER
+            5 => strtab = val, // DT_STRTAB (an address)
+            10 => strsz = val, // DT_STRSZ
+            0x6ffffffe => verneed = val, // DT_VERNEED
+            0x6fffffff => verneednum = val, // DT_VERNEEDNUM
+            0x6ffffffc => verdef = val, // DT_VERDEF
+            0x6ffffffd => verdefnum = val, // DT_VERDEFNUM
+            else => {},
+        }
+    }
+    const str_off = try elfFileOff(b, strtab orelse return 0);
+    // Elf64_Verneed (16 bytes: vn_cnt at 2, vn_file 4, vn_aux 8, vn_next
+    // 12), each with vn_cnt Elf64_Vernaux (16: vna_name at 8, vna_next 12)
+    if (verneed) |addr| {
+        var off = try elfFileOff(b, addr);
+        var i: u64 = 0;
+        while (i < verneednum) : (i += 1) {
+            try names.append(arena, try int(u32, b, off + 4));
+            var aux = off + try int(u32, b, off + 8);
+            var j: u64 = 0;
+            const cnt = try int(u16, b, off + 2);
+            while (j < cnt) : (j += 1) {
+                try others.append(arena, try int(u32, b, aux + 8));
+                aux += try int(u32, b, aux + 12);
+            }
+            const next = try int(u32, b, off + 12);
+            if (next == 0) break;
+            off += next;
+        }
+    }
+    // Elf64_Verdef (20 bytes: vd_flags at 2, vd_cnt 6, vd_hash 8, vd_aux
+    // 12, vd_next 16), each with vd_cnt Elf64_Verdaux (8: vda_name at 0,
+    // vda_next 4); the base definition's first name is the library's own
+    // (the file offset of its vd_hash, by the name's string offset)
+    var base_hash: std.ArrayList(struct { u64, u64 }) = .empty;
+    if (verdef) |addr| {
+        var off = try elfFileOff(b, addr);
+        var i: u64 = 0;
+        while (i < verdefnum) : (i += 1) {
+            var aux = off + try int(u32, b, off + 12);
+            var j: u64 = 0;
+            const cnt = try int(u16, b, off + 6);
+            const base = try int(u16, b, off + 2) & 1 != 0; // VER_FLG_BASE
+            while (j < cnt) : (j += 1) {
+                const name = try int(u32, b, aux);
+                if (base and j == 0) {
+                    try names.append(arena, name);
+                    try base_hash.append(arena, .{ name, off + 8 });
+                } else try others.append(arena, name);
+                aux += try int(u32, b, aux + 4);
+            }
+            const next = try int(u32, b, off + 16);
+            if (next == 0) break;
+            off += next;
+        }
+    }
+    // the entries to rewrite: (offset, new name)
+    var todo: std.ArrayList(struct { u64, []const u8 }) = .empty;
+    for (names.items) |o| {
+        const s = try cstr(b, str_off + o);
+        for (map) |m| {
+            if (!mem.eql(u8, s, m[0])) continue;
+            if (m[1].len != s.len) return error.Unsupported;
+            if (o + s.len >= strsz) return error.Truncated;
+            try todo.append(arena, .{ o, m[1] });
+            break;
+        }
+    }
+    if (todo.items.len == 0) return 0;
+    // .dynsym's names (SHT_DYNSYM: sh_offset at 24, sh_size 32,
+    // sh_entsize 56; st_name at 0 of each symbol)
+    const shoff = try int(u64, b, 0x28);
+    const shentsize = try int(u16, b, 0x3a);
+    const shnum = try int(u16, b, 0x3c);
+    if (shoff == 0 or shnum == 0) return error.Unsupported;
+    k = 0;
+    while (k < shnum) : (k += 1) {
+        const sh = shoff + k * shentsize;
+        if (try int(u32, b, sh + 4) != 11) continue;
+        const off = try int(u64, b, sh + 24);
+        const size = try int(u64, b, sh + 32);
+        const ent = try int(u64, b, sh + 56);
+        if (ent == 0) return error.Unsupported;
+        var s: u64 = 0;
+        while (s + ent <= size) : (s += ent) try others.append(arena, try int(u32, b, off + s));
+    }
+    // a reference inside a name to rewrite: one at its start is that
+    // name (another entry with it, rewritten too), unless it is not a
+    // library name; and one to a longer string whose tail is that name
+    // ("xlibssl.so.3" for "libssl.so.3"), which the rewrite would change
+    for (todo.items) |t| {
+        const end = t[0] + t[1].len;
+        for (others.items) |q| if (q >= t[0] and q < end) return error.TailMerged;
+        for (names.items) |q| if (q > t[0] and q < end) return error.TailMerged;
+        for (others.items) |q| if (q < t[0] and q + (try cstr(b, str_off + q)).len == end) return error.TailMerged;
+        for (names.items) |q| if (q < t[0] and q + (try cstr(b, str_off + q)).len == end) return error.TailMerged;
+    }
+    for (todo.items) |t| {
+        @memcpy(b[@intCast(str_off + t[0])..][0..t[1].len], t[1]);
+        for (base_hash.items) |h| {
+            if (h[0] == t[0]) mem.writeInt(u32, b[@intCast(h[1])..][0..4], elfHash(t[1]), .little);
+        }
+    }
+    return todo.items.len;
+}
+
+/// The SysV ELF hash of `name` (vd_hash, vna_hash).
+pub fn elfHash(name: []const u8) u32 {
+    var h: u32 = 0;
+    for (name) |c| {
+        h = (h << 4) +% c;
+        const g = h & 0xf0000000;
+        if (g != 0) h ^= g >> 24;
+        h &= ~g;
+    }
+    return h;
 }
 
 /// Thin 64-bit Mach-O: the dylib commands that load another library.
@@ -568,21 +917,67 @@ fn put(l: *std.ArrayList(u8), a: mem.Allocator, comptime T: type, v: T) !void {
     try l.appendSlice(a, &b);
 }
 
-/// An ELF64 shared object naming `libs` (DT_NEEDED), its string table
-/// reached through a PT_LOAD at address 0x10000.
+/// An ELF64 shared object naming `libs` (DT_NEEDED): `testElfDyn`'s.
 fn testElf(a: mem.Allocator, libs: []const []const u8) ![]u8 {
+    return testElfDyn(a, .{ .needed = libs });
+}
+
+const TestDyn = struct {
+    soname: ?[]const u8 = null,
+    needed: []const []const u8 = &.{},
+    /// Verneed entries: a file (a string of its own) and one version name
+    verneed: []const [2][]const u8 = &.{},
+    syms: []const []const u8 = &.{},
+    /// one more symbol, named by the tail of needed[0] (from its 4th
+    /// byte): a tail-merged string table
+    merged: bool = false,
+    /// one more symbol, named "x" ++ needed[0], whose tail is needed[0]'s
+    /// DT_NEEDED string: the other way round
+    merged_into: bool = false,
+    /// no section headers
+    no_shdrs: bool = false,
+    /// a Verdef section whose base definition names `soname` (by
+    /// DT_SONAME's string), as a versioned library's
+    verdef_base: bool = false,
+};
+
+/// An ELF64 shared object as a linker writes one: a PT_LOAD at address
+/// 0x10000 mapping the whole file, PT_DYNAMIC (DT_NEEDED, DT_SONAME,
+/// DT_STRTAB, DT_STRSZ, DT_SYMTAB, DT_SYMENT, DT_VERNEED, DT_VERNEEDNUM),
+/// .dynstr, .dynsym and .gnu.version_r, and section headers for the
+/// first two.
+fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
     var strtab: std.ArrayList(u8) = .empty;
     try strtab.append(a, 0);
-    var offs: std.ArrayList(u64) = .empty;
-    for (libs) |l| {
-        try offs.append(a, strtab.items.len);
-        try strtab.appendSlice(a, l);
-        try strtab.append(a, 0);
-    }
+    const S = struct {
+        fn add(l: *std.ArrayList(u8), al: mem.Allocator, str: []const u8) !u32 {
+            const o: u32 = @intCast(l.items.len);
+            try l.appendSlice(al, str);
+            try l.append(al, 0);
+            return o;
+        }
+    };
+    var need_offs: std.ArrayList(u32) = .empty;
+    const into: ?u32 = if (t.merged_into) try S.add(&strtab, a, try mem.concat(a, u8, &.{ "x", t.needed[0] })) else null;
+    for (t.needed, 0..) |l, i| try need_offs.append(a, if (i == 0 and into != null) into.? + 1 else try S.add(&strtab, a, l));
+    const soname: ?u32 = if (t.soname) |n| try S.add(&strtab, a, n) else null;
+    var vn: std.ArrayList([2]u32) = .empty;
+    for (t.verneed) |v| try vn.append(a, .{ try S.add(&strtab, a, v[0]), try S.add(&strtab, a, v[1]) });
+    var syms: std.ArrayList(u32) = .empty;
+    try syms.append(a, 0);
+    for (t.syms) |n| try syms.append(a, try S.add(&strtab, a, n));
+    if (t.merged) try syms.append(a, need_offs.items[0] + 3);
+    if (into) |o| try syms.append(a, o);
+    const base: u64 = 0x10000;
     const str_off: u64 = 64 + 2 * 56;
-    const dyn_off: u64 = mem.alignForward(u64, str_off + strtab.items.len, 8);
-    const ndyn = offs.items.len + 2;
-    const total = dyn_off + ndyn * 16;
+    const sym_off = mem.alignForward(u64, str_off + strtab.items.len, 8);
+    const vn_off = mem.alignForward(u64, sym_off + syms.items.len * 24, 8);
+    const vd_off = mem.alignForward(u64, vn_off + vn.items.len * 32, 8);
+    const vd_size: u64 = if (t.verdef_base) 28 else 0;
+    const ndyn = need_offs.items.len + @intFromBool(soname != null) + 4 + @as(usize, if (vn.items.len > 0) 2 else 0) + @as(usize, if (t.verdef_base) 2 else 0) + 1;
+    const dyn_off = mem.alignForward(u64, vd_off + vd_size, 8);
+    const sh_off = dyn_off + ndyn * 16;
+    const total = sh_off + @as(u64, if (t.no_shdrs) 0 else 3 * 64);
     var f: std.ArrayList(u8) = .empty;
     try f.appendSlice(a, &.{ 0x7f, 'E', 'L', 'F', 2, 1, 1, 0 });
     try f.appendNTimes(a, 0, 8);
@@ -591,15 +986,15 @@ fn testElf(a: mem.Allocator, libs: []const []const u8) ![]u8 {
     try put(&f, a, u32, 1);
     try put(&f, a, u64, 0); // entry
     try put(&f, a, u64, 64); // phoff
-    try put(&f, a, u64, 0); // shoff
+    try put(&f, a, u64, if (t.no_shdrs) 0 else sh_off); // shoff
     try put(&f, a, u32, 0);
     try put(&f, a, u16, 64);
     try put(&f, a, u16, 56);
     try put(&f, a, u16, 2);
     try put(&f, a, u16, 64);
+    try put(&f, a, u16, if (t.no_shdrs) 0 else 3);
     try put(&f, a, u16, 0);
-    try put(&f, a, u16, 0);
-    for ([_][3]u64{ .{ 1, 0, 0x10000 }, .{ 2, dyn_off, 0x10000 + dyn_off } }) |ph| {
+    for ([_][3]u64{ .{ 1, 0, base }, .{ 2, dyn_off, base + dyn_off } }) |ph| {
         try put(&f, a, u32, @intCast(ph[0]));
         try put(&f, a, u32, 4);
         try put(&f, a, u64, ph[1]);
@@ -611,15 +1006,79 @@ fn testElf(a: mem.Allocator, libs: []const []const u8) ![]u8 {
         try put(&f, a, u64, 8);
     }
     try f.appendSlice(a, strtab.items);
+    try f.appendNTimes(a, 0, sym_off - f.items.len);
+    for (syms.items) |n| {
+        try put(&f, a, u32, n);
+        try f.appendNTimes(a, 0, 20);
+    }
+    try f.appendNTimes(a, 0, vn_off - f.items.len);
+    for (vn.items, 0..) |v, i| {
+        try put(&f, a, u16, 1); // vn_version
+        try put(&f, a, u16, 1); // vn_cnt
+        try put(&f, a, u32, v[0]); // vn_file
+        try put(&f, a, u32, 16); // vn_aux
+        try put(&f, a, u32, if (i + 1 < vn.items.len) 32 else 0); // vn_next
+        try put(&f, a, u32, 0); // vna_hash
+        try put(&f, a, u16, 0); // vna_flags
+        try put(&f, a, u16, @intCast(2 + i)); // vna_other
+        try put(&f, a, u32, v[1]); // vna_name
+        try put(&f, a, u32, 0); // vna_next
+    }
+    try f.appendNTimes(a, 0, vd_off - f.items.len);
+    if (t.verdef_base) {
+        try put(&f, a, u16, 1); // vd_version
+        try put(&f, a, u16, 1); // vd_flags: VER_FLG_BASE
+        try put(&f, a, u16, 1); // vd_ndx
+        try put(&f, a, u16, 1); // vd_cnt
+        try put(&f, a, u32, elfHash(t.soname.?)); // vd_hash
+        try put(&f, a, u32, 20); // vd_aux
+        try put(&f, a, u32, 0); // vd_next
+        try put(&f, a, u32, soname.?); // vda_name
+        try put(&f, a, u32, 0); // vda_next
+    }
     try f.appendNTimes(a, 0, dyn_off - f.items.len);
-    for (offs.items) |o| {
+    for (need_offs.items) |o| {
         try put(&f, a, i64, 1);
         try put(&f, a, u64, o);
     }
-    try put(&f, a, i64, 5);
-    try put(&f, a, u64, 0x10000 + str_off);
+    if (soname) |o| {
+        try put(&f, a, i64, 14);
+        try put(&f, a, u64, o);
+    }
+    for ([_][2]u64{ .{ 5, base + str_off }, .{ 10, strtab.items.len }, .{ 6, base + sym_off }, .{ 11, 24 } }) |d| {
+        try put(&f, a, i64, @intCast(d[0]));
+        try put(&f, a, u64, d[1]);
+    }
+    if (vn.items.len > 0) {
+        try put(&f, a, i64, 0x6ffffffe);
+        try put(&f, a, u64, base + vn_off);
+        try put(&f, a, i64, 0x6fffffff);
+        try put(&f, a, u64, vn.items.len);
+    }
+    if (t.verdef_base) {
+        try put(&f, a, i64, 0x6ffffffc);
+        try put(&f, a, u64, base + vd_off);
+        try put(&f, a, i64, 0x6ffffffd);
+        try put(&f, a, u64, 1);
+    }
     try put(&f, a, i64, 0);
     try put(&f, a, u64, 0);
+    if (!t.no_shdrs) {
+        try f.appendNTimes(a, 0, 64); // SHT_NULL
+        // .dynstr (SHT_STRTAB), .dynsym (SHT_DYNSYM, linked to it)
+        for ([_][6]u64{ .{ 3, str_off, strtab.items.len, 0, 1, 0 }, .{ 11, sym_off, syms.items.len * 24, 1, 8, 24 } }) |sh| {
+            try put(&f, a, u32, 0);
+            try put(&f, a, u32, @intCast(sh[0]));
+            try put(&f, a, u64, 2); // SHF_ALLOC
+            try put(&f, a, u64, base + sh[1]);
+            try put(&f, a, u64, sh[1]);
+            try put(&f, a, u64, sh[2]);
+            try put(&f, a, u32, @intCast(sh[3]));
+            try put(&f, a, u32, 0);
+            try put(&f, a, u64, sh[4]);
+            try put(&f, a, u64, sh[5]);
+        }
+    }
     return f.items;
 }
 
@@ -867,4 +1326,122 @@ test "macOS: @rpath and env-lib names the env has; the system's and @loader_path
     try testing.expectError(error.FileNotFound, t.access(io, "pre/lib/libRblas.dylib", .{}));
     try testing.expectEqualStrings("libz.1.dylib", envName(try std.fmt.allocPrint(a, "{s}/lib/libz.1.dylib", .{env}), o).?);
     try testing.expect(envName("/usr/lib/libz.1.dylib", o) == null);
+}
+
+test "privateName and envFileName: the first .so. (or a final .so) as .rz., and back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try testing.expectEqualStrings("libcurl.rz.4", (try privateName(a, "libcurl.so.4")).?);
+    try testing.expectEqualStrings("libicudata.rz.78.1", (try privateName(a, "libicudata.so.78.1")).?);
+    try testing.expectEqualStrings("libomp.rz", (try privateName(a, "libomp.so")).?);
+    try testing.expectEqualStrings("libsomething.rz.1", (try privateName(a, "libsomething.so.1")).?);
+    try testing.expect((try privateName(a, "libcurl.4.dylib")) == null);
+    try testing.expectEqualStrings("libcurl.so.4", try envFileName(a, "libcurl.rz.4"));
+    try testing.expectEqualStrings("libz.so.1", try envFileName(a, "libz.so.1"));
+    try testing.expectEqualStrings("libcurl.4.dylib", try envFileName(a, "libcurl.4.dylib"));
+}
+
+test "elfRename: DT_NEEDED, DT_SONAME, the base version definition (and its vd_hash) and vn_file get the private names; version and symbol names stay; a second run changes nothing" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const elf = try testElfDyn(a, .{
+        .soname = "libcurl.so.4",
+        .needed = &.{ "libssl.so.3", "libz.so.1", "libc.so.6" },
+        .verneed = &.{ .{ "libssl.so.3", "OPENSSL_3.2.0" }, .{ "libc.so.6", "GLIBC_2.17" } },
+        .syms = &.{ "curl_easy_init", "SSL_new" },
+        .verdef_base = true,
+    });
+    const map = [_][2][]const u8{ .{ "libcurl.so.4", "libcurl.rz.4" }, .{ "libssl.so.3", "libssl.rz.3" } };
+    var old_hash: [4]u8 = undefined;
+    var new_hash: [4]u8 = undefined;
+    mem.writeInt(u32, &old_hash, elfHash("libcurl.so.4"), .little);
+    mem.writeInt(u32, &new_hash, elfHash("libcurl.rz.4"), .little);
+    try testing.expect(mem.indexOf(u8, elf, &old_hash) != null);
+    // SONAME and the base version definition (one string), DT_NEEDED and
+    // vn_file (a string of its own here)
+    try testing.expectEqual(@as(usize, 4), try elfRename(a, elf, &map));
+    try testing.expect(mem.indexOf(u8, elf, &old_hash) == null and mem.indexOf(u8, elf, &new_hash) != null);
+    // the hash of every glibc vna_hash for GLIBC_2.2.5
+    try testing.expectEqual(@as(u32, 0x09691a75), elfHash("GLIBC_2.2.5"));
+    try expectNames(&.{ "libssl.rz.3", "libz.so.1", "libc.so.6" }, try needed(a, elf));
+    try testing.expect(mem.indexOf(u8, elf, "libssl.so.3") == null);
+    try testing.expect(mem.indexOf(u8, elf, "libcurl.so.4") == null);
+    try testing.expect(mem.indexOf(u8, elf, "libcurl.rz.4") != null);
+    for ([_][]const u8{ "OPENSSL_3.2.0", "GLIBC_2.17", "curl_easy_init", "SSL_new", "libc.so.6" }) |n|
+        try testing.expect(mem.indexOf(u8, elf, n) != null);
+    const before = try a.dupe(u8, elf);
+    try testing.expectEqual(@as(usize, 0), try elfRename(a, elf, &map));
+    try testing.expectEqualSlices(u8, before, elf);
+    // nothing to rename: no section headers needed
+    const plain = try testElfDyn(a, .{ .needed = &.{"libz.so.1"}, .no_shdrs = true });
+    try testing.expectEqual(@as(usize, 0), try elfRename(a, plain, &map));
+}
+
+test "elfRename: a symbol name inside a name to rename, or one whose tail is that name (a tail-merged string table), is refused, nothing changed; so is a file without section headers" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const map = [_][2][]const u8{.{ "libcurl.so.4", "libcurl.rz.4" }};
+    const merged = try testElfDyn(a, .{ .needed = &.{"libcurl.so.4"}, .merged = true });
+    const before = try a.dupe(u8, merged);
+    try testing.expectError(error.TailMerged, elfRename(a, merged, &map));
+    try testing.expectEqualSlices(u8, before, merged);
+    const into = try testElfDyn(a, .{ .needed = &.{"libcurl.so.4"}, .merged_into = true });
+    const into_before = try a.dupe(u8, into);
+    try expectNames(&.{"libcurl.so.4"}, try needed(a, into));
+    try testing.expectError(error.TailMerged, elfRename(a, into, &map));
+    try testing.expectEqualSlices(u8, into_before, into);
+    const bare = try testElfDyn(a, .{ .needed = &.{"libcurl.so.4"}, .no_shdrs = true });
+    try testing.expectError(error.Unsupported, elfRename(a, bare, &map));
+}
+
+test "linux: internet.so's own closure and libfontconfig get private names, the shared libraries keep theirs; vendored and remove know them" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const t = tmp.dir;
+    try testWrite(t, "env/lib/libcurl.so.4", try testElfDyn(a, .{ .soname = "libcurl.so.4", .needed = &.{ "libssl.so.3", "libz.so.1" }, .verneed = &.{.{ "libssl.so.3", "OPENSSL_3.2.0" }} }));
+    try testWrite(t, "env/lib/libssl.so.3", try testElfDyn(a, .{ .soname = "libssl.so.3", .needed = &.{"libcrypto.so.3"}, .verneed = &.{.{ "libcrypto.so.3", "OPENSSL_3.6.0" }} }));
+    try testWrite(t, "env/lib/libcrypto.so.3", try testElfDyn(a, .{ .soname = "libcrypto.so.3", .needed = &.{"libz.so.1"} }));
+    try testWrite(t, "env/lib/libz.so.1", try testElfDyn(a, .{ .soname = "libz.so.1" }));
+    try testWrite(t, "env/lib/libfontconfig.so.1", try testElfDyn(a, .{ .soname = "libfontconfig.so.1", .needed = &.{"libz.so.1"} }));
+    try testWrite(t, "env/lib/libcairo.so.2", try testElfDyn(a, .{ .soname = "libcairo.so.2", .needed = &.{ "libfontconfig.so.1", "libz.so.1" } }));
+    try testWrite(t, "pre/lib/R/lib/libR.so", try testElfDyn(a, .{ .needed = &.{ "libz.so.1", "libc.so.6" } }));
+    try testWrite(t, "pre/lib/R/modules/internet.so", try testElfDyn(a, .{ .needed = &.{ "libR.so", "libcurl.so.4" } }));
+    try testWrite(t, "pre/lib/R/library/grDevices/libs/cairo.so", try testElfDyn(a, .{ .needed = &.{ "libR.so", "libcairo.so.2", "libfontconfig.so.1" } }));
+    const root = try t.realPathFileAlloc(io, ".", a);
+    const o: Options = .{ .prefix = try std.fmt.allocPrint(a, "{s}/pre", .{root}), .env = try std.fmt.allocPrint(a, "{s}/env", .{root}), .os = .linux };
+    try testing.expectEqual(@as(usize, 6), (try copy(a, io, o)).len);
+    for ([_][]const u8{ "libcurl.so.4", "libssl.so.3", "libcrypto.so.3", "libfontconfig.so.1" }) |n|
+        try testing.expectError(error.FileNotFound, t.access(io, try std.fmt.allocPrint(a, "pre/lib/{s}", .{n}), .{}));
+    const rd = struct {
+        fn names(al: mem.Allocator, d: Dir, p: []const u8) ![]const []const u8 {
+            return needed(al, try d.readFileAlloc(testing.io, p, al, .unlimited));
+        }
+    }.names;
+    try expectNames(&.{ "libR.so", "libcurl.rz.4" }, try rd(a, t, "pre/lib/R/modules/internet.so"));
+    try expectNames(&.{ "libR.so", "libcairo.so.2", "libfontconfig.rz.1" }, try rd(a, t, "pre/lib/R/library/grDevices/libs/cairo.so"));
+    try expectNames(&.{ "libssl.rz.3", "libz.so.1" }, try rd(a, t, "pre/lib/libcurl.rz.4"));
+    try expectNames(&.{"libcrypto.rz.3"}, try rd(a, t, "pre/lib/libssl.rz.3"));
+    try expectNames(&.{ "libfontconfig.rz.1", "libz.so.1" }, try rd(a, t, "pre/lib/libcairo.so.2"));
+    const curl = try t.readFileAlloc(io, "pre/lib/libcurl.rz.4", a, .unlimited);
+    try testing.expect(mem.indexOf(u8, curl, "libcurl.so.4") == null and mem.indexOf(u8, curl, "libssl.so.3") == null);
+    // the libz copy is shared: R's libR needs it too
+    try t.access(io, "pre/lib/libz.so.1", .{});
+    try testing.expectEqual(@as(usize, 6), (try vendored(a, io, o)).len);
+    // a second copy adds and changes nothing; remove takes all back
+    const again = try t.readFileAlloc(io, "pre/lib/R/modules/internet.so", a, .unlimited);
+    try testing.expectEqual(@as(usize, 0), (try copy(a, io, o)).len);
+    try testing.expectEqualSlices(u8, again, try t.readFileAlloc(io, "pre/lib/R/modules/internet.so", a, .unlimited));
+    try testing.expectEqual(@as(usize, 6), try remove(a, io, o));
+    // a reinstalled module, the copies removed: the same result
+    try testWrite(t, "pre/lib/R/modules/internet.so", try testElfDyn(a, .{ .needed = &.{ "libR.so", "libcurl.so.4" } }));
+    try testing.expectEqual(@as(usize, 6), (try copy(a, io, o)).len);
+    try expectNames(&.{ "libR.so", "libcurl.rz.4" }, try rd(a, t, "pre/lib/R/modules/internet.so"));
+    try t.access(io, "pre/lib/libcrypto.rz.3", .{});
 }

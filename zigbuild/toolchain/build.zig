@@ -806,6 +806,23 @@ const BaseDir = struct {
     how: ?[]const u8 = null,
 };
 
+/// The env's name of a copy the R build's vendor step gave a private
+/// name (linux): its first `.rz.`, or a final `.rz`, as `.so.`/`.so`
+/// (libcurl.rz.4 -> libcurl.so.4); any other name as it is. The rule of
+/// zigbuild/tools/vendor.zig's envFileName, which this build cannot
+/// import (outside its module path) (b15-release F77, F80).
+fn envFileName(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
+    var i: usize = 0;
+    while (std.mem.indexOfPos(u8, name, i, ".rz")) |k| : (i = k + 1) {
+        if (k + 3 == name.len or name[k + 3] == '.') {
+            const out = try arena.dupe(u8, name);
+            @memcpy(out[k..][0..3], ".so");
+            return out;
+        }
+    }
+    return name;
+}
+
 /// The R tree's records (PHASE8 open points A a, B a, C a, F a; B33 a):
 /// <top>/share/licenses/ (Windows: <top>/Library/share/licenses/) gets
 /// SOURCES, written by conda.zig's writer as the groups' is, with a
@@ -838,7 +855,7 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     std.Io.Dir.cwd().deleteTree(io, b.fmt("{s}/{s}", .{ prefix, share })) catch |err|
         return fail("cannot remove {s}/{s}, an earlier run's records ({t})", .{ prefix, share, err });
     const lib_how: ?[]const u8 = switch (os) {
-        .linux => "strip --strip-debug (build.zig's vendor step)",
+        .linux => "strip --strip-debug, private names for some (vendor.zig's privatize; build.zig's vendor step)",
         .macos => "install_name_tool -change, codesign (build.zig's vendor step)",
         else => null,
     };
@@ -853,7 +870,7 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         // the files the env's include/ has too, so not R's own
         .{ .to = "lib/R/include", .from = "include", .vendored = true },
         .{ .to = "ssl", .from = "ssl" },
-        .{ .to = "etc/fonts", .from = "etc/fonts", .how = "fonts.conf without the env's directories (build.zig, installFontconfig)" },
+        .{ .to = "etc/fonts", .from = "etc/fonts", .how = "fonts.conf without the env's directories and its conf.d include (build.zig, installFontconfig)" },
         .{ .to = "lib/tcl8.6", .from = "lib/tcl8.6" },
         .{ .to = "lib/tk8.6", .from = "lib/tk8.6" },
         .{ .to = "lib/tcl8", .from = "lib/tcl8" },
@@ -863,6 +880,8 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     // Each file: its path here, its package's path (the env's link
     // followed) and which directory it is in.
     const File = struct { to: []const u8, from: []const u8, dir: *const BaseDir };
+    // linux: a copy the vendor step gave a private name (libcurl.rz.4)
+    // is the env's file of the original name (libcurl.so.4: envFileName)
     var files: std.ArrayList(File) = .empty;
     var wanted: std.StringHashMapUnmanaged(void) = .empty;
     for (dirs) |*d| {
@@ -873,25 +892,31 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         };
         defer dir.close(io);
         var rels: std.ArrayList([]const u8) = .empty;
+        // each rel's name in the env (rels' own but for private names)
+        var env_rels: std.ArrayList([]const u8) = .empty;
         if (d.vendored) {
             var it = dir.iterate();
             while (try it.next(io)) |e| {
                 // links name a copy (the vendor step makes none since b13-build N7)
                 if (e.kind != .file) continue;
                 if (os == .windows and !std.ascii.endsWithIgnoreCase(e.name, ".dll")) continue;
-                if (!pathExists(io, b.fmt("{s}/{s}/{s}", .{ env, d.from, e.name }))) continue;
+                const env_name = if (os == .linux) try envFileName(arena, e.name) else e.name;
+                if (!pathExists(io, b.fmt("{s}/{s}/{s}", .{ env, d.from, env_name }))) continue;
                 try rels.append(arena, b.dupe(e.name));
+                try env_rels.append(arena, b.dupe(env_name));
             }
         } else {
             var it = try dir.walk(arena);
             defer it.deinit();
             while (try it.next(io)) |e| {
                 if (e.kind != .file) continue;
-                try rels.append(arena, try mem.replaceOwned(u8, arena, e.path, "\\", "/"));
+                const rel = try mem.replaceOwned(u8, arena, e.path, "\\", "/");
+                try rels.append(arena, rel);
+                try env_rels.append(arena, rel);
             }
         }
-        for (rels.items) |rel| {
-            const real = try realPath(b, io, b.fmt("{s}/{s}/{s}", .{ env, d.from, rel }));
+        for (rels.items, env_rels.items) |rel, env_rel| {
+            const real = try realPath(b, io, b.fmt("{s}/{s}/{s}", .{ env, d.from, env_rel }));
             if (!mem.startsWith(u8, real, env_real) or real.len <= env_real.len or real[env_real.len] != '/')
                 return fail("{s}/{s}: the env's {s}/{s} is {s}, outside the env {s}", .{ d.to, rel, d.from, rel, real, env_real });
             const from = real[env_real.len + 1 ..];

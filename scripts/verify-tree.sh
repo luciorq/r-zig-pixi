@@ -77,8 +77,10 @@
 #     so are r-zig's and zig's, what built the binaries (b15 W11);
 #   - unix (a tree that is not a conda env): <prefix>/ssl/cacert.pem
 #     holds certificates and etc/Renviron names it in R_ZIG_CA_BUNDLE;
-#     with fonts (slim, full), etc/Renviron points FONTCONFIG_PATH at
-#     <prefix>/etc/fonts; with tcltk (full), Tcl/Tk's script libraries
+#     with fonts (slim, full), <prefix>/etc/fonts holds fonts.conf (no
+#     include of conf.d: R's cairo module loads it, patch 0020) and
+#     conf.d, and etc/Renviron sets no fontconfig variable; with tcltk
+#     (full), Tcl/Tk's script libraries
 #     and Tcl's modules are in <prefix>/lib and etc/Renviron points
 #     TCL_LIBRARY there; Windows: no fontconfig configuration;
 #   - x86_64 (every OS): no binary of R's own has a VEX or EVEX
@@ -600,7 +602,8 @@ fi
 #     replacement: libcurl's CA file, OpenSSL's directory, fontconfig's
 #     configuration, Tcl's script library, ...); they are conda's
 #     binaries, not patched, and R overrides the defaults that matter
-#     (R_ZIG_CA_BUNDLE, FONTCONFIG_PATH, TCL_LIBRARY).
+#     (R_ZIG_CA_BUNDLE, the cairo module's fontconfig configuration,
+#     TCL_LIBRARY).
 #   - a file build.zig copies from the env as it is (fontconfig's conf.d,
 #     Tcl/Tk's script libraries; Windows' Tcl/Tk DLLs), recognised by its
 #     bytes (an env file's, under any name), that names $HOME's path and
@@ -999,6 +1002,71 @@ case "$PLAT" in
   *) echo "== baseline CPU: the VEX/EVEX check is x86_64's; on $PLAT it does not apply" ;;
 esac
 
+# Packages never bind R's libcurl or OpenSSL, nor R's module the
+# system's (b15-release F77, F80, R-D62, R-D63), a tree that is not a
+# conda env:
+#   - linux: the copies only lib/R/modules/internet.so needs, and
+#     libfontconfig, have private names (vendor.zig's privatize:
+#     lib/libcurl.rz.4, ...): each lib/*.rz.* file's DT_SONAME is its
+#     name, no ELF of the tree names one of them by its original name
+#     (DT_NEEDED), none of lib/lib{curl,ssl,crypto,fontconfig}.so.* is
+#     left, and internet.so needs libcurl.rz.4;
+#   - every OS, the rule's premise: nothing to compile or link a package
+#     against the tree's libcurl or OpenSSL (include/curl,
+#     include/openssl, libcurl.pc, openssl.pc, an unversioned
+#     libcurl/libssl/libcrypto .so or .dylib);
+#   - Windows: R's libcurl.dll imports no libssl or libcrypto (it uses
+#     Schannel and the Windows store; with OpenSSL it would carry the
+#     build env's CA file, as linux's and macOS's copies do).
+# private_tls: run below for unix (after the binary list), in the
+# Windows block for Windows (which ends before it).
+private_tls() {
+  local bad="" inv f n so priv="" dep ssl curl_dll
+  inv="$(find "$TREE" \( -path '*/include/curl' -o -path '*/include/openssl' -o -name libcurl.pc -o -name openssl.pc \
+    -o -name libcurl.so -o -name libssl.so -o -name libcrypto.so -o -name libcurl.dylib -o -name libssl.dylib -o -name libcrypto.dylib \) -print 2>/dev/null || true)"
+  for f in $inv; do bad="$bad ${f#$TREE/}(would let a package build against R's own)"; done
+  if [ "$OS" = linux ]; then
+    priv=""
+    for f in "$TREE"/lib/*.rz.* "$TREE"/lib/*.rz; do
+      [ -f "$f" ] || continue
+      n="${f##*/}"
+      so="$(patchelf --print-soname "$f" 2>/dev/null || true)"
+      [ "$so" = "$n" ] || bad="$bad lib/$n(DT_SONAME ${so:-none})"
+      case "$n" in *.rz.*) priv="$priv ${n/.rz./.so.}" ;; *) priv="$priv ${n%.rz}.so" ;; esac
+    done
+    for n in libcurl libssl libcrypto libfontconfig; do
+      for f in "$TREE"/lib/"$n".so.*; do [ -e "$f" ] && bad="$bad lib/${f##*/}(left with its original name)"; done
+    done
+    needed_of "$TREE/lib/R/modules/internet.so" | grep -qxF libcurl.rz.4 ||
+      bad="$bad lib/R/modules/internet.so(does not need libcurl.rz.4)"
+    if [ -n "$priv" ]; then
+      while IFS= read -r f; do
+        for dep in $(needed_of "$f"); do
+          case " $priv " in *" $dep "*) bad="$bad ${f#$TREE/}:$dep" ;; esac
+        done
+      done < "$bin_list"
+    fi
+  fi
+  if [ "$OS" = windows ]; then
+    curl_dll="$TREE/$rh/bin/x64/libcurl.dll"
+    if [ -f "$curl_dll" ]; then
+      ssl="$(needed_of "$curl_dll" | grep -iE '^lib(ssl|crypto)' || true)"
+      [ -z "$ssl" ] || bad="$bad $rh/bin/x64/libcurl.dll(imports $(echo $ssl): not Schannel)"
+    else
+      bad="$bad $rh/bin/x64/libcurl.dll(missing)"
+    fi
+  fi
+  if [ -n "$bad" ]; then
+    echo "error: R's own TLS stack is not private to R (b15-release F77, F80):$bad" >&2
+    exit 1
+  fi
+  case "$OS" in
+    linux) echo "== private names verified:$priv given .rz. names (DT_SONAME each), no ELF needs one by its original name, internet.so needs libcurl.rz.4; no curl or OpenSSL headers, .pc files or unversioned libraries" ;;
+    windows) echo "== R's libcurl verified private: libcurl.dll imports no libssl/libcrypto (Schannel); no curl or OpenSSL headers or .pc files in the tree" ;;
+    *) echo "== R's libcurl verified private: no curl or OpenSSL headers, .pc files or unversioned libraries in the tree (two-level namespace)" ;;
+  esac
+}
+
 # Windows has no rpaths, glibc or Mach-O: the binary checks further down
 # are unix. Its own: the Tcl/Tk runtime and the DLL closure.
 if [ "$OS" = windows ]; then
@@ -1152,6 +1220,9 @@ if [ "$OS" = windows ]; then
       exit 1
     fi
 
+    # R's libcurl is Schannel's, and nothing builds against it (private_tls)
+    private_tls
+
     # The DLL closure: every DLL a PE file in the tree imports is found in
     # the tree, where the loader looks for it (the file's own directory;
     # R_HOME/bin/x64, the directory of R's executables, where the build's
@@ -1242,14 +1313,25 @@ if [ -z "$conda_tree" ]; then
   echo "== CA bundle verified: $ca ($n_ca certificates), named by R_ZIG_CA_BUNDLE in etc/Renviron"
 
   # fontconfig (slim, full): the vendored libfontconfig names only the
-  # build env's etc/fonts, so etc/Renviron points FONTCONFIG_PATH at the
-  # tree's (build.zig's finalRenviron), for R however it is started.
+  # build env's etc/fonts, so R's cairo module makes the tree's
+  # etc/fonts/fonts.conf, then etc/fonts/conf.d, fontconfig's current
+  # configuration when it loads (patch 0020): fonts.conf has no include
+  # of conf.d (fontconfig would look it up in the build env's etc/fonts:
+  # build.zig's fontsConfWithoutEnv), and etc/Renviron sets no fontconfig
+  # variable, which every program R starts would inherit (b15-release
+  # F76, R-D63; verify-bundle.sh checks which files fontconfig loads).
   if [ -d "$TREE/etc/fonts" ]; then
-    { [ -s "$TREE/etc/fonts/fonts.conf" ] &&
-      grep -qxF 'R_ZIG_FONTCONFIG_PATH=${R_HOME}/../../etc/fonts' "$TREE/lib/R/etc/Renviron" &&
-      grep -qxF 'FONTCONFIG_PATH=${FONTCONFIG_PATH-${R_ZIG_FONTCONFIG_PATH}}' "$TREE/lib/R/etc/Renviron"; } ||
-      { echo "error: etc/fonts without etc/fonts/fonts.conf, or etc/Renviron does not point FONTCONFIG_PATH at it" >&2; exit 1; }
-    echo "== fontconfig verified: etc/fonts/fonts.conf, FONTCONFIG_PATH in etc/Renviron"
+    bad=""
+    [ -s "$TREE/etc/fonts/fonts.conf" ] || bad="$bad etc/fonts/fonts.conf(missing)"
+    [ -n "$(find "$TREE/etc/fonts/conf.d" -name '*.conf' 2>/dev/null)" ] || bad="$bad etc/fonts/conf.d(no .conf files)"
+    ! grep -q '<include[^>]*>conf\.d</include>' "$TREE/etc/fonts/fonts.conf" 2>/dev/null ||
+      bad="$bad etc/fonts/fonts.conf(includes conf.d, which fontconfig looks up in the build env)"
+    ! grep -q 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" || bad="$bad etc/Renviron($(grep 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" | tr '\n' ' '))"
+    if [ -n "$bad" ]; then
+      echo "error: fontconfig's configuration:$bad" >&2
+      exit 1
+    fi
+    echo "== fontconfig verified: etc/fonts/fonts.conf and conf.d (for R's cairo module), no fontconfig variable in etc/Renviron"
   fi
 
   # tcltk (full): the vendored libtcl names only the build env's script
@@ -1409,6 +1491,11 @@ if [ "$OS" = linux ]; then
   fi
   echo "== DT_NEEDED verified: $n_bins binaries, every entry a bare name$tree_unread"
 fi
+
+# R's TLS stack private to R (private_tls, above), a tree that is not a
+# conda env
+[ -n "$conda_tree" ] || private_tls
+
 
 # macOS: static libc++ (decided 2026-09-30): none of R's own binaries
 # may depend on a shared C++ runtime. The vendored conda libraries in

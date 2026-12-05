@@ -1113,6 +1113,84 @@ and b15/r5/parity/verify/notes.md (a second, skeptical reading).
 |---|---|---|---|
 | R-D59 | what this wave does about F75 | **(a) keep the evidence: on any argv mismatch pkg-parity prints, per log, rzig's trace lines by kind and make's compile echoes, and the differing source's lines in both raw logs with their bytes (cat -A); build-r.yaml uploads build/pkg-parity-*/logs when that step or one before it fails (7 days); round 4's leg is a flake to rerun**; (b) (a) and a loop of cli's tier 1 on the windows-11-arm VM to find the cause now; (c) (a) and RZIG_TRACE=<file>, an append-only trace file per run, with a failed trace write reported | The user's choice (a), 2026-12-04 (b15/DECISIONS.md). The next occurrence shows which of the three it is, and the fix follows from that; (c) changes rzig with the cause unknown |
 
+## F76 to F80: build-env paths in the vendored fontconfig and libcurl (PR #61, round 5, 2026-12-04)
+
+The linux standalone tree's vendored libraries keep the CI env's
+absolute paths (`strings`: libfontconfig's fonts.conf, conf.avail and
+cache dir, libcurl's ssl/cacert.pem, libcrypto's OPENSSLDIR). The
+runner has those paths, so CI passed what failed on other machines.
+Records: b15/fonts-survey/, b15/r5/fonts/verdict.md,
+b15/r5/curlca/verify.md, b15/r5/e2e/ (omega, review, verdict.md),
+b15/r5/iso/ (verdict.md, design/notes.md, linux/, macos/: the isolation
+prototype), b15/r5/isoimpl/ (the implementation).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F76 | V | **fontconfig ignored etc/Renviron's FONTCONFIG_PATH on linux: libfontconfig 2.18.3 has the build env's fonts.conf as an absolute default file.** On omega R printed "Fontconfig error: Cannot load default config file" and sans, serif and mono gave one glyph set; macOS's default is the relative "fonts.conf", so it was fine there. Fix (R-D60): `FONTCONFIG_FILE=${FONTCONFIG_FILE-fonts.conf}` in finalRenviron, required by verify-tree.sh; verify-bundle.sh's fonts check reads fontconfig's FC_DEBUG=1024 trace (fc_loaded). Round 5 on omega with the build env moved aside: the tree's fonts.conf loaded first, nothing from outside the tree, sans/serif/mono three glyph sets (DejaVu Sans, Serif, Sans Mono), both launchers. **Fix superseded by R-D63: no fontconfig line in etc/Renviron; R's cairo module loads the tree's configuration (patch 0020); fc_loaded stays** |
+| F77 | V | **After R's internet module loads, a package linked to libcurl.so.4 (the curl package built against the system libcurl) binds to the tree's libcurl by soname, whose compiled-in CA file is the build env's: "error adding trust anchors from file".** CURL_CA_BUNDLE fixes it, SSL_CERT_FILE does not. Fix (R-D61): patch 0011 exports its CA choice as CURL_CA_BUNDLE when the user has not set it. Round 5 on omega, env moved aside: download.file, then library(curl): 200 and curl_download OK; unsetting CURL_CA_BUNDLE brings the error back; a user's own value is kept. **Fix superseded by R-D62/R-D63 (round 5): no export; on linux the vendored TLS stack has private sonames, so the package binds the system's libcurl** |
+| F78 | V | **Round 5's fc_loaded failed wherever the build env exists (every CI leg): after the tree's configuration fontconfig scans its compiled-in template dir `<env>/share/fontconfig/conf.avail` ("Scanning config dir", "Scanning config file from") without applying it.** omega's verify-package stopped in scenario 1; the F76 verdict's CI simulation had no conf.avail. Fix: fc_loaded checks only "Loading config file from" lines (each applied file has one); verify-package passed on omega with it |
+| F79 | V | **Round 5's export ran only on a request (curlCommon), not at module load as R-D61 says: the help server (tools::startDynamicHelp) and a PSOCK cluster load internet.so, and with it the tree's libcurl, with no request, so a later library(curl) still failed.** gamma, round-4 tree, env -i: both map <tree>/lib/libcurl.so.4 with CURL_CA_BUNDLE unset. Fix: a constructor in libcurl.c runs the rule at the module's load; setenv only when the value changes (no setenv on every request); tls-check.R's step 0 loads the module with libcurlVersion() and requires the export before any request. **Superseded by R-D62/R-D63: the export, and with it the constructor, are gone (patch 0011 is a1609ac's body again, with a new header paragraph); step 0 now requires CURL_CA_BUNDLE unset once the module is loaded** |
+| F80 | V | **On a linux whose OpenSSL is older than the vendored 3.6 (Ubuntu 22.04 and 24.04, RHEL 9 with OpenSSL 3.0), R's internet module cannot load once a library that needs the system's libssl.so.3 has loaded: the tree's libcurl.so.4 binds that libssl by soname and needs OPENSSL_3.2.0 ("version 'OPENSSL_3.2.0' not found"), and every download of the session fails.** gamma (Ubuntu 24.04, OpenSSL 3.0.13), round-4 linux-64 tree: dyn.load of a library linked to the system's libssl, then download.file, fails; the same tree with the TLS stack renamed (`lib*.so.N` -> `lib*.rz.N`) gives 866 bytes (b15/r5/iso/design/proto/r-order.log, bind.log). omega's OpenSSL 3.5.5 hid it. The reverse also held: a system libcurl loaded after R's module bound the tree's libcurl (F77), and one loaded before it was taken by R's module (omega, b15/r5/iso/linux/). R-D61's export fixes neither |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D60 | the Renviron line for F76 | **(a) `FONTCONFIG_FILE=${FONTCONFIG_FILE-fonts.conf}`, relative, looked up in FONTCONFIG_PATH**; (b) `R_ZIG_FONTCONFIG_FILE=${FONTCONFIG_PATH}/fonts.conf` and `FONTCONFIG_FILE=${FONTCONFIG_FILE-${R_ZIG_FONTCONFIG_FILE}}`; (c) `${FONTCONFIG_FILE-${FONTCONFIG_PATH}/fonts.conf}` | My default, 2026-12-04 (b15/DECISIONS.md). (c) stays literal: R's Renviron reader expands a default only when it is one whole ${...} term (b15/r5/fonts/verdict.md). (a) is one line with no new variable and passed on omega and omicron (arm64, x64); a user's FONTCONFIG_FILE or FONTCONFIG_PATH still wins. **Superseded by R-D63** |
+| R-D61 | what round 5 does about F77 | **(a) patched libcurl.c sets CURL_CA_BUNDLE (when unset) to the CA file it already picks, at internet module load, and a traced CI check loads a libcurl-using package after a download, in round 5 (#61)** (the menu's other options are not in b15/DECISIONS.md) | The user's choice (a), 2026-12-04 (b15/DECISIONS.md). **Superseded by R-D62 and R-D63** (the export is gone; the traced check stays, D1) |
+| R-D62 | F77's rule and its CI check | D1: **add the traced CI check in round 5**; D2 (the export's scope): **neither linux-only nor linux and macOS: one solution that works on every OS the same way** ("Find a single solution that work for all OS's in a uniform way"); D3: keep the fonts opt-out switch (D154, build 16+) | The user, 2026-12-04 (b15/DECISIONS.md). The rule, from b15/r5/iso/verdict.md: R's own modules use the tree's private libraries and configure them themselves; packages always use their own libraries with their own configuration; nothing is exported. It holds on linux with private sonames (omega, every case), on macOS with no change (two-level namespace; omicron, with a negative control), on Windows with no change (R's libcurl is Schannel, package libcurl and OpenSSL static; read, not run). No opt-out: a switch would bring F77 and F80 back as a second layout to test |
+| R-D63 | the private set on linux, macOS, scope | private set: **(a) computed: the closure of lib/R/modules/internet.so minus the closure of every other tree binary (12 libraries today: curl, ssl, crypto, ssh2, nghttp2, psl, gssapi_krb5, krb5, k5crypto, krb5support, com_err, keyutils)**, (b) a fixed list, (c) curl, ssl and crypto only; macOS: **(a) no change for now** (depends on the redesign row), (b) install names too; scope: (a) the TLS stack only, **(b) also fontconfig now: a private libfontconfig, the FONTCONFIG_* lines dropped from etc/Renviron, and R's cairo module loading the tree's configuration itself, as patch 0011 does for curl**; glib and X11 to the backlog | The user, 2026-12-04 (b15/DECISIONS.md), with a backlog row to redesign the vendored dependencies (N15-31): r-zig/libs-built libraries with no baked paths on all six platforms, one mechanism everywhere |
+| R-D71 | patch 0020 when the user set FONTCONFIG_PATH alone | **(a) the module loads the relative "fonts.conf", which fontconfig looks up in that path, and makes it current**; (b) the module does nothing, NOTES.md tells such users to set FONTCONFIG_FILE too | The user's choice (a), 2026-12-04 (b15/DECISIONS.md; b15/r5/isoimpl/verdict.md G2, verdict/fcpath.diff). linux's libfontconfig's default file is the build env's absolute fonts.conf, so without (a) a FONTCONFIG_PATH alone (HPC module files) would no longer be honoured, as round 4's relative Renviron line did. Its C compiles (zig cc -c on omega); the case itself is not run: one omega R build with FONTCONFIG_PATH alone and FC_DEBUG=1024 before CI |
+
+What round 5 does (R-D62, R-D63; b15/r5/isoimpl/impl/notes.md):
+
+- zigbuild/tools/vendor.zig, linux: `privatize` computes the private set
+  (R-D63 a) plus libfontconfig, renames each copy `.so.` -> `.rz.`
+  (libcurl.so.4 -> libcurl.rz.4: same length, no `.so` for a link to
+  find) and rewrites every ELF of the tree in place (`elfRename`:
+  DT_NEEDED, DT_SONAME, Verneed vn_file and the base Verdef name with
+  its vd_hash; refused when another reference into .dynstr points inside
+  a name, or at a longer string whose tail is a name: a tail-merged
+  string table; no patchelf). A copy is never renamed back, so a hand-run
+  `vendor copy` starts with `remove`, as build.zig's vendor step does.
+  `vendored`/`remove` and verify-helpers.sh's vendored_files map `.rz.`
+  back to the env's name; installBase records the copies by
+  it. Unit tests in vendor.zig.
+- Patch 0011: a1609ac's body (no export, no constructor), its header
+  saying why packages never bind this libcurl.
+- Patch 0020 (new): R_init_cairo makes R_HOME/../../etc/fonts/fonts.conf,
+  then its conf.d, fontconfig's current configuration, unless the user
+  set FONTCONFIG_FILE or FONTCONFIG_PATH (a FONTCONFIG_PATH alone gets
+  that path's fonts.conf loaded by the module: linux's libfontconfig
+  would read the build env's absolute default; linux and macOS; build.zig
+  defines R_ZIG_FONTCONFIG and links -lfontconfig where the tree ships
+  the configuration). The tree's fonts.conf loses its relative include
+  of conf.d, which fontconfig looks up in its compiled-in directory, the
+  build env's. etc/Renviron sets no fontconfig variable. cairo.so is the
+  tree's one user of fontconfig (no X11 module; the tree's Tk has no Xft).
+- Checks: tls-check.R requires CURL_CA_BUNDLE unset at start, once the
+  module is loaded, after requests (step 4: the user's own value wins
+  and stays); verify-tree.sh: the private names (SONAME equals the file
+  name, no ELF needs an original name, internet.so needs libcurl.rz.4),
+  on every OS no curl or OpenSSL headers, .pc files or unversioned
+  libraries, on Windows libcurl.dll imports no libssl/libcrypto, and no
+  FONTCONFIG line in etc/Renviron; verify-bundle.sh: the fonts check with
+  no fontconfig variable in R and fc_loaded as before, and R-D62 D1's
+  probe (scripts/rzcurlprobe.c, scripts/tls-bind.R: the system's libcurl
+  and R's in one process, both orders, linux under the strace guard
+  failing on a build-env CA file or a tree library opened by an
+  original private name; macOS by dyld's image list).
+- Review fixes (b15/r5/isoimpl/verdict.md): rzcurlprobe.c declares
+  dyld's two functions instead of including <mach-o/dyld.h>, whose enum
+  DYLD_BOOL redefines R's TRUE and FALSE (verify-package failed on both
+  macOS legs, omicron); the tls-bind strace guard traces with -ff (one
+  file per thread), so no open is split into "unfinished" and "resumed"
+  lines; elfRename also refuses a longer string whose tail is a name.
+  Residuals for N15-31: libcrypto.rz.3 still tries the build env's
+  ssl/openssl.cnf (its compiled-in OPENSSLDIR: missing on users'
+  machines, trust unaffected); private sonames do not stop global symbol
+  lookup, so a system libssl loaded RTLD_GLOBAL first gives
+  libcurl.rz.4 its OPENSSL_3.0.0 symbols from the system's (gamma,
+  dyn.load(local = FALSE); R's own loads are local).
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

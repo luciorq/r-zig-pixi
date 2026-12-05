@@ -494,6 +494,34 @@ compilers_standalone="  standalone:  extract ${archives[1]##*/} where you extrac
 preflight_stop="ERROR: this package needs the r-zig toolchain (compiled code or a configure script), which is incomplete (see above)"
 starts_line() { tr -d '\r' < "$1" | awk -v p="$2" 'index($0, p) == 1 { f = 1 } END { exit !f }'; }
 
+# fc_loaded <stdout> <dir>: fontconfig's FC_DEBUG=1024 trace in <stdout>
+# ("\tLoading config file from <file>[ done]"; paths as given, e.g.
+# <top>/lib/R/../../etc/fonts/...) names <dir>/fonts.conf first, only
+# files under <dir> (physical), and no "from memory" (fontconfig's
+# built-in configuration after "Cannot load default config file"). The
+# offending trace lines go to stderr. "Scanning config dir/file" lines
+# are not checked: a dir an include names prints its files as "Loading"
+# lines, and after the configuration fontconfig parses its compiled-in
+# template dir (<build env>/share/fontconfig/conf.avail) without applying
+# it ("Scanning config file"), which exists where the build env does (CI,
+# the build machine) and must not fail the check there.
+fc_loaded() {
+  local line p n first="" tab
+  tab="$(printf '\t')"
+  while IFS= read -r line; do
+    case "$line" in
+      "${tab}Loading config file from memory"*) n=memory ;;
+      "${tab}Loading config file from "*)
+        p="${line#"${tab}Loading config file from "}"; p="${p% done}"
+        n="$(cd "${p%/*}" 2> /dev/null && pwd -P)/${p##*/}" || n="missing:$p" ;;
+      *) continue ;;
+    esac
+    case "$line" in "${tab}Loading"*) [ -n "$first" ] || first="$n" ;; esac
+    case "$n/" in "$2"/*) ;; *) printf '%s\n' "$line" >&2; return 1 ;; esac
+  done < "$1"
+  [ "$first" = "$2/fonts.conf" ] || { echo "first configuration loaded: ${first:-none} (want $2/fonts.conf)" >&2; return 1; }
+}
+
 # --- Scenario 1: the base alone ---------------------------------------------
 extract "$base" "$lists/base"
 echo "== scenario 1: the base alone"
@@ -591,44 +619,59 @@ cat('bundle OK\n')
 
   # Fonts (every variant but minimal, which has no cairo; PHASE8 open
   # points D a, G a): svg() draws text in the generic families with no
-  # fontconfig error. unix: etc/Renviron points FONTCONFIG_PATH at the
-  # tree's etc/fonts, for R started through <top>/bin and as
-  # R_HOME/bin/R alike (without it fontconfig prints "Cannot load default
-  # config file"). Windows: R picks its fonts through Win32 and the tree
-  # ships no configuration, so no FONTCONFIG_PATH.
+  # fontconfig error. unix: R's cairo module makes the tree's
+  # etc/fonts/fonts.conf, then its conf.d, fontconfig's configuration when
+  # it loads (patch 0020), for R started through <top>/bin and as
+  # R_HOME/bin/R alike, and nothing is exported: FONTCONFIG_PATH and
+  # FONTCONFIG_FILE stay unset in R (b15-release R-D63; until build 15
+  # etc/Renviron set them). "No fontconfig error" is not enough: linux's
+  # libfontconfig has the build env's fonts.conf as its absolute default
+  # file, which exists on the runner, so a tree that read it passed here and
+  # failed everywhere else (b15-release F76). So fontconfig's own trace
+  # (FC_DEBUG=1024: TAB-led lines on stdout) must show the tree's fonts.conf
+  # loaded first, every file it loads under the tree's etc/fonts, and no
+  # built-in configuration ("from memory"); the build env's conf.avail,
+  # which it only scans, does not count (round 5's omega run). PANGOCAIRO_BACKEND=fc:
+  # macOS's pango draws through CoreText by default, where fontconfig is
+  # never loaded. Windows: R picks its fonts through Win32 and the tree
+  # ships no configuration.
   if [ "$VARIANT" != minimal ]; then
     cat > "$VERIFY_DIR/fonts.R" <<'RCODE'
+stopifnot(!nzchar(Sys.getenv("FONTCONFIG_PATH")), !nzchar(Sys.getenv("FONTCONFIG_FILE")))
 f <- tempfile(fileext = ".svg")
 svg(f)
 plot(1, main = "r-zig fonts")
 for (fam in c("sans", "serif", "mono")) text(1, 1, fam, family = fam)
 invisible(dev.off())
 stopifnot(file.size(f) > 1000)
-fc <- Sys.getenv("FONTCONFIG_PATH")
-if (.Platform$OS.type == "windows") {
-  if (nzchar(fc)) stop("FONTCONFIG_PATH is set (", fc, "); the Windows tree ships no configuration")
-} else if (!nzchar(fc) || !identical(normalizePath(fc), normalizePath(file.path(R.home(), "..", "..", "etc", "fonts")))) {
-  stop("FONTCONFIG_PATH is '", fc, "', not the tree's etc/fonts")
-}
-cat("fonts OK:", if (nzchar(fc)) fc else "no FONTCONFIG_PATH", "\n")
+# R exports no fontconfig variable (b15-release R-D63), before a cairo
+# device or after
+for (v in c("FONTCONFIG_PATH", "FONTCONFIG_FILE"))
+  if (nzchar(Sys.getenv(v))) stop(v, " is set in R (", Sys.getenv(v), "); R must export no fontconfig variable")
+cat("fonts OK: no fontconfig variable in R's environment\n")
 RCODE
     if [ "$OS" = windows ]; then
       runs=("$RSCRIPT")
       fonts_how="Rscript.exe"
-      fonts_path="$R_BINDIR:$sys32"
+      fonts_env=(PATH="$R_BINDIR:$sys32")
     else
       runs=("$RSCRIPT" "$RHD/bin/Rscript")
-      fonts_how="<top>/bin/Rscript and lib/R/bin/Rscript"
-      fonts_path=/usr/bin:/bin
+      fonts_how="<top>/bin/Rscript and lib/R/bin/Rscript, the tree's fonts.conf loaded by R's cairo module"
+      fonts_env=(PATH=/usr/bin:/bin FC_DEBUG=1024 PANGOCAIRO_BACKEND=fc)
+      fc_want="$(cd "$RHD/../../etc/fonts" && pwd -P)"
     fi
     for r in "${runs[@]}"; do
-      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" PATH="$fonts_path" "$r" --vanilla fonts.R) 2> "$VERIFY_DIR/fonts.err" ||
-        { cat "$VERIFY_DIR/fonts.err" >&2; echo "error: svg() text through $r" >&2; exit 1; }
+      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${fonts_env[@]}" "$r" --vanilla fonts.R) > "$VERIFY_DIR/fonts.out" 2> "$VERIFY_DIR/fonts.err" ||
+        { cat "$VERIFY_DIR/fonts.out" "$VERIFY_DIR/fonts.err" >&2; echo "error: svg() text through $r" >&2; exit 1; }
+      grep -v "$(printf '^\t')" "$VERIFY_DIR/fonts.out" || true
       if grep -qi 'fontconfig error' "$VERIFY_DIR/fonts.err"; then
         cat "$VERIFY_DIR/fonts.err" >&2
         echo "error: fontconfig errors through $r" >&2
         exit 1
       fi
+      [ "$OS" = windows ] || fc_loaded "$VERIFY_DIR/fonts.out" "$fc_want" ||
+        { grep "$(printf '^\t')" "$VERIFY_DIR/fonts.out" | head -80 >&2 || true
+          echo "error: fontconfig did not load (only) the tree's configuration through $r (FC_DEBUG=1024 above)" >&2; exit 1; }
     done
     echo "== fonts verified: svg() text in sans, serif and mono, no fontconfig error ($fonts_how)"
   fi
@@ -1346,6 +1389,83 @@ sn_run "$sn/probe" "$sn/probe.log" -- "$sn_r" CMD SHLIB foo.c ||
 sn_built probe "$sn/probe.log" "$sn/probe"
 if grep -q 'junk\.c' "$sn/probe.log"; then cat "$sn/probe.log" >&2; echo "error: R CMD SHLIB foo.c compiled junk.c" >&2; exit 1; fi
 sn_loads probe "$sn/probe" "{dyn.load('foo.$SO'); .C('foo', 0L)[[1]] == 1L}"
+
+# Packages never bind R's libcurl, nor R's module the system's (unix,
+# the toolchain pass; b15-release F77, F80, R-D62 D1, R-D63): the probe
+# (scripts/rzcurlprobe.c, built here with R CMD SHLIB) loads the system's
+# libcurl as a package linked to it does (linux libcurl.so.4, macOS
+# /usr/lib/libcurl.4.dylib) and makes one HTTPS request with its own
+# trust; scripts/tls-bind.R runs it after R's internet module (order A)
+# and before it (order B), each in a process of its own under env -i.
+# Both requests succeed, the probe's libcurl is not the tree's, the
+# tree's is loaded and R exports no CURL_CA_BUNDLE (tls-bind.R). linux,
+# where strace can trace (as the TLS check of scenario 1): no CA file
+# read from the build env, and no tree library opened by an original
+# private name (lib/libcurl.so.4 and the other lib/*.rz.* names as
+# .so., vendor.zig's privatize). No system libcurl, or no strace: a note
+# locally, an error in CI (cannot_check). Windows: no system libcurl;
+# R's is Schannel and packages link a static one (verify-tree.sh).
+if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
+  cp_dir="$sn/curlprobe"
+  mkdir -p "$cp_dir"
+  cp "$ROOT/scripts/rzcurlprobe.c" "$cp_dir/"
+  printf 'PKG_LIBS = -ldl\n' > "$cp_dir/Makevars"
+  sn_run "$cp_dir" "$cp_dir/build.log" -- "$sn_r" CMD SHLIB rzcurlprobe.c ||
+    { cat "$cp_dir/build.log" >&2; echo "error: R CMD SHLIB rzcurlprobe.c (the system-libcurl probe) failed" >&2; exit 1; }
+  bind_env="${CONDA_PREFIX:-}"
+  bind_strace=""
+  if [ "$OS" = linux ] && [ -n "$bind_env" ]; then
+    if command -v strace > /dev/null 2>&1 && strace -f -qq -e 'trace=?openat,?open' -o /dev/null /bin/true 2> /dev/null; then
+      bind_strace="$(command -v strace)"
+    else
+      cannot_check "strace unavailable or cannot trace; the tls-bind open check is skipped"
+    fi
+  fi
+  # the original names of the tree's private libraries, and the TLS
+  # stack's in any case (a tree without the rename)
+  bind_names="libcurl.so.4 libssl.so.3 libcrypto.so.3"
+  for f in "$BUNDLE_DIR"/lib/*.rz.*; do
+    [ -f "$f" ] || continue
+    n="${f##*/}"; bind_names="$bind_names ${n/.rz./.so.}"
+  done
+  bind_re="/($(printf '%s\n' $bind_names | sort -u | sed 's/\./\\./g' | paste -sd'|' -))\""
+  bind_ok=0
+  for order in A B; do
+    bind_out="$cp_dir/tls-bind-$order.out"
+    bind_cmd=("$R_BIN" --vanilla --no-echo -f "$ROOT/scripts/tls-bind.R" --args "$cp_dir/rzcurlprobe.$SO" "$order")
+    if [ -n "$bind_strace" ]; then
+      # -ff: one file per thread ($bind_trace.<tid>), so no open is split
+      # into "unfinished" and "resumed" lines (libcurl's resolver thread)
+      bind_trace="$cp_dir/tls-bind-$order.trace"
+      rm -f "$bind_trace".*
+      (cd "$cp_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin "$bind_strace" -ff -qq -e 'trace=?openat,?open' -o "$bind_trace" "${bind_cmd[@]}") > "$bind_out" 2>&1 ||
+        { cat "$bind_out" >&2; echo "error: tls-bind.R order $order: R's libcurl and the system's in one process (b15-release F77, F80)" >&2; exit 1; }
+    else
+      (cd "$cp_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin "${bind_cmd[@]}") > "$bind_out" 2>&1 ||
+        { cat "$bind_out" >&2; echo "error: tls-bind.R order $order: R's libcurl and the system's in one process (b15-release F77, F80)" >&2; exit 1; }
+    fi
+    sed -n 's/^TLS-bind: /   tls-bind: /p' "$bind_out"
+    if grep -q '^TLS-bind: no system libcurl' "$bind_out"; then
+      cannot_check "no system libcurl to load (order $order); packages' binding not checked"
+      break
+    fi
+    grep -q "^TLS-bind: order $order OK" "$bind_out" || continue
+    if [ -n "$bind_strace" ]; then
+      opened_ca="$(cat "$bind_trace".* | grep -oE "\"$bind_env/[^\"]*\"" | tr -d '"' | sort -u | grep -E 'cacert|ca-bundle|cert\.pem|/certs(/|$)' || true)"
+      [ -z "$opened_ca" ] ||
+        { echo "error: tls-bind.R order $order read trust anchors from the build env (b15-release F77):" >&2; printf '  %s\n' $opened_ca >&2; exit 1; }
+      opened_orig="$(cat "$bind_trace".* | grep -F "\"$BUNDLE_DIR/" | grep -E "$bind_re" | grep -E '\) = [0-9]+$' || true)"
+      [ -z "$opened_orig" ] ||
+        { echo "error: tls-bind.R order $order opened a tree library by its original name (b15-release F77, F80):" >&2; printf '%s\n' "$opened_orig" | head -5 >&2; exit 1; }
+    fi
+    bind_ok=$((bind_ok + 1))
+  done
+  if [ "$bind_ok" = 2 ]; then
+    echo "== packages' libcurl verified apart from R's: the system's and the tree's in one process, either order, both HTTPS requests OK${bind_strace:+, no build-env CA file and no tree library by its original name opened} (b15-release F77, F80)"
+  else
+    echo "== packages' libcurl: not checked here (offline or no system libcurl; tls-bind lines above)"
+  fi
+fi
 
 # Rcpp's sourceCpp: C++ (an exception thrown and caught: the C++
 # runtime), a header from CLINK_CPPFLAGS; no rpath and no shared C++

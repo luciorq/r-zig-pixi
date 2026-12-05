@@ -57,6 +57,16 @@ every change to the conda packages.
 - They are published only by the release workflow, after the conda
   packages (`.github/devdocs/RELEASE.md`); the linux binary package
   repository moves to GitHub Pages and is still unpublished.
+- etc/Renviron no longer sets FONTCONFIG_PATH or FONTCONFIG_FILE: R's
+  cairo devices load the archive's fonts.conf themselves (unless you set
+  either variable), and programs R starts keep their own fontconfig
+  setup.
+- On linux, R's own libcurl, OpenSSL (with libssh2, nghttp2, libpsl and
+  krb5) and fontconfig have private names (`lib*.rz.N`). A package built
+  against the system's libcurl, OpenSSL or fontconfig uses the system's,
+  with its CA store, whichever loads first; on systems with OpenSSL 3.0
+  (Ubuntu 22.04 and 24.04) R's downloads no longer fail after such a
+  package loaded.
 
 ### Known issue: some Fortran packages do not compile on macOS
 

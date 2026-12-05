@@ -234,9 +234,11 @@ path_re() {
 # beside R's own DLLs, none of which has a namesake in the env) whose name
 # the env's Library/bin has. A library the env no longer has (a soname
 # bump, after a `pixi update`) is not recognised, and stays in the tree
-# until the tree is removed.
+# until the tree is removed. linux: a copy with a private name
+# (libcurl.rz.4, vendor.zig's privateName) by its env name
+# (libcurl.so.4; b15-release F77, F80).
 vendored_files() {
-  local f
+  local f n
   if [ "$OS" = windows ]; then
     for f in "$1"/Library/lib/R/bin/x64/*.dll; do
       [ -f "$f" ] && [ -f "$2/Library/bin/${f##*/}" ] && printf '%s\n' "$f"
@@ -244,7 +246,11 @@ vendored_files() {
   else
     for f in "$1"/lib/*; do
       [ -d "$f" ] && continue
-      { [ -e "$2/lib/${f##*/}" ] || [ -L "$2/lib/${f##*/}" ]; } && printf '%s\n' "$f"
+      n="${f##*/}"
+      if [ "$OS" = linux ]; then
+        case "$n" in *.rz.*) n="${n/.rz./.so.}" ;; *.rz) n="${n%.rz}.so" ;; esac
+      fi
+      { [ -e "$2/lib/$n" ] || [ -L "$2/lib/$n" ]; } && printf '%s\n' "$f"
     done
   fi
   return 0
