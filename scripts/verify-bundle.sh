@@ -1397,13 +1397,15 @@ sn_loads probe "$sn/probe" "{dyn.load('foo.$SO'); .C('foo', 0L)[[1]] == 1L}"
 # /usr/lib/libcurl.4.dylib) and makes one HTTPS request with its own
 # trust; scripts/tls-bind.R runs it after R's internet module (order A)
 # and before it (order B), each in a process of its own under env -i.
-# Both requests succeed, the probe's libcurl is not the tree's, the
-# tree's is loaded and R exports no CURL_CA_BUNDLE (tls-bind.R). linux,
-# where strace can trace (as the TLS check of scenario 1): no CA file
-# read from the build env, and no tree library opened by an original
-# private name (lib/libcurl.so.4 and the other lib/*.rz.* names as
-# .so., vendor.zig's privatize). No system libcurl, or no strace: a note
-# locally, an error in CI (cannot_check). Windows: no system libcurl;
+# The probe's libcurl is not the tree's, the tree's is loaded and R
+# exports no CURL_CA_BUNDLE, offline too, and both requests succeed; a
+# request's network error (not a certificate's) makes that order a skip
+# (tls-bind.R; b15-release F82). linux, where strace can trace (as the
+# TLS check of scenario 1), offline too: no CA file read from the build
+# env, and no tree library opened by an original private name
+# (lib/libcurl.so.4 and the other lib/*.rz.* names as .so., vendor.zig's
+# privatize). No system libcurl, or no strace: a note locally, an error
+# in CI (cannot_check). Windows: no system libcurl;
 # R's is Schannel and packages link a static one (verify-tree.sh).
 if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
   cp_dir="$sn/curlprobe"
@@ -1449,7 +1451,7 @@ if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
       cannot_check "no system libcurl to load (order $order); packages' binding not checked"
       break
     fi
-    grep -q "^TLS-bind: order $order OK" "$bind_out" || continue
+    # the opens are checked offline too: the libraries load either way
     if [ -n "$bind_strace" ]; then
       opened_ca="$(cat "$bind_trace".* | grep -oE "\"$bind_env/[^\"]*\"" | tr -d '"' | sort -u | grep -E 'cacert|ca-bundle|cert\.pem|/certs(/|$)' || true)"
       [ -z "$opened_ca" ] ||
@@ -1458,12 +1460,13 @@ if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
       [ -z "$opened_orig" ] ||
         { echo "error: tls-bind.R order $order opened a tree library by its original name (b15-release F77, F80):" >&2; printf '%s\n' "$opened_orig" | head -5 >&2; exit 1; }
     fi
+    grep -q "^TLS-bind: order $order OK" "$bind_out" || continue
     bind_ok=$((bind_ok + 1))
   done
   if [ "$bind_ok" = 2 ]; then
     echo "== packages' libcurl verified apart from R's: the system's and the tree's in one process, either order, both HTTPS requests OK${bind_strace:+, no build-env CA file and no tree library by its original name opened} (b15-release F77, F80)"
   else
-    echo "== packages' libcurl: not checked here (offline or no system libcurl; tls-bind lines above)"
+    echo "== packages' libcurl: requests not checked here (offline or no system libcurl; tls-bind lines above)"
   fi
 fi
 
