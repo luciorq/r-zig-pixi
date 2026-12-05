@@ -1199,6 +1199,24 @@ What round 5 does (R-D62, R-D63; b15/r5/isoimpl/impl/notes.md):
   libcurl.rz.4 its OPENSSL_3.0.0 symbols from the system's (gamma,
   dyn.load(local = FALSE); R's own loads are local).
 
+## CI round 5 on 089d87e: F81, F82 (PR #61, round 6, 2026-12-05)
+
+Round 5 (head 089d87e): build-r on the PR 47471318059 and the two
+build-r dispatches 47471325438 and 47471328390; stress 47471312904
+(distribution both), 47471315907 (upstream zig), 47471318912 (full),
+47471321476 (openblas), 47471323478 (windows-11-arm conda, rustup and
+cgo: success); upstream-zig 47471317930. Every linux and macOS build-r
+leg that ran passed, save the one of F82; every Windows build-r leg
+failed at F81, before R was built, so Windows' build and checks did not
+run in this round.
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F81 | V | **vendor.zig's test of the private names failed on every Windows host, 23 legs.** "rzig tests" step, test "linux: internet.so's own closure and libfontconfig get private names ...": `expected error.FileNotFound, found void`; its summary line named libfontconfig.rz.1 only (3 names in 3 files). privatize found R's module by `endsWith(path, "/lib/R/modules/internet.so")`, and Dir.walk on a Windows host gives the directories of a path with `\`, so no binary was the module and its closure got no private names. The linux tree is built on linux, so the tree was not affected; the test runs on every host. Now isInternetModule accepts `\` for each `/`, with a test of its own. A Windows x86_64 build of vendor.zig's tests run on the Windows test host: 089d87e's fails with CI's message, the fix passes 10 of 10; linux rzig-test 70 of 70 |
+| F82 | V | **tls-bind.R failed on a network error of the system's libcurl.** macos-15-intel / minimal (job 145530601722), verify-package: order A printed "offline, requests skipped" (code 28, a DNS timeout); in order B R's request succeeded and the probe's timed out (code 28), and tls-bind.R failed: only R's side had an offline branch. Now the checks that need no request (the probe's libcurl is not the tree's, the tree's libcurl is loaded, no tree library by an original name, no CURL_CA_BUNDLE) run first in either order; a certificate error of either request fails (codes 35, 58, 60, 77, 83, or the message); any other error of either makes the order a skip line; probe code -2 fails. verify-bundle.sh runs the strace open checks on an offline order too. Run on the linux build host against the slim tree: online A and B OK; an unresolvable host A and B skip (rc 0), also with the build env moved aside; an expired certificate fails in A and B (code 60 from either side) |
+| R5-N1 | V | stress 47471312904 macos-15-intel / tree: 5 downloads "Could not resolve hostname" (RcppParallel, charport, fstcore, libgeos, filelock) within 6 s, so 7 rows (!) skipped or download-failed; every other row as expected (foldconst and foldconst77 fail-package, their macOS expect). The network (R4-N2's kind; the package cache is in the backlog) |
+| R5-N2 | V for the rows, I for the cause | stress 47471315907 ubuntu-latest / tree (upstream zig): ps's download "SSL connect error" 3 times, so rstan (!) skipped; the other 123 dependencies downloaded with the same R. No certificate text: a connection error to the mirror. The same tree's TLS checks passed in build-r |
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests
