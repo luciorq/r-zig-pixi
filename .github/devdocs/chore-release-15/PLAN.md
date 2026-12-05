@@ -374,7 +374,8 @@ phase; SOURCE_DATE_EPOCH 1796317582):
 The list in chore-release-12/BACKLOG.md, "6c". Status from CI round 2
 (V) unless the line says otherwise; round 3 repeats every pass below
 (V, b15/ci3r/read-build/notes.md, read-stress/notes.txt), round 4 again
-but its five failures (Gate on 7701375), and round 5 is the final gate. Log paths are under b15/ci2r/.
+but its five failures (Gate on 7701375), and round 5 is the final
+gate. Log paths are under b15/ci2r/.
 
 | item | status | evidence |
 |---|---|---|
@@ -395,7 +396,7 @@ but its five failures (Gate on 7701375), and round 5 is the final gate. Log path
 | CA-4 (openblas threads) | not slower: the arm64 openblas contract took 177, 188 and 198 s against default's 204, 205 and 192 s (PR, A, B) | V: build-linux/step-times.tsv |
 | The DLL scan (dispatch 1 Windows, "all UCRT"; not a 6c line, the handover's (c)3) | no CI source: no dllscan in the workflows, stress scripts or logs (round 3 the same). The hosts' scans of the full Windows stress: 120 DLLs, 0 bad imports, 0 msvcrt, all UCRT, the synchronization API set only in gifski.dll and magick.dll (kappa and delta's VM, round 2; kappa round 2 of b15-langs, PLAN.md:826-828) | V: b15/final/chain-kappa-r2/logs/kappa/all-cf/dllscan.log:1-2, chain-vm-r2/logs/vm/all-cf/dllscan.log:1-2 |
 | ST12 | sent 2026-12-02 (next section) | V |
-| C-1 on the hosts (R4-N4) | open: after round 5's isolation tests, omega's linux-64 toolchain groups and omicron's macOS build-tools at SOURCE_DATE_EPOCH 1796384902 against dispatch A's shas | b15/ci4r/critic/A-tc.txt; b15-release R4-N4 |
+| C-1 on the hosts (R4-N4) | met on 7701375 (V): omega linux-64 (umask 0002) compilers, build-tools and extras, and omicron osx-arm64 (umask 0022) the same three, at SOURCE_DATE_EPOCH 1796384902, all byte-identical to dispatch A 47328519835; osx-64, linux-aarch64, Windows and upstream-zig archives not rebuilt on a host | V: b15/fixround-r5/c1-host/notes.md, omega/sha256.txt, mac/sha256.txt; b15/ci4r/critic/A-tc.txt; b15-release R4-N4 |
 
 ## ST12: the stress lane's message to libs-zig-pixi
 
