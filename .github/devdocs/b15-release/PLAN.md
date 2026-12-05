@@ -1096,6 +1096,23 @@ verdicts verdict.md and verdict2.md).
 
 - Not changed here, the same pattern: release-check.yaml:154 (`mv "$root"` right after relocate-check.R), and verify-bundle.sh's other `rm -rf` of directories R, zig or make used (lines 216, 883, 1374, 1765, 1786, 2184, 2218, 2822, 2952, 2956, 3226) and its two executables moved aside after they ran (214, 2997, 3022). tree_retry is defined in the toolchain-pass block; using it there means moving it to the top of the script. A backlog row if F73 is seen at one of them.
 
+## F74, F75: pkg-parity's argv mismatch on windows-11-arm (PR #61, after round 4, 2026-12-04)
+
+In CI round 4 (head 7701375) build dispatch run 47328523619's
+windows-11-arm default leg (job 145095218956) failed in pkg-parity's
+tier 1 for cli: the step printed `0a1` and one `zig-cc: ... -c ansi.c
+...` line and nothing else. Studies: b15/r5/parity/investigate/notes.md
+and b15/r5/parity/verify/notes.md (a second, skeptical reading).
+
+| id | tag | finding and evidence |
+|---|---|---|
+| F74 | V | **pkg-parity's `{ diff ... \| head -20 >&2; fail ...; }` ended the script before `fail` named the check.** diff exits 1 on a difference, and under pipefail that status ends the script inside the group (it follows the last `\|\|`). F72's trap record of the job says so: `at: scripts/pkg-parity.sh:232`, `command: head -20 1>&2`, `pipestatus=1 0` (b15/ci4r/art/errtrap-47328523619/). Six such groups (the exports and argv checks of tier 1, R CMD SHLIB and H8, and the pkgload output). Now `\|\| true` after each `head`; a local run under `set -Eeuo pipefail` with an ERR trap reaches `fail` with no trap record |
+| F75 | V for which side, I for the cause | **The zig path's install log lacked one of cli's 29 rzig trace lines; the builds were the same.** `diff zig make` printed `0a1 >` only, so the zig list is the make list less the ansi.c command (GNU diff 3.10: a line missing on the left gives `0a1`, a second ansi.c on the right `1a2`). Every other Windows cli comparison of rounds 3 and 4, 42 of them (17 windows-11-arm, two of them legs of the same run; 25 windows-latest), gives "185 exports and 29 rzig command lines identical"; linux and macOS give 27. The leg's other checks passed: 185 identical exports (ansi.o linked), the tier 1 line, no make recipe, no zig build runner. cli 3.6.6 has only src/Makevars (PKG_CPPFLAGS, PKG_CFLAGS, PKG_LIBS); ansi.c sorts first, so its compile is among the first four tier 1 starts together. rzig's child writes each trace line with one `writeAll` to the stderr it inherited from bash's `> log 2>&1` (main.zig, Ctx.warn) and drops a failed write (`catch {}`). One miss in about 3,000 traced command lines of rounds 2 to 4. Left open: whether the line was not written, written over, or glued to a line with no newline; the logs stayed on the runner |
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| R-D59 | what this wave does about F75 | **(a) keep the evidence: on any argv mismatch pkg-parity prints, per log, rzig's trace lines by kind and make's compile echoes, and the differing source's lines in both raw logs with their bytes (cat -A); build-r.yaml uploads build/pkg-parity-*/logs when that step or one before it fails (7 days); round 4's leg is a flake to rerun**; (b) (a) and a loop of cli's tier 1 on the windows-11-arm VM to find the cause now; (c) (a) and RZIG_TRACE=<file>, an append-only trace file per run, with a failed trace write reported | The user's choice (a), 2026-12-04 (b15/DECISIONS.md). The next occurrence shows which of the three it is, and the fix follows from that; (c) changes rzig with the cause unknown |
+
 ## Not done here, and why
 
 - SR6 ran in the Test stage (F29 to F31, F34, F35, F39, the tests

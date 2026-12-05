@@ -219,6 +219,17 @@ jobs:
       # on PATH (scripts/pkg-parity.sh).
       - name: Package parity (rzig build against make)
         run: pixi run -e ${{ inputs.env }} pkg-parity
+      # The two paths' install logs and argv lists, when this step (or one
+      # before it) failed: round 4's mismatch (b15-release F75) could not
+      # be read, as they stayed on the runner.
+      - name: Upload pkg-parity's logs (F75 diagnostics)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pkg-parity-logs-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: build/pkg-parity-*/logs
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Regression suite (Examples/Specific/Reg)
         run: pixi run -e ${{ inputs.env }} check
       # check's lists, then both sets as an artifact (7 days): the
