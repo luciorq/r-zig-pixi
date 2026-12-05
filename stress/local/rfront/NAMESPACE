@@ -1,0 +1,2 @@
+useDynLib(rfront, .registration = TRUE, .fixes = "C_")
+export(front_ends, rf)

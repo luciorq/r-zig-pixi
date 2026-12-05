@@ -1,0 +1,11 @@
+Package: cgo
+Version: 0.1
+Title: Go Code Through cgo, Linked by R's Toolchain
+Description: Written for r-zig's stress suite (stress/README.md). Its
+    src/Makevars builds a Go package as a C archive with cgo, whose C
+    compiler is R's (rzig), and links it into the package's shared
+    object: the Go runtime starts its threads inside R.
+License: GPL-3
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>
+SystemRequirements: Go (cgo)

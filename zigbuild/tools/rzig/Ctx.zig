@@ -78,6 +78,13 @@ dry_run: bool = false,
 /// The switches `on` warned about (a value neither on nor off), so that
 /// a switch several parts of a command read (RZIG_TRACE) warns once.
 switches_warned: std.ArrayList([]const u8) = .empty,
+/// rzig as rustc's dlltool (main.zig's `quiet`): the warnings of a
+/// command that goes on are not printed (a switch's value that is neither
+/// on nor off, `on`; a path variable that does not resolve,
+/// environment.named), as rustc takes any stderr of dlltool as its
+/// failure (b15-langs F16, final review RZ-1). What stops the command is
+/// still said.
+quiet: bool = false,
 
 pub const EnvRoot = struct { name: []const u8, value: []const u8, root: ?[]const u8 };
 
@@ -101,7 +108,7 @@ pub fn on(ctx: *Ctx, name: []const u8) bool {
                 if (mem.eql(u8, w, name)) break;
             } else {
                 ctx.switches_warned.append(ctx.arena, name) catch {};
-                ctx.warn(onoff.message, .{ name, v.? });
+                if (!ctx.quiet) ctx.warn(onoff.message, .{ name, v.? });
             }
             return false;
         },

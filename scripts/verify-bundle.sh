@@ -31,7 +31,12 @@
 #      first (feat-shlib-rzig-build); hermetic-check.sh's tier 0/1 on the
 #      extracted tree, where the install preflight stops a compiled
 #      package with the compilers' text; TLS trust with the shipped CA
-#      bundle and nothing from the build env (unix).
+#      bundle and nothing from the build env (unix). Then, when dist/
+#      has the flavor's recommended packages' archive (package-
+#      recommended; b15-release SR1), it extracted over the base:
+#      recipe/test-recommended.R under the same clean environment, with
+#      no group (README: they need none); its files are removed again
+#      after, so the scenarios below see the base as before.
 #   2. + compilers: the group holds flang, TC/flang (phase 6, B9), and
 #      nothing else reaches it: no .cfg anywhere in the extracted tree and
 #      no flang on the check mode's PATH; rzig's check mode finds the
@@ -116,8 +121,9 @@
 #      under R CMD, R
 #      CMD check's nm (UserNM, PHASE7 open point H), and, where Git for
 #      Windows' MSYS is installed, the same with its usr\bin first on PATH
-#      (with a configure.win that runs its diff and cygpath through TC's
-#      sh) and after it (PHASE7 open point M, amendment Am4). Every OS, with no zig (TC/zig's binary moved
+#      (with a configure.win that runs diff and cygpath through TC's sh,
+#      busybox-w32's and the group's cygpath since build 15) and after it (PHASE7 open point
+#      M, amendment Am4). Every OS, with no zig (TC/zig's binary moved
 #      aside): a package with a configure script stops in the preflight
 #      with the compilers' text, and with R_ZIG_NO_PREFLIGHT=1 gets past
 #      it, runs its configure and fails in the compile (C26).
@@ -126,6 +132,13 @@
 #      name cmake gets the preflight's note and stops in its configure;
 #      after it, rzig's check under R CMD finds TC/cmake/bin/cmake, and
 #      that package installs and loads.
+#   5. (the toolchain pass) every archive extracted again by the OS's own
+#      tools (unix /usr/bin/tar; Windows System32's tar.exe, and R's
+#      untar for the .tar.xz) into a non-ASCII root, where
+#      scripts/relocate-check.R builds and loads packages; the root
+#      renamed, they load again and one more builds (b15-release SR5);
+#      Windows: each archive's longest member path within 150
+#      characters (MAX_PATH).
 # Two passes (feat-standalone-toolchain phase 5; PHASE5 open points F, G,
 # S): `verify-bundle.sh [toolchain|build]`. The toolchain pass, the
 # default, is what a user of the archives gets: no ZIG_BIN and no zig
@@ -245,7 +258,9 @@ if [ -n "$compile_time" ]; then
   printf '%s\n' "$compile_time" | sed 's/^/  /' >&2
   exit 1
 fi
-# and on linux libstdc++'s shims (base_extra_files; feat-linux-libstdcxx)
+# and on linux libstdc++'s shims (base_extra_files; feat-linux-libstdcxx),
+# on Windows rzig's usr/bin/dlltool.exe (b15-langs Q2 A): the base
+# archive's only file in the build-tools group's directory
 names=" $(rzig_names) $(link_object) $(base_extra_files) "
 not_rzig=""
 while IFS= read -r m; do
@@ -257,7 +272,7 @@ if [ -n "$not_rzig" ]; then
 fi
 for f in $(base_extra_files); do
   grep -qxF "$tc/$f" "$lists/base" ||
-    { echo "error: ${base##*/} has no $tc/$f (base_extra_files; feat-linux-libstdcxx)" >&2; exit 1; }
+    { echo "error: ${base##*/} has no $tc/$f (base_extra_files; feat-linux-libstdcxx, b15-langs Q2 A)" >&2; exit 1; }
 done
 lo_word=""
 if [ -n "$(link_object)" ]; then
@@ -266,7 +281,7 @@ if [ -n "$(link_object)" ]; then
   lo_word=" and its $(link_object)"
 fi
 extra_word=""
-[ -z "$(base_extra_files)" ] || extra_word=" and the shims $(base_extra_files)"
+[ -z "$(base_extra_files)" ] || extra_word=" and $(base_extra_files)"
 # Each group archive holds only its group's directories (env.sh's
 # group_dirs), as unpack-toolchain.sh requires, and no file is in two of
 # the three archives.
@@ -280,13 +295,31 @@ for group in $TOOLCHAIN_GROUPS; do
   [ -z "$bad" ] ||
     { echo "error: ${a##*/} has members outside $tc/{${dirs_re//|/,}}/ (the $group group's directories):" >&2; printf '%s\n' "$bad" | sed 's/^/  /' >&2; exit 1; }
 done
+# The recommended packages' archive, when dist/ has one for this flavor
+# (package-recommended; CI's recommended legs, b15-release SR1): its
+# .sha256, files under R_HOME/library/<package>/ only (which 15, R
+# itself checks after extracting it, in scenario 1), and in the check
+# below.
+recommended="$ROOT/dist/R-$R_VERSION-$FLAVOR-$PLAT-recommended.$ARCHIVE_EXT"
+if [ -f "$recommended" ]; then
+  (cd "$ROOT/dist" && sha256sum -c --quiet "${recommended##*/}.sha256") ||
+    { echo "error: ${recommended##*/} does not match ${recommended##*/}.sha256" >&2; exit 1; }
+  archive_files "$recommended" | LC_ALL=C sort > "$lists/recommended"
+  lib_re="^${TOP//./\\.}/$RH/library/[^/]+/"
+  bad="$(grep -Ev "$lib_re" "$lists/recommended" || true)"
+  [ -z "$bad" ] ||
+    { echo "error: ${recommended##*/} has members outside $TOP/$RH/library/<package>/:" >&2; printf '%s\n' "$bad" | sed 's/^/  /' >&2; exit 1; }
+  group_lists+=("$lists/recommended")
+else
+  recommended=""
+fi
 both="$(cat "$lists/base" "${group_lists[@]}" | LC_ALL=C sort | uniq -d)"
 if [ -n "$both" ]; then
   echo "error: files in more than one archive (extracted into one directory, one archive would overwrite the other's):" >&2
   printf '%s\n' "$both" | sed 's/^/  /' >&2
   exit 1
 fi
-echo "== file lists: ${base##*/} is the R tree ($(wc -l < "$lists/base" | tr -d ' ') files and links), nothing compile-time in it and only rzig${lo_word}${extra_word} in $tc; $(for g in $TOOLCHAIN_GROUPS; do printf '%s %s, ' "$g" "$(wc -l < "$lists/$g" | tr -d ' ')"; done)each under its own directories; no file in two archives"
+echo "== file lists: ${base##*/} is the R tree ($(wc -l < "$lists/base" | tr -d ' ') files and links), nothing compile-time in it and only rzig${lo_word}${extra_word} in $tc; $(for g in $TOOLCHAIN_GROUPS ${recommended:+recommended}; do printf '%s %s, ' "$g" "$(wc -l < "$lists/$g" | tr -d ' ')"; done)each under its own directories; no file in two archives"
 
 # extract <archive> <list>: into the one directory, then every member of
 # the list is there (unzip -n skips a file that exists; the lists being
@@ -425,7 +458,7 @@ fcconf_pkg() {
   for f in configure configure.win; do
     cat > "$d/$f" <<'CONFIGURE'
 #!/bin/sh
-case `uname -s` in MINGW*|MSYS*|CYGWIN*) x=.exe ;; *) x= ;; esac
+case `uname -s` in MINGW*|MSYS*|CYGWIN*|Windows_NT*) x=.exe ;; *) x= ;; esac
 FC=`"${R_HOME}/bin/R$x" CMD config FC | tr -d '\r'`
 rm -f conftest$x
 $FC -o conftest$x conftest.f || { echo "fcconf: $FC could not compile and link conftest.f"; exit 1; }
@@ -444,8 +477,11 @@ CONFIGURE
 # for gcc.exe too, then what is missing; then the group's first line:
 # zigbuild/tools/rzig/check.zig and groups.zig, B35). starts_line <file>
 # <text>: a line of the file starts with the text (CRs dropped).
-no_zig_line="zig-cc: no zig (ZIG_BIN, R_HOME/bin/toolchain/zig, the environment's bin, PATH, python3 -m ziglang)"
-no_flang_line="zig-cc: no flang (R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)"
+# On Windows rzig asks python after python3 (a venv there has no
+# python3.exe: zigbuild/tools/rzig/find_zig.zig, b15-wheel D15).
+if [ "$OS" = windows ]; then zig_pythons="python3 or python"; else zig_pythons=python3; fi
+no_zig_line="zig-cc: no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/zig, the environment's bin, PATH, $zig_pythons -m ziglang)"
+no_flang_line="zig-cc: no flang (R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)"
 no_make_line="zig-cc: no make on PATH"
 compilers_head="Compiling needs the r-zig compilers for R $R_VERSION on $PLAT: "
 build_tools_head="Building packages needs the r-zig build tools for R $R_VERSION on $PLAT: "
@@ -457,6 +493,34 @@ compilers_standalone="  standalone:  extract ${archives[1]##*/} where you extrac
 # R runs alike [tests-T11]
 preflight_stop="ERROR: this package needs the r-zig toolchain (compiled code or a configure script), which is incomplete (see above)"
 starts_line() { tr -d '\r' < "$1" | awk -v p="$2" 'index($0, p) == 1 { f = 1 } END { exit !f }'; }
+
+# fc_loaded <stdout> <dir>: fontconfig's FC_DEBUG=1024 trace in <stdout>
+# ("\tLoading config file from <file>[ done]"; paths as given, e.g.
+# <top>/lib/R/../../etc/fonts/...) names <dir>/fonts.conf first, only
+# files under <dir> (physical), and no "from memory" (fontconfig's
+# built-in configuration after "Cannot load default config file"). The
+# offending trace lines go to stderr. "Scanning config dir/file" lines
+# are not checked: a dir an include names prints its files as "Loading"
+# lines, and after the configuration fontconfig parses its compiled-in
+# template dir (<build env>/share/fontconfig/conf.avail) without applying
+# it ("Scanning config file"), which exists where the build env does (CI,
+# the build machine) and must not fail the check there.
+fc_loaded() {
+  local line p n first="" tab
+  tab="$(printf '\t')"
+  while IFS= read -r line; do
+    case "$line" in
+      "${tab}Loading config file from memory"*) n=memory ;;
+      "${tab}Loading config file from "*)
+        p="${line#"${tab}Loading config file from "}"; p="${p% done}"
+        n="$(cd "${p%/*}" 2> /dev/null && pwd -P)/${p##*/}" || n="missing:$p" ;;
+      *) continue ;;
+    esac
+    case "$line" in "${tab}Loading"*) [ -n "$first" ] || first="$n" ;; esac
+    case "$n/" in "$2"/*) ;; *) printf '%s\n' "$line" >&2; return 1 ;; esac
+  done < "$1"
+  [ "$first" = "$2/fonts.conf" ] || { echo "first configuration loaded: ${first:-none} (want $2/fonts.conf)" >&2; return 1; }
+}
 
 # --- Scenario 1: the base alone ---------------------------------------------
 extract "$base" "$lists/base"
@@ -555,44 +619,59 @@ cat('bundle OK\n')
 
   # Fonts (every variant but minimal, which has no cairo; PHASE8 open
   # points D a, G a): svg() draws text in the generic families with no
-  # fontconfig error. unix: etc/Renviron points FONTCONFIG_PATH at the
-  # tree's etc/fonts, for R started through <top>/bin and as
-  # R_HOME/bin/R alike (without it fontconfig prints "Cannot load default
-  # config file"). Windows: R picks its fonts through Win32 and the tree
-  # ships no configuration, so no FONTCONFIG_PATH.
+  # fontconfig error. unix: R's cairo module makes the tree's
+  # etc/fonts/fonts.conf, then its conf.d, fontconfig's configuration when
+  # it loads (patch 0020), for R started through <top>/bin and as
+  # R_HOME/bin/R alike, and nothing is exported: FONTCONFIG_PATH and
+  # FONTCONFIG_FILE stay unset in R (b15-release R-D63; until build 15
+  # etc/Renviron set them). "No fontconfig error" is not enough: linux's
+  # libfontconfig has the build env's fonts.conf as its absolute default
+  # file, which exists on the runner, so a tree that read it passed here and
+  # failed everywhere else (b15-release F76). So fontconfig's own trace
+  # (FC_DEBUG=1024: TAB-led lines on stdout) must show the tree's fonts.conf
+  # loaded first, every file it loads under the tree's etc/fonts, and no
+  # built-in configuration ("from memory"); the build env's conf.avail,
+  # which it only scans, does not count (round 5's omega run). PANGOCAIRO_BACKEND=fc:
+  # macOS's pango draws through CoreText by default, where fontconfig is
+  # never loaded. Windows: R picks its fonts through Win32 and the tree
+  # ships no configuration.
   if [ "$VARIANT" != minimal ]; then
     cat > "$VERIFY_DIR/fonts.R" <<'RCODE'
+stopifnot(!nzchar(Sys.getenv("FONTCONFIG_PATH")), !nzchar(Sys.getenv("FONTCONFIG_FILE")))
 f <- tempfile(fileext = ".svg")
 svg(f)
 plot(1, main = "r-zig fonts")
 for (fam in c("sans", "serif", "mono")) text(1, 1, fam, family = fam)
 invisible(dev.off())
 stopifnot(file.size(f) > 1000)
-fc <- Sys.getenv("FONTCONFIG_PATH")
-if (.Platform$OS.type == "windows") {
-  if (nzchar(fc)) stop("FONTCONFIG_PATH is set (", fc, "); the Windows tree ships no configuration")
-} else if (!nzchar(fc) || !identical(normalizePath(fc), normalizePath(file.path(R.home(), "..", "..", "etc", "fonts")))) {
-  stop("FONTCONFIG_PATH is '", fc, "', not the tree's etc/fonts")
-}
-cat("fonts OK:", if (nzchar(fc)) fc else "no FONTCONFIG_PATH", "\n")
+# R exports no fontconfig variable (b15-release R-D63), before a cairo
+# device or after
+for (v in c("FONTCONFIG_PATH", "FONTCONFIG_FILE"))
+  if (nzchar(Sys.getenv(v))) stop(v, " is set in R (", Sys.getenv(v), "); R must export no fontconfig variable")
+cat("fonts OK: no fontconfig variable in R's environment\n")
 RCODE
     if [ "$OS" = windows ]; then
       runs=("$RSCRIPT")
       fonts_how="Rscript.exe"
-      fonts_path="$R_BINDIR:$sys32"
+      fonts_env=(PATH="$R_BINDIR:$sys32")
     else
       runs=("$RSCRIPT" "$RHD/bin/Rscript")
-      fonts_how="<top>/bin/Rscript and lib/R/bin/Rscript"
-      fonts_path=/usr/bin:/bin
+      fonts_how="<top>/bin/Rscript and lib/R/bin/Rscript, the tree's fonts.conf loaded by R's cairo module"
+      fonts_env=(PATH=/usr/bin:/bin FC_DEBUG=1024 PANGOCAIRO_BACKEND=fc)
+      fc_want="$(cd "$RHD/../../etc/fonts" && pwd -P)"
     fi
     for r in "${runs[@]}"; do
-      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" PATH="$fonts_path" "$r" --vanilla fonts.R) 2> "$VERIFY_DIR/fonts.err" ||
-        { cat "$VERIFY_DIR/fonts.err" >&2; echo "error: svg() text through $r" >&2; exit 1; }
+      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${fonts_env[@]}" "$r" --vanilla fonts.R) > "$VERIFY_DIR/fonts.out" 2> "$VERIFY_DIR/fonts.err" ||
+        { cat "$VERIFY_DIR/fonts.out" "$VERIFY_DIR/fonts.err" >&2; echo "error: svg() text through $r" >&2; exit 1; }
+      grep -v "$(printf '^\t')" "$VERIFY_DIR/fonts.out" || true
       if grep -qi 'fontconfig error' "$VERIFY_DIR/fonts.err"; then
         cat "$VERIFY_DIR/fonts.err" >&2
         echo "error: fontconfig errors through $r" >&2
         exit 1
       fi
+      [ "$OS" = windows ] || fc_loaded "$VERIFY_DIR/fonts.out" "$fc_want" ||
+        { grep "$(printf '^\t')" "$VERIFY_DIR/fonts.out" | head -80 >&2 || true
+          echo "error: fontconfig did not load (only) the tree's configuration through $r (FC_DEBUG=1024 above)" >&2; exit 1; }
     done
     echo "== fonts verified: svg() text in sans, serif and mono, no fontconfig error ($fonts_how)"
   fi
@@ -606,55 +685,70 @@ RCODE
   # CMD, Rcmd_environ's line, whose default R's reader expands only as a
   # whole ${...} term (hence R_ZIG_TOOLS_PATH): the entries after bin\x64,
   # which R CMD puts first, are the expanded paths, with no ${ left, the
-  # group's usr/bin, the extras' cmake/bin, then R_HOME/../../usr/bin (a conda env's MSYS dir;
-  # here none: PHASE7 F2 b), or R_CUSTOM_TOOLS_PATH's value when that is
-  # set (R's installer line).
+  # group's usr/bin, the extras' cmake/bin, then the build tools of the env
+  # R_ZIG_TOOLCHAIN_ENV names, unset here: R's own env's,
+  # R_HOME/../../../Library/lib/R/bin/toolchain/usr/bin (b15 ND-D4 a; a
+  # conda env's MSYS dir, R_HOME/../../usr/bin, until build 14), or
+  # R_CUSTOM_TOOLS_PATH's value when that is set (R's installer line).
+  # unix: the same third entry, R_HOME/../../lib/R/bin/toolchain/usr/bin.
   if [ "$OS" = windows ]; then
     cat > "$VERIFY_DIR/path.R" <<'RCODE'
 p <- strsplit(Sys.getenv("PATH"), ";", fixed = TRUE)[[1L]]
 slash <- function(x) tolower(chartr("\\", "/", x))
 i <- match(TRUE, endsWith(slash(p), "/bin/x64"))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
-want <- if (nzchar(custom)) custom else paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin", "/../../usr/bin"))
+tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
+want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin")),
+    paste0(if (nzchar(tc)) tc else paste0(R.home(), "/../../.."), "/Library/lib/R/bin/toolchain/usr/bin"))
 got <- if (is.na(i)) "" else p[i + seq_along(want)]
 if (anyNA(got) || any(grepl("${", got, fixed = TRUE)) || any(slash(got) != slash(want)))
     stop("the PATH entries after bin/x64 are '", paste(got, collapse = ";"), "', not '",
          paste(want, collapse = ";"), "'; PATH: ", Sys.getenv("PATH"))
-cat("the PATH entries after bin/x64:", got, "\n")
+cat("the PATH entries after bin/x64:", got, if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
 RCODE
     # In an R session, base's Rprofile (patch 0014; PHASE7 open point I,
-    # amendment Am4, F2 b): the first entries, R_HOME/bin/toolchain/usr/bin
-    # and R_HOME's grandparent's usr/bin, spelled without "..", which R's
-    # own command search rejects, or R_CUSTOM_TOOLS_PATH's value; one set
-    # to empty is unset, as R CMD reads it. --vanilla skips the site and
-    # user profiles, not base's.
+    # amendment Am4): the first entries, R_HOME/bin/toolchain/usr/bin,
+    # cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools, unset here: R's own
+    # env's, R_HOME's great-grandparent's Library/lib/R/bin/toolchain/usr/bin
+    # without ".." (b15 ND-D4 a; R_HOME's grandparent's usr/bin, an env's
+    # MSYS dir, until build 14), or R_CUSTOM_TOOLS_PATH's value; one set to
+    # empty is unset, as R CMD reads it. --vanilla skips the site and user
+    # profiles, not base's.
     cat > "$VERIFY_DIR/session-path.R" <<'RCODE'
 p <- strsplit(Sys.getenv("PATH"), ";", fixed = TRUE)[[1L]]
 slash <- function(x) tolower(chartr("\\", "/", x))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
+tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
 want <- if (nzchar(custom)) custom else
     c(file.path(R.home(), "bin", "toolchain", "usr", "bin"), file.path(R.home(), "bin", "toolchain", "cmake", "bin"),
-      file.path(dirname(dirname(R.home())), "usr", "bin"))
+      file.path(if (nzchar(tc)) tc else dirname(dirname(dirname(R.home()))), "Library", "lib", "R", "bin", "toolchain", "usr", "bin"))
 got <- p[seq_along(want)]
 if (anyNA(got) || any(slash(got) != slash(want)))
     stop("the session's first PATH entries are '", paste(got, collapse = ";"), "', not '",
          paste(want, collapse = ";"), "'; PATH: ", Sys.getenv("PATH"))
 cat("the session's first PATH entries:", got,
-    if (is.na(Sys.getenv("R_CUSTOM_TOOLS_PATH", NA))) "" else paste0("(R_CUSTOM_TOOLS_PATH='", custom, "')"), "\n")
+    if (is.na(Sys.getenv("R_CUSTOM_TOOLS_PATH", NA))) "" else paste0("(R_CUSTOM_TOOLS_PATH='", custom, "')"),
+    if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
 RCODE
-    for custom in unset "" "C:/r-zig-custom-tools"; do
+    # and with R_ZIG_TOOLCHAIN_ENV naming another env (b15 ND-D4 a): its
+    # Library/lib/R/bin/toolchain/usr/bin third, under R CMD and in a session
+    for custom in unset "" "C:/r-zig-custom-tools" toolchain-env; do
       custom_env=()
-      [ "$custom" = unset ] || custom_env=(R_CUSTOM_TOOLS_PATH="$custom")
+      case "$custom" in
+        unset) ;;
+        toolchain-env) custom_env=(R_ZIG_TOOLCHAIN_ENV="C:/r-zig-toolchain-env") ;;
+        *) custom_env=(R_CUSTOM_TOOLS_PATH="$custom") ;;
+      esac
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$R_EXE" CMD Rscript.exe --vanilla path.R) ||
-        { echo "error: under R CMD, the PATH entries after bin\\x64 are not ${custom_env[*]:-R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_HOME/../../usr/bin, expanded} (etc/Rcmd_environ, B25)" >&2; exit 1; }
+        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$RSCRIPT" --vanilla session-path.R) ||
-        { echo "error: in an R session, the first PATH entries are not ${custom_env[*]:-R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_HOME's grandparent's usr/bin} (base's Rprofile, patch 0014)" >&2; exit 1; }
+        { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, patch 0014)" >&2; exit 1; }
     done
-    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_HOME/../../usr/bin (or R_CUSTOM_TOOLS_PATH; empty is unset); an R session's starts with the same three, the last without .."
+    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
   else
-    tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin"
+    tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin:$(cd "$RHD" && pwd -P)/../../lib/R/bin/toolchain/usr/bin"
     in_r="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e 'cat(Sys.getenv("PATH"))')"
     in_cmd="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" CMD sh -c 'echo "$PATH"')"
     for p in "R:$in_r" "R CMD:$in_cmd"; do
@@ -663,7 +757,7 @@ RCODE
         *) echo "error: PATH in ${p%%:*} is ${p#*:}, which does not start with $tools_dir (etc/Renviron, B25)" >&2; exit 1 ;;
       esac
     done
-    echo "== PATH in R and under R CMD starts with R_HOME/bin/toolchain/usr/bin, then R_HOME/bin/toolchain/cmake/bin"
+    echo "== PATH in R and under R CMD starts with R_HOME/bin/toolchain/usr/bin, then R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools"
   fi
 
   # rzig's check mode with no group (B26, B35), the texts the install
@@ -810,6 +904,29 @@ RCODE
   # linux under strace. It works on a copy of the base as extracted, rzig
   # included (B26).
   R_INSTALL_PREFIX="$BUNDLE_DIR" bash "$(dirname "$0")/hermetic-check.sh"
+
+  # The recommended packages' archive over the base (b15-release SR1):
+  # recipe/test-recommended.R (R's 15, each loaded, one computation per
+  # family of compiled code) with the extracted R, under the clean
+  # environment of the checks above (Windows: bin\x64 and System32 on
+  # PATH) and no group. Their files go again after, so scenarios 2-4 see
+  # the base alone as before.
+  if [ -n "$recommended" ]; then
+    extract "$recommended" "$lists/recommended"
+    rec_test="$ROOT/recipe/test-recommended.R"
+    if [ "$OS" = windows ]; then
+      rec_path="$R_BINDIR:$sys32"
+      rec_test="$(cygpath -m "$rec_test")"
+    else
+      rec_path=/usr/bin:/bin
+    fi
+    (cd "$home/tmp" && env -i "${base_env[@]}" PATH="$rec_path" "$RSCRIPT" --vanilla "$rec_test") ||
+      { echo "error: the recommended packages of ${recommended##*/}, extracted over the base, fail recipe/test-recommended.R" >&2; exit 1; }
+    for rp in $(sed -E "s|^${TOP//./\\.}/$RH/library/([^/]+)/.*|\1|" "$lists/recommended" | sort -u); do
+      rm -rf "${RHD:?}/library/$rp"
+    done
+    echo "== recommended packages verified over the base alone: ${recommended##*/}"
+  fi
 else
   echo "   note: scenario 1 (the base alone) runs in the toolchain pass only: it passes no zig (PHASE5 open point S)"
 fi
@@ -859,6 +976,9 @@ fi
 # own path with symlinks resolved, main.zig's selfExe, so macOS' /var is
 # /private/var; Windows: the long form, as the check line shows it, with
 # `/`: windows-latest's TEMP is an 8.3 path); in the build pass $ZIG.
+# Never empty: the build pass stops at its start without $ZIG, the
+# toolchain pass here without TC/zig/zig, so every check below runs in
+# both passes (b15-rzig RV10 removed the guards that tested it).
 if [ "$pass" = build ]; then
   pass_zig="$zig_bin"
 else
@@ -881,19 +1001,17 @@ if [ "$pass" = toolchain ] && [ -n "$ZIG" ] && ! cmp -s "$ZIG" "$TC/zig/zig$exe"
 # or ZIG_BIN's in the build pass), exit 0, and the line names it (Windows:
 # with `/` only, check.zig's display; PHASE5 open point Q); zig-fc's
 # names TC/flang's driver too, with no flang on PATH.
-if [ -n "$pass_zig" ]; then
-  out="$(env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$cc" --rzig-check | tr -d '\r')" ||
-    { echo "error: ${cc##*/} --rzig-check failed with zig from $pass_what" >&2; exit 1; }
-  printf '%s\n' "$out" | grep -qiF -- " at $pass_zig" ||
-    { printf '%s\n' "$out" >&2; echo "error: ${cc##*/} --rzig-check does not name the $pass pass's zig, $pass_zig" >&2; exit 1; }
-  echo "   $out"
-  out="$(env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" --rzig-check | tr -d '\r')" ||
-    { echo "error: ${fc##*/} --rzig-check failed with zig from $pass_what and TC/flang" >&2; exit 1; }
-  printf '%s\n' "$out" | grep -qiF -- "flang at $pass_flang" ||
-    { printf '%s\n' "$out" >&2; echo "error: ${fc##*/} --rzig-check does not name TC/flang's driver, $pass_flang" >&2; exit 1; }
-  echo "   $out"
-  echo "== check mode with the compilers: exit 0, zig from $pass_what, flang from TC/flang"
-fi
+out="$(env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$cc" --rzig-check | tr -d '\r')" ||
+  { echo "error: ${cc##*/} --rzig-check failed with zig from $pass_what" >&2; exit 1; }
+printf '%s\n' "$out" | grep -qiF -- " at $pass_zig" ||
+  { printf '%s\n' "$out" >&2; echo "error: ${cc##*/} --rzig-check does not name the $pass pass's zig, $pass_zig" >&2; exit 1; }
+echo "   $out"
+out="$(env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" --rzig-check | tr -d '\r')" ||
+  { echo "error: ${fc##*/} --rzig-check failed with zig from $pass_what and TC/flang" >&2; exit 1; }
+printf '%s\n' "$out" | grep -qiF -- "flang at $pass_flang" ||
+  { printf '%s\n' "$out" >&2; echo "error: ${fc##*/} --rzig-check does not name TC/flang's driver, $pass_flang" >&2; exit 1; }
+echo "   $out"
+echo "== check mode with the compilers: exit 0, zig from $pass_what, flang from TC/flang"
 
 # The first C++ compile (PHASE5 open point G, (Cc11)): a shared library
 # from <iostream>, <string> and <vector>, by the bundle's C++ compiler
@@ -907,10 +1025,9 @@ fi
 # runtime, zig links libc++ statically. linux: gcc's libstdc++, the
 # compilers group's headers and the base's lib/libstdc++.so.6, which the
 # library needs (feat-linux-libstdcxx); zig builds no libc++ there.
-if [ -n "$pass_zig" ]; then
-  cx="$VERIFY_DIR/first-cxx"
-  mkdir -p "$cx"
-  cat > "$cx/x.cpp" <<'CPP'
+cx="$VERIFY_DIR/first-cxx"
+mkdir -p "$cx"
+cat > "$cx/x.cpp" <<'CPP'
 #include <iostream>
 #include <string>
 #include <vector>
@@ -921,47 +1038,46 @@ extern "C" int rzig_len(const char *s)
     return (int) v[0].size();
 }
 CPP
-  if [ "$OS" = windows ]; then
-    cx_cc="$TC/g++.exe"; cx_flags=(-shared -o x.dll); cx_lib=x.dll
-  else
-    cx_cc="$TC/zig-cxx"; cx_flags=(-shared -fPIC -o x.so); cx_lib=x.so
-  fi
-  if [ "$pass" = build ]; then
-    cx_cache="$ZIG_GLOBAL_CACHE_DIR"; cx_which="env.sh's cache, for comparison"
-  elif [ "$OS" = windows ]; then
-    cx_cache="$home/zig"; cx_which="an empty cache, \$HOME's LOCALAPPDATA"
-  else
-    cx_cache="$home/.cache/zig"; cx_which="an empty cache, \$HOME/.cache/zig"
-  fi
-  t0=$SECONDS
-  (cd "$cx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$cx_cc" "${cx_flags[@]}" x.cpp) > "$cx/log" 2>&1 ||
-    { cat "$cx/log" >&2; echo "error: the bundle's ${cx_cc##*/} could not build a C++ shared library (zig from $pass_what)" >&2; exit 1; }
-  cx_s=$((SECONDS - t0))
-  test -d "$cx_cache" ||
-    { echo "error: after the first C++ compile, zig's cache is not at $cx_cache (a zig cache variable reached the $pass pass?)" >&2; exit 1; }
-  cx_dep="$(cxx_runtime_wrong "$cx/$cx_lib")"
-  [ -z "$cx_dep" ] || { echo "error: $cx_lib, the first C++ compile, has the wrong C++ runtime (wanted $(cxx_runtime_word)): $cx_dep" >&2; exit 1; }
-  cx_rt="$(cxx_runtime_word)"
-  # sizes from ls, not du: du counts blocks, which a compressing
-  # filesystem shrinks
-  cx_mb="$(find "$cx_cache" -type f -exec ls -ln {} + | awk '{ s += $5 } END { printf "%d", s / 1048576 }')"
-  cx_warn="$(grep -c 'warning:' "$cx/log" || true)"
-  echo "== the first C++ compile (the $pass pass, $cx_which): $cx_s s, zig's cache $cx_mb MB, $cx_warn warning lines; $cx_rt"
-
-  # The zig the compilers run, every OS (Cg4): rzig takes ZIG_BIN only
-  # when it names a zig from the compile's own directory, and otherwise
-  # quietly looks further (TC/zig's, the tree's bin/, then PATH's), so the
-  # command's first word, after the ZIG_LIB_DIR= line rzig prints first
-  # where it gives conda-forge's zig the libc++ mirror (every macOS env),
-  # must be the pass's zig. Windows: rzig joins TC/zig's as
-  # <TC>/zig\zig.exe, hence `\` to `/`, and NTFS ignores case (open
-  # point Q). A dry run: no zig runs.
-  rz="$(cd "$cx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" RZIG_PRINT_ARGV=1 "$cc" -c a.c |
-    tr -d '\r' | grep -v '^ZIG_LIB_DIR=' | sed -n 1p | tr '\\' /)" || true
-  printf '%s\n' "$rz" | grep -qixF -- "$pass_zig" ||
-    { echo "error: the bundle's ${cc##*/} runs '$rz', not the $pass pass's zig $pass_zig" >&2; exit 1; }
-  echo "== the bundle's compilers run the $pass pass's zig, $pass_zig"
+if [ "$OS" = windows ]; then
+  cx_cc="$TC/g++.exe"; cx_flags=(-shared -o x.dll); cx_lib=x.dll
+else
+  cx_cc="$TC/zig-cxx"; cx_flags=(-shared -fPIC -o x.so); cx_lib=x.so
 fi
+if [ "$pass" = build ]; then
+  cx_cache="$ZIG_GLOBAL_CACHE_DIR"; cx_which="env.sh's cache, for comparison"
+elif [ "$OS" = windows ]; then
+  cx_cache="$home/zig"; cx_which="an empty cache, \$HOME's LOCALAPPDATA"
+else
+  cx_cache="$home/.cache/zig"; cx_which="an empty cache, \$HOME/.cache/zig"
+fi
+t0=$SECONDS
+(cd "$cx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$cx_cc" "${cx_flags[@]}" x.cpp) > "$cx/log" 2>&1 ||
+  { cat "$cx/log" >&2; echo "error: the bundle's ${cx_cc##*/} could not build a C++ shared library (zig from $pass_what)" >&2; exit 1; }
+cx_s=$((SECONDS - t0))
+test -d "$cx_cache" ||
+  { echo "error: after the first C++ compile, zig's cache is not at $cx_cache (a zig cache variable reached the $pass pass?)" >&2; exit 1; }
+cx_dep="$(cxx_runtime_wrong "$cx/$cx_lib")"
+[ -z "$cx_dep" ] || { echo "error: $cx_lib, the first C++ compile, has the wrong C++ runtime (wanted $(cxx_runtime_word)): $cx_dep" >&2; exit 1; }
+cx_rt="$(cxx_runtime_word)"
+# sizes from ls, not du: du counts blocks, which a compressing
+# filesystem shrinks
+cx_mb="$(find "$cx_cache" -type f -exec ls -ln {} + | awk '{ s += $5 } END { printf "%d", s / 1048576 }')"
+cx_warn="$(grep -c 'warning:' "$cx/log" || true)"
+echo "== the first C++ compile (the $pass pass, $cx_which): $cx_s s, zig's cache $cx_mb MB, $cx_warn warning lines; $cx_rt"
+
+# The zig the compilers run, every OS (Cg4): rzig takes ZIG_BIN only
+# when it names a zig from the compile's own directory, and otherwise
+# quietly looks further (TC/zig's, the tree's bin/, then PATH's), so the
+# command's first word, after the ZIG_LIB_DIR= line rzig prints first
+# where it gives conda-forge's zig the libc++ mirror (every macOS env),
+# must be the pass's zig. Windows: rzig joins TC/zig's as
+# <TC>/zig\zig.exe, hence `\` to `/`, and NTFS ignores case (open
+# point Q). A dry run: no zig runs.
+rz="$(cd "$cx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" RZIG_PRINT_ARGV=1 "$cc" -c a.c |
+    tr -d '\r' | grep -v '^ZIG_LIB_DIR=' | sed -n 1p | tr '\\' /)" || true
+printf '%s\n' "$rz" | grep -qixF -- "$pass_zig" ||
+  { echo "error: the bundle's ${cc##*/} runs '$rz', not the $pass pass's zig $pass_zig" >&2; exit 1; }
+echo "== the bundle's compilers run the $pass pass's zig, $pass_zig"
 
 # The first Fortran compile (feat-standalone-toolchain phase 6, the
 # measurement PLAN.md asks for): R CMD SHLIB of the derived-type module
@@ -973,127 +1089,125 @@ fi
 # caches). In the build pass zig's cache is env.sh's: for comparison.
 # The same call again gives the warm time; the library loads and
 # returns the area.
-if [ -n "$pass_zig" ]; then
-  fx="$VERIFY_DIR/first-fortran"
-  fhome="$VERIFY_DIR/fhome"
-  mkdir -p "$fhome"
-  fdt_src "$fx"
-  conftest_f "$fx"
-  if [ "$OS" = windows ]; then
-    fx_r="$R_EXE"; fx_path="$R_BINDIR:$sys32"; fx_load=(PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla)
-    fx_home=(USERPROFILE="$(w "$fhome")" HOME="$(w "$fhome")" LOCALAPPDATA="$(w "$fhome")"); fx_cache="$fhome/zig"
-  else
-    fx_r="$R_BIN"; fx_path="$BUNDLE_DIR/bin"; fx_load=(PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo)
-    fx_home=(HOME="$fhome"); fx_cache="$fhome/.cache/zig"
-  fi
-  fx_first=""; fx_warm=""
-  for run in first warm; do
-    rm -f "$fx/fmod.$SO" "$fx"/*.mod
-    t0=$SECONDS
-    (cd "$fx" && env -i "${base_env[@]}" "${fx_home[@]}" "${zig_env[@]}" PATH="$fx_path" RZIG_TRACE=1 \
-      "$fx_r" CMD SHLIB -o "fmod.$SO" m.f90 u.f90) > "$fx/$run.log" 2>&1 ||
-      { cat "$fx/$run.log" >&2; echo "error: R CMD SHLIB of a derived-type module (m.f90, u.f90; the $run call) failed with TC/flang, zig from $pass_what and no make" >&2; exit 1; }
-    if [ "$run" = first ]; then fx_first=$((SECONDS - t0)); else fx_warm=$((SECONDS - t0)); fi
-    starts_line "$fx/$run.log" "rzig build: R CMD SHLIB, tier 1" ||
-      { cat "$fx/$run.log" >&2; echo "error: R CMD SHLIB of the derived-type module did not build through rzig build (no 'rzig build: R CMD SHLIB, tier 1')" >&2; exit 1; }
-  done
-  (cd "$fx" && env -i "${base_env[@]}" "${fx_load[@]}" -e "dyn.load('fmod.$SO'); stopifnot(.Fortran('fdtv', v = 0)\$v == 42)") ||
-    { echo "error: fmod.$SO (the derived-type module through R CMD SHLIB) did not load or return 42" >&2; exit 1; }
-  if [ "$pass" = toolchain ]; then
-    test -d "$fx_cache" ||
-      { echo "error: after the first Fortran compile, zig's cache is not at $fx_cache (a zig cache variable reached the toolchain pass?)" >&2; exit 1; }
-    fx_which="an empty cache, zig's cache then $(find "$fx_cache" -type f -exec ls -ln {} + | awk '{ s += $5 } END { printf "%d", s / 1048576 }') MB"
-  else
-    fx_which="env.sh's cache, for comparison"
-  fi
-  echo "== the first Fortran compile (TC/flang, zig from $pass_what, $fx_which): $fx_first s, warm $fx_warm s; R CMD SHLIB of a derived-type module through rzig build, no make, loads (42)"
-
-  # zig-fc's command lines (RZIG_PRINT_ARGV, a dry run; PATH as the check
-  # mode's), every OS. A compile is TC/flang's driver with
-  # -fintrinsic-modules-path at TC/flang's module directory, a physical
-  # path with no `..` (Cc3: flang_rt.zig's modulesDir; omicron's TMPDIR
-  # is /private/var/... physically). A program's link is two blocks:
-  # TC/flang compiling the source, a line `&&`, then the pass's zig
-  # linking with TC/flang's static runtime (decision E: every link
-  # through zig). The ZIG_LIB_DIR= line rzig prints before zig's block
-  # where it mirrors conda-forge zig's libc++ (macOS) is skipped wherever
-  # it stands (Cc6). Windows: `\` read as `/` and every path compared in
-  # lower case (NTFS ignores case; open point Q). lc_win <text>: that
-  # case rule for a path compared with fc_argv's lines.
-  lc_win() { if [ "$OS" = windows ]; then printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]'; else printf '%s\n' "$1"; fi; }
-  fc_argv() {
-    (cd "$fx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" RZIG_PRINT_ARGV=1 "$fc" "$@") |
-      tr -d '\r' | grep -v '^ZIG_LIB_DIR=' | tr '\\' / | { if [ "$OS" = windows ]; then tr '[:upper:]' '[:lower:]'; else cat; fi; }
-  }
-  lc_flang="$(lc_win "$pass_flang")"; lc_zig="$(lc_win "$pass_zig")"; lc_tc="$(lc_win "$tc_phys")"
-  argv="$(fc_argv -c m.f90 -o m.o)" || true
-  first="$(printf '%s\n' "$argv" | sed -n 1p)"
-  [ "$first" = "$lc_flang" ] ||
-    { printf '%s\n' "$argv" >&2; echo "error: zig-fc -c m.f90 runs '$first', not TC/flang's driver $pass_flang" >&2; exit 1; }
-  mods="$(printf '%s\n' "$argv" | grep -A1 -xF -- -fintrinsic-modules-path | sed -n 2p)"
-  mods_dir="$mods"; [ "$OS" != windows ] || [ -z "$mods" ] || mods_dir="$(cygpath -u "$mods")"
-  case "$mods" in
-    *..*) mods_ok="" ;;
-    "$lc_tc/flang/lib/clang/"*/finclude/flang/*) mods_ok=1 ;;
-    *) mods_ok="" ;;
-  esac
-  [ -n "$mods_ok" ] && test -d "$mods_dir" ||
-    { printf '%s\n' "$argv" >&2; echo "error: zig-fc -c m.f90's -fintrinsic-modules-path is '$mods', not a directory under $tc_phys/flang/lib/clang/<major>/finclude/flang/ with no '..' (Cc3)" >&2; exit 1; }
-  argv="$(fc_argv -o "conftest$exe" conftest.f)" || true
-  b1="$(printf '%s\n' "$argv" | awk '$0 == "&&" { exit } { print }')"
-  b2="$(printf '%s\n' "$argv" | awk 'f { print } $0 == "&&" { f = 1 }')"
-  rt=""
-  while IFS= read -r l; do
-    case "$l" in "$lc_tc/flang/lib/clang/"*/lib/*/libflang_rt.runtime.a) rt="$l" ;; esac
-  done <<< "$b2"
-  if [ "$(printf '%s\n' "$argv" | grep -cxF '&&')" != 1 ] || [ "$(printf '%s\n' "$b1" | sed -n 1p)" != "$lc_flang" ] ||
-     ! printf '%s\n' "$b1" | grep -qxF -- -c || [ "$(printf '%s\n' "$b2" | sed -n 1p)" != "$lc_zig" ] || [ -z "$rt" ]; then
-    printf '%s\n' "$argv" >&2
-    echo "error: zig-fc -o conftest$exe conftest.f is not TC/flang compiling (-c), '&&', then the $pass pass's zig $pass_zig linking with TC/flang's lib/clang/<major>/lib/<dir>/libflang_rt.runtime.a (decision E)" >&2
-    exit 1
-  fi
-  echo "== zig-fc's commands: TC/flang compiles with -fintrinsic-modules-path ${mods#"$lc_tc/"} (physical, no '..'); a program is TC/flang's compile, then the $pass pass's zig linking ${rt#"$lc_tc/"}"
-
-  # omp_lib.h (Cc9): a cpp #include "omp_lib.h" in a .F source is
-  # expanded by $FC -E from TC/flang's module directory, the one the flag
-  # names (on macOS the bare driver's default has none, CP2); a Fortran
-  # INCLUDE 'omp_lib.h', which flang's -E leaves in place for the
-  # compile (phase 6 step 3's measurement), compiles. Every flavor:
-  # omp_lib.h is in the one module directory (B40's Fortran limit, U).
-  printf '%s\n' '      subroutine ic(n)' '      implicit none' '#include "omp_lib.h"' '      integer n' '      n = omp_get_max_threads()' '      end' > "$fx/inc_cpp.F"
-  printf '%s\n' 'subroutine io(n)' '  implicit none' "  include 'omp_lib.h'" '  integer, intent(out) :: n' '  n = omp_get_max_threads()' 'end subroutine io' > "$fx/inc_omp.f90"
-  (cd "$fx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" -E inc_cpp.F > inc_cpp.i 2> inc.log &&
-    env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" -c inc_omp.f90 -o inc_omp.o >> inc.log 2>&1) ||
-    { cat "$fx/inc.log" >&2; echo "error: \$FC -E of a #include \"omp_lib.h\" source, or \$FC -c of an INCLUDE 'omp_lib.h' one, failed" >&2; exit 1; }
-  inc="$(tr -d '\r' < "$fx/inc_cpp.i" | sed -n 's/^#line "\(.*omp_lib\.h\)".*/\1/p' | sed -n 1p | tr -s '\\' /)"
-  [ "$(lc_win "$inc")" = "$mods/omp_lib.h" ] ||
-    { echo "error: \$FC -E expanded #include \"omp_lib.h\" from '${inc:-(nowhere)}', not from $mods/omp_lib.h (Cc9)" >&2; exit 1; }
-  echo "== omp_lib.h: \$FC -E expands #include \"omp_lib.h\" from TC/flang's module directory; INCLUDE 'omp_lib.h' compiles"
-
-  # The derived-type module as a package, fdt: src/m.f90 and src/u.f90
-  # (fdt_src) and src/init.c registering fdtv, no Makevars, so R CMD
-  # INSTALL builds it through rzig build's tier 1 with no make
-  # (RZIG_TRACE=1: `rzig build: tier 1`), m.f90's .mod before u.f90; it
-  # loads with nothing but the tree and returns the area. PATH as above.
-  fd="$VERIFY_DIR/fdt"
-  fdt_src "$fd/fdt/src"
-  mkdir -p "$fd/fdt/R" "$fd/lib"
-  printf 'Package: fdt\nVersion: 0.1\nTitle: Verify Bundle\nDescription: A Fortran module with a derived type, through rzig build.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' > "$fd/fdt/DESCRIPTION"
-  printf 'useDynLib(fdt)\nexport(f)\n' > "$fd/fdt/NAMESPACE"
-  printf 'f <- function() .Fortran("fdtv", v = 0, PACKAGE = "fdt")$v\n' > "$fd/fdt/R/f.R"
-  printf '%s\n' '#include <R.h>' '#include <R_ext/Rdynload.h>' 'void F77_NAME(fdtv)(double *v);' \
-    'static const R_FortranMethodDef fdt_f[] = {{"fdtv", (DL_FUNC) &F77_NAME(fdtv), 1, NULL}, {NULL, NULL, 0, NULL}};' \
-    'void R_init_fdt(DllInfo *dll) { R_registerRoutines(dll, NULL, NULL, fdt_f, NULL); R_useDynamicSymbols(dll, FALSE); }' > "$fd/fdt/src/init.c"
-  (cd "$fd" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$fx_path" RZIG_TRACE=1 \
-    "$fx_r" CMD INSTALL -l lib fdt) > "$fd/install.log" 2>&1 ||
-    { cat "$fd/install.log" >&2; echo "error: fdt (a derived-type module, two Fortran files and a C init) did not install with TC/flang and no make" >&2; exit 1; }
-  starts_line "$fd/install.log" "rzig build: tier 1" ||
-    { cat "$fd/install.log" >&2; echo "error: fdt did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
-  (cd "$fd" && env -i "${base_env[@]}" "${fx_load[@]}" \
-    -e 'stopifnot(getExportedValue(loadNamespace("fdt", lib.loc = "lib"), "f")() == 42)') ||
-    { echo "error: fdt, built through rzig build, did not load or return 42" >&2; exit 1; }
-  echo "== the derived-type module as a package: fdt builds through rzig build (tier 1, no make), loads and returns 42"
+fx="$VERIFY_DIR/first-fortran"
+fhome="$VERIFY_DIR/fhome"
+mkdir -p "$fhome"
+fdt_src "$fx"
+conftest_f "$fx"
+if [ "$OS" = windows ]; then
+  fx_r="$R_EXE"; fx_path="$R_BINDIR:$sys32"; fx_load=(PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla)
+  fx_home=(USERPROFILE="$(w "$fhome")" HOME="$(w "$fhome")" LOCALAPPDATA="$(w "$fhome")"); fx_cache="$fhome/zig"
+else
+  fx_r="$R_BIN"; fx_path="$BUNDLE_DIR/bin"; fx_load=(PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo)
+  fx_home=(HOME="$fhome"); fx_cache="$fhome/.cache/zig"
 fi
+fx_first=""; fx_warm=""
+for run in first warm; do
+  rm -f "$fx/fmod.$SO" "$fx"/*.mod
+  t0=$SECONDS
+  (cd "$fx" && env -i "${base_env[@]}" "${fx_home[@]}" "${zig_env[@]}" PATH="$fx_path" RZIG_TRACE=1 \
+    "$fx_r" CMD SHLIB -o "fmod.$SO" m.f90 u.f90) > "$fx/$run.log" 2>&1 ||
+    { cat "$fx/$run.log" >&2; echo "error: R CMD SHLIB of a derived-type module (m.f90, u.f90; the $run call) failed with TC/flang, zig from $pass_what and no make" >&2; exit 1; }
+  if [ "$run" = first ]; then fx_first=$((SECONDS - t0)); else fx_warm=$((SECONDS - t0)); fi
+  starts_line "$fx/$run.log" "rzig build: R CMD SHLIB, tier 1" ||
+    { cat "$fx/$run.log" >&2; echo "error: R CMD SHLIB of the derived-type module did not build through rzig build (no 'rzig build: R CMD SHLIB, tier 1')" >&2; exit 1; }
+done
+(cd "$fx" && env -i "${base_env[@]}" "${fx_load[@]}" -e "dyn.load('fmod.$SO'); stopifnot(.Fortran('fdtv', v = 0)\$v == 42)") ||
+  { echo "error: fmod.$SO (the derived-type module through R CMD SHLIB) did not load or return 42" >&2; exit 1; }
+if [ "$pass" = toolchain ]; then
+  test -d "$fx_cache" ||
+    { echo "error: after the first Fortran compile, zig's cache is not at $fx_cache (a zig cache variable reached the toolchain pass?)" >&2; exit 1; }
+  fx_which="an empty cache, zig's cache then $(find "$fx_cache" -type f -exec ls -ln {} + | awk '{ s += $5 } END { printf "%d", s / 1048576 }') MB"
+else
+  fx_which="env.sh's cache, for comparison"
+fi
+echo "== the first Fortran compile (TC/flang, zig from $pass_what, $fx_which): $fx_first s, warm $fx_warm s; R CMD SHLIB of a derived-type module through rzig build, no make, loads (42)"
+
+# zig-fc's command lines (RZIG_PRINT_ARGV, a dry run; PATH as the check
+# mode's), every OS. A compile is TC/flang's driver with
+# -fintrinsic-modules-path at TC/flang's module directory, a physical
+# path with no `..` (Cc3: flang_rt.zig's modulesDir; omicron's TMPDIR
+# is /private/var/... physically). A program's link is two blocks:
+# TC/flang compiling the source, a line `&&`, then the pass's zig
+# linking with TC/flang's static runtime (decision E: every link
+# through zig). The ZIG_LIB_DIR= line rzig prints before zig's block
+# where it mirrors conda-forge zig's libc++ (macOS) is skipped wherever
+# it stands (Cc6). Windows: `\` read as `/` and every path compared in
+# lower case (NTFS ignores case; open point Q). lc_win <text>: that
+# case rule for a path compared with fc_argv's lines.
+lc_win() { if [ "$OS" = windows ]; then printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]'; else printf '%s\n' "$1"; fi; }
+fc_argv() {
+  (cd "$fx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" RZIG_PRINT_ARGV=1 "$fc" "$@") |
+    tr -d '\r' | grep -v '^ZIG_LIB_DIR=' | tr '\\' / | { if [ "$OS" = windows ]; then tr '[:upper:]' '[:lower:]'; else cat; fi; }
+}
+lc_flang="$(lc_win "$pass_flang")"; lc_zig="$(lc_win "$pass_zig")"; lc_tc="$(lc_win "$tc_phys")"
+argv="$(fc_argv -c m.f90 -o m.o)" || true
+first="$(printf '%s\n' "$argv" | sed -n 1p)"
+[ "$first" = "$lc_flang" ] ||
+  { printf '%s\n' "$argv" >&2; echo "error: zig-fc -c m.f90 runs '$first', not TC/flang's driver $pass_flang" >&2; exit 1; }
+mods="$(printf '%s\n' "$argv" | grep -A1 -xF -- -fintrinsic-modules-path | sed -n 2p)"
+mods_dir="$mods"; [ "$OS" != windows ] || [ -z "$mods" ] || mods_dir="$(cygpath -u "$mods")"
+case "$mods" in
+  *..*) mods_ok="" ;;
+  "$lc_tc/flang/lib/clang/"*/finclude/flang/*) mods_ok=1 ;;
+  *) mods_ok="" ;;
+esac
+[ -n "$mods_ok" ] && test -d "$mods_dir" ||
+  { printf '%s\n' "$argv" >&2; echo "error: zig-fc -c m.f90's -fintrinsic-modules-path is '$mods', not a directory under $tc_phys/flang/lib/clang/<major>/finclude/flang/ with no '..' (Cc3)" >&2; exit 1; }
+argv="$(fc_argv -o "conftest$exe" conftest.f)" || true
+b1="$(printf '%s\n' "$argv" | awk '$0 == "&&" { exit } { print }')"
+b2="$(printf '%s\n' "$argv" | awk 'f { print } $0 == "&&" { f = 1 }')"
+rt=""
+while IFS= read -r l; do
+  case "$l" in "$lc_tc/flang/lib/clang/"*/lib/*/libflang_rt.runtime.a) rt="$l" ;; esac
+done <<< "$b2"
+if [ "$(printf '%s\n' "$argv" | grep -cxF '&&')" != 1 ] || [ "$(printf '%s\n' "$b1" | sed -n 1p)" != "$lc_flang" ] ||
+   ! printf '%s\n' "$b1" | grep -qxF -- -c || [ "$(printf '%s\n' "$b2" | sed -n 1p)" != "$lc_zig" ] || [ -z "$rt" ]; then
+  printf '%s\n' "$argv" >&2
+  echo "error: zig-fc -o conftest$exe conftest.f is not TC/flang compiling (-c), '&&', then the $pass pass's zig $pass_zig linking with TC/flang's lib/clang/<major>/lib/<dir>/libflang_rt.runtime.a (decision E)" >&2
+  exit 1
+fi
+echo "== zig-fc's commands: TC/flang compiles with -fintrinsic-modules-path ${mods#"$lc_tc/"} (physical, no '..'); a program is TC/flang's compile, then the $pass pass's zig linking ${rt#"$lc_tc/"}"
+
+# omp_lib.h (Cc9): a cpp #include "omp_lib.h" in a .F source is
+# expanded by $FC -E from TC/flang's module directory, the one the flag
+# names (on macOS the bare driver's default has none, CP2); a Fortran
+# INCLUDE 'omp_lib.h', which flang's -E leaves in place for the
+# compile (phase 6 step 3's measurement), compiles. Every flavor:
+# omp_lib.h is in the one module directory (B40's Fortran limit, U).
+printf '%s\n' '      subroutine ic(n)' '      implicit none' '#include "omp_lib.h"' '      integer n' '      n = omp_get_max_threads()' '      end' > "$fx/inc_cpp.F"
+printf '%s\n' 'subroutine io(n)' '  implicit none' "  include 'omp_lib.h'" '  integer, intent(out) :: n' '  n = omp_get_max_threads()' 'end subroutine io' > "$fx/inc_omp.f90"
+(cd "$fx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" -E inc_cpp.F > inc_cpp.i 2> inc.log &&
+  env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" -c inc_omp.f90 -o inc_omp.o >> inc.log 2>&1) ||
+  { cat "$fx/inc.log" >&2; echo "error: \$FC -E of a #include \"omp_lib.h\" source, or \$FC -c of an INCLUDE 'omp_lib.h' one, failed" >&2; exit 1; }
+inc="$(tr -d '\r' < "$fx/inc_cpp.i" | sed -n 's/^#line "\(.*omp_lib\.h\)".*/\1/p' | sed -n 1p | tr -s '\\' /)"
+[ "$(lc_win "$inc")" = "$mods/omp_lib.h" ] ||
+  { echo "error: \$FC -E expanded #include \"omp_lib.h\" from '${inc:-(nowhere)}', not from $mods/omp_lib.h (Cc9)" >&2; exit 1; }
+echo "== omp_lib.h: \$FC -E expands #include \"omp_lib.h\" from TC/flang's module directory; INCLUDE 'omp_lib.h' compiles"
+
+# The derived-type module as a package, fdt: src/m.f90 and src/u.f90
+# (fdt_src) and src/init.c registering fdtv, no Makevars, so R CMD
+# INSTALL builds it through rzig build's tier 1 with no make
+# (RZIG_TRACE=1: `rzig build: tier 1`), m.f90's .mod before u.f90; it
+# loads with nothing but the tree and returns the area. PATH as above.
+fd="$VERIFY_DIR/fdt"
+fdt_src "$fd/fdt/src"
+mkdir -p "$fd/fdt/R" "$fd/lib"
+printf 'Package: fdt\nVersion: 0.1\nTitle: Verify Bundle\nDescription: A Fortran module with a derived type, through rzig build.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' > "$fd/fdt/DESCRIPTION"
+printf 'useDynLib(fdt)\nexport(f)\n' > "$fd/fdt/NAMESPACE"
+printf 'f <- function() .Fortran("fdtv", v = 0, PACKAGE = "fdt")$v\n' > "$fd/fdt/R/f.R"
+printf '%s\n' '#include <R.h>' '#include <R_ext/Rdynload.h>' 'void F77_NAME(fdtv)(double *v);' \
+  'static const R_FortranMethodDef fdt_f[] = {{"fdtv", (DL_FUNC) &F77_NAME(fdtv), 1, NULL}, {NULL, NULL, 0, NULL}};' \
+  'void R_init_fdt(DllInfo *dll) { R_registerRoutines(dll, NULL, NULL, fdt_f, NULL); R_useDynamicSymbols(dll, FALSE); }' > "$fd/fdt/src/init.c"
+(cd "$fd" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$fx_path" RZIG_TRACE=1 \
+  "$fx_r" CMD INSTALL -l lib fdt) > "$fd/install.log" 2>&1 ||
+  { cat "$fd/install.log" >&2; echo "error: fdt (a derived-type module, two Fortran files and a C init) did not install with TC/flang and no make" >&2; exit 1; }
+starts_line "$fd/install.log" "rzig build: tier 1" ||
+  { cat "$fd/install.log" >&2; echo "error: fdt did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
+(cd "$fd" && env -i "${base_env[@]}" "${fx_load[@]}" \
+  -e 'stopifnot(getExportedValue(loadNamespace("fdt", lib.loc = "lib"), "f")() == 42)') ||
+  { echo "error: fdt, built through rzig build, did not load or return 42" >&2; exit 1; }
+echo "== the derived-type module as a package: fdt builds through rzig build (tier 1, no make), loads and returns 42"
 
 # The install preflight's other branches (B26, C26; feat-zig-pkg-build
 # M4): the pass's zig, and no make (the build-tools group is not
@@ -1116,83 +1230,81 @@ fi
 # configure_marker) stops at the build tools' with "a configure script R
 # runs", its configure not run, which the marker shows.
 # None but pfC installs. (Scenario 3 runs the preflight with no zig.)
-if [ -n "$pass_zig" ]; then
-  pf="$VERIFY_DIR/preflight"
-  # the R that installs (R CMD INSTALL) and its PATH; the R that loads
-  # pfC, with its PATH
-  if [ "$OS" = windows ]; then
-    pf_r="$R_EXE"; pf_path="$R_BINDIR:$sys32"; pf_load=(PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla)
-  else
-    pf_r="$R_BIN"; pf_path="$BUNDLE_DIR/bin"; pf_load=(PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo)
+pf="$VERIFY_DIR/preflight"
+# the R that installs (R CMD INSTALL) and its PATH; the R that loads
+# pfC, with its PATH
+if [ "$OS" = windows ]; then
+  pf_r="$R_EXE"; pf_path="$R_BINDIR:$sys32"; pf_load=(PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla)
+else
+  pf_r="$R_BIN"; pf_path="$BUNDLE_DIR/bin"; pf_load=(PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo)
+fi
+mkpkg "$pf/pk" pfC 1
+mkpkg "$pf/pk" pfM 3 lib
+if [ "$OS" != windows ]; then
+  mkpkg "$pf/pk" pfF 2
+  printf '      subroutine pff\n      end\n' > "$pf/pk/pfF/src/a.f"
+  mkdir -p "$pf/pk/pfG/R"
+  printf 'Package: pfG\nVersion: 0.1\nTitle: Verify Bundle\nDescription: R only, with a configure script.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' > "$pf/pk/pfG/DESCRIPTION"
+  echo 'export(g)' > "$pf/pk/pfG/NAMESPACE"
+  echo 'g <- function() 7L' > "$pf/pk/pfG/R/g.R"
+  configure_marker "$pf/pk/pfG"
+fi
+mkdir -p "$pf/lib"
+# preflight_stops <package> <what is missing> <the group's first line>
+preflight_stops() {
+  local rc=0
+  (cd "$pf" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$pf_path" \
+    "$pf_r" CMD INSTALL -l lib "pk/$1") > "$pf/$1.log" 2>&1 || rc=$?
+  if [ "$rc" = 0 ] || [ -e "$pf/lib/$1" ] || [ -e "$pf/pk/$1/configure-ran" ] ||
+     ! starts_line "$pf/$1.log" "$2" || ! starts_line "$pf/$1.log" "$3" ||
+     ! starts_line "$pf/$1.log" "$preflight_stop"; then
+    cat "$pf/$1.log" >&2
+    echo "error: the install preflight did not stop $1 with '$2' and '$3...' (exit $rc)" >&2
+    exit 1
   fi
-  mkpkg "$pf/pk" pfC 1
-  mkpkg "$pf/pk" pfM 3 lib
-  if [ "$OS" != windows ]; then
-    mkpkg "$pf/pk" pfF 2
-    printf '      subroutine pff\n      end\n' > "$pf/pk/pfF/src/a.f"
-    mkdir -p "$pf/pk/pfG/R"
-    printf 'Package: pfG\nVersion: 0.1\nTitle: Verify Bundle\nDescription: R only, with a configure script.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' > "$pf/pk/pfG/DESCRIPTION"
-    echo 'export(g)' > "$pf/pk/pfG/NAMESPACE"
-    echo 'g <- function() 7L' > "$pf/pk/pfG/R/g.R"
-    configure_marker "$pf/pk/pfG"
-  fi
-  mkdir -p "$pf/lib"
-  # preflight_stops <package> <what is missing> <the group's first line>
-  preflight_stops() {
-    local rc=0
-    (cd "$pf" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$pf_path" \
-      "$pf_r" CMD INSTALL -l lib "pk/$1") > "$pf/$1.log" 2>&1 || rc=$?
-    if [ "$rc" = 0 ] || [ -e "$pf/lib/$1" ] || [ -e "$pf/pk/$1/configure-ran" ] ||
-       ! starts_line "$pf/$1.log" "$2" || ! starts_line "$pf/$1.log" "$3" ||
-       ! starts_line "$pf/$1.log" "$preflight_stop"; then
-      cat "$pf/$1.log" >&2
-      echo "error: the install preflight did not stop $1 with '$2' and '$3...' (exit $rc)" >&2
-      exit 1
-    fi
-  }
-  preflight_stops pfM "zig-cc: pfM needs make: src/Makevars has a rule or target line: '\$(SHLIB): lib/libval.a'; no make on PATH" "$build_tools_head"
-  if [ "$OS" != windows ]; then
-    flang_aside
-    preflight_stops pfF "$no_flang_line" "$compilers_head"
-    flang_back
-    preflight_stops pfG "zig-cc: pfG needs make: a configure script R runs; no make on PATH" "$build_tools_head"
-  fi
-  (cd "$pf" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$pf_path" RZIG_TRACE=1 \
-    "$pf_r" CMD INSTALL -l lib pk/pfC) > "$pf/pfC.log" 2>&1 ||
-    { cat "$pf/pfC.log" >&2; echo "error: pfC (C, no Makevars) did not install with the compilers and no make" >&2; exit 1; }
-  starts_line "$pf/pfC.log" "rzig build: tier 1" ||
-    { cat "$pf/pfC.log" >&2; echo "error: pfC did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
-  if [ -n "$(make_recipes "$pf/pfC.log")" ]; then
-    cat "$pf/pfC.log" >&2; echo "error: a recipe make echoed in pfC's install log" >&2; exit 1
-  fi
-  # no zig build command in the trace (grep reads to the end, no -q:
-  # grep -q's early exit could kill tr with SIGPIPE and fail the
-  # pipeline, pipefail [tests-SIGPIPE-1]), the link naming R's link
-  # object beside rzig (link_object_named; feat-r-home-link-objects), and
-  # in this HOME's rzig cache, the one rzig's trace names, its own kinds
-  # of entry alone, no link object (rzig_cache_odd), and none of pfC's
-  # objects (f.o, val.o) or its library
-  if tr -d '\r' < "$pf/pfC.log" | grep -E -- ' build --build-file ' > /dev/null; then
-    cat "$pf/pfC.log" >&2; echo "error: pfC's install ran zig build: tier 1 runs none" >&2; exit 1
-  fi
-  link_object_named "$pf/pfC.log" ||
-    { cat "$pf/pfC.log" >&2; echo "error: pfC's traced link does not name R_HOME/bin/toolchain/$(link_object)" >&2; exit 1; }
-  if [ "$OS" = windows ]; then pf_cache="$home/r-zig"; else pf_cache="$home/.cache/r-zig"; fi
-  pf_odd="$(rzig_cache_odd "$pf_cache" "$pf/pfC.log")"
-  [ -z "$pf_odd" ] ||
-    { echo "error: after pfC's install, rzig's cache $pf_cache: $(printf '%s' "$pf_odd" | tr '\n' ' ')(tier 1 runs no zig build; a cache line: rzig's trace names another cache)" >&2; exit 1; }
-  [ -z "$(find "$pf_cache" -name f.o -o -name val.o -o -name pfC.so -o -name pfC.dll 2> /dev/null)" ] ||
-    { echo "error: after pfC's install, rzig's cache $pf_cache has pfC's objects or library: they belong in its build root" >&2; exit 1; }
-  test ! -e "$pf/pk/pfC/src/.rzig" ||
-    { echo "error: pfC's install left its build root, $pf/pk/pfC/src/.rzig" >&2; exit 1; }
-  (cd "$pf" && env -i "${base_env[@]}" \
-    "${pf_load[@]}" -e 'stopifnot(getExportedValue(loadNamespace("pfC", lib.loc = "lib"), "f")() == 1L)') ||
-    { echo "error: pfC, built through rzig build, did not load" >&2; exit 1; }
-  if [ "$OS" = windows ]; then
-    echo "== the install preflight with zig and no build tools (PATH = bin\\x64 + System32): a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text"
-  else
-    echo "== the install preflight with zig and no build tools: a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text, an R-only package with a configure script with 'a configure script R runs' and that text (its configure not run), a Fortran one with no flang (TC/flang's driver moved aside) and the compilers' text"
-  fi
+}
+preflight_stops pfM "zig-cc: pfM needs make: src/Makevars has a rule or target line: '\$(SHLIB): lib/libval.a'; no make on PATH" "$build_tools_head"
+if [ "$OS" != windows ]; then
+  flang_aside
+  preflight_stops pfF "$no_flang_line" "$compilers_head"
+  flang_back
+  preflight_stops pfG "zig-cc: pfG needs make: a configure script R runs; no make on PATH" "$build_tools_head"
+fi
+(cd "$pf" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$pf_path" RZIG_TRACE=1 \
+  "$pf_r" CMD INSTALL -l lib pk/pfC) > "$pf/pfC.log" 2>&1 ||
+  { cat "$pf/pfC.log" >&2; echo "error: pfC (C, no Makevars) did not install with the compilers and no make" >&2; exit 1; }
+starts_line "$pf/pfC.log" "rzig build: tier 1" ||
+  { cat "$pf/pfC.log" >&2; echo "error: pfC did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
+if [ -n "$(make_recipes "$pf/pfC.log")" ]; then
+  cat "$pf/pfC.log" >&2; echo "error: a recipe make echoed in pfC's install log" >&2; exit 1
+fi
+# no zig build command in the trace (grep reads to the end, no -q:
+# grep -q's early exit could kill tr with SIGPIPE and fail the
+# pipeline, pipefail [tests-SIGPIPE-1]), the link naming R's link
+# object beside rzig (link_object_named; feat-r-home-link-objects), and
+# in this HOME's rzig cache, the one rzig's trace names, its own kinds
+# of entry alone, no link object (rzig_cache_odd), and none of pfC's
+# objects (f.o, val.o) or its library
+if tr -d '\r' < "$pf/pfC.log" | grep -E -- ' build --build-file ' > /dev/null; then
+  cat "$pf/pfC.log" >&2; echo "error: pfC's install ran zig build: tier 1 runs none" >&2; exit 1
+fi
+link_object_named "$pf/pfC.log" ||
+  { cat "$pf/pfC.log" >&2; echo "error: pfC's traced link does not name R_HOME/bin/toolchain/$(link_object)" >&2; exit 1; }
+if [ "$OS" = windows ]; then pf_cache="$home/r-zig"; else pf_cache="$home/.cache/r-zig"; fi
+pf_odd="$(rzig_cache_odd "$pf_cache" "$pf/pfC.log")"
+[ -z "$pf_odd" ] ||
+  { echo "error: after pfC's install, rzig's cache $pf_cache: $(printf '%s' "$pf_odd" | tr '\n' ' ')(tier 1 runs no zig build; a cache line: rzig's trace names another cache)" >&2; exit 1; }
+[ -z "$(find "$pf_cache" -name f.o -o -name val.o -o -name pfC.so -o -name pfC.dll 2> /dev/null)" ] ||
+  { echo "error: after pfC's install, rzig's cache $pf_cache has pfC's objects or library: they belong in its build root" >&2; exit 1; }
+test ! -e "$pf/pk/pfC/src/.rzig" ||
+  { echo "error: pfC's install left its build root, $pf/pk/pfC/src/.rzig" >&2; exit 1; }
+(cd "$pf" && env -i "${base_env[@]}" \
+  "${pf_load[@]}" -e 'stopifnot(getExportedValue(loadNamespace("pfC", lib.loc = "lib"), "f")() == 1L)') ||
+  { echo "error: pfC, built through rzig build, did not load" >&2; exit 1; }
+if [ "$OS" = windows ]; then
+  echo "== the install preflight with zig and no build tools (PATH = bin\\x64 + System32): a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text"
+else
+  echo "== the install preflight with zig and no build tools: a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text, an R-only package with a configure script with 'a configure script R runs' and that text (its configure not run), a Fortran one with no flang (TC/flang's driver moved aside) and the compilers' text"
 fi
 
 # A library's objects and the library itself at or below the macOS floor
@@ -1231,61 +1343,140 @@ check_minos() {
 # PATH" and the build tools' text, nothing built. Each library loads with
 # nothing but the tree on PATH; none leaves an object or a build root
 # (.rzig.*) beside its sources.
-if [ -n "$pass_zig" ]; then
-  sn="$VERIFY_DIR/shlib-nomake"
-  mkdir -p "$sn"
-  if [ "$OS" = windows ]; then
-    sn_r="$R_EXE"; sn_path="$R_BINDIR:$sys32"; sn_load=(PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla)
-    # a path R reads: C:/... on Windows
-    mp() { cygpath -m "$1"; }
-  else
-    sn_r="$R_BIN"; sn_path="$BUNDLE_DIR/bin"; sn_load=(PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo)
-    mp() { printf '%s\n' "$1"; }
+sn="$VERIFY_DIR/shlib-nomake"
+mkdir -p "$sn"
+if [ "$OS" = windows ]; then
+  sn_r="$R_EXE"; sn_path="$R_BINDIR:$sys32"; sn_load=(PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla)
+  # a path R reads: C:/... on Windows
+  mp() { cygpath -m "$1"; }
+else
+  sn_r="$R_BIN"; sn_path="$BUNDLE_DIR/bin"; sn_load=(PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo)
+  mp() { printf '%s\n' "$1"; }
+fi
+# sn_run <dir> <log> [VAR=value...] -- <program and arguments>: in
+# <dir>, under env -i with the variables above, traced
+sn_run() {
+  local d="$1" log="$2" vars=()
+  shift 2
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  (cd "$d" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$sn_path" RZIG_TRACE=1 "${vars[@]}" "$@") > "$log" 2>&1
+}
+# sn_built <name> <log> <dir>: the call went through rzig build, no
+# recipe make echoed, and nothing beside the sources in <dir>
+sn_built() {
+  starts_line "$2" "rzig build: R CMD SHLIB, tier 1" ||
+    { cat "$2" >&2; echo "error: R CMD SHLIB ($1) with no make did not build through rzig build (no 'rzig build: R CMD SHLIB, tier 1')" >&2; exit 1; }
+  if [ -n "$(make_recipes "$2")" ]; then cat "$2" >&2; echo "error: a recipe make echoed in R CMD SHLIB's log ($1)" >&2; exit 1; fi
+  local left
+  left="$(cd "$3" && find . -name '*.o' -o -name '.rzig*' | head -3)"
+  [ -z "$left" ] || { echo "error: R CMD SHLIB ($1) left $left beside its sources in $3" >&2; exit 1; }
+}
+# sn_loads <name> <dir> <R expression>: TRUE once the library loads
+sn_loads() {
+  (cd "$2" && env -i "${base_env[@]}" "${sn_load[@]}" -e "stopifnot(isTRUE($3))") ||
+    { echo "error: R CMD SHLIB's library ($1, through rzig build with no make) did not load or return its value" >&2; exit 1; }
+}
+sn_shapes="probe"
+
+# pkgbuild's has_compiler(): R CMD SHLIB foo.c in a directory with
+# other sources, which rzig build must leave alone
+mkdir -p "$sn/probe"
+printf 'void foo(int *bar) { *bar = 1; }\n' > "$sn/probe/foo.c"
+printf 'this is not C (\n' > "$sn/probe/junk.c"
+sn_run "$sn/probe" "$sn/probe.log" -- "$sn_r" CMD SHLIB foo.c ||
+  { cat "$sn/probe.log" >&2; echo "error: R CMD SHLIB foo.c (pkgbuild's probe) failed with the compilers and no make" >&2; exit 1; }
+sn_built probe "$sn/probe.log" "$sn/probe"
+if grep -q 'junk\.c' "$sn/probe.log"; then cat "$sn/probe.log" >&2; echo "error: R CMD SHLIB foo.c compiled junk.c" >&2; exit 1; fi
+sn_loads probe "$sn/probe" "{dyn.load('foo.$SO'); .C('foo', 0L)[[1]] == 1L}"
+
+# Packages never bind R's libcurl, nor R's module the system's (unix,
+# the toolchain pass; b15-release F77, F80, R-D62 D1, R-D63): the probe
+# (scripts/rzcurlprobe.c, built here with R CMD SHLIB) loads the system's
+# libcurl as a package linked to it does (linux libcurl.so.4, macOS
+# /usr/lib/libcurl.4.dylib) and makes one HTTPS request with its own
+# trust; scripts/tls-bind.R runs it after R's internet module (order A)
+# and before it (order B), each in a process of its own under env -i.
+# The probe's libcurl is not the tree's, the tree's is loaded and R
+# exports no CURL_CA_BUNDLE, offline too, and both requests succeed; a
+# request's network error (not a certificate's) makes that order a skip
+# (tls-bind.R; b15-release F82). linux, where strace can trace (as the
+# TLS check of scenario 1), offline too: no CA file read from the build
+# env, and no tree library opened by an original private name
+# (lib/libcurl.so.4 and the other lib/*.rz.* names as .so., vendor.zig's
+# privatize). No system libcurl, or no strace: a note locally, an error
+# in CI (cannot_check). Windows: no system libcurl;
+# R's is Schannel and packages link a static one (verify-tree.sh).
+if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
+  cp_dir="$sn/curlprobe"
+  mkdir -p "$cp_dir"
+  cp "$ROOT/scripts/rzcurlprobe.c" "$cp_dir/"
+  printf 'PKG_LIBS = -ldl\n' > "$cp_dir/Makevars"
+  sn_run "$cp_dir" "$cp_dir/build.log" -- "$sn_r" CMD SHLIB rzcurlprobe.c ||
+    { cat "$cp_dir/build.log" >&2; echo "error: R CMD SHLIB rzcurlprobe.c (the system-libcurl probe) failed" >&2; exit 1; }
+  bind_env="${CONDA_PREFIX:-}"
+  bind_strace=""
+  if [ "$OS" = linux ] && [ -n "$bind_env" ]; then
+    if command -v strace > /dev/null 2>&1 && strace -f -qq -e 'trace=?openat,?open' -o /dev/null /bin/true 2> /dev/null; then
+      bind_strace="$(command -v strace)"
+    else
+      cannot_check "strace unavailable or cannot trace; the tls-bind open check is skipped"
+    fi
   fi
-  # sn_run <dir> <log> [VAR=value...] -- <program and arguments>: in
-  # <dir>, under env -i with the variables above, traced
-  sn_run() {
-    local d="$1" log="$2" vars=()
-    shift 2
-    while [ "$1" != -- ]; do vars+=("$1"); shift; done
-    shift
-    (cd "$d" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$sn_path" RZIG_TRACE=1 "${vars[@]}" "$@") > "$log" 2>&1
-  }
-  # sn_built <name> <log> <dir>: the call went through rzig build, no
-  # recipe make echoed, and nothing beside the sources in <dir>
-  sn_built() {
-    starts_line "$2" "rzig build: R CMD SHLIB, tier 1" ||
-      { cat "$2" >&2; echo "error: R CMD SHLIB ($1) with no make did not build through rzig build (no 'rzig build: R CMD SHLIB, tier 1')" >&2; exit 1; }
-    if [ -n "$(make_recipes "$2")" ]; then cat "$2" >&2; echo "error: a recipe make echoed in R CMD SHLIB's log ($1)" >&2; exit 1; fi
-    local left
-    left="$(cd "$3" && find . -name '*.o' -o -name '.rzig*' | head -3)"
-    [ -z "$left" ] || { echo "error: R CMD SHLIB ($1) left $left beside its sources in $3" >&2; exit 1; }
-  }
-  # sn_loads <name> <dir> <R expression>: TRUE once the library loads
-  sn_loads() {
-    (cd "$2" && env -i "${base_env[@]}" "${sn_load[@]}" -e "stopifnot(isTRUE($3))") ||
-      { echo "error: R CMD SHLIB's library ($1, through rzig build with no make) did not load or return its value" >&2; exit 1; }
-  }
-  sn_shapes="probe"
+  # the original names of the tree's private libraries, and the TLS
+  # stack's in any case (a tree without the rename)
+  bind_names="libcurl.so.4 libssl.so.3 libcrypto.so.3"
+  for f in "$BUNDLE_DIR"/lib/*.rz.*; do
+    [ -f "$f" ] || continue
+    n="${f##*/}"; bind_names="$bind_names ${n/.rz./.so.}"
+  done
+  bind_re="/($(printf '%s\n' $bind_names | sort -u | sed 's/\./\\./g' | paste -sd'|' -))\""
+  bind_ok=0
+  for order in A B; do
+    bind_out="$cp_dir/tls-bind-$order.out"
+    bind_cmd=("$R_BIN" --vanilla --no-echo -f "$ROOT/scripts/tls-bind.R" --args "$cp_dir/rzcurlprobe.$SO" "$order")
+    if [ -n "$bind_strace" ]; then
+      # -ff: one file per thread ($bind_trace.<tid>), so no open is split
+      # into "unfinished" and "resumed" lines (libcurl's resolver thread)
+      bind_trace="$cp_dir/tls-bind-$order.trace"
+      rm -f "$bind_trace".*
+      (cd "$cp_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin "$bind_strace" -ff -qq -e 'trace=?openat,?open' -o "$bind_trace" "${bind_cmd[@]}") > "$bind_out" 2>&1 ||
+        { cat "$bind_out" >&2; echo "error: tls-bind.R order $order: R's libcurl and the system's in one process (b15-release F77, F80)" >&2; exit 1; }
+    else
+      (cd "$cp_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin "${bind_cmd[@]}") > "$bind_out" 2>&1 ||
+        { cat "$bind_out" >&2; echo "error: tls-bind.R order $order: R's libcurl and the system's in one process (b15-release F77, F80)" >&2; exit 1; }
+    fi
+    sed -n 's/^TLS-bind: /   tls-bind: /p' "$bind_out"
+    if grep -q '^TLS-bind: no system libcurl' "$bind_out"; then
+      cannot_check "no system libcurl to load (order $order); packages' binding not checked"
+      break
+    fi
+    # the opens are checked offline too: the libraries load either way
+    if [ -n "$bind_strace" ]; then
+      opened_ca="$(cat "$bind_trace".* | grep -oE "\"$bind_env/[^\"]*\"" | tr -d '"' | sort -u | grep -E 'cacert|ca-bundle|cert\.pem|/certs(/|$)' || true)"
+      [ -z "$opened_ca" ] ||
+        { echo "error: tls-bind.R order $order read trust anchors from the build env (b15-release F77):" >&2; printf '  %s\n' $opened_ca >&2; exit 1; }
+      opened_orig="$(cat "$bind_trace".* | grep -F "\"$BUNDLE_DIR/" | grep -E "$bind_re" | grep -E '\) = [0-9]+$' || true)"
+      [ -z "$opened_orig" ] ||
+        { echo "error: tls-bind.R order $order opened a tree library by its original name (b15-release F77, F80):" >&2; printf '%s\n' "$opened_orig" | head -5 >&2; exit 1; }
+    fi
+    grep -q "^TLS-bind: order $order OK" "$bind_out" || continue
+    bind_ok=$((bind_ok + 1))
+  done
+  if [ "$bind_ok" = 2 ]; then
+    echo "== packages' libcurl verified apart from R's: the system's and the tree's in one process, either order, both HTTPS requests OK${bind_strace:+, no build-env CA file and no tree library by its original name opened} (b15-release F77, F80)"
+  else
+    echo "== packages' libcurl: requests not checked here (offline or no system libcurl; tls-bind lines above)"
+  fi
+fi
 
-  # pkgbuild's has_compiler(): R CMD SHLIB foo.c in a directory with
-  # other sources, which rzig build must leave alone
-  mkdir -p "$sn/probe"
-  printf 'void foo(int *bar) { *bar = 1; }\n' > "$sn/probe/foo.c"
-  printf 'this is not C (\n' > "$sn/probe/junk.c"
-  sn_run "$sn/probe" "$sn/probe.log" -- "$sn_r" CMD SHLIB foo.c ||
-    { cat "$sn/probe.log" >&2; echo "error: R CMD SHLIB foo.c (pkgbuild's probe) failed with the compilers and no make" >&2; exit 1; }
-  sn_built probe "$sn/probe.log" "$sn/probe"
-  if grep -q 'junk\.c' "$sn/probe.log"; then cat "$sn/probe.log" >&2; echo "error: R CMD SHLIB foo.c compiled junk.c" >&2; exit 1; fi
-  sn_loads probe "$sn/probe" "{dyn.load('foo.$SO'); .C('foo', 0L)[[1]] == 1L}"
-
-  # Rcpp's sourceCpp: C++ (an exception thrown and caught: the C++
-  # runtime), a header from CLINK_CPPFLAGS; no rpath and no shared C++
-  # runtime (macOS), libstdc++.so.6 (linux, feat-linux-libstdcxx), the
-  # macOS floor on the library and on its object
-  mkdir -p "$sn/cxx/inc"
-  printf '#define RZIG_RP_LEN 6\n' > "$sn/cxx/inc/rzigrp.h"
-  cat > "$sn/cxx/rp.cpp" <<'CPP'
+# Rcpp's sourceCpp: C++ (an exception thrown and caught: the C++
+# runtime), a header from CLINK_CPPFLAGS; no rpath and no shared C++
+# runtime (macOS), libstdc++.so.6 (linux, feat-linux-libstdcxx), the
+# macOS floor on the library and on its object
+mkdir -p "$sn/cxx/inc"
+printf '#define RZIG_RP_LEN 6\n' > "$sn/cxx/inc/rzigrp.h"
+cat > "$sn/cxx/rp.cpp" <<'CPP'
 #include <R.h>
 #include <Rinternals.h>
 #include <stdexcept>
@@ -1298,27 +1489,27 @@ extern "C" SEXP rp(void)
     return ScalarInteger(s.size() == RZIG_RP_LEN ? (int) s.size() : -1);
 }
 CPP
-  sn_run "$sn/cxx" "$sn/cxx.log" RZIG_KEEP_ROOT=1 CLINK_CPPFLAGS="-I\"$(mp "$sn/cxx/inc")\"" -- "$sn_r" CMD SHLIB -o "sourceCpp_1.$SO" rp.cpp ||
-    { cat "$sn/cxx.log" >&2; echo "error: the sourceCpp shape (C++, CLINK_CPPFLAGS) failed with the compilers and no make" >&2; exit 1; }
-  kept=("$sn/cxx"/.rzig.*)
-  [ "${#kept[@]}" = 1 ] && cp "${kept[0]}/obj/0/rp.o" "$sn/kept-rp.o" ||
-    { echo "error: the sourceCpp shape kept no single build root with obj/0/rp.o beside its output (RZIG_KEEP_ROOT=1): ${kept[*]}" >&2; exit 1; }
-  rm -rf "${kept[0]}"
-  sn_built sourceCpp "$sn/cxx.log" "$sn/cxx"
-  if [ "$OS" != windows ]; then
-    so_rp="$(rpaths_of "$sn/cxx/sourceCpp_1.$SO" | tr '\n' ' ')"
-    cxx_dep="$(cxx_runtime_wrong "$sn/cxx/sourceCpp_1.$SO")"
-    [ -z "$so_rp$cxx_dep" ] || { echo "error: sourceCpp_1.$SO records rpaths ($so_rp) or its C++ runtime is wrong ($cxx_dep)" >&2; exit 1; }
-  fi
-  check_minos "$sn/cxx/sourceCpp_1.$SO" "$sn/kept-rp.o"
-  sn_loads sourceCpp "$sn/cxx" "{dyn.load('sourceCpp_1.$SO'); .Call('rp') == 6L}"
-  sn_shapes="$sn_shapes, sourceCpp"
+sn_run "$sn/cxx" "$sn/cxx.log" RZIG_KEEP_ROOT=1 CLINK_CPPFLAGS="-I\"$(mp "$sn/cxx/inc")\"" -- "$sn_r" CMD SHLIB -o "sourceCpp_1.$SO" rp.cpp ||
+  { cat "$sn/cxx.log" >&2; echo "error: the sourceCpp shape (C++, CLINK_CPPFLAGS) failed with the compilers and no make" >&2; exit 1; }
+kept=("$sn/cxx"/.rzig.*)
+[ "${#kept[@]}" = 1 ] && cp "${kept[0]}/obj/0/rp.o" "$sn/kept-rp.o" ||
+  { echo "error: the sourceCpp shape kept no single build root with obj/0/rp.o beside its output (RZIG_KEEP_ROOT=1): ${kept[*]}" >&2; exit 1; }
+rm -rf "${kept[0]}"
+sn_built sourceCpp "$sn/cxx.log" "$sn/cxx"
+if [ "$OS" != windows ]; then
+  so_rp="$(rpaths_of "$sn/cxx/sourceCpp_1.$SO" | tr '\n' ' ')"
+  cxx_dep="$(cxx_runtime_wrong "$sn/cxx/sourceCpp_1.$SO")"
+  [ -z "$so_rp$cxx_dep" ] || { echo "error: sourceCpp_1.$SO records rpaths ($so_rp) or its C++ runtime is wrong ($cxx_dep)" >&2; exit 1; }
+fi
+check_minos "$sn/cxx/sourceCpp_1.$SO" "$sn/kept-rp.o"
+sn_loads sourceCpp "$sn/cxx" "{dyn.load('sourceCpp_1.$SO'); .Call('rp') == 6L}"
+sn_shapes="$sn_shapes, sourceCpp"
 
-  # inline's and knitr's Fortran, where FLIBS names the static flang
-  # runtime (every flavor's Makeconf), with TC/flang and no flang on PATH
-  if grep -q '^FLIBS = .*flang_rt' "$mk"; then
-    mkdir -p "$sn/fortran"
-    cat > "$sn/fortran/fs.f" <<'FORTRAN'
+# inline's and knitr's Fortran, where FLIBS names the static flang
+# runtime (every flavor's Makeconf), with TC/flang and no flang on PATH
+if grep -q '^FLIBS = .*flang_rt' "$mk"; then
+  mkdir -p "$sn/fortran"
+  cat > "$sn/fortran/fs.f" <<'FORTRAN'
       subroutine fsum(n, x, s)
       integer n, i
       double precision x(n), s
@@ -1334,117 +1525,116 @@ CPP
       read(buf,'(i12)') r
       end
 FORTRAN
-    sn_run "$sn/fortran" "$sn/fortran.log" -- "$sn_r" CMD SHLIB -o "fs.$SO" fs.f ||
-      { cat "$sn/fortran.log" >&2; echo "error: R CMD SHLIB of a Fortran file failed with the compilers (TC/flang) and no make" >&2; exit 1; }
-    sn_built fortran "$sn/fortran.log" "$sn/fortran"
-    f_dep="$(needed_of "$sn/fortran/fs.$SO" | grep flang_rt || true)"
-    [ -z "$f_dep" ] || { echo "error: fs.$SO (R CMD SHLIB through rzig build) needs a shared flang runtime: $f_dep" >&2; exit 1; }
-    sn_loads fortran "$sn/fortran" "{dyn.load('fs.$SO'); .Fortran('fsum', 3L, c(1, 2, 3), s = 0)\$s == 6 && .Fortran('fw', 42L, r = 0L)\$r == 42L}"
-    sn_shapes="$sn_shapes, Fortran"
-  fi
-
-  # cpp11's cpp_source: a Makevars in the working directory, absolute
-  # sources, --output=
-  mkdir -p "$sn/cpp11/inc" "$sn/cpp11/src"
-  printf 'inline int c11v() { return 11; }\n' > "$sn/cpp11/inc/rzigc11.h"
-  printf '%s\n' 'CXX_STD = CXX11' "PKG_CPPFLAGS = -I'$(mp "$sn/cpp11/inc")'" > "$sn/cpp11/src/Makevars"
-  printf '%s\n' '#include <rzigc11.h>' 'int c11a() { return c11v(); }' > "$sn/cpp11/src/a.cpp"
-  printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' 'int c11a();' 'extern "C" SEXP c11(void) { return ScalarInteger(c11a() + 1); }' > "$sn/cpp11/src/cpp11.cpp"
-  sn_run "$sn/cpp11/src" "$sn/cpp11.log" -- "$sn_r" CMD SHLIB "$(mp "$sn/cpp11/src/a.cpp")" "$(mp "$sn/cpp11/src/cpp11.cpp")" "--output=pkg.$SO" ||
-    { cat "$sn/cpp11.log" >&2; echo "error: the cpp11 shape (absolute sources, --output=, a Makevars) failed with the compilers and no make" >&2; exit 1; }
-  sn_built cpp11 "$sn/cpp11.log" "$sn/cpp11"
-  sn_loads cpp11 "$sn/cpp11/src" "{dyn.load('pkg.$SO'); .Call('c11') == 12L}"
-  sn_shapes="$sn_shapes, cpp11"
-
-  # TMB's compile(): .shlib_internal in process, its precompiled
-  # library's source in another directory, the flags in a user Makevars;
-  # nothing written beside that source
-  mkdir -p "$sn/tmb/inc" "$sn/tmb/tmblib" "$sn/tmb/model"
-  printf '#define RZIG_TMB 5\n' > "$sn/tmb/inc/rzigtmb.h"
-  printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' '#include <R_ext/Rdynload.h>' '#include <rzigtmb.h>' \
-    'int tmb_lib(void) { return RZIG_TMB; }' 'extern "C" void LIB_UNLOAD(DllInfo *dll) { (void) dll; }' > "$sn/tmb/tmblib/lib.cpp"
-  printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' 'int tmb_lib(void);' 'extern "C" SEXP tmbv(void) { return ScalarInteger(2 * tmb_lib()); }' > "$sn/tmb/model/model.cpp"
-  printf '%s\n' "PKG_CPPFLAGS = -I\"$(mp "$sn/tmb/inc")\" -DLIB_UNLOAD=R_unload_model" 'PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS)' > "$sn/tmb/Makevars.user"
-  sn_run "$sn/tmb/model" "$sn/tmb.log" R_MAKEVARS_USER="$(mp "$sn/tmb/Makevars.user")" -- "$RSCRIPT" --vanilla -e \
-    "stopifnot(tools:::.shlib_internal(c('model.cpp', '$(mp "$sn/tmb/tmblib/lib.cpp")')) == 0L)" ||
-    { cat "$sn/tmb.log" >&2; echo "error: the TMB shape (.shlib_internal in process, a source in another directory) failed with the compilers and no make" >&2; exit 1; }
-  sn_built TMB "$sn/tmb.log" "$sn/tmb"
-  sn_loads TMB "$sn/tmb/model" "{dyn.load('model.$SO'); .Call('tmbv') == 10L && is.loaded('R_unload_model')}"
-  sn_shapes="$sn_shapes, TMB"
-
-  # The dry run: R's own "make would use", then rzig's compile line, which
-  # Rcpp's macOS OpenMP plugin reads its compiler from: Makeconf's C++
-  # compiler, R_HOME/bin/toolchain/zig-cxx (Windows g++.exe, with /),
-  # where R_HOME is what R RHOME prints (bin/R's physical path, cd -P);
-  # nothing built
-  mkdir -p "$sn/dry"
-  cp "$sn/cxx/rp.cpp" "$sn/dry/"
-  sn_run "$sn/dry" "$sn/dry.log" -- "$sn_r" CMD SHLIB --dry-run rp.cpp ||
-    { cat "$sn/dry.log" >&2; echo "error: R CMD SHLIB --dry-run failed with the compilers and no make" >&2; exit 1; }
-  if [ "$OS" = windows ]; then
-    rh="$(env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$R_EXE" RHOME | tr -d '\r' | tr '\\' '/')"; cxx_name=g++
-  else
-    rh="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" RHOME)"; cxx_name=zig-cxx
-  fi
-  after="$(tr -d '\r' < "$sn/dry.log" | awk 'f == 1 { print; f = 2 } /^make would use/ && !f { f = 1 }' | tr '\\' '/')"
-  dry_bad() { cat "$sn/dry.log" >&2; echo "error: R CMD SHLIB --dry-run's line after 'make would use' is '$after', which does not start with $rh/bin/toolchain/$cxx_name (Rcpp's macOS OpenMP plugin reads its compiler there)${1:+: $1}" >&2; exit 1; }
-  if [ "$OS" = windows ]; then
-    # Windows: rzig names the compiler by R_HOME as R hands it over, which
-    # may hold 8.3 short names (RUNNER~1), so shellwords.quote single-quotes
-    # it, and the file is g++.exe. Compare the compiler word, unquoted: its
-    # directory with same_dir (long form, case ignored), its name exactly,
-    # with or without .exe.
-    case "$after" in
-      \'*) dry_cc="${after#\'}"; dry_cc="${dry_cc%%\'*}" ;;
-      *) dry_cc="${after%% *}" ;;
-    esac
-    dry_name="$(printf '%s' "${dry_cc##*/}" | tr '[:upper:]' '[:lower:]')"
-    case "$dry_name" in
-      "$cxx_name" | "$cxx_name.exe") ;;
-      *) dry_bad "the compiler is '$dry_name', not $cxx_name or $cxx_name.exe" ;;
-    esac
-    same_dir "${dry_cc%/*}" "$rh/bin/toolchain" || dry_bad "'${dry_cc%/*}' is not $rh/bin/toolchain"
-  else
-    case "$after" in
-      "$rh/bin/toolchain/$cxx_name "*) ;;
-      *) dry_bad ;;
-    esac
-  fi
-  [ -z "$(cd "$sn/dry" && find . -name '*.o' -o -name "*.$SO" -o -name '.rzig*')" ] ||
-    { echo "error: R CMD SHLIB --dry-run built something in $sn/dry" >&2; exit 1; }
-  sn_shapes="$sn_shapes, --dry-run"
-
-  # OpenMP, where Makeconf offers it: $(SHLIB_OPENMP_CFLAGS) on the
-  # compile and the link, the library links libomp, and a num_threads(2)
-  # region runs on two threads
-  if grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
-    mkdir -p "$sn/omp"
-    printf '%s\n' '#include <omp.h>' 'void omp2(int *t) {' '  int n = 0;' '#pragma omp parallel num_threads(2) reduction(+:n)' '  n += 1;' '  *t = n + 0 * omp_get_max_threads();' '}' > "$sn/omp/omp2.c"
-    printf '%s\n' 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)' > "$sn/omp/Makevars"
-    sn_run "$sn/omp" "$sn/omp.log" -- "$sn_r" CMD SHLIB omp2.c ||
-      { cat "$sn/omp.log" >&2; echo "error: an OpenMP library (SHLIB_OPENMP_CFLAGS) failed with the compilers and no make" >&2; exit 1; }
-    sn_built OpenMP "$sn/omp.log" "$sn/omp"
-    needed_of "$sn/omp/omp2.$SO" | grep -qi 'libomp\.' || { needed_of "$sn/omp/omp2.$SO" >&2; echo "error: omp2.$SO (R CMD SHLIB through rzig build) does not link libomp" >&2; exit 1; }
-    sn_loads OpenMP "$sn/omp" "{dyn.load('omp2.$SO'); .C('omp2', t = 0L)\$t == 2L}"
-    sn_shapes="$sn_shapes, OpenMP"
-  fi
-
-  # A Makevars rule needs make: rzig's reason, no make on PATH and the
-  # build tools' text (feat-shlib-rzig-build F a); nothing built
-  mkdir -p "$sn/rule"
-  printf 'void x(int *n) { *n = 1; }\n' > "$sn/rule/x.c"
-  printf '%s\n' 'all: $(SHLIB) extra' 'extra:' '	@echo extra' > "$sn/rule/Makevars"
-  rc=0
-  sn_run "$sn/rule" "$sn/rule.log" -- "$sn_r" CMD SHLIB x.c || rc=$?
-  if [ "$rc" = 0 ] || ! grep -qF "x.$SO needs make: Makevars has a rule or target line" "$sn/rule.log" ||
-     ! grep -qF "no make on PATH" "$sn/rule.log" || ! starts_line "$sn/rule.log" "$build_tools_head" ||
-     [ -n "$(cd "$sn/rule" && find . -name '*.o' -o -name "*.$SO")" ]; then
-    cat "$sn/rule.log" >&2
-    echo "error: R CMD SHLIB of a Makevars rule with no make: exit $rc, or not rzig's reason, 'no make on PATH' and the build tools' text, or something built" >&2
-    exit 1
-  fi
-  echo "== R CMD SHLIB with the compilers and no make (rzig build): $sn_shapes build, load and leave nothing beside their sources; a Makevars rule stops with rzig's reason and the build tools' text"
+  sn_run "$sn/fortran" "$sn/fortran.log" -- "$sn_r" CMD SHLIB -o "fs.$SO" fs.f ||
+    { cat "$sn/fortran.log" >&2; echo "error: R CMD SHLIB of a Fortran file failed with the compilers (TC/flang) and no make" >&2; exit 1; }
+  sn_built fortran "$sn/fortran.log" "$sn/fortran"
+  f_dep="$(needed_of "$sn/fortran/fs.$SO" | grep flang_rt || true)"
+  [ -z "$f_dep" ] || { echo "error: fs.$SO (R CMD SHLIB through rzig build) needs a shared flang runtime: $f_dep" >&2; exit 1; }
+  sn_loads fortran "$sn/fortran" "{dyn.load('fs.$SO'); .Fortran('fsum', 3L, c(1, 2, 3), s = 0)\$s == 6 && .Fortran('fw', 42L, r = 0L)\$r == 42L}"
+  sn_shapes="$sn_shapes, Fortran"
 fi
+
+# cpp11's cpp_source: a Makevars in the working directory, absolute
+# sources, --output=
+mkdir -p "$sn/cpp11/inc" "$sn/cpp11/src"
+printf 'inline int c11v() { return 11; }\n' > "$sn/cpp11/inc/rzigc11.h"
+printf '%s\n' 'CXX_STD = CXX11' "PKG_CPPFLAGS = -I'$(mp "$sn/cpp11/inc")'" > "$sn/cpp11/src/Makevars"
+printf '%s\n' '#include <rzigc11.h>' 'int c11a() { return c11v(); }' > "$sn/cpp11/src/a.cpp"
+printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' 'int c11a();' 'extern "C" SEXP c11(void) { return ScalarInteger(c11a() + 1); }' > "$sn/cpp11/src/cpp11.cpp"
+sn_run "$sn/cpp11/src" "$sn/cpp11.log" -- "$sn_r" CMD SHLIB "$(mp "$sn/cpp11/src/a.cpp")" "$(mp "$sn/cpp11/src/cpp11.cpp")" "--output=pkg.$SO" ||
+  { cat "$sn/cpp11.log" >&2; echo "error: the cpp11 shape (absolute sources, --output=, a Makevars) failed with the compilers and no make" >&2; exit 1; }
+sn_built cpp11 "$sn/cpp11.log" "$sn/cpp11"
+sn_loads cpp11 "$sn/cpp11/src" "{dyn.load('pkg.$SO'); .Call('c11') == 12L}"
+sn_shapes="$sn_shapes, cpp11"
+
+# TMB's compile(): .shlib_internal in process, its precompiled
+# library's source in another directory, the flags in a user Makevars;
+# nothing written beside that source
+mkdir -p "$sn/tmb/inc" "$sn/tmb/tmblib" "$sn/tmb/model"
+printf '#define RZIG_TMB 5\n' > "$sn/tmb/inc/rzigtmb.h"
+printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' '#include <R_ext/Rdynload.h>' '#include <rzigtmb.h>' \
+  'int tmb_lib(void) { return RZIG_TMB; }' 'extern "C" void LIB_UNLOAD(DllInfo *dll) { (void) dll; }' > "$sn/tmb/tmblib/lib.cpp"
+printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' 'int tmb_lib(void);' 'extern "C" SEXP tmbv(void) { return ScalarInteger(2 * tmb_lib()); }' > "$sn/tmb/model/model.cpp"
+printf '%s\n' "PKG_CPPFLAGS = -I\"$(mp "$sn/tmb/inc")\" -DLIB_UNLOAD=R_unload_model" 'PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS)' > "$sn/tmb/Makevars.user"
+sn_run "$sn/tmb/model" "$sn/tmb.log" R_MAKEVARS_USER="$(mp "$sn/tmb/Makevars.user")" -- "$RSCRIPT" --vanilla -e \
+  "stopifnot(tools:::.shlib_internal(c('model.cpp', '$(mp "$sn/tmb/tmblib/lib.cpp")')) == 0L)" ||
+  { cat "$sn/tmb.log" >&2; echo "error: the TMB shape (.shlib_internal in process, a source in another directory) failed with the compilers and no make" >&2; exit 1; }
+sn_built TMB "$sn/tmb.log" "$sn/tmb"
+sn_loads TMB "$sn/tmb/model" "{dyn.load('model.$SO'); .Call('tmbv') == 10L && is.loaded('R_unload_model')}"
+sn_shapes="$sn_shapes, TMB"
+
+# The dry run: R's own "make would use", then rzig's compile line, which
+# Rcpp's macOS OpenMP plugin reads its compiler from: Makeconf's C++
+# compiler, R_HOME/bin/toolchain/zig-cxx (Windows g++.exe, with /),
+# where R_HOME is what R RHOME prints (bin/R's physical path, cd -P);
+# nothing built
+mkdir -p "$sn/dry"
+cp "$sn/cxx/rp.cpp" "$sn/dry/"
+sn_run "$sn/dry" "$sn/dry.log" -- "$sn_r" CMD SHLIB --dry-run rp.cpp ||
+  { cat "$sn/dry.log" >&2; echo "error: R CMD SHLIB --dry-run failed with the compilers and no make" >&2; exit 1; }
+if [ "$OS" = windows ]; then
+  rh="$(env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$R_EXE" RHOME | tr -d '\r' | tr '\\' '/')"; cxx_name=g++
+else
+  rh="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" RHOME)"; cxx_name=zig-cxx
+fi
+after="$(tr -d '\r' < "$sn/dry.log" | awk 'f == 1 { print; f = 2 } /^make would use/ && !f { f = 1 }' | tr '\\' '/')"
+dry_bad() { cat "$sn/dry.log" >&2; echo "error: R CMD SHLIB --dry-run's line after 'make would use' is '$after', which does not start with $rh/bin/toolchain/$cxx_name (Rcpp's macOS OpenMP plugin reads its compiler there)${1:+: $1}" >&2; exit 1; }
+if [ "$OS" = windows ]; then
+  # Windows: rzig names the compiler by R_HOME as R hands it over, which
+  # may hold 8.3 short names (RUNNER~1), so shellwords.quote single-quotes
+  # it, and the file is g++.exe. Compare the compiler word, unquoted: its
+  # directory with same_dir (long form, case ignored), its name exactly,
+  # with or without .exe.
+  case "$after" in
+    \'*) dry_cc="${after#\'}"; dry_cc="${dry_cc%%\'*}" ;;
+    *) dry_cc="${after%% *}" ;;
+  esac
+  dry_name="$(printf '%s' "${dry_cc##*/}" | tr '[:upper:]' '[:lower:]')"
+  case "$dry_name" in
+    "$cxx_name" | "$cxx_name.exe") ;;
+    *) dry_bad "the compiler is '$dry_name', not $cxx_name or $cxx_name.exe" ;;
+  esac
+  same_dir "${dry_cc%/*}" "$rh/bin/toolchain" || dry_bad "'${dry_cc%/*}' is not $rh/bin/toolchain"
+else
+  case "$after" in
+    "$rh/bin/toolchain/$cxx_name "*) ;;
+    *) dry_bad ;;
+  esac
+fi
+[ -z "$(cd "$sn/dry" && find . -name '*.o' -o -name "*.$SO" -o -name '.rzig*')" ] ||
+  { echo "error: R CMD SHLIB --dry-run built something in $sn/dry" >&2; exit 1; }
+sn_shapes="$sn_shapes, --dry-run"
+
+# OpenMP, where Makeconf offers it: $(SHLIB_OPENMP_CFLAGS) on the
+# compile and the link, the library links libomp, and a num_threads(2)
+# region runs on two threads
+if grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+  mkdir -p "$sn/omp"
+  printf '%s\n' '#include <omp.h>' 'void omp2(int *t) {' '  int n = 0;' '#pragma omp parallel num_threads(2) reduction(+:n)' '  n += 1;' '  *t = n + 0 * omp_get_max_threads();' '}' > "$sn/omp/omp2.c"
+  printf '%s\n' 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)' > "$sn/omp/Makevars"
+  sn_run "$sn/omp" "$sn/omp.log" -- "$sn_r" CMD SHLIB omp2.c ||
+    { cat "$sn/omp.log" >&2; echo "error: an OpenMP library (SHLIB_OPENMP_CFLAGS) failed with the compilers and no make" >&2; exit 1; }
+  sn_built OpenMP "$sn/omp.log" "$sn/omp"
+  needed_of "$sn/omp/omp2.$SO" | grep -qi 'libomp\.' || { needed_of "$sn/omp/omp2.$SO" >&2; echo "error: omp2.$SO (R CMD SHLIB through rzig build) does not link libomp" >&2; exit 1; }
+  sn_loads OpenMP "$sn/omp" "{dyn.load('omp2.$SO'); .C('omp2', t = 0L)\$t == 2L}"
+  sn_shapes="$sn_shapes, OpenMP"
+fi
+
+# A Makevars rule needs make: rzig's reason, no make on PATH and the
+# build tools' text (feat-shlib-rzig-build F a); nothing built
+mkdir -p "$sn/rule"
+printf 'void x(int *n) { *n = 1; }\n' > "$sn/rule/x.c"
+printf '%s\n' 'all: $(SHLIB) extra' 'extra:' '	@echo extra' > "$sn/rule/Makevars"
+rc=0
+sn_run "$sn/rule" "$sn/rule.log" -- "$sn_r" CMD SHLIB x.c || rc=$?
+if [ "$rc" = 0 ] || ! grep -qF "x.$SO needs make: Makevars has a rule or target line" "$sn/rule.log" ||
+   ! grep -qF "no make on PATH" "$sn/rule.log" || ! starts_line "$sn/rule.log" "$build_tools_head" ||
+   [ -n "$(cd "$sn/rule" && find . -name '*.o' -o -name "*.$SO")" ]; then
+  cat "$sn/rule.log" >&2
+  echo "error: R CMD SHLIB of a Makevars rule with no make: exit $rc, or not rzig's reason, 'no make on PATH' and the build tools' text, or something built" >&2
+  exit 1
+fi
+echo "== R CMD SHLIB with the compilers and no make (rzig build): $sn_shapes build, load and leave nothing beside their sources; a Makevars rule stops with rzig's reason and the build tools' text"
 
 # The CPU packages are compiled for, every OS: the baseline of this
 # machine's arch, not its own CPU. rzig passes -mcpu=baseline
@@ -1462,38 +1652,34 @@ fi
 # Once more with -mtune=native, which a Makevars may pass as a portable
 # tuning flag: zig would take it as the CPU, so rzig drops it (dropTune).
 # (verify-tree.sh checks R's own x86_64 binaries for AVX instructions.)
-if [ -n "$pass_zig" ]; then
-  cpu_dir="$VERIFY_DIR/cpu"
-  mkdir -p "$cpu_dir"
-  printf '%s\n' 'double dot(const double *x, const double *y, int n)' \
-    '{ double s = 0; for (int i = 0; i < n; i++) s += x[i] * y[i]; return s; }' > "$cpu_dir/cpu.c"
-  # the distinct target-cpu values of an IR file, one line
-  target_cpu() { { grep -o '"target-cpu"="[^"]*"' "$1" || true; } | sed 's/^"target-cpu"=//' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
-  cpu_env=(env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path")
-  (cd "$cpu_dir" && "${cpu_env[@]}" "$pass_zig" cc -mcpu=baseline -O2 -S -emit-llvm cpu.c -o want.ll &&
-    "${cpu_env[@]}" "$cc" -O2 -S -emit-llvm cpu.c -o got.ll &&
-    "${cpu_env[@]}" "$cc" -O2 -mtune=native -S -emit-llvm cpu.c -o tune.ll) > "$cpu_dir/log" 2>&1 ||
-    { cat "$cpu_dir/log" >&2; echo "error: compiling a C file to LLVM IR (zig cc -mcpu=baseline, or the bundle's ${cc##*/}) failed" >&2; exit 1; }
-  want="$(target_cpu "$cpu_dir/want.ll")"; got="$(target_cpu "$cpu_dir/got.ll")"; tune="$(target_cpu "$cpu_dir/tune.ll")"
-  if [ -z "$want" ] || [ "$got" != "$want" ]; then
-    echo "error: the bundle's ${cc##*/} compiles for target-cpu ${got:-(none)}, not this arch's baseline ${want:-(none)} (zig cc -mcpu=baseline): packages compiled here would need this machine's CPU" >&2
-    exit 1
-  fi
-  if [ "$tune" != "$want" ]; then
-    echo "error: with -mtune=native the bundle's ${cc##*/} compiles for target-cpu ${tune:-(none)}, not $want: zig takes -mtune as the CPU, and the compiler passed it on, so a package's portable -mtune=native would need this machine's CPU" >&2
-    exit 1
-  fi
-  echo "== packages compile for the baseline CPU: the bundle's ${cc##*/} gives target-cpu $got, as zig cc -mcpu=baseline does ($(uname -m)), and with -mtune=native too"
-else
-  echo "== baseline CPU check skipped (no zig: ZIG_BIN unset, none on PATH)"
+cpu_dir="$VERIFY_DIR/cpu"
+mkdir -p "$cpu_dir"
+printf '%s\n' 'double dot(const double *x, const double *y, int n)' \
+  '{ double s = 0; for (int i = 0; i < n; i++) s += x[i] * y[i]; return s; }' > "$cpu_dir/cpu.c"
+# the distinct target-cpu values of an IR file, one line
+target_cpu() { { grep -o '"target-cpu"="[^"]*"' "$1" || true; } | sed 's/^"target-cpu"=//' | sort -u | tr '\n' ' ' | sed 's/ $//'; }
+cpu_env=(env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path")
+(cd "$cpu_dir" && "${cpu_env[@]}" "$pass_zig" cc -mcpu=baseline -O2 -S -emit-llvm cpu.c -o want.ll &&
+  "${cpu_env[@]}" "$cc" -O2 -S -emit-llvm cpu.c -o got.ll &&
+  "${cpu_env[@]}" "$cc" -O2 -mtune=native -S -emit-llvm cpu.c -o tune.ll) > "$cpu_dir/log" 2>&1 ||
+  { cat "$cpu_dir/log" >&2; echo "error: compiling a C file to LLVM IR (zig cc -mcpu=baseline, or the bundle's ${cc##*/}) failed" >&2; exit 1; }
+want="$(target_cpu "$cpu_dir/want.ll")"; got="$(target_cpu "$cpu_dir/got.ll")"; tune="$(target_cpu "$cpu_dir/tune.ll")"
+if [ -z "$want" ] || [ "$got" != "$want" ]; then
+  echo "error: the bundle's ${cc##*/} compiles for target-cpu ${got:-(none)}, not this arch's baseline ${want:-(none)} (zig cc -mcpu=baseline): packages compiled here would need this machine's CPU" >&2
+  exit 1
 fi
+if [ "$tune" != "$want" ]; then
+  echo "error: with -mtune=native the bundle's ${cc##*/} compiles for target-cpu ${tune:-(none)}, not $want: zig takes -mtune as the CPU, and the compiler passed it on, so a package's portable -mtune=native would need this machine's CPU" >&2
+  exit 1
+fi
+echo "== packages compile for the baseline CPU: the bundle's ${cc##*/} gives target-cpu $got, as zig cc -mcpu=baseline does ($(uname -m)), and with -mtune=native too"
 
 # Windows: what rzig (gcc.exe) adds for the environment it is installed in
 # (F3b): -L<prefix>/Library/lib on a link, no rpath, and nothing from a
 # CONDA_PREFIX it is not installed in; and the compilers group's openmp/
 # (-idirafter its include/, -L its lib/ with libomp.lib) where the base
 # has libomp.dll, which it has wherever Makeconf offers OpenMP
-# (vendor-libs.sh; B40). Dry runs; then one OpenMP DLL compiled and
+# (build.zig's vendor step; B40). Dry runs; then one OpenMP DLL compiled and
 # linked by gcc.exe directly, since make is a build tool here.
 # (unix: the compiled-package checks below)
 if [ "$OS" = windows ]; then
@@ -1538,16 +1724,14 @@ if [ "$OS" = windows ]; then
   # the build tools): conftest.f compiled by TC/flang, linked by the
   # pass's zig and run, printing ok, then linked again with -v, with only
   # bin\x64 and System32 on PATH.
-  if [ -n "$pass_zig" ]; then
-    fw="$VERIFY_DIR/fc-direct"
-    conftest_f "$fw"
-    (cd "$fw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$fc" -o conftest.exe conftest.f &&
-      env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" ./conftest.exe > out &&
-      env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$fc" -v -o conftest.exe conftest.f) > "$fw/log" 2>&1 &&
-      [ "$(tr -d '\r' < "$fw/out")" = ok ] ||
-      { cat "$fw/log" >&2; echo "error: zig-fc.exe -o conftest.exe conftest.f, the program's run (it must print ok), or the link with -v failed with PATH = bin\\x64 + System32" >&2; exit 1; }
-    echo "== a program with \$FC alone: zig-fc.exe compiles (TC/flang), links (zig) and the program runs, with PATH = bin\\x64 + System32; -v links too"
-  fi
+  fw="$VERIFY_DIR/fc-direct"
+  conftest_f "$fw"
+  (cd "$fw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$fc" -o conftest.exe conftest.f &&
+    env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" ./conftest.exe > out &&
+    env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$fc" -v -o conftest.exe conftest.f) > "$fw/log" 2>&1 &&
+    [ "$(tr -d '\r' < "$fw/out")" = ok ] ||
+    { cat "$fw/log" >&2; echo "error: zig-fc.exe -o conftest.exe conftest.f, the program's run (it must print ok), or the link with -v failed with PATH = bin\\x64 + System32" >&2; exit 1; }
+  echo "== a program with \$FC alone: zig-fc.exe compiles (TC/flang), links (zig) and the program runs, with PATH = bin\\x64 + System32; -v links too"
 
   # An OpenMP DLL from gcc.exe alone, no make (a build tool): omp.h from
   # the group's openmp/include, the link against its openmp/lib/libomp.lib
@@ -1556,7 +1740,7 @@ if [ "$OS" = windows ]; then
   # environment holds only what Windows needs and whose PATH is bin\x64
   # and System32 (hermetic-check.sh's scenario). Nothing else on PATH:
   # the pass's zig, CONDA_PREFIX the poisoned decoy.
-  if [ -n "$pass_zig" ] && grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+  if grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
     od="$VERIFY_DIR/omp-direct"
     mkdir -p "$od"
     printf '%s\n' '#include <omp.h>' '__declspec(dllexport) void ompd(int *n) { *n = omp_get_max_threads(); }' > "$od/ompd.c"
@@ -1583,21 +1767,19 @@ if [ "$OS" = windows ]; then
   # native program, and lld-link takes either prefix. This proves on Windows that rzig hands
   # zig its environment and that lld inside zig.exe reads _LINK_; in both
   # passes, so with each zig.
-  if [ -n "$pass_zig" ]; then
-    ni="$VERIFY_DIR/noicf"
-    mkdir -p "$ni"
-    printf '%s\n' '__declspec(dllexport) int noicf_f(void) { return 1; }' > "$ni/a.c"
-    (cd "$ni" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$cc" -O2 -c a.c -o a.o &&
-      env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" _LINK_=-verbose RZIG_TRACE=1 \
-        "$cc" -shared -s -o noicf.dll a.o) > "$ni/log" 2>&1 ||
-      { cat "$ni/log" >&2; echo "error: gcc.exe could not compile and link a stripped DLL (zig from $pass_what)" >&2; exit 1; }
-    tr -d '\r' < "$ni/log" | grep -qF -- "_LINK_='/OPT:NOICF -verbose' " ||
-      { cat "$ni/log" >&2; echo "error: RZIG_TRACE shows no _LINK_='/OPT:NOICF -verbose' before zig's line: rzig did not set lld's ICF off (windows.noIcf)" >&2; exit 1; }
-    tr -d '\r' < "$ni/log" | grep -qiE -- '^Command line: [^ ]*lld-link[^ ]* /OPT:NOICF -verbose ' ||
-      { cat "$ni/log" >&2; echo "error: lld-link's command line does not start with /OPT:NOICF -verbose: zig.exe's lld did not read _LINK_" >&2; exit 1; }
-    [ -f "$ni/noicf.dll" ] || { cat "$ni/log" >&2; echo "error: no noicf.dll" >&2; exit 1; }
-    echo "== lld's ICF off: a stripped DLL link by gcc.exe hands zig _LINK_='/OPT:NOICF -verbose', and lld-link reads it (zig from $pass_what)"
-  fi
+  ni="$VERIFY_DIR/noicf"
+  mkdir -p "$ni"
+  printf '%s\n' '__declspec(dllexport) int noicf_f(void) { return 1; }' > "$ni/a.c"
+  (cd "$ni" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$cc" -O2 -c a.c -o a.o &&
+    env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" _LINK_=-verbose RZIG_TRACE=1 \
+      "$cc" -shared -s -o noicf.dll a.o) > "$ni/log" 2>&1 ||
+    { cat "$ni/log" >&2; echo "error: gcc.exe could not compile and link a stripped DLL (zig from $pass_what)" >&2; exit 1; }
+  tr -d '\r' < "$ni/log" | grep -qF -- "_LINK_='/OPT:NOICF -verbose' " ||
+    { cat "$ni/log" >&2; echo "error: RZIG_TRACE shows no _LINK_='/OPT:NOICF -verbose' before zig's line: rzig did not set lld's ICF off (windows.noIcf)" >&2; exit 1; }
+  tr -d '\r' < "$ni/log" | grep -qiE -- '^Command line: [^ ]*lld-link[^ ]* /OPT:NOICF -verbose ' ||
+    { cat "$ni/log" >&2; echo "error: lld-link's command line does not start with /OPT:NOICF -verbose: zig.exe's lld did not read _LINK_" >&2; exit 1; }
+  [ -f "$ni/noicf.dll" ] || { cat "$ni/log" >&2; echo "error: no noicf.dll" >&2; exit 1; }
+  echo "== lld's ICF off: a stripped DLL link by gcc.exe hands zig _LINK_='/OPT:NOICF -verbose', and lld-link reads it (zig from $pass_what)"
 
   # -lsynchronization (D6): Rust's std links WaitOnAddress and
   # WakeByAddress* from it, and upstream zig has no import library of that
@@ -1606,26 +1788,24 @@ if [ "$OS" = windows ]; then
   # whose Makevars.win is PKG_LIBS = -lsynchronization alone (no rule, so
   # rzig build's tier 1, no make), installed and loaded with PATH = bin\x64
   # and System32; in both passes, so each zig links it.
-  if [ -n "$pass_zig" ]; then
-    sy="$VERIFY_DIR/syncw"
-    mkpkg "$sy/pk" syncw 0
-    rm "$sy/pk/syncw/src/val.c"
-    printf '%s\n' '#include <windows.h>' 'int syncw_val(void) { LONG x = 8; WakeByAddressSingle(&x); return (int) x; }' > "$sy/pk/syncw/src/sync.c"
-    printf '%s\n' 'PKG_LIBS = -lsynchronization' > "$sy/pk/syncw/src/Makevars.win"
-    mkdir -p "$sy/lib"
-    (cd "$sy" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" RZIG_TRACE=1 \
-      "$R_EXE" CMD INSTALL -l lib pk/syncw) > "$sy/install.log" 2>&1 ||
-      { cat "$sy/install.log" >&2; echo "error: syncw (PKG_LIBS = -lsynchronization) did not install with the compilers and no make (zig from $pass_what)" >&2; exit 1; }
-    starts_line "$sy/install.log" "rzig build: tier 1" ||
-      { cat "$sy/install.log" >&2; echo "error: syncw did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
-    sy_dll="$(find "$sy/lib/syncw/libs" -name syncw.dll | head -1)"
-    needed_of "$sy_dll" | grep -qix 'api-ms-win-core-synch-l1-2-0\.dll' ||
-      { needed_of "$sy_dll" >&2; echo "error: syncw.dll does not import api-ms-win-core-synch-l1-2-0.dll (-lsynchronization)" >&2; exit 1; }
-    (cd "$sy" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
-      -e 'stopifnot(getExportedValue(loadNamespace("syncw", lib.loc = "lib"), "f")() == 8L)') ||
-      { echo "error: syncw (-lsynchronization) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    echo "== -lsynchronization: syncw builds through rzig build (tier 1, zig from $pass_what), imports the API set and loads with PATH = bin\\x64 + System32"
-  fi
+  sy="$VERIFY_DIR/syncw"
+  mkpkg "$sy/pk" syncw 0
+  rm "$sy/pk/syncw/src/val.c"
+  printf '%s\n' '#include <windows.h>' 'int syncw_val(void) { LONG x = 8; WakeByAddressSingle(&x); return (int) x; }' > "$sy/pk/syncw/src/sync.c"
+  printf '%s\n' 'PKG_LIBS = -lsynchronization' > "$sy/pk/syncw/src/Makevars.win"
+  mkdir -p "$sy/lib"
+  (cd "$sy" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" RZIG_TRACE=1 \
+    "$R_EXE" CMD INSTALL -l lib pk/syncw) > "$sy/install.log" 2>&1 ||
+    { cat "$sy/install.log" >&2; echo "error: syncw (PKG_LIBS = -lsynchronization) did not install with the compilers and no make (zig from $pass_what)" >&2; exit 1; }
+  starts_line "$sy/install.log" "rzig build: tier 1" ||
+    { cat "$sy/install.log" >&2; echo "error: syncw did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
+  sy_dll="$(find "$sy/lib/syncw/libs" -name syncw.dll | head -1)"
+  needed_of "$sy_dll" | grep -qix 'api-ms-win-core-synch-l1-2-0\.dll' ||
+    { needed_of "$sy_dll" >&2; echo "error: syncw.dll does not import api-ms-win-core-synch-l1-2-0.dll (-lsynchronization)" >&2; exit 1; }
+  (cd "$sy" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
+    -e 'stopifnot(getExportedValue(loadNamespace("syncw", lib.loc = "lib"), "f")() == 8L)') ||
+    { echo "error: syncw (-lsynchronization) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
+  echo "== -lsynchronization: syncw builds through rzig build (tier 1, zig from $pass_what), imports the API set and loads with PATH = bin\\x64 + System32"
 fi
 
 # Packages compiled with the relocated tree (unix). A package compiled
@@ -1635,8 +1815,8 @@ fi
 # deployment-target triple records no rpath for -L directories), and adds
 # an rpath only into a conda env, which this tree is not
 # (zigbuild/tools/rzig/environment.zig). That every rpath of the tree's
-# own binaries is relative is verify-tree.sh's. Skipped without zig, as on
-# a user machine.
+# own binaries is relative is verify-tree.sh's. Every pass has a zig
+# (pass_zig), so nothing here is skipped (b15-rzig RV10).
 if [ "$OS" != windows ]; then
   # What a compile needs under env -i, as on a user machine: the pass's
   # zig (TC/zig's, or ZIG_BIN's through zig_env), TC/flang (phase 6), and
@@ -1648,94 +1828,94 @@ if [ "$OS" != windows ]; then
   # runs on, where a host may have none (CI's containers) or Apple's 3.81
   # (omicron). Scenario 3 checks the group's.
   pkg_path="$(dirname "$(command -v make 2>/dev/null || echo /nonexistent/make)"):/usr/bin:/bin"
-  if [ -n "$pass_zig" ] && [ -x "$pass_zig" ]; then
-    pkg_dir="$VERIFY_DIR/shlib"
-    mkdir -p "$pkg_dir"
-    # The compiles below run with $pkg_path, whose first entry is the
-    # env's bin, where conda-forge's zig is (every leg's default env, the
-    # upstream legs' too), and the env's flang with its flang.cfg, so the
-    # toolchain pass's compiles have a zig and a flang on PATH that are
-    # not the pass's. The dry runs above, under /usr/bin:/bin, cannot see
-    # that; these, under $pkg_path, check that the compiles below still
-    # run the pass's zig (find_zig's order: ZIG_BIN, then TC/zig, before
-    # PATH; B4) and TC/flang (flang_rt.zig's order: TC/flang before
-    # PATH): each command's first word, after the ZIG_LIB_DIR= line.
-    rz="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 \
+  [ -x "$pass_zig" ] || { echo "error: the $pass pass's zig, $pass_zig, is not an executable file" >&2; exit 1; }
+  pkg_dir="$VERIFY_DIR/shlib"
+  mkdir -p "$pkg_dir"
+  # The compiles below run with $pkg_path, whose first entry is the
+  # env's bin, where conda-forge's zig is (every leg's default env, the
+  # upstream legs' too), and the env's flang with its flang.cfg, so the
+  # toolchain pass's compiles have a zig and a flang on PATH that are
+  # not the pass's. The dry runs above, under /usr/bin:/bin, cannot see
+  # that; these, under $pkg_path, check that the compiles below still
+  # run the pass's zig (find_zig's order: ZIG_BIN, then TC/zig, before
+  # PATH; B4) and TC/flang (flang_rt.zig's order: TC/flang before
+  # PATH): each command's first word, after the ZIG_LIB_DIR= line.
+  rz="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 \
       "$cc" -c a.c | grep -v '^ZIG_LIB_DIR=' | sed -n 1p)" || true
-    [ "$rz" = "$pass_zig" ] ||
-      { echo "error: with the env's bin on PATH (conda-forge's zig there), the bundle's ${cc##*/} runs '$rz', not the $pass pass's zig $pass_zig" >&2; exit 1; }
-    rf="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 \
+  [ "$rz" = "$pass_zig" ] ||
+    { echo "error: with the env's bin on PATH (conda-forge's zig there), the bundle's ${cc##*/} runs '$rz', not the $pass pass's zig $pass_zig" >&2; exit 1; }
+  rf="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 \
       "$fc" -c a.f90 | grep -v '^ZIG_LIB_DIR=' | sed -n 1p)" || true
-    [ "$rf" = "$pass_flang" ] ||
-      { echo "error: with the env's bin on PATH (its flang there), the bundle's ${fc##*/} runs '$rf', not TC/flang's $pass_flang" >&2; exit 1; }
-    echo "== with the env's bin on PATH too, the bundle's compilers run the $pass pass's zig and TC/flang"
-    # The Fortran builds after the first (fl, fcconf, fomp, fompfc) run
-    # with no flang on PATH and no .cfg (PLAN.md phase 6): $fc_path holds
-    # the env's make alone, linked, then /usr/bin:/bin, as cf's below.
-    # fs keeps $pkg_path: a real build with the env's flang and its .cfg
-    # first on PATH, which TC/flang must win over (rf above).
-    mkdir -p "$pkg_dir/nofl/bin"
-    ln -sf "$(command -v make)" "$pkg_dir/nofl/bin/make"
-    fc_path="$pkg_dir/nofl/bin:/usr/bin:/bin"
+  [ "$rf" = "$pass_flang" ] ||
+    { echo "error: with the env's bin on PATH (its flang there), the bundle's ${fc##*/} runs '$rf', not TC/flang's $pass_flang" >&2; exit 1; }
+  echo "== with the env's bin on PATH too, the bundle's compilers run the $pass pass's zig and TC/flang"
+  # The Fortran builds after the first (fl, fcconf, fomp, fompfc) run
+  # with no flang on PATH and no .cfg (PLAN.md phase 6): $fc_path holds
+  # the env's make alone, linked, then /usr/bin:/bin, as cf's below.
+  # fs keeps $pkg_path: a real build with the env's flang and its .cfg
+  # first on PATH, which TC/flang must win over (rf above).
+  mkdir -p "$pkg_dir/nofl/bin"
+  ln -sf "$(command -v make)" "$pkg_dir/nofl/bin/make"
+  fc_path="$pkg_dir/nofl/bin:/usr/bin:/bin"
 
-    # Each shape below is built twice: through R CMD SHLIB, which is make
-    # here by R_ZIG_PKG_BUILDER=make, the make reference (R CMD SHLIB's
-    # default, the path run-time compilation takes: Rcpp's sourceCpp,
-    # inline, is rzig build since patch 0013's one hook,
-    # feat-shlib-rzig-build), and as a package through R CMD INSTALL,
-    # which builds these shapes through rzig build (patch 0013, the
-    # default builder; feat-zig-pkg-build N1), with the same checks on
-    # both libraries. shape_pkg <name> <source>... [-- <Makevars
-    # line>...] makes the package (useDynLib, no R code) under
-    # $shapes/<name>, installs it with the SHLIB runs' env -i
-    # (PATH $shape_path, $pkg_path unless set; shape_env adds variables)
-    # plus RZIG_TRACE=1, requires `rzig build: tier 1` in its log and no
-    # recipe make echoed, and sets shape_so to its library. RZIG_KEEP_ROOT=1
-    # keeps rzig build's build root, src/.rzig, whose obj/ holds the
-    # objects it compiled (and no zig build cache: tier 1 runs no zig
-    # build, tier1.zig): each source's object is
-    # there and at or below the macOS floor, which only the objects show
-    # for a compiler that ignored it (the SHLIB runs check theirs)
-    # [tests-T8]; then the root goes, as rzig build removes it.
-    # shape_load <name> <R code> loads the installed package with
-    # PATH=/usr/bin:/bin.
-    shapes="$pkg_dir/pkgs"
-    mkdir -p "$shapes/lib"
-    shape_path=""
-    shape_env=()
-    shape_pkg() {
-      local name="$1" d="$shapes/$1" f o objs=""; shift
-      rm -rf "$d"; mkdir -p "$d/src"
-      printf 'Package: %s\nVersion: 0.1\nTitle: Verify Bundle\nDescription: A shape R CMD INSTALL builds through rzig build.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' "$name" > "$d/DESCRIPTION"
-      printf 'useDynLib(%s)\n' "$name" > "$d/NAMESPACE"
-      while [ $# -gt 0 ] && [ "$1" != -- ]; do
-        cp "$1" "$d/src/"; f="${1##*/}"; objs="$objs ${f%.*}.o"; shift
-      done
-      if [ "${1:-}" = -- ]; then shift; printf '%s\n' "$@" > "$d/src/Makevars"; fi
-      (cd "$shapes" && env -i "${base_env[@]}" PATH="${shape_path:-$pkg_path}" "${zig_env[@]}" "${shape_env[@]}" RZIG_TRACE=1 RZIG_KEEP_ROOT=1 \
-        "$R_BIN" CMD INSTALL -l lib "$name") > "$shapes/$name.log" 2>&1 ||
-        { cat "$shapes/$name.log" >&2; echo "error: R CMD INSTALL of $name (a shape through rzig build) failed" >&2; exit 1; }
-      starts_line "$shapes/$name.log" "rzig build: tier 1" ||
-        { cat "$shapes/$name.log" >&2; echo "error: R CMD INSTALL of $name did not build through rzig build (no 'rzig build: tier 1')" >&2; exit 1; }
-      if [ -n "$(make_recipes "$shapes/$name.log")" ]; then
-        cat "$shapes/$name.log" >&2; echo "error: a recipe make echoed in $name's install log" >&2; exit 1
-      fi
-      test ! -e "$d/src/.rzig/zig-cache" || { echo "error: $name's build root has a zig build cache, $d/src/.rzig/zig-cache: tier 1 runs no zig build" >&2; exit 1; }
-      for f in $objs; do
-        o="$(find "$d/src/.rzig/obj" -name "$f" 2> /dev/null | head -1 || true)"
-        [ -n "$o" ] || { echo "error: no $f in $name's build root, $d/src/.rzig/obj (RZIG_KEEP_ROOT=1)" >&2; exit 1; }
-        check_minos "$o"
-      done
-      rm -rf "$d/src/.rzig"
-      shape_so="$shapes/lib/$name/libs/$name.so"
-      test -f "$shape_so" || { echo "error: no $shape_so after the install of $name" >&2; exit 1; }
-    }
-    shape_load() {
-      (cd "$shapes" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-        "$R_BIN" --vanilla --no-echo -e "loadNamespace('$1', lib.loc = 'lib'); $2") ||
-        { echo "error: $1, built through rzig build, did not load or run" >&2; exit 1; }
-    }
-    cat > "$pkg_dir/rp.cpp" <<'CPP'
+  # Each shape below is built twice: through R CMD SHLIB, which is make
+  # here by R_ZIG_PKG_BUILDER=make, the make reference (R CMD SHLIB's
+  # default, the path run-time compilation takes: Rcpp's sourceCpp,
+  # inline, is rzig build since patch 0013's one hook,
+  # feat-shlib-rzig-build), and as a package through R CMD INSTALL,
+  # which builds these shapes through rzig build (patch 0013, the
+  # default builder; feat-zig-pkg-build N1), with the same checks on
+  # both libraries. shape_pkg <name> <source>... [-- <Makevars
+  # line>...] makes the package (useDynLib, no R code) under
+  # $shapes/<name>, installs it with the SHLIB runs' env -i
+  # (PATH $shape_path, $pkg_path unless set; shape_env adds variables)
+  # plus RZIG_TRACE=1, requires `rzig build: tier 1` in its log and no
+  # recipe make echoed, and sets shape_so to its library. RZIG_KEEP_ROOT=1
+  # keeps rzig build's build root, src/.rzig, whose obj/ holds the
+  # objects it compiled (and no zig build cache: tier 1 runs no zig
+  # build, tier1.zig): each source's object is
+  # there and at or below the macOS floor, which only the objects show
+  # for a compiler that ignored it (the SHLIB runs check theirs)
+  # [tests-T8]; then the root goes, as rzig build removes it.
+  # shape_load <name> <R code> loads the installed package with
+  # PATH=/usr/bin:/bin.
+  shapes="$pkg_dir/pkgs"
+  mkdir -p "$shapes/lib"
+  shape_path=""
+  shape_env=()
+  shape_pkg() {
+    local name="$1" d="$shapes/$1" f o objs=""; shift
+    rm -rf "$d"; mkdir -p "$d/src"
+    printf 'Package: %s\nVersion: 0.1\nTitle: Verify Bundle\nDescription: A shape R CMD INSTALL builds through rzig build.\nLicense: MIT\nAuthor: r-zig\nMaintainer: r-zig <r-zig@example.org>\n' "$name" > "$d/DESCRIPTION"
+    printf 'useDynLib(%s)\n' "$name" > "$d/NAMESPACE"
+    while [ $# -gt 0 ] && [ "$1" != -- ]; do
+      cp "$1" "$d/src/"; f="${1##*/}"; objs="$objs ${f%.*}.o"; shift
+    done
+    if [ "${1:-}" = -- ]; then shift; printf '%s\n' "$@" > "$d/src/Makevars"; fi
+    (cd "$shapes" && env -i "${base_env[@]}" PATH="${shape_path:-$pkg_path}" "${zig_env[@]}" "${shape_env[@]}" RZIG_TRACE=1 RZIG_KEEP_ROOT=1 \
+      "$R_BIN" CMD INSTALL -l lib "$name") > "$shapes/$name.log" 2>&1 ||
+      { cat "$shapes/$name.log" >&2; echo "error: R CMD INSTALL of $name (a shape through rzig build) failed" >&2; exit 1; }
+    starts_line "$shapes/$name.log" "rzig build: tier 1" ||
+      { cat "$shapes/$name.log" >&2; echo "error: R CMD INSTALL of $name did not build through rzig build (no 'rzig build: tier 1')" >&2; exit 1; }
+    if [ -n "$(make_recipes "$shapes/$name.log")" ]; then
+      cat "$shapes/$name.log" >&2; echo "error: a recipe make echoed in $name's install log" >&2; exit 1
+    fi
+    test ! -e "$d/src/.rzig/zig-cache" || { echo "error: $name's build root has a zig build cache, $d/src/.rzig/zig-cache: tier 1 runs no zig build" >&2; exit 1; }
+    for f in $objs; do
+      o="$(find "$d/src/.rzig/obj" -name "$f" 2> /dev/null | head -1 || true)"
+      [ -n "$o" ] || { echo "error: no $f in $name's build root, $d/src/.rzig/obj (RZIG_KEEP_ROOT=1)" >&2; exit 1; }
+      check_minos "$o"
+    done
+    rm -rf "$d/src/.rzig"
+    shape_so="$shapes/lib/$name/libs/$name.so"
+    test -f "$shape_so" || { echo "error: no $shape_so after the install of $name" >&2; exit 1; }
+  }
+  shape_load() {
+    (cd "$shapes" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+      "$R_BIN" --vanilla --no-echo -e "loadNamespace('$1', lib.loc = 'lib'); $2") ||
+      { echo "error: $1, built through rzig build, did not load or run" >&2; exit 1; }
+  }
+  cat > "$pkg_dir/rp.cpp" <<'CPP'
 #include <R.h>
 #include <Rinternals.h>
 #include <stdexcept>
@@ -1747,45 +1927,45 @@ extern "C" SEXP rp(void)
     return ScalarInteger((int) s.size());
 }
 CPP
-    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-      "$R_BIN" CMD SHLIB -o rp.so rp.cpp > shlib.log 2>&1) || { cat "$pkg_dir/shlib.log" >&2; echo "error: R CMD SHLIB failed with the bundle" >&2; exit 1; }
-    pkg_rp="$(rpaths_of "$pkg_dir/rp.so" | tr '\n' ' ')"
-    if [ -n "$pkg_rp" ]; then
-      echo "error: a package compiled with the bundle records rpaths: $pkg_rp" >&2
-      exit 1
-    fi
-    # macOS: zig's own libc++ is static, and rzig keeps it so where
-    # conda-forge zig would pick a shared one
-    # (zigbuild/tools/rzig/libcxx_mirror.zig). linux: gcc's libstdc++,
-    # the base's lib/libstdc++.so.6 by its soname (feat-linux-libstdcxx).
-    check_minos "$pkg_dir/rp.o" "$pkg_dir/rp.so"
-    cxx_dep="$(cxx_runtime_wrong "$pkg_dir/rp.so")"
-    if [ -n "$cxx_dep" ]; then
-      echo "error: a C++ package compiled with the bundle: $cxx_dep" >&2
-      exit 1
-    fi
-    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-      "$R_BIN" --vanilla --no-echo -e 'dyn.load("rp.so"); stopifnot(.Call("rp") == 6L)')
-    echo "== compiled package verified: no rpath, $(cxx_runtime_word), loads (C++; R CMD SHLIB, make)"
-    shape_pkg rp "$pkg_dir/rp.cpp"
-    pkg_rp="$(rpaths_of "$shape_so" | tr '\n' ' ')"
-    [ -z "$pkg_rp" ] || { echo "error: the rp package built through rzig build records rpaths: $pkg_rp" >&2; exit 1; }
-    check_minos "$shape_so"
-    cxx_dep="$(cxx_runtime_wrong "$shape_so")"
-    [ -z "$cxx_dep" ] || { echo "error: the rp package built through rzig build: $cxx_dep" >&2; exit 1; }
-    shape_load rp 'stopifnot(.Call("rp", PACKAGE = "rp") == 6L)'
-    echo "== compiled package verified: no rpath, $(cxx_runtime_word), loads (C++; R CMD INSTALL, rzig build)"
+  (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+    "$R_BIN" CMD SHLIB -o rp.so rp.cpp > shlib.log 2>&1) || { cat "$pkg_dir/shlib.log" >&2; echo "error: R CMD SHLIB failed with the bundle" >&2; exit 1; }
+  pkg_rp="$(rpaths_of "$pkg_dir/rp.so" | tr '\n' ' ')"
+  if [ -n "$pkg_rp" ]; then
+    echo "error: a package compiled with the bundle records rpaths: $pkg_rp" >&2
+    exit 1
+  fi
+  # macOS: zig's own libc++ is static, and rzig keeps it so where
+  # conda-forge zig would pick a shared one
+  # (zigbuild/tools/rzig/libcxx_mirror.zig). linux: gcc's libstdc++,
+  # the base's lib/libstdc++.so.6 by its soname (feat-linux-libstdcxx).
+  check_minos "$pkg_dir/rp.o" "$pkg_dir/rp.so"
+  cxx_dep="$(cxx_runtime_wrong "$pkg_dir/rp.so")"
+  if [ -n "$cxx_dep" ]; then
+    echo "error: a C++ package compiled with the bundle: $cxx_dep" >&2
+    exit 1
+  fi
+  (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+    "$R_BIN" --vanilla --no-echo -e 'dyn.load("rp.so"); stopifnot(.Call("rp") == 6L)')
+  echo "== compiled package verified: no rpath, $(cxx_runtime_word), loads (C++; R CMD SHLIB, make)"
+  shape_pkg rp "$pkg_dir/rp.cpp"
+  pkg_rp="$(rpaths_of "$shape_so" | tr '\n' ' ')"
+  [ -z "$pkg_rp" ] || { echo "error: the rp package built through rzig build records rpaths: $pkg_rp" >&2; exit 1; }
+  check_minos "$shape_so"
+  cxx_dep="$(cxx_runtime_wrong "$shape_so")"
+  [ -z "$cxx_dep" ] || { echo "error: the rp package built through rzig build: $cxx_dep" >&2; exit 1; }
+  shape_load rp 'stopifnot(.Call("rp", PACKAGE = "rp") == 6L)'
+  echo "== compiled package verified: no rpath, $(cxx_runtime_word), loads (C++; R CMD INSTALL, rzig build)"
 
-    # Fortran: FLIBS names the static flang runtime (build.zig), so a
-    # Fortran package needs no shared runtime and no rpath into the build
-    # env. Checked here, on the relocated tree, because the contract suite
-    # runs before staging, while libR still carries build-env rpaths that
-    # hid the shared runtime once (2026-09-30, macOS slim). A Makeconf
-    # whose FLIBS names no flang runtime skips it.
-    if grep -q '^FLIBS = .*flang_rt' "$mk"; then
-      # fw needs the runtime (internal formatted I/O: _FortranAio*), so a
-      # dropped -lflang_rt.runtime fails the dyn.load; fsum alone would not.
-      cat > "$pkg_dir/fs.f" <<'FORTRAN'
+  # Fortran: FLIBS names the static flang runtime (build.zig), so a
+  # Fortran package needs no shared runtime and no rpath into the build
+  # env. Checked here, on the relocated tree, because the contract suite
+  # runs before staging, while libR still carries build-env rpaths that
+  # hid the shared runtime once (2026-09-30, macOS slim). A Makeconf
+  # whose FLIBS names no flang runtime skips it.
+  if grep -q '^FLIBS = .*flang_rt' "$mk"; then
+    # fw needs the runtime (internal formatted I/O: _FortranAio*), so a
+    # dropped -lflang_rt.runtime fails the dyn.load; fsum alone would not.
+    cat > "$pkg_dir/fs.f" <<'FORTRAN'
       subroutine fsum(n, x, s)
       integer n, i
       double precision x(n), s
@@ -1801,317 +1981,314 @@ CPP
       read(buf,'(i12)') r
       end
 FORTRAN
-      (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-        "$R_BIN" CMD SHLIB -o fs.so fs.f > fshlib.log 2>&1) || { cat "$pkg_dir/fshlib.log" >&2; echo "error: R CMD SHLIB of a Fortran file failed with the bundle" >&2; exit 1; }
-      check_minos "$pkg_dir/fs.o" "$pkg_dir/fs.so"
-      f_dep="$(needed_of "$pkg_dir/fs.so" | grep flang_rt || true)"
-      if [ -n "$f_dep" ]; then
-        echo "error: a Fortran package compiled with the bundle needs a shared flang runtime: $f_dep" >&2
-        exit 1
-      fi
-      (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-        "$R_BIN" --vanilla --no-echo -e 'dyn.load("fs.so"); stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0)$s == 6, .Fortran("fw", 42L, r = 0L)$r == 42L)')
-      echo "== compiled package verified: static flang runtime, loads (Fortran; R CMD SHLIB, make)"
-      shape_pkg fs "$pkg_dir/fs.f"
-      check_minos "$shape_so"
-      f_dep="$(needed_of "$shape_so" | grep flang_rt || true)"
-      [ -z "$f_dep" ] || { echo "error: the fs package built through rzig build needs a shared flang runtime: $f_dep" >&2; exit 1; }
-      shape_load fs 'stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0, PACKAGE = "fs")$s == 6, .Fortran("fw", 42L, r = 0L, PACKAGE = "fs")$r == 42L)'
-      echo "== compiled package verified: static flang runtime, loads (Fortran; R CMD INSTALL, rzig build)"
-
-      # USE_FC_TO_LINK (F3c): R links with SHLIB_FCLD = $(FC), rzig's
-      # zig-fc, and takes $(FLIBS) off the line. zig-fc links objects
-      # through zig, as zig-cc does, with TC/flang's static runtime
-      # (flang's own driver: "cannot find -lflang_rt.runtime"): no
-      # shared runtime, no rpath, the macOS floor, and it loads.
-      mkdir -p "$pkg_dir/fl"
-      cp "$pkg_dir/fs.f" "$pkg_dir/fl/fl.f"
-      echo 'USE_FC_TO_LINK =' > "$pkg_dir/fl/Makevars"
-      (cd "$pkg_dir/fl" && env -i "${base_env[@]}" PATH="$fc_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-        "$R_BIN" CMD SHLIB -o fl.so fl.f > shlib.log 2>&1) || { cat "$pkg_dir/fl/shlib.log" >&2; echo "error: a USE_FC_TO_LINK Fortran package failed to link with the bundle" >&2; exit 1; }
-      grep -Eq 'toolchain/zig-fc (-shared|-dynamiclib) .*-o fl\.so' "$pkg_dir/fl/shlib.log" || { cat "$pkg_dir/fl/shlib.log" >&2; echo "error: the USE_FC_TO_LINK link did not run zig-fc" >&2; exit 1; }
-      check_minos "$pkg_dir/fl/fl.o" "$pkg_dir/fl/fl.so"
-      f_dep="$(needed_of "$pkg_dir/fl/fl.so" | grep flang_rt || true)"
-      fl_rp="$(rpaths_of "$pkg_dir/fl/fl.so" | tr '\n' ' ')"
-      if [ -n "$f_dep" ] || [ -n "$fl_rp" ]; then
-        echo "error: the USE_FC_TO_LINK package needs a shared flang runtime ($f_dep) or records rpaths ($fl_rp)" >&2
-        exit 1
-      fi
-      (cd "$pkg_dir/fl" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-        "$R_BIN" --vanilla --no-echo -e 'dyn.load("fl.so"); stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0)$s == 6, .Fortran("fw", 42L, r = 0L)$r == 42L)')
-      echo "== compiled package verified: USE_FC_TO_LINK links through zig-fc, static flang runtime, no rpath, loads (Fortran; R CMD SHLIB, make)"
-      shape_path="$fc_path"
-      shape_pkg fl "$pkg_dir/fl/fl.f" -- 'USE_FC_TO_LINK ='
-      shape_path=""
-      # the link rzig ran (RZIG_TRACE: `zig-fc: <zig> cc ... -o <out>/fl.so`)
-      grep -Eq '^zig-fc: .* -o [^ ]*fl\.so' "$shapes/fl.log" || { cat "$shapes/fl.log" >&2; echo "error: the USE_FC_TO_LINK package's link through rzig build did not run zig-fc" >&2; exit 1; }
-      check_minos "$shape_so"
-      f_dep="$(needed_of "$shape_so" | grep flang_rt || true)"
-      fl_rp="$(rpaths_of "$shape_so" | tr '\n' ' ')"
-      if [ -n "$f_dep" ] || [ -n "$fl_rp" ]; then
-        echo "error: the fl package built through rzig build needs a shared flang runtime ($f_dep) or records rpaths ($fl_rp)" >&2
-        exit 1
-      fi
-      shape_load fl 'stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0, PACKAGE = "fl")$s == 6, .Fortran("fw", 42L, r = 0L, PACKAGE = "fl")$r == 42L)'
-      echo "== compiled package verified: USE_FC_TO_LINK links through zig-fc, static flang runtime, no rpath, loads (Fortran; R CMD INSTALL, rzig build)"
+    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+      "$R_BIN" CMD SHLIB -o fs.so fs.f > fshlib.log 2>&1) || { cat "$pkg_dir/fshlib.log" >&2; echo "error: R CMD SHLIB of a Fortran file failed with the bundle" >&2; exit 1; }
+    check_minos "$pkg_dir/fs.o" "$pkg_dir/fs.so"
+    f_dep="$(needed_of "$pkg_dir/fs.so" | grep flang_rt || true)"
+    if [ -n "$f_dep" ]; then
+      echo "error: a Fortran package compiled with the bundle needs a shared flang runtime: $f_dep" >&2
+      exit 1
     fi
+    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+      "$R_BIN" --vanilla --no-echo -e 'dyn.load("fs.so"); stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0)$s == 6, .Fortran("fw", 42L, r = 0L)$r == 42L)')
+    echo "== compiled package verified: static flang runtime, loads (Fortran; R CMD SHLIB, make)"
+    shape_pkg fs "$pkg_dir/fs.f"
+    check_minos "$shape_so"
+    f_dep="$(needed_of "$shape_so" | grep flang_rt || true)"
+    [ -z "$f_dep" ] || { echo "error: the fs package built through rzig build needs a shared flang runtime: $f_dep" >&2; exit 1; }
+    shape_load fs 'stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0, PACKAGE = "fs")$s == 6, .Fortran("fw", 42L, r = 0L, PACKAGE = "fs")$r == 42L)'
+    echo "== compiled package verified: static flang runtime, loads (Fortran; R CMD INSTALL, rzig build)"
 
-    # A configure script that runs $FC as autoconf's Fortran checks do
-    # (fcconf_pkg: compile, link and run a program, then link with -v),
-    # in a package R CMD INSTALL builds with the env's make (a configure
-    # script R runs needs make); it loads with nothing but the tree.
-    fcconf_pkg "$shapes"
-    (cd "$shapes" && env -i "${base_env[@]}" PATH="$fc_path" "${zig_env[@]}" \
-      "$R_BIN" CMD INSTALL -l lib fcconf) > "$shapes/fcconf.log" 2>&1 ||
-      { cat "$shapes/fcconf.log" >&2; echo "error: fcconf (a configure script that compiles, links and runs a program with \$FC) did not install" >&2; exit 1; }
-    grep -q '^fcconf: .*/zig-fc compiles, links and runs a program$' "$shapes/fcconf.log" ||
-      { cat "$shapes/fcconf.log" >&2; echo "error: fcconf's configure did not say that \$FC compiles, links and runs a program" >&2; exit 1; }
-    shape_load fcconf 'stopifnot(getExportedValue(asNamespace("fcconf"), "f")() == 5L)'
-    echo "== a configure script with \$FC: fcconf's configure compiles, links and runs a program with zig-fc (TC/flang, zig), links with -v; the package installs and loads"
-
-    # The no-flang checks below move TC/flang's driver aside (open point
-    # N a) and put it back after them.
-    flang_aside
-
-    # FC names zig-fc whether or not a flang is installed: with none (not
-    # in the toolchain's flang/, the tree's bin or PATH), a Fortran compile
-    # stops at once with exit 127 and the compilers group's text, which
-    # names flang (feat-standalone-toolchain B35; rzig never reads
-    # R_ZIG_TOOLCHAIN_HINT). A host's own flang in /usr/bin or /bin is one
-    # rzig rightly finds: then this is skipped.
-    if ! [ -x /usr/bin/flang ] && ! [ -x /bin/flang ]; then
-      printf '      end\n' > "$pkg_dir/nofc.f"
-      rc=0
-      (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-        "$fc" -c nofc.f -o nofc.o > nofc.log 2>&1) || rc=$?
-      if [ "$rc" != 127 ] || ! grep -q '^zig-fc: no flang (' "$pkg_dir/nofc.log" ||
-        ! grep -q '^Compiling needs the r-zig compilers for R ' "$pkg_dir/nofc.log"; then
-        cat "$pkg_dir/nofc.log" >&2
-        echo "error: zig-fc with no flang: exit $rc, or not the compilers group's text naming flang" >&2
-        exit 1
-      fi
-      echo "== zig-fc with no flang: exit 127, '$(head -1 "$pkg_dir/nofc.log")'"
+    # USE_FC_TO_LINK (F3c): R links with SHLIB_FCLD = $(FC), rzig's
+    # zig-fc, and takes $(FLIBS) off the line. zig-fc links objects
+    # through zig, as zig-cc does, with TC/flang's static runtime
+    # (flang's own driver: "cannot find -lflang_rt.runtime"): no
+    # shared runtime, no rpath, the macOS floor, and it loads.
+    mkdir -p "$pkg_dir/fl"
+    cp "$pkg_dir/fs.f" "$pkg_dir/fl/fl.f"
+    echo 'USE_FC_TO_LINK =' > "$pkg_dir/fl/Makevars"
+    (cd "$pkg_dir/fl" && env -i "${base_env[@]}" PATH="$fc_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+      "$R_BIN" CMD SHLIB -o fl.so fl.f > shlib.log 2>&1) || { cat "$pkg_dir/fl/shlib.log" >&2; echo "error: a USE_FC_TO_LINK Fortran package failed to link with the bundle" >&2; exit 1; }
+    grep -Eq 'toolchain/zig-fc (-shared|-dynamiclib) .*-o fl\.so' "$pkg_dir/fl/shlib.log" || { cat "$pkg_dir/fl/shlib.log" >&2; echo "error: the USE_FC_TO_LINK link did not run zig-fc" >&2; exit 1; }
+    check_minos "$pkg_dir/fl/fl.o" "$pkg_dir/fl/fl.so"
+    f_dep="$(needed_of "$pkg_dir/fl/fl.so" | grep flang_rt || true)"
+    fl_rp="$(rpaths_of "$pkg_dir/fl/fl.so" | tr '\n' ' ')"
+    if [ -n "$f_dep" ] || [ -n "$fl_rp" ]; then
+      echo "error: the USE_FC_TO_LINK package needs a shared flang runtime ($f_dep) or records rpaths ($fl_rp)" >&2
+      exit 1
     fi
-
-    # $(FLIBS) on a C package's link (CRAN's usual PKG_LIBS = $(LAPACK_LIBS)
-    # $(BLAS_LIBS) $(FLIBS)) with no flang (TC/flang's driver aside, none
-    # on PATH), as with the wheel: the
-    # compilers (rzig) drop -lflang_rt.runtime: nothing was compiled by flang.
-    # PATH: the env's make alone (above: the group's comes in scenario 3), no flang.
-    mkdir -p "$pkg_dir/cf/bin"
-    ln -sf "$(command -v make)" "$pkg_dir/cf/bin/make"
-    printf '%s\n' '#include <R.h>' 'void cfl(int *n) { *n = 7; }' > "$pkg_dir/cf/cf.c"
-    printf '%s\n' 'PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)' > "$pkg_dir/cf/Makevars"
-    (cd "$pkg_dir/cf" && env -i "${base_env[@]}" PATH="$pkg_dir/cf/bin:/usr/bin:/bin" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-      "$R_BIN" CMD SHLIB -o cf.so cf.c > shlib.log 2>&1) || { cat "$pkg_dir/cf/shlib.log" >&2; echo "error: a C package using \$(FLIBS) failed to link with no flang on PATH" >&2; exit 1; }
-    (cd "$pkg_dir/cf" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-      "$R_BIN" --vanilla --no-echo -e 'dyn.load("cf.so"); stopifnot(.C("cfl", n = 0L)$n == 7L)')
-    echo "== compiled package verified: \$(FLIBS) links with no Fortran compiler (C; R CMD SHLIB, make)"
-    # as a package: no flang and no make on PATH at all, the tree's bin
-    # alone, as pfC's install (/usr/bin has the host's make on most
-    # machines) [phase3-P3-3]
-    shape_path="$BUNDLE_DIR/bin"
-    shape_pkg cf "$pkg_dir/cf/cf.c" -- 'PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)'
+    (cd "$pkg_dir/fl" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+      "$R_BIN" --vanilla --no-echo -e 'dyn.load("fl.so"); stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0)$s == 6, .Fortran("fw", 42L, r = 0L)$r == 42L)')
+    echo "== compiled package verified: USE_FC_TO_LINK links through zig-fc, static flang runtime, no rpath, loads (Fortran; R CMD SHLIB, make)"
+    shape_path="$fc_path"
+    shape_pkg fl "$pkg_dir/fl/fl.f" -- 'USE_FC_TO_LINK ='
     shape_path=""
-    shape_load cf 'stopifnot(.C("cfl", n = 0L, PACKAGE = "cf")$n == 7L)'
-    echo "== compiled package verified: \$(FLIBS) links with no Fortran compiler (C; R CMD INSTALL, rzig build, PATH the tree's bin alone: no flang, no make)"
-    flang_back
-
-    # OpenMP's compile-time files are the compilers group's openmp/
-    # (feat-standalone-toolchain B22), which rzig counts as one more
-    # environment where the base has the libomp runtime it is for (B40):
-    # where Makeconf offers OpenMP (slim, full), every compile gets
-    # -I<R_HOME>/bin/toolchain/openmp/include, at rzig's own resolved
-    # path. minimal has no libomp, so openmp/ is there but never used: no
-    # -I into it, and a flagless #include <omp.h> (data.table's probe)
-    # finds no header, as minimal's empty SHLIB_OPENMP_* say, rather than
-    # one whose -lomp link would fail.
-    omp_inc="$(cd "$TC" && pwd -P)/openmp/include"
-    [ -f "$omp_inc/omp.h" ] || { echo "error: no omp.h in $omp_inc: the compilers archive holds openmp/ (B22)" >&2; exit 1; }
-    argv="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 "$cc" -fopenmp -c a.c)"
-    if grep -q '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
-      printf '%s\n' "$argv" | grep -qxF -- "-I$omp_inc" ||
-        { printf '%s\n' "$argv" >&2; echo "error: a -fopenmp compile lacks -I$omp_inc, the compilers group's OpenMP headers (B40: the base has libomp)" >&2; exit 1; }
-      echo "== OpenMP headers from the compilers group: -I<R_HOME>/bin/toolchain/openmp/include"
-    else
-      if printf '%s\n' "$argv" | grep -q 'toolchain/openmp'; then
-        printf '%s\n' "$argv" >&2
-        echo "error: $FLAVOR offers no OpenMP, but a -fopenmp compile gets the compilers group's openmp/ (B40: only with the base's libomp)" >&2
-        exit 1
-      fi
-      printf '%s\n' '#include <omp.h>' 'int ompprobe(void) { return 0; }' > "$pkg_dir/nomp.c"
-      if (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" "$cc" -c nomp.c -o nomp.o) > "$pkg_dir/nomp.log" 2>&1; then
-        echo "error: $FLAVOR offers no OpenMP, but a flagless #include <omp.h> compiled (B40)" >&2
-        exit 1
-      fi
-      grep -q 'omp\.h' "$pkg_dir/nomp.log" ||
-        { cat "$pkg_dir/nomp.log" >&2; echo "error: the flagless #include <omp.h> failed, but not for want of omp.h" >&2; exit 1; }
-      echo "== $FLAVOR: the compilers group's openmp/ is there and unused (B40): no -I into it, a flagless #include <omp.h> finds no header"
+    # the link rzig ran (RZIG_TRACE: `zig-fc: <zig> cc ... -o <out>/fl.so`)
+    grep -Eq '^zig-fc: .* -o [^ ]*fl\.so' "$shapes/fl.log" || { cat "$shapes/fl.log" >&2; echo "error: the USE_FC_TO_LINK package's link through rzig build did not run zig-fc" >&2; exit 1; }
+    check_minos "$shape_so"
+    f_dep="$(needed_of "$shape_so" | grep flang_rt || true)"
+    fl_rp="$(rpaths_of "$shape_so" | tr '\n' ' ')"
+    if [ -n "$f_dep" ] || [ -n "$fl_rp" ]; then
+      echo "error: the fl package built through rzig build needs a shared flang runtime ($f_dep) or records rpaths ($fl_rp)" >&2
+      exit 1
     fi
+    shape_load fl 'stopifnot(.Fortran("fsum", 3L, c(1, 2, 3), s = 0, PACKAGE = "fl")$s == 6, .Fortran("fw", 42L, r = 0L, PACKAGE = "fl")$r == 42L)'
+    echo "== compiled package verified: USE_FC_TO_LINK links through zig-fc, static flang runtime, no rpath, loads (Fortran; R CMD INSTALL, rzig build)"
+  fi
 
-    # OpenMP (slim, full): omp.h from the compilers group's openmp/ and the
-    # base's vendored libomp, no rpath, nothing from the build env.
-    # Makeconf's CPPFLAGS and LDFLAGS are empty (F3b), so these build only
-    # through the -I and -L rzig adds. Three ways packages ask: R's
-    # SHLIB_OPENMP_CFLAGS, data.table's configure probe (omp.h included
-    # with no OpenMP flag), and PKG_LIBS = -lomp with no -fopenmp at all
-    # (libomp found through rzig's -L alone). Each package must link
-    # libomp itself: libR has it loaded already and a shared link may leave
-    # symbols undefined (macOS Makeconf: -undefined dynamic_lookup), so one
-    # whose -lomp went missing would still load.
-    if grep -q '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
-      mkdir -p "$pkg_dir/omp" "$pkg_dir/lomp"
-      printf '%s\n' '#include <omp.h>' '#include <R.h>' 'void ompn(int *n) { *n = omp_get_max_threads(); }' > "$pkg_dir/omp/omp.c"
+  # A configure script that runs $FC as autoconf's Fortran checks do
+  # (fcconf_pkg: compile, link and run a program, then link with -v),
+  # in a package R CMD INSTALL builds with the env's make (a configure
+  # script R runs needs make); it loads with nothing but the tree.
+  fcconf_pkg "$shapes"
+  (cd "$shapes" && env -i "${base_env[@]}" PATH="$fc_path" "${zig_env[@]}" \
+    "$R_BIN" CMD INSTALL -l lib fcconf) > "$shapes/fcconf.log" 2>&1 ||
+    { cat "$shapes/fcconf.log" >&2; echo "error: fcconf (a configure script that compiles, links and runs a program with \$FC) did not install" >&2; exit 1; }
+  grep -q '^fcconf: .*/zig-fc compiles, links and runs a program$' "$shapes/fcconf.log" ||
+    { cat "$shapes/fcconf.log" >&2; echo "error: fcconf's configure did not say that \$FC compiles, links and runs a program" >&2; exit 1; }
+  shape_load fcconf 'stopifnot(getExportedValue(asNamespace("fcconf"), "f")() == 5L)'
+  echo "== a configure script with \$FC: fcconf's configure compiles, links and runs a program with zig-fc (TC/flang, zig), links with -v; the package installs and loads"
+
+  # The no-flang checks below move TC/flang's driver aside (open point
+  # N a) and put it back after them.
+  flang_aside
+
+  # FC names zig-fc whether or not a flang is installed: with none (not
+  # in the toolchain's flang/, the tree's bin or PATH), a Fortran compile
+  # stops at once with exit 127 and the compilers group's text, which
+  # names flang (feat-standalone-toolchain B35; rzig never reads
+  # R_ZIG_TOOLCHAIN_HINT). A host's own flang in /usr/bin or /bin is one
+  # rzig rightly finds: then this is skipped.
+  if ! [ -x /usr/bin/flang ] && ! [ -x /bin/flang ]; then
+    printf '      end\n' > "$pkg_dir/nofc.f"
+    rc=0
+    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+      "$fc" -c nofc.f -o nofc.o > nofc.log 2>&1) || rc=$?
+    if [ "$rc" != 127 ] || ! grep -q '^zig-fc: no flang (' "$pkg_dir/nofc.log" ||
+      ! grep -q '^Compiling needs the r-zig compilers for R ' "$pkg_dir/nofc.log"; then
+      cat "$pkg_dir/nofc.log" >&2
+      echo "error: zig-fc with no flang: exit $rc, or not the compilers group's text naming flang" >&2
+      exit 1
+    fi
+    echo "== zig-fc with no flang: exit 127, '$(head -1 "$pkg_dir/nofc.log")'"
+  fi
+
+  # $(FLIBS) on a C package's link (CRAN's usual PKG_LIBS = $(LAPACK_LIBS)
+  # $(BLAS_LIBS) $(FLIBS)) with no flang (TC/flang's driver aside, none
+  # on PATH), as with the wheel: the
+  # compilers (rzig) drop -lflang_rt.runtime: nothing was compiled by flang.
+  # PATH: the env's make alone (above: the group's comes in scenario 3), no flang.
+  mkdir -p "$pkg_dir/cf/bin"
+  ln -sf "$(command -v make)" "$pkg_dir/cf/bin/make"
+  printf '%s\n' '#include <R.h>' 'void cfl(int *n) { *n = 7; }' > "$pkg_dir/cf/cf.c"
+  printf '%s\n' 'PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)' > "$pkg_dir/cf/Makevars"
+  (cd "$pkg_dir/cf" && env -i "${base_env[@]}" PATH="$pkg_dir/cf/bin:/usr/bin:/bin" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+    "$R_BIN" CMD SHLIB -o cf.so cf.c > shlib.log 2>&1) || { cat "$pkg_dir/cf/shlib.log" >&2; echo "error: a C package using \$(FLIBS) failed to link with no flang on PATH" >&2; exit 1; }
+  (cd "$pkg_dir/cf" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+    "$R_BIN" --vanilla --no-echo -e 'dyn.load("cf.so"); stopifnot(.C("cfl", n = 0L)$n == 7L)')
+  echo "== compiled package verified: \$(FLIBS) links with no Fortran compiler (C; R CMD SHLIB, make)"
+  # as a package: no flang and no make on PATH at all, the tree's bin
+  # alone, as pfC's install (/usr/bin has the host's make on most
+  # machines) [phase3-P3-3]
+  shape_path="$BUNDLE_DIR/bin"
+  shape_pkg cf "$pkg_dir/cf/cf.c" -- 'PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)'
+  shape_path=""
+  shape_load cf 'stopifnot(.C("cfl", n = 0L, PACKAGE = "cf")$n == 7L)'
+  echo "== compiled package verified: \$(FLIBS) links with no Fortran compiler (C; R CMD INSTALL, rzig build, PATH the tree's bin alone: no flang, no make)"
+  flang_back
+
+  # OpenMP's compile-time files are the compilers group's openmp/
+  # (feat-standalone-toolchain B22), which rzig counts as one more
+  # environment where the base has the libomp runtime it is for (B40):
+  # where Makeconf offers OpenMP (slim, full), every compile gets
+  # -I<R_HOME>/bin/toolchain/openmp/include, at rzig's own resolved
+  # path. minimal has no libomp, so openmp/ is there but never used: no
+  # -I into it, and a flagless #include <omp.h> (data.table's probe)
+  # finds no header, as minimal's empty SHLIB_OPENMP_* say, rather than
+  # one whose -lomp link would fail.
+  omp_inc="$(cd "$TC" && pwd -P)/openmp/include"
+  [ -f "$omp_inc/omp.h" ] || { echo "error: no omp.h in $omp_inc: the compilers archive holds openmp/ (B22)" >&2; exit 1; }
+  argv="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 "$cc" -fopenmp -c a.c)"
+  if grep -q '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+    printf '%s\n' "$argv" | grep -qxF -- "-I$omp_inc" ||
+      { printf '%s\n' "$argv" >&2; echo "error: a -fopenmp compile lacks -I$omp_inc, the compilers group's OpenMP headers (B40: the base has libomp)" >&2; exit 1; }
+    echo "== OpenMP headers from the compilers group: -I<R_HOME>/bin/toolchain/openmp/include"
+  else
+    if printf '%s\n' "$argv" | grep -q 'toolchain/openmp'; then
+      printf '%s\n' "$argv" >&2
+      echo "error: $FLAVOR offers no OpenMP, but a -fopenmp compile gets the compilers group's openmp/ (B40: only with the base's libomp)" >&2
+      exit 1
+    fi
+    printf '%s\n' '#include <omp.h>' 'int ompprobe(void) { return 0; }' > "$pkg_dir/nomp.c"
+    if (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" "$cc" -c nomp.c -o nomp.o) > "$pkg_dir/nomp.log" 2>&1; then
+      echo "error: $FLAVOR offers no OpenMP, but a flagless #include <omp.h> compiled (B40)" >&2
+      exit 1
+    fi
+    grep -q 'omp\.h' "$pkg_dir/nomp.log" ||
+      { cat "$pkg_dir/nomp.log" >&2; echo "error: the flagless #include <omp.h> failed, but not for want of omp.h" >&2; exit 1; }
+    echo "== $FLAVOR: the compilers group's openmp/ is there and unused (B40): no -I into it, a flagless #include <omp.h> finds no header"
+  fi
+
+  # OpenMP (slim, full): omp.h from the compilers group's openmp/ and the
+  # base's vendored libomp, no rpath, nothing from the build env.
+  # Makeconf's CPPFLAGS and LDFLAGS are empty (F3b), so these build only
+  # through the -I and -L rzig adds. Three ways packages ask: R's
+  # SHLIB_OPENMP_CFLAGS, data.table's configure probe (omp.h included
+  # with no OpenMP flag), and PKG_LIBS = -lomp with no -fopenmp at all
+  # (libomp found through rzig's -L alone). Each package must link
+  # libomp itself: libR has it loaded already and a shared link may leave
+  # symbols undefined (macOS Makeconf: -undefined dynamic_lookup), so one
+  # whose -lomp went missing would still load.
+  if grep -q '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+    mkdir -p "$pkg_dir/omp" "$pkg_dir/lomp"
+    printf '%s\n' '#include <omp.h>' '#include <R.h>' 'void ompn(int *n) { *n = omp_get_max_threads(); }' > "$pkg_dir/omp/omp.c"
+    printf '%s\n' 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)' > "$pkg_dir/omp/Makevars"
+    printf '%s\n' '#include <omp.h>' 'int ompprobe(void) { return 0; }' > "$pkg_dir/omp/probe.c"
+    printf '%s\n' 'extern int omp_get_max_threads(void);' 'void lompn(int *n) { *n = omp_get_max_threads(); }' > "$pkg_dir/lomp/lomp.c"
+    printf '%s\n' 'PKG_LIBS = -lomp' > "$pkg_dir/lomp/Makevars"
+    (cd "$pkg_dir/omp" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+      "$R_BIN" CMD SHLIB -o omp.so omp.c > shlib.log 2>&1 && rm Makevars &&
+      env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+      "$R_BIN" CMD SHLIB -o probe.so probe.c >> shlib.log 2>&1 && cd "$pkg_dir/lomp" &&
+      env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+      "$R_BIN" CMD SHLIB -o lomp.so lomp.c >> "$pkg_dir/omp/shlib.log" 2>&1) || { cat "$pkg_dir/omp/shlib.log" >&2; echo "error: an OpenMP package failed to build with the bundle" >&2; exit 1; }
+    check_minos "$pkg_dir/omp/omp.so" "$pkg_dir/lomp/lomp.so"
+    omp_rp="$(rpaths_of "$pkg_dir/omp/omp.so" | tr '\n' ' ')$(rpaths_of "$pkg_dir/lomp/lomp.so" | tr '\n' ' ')"
+    if [ -n "$omp_rp" ]; then
+      echo "error: an OpenMP package compiled with the bundle records rpaths: $omp_rp" >&2
+      exit 1
+    fi
+    for so in "$pkg_dir/omp/omp.so" "$pkg_dir/lomp/lomp.so"; do
+      needed_of "$so" | grep -q 'libomp\.' || { needed_of "$so" >&2; echo "error: ${so##*/} does not link libomp" >&2; exit 1; }
+    done
+    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+      "$R_BIN" --vanilla --no-echo -e 'dyn.load("omp/omp.so"); dyn.load("lomp/lomp.so"); stopifnot(.C("ompn", n = 0L)$n >= 1L, .C("lompn", n = 0L)$n >= 1L)')
+    echo "== compiled package verified: OpenMP from the compilers group's omp.h and the base's libomp through rzig's -I/-L (SHLIB_OPENMP_CFLAGS, a flagless omp.h probe, PKG_LIBS = -lomp), links libomp, no rpath, loads (R CMD SHLIB, make)"
+    shape_pkg omp "$pkg_dir/omp/omp.c" -- 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)'
+    omp_pkg_so="$shape_so"
+    shape_pkg lomp "$pkg_dir/lomp/lomp.c" -- 'PKG_LIBS = -lomp'
+    check_minos "$omp_pkg_so" "$shape_so"
+    omp_rp="$(rpaths_of "$omp_pkg_so" | tr '\n' ' ')$(rpaths_of "$shape_so" | tr '\n' ' ')"
+    [ -z "$omp_rp" ] || { echo "error: an OpenMP package built through rzig build records rpaths: $omp_rp" >&2; exit 1; }
+    for so in "$omp_pkg_so" "$shape_so"; do
+      needed_of "$so" | grep -q 'libomp\.' || { needed_of "$so" >&2; echo "error: ${so##*/} (rzig build) does not link libomp" >&2; exit 1; }
+    done
+    shape_load omp 'loadNamespace("lomp", lib.loc = "lib"); stopifnot(.C("ompn", n = 0L, PACKAGE = "omp")$n >= 1L, .C("lompn", n = 0L, PACKAGE = "lomp")$n >= 1L)'
+    echo "== compiled package verified: OpenMP (SHLIB_OPENMP_CFLAGS, PKG_LIBS = -lomp) links libomp, no rpath, loads (R CMD INSTALL, rzig build)"
+  fi
+
+  # Fortran OpenMP, wherever Makeconf offers it (slim, full): `use
+  # omp_lib` compiles against TC/flang's omp_lib.mod (flang-rt-zig's,
+  # LLVM 23, the release of the llvm-openmp pixi.toml pins; zig-fc's
+  # modules flag), and the package links the tree's libomp through rzig, as the C
+  # one does (and, as there, must record it itself). R-exts' two forms:
+  # $(SHLIB_OPENMP_FFLAGS) on the compile and $(SHLIB_OPENMP_CFLAGS) on
+  # the link, which the C compiler does (fomp); and USE_FC_TO_LINK with
+  # $(SHLIB_OPENMP_FFLAGS) on both, zig-fc linking (fompfc). FOMP_R
+  # checks that a parallel region ran on two of libomp's threads; the
+  # load runs with /usr/bin:/bin.
+  # Where Makeconf offers none (minimal, B40), B40's Fortran limit
+  # instead (PHASE6 open point U, Cg1): omp_lib.mod is in TC/flang's one
+  # module directory, so `use omp_lib` compiles, and a program's link
+  # with -fopenmp fails on an undefined omp_ or __kmpc_ symbol, there
+  # being no libomp in the base (no new rzig message: the link's own
+  # error is the record).
+  if grep -q '^SHLIB_OPENMP_FFLAGS = *-' "$mk"; then
+    fomp_src "$pkg_dir"
+    for d in fomp fompfc; do
+      (cd "$pkg_dir/$d" && env -i "${base_env[@]}" PATH="$fc_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
+        "$R_BIN" CMD SHLIB -o "$d.so" "$d.f" > shlib.log 2>&1) || { cat "$pkg_dir/$d/shlib.log" >&2; echo "error: the Fortran OpenMP package $d failed to build with the bundle" >&2; exit 1; }
+      check_minos "$pkg_dir/$d/$d.o" "$pkg_dir/$d/$d.so"
+      f_dep="$(needed_of "$pkg_dir/$d/$d.so" | grep flang_rt || true)"
+      d_rp="$(rpaths_of "$pkg_dir/$d/$d.so" | tr '\n' ' ')"
+      if [ -n "$f_dep" ] || [ -n "$d_rp" ]; then
+        echo "error: the Fortran OpenMP package $d needs a shared flang runtime ($f_dep) or records rpaths ($d_rp)" >&2
+        exit 1
+      fi
+      needed_of "$pkg_dir/$d/$d.so" | grep -q 'libomp\.' || { needed_of "$pkg_dir/$d/$d.so" >&2; echo "error: the Fortran OpenMP package $d does not link libomp" >&2; exit 1; }
+    done
+    grep -Eq 'toolchain/zig-fc (-shared|-dynamiclib) .*-o fompfc\.so' "$pkg_dir/fompfc/shlib.log" || { cat "$pkg_dir/fompfc/shlib.log" >&2; echo "error: the USE_FC_TO_LINK link of fompfc did not run zig-fc" >&2; exit 1; }
+    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
+      "$R_BIN" --vanilla --no-echo -e "$FOMP_R")
+    echo "== compiled package verified: Fortran OpenMP (use omp_lib, a parallel region on two threads; SHLIB_OPENMP_FFLAGS, linked by the C compiler and by zig-fc) links the tree's libomp, no rpath, loads (R CMD SHLIB, make)"
+    shape_path="$fc_path"
+    shape_pkg fomp "$pkg_dir/fomp/fomp.f" -- 'PKG_FFLAGS = $(SHLIB_OPENMP_FFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)'
+    fomp_pkg_so="$shape_so"
+    shape_pkg fompfc "$pkg_dir/fompfc/fompfc.f" -- 'USE_FC_TO_LINK =' 'PKG_FFLAGS = $(SHLIB_OPENMP_FFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_FFLAGS)'
+    shape_path=""
+    grep -Eq '^zig-fc: .* -o [^ ]*fompfc\.so' "$shapes/fompfc.log" || { cat "$shapes/fompfc.log" >&2; echo "error: the USE_FC_TO_LINK link of the fompfc package through rzig build did not run zig-fc" >&2; exit 1; }
+    for so in "$fomp_pkg_so" "$shape_so"; do
+      check_minos "$so"
+      f_dep="$(needed_of "$so" | grep flang_rt || true)"
+      d_rp="$(rpaths_of "$so" | tr '\n' ' ')"
+      if [ -n "$f_dep" ] || [ -n "$d_rp" ]; then
+        echo "error: the Fortran OpenMP package ${so##*/} (rzig build) needs a shared flang runtime ($f_dep) or records rpaths ($d_rp)" >&2
+        exit 1
+      fi
+      needed_of "$so" | grep -q 'libomp\.' || { needed_of "$so" >&2; echo "error: the Fortran OpenMP package ${so##*/} (rzig build) does not link libomp" >&2; exit 1; }
+    done
+    shape_load fomp 'loadNamespace("fompfc", lib.loc = "lib"); for (d in c("fomp", "fompfc")) { r <- .Fortran("fompn", n = 0L, t = 0L, s = 0L, PACKAGE = d); stopifnot(r$n >= 1L, r$t == 2L, r$s == 5050L); cat(d, ": omp_get_max_threads() =", r$n, "; a num_threads(2) region ran on", r$t, "threads\n") }'
+    echo "== compiled package verified: Fortran OpenMP, linked by the C compiler and by zig-fc, links the tree's libomp, no rpath, loads (R CMD INSTALL, rzig build)"
+  else
+    printf '%s\n' 'program ompf' '  use omp_lib' '  implicit none' '  print *, omp_get_max_threads()' 'end program ompf' > "$pkg_dir/ompf.f90"
+    (cd "$pkg_dir" && env -i "${base_env[@]}" "${zig_env[@]}" PATH=/usr/bin:/bin "$fc" -fopenmp -c ompf.f90 -o ompf.o) > "$pkg_dir/ompf.log" 2>&1 ||
+      { cat "$pkg_dir/ompf.log" >&2; echo "error: $FLAVOR: \$FC -fopenmp -c of a 'use omp_lib' program failed: omp_lib.mod is in TC/flang's module directory on every flavor (B40, open point U)" >&2; exit 1; }
+    rc=0
+    (cd "$pkg_dir" && env -i "${base_env[@]}" "${zig_env[@]}" PATH=/usr/bin:/bin "$fc" -fopenmp -o ompf ompf.f90) > "$pkg_dir/ompf.log" 2>&1 || rc=$?
+    if [ "$rc" = 0 ] || ! grep -Eq 'undefined.*(omp_|__kmpc_)' "$pkg_dir/ompf.log"; then
+      cat "$pkg_dir/ompf.log" >&2
+      echo "error: $FLAVOR offers no OpenMP, but \$FC -fopenmp -o ompf ompf.f90 (use omp_lib) exited $rc without naming an undefined omp_ or __kmpc_ symbol (B40's Fortran limit, open point U)" >&2
+      exit 1
+    fi
+    echo "== B40's Fortran limit: use omp_lib compiles, the link fails without libomp (as decided): $(grep -Em1 'undefined.*(omp_|__kmpc_)' "$pkg_dir/ompf.log")"
+  fi
+
+  # rzig never reads CONDA_PREFIX (F3b): an activated env R is not
+  # installed in adds nothing. Two decoys: the env this check runs in
+  # (real headers and libraries, a conda-meta) and a poisoned one
+  # (#error in omp.h and zlib.h, junk libraries). The C++ package, and the
+  # OpenMP one where the tree has OpenMP, rebuild with each as
+  # CONDA_PREFIX, through make and through rzig build (the OpenMP one
+  # includes omp.h, so an -I into the decoy fails its compile)
+  # [tests-T8]: no rpath, and rzig's command lines name neither.
+  decoy="$VERIFY_DIR/decoy"
+  mkdir -p "$decoy/conda-meta" "$decoy/include" "$decoy/lib"
+  printf '#error decoy CONDA_PREFIX\n' > "$decoy/include/omp.h"; cp "$decoy/include/omp.h" "$decoy/include/zlib.h"
+  printf 'junk' > "$decoy/lib/libomp.so"; cp "$decoy/lib/libomp.so" "$decoy/lib/libz.so"
+  for cpfx in "$decoy" ${CONDA_PREFIX:+"$CONDA_PREFIX"}; do
+    rm -f "$pkg_dir/rp.so" "$pkg_dir/rp.o" "$pkg_dir/omp/omp.so" "$pkg_dir/omp/omp.o"
+    (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make CONDA_PREFIX="$cpfx" \
+      "$R_BIN" CMD SHLIB -o rp.so rp.cpp > decoy.log 2>&1) || { cat "$pkg_dir/decoy.log" >&2; echo "error: R CMD SHLIB failed with CONDA_PREFIX=$cpfx" >&2; exit 1; }
+    sos="$pkg_dir/rp.so"
+    if [ -f "$pkg_dir/omp/omp.c" ]; then
       printf '%s\n' 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)' > "$pkg_dir/omp/Makevars"
-      printf '%s\n' '#include <omp.h>' 'int ompprobe(void) { return 0; }' > "$pkg_dir/omp/probe.c"
-      printf '%s\n' 'extern int omp_get_max_threads(void);' 'void lompn(int *n) { *n = omp_get_max_threads(); }' > "$pkg_dir/lomp/lomp.c"
-      printf '%s\n' 'PKG_LIBS = -lomp' > "$pkg_dir/lomp/Makevars"
-      (cd "$pkg_dir/omp" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-        "$R_BIN" CMD SHLIB -o omp.so omp.c > shlib.log 2>&1 && rm Makevars &&
-        env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-        "$R_BIN" CMD SHLIB -o probe.so probe.c >> shlib.log 2>&1 && cd "$pkg_dir/lomp" &&
-        env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-        "$R_BIN" CMD SHLIB -o lomp.so lomp.c >> "$pkg_dir/omp/shlib.log" 2>&1) || { cat "$pkg_dir/omp/shlib.log" >&2; echo "error: an OpenMP package failed to build with the bundle" >&2; exit 1; }
-      check_minos "$pkg_dir/omp/omp.so" "$pkg_dir/lomp/lomp.so"
-      omp_rp="$(rpaths_of "$pkg_dir/omp/omp.so" | tr '\n' ' ')$(rpaths_of "$pkg_dir/lomp/lomp.so" | tr '\n' ' ')"
-      if [ -n "$omp_rp" ]; then
-        echo "error: an OpenMP package compiled with the bundle records rpaths: $omp_rp" >&2
-        exit 1
-      fi
-      for so in "$pkg_dir/omp/omp.so" "$pkg_dir/lomp/lomp.so"; do
-        needed_of "$so" | grep -q 'libomp\.' || { needed_of "$so" >&2; echo "error: ${so##*/} does not link libomp" >&2; exit 1; }
-      done
-      (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-        "$R_BIN" --vanilla --no-echo -e 'dyn.load("omp/omp.so"); dyn.load("lomp/lomp.so"); stopifnot(.C("ompn", n = 0L)$n >= 1L, .C("lompn", n = 0L)$n >= 1L)')
-      echo "== compiled package verified: OpenMP from the compilers group's omp.h and the base's libomp through rzig's -I/-L (SHLIB_OPENMP_CFLAGS, a flagless omp.h probe, PKG_LIBS = -lomp), links libomp, no rpath, loads (R CMD SHLIB, make)"
+      (cd "$pkg_dir/omp" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make CONDA_PREFIX="$cpfx" \
+        "$R_BIN" CMD SHLIB -o omp.so omp.c > decoy.log 2>&1) || { cat "$pkg_dir/omp/decoy.log" >&2; echo "error: the OpenMP package failed with CONDA_PREFIX=$cpfx" >&2; exit 1; }
+      sos="$sos $pkg_dir/omp/omp.so"
+    fi
+    # the C++ package, and the OpenMP one, through rzig build as well
+    shape_env=(CONDA_PREFIX="$cpfx")
+    shape_pkg rp "$pkg_dir/rp.cpp"
+    sos="$sos $shape_so"
+    if [ -f "$pkg_dir/omp/omp.c" ]; then
       shape_pkg omp "$pkg_dir/omp/omp.c" -- 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)'
-      omp_pkg_so="$shape_so"
-      shape_pkg lomp "$pkg_dir/lomp/lomp.c" -- 'PKG_LIBS = -lomp'
-      check_minos "$omp_pkg_so" "$shape_so"
-      omp_rp="$(rpaths_of "$omp_pkg_so" | tr '\n' ' ')$(rpaths_of "$shape_so" | tr '\n' ' ')"
-      [ -z "$omp_rp" ] || { echo "error: an OpenMP package built through rzig build records rpaths: $omp_rp" >&2; exit 1; }
-      for so in "$omp_pkg_so" "$shape_so"; do
-        needed_of "$so" | grep -q 'libomp\.' || { needed_of "$so" >&2; echo "error: ${so##*/} (rzig build) does not link libomp" >&2; exit 1; }
-      done
-      shape_load omp 'loadNamespace("lomp", lib.loc = "lib"); stopifnot(.C("ompn", n = 0L, PACKAGE = "omp")$n >= 1L, .C("lompn", n = 0L, PACKAGE = "lomp")$n >= 1L)'
-      echo "== compiled package verified: OpenMP (SHLIB_OPENMP_CFLAGS, PKG_LIBS = -lomp) links libomp, no rpath, loads (R CMD INSTALL, rzig build)"
-    fi
-
-    # Fortran OpenMP, wherever Makeconf offers it (slim, full): `use
-    # omp_lib` compiles against TC/flang's omp_lib.mod (flang-rt-zig's,
-    # LLVM 23, the release of the llvm-openmp pixi.toml pins; zig-fc's
-    # modules flag), and the package links the tree's libomp through rzig, as the C
-    # one does (and, as there, must record it itself). R-exts' two forms:
-    # $(SHLIB_OPENMP_FFLAGS) on the compile and $(SHLIB_OPENMP_CFLAGS) on
-    # the link, which the C compiler does (fomp); and USE_FC_TO_LINK with
-    # $(SHLIB_OPENMP_FFLAGS) on both, zig-fc linking (fompfc). FOMP_R
-    # checks that a parallel region ran on two of libomp's threads; the
-    # load runs with /usr/bin:/bin.
-    # Where Makeconf offers none (minimal, B40), B40's Fortran limit
-    # instead (PHASE6 open point U, Cg1): omp_lib.mod is in TC/flang's one
-    # module directory, so `use omp_lib` compiles, and a program's link
-    # with -fopenmp fails on an undefined omp_ or __kmpc_ symbol, there
-    # being no libomp in the base (no new rzig message: the link's own
-    # error is the record).
-    if grep -q '^SHLIB_OPENMP_FFLAGS = *-' "$mk"; then
-      fomp_src "$pkg_dir"
-      for d in fomp fompfc; do
-        (cd "$pkg_dir/$d" && env -i "${base_env[@]}" PATH="$fc_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make \
-          "$R_BIN" CMD SHLIB -o "$d.so" "$d.f" > shlib.log 2>&1) || { cat "$pkg_dir/$d/shlib.log" >&2; echo "error: the Fortran OpenMP package $d failed to build with the bundle" >&2; exit 1; }
-        check_minos "$pkg_dir/$d/$d.o" "$pkg_dir/$d/$d.so"
-        f_dep="$(needed_of "$pkg_dir/$d/$d.so" | grep flang_rt || true)"
-        d_rp="$(rpaths_of "$pkg_dir/$d/$d.so" | tr '\n' ' ')"
-        if [ -n "$f_dep" ] || [ -n "$d_rp" ]; then
-          echo "error: the Fortran OpenMP package $d needs a shared flang runtime ($f_dep) or records rpaths ($d_rp)" >&2
-          exit 1
-        fi
-        needed_of "$pkg_dir/$d/$d.so" | grep -q 'libomp\.' || { needed_of "$pkg_dir/$d/$d.so" >&2; echo "error: the Fortran OpenMP package $d does not link libomp" >&2; exit 1; }
-      done
-      grep -Eq 'toolchain/zig-fc (-shared|-dynamiclib) .*-o fompfc\.so' "$pkg_dir/fompfc/shlib.log" || { cat "$pkg_dir/fompfc/shlib.log" >&2; echo "error: the USE_FC_TO_LINK link of fompfc did not run zig-fc" >&2; exit 1; }
-      (cd "$pkg_dir" && env -i "${base_env[@]}" PATH=/usr/bin:/bin \
-        "$R_BIN" --vanilla --no-echo -e "$FOMP_R")
-      echo "== compiled package verified: Fortran OpenMP (use omp_lib, a parallel region on two threads; SHLIB_OPENMP_FFLAGS, linked by the C compiler and by zig-fc) links the tree's libomp, no rpath, loads (R CMD SHLIB, make)"
-      shape_path="$fc_path"
-      shape_pkg fomp "$pkg_dir/fomp/fomp.f" -- 'PKG_FFLAGS = $(SHLIB_OPENMP_FFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)'
-      fomp_pkg_so="$shape_so"
-      shape_pkg fompfc "$pkg_dir/fompfc/fompfc.f" -- 'USE_FC_TO_LINK =' 'PKG_FFLAGS = $(SHLIB_OPENMP_FFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_FFLAGS)'
-      shape_path=""
-      grep -Eq '^zig-fc: .* -o [^ ]*fompfc\.so' "$shapes/fompfc.log" || { cat "$shapes/fompfc.log" >&2; echo "error: the USE_FC_TO_LINK link of the fompfc package through rzig build did not run zig-fc" >&2; exit 1; }
-      for so in "$fomp_pkg_so" "$shape_so"; do
-        check_minos "$so"
-        f_dep="$(needed_of "$so" | grep flang_rt || true)"
-        d_rp="$(rpaths_of "$so" | tr '\n' ' ')"
-        if [ -n "$f_dep" ] || [ -n "$d_rp" ]; then
-          echo "error: the Fortran OpenMP package ${so##*/} (rzig build) needs a shared flang runtime ($f_dep) or records rpaths ($d_rp)" >&2
-          exit 1
-        fi
-        needed_of "$so" | grep -q 'libomp\.' || { needed_of "$so" >&2; echo "error: the Fortran OpenMP package ${so##*/} (rzig build) does not link libomp" >&2; exit 1; }
-      done
-      shape_load fomp 'loadNamespace("fompfc", lib.loc = "lib"); for (d in c("fomp", "fompfc")) { r <- .Fortran("fompn", n = 0L, t = 0L, s = 0L, PACKAGE = d); stopifnot(r$n >= 1L, r$t == 2L, r$s == 5050L); cat(d, ": omp_get_max_threads() =", r$n, "; a num_threads(2) region ran on", r$t, "threads\n") }'
-      echo "== compiled package verified: Fortran OpenMP, linked by the C compiler and by zig-fc, links the tree's libomp, no rpath, loads (R CMD INSTALL, rzig build)"
-    else
-      printf '%s\n' 'program ompf' '  use omp_lib' '  implicit none' '  print *, omp_get_max_threads()' 'end program ompf' > "$pkg_dir/ompf.f90"
-      (cd "$pkg_dir" && env -i "${base_env[@]}" "${zig_env[@]}" PATH=/usr/bin:/bin "$fc" -fopenmp -c ompf.f90 -o ompf.o) > "$pkg_dir/ompf.log" 2>&1 ||
-        { cat "$pkg_dir/ompf.log" >&2; echo "error: $FLAVOR: \$FC -fopenmp -c of a 'use omp_lib' program failed: omp_lib.mod is in TC/flang's module directory on every flavor (B40, open point U)" >&2; exit 1; }
-      rc=0
-      (cd "$pkg_dir" && env -i "${base_env[@]}" "${zig_env[@]}" PATH=/usr/bin:/bin "$fc" -fopenmp -o ompf ompf.f90) > "$pkg_dir/ompf.log" 2>&1 || rc=$?
-      if [ "$rc" = 0 ] || ! grep -Eq 'undefined.*(omp_|__kmpc_)' "$pkg_dir/ompf.log"; then
-        cat "$pkg_dir/ompf.log" >&2
-        echo "error: $FLAVOR offers no OpenMP, but \$FC -fopenmp -o ompf ompf.f90 (use omp_lib) exited $rc without naming an undefined omp_ or __kmpc_ symbol (B40's Fortran limit, open point U)" >&2
-        exit 1
-      fi
-      echo "== B40's Fortran limit: use omp_lib compiles, the link fails without libomp (as decided): $(grep -Em1 'undefined.*(omp_|__kmpc_)' "$pkg_dir/ompf.log")"
-    fi
-
-    # rzig never reads CONDA_PREFIX (F3b): an activated env R is not
-    # installed in adds nothing. Two decoys: the env this check runs in
-    # (real headers and libraries, a conda-meta) and a poisoned one
-    # (#error in omp.h and zlib.h, junk libraries). The C++ package, and the
-    # OpenMP one where the tree has OpenMP, rebuild with each as
-    # CONDA_PREFIX, through make and through rzig build (the OpenMP one
-    # includes omp.h, so an -I into the decoy fails its compile)
-    # [tests-T8]: no rpath, and rzig's command lines name neither.
-    decoy="$VERIFY_DIR/decoy"
-    mkdir -p "$decoy/conda-meta" "$decoy/include" "$decoy/lib"
-    printf '#error decoy CONDA_PREFIX\n' > "$decoy/include/omp.h"; cp "$decoy/include/omp.h" "$decoy/include/zlib.h"
-    printf 'junk' > "$decoy/lib/libomp.so"; cp "$decoy/lib/libomp.so" "$decoy/lib/libz.so"
-    for cpfx in "$decoy" ${CONDA_PREFIX:+"$CONDA_PREFIX"}; do
-      rm -f "$pkg_dir/rp.so" "$pkg_dir/rp.o" "$pkg_dir/omp/omp.so" "$pkg_dir/omp/omp.o"
-      (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make CONDA_PREFIX="$cpfx" \
-        "$R_BIN" CMD SHLIB -o rp.so rp.cpp > decoy.log 2>&1) || { cat "$pkg_dir/decoy.log" >&2; echo "error: R CMD SHLIB failed with CONDA_PREFIX=$cpfx" >&2; exit 1; }
-      sos="$pkg_dir/rp.so"
-      if [ -f "$pkg_dir/omp/omp.c" ]; then
-        printf '%s\n' 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)' > "$pkg_dir/omp/Makevars"
-        (cd "$pkg_dir/omp" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" R_ZIG_PKG_BUILDER=make CONDA_PREFIX="$cpfx" \
-          "$R_BIN" CMD SHLIB -o omp.so omp.c > decoy.log 2>&1) || { cat "$pkg_dir/omp/decoy.log" >&2; echo "error: the OpenMP package failed with CONDA_PREFIX=$cpfx" >&2; exit 1; }
-        sos="$sos $pkg_dir/omp/omp.so"
-      fi
-      # the C++ package, and the OpenMP one, through rzig build as well
-      shape_env=(CONDA_PREFIX="$cpfx")
-      shape_pkg rp "$pkg_dir/rp.cpp"
       sos="$sos $shape_so"
-      if [ -f "$pkg_dir/omp/omp.c" ]; then
-        shape_pkg omp "$pkg_dir/omp/omp.c" -- 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)'
-        sos="$sos $shape_so"
-      fi
-      shape_env=()
-      for so in $sos; do
-        so_rp="$(rpaths_of "$so" | tr '\n' ' ')"
-        [ -z "$so_rp" ] || { echo "error: ${so##*/} built with CONDA_PREFIX=$cpfx records rpaths: $so_rp" >&2; exit 1; }
-      done
-      # (zig itself, and its lib dir, may live in the build env)
-      argv="$(cd "$pkg_dir" && for a in "-fopenmp -c a.c" "-shared -fopenmp -o x.so a.o -lz" "-o conftest conftest.c -lz"; do
+    fi
+    shape_env=()
+    for so in $sos; do
+      so_rp="$(rpaths_of "$so" | tr '\n' ' ')"
+      [ -z "$so_rp" ] || { echo "error: ${so##*/} built with CONDA_PREFIX=$cpfx records rpaths: $so_rp" >&2; exit 1; }
+    done
+    # (zig itself, and its lib dir, may live in the build env)
+    argv="$(cd "$pkg_dir" && for a in "-fopenmp -c a.c" "-shared -fopenmp -o x.so a.o -lz" "-o conftest conftest.c -lz"; do
         env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" CONDA_PREFIX="$cpfx" RZIG_PRINT_ARGV=1 "$cc" $a; done |
         grep -vxF -- "$pass_zig" | grep -v '^ZIG_LIB_DIR=')"
-      if printf '%s\n' "$argv" | grep -F -- "$cpfx"; then
-        echo "error: rzig's command lines name CONDA_PREFIX=$cpfx" >&2; exit 1
-      fi
-      printf '%s\n' "$argv" | grep -qxF -- "-L$(cd "$BUNDLE_DIR" && pwd -P)/lib" || { printf '%s\n' "$argv" >&2; echo "error: rzig's link lines lack the tree's -L" >&2; exit 1; }
-    done
-    echo "== CONDA_PREFIX ignored: the C++ package and, where offered, the OpenMP one (each through make and through rzig build) build with a poisoned and with the build env as CONDA_PREFIX, no rpath, and rzig's command lines name neither"
-  else
-    echo "== compiled-package checks skipped (no zig: ZIG_BIN unset, none on PATH)"
-  fi
+    if printf '%s\n' "$argv" | grep -F -- "$cpfx"; then
+      echo "error: rzig's command lines name CONDA_PREFIX=$cpfx" >&2; exit 1
+    fi
+    printf '%s\n' "$argv" | grep -qxF -- "-L$(cd "$BUNDLE_DIR" && pwd -P)/lib" || { printf '%s\n' "$argv" >&2; echo "error: rzig's link lines lack the tree's -L" >&2; exit 1; }
+  done
+  echo "== CONDA_PREFIX ignored: the C++ package and, where offered, the OpenMP one (each through make and through rzig build) build with a poisoned and with the build env as CONDA_PREFIX, no rpath, and rzig's command lines name neither"
 fi
 
 # btMany (feat-win-link-fixes item 1): a package of 300 C sources with
@@ -2126,45 +2303,43 @@ fi
 # line. Kept root (RZIG_KEEP_ROOT=1): objects.rsp and the objects' names
 # measured; f() is the sum, 44850, and each of the 300 functions is in
 # the library's exports (on Windows the .def named them).
-if [ -n "$pass_zig" ]; then
-  bm="$VERIFY_DIR/btmany"
-  rm -rf "$bm"; mkdir -p "$bm/lib"
-  mkpkg "$bm/pk" btMany 0
-  bms="$bm/pk/btMany/src"
-  rm "$bms/val.c"
-  {
-    for i in $(seq 0 299); do printf 'int m%03d(void);\n' "$i"; done
-    printf 'int btMany_val(void) { return 0'
-    for i in $(seq 0 299); do printf ' + m%03d()' "$i"; done
-    printf '; }\n'
-  } > "$bms/sum.c"
-  for i in $(seq 0 299); do
-    printf 'int m%03d(void) { return %d; }\n' "$i" "$i" > "$bms/$(printf 'm%03d' "$i")_a_long_source_file_name_standing_in_for_a_vendored_library_with_many_objects_in_deep_dirs.c"
-  done
-  if [ "$OS" = windows ]; then
-    (cd "$bm" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" RZIG_TRACE=1 RZIG_KEEP_ROOT=1 \
-      "$R_EXE" CMD INSTALL -l lib pk/btMany) > "$bm/install.log" 2>&1
-  else
-    (cd "$bm" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_TRACE=1 RZIG_KEEP_ROOT=1 \
-      "$R_BIN" CMD INSTALL -l lib pk/btMany) > "$bm/install.log" 2>&1
-  fi || { tail -40 "$bm/install.log" >&2; echo "error: btMany (300 objects) did not install through rzig build (zig from $pass_what)" >&2; exit 1; }
-  starts_line "$bm/install.log" "rzig build: tier 1" ||
-    { tail -40 "$bm/install.log" >&2; echo "error: btMany did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
-  bm_rsp="$bms/.rzig/objects.rsp"
-  [ -f "$bm_rsp" ] || { echo "error: btMany's build root has no objects.rsp ($bm_rsp, RZIG_KEEP_ROOT=1)" >&2; exit 1; }
-  bm_lines="$(grep -c . "$bm_rsp")"
-  bm_bytes="$(wc -c < "$bm_rsp" | tr -d ' ')"
-  bm_abs="$(find "$bms/.rzig/obj" -name '*.o' | { if [ "$OS" = windows ]; then cygpath -m -f -; else cat; fi; } | awk '{ s += length($0) + 1 } END { print s + 0 }')"
-  [ "$bm_lines" = 302 ] && [ "$bm_bytes" -gt 32767 ] && [ "$bm_abs" -gt 32767 ] ||
-    { echo "error: btMany: objects.rsp has $bm_lines lines and $bm_bytes bytes, the objects' absolute names $bm_abs characters (want 302 lines, both over 32,767)" >&2; exit 1; }
-  (cd "$bm" && env -i "${base_env[@]}" PATH="$(if [ "$OS" = windows ]; then echo "$R_BINDIR:$sys32"; else echo /usr/bin:/bin; fi)" "$RSCRIPT" --vanilla -e '
+bm="$VERIFY_DIR/btmany"
+rm -rf "$bm"; mkdir -p "$bm/lib"
+mkpkg "$bm/pk" btMany 0
+bms="$bm/pk/btMany/src"
+rm "$bms/val.c"
+{
+  for i in $(seq 0 299); do printf 'int m%03d(void);\n' "$i"; done
+  printf 'int btMany_val(void) { return 0'
+  for i in $(seq 0 299); do printf ' + m%03d()' "$i"; done
+  printf '; }\n'
+} > "$bms/sum.c"
+for i in $(seq 0 299); do
+  printf 'int m%03d(void) { return %d; }\n' "$i" "$i" > "$bms/$(printf 'm%03d' "$i")_a_long_source_file_name_standing_in_for_a_vendored_library_with_many_objects_in_deep_dirs.c"
+done
+if [ "$OS" = windows ]; then
+  (cd "$bm" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" RZIG_TRACE=1 RZIG_KEEP_ROOT=1 \
+    "$R_EXE" CMD INSTALL -l lib pk/btMany) > "$bm/install.log" 2>&1
+else
+  (cd "$bm" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_TRACE=1 RZIG_KEEP_ROOT=1 \
+    "$R_BIN" CMD INSTALL -l lib pk/btMany) > "$bm/install.log" 2>&1
+fi || { tail -40 "$bm/install.log" >&2; echo "error: btMany (300 objects) did not install through rzig build (zig from $pass_what)" >&2; exit 1; }
+starts_line "$bm/install.log" "rzig build: tier 1" ||
+  { tail -40 "$bm/install.log" >&2; echo "error: btMany did not build through rzig build (no 'rzig build: tier 1' line)" >&2; exit 1; }
+bm_rsp="$bms/.rzig/objects.rsp"
+[ -f "$bm_rsp" ] || { echo "error: btMany's build root has no objects.rsp ($bm_rsp, RZIG_KEEP_ROOT=1)" >&2; exit 1; }
+bm_lines="$(grep -c . "$bm_rsp")"
+bm_bytes="$(wc -c < "$bm_rsp" | tr -d ' ')"
+bm_abs="$(find "$bms/.rzig/obj" -name '*.o' | { if [ "$OS" = windows ]; then cygpath -m -f -; else cat; fi; } | awk '{ s += length($0) + 1 } END { print s + 0 }')"
+[ "$bm_lines" = 302 ] && [ "$bm_bytes" -gt 32767 ] && [ "$bm_abs" -gt 32767 ] ||
+  { echo "error: btMany: objects.rsp has $bm_lines lines and $bm_bytes bytes, the objects' absolute names $bm_abs characters (want 302 lines, both over 32,767)" >&2; exit 1; }
+(cd "$bm" && env -i "${base_env[@]}" PATH="$(if [ "$OS" = windows ]; then echo "$R_BINDIR:$sys32"; else echo /usr/bin:/bin; fi)" "$RSCRIPT" --vanilla -e '
     ns <- loadNamespace("btMany", lib.loc = "lib")
     stopifnot(getExportedValue(ns, "f")() == 44850L,
               all(vapply(sprintf("m%03d", 0:299), is.loaded, NA, PACKAGE = "btMany")))') ||
-    { echo "error: btMany did not load, f() is not 44850, or a function is not exported" >&2; exit 1; }
-  rm -rf "$bms/.rzig"
-  echo "== btMany: 302 objects through rzig build (tier 1, zig from $pass_what), named in objects.rsp ($bm_bytes bytes; their absolute names, the command line before, $bm_abs characters); f() = 44850, the 300 functions exported"
-fi
+  { echo "error: btMany did not load, f() is not 44850, or a function is not exported" >&2; exit 1; }
+rm -rf "$bms/.rzig"
+echo "== btMany: 302 objects through rzig build (tier 1, zig from $pass_what), named in objects.rsp ($bm_bytes bytes; their absolute names, the command line before, $bm_abs characters); f() = 44850, the 300 functions exported"
 
 # --- Scenario 3: base + compilers + build-tools -----------------------------
 extract "${archives[2]}" "$lists/build-tools"
@@ -2176,7 +2351,10 @@ echo "== scenario 3: base + compilers + build-tools"
 # $(AR) and $(RANLIB), mkpkg's `lib`: a Makevars rule) through the group's
 # make, and on Windows btRc, whose OBJECTS hold a .rc file compiled by
 # Makeconf's %.o: %.rc rule ($(RESCOMP), rzig's windres.exe, zig rc),
-# through make too; each
+# through make too (the .rc includes <stdlib.h>, whose malloc.h needs
+# clang's mm_malloc.h from zig's lib/include, and puts <limits.h>'s
+# USHRT_MAX in an RCDATA, which zig rc parses from MinGW's limits.h but
+# not from clang's: b15 RC-1, D-RZ32); each
 # asserted from its kept install log (keep_outputs, RZIG_TRACE=1). A
 # repository, not repos = NULL: install.packages installs local paths one
 # at a time and never reads Ncpus, while from a repository Ncpus = 2 has it
@@ -2192,9 +2370,9 @@ mkpkg "$bt/pk" btA 1
 mkpkg "$bt/pk" btLib 42 lib
 if [ "$OS" = windows ]; then
   mkpkg "$bt/pk" btRc 3
-  printf '%s\n' '#include <windows.h>' '1 VERSIONINFO' 'FILEVERSION 0,1,0,0' 'PRODUCTVERSION 0,1,0,0' \
+  printf '%s\n' '#include <stdlib.h>' '#include <limits.h>' '#include <windows.h>' '1 VERSIONINFO' 'FILEVERSION 0,1,0,0' 'PRODUCTVERSION 0,1,0,0' \
     'FILEOS VOS__WINDOWS32' 'FILETYPE VFT_DLL' 'BEGIN' '  BLOCK "StringFileInfo"' '  BEGIN' '    BLOCK "040904b0"' \
-    '    BEGIN' '      VALUE "ProductName", "r-zig\0"' '    END' '  END' 'END' > "$bt/pk/btRc/src/res.rc"
+    '    BEGIN' '      VALUE "ProductName", "r-zig\0"' '    END' '  END' 'END' '2 RCDATA' 'BEGIN' '  UCHAR_MAX, USHRT_MAX' 'END' > "$bt/pk/btRc/src/res.rc"
   printf '%s\n' 'OBJECTS = f.o val.o res.o' > "$bt/pk/btRc/src/Makevars.win"
 fi
 mkdir -p "$bt/repo/src/contrib" "$bt/lib"
@@ -2266,26 +2444,26 @@ if [ "$OS" != windows ]; then
   # which make --version must say.
   make_version="$(awk '$1 == "package:" { p = $2 } p == "make" && $1 == "version:" { print $2; exit }' "$TC/usr/SOURCES")"
   [ -n "$make_version" ] || { echo "error: $TC/usr/SOURCES records no version for make" >&2; exit 1; }
-  if [ -n "$pass_zig" ] && [ -x "$pass_zig" ]; then
-    # On linux, where strace can trace, every make that ran is the
-    # group's: no other make answered for it (cannot_check in CI).
-    strace_bin=""
-    if [ "$OS" = linux ]; then
-      if command -v strace > /dev/null 2>&1 && strace -f -qq -e trace=execve -o /dev/null /bin/true 2> /dev/null; then
-        strace_bin="$(command -v strace)"
-      else
-        cannot_check "strace unavailable or cannot trace; which make ran is not checked"
-      fi
+  [ -x "$pass_zig" ] || { echo "error: the $pass pass's zig, $pass_zig, is not an executable file" >&2; exit 1; }
+  # On linux, where strace can trace, every make that ran is the
+  # group's: no other make answered for it (cannot_check in CI).
+  strace_bin=""
+  if [ "$OS" = linux ]; then
+    if command -v strace > /dev/null 2>&1 && strace -f -qq -e trace=execve -o /dev/null /bin/true 2> /dev/null; then
+      strace_bin="$(command -v strace)"
+    else
+      cannot_check "strace unavailable or cannot trace; which make ran is not checked"
     fi
-    run_bt() {
-      (cd "$bt" && "$@" env -i "${base_env[@]}" PATH=/usr/bin:/bin "${zig_env[@]}" RZIG_TRACE=1 \
-        "$RSCRIPT" --vanilla bt.R "$make_version") > "$bt/bt.log" 2>&1 ||
-        { cat "$bt/bt.log" >&2; echo "error: the packages ($bt_pkgs) did not build (btA through rzig build, btLib through the build-tools group's make)" >&2; exit 1; }
-    }
-    if [ -n "$strace_bin" ]; then
-      run_bt "$strace_bin" -f -qq -e trace=execve -o "$bt/execve.tr"
-      # Successful execs only (a failed one is a PATH probe).
-      ran="$(grep 'execve(' "$bt/execve.tr" | grep -v '= -1' | grep -o 'execve("[^"]*"' |
+  fi
+  run_bt() {
+    (cd "$bt" && "$@" env -i "${base_env[@]}" PATH=/usr/bin:/bin "${zig_env[@]}" RZIG_TRACE=1 \
+      "$RSCRIPT" --vanilla bt.R "$make_version") > "$bt/bt.log" 2>&1 ||
+      { cat "$bt/bt.log" >&2; echo "error: the packages ($bt_pkgs) did not build (btA through rzig build, btLib through the build-tools group's make)" >&2; exit 1; }
+  }
+  if [ -n "$strace_bin" ]; then
+    run_bt "$strace_bin" -f -qq -e trace=execve -o "$bt/execve.tr"
+    # Successful execs only (a failed one is a PATH probe).
+    ran="$(grep 'execve(' "$bt/execve.tr" | grep -v '= -1' | grep -o 'execve("[^"]*"' |
         sed 's/^execve("//; s/"$//' | grep -E '/g?make$' | sort -u || true)"
       if [ "$ran" != "$tc_make" ]; then
         echo "error: the make that ran: ${ran:-(none)}; only the build-tools group's $tc_make may" >&2
@@ -2298,15 +2476,13 @@ if [ "$OS" != windows ]; then
     (cd "$bt" && env -i "${base_env[@]}" PATH=/usr/bin:/bin "$RSCRIPT" --vanilla bt-load.R) ||
       { echo "error: the packages ($bt_pkgs) did not load" >&2; exit 1; }
     echo "== packages built under the default builder, install.packages with Ncpus = 2 through the group's make (GNU Make $make_version${strace_bin:+, the only make that ran}): btA through rzig build, btLib (a static library through \$(AR) and \$(RANLIB): rzig) through make, each from its log; load"
-  else
-    echo "== package builds skipped (no zig: ZIG_BIN unset, none on PATH)"
-  fi
 else
-  # Windows. sh, make and the rest: the group's usr/bin (phase 7), which
-  # R CMD (Rcmd_environ) and an R session (base's Rprofile, patch 0014)
-  # put first on PATH: PATH here is bin\x64 and System32 alone, so no
-  # tool of the env's (its MSYS, zig, pkg-config) can stand in
-  # for the group's; zig is the pass's (TC/zig's, or ZIG_BIN's in the
+  # Windows. sh, make and the rest: the group's usr/bin (phase 7;
+  # busybox-w32, GNU make, zip and pkgconf built with zig since build 15,
+  # ND-D1 a), which R CMD (Rcmd_environ) and an R session (base's
+  # Rprofile, patch 0014) put first on PATH: PATH here is bin\x64 and
+  # System32 alone, so no tool of the env's (an MSYS, zig, pkg-config) can
+  # stand in for the group's; zig is the pass's (TC/zig's, or ZIG_BIN's in the
   # build pass).
   usr_bin="$TC/usr/bin"
   for t in make sh; do
@@ -2444,45 +2620,43 @@ RCODE
   # r.rc -o r.o; $(OBJDUMP) -p on R.dll. (R CMD INSTALL --strip reads
   # R_STRIP_SHARED_LIB, not Makeconf's STRIP_SHARED_LIB, and R runs
   # DLLTOOL only through that rule: nothing else here would.)
-  if [ -n "$pass_zig" ]; then
-    tw="$VERIFY_DIR/tools"
-    mkdir -p "$tw"
-    printf '%s\n' 'int tools_sym(void) { return 7; }' > "$tw/t.c"
-    printf '%s\n' 'LIBRARY x.dll' 'EXPORTS' 'tools_sym' > "$tw/x.def"
-    cp "$bt/pk/btRc/src/res.rc" "$tw/r.rc"
-    {
-      printf 'all: nm.ok dll.ok lib.ok rc.ok objdump.ok\n'
-      printf 'nm.ok: t.o\n\t$(NM) t.o > nm.out\n\tgrep -q " T tools_sym" nm.out\n\ttouch $@\n'
-      printf 'dll.ok: libx.dll.a\n\t$(NM) libx.dll.a > dll.out\n\tgrep -q "__imp_tools_sym" dll.out\n\ttouch $@\n'
-      printf 'libt.a: t.o\n'
-      printf 'lib.ok: libt.a\n\t$(RANLIB) libt.a\n\t$(STRIP_STATIC_LIB) libt.a\n\t$(NM) libt.a > lib.out\n\tgrep -q " T tools_sym" lib.out\n\ttouch $@\n'
-      printf 'rc.ok: r.o\n\t$(OBJDUMP) -h r.o > rc.out\n\tgrep -q "rsrc" rc.out\n\ttouch $@\n'
-      printf 'objdump.ok:\n\t$(OBJDUMP) -p "$(R_HOME)/bin/x64/R.dll" > objdump.out\n\tgrep -q "DLL Name:" objdump.out\n\ttouch $@\n'
-    } > "$tw/tools.mk"
-    (cd "$tw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$bt_path" \
-      "$R_EXE" CMD make -f "$mk_m" -f tools.mk all) > "$tw/log" 2>&1 ||
-      { cat "$tw/log" >&2; echo "error: Makeconf's binutils (tools.mk: \$(NM), \$(DLLTOOL), \$(AR), \$(RANLIB), \$(STRIP_STATIC_LIB), \$(RESCOMP), \$(OBJDUMP)) did not all run" >&2; exit 1; }
-    echo "== Makeconf's binutils run as R's makefiles run them: \$(NM) finds a symbol, \$(DLLTOOL) makes an import library \$(NM) reads, \$(AR) crs, \$(RANLIB), \$(STRIP_STATIC_LIB), \$(RESCOMP) -i r.rc, \$(OBJDUMP) -p"
+  tw="$VERIFY_DIR/tools"
+  mkdir -p "$tw"
+  printf '%s\n' 'int tools_sym(void) { return 7; }' > "$tw/t.c"
+  printf '%s\n' 'LIBRARY x.dll' 'EXPORTS' 'tools_sym' > "$tw/x.def"
+  cp "$bt/pk/btRc/src/res.rc" "$tw/r.rc"
+  {
+    printf 'all: nm.ok dll.ok lib.ok rc.ok objdump.ok\n'
+    printf 'nm.ok: t.o\n\t$(NM) t.o > nm.out\n\tgrep -q " T tools_sym" nm.out\n\ttouch $@\n'
+    printf 'dll.ok: libx.dll.a\n\t$(NM) libx.dll.a > dll.out\n\tgrep -q "__imp_tools_sym" dll.out\n\ttouch $@\n'
+    printf 'libt.a: t.o\n'
+    printf 'lib.ok: libt.a\n\t$(RANLIB) libt.a\n\t$(STRIP_STATIC_LIB) libt.a\n\t$(NM) libt.a > lib.out\n\tgrep -q " T tools_sym" lib.out\n\ttouch $@\n'
+    printf 'rc.ok: r.o\n\t$(OBJDUMP) -h r.o > rc.out\n\tgrep -q "rsrc" rc.out\n\ttouch $@\n'
+    printf 'objdump.ok:\n\t$(OBJDUMP) -p "$(R_HOME)/bin/x64/R.dll" > objdump.out\n\tgrep -q "DLL Name:" objdump.out\n\ttouch $@\n'
+  } > "$tw/tools.mk"
+  (cd "$tw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$bt_path" \
+    "$R_EXE" CMD make -f "$mk_m" -f tools.mk all) > "$tw/log" 2>&1 ||
+    { cat "$tw/log" >&2; echo "error: Makeconf's binutils (tools.mk: \$(NM), \$(DLLTOOL), \$(AR), \$(RANLIB), \$(STRIP_STATIC_LIB), \$(RESCOMP), \$(OBJDUMP)) did not all run" >&2; exit 1; }
+  echo "== Makeconf's binutils run as R's makefiles run them: \$(NM) finds a symbol, \$(DLLTOOL) makes an import library \$(NM) reads, \$(AR) crs, \$(RANLIB), \$(STRIP_STATIC_LIB), \$(RESCOMP) -i r.rc, \$(OBJDUMP) -p"
 
-    # CMake's archiver (CMakeFindBinUtils): for a GNU-like compiler it
-    # looks for ar and ranlib in the C compiler's directory before PATH,
-    # and packages hand it R CMD config CC, rzig's gcc.exe. rzig is ar.exe
-    # and ranlib.exe there too, so a static library CMake builds has an
-    # archiver with none on PATH: they make one as CMake runs them (qc,
-    # then ranlib), with PATH = System32.
-    (cd "$tw" && cmp -s "$TC/ar.exe" "$cc" && cmp -s "$TC/ranlib.exe" "$cc" &&
-      env -i "${base_env[@]}" "${zig_env[@]}" PATH="$sys32" "$TC/ar.exe" qc libcm.a t.o &&
-      env -i "${base_env[@]}" "${zig_env[@]}" PATH="$sys32" "$TC/ranlib.exe" libcm.a &&
-      "$TC/nm.exe" libcm.a > cm.out && grep -q " T tools_sym" cm.out) > "$tw/cmake-ar.log" 2>&1 ||
-      { cat "$tw/cmake-ar.log" >&2; echo "error: CMake's archiver: rzig's ar.exe and ranlib.exe beside gcc.exe did not make a static library with PATH = System32" >&2; exit 1; }
-    echo "== CMake's archiver beside CC: ar.exe and ranlib.exe are rzig, and make a static library with PATH = System32"
-  fi
+  # CMake's archiver (CMakeFindBinUtils): for a GNU-like compiler it
+  # looks for ar and ranlib in the C compiler's directory before PATH,
+  # and packages hand it R CMD config CC, rzig's gcc.exe. rzig is ar.exe
+  # and ranlib.exe there too, so a static library CMake builds has an
+  # archiver with none on PATH: they make one as CMake runs them (qc,
+  # then ranlib), with PATH = System32.
+  (cd "$tw" && cmp -s "$TC/ar.exe" "$cc" && cmp -s "$TC/ranlib.exe" "$cc" &&
+    env -i "${base_env[@]}" "${zig_env[@]}" PATH="$sys32" "$TC/ar.exe" qc libcm.a t.o &&
+    env -i "${base_env[@]}" "${zig_env[@]}" PATH="$sys32" "$TC/ranlib.exe" libcm.a &&
+    "$TC/nm.exe" libcm.a > cm.out && grep -q " T tools_sym" cm.out) > "$tw/cmake-ar.log" 2>&1 ||
+    { cat "$tw/cmake-ar.log" >&2; echo "error: CMake's archiver: rzig's ar.exe and ranlib.exe beside gcc.exe did not make a static library with PATH = System32" >&2; exit 1; }
+  echo "== CMake's archiver beside CC: ar.exe and ranlib.exe are rzig, and make a static library with PATH = System32"
 
   # OpenMP for packages, with the groups: where etc/x64/Makeconf offers
   # SHLIB_OPENMP_*FLAGS (slim and full, which also have OpenMP inside R
   # since 2026-11-14), the compilers group carries llvm-openmp's
   # omp.h and libomp.lib (TC/openmp/, B22) and the base libomp.dll
-  # (R_HOME/bin/x64, vendor-libs.sh's), which makes rzig count openmp/
+  # (R_HOME/bin/x64, the build's vendor step's), which makes rzig count openmp/
   # (B40). The ways packages ask that unix checks in scenario 2: a C
   # package with $(SHLIB_OPENMP_CFLAGS) on the compile and the link, a
   # flagless omp.h probe (data.table's configure), PKG_LIBS = -lomp alone
@@ -2496,7 +2670,7 @@ RCODE
   # openmp/lib/libomp.lib). Then they load in an R whose environment holds
   # only what Windows needs and whose PATH is bin\x64 and System32
   # (hermetic-check.sh's scenario), so libomp.dll comes from the base.
-  if [ -n "$pass_zig" ] && grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+  if grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
     ow="$VERIFY_DIR/omp-win"
     mkdir -p "$ow/omp" "$ow/probe" "$ow/lomp"
     printf '%s\n' '#include <omp.h>' '#include <R.h>' 'void ompn(int *n) { *n = omp_get_max_threads(); }' > "$ow/omp/omp.c"
@@ -2590,103 +2764,105 @@ RCODE
     echo "== compiled packages verified: OpenMP with the groups ($pkgs: tier 1, each DLL imports libomp.dll, no import library or build root left, loads with PATH = bin\\x64 + System32; R CMD INSTALL, rzig build)"
   fi
 
-  if [ -n "$pass_zig" ]; then
-    (cd "$bt" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" RZIG_TRACE=1 \
-      "$RSCRIPT" --vanilla bt.R) > "$bt/bt.log" 2>&1 ||
-      { cat "$bt/bt.log" >&2; echo "error: the packages ($bt_pkgs) did not build with the base and the groups (btA through rzig build, btLib and btRc through make)" >&2; exit 1; }
-    (cd "$bt" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla bt-load.R) ||
-      { echo "error: the packages ($bt_pkgs) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    rc_dll="$(find "$bt/lib/btRc/libs" -name btRc.dll | head -1)"
-    "$TC/objdump.exe" -h "$rc_dll" | grep -q 'rsrc' ||
-      { echo "error: btRc.dll has no .rsrc section: its .rc file did not reach the link" >&2; exit 1; }
-    echo "== packages built under the default builder, install.packages with Ncpus = 2: btA through rzig build, btLib and btRc through make (a static library through rzig's zig-ar.exe and zig-ranlib.exe; a .rc file through \$(RESCOMP), its resources in btRc.dll), each from its log; load with PATH = bin\\x64 + System32"
+  (cd "$bt" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" RZIG_TRACE=1 \
+    "$RSCRIPT" --vanilla bt.R) > "$bt/bt.log" 2>&1 ||
+    { cat "$bt/bt.log" >&2; echo "error: the packages ($bt_pkgs) did not build with the base and the groups (btA through rzig build, btLib and btRc through make)" >&2; exit 1; }
+  (cd "$bt" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla bt-load.R) ||
+    { echo "error: the packages ($bt_pkgs) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
+  rc_dll="$(find "$bt/lib/btRc/libs" -name btRc.dll | head -1)"
+  "$TC/objdump.exe" -h "$rc_dll" | grep -q 'rsrc' ||
+    { echo "error: btRc.dll has no .rsrc section: its .rc file did not reach the link" >&2; exit 1; }
+  echo "== packages built under the default builder, install.packages with Ncpus = 2: btA through rzig build, btLib and btRc through make (a static library through rzig's zig-ar.exe and zig-ranlib.exe; a .rc file through \$(RESCOMP), its resources in btRc.dll), each from its log; load with PATH = bin\\x64 + System32"
 
-    # fcconf (fcconf_pkg): a configure.win that compiles, links and runs a
-    # program with $FC (zig-fc.exe: TC/flang, zig) and links with -v,
-    # run by the build tools' sh, then make builds the package; it loads
-    # with PATH = bin\x64 + System32.
-    fcw="$VERIFY_DIR/fcconf"
-    fcconf_pkg "$fcw"
-    mkdir -p "$fcw/lib"
-    (cd "$fcw" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" \
-      "$R_EXE" CMD INSTALL -l lib fcconf) > "$fcw/install.log" 2>&1 ||
-      { cat "$fcw/install.log" >&2; echo "error: fcconf (a configure.win that compiles, links and runs a program with \$FC) did not install with the base and the groups" >&2; exit 1; }
-    # (grep reads to the end, no -q [tests-SIGPIPE-1])
-    tr -d '\r' < "$fcw/install.log" | grep '^fcconf: .*/zig-fc compiles, links and runs a program$' > /dev/null ||
-      { cat "$fcw/install.log" >&2; echo "error: fcconf's configure.win did not say that \$FC compiles, links and runs a program" >&2; exit 1; }
-    (cd "$fcw" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
-      -e 'stopifnot(getExportedValue(loadNamespace("fcconf", lib.loc = "lib"), "f")() == 5L)') ||
-      { echo "error: fcconf did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    echo "== a configure.win with \$FC: fcconf's compiles, links and runs a program with zig-fc.exe (TC/flang, zig), links with -v; the package installs and loads with PATH = bin\\x64 + System32"
+  # fcconf (fcconf_pkg): a configure.win that compiles, links and runs a
+  # program with $FC (zig-fc.exe: TC/flang, zig) and links with -v,
+  # run by the build tools' sh, then make builds the package; it loads
+  # with PATH = bin\x64 + System32.
+  fcw="$VERIFY_DIR/fcconf"
+  fcconf_pkg "$fcw"
+  mkdir -p "$fcw/lib"
+  (cd "$fcw" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" \
+    "$R_EXE" CMD INSTALL -l lib fcconf) > "$fcw/install.log" 2>&1 ||
+    { cat "$fcw/install.log" >&2; echo "error: fcconf (a configure.win that compiles, links and runs a program with \$FC) did not install with the base and the groups" >&2; exit 1; }
+  # (grep reads to the end, no -q [tests-SIGPIPE-1])
+  tr -d '\r' < "$fcw/install.log" | grep '^fcconf: .*/zig-fc compiles, links and runs a program$' > /dev/null ||
+    { cat "$fcw/install.log" >&2; echo "error: fcconf's configure.win did not say that \$FC compiles, links and runs a program" >&2; exit 1; }
+  (cd "$fcw" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
+    -e 'stopifnot(getExportedValue(loadNamespace("fcconf", lib.loc = "lib"), "f")() == 5L)') ||
+    { echo "error: fcconf did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
+  echo "== a configure.win with \$FC: fcconf's compiles, links and runs a program with zig-fc.exe (TC/flang, zig), links with -v; the package installs and loads with PATH = bin\\x64 + System32"
 
-    # LTO, recorded, not checked (B43-2, C9). Makeconf.win's LTO block
-    # (AR, NM and RANLIB as gcc-ar, gcc-nm and gcc-ranlib) is read only
-    # when LTO_OPT is non-empty as Makeconf is read, which a package's
-    # Makevars, read first, cannot make so: a command-line variable can,
-    # here MAKEFLAGS in R CMD INSTALL's environment. ltodef ships
-    # ltodef-win.def and a static library (gcc-ar and gcc-ranlib: rzig);
-    # ltonodef the same without the .def, so winshlib.mk runs the gcc-nm
-    # that does not ship, whose failure its pipe into sed hides: tmp.def
-    # gets no symbols, and lld's MinGW auto-export exports everything.
-    # What happens goes into PLAN.md's record.
-    lt="$VERIFY_DIR/lto"
-    mkpkg "$lt/pk" ltodef 42 lib
-    printf '%s\n' 'LIBRARY ltodef.dll' 'EXPORTS' ' ltodef_f' > "$lt/pk/ltodef/src/ltodef-win.def"
-    mkpkg "$lt/pk" ltonodef 42 lib
-    # the tier-1 twin (no Makevars; feat-zig-pkg-build N4): a variable set in
-    # MAKEFLAGS sends it to make, with that reason, so make's LTO build is
-    # what runs; checked, then recorded like the others
-    mkpkg "$lt/pk" ltotier1 42
-    mkdir -p "$lt/lib"
-    cat > "$lt/lto-load.R" <<'RCODE'
+  # LTO, recorded, not checked (B43-2, C9). Makeconf.win's LTO block
+  # (AR, NM and RANLIB as gcc-ar, gcc-nm and gcc-ranlib) is read only
+  # when LTO_OPT is non-empty as Makeconf is read, which a package's
+  # Makevars, read first, cannot make so: a command-line variable can,
+  # here MAKEFLAGS in R CMD INSTALL's environment. ltodef ships
+  # ltodef-win.def and a static library (gcc-ar and gcc-ranlib: rzig);
+  # ltonodef the same without the .def, so winshlib.mk runs the gcc-nm
+  # that does not ship, whose failure its pipe into sed hides: tmp.def
+  # gets no symbols, and lld's MinGW auto-export exports everything.
+  # What happens goes into PLAN.md's record.
+  lt="$VERIFY_DIR/lto"
+  mkpkg "$lt/pk" ltodef 42 lib
+  printf '%s\n' 'LIBRARY ltodef.dll' 'EXPORTS' ' ltodef_f' > "$lt/pk/ltodef/src/ltodef-win.def"
+  mkpkg "$lt/pk" ltonodef 42 lib
+  # the tier-1 twin (no Makevars; feat-zig-pkg-build N4): a variable set in
+  # MAKEFLAGS sends it to make, with that reason, so make's LTO build is
+  # what runs; checked, then recorded like the others
+  mkpkg "$lt/pk" ltotier1 42
+  mkdir -p "$lt/lib"
+  cat > "$lt/lto-load.R" <<'RCODE'
 p <- commandArgs(trailingOnly = TRUE)[1L]
 cat(tryCatch(paste("loads, f() =", getExportedValue(loadNamespace(p, lib.loc = normalizePath("lib", "/")), "f")()),
              error = function(e) paste("does not load:", conditionMessage(e))), "\n", sep = "")
 RCODE
-    echo "== LTO record (B43-2; recorded, not checked): MAKEFLAGS='LTO_OPT=-flto' in R CMD INSTALL's environment"
-    for p in ltodef ltonodef ltotier1; do
-      rc=0
-      (cd "$lt" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" \
-        MAKEFLAGS='LTO_OPT=-flto' RZIG_TRACE=1 "$R_EXE" CMD INSTALL -l lib "pk/$p") > "$lt/$p.log" 2>&1 || rc=$?
-      if [ "$p" = ltotier1 ] && ! grep -q 'rzig build: ltotier1 needs make: MAKEFLAGS sets LTO_OPT' "$lt/$p.log"; then
-        cat "$lt/$p.log" >&2
-        echo "error: with MAKEFLAGS='LTO_OPT=-flto' the tier-1 package did not go to make with the reason 'MAKEFLAGS sets LTO_OPT'" >&2
-        exit 1
-      fi
-      r="install exit $rc"
-      if grep -q 'gcc-ar' "$lt/$p.log" && grep -q 'gcc-ranlib' "$lt/$p.log"; then
-        r="$r, gcc-ar and gcc-ranlib ran"
-      else
-        r="$r, gcc-ar or gcc-ranlib did not run"
-      fi
-      if [ "$p" = ltonodef ]; then
-        if grep -qi 'gcc-nm' "$lt/$p.log"; then r="$r, the missing gcc-nm named in its log"; else r="$r, gcc-nm not named in its log"; fi
-      fi
-      if [ "$rc" = 0 ]; then
-        r="$r; $(cd "$lt" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla lto-load.R "$p" 2>&1 | tr -d '\r' || true)"
-      fi
-      case "$p" in
-        ltodef) echo "   ltodef (ltodef-win.def, a static library): $r" ;;
-        ltonodef) echo "   ltonodef (no .def, a static library): $r" ;;
-        *) echo "   ltotier1 (no Makevars; MAKEFLAGS sets LTO_OPT, so make, not rzig build): $r" ;;
-      esac
-    done
+  echo "== LTO record (B43-2; recorded, not checked): MAKEFLAGS='LTO_OPT=-flto' in R CMD INSTALL's environment"
+  for p in ltodef ltonodef ltotier1; do
+    rc=0
+    (cd "$lt" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" \
+      MAKEFLAGS='LTO_OPT=-flto' RZIG_TRACE=1 "$R_EXE" CMD INSTALL -l lib "pk/$p") > "$lt/$p.log" 2>&1 || rc=$?
+    if [ "$p" = ltotier1 ] && ! grep -q 'rzig build: ltotier1 needs make: MAKEFLAGS sets LTO_OPT' "$lt/$p.log"; then
+      cat "$lt/$p.log" >&2
+      echo "error: with MAKEFLAGS='LTO_OPT=-flto' the tier-1 package did not go to make with the reason 'MAKEFLAGS sets LTO_OPT'" >&2
+      exit 1
+    fi
+    r="install exit $rc"
+    if grep -q 'gcc-ar' "$lt/$p.log" && grep -q 'gcc-ranlib' "$lt/$p.log"; then
+      r="$r, gcc-ar and gcc-ranlib ran"
+    else
+      r="$r, gcc-ar or gcc-ranlib did not run"
+    fi
+    if [ "$p" = ltonodef ]; then
+      if grep -qi 'gcc-nm' "$lt/$p.log"; then r="$r, the missing gcc-nm named in its log"; else r="$r, gcc-nm not named in its log"; fi
+    fi
+    if [ "$rc" = 0 ]; then
+      r="$r; $(cd "$lt" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla lto-load.R "$p" 2>&1 | tr -d '\r' || true)"
+    fi
+    case "$p" in
+      ltodef) echo "   ltodef (ltodef-win.def, a static library): $r" ;;
+      ltonodef) echo "   ltonodef (no .def, a static library): $r" ;;
+      *) echo "   ltotier1 (no Makevars; MAKEFLAGS sets LTO_OPT, so make, not rzig build): $r" ;;
+    esac
+  done
 
-    # btTools (B39; PHASE7 step 4): a configure.win that runs, through the
-    # group's sh, the tools R's makefiles and configure scripts call
-    # (coreutils, sed, grep, gawk, awk, expr, find and xargs, which, and
-    # patch -p0 with a two-line diff: feat-win-link-fixes item 4), each
-    # step checked, and writes src/Makevars.win with the count as
-    # BTTOOLS and a rule of its own, so make builds it; its cleanup.win
-    # (find | xargs rm, which R CMD INSTALL --preclean runs first) removes
-    # a stale object. f() returns the count; it loads with PATH = bin\x64
-    # + System32.
-    tools_pkg() {
-      local d="$1/btTools"
-      mkpkg "$1" btTools 0
-      printf '%s\n' 'int btTools_val(void) { return BTTOOLS; }' > "$d/src/val.c"
-      : > "$d/src/stale.o"
-      cat > "$d/configure.win" <<'CONFIGURE'
+  # btTools (B39; PHASE7 step 4): a configure.win that runs, through the
+  # group's sh, the tools R's makefiles and configure scripts call
+  # (coreutils, sed, grep, gawk, awk, expr, find and xargs, which, and
+  # patch -p0 with a two-line diff: feat-win-link-fixes item 4), each
+  # step checked, uname -s saying Windows_NT (busybox-w32's sh, no MSYS:
+  # b15 ND-D1 a; gawk is MSYS2's name, which busybox answers as awk
+  # through r-zig's applet launcher, usr/bin/gawk.exe, ND-D3 a), and
+  # writes src/Makevars.win with the count as
+  # BTTOOLS and a rule of its own, so make builds it; its cleanup.win
+  # (find | xargs rm, which R CMD INSTALL --preclean runs first) removes
+  # a stale object. f() returns the count; it loads with PATH = bin\x64
+  # + System32.
+  tools_pkg() {
+    local d="$1/btTools"
+    mkpkg "$1" btTools 0
+    printf '%s\n' 'int btTools_val(void) { return BTTOOLS; }' > "$d/src/val.c"
+    : > "$d/src/stale.o"
+    cat > "$d/configure.win" <<'CONFIGURE'
 #!/bin/sh
 n=0
 ok() { n=`expr $n + 1`; }
@@ -2703,7 +2879,7 @@ test "`echo a:b | cut -d: -f2`" = b && ok || no cut
 test "`printf '1\n2\n3\n' | tail -n 1`" = 3 && ok || no tail
 test "`basename src/f.c .c`" = f && ok || no basename
 test "`dirname src/f.c`" = src && ok || no dirname
-uname -s > /dev/null && ok || no uname
+test "`uname -s`" = Windows_NT && ok || no "uname (not Windows_NT: an MSYS sh)"
 t=`mktemp` && test -f "$t" && rm -f "$t" && ok || no mktemp
 mkdir -p tt/a/b && ok || no mkdir
 cat DESCRIPTION > tt/a/b/d && cp tt/a/b/d tt/c && mv tt/c tt/e && ok || no cat/cp/mv
@@ -2717,33 +2893,33 @@ rm -rf tt
 echo "btTools: configure.win: all tools ran ($n steps)"
 printf 'PKG_CPPFLAGS = -DBTTOOLS=%s\nall: $(SHLIB) stamp\nstamp: ; @touch $@ && rm -f $@\n' "$n" > src/Makevars.win
 CONFIGURE
-      cat > "$d/cleanup.win" <<'CLEANUP'
+    cat > "$d/cleanup.win" <<'CLEANUP'
 #!/bin/sh
 find src -name '*.o' | xargs rm -f
 rm -f src/Makevars.win
 echo "btTools: cleanup.win ran"
 CLEANUP
-      chmod +x "$d/configure.win" "$d/cleanup.win"
-    }
-    # btPc (PHASE7 amendment Am9): a configure.win that asks the group's
-    # pkg-config (pkgconf, built from source: zigbuild/toolchain/pkgconf.zig)
-    # about btpc.pc, under a directory whose name has a space: --libs has
-    # the public libraries and not the private ones (conda-forge's
-    # pkg-config 0.29.2, which the group had until build 10, printed both:
-    # PHASE7 KN d, ncdf4), --static the private too, pkgconf the same
-    # --libs, the prefix is the .pc file's (Windows' prefix redefinition),
-    # --cflags escapes the space; the package compiles with those --cflags
-    # through make and sh and f() returns BTPC, 7.
-    pc_dir="$VERIFY_DIR/pc dir"
-    mkdir -p "$pc_dir/lib/pkgconfig" "$pc_dir/include"
-    printf '%s\n' '#define BTPC_HEADER 1' > "$pc_dir/include/btpc.h"
-    printf '%s\n' 'prefix=/nonexistent' 'Name: btpc' 'Description: verify-bundle' 'Version: 1.0' \
-      'Libs: -lbtpc_pub' 'Libs.private: -lbtpc_priv' 'Cflags: -I${prefix}/include -DBTPC=7' > "$pc_dir/lib/pkgconfig/btpc.pc"
-    pc_pkg() {
-      local d="$1/btPc"
-      mkpkg "$1" btPc 0
-      printf '%s\n' '#include <btpc.h>' 'int btPc_val(void) { return BTPC_HEADER ? BTPC : 0; }' > "$d/src/val.c"
-      cat > "$d/configure.win" <<'CONFIGURE'
+    chmod +x "$d/configure.win" "$d/cleanup.win"
+  }
+  # btPc (PHASE7 amendment Am9): a configure.win that asks the group's
+  # pkg-config (pkgconf, built from source: zigbuild/toolchain/pkgconf.zig)
+  # about btpc.pc, under a directory whose name has a space: --libs has
+  # the public libraries and not the private ones (conda-forge's
+  # pkg-config 0.29.2, which the group had until build 10, printed both:
+  # PHASE7 KN d, ncdf4), --static the private too, pkgconf the same
+  # --libs, the prefix is the .pc file's (Windows' prefix redefinition),
+  # --cflags escapes the space; the package compiles with those --cflags
+  # through make and sh and f() returns BTPC, 7.
+  pc_dir="$VERIFY_DIR/pc dir"
+  mkdir -p "$pc_dir/lib/pkgconfig" "$pc_dir/include"
+  printf '%s\n' '#define BTPC_HEADER 1' > "$pc_dir/include/btpc.h"
+  printf '%s\n' 'prefix=/nonexistent' 'Name: btpc' 'Description: verify-bundle' 'Version: 1.0' \
+    'Libs: -lbtpc_pub' 'Libs.private: -lbtpc_priv' 'Cflags: -I${prefix}/include -DBTPC=7' > "$pc_dir/lib/pkgconfig/btpc.pc"
+  pc_pkg() {
+    local d="$1/btPc"
+    mkpkg "$1" btPc 0
+    printf '%s\n' '#include <btpc.h>' 'int btPc_val(void) { return BTPC_HEADER ? BTPC : 0; }' > "$d/src/val.c"
+    cat > "$d/configure.win" <<'CONFIGURE'
 #!/bin/sh
 libs=`pkg-config --libs btpc | tr -d '\r'` || { echo "btPc: pkg-config --libs btpc failed"; exit 1; }
 echo "btPc: pkg-config --libs: $libs"
@@ -2760,52 +2936,52 @@ echo "btPc: pkg-config --cflags: $cflags"
 echo "btPc: pkg-config answers"
 printf 'PKG_CPPFLAGS = %s\n' "$cflags" > src/Makevars.win
 CONFIGURE
-      chmod +x "$d/configure.win"
-    }
-    # The two installs, with PATH $1 and the extra environment after it.
-    # Their logs: $2/btTools.log, $2/btPc.log.
-    tools_pc_install() {
-      local p="$1" wd="$2"; shift 2
-      rm -rf "$wd"; mkdir -p "$wd/lib"
-      tools_pkg "$wd"
-      pc_pkg "$wd"
-      (cd "$wd" && env -i "${base_env[@]}" "${zig_env[@]}" "$@" PATH="$p" RZIG_TRACE=1 \
-        "$R_EXE" CMD INSTALL --preclean -l lib btTools) > "$wd/btTools.log" 2>&1 ||
-        { cat "$wd/btTools.log" >&2; echo "error: btTools (B39's tools through a configure.win, a cleanup.win and a Makevars rule) did not install" >&2; exit 1; }
-      tr -d '\r' < "$wd/btTools.log" | grep -q '^btTools: cleanup.win ran$' && test ! -e "$wd/btTools/src/stale.o" ||
-        { cat "$wd/btTools.log" >&2; echo "error: btTools' cleanup.win did not run under --preclean (src/stale.o left)" >&2; exit 1; }
-      n="$(tr -d '\r' < "$wd/btTools.log" | sed -n 's/^btTools: configure.win: all tools ran (\([0-9]*\) steps)$/\1/p')"
-      [ -n "$n" ] || { cat "$wd/btTools.log" >&2; echo "error: btTools' configure.win did not say that all tools ran" >&2; exit 1; }
-      grep -q 'rzig build: btTools needs make: ' "$wd/btTools.log" ||
-        { cat "$wd/btTools.log" >&2; echo "error: btTools did not go to make (its Makevars rule)" >&2; exit 1; }
-      (cd "$wd" && env -i "${base_env[@]}" "${zig_env[@]}" "$@" PATH="$p" PKG_CONFIG_PATH="$(w "$pc_dir/lib/pkgconfig")" RZIG_TRACE=1 \
-        "$R_EXE" CMD INSTALL -l lib btPc) > "$wd/btPc.log" 2>&1 ||
-        { cat "$wd/btPc.log" >&2; echo "error: btPc (pkg-config through a configure.win, a .pc file under a path with a space) did not install" >&2; exit 1; }
-      tr -d '\r' < "$wd/btPc.log" | grep -q '^btPc: pkg-config answers$' ||
-        { cat "$wd/btPc.log" >&2; echo "error: btPc's configure.win did not get its answers from pkg-config" >&2; exit 1; }
-      # (pkg-config escapes the space here too: compared without the \)
-      pfx="$(tr -d '\r' < "$wd/btPc.log" | sed -n 's/^btPc: prefix: //p' | tr -d '\\' | tr '[:upper:]' '[:lower:]')"
-      [ "$pfx" = "$(cygpath -m "$pc_dir" | tr '[:upper:]' '[:lower:]')" ] ||
-        { cat "$wd/btPc.log" >&2; echo "error: pkg-config's prefix for btpc is '$pfx', not the .pc file's, $(cygpath -m "$pc_dir")" >&2; exit 1; }
-      tr -d '\r' < "$wd/btPc.log" | grep -qF 'pc\ dir/include' ||
-        { cat "$wd/btPc.log" >&2; echo "error: pkg-config --cflags did not escape the space in '$pc_dir'" >&2; exit 1; }
-      (cd "$wd" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
-        -e "stopifnot(getExportedValue(loadNamespace('btTools', lib.loc = 'lib'), 'f')() == $n, getExportedValue(loadNamespace('btPc', lib.loc = 'lib'), 'f')() == 7L)") ||
-        { echo "error: btTools (f() == $n) or btPc (f() == 7) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    }
-    tools_pc_install "$bt_path" "$VERIFY_DIR/tools-pc"
-    echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
-    echo "   btPc: $(tr -d '\r' < "$VERIFY_DIR/tools-pc/btPc.log" | grep '^btPc: pkg-config --\(libs\|static\|cflags\)' | sed 's/^btPc: //' | tr '\n' ';')"
-    echo "== pkg-config and pkgconf (the group's pkgconf): btPc's configure.win under a path with a space: the public libraries only, the private ones with --static, pkgconf's --libs the same, the prefix the .pc file's, --cflags escaped and compiled through make and sh; loads, f() = 7"
+    chmod +x "$d/configure.win"
+  }
+  # The two installs, with PATH $1 and the extra environment after it.
+  # Their logs: $2/btTools.log, $2/btPc.log.
+  tools_pc_install() {
+    local p="$1" wd="$2"; shift 2
+    rm -rf "$wd"; mkdir -p "$wd/lib"
+    tools_pkg "$wd"
+    pc_pkg "$wd"
+    (cd "$wd" && env -i "${base_env[@]}" "${zig_env[@]}" "$@" PATH="$p" RZIG_TRACE=1 \
+      "$R_EXE" CMD INSTALL --preclean -l lib btTools) > "$wd/btTools.log" 2>&1 ||
+      { cat "$wd/btTools.log" >&2; echo "error: btTools (B39's tools through a configure.win, a cleanup.win and a Makevars rule) did not install" >&2; exit 1; }
+    tr -d '\r' < "$wd/btTools.log" | grep -q '^btTools: cleanup.win ran$' && test ! -e "$wd/btTools/src/stale.o" ||
+      { cat "$wd/btTools.log" >&2; echo "error: btTools' cleanup.win did not run under --preclean (src/stale.o left)" >&2; exit 1; }
+    n="$(tr -d '\r' < "$wd/btTools.log" | sed -n 's/^btTools: configure.win: all tools ran (\([0-9]*\) steps)$/\1/p')"
+    [ -n "$n" ] || { cat "$wd/btTools.log" >&2; echo "error: btTools' configure.win did not say that all tools ran" >&2; exit 1; }
+    grep -q 'rzig build: btTools needs make: ' "$wd/btTools.log" ||
+      { cat "$wd/btTools.log" >&2; echo "error: btTools did not go to make (its Makevars rule)" >&2; exit 1; }
+    (cd "$wd" && env -i "${base_env[@]}" "${zig_env[@]}" "$@" PATH="$p" PKG_CONFIG_PATH="$(w "$pc_dir/lib/pkgconfig")" RZIG_TRACE=1 \
+      "$R_EXE" CMD INSTALL -l lib btPc) > "$wd/btPc.log" 2>&1 ||
+      { cat "$wd/btPc.log" >&2; echo "error: btPc (pkg-config through a configure.win, a .pc file under a path with a space) did not install" >&2; exit 1; }
+    tr -d '\r' < "$wd/btPc.log" | grep -q '^btPc: pkg-config answers$' ||
+      { cat "$wd/btPc.log" >&2; echo "error: btPc's configure.win did not get its answers from pkg-config" >&2; exit 1; }
+    # (pkg-config escapes the space here too: compared without the \)
+    pfx="$(tr -d '\r' < "$wd/btPc.log" | sed -n 's/^btPc: prefix: //p' | tr -d '\\' | tr '[:upper:]' '[:lower:]')"
+    [ "$pfx" = "$(cygpath -m "$pc_dir" | tr '[:upper:]' '[:lower:]')" ] ||
+      { cat "$wd/btPc.log" >&2; echo "error: pkg-config's prefix for btpc is '$pfx', not the .pc file's, $(cygpath -m "$pc_dir")" >&2; exit 1; }
+    tr -d '\r' < "$wd/btPc.log" | grep -qF 'pc\ dir/include' ||
+      { cat "$wd/btPc.log" >&2; echo "error: pkg-config --cflags did not escape the space in '$pc_dir'" >&2; exit 1; }
+    (cd "$wd" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
+      -e "stopifnot(getExportedValue(loadNamespace('btTools', lib.loc = 'lib'), 'f')() == $n, getExportedValue(loadNamespace('btPc', lib.loc = 'lib'), 'f')() == 7L)") ||
+      { echo "error: btTools (f() == $n) or btPc (f() == 7) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
+  }
+  tools_pc_install "$bt_path" "$VERIFY_DIR/tools-pc"
+  echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname -s Windows_NT, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
+  echo "   btPc: $(tr -d '\r' < "$VERIFY_DIR/tools-pc/btPc.log" | grep '^btPc: pkg-config --\(libs\|static\|cflags\)' | sed 's/^btPc: //' | tr '\n' ';')"
+  echo "== pkg-config and pkgconf (the group's pkgconf): btPc's configure.win under a path with a space: the public libraries only, the private ones with --static, pkgconf's --libs the same, the prefix the .pc file's, --cflags escaped and compiled through make and sh; loads, f() = 7"
 
-    # PKG_CONFIG_PATH under R CMD (Rcmd_environ; AMENDMENTS Am3 b): unset,
-    # R's env's Library/lib/pkgconfig and Library/share/pkgconfig
-    # (R_HOME/../..); one the user set is kept. Either way after the
-    # zig-libs .pc directory (libs-zig-pixi DESIGN 7, item 2). Its
-    # PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT defaults: unset,
-    # zig-libs' .pc directory then R's env's, and zig-libs (b13-fixes:
-    # LOCAL_SOFT); ones the user set are kept.
-    cat > "$tw/pcpath.R" <<'RCODE'
+  # PKG_CONFIG_PATH under R CMD (Rcmd_environ; AMENDMENTS Am3 b): unset,
+  # R's env's Library/lib/pkgconfig and Library/share/pkgconfig
+  # (R_HOME/../..); one the user set is kept. Either way after the
+  # zig-libs .pc directory (libs-zig-pixi DESIGN 7, item 2). Its
+  # PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT defaults: unset,
+  # zig-libs' .pc directory then R's env's, and zig-libs (b13-fixes:
+  # LOCAL_SOFT); ones the user set are kept.
+  cat > "$tw/pcpath.R" <<'RCODE'
 a <- commandArgs(trailingOnly = TRUE)
 rh <- Sys.getenv("R_HOME")
 zl <- paste0(rh, "/../../zig-libs/", R.version$arch, "-windows-gnu")
@@ -2820,17 +2996,17 @@ for (v in names(want)) {
     cat("  ", v, "under R CMD:", p, "\n")
 }
 RCODE
-    (cd "$tw" && env -i "${base_env[@]}" PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla pcpath.R env) ||
-      { echo "error: under R CMD with no PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT, they are not Rcmd_environ's defaults (zig-libs' .pc then R's env's Library/lib/pkgconfig and Library/share/pkgconfig; zig-libs)" >&2; exit 1; }
-    (cd "$tw" && env -i "${base_env[@]}" PKG_CONFIG_PATH='C:\r-zig-user\pkg config' PKG_CONFIG_LIBDIR='C:\r-zig-user\pc libdir' R_TOOLS_SOFT='C:\r-zig-user\soft' LOCAL_SOFT='C:\r-zig-user\local soft' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla pcpath.R 'C:\r-zig-user\pkg config' 'C:\r-zig-user\pc libdir' 'C:\r-zig-user\soft' 'C:\r-zig-user\local soft') ||
-      { echo "error: under R CMD, a PKG_CONFIG_PATH (after zig-libs'), PKG_CONFIG_LIBDIR, R_TOOLS_SOFT or LOCAL_SOFT the user set is not kept (Rcmd_environ's \${VAR-...})" >&2; exit 1; }
-    echo "== PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT under R CMD: zig-libs' .pc first, R's env's .pc directories when unset (Rcmd_environ), the user's kept"
+  (cd "$tw" && env -i "${base_env[@]}" PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla pcpath.R env) ||
+    { echo "error: under R CMD with no PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT, they are not Rcmd_environ's defaults (zig-libs' .pc then R's env's Library/lib/pkgconfig and Library/share/pkgconfig; zig-libs)" >&2; exit 1; }
+  (cd "$tw" && env -i "${base_env[@]}" PKG_CONFIG_PATH='C:\r-zig-user\pkg config' PKG_CONFIG_LIBDIR='C:\r-zig-user\pc libdir' R_TOOLS_SOFT='C:\r-zig-user\soft' LOCAL_SOFT='C:\r-zig-user\local soft' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla pcpath.R 'C:\r-zig-user\pkg config' 'C:\r-zig-user\pc libdir' 'C:\r-zig-user\soft' 'C:\r-zig-user\local soft') ||
+    { echo "error: under R CMD, a PKG_CONFIG_PATH (after zig-libs'), PKG_CONFIG_LIBDIR, R_TOOLS_SOFT or LOCAL_SOFT the user set is not kept (Rcmd_environ's \${VAR-...})" >&2; exit 1; }
+  echo "== PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT under R CMD: zig-libs' .pc first, R's env's .pc directories when unset (Rcmd_environ), the user's kept"
 
-    # R CMD check's nm (PHASE7 open point H a): sotools.R reads an object's
-    # symbols with UserNM, else an nm on PATH, which has none: under R
-    # CMD, Rcmd_environ's UserNM is rzig's nm.exe, and it
-    # reads tools.mk's t.o; one set by the user is kept.
-    cat > "$tw/nm.R" <<'RCODE'
+  # R CMD check's nm (PHASE7 open point H a): sotools.R reads an object's
+  # symbols with UserNM, else an nm on PATH, which has none: under R
+  # CMD, Rcmd_environ's UserNM is rzig's nm.exe, and it
+  # reads tools.mk's t.o; one set by the user is kept.
+  cat > "$tw/nm.R" <<'RCODE'
 want <- commandArgs(trailingOnly = TRUE)[1L]
 nm <- Sys.getenv("UserNM")
 if (want == "group") {
@@ -2842,24 +3018,27 @@ if (want == "group") {
     cat("   R CMD check's nm: UserNM =", nm, "-", nrow(s), "symbols of t.o\n")
 } else if (nm != want) stop("UserNM is '", nm, "', not the user's ", want)
 RCODE
-    (cd "$tw" && env -i "${base_env[@]}" PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla nm.R group) ||
-      { echo "error: under R CMD, UserNM is not rzig's nm.exe, or R CMD check's symbol table of an object is not read with it" >&2; exit 1; }
-    (cd "$tw" && env -i "${base_env[@]}" UserNM='C:\r-zig-user\nm.exe' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla nm.R 'C:\r-zig-user\nm.exe') ||
-      { echo "error: under R CMD, a UserNM the user set is not kept (Rcmd_environ's \${UserNM-...})" >&2; exit 1; }
-    echo "== R CMD check's nm: UserNM is rzig's nm.exe under R CMD (a user's is kept), and tools:::read_symbols_from_object_file reads t.o with it"
+  (cd "$tw" && env -i "${base_env[@]}" PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla nm.R group) ||
+    { echo "error: under R CMD, UserNM is not rzig's nm.exe, or R CMD check's symbol table of an object is not read with it" >&2; exit 1; }
+  (cd "$tw" && env -i "${base_env[@]}" UserNM='C:\r-zig-user\nm.exe' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla nm.R 'C:\r-zig-user\nm.exe') ||
+    { echo "error: under R CMD, a UserNM the user set is not kept (Rcmd_environ's \${UserNM-...})" >&2; exit 1; }
+  echo "== R CMD check's nm: UserNM is rzig's nm.exe under R CMD (a user's is kept), and tools:::read_symbols_from_object_file reads t.o with it"
 
-    # The clash with Git for Windows' MSYS (PHASE7 open point M a,
-    # amendment Am4), where it is installed (every windows-latest image):
-    # its usr\bin first on the caller's PATH, with Git Bash's
-    # MSYSTEM=MINGW64, then after System32. For every name the group has,
-    # R CMD and the session put the group's usr/bin first whatever the
-    # caller's order, so Sys.which and the check mode name the group's;
-    # Git first, the packages build again, and btMix's configure.win runs
-    # Git's own diff and cygpath through the group's sh: two msys-2.0.dll
-    # in one process tree (PHASE7 risk 1).
-    git_usr="/c/Program Files/Git/usr/bin"
-    if [ -f "$git_usr/msys-2.0.dll" ]; then
-      cat > "$tw/which.R" <<'RCODE'
+  # Git for Windows' MSYS on PATH does not shadow the group's tools
+  # (PHASE7 open point M a, amendment Am4), where it is installed (every
+  # windows-latest image): its usr\bin first on the caller's PATH, with
+  # Git Bash's MSYSTEM=MINGW64, then after System32. For every name the
+  # group has, R CMD and the session put the group's usr/bin first
+  # whatever the caller's order, so Sys.which and the check mode name the
+  # group's; Git first, the packages build again, and btMix's
+  # configure.win runs diff and cygpath through the group's sh
+  # (busybox-w32 since build 15, whose diff applet answers diff, and the
+  # group's cygpath, b15 ND-D5 a, which R CMD's PATH puts before Git's;
+  # MSYS2's sh and Git's cygpath until then: two msys-2.0.dll in one
+  # process tree, PHASE7 risk 1), and no MSYS failure shows.
+  git_usr="/c/Program Files/Git/usr/bin"
+  if [ -f "$git_usr/msys-2.0.dll" ]; then
+    cat > "$tw/which.R" <<'RCODE'
 tc <- tolower(normalizePath(file.path(R.home(), "bin", "toolchain", "usr", "bin"), "/"))
 for (n in c("sh", "make", "sed", "pkg-config")) {
     w <- Sys.which(n)
@@ -2867,56 +3046,53 @@ for (n in c("sh", "make", "sed", "pkg-config")) {
         stop(commandArgs(trailingOnly = TRUE)[1L], ": Sys.which(\"", n, "\") is '", w, "', not in ", tc)
 }
 RCODE
-      mixw="$VERIFY_DIR/mix"
-      mkpkg "$mixw/pk" btMix 9
-      cat > "$mixw/pk/btMix/configure.win" <<'CONFIGURE'
+    mixw="$VERIFY_DIR/mix"
+    mkpkg "$mixw/pk" btMix 9
+    cat > "$mixw/pk/btMix/configure.win" <<'CONFIGURE'
 #!/bin/sh
 printf 'a\n' > m1; printf 'b\n' > m2
 d=`diff m1 m2 | tr -d '\r' | tr '\n' ' '`
 echo "btMix: diff: $d"
-case "$d" in *"< a"*"> b"*) ;; *) echo "btMix: diff did not compare the files"; exit 1 ;; esac
+case "$d" in *"< a"*"> b"*|*"-a"*"+b"*) ;; *) echo "btMix: diff did not compare the files"; exit 1 ;; esac
 echo "btMix: which diff: `which diff`; cygpath -m /: `cygpath -m / | tr -d '\r'`; uname -s: `uname -s`"
 rm -f m1 m2
 CONFIGURE
-      chmod +x "$mixw/pk/btMix/configure.win"
-      mkdir -p "$mixw/lib"
-      git_ver="$(env -i "${base_env[@]}" PATH="$git_usr:$sys32" "$git_usr/uname.exe" -r 2>&1 | tr -d '\r' || true)"
-      for order in first after; do
-        if [ "$order" = first ]; then cp="$git_usr:$R_BINDIR:$sys32"; mix_env=(MSYSTEM=MINGW64); else cp="$R_BINDIR:$sys32:$git_usr"; mix_env=(); fi
-        (cd "$tw" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$R_EXE" CMD Rscript.exe --vanilla which.R "Git $order, under R CMD") &&
-          (cd "$tw" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$RSCRIPT" --vanilla which.R "Git $order, in a session") ||
-          { echo "error: with Git for Windows' usr\\bin $order on PATH, sh, make, sed or pkg-config is not the group's" >&2; exit 1; }
-        out="$(cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" \
+    chmod +x "$mixw/pk/btMix/configure.win"
+    mkdir -p "$mixw/lib"
+    git_ver="$(env -i "${base_env[@]}" PATH="$git_usr:$sys32" "$git_usr/uname.exe" -r 2>&1 | tr -d '\r' || true)"
+    for order in first after; do
+      if [ "$order" = first ]; then cp="$git_usr:$R_BINDIR:$sys32"; mix_env=(MSYSTEM=MINGW64); else cp="$R_BINDIR:$sys32:$git_usr"; mix_env=(); fi
+      (cd "$tw" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$R_EXE" CMD Rscript.exe --vanilla which.R "Git $order, under R CMD") &&
+        (cd "$tw" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$RSCRIPT" --vanilla which.R "Git $order, in a session") ||
+        { echo "error: with Git for Windows' usr\\bin $order on PATH, sh, make, sed or pkg-config is not the group's" >&2; exit 1; }
+      out="$(cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" \
           "$R_EXE" CMD "$(cygpath -w -s "$cc")" --rzig-check=build-tools | tr -d '\r')" ||
-          { echo "error: R CMD gcc.exe --rzig-check=build-tools failed with Git for Windows' usr\\bin $order on PATH" >&2; exit 1; }
-        bad="$(bt_names "$out" make="$tc_m/usr/bin/make" sh="$tc_m/usr/bin/sh")" ||
-          { echo "error: with Git for Windows' usr\\bin $order on PATH, the check says '$out': $bad" >&2; exit 1; }
-        [ "$order" = first ] || continue
-        s0=$SECONDS
-        (cd "$bt" && rm -rf lib && mkdir lib && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" PATH="$cp" RZIG_TRACE=1 \
-          "$RSCRIPT" --vanilla bt.R) > "$bt/bt-git.log" 2>&1 ||
-          { cat "$bt/bt-git.log" >&2; echo "error: with Git for Windows' usr\\bin first on PATH, the packages ($bt_pkgs) did not build" >&2; exit 1; }
-        tools_pc_install "$cp" "$VERIFY_DIR/tools-pc-git" "${mix_env[@]}"
-        (cd "$fcw" && rm -rf lib && mkdir lib && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$cp" \
-          "$R_EXE" CMD INSTALL -l lib fcconf) > "$fcw/install-git.log" 2>&1 ||
-          { cat "$fcw/install-git.log" >&2; echo "error: with Git for Windows' usr\\bin first on PATH, fcconf did not install" >&2; exit 1; }
-        (cd "$mixw" && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" PATH="$cp" \
-          "$R_EXE" CMD INSTALL -l lib pk/btMix) > "$mixw/install.log" 2>&1 ||
-          { cat "$mixw/install.log" >&2; echo "error: btMix (Git's diff and cygpath from the group's sh) did not install" >&2; exit 1; }
-        if grep -qiE 'cygheap|fork: retry|\*\*\* fatal error' "$bt/bt-git.log" "$VERIFY_DIR"/tools-pc-git/*.log "$fcw/install-git.log" "$mixw/install.log"; then
-          grep -iE 'cygheap|fork: retry|\*\*\* fatal error' "$bt/bt-git.log" "$VERIFY_DIR"/tools-pc-git/*.log "$fcw/install-git.log" "$mixw/install.log" >&2
-          echo "error: with Git for Windows' usr\\bin first on PATH, MSYS failed (two msys-2.0.dll in one process tree)" >&2; exit 1
-        fi
-        mix="$(tr -d '\r' < "$mixw/install.log" | grep '^btMix: which diff' | sed 's/^btMix: //')"
-        uname_s="$(cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$R_EXE" CMD sh -c "uname -s" | tr -d '\r' || true)"
-        echo "   Git first (MSYSTEM=MINGW64), $((SECONDS - s0)) s: btA, btLib, btRc, btTools, btPc, fcconf and btMix built and installed; R CMD sh's uname -s: $uname_s; btMix: $mix"
-      done
-      echo "== the clash with Git for Windows' MSYS (its msys-2.0.dll $git_ver): first (MSYSTEM=MINGW64) and after on PATH, Sys.which (R CMD and session) and the check name the group's sh, make, sed and pkg-config; Git first, the packages build, Git's diff and cygpath run from the group's sh, no MSYS failure"
-    else
-      cannot_check "no Git for Windows MSYS ($git_usr/msys-2.0.dll): the clash (PHASE7 open point M) is not checked"
-    fi
+        { echo "error: R CMD gcc.exe --rzig-check=build-tools failed with Git for Windows' usr\\bin $order on PATH" >&2; exit 1; }
+      bad="$(bt_names "$out" make="$tc_m/usr/bin/make" sh="$tc_m/usr/bin/sh")" ||
+        { echo "error: with Git for Windows' usr\\bin $order on PATH, the check says '$out': $bad" >&2; exit 1; }
+      [ "$order" = first ] || continue
+      s0=$SECONDS
+      (cd "$bt" && rm -rf lib && mkdir lib && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" PATH="$cp" RZIG_TRACE=1 \
+        "$RSCRIPT" --vanilla bt.R) > "$bt/bt-git.log" 2>&1 ||
+        { cat "$bt/bt-git.log" >&2; echo "error: with Git for Windows' usr\\bin first on PATH, the packages ($bt_pkgs) did not build" >&2; exit 1; }
+      tools_pc_install "$cp" "$VERIFY_DIR/tools-pc-git" "${mix_env[@]}"
+      (cd "$fcw" && rm -rf lib && mkdir lib && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$cp" \
+        "$R_EXE" CMD INSTALL -l lib fcconf) > "$fcw/install-git.log" 2>&1 ||
+        { cat "$fcw/install-git.log" >&2; echo "error: with Git for Windows' usr\\bin first on PATH, fcconf did not install" >&2; exit 1; }
+      (cd "$mixw" && env -i "${base_env[@]}" "${zig_env[@]}" "${mix_env[@]}" PATH="$cp" \
+        "$R_EXE" CMD INSTALL -l lib pk/btMix) > "$mixw/install.log" 2>&1 ||
+        { cat "$mixw/install.log" >&2; echo "error: btMix (diff and cygpath from the group's sh) did not install" >&2; exit 1; }
+      if grep -qiE 'cygheap|fork: retry|\*\*\* fatal error' "$bt/bt-git.log" "$VERIFY_DIR"/tools-pc-git/*.log "$fcw/install-git.log" "$mixw/install.log"; then
+        grep -iE 'cygheap|fork: retry|\*\*\* fatal error' "$bt/bt-git.log" "$VERIFY_DIR"/tools-pc-git/*.log "$fcw/install-git.log" "$mixw/install.log" >&2
+        echo "error: with Git for Windows' usr\\bin first on PATH, MSYS failed (two msys-2.0.dll in one process tree)" >&2; exit 1
+      fi
+      mix="$(tr -d '\r' < "$mixw/install.log" | grep '^btMix: which diff' | sed 's/^btMix: //')"
+      uname_s="$(cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${mix_env[@]}" PATH="$cp" "$R_EXE" CMD sh -c "uname -s" | tr -d '\r' || true)"
+      echo "   Git first (MSYSTEM=MINGW64), $((SECONDS - s0)) s: btA, btLib, btRc, btTools, btPc, fcconf and btMix built and installed; R CMD sh's uname -s: $uname_s; btMix: $mix"
+    done
+    echo "== Git for Windows' MSYS (its msys-2.0.dll $git_ver) does not shadow the group's tools: first (MSYSTEM=MINGW64) and after on PATH, Sys.which (R CMD and session) and the check name the group's sh, make, sed and pkg-config; Git first, the packages build, diff and cygpath run from the group's sh, no MSYS failure"
   else
-    echo "== package builds skipped (no zig: ZIG_BIN unset, none on PATH)"
+    cannot_check "no Git for Windows MSYS ($git_usr/msys-2.0.dll): the clash (PHASE7 open point M) is not checked"
   fi
 fi
 
@@ -2976,7 +3152,7 @@ fi
 # script) builds a static library with CMake as nloptr's does (`cmake`
 # from PATH, CC from R CMD config, AR and RANLIB from it too, so no
 # host ar is reached; the generator CMake's default on unix, Unix
-# Makefiles with the group's make, and Rcmd_environ's MSYS Makefiles on
+# Makefiles with the group's make, and Rcmd_environ's Unix Makefiles on
 # Windows; CMAKE_TOOLCHAIN_FILE from etc/Renviron (Windows:
 # etc/Rcmd_environ), every OS (chore-release-11 finding 28)), and
 # src/Makevars links it. Its DESCRIPTION names cmake in SystemRequirements.
@@ -2998,7 +3174,7 @@ printf 'PKG_LIBS = cmkbuild/libcmkval.a\n' > "$cmk/pk/cmkpkg/src/Makevars.in"
 for f in configure configure.win; do
   cat > "$cmk/pk/cmkpkg/$f" <<'CONFIGURE'
 #!/bin/sh
-case `uname -s` in MINGW*|MSYS*|CYGWIN*) x=.exe ;; *) x= ;; esac
+case `uname -s` in MINGW*|MSYS*|CYGWIN*|Windows_NT*) x=.exe ;; *) x= ;; esac
 command -v cmake > /dev/null 2>&1 || { echo "cmkpkg: no cmake on PATH"; exit 1; }
 echo "cmkpkg: cmake at `command -v cmake`"
 CC=`"${R_HOME}/bin/R$x" CMD config CC | tr -d '\r'`
@@ -3049,9 +3225,9 @@ fi
 [ -n "$same" ] || { echo "error: under R CMD, rzig's check found '$r', not ${cmake_exe#"$VERIFY_DIR"/}" >&2; exit 1; }
 cmk_install with ||
   { cat "$cmk/with.log" >&2; echo "error: with the extras, cmkpkg (a static library built by CMake in its configure) did not install" >&2; exit 1; }
-# On Windows configure's sh is MSYS's, whose root is R_HOME/bin/toolchain
-# (msys-2.0.dll in TC/usr/bin), so `command -v` spells TC/cmake/bin/cmake
-# as /cmake/bin/cmake.
+# On Windows configure's sh is busybox-w32's (MSYS's until build 14,
+# whose root was R_HOME/bin/toolchain, so `command -v` spelled
+# TC/cmake/bin/cmake as /cmake/bin/cmake: still accepted).
 cmk_at='^cmkpkg: cmake at .*/bin/toolchain/cmake/bin/cmake'
 [ "$OS" != windows ] || cmk_at='^cmkpkg: cmake at (.*/bin/toolchain)?/cmake/bin/cmake'
 if starts_line "$cmk/with.log" "zig-cc: cmkpkg: note:" || ! grep -Eq "$cmk_at" "$cmk/with.log"; then
@@ -3061,13 +3237,123 @@ fi
   { echo "error: cmkpkg, built with the extras' cmake, does not load" >&2; exit 1; }
 echo "== extras verified: under R CMD rzig's check finds TC/cmake/bin/cmake; cmkpkg's configure builds its static library with it, and the package installs and loads"
 
+# --- Scenario 5: extracted by the OS's own tools, into a non-ASCII path, moved
+# (b15-release SR5; the toolchain pass only): every archive again, with
+# the extractors the README names, the OS's /usr/bin/tar on linux and
+# macOS, on Windows System32's tar.exe for the .zip files and R's own
+# untar(tar = "internal") for the compilers' .tar.xz, into a root whose
+# name is not ASCII (rzü; Windows rzü中), under the clean environment;
+# scripts/relocate-check.R, run by the R extracted there, builds and
+# loads packages (rzig build, a Makevars rule through make, a Fortran R
+# CMD SHLIB), the root is renamed, and the R there loads them again and
+# builds one more. A space in the path is R's own documented limit
+# (R-admin, "Installing R under Unix-alikes" and "Installing R under
+# Windows"), measured by hand, not here (b15-release PLAN.md, UD9).
+# Windows: each archive's longest member path under the top directory
+# stays within 150 characters, leaving MAX_PATH's other 109 to the
+# directory a user extracts into; and whether the volume makes 8.3
+# names, which hide a space from programs (b13-hosts F5), is printed.
+if [ "$pass" = toolchain ]; then
+  echo "== scenario 5: the archives extracted by the OS's tools into a non-ASCII path, then moved"
+  if [ "$OS" = windows ]; then rl_names=("rzü中" "movedü中"); else rl_names=("rzü" "movedü"); fi
+  rl_root="$VERIFY_DIR/${rl_names[0]}"
+  rl_moved="$VERIFY_DIR/${rl_names[1]}"
+  mkdir -p "$rl_root"
+  rl_archives=("$base" ${recommended:+"$recommended"} "${archives[@]:1}")
+  # relocate_r <root> <phase>: relocate-check.R with the R under <root>;
+  # unix with a UTF-8 locale, as a shell that shows such a path has: in
+  # the C locale R's system2() stops on a non-ASCII command ("unable to
+  # translate ... to UTF-8", R's own, b15-release PLAN.md)
+  relocate_r() {
+    if [ "$OS" = windows ]; then
+      local bin="$1/$TOP/$RH/bin/x64"
+      env -i "${base_env[@]}" PATH="$bin:$sys32" "$bin/Rscript.exe" --vanilla \
+        "$(cygpath -m "$ROOT/scripts/relocate-check.R")" "$(cygpath -m "$1")" "$2"
+    else
+      local utf8=C.UTF-8
+      [ "$OS" != macos ] || utf8=en_US.UTF-8
+      env -i "${base_env[@]}" LANG="$utf8" PATH=/usr/bin:/bin "$1/$TOP/bin/Rscript" --vanilla \
+        "$ROOT/scripts/relocate-check.R" "$1" "$2"
+    fi
+  }
+  for a in "${rl_archives[@]}"; do
+    case "$OS:$a" in
+      windows:*.zip) (cd "$rl_root" && "$sys32/tar.exe" -xf "$(w "$a")") ;;
+      windows:*.tar.xz)
+        (cd "$rl_root" && env -i "${base_env[@]}" PATH="$rl_root/$TOP/$RH/bin/x64:$sys32" "$TOP/$RH/bin/x64/Rscript.exe" --vanilla \
+          -e "untar('$(cygpath -m "$a")', exdir = '.', tar = 'internal')") ;;
+      *) (cd "$rl_root" && env -i PATH=/usr/bin:/bin /usr/bin/tar -xf "$a") ;;
+    esac || { echo "error: the OS's extractor could not extract ${a##*/} into ${rl_root#"$VERIFY_DIR"/}" >&2; exit 1; }
+  done
+  if [ "$OS" = windows ]; then
+    echo "   8.3 names on this volume: $("$sys32/fsutil.exe" 8dot3name query "$(cygpath -w "$VERIFY_DIR" | cut -c1-2)" 2>&1 | tr -d '\r' | grep -v '^$' | tr '\n' ' ' || true)"
+    for a in "${rl_archives[@]}"; do
+      longest="$(archive_files "$a" | awk -v n="${#TOP}" '{ l = length($0) - n - 1; if (l > m) { m = l; p = $0 } } END { print m + 0, p }')"
+      [ "${longest%% *}" -le 150 ] ||
+        { echo "error: ${a##*/}'s longest member is ${longest%% *} characters under $TOP/ (budget 150, MAX_PATH): ${longest#* }" >&2; exit 1; }
+      echo "   ${a##*/}: longest member ${longest%% *} characters under $TOP/"
+    done
+  fi
+  # tree_retry <tree> <command...>: Windows refuses to rename or delete a
+  # directory while a process holds a file in it open without delete
+  # sharing, or has its current directory in it (a running exe or a
+  # loaded DLL does not stop it: delta's and omicron's VMs), and one can
+  # for a moment after relocate-check.R returns (b15-release F73:
+  # windows-11-arm's mv, "Permission denied", upstream-zig run
+  # 47328506235). There the command is tried 5 times, with 10 s of sleeps
+  # between; after the first refusal scripts/tree-holders.ps1 (before
+  # try 2) prints the processes that hold a file of the tree open, run
+  # from it or load a module from it, those started in the last 10
+  # minutes, and Defender's state, to the log and, when the leg sets
+  # R_ZIG_ERRTRAP_DIR, to a file in that directory (uploaded when the
+  # job fails). PSModulePath is left out as a precaution: the step's
+  # pwsh puts PowerShell 7's module directories in it (no failure seen on
+  # delta's or omicron's VM, even with only those directories). RZ_TREE
+  # reaches env through its environment, not its command line, so the
+  # report does not list env as naming the tree. A refusal that outlasts
+  # the tries ends with an error line and the command's status; elsewhere
+  # the command runs once, as before. A mv is not tried again once its
+  # source is gone or its target exists, so a retry never moves the tree
+  # into the target.
+  tree_retry() {
+    local tree="$1" i rc out
+    shift
+    if [ "$OS" != windows ]; then "$@"; return; fi
+    for i in 1 2 3 4 5; do
+      "$@" && rc=0 || rc=$?
+      if [ "$rc" = 0 ]; then
+        [ "$i" = 1 ] || echo "   note: $1 of ${tree##*/} succeeded at try $i, after Windows refused it (b15-release F73)"
+        return 0
+      fi
+      [ "$i" != 5 ] && [ -d "$tree" ] && { [ "$1" != mv ] || [ ! -e "${!#}" ]; } || break
+      if [ "$i" = 1 ]; then
+        out="$(RZ_TREE="$(w "$tree")" env -u PSModulePath "$sys32/WindowsPowerShell/v1.0/powershell.exe" -NoLogo -NoProfile \
+          -NonInteractive -ExecutionPolicy Bypass -File "$(w "$ROOT/scripts/tree-holders.ps1")" 2>&1 | tr -d '\r')" || true
+        printf '%s\n' "$out" | sed 's/^/   /'
+        [ ! -d "${_rz_errtrap_dir:-}" ] ||
+          printf '%s\n' "$1 ${tree##*/}" "$out" 2> /dev/null > "$_rz_errtrap_dir/holders.$$.$SECONDS.log" || true
+      fi
+      sleep "$i"
+    done
+    echo "error: $1 of ${tree##*/} failed (exit $rc) at try $i of 5 (b15-release F73)" >&2
+    return "$rc"
+  }
+  relocate_r "$rl_root" install ||
+    { echo "error: relocate-check.R failed in ${rl_names[0]} (the archives as the OS's tools extract them)" >&2; exit 1; }
+  tree_retry "$rl_root" mv "$rl_root" "$rl_moved"
+  relocate_r "$rl_moved" moved ||
+    { echo "error: relocate-check.R failed after ${rl_names[0]} was renamed ${rl_names[1]}" >&2; exit 1; }
+  tree_retry "$rl_moved" rm -rf "$rl_moved"
+  echo "== scenario 5 verified: the OS's extractors, a non-ASCII root (${rl_names[0]}), packages built there (rzig build, make, Fortran R CMD SHLIB) load after a move (${rl_names[1]}), where one more builds"
+fi
+
 # The build pass (feat-standalone-toolchain phase 5, PHASE5 open point F):
 # the same archives with the build's zig, ZIG_BIN=$ZIG, so that
 # conda-forge's zig keeps its package coverage on the default legs. This
 # pass's directory goes first, so the two never take TMPDIR's space at
 # once, and the build pass's result is the script's: the log's last
 # "verified" line is the last pass that ran (Cc4).
-scenarios="the base alone, + compilers, + build-tools, + extras"
+scenarios="the base alone, + compilers, + build-tools, + extras, moved"
 [ "$pass" = toolchain ] || scenarios="+ compilers, + build-tools, + extras (the base alone in the toolchain pass)"
 echo "== standalone archives verified ($OS/$FLAVOR, the $pass pass: zig from $pass_what, $SECONDS s): $scenarios"
 if [ -n "$build_pass" ]; then

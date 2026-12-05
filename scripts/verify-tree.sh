@@ -2,9 +2,9 @@
 # Static checks of the installed R tree, the tree that ships
 # (feat-no-host-paths PLAN.md, F1, F1.6 and F1.7). `zig build` installs
 # it into dist/<flavor>/R-<ver>-zig (Windows: its Library/ layout) with
-# the runtime data it needs from the env (build.zig's installEnvRuntime),
-# zig-build.sh then vendors the env's shared libraries into it
-# (vendor-libs.sh), and package-standalone.sh only archives it. CI runs
+# the runtime data it needs from the env (build.zig's installEnvRuntime)
+# and the env's shared libraries (zigbuild/tools/vendor.zig), and
+# package-standalone.sh only archives it. CI runs
 # this right after the build, before smoke, contract, check and hermetic,
 # so a tree that names the build machine fails at once.
 #
@@ -18,17 +18,25 @@
 #     the same bytes once unsigned), and its link object (linux, Windows;
 #     feat-r-home-link-objects), nothing else:
 #     the groups' files are the toolchain tree's (feat-standalone-toolchain
-#     B19, B30; verify-toolchain.sh), a conda env's win-64 usr/
-#     (pkgconf) excepted;
+#     B19, B30; verify-toolchain.sh), a conda env's Windows usr/
+#     excepted; Windows also rzig as usr/bin/dlltool.exe (b15-langs Q2 A);
 #   - Makeconf names no build path and has no rpath; CPPFLAGS and LDFLAGS
 #     are empty; FLIBS is the bare -lflang_rt.runtime; FC is zig-fc;
+#     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1); unix:
+#     make's $(TAR) is tar when R's TAR is internal (b15-langs M1);
+#   - Rust (every tree): R's lines make rzig cargo's linker and cc-rs's
+#     compilers (unix etc/Renviron, macOS also MACOSX_DEPLOYMENT_TARGET;
+#     Windows etc/Rcmd_environ and etc/x64/Makevars.site's CARGO_LINKER;
+#     b15-langs Q1 A, Q2 A, Q3 A);
 #   - Windows (every tree): CRAN's layout, Makeconf's R_ARCH is /x64 and
 #     its NM_FILTER CRAN's, R_HOME/bin has R.exe and Rscript.exe, and
 #     every front-end carries R's UTF-8 manifest; gnuwin32's doc/html/
 #     index.html (and the CHANGES.html it links), etc/Rdevga, etc/rgb.txt;
 #   - the build tools (every tree): R puts the build-tools group's usr/bin
-#     first on PATH (unix: etc/Renviron, and MAKE is make; Windows:
-#     etc/Rcmd_environ; B25), and Windows' Makeconf runs ar, ranlib and
+#     first on PATH, then cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools
+#     (unix: etc/Renviron, and MAKE is make; Windows: etc/Rcmd_environ,
+#     with CMAKE_GENERATOR's and CONFIG_SHELL's defaults; B25, b15 ND-D1 a,
+#     ND-D4 a), and Windows' Makeconf runs ar, ranlib and
 #     the binutils as rzig, each $(BINPREF) name a file beside it, and
 #     pkg-config bare (B43; feat-win-zig-binutils);
 #   - every OS (a tree that is not a conda env): no file of R's own names
@@ -59,16 +67,20 @@
 #   - every OS (every tree): etc/r-zig.cmake, a CMake toolchain file that
 #     puts R's env and R_ZIG_EXTRA_ENV's first in CMake's searches (on
 #     macOS it also leaves out Homebrew's, Fink's and MacPorts'
-#     prefixes), and etc/Renviron (Windows: etc/Rcmd_environ) makes it
+#     prefixes) and names R's C and C++ compilers for a build that names
+#     none, and etc/Renviron (Windows: etc/Rcmd_environ) makes it
 #     CMAKE_TOOLCHAIN_FILE's default;
 #   - every OS (a tree that is not a conda env): share/licenses/SOURCES
 #     (Windows: Library/share/licenses) records every file the tree has
 #     from the env, with its package and sha256, and each package's
-#     licence texts are beside it (feat-standalone-toolchain B33 a);
+#     licence texts are beside it (feat-standalone-toolchain B33 a), and
+#     so are r-zig's and zig's, what built the binaries (b15 W11);
 #   - unix (a tree that is not a conda env): <prefix>/ssl/cacert.pem
 #     holds certificates and etc/Renviron names it in R_ZIG_CA_BUNDLE;
-#     with fonts (slim, full), etc/Renviron points FONTCONFIG_PATH at
-#     <prefix>/etc/fonts; with tcltk (full), Tcl/Tk's script libraries
+#     with fonts (slim, full), <prefix>/etc/fonts holds fonts.conf (no
+#     include of conf.d: R's cairo module loads it, patch 0020) and
+#     conf.d, and etc/Renviron sets no fontconfig variable; with tcltk
+#     (full), Tcl/Tk's script libraries
 #     and Tcl's modules are in <prefix>/lib and etc/Renviron points
 #     TCL_LIBRARY there; Windows: no fontconfig configuration;
 #   - x86_64 (every OS): no binary of R's own has a VEX or EVEX
@@ -135,7 +147,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 # What a tree that is not a conda env carries from the env: the runtime
 # data build.zig installs (installEnvRuntime) and the shared libraries
-# vendor-libs.sh copies. A conda env (<tree>/conda-meta, the conda build's
+# the build's vendor step copies (vendor.zig). A conda env (<tree>/conda-meta, the conda build's
 # prefix) has both from its own packages, and gets neither. On win-64 it
 # also has the build-tools group's usr/ in R_HOME/bin/toolchain:
 # r-zig-build-tools' pkgconf, which the toolchain build compiles
@@ -178,14 +190,26 @@ for t in $tc_names; do
     exit 1
   fi
 done
+
+# No utils/iconvlist on any OS: iconvlist() returns the linked converter's
+# own list (HAVE_ICONVLIST, which build.zig requires of every config), and
+# the file was the build machine's `iconv -l` (build.zig's
+# installStaticTree; b15-hostleaks-small HL1).
+if [ -e "$TREE/$rh/library/utils/iconvlist" ]; then
+  echo "error: $rh/library/utils/iconvlist is there: R's build writes none (a tree from an older build: build into a clean prefix)" >&2
+  exit 1
+fi
 # And nothing else is there (B19, B30): the toolchain groups' files
 # (openmp/, usr/) are the toolchain tree's (zig-toolchain.sh,
 # verify-toolchain.sh), whose archives a user extracts beside this tree's.
 # A conda env is the exception: on Windows r-zig-build-tools carries usr/
-# (pkgconf) here, and r-zig-native-tools native/ (b14-l4 F27). zig's install never removes a file, so a tree
-# built before phase 3 still has the files that left it (PHASE3 C25).
+# here (busybox-w32, make, zip and pkgconf; b15 ND-D1 a; build 14's
+# r-zig-native-tools' native/ is gone, b14-l4 F27). zig's install never
+# removes a file, so a tree built before phase 3 still has the files that
+# left it (PHASE3 C25).
 # The base's own extra files (base_extra_files: linux's libstdc++ shims
-# in libstdcxx-shim/, feat-linux-libstdcxx) are checked by name below.
+# in libstdcxx-shim/, feat-linux-libstdcxx; Windows' usr/bin/dlltool.exe,
+# rzig, b15-langs Q2 A) are checked by name below.
 lo="$(link_object)"
 extra_dirs=" $(base_extra_dirs) "
 bad=""
@@ -193,7 +217,7 @@ while IFS= read -r f; do
   n="${f##*/}"
   if [ -d "$f" ]; then
     if [ -n "$conda_tree" ] && [ "$OS" = windows ]; then
-      case "$n" in usr | native) continue ;; esac
+      case "$n" in usr) continue ;; esac
     fi
     case "$extra_dirs" in *" $n "*) continue ;; esac
     bad="$bad $n/"
@@ -209,10 +233,13 @@ fi
 # a missing directory fails find, and under set -e and pipefail the
 # assignment would end the script before the message below.
 for d in $(base_extra_dirs); do
+  # a conda env's usr/ is r-zig-build-tools' (its tools, and rzig's
+  # dlltool.exe, which it carries; the Rust check below looks at that)
+  if [ -n "$conda_tree" ] && [ "$OS" = windows ] && [ "$d" = usr ]; then continue; fi
   got="$(cd "$TREE/$tc_dir" && find "$d" -type f 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')" || true
   want="$(printf '%s\n' $(base_extra_files) | grep "^$d/" | LC_ALL=C sort | tr '\n' ' ')" || true
   if [ "$got" != "$want" ]; then
-    echo "error: $tc_dir/$d holds '$got', not '$want' (base_extra_files; feat-linux-libstdcxx)" >&2
+    echo "error: $tc_dir/$d holds '$got', not '$want' (base_extra_files: feat-linux-libstdcxx; b15-langs Q2 A)" >&2
     exit 1
   fi
 done
@@ -231,7 +258,9 @@ if [ -n "$lo" ]; then
   fi
 fi
 extra_files="$(base_extra_files)"
-echo "== compilers verified: $tc_dir/{${tc_names// /,}} are rzig${lo:+, $tc_dir/$lo is its link object}${extra_files:+, $tc_dir/{${extra_files// /,}\} the libstdc++ shims}, and nothing else is there"
+extra_what="the libstdc++ shims"
+[ "$OS" != windows ] || extra_what="rzig, rustc's dlltool"
+echo "== compilers verified: $tc_dir/{${tc_names// /,}} are rzig${lo:+, $tc_dir/$lo is its link object}${extra_files:+, $tc_dir/{${extra_files// /,}\} $extra_what}, and nothing else is there"
 
 # R's target, named on every command rzig runs, every OS
 # (zigbuild/tools/rzig/target.zig; chore-release-11 finding 29): rzig
@@ -308,16 +337,28 @@ if grep -q -- '-rpath' "$mk"; then bad="$bad -rpath"; fi
 grep -q '^FLIBS = .*-lflang_rt\.runtime' "$mk" || bad="$bad FLIBS"
 # (on Windows inside the template's USE_LLVM else branch, indented)
 grep -Eq '^ *FC = \$\(R_HOME\)/bin/toolchain/zig-fc *'$'\r''?$' "$mk" || bad="$bad FC-not-zig-fc"
+# unix: make's $(TAR) is tar when etc/Renviron's TAR is internal
+# (build.zig's makeconf_tar; b15-langs M1)
+if [ "$OS" != windows ]; then
+  { grep -qxF 'ifeq ($(TAR),internal)' "$mk" && grep -qxF 'TAR = tar' "$mk"; } || bad="$bad TAR-rule"
+fi
 for v in CPPFLAGS LDFLAGS; do
   # (the x64 Makeconf has CRLF line ends)
   grep -Eq "^$v = *"$'\r'"?\$" "$mk" || bad="$bad $v-not-empty"
   if [ "$OS" != windows ] && grep -Eq "'$v=" "$mk"; then bad="$bad $v-in-configure-line"; fi
 done
+# LIBS (R CMD config --ldflags) names the C library's own libraries
+# alone (b15-wheel W1, F46): a front end links -lR, and libR names the
+# rest itself; the tree holds those under their soname only.
+libs="$(sed -n 's/\r$//; s/^LIBS = *//p' "$mk")"
+for w in $libs; do
+  case "$w" in -lm | -ldl | -lrt | -lpthread) ;; *) bad="$bad LIBS:$w" ;; esac
+done
 if [ -n "$bad" ]; then
   echo "error: ${mk#$TREE/} names build paths or lacks the relative forms:$bad" >&2
   exit 1
 fi
-echo "== Makeconf verified: no build path, no rpath, CPPFLAGS and LDFLAGS empty, FLIBS = -lflang_rt.runtime, FC = zig-fc"
+echo "== Makeconf verified: no build path, no rpath, CPPFLAGS and LDFLAGS empty, FLIBS = -lflang_rt.runtime, FC = zig-fc, LIBS = ${libs:-(empty)}"
 
 # A file's line, compared whole with its CR dropped: R's Windows files
 # have CRLF ends, and so does a checkout with autocrlf (C20). (Not grep
@@ -411,8 +452,9 @@ if [ "$OS" = windows ]; then
   [ "$PLAT" = win-arm64 ] && zl_triple=aarch64-windows-gnu
   for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../../..' \
     'R_ZIG_TOOLCHAIN_ROOT="${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}"' \
-    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_HOME}/../../usr/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/usr/bin"' \
+    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin"' \
     'PATH="${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/"' \
+    'CMAKE_GENERATOR="${CMAKE_GENERATOR-Unix Makefiles}"' 'CONFIG_SHELL="${CONFIG_SHELL-sh}"' \
     'R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe' \
     'R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe' \
     'R_ZIG_PKG_CONFIG_PATH=${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig' \
@@ -458,8 +500,15 @@ if [ "$OS" = windows ]; then
     bad="$bad
   $rh/etc/r-zig.cmake still reads R_ZIG_FALLBACK_SOFT (retired in build 14)"
   fi
+  # and R's compilers for a build that names none (b15-stress F25)
+  { has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_C_COMPILER "${_r_zig_tc}/gcc.exe")' &&
+    has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/g++.exe")' &&
+    [ -f "$TREE/$rh/bin/toolchain/gcc.exe" ] && [ -f "$TREE/$rh/bin/toolchain/g++.exe" ]; } || bad="$bad
+  $rh/etc/r-zig.cmake does not name R's gcc.exe and g++.exe for a build that names no compiler"
 else
-  for l in 'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${PATH}' "MAKE=\${MAKE-'make'}"; do
+  for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../..' 'R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}' \
+    'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}' \
+    "MAKE=\${MAKE-'make'}"; do
     has_line "$TREE/$rh/etc/Renviron" "$l" || bad="$bad
   $rh/etc/Renviron lacks: $l"
   done
@@ -468,10 +517,66 @@ if [ -n "$bad" ]; then
   echo "error: the build tools' lines are not build.zig's:$bad" >&2
   exit 1
 fi
+
+# Rust: rzig as cargo's linker and cc-rs's compilers and archiver for
+# R's Rust host triples (build.zig's rustEnv; b15-langs Q1 A, Q2 A, Q3
+# A), each value R's tool unless R_ZIG_CARGO_LINKER, _CC, _CXX or _AR
+# names another: etc/Renviron's lines (Windows: etc/Rcmd_environ's,
+# quoted), on macOS R's floor as MACOSX_DEPLOYMENT_TARGET; Windows also
+# etc/x64/Makevars.site's CARGO_LINKER and rzig as usr/bin/dlltool.exe
+# (installRzig), which rustc runs from Rcmd_environ's PATH.
+case "$PLAT" in
+  linux-64) rts=x86_64_unknown_linux_gnu ;;
+  linux-aarch64) rts=aarch64_unknown_linux_gnu ;;
+  osx-64) rts=x86_64_apple_darwin ;;
+  osx-arm64) rts=aarch64_apple_darwin ;;
+  win-64) rts="x86_64_pc_windows_gnu x86_64_pc_windows_gnullvm" ;;
+  win-arm64) rts=aarch64_pc_windows_gnullvm ;;
+esac
+rust_lines() {
+  local q="" cc=zig-cc cxx=zig-cxx ar=zig-ar rt RT
+  if [ "$OS" = windows ]; then q='"' cc=gcc.exe cxx=g++.exe ar=ar.exe; fi
+  printf '%s\n' "R_ZIG_CC=\${R_HOME}/bin/toolchain/$cc" "R_ZIG_CXX=\${R_HOME}/bin/toolchain/$cxx" \
+    "R_ZIG_AR=\${R_HOME}/bin/toolchain/$ar"
+  for rt in $rts; do
+    RT=$(printf '%s' "$rt" | tr '[:lower:]' '[:upper:]')
+    printf '%s\n' "CARGO_TARGET_${RT}_LINKER=$q\${R_ZIG_CARGO_LINKER-\${R_ZIG_CC}}$q" \
+      "CC_$rt=$q\${R_ZIG_CARGO_CC-\${R_ZIG_CC}}$q" "CXX_$rt=$q\${R_ZIG_CARGO_CXX-\${R_ZIG_CXX}}$q" \
+      "AR_$rt=$q\${R_ZIG_CARGO_AR-\${R_ZIG_AR}}$q"
+  done
+  if [ "$OS" = macos ]; then echo "MACOSX_DEPLOYMENT_TARGET=13.0"; fi
+}
+file="$TREE/$rh/etc/Renviron"
+[ "$OS" = windows ] && file="$TREE/$rh/etc/Rcmd_environ"
+bad=$(rust_lines | while IFS= read -r l; do
+  has_line "$file" "$l" || printf '\n  %s lacks: %s' "${file#"$TREE/"}" "$l"
+done)
 if [ "$OS" = windows ]; then
-  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin and cmake/bin first on PATH and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
+  site="$TREE/$rh/etc/x64/Makevars.site"
+  site_line='CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)'
+  has_line "$site" "$site_line" ||
+    bad="$bad
+  $rh/etc/x64/Makevars.site lacks: $site_line"
+  # (a conda env has it with r-zig-build-tools only)
+  if [ -z "$conda_tree" ] || [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
+    same_rzig "$TREE/$tc_dir/usr/bin/dlltool.exe" "$TREE/$tc_dir/gcc.exe" ||
+      bad="$bad
+  $tc_dir/usr/bin/dlltool.exe is missing or not rzig"
+  fi
+fi
+if [ -n "$bad" ]; then
+  echo "error: the Rust lines are not build.zig's:$bad" >&2
+  exit 1
+fi
+if [ "$OS" = windows ]; then
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER), and $tc_dir/usr/bin/dlltool.exe is rzig"
 else
-  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin and cmake/bin first on PATH, MAKE=\${MAKE-'make'}"
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
+fi
+if [ "$OS" = windows ]; then
+  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
+else
+  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}"
 fi
 
 # No path of the build machine in any file of R's own (feat-no-host-paths
@@ -491,13 +596,14 @@ fi
 # included; R's compressed ones (the lazy-load databases, .rds files) as
 # the objects they hold, which the tree's R writes out uncompressed. Not
 # R's own, and listed, not failed:
-#   - what vendor-libs.sh vendored from the env, recognised as it
+#   - what the build's vendor step vendored from the env, recognised as it
 #     recognises it (vendored_files, verify-helpers.sh). conda's
 #     libraries carry their env's path compiled in (conda's prefix
 #     replacement: libcurl's CA file, OpenSSL's directory, fontconfig's
 #     configuration, Tcl's script library, ...); they are conda's
 #     binaries, not patched, and R overrides the defaults that matter
-#     (R_ZIG_CA_BUNDLE, FONTCONFIG_PATH, TCL_LIBRARY).
+#     (R_ZIG_CA_BUNDLE, the cairo module's fontconfig configuration,
+#     TCL_LIBRARY).
 #   - a file build.zig copies from the env as it is (fontconfig's conf.d,
 #     Tcl/Tk's script libraries; Windows' Tcl/Tk DLLs), recognised by its
 #     bytes (an env file's, under any name), that names $HOME's path and
@@ -514,7 +620,7 @@ fi
 #     lists its copies that name a build path the same way (C18).
 # A library directly in <prefix>/lib that the env no longer has (unix;
 # the build installs only directories there) was left by an earlier
-# vendor-libs.sh run (a soname bump); it fails, named as such.
+# build's vendor step (a soname bump); it fails, named as such.
 if [ -z "$conda_tree" ]; then
   conda_dir="${CONDA_PREFIX:?run through pixi: the env R was built in is CONDA_PREFIX}"
   command -v cygpath > /dev/null 2>&1 && conda_dir="$(cygpath -u "$conda_dir")"
@@ -580,7 +686,7 @@ if [ -z "$conda_tree" ]; then
     fi
     what=""
     if [ "$OS" != windows ] && [ "${f%/*}" = "$TREE/lib" ]; then
-      what=" (not R's: a library an earlier vendor-libs.sh run copied, which the env no longer has; remove it, or build a fresh tree)"
+      what=" (not R's: a library an earlier build vendored, which the env no longer has; remove it, or build a fresh tree)"
     elif src="$(env_copy_of "$f")"; then
       if ! grep -qaE "${icase[@]}" -e "$re_build" "$f"; then
         copies_named="$copies_named
@@ -590,7 +696,7 @@ if [ -z "$conda_tree" ]; then
       fi
       what=" (build.zig's copy of the env's $src, as it is)"
     elif [ "$OS" = windows ] && [ "${f%/*}" = "$TREE/$rh/bin/x64" ]; then
-      what=" (R's own DLL, or one an earlier vendor-libs.sh run copied that the env no longer has: then remove it)"
+      what=" (R's own DLL, or one an earlier build vendored that the env no longer has: then remove it)"
     fi
     offenders="$offenders
   $rel$what: $(first_match "$f" "$re")"
@@ -606,7 +712,7 @@ if [ -z "$conda_tree" ]; then
     exit 1
   fi
   n_vendored_named="$(echo $vendored_named | wc -w | tr -d ' ')"
-  echo "== build paths verified: no file of R's own names the checkout, the tree's own place, zig's caches, the env or \$HOME ($((n_all - n_vendored)) files besides vendor-libs.sh's, $n_ser of them read uncompressed; $n_paths distinct paths, either separator)"
+  echo "== build paths verified: no file of R's own names the checkout, the tree's own place, zig's caches, the env or \$HOME ($((n_all - n_vendored)) files besides the vendored ones, $n_ser of them read uncompressed; $n_paths distinct paths, either separator)"
   echo "   $n_vendored files vendored from the env, $n_vendored_named of them naming one of those paths, compiled in by conda:${vendored_named:- none}"
   if [ "$n_copies" -gt 0 ]; then
     echo "   build.zig's verbatim copies of env files that name only \$HOME's path, conda-forge's build path: $n_copies$copies_named"
@@ -615,16 +721,23 @@ fi
 
 # The tree's records (feat-standalone-toolchain B33 a, PHASE8; written
 # by zigbuild/toolchain/build.zig's installBase, which zig-build.sh runs
-# after vendor-libs.sh), in a tree that is not a conda env:
+# after zig build), in a tree that is not a conda env:
 # share/licenses/SOURCES (Windows: Library/share/licenses/SOURCES) has a
 # `file:` line for every file the tree has from the env, and for no
 # other, and each file's sha256 is its line's (the package's), or the
 # `changed:` line's under it; every package named there has its licence
 # texts in share/licenses/<package>/, and nothing else is there. The
-# files, as installBase lists them: vendor-libs.sh's (vendored_files,
+# files, as installBase lists them: the vendored ones (vendored_files,
 # links left out: they name a copy), and what build.zig's
 # installEnvRuntime installs, unix ssl/ (the CA bundle), etc/fonts/ and
 # full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/.
+# Besides them, what built the tree's binaries and is no file of it (b15
+# W11, decision 4 a): SOURCES' blocks with no file: line are r-zig's and
+# zig's, r-zig/LICENSE is this repository's LICENSE (rzig and the build),
+# and zig/ holds the texts of the zig that built R at their path in zig's
+# source: LICENSE (compiler_rt), and of what it links from its lib/,
+# libunwind, libc++, libc++abi and the libc start files (glibc's on
+# linux, mingw-w64's on Windows).
 if [ -z "$conda_tree" ]; then
   if [ "$OS" = windows ]; then
     lic="Library/share/licenses"
@@ -632,15 +745,23 @@ if [ -z "$conda_tree" ]; then
   else
     lic="share/licenses"
     env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8)
+    # macOS with NLS (full): the env's libintl.h beside R's headers
+    # (build.zig), which packages' `#ifdef ENABLE_NLS #include <libintl.h>`
+    # need; linux has glibc's
+    if [ "$OS" = macos ] && grep -q '^#define ENABLE_NLS 1' "$TREE/$rh/include/Rconfig.h"; then
+      [ -f "$TREE/$rh/include/libintl.h" ] ||
+        { echo "error: $rh/include/Rconfig.h has ENABLE_NLS and $rh/include has no libintl.h: a package's #include <libintl.h> fails (build.zig)" >&2; exit 1; }
+      env_dirs+=("$rh/include/libintl.h")
+    fi
   fi
   [ -f "$TREE/$lic/SOURCES" ] ||
-    { echo "error: $lic/SOURCES is missing (zig-build.sh writes it after vendor-libs.sh)" >&2; exit 1; }
+    { echo "error: $lic/SOURCES is missing (zig-build.sh writes it after zig build)" >&2; exit 1; }
   {
     while IFS= read -r f; do
       [ -L "$f" ] || printf '%s\n' "${f#"$TREE"/}"
     done < "$WORK/vendored.txt"
     for d in "${env_dirs[@]}"; do
-      if [ -d "$TREE/$d" ]; then (cd "$TREE" && find "$d" -type f); fi
+      if [ -e "$TREE/$d" ]; then (cd "$TREE" && find "$d" -type f); fi
     done
   } | LC_ALL=C sort > "$WORK/from-env.txt"
   # "<path here> <sha256> <package>" per file line, the changed: line's
@@ -661,19 +782,37 @@ if [ -z "$conda_tree" ]; then
   $f: sha256 $got, its record says $sha ($pkg)"
   done < "$WORK/records.txt"
   cut -d' ' -f3 "$WORK/records.txt" | LC_ALL=C sort -u > "$WORK/record-pkgs.txt"
+  # the blocks with no file: line
+  awk '/^package: / {if (p != "" && n == 0) print p; p = $2; n = 0}
+       /^file: / {n++}
+       END {if (p != "" && n == 0) print p}' "$TREE/$lic/SOURCES" | LC_ALL=C sort > "$WORK/built-by.txt"
+  [ "$(tr '\n' ' ' < "$WORK/built-by.txt")" = "r-zig zig " ] || bad="$bad
+  $lic/SOURCES: the blocks with no file: line are [$(tr '\n' ' ' < "$WORK/built-by.txt")], not r-zig's and zig's (installBase)"
+  cmp -s "$TREE/$lic/r-zig/LICENSE" "$ROOT/LICENSE" || bad="$bad
+  $lic/r-zig/LICENSE: missing, or not this repository's LICENSE"
+  zig_texts=(LICENSE lib/libunwind/LICENSE.TXT lib/libcxx/LICENSE.TXT lib/libcxxabi/LICENSE.TXT)
+  case "$OS" in
+    linux) zig_texts+=(lib/libc/glibc/LICENSES) ;;
+    windows) zig_texts+=(lib/libc/mingw/COPYING) ;;
+  esac
+  for t in "${zig_texts[@]}"; do
+    [ -s "$TREE/$lic/zig/$t" ] || bad="$bad
+  $lic/zig/$t: missing (the zig that built R, installBase)"
+  done
+  LC_ALL=C sort -u "$WORK/record-pkgs.txt" "$WORK/built-by.txt" > "$WORK/lic-pkgs.txt"
   while IFS= read -r pkg; do
     [ -n "$(find "$TREE/$lic/$pkg" -type f 2>/dev/null | head -1)" ] || bad="$bad
   $lic/$pkg/: no licence texts"
-  done < "$WORK/record-pkgs.txt"
+  done < "$WORK/lic-pkgs.txt"
   while IFS= read -r e; do
-    grep -qxF -- "$e" "$WORK/record-pkgs.txt" || bad="$bad
+    grep -qxF -- "$e" "$WORK/lic-pkgs.txt" || bad="$bad
   $lic/$e: no package of SOURCES"
   done < <(cd "$TREE/$lic" && ls | grep -vx SOURCES)
   if [ -n "$bad" ]; then
     echo "error: the tree's records ($lic):$bad" >&2
     exit 1
   fi
-  echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts"
+  echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts; r-zig's and zig's texts ($(find "$TREE/$lic/zig" -type f | wc -l | tr -d ' ') of zig $(awk '/^package: zig$/ {z = 1} z && /^url: / {print $2; exit}' "$TREE/$lic/SOURCES"))"
 fi
 
 # OpenMP for packages (feat-standalone-toolchain B22, B40), in a tree that
@@ -685,8 +824,8 @@ fi
 # (SHLIB_OPENMP_CFLAGS non-empty: every variant but minimal), the base has
 # the libomp runtime where the loader finds it, which is also what makes
 # rzig count the group's openmp/ (B40): unix, libR links libomp, which
-# vendor-libs.sh copies into lib/; Windows, libomp.dll in R_HOME/bin/x64
-# beside R's executables, which vendor-libs.sh copies there because
+# the build's vendor step copies into lib/; Windows, libomp.dll in
+# R_HOME/bin/x64 beside R's executables, which it copies there because
 # Makeconf offers OpenMP (and R.dll imports it: below). Where Makeconf offers none
 # (minimal), the base has no runtime, so rzig leaves openmp/ alone and a
 # configure script's flagless omp.h probe finds no header. (That a package
@@ -757,7 +896,7 @@ fi
 # the toolchain compiles for is verify-bundle.sh's check (the LLVM IR's
 # target-cpu, every arch); this one is the backstop on what shipped.
 # R's own: every binary under R_HOME but the conda libraries
-# vendor-libs.sh copied there (vendored_files: Windows' bin/x64) and the
+# the build's vendor step copied there (vendored_files: Windows' bin/x64) and the
 # env files build.zig copies as they are (Windows' Tcl/Tk in R_HOME/Tcl;
 # in the toolchain directory only rzig is R's own binary, not a conda
 # env's win-64 usr/; the loop below takes no other file from
@@ -863,6 +1002,71 @@ case "$PLAT" in
   *) echo "== baseline CPU: the VEX/EVEX check is x86_64's; on $PLAT it does not apply" ;;
 esac
 
+# Packages never bind R's libcurl or OpenSSL, nor R's module the
+# system's (b15-release F77, F80, R-D62, R-D63), a tree that is not a
+# conda env:
+#   - linux: the copies only lib/R/modules/internet.so needs, and
+#     libfontconfig, have private names (vendor.zig's privatize:
+#     lib/libcurl.rz.4, ...): each lib/*.rz.* file's DT_SONAME is its
+#     name, no ELF of the tree names one of them by its original name
+#     (DT_NEEDED), none of lib/lib{curl,ssl,crypto,fontconfig}.so.* is
+#     left, and internet.so needs libcurl.rz.4;
+#   - every OS, the rule's premise: nothing to compile or link a package
+#     against the tree's libcurl or OpenSSL (include/curl,
+#     include/openssl, libcurl.pc, openssl.pc, an unversioned
+#     libcurl/libssl/libcrypto .so or .dylib);
+#   - Windows: R's libcurl.dll imports no libssl or libcrypto (it uses
+#     Schannel and the Windows store; with OpenSSL it would carry the
+#     build env's CA file, as linux's and macOS's copies do).
+# private_tls: run below for unix (after the binary list), in the
+# Windows block for Windows (which ends before it).
+private_tls() {
+  local bad="" inv f n so priv="" dep ssl curl_dll
+  inv="$(find "$TREE" \( -path '*/include/curl' -o -path '*/include/openssl' -o -name libcurl.pc -o -name openssl.pc \
+    -o -name libcurl.so -o -name libssl.so -o -name libcrypto.so -o -name libcurl.dylib -o -name libssl.dylib -o -name libcrypto.dylib \) -print 2>/dev/null || true)"
+  for f in $inv; do bad="$bad ${f#$TREE/}(would let a package build against R's own)"; done
+  if [ "$OS" = linux ]; then
+    priv=""
+    for f in "$TREE"/lib/*.rz.* "$TREE"/lib/*.rz; do
+      [ -f "$f" ] || continue
+      n="${f##*/}"
+      so="$(patchelf --print-soname "$f" 2>/dev/null || true)"
+      [ "$so" = "$n" ] || bad="$bad lib/$n(DT_SONAME ${so:-none})"
+      case "$n" in *.rz.*) priv="$priv ${n/.rz./.so.}" ;; *) priv="$priv ${n%.rz}.so" ;; esac
+    done
+    for n in libcurl libssl libcrypto libfontconfig; do
+      for f in "$TREE"/lib/"$n".so.*; do [ -e "$f" ] && bad="$bad lib/${f##*/}(left with its original name)"; done
+    done
+    needed_of "$TREE/lib/R/modules/internet.so" | grep -qxF libcurl.rz.4 ||
+      bad="$bad lib/R/modules/internet.so(does not need libcurl.rz.4)"
+    if [ -n "$priv" ]; then
+      while IFS= read -r f; do
+        for dep in $(needed_of "$f"); do
+          case " $priv " in *" $dep "*) bad="$bad ${f#$TREE/}:$dep" ;; esac
+        done
+      done < "$bin_list"
+    fi
+  fi
+  if [ "$OS" = windows ]; then
+    curl_dll="$TREE/$rh/bin/x64/libcurl.dll"
+    if [ -f "$curl_dll" ]; then
+      ssl="$(needed_of "$curl_dll" | grep -iE '^lib(ssl|crypto)' || true)"
+      [ -z "$ssl" ] || bad="$bad $rh/bin/x64/libcurl.dll(imports $(echo $ssl): not Schannel)"
+    else
+      bad="$bad $rh/bin/x64/libcurl.dll(missing)"
+    fi
+  fi
+  if [ -n "$bad" ]; then
+    echo "error: R's own TLS stack is not private to R (b15-release F77, F80):$bad" >&2
+    exit 1
+  fi
+  case "$OS" in
+    linux) echo "== private names verified:$priv given .rz. names (DT_SONAME each), no ELF needs one by its original name, internet.so needs libcurl.rz.4; no curl or OpenSSL headers, .pc files or unversioned libraries" ;;
+    windows) echo "== R's libcurl verified private: libcurl.dll imports no libssl/libcrypto (Schannel); no curl or OpenSSL headers or .pc files in the tree" ;;
+    *) echo "== R's libcurl verified private: no curl or OpenSSL headers, .pc files or unversioned libraries in the tree (two-level namespace)" ;;
+  esac
+}
+
 # Windows has no rpaths, glibc or Mach-O: the binary checks further down
 # are unix. Its own: the Tcl/Tk runtime and the DLL closure.
 if [ "$OS" = windows ]; then
@@ -890,7 +1094,7 @@ if [ "$OS" = windows ]; then
 
   # R's own PE files, by name: the core DLLs, the front-ends, the modules
   # and the base packages' DLLs. bin/x64 also holds the conda DLLs
-  # vendor-libs.sh copies, which are not R's.
+  # the build's vendor step copies, which are not R's.
   r_pe="$WORK/r-pe.txt"
   {
     for f in R Rblas Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
@@ -1016,10 +1220,13 @@ if [ "$OS" = windows ]; then
       exit 1
     fi
 
+    # R's libcurl is Schannel's, and nothing builds against it (private_tls)
+    private_tls
+
     # The DLL closure: every DLL a PE file in the tree imports is found in
     # the tree, where the loader looks for it (the file's own directory;
-    # R_HOME/bin/x64, the directory of R's executables, where vendor-libs.sh
-    # copies conda's DLLs; R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is the
+    # R_HOME/bin/x64, the directory of R's executables, where the build's
+    # vendor step copies conda's DLLs; R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is the
     # system's (System32, or an API set). A conda DLL missing here would
     # load from the build machine's PATH in every check that has the env
     # on PATH, and fail only on a user's machine.
@@ -1047,7 +1254,7 @@ if [ "$OS" = windows ]; then
       done
     done < "$pe_list"
     if [ -n "$bad" ]; then
-      echo "error: DLLs imported but not in the tree (vendor-libs.sh copies conda's into $rh/bin/x64) nor the system's:$bad" >&2
+      echo "error: DLLs imported but not in the tree (the build's vendor step copies conda's into $rh/bin/x64) nor the system's:$bad" >&2
       exit 1
     fi
     echo "== DLL closure verified: $n_pe PE files; $(sort -fu "$WORK/in-tree.txt" | wc -l | tr -d ' ') DLLs they import are in the tree, $(sort -fu "$WORK/system.txt" | wc -l | tr -d ' ') the system's"
@@ -1074,11 +1281,16 @@ if [ "$OS" != windows ]; then
   grep -qxF 'R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake' "$TREE/$rh/etc/Renviron" &&
     grep -qxF 'CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}' "$TREE/$rh/etc/Renviron" ||
     bad="$bad etc/Renviron(no CMAKE_TOOLCHAIN_FILE)"
+  # R's compilers for a build that names none (b15-stress F25)
+  grep -qxF '  set(CMAKE_C_COMPILER "${_r_zig_tc}/zig-cc")' "$TREE/$rh/etc/r-zig.cmake" 2>/dev/null &&
+    grep -qxF '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/zig-cxx")' "$TREE/$rh/etc/r-zig.cmake" &&
+    [ -f "$TREE/$rh/bin/toolchain/zig-cc" ] && [ -f "$TREE/$rh/bin/toolchain/zig-cxx" ] ||
+    bad="$bad etc/r-zig.cmake(no zig-cc and zig-cxx for a build that names no compiler)"
   if [ -n "$bad" ]; then
     echo "error: CMake's toolchain file:$bad" >&2
     exit 1
   fi
-  echo "== CMake's toolchain file verified: etc/r-zig.cmake, CMAKE_TOOLCHAIN_FILE's default in etc/Renviron"
+  echo "== CMake's toolchain file verified: etc/r-zig.cmake (R's compilers where a build names none), CMAKE_TOOLCHAIN_FILE's default in etc/Renviron"
 fi
 
 # TLS trust (build.zig's installEnvRuntime): a tree that is not a conda env
@@ -1101,14 +1313,25 @@ if [ -z "$conda_tree" ]; then
   echo "== CA bundle verified: $ca ($n_ca certificates), named by R_ZIG_CA_BUNDLE in etc/Renviron"
 
   # fontconfig (slim, full): the vendored libfontconfig names only the
-  # build env's etc/fonts, so etc/Renviron points FONTCONFIG_PATH at the
-  # tree's (build.zig's finalRenviron), for R however it is started.
+  # build env's etc/fonts, so R's cairo module makes the tree's
+  # etc/fonts/fonts.conf, then etc/fonts/conf.d, fontconfig's current
+  # configuration when it loads (patch 0020): fonts.conf has no include
+  # of conf.d (fontconfig would look it up in the build env's etc/fonts:
+  # build.zig's fontsConfWithoutEnv), and etc/Renviron sets no fontconfig
+  # variable, which every program R starts would inherit (b15-release
+  # F76, R-D63; verify-bundle.sh checks which files fontconfig loads).
   if [ -d "$TREE/etc/fonts" ]; then
-    { [ -s "$TREE/etc/fonts/fonts.conf" ] &&
-      grep -qxF 'R_ZIG_FONTCONFIG_PATH=${R_HOME}/../../etc/fonts' "$TREE/lib/R/etc/Renviron" &&
-      grep -qxF 'FONTCONFIG_PATH=${FONTCONFIG_PATH-${R_ZIG_FONTCONFIG_PATH}}' "$TREE/lib/R/etc/Renviron"; } ||
-      { echo "error: etc/fonts without etc/fonts/fonts.conf, or etc/Renviron does not point FONTCONFIG_PATH at it" >&2; exit 1; }
-    echo "== fontconfig verified: etc/fonts/fonts.conf, FONTCONFIG_PATH in etc/Renviron"
+    bad=""
+    [ -s "$TREE/etc/fonts/fonts.conf" ] || bad="$bad etc/fonts/fonts.conf(missing)"
+    [ -n "$(find "$TREE/etc/fonts/conf.d" -name '*.conf' 2>/dev/null)" ] || bad="$bad etc/fonts/conf.d(no .conf files)"
+    ! grep -q '<include[^>]*>conf\.d</include>' "$TREE/etc/fonts/fonts.conf" 2>/dev/null ||
+      bad="$bad etc/fonts/fonts.conf(includes conf.d, which fontconfig looks up in the build env)"
+    ! grep -q 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" || bad="$bad etc/Renviron($(grep 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" | tr '\n' ' '))"
+    if [ -n "$bad" ]; then
+      echo "error: fontconfig's configuration:$bad" >&2
+      exit 1
+    fi
+    echo "== fontconfig verified: etc/fonts/fonts.conf and conf.d (for R's cairo module), no fontconfig variable in etc/Renviron"
   fi
 
   # tcltk (full): the vendored libtcl names only the build env's script
@@ -1252,7 +1475,7 @@ echo "== rpaths verified: $n_bins binaries, all relative$tree_unread"
 # records the path it was given for a library with no DT_SONAME (zig gives
 # it the env's absolute one): conda-forge's libtcl and libtk have none,
 # which build.zig works around for tcltk.so. Such an entry names the build
-# machine, and vendor-libs.sh's walk does not see it. (macOS: the load
+# machine, and the build's vendor walk does not see it. (macOS: the load
 # command check below.)
 if [ "$OS" = linux ]; then
   bad=""
@@ -1269,13 +1492,18 @@ if [ "$OS" = linux ]; then
   echo "== DT_NEEDED verified: $n_bins binaries, every entry a bare name$tree_unread"
 fi
 
+# R's TLS stack private to R (private_tls, above), a tree that is not a
+# conda env
+[ -n "$conda_tree" ] || private_tls
+
+
 # macOS: static libc++ (decided 2026-09-30): none of R's own binaries
 # may depend on a shared C++ runtime. The vendored conda libraries in
 # lib/ may (ICU links libc++ on macOS); they are not ours to build.
 # linux: C++ is gcc's libstdc++ (feat-linux-libstdcxx): libR needs
 # libstdc++.so.6 and libgcc_s.so.1 (build.zig's linkCxxRuntime), so its
 # RUNPATH loads the tree's runtime first in every variant, the tree's
-# lib/ has both (vendor-libs.sh), its libstdc++ offers at least the
+# lib/ has both (the build's vendor step), its libstdc++ offers at least the
 # newest GLIBCXX version of the libstdc++ headers packages compile with
 # (a safe bound: what the 15 headers compile needs at most
 # GLIBCXX_3.4.32, CXX-STDLIB.md), and no R binary needs libc++
@@ -1322,7 +1550,7 @@ if [ "$OS" = linux ]; then
       { echo "error: lib/R/lib/libR.so does not need $so (build.zig's linkCxxRuntime; feat-linux-libstdcxx)" >&2; exit 1; }
     # the conda build's prefix is the env, whose lib/ has them too
     [ -f "$TREE/lib/$so" ] ||
-      { echo "error: lib/$so is missing: libR needs it (vendor-libs.sh copies libR's closure)" >&2; exit 1; }
+      { echo "error: lib/$so is missing: libR needs it (the build's vendor step copies libR's closure)" >&2; exit 1; }
   done
   # the newest GLIBCXX version the libstdc++ headers reference
   read -r hdr hdr_so <<< "$(devel_libstdcxx)" || true

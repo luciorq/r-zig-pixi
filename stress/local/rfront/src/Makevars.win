@@ -1,0 +1,4 @@
+# rfront: Rscript run by make's $(shell), as CRAN packages' Makevars do;
+# its output becomes a C macro (rfront.c)
+RF = $(shell "$(R_HOME)/bin$(R_ARCH_BIN)/Rscript" -e 'cat(1+1)')
+PKG_CPPFLAGS = -DRF=$(RF)

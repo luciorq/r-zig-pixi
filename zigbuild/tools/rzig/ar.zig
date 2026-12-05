@@ -15,6 +15,12 @@
 //! seed it with the 8-byte empty-archive header, `!<arch>\n`, valid and
 //! format-neutral, and pin --format=darwin so llvm-ar doesn't keep the GNU
 //! layout of the now pre-existing archive for a Mach-O static library.
+//! The operation and its modifiers may also come one dash word each:
+//! Go's linker runs its -extar as `<ar> -q -c -s <archive> <objects>`
+//! (cgo's c-archive, the stress row cgo, b15-stress ST5); read as one
+//! word, "-c" was taken for the archive, seeded in the working directory,
+//! and the real archive failed as above (omicron, conda-forge's zig
+//! 0.17.1, 2026-11-30).
 const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
@@ -25,8 +31,10 @@ pub fn argv(ctx: *Ctx, caller: []const []const u8) ![]const []const u8 {
     const plain = try mem.concat(ctx.arena, []const u8, &.{ &.{"ar"}, caller });
     if (ctx.os != .macos) return plain;
 
-    // the operation letters, then the archive; long options skipped
+    // the operation letters, then the archive; long options skipped; after
+    // a dash operation, more dash words of letters are its modifiers
     var ops: []const u8 = "";
+    var insert = false;
     var archive: []const u8 = "";
     var have_format = false;
     for (caller) |x| {
@@ -35,20 +43,28 @@ pub fn argv(ctx: *Ctx, caller: []const []const u8) ![]const []const u8 {
             continue;
         }
         if (mem.startsWith(u8, x, "--")) continue;
-        if (ops.len == 0) {
-            ops = x;
+        if (ops.len == 0 or (ops[0] == '-' and dashLetters(x))) {
+            if (ops.len == 0) ops = x;
+            insert = insert or mem.findAny(u8, x, "rq") != null;
             continue;
         }
         archive = x;
         break;
     }
-    if (mem.findAny(u8, ops, "rq") == null or archive.len == 0 or ctx.exists(archive)) return plain;
+    if (!insert or archive.len == 0 or ctx.exists(archive)) return plain;
 
     Io.Dir.cwd().writeFile(ctx.io, .{ .sub_path = archive, .data = "!<arch>\n" }) catch |err| {
         ctx.warn("cannot create {s}: {t}", .{ archive, err });
     };
     if (have_format) return plain;
     return mem.concat(ctx.arena, []const u8, &.{ &.{ "ar", "--format=darwin" }, caller });
+}
+
+/// `-` and letters only: one word of ar's dash form (-q, -c, -rcs).
+fn dashLetters(x: []const u8) bool {
+    if (x.len < 2 or x[0] != '-') return false;
+    for (x[1..]) |c| if (!std.ascii.isAlphabetic(c)) return false;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +100,13 @@ test "macOS: a missing archive is seeded and pinned to the darwin format" {
     try testing.expect(ctx.isFile(d));
     try expectArgs(&.{ "ar", "--plugin", "x", "rcs", f.path("p.a") }, try argv(ctx, &.{ "--plugin", "x", "rcs", f.path("p.a") }));
     try testing.expect(!ctx.exists(f.path("p.a")));
+
+    // one dash word per letter, Go's -extar call: the archive after them
+    const g = f.path("g.a");
+    try expectArgs(&.{ "ar", "--format=darwin", "-q", "-c", "-s", g, "x.o" }, try argv(ctx, &.{ "-q", "-c", "-s", g, "x.o" }));
+    try testing.expect(ctx.isFile(g));
+    try expectArgs(&.{ "ar", "-t", "-v", f.path("t.a") }, try argv(ctx, &.{ "-t", "-v", f.path("t.a") }));
+    try testing.expect(!ctx.exists(f.path("t.a")));
 
     // an archive it cannot seed: warned, still pinned
     try expectArgs(&.{ "ar", "--format=darwin", "rcs", f.path("no/dir.a") }, try argv(ctx, &.{ "rcs", f.path("no/dir.a") }));

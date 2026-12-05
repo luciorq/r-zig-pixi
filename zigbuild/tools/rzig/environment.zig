@@ -87,12 +87,15 @@ pub const Env = struct {
 const toolchain_dir = "/lib/R/bin/toolchain";
 const library = "/Library";
 
+/// The build tools' directory below rzig's (their usr/bin), where Windows
+/// has one more copy of rzig, dlltool.exe (`toolchain`).
+const usr_bin = "/usr/bin";
+
 /// R's own environment, from the directory this binary is installed in:
-/// <dir>/lib/R/bin/toolchain, with <dir> ending in /Library on Windows
-/// (compared ignoring case there). null anywhere else.
+/// <dir>/lib/R/bin/toolchain (`toolchain`), with <dir> ending in /Library
+/// on Windows (compared ignoring case there). null anywhere else.
 pub fn own(ctx: *const Ctx) !?Env {
-    const exe = ctx.self_exe orelse return null;
-    const bin = exe[0 .. mem.findScalarLast(u8, exe, '/') orelse return null];
+    const bin = toolchain(ctx) orelse return null;
     if (!endsWith(ctx, bin, toolchain_dir)) return null;
     const dir = bin[0 .. bin.len - toolchain_dir.len];
     if (ctx.os == .windows) {
@@ -130,7 +133,7 @@ fn named(ctx: *Ctx, comptime name: []const u8) !?Env {
 
 fn realRoot(ctx: *const Ctx, comptime name: []const u8, v: []const u8) !?[]const u8 {
     var root: []const u8 = Io.Dir.cwd().realPathFileAlloc(ctx.io, v, ctx.arena) catch |err| {
-        ctx.warn("warning: " ++ name ++ "={s}: {t}; ignored", .{ v, err });
+        if (!ctx.quiet) ctx.warn("warning: " ++ name ++ "={s}: {t}; ignored", .{ v, err });
         return null;
     };
     if (builtin.os.tag == .windows) root = try mem.replaceOwned(u8, ctx.arena, root, "\\", "/");
@@ -175,11 +178,17 @@ pub fn zigLibs(ctx: *const Ctx, parent: Env) !?Env {
 }
 
 /// rzig's own directory, where the toolchain's groups are (R_HOME/bin/
-/// toolchain when it is installed): zig/, flang/, openmp/. null when the OS
-/// would not say where rzig is.
+/// toolchain when it is installed): zig/, flang/, openmp/. The copy in
+/// the build tools' R_HOME/bin/toolchain/usr/bin, Windows' dlltool.exe
+/// (build.zig's installRzig: rustc runs a windows-gnu crate's dlltool from
+/// PATH, b15-langs Q2 A), is rzig of R_HOME/bin/toolchain too, so it finds
+/// the same zig and environment. null when the OS would not say where
+/// rzig is.
 pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
     const exe = ctx.self_exe orelse return null;
-    return exe[0 .. mem.findScalarLast(u8, exe, '/') orelse return null];
+    const dir = exe[0 .. mem.findScalarLast(u8, exe, '/') orelse return null];
+    if (endsWith(ctx, dir, toolchain_dir ++ usr_bin)) return dir[0 .. dir.len - usr_bin.len];
+    return dir;
 }
 
 /// <rzig dir>/openmp, when that directory exists and R's own environment
@@ -464,6 +473,17 @@ test toolchain {
     try testing.expectEqualStrings("/x/zig-out/bin", toolchain(&f.ctx).?);
     f.ctx.self_exe = "zig-cc";
     try testing.expect(toolchain(&f.ctx) == null);
+    // the build tools' copy (Windows dlltool.exe): R_HOME/bin/toolchain's,
+    // and R's environment as for gcc.exe; another usr/bin is its own
+    f.ctx.os = .windows;
+    f.ctx.self_exe = "C:/t/Library/lib/R/bin/toolchain/usr/bin/dlltool.exe";
+    try testing.expectEqualStrings("C:/t/Library/lib/R/bin/toolchain", toolchain(&f.ctx).?);
+    try testing.expectEqualStrings("C:/t/Library", (try own(&f.ctx)).?.dir);
+    f.ctx.self_exe = "C:/t/Library/lib/R/bin/toolchain/USR/bin/dlltool.exe";
+    try testing.expectEqualStrings("C:/t/Library", (try own(&f.ctx)).?.dir);
+    f.ctx.self_exe = "C:/t/Library/usr/bin/dlltool.exe";
+    try testing.expectEqualStrings("C:/t/Library/usr/bin", toolchain(&f.ctx).?);
+    try testing.expect(try own(&f.ctx) == null);
 }
 
 test "the toolchain's openmp/: after R's own environment, only with the base's libomp runtime (B40)" {

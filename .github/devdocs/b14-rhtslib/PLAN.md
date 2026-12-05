@@ -591,6 +591,13 @@ Fallback track, not run:
 
 ## For the user
 
+2026-12-01 (b15-docs): applied in build 14: pixi.toml's `zig-libgnurx`
+line and both comments, and CXX-STDLIB.md's section title "(builds 12
+and 13, retired)". The note to libs-zig-pixi above was not sent; its
+items 1 to 3 and 5 go with the stress lane's message, which the main
+session sends after build 15's integration (b15-stress ST12, the user's
+ST12 a).
+
 - pixi.toml (not this track's file), after zig-libgnurx is on universe
   for win-64 and win-arm64 (not before: the solve would fail), then a
   relock of the stress env:

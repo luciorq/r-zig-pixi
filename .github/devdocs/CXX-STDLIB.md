@@ -30,7 +30,14 @@ opencv, RQuantLib.
 Other platforms: macOS is libc++ everywhere (Apple, conda-forge, zig).
 Windows (MinGW): the r-windows bundles are clang and libc++, as zig.
 conda-forge's win-64 C++ libraries are MSVC builds, which no MinGW
-toolchain links in any configuration.
+toolchain links in any configuration. Since build 15 rzig makes a
+package's `-lstdc++` zig's `-lc++` on every Windows package DLL link
+(rustc names it for a crate's C++, and some Makevars.win do): build 14
+took a conda environment's MinGW `libstdc++.dll.a` for it, and the link
+failed with duplicate symbols (`std::runtime_error::~runtime_error()`
+in libc++ and there; b15-langs Q2 A;
+kappa, the local package lstdcxx, b15/lanes/langs/ev/test-kappa-r1/
+localpk/LP-results.txt).
 
 ## Decisions
 
@@ -100,8 +107,10 @@ was T/abi-libstdcxx: zig c++ against the env's `libstdcxx-devel` 15.3.0.
   `-static-libstdc++` is dropped (a note under `RZIG_TRACE`; silent
   otherwise, on purpose (feat-linux-libstdcxx/PLAN.md decision L15): zig
   ignores it too, and a note on every link would reach configure and CMake checks that read stderr). The
-  two-argument `-l stdc++` is rewritten too. `-Wl,-lstdc++` is not: lld
-  then searches -L for `libstdc++.so` (a known gap).
+  two-argument `-l stdc++` is rewritten too, and so are `-Wl,-lstdc++`
+  and `-Xlinker -lstdc++` since build 12: rzig passes a linker list's
+  `-l` as the driver's own before this rule (linker_args.zig;
+  fix-rzig-quick Q24, I7).
 - libR needs `libstdc++.so.6` and `libgcc_s.so.1` (build.zig's
   `linkCxxRuntime`; a reference from `zigbuild/cxx_runtime.zig` keeps
   zig's `--as-needed` from dropping them). Its RUNPATH then loads the
@@ -132,10 +141,26 @@ was T/abi-libstdcxx: zig c++ against the env's `libstdcxx-devel` 15.3.0.
   13's runs, b13-stress, b13-slice2 F12); hosts with a libstdc++ older
   than GLIBCXX_3.4.32 (Rocky 8 and Ubuntu 22.04, wave2-compat M-12,
   below).
-- Not tested yet (full list: feat-linux-libstdcxx/PLAN.md "Not
-  verified"): Rust (cc-rs) and Go packages; a CMake mixed C/C++
-  target linked through the C compiler; `-Wl,-lstdc++`; a prebuilt
-  libc++ static archive inside a package.
+- Tested since (b15-stress, 2026-11-30, delta, linux-64): Rust and Go.
+  tok's cc-rs compiles esaxx (C++) with rzig against libstdc++'s
+  headers. tok's and gifski's C links name no Rust native library (their
+  Makevars link the crate's archive alone; `-lstdc++` and `-lgcc_s` are
+  only in rustc's native-static-libs list), so neither .so needs
+  libstdc++ or libgcc_s: their 7 and 2 C++ runtime symbols and 12 and 14
+  `_Unwind_*` bind at load to the libstdc++ and libgcc_s that libR.so
+  loads (readelf, nm; GLIBC symbol versions at most 2.17). cgo's Go C
+  archive links through rzig (its .so has STATIC_TLS and NODELETE). The
+  stress row cxxmix loads those of a fixed list of 25 C++, Rust and Go
+  packages that the run installed into one process and checks it holds
+  at most one libstdc++ and no libc++ (stress/README.md).
+- Tested in build 12 (fix-rzig-quick I7 to I9, delta; dated note,
+  b15-docs): `-Wl,-lstdc++` and `-Xlinker -lm` link (rzig passes them
+  as the driver's `-l`; both zigs); a CMake C target that links a C++
+  static library through zig-cc links and runs (NEEDED libstdc++.so.6,
+  libgcc_s.so.1); a prebuilt libc++ static archive inside a package
+  links but fails at load (`undefined symbol ...St3__1...`): unsupported
+  on linux. The rest of feat-linux-libstdcxx/PLAN.md "Not verified"
+  stands.
 
 Known differences from gcc:
 - **`-isystem` order.** rzig passes libstdc++'s directories as `-I`
@@ -240,10 +265,23 @@ one library left, Rhtslib's `regex.h` and `-lregex`, is zig-libgnurx's
   installs the same files as conda-forge's r-mass, r-class,
   r-kernsmooth.
   Watch (chore-release-12 M11, decision D11, 2026-11-23): unchanged.
+- **macOS: zig's static libc++ next to conda-forge's libc++.1.dylib in
+  one process** (b15-stress F23 and F24, osx-arm64, 2026-11-30; no
+  decision yet). arrow's static initializer aborts ("pointer being freed
+  was not allocated" in `std::locale::~locale`, libc++.1.0.dylib) when
+  conda's libc++.1.0.dylib is already loaded (after sf, terra,
+  gdalraster, s2 or magick; arrow first, then sf: fine; I: dyld binds
+  arrow.so's weak libc++ definitions to the dylib's). And a C++ exception
+  from conda's libMagick++ reaches magick.so's catch untyped ("c++
+  exception (unknown reason)", magick alone too). The stress row cxxmix
+  shows the first on osx-arm64 (osx-64 under Rosetta loaded arrow after
+  sf without it). Candidates for a menu: zig's libc++ symbols hidden in
+  a package's dylib, or packages that use a conda C++ library linking
+  that env's libc++.
 
-## Standalone and wheel on linux: option (a), default chosen by Claude
+## Standalone and wheel on linux: option (a), a default, not the user's
 
-Chosen 2026-11-18 on feat-linux-libstdcxx, as a default by Claude; the
+Chosen 2026-11-18 on feat-linux-libstdcxx, as a default, not by the user; the
 user may revisit it (that branch's PLAN.md, decisions L4 and L5). The
 user had not answered the 2026-11-16 menu.
 

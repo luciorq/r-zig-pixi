@@ -7,16 +7,12 @@
 windows <- .Platform$OS.type == "windows"
 d <- tempfile("rzig-"); dir.create(d)
 ## the caller's settings (pixi run, conda run, wheel-test; rattler-build's
-## test env passes them on win-64, and only PATH on unix, SC §3):
-## R_ZIG_EXTRA_ENV (pixi.toml) adds an environment; ZIG_BIN a zig;
-## R_ZIG_NO_PREFLIGHT skips 0009; R_ZIG_PKG_BUILDER=make sends tier 1 to
-## make; RZIG_TRACE changes the logs; a MAKEFLAGS assignment makes rzig
-## build decline (0013); ZIG_LOCAL_CACHE_DIR defeats N3's per-install
-## cache; R_ZIG_TOOLCHAIN_HINT adds a line; R_ZIG_TOOLCHAIN_ENV names
-## another zig and flang, R_ZIG_SYSTEM_LIBS adds the host's /usr (linux)
-Sys.unsetenv(c("R_ZIG_EXTRA_ENV", "ZIG_BIN", "R_ZIG_TOOLCHAIN_HINT", "R_ZIG_NO_PREFLIGHT",
-               "R_ZIG_TOOLCHAIN_ENV", "R_ZIG_SYSTEM_LIBS",
-               "R_ZIG_PKG_BUILDER", "RZIG_TRACE", "MAKEFLAGS", "ZIG_LOCAL_CACHE_DIR"))
+## test env on win-64): one reset for every recipe test, test-env.R beside
+## this file, which Rscript names as --file=<file> (an R before build 14:
+## -f <file>; a space shows as ~+~) (b15-recipe SF2)
+source(file.path(dirname(local({a <- commandArgs(FALSE)
+    f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
+    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
 ## a user Makevars switches the preflight off. Unset, R_MAKEVARS_USER lets
 ## R (install.R's makevars_user) and rzig (pkgbuild.zig) fall back to
 ## ~/.R/Makevars*; naming a file that does not exist means "none" to both
@@ -27,13 +23,15 @@ Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d
            XDG_CACHE_HOME = file.path(d, "cache"))
 ## only this env's programs (Windows: also R's bin\x64 and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
-## also the userland R's makefiles run besides make: on Windows m2's
-## Library\usr\bin, before the env; on unix the host's /usr/bin and /bin,
+## also the userland R's makefiles run besides make: on Windows the build
+## tools' R_HOME/bin/toolchain/usr/bin (busybox-w32's names, before the
+## env, as R puts it under R CMD and in sessions; m2's Library\usr\bin
+## until build 14, b15 ND-D1 a); on unix the host's /usr/bin and /bin,
 ## after it (B25), since GNU make runs a recipe line with no shell syntax,
 ## such as config.mk's `@echo $($(VAR))`, from PATH itself
 env_bin <- normalizePath(file.path(R.home(), "..", "..", "bin"))
 narrow <- function(usr_bin = FALSE)
-    Sys.setenv(PATH = paste(c(if (windows && usr_bin) normalizePath(file.path(env_bin, "..", "usr", "bin")),
+    Sys.setenv(PATH = paste(c(if (windows && usr_bin) normalizePath(file.path(R.home(), "bin", "toolchain", "usr", "bin")),
                               env_bin,
                               if (windows) c(R.home("bin"), file.path(Sys.getenv("SystemRoot"), "System32"))
                               else if (usr_bin) c("/usr/bin", "/bin")),
@@ -95,13 +93,27 @@ writeLines(c("#include <Rinternals.h>", "#include <string>",
 ## directly, its log in install-logs/<name>.log)
 outs <- file.path(d, "install-logs")
 dir.create(outs)
-install_log <- function(pkg_dir, name, to) {
+install_log <- function(pkg_dir, name, to, args = character()) {
     log <- file.path(outs, paste0(name, ".log"))
     r <- file.path(R.home("bin"), if (windows) "Rcmd.exe" else "R")
-    st <- system2(r, c(if (!windows) "CMD", "INSTALL", "-l", shQuote(to), shQuote(pkg_dir)),
+    st <- system2(r, c(if (!windows) "CMD", "INSTALL", args, "-l", shQuote(to), shQuote(pkg_dir)),
                   stdout = log, stderr = log)
     if (st != 0L) { cat(readLines(log, warn = FALSE), sep = "\n"); stop("R CMD INSTALL of ", name, " failed") }
     readLines(log, warn = FALSE)
+}
+## A package loads from library `lib` in a fresh R (b15-recipe CT2): `code`
+## runs there with `lib` first in .libPaths(), and `pkg`'s namespace must
+## come from `lib`. In this session loadNamespace() would return the copy
+## already loaded from another library, whatever its lib.loc (namespace.R).
+loads_in <- function(lib, pkg, code) {
+    f <- tempfile(tmpdir = d, fileext = ".R")
+    writeLines(c(sprintf(".libPaths(c(%s, .libPaths()))", deparse(lib)), code,
+                 sprintf("stopifnot(identical(normalizePath(getNamespaceInfo(%s, \"path\")), normalizePath(file.path(%s, %s))))",
+                         deparse(pkg), deparse(lib), deparse(pkg)),
+                 sprintf("cat(%s, \"loaded from\", %s, \"\\n\")", deparse(pkg), deparse(lib))), f)
+    r <- run_to(file.path(R.home("bin"), if (windows) "Rscript.exe" else "Rscript"), shQuote(f))
+    cat(r$out, sep = "\n")
+    if (r$status != 0L) stop(pkg, " does not load from ", lib)
 }
 Sys.setenv(RZIG_TRACE = "1")
 log <- install_log(p, "rzigc", lib)
@@ -146,8 +158,46 @@ make_ref <- function(pkg_dir, name) {
     name
 }
 make_ref(p, "rzigc")
-stopifnot(getExportedValue(loadNamespace("rzigc", lib.loc = lib_make), "two")() == 2L)
-cat("toolchain: the same package through make (R_ZIG_PKG_BUILDER=make): OK\n")
+loads_in(lib_make, "rzigc", "stopifnot(rzigc::one() == 1L, rzigc::two() == 2L)")
+cat("toolchain: the same package through make (R_ZIG_PKG_BUILDER=make), loaded in a fresh R: OK\n")
+
+## R CMD INSTALL --build (b15-recipe CT1): the binary package R makes
+## (install.R: on linux <pkg>_<version>_R_<R_PLATFORM>.tar.gz, on macOS
+## <pkg>_<version>.tgz, both by R's internal tar; on Windows
+## <pkg>_<version>.zip, by the `zip` on R CMD's PATH, which Rcmd_environ
+## makes the build tools' usr/bin/zip.exe), in the working directory,
+## holds the package's shared library (--preclean: built afresh, not
+## make_ref's objects left in src/); it installs as a binary package into
+## a fresh library and loads there in a fresh R.
+bin_dir <- file.path(d, "binary"); lib_build <- file.path(d, "lib-build"); lib_bin <- file.path(d, "lib-binary")
+for (x in c(bin_dir, lib_build, lib_bin)) dir.create(x)
+owd <- setwd(bin_dir)
+invisible(install_log(p, "rzigc-build", lib_build, c("--build", "--preclean")))
+setwd(owd)
+arch <- list.files(bin_dir)
+want <- if (windows) "^rzigc_0[.]1[.]zip$" else if (Sys.info()[["sysname"]] == "Darwin") "^rzigc_0[.]1[.]tgz$" else "^rzigc_0[.]1_R_.*[.]tar[.]gz$"
+if (length(arch) != 1L || !grepl(want, arch)) stop("R CMD INSTALL --build made ", paste(arch, collapse = ", "), ", not ", want)
+a <- file.path(bin_dir, arch)
+listed <- if (windows) utils::unzip(a, list = TRUE)$Name else utils::untar(a, list = TRUE, tar = "internal")
+so <- if (windows) "rzigc/libs/x64/rzigc.dll" else "rzigc/libs/rzigc.so"
+stopifnot(c("rzigc/DESCRIPTION", so) %in% listed)
+log <- install_log(a, "rzigc-binary", lib_bin)
+stopifnot(any(grepl("successfully unpacked and (MD5|SHA256) sums checked", log)),
+          windows || any(grepl("installing *binary* package", log, fixed = TRUE)),
+          identical(strsplit(packageDescription("rzigc", lib.loc = lib_bin)$Built, "; ", fixed = TRUE)[[1]][2],
+                    R.version$platform))
+loads_in(lib_bin, "rzigc", "stopifnot(rzigc::one() == 1L, rzigc::two() == 2L)")
+if (windows) {
+    ## the zip R CMD runs: the build tools' own (b14-l4 U4), first on its PATH
+    zs <- file.path(d, "zip.R")
+    writeLines('cat("zip: ", Sys.which("zip"), "\\n", sep = "")', zs)
+    r <- run_to(file.path(R.home("bin"), "Rcmd.exe"), c("Rscript.exe", "--vanilla", shQuote(zs)))
+    cat(r$out, sep = "\n")
+    w <- sub("^zip: ", "", grep("^zip: ", r$out, value = TRUE))
+    stopifnot(r$status == 0L, length(w) == 1L,
+              same_path(shown(w), shown(file.path(R.home(), "bin", "toolchain", "usr", "bin", "zip.exe"))))
+}
+cat("toolchain: R CMD INSTALL --build made", arch, "; installed from it as a binary package, it loads: OK\n")
 
 ## Makeconf in the conda env (feat-no-host-paths F1.5, F3b): FLIBS as the
 ## bare runtime rzig resolves, and no flags of the environment: CPPFLAGS
@@ -214,7 +264,7 @@ with_env(c(CONDA_PREFIX = decoy), install.packages(pz, repos = NULL, type = "sou
 stopifnot(nzchar(rzigz::f()))
 cat("toolchain: package linking the env's zlib: OK (zlib", rzigz::f(), ")\n")
 with_env(c(CONDA_PREFIX = decoy), make_ref(pz, "rzigz"))
-stopifnot(nzchar(getExportedValue(loadNamespace("rzigz", lib.loc = lib_make), "f")()))
+loads_in(lib_make, "rzigz", "stopifnot(nzchar(rzigz::f()))")
 cat("toolchain: the zlib package through make too: OK\n")
 
 if (!windows) {
@@ -311,7 +361,7 @@ if (!windows) {
     install.packages(pf, repos = NULL, type = "source", lib = lib)
     stopifnot(rzigf::f(42L) == 42L)
     make_ref(pf, "rzigf")
-    stopifnot(getExportedValue(loadNamespace("rzigf", lib.loc = lib_make), "f")(42L) == 42L)
+    loads_in(lib_make, "rzigf", "stopifnot(rzigf::f(42L) == 42L)")
     cat("toolchain: Fortran package through FLIBS (rzig build, and make): OK\n")
 }
 ## FC is the toolchain's zig-fc (feat-no-host-paths F3c; zig-fc.exe on
@@ -326,7 +376,7 @@ pfl <- mkpkg("rzigfl", fw, "USE_FC_TO_LINK =")
 install.packages(pfl, repos = NULL, type = "source", lib = lib)
 stopifnot(rzigfl::f(42L) == 42L)
 make_ref(pfl, "rzigfl")
-stopifnot(getExportedValue(loadNamespace("rzigfl", lib.loc = lib_make), "f")(42L) == 42L)
+loads_in(lib_make, "rzigfl", "stopifnot(rzigfl::f(42L) == 42L)")
 if (!windows && Sys.info()[["sysname"]] != "Darwin" && nzchar(readelf)) {
     for (l in c(lib, lib_make)) {
         dyn <- system2(readelf, c("-d", shQuote(file.path(l, "rzigfl", "libs", "rzigfl.so"))), stdout = TRUE)

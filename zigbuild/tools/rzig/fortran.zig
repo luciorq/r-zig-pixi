@@ -640,8 +640,10 @@ test "a split on macOS and Windows: R's target and the floor on each compile; li
         try zigCc(&f, cat(&f, &.{ &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-framework", "Accelerate", "-F/x", "-O2", "-o", "x.so", a0 }, flibs(.macos) })),
         try command(c, &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-framework", "Accelerate", "-F/x", "-O2", "-o", "x.so", "a.f90" }),
     );
-    // every measured option, with its value
-    const refused: Args = &.{ "-bundle", "-weak_framework", "W", "-F", "/f", "-install_name", "n", "-current_version", "1", "-compatibility_version", "1", "-exported_symbols_list", "e", "-unexported_symbols_list", "u", "-bundle_loader", "b", "-multiply_defined", "suppress", "-force_load", "l.a", "-headerpad_max_install_names", "-single_module", "-flat_namespace", "-dead_strip", "-arch", "arm64", "-z", "now", "-u", "s", "-T", "t.ld", "-e", "main" };
+    // every measured option, with its value; -arch of R's arch (rzig
+    // stops at another: rust.zig)
+    const own_arch = if (builtin.cpu.arch == .aarch64) "arm64" else "x86_64";
+    const refused: Args = &.{ "-bundle", "-weak_framework", "W", "-F", "/f", "-install_name", "n", "-current_version", "1", "-compatibility_version", "1", "-exported_symbols_list", "e", "-unexported_symbols_list", "u", "-bundle_loader", "b", "-multiply_defined", "suppress", "-force_load", "l.a", "-headerpad_max_install_names", "-single_module", "-flat_namespace", "-dead_strip", "-arch", own_arch, "-z", "now", "-u", "s", "-T", "t.ld", "-e", "main" };
     try expectSplit(
         &.{cat(&f, &.{ &.{ m.fc, fl_macos, floors.macos_min_flag }, q, &.{ "a.f90", "-o", a0 }, m.flag })},
         try zigCc(&f, cat(&f, &.{ refused, &.{ "-o", "x", a0 }, flibs(.macos) })),
@@ -806,9 +808,10 @@ test "Windows: the shared link resolves -l to import libraries, adds the runtime
     try f.touch("d/libz.dll.a");
     const l = f.fmt("-L{s}", .{f.path("d")});
     // winshlib.mk: $(SHLIB_LD) $(SHLIB_LDFLAGS) $(LDFLAGS) $(DLLFLAGS) -o pkg.dll tmp.def <objects> $(ALL_LIBS),
-    // then a DLL's default system library (windows.defaultLibs)
+    // then a DLL's default system libraries (windows.defaultLibs) and a C
+    // link's unwinder (windows.unwinder)
     try expectZig(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-lws2_32" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try command(c, &.{ "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, "-lz" }),
     );
 }
@@ -820,7 +823,7 @@ test "no flang: nothing runs, the compilers group's text; R_ZIG_TOOLCHAIN_HINT n
     const c = &f.ctx;
     try f.env.put("PATH", f.path("nothing"));
     // the same text a compile with no zig and the check mode print (groups.zig)
-    const msg = f.fmt("rzig-test: no flang (R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)\n{s}", .{try groups.text(c.arena, .compilers, groups.this)});
+    const msg = f.fmt("rzig-test: no flang (R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)\n{s}", .{try groups.text(c.arena, .compilers, groups.this)});
     try testing.expect(mem.find(u8, msg, "\nCompiling needs the r-zig compilers for R ") != null);
     for ([_]Args{ &.{ "-c", "a.f" }, &.{"--version"}, &.{ "-shared", "-o", "p.so", "a.o" } }) |call| {
         try testing.expectError(error.NoFlang, command(c, call));

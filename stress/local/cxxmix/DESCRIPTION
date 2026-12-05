@@ -1,0 +1,10 @@
+Package: cxxmix
+Version: 0.1
+Title: The Run's C++ Packages in One Process
+Description: Written for r-zig's stress suite (stress/README.md). No code:
+    its row's smoke (stress/smoke/cxxmix.R) loads the C++ and Rust
+    packages the run installed into one R process, takes an error path
+    through each, and lists the C++ runtimes the process holds.
+License: GPL-3
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>

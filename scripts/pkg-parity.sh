@@ -167,6 +167,26 @@ argv_of() {
     | sed -E 's#(^| )(-[ILF]|-Wl,([^ ,]*,)*(--?[A-Za-z-]+=)?|--?[A-Za-z-]+=)?[^ ]*[\\/]([^\\/ ]+)#\1\2\5#g; s/ -Xlinker -install_name -Xlinker [^ ]+//; s/[^ ]*\.def( |$)/X.def\1/' \
     | LC_ALL=C sort
 }
+# trace_diag <zig log> <make log> <argv diff>: what an argv mismatch has
+# behind it (b15-release F75: round 4's windows-11-arm leg lost one of
+# cli's 29 trace lines on the zig path, and its logs were gone). To
+# stderr: per log, rzig's trace lines by kind and make's compile echoes,
+# then each differing source's lines in both raw logs with their bytes
+# shown, so a line that is missing, glued to another or cut
+# shows which (cat -vet: GNU cat -A's view, also in macOS's BSD cat).
+# build-r.yaml uploads the logs when this step fails.
+trace_diag() {
+  local l s
+  for l in "$1" "$2"; do
+    echo "   ${l##*/}: zig-cc self $(grep -c -a '^zig-cc: self ' "$l" || true), cache $(grep -c -a -E '^zig-(cc|cxx|fc): cache ' "$l" || true), commands with -c $(grep -c -a -E '^zig-(cc|cxx|fc): .* -c ' "$l" || true), make compile echoes $(make_recipes "$l" | wc -l | tr -d ' ')" >&2
+  done
+  for s in $(printf '%s\n' "$3" | sed -n -E 's/^[<>] .* -c ([^ ]+).*/\1/p' | sort -u | head -5); do
+    for l in "$1" "$2"; do
+      echo "   ${l##*/}, the lines naming -c $s:" >&2
+      { grep -n -a -B1 -A1 -F -- " -c $s" "$l" | cat -vet | cut -c1-400 | head -20 >&2; } || true
+    done
+  done
+}
 # The zig path's compiles in traced install log $1 that name their source
 # by an absolute path (`-c /...`, Windows `-c C:...`), one per line: none,
 # as make names it from src/ [tests-T1, tests-T7]. (grep reads to the
@@ -190,7 +210,7 @@ no_runner() {
   [ -z "${2:-}" ] || link_object_named "$2" || fail "$1: no traced link names R_HOME/bin/toolchain/$(link_object) ($2)"
 }
 
-# --- the fixtures, from CRAN once -------------------------------------------
+# --- the fixtures, from CRAN once (env.sh's R_ZIG_CRAN, a dated snapshot) ----
 have_all=1
 for p in $PKGS; do ls "$SRC/${p}_"*.tar.gz > /dev/null 2>&1 || have_all=0; done
 if [ "$have_all" = 0 ]; then
@@ -199,7 +219,7 @@ if [ "$have_all" = 0 ]; then
     pkgs <- strsplit(Sys.getenv("PKG_PARITY_PKGS"), " ")[[1]]; dest <- Sys.getenv("PKG_PARITY_SRC")
     options(timeout = 300)
     for (attempt in 1:3) {
-      got <- tryCatch(download.packages(pkgs, destdir = dest, repos = "https://cloud.r-project.org", type = "source", quiet = TRUE),
+      got <- tryCatch(download.packages(pkgs, destdir = dest, repos = Sys.getenv("R_ZIG_CRAN"), type = "source", quiet = TRUE),
                       error = function(e) { message("download: ", conditionMessage(e)); NULL })
       if (!is.null(got) && nrow(got) == length(pkgs)) break
       if (attempt == 3) stop("could not download ", paste(pkgs, collapse = " "), " from CRAN")
@@ -225,11 +245,14 @@ for p in $PKGS; do
   exports_of "$z" > "$WORK/logs/$p-exports-zig"; exports_of "$m" > "$WORK/logs/$p-exports-make"
   n=$(wc -l < "$WORK/logs/$p-exports-zig" | tr -d ' ')
   [ "$n" -gt 0 ] || fail "$p: no exported symbol read from $z"
-  cmp -s "$WORK/logs/$p-exports-zig" "$WORK/logs/$p-exports-make" || { diff "$WORK/logs/$p-exports-zig" "$WORK/logs/$p-exports-make" | head -20 >&2; fail "$p: the exported symbols differ between the zig and the make build"; }
+  # Each `diff | head >&2 || true` below: diff exits 1 on a difference,
+  # which under pipefail would end the script before `fail` names the
+  # check (b15-release F74: round 4 printed only the diff).
+  cmp -s "$WORK/logs/$p-exports-zig" "$WORK/logs/$p-exports-make" || { diff "$WORK/logs/$p-exports-zig" "$WORK/logs/$p-exports-make" | head -20 >&2 || true; fail "$p: the exported symbols differ between the zig and the make build"; }
   argv_of "$WORK/logs/$p-zig.log" > "$WORK/logs/$p-argv-zig"; argv_of "$WORK/logs/$p-make.log" > "$WORK/logs/$p-argv-make"
   a=$(wc -l < "$WORK/logs/$p-argv-zig" | tr -d ' ')
   [ "$a" -gt 1 ] || fail "$p: no rzig command lines in the zig path's log (RZIG_TRACE)"
-  cmp -s "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" || { diff "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" | head -20 >&2; fail "$p: rzig's command lines differ between the zig and the make path"; }
+  cmp -s "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" || { d="$(diff "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" || true)"; printf '%s\n' "$d" | head -20 >&2 || true; trace_diag "$WORK/logs/$p-zig.log" "$WORK/logs/$p-make.log" "$d"; fail "$p: rzig's command lines differ between the zig and the make path"; }
   [ -z "$(abs_sources "$WORK/logs/$p-zig.log")" ] || { abs_sources "$WORK/logs/$p-zig.log" | head -3 >&2; fail "$p: rzig build compiled a source by its absolute path (logs/$p-zig.log): compiles must name it relative to src/, as make does"; }
   printf '   %-9s zig %3ss, make %3ss: %s exports and %s rzig command lines identical\n' "$p" "$tz" "$tm" "$n" "$a"
   [ "$p" != cli ] || cli_make=$tm
@@ -355,11 +378,11 @@ sh_pair() {
   argv_of "$lz" > "$WORK/logs/shlib-$shape-argv-zig"; argv_of "$lm" > "$WORK/logs/shlib-$shape-argv-make"
   a=$(wc -l < "$WORK/logs/shlib-$shape-argv-zig" | tr -d ' ')
   [ "$a" -gt 1 ] && [ "$(wc -l < "$WORK/logs/shlib-$shape-argv-make" | tr -d ' ')" -gt 1 ] || fail "R CMD SHLIB, $shape: fewer than two rzig command lines in a run's log (RZIG_TRACE)"
-  cmp -s "$WORK/logs/shlib-$shape-argv-zig" "$WORK/logs/shlib-$shape-argv-make" || { diff "$WORK/logs/shlib-$shape-argv-zig" "$WORK/logs/shlib-$shape-argv-make" | head -20 >&2; fail "R CMD SHLIB, $shape: rzig's command lines differ between rzig build and make"; }
+  cmp -s "$WORK/logs/shlib-$shape-argv-zig" "$WORK/logs/shlib-$shape-argv-make" || { d="$(diff "$WORK/logs/shlib-$shape-argv-zig" "$WORK/logs/shlib-$shape-argv-make" || true)"; printf '%s\n' "$d" | head -20 >&2 || true; trace_diag "$lz" "$lm" "$d"; fail "R CMD SHLIB, $shape: rzig's command lines differ between rzig build and make"; }
   exports_of "$SH/$shape-zig/$out" > "$WORK/logs/shlib-$shape-exports-zig"; exports_of "$SH/$shape-make/$out" > "$WORK/logs/shlib-$shape-exports-make"
   n=$(wc -l < "$WORK/logs/shlib-$shape-exports-zig" | tr -d ' ')
   [ "$n" -gt 0 ] || fail "R CMD SHLIB, $shape: no exported symbol read from the rzig run's $out"
-  cmp -s "$WORK/logs/shlib-$shape-exports-zig" "$WORK/logs/shlib-$shape-exports-make" || { diff "$WORK/logs/shlib-$shape-exports-zig" "$WORK/logs/shlib-$shape-exports-make" | head -20 >&2; fail "R CMD SHLIB, $shape: the exported symbols differ between rzig build and make"; }
+  cmp -s "$WORK/logs/shlib-$shape-exports-zig" "$WORK/logs/shlib-$shape-exports-make" || { diff "$WORK/logs/shlib-$shape-exports-zig" "$WORK/logs/shlib-$shape-exports-make" | head -20 >&2 || true; fail "R CMD SHLIB, $shape: the exported symbols differ between rzig build and make"; }
   left="$(cd "$SH/$shape-zig" && find . -name '*.o' -o -name '.rzig*' | head -3)"
   [ -z "$left" ] || fail "R CMD SHLIB, $shape: the rzig run left $left beside the sources"
   printf '   %-10s %s exports and %s rzig command lines identical, loads on both paths, nothing left beside the sources\n' "$shape" "$n" "$a"
@@ -431,7 +454,7 @@ for b in zig make; do
     > "$WORK/logs/shlib-pkgload-$b.out" 2> "$WORK/logs/shlib-pkgload-$b.err" || { cat "$WORK/logs/shlib-pkgload-$b.err" >&2; fail "pkgload: the injected dry run failed ($b)"; }
 done
 grep -q "needs make: a single quote in the linker words" "$WORK/logs/shlib-pkgload-zig.err" || { cat "$WORK/logs/shlib-pkgload-zig.err" >&2; fail "pkgload: rzig build did not decline the injected single quote"; }
-cmp -s "$WORK/logs/shlib-pkgload-zig.out" "$WORK/logs/shlib-pkgload-make.out" || { diff "$WORK/logs/shlib-pkgload-zig.out" "$WORK/logs/shlib-pkgload-make.out" | head -20 >&2; fail "pkgload: the injected dry run's output differs from make's"; }
+cmp -s "$WORK/logs/shlib-pkgload-zig.out" "$WORK/logs/shlib-pkgload-make.out" || { diff "$WORK/logs/shlib-pkgload-zig.out" "$WORK/logs/shlib-pkgload-make.out" | head -20 >&2 || true; fail "pkgload: the injected dry run's output differs from make's"; }
 (cd "$pls" && "$R_EXE" CMD SHLIB --dry-run -o "digest.$SO" "${plfiles[@]}") > "$WORK/logs/shlib-pkgload-plain.out" 2> "$WORK/logs/shlib-pkgload-plain.err" ||
   { cat "$WORK/logs/shlib-pkgload-plain.err" >&2; fail "pkgload: the plain dry run failed"; }
 if grep -q "needs make" "$WORK/logs/shlib-pkgload-plain.err"; then cat "$WORK/logs/shlib-pkgload-plain.err" >&2; fail "pkgload: rzig build declined the plain dry run"; fi
@@ -501,7 +524,7 @@ if [ "$OS" = windows ]; then
   grep -q "rzig build: tier 1" "$WORK/logs/h8-zig.log" || fail "H8: rzigh8 did not build through rzig build (logs/h8-zig.log)"
   argv_of "$WORK/logs/h8-zig.log" > "$WORK/logs/h8-argv-zig"; argv_of "$WORK/logs/h8-make.log" > "$WORK/logs/h8-argv-make"
   [ "$(wc -l < "$WORK/logs/h8-argv-zig" | tr -d ' ')" -gt 1 ] || fail "H8: no rzig command lines in the rzig build log"
-  cmp -s "$WORK/logs/h8-argv-zig" "$WORK/logs/h8-argv-make" || { diff "$WORK/logs/h8-argv-zig" "$WORK/logs/h8-argv-make" | head -20 >&2; fail "H8: the command lines differ between rzig build and make"; }
+  cmp -s "$WORK/logs/h8-argv-zig" "$WORK/logs/h8-argv-make" || { d="$(diff "$WORK/logs/h8-argv-zig" "$WORK/logs/h8-argv-make" || true)"; printf '%s\n' "$d" | head -20 >&2 || true; trace_diag "$WORK/logs/h8-zig.log" "$WORK/logs/h8-make.log" "$d"; fail "H8: the command lines differ between rzig build and make"; }
   if grep -q -- "-fimplicit-none" "$WORK/logs/h8-argv-zig"; then fail "H8: rzig build passed Makevars.win's PKG_FCFLAGS with no Makevars"; fi
   echo "   H8: Makevars.win's PKG_FCFLAGS with no Makevars, the same command lines on both paths"
 fi

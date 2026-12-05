@@ -18,8 +18,9 @@ export CONDA_PREFIX="$PREFIX"
 mkdir -p build
 mv R-src "build/R-$R_VERSION"
 # rattler-build extracted a pristine source: mark it as such (empty patch
-# stamp, as `zig build fetch` does), so zig-build.sh applies zigbuild/patches/
-# to it instead of extracting it again from a tarball it doesn't have.
+# stamp, as `zig build fetch` does after extracting), so zig-build.sh's
+# `zig build fetch` applies zigbuild/patches/ to it instead of extracting
+# it again from a tarball it doesn't have (zigbuild/tools/rsource.zig).
 : > "build/R-$R_VERSION/.r-zig-patches"
 chmod +x scripts/*.sh
 
@@ -31,7 +32,7 @@ chmod +x scripts/*.sh
 # compilers in lib/R/bin/toolchain (feat-no-host-paths PLAN.md, F1 and
 # F3); nothing rewrites it after. What a standalone tree takes from the env
 # (build.zig's installEnvRuntime: the CA bundle, fontconfig's
-# configuration, Tcl/Tk; vendor-libs.sh: the shared libraries) is left
+# configuration, Tcl/Tk; vendorSteps: the shared libraries) is left
 # out here, since the prefix is the env: its own packages provide all of
 # it. On Windows, etc/Renviron.site points tcltk at the tk package's DLLs
 # instead (MY_TCLTK, installEnvRuntime).
@@ -43,24 +44,18 @@ if [ -d cairo-src ]; then
 fi
 # Tcl/Tk on top of slim (-Dtcltk: HAVE_TCLTK, the tcltk package's DLL and
 # its R code, from the full config's Tcl/Tk keys) for the add-on
-# r-zig-tcltk, against the host's tk 8.6; not on win-arm64, where
-# conda-forge has no tk 8.6 and the base keeps the stub (recipe.yaml)
-tcltk=()
-if [ "${target_platform:?}" != win-arm64 ]; then
-  tcltk=(-Dtcltk=true)
-fi
-bash scripts/zig-build.sh "${cairo[@]}" "${tcltk[@]}"
+# r-zig-tcltk, against the host's tk 8.6, on every subdir (win-arm64 since
+# build 15, b15-recipe T1)
+bash scripts/zig-build.sh "${cairo[@]}" -Dtcltk=true
 # The toolchain build (zigbuild/toolchain/build.zig), into the env itself,
 # as the dev tree's groups are installed into dist/toolchain/R-<ver>-zig.
 # Here too conda's own packages provide the groups' files where they are
 # looked for (llvm-openmp's omp.h), so it installs only what it builds:
-# on Windows usr/bin/pkgconf.exe and pkg-config.exe, from the recipe's
-# pkgconf source (-Dpkgconf; zigbuild/toolchain/pkgconf.zig), usr/bin/zip.exe
-# from its zip source (-Dzip; zigbuild/toolchain/zip.zig), and native/
-# (busybox-w32, make, zip and pkgconf; -Dbusybox, -Dmake;
-# zigbuild/toolchain/busybox.zig), on unix usr/bin/make, from the
-# recipe's make source (-Dmake; zigbuild/make/build.zig).
-# r-zig-build-tools owns usr/, r-zig-native-tools native/, and
+# usr/bin's make and zip, from the recipe's make and zip sources (-Dmake,
+# -Dzip; zigbuild/make/build.zig, zigbuild/toolchain/zip.zig), and on
+# Windows its busybox-w32 and pkgconf.exe/pkg-config.exe, from the busybox
+# and pkgconf sources (-Dbusybox, -Dpkgconf; zigbuild/toolchain/busybox.zig,
+# pkgconf.zig). r-zig-build-tools owns usr/ (b15 decision ND-D1 a), and
 # r-zig-slim owns rzig, the rest of R_HOME/bin/toolchain (B28), the
 # binutils' names included (feat-win-zig-binutils).
 srcs=()
@@ -68,7 +63,7 @@ if [ -d pkgconf-src ]; then
   srcs+=("-Dpkgconf=$(cygpath -m "$PWD/pkgconf-src")")
 fi
 if [ -d make-src ]; then
-  case "$target_platform" in
+  case "${target_platform:?}" in
     win-*) srcs+=("-Dmake=$(cygpath -m "$PWD/make-src")") ;;
     *) srcs+=("-Dmake=$PWD/make-src") ;;
   esac
@@ -77,7 +72,10 @@ if [ -d busybox-src ]; then
   srcs+=("-Dbusybox=$(cygpath -m "$PWD/busybox-src")")
 fi
 if [ -d zip-src ]; then
-  srcs+=("-Dzip=$(cygpath -m "$PWD/zip-src")")
+  case "$target_platform" in
+    win-*) srcs+=("-Dzip=$(cygpath -m "$PWD/zip-src")") ;;
+    *) srcs+=("-Dzip=$PWD/zip-src") ;;
+  esac
 fi
 R_TOOLCHAIN_PREFIX="$PREFIX" bash scripts/zig-toolchain.sh "${srcs[@]}"
 # R's recommended packages (feat-recommended-packages PLAN.md), into the

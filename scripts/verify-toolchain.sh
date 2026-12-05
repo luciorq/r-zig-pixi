@@ -4,15 +4,17 @@
 # (zigbuild/toolchain/build.zig), package-standalone.sh's toolchain mode
 # archives it, one archive per group. Every file in it is a third-party
 # file copied unchanged from a conda package (flang/: flang-pixi's
-# flang-zig and flang-rt-zig, from universe, B9 a, phase 6; Windows' usr/:
-# conda-forge's m2 packages, phase 7) or, in zig/, from PyPI's
-# ziglang wheel (B4, phase 5), in cmake/, from Kitware's cmake release
-# archive (feat-extras-group), or that package's record, except
-# etc/fstab (Windows), r-zig's own MSYS mount table (PHASE7 open point D),
-# and what the toolchain build compiles from a source tarball, whose
-# SOURCES block has the built file's sha256: Windows' usr/bin/pkgconf.exe
-# and pkg-config.exe (zigbuild/toolchain/pkgconf.zig), unix usr/bin/make
-# (zigbuild/make/build.zig; backlog L7):
+# flang-zig and flang-rt-zig, from universe, B9 a, phase 6) or, in zig/,
+# from PyPI's ziglang wheel (B4, phase 5), in cmake/, from Kitware's cmake
+# release archive (feat-extras-group), or that package's record, except
+# what the toolchain build compiles from a source tarball, whose SOURCES
+# block has the built file's sha256: usr/ (the build-tools group), GNU
+# make (zigbuild/make/build.zig; backlog L7) and Info-ZIP zip
+# (zigbuild/zip/build.zig), and on Windows busybox-w32
+# (zigbuild/busybox/build.zig) and pkgconf.exe and pkg-config.exe
+# (zigbuild/toolchain/pkgconf.zig) (b15 decision ND-D1 a: until build 14
+# Windows' usr/ held conda-forge's m2 packages' files, with etc/fstab,
+# r-zig's MSYS mount table, and native/):
 #   - layout: group directories under R_HOME/bin/toolchain only (env.sh's
 #     group_dirs), and no file directly in it;
 #   - records: each directory has SOURCES, each package block of it with
@@ -25,7 +27,8 @@
 #     hash of the archive's file), and every such target is there;
 #   - build paths: SOURCES and LICENSES name none of the checkout, the
 #     tree's own place, zig's caches, the env or $HOME (verify-tree.sh's
-#     list), and neither do pkgconf and make, which r-zig builds. A copy
+#     list), and neither do make, zip, busybox and pkgconf, which r-zig
+#     builds. A copy
 #     that names one is listed, not failed: the copies are
 #     third-party bytes as their packages ship them. Every OS's flang driver and
 #     the darwin and Windows runtimes name flang-pixi's build paths, under
@@ -39,27 +42,25 @@
 #     ZIG_MACOS_MIN, zig 0.17's own floor), rpaths
 #     relative, thin or universal (Kitware's cmake is universal); Windows,
 #     every DLL a PE file imports beside it or the
-#     system's (usr/bin/'s tools find their DLLs beside them);
+#     system's;
 #   - OpenMP (the compilers group, B22): openmp/include/omp.h; Windows
 #     also openmp/lib/libomp.lib;
 #   - libstdc++'s headers (the compilers group, linux only;
 #     feat-linux-libstdcxx): libstdcxx/lib/gcc/<triple>/<version>/
 #     include/c++ with its <triple>/bits/c++config.h and vector, one
 #     version; no libstdcxx/ on macOS and Windows (libc++);
-#   - Windows' build tools (the build-tools group, B39; PHASE7 open point
-#     O a): each name R's makefiles and configure scripts run is an .exe
-#     in usr/bin that runs with PATH = System32 alone, make says the
-#     m2-make version SOURCES records, etc/fstab is build.zig's two lines,
-#     and MSYS takes R_HOME/bin/toolchain as its root and the temporary
-#     directory (TMP, TEMP) as /tmp;
-#   - Windows' native build tools (the build-tools group's native/,
-#     b14-l4): busybox.exe and every applet copy of it, make.exe, zip.exe
-#     and pkgconf.exe run with PATH = System32 alone; make and zip say
-#     the versions SOURCES records, busybox's sh says uname -s Windows_NT
-#     (no MSYS), zip writes an archive busybox's unzip lists; each applet
-#     is busybox.exe's bytes;
-#   - unix make (the build-tools group, L7): usr/bin/make runs with
-#     PATH=/usr/bin:/bin and says the make version SOURCES records;
+#   - Windows' build tools (the build-tools group's usr/, B39; PHASE7
+#     open point O a; b15 ND-D1 a): each name R's makefiles and configure
+#     scripts run is an .exe in usr/bin that runs with PATH = System32
+#     alone, sh and bash copies of busybox.exe, every other busybox name
+#     a copy of r-zig's applet launcher (ND-D3 a, ND-D6 a); every exe
+#     there is a PE file for this arch; make and zip say the versions
+#     SOURCES records, busybox's sh says uname -s Windows_NT (no MSYS) and
+#     uname -m this arch (ND-19), cygpath (ND-D5 a) turns drive paths, zip
+#     writes an archive busybox's unzip lists; no MSYS DLL;
+#   - unix's build tools (the build-tools group, L7; zip WD11 a):
+#     usr/bin/make and usr/bin/zip run with PATH=/usr/bin:/bin and say the
+#     versions SOURCES records; zip writes an archive it lists back;
 #   - zig (the compilers group, B4): zig/zig runs and prints the version
 #     SOURCES records for ziglang;
 #   - flang (the compilers group, B9 a): flang/bin/flang runs and says the
@@ -231,14 +232,16 @@ while IFS= read -r f; do
      ${f#"$TREE"/}: $(first_match "$f")"
   n_named=$((n_named + 1))
 done < <([ -s "$WORK/copies.txt" ] && tr '\n' '\0' < "$WORK/copies.txt" | LC_ALL=C xargs -0 grep -laE "${icase[@]}" -e "$re" || true)
-# pkgconf, make and Windows' busybox and zip are r-zig's builds, not
-# third-party copies: one that names one fails (pkgconf.zig and busybox's
-# and zip's build.zig map the source directory away; make's build passes
-# no build path in).
+# make, zip and Windows' busybox, pkgconf, cygpath and the applet launcher
+# are r-zig's builds, not third-party copies: one that names one fails
+# (pkgconf.zig and busybox's and zip's build.zig map the source directory
+# away; make's build passes no build path in; cygpath and the launcher are
+# std-only Zig). The launcher as gawk.exe: its other names are the same
+# file (the Windows usr/ check below compares them).
 bad=""
-for f in "$TREE/$tc/usr/bin/pkgconf.exe" "$TREE/$tc/usr/bin/pkg-config.exe" "$TREE/$tc/usr/bin/make" \
-         "$TREE/$tc/usr/bin/zip.exe" "$TREE/$tc/native/bin/busybox.exe" "$TREE/$tc/native/bin/make.exe" \
-         "$TREE/$tc/native/bin/zip.exe"; do
+for f in "$TREE/$tc/usr/bin/make" "$TREE/$tc/usr/bin/make.exe" "$TREE/$tc/usr/bin/zip" \
+         "$TREE/$tc/usr/bin/zip.exe" "$TREE/$tc/usr/bin/busybox.exe" "$TREE/$tc/usr/bin/pkgconf.exe" \
+         "$TREE/$tc/usr/bin/pkg-config.exe" "$TREE/$tc/usr/bin/cygpath.exe" "$TREE/$tc/usr/bin/gawk.exe"; do
   [ -f "$f" ] || continue
   if LC_ALL=C grep -qaE "${icase[@]}" -e "$re" "$f"; then
     bad="$bad
@@ -246,7 +249,7 @@ for f in "$TREE/$tc/usr/bin/pkgconf.exe" "$TREE/$tc/usr/bin/pkg-config.exe" "$TR
   fi
 done
 if [ -n "$bad" ]; then
-  echo "error: pkgconf, make, busybox or zip, which the toolchain build compiles, names the build machine:$bad" >&2
+  echo "error: make, zip, busybox, pkgconf, cygpath or the applet launcher, which the toolchain build compiles, names the build machine:$bad" >&2
   exit 1
 fi
 echo "== build paths verified: SOURCES and LICENSES name none of the checkout, zig's caches, the env, the tree or \$HOME"
@@ -406,159 +409,158 @@ elif [ -e "$TREE/$tc/libstdcxx" ]; then
   exit 1
 fi
 
-# Windows' build tools (B39; PHASE7 open point O a, amendment Am10), when
-# the tree has usr/ (the build-tools group): B39's names, coreutils' that
-# R's makefiles and configure scripts run, and pkg-config and pkgconf
-# (B43; pkgconf built from source) and zip (b14-l4 U4; built from
-# source), each an
-# .exe in usr/bin that runs `--version` with PATH = System32 alone from a
-# scratch directory (`[` runs `[ 1 = 1 ]`): a copy that does not
-# start (a DLL of the wrong package, a missing runtime) fails here, where
-# the tree is built. Their bytes are SOURCES' (above); only make's version
-# is compared, SOURCES' m2-make version less MSYS's release (4.4.1.2 is
-# GNU Make 4.4.1), as verify-bundle checks unix's make (PHASE7 Cr4). Then
-# MSYS's mount table: etc/fstab is build.zig's two lines, and with TMP and
-# TEMP a scratch directory TC's sh says R_HOME/bin/toolchain is / and that
-# directory is /tmp (usertemp: Windows' temporary directory, TMP before
-# TEMP), by bash's `pwd -W` (TC holds no cygpath, PHASE7 Cr3), compared in
-# this script's own MSYS's `cygpath -m -l` form, in lower case. That sh
-# starts from cmd.exe, as R starts it: a child of this script's MSYS (the
-# env's m2, the same msys-2.0.dll release) takes its parent's mount table,
-# and says the env's root and /tmp (seen on kappa, 2026-10-20).
+# Windows' build tools (the build-tools group's usr/, b15 decision ND-D1
+# a; B39's names, PHASE7 open point O a, amendment Am10): busybox-w32,
+# GNU make, zip and pkgconf, all built from source (b14-l4's native set),
+# with r-zig's applet launcher and cygpath (zigbuild/busybox/; ND-D3 a,
+# ND-D5 a), no MSYS2 file. Each name R's makefiles and configure scripts
+# run is an .exe in usr/bin: sh and bash copies of busybox.exe, every
+# other busybox name a copy of the launcher (ND-D6 a; as usr/SOURCES
+# records them: `file: busybox.exe -> ...` and `file: applet.exe -> ...`),
+# each one
+# answering as its applet (`--help`: not "applet not found", not exit 127,
+# and gawk as awk), and pkg-config and pkgconf (B43) running `--version`;
+# make and zip say the versions SOURCES records, busybox's sh says uname -s
+# Windows_NT (no MSYS) and uname -m this machine's arch (win-arm64: aarch64,
+# where MSYS2's x64 tools said x86_64; ND-19), every exe there is a PE file
+# for this arch, cygpath turns drive paths as zigbuild/busybox/cygpath.zig
+# says, zip writes an archive busybox's unzip lists, and no MSYS DLL is
+# anywhere under the toolchain tree (etc/, MSYS's mount table, and native/,
+# build 14's, are not group directories any more: the layout check above).
+# Every one runs from cmd.exe with PATH = System32 in a scratch directory,
+# as R starts them (a native parent), not as this script's child (its
+# MSYS2 bash: on windows-11-arm every MSYS2 program it started exited
+# non-zero with no output, CI 2026-11-11).
 if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
   ub="$TREE/$tc/usr/bin"
-  names="sh bash make sed grep gawk awk which find xargs patch tar gzip pkg-config pkgconf zip
+  names="sh bash make sed grep awk which find xargs patch tar gzip pkg-config pkgconf zip
     basename rm cp mv mkdir cat tr sort uname chmod ln ls expr touch head
-    tail wc env printf mktemp test ["
-  mkdir -p "$WORK/run" "$WORK/temp"
-  # program, its arguments (one word list): run from cmd.exe with PATH =
-  # System32 in the scratch directory, as R starts them (a native parent).
-  # Not as this script's child: on windows-11-arm (CI, 2026-11-11) every
-  # MSYS2 program in TC exited non-zero with no output when this script's
-  # own MSYS2 bash (the env's m2, x86_64 under emulation) started it, while
-  # the same sh.exe started from cmd.exe (the mount-table check below)
-  # ran. A child of an MSYS2 process inherits from it; R's are not.
+    tail wc env printf mktemp test"
+  mkdir -p "$WORK/run"
   run_cmd() {
     printf '@"%s" %s\r\n' "$(cygpath -w "$1")" "$2" > "$WORK/run/run.bat"
     (cd "$WORK/run" && PATH="$WIN_SYSTEM32" "$WIN_SYSTEM32/cmd.exe" //c run.bat 2>&1 < /dev/null)
   }
-  bad=""
-  n=0
-  for x in $names; do
-    if [ ! -f "$ub/$x.exe" ]; then
-      bad="$bad
-  usr/bin/$x.exe (missing)"
-      continue
-    fi
-    args="--version"
-    [ "$x" != "[" ] || args="1 = 1 ]"
-    rc=0
-    out="$(run_cmd "$ub/$x.exe" "$args")" || rc=$?
-    if [ "$rc" -ne 0 ]; then
-      bad="$bad
-  usr/bin/$x.exe $args: exit $rc: $(printf '%s' "$out" | tr -d '\r' | head -3 | tr '\n' ' ')"
-      continue
-    fi
-    n=$((n + 1))
-  done
-  want="$(awk '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == "m2-make" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/usr/SOURCES")"
-  want="${want%.*}"
-  got="$(run_cmd "$ub/make.exe" --version | tr -d '\r' | sed -n '1s/^GNU Make //p')" || true
-  [ -n "$want" ] && [ "$got" = "$want" ] || bad="$bad
-  usr/bin/make.exe says GNU Make '$got', SOURCES records m2-make '${want:-(none)}' (less MSYS's release)"
-  fstab="$TREE/$tc/etc/fstab"
-  if [ ! -f "$fstab" ]; then
-    bad="$bad
-  etc/fstab (missing: MSYS's mount table)"
-  elif [ "$(tr -d '\r' < "$fstab")" != "none / cygdrive binary,posix=0,noacl,user 0 0
-none /tmp usertemp binary,posix=0 0 0" ]; then
-    bad="$bad
-  etc/fstab is not build.zig's two lines: $(tr -d '\r' < "$fstab" | tr '\n' '|')"
-  fi
-  lower() { tr -d '\r' | tr '[:upper:]' '[:lower:]'; }
-  root_want="$(cygpath -m -l "$TREE/$tc" | lower)"
-  tmp_want="$(cygpath -m -l "$WORK/temp" | lower)"
-  wtemp="$(cygpath -w "$WORK/temp")"
-  for d in root tmp; do
-    printf '@"%s" -c "cd /%s && pwd -W"\r\n' "$(cygpath -w "$ub/sh.exe")" "${d#root}" > "$WORK/run/$d.bat"
-  done
-  root_got="$(cd "$WORK/run" && PATH="$WIN_SYSTEM32" TMP="$wtemp" TEMP="$wtemp" "$WIN_SYSTEM32/cmd.exe" //c root.bat 2>&1 | lower)" || true
-  tmp_got="$(cd "$WORK/run" && PATH="$WIN_SYSTEM32" TMP="$wtemp" TEMP="$wtemp" "$WIN_SYSTEM32/cmd.exe" //c tmp.bat 2>&1 | lower)" || true
-  [ "$root_got" = "$root_want" ] || bad="$bad
-  usr/bin/sh.exe: / is '$root_got', not $root_want (R_HOME/bin/toolchain, the MSYS root msys-2.0.dll's place makes)"
-  [ "$tmp_got" = "$tmp_want" ] || bad="$bad
-  usr/bin/sh.exe: /tmp is '$tmp_got', not TMP and TEMP ($tmp_want: etc/fstab's usertemp line)"
-  if [ -n "$bad" ]; then
-    echo "error: the build-tools group's usr/ and etc/ (Windows):$bad" >&2
-    exit 1
-  fi
-  echo "== usr/ verified: $n tools run with PATH = System32; make $got; MSYS root $root_got, /tmp = TMP and TEMP"
-fi
-
-# Windows' native build tools (b14-l4; patch 0018 puts native/bin first
-# under R_ZIG_NATIVE_TOOLS): built from source, no MSYS file. Run from
-# cmd.exe with PATH = System32, as run_cmd above.
-if [ "$OS" = windows ] && [ -d "$TREE/$tc/native" ]; then
-  nb="$TREE/$tc/native/bin"
-  mkdir -p "$WORK/run"
-  run_native() {
-    printf '@"%s" %s\r\n' "$(cygpath -w "$1")" "$2" > "$WORK/run/native.bat"
-    (cd "$WORK/run" && PATH="$WIN_SYSTEM32" "$WIN_SYSTEM32/cmd.exe" //c native.bat 2>&1 < /dev/null)
+  sources_version() {
+    awk -v pkg="$1" '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == pkg && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/usr/SOURCES"
   }
+  # the bin/ names SOURCES records as copies of the built file $1
+  copies_of() {
+    tr -d '\r' < "$TREE/$tc/usr/SOURCES" | awk -v f="$1" '$1 == "file:" && $2 == f && $4 ~ /^bin\// { print substr($4, 5) }'
+  }
+  # a PE file's machine (IMAGE_FILE_HEADER.Machine)
+  pe_machine() {
+    od -An -tx2 -j "$(( $(od -An -tu4 -j 60 -N4 "$1" | tr -d ' ') + 4 ))" -N2 "$1" | tr -d ' '
+  }
+  case "$PLAT" in win-arm64) arch=aarch64 machine=aa64 ;; *) arch=x86_64 machine=8664 ;; esac
   bad=""
-  for x in busybox.exe make.exe zip.exe pkgconf.exe pkg-config.exe; do
-    [ -f "$nb/$x" ] || bad="$bad
-  native/bin/$x (missing)"
+  for x in busybox.exe make.exe zip.exe pkgconf.exe pkg-config.exe cygpath.exe gawk.exe; do
+    [ -f "$ub/$x" ] || bad="$bad
+  usr/bin/$x (missing)"
   done
-  [ -z "$(find "$TREE/$tc/native" -iname 'msys-*.dll' | head -1)" ] || bad="$bad
-  native/: an MSYS DLL"
+  msys="$(find "$TREE/$tc" -iname 'msys-*.dll' | head -1)"
+  [ -z "$msys" ] || bad="$bad
+  ${msys#"$TREE"/}: an MSYS DLL (no MSYS2 file ships since build 15)"
   if [ -z "$bad" ]; then
+    n_copies=0
+    while IFS= read -r x; do
+      [ "$x" = busybox.exe ] && continue
+      cmp -s "$ub/$x" "$ub/busybox.exe" || bad="$bad
+  usr/bin/$x is not busybox.exe"
+      n_copies=$((n_copies + 1))
+    done < <(copies_of busybox.exe)
+    launchers="$(copies_of applet.exe)"
+    first="$(printf '%s\n' "$launchers" | head -1)"
+    n_launch=0
+    while IFS= read -r x; do
+      [ -n "$x" ] || continue
+      cmp -s "$ub/$x" "$ub/$first" && ! cmp -s "$ub/$x" "$ub/busybox.exe" || bad="$bad
+  usr/bin/$x is not the launcher (usr/bin/$first)"
+      n_launch=$((n_launch + 1))
+    done <<< "$launchers"
+    [ "$n_launch" -gt 0 ] || bad="$bad
+  usr/SOURCES records no launcher copy (file: applet.exe -> bin/...)"
+    for f in "$ub"/*.exe; do
+      m="$(pe_machine "$f")"
+      [ "$m" = "$machine" ] || bad="$bad
+  usr/bin/${f##*/}: PE machine 0x$m, not this $PLAT's 0x$machine"
+    done
     n=0
-    for f in "$nb"/*.exe; do
-      case "${f##*/}" in make.exe|zip.exe|pkgconf.exe|pkg-config.exe|busybox.exe) continue ;; esac
-      cmp -s "$f" "$nb/busybox.exe" || bad="$bad
-  native/bin/${f##*/} is not busybox.exe"
+    for x in $names $(printf '%s\n' "$launchers" | sed 's/\.exe$//'); do
+      if [ ! -f "$ub/$x.exe" ]; then
+        bad="$bad
+  usr/bin/$x.exe (missing)"
+        continue
+      fi
+      case "$x" in make|zip|pkgconf|pkg-config) args="--version" ;; *) args="--help" ;; esac
+      rc=0
+      out="$(run_cmd "$ub/$x.exe" "$args")" || rc=$?
+      case "$x:$rc:$out" in
+        make:0:*|zip:0:*|pkgconf:0:*|pkg-config:0:*) ;;
+        make:*|zip:*|pkgconf:*|pkg-config:*|*:127:*|*"applet not found"*|*"applet launcher"*)
+          bad="$bad
+  usr/bin/$x.exe $args: exit $rc: $(printf '%s' "$out" | tr -d '\r' | head -3 | tr '\n' ' ')"
+          continue ;;
+        gawk:*) case "$out" in *"Usage: awk"*) ;; *) bad="$bad
+  usr/bin/gawk.exe --help is not awk's: $(printf '%s' "$out" | tr -d '\r' | head -3 | tr '\n' ' ')" ;; esac ;;
+      esac
       n=$((n + 1))
     done
-    want="$(awk '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == "make" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/native/SOURCES")"
-    got="$(run_native "$nb/make.exe" --version | tr -d '\r' | sed -n '1s/^GNU Make //p')" || true
+    want="$(sources_version make)"
+    got="$(run_cmd "$ub/make.exe" --version | tr -d '\r' | sed -n '1s/^GNU Make //p')" || true
     [ -n "$want" ] && [ "$got" = "$want" ] || bad="$bad
-  native/bin/make.exe says GNU Make '$got', SOURCES records make '${want:-(none)}'"
-    uname="$(run_native "$nb/sh.exe" "-c \"uname -s\"" | tr -d '\r')" || true
-    [ "$uname" = Windows_NT ] || bad="$bad
-  native/bin/sh.exe -c 'uname -s' says '$uname', not Windows_NT"
-    run_native "$nb/pkgconf.exe" --version > /dev/null || bad="$bad
-  native/bin/pkgconf.exe --version fails"
-    zwant="$(awk '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == "zip" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/native/SOURCES")"
-    zgot="$(run_native "$nb/zip.exe" --version | tr -d '\r' | sed -n 's/^This is Zip \([0-9.]*\) .*/\1/p')" || true
+  usr/bin/make.exe says GNU Make '$got', SOURCES records make '${want:-(none)}'"
+    uname="$(run_cmd "$ub/sh.exe" "-c \"uname -s; uname -m\"" | tr -d '\r' | tr '\n' ' ')" || true
+    [ "$uname" = "Windows_NT $arch " ] || bad="$bad
+  usr/bin/sh.exe -c 'uname -s; uname -m' says '$uname', not 'Windows_NT $arch'"
+    # cygpath: an MSYS2 drive path and a Windows one, in the three forms
+    cyg="$(run_cmd "$ub/cygpath.exe" "-m /c/r/x" | tr -d '\r'; run_cmd "$ub/cygpath.exe" "-w /c/r/x" | tr -d '\r'; run_cmd "$ub/cygpath.exe" "-u C:\\r\\x" | tr -d '\r')" || true
+    [ "$(printf '%s\n' "$cyg" | tr '\n' ' ')" = 'C:/r/x C:\r\x C:/r/x ' ] || bad="$bad
+  usr/bin/cygpath.exe -m/-w/-u say '$(printf '%s\n' "$cyg" | tr '\n' ' ')', not 'C:/r/x C:\r\x C:/r/x '"
+    zwant="$(sources_version zip)"
+    zgot="$(run_cmd "$ub/zip.exe" --version | tr -d '\r' | sed -n 's/^This is Zip \([0-9.]*\) .*/\1/p')" || true
     [ -n "$zwant" ] && [ "$zgot" = "$zwant" ] || bad="$bad
-  native/bin/zip.exe says Zip '$zgot', SOURCES records zip '${zwant:-(none)}'"
+  usr/bin/zip.exe says Zip '$zgot', SOURCES records zip '${zwant:-(none)}'"
     # an archive as R CMD INSTALL --build writes one (zip -r9Xq), listed by
     # busybox's unzip
     mkdir -p "$WORK/run/zipme/d" && printf 'zip-ok\n' > "$WORK/run/zipme/d/f.txt"
-    printf '@cd zipme && "%s" -r9Xq ..\\t.zip d && "%s" -l ..\\t.zip\r\n' "$(cygpath -w "$nb/zip.exe")" "$(cygpath -w "$nb/unzip.exe")" > "$WORK/run/zip.bat"
+    printf '@cd zipme && "%s" -r9Xq ..\\t.zip d && "%s" -l ..\\t.zip\r\n' "$(cygpath -w "$ub/zip.exe")" "$(cygpath -w "$ub/unzip.exe")" > "$WORK/run/zip.bat"
     zl="$(cd "$WORK/run" && PATH="$WIN_SYSTEM32" "$WIN_SYSTEM32/cmd.exe" //c zip.bat 2>&1 < /dev/null | tr -d '\r')" || true
     case "$zl" in *d/f.txt*) ;; *) bad="$bad
-  native/bin/zip.exe -r9Xq: busybox's unzip -l lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" ;; esac
+  usr/bin/zip.exe -r9Xq: busybox's unzip -l lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" ;; esac
   fi
   if [ -n "$bad" ]; then
-    echo "error: the build-tools group's native/ (Windows):$bad" >&2
+    echo "error: the build-tools group's usr/ (Windows):$bad" >&2
     exit 1
   fi
-  echo "== native/ verified: busybox.exe and $n applet copies, sh says Windows_NT; make $got; zip $zgot, an archive unzip lists; pkgconf; no MSYS DLL"
+  echo "== usr/ verified: $n tools run with PATH = System32; busybox.exe and $n_copies copies, $n_launch launcher names; every exe $PLAT's; sh says Windows_NT $arch; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; no MSYS DLL"
 fi
 
-# unix make (the build-tools group, backlog L7): GNU make, built from its
-# source tarball by the toolchain build; it runs with the system's
-# directories alone and says the make version SOURCES records.
+# unix's build tools (the build-tools group, backlog L7; zip since build
+# 15, WD11 a): GNU make and Info-ZIP zip, built from their source tarballs
+# by the toolchain build; each runs with the system's directories alone and
+# says the version SOURCES records, and zip writes an archive it lists
+# back (`zip -sf`: no host unzip needed).
 if [ "$OS" != windows ] && [ -d "$TREE/$tc/usr" ]; then
   mk="$TREE/$tc/usr/bin/make"
-  [ -x "$mk" ] || { echo "error: ${mk#"$TREE"/} is missing (the build-tools group's make)" >&2; exit 1; }
+  zp="$TREE/$tc/usr/bin/zip"
+  for f in "$mk" "$zp"; do
+    [ -x "$f" ] || { echo "error: ${f#"$TREE"/} is missing (the build-tools group's ${f##*/})" >&2; exit 1; }
+  done
   want="$(awk '$1 == "package:" { p = $2 } p == "make" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/usr/SOURCES")"
   got="$(PATH=/usr/bin:/bin "$mk" --version 2>&1 | sed -n '1s/^GNU Make //p')" || true
   [ -n "$want" ] && [ "$got" = "$want" ] ||
     { echo "error: ${mk#"$TREE"/} says GNU Make '$got', SOURCES records make '${want:-(none)}'" >&2; exit 1; }
-  echo "== usr/ verified: ${mk#"$TREE"/} $got, the make version SOURCES records"
+  zwant="$(awk '$1 == "package:" { p = $2 } p == "zip" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/usr/SOURCES")"
+  zgot="$(PATH=/usr/bin:/bin "$zp" -v 2>&1 | sed -n 's/^This is Zip \([0-9.]*\) .*/\1/p')" || true
+  [ -n "$zwant" ] && [ "$zgot" = "$zwant" ] ||
+    { echo "error: ${zp#"$TREE"/} says Zip '$zgot', SOURCES records zip '${zwant:-(none)}'" >&2; exit 1; }
+  mkdir -p "$WORK/zipme/d" && printf 'zip-ok\n' > "$WORK/zipme/d/f.txt"
+  zl="$(cd "$WORK/zipme" && PATH=/usr/bin:/bin "$zp" -r9Xq ../t.zip d && PATH=/usr/bin:/bin "$zp" -sf ../t.zip 2>&1)" || true
+  case "$zl" in *d/f.txt*) ;; *)
+    echo "error: ${zp#"$TREE"/} -r9Xq: its -sf lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" >&2; exit 1 ;;
+  esac
+  echo "== usr/ verified: ${mk#"$TREE"/} $got and ${zp#"$TREE"/} $zgot, the versions SOURCES records; zip writes an archive it lists"
 fi
 
 # The compilers group's zig (B4, phase 5): upstream zig, PyPI's ziglang

@@ -9,7 +9,8 @@ name: toolchain
 # need. The toolchain tree, dist/toolchain/R-<ver>-zig, holds the
 # groups' third-party files copied unchanged from the env, each directory
 # with SOURCES and LICENSES/ (zigbuild/toolchain/build.zig): openmp/
-# (compilers), unix usr/bin/make and Windows usr/ and etc/ (build-tools),
+# (compilers), usr/ (build-tools: make and zip; Windows also busybox-w32,
+# the applet launcher, cygpath and pkgconf),
 # from phase 5 the compilers group's zig/, upstream zig from PyPI's
 # ziglang wheel (B4), which the toolchain build fetches on every leg
 # (scripts/zig-toolchain.sh runs fetch-zig; on the upstream legs the
@@ -43,7 +44,28 @@ jobs:
     # Mostly the env's install, which no cache shortens here (below).
     timeout-minutes: 30
     steps:
+      # F-R3-1 diagnostics on windows-11-arm, as build-r.yaml's first step
+      # (b15-release F72, R-D57; this job too since round 5, R4-N3): the
+      # ERR trap of scripts/env.sh writes a record of the command that ends
+      # a script, uploaded by the last step when the job fails, and the
+      # volumes' file systems.
+      - name: ERR trap directory and volumes (F-R3-1 diagnostics)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP errtrap
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
+          foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
+          exit 0
       - uses: actions/checkout@v7
+      # SOURCE_DATE_EPOCH, the commit's time, as build-r.yaml (b15
+      # decision CX-F5 d): the group archives' member times
+      # (package-standalone.sh), so two runs of one commit give the same
+      # archives.
+      - name: SOURCE_DATE_EPOCH (the commit's time)
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.84.2  # as build-r.yaml, which says why
@@ -104,3 +126,13 @@ jobs:
           retention-days: 30
           if-no-files-found: error
           compression-level: 0
+      # The ERR trap's records (the first step), last, so that a failure
+      # in any step is in them.
+      - name: Upload the ERR trap records (F-R3-1 diagnostics)
+        if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: errtrap-toolchain-${{ runner.os }}-${{ runner.arch }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          path: ${{ runner.temp }}/errtrap
+          retention-days: 7
+          if-no-files-found: ignore

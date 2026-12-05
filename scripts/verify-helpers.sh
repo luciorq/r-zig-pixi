@@ -1,9 +1,10 @@
 # Helpers shared by verify-tree.sh, verify-toolchain.sh, verify-bundle.sh,
-# verify-recommended.sh, hermetic-check.sh, contract-test.sh,
-# unpack-toolchain.sh and vendor-libs.sh (whose Windows walk copies what
-# needed_of names, the imports verify-tree.sh then checks, and which
-# removes what vendored_files names, the files verify-tree.sh counts as
-# conda's), and by pkg-parity.sh and wheel-test.sh (make_recipes). Source
+# verify-recommended.sh, hermetic-check.sh, contract-test.sh and
+# unpack-toolchain.sh (vendored_files is the rule zigbuild/tools/vendor.zig's
+# `vendored` has, the files verify-tree.sh counts as conda's; needed_of
+# reads with the env's tools what vendor.zig's reader reads, its
+# independent check), and by pkg-parity.sh and wheel-test.sh
+# (make_recipes). Source
 # this after env.sh (which sets OS and holds MACOS_MIN, macho_minos and
 # version_gt); do not execute it.
 # Each reads what a binary needs and where it looks for it from the file
@@ -83,12 +84,19 @@ link_object() {
 # The base's files in R_HOME/bin/toolchain besides rzig and its link
 # object, as paths below it: on linux libstdc++'s two shim headers in
 # libstdcxx-shim/, which every C++ compile there takes (rzig's
-# libstdcxx.zig; feat-linux-libstdcxx); none elsewhere. The checks that
+# libstdcxx.zig; feat-linux-libstdcxx); on Windows rzig's copy
+# usr/bin/dlltool.exe, on Rcmd_environ's PATH for rustc (build.zig's
+# installRzig; b15-langs Q2 A), the R tree's and so the standalone base
+# archive's, while conda's r-zig-build-tools and the r-zig-build-tools
+# wheel carry it with the rest of usr/; none on macOS. The checks that
 # the base holds nothing more (verify-tree.sh, verify-bundle.sh,
 # wheel-test.sh, the recipe's package_contents and test-preflight.R)
 # allow these and no other.
 base_extra_files() {
-  case "$PLAT" in linux-*) echo "libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;; esac
+  case "$PLAT" in
+    linux-*) echo "libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;;
+    win-*) echo "usr/bin/dlltool.exe" ;;
+  esac
 }
 
 # The top-level directories of base_extra_files: what the base may hold
@@ -218,17 +226,19 @@ path_re() {
   printf '%s\n' "$re"
 }
 
-# The files vendor-libs.sh vendored from the env $2 into the tree at
-# prefix $1, one path per line, recognised by name, the one rule both
-# scripts use: unix, every file or link directly in <prefix>/lib (the
+# The files the build's vendor step (zigbuild/tools/vendor.zig) vendored
+# from the env $2 into the tree at prefix $1, one path per line,
+# recognised by name, the rule vendor.zig's `vendored` has: unix, every file or link directly in <prefix>/lib (the
 # build installs only directories there) whose name the env's lib/ has;
 # Windows, every DLL in R_HOME/bin/x64 (<prefix>/Library/lib/R/bin/x64,
 # beside R's own DLLs, none of which has a namesake in the env) whose name
 # the env's Library/bin has. A library the env no longer has (a soname
 # bump, after a `pixi update`) is not recognised, and stays in the tree
-# until the tree is removed.
+# until the tree is removed. linux: a copy with a private name
+# (libcurl.rz.4, vendor.zig's privateName) by its env name
+# (libcurl.so.4; b15-release F77, F80).
 vendored_files() {
-  local f
+  local f n
   if [ "$OS" = windows ]; then
     for f in "$1"/Library/lib/R/bin/x64/*.dll; do
       [ -f "$f" ] && [ -f "$2/Library/bin/${f##*/}" ] && printf '%s\n' "$f"
@@ -236,7 +246,11 @@ vendored_files() {
   else
     for f in "$1"/lib/*; do
       [ -d "$f" ] && continue
-      { [ -e "$2/lib/${f##*/}" ] || [ -L "$2/lib/${f##*/}" ]; } && printf '%s\n' "$f"
+      n="${f##*/}"
+      if [ "$OS" = linux ]; then
+        case "$n" in *.rz.*) n="${n/.rz./.so.}" ;; *.rz) n="${n%.rz}.so" ;; esac
+      fi
+      { [ -e "$2/lib/$n" ] || [ -L "$2/lib/$n" ]; } && printf '%s\n' "$f"
     done
   fi
   return 0
@@ -257,11 +271,18 @@ needed_of() {
 # Windows: succeeds when DLL $1 is the system's: an API set name
 # (api-ms-win-*, ext-ms-*, resolved by the loader, no file of that name) or
 # a file in System32. (MSYS file tests ignore case, as the loader does.)
+# The VC++ runtime (vcruntime140*, msvcp140*, vcomp140, concrt140) never
+# is, even where System32 has it: Windows does not ship it (the VC++
+# redistributable does, as on GitHub's images and kappa), so a tree whose
+# binary imports it must hold its own copy (b15-blas F32).
 if [ "$OS" = windows ]; then
   WIN_SYSTEM32="$(cygpath -u "${SYSTEMROOT:-C:\Windows}")/System32"
 fi
 win_system_dll() {
-  case "$1" in [Aa][Pp][Ii]-[Mm][Ss]-[Ww][Ii][Nn]-*|[Ee][Xx][Tt]-[Mm][Ss]-*) return 0 ;; esac
+  case "$1" in
+    [Aa][Pp][Ii]-[Mm][Ss]-[Ww][Ii][Nn]-*|[Ee][Xx][Tt]-[Mm][Ss]-*) return 0 ;;
+    [Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]140*|[Mm][Ss][Vv][Cc][Pp]140*|[Vv][Cc][Oo][Mm][Pp]140.*|[Cc][Oo][Nn][Cc][Rr][Tt]140.*) return 1 ;;
+  esac
   [ -f "$WIN_SYSTEM32/$1" ]
 }
 

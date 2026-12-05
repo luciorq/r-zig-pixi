@@ -1,0 +1,11 @@
+Package: autovars
+Version: 0.1
+Title: A Per-File Flag Through Make's Automatic Variables
+Description: Written for r-zig's stress suite (stress/README.md). Its
+    src/Makevars.win sets f1-CPPFLAGS, which R's Makeconf.win adds to the
+    compile of f1.c alone through ALL_CPPFLAGS' $($*-CPPFLAGS); f1.c does
+    not compile without it.
+License: GPL-3
+Author: r-zig
+Maintainer: r-zig <r-zig@example.invalid>
+OS_type: windows

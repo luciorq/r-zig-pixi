@@ -32,16 +32,18 @@
 //!
 //! Prerequisites: run inside the pixi env (`pixi run build`, or
 //! `pixi run -e full build`/`-e openblas build` for the other profiles) with the R
-//! source tree fetched at build/R-<version> (`zig build fetch`, which
-//! scripts/zig-build.sh runs when the tree is missing: CRAN's tarball,
-//! sha256-checked against scripts/checksums/, zigbuild/tools/fetch.zig).
+//! source tree fetched at build/R-<version> with r-zig's patch series
+//! applied (`zig build fetch`, which scripts/zig-build.sh runs: CRAN's
+//! tarball, sha256-checked against scripts/checksums/, and
+//! zigbuild/patches/R-<version>/, zigbuild/tools/fetch.zig). A tree whose
+//! stamp does not name the series builds nothing (rsource.zig).
 //!
 //! Everything installs directly into the final prefix (zig build --prefix):
 //! <prefix>/lib/R is R_HOME, <prefix>/bin holds the launchers — the same
 //! layout make install produces. That tree is the one that ships
-//! (feat-no-host-paths F1, F1.7): scripts/vendor-libs.sh adds the env's
-//! shared libraries after the build, and package-standalone.sh only
-//! archives it.
+//! (feat-no-host-paths F1, F1.7): the build adds the env's shared
+//! libraries after the bootstrap (vendorSteps, zigbuild/tools/vendor.zig),
+//! and package-standalone.sh only archives it.
 
 const std = @import("std");
 const rspec = @import("zigbuild/rspec.zig");
@@ -54,6 +56,10 @@ const floors = @import("zigbuild/tools/rzig/floors.zig");
 const libcxx_mirror = @import("zigbuild/tools/rzig/libcxx_mirror.zig");
 // The on/off rule for R_ZIG_* switches (R_ZIG_BOOTGATE_LIST here).
 const onoff = @import("zigbuild/tools/rzig/onoff.zig");
+// R's source tree against its patch series (the fetch step's stamp).
+const rsource = @import("zigbuild/tools/rsource.zig");
+// The file ops bootgate runs for the bootstrap and the check (isOp).
+const fsops = @import("zigbuild/tools/fsops.zig");
 const cairo = @import("zigbuild/cairo.zig");
 
 const r_version = "4.6.2";
@@ -243,6 +249,10 @@ const Ctx = struct {
     rzig: std.Build.LazyPath, // rzig_build.Artifacts.bin
     rzig_object: ?rzig_build.LinkObject, // installed beside it (installRzig)
     rzig_shim: ?std.Build.LazyPath, // linux: libstdcxx-shim/ beside it (installRzig)
+    // bootgate (zigbuild/tools/bootgate.zig), built once for the
+    // bootstrap's gate and the file ops of the bootstrap and the check
+    // (fsops.zig): bootgateExe
+    bootgate: ?*std.Build.Step.Compile = null,
 
     /// Link a library this build makes (libR, libRblas, libRlapack). Off
     /// Windows by its file: `linkLibrary` would also add the library's
@@ -362,36 +372,70 @@ pub fn build(b: *std.Build) !void {
     const arena = b.allocator;
     const io = b.graph.io;
 
-    // `zig build fetch` (backlog M-20): R's source tarball from CRAN, then
-    // its CDN, its sha256 checked against scripts/checksums/, extracted to
-    // build/R-<ver> with the empty patch stamp (zigbuild/tools/fetch.zig).
-    // Before everything else: the rest of this configure step reads that
-    // tree, so with no tree only this step (and the error below) exists.
-    const fetch_step = b.step("fetch", "Download R's source (CRAN, then its CDN), check its sha256 and extract it to build/R-" ++ r_version);
+    // `zig build fetch` (backlog M-20, b15-rzig RV5): R's source tarball
+    // from CRAN, then its CDN, its sha256 checked against
+    // scripts/checksums/, extracted to build/R-<ver>, and the patch series
+    // zigbuild/patches/R-<ver>/ applied (zigbuild/tools/fetch.zig, with
+    // zigbuild/patcher/patch.zig; the tree's stamp, rsource.zig, says what
+    // it carries). Before everything else: the rest of this configure step
+    // reads that tree, so with no tree, or one without the series, only
+    // this step (and the error below) exists. -Dfetch-only stops here in
+    // any case (scripts/zig-build.sh), so a fetch never configures the
+    // whole build for nothing.
+    const fetch_step = b.step("fetch", "Download R's source (CRAN, then its CDN), check its sha256, extract it to build/R-" ++ r_version ++ " and apply zigbuild/patches/R-" ++ r_version);
+    // Without a checksum file fetch stops (b15-rzig RV2); this writes it
+    // from the download, for a new R version whose sha256 was checked
+    // against R's announcement and recipe.yaml's.
+    const pin_r_checksum = b.option(bool, "pin-r-checksum", "zig build fetch: write scripts/checksums/R-" ++ r_version ++ ".sha256 from the downloaded tarball when it is missing (a new R version)") orelse false;
+    const fetch_only = b.option(bool, "fetch-only", "Define the fetch step only (scripts/zig-build.sh: `zig build fetch -Dfetch-only`)") orelse false;
+    const patch_dir = "zigbuild/patches/R-" ++ r_version;
     {
-        const fetch_exe = b.addExecutable(.{ .name = "fetch", .root_module = b.createModule(.{
+        const fetch_mod = b.createModule(.{
             .root_source_file = b.path("zigbuild/tools/fetch.zig"),
             .target = b.graph.host,
             .optimize = .ReleaseSafe,
-        }) });
+        });
+        fetch_mod.addImport("patch", b.createModule(.{ .root_source_file = b.path("zigbuild/patcher/patch.zig") }));
+        const fetch_exe = b.addExecutable(.{ .name = "fetch", .root_module = fetch_mod });
         const run = b.addRunArtifact(fetch_exe);
         run.setName("fetch R " ++ r_version);
         run.has_side_effects = true;
         const tar_name = "R-" ++ r_version ++ ".tar.gz";
+        if (pin_r_checksum) run.addArg("--pin");
         run.addArgs(&.{
             rootPath(b, "build/" ++ tar_name),
             rootPath(b, "scripts/checksums/R-" ++ r_version ++ ".sha256"),
             rootPath(b, "build/R-" ++ r_version),
+            rootPath(b, patch_dir),
             "https://cran.r-project.org/src/base/R-4/" ++ tar_name,
             "https://cloud.r-project.org/src/base/R-4/" ++ tar_name,
         });
         fetch_step.dependOn(&run.step);
     }
     const have_src = if (std.Io.Dir.cwd().access(io, rootPath(b, "build/R-" ++ r_version ++ "/VERSION"), .{})) |_| true else |_| false;
-    if (!have_src) {
+    // What the tree carries (rsource.zig): only a tree with this series
+    // builds, so `zig build` alone never builds an unpatched R.
+    const src_state: rsource.State = if (have_src) blk: {
+        const series = rsource.load(arena, io, rootPath(b, patch_dir)) catch |err| {
+            std.debug.print("error: cannot read the patch series {s}: {t}\n", .{ patch_dir, err });
+            return error.PatchSeries;
+        };
+        break :blk try rsource.state(arena, io, rootPath(b, "build/R-" ++ r_version), series.stamp);
+    } else .other;
+    if (fetch_only or src_state != .applied) {
         // Only `zig build fetch` can succeed; any other step says why.
-        const fail = b.addFail("R source tree not found at build/R-" ++ r_version ++ ": run `zig build fetch` first (scripts/zig-build.sh does)");
-        b.getInstallStep().dependOn(&fail.step);
+        if (!fetch_only) {
+            // This graph depends on the tree, which zig's configure cache
+            // does not see (its key is the -D options and the build files):
+            // a cached refusal would outlive the `zig build fetch` it asks
+            // for. -Dfetch-only's graph does not depend on the tree.
+            b.graph.poisonCache();
+            const fail = b.addFail(if (!have_src)
+                "R source tree not found at build/R-" ++ r_version ++ ": run `zig build fetch` first (scripts/zig-build.sh does)"
+            else
+                "build/R-" ++ r_version ++ " does not carry the patch series " ++ patch_dir ++ " (its stamp, .r-zig-patches): run `zig build fetch`, which applies it (scripts/zig-build.sh does)");
+            b.getInstallStep().dependOn(&fail.step);
+        }
         _ = b.option([]const u8, "prefix", "The same directory as --prefix (zig 0.17's configure step does not see --prefix): R's install tree");
         _ = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal");
         _ = b.option(Blas, "blas", "BLAS/LAPACK flavor: internal (default) or openblas");
@@ -685,6 +729,17 @@ pub fn build(b: *std.Build) !void {
     // R's own build keeps the absolute values (ctx.subst).
     try ctx.mk_subst.put("CPPFLAGS", "");
     try ctx.mk_subst.put("LDFLAGS", "");
+    // Makeconf's LIBS (`R CMD config --ldflags`, which a front end such as
+    // rpy2's API mode, littler or RInside links with) keeps only the C
+    // library's own -lm -ldl -lrt -lpthread on every channel (b15-wheel
+    // W1, F46; decision WD5 a): libR names its own libraries (DT_NEEDED,
+    // LC_LOAD_DYLIB) and its rpath finds them, so a front end needs -lR
+    // alone, and the standalone tree and the wheel hold the env's
+    // libraries under their soname only (no libpcre2-8.so for
+    // -lpcre2-8). R's configure strips the static ones on darwin for the
+    // same reason (configure.ac: "not part of a binary distribution").
+    // R's own link keeps the S-table's LIBS (ctx.subst).
+    try ctx.mk_subst.put("LIBS_PKGS", try makeconfLibs(b.allocator, try substKey(&ctx, "LIBS_PKGS")));
     // openblas has no vendored config of its own (F3.2: a link-time swap),
     // so it inherits the internal-BLAS S-table, and with it Makeconf's
     // BLAS_LIBS `-lRblas` and LAPACK_LIBS `-lRlapack`: since backlog M-23
@@ -710,8 +765,8 @@ pub fn build(b: *std.Build) !void {
     // ------------------------------------------------------------------
     const geninc = b.addWriteFiles();
     {
-        // The vendored config.h, with the two lines that name the
-        // capture's compilers rewritten for this build's (setDefine).
+        // The vendored config.h, with its two compiler lines (CC_VER and
+        // FC_VER, placeholders there) naming this build's (setDefine).
         const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{config_dir})), b.allocator, .limited(4 * 1024 * 1024));
         _ = geninc.add("config.h", try setDefine(b, try setDefine(b, try tcltkConfigH(&ctx, raw), "CC_VER", ctx.cc_ver), "FC_VER", ctx.fc_ver));
     }
@@ -947,7 +1002,7 @@ pub fn build(b: *std.Build) !void {
         // equivalent of the first two -I's.
         const m = newCMod(&ctx);
         // library/tcltk/libs/tcltk.so, as newPkgMod's: R_HOME/lib and
-        // <prefix>/lib, where vendor-libs.sh puts libtcl and libtk.
+        // <prefix>/lib, where vendorSteps puts libtcl and libtk.
         ctx.relRPaths(m, .pkglibs);
         ctx.linkSibling(m, ctx.libR); // as newPkgMod's
         m.addIncludePath(ctx.geninc);
@@ -960,24 +1015,23 @@ pub fn build(b: *std.Build) !void {
         // linux: conda-forge's libtcl8.6.so and libtk8.6.so carry no
         // DT_SONAME, and for such a library lld records in DT_NEEDED the
         // path it was given, which zig makes the env's absolute one. So
-        // tcltk.so named the build machine, vendor-libs.sh's walk (ldd, by
-        // name) never copied the two, and anywhere else library(tcltk)
-        // failed in dyn.load. The link takes copies that carry their own
-        // file name as DT_SONAME instead (patchelf, in the cache, used for
-        // this link only, never installed): tcltk.so then needs them by
-        // name, through its relative rpath in <prefix>/lib, where
-        // vendor-libs.sh copies the env's. (macOS: their install names are
-        // @rpath/..., nothing to do.)
+        // tcltk.so named the build machine, the vendor walk (by name) never
+        // copied the two, and anywhere else library(tcltk)
+        // failed in dyn.load. The link takes zig-built stand-ins for the
+        // two instead (soStub, used for this link only, never installed):
+        // tcltk.so then needs them by name, through its relative rpath in
+        // <prefix>/lib, where vendorSteps copies the env's, and its
+        // Tcl and Tk references, left undefined by the link, bind to those
+        // at load time. (Until build 15 a patchelf copy of each with its
+        // file name as DT_SONAME, b15-rzig RV8. macOS: their install names
+        // are @rpath/..., nothing to do.)
         var libs = std.ArrayList(u8).empty;
         var lt = std.mem.tokenizeScalar(u8, ctx.subst.get("TCLTK_LIBS").?, ' ');
         while (lt.next()) |tok| {
-            if (ctx.os == .linux and (std.mem.eql(u8, tok, "-ltcl8.6") or std.mem.eql(u8, tok, "-ltk8.6"))) {
-                const so = b.fmt("lib{s}.so", .{tok[2..]});
-                const named = b.addSystemCommand(&.{ "patchelf", "--set-soname", so, "--output" });
-                named.setName(b.fmt("{s} with DT_SONAME", .{so}));
-                const copy = named.addOutputFileArg(so);
-                named.addFileArg(.{ .cwd_relative = ctx.absSub("{s}/lib/{s}", .{ ctx.conda, so }) });
-                m.addObjectFile(copy);
+            if (ctx.os == .linux and std.mem.eql(u8, tok, "-ltcl8.6")) {
+                m.addObjectFile(soStub(&ctx, "tcl8.6", "Tcl_CreateInterp"));
+            } else if (ctx.os == .linux and std.mem.eql(u8, tok, "-ltk8.6")) {
+                m.addObjectFile(soStub(&ctx, "tk8.6", "Tk_Init"));
             } else {
                 try libs.appendSlice(arena, tok);
                 try libs.append(arena, ' ');
@@ -1002,6 +1056,9 @@ pub fn build(b: *std.Build) !void {
             try flags.appendSlice(arena, ctx.path_flags);
             try flags.appendSlice(arena, &.{ "-std=gnu23", "-fno-sanitize=undefined", "-O2", "-DHAVE_CONFIG_H" });
             if (ctx.openmp) try flags.append(arena, "-fopenmp");
+            // the tree's fontconfig configuration, loaded by the module
+            // itself (patch 0020; b15-release R-D63)
+            if (shipsFonts(&ctx, io)) try flags.append(arena, "-DR_ZIG_FONTCONFIG");
             var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_CPPFLAGS").?, ' ');
             while (it.next()) |tok| try flags.append(arena, tok);
             try flags.append(arena, ctx.absSub("-I{s}/include/libpng16", .{conda}));
@@ -1022,6 +1079,9 @@ pub fn build(b: *std.Build) !void {
         ctx.linkSibling(cairo_mod, ctx.libR);
         ctx.relRPaths(cairo_mod, .pkglibs);
         applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("CAIRO_LIBS").?);
+        // patch 0020 calls fontconfig itself (linux's CAIRO_LIBS names it
+        // not, macOS's does)
+        if (shipsFonts(&ctx, io)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
         // full only: rbitmap.c's HAVE_JPEG/HAVE_TIFF branches (from the
         // per-variant config.h) need libjpeg/libtiff — CAIRO_LIBS doesn't
         // carry them (only -lpng16), BITMAP_LIBS does (slim's BITMAP_LIBS is
@@ -1046,8 +1106,8 @@ pub fn build(b: *std.Build) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(ctx.libR.getEmittedBin(), lib_dir, libR_name).step);
     if (ctx.rblas) |rblas| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), lib_dir, libRblas_name).step);
     if (ctx.rlapack) |rlapack| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack.getEmittedBin(), lib_dir, libRlapack_name).step);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mod_lapack.getEmittedBin(), modules_dir, "lapack.so").step);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mod_internet.getEmittedBin(), modules_dir, "internet.so").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_lapack, "lapack.so").getEmittedBin(), modules_dir, "lapack.so").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_internet, "internet.so").getEmittedBin(), modules_dir, "internet.so").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rbin.getEmittedBin(), .{ .custom = "lib/R/bin/exec" }, "R").step);
     // Rscript: the POSIX sh emulator, not the compiled Rscript, which
     // embeds R_HOME as a build path (F1.4). bin/R likewise is a
@@ -1061,7 +1121,7 @@ pub fn build(b: *std.Build) !void {
     // compile-time OpenMP files are the compilers group's, TC/openmp/
     // (B22): both come from the toolchain tree zigbuild/toolchain/build.zig
     // installs, not from this build. libomp itself stays in the base
-    // (B21): libR links it where R has OpenMP, and vendor-libs.sh copies it
+    // (B21): libR links it where R has OpenMP, and vendorSteps copies it
     // into <prefix>/lib.
     // The env's runtime data, for a tree that is not the env: the CA
     // bundle (etc/Renviron names it, finalRenviron), fontconfig's
@@ -1073,9 +1133,9 @@ pub fn build(b: *std.Build) !void {
     // ------------------------------------------------------------------
     const libstage = try installStaticTree(&ctx, io);
     for (pkg_libs.items) |pl| {
-        _ = libstage.addCopyFile(pl.lib.getEmittedBin(), ctx.absSub("{s}/libs/{s}.so", .{ pl.pkg, pl.pkg }));
+        _ = libstage.addCopyFile(macShlib(&ctx, pl.lib, b.fmt("{s}.so", .{pl.pkg})).getEmittedBin(), ctx.absSub("{s}/libs/{s}.so", .{ pl.pkg, pl.pkg }));
     }
-    if (mod_cairo) |mc| _ = libstage.addCopyFile(mc.getEmittedBin(), "grDevices/libs/cairo.so");
+    if (mod_cairo) |mc| _ = libstage.addCopyFile(macShlib(&ctx, mc, "cairo.so").getEmittedBin(), "grDevices/libs/cairo.so");
 
     // ------------------------------------------------------------------
     // Bootstrap: sequenced R runs (the R-level half make used to drive)
@@ -1120,10 +1180,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // Only a handful of @VAR@ tokens exist at all (found by grepping the
     // vendored file directly, not assumed): CC_VER/FC_VER/VERSION in
     // config.h, PACKAGE_VERSION/RMATH_HAVE_WORKING_LOG1P in Rmath.h0.in.
+    // CC_VER and FC_VER: applyVariantConfig, as on unix.
     try ctx.subst.put("VERSION", r_version);
     try ctx.subst.put("PACKAGE_VERSION", r_version);
-    try ctx.subst.put("CC_VER", ctx.cc_ver);
-    try ctx.subst.put("FC_VER", ctx.fc_ver);
     try ctx.subst.put("RMATH_HAVE_WORKING_LOG1P", "# define HAVE_WORKING_LOG1P 1");
     // libgnuintl.h.in's 4 tokens — gnuwin32's own Makefile.win generates
     // libgnuintl.h from this .in via the exact same 4 sed substitutions
@@ -1476,7 +1535,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // default to 1 on every platform. Packages get OpenMP where Makeconf
     // offers SHLIB_OPENMP_*FLAGS = -fopenmp (the S-table's), and rzig
     // links them against the same libomp: libomp.dll in the base
-    // (vendor-libs.sh), omp.h and libomp.lib in the compilers group's
+    // (vendorSteps), omp.h and libomp.lib in the compilers group's
     // TC/openmp/ (zigbuild/toolchain/build.zig). minimal: none of it.
     linkOmp(ctx, r_final_mod);
     const libR = addSharedLib(ctx, "R", r_final_mod);
@@ -2055,8 +2114,9 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     try ctx.subst.put("CSTD", "-std=gnu2x");
     try ctx.subst.put("EOPTS", "");
     try ctx.subst.put("SANOPTS", "");
-    // SHLIB_OPENMP_*FLAGS. vendor-libs.sh reads this line back: where it
-    // offers OpenMP, the base gets libomp.dll, and rzig then counts the
+    // SHLIB_OPENMP_*FLAGS. Where it offers OpenMP (the variant table's
+    // openmp_pkgs, which checkVariantConfig holds it to), the base gets
+    // libomp.dll (vendorSteps), and rzig then counts the
     // compilers group's TC/openmp/ (feat-standalone-toolchain B40).
     try ctx.subst.put("OPENMP", ctx.subst.get("SHLIB_OPENMP_CFLAGS").?);
     try ctx.subst.put("PTHREAD", "-pthread");
@@ -2095,6 +2155,26 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     const mkc_wf = b.addWriteFiles();
     const mkc_out = mkc_wf.add("Makeconf", mkc);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(mkc_out, ctx.rhomeInstallDir("etc/x64"), "Makeconf").step);
+    // etc/x64/Makevars.site (b15-langs Q2 A, F17): cargo's linker for a
+    // package whose Makevars.win exports its own CARGO_LINKER to cargo
+    // (savvy's template and string2path: `CARGO_LINKER =
+    // x86_64-w64-mingw32.static.posix-gcc.exe`, Rtools' name, which r-zig
+    // has not): R_ZIG_CARGO_LINKER when set and not empty, as for
+    // Rcmd_environ's CARGO_TARGET_<T>_LINKER (rustEnv), else R's gcc.exe,
+    // rzig. R CMD INSTALL runs make with `-f Makevars.win -f Makeconf -f
+    // Makevars.site -f winshlib.mk` then the user's Makevars, so this
+    // assignment wins over the package's and a user Makevars' over it;
+    // R_MAKEVARS_SITE names another file (or, set empty, none) instead.
+    // $(R_HOME), so the tree stays relocatable. rzig build (tier 1) reads
+    // it as make would (pkgplan.zig; makefile.zig has $(or)), an
+    // assignment of a variable no compile line names.
+    const site_wf = b.addWriteFiles();
+    const site = site_wf.add("Makevars.site",
+        \\## r-zig: cargo's linker for packages whose Makevars.win exports CARGO_LINKER (Rtools' gcc there): R_ZIG_CARGO_LINKER, else R's C compiler.
+        \\CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)
+        \\
+    );
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc/x64"), "Makevars.site").step);
 
     // Library/bin/R.bat and Rscript.bat: a conda env's activation puts
     // Library/bin on PATH, never Library/lib/R/bin/x64, so without these
@@ -2138,8 +2218,8 @@ fn compiledBy(b: *std.Build) ![]const u8 {
 /// The first line of `<compiler> --version`, as R's configure reads CC_VER
 /// and FC_VER (R_compiled_by()'s two strings): "clang version 22.1.8 (...)"
 /// from zig 0.17's `zig cc`, "flang version 23.1.5" from flang. Read from
-/// the compilers of this build on every OS: the vendored config.h names
-/// the compilers of the day it was captured, and gnuwin32's names none.
+/// the compilers of this build on every OS: no vendored config.h names
+/// one (checkCompilerPlaceholders).
 fn versionLine(b: *std.Build, argv: []const []const u8) []const u8 {
     const out = b.run(argv);
     return std.mem.trim(u8, out[0 .. std.mem.indexOfAny(u8, out, "\r\n") orelse out.len], " \t");
@@ -2352,11 +2432,8 @@ fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win
     // unix, installed under the Windows R_HOME layout.
     installCommonPayload(ctx);
 
-    // No utils/iconvlist on Windows, as upstream (utils/Makefile.win has
-    // no iconvlist target, unlike Makefile.in's `iconv -l`): config.h's
-    // HAVE_ICONVLIST makes iconvlist() return Riconv.dll's own list, and R
-    // reads the file only when that list is empty (base's New-Internal.R).
-    // No recipe package has an iconv.exe (b13-leftovers item 1).
+    // No utils/iconvlist, as on unix (installStaticTree says why);
+    // upstream's utils/Makefile.win has no iconvlist target either.
 
     return libstage;
 }
@@ -2395,6 +2472,11 @@ fn winDlltool(ctx: *const Ctx, def: std.Build.LazyPath, dllname: []const u8, out
     lib_run.setName(b.fmt("win import library for {s}", .{dllname}));
     // the zig that runs this build: rzig's dlltool runs `zig dlltool`
     lib_run.setEnvironmentVariable("ZIG_BIN", b.graph.zig_exe);
+    // the step now holds the whole environment, its key too: without
+    // pixi's and cmd's per-run values it stays cached, so R's DLLs and the
+    // bootstrap after them are not made again on every build (b15-release
+    // F41: a rebuilt Windows base was another zip each time)
+    dropVolatileEnv(lib_run);
     lib_run.addArgs(&.{ "dlltool", "--dllname", dllname, "--input-def" });
     lib_run.addFileArg(def);
     lib_run.addArg("--output-lib");
@@ -2432,17 +2514,15 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 
     const dir = wf.getDirectory();
 
-    const chmod = b.addSystemCommand(&.{"chmod"});
-    chmod.setName("chmod +x check bin/R");
-    chmod.addArg("+x");
+    // bootgate's ops (fsops.zig), not chmod (b15-rzig RV6)
+    const chmod = fileOp(ctx, "chmod +x check bin/R", &.{"@executable"});
     chmod.addFileArg(dir.path(b, "bin/R"));
     chmod.step.dependOn(&wf.step);
     chmod.step.dependOn(r_top);
 
     // zig cache artifacts can be read-only; make needs to write .Rout files
     // (and directories to create Examples/*.Rd, .Rin etc) under this tree.
-    const chmod_w = b.addSystemCommand(&.{ "chmod", "-R", "u+w" });
-    chmod_w.setName("chmod -R u+w check tree");
+    const chmod_w = fileOp(ctx, "chmod -R u+w check tree", &.{"@writable"});
     chmod_w.addDirectoryArg(dir);
     chmod_w.step.dependOn(&chmod.step);
 
@@ -2481,7 +2561,8 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 /// include then looks for src/gnuwin32/MkRules in the installed tree.
 ///
 /// The stand-in is made fresh on every run, in the output directory of
-/// a first step (removed, then copied again): the files written here
+/// a first step (removed, then copied again, by bootgate's @fresh-tree,
+/// fsops.zig: no sh, rm or cp from PATH; b15-rzig RV6): the files written here
 /// (a WriteFiles in the zig cache, which make never writes to) plus R's
 /// tests directory, copied from the R source. make writes into that
 /// copy, so each run starts from R's own files and nothing an earlier
@@ -2519,8 +2600,8 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 ///
 /// The environment is pixi's, as for the build, and the tree is the one
 /// that ships (F1.7): R.dll's DLLs are in bin/x64, which Windows searches
-/// before PATH (zig-build.sh runs vendor-libs.sh before and after zig
-/// build), and Tcl/Tk in R_HOME/Tcl (installEnvRuntime). MY_TCLTK and
+/// before PATH (vendorSteps copies them after the bootstrap, which the
+/// check follows), and Tcl/Tk in R_HOME/Tcl (installEnvRuntime). MY_TCLTK and
 /// TCL_LIBRARY are removed, as a user's would be absent: with MY_TCLTK
 /// set, tcltk's .onLoad (src/library/tcltk/R/windows/zzz.R) never looks
 /// at R_HOME/Tcl, and TCL_LIBRARY would point Tcl at other scripts. So
@@ -2544,12 +2625,10 @@ fn addCheckStepWindows(ctx: *Ctx, r_top: *std.Build.Step) void {
         _ = wf.add(b.fmt("bin/x64/{s}", .{exe}), b.fmt("#!/bin/sh\nexec \"{s}/bin/x64/{s}.exe\" \"$@\"\n", .{ ctx.rhome, exe }));
     }
 
-    const fresh = b.addSystemCommand(&.{ "sh", "-c", "rm -rf \"$3\" && cp -R \"$1\" \"$3\" && cp -R \"$2\" \"$3/tests\"", "check-tree" });
-    fresh.setName("check: fresh tests tree");
-    fresh.addDirectoryArg(wf.getDirectory());
-    fresh.addDirectoryArg(ctx.path("tests"));
+    const fresh = fileOp(ctx, "check: fresh tests tree", &.{"@fresh-tree"});
     const tests = fresh.addOutputDirectoryArg("check").path(b, "tests");
-    fresh.has_side_effects = true;
+    fresh.addDirectoryArg(wf.getDirectory());
+    fresh.addPrefixedDirectoryArg("tests=", ctx.path("tests"));
     fresh.step.dependOn(r_top);
 
     const check = b.step("check", "Run R's regression suite (Examples/Specific/Reg) against the zig-built R");
@@ -2694,7 +2773,7 @@ fn newCMod(ctx: *const Ctx) *std.Build.Module {
         .link_libc = true,
         .pic = true,
         .sanitize_c = .off,
-        // No debug info in R's binaries on linux and macOS, in every
+        // No debug info in R's binaries, on every OS and in every
         // variant (the user, 2026-10-08: "D1: Strip Linux debug info";
         // fix-no-build-leftovers PLAN.md). R's own DWARF names no build
         // path (filePathFlags), but zig builds its runtime libraries
@@ -2704,13 +2783,18 @@ fn newCMod(ctx: *const Ctx) *std.Build.Module {
         // cache, and the binary names those files (N_OSO entries,
         // absolute paths that zig's Mach-O linker writes as they are).
         // Size: ReleaseFast carries full DWARF otherwise (linux libR.so
-        // 11.3 MiB, 3.3 MiB without). Windows as before (unset): the debug
-        // info goes to a .pdb beside each DLL in zig's cache, which
-        // nothing installs, and the DLL names only that file's name.
-        .strip = switch (ctx.os) {
-            .linux, .macos => true,
-            .windows => null,
-        },
+        // 11.3 MiB, 3.3 MiB without). Windows too since b15-release F69:
+        // with debug info, zig 0.17 links each DLL and EXE with -DEBUG
+        // -PDB:<its zig cache dir>\<name>.pdb -BREPRO; the .pdb holds the
+        // objects' random temporary names in zig's cache and the cache
+        // directories of the output and the import libraries, lld's GUID
+        // for it is a hash of it, and -BREPRO's PE timestamp a hash of the
+        // binary with that GUID. So a relink into another cache directory
+        // (zig's cache does that at random, F69) gave 20 other bytes, as
+        // two builds in fresh caches did (I: the PE part of N15-4).
+        // Stripped, a binary has no CodeView record and its timestamp is
+        // the hash of its code alone. The .pdb was never installed.
+        .strip = true,
     });
     // LDFLAGS from Makeconf: -L$CONDA/lib -Wl,-rpath,$CONDA/lib on every
     // link (addCondaLibPath skips the rpath half on Windows — see its
@@ -2824,45 +2908,48 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///   - PATH: R's own installer line, which R's file ships commented out
 ///     with Rtools' directories (R_RTOOLS45_PATH), with the build-tools
 ///     group's usr/bin in Rtools' place (feat-standalone-toolchain B25):
-///     the sh, make and the rest R's makefiles run come first, unless
-///     R_CUSTOM_TOOLS_PATH names others, as R intends. rcmdfn.c then puts
-///     R_HOME/bin/x64 before it. Right after the group's usr/bin comes
-///     R_HOME/../../usr/bin, R's own conda env's MSYS dir (R_HOME is
-///     <env>/Library/lib/R, so <env>/Library/usr/bin, where the m2
-///     packages are), so that its sh, sed and make answer whatever the
-///     caller's PATH puts first: with Git for Windows' usr\bin before the
-///     activated env, Git's sed (a second msys-2.0.dll) wrote tmp.def from
-///     offset 0 under m2's sh and R CMD SHLIB exited 0 with no DLL
-///     (PHASE7 F2 b, kappa 2026-10-21). R sessions (patch 0014) put the
-///     same directory, spelled without "..", before these entries: R's own
-///     command search (run.c's expandcmd, Sys.which) rejects a match in an
-///     entry whose ".." shortens it by more than ten characters, as this
-///     one's do; programs R CMD starts resolve it. One line on every
-///     channel: in the standalone tree, <top>/Library/lib/R, it names
-///     <top>/Library/usr/bin, inside the install and never created, as
-///     usr/bin is without the group; each channel has one of the two, so
-///     one MSYS runtime. A
-///     missing directory is harmless: a tree without the group keeps the
-///     tools already on PATH (Rtools). Between the two, the extras
-///     group's cmake/bin (feat-extras-group): a package's configure or
-///     makefile runs plain `cmake`; absent in a conda env, whose own
-///     cmake (r-zig-extras' dependency, Library/bin) is on PATH already.
-///     R_CUSTOM_TOOLS_PATH replaces this entry too. B25's line names R_HOME inside the
-///     default, which would stay unexpanded, hence R_ZIG_TOOLS_PATH. Its
-///     last entry is the MSYS dir of the env R_ZIG_TOOLCHAIN_ENV names
-///     (build 13), through R_ZIG_TOOLCHAIN_ROOT, whose default is R's own
-///     env, R_ZIG_ENV_ROOT (R_HOME/../../..): Renviron.c's subterm gives
-///     "" for an unset variable without a default, and the entry was then
-///     /Library/usr/bin, a directory at the root of the current drive
+///     the sh, make and the rest R's makefiles run (busybox-w32, GNU make,
+///     zip and pkgconf, built with zig; b15 decision ND-D1 a) come first,
+///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: another
+///     userland, such as Rtools45's or Git for Windows' usr\bin (r-zig
+///     ships no MSYS2 path since build 15, b15 ND-D1 e). rcmdfn.c then puts
+///     R_HOME/bin/x64 before it. One line on every channel: a conda env's
+///     r-zig-build-tools, the standalone build-tools archive and the
+///     r-zig-build-tools wheel all put the tools in R_HOME/bin/toolchain/usr/bin.
+///     A missing directory is harmless: a tree without the group keeps the
+///     tools already on PATH (Rtools). After it the extras group's
+///     cmake/bin (feat-extras-group): a package's configure or makefile
+///     runs plain `cmake`; absent in a conda env, whose own cmake
+///     (r-zig-extras' dependency, Library/bin) is on PATH already. Last the
+///     build tools of the env R_ZIG_TOOLCHAIN_ENV names (build 13; its
+///     r-zig-build-tools' since build 15, ND-D4 a, as etc/Renviron on
+///     unix and base's Rprofile in sessions, patch 0014), through
+///     R_ZIG_TOOLCHAIN_ROOT, whose default is R's own env,
+///     R_ZIG_ENV_ROOT (R_HOME/../../..): Renviron.c's subterm gives "" for
+///     an unset variable without a default, and the entry was then a
+///     directory at the root of the current drive
 ///     (chore-review-consistency B2). Both are quoted, so a Windows path
 ///     with backslashes in R_ZIG_TOOLCHAIN_ENV keeps them.
+///     R_CUSTOM_TOOLS_PATH replaces all three. B25's line names R_HOME
+///     inside the default, which would stay unexpanded, hence
+///     R_ZIG_TOOLS_PATH. Until build 14 the MSYS2 tools were the default,
+///     and the line also named R's env's own MSYS dir, R_HOME/../../usr/bin
+///     (<env>/Library/usr/bin, the m2 packages'), right after the group's,
+///     so that Git for Windows' MSYS tools earlier on PATH could not
+///     shadow them (PHASE7 F2 b). The native tools need no such entry:
+///     GNU make for Windows starts a recipe's program from its own
+///     directory first, and busybox's sh runs its applets itself.
 ///   - CMAKE_GENERATOR: CMake builds of a package's bundled library
 ///     (RcppParallel's TBB, Rhdf5lib's HDF5 through biocmake) pass no -G,
 ///     and conda-forge's cmake then picks NMake Makefiles ("make: invalid
-///     option -- ?"). MSYS Makefiles are makefiles for make and sh, which
-///     R runs packages' own makefiles with: the build-tools group's make
-///     and sh (R_HOME/bin/toolchain/usr/bin; in a conda env m2's, in
-///     Library/usr/bin).
+///     option -- ?"). Unix Makefiles are makefiles for make and sh, which
+///     R runs packages' own makefiles with, with C:/ paths, which GNU make
+///     for Windows reads (b14-l4 D4, F17); MSYS Makefiles, the default
+///     until build 14, write /C/ paths for MSYS2's make (an MSYS2 userland
+///     in R_CUSTOM_TOOLS_PATH wants CMAKE_GENERATOR="MSYS Makefiles").
+///   - CONFIG_SHELL: sh, the build tools' (busybox's), for autoconf
+///     configure scripts that look for a better shell (b14-l4 D5, patch
+///     0018's opt-in in build 14).
 ///   - RC: CMake compiles a .rc file (TBB's) with RC, else a windres on
 ///     PATH, where there is none; R's is rzig's windres.exe beside gcc.exe
 ///     (binutils.zig: zig rc, which preprocesses itself, so no RCFLAGS
@@ -2920,8 +3007,9 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     directory once more, which only repeats a search. Renviron expands
 ///     a nested default only when it is one whole ${...} term, hence
 ///     R_ZIG_PKG_CONFIG_LIBDIR.
-/// CMAKE_GENERATOR, RC, UserNM, PKG_CONFIG_PATH's tail, PKG_CONFIG_LIBDIR,
-/// R_TOOLS_SOFT, LOCAL_SOFT and CMAKE_TOOLCHAIN_FILE are defaults:
+/// CMAKE_GENERATOR, CONFIG_SHELL, RC, UserNM, PKG_CONFIG_PATH's tail,
+/// PKG_CONFIG_LIBDIR, R_TOOLS_SOFT, LOCAL_SOFT and CMAKE_TOOLCHAIN_FILE
+/// are defaults:
 /// one set in the environment wins (`${VAR-default}`), in double quotes:
 /// unquoted, R's environ reader (Renviron.c) takes each `\` of the
 /// expanded value as an escape, and a user's `C:\x\nm.exe` or
@@ -2940,17 +3028,21 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         "## r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed.",
         b.fmt("R_ZIG_LIBS=${{R_HOME}}/../../zig-libs/{s}", .{zig_libs}),
         "## r-zig: the build tools first on PATH (feat-standalone-toolchain B25): R's",
-        "## installer line, with the build-tools group's usr/bin in Rtools' place,",
-        "## then the extras group's cmake, then a conda env's MSYS dir (Library/usr/bin; PHASE7 F2 b),",
-        "## then that of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's,",
-        "## R_ZIG_ENV_ROOT); then zig-libs' bin (zig-protobuf's protoc, which protolite",
-        "## calls by name; b14 libs request).",
+        "## installer line, with the build-tools group's usr/bin in Rtools' place",
+        "## (busybox-w32, GNU make, zip, pkgconf), then the extras group's cmake, then the",
+        "## build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's,",
+        "## R_ZIG_ENV_ROOT); R_CUSTOM_TOOLS_PATH replaces the three (an MSYS2 userland).",
+        "## Then zig-libs' bin (zig-protobuf's protoc, which protolite calls by name;",
+        "## b14 libs request).",
         "R_ZIG_ENV_ROOT=${R_HOME}/../../..",
         "R_ZIG_TOOLCHAIN_ROOT=\"${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}\"",
-        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_HOME}/../../usr/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/usr/bin\"",
+        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin\"",
         "PATH=\"${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/\"",
-        "## r-zig: CMake for packages that build a bundled library with it.",
-        "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-MSYS Makefiles}\"",
+        "## r-zig: CMake for packages that build a bundled library with it: makefiles for",
+        "## the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles).",
+        "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-Unix Makefiles}\"",
+        "## r-zig: the build tools' sh for autoconf scripts that look for a better shell.",
+        "CONFIG_SHELL=\"${CONFIG_SHELL-sh}\"",
         "R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe",
         "RC=\"${RC-${R_ZIG_RC}}\"",
         "## r-zig: R CMD check reads objects' symbols with UserNM, else nm on PATH.",
@@ -2978,7 +3070,116 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         try out.appendSlice(b.allocator, line);
         try out.appendSlice(b.allocator, eol);
     }
+    try rustEnv(ctx, &out, eol);
     return out.items;
+}
+
+/// Rust's names for R's platform, the host triples of a rustc that builds
+/// R's packages (rustEnv). Windows: x86_64-pc-windows-gnu and
+/// x86_64-pc-windows-gnullvm, rustup's two MinGW hosts and the two a
+/// package asks for with --target (rextendr's template and gifski: gnullvm
+/// when R_COMPILED_BY says clang, as r-zig's does; savvy's template, tok
+/// and string2path: gnu; b15-langs F21); aarch64-pc-windows-gnullvm,
+/// Rust's only MinGW target on ARM64 (F26). Never *-pc-windows-msvc,
+/// conda-forge's Windows rustc: rzig is no MSVC-flavor linker and zig ships
+/// no MSVC libraries, so an MSVC host keeps its own linker (F15).
+fn rustTargets(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) []const []const u8 {
+    const a64 = arch == .aarch64;
+    return switch (os) {
+        .linux => if (a64) &.{"aarch64-unknown-linux-gnu"} else &.{"x86_64-unknown-linux-gnu"},
+        .macos => if (a64) &.{"aarch64-apple-darwin"} else &.{"x86_64-apple-darwin"},
+        .windows => if (a64) &.{"aarch64-pc-windows-gnullvm"} else &.{ "x86_64-pc-windows-gnu", "x86_64-pc-windows-gnullvm" },
+        else => &.{},
+    };
+}
+
+/// Rust under R CMD (b15-langs, decisions Q1 A, Q2 A, Q3 A; first form
+/// b15-stress ST4): etc/Renviron's (unix, finalRenviron) and
+/// etc/Rcmd_environ's (Windows, rcmdEnviron) lines that make rzig cargo's
+/// linker for R's platform (CARGO_TARGET_<TRIPLE>_LINKER: build scripts,
+/// proc-macros, a cdylib) and cc-rs's C and C++ compilers and archiver
+/// (CC_<triple>, CXX_<triple>, AR_<triple>, which cc-rs reads before CC,
+/// CXX and AR), so every link and every C and C++ compile of a package's
+/// cargo build is R's; rzig's rust.zig takes rustc's and cc-rs's words.
+/// Per Rust host triple of R's platform (rustTargets):
+///   R_ZIG_CC, R_ZIG_CXX, R_ZIG_AR       R's tools (zig-cc, zig-cxx,
+///                                       zig-ar; Windows gcc.exe, g++.exe,
+///                                       ar.exe), helpers: R's reader
+///                                       expands a nested default only as
+///                                       one whole ${...} term
+///   CARGO_TARGET_<T>_LINKER=${R_ZIG_CARGO_LINKER-${R_ZIG_CC}}
+///   CC_<t>=${R_ZIG_CARGO_CC-${R_ZIG_CC}}, CXX_<t>, AR_<t> likewise
+///   MACOSX_DEPLOYMENT_TARGET=13.0       macOS: R's floor (floors.macos),
+///                                       which rzig's -target says for
+///                                       every object it makes already;
+///                                       rustc builds its own objects for
+///                                       it, cc-rs passes the same
+///                                       -mmacosx-version-min (its default
+///                                       is 11.0 on arm64, 10.7 on
+///                                       x86_64), and CMake takes it as
+///                                       its deployment target (F6)
+/// Unconditional: R's reader assigns every line (Renviron.c's setenv with
+/// overwrite), so a CARGO_TARGET_<T>_LINKER that conda-forge rust's
+/// activation set (x86_64-conda-linux-gnu-cc) or a user set before R
+/// started is replaced (R1, F1). The opt-out is R_ZIG_CARGO_LINKER,
+/// R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR, each naming the tool
+/// to use instead, one tool at a time (F8): unset, R's tool; set to a
+/// command, that command. Never empty, on any OS: unix's bin/Rcmd sources
+/// etc/Renviron with sh first (patch 0008), which exports the variable
+/// empty, and R's reader then skips the line, so cargo or cc-rs gets an
+/// empty name under R CMD (in a plain R session the line is skipped and the
+/// earlier value stays): cargo passes rustc `-C linker=` with no name and
+/// every link stops ("couldn't extract file stem from specified linker"),
+/// and cc-rs takes an empty name as unset and runs its own default (cc,
+/// c++, ar); Windows' Rcmd_environ line is quoted, so R's
+/// reader writes `""`, and Rcmd's putenv with an empty value removes the
+/// variable (R 4.6.1 src/main/Renviron.c's Putenv, under
+/// RENVIRON_WIN32_STANDALONE; src/gnuwin32/fixed/h/config.h's
+/// HAVE_PUTENV_UNSET2), so cargo or cc-rs falls back to its own default,
+/// not to the value set before R CMD started. R's reader has no
+/// conditional, so no 0/1 switch can choose between R's value and the
+/// environment's: a user who wants conda's linker names it
+/// (R_ZIG_CARGO_LINKER=$CARGO_TARGET_..._LINKER before R starts). cc-rs
+/// reads <TOOL>_<triple> before <TOOL>_<triple with _ for ->; only the
+/// second is set: GNU make (4.4.1, R CMD INSTALL's) does not pass a
+/// variable whose name has a `-` to its recipes, so the first never reaches
+/// a cargo a Makevars runs, whoever set it, and bin/Rcmd's sh takes such a
+/// line of etc/Renviron for a command ("not found" on every R CMD; F9).
+/// Rcmd_environ quotes a value with a default, as rcmdEnviron does; it
+/// reaches R CMD only, so a cargo an R session starts on Windows
+/// (rextendr's rust_source()) keeps cargo's own linker (b15-langs F23):
+/// under rustup's gnu host rust-mingw's gcc, whose images import
+/// msvcrt.dll, not R's UCRT (F18). etc/x64/Makevars.site's CARGO_LINKER
+/// takes R_ZIG_CARGO_LINKER too (installWindowsCompilerContract).
+fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
+    const b = ctx.b;
+    const t = ctx.target.result;
+    const win = t.os.tag == .windows;
+    const targets = rustTargets(t.os.tag, t.cpu.arch);
+    if (targets.len == 0) return;
+    const q = if (win) "\"" else "";
+    const tools = [_]struct { env: []const u8, name: []const u8 }{
+        .{ .env = "CC", .name = if (win) "gcc.exe" else "zig-cc" },
+        .{ .env = "CXX", .name = if (win) "g++.exe" else "zig-cxx" },
+        .{ .env = "AR", .name = if (win) "ar.exe" else "zig-ar" },
+    };
+    try out.appendSlice(b.allocator, b.fmt("## r-zig: Rust. cargo links build scripts, proc-macros and cdylibs with R's C compiler, and cc-rs compiles a crate's C and C++ with R's compilers and archiver; R_ZIG_CARGO_LINKER, R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR name other tools (unset: R's; not empty).{s}", .{eol}));
+    for (tools) |tool| {
+        try out.appendSlice(b.allocator, b.fmt("R_ZIG_{s}=${{R_HOME}}/bin/toolchain/{s}{s}", .{ tool.env, tool.name, eol }));
+    }
+    for (targets) |name| {
+        const lower = try b.allocator.dupe(u8, name);
+        std.mem.replaceScalar(u8, lower, '-', '_');
+        const upper = try std.ascii.allocUpperString(b.allocator, lower);
+        try out.appendSlice(b.allocator, b.fmt("CARGO_TARGET_{s}_LINKER={s}${{R_ZIG_CARGO_LINKER-${{R_ZIG_CC}}}}{s}{s}", .{ upper, q, q, eol }));
+        for (tools) |tool| {
+            try out.appendSlice(b.allocator, b.fmt("{s}_{s}={s}${{R_ZIG_CARGO_{s}-${{R_ZIG_{s}}}}}{s}{s}", .{ tool.env, lower, q, tool.env, tool.env, q, eol }));
+        }
+    }
+    if (t.os.tag == .macos) {
+        try out.appendSlice(b.allocator, b.fmt("## r-zig: R's macOS floor for rustc's objects, cc-rs's flags and CMake's deployment target.{s}", .{eol}));
+        try out.appendSlice(b.allocator, b.fmt("MACOSX_DEPLOYMENT_TARGET={s}{s}", .{ floors.majorMinor(floors.macos), eol }));
+    }
 }
 
 /// zig's triple for Windows on `arch`: the directory below
@@ -3031,6 +3232,11 @@ fn zigLibsTriple(arch: std.Target.Cpu.Arch) []const u8 {
 ///            CMake finds beside gcc.exe, rzig's own (binutils.zig; until
 ///            feat-win-zig-binutils conda-forge's MinGW binutils in the
 ///            build-tools group's bin/toolchain/binutils/, B24).
+/// Windows also has rzig as usr/bin/dlltool.exe, the build-tools group's
+/// directory (Rcmd_environ's PATH), for rustc (b15-langs Q2 A): the R
+/// tree's only file there, so the standalone base archive carries it;
+/// conda's r-zig-build-tools and the r-zig-build-tools wheel take it with
+/// the rest of usr/ (verify-helpers.sh's base_extra_files).
 /// Before rzig these were bash scripts (toolchain/), and on Windows a C
 /// forwarder that ran them through the env's bash; rzig needs neither
 /// bash nor CONDA_PREFIX to compile.
@@ -3047,6 +3253,12 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     for (names) |n| {
         step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain"), n).step);
     }
+    // Windows: one more copy as the build tools' usr/bin/dlltool.exe, on
+    // Rcmd_environ's PATH: rustc runs `dlltool.exe` from PATH for a
+    // windows-gnu crate's raw-dylib import libraries (windows-targets',
+    // string2path's), where it found none (b15-langs Q2 A, F16, F17).
+    // rzig there is R_HOME/bin/toolchain's (environment.toolchain).
+    if (ctx.os == .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain/usr/bin"), "dlltool.exe").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: libstdc++'s two shim headers (libstdcxx.zig), R's base
     if (ctx.rzig_shim) |d| step.dependOn(&b.addInstallDirectory(.{ .source_dir = d, .install_dir = ctx.rhomeInstallDir("bin/toolchain"), .install_subdir = rzig_build.shim_dir }).step);
@@ -3107,6 +3319,50 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
     return lib;
 }
 
+/// macOS: one of R's package or module objects (library/<pkg>/libs/<pkg>.so,
+/// modules/<mod>.so, grDevices' cairo.so), which R loads and nothing links,
+/// installed as `file`. Its install name is that file name, as ld64 writes
+/// for R's own `-dynamiclib -o <pkg>.so` and for rzig's package links,
+/// in place of zig's default, @rpath/lib<name>.dylib, a file no package
+/// has; and it names only the dylibs it uses (-dead_strip_dylibs):
+/// cairo.so named the dylibs of cairo's and pango's own link lines too
+/// (libffi, fribidi, graphite2, libintl, pixman), which r-zig-slim does not
+/// depend on. rattler-build's linking check warned on both (b15-recipe SF6,
+/// SF7). libR, libRblas and libRlapack keep @rpath/lib*.dylib: packages
+/// link them (verify-tree.sh checks libR's).
+fn macShlib(ctx: *const Ctx, lib: *std.Build.Step.Compile, file: []const u8) *std.Build.Step.Compile {
+    if (ctx.os == .macos) {
+        lib.install_name = file;
+        lib.dead_strip_dylibs = true;
+    }
+    return lib;
+}
+
+/// A link-time stand-in for the env's lib<name>.so (linux): a shared
+/// library zig builds with DT_SONAME lib<name>.so and one function,
+/// `symbol`, which the library linked against it calls (tcltk.c calls
+/// Tcl_CreateInterp and Tk_Init). Zig links shared libraries
+/// --as-needed, so a stub with no symbol the link uses would leave no
+/// DT_NEEDED at all; with it, lld records lib<name>.so by name. The
+/// link's other references to the real library stay undefined (a shared
+/// library may leave them so) and bind to it at load time. Never
+/// installed or loaded (b15-rzig RV8).
+fn soStub(ctx: *const Ctx, name: []const u8, symbol: []const u8) std.Build.LazyPath {
+    const b = ctx.b;
+    const mod = b.createModule(.{
+        .target = ctx.target,
+        .optimize = .ReleaseSmall,
+        .strip = true,
+        .root_source_file = b.addWriteFiles().add(b.fmt("{s}_stub.zig", .{name}), b.fmt(
+            \\//! lib{s}.so for a link only (build.zig, soStub): its name and
+            \\//! one function the linked library calls.
+            \\export fn {s}() callconv(.c) void {{}}
+            \\
+        , .{ name, symbol })),
+    });
+    return b.addLibrary(.{ .linkage = .dynamic, .name = name, .root_module = mod }).getEmittedBin();
+}
+
 /// The BLAS link contract for binary packages (backlog M-23,
 /// .github/devdocs/b13-build/PLAN.md): every flavor ships libRblas and
 /// libRlapack (Rblas.dll and Rlapack.dll), and Makeconf's BLAS_LIBS and
@@ -3141,7 +3397,7 @@ fn blasForwarder(ctx: *const Ctx, name: []const u8) *std.Build.Step.Compile {
 /// Rblas.dll alone the same way and keeps Rlapack.dll R's LAPACK; so does
 /// this. A forwarder needs no import, so the DLL also imports one function
 /// of openblas's: its DLL is then in Rblas.dll's import table, which the
-/// tree's DLL closure (vendor-libs.sh, verify-tree.sh) follows.
+/// tree's DLL closure (vendorSteps, verify-tree.sh) follows.
 /// Also its import library, from the same names without the forwards
 /// (b13-fixes F13): lld marks the forwarded exports of a DLL it links
 /// directly as data, so a call to one becomes a 32-bit runtime pseudo
@@ -3218,8 +3474,8 @@ fn macHeaderpad(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
 /// R's own error messages print ("long vectors not supported yet:
 /// src/main/character.c:1806", where upstream's make build prints
 /// "character.c:1806"), the OpenMP runtime's source locations, and the
-/// debug info's file names and compilation directory (Windows' .pdb;
-/// linux and macOS build R without debug info, newCMod). clang's
+/// debug info's file names and compilation directory (R builds without
+/// debug info on every OS, newCMod; they matter to a debug build). clang's
 /// -ffile-prefix-map (both -fmacro-prefix-map and -fdebug-prefix-map)
 /// rewrites a path that starts with OLD; the compilation directory is
 /// "." (-ffile-compilation-dir, not clang's getcwd, which a symlinked
@@ -3364,7 +3620,7 @@ fn linkCoreLibs(ctx: *const Ctx, mod: *std.Build.Module) void {
 /// --as-needed drops them. libR's RUNPATH then loads the tree's (or the
 /// env's) runtime before any package, in every variant: packages' C++
 /// is libstdc++ on linux and links against this runtime (rzig's
-/// libstdcxx.zig; feat-linux-libstdcxx). vendor-libs.sh copies both into
+/// libstdcxx.zig; feat-linux-libstdcxx). vendorSteps copies both into
 /// the tree's lib/ with libR's closure. macOS and Windows: none.
 fn linkCxxRuntime(ctx: *const Ctx, mod: *std.Build.Module) void {
     if (ctx.os != .linux) return;
@@ -3520,7 +3776,46 @@ fn applyVariantConfig(ctx: *Ctx, io: std.Io) !void {
     ctx.openmp = (try substKey(ctx, "R_OPENMP_CFLAGS")).len > 0;
     ctx.devcairo = (try substKey(ctx, "BUILD_DEVCAIRO_TRUE")).len == 0;
     try checkVariantConfig(ctx, io);
+    try checkCompilerPlaceholders(ctx, io);
+    // CC_VER and FC_VER, R_compiled_by()'s two strings: this build's
+    // compilers (versionLine), on every OS. Windows' config.h takes them
+    // through substitute(); unix's through setDefine, and no unix file
+    // reads the S-table's two (R's only @CC_VER@ users are gnuwin32's
+    // config.h and src/include/Makefile.win), one rule all the same.
+    try ctx.subst.put("CC_VER", ctx.cc_ver);
+    try ctx.subst.put("FC_VER", ctx.fc_ver);
     if (ctx.tcltk_addon and !ctx.feat.tcltk) try addTcltk(ctx, io);
+}
+
+/// The vendored config names no compiler (b15-rzig RV3, chore-review-
+/// consistency N9): config.h's CC_VER and FC_VER are "@CC_VER@" and
+/// "@FC_VER@" on every OS, as gnuwin32's config.h has them, and so are a
+/// unix subst.txt's (Windows' has neither key). build.zig writes this
+/// build's compilers there (applyVariantConfig), so a capture's names
+/// would change no output, but they would mislead a reader and make every
+/// new capture differ from the vendored dir. A capture (gen-subst.sh)
+/// records configure's compilers: these four lines are put back by hand
+/// before it is vendored, and this stops the build until they are.
+fn checkCompilerPlaceholders(ctx: *const Ctx, io: std.Io) !void {
+    const b = ctx.b;
+    const config_h = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{ctx.config_dir})), b.allocator, .limited(4 * 1024 * 1024));
+    var bad: usize = 0;
+    inline for (.{ "CC_VER", "FC_VER" }) |name| {
+        const want = "@" ++ name ++ "@";
+        const have = defineValue(config_h, name) orelse "(no such line)";
+        if (!std.mem.eql(u8, have, "\"" ++ want ++ "\"")) {
+            std.debug.print("error: {s}/config.h: #define {s} {s}, not \"{s}\"\n", .{ ctx.config_dir, name, have, want });
+            bad += 1;
+        }
+        if (ctx.subst.get(name)) |v| if (!std.mem.eql(u8, v, want)) {
+            std.debug.print("error: {s}/subst.txt: S[\"{s}\"]=\"{s}\", not \"{s}\"\n", .{ ctx.config_dir, name, v, want });
+            bad += 1;
+        };
+    }
+    if (bad > 0) {
+        std.debug.print("error: {s} names a compiler in CC_VER/FC_VER: write the placeholders there (config.h `#define CC_VER \"@CC_VER@\"`, subst.txt `S[\"CC_VER\"]=\"@CC_VER@\"`, the same for FC_VER); build.zig fills them from this build's compilers\n", .{ctx.config_dir});
+        return error.VendoredCompilerName;
+    }
 }
 
 /// -Dtcltk: the variant (slim) with Tcl/Tk on top, for the conda build's
@@ -3580,14 +3875,21 @@ fn substKey(ctx: *const Ctx, key: []const u8) ![]const u8 {
 /// Whether `text` (a config.h) has a `#define <name>` line; `/* #undef
 /// <name> */` and a commented-out `// #define` are not one.
 fn hasDefine(text: []const u8, name: []const u8) bool {
+    return defineValue(text, name) != null;
+}
+
+/// The value of `text`'s (a config.h) `#define <name> <value>` line, the
+/// rest of the line trimmed ("" for a bare `#define <name>`); null when
+/// it has none.
+fn defineValue(text: []const u8, name: []const u8) ?[]const u8 {
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |raw| {
         const line = std.mem.trimEnd(u8, raw, "\r");
         const rest = if (std.mem.startsWith(u8, line, "#define ")) line["#define ".len..] else continue;
         const end = std.mem.indexOfAny(u8, rest, " \t") orelse rest.len;
-        if (std.mem.eql(u8, rest[0..end], name)) return true;
+        if (std.mem.eql(u8, rest[0..end], name)) return std.mem.trim(u8, rest[end..], " \t");
     }
-    return false;
+    return null;
 }
 
 fn hasToken(text: []const u8, tok: []const u8) bool {
@@ -3621,6 +3923,9 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
         .{ "HAVE_OPENMP_SIMDRED", f.openmp_r },
         .{ "HAVE_LIBREADLINE", f.readline },
         .{ "R_MEMORY_PROFILING", f.memory_profiling },
+        // every variant, every OS: iconvlist() takes the linked converter's
+        // own list, and no utils/iconvlist ships (installStaticTree)
+        .{ "HAVE_ICONVLIST", true },
     };
     for (defines) |d| try rows.append(b.allocator, .{ .file = "config.h", .what = d[0], .want = d[1], .have = hasDefine(config_h, d[0]) });
     // unix configure defines HAVE_OPENMP whenever the compiler has it,
@@ -3770,8 +4075,25 @@ fn makeconfValue(ctx: *const Ctx, raw: []const u8) ![]const u8 {
     return v;
 }
 
+/// Makeconf's LIBS from the S-table's LIBS_PKGS: its -lm, -ldl, -lrt and
+/// -lpthread words, in their order, and nothing else (no -L, no other
+/// library). linux minimal: `-lrt -ldl -lm`; macOS: `-ldl -lm`.
+fn makeconfLibs(a: std.mem.Allocator, raw: []const u8) ![]const u8 {
+    var kept: std.ArrayList([]const u8) = .empty;
+    var words = std.mem.tokenizeAny(u8, raw, " \t");
+    while (words.next()) |w| {
+        for ([_][]const u8{ "-lm", "-ldl", "-lrt", "-lpthread" }) |sys| {
+            if (std.mem.eql(u8, w, sys)) {
+                try kept.append(a, w);
+                break;
+            }
+        }
+    }
+    return std.mem.join(a, " ", kept.items);
+}
+
 /// Whether two paths name the same directory, by real path (what
-/// vendor-libs.sh's `pwd -P` compares). One that does not resolve, such as
+/// env.sh's same_dir compares with `pwd -P`). One that does not resolve, such as
 /// an install prefix not made yet, names another.
 fn samePhysicalDir(io: std.Io, a: std.mem.Allocator, x: []const u8, y: []const u8) bool {
     const rx = std.Io.Dir.cwd().realPathFileAlloc(io, x, a) catch return false;
@@ -3788,8 +4110,8 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// that env, installed with the tree (feat-no-host-paths F1.7: the
 /// installed tree is the shipped tree on every OS, and
 /// package-standalone.sh only archives it). The env's shared libraries
-/// come after the build instead, from scripts/vendor-libs.sh, since which
-/// ones is a walk over what the built binaries need. The conda build
+/// come after the bootstrap instead (vendorSteps), since which ones is a
+/// walk over what the built binaries need. The conda build
 /// (ctx.prefix_is_env) gets none of it:
 /// the env's own packages (ca-certificates, fontconfig, tk) provide it
 /// where conda-forge's libraries look for it. Windows' tcltk is the one
@@ -3799,11 +4121,10 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     names (finalRenviron); the build fails without it. fontconfig's
 ///     configuration as <prefix>/etc/fonts, without the env's own
 ///     directories (installFontconfig), when the env has one (minimal has
-///     no fontconfig); etc/Renviron points FONTCONFIG_PATH there
-///     (finalRenviron). full (the variant that builds
+///     no fontconfig); R's cairo module loads it (patch 0020). full (the variant that builds
 ///     tcltk): Tcl's and Tk's script libraries and Tcl's modules as
 ///     <prefix>/lib/{tcl8.6,tk8.6,tcl8}, beside the libtcl and libtk
-///     vendor-libs.sh copies, the layout of a Tcl install; etc/Renviron
+///     vendorSteps copies, the layout of a Tcl install; etc/Renviron
 ///     points TCL_LIBRARY at the first (finalRenviron).
 ///   - Windows, where the variant has tcltk (full; nothing at all
 ///     otherwise): the Tcl/Tk runtime in R_HOME/Tcl, where tcltk's .onLoad
@@ -3844,6 +4165,10 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         // compiled-in path is never used. Not CURL_CA_BUNDLE itself:
         // Renviron exports to every program R starts, and curl or Python's
         // requests would drop their own trust for this frozen copy.
+        // Packages never bind this libcurl, so it is R's module's alone:
+        // on linux the vendored TLS stack has private sonames (vendorSteps,
+        // libcurl.rz.4), on macOS the two-level namespace binds each
+        // image to the library it names (b15-release F77, F80, R-D63).
         // Interim fix: the per-platform curl in
         // .github/devdocs/feat-no-host-paths/PLAN.md ("libcurl") replaces
         // it. Windows needs none of this: conda-forge's curl there uses
@@ -3893,7 +4218,7 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         }
         // The DLLs only in Tcl/bin, CRAN's layout: a copy in bin/x64 wins
         // the search order and then looks for init.tcl relative to itself
-        // (vendor-libs.sh keeps them out of bin/x64).
+        // (vendor.zig keeps them out of bin/x64).
         inline for (.{ "tcl86t.dll", "tk86t.dll" }) |dll| {
             b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = ctx.condaDir("bin/" ++ dll) }, ctx.rhomeInstallDir("Tcl/bin"), dll).step);
         }
@@ -3984,9 +4309,10 @@ fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
 /// the user's font directories and caches: /usr/share/fonts on linux,
 /// /System/Library/Fonts and the rest on macOS, then the XDG ones and
 /// ~/.fonts; the cache in the XDG cache directory (~/.cache/fontconfig)
-/// and ~/.fontconfig. etc/Renviron points FONTCONFIG_PATH here
-/// (finalRenviron), since the vendored libfontconfig names only the build
-/// env's etc/fonts.
+/// and ~/.fontconfig. R's cairo module makes it fontconfig's current
+/// configuration when it loads (patch 0020), since the vendored
+/// libfontconfig names only the build env's etc/fonts; nothing is
+/// exported to the environment (b15-release F76, R-D63).
 fn installFontconfig(ctx: *const Ctx, io: std.Io, dest: std.Build.InstallDir) !void {
     const b = ctx.b;
     const src = ctx.condaDir("etc/fonts");
@@ -4002,7 +4328,12 @@ fn installFontconfig(ctx: *const Ctx, io: std.Io, dest: std.Build.InstallDir) !v
 /// <cachedir> element on a line of its own, as fontconfig writes the file
 /// (fonts.conf.in); a line naming the env that is not one of those stops
 /// the build, so a change in fontconfig's format cannot ship the env's
-/// path or a broken file.
+/// path or a broken file. Also without its `<include ...>conf.d</include>`
+/// line, which names the env too: fontconfig looks a relative include up
+/// in FONTCONFIG_PATH, else in its compiled-in directory, the build env's
+/// etc/fonts. R's cairo module loads the tree's conf.d after this file
+/// instead (patch 0020; b15-release R-D63); a fonts.conf without that line
+/// stops the build.
 fn fontsConfWithoutEnv(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
     const b = ctx.b;
     const a = b.allocator;
@@ -4016,7 +4347,15 @@ fn fontsConfWithoutEnv(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
     var out = std.ArrayList(u8).empty;
     var lines = std.mem.splitScalar(u8, raw, '\n');
     var first = true;
+    var conf_d = false;
     while (lines.next()) |line| {
+        if (std.mem.eql(u8, std.mem.trim(u8, line, " \t\r"), "<include ignore_missing=\"yes\">conf.d</include>")) {
+            conf_d = true;
+            if (!first) try out.append(a, '\n');
+            first = false;
+            try out.appendSlice(a, "\t<!-- r-zig: conf.d is loaded after this file by R's cairo module (patch 0020) -->");
+            continue;
+        }
         const names_env = for (forms.items) |f| {
             if (std.mem.indexOf(u8, line, f) != null) break true;
         } else false;
@@ -4033,6 +4372,10 @@ fn fontsConfWithoutEnv(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
         if (!first) try out.append(a, '\n');
         first = false;
         try out.appendSlice(a, line);
+    }
+    if (!conf_d) {
+        std.debug.print("error: the env's fonts.conf has no <include ignore_missing=\"yes\">conf.d</include> line, which R's cairo module replaces (patch 0020)\n", .{});
+        return error.FontconfigNoConfD;
     }
     return out.items;
 }
@@ -4367,12 +4710,12 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.addCopyFile(ctx.path("doc/html/index-default.html"), "doc/html/index.html");
 
     // --- etc/ ---
-    _ = stage.add("etc/Renviron", try finalRenviron(ctx, io, try substFile(ctx, io, "etc/Renviron.in")));
+    _ = stage.add("etc/Renviron", try finalRenviron(ctx, try substFile(ctx, io, "etc/Renviron.in")));
     _ = stage.add("etc/ldpaths", ldpaths(ctx));
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
     try assertNoBuildPath(ctx, "etc/Makeconf", makeconf_in, makeconf);
-    _ = stage.add("etc/Makeconf", makeconf);
+    _ = stage.add("etc/Makeconf", try std.mem.concat(b.allocator, u8, &.{ makeconf, makeconf_tar }));
     _ = stage.add("etc/javaconf", try substFile(ctx, io, "etc/javaconf.in"));
     _ = stage.addCopyFile(ctx.path("etc/repositories"), "etc/repositories");
     _ = stage.add("etc/r-zig.cmake", cmakeToolchain(ctx.os, ctx.target.result.cpu.arch));
@@ -4385,6 +4728,17 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.addCopyFile(ctx.geninc.path(b, "Rversion.h"), "include/Rversion.h");
     _ = stage.addCopyFile(ctx.geninc.path(b, "Rmath.h"), "include/Rmath.h");
     _ = stage.addCopyDirectory(ctx.path("src/include/R_ext"), "include/R_ext", .{ .include_extensions = &.{".h"} });
+    // libintl.h with NLS on macOS (full), as the Windows tree carries R's
+    // own (above) and CRAN's macOS toolchain has it in /opt/R/<arch>/include:
+    // with ENABLE_NLS in Rconfig.h, packages' `#ifdef ENABLE_NLS #include
+    // <libintl.h>` (Matrix, nlme, cluster, foreign, rpart) need it, and
+    // Makeconf's CPPFLAGS name no env. It is the env's (libintl-devel), the
+    // header of the libintl.8.dylib libR loads (build.zig's vendor step,
+    // zigbuild/tools/vendor.zig), whose libintl_* names packages resolve
+    // at load (-undefined dynamic_lookup); installBase records it. linux:
+    // glibc's own <libintl.h> (b15-release).
+    if (ctx.feat.nls and ctx.os == .macos)
+        _ = stage.addCopyFile(.{ .cwd_relative = ctx.condaDir("include/libintl.h") }, "include/libintl.h");
 
     // --- bin/ scripts ---
     for (rspec.scripts_s) |s| {
@@ -4409,10 +4763,14 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // share/ and doc/ wholesale from the source tree
     installCommonPayload(ctx);
 
-    // utils iconvlist (basepkg iconvlist target: `iconv -l`)
-    const iconv_run = b.addSystemCommand(&.{ "iconv", "-l" });
-    const iconv_out = iconv_run.captureStdOut(.{});
-    _ = libstage.addCopyFile(iconv_out, "utils/iconvlist");
+    // No utils/iconvlist, on any OS: every vendored config.h defines
+    // HAVE_ICONVLIST (checkVariantConfig stops the build otherwise), so
+    // iconvlist() returns the list of the converter R links (libiconv,
+    // Riconv.dll) and reads the file only when that list is empty (base's
+    // New-Internal.R). Upstream's unix Makefile wrote the build machine's
+    // `iconv -l`, another converter's list and the only host program
+    // R's build ran on linux (b15-hostleaks-small HL1, D-I1 a; Windows
+    // since b13-leftovers L1). verify-tree.sh checks there is none.
 
     return libstage;
 }
@@ -4556,6 +4914,14 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     stays first (Darwin.cmake inserts it at 0): zlib from the SDK.
 ///   - CMake reads a toolchain file more than once per configure; each
 ///     read appends the two prefixes again, which only repeats a search.
+///   - R's compilers (b15-stress F25): a build that names no C or C++
+///     compiler (no -DCMAKE_<LANG>_COMPILER, CC or CXX unset or empty)
+///     gets R_HOME/bin/toolchain's zig-cc and zig-cxx (Windows: gcc.exe
+///     and g++.exe), when they exist, not CMake's search of PATH: nloptr
+///     2.2.1 reads `R CMD config CXX11`, defunct (empty) in R 4.6, so its
+///     NLopt took the host's c++ (AppleClang on macOS) or stopped where
+///     PATH has none ("No CMAKE_CXX_COMPILER could be found"). A compiler
+///     the build or the environment names wins.
 ///   - No target (chore-release-11 finding 29): rzig names R's on every
 ///     command CMake's compiler runs, so CMAKE_<LANG>_COMPILER_TARGET would
 ///     only add a second one, and CMAKE_SYSTEM_NAME or
@@ -4627,14 +4993,51 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
         \\set(CMAKE_SYSTEM_IGNORE_PREFIX_PATH /opt/homebrew /usr/local /opt/local /sw $ENV{HOMEBREW_PREFIX})
         \\
     ;
-    const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail;
-    const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail;
+    const compilers = struct {
+        fn f(comptime cc: []const u8, comptime cxx: []const u8) []const u8 {
+            return "# R's C and C++ compilers (R_HOME/bin/toolchain) where the build names none:\n" ++
+                "# no -DCMAKE_<LANG>_COMPILER and CC or CXX unset or empty. Not one from PATH.\n" ++
+                "get_filename_component(_r_zig_tc \"${CMAKE_CURRENT_LIST_DIR}/../bin/toolchain\" ABSOLUTE)\n" ++
+                "if(NOT DEFINED CMAKE_C_COMPILER AND \"$ENV{CC}\" STREQUAL \"\" AND EXISTS \"${_r_zig_tc}/" ++ cc ++ "\")\n" ++
+                "  set(CMAKE_C_COMPILER \"${_r_zig_tc}/" ++ cc ++ "\")\n" ++
+                "endif()\n" ++
+                "if(NOT DEFINED CMAKE_CXX_COMPILER AND \"$ENV{CXX}\" STREQUAL \"\" AND EXISTS \"${_r_zig_tc}/" ++ cxx ++ "\")\n" ++
+                "  set(CMAKE_CXX_COMPILER \"${_r_zig_tc}/" ++ cxx ++ "\")\n" ++
+                "endif()\n" ++
+                "unset(_r_zig_tc)\n";
+        }
+    }.f;
+    const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
+    const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
+    const macos = comptime head ++ own_env ++ unix_extra ++ tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+    const unix = comptime head ++ own_env ++ unix_extra ++ tail ++ compilers("zig-cc", "zig-cxx");
     return switch (os) {
         .windows => if (arch == .aarch64) windows_a64 else windows_x64,
-        .macos => head ++ own_env ++ unix_extra ++ tail ++ macos_ignore,
-        else => head ++ own_env ++ unix_extra ++ tail,
+        .macos => macos,
+        else => unix,
     };
 }
+
+/// etc/Makeconf's last lines, unix (b15-langs M1, F12): make's $(TAR) is
+/// `tar` when it would be `internal`. etc/Renviron sets
+/// TAR=${TAR-'internal'} (finalRenviron), so that R's untar() uses its own
+/// code where a machine has no tar, and make imports it: a package recipe
+/// that runs `$(TAR) --extract ...` (Rust packages unpacking vendored
+/// crates: string2path, rsamplr, sezgi, clarabel, WebGestaltR,
+/// gglinedensity, prqlr) ran `internal` ("internal: not found"). Make
+/// passes the new value to the recipes, as it does a variable from the
+/// environment a makefile assigns, so an R a recipe starts keeps `tar`.
+/// A TAR naming a program stays. R's own sessions keep `internal`
+/// (Renviron is not changed). Measured on delta (b15-langs F12): rsamplr
+/// installs, and R6 still installs in a container without tar.
+const makeconf_tar =
+    \\
+    \\## r-zig: a package recipe's $(TAR) is tar, unless TAR names another tar (R itself keeps TAR=internal for untar()).
+    \\ifeq ($(TAR),internal)
+    \\TAR = tar
+    \\endif
+    \\
+;
 
 /// etc/Renviron as it ships (phase A4, F1.4), unix only (Windows R reads
 /// etc/Rcmd_environ, rcmdEnviron, and etc/Renviron.site,
@@ -4651,7 +5054,7 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
 /// whole ${...} term, hence the R_ZIG_ helper variables below. The tool
 /// defaults PAGER/R_BROWSER/... come from the normalized configure table
 /// (zigbuild/tools/normalize-subst.sh).
-fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
+fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
     const b = ctx.b;
     var out = std.ArrayList(u8).empty;
     var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, raw, "\n"), '\n');
@@ -4676,6 +5079,8 @@ fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
         \\CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}
         \\
     );
+    // Rust's cc-rs and cargo with R's compilers (rustEnv)
+    try rustEnv(ctx, &out, "\n");
     // etc/Renviron, not Renviron.site: `R --vanilla`/`Rscript --vanilla`
     // imply --no-environ, which skips Renviron.site but still reads this
     // file. Why R_ZIG_CA_BUNDLE and not CURL_CA_BUNDLE: installEnvRuntime.
@@ -4688,18 +5093,10 @@ fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
             \\
         );
     }
-    // fontconfig's configuration: the vendored libfontconfig names only
-    // the build env's etc/fonts. Here rather than in the launchers, so that
-    // R started as lib/R/bin/R, or embedded, finds it too (PHASE8 open
-    // point G a).
-    if (shipsFonts(ctx, io)) {
-        try out.appendSlice(b.allocator,
-            \\## r-zig: fontconfig's configuration, shipped in the tree.
-            \\R_ZIG_FONTCONFIG_PATH=${R_HOME}/../../etc/fonts
-            \\FONTCONFIG_PATH=${FONTCONFIG_PATH-${R_ZIG_FONTCONFIG_PATH}}
-            \\
-        );
-    }
+    // No fontconfig variable: R's cairo module loads the tree's
+    // etc/fonts itself (patch 0020), so programs R starts keep their own
+    // fontconfig configuration (b15-release F76, R-D63; until build 15
+    // FONTCONFIG_PATH and FONTCONFIG_FILE were set here).
     // full: Tcl's script library, which installEnvRuntime installs as
     // <prefix>/lib/tcl8.6 (R_HOME is <prefix>/lib/R); the vendored libtcl
     // names only the build env's. A Tcl that R starts gets this too, and
@@ -4723,9 +5120,18 @@ fn finalRenviron(ctx: *const Ctx, io: std.Io, raw: []const u8) ![]u8 {
     // again, also harmless. After it the extras group's cmake/bin
     // (feat-extras-group), by the same rule: a package's configure or
     // makefile runs plain `cmake`; a conda env has its own cmake on PATH.
+    // Last the build tools of the env R_ZIG_TOOLCHAIN_ENV names (its
+    // r-zig-build-tools' lib/R/bin/toolchain/usr/bin; unset or empty: R's
+    // own env's, R_ZIG_ENV_ROOT = R_HOME/../.., which repeats the first
+    // entry), as Windows' Rcmd_environ (b15 decision ND-D4 a): a base-only
+    // env whose toolchain is another env's finds that env's make. Both
+    // readers take these lines: R's (Renviron.c, a nested default only
+    // as a whole ${...} term, hence the helpers) and bin/Rcmd's sh.
     try out.appendSlice(b.allocator,
-        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, first on PATH (feat-standalone-toolchain B25).
-        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${PATH}
+        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's), first on PATH (feat-standalone-toolchain B25; b15 ND-D4 a).
+        \\R_ZIG_ENV_ROOT=${R_HOME}/../..
+        \\R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}
+        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}
         \\
     );
     return out.items;
@@ -4830,6 +5236,61 @@ fn stagedBuiltTime(b: *std.Build) []const u8 {
 // bootstrap: the R-level package installation, as sequenced Run steps
 // ----------------------------------------------------------------------
 
+/// Variables that differ between two shells (an SSH client's port, a
+/// terminal's session) or two `pixi run`s (INIT_CWD, the directory a task
+/// was started from), and that no step reads; R_ZIG_BOOTGATE_LIST,
+/// which only build.zig and bootgate's check read, from their own
+/// environment (final review BLD-1, BLD-4); and R_ZIG_ERRTRAP_DIR, which
+/// only scripts/env.sh reads, a diagnostic that CI's windows-11-arm legs
+/// set (b15-release F72). A Run step that sets a
+/// variable holds a copy of the whole environment, and zig hashes every
+/// entry into the step's key (and bootgate's key has each gated step's
+/// environment), so with them the step would run again on every build.
+const volatile_env = [_][]const u8{
+    "SSH_CLIENT", "SSH_CONNECTION",      "SSH_TTY",           "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
+    "WINDOWID",   "TERM_SESSION_ID",     "TMUX",              "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
+    "INIT_CWD",   "R_ZIG_BOOTGATE_LIST", "R_ZIG_ERRTRAP_DIR",
+};
+/// The same, by prefix: pixi's own (e.g. PIXI_ENVIRONMENT_PLATFORMS, in
+/// no fixed order) and GitHub Actions'. The runner gives every step of a
+/// job new values of some of its names (GITHUB_ACTION and its file
+/// commands' paths: GITHUB_ENV to GITHUB_STEP_SUMMARY, and since runner
+/// 2.336 GITHUB_ARTIFACTS and GITHUB_ARTIFACTS_LIST), and it exports each
+/// name of its `github` context as GITHUB_<NAME>, so a file command it
+/// adds later is one too. With the two newer ones in their environment,
+/// CI's check and verify-package ran R's bootstrap again (b15-release
+/// CX-F2, F65, R-D53). No step reads one (F66), and a caller's
+/// GITHUB_TOKEN stays out of the R steps and of the key's list.
+const volatile_env_prefixes = [_][]const u8{ "PIXI_", "GITHUB_" };
+
+/// Leaves volatile_env, every name with a volatile_env_prefixes prefix
+/// and every name that starts with "=" or "!" out of `run`'s environment:
+/// the bootstrap's gated steps and winDlltool's step. The last are
+/// cmd.exe's hidden =ExitCode (the exit code of the program cmd ran last)
+/// and =C: (a drive's directory), which zig keeps, and which Cygwin's bash
+/// passes on as !EXITCODE and !C:. The others keep their order: zig's key
+/// of winDlltool's step takes the entries in the map's order, and
+/// removeEnvironmentVariable's swapRemove moves the last entry into the
+/// gap, so the order, and so the key, would depend on which of these were
+/// set (b15 CX-F2: a build with GitHub's variables set after one without
+/// ran R's bootstrap again). bootgate's key sorts them (Boot.keyDigest).
+fn dropVolatileEnv(run: *std.Build.Step.Run) void {
+    const env = run.getEnvMap();
+    for (volatile_env) |k| _ = env.orderedRemove(k);
+    var i: usize = 0;
+    while (i < env.keys().len) {
+        const k = env.keys()[i];
+        if (hasVolatilePrefix(k) or (k.len > 0 and (k[0] == '=' or k[0] == '!'))) {
+            _ = env.orderedRemove(k);
+        } else i += 1;
+    }
+}
+
+fn hasVolatilePrefix(name: []const u8) bool {
+    for (volatile_env_prefixes) |p| if (std.mem.startsWith(u8, name, p)) return true;
+    return false;
+}
+
 const Boot = struct {
     ctx: *const Ctx,
     last: *std.Build.Step,
@@ -4852,17 +5313,6 @@ const Boot = struct {
         self.key.update(bytes);
         if (self.list) |l| l.appendSlice(self.ctx.b.allocator, bytes) catch @panic("OOM");
     }
-
-    /// Variables that differ between two shells (an SSH client's port,
-    /// a terminal's session) or two `pixi run`s (pixi's own, e.g.
-    /// PIXI_ENVIRONMENT_PLATFORMS, in no fixed order), and that nothing in
-    /// the bootstrap reads: not passed to it, so they do not make it run
-    /// again.
-    const volatile_env = [_][]const u8{
-        "SSH_CLIENT", "SSH_CONNECTION",  "SSH_TTY", "SSH_AUTH_SOCK", "OLDPWD", "SHLVL",          "_",
-        "WINDOWID",   "TERM_SESSION_ID", "TMUX",    "TMUX_PANE",     "STY",    "XDG_SESSION_ID", "GPG_TTY",
-    };
-    const volatile_env_prefix = "PIXI_";
 
     /// `bootgate run <decision> -- <argv>`, next in the chain. Every gated
     /// step runs on every build, as all of them did before (has_side_
@@ -4929,15 +5379,17 @@ const Boot = struct {
         // tcltk loads without starting Tk (unix; the rewrite step loads it
         // in full): no display is opened, and none is warned about
         run.setEnvironmentVariable("R_DONT_USE_TK", "1");
+        // .libPaths() holds R's own library only: base's code database
+        // keeps the list the bootstrap ran with, and the R_HOME step below
+        // makes only R_HOME's entries relative. A user library that
+        // exists on the build machine (patch 0001's XDG one, from
+        // etc/Renviron's R_LIBS_USER default) or the caller's R_LIBS or
+        // R_LIBS_SITE would ship in base.rdx (b15-rzig F-RZ25).
+        run.setEnvironmentVariable("R_LIBS_USER", b.fmt("{s}/library", .{self.ctx.rhome}));
+        run.removeEnvironmentVariable("R_LIBS");
+        run.removeEnvironmentVariable("R_LIBS_SITE");
         if (self.ctx.buildLdPath()) |p| run.setEnvironmentVariable("R_LD_LIBRARY_PATH", p);
-        for (volatile_env) |k| run.removeEnvironmentVariable(k);
-        const env = run.getEnvMap();
-        var i: usize = 0;
-        while (i < env.keys().len) {
-            if (std.mem.startsWith(u8, env.keys()[i], volatile_env_prefix)) {
-                run.removeEnvironmentVariable(env.keys()[i]);
-            } else i += 1;
-        }
+        dropVolatileEnv(run);
         return run;
     }
 
@@ -4946,8 +5398,15 @@ const Boot = struct {
     }
 
     /// A step that runs on every build, after the gated ones before it.
+    /// A command that starts with an op (`@executable`, fsops.zig) is
+    /// that op, run by bootgate.
     fn always(self: *Boot, name: []const u8, argv: []const []const u8) *std.Build.Step.Run {
-        const run = self.ctx.b.addSystemCommand(argv);
+        const run = if (fsops.isOp(argv[0])) blk: {
+            const op = self.ctx.b.addRunArtifact(self.exe);
+            op.addArg("op");
+            op.addArgs(argv);
+            break :blk op;
+        } else self.ctx.b.addSystemCommand(argv);
         run.setName(name);
         run.has_side_effects = true;
         run.step.dependOn(self.last);
@@ -4957,14 +5416,28 @@ const Boot = struct {
 
     /// The key's last part, once every gated step exists: each one's
     /// environment (null: the build's own, whose changes do not reach the
-    /// bootstrap's results) and working directory.
+    /// bootstrap's results), by name, and working directory. By name, not
+    /// in the map's order, which depends on what the caller had set: r()'s
+    /// removeEnvironmentVariable is the map's swapRemove, and its
+    /// setEnvironmentVariable appends a name the caller had not set, so a
+    /// shell with R_LIBS, LC_ALL or TZ set and one without gave the same
+    /// variables in another order and ran the bootstrap again (final
+    /// review BLD-2; b15-release R-D44 c).
     fn keyDigest(self: *Boot) []const u8 {
         for (self.runs.items) |run| {
             const env = run.environ_map orelse continue;
-            for (env.keys(), env.values()) |k, v| {
-                self.feed(k);
+            const keys = env.keys();
+            const order = self.ctx.b.allocator.alloc(usize, keys.len) catch @panic("OOM");
+            for (order, 0..) |*o, i| o.* = i;
+            std.mem.sort(usize, order, keys, struct {
+                fn lessThan(ks: [][]const u8, x: usize, y: usize) bool {
+                    return std.mem.lessThan(u8, ks[x], ks[y]);
+                }
+            }.lessThan);
+            for (order) |i| {
+                self.feed(keys[i]);
                 self.feed("=");
-                self.feed(v);
+                self.feed(env.values()[i]);
                 self.feed("\x00");
             }
             if (run.cwd) |c| switch (c) {
@@ -4979,6 +5452,32 @@ const Boot = struct {
     }
 };
 
+/// bootgate for the build machine, built once: the bootstrap's gate, and
+/// the runner of the file ops (zigbuild/tools/fsops.zig) of the bootstrap
+/// and of `zig build check`, so neither starts rm, cp, chmod, mkdir,
+/// unzip, gzip or sh (b15-rzig RV6).
+fn bootgateExe(ctx: *Ctx) *std.Build.Step.Compile {
+    if (ctx.bootgate) |exe| return exe;
+    const b = ctx.b;
+    const exe = b.addExecutable(.{ .name = "bootgate", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/bootgate.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    ctx.bootgate = exe;
+    return exe;
+}
+
+/// `bootgate op <argv>`: one file op (fsops.zig), run on every build.
+fn fileOp(ctx: *Ctx, name: []const u8, argv: []const []const u8) *std.Build.Step.Run {
+    const run = ctx.b.addRunArtifact(bootgateExe(ctx));
+    run.setName(name);
+    run.addArg("op");
+    run.addArgs(argv);
+    run.has_side_effects = true;
+    return run;
+}
+
 fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Build.Step {
     const b = ctx.b;
     const rhome = ctx.rhome;
@@ -4988,12 +5487,9 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // The gate (zigbuild/tools/bootgate.zig), after the install step: the
     // tree and source state it compares is the one the bootstrap would
     // start from. One stamp per prefix, in zig's local cache, beside the
-    // results of the steps it lets zig's cache skip.
-    const gate_exe = b.addExecutable(.{ .name = "bootgate", .root_module = b.createModule(.{
-        .root_source_file = b.path("zigbuild/tools/bootgate.zig"),
-        .target = b.graph.host,
-        .optimize = .ReleaseSafe,
-    }) });
+    // results of the steps it lets zig's cache skip, with bootgate's cache
+    // of the files' digests (<stamp>.digests).
+    const gate_exe = bootgateExe(ctx);
     const stamp = b.fmt("{s}/r-zig-bootstrap/{x}.stamp", .{
         try localCacheDir(b, io), std.hash.Wyhash.hash(0, ctx.prefix),
     });
@@ -5001,6 +5497,14 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     check.setName("bootstrap gate");
     check.has_side_effects = true;
     check.step.dependOn(b.getInstallStep());
+    // The env's libraries an earlier build copied into the tree go first
+    // (vendorSteps): R runs from the tree here, and a stale copy there
+    // would come before the env's.
+    const vendor = vendorSteps(ctx);
+    if (vendor) |v| {
+        v.remove.step.dependOn(b.getInstallStep());
+        check.step.dependOn(&v.remove.step);
+    }
     check.addArgs(&.{ "check", stamp });
     const decision = check.addOutputFileArg("decision");
 
@@ -5022,15 +5526,15 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 
     // Reset library/ to the pristine staged payload: the bootstrap mutates
     // it in place (lazyload DBs, Meta/, baseloader), so an interrupted or
-    // repeated build must never start from half-bootstrapped state.
-    _ = boot.cmd("reset library", &.{ "rm", "-rf", lib });
+    // repeated build must never start from half-bootstrapped state. The
+    // copy's files are user-writable, as R must write there (zig cache
+    // artifacts can carry read-only modes). The file steps of the
+    // bootstrap are bootgate's ops (fsops.zig): no rm, cp, chmod, mkdir,
+    // unzip or gzip from PATH (b15-rzig RV6).
     {
-        const run = boot.cmd("copy library payload", &.{ "cp", "-R" });
+        const run = boot.cmd("reset library", &.{ "@fresh-tree", lib });
         run.addDirectoryArg(libstage_dir);
-        run.addArg(lib);
     }
-    // zig cache artifacts can carry read-only modes; R must write here
-    _ = boot.cmd("make library writable", &.{ "chmod", "-R", "u+w", lib });
 
     // executable bits: WriteFiles/InstallDir produce 0644 files. Windows has
     // neither a bin/R wrapper script nor the unix scripts_s/scripts_b shell
@@ -5039,7 +5543,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // not: the install step gives these files their 0644 back each time.
     if (ctx.os != .windows) {
         var argv = std.ArrayList([]const u8).empty;
-        try argv.appendSlice(b.allocator, &.{ "chmod", "+x" });
+        try argv.append(b.allocator, "@executable");
         try argv.append(b.allocator, b.fmt("{s}/bin/R", .{ctx.prefix}));
         try argv.append(b.allocator, b.fmt("{s}/bin/Rscript", .{ctx.prefix}));
         try argv.append(b.allocator, b.fmt("{s}/bin/R", .{rhome}));
@@ -5049,10 +5553,10 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         _ = boot.always("chmod scripts", argv.items);
     }
 
-    // share/zoneinfo (internal tzcode database; needs conda unzip)
+    // share/zoneinfo (internal tzcode database)
     _ = boot.cmd("unzip zoneinfo", &.{
-        "unzip",                                                   "-qo",
-        b.fmt("{s}/src/extra/tzone/zoneinfo.zip", .{ctx.src_abs}), "-d",
+        "@unzip",
+        b.fmt("{s}/src/extra/tzone/zoneinfo.zip", .{ctx.src_abs}),
         b.fmt("{s}/share", .{rhome}),
     });
 
@@ -5098,7 +5602,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // but .install_package_description writes into the package dir, so
     // it has to exist)
     if (ctx.variant == .minimal) {
-        _ = boot.cmd("mkdir translations", &.{ "mkdir", "-p", b.fmt("{s}/translations", .{lib}) });
+        _ = boot.cmd("mkdir translations", &.{ "@mkdir", b.fmt("{s}/translations", .{lib}) });
     }
     try mkdesc(&boot, ctx, io, "translations");
 
@@ -5110,7 +5614,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         run.setEnvironmentVariable("R_COMPILER_SUPPRESS_ALL", "1");
     }
     _ = boot.cmd("install baseloader", &.{
-        "cp", b.fmt("{s}/base/baseloader.R", .{srclib}), b.fmt("{s}/base/R/base", .{lib}),
+        "@copy-file", b.fmt("{s}/base/baseloader.R", .{srclib}), b.fmt("{s}/base/R/base", .{lib}),
     });
 
     // tools: its own makeLazyLoad.R + makeLazyLoading (needs R_SYSTEM_ABI)
@@ -5155,11 +5659,11 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
             ));
             const afms = try listFiles(ctx, io, "src/library/grDevices/inst/afm", ".afm");
             var argv = std.ArrayList([]const u8).empty;
-            // -n: omit the original filename/mtime from the gzip header —
-            // without it every .afm.gz embeds the compression wall-clock
-            // time, breaking reproducibility (F2.2) even with identical
-            // input bytes and a fixed SOURCE_DATE_EPOCH.
-            try argv.appendSlice(b.allocator, &.{ "gzip", "-9fn" });
+            // gzip -9fn: no name and no time in the gzip header, which
+            // would otherwise hold the compression's wall-clock time and
+            // break reproducibility (F2.2) even with identical input bytes
+            // and a fixed SOURCE_DATE_EPOCH.
+            try argv.append(b.allocator, "@gzip");
             for (afms) |f| try argv.append(b.allocator, b.fmt("{s}/grDevices/afm/{s}", .{ lib, f }));
             _ = boot.cmd("gzip grDevices afm", argv.items);
         }
@@ -5185,7 +5689,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         if (std.mem.eql(u8, pkg, "datasets")) {
             _ = boot.r("datasets data db", "tools:::data2LazyLoadDB(\"datasets\", compress=3)");
             _ = boot.cmd("restore morley.tab", &.{
-                "cp", b.fmt("{s}/datasets/data/morley.tab", .{srclib}), b.fmt("{s}/datasets/data/", .{lib}),
+                "@copy-file", b.fmt("{s}/datasets/data/morley.tab", .{srclib}), b.fmt("{s}/datasets/data/", .{lib}),
             });
             continue; // no R code
         }
@@ -5196,7 +5700,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
             run.setEnvironmentVariable("_R_COMPILE_PKGS_", "1");
             run.setEnvironmentVariable("R_COMPILER_SUPPRESS_ALL", "1");
             _ = boot.cmd("install methods nspackloader", &.{
-                "cp", b.fmt("{s}/share/R/nspackloader.R", .{ctx.src_abs}), b.fmt("{s}/methods/R/methods", .{lib}),
+                "@copy-file", b.fmt("{s}/share/R/nspackloader.R", .{ctx.src_abs}), b.fmt("{s}/methods/R/methods", .{lib}),
             });
         } else {
             const run = boot.r(b.fmt("{s} mklazycomp", .{pkg}), b.fmt("tools:::makeLazyLoading(\"{s}\")", .{pkg}));
@@ -5216,7 +5720,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         ));
         run.setEnvironmentVariable("R_DEFAULT_PACKAGES", "tools");
     }
-    _ = boot.cmd("rm nsInfo cache", &.{ "rm", "-f", b.fmt("{s}/tools/Meta/nsInfo.rds", .{lib}) });
+    _ = boot.cmd("rm nsInfo cache", &.{ "@rm-file", b.fmt("{s}/tools/Meta/nsInfo.rds", .{lib}) });
     {
         const run = boot.r("namespaces as RDS", b.fmt(
             "tools:::.vinstall_package_namespaces_as_RDS(\"{s}\", \"{s}\")",
@@ -5375,10 +5879,13 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     , .{ rhome, lib }));
 
     // The stamp: the tree as the bootstrap left it, and its time. Then
-    // the gate's key, for check and stamp alike: the steps' digest, the
-    // staged library's path (zig's cache names it by content), and the
-    // trees the bootstrap reads and writes: R_HOME, the launchers in
-    // <prefix>/bin, R's sources.
+    // what the gate digests, for check and stamp alike: the steps' digest
+    // (a key, as text); the staged library payload and bootgate itself
+    // (paths, which bootgate hashes by their contents, not their zig
+    // cache paths: zig's cache can put the same bytes in another o/<hash>,
+    // b15-release F69); and the trees the bootstrap reads and writes, each
+    // file by its bytes (dirs): R_HOME, the launchers in <prefix>/bin, R's
+    // sources.
     const stamp_run = b.addRunArtifact(gate_exe);
     stamp_run.setName("bootstrap stamp");
     stamp_run.has_side_effects = true;
@@ -5389,8 +5896,11 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     const key = boot.keyDigest();
     if (boot.list) |l| try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}.key.list", .{stamp}), .data = l.items });
     for ([_]*std.Build.Step.Run{ check, stamp_run }) |run| {
-        run.addArg(key);
+        run.addArgs(&.{ key, "--" });
         run.addDirectoryArg(libstage_dir);
+        // bootgate itself, by its contents: its file ops (fsops.zig) are
+        // bootstrap steps, so a change to one runs the bootstrap again
+        run.addArtifactArg(gate_exe);
         run.addArgs(&.{ "--", rhome, b.fmt("{s}/bin", .{ctx.prefix}), ctx.src_abs });
     }
 
@@ -5412,7 +5922,53 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         if (ctx.buildLdPath()) |p| run.setEnvironmentVariable("R_LD_LIBRARY_PATH", p);
     }
 
+    // Then the env's libraries the tree's binaries need, copied into it.
+    if (vendor) |v| {
+        v.copy.step.dependOn(boot.last);
+        boot.last = &v.copy.step;
+    }
+
     return boot.last;
+}
+
+/// The tree runs on its own and is the tree that ships (F1.3, F1.7): the
+/// env's shared libraries R's binaries need go into it, <prefix>/lib on
+/// unix (R's rpaths are relative, relRPaths), R_HOME/bin/x64 on Windows.
+/// zigbuild/tools/vendor.zig (b15-rzig RV7, which replaced
+/// scripts/vendor-libs.sh): `remove` takes out what an earlier build
+/// copied, before the bootstrap runs R from the tree; `copy` copies what
+/// the tree's binaries need now, after it. linux strips the copies' debug
+/// info with the env's binutils strip (by its path: zig 0.17.1's objcopy
+/// has no --strip-debug for them); macOS points a copy's env-absolute
+/// library names at @loader_path with /usr/bin/install_name_tool and
+/// signs it again with /usr/bin/codesign (the stated macOS exception, as
+/// xcrun; b15 D3 a); Windows copies libomp.dll where packages get OpenMP
+/// (the variant table's openmp_pkgs). linux then gives the copies only
+/// R's internet module needs (libcurl, OpenSSL and the rest of its own
+/// closure), and libfontconfig, private sonames (libcurl.rz.4), so that
+/// packages linked to the system's libraries of those names never bind
+/// the tree's copies, which carry the build env's paths, nor R's module
+/// the system's (b15-release F77, F80, R-D62, R-D63). Null for the conda
+/// build, whose prefix is the env: its packages provide the libraries.
+fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Build.Step.Run } {
+    if (ctx.prefix_is_env) return null;
+    const b = ctx.b;
+    const exe = b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    const remove = b.addRunArtifact(exe);
+    remove.setName("unvendor: the env libraries an earlier build copied");
+    remove.addArgs(&.{ "remove", ctx.prefix, ctx.conda });
+    remove.has_side_effects = true;
+    const copy = b.addRunArtifact(exe);
+    copy.setName("vendor: the env libraries the tree needs");
+    copy.addArgs(&.{ "copy", ctx.prefix, ctx.conda });
+    if (ctx.os == .linux) copy.addArgs(&.{ "--strip", b.fmt("{s}/bin/strip", .{ctx.conda}) });
+    if (ctx.os == .windows and ctx.feat.openmp_pkgs) copy.addArg("--omp");
+    copy.has_side_effects = true;
+    return .{ .remove = remove, .copy = copy };
 }
 
 fn joinSpace(b: *std.Build, items: []const []const u8) []const u8 {

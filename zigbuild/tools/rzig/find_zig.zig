@@ -16,7 +16,9 @@
 //!    names too, after zig;
 //! 5. zig on PATH, then x86_64- and aarch64-w64-mingw32-zig;
 //! 6. `python3 -m ziglang`, when the python3 on PATH has ziglang (the
-//!    wheel with ziglang outside R's own site-packages).
+//!    wheel with ziglang outside R's own site-packages); on Windows then
+//!    `python -m ziglang`, as a venv there has python.exe and no
+//!    python3.exe (b15-wheel W12).
 //! None: null, and the compile names the compilers group (groups.zig).
 const std = @import("std");
 const builtin = @import("builtin");
@@ -54,12 +56,25 @@ pub fn find(ctx: *Ctx) !?Zig {
         for (names) |n| if (try inDir(ctx, bin, n)) |p| return try one(ctx, p);
     }
     for (names) |n| if (try onPath(ctx, n)) |p| return try one(ctx, p);
-    // `python3 -m ziglang` fails with a traceback when python3 has no
-    // ziglang: ask first, quietly. Run by name, as before; in a real run
-    // ctx.env's PATH is rzig's own.
-    const py = (try onPath(ctx, "python3")) orelse return null;
-    if (!ctx.capture(&.{ py, "-c", "import ziglang" }).ok) return null;
-    return .{ .argv = &.{ "python3", "-m", "ziglang" }, .file = py };
+    return pythonZiglang(ctx, pythons);
+}
+
+/// The pythons asked for ziglang, in this order: on Windows a venv has
+/// python.exe and no python3.exe (b15-wheel W12); the probe rejects a
+/// python without ziglang, the Microsoft Store's alias stubs too.
+const pythons: []const []const u8 = if (windows) &.{ "python3", "python" } else &.{"python3"};
+
+/// `<name> -m ziglang` for the first of `names_` on PATH that has
+/// ziglang. `-m ziglang` fails with a traceback when that python has no
+/// ziglang: ask first, quietly. Run by name, as before; in a real run
+/// ctx.env's PATH is rzig's own.
+fn pythonZiglang(ctx: *Ctx, names_: []const []const u8) !?Zig {
+    for (names_) |name| {
+        const py = (try onPath(ctx, name)) orelse continue;
+        if (!ctx.capture(&.{ py, "-c", "import ziglang" }).ok) continue;
+        return .{ .argv = try ctx.arena.dupe([]const u8, &.{ name, "-m", "ziglang" }), .file = py };
+    }
+    return null;
 }
 
 fn one(ctx: *Ctx, p: []const u8) !Zig {
@@ -264,4 +279,33 @@ test "python3 -m ziglang only when the python3 on PATH has ziglang" {
     const z = (try find(ctx)).?;
     try testutil.expectArgs(&.{ "python3", "-m", "ziglang" }, z.argv);
     try testing.expectEqualStrings(f.path("py/python3"), z.file);
+}
+
+test "Windows' order: python3, then python, each only with ziglang (W12)" {
+    if (windows) return error.SkipZigTest; // shell-script stand-ins
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const ctx = &f.ctx;
+    const both: []const []const u8 = &.{ "python3", "python" };
+    try f.env.put("PATH", f.fmt("{s}:{s}", .{ f.path("a"), f.path("b") }));
+    const no = "#!/bin/sh\n[ \"$2\" = 'import ziglang' ] && exit 1\nexit 0\n";
+    // a venv's python alone (no python3): python
+    try f.write("b/python", "#!/bin/sh\nexit 0\n", .fromMode(0o755));
+    var z = (try pythonZiglang(ctx, both)).?;
+    try testutil.expectArgs(&.{ "python", "-m", "ziglang" }, z.argv);
+    try testing.expectEqualStrings(f.path("b/python"), z.file);
+    // a python3 without ziglang first: python still
+    try f.write("a/python3", no, .fromMode(0o755));
+    z = (try pythonZiglang(ctx, both)).?;
+    try testutil.expectArgs(&.{ "python", "-m", "ziglang" }, z.argv);
+    // python3 with ziglang wins
+    try f.write("a/python3", "#!/bin/sh\nexit 0\n", .fromMode(0o755));
+    z = (try pythonZiglang(ctx, both)).?;
+    try testutil.expectArgs(&.{ "python3", "-m", "ziglang" }, z.argv);
+    // neither has it: none (and unix asks python3 alone)
+    try f.write("a/python3", no, .fromMode(0o755));
+    try f.write("b/python", no, .fromMode(0o755));
+    try testing.expect(try pythonZiglang(ctx, both) == null);
+    try testing.expectEqual(@as(usize, 1), pythons.len);
 }

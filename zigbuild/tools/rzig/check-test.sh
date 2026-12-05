@@ -2,7 +2,8 @@
 # End-to-end tests of rzig's own modes, the real binary in a fake
 # installed tree: the check mode (check.zig: --rzig-check and its groups'
 # texts and exit codes), `rzig build` (pkgbuild.zig: tiers, preflight,
-# the build root) and `rzig build --shlib` (R CMD SHLIB's call). Cases
+# the build root) and `rzig build --shlib` (R CMD SHLIB's call); and
+# its windres with the real zig rc, cross from linux (binutils.zig). Cases
 # that need a real zig, make or flang run when they are found. Linux only
 # (test.sh); how rzig turns arguments into zig command lines for every OS
 # is its unit tests' business.
@@ -183,9 +184,11 @@ MK
 printf 'all: $(SHLIB)\n' > "$rh/share/make/shlib.mk"
 # p3F a Makevars rule and a top-level .F (tier 3); pz src/build.zig and a
 # stray .f (tier 2); pzF src/build.zig and a .F; pzurl a URL dependency;
-# pw a configure.win, pu a configure.ucrt (Windows' rules)
-mkdir -p "$W/pkgs/p3F/src" "$W/pkgs/pz/src" "$W/pkgs/pzF/src" "$W/pkgs/pzurl/src" "$W/pkgs/pw/src" "$W/pkgs/pu/src"
-for d in p0 p1 p2 pf p3F pz pzF pzurl pw pu; do printf 'Package: %s\n' "$d" > "$W/pkgs/$d/DESCRIPTION"; done
+# pw a configure.win, pu a configure.ucrt (Windows' rules); pav an
+# automatic variable in a Makevars value
+mkdir -p "$W/pkgs/p3F/src" "$W/pkgs/pz/src" "$W/pkgs/pzF/src" "$W/pkgs/pzurl/src" "$W/pkgs/pw/src" "$W/pkgs/pu/src" "$W/pkgs/pav/src"
+for d in p0 p1 p2 pf p3F pz pzF pzurl pw pu pav; do printf 'Package: %s\n' "$d" > "$W/pkgs/$d/DESCRIPTION"; done
+: > "$W/pkgs/pav/src/a.c"; printf 'PKG_CPPFLAGS = -I$(@D)/include\n' > "$W/pkgs/pav/src/Makevars"
 : > "$W/pkgs/p1/src/a.c"; : > "$W/pkgs/p2/src/a.c"; printf 'all: $(SHLIB)\n' > "$W/pkgs/p2/src/Makevars"; : > "$W/pkgs/pf/src/a.f"
 printf 'all: $(SHLIB)\n' > "$W/pkgs/p3F/src/Makevars"; : > "$W/pkgs/p3F/src/x.F"
 : > "$W/pkgs/pz/src/build.zig"; : > "$W/pkgs/pz/src/x.f"; : > "$W/pkgs/pzF/src/build.zig"; : > "$W/pkgs/pzF/src/x.F"
@@ -216,6 +219,9 @@ if [ -n "$real_zig" ]; then
     bash -c "$pc pkg_check p2 ZIG_BIN='$real_zig' PATH='$W/nothing'; [ \$? = 127 ] &&
       grep -qx 'zig-cc: p2 needs make: src/Makevars has a rule or target line: .all: .(SHLIB).; no make on PATH' '$W/check.err' &&
       grep -q '^Building packages needs the r-zig build tools for R ' '$W/check.err'"
+  check "--rzig-check=package: an automatic variable in a Makevars value needs make, 127, rzig's reason" \
+    bash -c "$pc pkg_check pav ZIG_BIN='$real_zig' PATH='$W/nothing'; [ \$? = 127 ] &&
+      grep -qxF 'zig-cc: pav needs make: src/Makevars has an automatic variable (\$(@D)) in the value of PKG_CPPFLAGS, which make sets per target; no make on PATH' '$W/check.err'"
   check "--rzig-check=package: a configure script R runs needs make whatever the tier, 127" \
     bash -c "$pc pkg_check p1 ZIG_BIN='$real_zig' PATH='$W/nothing' R_ZIG_CONFIGURE=1; [ \$? = 127 ] &&
       grep -qxF 'zig-cc: p1 needs make: a configure script R runs; no make on PATH' '$W/check.err'"
@@ -489,6 +495,25 @@ if [ -n "$real_zig" ]; then
         sh_build 12 \$sh_env PATH='$W/sh/flang' -- --output fm.so -j 8 -- mod_m.f90 use_m.f90 && [ -f '$W/sh/12/fm.so' ] &&
         ! ls -d '$W/sh/12'/.rzig.* > /dev/null 2>&1 || exit 1; done"
   fi
+fi
+# windres (binutils.zig) running the real zig rc, for both Windows
+# targets, on a .rc that includes <stdlib.h> (MinGW's malloc.h needs
+# clang's mm_malloc.h from zig's lib/include: b15 RC-1), a header found
+# only through the caller's INCLUDE, and <limits.h>, whose UCHAR_MAX and
+# USHRT_MAX go into an RCDATA between two marks. zig rc's parser has no
+# `*`, so they must be MinGW's values, not clang's, which use it (0x80
+# for UCHAR_MAX, or "expected ')'"; D-RZ32): the .res holds the words
+# 0x1234 0x00ff 0xffff 0x5678.
+if [ -n "$real_zig" ]; then
+  mkdir -p "$W/rc/own"
+  printf '#define RC_OWN_MARK 0x5678\n' > "$W/rc/own/rcown.h"
+  printf '%s\n' '#include <stdlib.h>' '#include <limits.h>' '#include <rcown.h>' '1 RCDATA' 'BEGIN' '  0x1234, UCHAR_MAX, USHRT_MAX, RC_OWN_MARK' 'END' > "$W/rc/r.rc"
+  rc_env="ZIG_BIN='$real_zig' INCLUDE='$W/rc/own' ZIG_GLOBAL_CACHE_DIR='${ZIG_GLOBAL_CACHE_DIR:-$W/zig-global}'"
+  for f in pe-x86-64 pe-aarch64-little; do
+    check "windres -F $f, zig rc: <stdlib.h>, the caller's INCLUDE, <limits.h>'s values MinGW's (b15 RC-1)" \
+      bash -c "cd '$W/rc' && env -i $rc_env '$RZIG' windres -F $f -O res -i r.rc -o $f.res &&
+        od -An -tx1 -v $f.res | tr -d ' \n' | grep -q 3412ff00ffff7856"
+  done
 fi
 check "--rzig-check=other: usage, 2" \
   bash -c "env -i '$tc/zig-cc' --rzig-check=other 2> /dev/null; [ \$? = 2 ]"

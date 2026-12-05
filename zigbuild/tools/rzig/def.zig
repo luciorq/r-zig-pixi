@@ -41,9 +41,28 @@ fn filtered(name: []const u8) bool {
     return mem.find(u8, name, ".refptr.") != null or mem.find(u8, name, ".weak.") != null;
 }
 
+/// The exported names of a package's objects, each once, in the order
+/// they first appear (the objects' order, then each one's symbol table),
+/// as the .def lists them. `seen` makes a name already listed cost one
+/// lookup: a DLL of many objects that share COMDAT names (duckdb,
+/// mlpack) compared every name with every name listed before
+/// (chore-review-consistency N6, b15-rzig RV1).
+pub const Names = struct {
+    list: std.ArrayList([]const u8) = .empty,
+    seen: std.StringHashMapUnmanaged(void) = .empty,
+
+    /// `name` at the end of the list, unless it is there already.
+    pub fn add(n: *Names, a: mem.Allocator, name: []const u8) mem.Allocator.Error!void {
+        if (n.seen.contains(name)) return;
+        const own = try a.dupe(u8, name);
+        try n.seen.put(a, own, {});
+        try n.list.append(a, own);
+    }
+};
+
 /// The exported names of one COFF object (a regular or a bigobj one), in
-/// symbol-table order.
-pub fn exports(a: mem.Allocator, data: []const u8, out: *std.ArrayList([]const u8)) Error!void {
+/// symbol-table order, added to `out`.
+pub fn exports(a: mem.Allocator, data: []const u8, out: *Names) Error!void {
     if (binutils.kindOf(data) != .object) return error.BadObject; // an image, an archive, ...
     const c = binutils.Coff.parse(a, data) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
@@ -70,12 +89,7 @@ pub fn exports(a: mem.Allocator, data: []const u8, out: *std.ArrayList([]const u
             if (fl & contents == 0 or fl & not_linked != 0) continue;
         }
         if (r.name.len == 0 or filtered(r.name)) continue;
-        var seen = false;
-        for (out.items) |x| if (mem.eql(u8, x, r.name)) {
-            seen = true;
-            break;
-        };
-        if (!seen) try out.append(a, try a.dupe(u8, r.name));
+        try out.add(a, r.name);
     }
 }
 
@@ -110,7 +124,7 @@ pub fn run(ctx: *Ctx, all: []const []const u8) u8 {
         ctx.warn("usage: rzig def -o <file>.def <object>|@<file>...", .{});
         return 2;
     };
-    var names: std.ArrayList([]const u8) = .empty;
+    var names: Names = .{};
     for (objs.items) |o| {
         const data = Io.Dir.cwd().readFileAlloc(ctx.io, o, ctx.arena, .limited(binutils.max_file)) catch |err| {
             ctx.warn("def: cannot read {s}: {t}", .{ o, err });
@@ -121,7 +135,7 @@ pub fn run(ctx: *Ctx, all: []const []const u8) u8 {
             return 1;
         };
     }
-    const t = text(ctx.arena, names.items) catch return 1;
+    const t = text(ctx.arena, names.list.items) catch return 1;
     Io.Dir.cwd().writeFile(ctx.io, .{ .sub_path = out, .data = t }) catch |err| {
         ctx.warn("def: cannot write {s}: {t}", .{ out, err });
         return 1;
@@ -139,17 +153,17 @@ const win_syms = @embedFile("testdata/win-syms.o");
 test "exports: nm's [BCDRT] set, then CRAN's NM_FILTER" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
-    var names: std.ArrayList([]const u8) = .empty;
+    var names: Names = .{};
     try exports(arena.allocator(), win_syms, &names);
     // nm: B exported_bss, D exported_data, T exported_fn, R exported_rodata,
     // T uses_locals; not W weak_fn, U strlen, U imported_var, the locals;
     // and not what NM_FILTER drops, R .refptr.imported_var and
     // T .weak.weak_fn.default.exported_fn (records-REC-3, menu 4)
     const expected = [_][]const u8{ "exported_bss", "exported_data", "exported_fn", "exported_rodata", "uses_locals" };
-    try testing.expectEqual(expected.len, names.items.len);
+    try testing.expectEqual(expected.len, names.list.items.len);
     for (expected) |e| {
         var found = false;
-        for (names.items) |n| if (mem.eql(u8, n, e)) {
+        for (names.list.items) |n| if (mem.eql(u8, n, e)) {
             found = true;
         };
         if (!found) {
@@ -159,7 +173,7 @@ test "exports: nm's [BCDRT] set, then CRAN's NM_FILTER" {
     }
     // the same object twice adds nothing (COMDAT duplicates across objects)
     try exports(arena.allocator(), win_syms, &names);
-    try testing.expectEqual(expected.len, names.items.len);
+    try testing.expectEqual(expected.len, names.list.items.len);
     try testing.expectEqualStrings("EXPORTS\n\"a\"\n\"DATA\"\n", try text(arena.allocator(), &.{ "a", "DATA" }));
     try testing.expectError(error.BadObject, exports(arena.allocator(), "not an object", &names));
     // the seds match anywhere in the name, not only at its start
@@ -192,10 +206,10 @@ test "exports: symbols in section 1640 and up to 65,279, the most a COFF object 
         r[16] = @backingInt(coff.StorageClass.EXTERNAL);
     }
     mem.writeInt(u32, data[data.len - 4 ..][0..4], 4, .little); // an empty string table
-    var names: std.ArrayList([]const u8) = .empty;
+    var names: Names = .{};
     try exports(a, data, &names);
-    try testing.expectEqual(syms.len, names.items.len);
-    for (syms, names.items) |s, name| try testing.expectEqualStrings(s.name, name);
+    try testing.expectEqual(syms.len, names.list.items.len);
+    for (syms, names.list.items) |s, name| try testing.expectEqualStrings(s.name, name);
 }
 
 test "exports: a symbol with 255 aux records, the most its u8 count holds (K3)" {
@@ -220,10 +234,64 @@ test "exports: a symbol with 255 aux records, the most its u8 count holds (K3)" 
     r[16] = @backingInt(coff.StorageClass.EXTERNAL);
     r[17] = naux;
     mem.writeInt(u32, data[data.len - 4 ..][0..4], 4, .little); // an empty string table
-    var names: std.ArrayList([]const u8) = .empty;
+    var names: Names = .{};
     try exports(a, data, &names);
-    try testing.expectEqual(1, names.items.len);
-    try testing.expectEqualStrings("fn", names.items[0]);
+    try testing.expectEqual(1, names.list.items.len);
+    try testing.expectEqualStrings("fn", names.list.items[0]);
+}
+
+/// A COFF object (x86_64) with one code section and an EXTERNAL symbol in
+/// it for each of `names`, in that order; names longer than 8 bytes in
+/// the string table.
+fn symbolsObject(a: mem.Allocator, names: []const []const u8) ![]u8 {
+    var strtab: std.ArrayList(u8) = .empty;
+    try strtab.appendNTimes(a, 0, 4);
+    const symtab_off = 20 + @sizeOf(coff.SectionHeader);
+    var data: std.ArrayList(u8) = .empty;
+    try data.appendNTimes(a, 0, symtab_off + names.len * coff.Symbol.sizeOf());
+    const d = data.items;
+    mem.writeInt(u16, d[0..2], 0x8664, .little);
+    mem.writeInt(u16, d[2..4], 1, .little);
+    mem.writeInt(u32, d[8..12], symtab_off, .little);
+    mem.writeInt(u32, d[12..16], @intCast(names.len), .little);
+    mem.writeInt(u32, d[20 + 36 ..][0..4], 0x60000020, .little); // CNT_CODE, MEM_EXECUTE, MEM_READ
+    for (names, 0..) |name, i| {
+        const r = d[symtab_off + i * coff.Symbol.sizeOf() ..][0..18];
+        if (name.len <= 8) {
+            @memcpy(r[0..name.len], name);
+        } else {
+            mem.writeInt(u32, r[4..8], @intCast(strtab.items.len), .little);
+            try strtab.appendSlice(a, name);
+            try strtab.append(a, 0);
+        }
+        mem.writeInt(u16, r[12..14], 1, .little);
+        r[16] = @backingInt(coff.StorageClass.EXTERNAL);
+    }
+    mem.writeInt(u32, strtab.items[0..4], @intCast(strtab.items.len), .little);
+    try data.appendSlice(a, strtab.items);
+    return data.items;
+}
+
+test "exports: 200,000 names, each again in a second object: each once, in first-occurrence order (N6)" {
+    // The de-duplication compared each name with every name listed
+    // before: 2 * 10^10 comparisons here. With the set it takes
+    // milliseconds; the order and the .def text are what they were.
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const n = 200_000;
+    const first = try a.alloc([]const u8, n);
+    for (first, 0..) |*name, i| name.* = if (i % 2 == 0) try std.fmt.allocPrint(a, "s{d}", .{i}) else try std.fmt.allocPrint(a, "long_symbol_name_{d}", .{i});
+    // the second object: the same names backwards, then one new name
+    const second = try a.alloc([]const u8, n + 1);
+    for (first, 0..) |name, i| second[n - 1 - i] = name;
+    second[n] = "only_in_the_second";
+    var names: Names = .{};
+    try exports(a, try symbolsObject(a, first), &names);
+    try exports(a, try symbolsObject(a, second), &names);
+    try testing.expectEqual(n + 1, names.list.items.len);
+    for (first, names.list.items[0..n]) |want, have| try testing.expectEqualStrings(want, have);
+    try testing.expectEqualStrings("only_in_the_second", names.list.items[n]);
 }
 
 test "exports: a bigobj object, symbols in sections past 65,535 (binutils.bigobjFixture)" {
@@ -231,13 +299,13 @@ test "exports: a bigobj object, symbols in sections past 65,535 (binutils.bigobj
     defer arena.deinit();
     const a = arena.allocator();
     const data = try binutils.bigobjFixture(a, 0x8664);
-    var names: std.ArrayList([]const u8) = .empty;
+    var names: Names = .{};
     try exports(a, data, &names);
     // not the undefined `undef`, the weak `weak_fn`, nor `local_fn`; the
     // last one's name from the string table
     const want = [_][]const u8{ "first", "past_u16", "last", "long_name_in_the_string_table" };
-    try testing.expectEqual(want.len, names.items.len);
-    for (want, names.items) |w, n| try testing.expectEqualStrings(w, n);
+    try testing.expectEqual(want.len, names.list.items.len);
+    for (want, names.list.items) |w, n| try testing.expectEqualStrings(w, n);
     // a short import object (version 0) is no object
     var imp: [24]u8 = @splat(0);
     mem.writeInt(u16, imp[2..4], 0xffff, .little);

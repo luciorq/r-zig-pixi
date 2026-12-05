@@ -26,6 +26,12 @@ Scope note: this MIT license covers the build scaffolding in this repository
 (the pixi manifest, conda recipe, build.zig and the Zig tools, scripts, tests
 and documentation). It does NOT cover R, which is fetched at build time and is
 GPL-2.0-only OR GPL-3.0-only, nor the patches to R in zigbuild/patches/, which
-are under R's license. The built packages also include third-party components
+are under R's license, nor r-zig's patches to busybox-w32 in
+zigbuild/busybox/patches/ (0001 to 0004), which are under busybox-w32's
+license, GPL-2.0-only; they ship with busybox-w32 in the Windows build tools
+(usr/LICENSES/busybox-w32/patches/), nor r-zig's patch to GNU make in
+zigbuild/make/patches/ (0001), which is under GNU make's license,
+GPL-3.0-or-later; it ships with make in the build tools
+(usr/LICENSES/make/patches/). The built packages also include third-party components
 (for example cairo, pkgconf, the zig and flang toolchains) whose licenses apply
 to the distributed binaries; their texts ship inside the packages.

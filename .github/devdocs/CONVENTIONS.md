@@ -1,30 +1,47 @@
 # Project conventions
 
 Rules that hold across branches. A branch's own decisions stay in its
-directory here (`.github/devdocs/<branch>/`).
+directory here (`.github/devdocs/<branch>/`); [README.md](README.md) is
+the map of these directories.
 
 ## Goals and principles
 
-What the project aims for (the user, 2026-11-26):
+What the project aims for (the user, 2026-11-26; the wheels and the
+parity bullet, the user's answer G = UD-2 a, 2026-11-30, b15-docs):
 
 - **R built with one toolchain everywhere.** R and R packages compile
   with Zig (`zig cc`, LLVM flang) on Linux, macOS and Windows, x86_64
   and arm64.
 - **Installable without system setup.** R comes as conda packages on
-  prefix.dev `universe` (`r-zig-slim` plus add-on groups) or as a
-  standalone archive. No Rtools, Xcode command line tools or system
+  prefix.dev `universe` (`r-zig-slim` plus add-on groups), as Python
+  wheels (`r-zig` plus the same groups, on PyPI once published) or as a
+  standalone archive (a GitHub Release once published). No Rtools, Xcode command line tools or system
   compiler. One exception, macOS: building R itself needs the macOS SDK
   (build.zig runs `xcrun --sdk macosx --show-sdk-path` and stops
   without it), and rzig adds the SDK's `System/Library/Frameworks` and
   `usr/lib` to package compiles when `xcrun` finds one, and warns on a
   link when it finds none (rzig darwin.zig; b13-rzig D3, D4). Installing
-  the published packages needs no SDK.
+  the published packages needs no SDK. On every unix, R's scripts and
+  make's recipes run the system's `/bin/sh`, as for any R (POSIX names
+  it; hermetic-check.sh allows it). Beyond that, R's build takes no
+  program from the host on linux; on macOS only the SDK exception's
+  `xcrun`, rzig's ad-hoc signature (zigbuild/tools/rzig/build.zig: a
+  `/bin/sh -c` line that runs `cp` and `chmod` from PATH, then
+  `codesign`) and, for a vendored library that names another by the
+  env's path, `install_name_tool` and `codesign`; and it names no shell
+  from PATH on any OS (b15-rzig HL2, D-H2 a; RV6, RV7, F-RZ40).
+- **The same R on six platforms.** linux-64, linux-aarch64, osx-64,
+  osx-arm64, win-64 and win-arm64 get the same features, packages and
+  checks; each exception is in the README's Platforms table, with its
+  reason.
 - **Packages just build.** CRAN and Bioconductor packages, with C++,
   Fortran or system libraries, install from source. On Windows the
   system libraries come from zig-built `zig-*` packages
   (libs-zig-pixi).
 - **Binary packages where they help.** A curated linux binary package
-  repository, and native Windows build tools without MSYS2.
+  repository, and native Windows build tools without MSYS2 (done in
+  build 15: busybox-w32, make, zip, cygpath and pkgconf, built with
+  zig; r-zig has no MSYS2 path for users, b15 ND-D1 e).
 
 How the work is done:
 
@@ -35,10 +52,10 @@ How the work is done:
   Everything comes from the env or the toolchain.
 - **Layered toolchain.** A minimal base (R, `r-zig-slim`) plus
   optional groups (compilers, build tools, extras) and add-ons (the
-  recommended packages, tcltk, Windows' native tools; the native tools
-  are a separate package on conda only, and in the standalone
-  toolchain they are `native/` in the build-tools archive). A user installs
-  only what they need.
+  recommended packages, tcltk). Since build 15 Windows' native tools
+  are the build-tools group itself, on every channel (conda's
+  r-zig-native-tools is an empty package that brings it, for build
+  14's environments). A user installs only what they need.
 - **Both zigs.** Everything works with conda-forge zig and with
   upstream zig (PyPI ziglang), the reference. A conda-forge quirk gets
   an isolated workaround.

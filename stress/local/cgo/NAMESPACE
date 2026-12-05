@@ -1,0 +1,2 @@
+useDynLib(cgo, .registration = TRUE, .fixes = "C_")
+export(go_add, go_sum, go_version)

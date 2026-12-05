@@ -4,7 +4,7 @@ install.R passes make variables on make's command line in single quotes
 (SHLIB_LD='$(SHLIB_CXXLD)', CC='$(CC)', PKG_LIBS='...'). sh strips them on
 unix, and so did MSYS2's make, whose cygwin runtime splits its command
 line as sh does. A native Windows make (GNU make built for Windows32, the
-native build tools of patch 0018 and r-zig-native-tools) splits it by the
+build tools since build 15; build 14's opt-in native set) splits it by the
 C runtime's rules, which keep single quotes: a C++ or Fortran package that
 make builds then fails ("No rule to make target '$(FCLIBS_XTRA)''", or a
 link line naming "g++.exe -std=gnu++20  " as the program). Double quotes
@@ -34,7 +34,7 @@ b14-l4 PLAN.md.
  
 +    ## r-zig (patch 0017): make's command line in double quotes on Windows.
 +    ## A native Windows make (GNU make built for Windows32: r-zig's
-+    ## native build tools, R_ZIG_NATIVE_TOOLS) splits it by the C
++    ## build tools since build 15) splits it by the C
 +    ## runtime's rules, which keep single quotes; MSYS2's make stripped
 +    ## them as sh does. Double quotes work with both. Unix, R_CROSS_BUILD's
 +    ## too, keeps single quotes, which stop sh from expanding $(...).

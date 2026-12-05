@@ -1,0 +1,4 @@
+# autovars (b15-stress ST11, chore-review-consistency N1): a per-file
+# flag, which Makeconf.win's ALL_CPPFLAGS adds as $($*-CPPFLAGS) to f1.c's
+# compile only (make's $* is the target's stem)
+f1-CPPFLAGS = -DSTEM=1

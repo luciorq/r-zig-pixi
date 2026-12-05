@@ -1,7 +1,8 @@
 //! busybox-w32 built with zig (.github/devdocs/b14-l4/PLAN.md; b13-design
 //! L4, D3): sh, sed, awk, grep and the coreutils R's Windows package
-//! builds run, one exe, for the native build-tools set
-//! (R_HOME/bin/toolchain/native, zigbuild/toolchain/busybox.zig):
+//! builds run, one exe, for the build-tools group on Windows
+//! (R_HOME/bin/toolchain/usr, zigbuild/toolchain/busybox.zig; native/
+//! of the opt-in r-zig-native-tools in build 14):
 //!
 //!   zig build --build-file zigbuild/busybox/build.zig [-Dtarget=<arch>-windows-gnu] [--prefix <dir>]
 //!
@@ -32,17 +33,45 @@
 //!     without bzip2 (FEATURE_COMPRESS_USAGE is off).
 //!   - win32/resources/resources.rc is compiled by zig's resource compiler.
 //!   - r-zig's patches (patches/*.patch, `patches` below) are applied in
-//!     Zig (patch.zig) to copies of the sources they change, which compile
-//!     in place of the release's; a hunk that does not apply exactly
-//!     stops the build. A patch may change .c files only (a header is
-//!     found by its includer's "..." include, next to it).
+//!     Zig (zigbuild/patcher/patch.zig, the path dependency r_zig_patcher,
+//!     as zigbuild/make's are) to copies of the sources they change, which
+//!     compile in place of the release's; a hunk that does not apply
+//!     exactly stops the build. A patch may change .c files only (a
+//!     header is found by its includer's "..." include, next to it).
 //! The compile flags are Makefile.flags' for clang and mingw (CONFIG_
 //! values as in config/<arch>.config), less warnings; the exe links
 //! Windows system DLLs and the UCRT only, with --gc-sections as
 //! scripts/trylink.
+//!
+//! Beside it, r-zig's own two small programs for the same target (b15
+//! decisions ND-D3 a and ND-D5 a), Zig with std only, which need no
+//! busybox source: <prefix>/bin/applet.exe (applet.zig), the launcher
+//! the toolchain build copies under every busybox name but sh and bash
+//! (zigbuild/toolchain/busybox.zig; ND-D6 a), and <prefix>/bin/cygpath.exe
+//! (cygpath.zig). Both carry `manifest`.
 const std = @import("std");
 const mem = std.mem;
-const patch = @import("patch.zig");
+const patch = @import("r_zig_patcher").patch;
+
+/// The UTF-8 code page and long paths, zigbuild/toolchain/pkgconf.zig's
+/// manifest (its test checks this copy, and make's and zip's, are the
+/// same text): r-zig's programs here use Windows' wide API, so only long
+/// paths matter to them. busybox.exe has its own (FEATURE_UTF8_MANIFEST,
+/// win32/resources/resources.rc), without longPathAware: patch 0004 gives
+/// its file calls a long path's \\?\ form instead, which needs no system
+/// setting (b15-native ND-LP1).
+const manifest =
+    \\<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    \\<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+    \\  <application>
+    \\    <windowsSettings>
+    \\      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    \\      <longPathAware  xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    \\    </windowsSettings>
+    \\  </application>
+    \\</assembly>
+    \\
+;
 
 /// busybox-w32's release: the tag build.zig.zon fetches, and
 /// `.frp_describe` in frippery.org's tarball of it.
@@ -55,6 +84,7 @@ pub const patches = [_][]const u8{
     "patches/0001-msys-drive-paths.patch",
     "patches/0002-sum-long-options.patch",
     "patches/0003-short-name-applet.patch",
+    "patches/0004-long-paths.patch",
 };
 
 /// The top Makefile's core-y and libs-y: the directories whose Kbuild
@@ -83,6 +113,22 @@ pub fn build(b: *std.Build) void {
         std.debug.print("error: busybox-w32 is for x86_64-windows-gnu and aarch64-windows-gnu, not {t}-{t}\n", .{ t.cpu.arch, t.os.tag });
         b.getInstallStep().dependOn(&b.addFail("unsupported target").step);
         return;
+    }
+    // r-zig's launcher and cygpath: no busybox source, so they exist (and
+    // install) before its lazy fetch.
+    const manifest_file = b.addWriteFiles().add("r-zig.manifest", manifest);
+    for ([_][]const u8{ "applet", "cygpath" }) |name| {
+        b.installArtifact(b.addExecutable(.{
+            .name = name,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(b.fmt("{s}.zig", .{name})),
+                .target = target,
+                .optimize = .ReleaseSmall,
+                .strip = true,
+                .single_threaded = true,
+            }),
+            .win32_manifest = manifest_file,
+        }));
     }
     const source = b.option([]const u8, "source", "busybox-w32 " ++ frp ++ "'s source, unpacked (the conda build's; else build.zig.zon's busybox)");
 

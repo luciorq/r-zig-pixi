@@ -13,6 +13,17 @@ proxies, live there) and last the shipped file. Conda and Windows builds
 don't set R_ZIG_CA_BUNDLE and behave as upstream. feat-no-host-paths
 PLAN.md, phase A7.
 
+Only R's internet module uses this libcurl, so nothing is exported to
+the environment for anyone else: packages never bind it. On linux the
+vendored TLS stack (libcurl, OpenSSL and the rest of the module's own
+closure) has private sonames, libcurl.rz.4 and so on
+(zigbuild/tools/vendor.zig), so a package linked to libcurl.so.4 or
+libssl.so.3 gets the system's with the system's trust, and this module
+keeps the tree's after a package loaded the system's; on macOS the
+two-level namespace binds each image to the library it names; on
+Windows the package libcurl and OpenSSL are static, and R's libcurl
+uses Schannel (b15-release F77, F80, R-D62, R-D63).
+
 --- a/src/modules/internet/libcurl.c
 +++ b/src/modules/internet/libcurl.c
 @@ -246,10 +246,35 @@

@@ -10,8 +10,17 @@
 //! are skipped, conditionals and include evaluated). `makevars`, for the
 //! package's file, accepts assignments, comments and blank lines only:
 //! a rule, a recipe, a conditional, an include or a `define` makes the
-//! package one that needs make (tier 3, pkgplan.zig), as does `$(shell)`
-//! or any other function this file does not implement, when expanded.
+//! package one that needs make (tier 3, pkgplan.zig), as does an
+//! automatic variable in a value (`$@`, `$*`, `$(@D)`, ...: make sets it
+//! per target), and `$(shell)` or any other function this file does not
+//! implement, when expanded.
+//!
+//! An automatic variable outside a package's file (Makeconf's rules'
+//! recipes are skipped) expands to "": the one R's files read in a value
+//! is Windows' `$($*-CPPFLAGS)` in ALL_CPPFLAGS, a per-object variable
+//! (foo-CPPFLAGS for foo.o), which is "" for every object while no file
+//! sets one. A variable that reference could read (any `<x>-CPPFLAGS`)
+//! needs make (perTarget; chore-review-consistency N1/D8, b15-rzig RV9).
 //!
 //! `R CMD config` (config.zig) reads etc/Makeconf and the user's and
 //! site's Makevars in the `makeconf` mode, with GNU make's built-in
@@ -354,6 +363,8 @@ pub const Evaluator = struct {
             return;
         };
         in_rule = false;
+        if (mode == .makevars) if (automaticIn(asg.value)) |ref|
+            return e.fail("an automatic variable ({s}) in the value of {s}, which make sets per target", .{ ref, mem.trim(u8, asg.name, " \t") });
         const name = try e.assign(asg, origin);
         if (exporting) try e.exports.put(e.arena, name, true);
     }
@@ -570,8 +581,39 @@ pub const Evaluator = struct {
                 return patsubst(e.arena, pattern_from, pattern_to, try e.value(name));
             }
         }
+        // a name with an automatic variable in it: one variable per target
+        if (automaticIn(inner)) |ref| return e.perTarget(inner, ref);
         const name = try e.expand(inner);
         return e.value(name);
+    }
+
+    /// `$(<inner>)`, whose name holds the automatic variable `ref` (as
+    /// Makeconf.win's `$($*-CPPFLAGS)`): make reads, for each target,
+    /// the variable whose name has the target's value there. "" when no
+    /// variable has a name of that form (what make reads for every
+    /// target, R's files and a package that sets none); one that does
+    /// applies to some targets only, which needs make.
+    fn perTarget(e: *Evaluator, inner: []const u8, ref: []const u8) Error![]const u8 {
+        const at = @intFromPtr(ref.ptr) - @intFromPtr(inner.ptr);
+        const rest = inner[at + ref.len ..];
+        if (automaticIn(rest) != null) return e.fail("$({s}), two automatic variables in one name", .{inner});
+        const prefix = try e.expand(inner[0..at]);
+        const suffix = try e.expand(rest);
+        var found: ?[]const u8 = null;
+        var it = e.vars.iterator();
+        while (it.next()) |kv| {
+            const n = kv.key_ptr.*;
+            if (kv.value_ptr.origin == .default or kv.value_ptr.origin == .automatic) continue;
+            if (n.len <= prefix.len + suffix.len or !mem.startsWith(u8, n, prefix) or !mem.endsWith(u8, n, suffix)) continue;
+            // the first in byte order, so the message does not depend on the map's
+            if (found == null or mem.order(u8, n, found.?) == .lt) found = n;
+        }
+        // the message names the variable's assignment; `where` stays the
+        // reference's (the variable being expanded, value())
+        const n = found orelse return "";
+        const v = e.vars.get(n).?;
+        if (v.where.len == 0) return e.fail("{s}, a variable for some targets only, which $({s}) reads per target", .{ n, inner });
+        return e.fail("{s} ({s}), a variable for some targets only, which $({s}) reads per target", .{ n, v.where, inner });
     }
 
     const Function = enum {
@@ -854,6 +896,38 @@ fn stripComment(a: Allocator, line: []const u8) Allocator.Error![]const u8 {
         try out.append(a, line[i]);
     }
     return out.items;
+}
+
+/// The first automatic variable `text` refers to, as written (`$@`,
+/// `$*`, `$(@D)`, `${<}`, `$(*F)`, ...), or null; `$$` is a literal `$`.
+/// A substitution reference to one counts too (`$(@:.o=.c)`,
+/// `${<:%.c=%.h}`, `$(@F:.o=.c)`): make gives each target its own value,
+/// tier 1 would read "" (final review RZ-2).
+fn automaticIn(text: []const u8) ?[]const u8 {
+    const autos = "@<^*?+|%";
+    var i: usize = 0;
+    while (i + 1 < text.len) : (i += 1) {
+        if (text[i] != '$') continue;
+        const n = text[i + 1];
+        if (n == '$') {
+            i += 1;
+            continue;
+        }
+        if (mem.findScalar(u8, autos, n) != null) return text[i .. i + 2];
+        if (n == '(' or n == '{') {
+            const close = matchingParen(text, i + 1) orelse continue;
+            const name = text[i + 2 .. close];
+            if (name.len >= 1 and mem.findScalar(u8, autos, name[0]) != null) {
+                // the variable's name ends at a `:` (a substitution
+                // reference) or at the closing paren, after D or F
+                const rest = name[1..];
+                const after = if (rest.len > 0 and (rest[0] == 'D' or rest[0] == 'F')) rest[1..] else rest;
+                if (after.len == 0 or after[0] == ':') return text[i .. close + 1];
+            }
+            // else look inside: $(patsubst %.o,%.c,$@)
+        }
+    }
+    return null;
 }
 
 /// A name sh can hold (make exports only those after `export` alone).
@@ -1286,6 +1360,68 @@ test "unsupported: shell, foreach, loops, define, != and the makevars mode" {
     var r = testEvaluator(arena.allocator());
     try r.load(".SUFFIXES: .c .o\n.c.o:\n\t$(CC) -c $< -o $@\nX = after\n", .makeconf, ".");
     try testing.expectEqualStrings("after", try r.value("X"));
+}
+
+test "automatic variables: in a package's value it needs make; a per-target name reads \"\" unless a file sets one (N1)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // a package's file: each form, also inside a function
+    for ([_]struct { text: []const u8, ref: []const u8 }{
+        .{ .text = "PKG_CPPFLAGS = -I$(@D)/include\n", .ref = "$(@D)" },
+        .{ .text = "X = 1\nPKG_LIBS = $*.a\n", .ref = "$*" },
+        .{ .text = "PKG_CFLAGS = -DF=${<}\n", .ref = "${<}" },
+        .{ .text = "PKG_CFLAGS += $(patsubst %.o,%.c,$@)\n", .ref = "$@" },
+        .{ .text = "PKG_FFLAGS = $(*F)\n", .ref = "$(*F)" },
+        .{ .text = "PKG_CPPFLAGS = $($*-CPPFLAGS)\n", .ref = "$*" },
+        // substitution references (final review RZ-2)
+        .{ .text = "PKG_CPPFLAGS = -DSRC=$(@:.o=.c)\n", .ref = "$(@:.o=.c)" },
+        .{ .text = "PKG_CPPFLAGS = -DHDR=${<:.c=.h}\n", .ref = "${<:.c=.h}" },
+        .{ .text = "PKG_CPPFLAGS = -DF=$(@F:.o=.c)\n", .ref = "$(@F:.o=.c)" },
+        .{ .text = "PKG_CPPFLAGS = -DP=$(@:%.o=%.c)\n", .ref = "$(@:%.o=%.c)" },
+        .{ .text = "PKG_CPPFLAGS = -DS=$(<D:src/%=%)\n", .ref = "$(<D:src/%=%)" },
+    }) |c| {
+        var e = testEvaluator(a);
+        try testing.expectError(error.Unsupported, e.loadNamed(c.text, .makevars, ".", "src/Makevars"));
+        try testing.expect(mem.startsWith(u8, e.reason, try std.fmt.allocPrint(a, "an automatic variable ({s}) in the value of ", .{c.ref})));
+    }
+    // a substitution reference to a variable of its own: tier 1
+    var sr = testEvaluator(a);
+    try sr.load("OBJS = a.o b.o\nPKG_CPPFLAGS = $(OBJS:.o=.c)\n", .makevars, ".");
+    try testing.expectEqualStrings("a.c b.c", try sr.value("PKG_CPPFLAGS"));
+    // `$$` is a literal `$`, for the shell: no automatic variable
+    var lit = testEvaluator(a);
+    try lit.load("PKG_LIBS = $$*.a $$(@D)\nOK = $(SHLIB)\n", .makevars, ".");
+    try testing.expectEqualStrings("$*.a $(@D)", try lit.value("PKG_LIBS"));
+    // Makeconf.win's ALL_CPPFLAGS: $($*-CPPFLAGS) is "" while no variable
+    // of that form exists, as make has it for every object
+    const makeconf = "ALL_CPPFLAGS = -I. $(PKG_CPPFLAGS) $($*-CPPFLAGS) $(XDEFS)\nPKG_CPPFLAGS ?=\n";
+    var e = testEvaluator(a);
+    try e.loadNamed("PKG_CPPFLAGS = -DA\n", .makevars, ".", "src/Makevars.win");
+    try e.loadNamed(makeconf, .makeconf, ".", "Makeconf");
+    try testing.expectEqualStrings("-I. -DA  ", try e.value("ALL_CPPFLAGS"));
+    // a package that sets foo-CPPFLAGS (foo.c's flags only): make
+    var f = testEvaluator(a);
+    try f.loadNamed("PKG_CPPFLAGS = -DA\nfoo-CPPFLAGS = -DFOO=1\n", .makevars, ".", "src/Makevars.win");
+    try f.loadNamed(makeconf, .makeconf, ".", "Makeconf");
+    try testing.expectError(error.Unsupported, f.value("ALL_CPPFLAGS"));
+    try testing.expectEqualStrings("foo-CPPFLAGS (src/Makevars.win:2), a variable for some targets only, which $($*-CPPFLAGS) reads per target", f.reason);
+    try testing.expectEqualStrings("Makeconf:1", f.where);
+    // ... and unix's Makeconf, which reads no per-target name: tier 1
+    var u = testEvaluator(a);
+    try u.loadNamed("foo-CPPFLAGS = -DFOO=1\n", .makevars, ".", "src/Makevars");
+    try u.loadNamed("ALL_CPPFLAGS = -I. $(PKG_CPPFLAGS)\n", .makeconf, ".", "Makeconf");
+    try testing.expectEqualStrings("-I. ", try u.value("ALL_CPPFLAGS"));
+    // a prefix and a suffix around it; a name that is only the suffix is none
+    var g = testEvaluator(a);
+    try g.load("-CPPFLAGS = x\nV = [$(pre$*-CPPFLAGS)]\n", .makeconf, ".");
+    try testing.expectEqualStrings("[]", try g.value("V"));
+    try g.load("pre.a-CPPFLAGS = y\n", .makeconf, ".");
+    try testing.expectError(error.Unsupported, g.value("V"));
+    try testing.expect(mem.startsWith(u8, g.reason, "pre.a-CPPFLAGS (line 1), "));
+    try g.load("W = $($*$@)\n", .makeconf, ".");
+    try testing.expectError(error.Unsupported, g.value("W"));
+    try testing.expectEqualStrings("$($*$@), two automatic variables in one name", g.reason);
 }
 
 test "make's built-in variables: below the environment and the files" {

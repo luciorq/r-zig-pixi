@@ -368,7 +368,7 @@ pub const Planner = struct {
         }
 
         // the makefiles, in install.R's order
-        if (class.makevars) |mv| e.load(makevars_text, .makevars, src_dir) catch |err| switch (err) {
+        if (class.makevars) |mv| e.loadNamed(makevars_text, .makevars, src_dir, try ctx.fmt("{s}{s}", .{ mv_dir, mv })) catch |err| switch (err) {
             error.Unsupported => return p.needsMake("{s}{s} has {s}", .{ mv_dir, mv, e.reason }),
             error.OutOfMemory => return error.OutOfMemory,
         };
@@ -929,6 +929,9 @@ test "tiers: R only, zig, configure, Makefile, Objective-C, rules, shell, foreig
         .{ .text = "PKG_LIBS = `pkg-config --libs x`\n", .reason = "a shell metacharacter '`' in" },
         .{ .text = "ifeq ($(R_ARCH),/x64)\nendif\n", .reason = "src/Makevars has a conditional (ifeq)" },
         .{ .text = "OBJECTS = a.o lib/thing.o\n", .reason = "no source for lib/thing.o" },
+        // make sets $@ per target: an automatic variable in a package's
+        // value needs make (b15-rzig RV9, N1)
+        .{ .text = "PKG_CPPFLAGS = -I$(@D)/include\n", .reason = "src/Makevars has an automatic variable ($(@D)) in the value of PKG_CPPFLAGS" },
     };
     for (bad, 0..) |b, i| {
         const dir = f.fmt("b{d}", .{i});
@@ -939,6 +942,12 @@ test "tiers: R only, zig, configure, Makefile, Objective-C, rules, shell, foreig
         try testing.expectError(error.NeedsMake, p.plan(.{ .r_home = r, .pkg_dir = f.path(dir), .name = dir, .linkingto = &.{} }, class));
         try testing.expect(mem.startsWith(u8, p.reason, b.reason));
     }
+    // a per-target variable: unix's Makeconf reads none, so make ignores
+    // it too: tier 1 (Windows: the next test)
+    try f.write("pt/src/Makevars", "PKG_CPPFLAGS = -DA\nfoo-CPPFLAGS = -DFOO=1\n", .default_file);
+    try f.touch("pt/src/foo.c");
+    const ptc = try p.classify(f.path("pt"), f.path("pt/src"));
+    _ = try p.plan(.{ .r_home = r, .pkg_dir = f.path("pt"), .name = "pt", .linkingto = &.{} }, ptc);
     // MAKEFLAGS: make's options plan; an assignment needs make
     try f.touch("mf/src/a.c");
     const mfc = try p.classify(f.path("mf"), f.path("mf/src"));
@@ -1024,6 +1033,14 @@ test "Windows: Makevars.win, .def, libs/x64, gcc.exe" {
     try testing.expect(plan.def);
     try testing.expectEqualStrings("", plan.win_def);
     try testing.expectEqualStrings(rzig_target.zig(.windows, .own).?, plan.target);
+    // Makeconf.win's ALL_CPPFLAGS reads $($*-CPPFLAGS) for each object:
+    // a package that sets foo-CPPFLAGS (foo.c's only) needs make, where
+    // tier 1 lost it (b15-rzig RV9, N1)
+    try f.write("pt/src/Makevars.win", "PKG_CPPFLAGS = -DA\nfoo-CPPFLAGS = -DFOO=1\n", .default_file);
+    try f.touch("pt/src/foo.c");
+    const ptc = try p.classify(f.path("pt"), f.path("pt/src"));
+    try testing.expectError(error.NeedsMake, p.plan(.{ .r_home = r, .pkg_dir = f.path("pt"), .name = "pt", .linkingto = &.{} }, ptc));
+    try testing.expectEqualStrings("foo-CPPFLAGS (src/Makevars.win:2), a variable for some targets only, which $($*-CPPFLAGS) reads per target", p.reason);
     // a package's own .def
     try f.touch("cli/src/cli-win.def");
     const plan2 = try p.plan(.{ .r_home = r, .pkg_dir = f.path("cli"), .name = "cli", .linkingto = &.{} }, class);

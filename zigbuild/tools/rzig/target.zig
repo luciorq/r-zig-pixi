@@ -43,6 +43,22 @@ pub fn zig(os: Ctx.Os, arch: Arch) ?[]const u8 {
     };
 }
 
+/// R's platform as a message names it (rust.zig's "R's packages are built
+/// for R's platform (...)"): `<arch>-linux-gnu`, `<arch>-macos <floor>`,
+/// `<arch>-windows-gnu`. Not zig's query, whose macOS form says "native"
+/// and whose linux form ends in the glibc floor (final review RZ-4). null
+/// for another OS.
+pub fn name(os: Ctx.Os, arch: Arch) ?[]const u8 {
+    return switch (arch) {
+        inline else => |a| switch (os) {
+            .linux => @tagName(a) ++ "-linux-gnu",
+            .macos => @tagName(a) ++ "-macos " ++ macos,
+            .windows => @tagName(a) ++ "-windows-gnu",
+            .other => null,
+        },
+    };
+}
+
 /// flang's --target for `os` on `arch`: the default target triple of
 /// flang-zig 23.1.5's flang for that platform (`flang --version` on
 /// linux-64; the triple-named files and module directories of the other
@@ -83,6 +99,16 @@ test "zig's target: R's, every OS, each arch" {
     try testing.expectEqualStrings("aarch64-windows-gnu", zig(.windows, .aarch64).?);
     try testing.expect(zig(.other, .own) == null);
     try testing.expectEqualStrings(@tagName(builtin.cpu.arch), @tagName(Arch.own));
+}
+
+test "R's platform in a message: readable, every OS, each arch (final review RZ-4)" {
+    try testing.expectEqualStrings("x86_64-linux-gnu", name(.linux, .x86_64).?);
+    try testing.expectEqualStrings("aarch64-linux-gnu", name(.linux, .aarch64).?);
+    try testing.expectEqualStrings("x86_64-macos 13.0", name(.macos, .x86_64).?);
+    try testing.expectEqualStrings("aarch64-macos 13.0", name(.macos, .aarch64).?);
+    try testing.expectEqualStrings("x86_64-windows-gnu", name(.windows, .x86_64).?);
+    try testing.expectEqualStrings("aarch64-windows-gnu", name(.windows, .aarch64).?);
+    try testing.expect(name(.other, .own) == null);
 }
 
 test "flang's target: flang-zig's default triple, every OS, each arch" {

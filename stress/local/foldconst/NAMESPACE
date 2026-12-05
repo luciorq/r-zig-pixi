@@ -1,0 +1,2 @@
+useDynLib(foldconst, .registration = TRUE, .fixes = "F_")
+export(values)

@@ -1,0 +1,29 @@
+# cgo (stress/README.md): the Go package in go/ as a C archive, built by
+# cgo with R's C and C++ compilers (CC, CXX: rzig), then linked into the
+# shared object by R's link (rzig). No -extar: Go asks CC for its archiver
+# (--print-prog-name=ar), and rzig names its own zig-ar (b15-langs Q4 A).
+# Offline, with Go's caches and its user files in the build directory
+# (HOME, XDG_CONFIG_HOME and APPDATA for go alone: Go writes telemetry
+# counters to the user's config directory on every command, whatever
+# GOTELEMETRY says), no user Go settings, no VCS stamp (the run directory
+# can be inside a git checkout).
+GOARCHIVE = go/libcgopkg.a
+# linux: the Go runtime cannot be unloaded (Go's own c-shared links add
+# -z nodelete)
+NODELETE_Linux = -Wl,-z,nodelete
+PKG_LIBS = $(GOARCHIVE) -lpthread $(NODELETE_$(shell uname -s))
+
+all: $(SHLIB) gocleanup
+
+$(SHLIB): $(GOARCHIVE)
+
+$(GOARCHIVE):
+	cd go && CGO_ENABLED=1 CC="$(CC)" CXX="$(CXX)" GOCACHE="$$PWD/.gocache" GOPATH="$$PWD/.gopath" \
+	  HOME="$$PWD/.gohome" XDG_CONFIG_HOME="$$PWD/.gohome" APPDATA="$$PWD/.gohome" GOENV=off \
+	  GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod \
+	  go build -buildmode=c-archive -buildvcs=false -o libcgopkg.a .
+
+gocleanup: $(SHLIB)
+	rm -rf go/.gocache go/.gopath go/.gohome
+
+.PHONY: all gocleanup
