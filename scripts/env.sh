@@ -303,7 +303,7 @@ njobs() {
 # The date moves at each release; set R_ZIG_CRAN to test against another
 # (https://cloud.r-project.org: today's CRAN). The stress suite keeps
 # today's CRAN: it measures what users meet.
-export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-11-27}"
+export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-05}"
 
 # macOS deployment target: build.zig's macos_min, rzig's
 # "<arch>-native.13.0". The checks assert every Mach-O is at or below it.
