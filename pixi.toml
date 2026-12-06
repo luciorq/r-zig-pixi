@@ -293,13 +293,19 @@ make = ">=4.4"
 # build.zig requires it: without $CONDA/bin/flang the build stops.
 # ~1.5 GiB closure (flang-zig + lld-zig + flang-rt-zig).
 # Pinned to flang-pixi's LLVM 23.1.5 release (zig 0.17), one build number
-# per package on every platform (win-arm64 included): flang-zig 0,
+# per package on every platform (win-arm64 included): flang-zig 1,
 # flang-rt-zig 1 (23.1.1's were 7 and 11; flang-rt-zig 1 depends on the
-# zig_* llvm-openmp itself). ==N, not >=N,<N+1: pixi 0.81
+# zig_* llvm-openmp itself). flang-zig 1 (b16 T1) is the macOS fold fix
+# (F-flang-fold): flang built with -fvisibility=hidden on macOS, so it
+# folds atan, acos, log, exp and a real power at compile time there;
+# build 0 stopped at "cannot be computed as a constant value" (8 CRAN
+# packages). The Linux and Windows recipes change only by the number;
+# their binaries are rebuilt (sizes differ).
+# ==N, not >=N,<N+1: pixi 0.81
 # takes one comparison per build-number (a range is a parse error), and
 # for an integer it is the same. lld-zig is not listed: flang-zig pins
-# its own (`lld-zig ==23.1.5 *_0`).
-flang-zig = { version = "==23.1.5", build-number = "==0" }
+# its own (`lld-zig ==23.1.5 *_0`, unchanged in flang-zig 1).
+flang-zig = { version = "==23.1.5", build-number = "==1" }
 # flang-rt-zig (since 23.1.1 build 10, so 23.1.5 build 1): static-only (no .so/.dylib) and built with hidden
 # visibility on every platform, so a Fortran package exports only its own
 # symbols instead of re-exporting the whole runtime (~830 on macOS, ~1,240
