@@ -62,6 +62,41 @@ before CI, C-1 met). Round 6 adds 130 (F81: vendor.zig's module match
 on a Windows host), 131 (F82: tls-bind.R's network errors a skip) and
 132 (round 5's record); 133 records round 6, the gate.
 
+## SEC-1: an empty search-path element on linux, fixed before the publish (2026-12-06)
+
+Found while build 16 was in work (its wave C), confirmed in the
+published r-zig-slim 4.6.2 h3e03716_14 (linux-64, universe):
+etc/ldpaths set LD_LIBRARY_PATH="${R_LD_LIBRARY_PATH}:${LD_LIBRARY_PATH}",
+so with LD_LIBRARY_PATH unset the trailing empty element was the
+current directory, which glibc searches before a library's RUNPATH:
+an R started in a directory holding a library it needs, or one its env
+lacks (the conda package's DT_RPATH comes first), loaded that file
+(CWE-427; V: a planted libdl.so.2 printed its marker under build 14).
+In build.zig since 182d313 (2026-10-01): every published linux package
+and linux standalone tree since then. An audit of every search path
+the build writes found the same flaw in etc/Renviron's PATH (a
+trailing ':' under `env -i`; R's system() ran a program planted in the
+current directory) and in Rprofile.windows (a trailing ';' when PATH is
+empty, patch 0014).
+
+| id | question | options (chosen in bold) | reason |
+|---|---|---|---|
+| SEC-1 a | how it ships | **(a) a fix PR on main now, then publish build 15 with it**; (b) with build 16 only; (c) fix on main, publish later | The user's choice, 2026-12-06: universe should stop serving the vulnerable build 14 as its newest |
+| SEC-1 b | scope | **(a) ldpaths, Renviron's PATH and patch 0014 together, with checks in verify-tree and verify-bundle**; (b) ldpaths only | The user's choice: one bug class, one fix |
+| SEC-1 c | an empty R_LD_LIBRARY_PATH set by the caller | **(b) counts as unset (`:=`), beyond upstream R**; (a) as upstream | The user's choice |
+| SEC-1 d | the stress gate for this publish | **(a) build-r's full tier and upstream-zig on the release PR; the stress gate cited from round 6 on 079a4d2** (the fix changes no package build path), a deliberate exception to RELEASE.md Before 1; (b) the full gate again | The user's choice, for a security hotfix |
+| SEC-1 e | the CRAN snapshot (RELEASE.md Before 7) | **(a) moves to Posit's 2026-12-05 in the release PR** | The user's choice |
+
+Fix (V on omega, linux-64): ldpaths sets LD_LIBRARY_PATH to
+R_LD_LIBRARY_PATH alone when it is empty (R's own ldpaths.in form; the
+macOS branch was already guarded); etc/Renviron's PATH falls back to
+the build tools' directory, not an empty element; patch 0014 adds no
+';' to an empty PATH. verify-tree reads etc/ldpaths and etc/Renviron
+with each variable unset, empty and set and fails on any empty
+element (it fails on build 14's ldpaths); verify-bundle runs the moved
+R under `env -i` the same way. Under the fixed tree neither planted
+library loads. Not run before CI: macOS and Windows hosts.
+
 ## Gate on 079a4d2 (CI rounds 5 and 6)
 
 Round 5 ran series 122 to 129 on 089d87e. Its Windows build legs all
