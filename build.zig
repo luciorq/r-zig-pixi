@@ -4843,11 +4843,16 @@ fn makeRFrontScript(ctx: *const Ctx, io: std.Io) ![]u8 {
 /// through the binaries' relative rpaths). DYLD_FALLBACK_LIBRARY_PATH on
 /// macOS, LD_LIBRARY_PATH elsewhere. R_LD_LIBRARY_PATH from the
 /// environment wins, which is how this build runs its own R
-/// (Ctx.buildLdPath).
+/// (Ctx.buildLdPath); set but empty it counts as unset (beyond R's own
+/// ldpaths.in). No empty element, as R's own ldpaths.in: glibc
+/// reads one as the current directory, searched before RUNPATH, so an R
+/// started where a library R needs lies loaded it: in a standalone tree
+/// (RUNPATH) in place of the prefix's own, in a conda env (DT_RPATH
+/// first) one the env lacks (SEC-1; linux since 182d313: "R_HOME/lib:").
 fn ldpaths(ctx: *const Ctx) []const u8 {
     return switch (ctx.os) {
         .macos =>
-        \\: "${R_LD_LIBRARY_PATH=${R_HOME}/lib}"
+        \\: "${R_LD_LIBRARY_PATH:=${R_HOME}/lib}"
         \\if [ -z "${DYLD_FALLBACK_LIBRARY_PATH}" ]; then
         \\  DYLD_FALLBACK_LIBRARY_PATH="${R_LD_LIBRARY_PATH}"
         \\else
@@ -4857,8 +4862,12 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
         \\
         ,
         else =>
-        \\: "${R_LD_LIBRARY_PATH=${R_HOME}/lib}"
-        \\LD_LIBRARY_PATH="${R_LD_LIBRARY_PATH}:${LD_LIBRARY_PATH}"
+        \\: "${R_LD_LIBRARY_PATH:=${R_HOME}/lib}"
+        \\if [ -z "${LD_LIBRARY_PATH}" ]; then
+        \\  LD_LIBRARY_PATH="${R_LD_LIBRARY_PATH}"
+        \\else
+        \\  LD_LIBRARY_PATH="${R_LD_LIBRARY_PATH}:${LD_LIBRARY_PATH}"
+        \\fi
         \\export LD_LIBRARY_PATH
         \\
         ,
@@ -5126,12 +5135,16 @@ fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
     // entry), as Windows' Rcmd_environ (b15 decision ND-D4 a): a base-only
     // env whose toolchain is another env's finds that env's make. Both
     // readers take these lines: R's (Renviron.c, a nested default only
-    // as a whole ${...} term, hence the helpers) and bin/Rcmd's sh.
+    // as a whole ${...} term, hence the helpers) and bin/Rcmd's sh. An
+    // unset or empty PATH (env -i) gives the group's usr/bin once more,
+    // not an empty last element, which a command search reads as the
+    // current directory (SEC-1).
     try out.appendSlice(b.allocator,
-        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's), first on PATH (feat-standalone-toolchain B25; b15 ND-D4 a).
+        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's), first on PATH (feat-standalone-toolchain B25; b15 ND-D4 a); no empty element (SEC-1).
         \\R_ZIG_ENV_ROOT=${R_HOME}/../..
         \\R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}
-        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}
+        \\R_ZIG_TOOLS_BIN=${R_HOME}/bin/toolchain/usr/bin
+        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH:-${R_ZIG_TOOLS_BIN}}
         \\
     );
     return out.items;

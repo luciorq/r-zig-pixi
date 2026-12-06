@@ -22,6 +22,7 @@
 # directory without one archive overwriting another.
 #   1. The base alone: R runs from the new place (unix: env -i) with the
 #      flavor's capabilities, the vendored libraries loading from there;
+#      unix: no empty element in its loader variable or PATH (SEC-1);
 #      R puts the build-tools group's usr/bin first on PATH (B25, C27);
 #      rzig's check mode exits 127 for each group with what is missing
 #      and the group's text (B26, B35); R CMD SHLIB stops with the
@@ -616,6 +617,40 @@ cat('bundle OK\n')
     env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e "$CHECK_R"
   fi
   echo "== standalone base verified relocatable ($OS/$FLAVOR)"
+
+  # No empty element, the current directory, in the search paths of the
+  # moved R (SEC-1): the loader's (linux LD_LIBRARY_PATH, macOS
+  # DYLD_FALLBACK_LIBRARY_PATH; etc/ldpaths) and PATH (etc/Renviron), with
+  # the loader variable unset and set, PATH unset (env -i) and set; the
+  # loader's first element R_HOME/lib, a caller's value last (linux only:
+  # macOS's SIP drops a caller's DYLD_* on the way into bin/R's /bin/sh).
+  if [ "$OS" != windows ]; then
+    case "$OS" in macos) ldv=DYLD_FALLBACK_LIBRARY_PATH ;; *) ldv=LD_LIBRARY_PATH ;; esac
+    cat > "$VERIFY_DIR/sec1.R" <<'RCODE'
+a <- commandArgs(TRUE)  # the loader variable's name, then the caller's value to expect last ("" none)
+for (n in c(a[1L], "PATH")) {
+  x <- Sys.getenv(n, NA)
+  if (is.na(x) || !nzchar(x) || grepl("^:|::|:$", x))
+    stop(n, " is '", x, "': unset, or an empty element (the current directory)")
+}
+ld <- strsplit(Sys.getenv(a[1L]), ":", fixed = TRUE)[[1L]]
+if (normalizePath(ld[1L]) != normalizePath(file.path(R.home(), "lib")))
+  stop(a[1L], " starts with ", ld[1L], ", not R_HOME/lib")
+if (nzchar(a[2L]) && ld[length(ld)] != a[2L])
+  stop(a[1L], " ends with ", ld[length(ld)], ", not ", a[2L])
+cat(a[1L], "=", Sys.getenv(a[1L]), "; PATH =", Sys.getenv("PATH"), "\n")
+RCODE
+    for ld in unset /r-zig-sec1; do
+      for p in unset /usr/bin:/bin; do
+        set_env=() want=""
+        if [ "$ld" != unset ]; then set_env+=("$ldv=$ld"); [ "$OS" = macos ] || want="$ld"; fi
+        if [ "$p" != unset ]; then set_env+=(PATH="$p"); fi
+        (cd "$VERIFY_DIR" && env -i "${base_env[@]}" ${set_env[@]+"${set_env[@]}"} "$RSCRIPT" --vanilla sec1.R "$ldv" "$want") ||
+          { echo "error: the moved R's $ldv or PATH has an empty element, the current directory ($ldv $ld, PATH $p; etc/ldpaths, etc/Renviron; SEC-1)" >&2; exit 1; }
+      done
+    done
+    echo "== no empty element in the moved R's $ldv and PATH, each unset or set (SEC-1)"
+  fi
 
   # Fonts (every variant but minimal, which has no cairo; PHASE8 open
   # points D a, G a): svg() draws text in the generic families with no
