@@ -46,7 +46,7 @@ feat-standalone-toolchain B25, PHASE7 open point I a, amendment Am4.
 +## which R's own command search rejects; b15 decision ND-D4 a); an empty
 +## R_CUSTOM_TOOLS_PATH read as unset, as Rcmd_environ's ":-" reads it (a
 +## set one, such as an MSYS2 userland, replaces all three). A missing
-+## directory (no build-tools group) is harmless.
++## directory (no build-tools group) is harmless; no empty PATH element (SEC-1).
 +local({
 +    path <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
 +    if (!nzchar(path)) {
@@ -56,5 +56,5 @@ feat-standalone-toolchain B25, PHASE7 open point I a, amendment Am4.
 +                      file.path(R.home(), "bin", "toolchain", "cmake", "bin"),
 +                      file.path(tc, "Library", "lib", "R", "bin", "toolchain", "usr", "bin"), sep = ";")
 +    }
-+    Sys.setenv(PATH = paste0(path, ";", Sys.getenv("PATH")))
++    Sys.setenv(PATH = if (nzchar(old <- Sys.getenv("PATH"))) paste0(path, ";", old) else path)
 +})

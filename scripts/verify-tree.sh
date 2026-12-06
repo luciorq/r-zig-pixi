@@ -92,6 +92,9 @@
 #     (Windows: R's own PE files by name, as bin/x64 also holds conda's
 #     DLLs; no winCairo.dll and no tcltk.dll);
 #   - linux: no ELF needs a glibc above the floor, 2.17;
+#   - unix: etc/ldpaths' LD_LIBRARY_PATH (macOS DYLD_FALLBACK_LIBRARY_PATH)
+#     and etc/Renviron's PATH have no empty element, the current
+#     directory, with the variable unset, empty or set (SEC-1);
 #   - unix: every rpath is relative to its file; none of R's own binaries
 #     needs a shared C++ runtime; linux: every DT_NEEDED is a bare name;
 #   - macOS: every Mach-O at or below MACOS_MIN; install names relative,
@@ -507,7 +510,8 @@ if [ "$OS" = windows ]; then
   $rh/etc/r-zig.cmake does not name R's gcc.exe and g++.exe for a build that names no compiler"
 else
   for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../..' 'R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}' \
-    'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH}' \
+    'R_ZIG_TOOLS_BIN=${R_HOME}/bin/toolchain/usr/bin' \
+    'PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH:-${R_ZIG_TOOLS_BIN}}' \
     "MAKE=\${MAKE-'make'}"; do
     has_line "$TREE/$rh/etc/Renviron" "$l" || bad="$bad
   $rh/etc/Renviron lacks: $l"
@@ -577,6 +581,46 @@ if [ "$OS" = windows ]; then
   echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else
   echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}"
+fi
+
+# unix: no empty element in a search path R sets (SEC-1). The loader
+# (glibc's LD_LIBRARY_PATH, dyld's DYLD_FALLBACK_LIBRARY_PATH) and a
+# command search (PATH) read one, first, last or "::", as the current
+# directory: R started where a library R needs lies loaded it (linux
+# since 182d313: "R_HOME/lib:" with LD_LIBRARY_PATH unset).
+# etc/ldpaths, as bin/R sources it, with the variable unset, empty and
+# set (in the shell: macOS's SIP drops DYLD_* on the way into /bin/sh),
+# R_LD_LIBRARY_PATH unset, and set but empty; etc/Renviron, as bin/Rcmd sources it, with
+# PATH empty and set (an R session's PATH: verify-bundle.sh).
+no_empty_elem() { case ":$1:" in *::*) return 1 ;; esac; }
+if [ "$OS" != windows ]; then
+  bad=""
+  case "$OS" in macos) ldv=DYLD_FALLBACK_LIBRARY_PATH ;; *) ldv=LD_LIBRARY_PATH ;; esac
+  rhome="$TREE/$rh"
+  for ld in unset empty /r-zig-sec1 rld-empty; do
+    case "$ld" in
+      unset) set_ld="" want="$rhome/lib" ;;
+      empty) set_ld="$ldv=; export $ldv; " want="$rhome/lib" ;;
+      # an empty R_LD_LIBRARY_PATH counts as unset (SEC-1, the user's
+      # choice: guarded beyond upstream R)
+      rld-empty) set_ld="R_LD_LIBRARY_PATH=; $ldv=/r-zig-sec1; export R_LD_LIBRARY_PATH $ldv; " want="$rhome/lib:/r-zig-sec1" ;;
+      *) set_ld="$ldv=$ld; export $ldv; " want="$rhome/lib:$ld" ;;
+    esac
+    got="$(env -i R_HOME="$rhome" /bin/sh -c "$set_ld. \"\$R_HOME/etc/ldpaths\"; printf '%s' \"\${$ldv}\"")"
+    { no_empty_elem "$got" && [ "$got" = "$want" ]; } || bad="$bad
+  etc/ldpaths with $ldv $ld gives '$got' (want '$want')"
+  done
+  for p in empty /r-zig-sec1; do
+    case "$p" in empty) pv="" want_tail="$rhome/bin/toolchain/usr/bin" ;; *) pv="$p" want_tail="$p" ;; esac
+    got="$(env -i PATH="$pv" R_HOME="$rhome" /bin/sh -c '. "$R_HOME/etc/Renviron"; printf "%s" "$PATH"')"
+    { no_empty_elem "$got" && [ "${got##*:}" = "$want_tail" ]; } || bad="$bad
+  etc/Renviron with PATH $p gives PATH '$got' (want no empty element, last '$want_tail')"
+  done
+  if [ -n "$bad" ]; then
+    echo "error: a search path R sets has an empty element, the current directory (SEC-1):$bad" >&2
+    exit 1
+  fi
+  echo "== search paths verified: etc/ldpaths' $ldv and etc/Renviron's PATH have no empty element with the variable unset, empty or set (SEC-1)"
 fi
 
 # No path of the build machine in any file of R's own (feat-no-host-paths
