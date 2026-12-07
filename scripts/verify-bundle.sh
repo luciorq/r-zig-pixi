@@ -1295,6 +1295,10 @@ t0=$SECONDS
 cx_s=$((SECONDS - t0))
 test -d "$cx_cache" ||
   { echo "error: after the first C++ compile, zig's cache is not at $cx_cache (a zig cache variable reached the $pass pass?)" >&2; exit 1; }
+# linux: the runtime this rzig links C++ with (b16 T9; verify-helpers.sh's
+# linux_cxx_mode, in the bundle's own environment): zig's static libc++
+# (the default since B16-D54), or libstdc++ under R_ZIG_ENV_LIBS
+[ "$OS" != linux ] || LINUX_CXX="$(linux_cxx_mode "$cc" env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path")"
 cx_dep="$(cxx_runtime_wrong "$cx/$cx_lib")"
 [ -z "$cx_dep" ] || { echo "error: $cx_lib, the first C++ compile, has the wrong C++ runtime (wanted $(cxx_runtime_word)): $cx_dep" >&2; exit 1; }
 cx_rt="$(cxx_runtime_word)"

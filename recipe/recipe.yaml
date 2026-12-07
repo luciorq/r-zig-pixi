@@ -889,6 +889,9 @@ outputs:
               - if: linux
                 then:
                   - lib/R/bin/toolchain/dso_fini.o
+                  # the C++ runtime marker (rzig's build.zig
+                  # markerObject; b16 T9, B16-D54)
+                  - lib/R/bin/toolchain/cxx_libcxx.o
                   # libstdc++'s shims (rzig's libstdcxx.zig;
                   # verify-helpers.sh's base_extra_files)
                   - lib/R/bin/toolchain/libstdcxx-shim/bits/c++config.h

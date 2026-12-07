@@ -3,8 +3,8 @@
 //! -Dtarget (check-test.sh and smoke-test.sh use it). The repo's build.zig
 //! reuses `add` to build the rzig it installs into R_HOME/bin/toolchain,
 //! for R's own target, and for its `rzig`/`rzig-test` steps. Both install
-//! rzig's link object beside it (`linkObject`), and on linux the
-//! libstdc++ shim headers (`shim`).
+//! rzig's link object beside it (`linkObject`), and on linux the C++
+//! runtime marker (`markerObject`) and the libstdc++ shim headers (`shim`).
 const std = @import("std");
 const floors = @import("floors.zig");
 
@@ -13,13 +13,16 @@ pub fn build(b: *std.Build) void {
     const optimize = b.option(std.lang.Optimize, "optimize", "Default: " ++ @tagName(default_optimize)) orelse default_optimize;
     // the repo's build.zig passes R's own; a test build has none
     const r_version = b.option([]const u8, "r-version", "R's version, for the text that names a missing toolchain group (default: dev)") orelse "dev";
-    const steps = add(b, b.path("."), target, optimize, r_version);
+    const linux_libcxx = b.option(bool, "linux-libcxx", "linux C++ with zig's libc++, gcc's libstdc++ only under R_ZIG_ENV_LIBS (default: " ++ (if (linux_libcxx_default) "true" else "false") ++ ")") orelse linux_libcxx_default;
+    const steps = add(b, b.path("."), target, optimize, r_version, linux_libcxx);
     b.getInstallStep().dependOn(&b.addInstallBinFile(steps.bin, if (target.result.os.tag == .windows) "rzig.exe" else "rzig").step);
     if (steps.object) |o| b.getInstallStep().dependOn(&b.addInstallBinFile(o.file, o.name).step);
+    if (steps.marker) |o| b.getInstallStep().dependOn(&b.addInstallBinFile(o.file, o.name).step);
     // the link object alone, for -Dtarget: link-objects-test.sh's Windows
     // links (a cross-build of rzig itself takes minutes)
     const ob = b.step("object", "Install rzig's link object for -Dtarget, without rzig");
     if (steps.object) |o| ob.dependOn(&b.addInstallBinFile(o.file, o.name).step);
+    if (steps.marker) |o| ob.dependOn(&b.addInstallBinFile(o.file, o.name).step);
     if (steps.shim) |d| b.getInstallStep().dependOn(&b.addInstallDirectory(.{ .source_dir = d, .install_dir = .bin, .install_subdir = shim_dir }).step);
     const t = b.step("test", "Run rzig's unit tests");
     t.dependOn(&b.addRunArtifact(steps.tests).step);
@@ -29,6 +32,13 @@ pub fn build(b: *std.Build) void {
     tb.dependOn(&b.addInstallArtifact(addTests(b, b.path("."), target, r_version), .{}).step);
 }
 
+/// linux packages' C++ runtime when the build names none (envlibs.zig):
+/// zig's libc++ (true), as macOS and Windows, since b16 T9 (B16-D54,
+/// B16-X1; false, gcc's libstdc++, until then). R_ZIG_ENV_LIBS=1 keeps
+/// libstdc++ for a library built against conda-forge's or the system's
+/// C++ libraries.
+pub const linux_libcxx_default = true;
+
 pub const Artifacts = struct {
     exe: *std.Build.Step.Compile,
     /// What to install: exe's binary, re-signed on a macOS host (see add).
@@ -37,6 +47,9 @@ pub const Artifacts = struct {
     /// What to install beside it: the object rzig adds to links
     /// (`linkObject`); none on macOS.
     object: ?LinkObject,
+    /// What to install beside it on linux: the C++ runtime marker rzig
+    /// adds to C++ packages' links with zig's libc++ (`markerObject`).
+    marker: ?LinkObject,
     /// What to install beside it as `shim_dir`: on linux the two headers
     /// libstdc++'s need with zig's glibc headers (libstdcxx.zig); none
     /// on macOS and Windows.
@@ -59,9 +72,10 @@ pub const default_optimize: std.lang.Optimize = .safe;
 /// copies (a wheel has no symlinks, Windows needs gcc.exe and g++.exe).
 /// `r_version` is R's: the text that names a missing toolchain group says
 /// which R it is for (groups.zig); the platform there is the target's.
-pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, r_version: []const u8) Artifacts {
+pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, r_version: []const u8, linux_libcxx: bool) Artifacts {
     const options = b.addOptions();
     options.addOption([]const u8, "r_version", r_version);
+    options.addOption(bool, "linux_libcxx", linux_libcxx);
     const mod = b.createModule(.{
         .root_source_file = dir.path(b, "main.zig"),
         .target = target,
@@ -97,6 +111,7 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
         .bin = bin,
         .tests = addTests(b, dir, b.graph.host, r_version),
         .object = linkObject(b, dir, target),
+        .marker = markerObject(b, dir, target),
         .shim = if (target.result.os.tag == .linux) dir.path(b, "include/" ++ shim_dir) else null,
     };
 }
@@ -142,11 +157,41 @@ pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Reso
     return .{ .name = b.fmt("{s}.o", .{stem}), .file = obj.getEmittedBin() };
 }
 
+/// linux's C++ runtime marker (b16 T9, design F b): objects/cxx_libcxx.zig,
+/// built as `linkObject`'s, which rzig adds to a linux C++ package's
+/// shared link when C++ links zig's libc++ (compiler.zig, cxx_marker):
+/// R's dynamic loader reads its symbol (patch 0022) and warns when one
+/// session loads C++ packages of both runtimes. None off linux, where C++
+/// is always zig's libc++.
+pub fn markerObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget) ?LinkObject {
+    const t = target.result;
+    if (t.os.tag != .linux) return null;
+    const triple = b.fmt("{t}-linux-gnu." ++ floors.majorMinor(floors.glibc), .{t.cpu.arch});
+    const query = std.Target.Query.parse(.{ .arch_os_abi = triple, .cpu_features = "baseline" }) catch |e|
+        std.debug.panic("rzig: marker object target {s}: {t}", .{ triple, e });
+    const obj = b.addObject(.{
+        .name = marker_stem,
+        .root_module = b.createModule(.{
+            .root_source_file = dir.path(b, "objects/" ++ marker_stem ++ ".zig"),
+            .target = b.resolveTargetQuery(query),
+            .optimize = .ReleaseSmall,
+            .strip = true,
+            .pic = true,
+        }),
+    });
+    return .{ .name = marker_stem ++ ".o", .file = obj.getEmittedBin() };
+}
+
+/// The marker object's name (compiler.zig's cxx_marker).
+pub const marker_stem = "cxx_libcxx";
+
 /// rzig's unit tests for `target`: the host's, to run here (`add`), or
 /// another's, to run on that machine (test-bin).
 pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget, r_version: []const u8) *std.Build.Step.Compile {
     const options = b.addOptions();
     options.addOption([]const u8, "r_version", r_version);
+    // the tests set Ctx.linux_libcxx themselves
+    options.addOption(bool, "linux_libcxx", linux_libcxx_default);
     const mod = b.createModule(.{
         .root_source_file = dir.path(b, "main.zig"),
         .target = target,

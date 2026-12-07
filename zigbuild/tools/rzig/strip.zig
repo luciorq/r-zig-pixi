@@ -2,8 +2,9 @@
 //! info (stress round 2, Z10's residual; R2-3). zig builds its own libc++,
 //! libc++abi and libunwind with DWARF whatever the caller asks: 4 to 6 MB
 //! in every linux C++ package (fstcore, Rcpp, mlpack, duckdb, arrow),
-//! which compiler.zig's -g0 cannot reach. (linux C++ now links gcc's
-//! libstdc++.so.6 instead, libstdcxx.zig; feat-linux-libstdcxx.) On macOS zig builds compiler_rt,
+//! which compiler.zig's -g0 cannot reach (again since b16 T9, B16-D54;
+//! from feat-linux-libstdcxx to build 15, and under R_ZIG_ENV_LIBS,
+//! linux C++ links gcc's libstdc++.so.6). On macOS zig builds compiler_rt,
 //! libc++ and libc++abi with debug info, and its MachO linker writes a
 //! debug map for them into every library that pulls a member in (every
 //! C++ library; a C one through compiler_rt: a _Float16 conversion,

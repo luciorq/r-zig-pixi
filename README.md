@@ -1092,6 +1092,20 @@ linux a package's shared library does not export the symbols of the
 zig-libs archives it links (a version script in rzig's cache), so it
 calls its own copies.
 
+C++ on linux links zig's libc++ statically, as on macOS and Windows
+(through build 15 it linked gcc's libstdc++). Packages that use the C++
+API of a conda-forge or distribution library, which are libstdc++
+builds, then fail at load: sf, terra, gdalraster and lwgeom (GDAL),
+magick (ImageMagick), protolite and RProtoBuf (protobuf), V8 (its
+downloaded libv8). rzig warns at the link when a C++ package uses the
+C++ API of such a library (not its C API alone). For them set `R_ZIG_ENV_LIBS=1` (unix; in
+`etc/Renviron.site` or `~/.Renviron`, for the whole library) and
+reinstall the library's C++ packages: it compiles as build 15 did, no
+zig-libs, and on linux libstdc++ for C++ (`R_ZIG_SYSTEM_LIBS=1` implies
+it on linux). C++ packages of the two runtimes must not be loaded in one
+session: R warns at load when they are, naming the packages to
+reinstall (a library built with build 15 or earlier is all libstdc++).
+
 ## CI
 
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain

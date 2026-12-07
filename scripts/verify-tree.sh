@@ -235,7 +235,7 @@ while IFS= read -r f; do
     case "$extra_dirs" in *" $n "*) continue ;; esac
     bad="$bad $n/"
   else
-    case " $tc_names $lo " in *" $n "*) ;; *) bad="$bad $n" ;; esac
+    case " $tc_names $lo $(base_extra_top) " in *" $n "*) ;; *) bad="$bad $n" ;; esac
   fi
 done < <(find "$TREE/$tc_dir" -mindepth 1 -maxdepth 1)
 if [ -n "$bad" ]; then
@@ -255,6 +255,11 @@ for d in $(base_extra_dirs); do
     echo "error: $tc_dir/$d holds '$got', not '$want' (base_extra_files: feat-linux-libstdcxx; b15-langs Q2 A)" >&2
     exit 1
   fi
+done
+# and the ones directly beside rzig (linux's C++ runtime marker,
+# cxx_libcxx.o; b16 T9)
+for f in $(base_extra_top); do
+  [ -f "$TREE/$tc_dir/$f" ] || { echo "error: $tc_dir/$f is missing (base_extra_files; b16 T9)" >&2; exit 1; }
 done
 # rzig's link object (zigbuild/tools/rzig/build.zig's linkObject): a
 # relocatable object for R's target, which rzig finds beside itself and

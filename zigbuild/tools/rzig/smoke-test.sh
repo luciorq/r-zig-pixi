@@ -9,8 +9,11 @@
 # 1. Copies of rzig named zig-cc, zig-cxx, zig-ar and zig-ranlib build a C
 #    and a C++ shared library, a static archive and a program using all
 #    three, which must run. The libraries must carry their SONAME and need
-#    glibc 2.17 at most; the C++ one needs gcc's libstdc++.so.6 and no
-#    libc++ (linux C++ is libstdc++, libstdcxx.zig; feat-linux-libstdcxx).
+#    glibc 2.17 at most; the C++ one links zig's libc++ statically and
+#    exports rzig's C++ runtime marker (the linux default since b16 T9,
+#    B16-D54; objects/cxx_libcxx.zig), the C one has no marker; under
+#    R_ZIG_ENV_LIBS (or an rzig built with linux-libcxx=false) it needs
+#    gcc's libstdc++.so.6 and no libc++ (libstdcxx.zig).
 #    The shared libraries carry rzig's finalization object (dso_fini.zig,
 #    beside the copies as R's build installs it beside rzig), which a C++
 #    library with a static destructor needs to unload cleanly. The copies
@@ -53,7 +56,7 @@ ln -s "$rz" "$T/rzig"
 for n in zig-cc zig-cxx zig-ar zig-ranlib; do
   cp "$T/build/bin/rzig" "$rz/$n"
 done
-cp "$T/build/bin/dso_fini.o" "$rz/"
+cp "$T/build/bin/dso_fini.o" "$T/build/bin/cxx_libcxx.o" "$rz/"
 cp -R "$T/build/bin/libstdcxx-shim" "$rz/"
 env_dir=${CONDA_PREFIX:?run it through pixi, for the libstdc++ headers and runtime of the env}
 ln -s "$env_dir/lib/gcc" "$rz/libstdcxx/lib/gcc"
@@ -111,13 +114,23 @@ echo "ok: C and C++ shared libraries, archive and program built through rzig; th
 o=$T/out-rzig
 readelf -d "$o/libhello.so" | grep -q 'SONAME.*\[libhello.so\]' || { echo "error: libhello.so has no SONAME" >&2; exit 1; }
 readelf -d "$o/libgreet.so" | grep -q 'SONAME.*\[libgreet.so\]' || { echo "error: libgreet.so has no SONAME" >&2; exit 1; }
-# greet() throws, so libgreet.so calls into the runtime and must need it
+# greet() throws, so libgreet.so calls into the runtime: with libc++ it
+# holds it (no shared C++ runtime, no undefined std::__1) and exports the
+# marker; with libstdc++ it needs libstdc++.so.6 (verify-helpers.sh)
+LINUX_CXX="$(linux_cxx_mode "$T/rzig/zig-cc")"
 w="$(stdcxx_wrong "$o/libgreet.so")"
-[ -z "$w" ] || { echo "error: libgreet.so $w" >&2; exit 1; }
-elf_needed "$o/libgreet.so" | grep -qx 'libstdc++\.so\.6' || { echo "error: libgreet.so does not need libstdc++.so.6" >&2; exit 1; }
+[ -z "$w" ] || { echo "error: libgreet.so ($LINUX_CXX) $w" >&2; exit 1; }
+if [ "$LINUX_CXX" = libc++ ]; then
+  nm -D --defined-only "$o/libgreet.so" | grep -q ' R_zig_cxx_stdlib$' || { echo "error: libgreet.so does not export rzig's C++ runtime marker R_zig_cxx_stdlib" >&2; exit 1; }
+  ! nm -D --defined-only "$o/libhello.so" | grep -q ' R_zig_cxx_stdlib$' || { echo "error: libhello.so, C, has the C++ runtime marker" >&2; exit 1; }
+  rt_word="links zig's libc++ statically and exports the C++ runtime marker (libhello.so none)"
+else
+  elf_needed "$o/libgreet.so" | grep -qx 'libstdc++\.so\.6' || { echo "error: libgreet.so does not need libstdc++.so.6" >&2; exit 1; }
+  rt_word="needs libstdc++.so.6 and no libc++"
+fi
 glibc=$(objdump -T "$o/libgreet.so" "$o/main" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 || :)
 case "$glibc" in GLIBC_2.1[0-7]|GLIBC_2.[0-9]|GLIBC_2.[0-9].*|GLIBC_2.1[0-7].*|"") ;; *) echo "error: needs $glibc" >&2; exit 1 ;; esac
-echo "ok: SONAMEs set, libgreet.so needs libstdc++.so.6 and no libc++, glibc floor ${glibc:-none} (<= 2.17)"
+echo "ok: SONAMEs set, libgreet.so $rt_word, glibc floor ${glibc:-none} (<= 2.17)"
 for f in libhello.so libgreet.so; do
   readelf -S "$o/$f" | grep -q '\.fini_array' || { echo "error: rzig's $f has no .fini_array (dso_fini.zig)" >&2; exit 1; }
 done
@@ -165,6 +178,10 @@ for n in zig-cc zig-cxx zig-ar zig-ranlib; do
 done
 echo "== $tc: zig-cc zig-cxx zig-ar zig-ranlib are rzig"
 R=$1/bin/R
+# the tree's linux C++ runtime: libstdc++, or zig's static libc++ from an
+# rzig built with linux-libcxx (b16 T9; verify-helpers.sh's linux_cxx_mode)
+LINUX_CXX="$(linux_cxx_mode "$tc/zig-cc")"
+echo "== linux C++ runtime: $LINUX_CXX"
 
 mkpkg() { # mkpkg NAME: DESCRIPTION, NAMESPACE; sources added by the caller
   mkdir -p "$T/pkgs/$1/R" "$T/pkgs/$1/src"
@@ -237,11 +254,14 @@ grep -q '^FLIBS = .*flang_rt' "$1/lib/R/etc/Makeconf" && command -v flang > /dev
 # R CMD INSTALL builds these through rzig build (tier 1, patch 0013), so
 # the compilers' lines appear only under RZIG_TRACE, which also names the
 # tier: shown, not asserted (a zig line may start with the variables
-# rzig set for it, ZIG_LIB_DIR= or Windows' _LINK_=)
+# rzig set for it, ZIG_LIB_DIR= or Windows' _LINK_=). The first 8 lines
+# by sed itself, which reads to the end: `| head -8` closed the pipe
+# early and sed's SIGPIPE (141) stopped the script under pipefail, now
+# and then (b16 T9 round 3: 2 of 4 runs on omega)
 for p in $pkgs; do
   RZIG_TRACE=1 "$R" CMD INSTALL -l "$T/lib" "$T/pkgs/$p" > "$T/install-$p.log" 2>&1 || { cat "$T/install-$p.log"; exit 1; }
 done
-{ grep -hE "rzig build: tier|^zig-c[^:]*: ([A-Z_]+=('[^']*'|[^ ]*) )*[^ ]*zig" "$T"/install-*.log || true; } | sed 's/^/   /' | head -8
+{ grep -hE "rzig build: tier|^zig-c[^:]*: ([A-Z_]+=('[^']*'|[^ ]*) )*[^ ]*zig" "$T"/install-*.log || true; } | sed -n '1,8s/^/   /p'
 OMP_NUM_THREADS=2 R_SMOKE_LIB="$T/lib" R_SMOKE_PKGS="$pkgs" "$R" --vanilla -s -e '
   lib <- Sys.getenv("R_SMOKE_LIB")
   pkgs <- strsplit(Sys.getenv("R_SMOKE_PKGS"), " ")[[1]]
@@ -264,9 +284,13 @@ for so in "$T"/lib/*/libs/*.so; do
     echo "error: $so links a shared Fortran runtime" >&2; exit 1
   fi
 done
-elf_needed "$T/lib/rzcxx/libs/rzcxx.so" | grep -qx 'libstdc++\.so\.6' ||
-  { echo "error: rzcxx.so does not need libstdc++.so.6" >&2; exit 1; }
-echo "ok: the C++ package needs libstdc++.so.6; no package links libc++ or a shared Fortran runtime"
+if [ "$LINUX_CXX" = libstdc++ ]; then
+  elf_needed "$T/lib/rzcxx/libs/rzcxx.so" | grep -qx 'libstdc++\.so\.6' ||
+    { echo "error: rzcxx.so does not need libstdc++.so.6" >&2; exit 1; }
+  echo "ok: the C++ package needs libstdc++.so.6; no package links libc++ or a shared Fortran runtime"
+else
+  echo "ok: the C++ package has zig's libc++ statically (no libstdc++.so.6, no shared libc++); no shared Fortran runtime"
+fi
 
 if switch_on RZIG_SMOKE_CRAN; then
   R_SMOKE_LIB="$T/lib" "$R" --vanilla -s -e '

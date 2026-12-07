@@ -246,6 +246,7 @@ const Ctx = struct {
     // rzig for R's target: the compilers Makeconf names (installRzig)
     rzig: std.Build.LazyPath, // rzig_build.Artifacts.bin
     rzig_object: ?rzig_build.LinkObject, // installed beside it (installRzig)
+    rzig_marker: ?rzig_build.LinkObject, // linux: beside it too (installRzig; b16 T9)
     rzig_shim: ?std.Build.LazyPath, // linux: libstdcxx-shim/ beside it (installRzig)
     // macOS: the step every image's `rzig bindcheck` run joins
     // (macBindCheck, b16 T2); null where none runs
@@ -454,6 +455,7 @@ pub fn build(b: *std.Build) !void {
         }
         _ = b.option([]const u8, "prefix", "The same directory as --prefix (zig 0.17's configure step does not see --prefix): R's install tree");
         _ = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal");
+        _ = b.option(bool, "rzig-linux-libcxx", "rzig: linux C++ with zig's libc++, libstdc++ only under R_ZIG_ENV_LIBS (default: rzig's build.zig linux_libcxx_default)");
         return;
     }
 
@@ -699,6 +701,7 @@ pub fn build(b: *std.Build) !void {
         .rlapack = undefined,
         .rzig = undefined,
         .rzig_object = null,
+        .rzig_marker = null,
         .rzig_shim = null,
     };
     ctx.path_flags = try filePathFlags(&ctx, io);
@@ -710,10 +713,14 @@ pub fn build(b: *std.Build) !void {
     // group (groups.zig); the platform there is this target's.
     // `zig build rzig-test` runs its unit tests on the build machine.
     {
-        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version);
+        // linux packages' C++ runtime (rzig's envlibs.zig; b16 T9,
+        // B16-D54): rzig's own default (zig's libc++) unless named
+        const linux_libcxx = b.option(bool, "rzig-linux-libcxx", "rzig: linux C++ with zig's libc++, libstdc++ only under R_ZIG_ENV_LIBS (default: rzig's build.zig linux_libcxx_default)") orelse rzig_build.linux_libcxx_default;
+        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version, linux_libcxx);
         ctx.addSdkPaths(rz.exe.root_module);
         ctx.rzig = rz.bin;
         ctx.rzig_object = rz.object;
+        ctx.rzig_marker = rz.marker;
         ctx.rzig_shim = rz.shim;
         // macOS: R's own images checked as rzig checks a package's link
         // (macBindCheck, b16 T2, B16-D7)
@@ -3243,7 +3250,8 @@ fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
 /// directory: the toolchain groups' files sit in its subdirectories
 /// (feat-standalone-toolchain B19, B30). On linux the base also has
 /// libstdcxx-shim/, the two headers libstdc++ needs with zig's glibc
-/// headers (rzig's libstdcxx.zig; feat-linux-libstdcxx). The base carries them on every
+/// headers (rzig's libstdcxx.zig; feat-linux-libstdcxx) and cxx_libcxx.o, the
+/// C++ runtime marker (rzig's build.zig markerObject; b16 T9). The base carries them on every
 /// channel: the base archive, r-zig-slim and the r-zig wheel (B19). The
 /// groups' packages hold only subdirectories (B28, B29). The compile
 /// preflight (patch 0009, install.R) runs its check mode by the name of
@@ -3305,6 +3313,9 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     // rzig there is R_HOME/bin/toolchain's (environment.toolchain).
     if (ctx.os == .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain/usr/bin"), "dlltool.exe").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
+    // linux: the C++ runtime marker rzig adds to libc++ C++ links (rzig's
+    // build.zig markerObject; b16 T9, B16-D54)
+    if (ctx.rzig_marker) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: libstdc++'s two shim headers (libstdcxx.zig), R's base
     if (ctx.rzig_shim) |d| step.dependOn(&b.addInstallDirectory(.{ .source_dir = d, .install_dir = ctx.rhomeInstallDir("bin/toolchain"), .install_subdir = rzig_build.shim_dir }).step);
     // `rzig build`'s tier-2 root (feat-zig-pkg-build): build_t2.zig adds a

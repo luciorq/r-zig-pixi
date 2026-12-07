@@ -35,8 +35,9 @@
 //!   copies gone). compilers holds zig (from phase 5, PyPI's ziglang
 //!   wheel, B4), flang (from phase 6, flang-pixi's flang-zig and
 //!   flang-rt-zig, B9), the OpenMP files (C19) and on linux libstdc++'s
-//!   headers (feat-linux-libstdcxx: every linux C++ compile uses them,
-//!   libstdcxx.zig; conda's r-zig-compilers depends on
+//!   headers (feat-linux-libstdcxx: linux C++ compiles with
+//!   R_ZIG_ENV_LIBS on use them since b16 T9, B16-D54, libstdcxx.zig;
+//!   an rzig built with -Dlinux-libcxx=false, every one; conda's r-zig-compilers depends on
 //!   libstdcxx-devel_linux-*, the pip wheel and the archive carry them
 //!   in libstdcxx/). extras holds cmake
 //!   (Kitware's release archive), R-<ver>-<plat>-extras.tar.gz (.zip on

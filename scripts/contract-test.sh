@@ -336,6 +336,11 @@ else
     nm_env+=(R_ZIG_EXTRA_ENV="$NM/cxxenv")
   fi
 fi
+# R_ZIG_ENV_LIBS is a library-wide setting (rzig's envlibs.zig; b16 T9):
+# the run below uses $LIB's packages, so it compiles under the same one
+# (without it, an rzig built with linux-libcxx mixed libc++ code with
+# $LIB's libstdc++ Rcpp and the first exception aborted R)
+[ -z "${R_ZIG_ENV_LIBS:-}" ] || nm_env+=(R_ZIG_ENV_LIBS="$R_ZIG_ENV_LIBS")
 test -x "$base_rscript" || { echo "error: no base tree at $R_HOME_DIR: run 'pixi run build'" >&2; exit 1; }
 # the base alone: no build tools in bin/toolchain/usr, where Windows'
 # base has only rzig as usr/bin/dlltool.exe (base_extra_files; b15-langs
@@ -489,21 +494,31 @@ fi
 # and zig-cxx) defeats that with a ZIG_LIB_DIR mirror.
 # linux: gcc's libstdc++ for all C++ (feat-linux-libstdcxx): no package
 # needs libc++ or leaves a std::__1 (libc++) symbol undefined, and the C++
-# ones (Rcpp, minqa) need libstdc++.so.6, R's runtime.
+# ones (Rcpp, minqa) need libstdc++.so.6, R's runtime. An rzig built with
+# linux-libcxx (b16 T9, B16-X1; R_ZIG_ENV_LIBS off): zig's static libc++
+# instead, as on macOS, and no package needs libstdc++.so.6
+# (verify-helpers.sh's linux_cxx_mode, libcxx_static_wrong).
 if [ "$OS" = linux ]; then
+  LINUX_CXX="$(linux_cxx_mode "$(dirname "$R_BIN")/toolchain/zig-cc")"
   bad=""
   for so in "$LIB"/*/libs/*.so; do
     w="$(stdcxx_wrong "$so")"
     [ -z "$w" ] || bad="$bad ${so#$LIB/}($w)"
   done
-  for p in Rcpp minqa; do
-    elf_needed "$LIB/$p/libs/$p.so" | grep -qx 'libstdc++\.so\.6' || bad="$bad $p/libs/$p.so(no libstdc++.so.6)"
-  done
+  if [ "$LINUX_CXX" = libstdc++ ]; then
+    for p in Rcpp minqa; do
+      elf_needed "$LIB/$p/libs/$p.so" | grep -qx 'libstdc++\.so\.6' || bad="$bad $p/libs/$p.so(no libstdc++.so.6)"
+    done
+  fi
   if [ -n "$bad" ]; then
-    echo "error: compiled packages' C++ runtime is not libstdc++ alone:$bad" >&2
+    echo "error: compiled packages' C++ runtime is not $LINUX_CXX alone:$bad" >&2
     exit 1
   fi
-  echo "C++ runtime: libstdc++ in every compiled C++ package (Rcpp, minqa), no libc++"
+  if [ "$LINUX_CXX" = libstdc++ ]; then
+    echo "C++ runtime: libstdc++ in every compiled C++ package (Rcpp, minqa), no libc++"
+  else
+    echo "C++ runtime: zig's static libc++ in every compiled C++ package (Rcpp, minqa), no libstdc++.so.6, no shared libc++"
+  fi
 elif [ "$OS" = macos ]; then
   shared_cxx=""
   for so in "$LIB"/*/libs/*.so; do
