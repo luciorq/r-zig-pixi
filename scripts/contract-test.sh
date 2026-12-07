@@ -37,9 +37,11 @@
 #                straight into that compiled code; on linux/windows ps
 #                has no Objective-C to exercise, so only the plain
 #                load + a basic call is asserted there.
-#   BLAS_LIBS  — R CMD SHLIB of C calling dgemm_ with $(BLAS_LIBS): the
-#                link has no runtime pseudo relocation and it computes
-#                (Windows openblas links libRblas.dll.a; b13-fixes F13).
+#   BLAS_LIBS  — R CMD SHLIB of C calling dgemm_ and dgesv_ with
+#                $(LAPACK_LIBS) $(BLAS_LIBS): the link has no runtime
+#                pseudo relocation (b13-fixes F13) and both compute
+#                through the export lists (b16 T3) and the BLAS
+#                dispatcher (b16 T7), whichever R_ZIG_BLAS serves.
 #   cpp11, callr, processx, R6 — for the no-make program below: cpp11's
 #                headers and callr::rcmd, cpp_source's own SHLIB call.
 #                They install here, with the build tools, as ps and pak
@@ -73,7 +75,7 @@ else
 fi
 test -x "$R_BIN" || { echo "error: $R_BIN not there: run 'pixi run compile-tree' (after 'pixi run build' and 'pixi run toolchain')" >&2; exit 1; }
 
-# Per flavor (default and openblas share a variant), and emptied: the
+# Per flavor, and emptied: the
 # check below reads what is installed here, so a package an earlier run
 # left would stand in for one this run failed to install.
 LIB="$BUILD_DIR/testlib-$FLAVOR"
@@ -195,18 +197,22 @@ cat > "$LIB/contract.R" <<'RCODE'
   # d = (2, 6): the solution is x = (1, 3).
   qp <- solve.QP(Dmat = diag(2, 2), dvec = c(2, 6), Amat = diag(2), bvec = c(0, 0))
   stopifnot(max(abs(qp$solution - c(1, 3))) < 1e-8)
-  # BLAS from C through Makeconf's BLAS_LIBS, as irlba and RcppArmadillo
-  # link it: no runtime pseudo relocation at the link (Windows openblas:
-  # -lRblas must take libRblas.dll.a, not the forwarder Rblas.dll;
-  # b13-fixes F13), and dgemm_ computes
+  # BLAS and LAPACK from C through Makeconf's LAPACK_LIBS and BLAS_LIBS,
+  # as irlba and RcppArmadillo link them: no runtime pseudo relocation at
+  # the link (b13-fixes F13), and dgemm_ (the dispatcher, b16 T7) and
+  # dgesv_ (Rlapack, through its export list, b16 T3) compute
   bd <- file.path(lib, "blas-shlib"); unlink(bd, recursive = TRUE); dir.create(bd)
   writeLines(c("#define USE_FC_LEN_T", "#include <R.h>", "#include <R_ext/BLAS.h>",
                "#ifndef FCONE", "# define FCONE", "#endif",
                "void rzig_dgemm(double *a, double *b, double *c) {",
                "  const char n = 'N'; const int k = 2; const double one = 1.0, zero = 0.0;",
-               "  F77_CALL(dgemm)(&n, &n, &k, &k, &k, &one, a, &k, b, &k, &zero, c, &k FCONE FCONE);", "}"),
+               "  F77_CALL(dgemm)(&n, &n, &k, &k, &k, &one, a, &k, b, &k, &zero, c, &k FCONE FCONE);", "}",
+               "#include <R_ext/Lapack.h>",
+               "void rzig_dgesv(double *a, double *b, int *info) {",
+               "  const int k = 2, one = 1; int ipiv[2];",
+               "  F77_CALL(dgesv)(&k, &one, a, &k, ipiv, b, &k, info);", "}"),
              file.path(bd, "blas.c"))
-  writeLines("PKG_LIBS = $(BLAS_LIBS) $(FLIBS)", file.path(bd, "Makevars"))
+  writeLines("PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)", file.path(bd, "Makevars"))
   owd <- setwd(bd)
   out <- tools::Rcmd(c("SHLIB", "-o", paste0("rzigblas", .Platform$dynlib.ext), "blas.c"), stdout = TRUE, stderr = TRUE)
   setwd(owd)
@@ -216,6 +222,8 @@ cat > "$LIB/contract.R" <<'RCODE'
   dyn.load(file.path(bd, paste0("rzigblas", .Platform$dynlib.ext)))
   a <- matrix(c(1, 2, 3, 4), 2); b2 <- matrix(c(5, 6, 7, 8), 2)
   stopifnot(identical(.C("rzig_dgemm", a, b2, c = double(4))$c, as.vector(a %*% b2)))
+  sv <- .C("rzig_dgesv", a, b = c(1, 1), info = 0L)
+  stopifnot(sv$info == 0L, max(abs(sv$b - solve(a, c(1, 1)))) < 1e-12)
   # pak: no network calls here (this test is about the compiled-code
   # toolchain contract, not pak own package-manager functionality) —
   # loading it successfully already proves its compiled sub-packages
@@ -263,7 +271,7 @@ cat > "$LIB/contract.R" <<'RCODE'
   cat("data.table (make) grouped aggregation: OK\n")
   cat("minqa (Rcpp-dependent + package Fortran;", builders[["minqa"]], ") bobyqa: OK\n")
   cat("quadprog (pure Fortran: zig-fc compile, FLIBS link through rzig; rzig build) solve.QP: OK\n")
-  cat("BLAS_LIBS (R CMD SHLIB, C calling dgemm_): no pseudo relocation, computes: OK\n")
+  cat("LAPACK_LIBS BLAS_LIBS (R CMD SHLIB, C calling dgemm_ and dgesv_): no pseudo relocation, computes: OK\n")
   cat("R CMD config FC:", fc1, "OK\n")
   cat("pak (recursive R.exe invocation + mbedtls quoted -D flags): OK\n")
   cat("ps (process introspection", if (ps::ps_os_type()[["MACOS"]]) "+ apps.m Objective-C ps_apps()" else "", "): OK\n")

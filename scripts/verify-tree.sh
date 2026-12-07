@@ -56,8 +56,15 @@
 #   - Windows (every tree): grDevices.dll imports the bitmap libraries of
 #     its variant (full png, jpeg, tiff; slim png; minimal none); without
 #     tcltk (slim, minimal) there is no tcltk.dll, no R_HOME/Tcl and
-#     Makeconf's TCLTK_LIBS is empty; openblas: bin/x64/libRblas.dll.a
-#     imports dgemm_ as code (the forwarder Rblas.dll is not linked);
+#     Makeconf's TCLTK_LIBS is empty; Rblas.dll has real exports and no
+#     import library (bin/x64/libRblas.dll.a);
+#   - every OS (every tree): BLAS and LAPACK export their routines only
+#     (b16 T3, T7): libRblas (Rblas.dll, the dispatcher) Rblas.def's
+#     names, dsdot_ and r_zig_blas_provider; libRblas-ref (Rblas-ref.dll)
+#     the same without r_zig_blas_provider; libRlapack (Rlapack.dll)
+#     zigbuild/rspec.zig's rlapack_names; exactly, on macOS too (there
+#     zigbuild/tools/macho_exports.zig cuts what zig's link exports,
+#     B16-D64, the linker's __mh_dylib_header and ___dso_handle with it);
 #   - Windows (a tree that is not a conda env): with tcltk (full), the
 #     Tcl/Tk runtime is in R_HOME/Tcl (with Tcl's modules), Makeconf's
 #     TCL_VERSION names its DLLs (tcl86t, tk86t), Tcl/Tk's headers (tcl.h,
@@ -1154,6 +1161,50 @@ else
   echo "== bundled fonts verified: $fonts_dir has Liberation Sans, Serif and Mono, four faces each$([ -n "$conda_tree" ] || echo ", with the licence in $rh/share/licenses/zig-font-ttf-liberation")"
 fi
 
+# BLAS and LAPACK exports (b16 T3, T7; menu 10 a, 11 a): one list per
+# library, read from the sources build.zig writes the export lists from
+# (zigbuild/rblas/names.zig, zigbuild/rspec.zig). linux nm -D, macOS nm -gU,
+# Windows llvm-objdump -p's export table.
+blas_names="$WORK/rblas-names.txt"; lapack_names="$WORK/rlapack-names.txt"
+sed -n 's/^ *\.{ \.name = "\([a-z0-9_]*\)", \.F = .*/\1/p' "$ROOT/zigbuild/rblas/names.zig" | sort > "$blas_names"
+sed -n '/^pub const rlapack_names/,/^};/p' "$ROOT/zigbuild/rspec.zig" | grep -o '"[a-z0-9_]*"' | tr -d '"' | sort > "$lapack_names"
+[ "$(wc -l < "$blas_names")" -eq 77 ] || { echo "error: zigbuild/rblas/names.zig: $(wc -l < "$blas_names") names read, 77 expected" >&2; exit 1; }
+[ "$(wc -l < "$lapack_names")" -gt 600 ] || { echo "error: zigbuild/rspec.zig: rlapack_names not read" >&2; exit 1; }
+exports_of() {
+  case "$OS" in
+    linux) nm -D --defined-only "$1" | awk 'NF == 3 { print $3 }' | sed 's/@.*//' ;;
+    macos) nm -gUj "$1" | sed 's/^_//' ;;
+    windows) llvm-objdump -p "$1" | tr -d '\r' | awk '/^Export Table:/ { e = 1; next } e && /^[^ ]/ { e = 0 } e && /^ +[0-9]+ +0x[0-9a-fA-F]+ +[^ ]+$/ { print $3 }' ;;
+  esac | sort -u
+}
+case "$OS" in
+  windows) blas_dir="$TREE/$rh/bin/x64"; lib_blas="$blas_dir/Rblas.dll"; lib_ref="$blas_dir/Rblas-ref.dll"; lib_lapack="$blas_dir/Rlapack.dll"; exp_tool=llvm-objdump ;;
+  macos) blas_dir="$TREE/$rh/lib"; lib_blas="$blas_dir/libRblas.dylib"; lib_ref="$blas_dir/libRblas-ref.dylib"; lib_lapack="$blas_dir/libRlapack.dylib"; exp_tool=nm ;;
+  *) blas_dir="$TREE/$rh/lib"; lib_blas="$blas_dir/libRblas.so"; lib_ref="$blas_dir/libRblas-ref.so"; lib_lapack="$blas_dir/libRlapack.so"; exp_tool=nm ;;
+esac
+if ! command -v "$exp_tool" > /dev/null 2>&1; then
+  cannot_check "$exp_tool unavailable; BLAS and LAPACK exports not checked"
+else
+  { cat "$blas_names"; echo r_zig_blas_provider; } | sort > "$WORK/want-Rblas.txt"
+  cp "$blas_names" "$WORK/want-Rblas-ref.txt"
+  cp "$lapack_names" "$WORK/want-Rlapack.txt"
+  summary=""
+  for pair in "Rblas:$lib_blas" "Rblas-ref:$lib_ref" "Rlapack:$lib_lapack"; do
+    lib="${pair%%:*}"; f="${pair#*:}"
+    [ -f "$f" ] || { echo "error: ${f#$TREE/} is missing" >&2; exit 1; }
+    exports_of "$f" > "$WORK/got-$lib.txt"
+    missing="$(comm -23 "$WORK/want-$lib.txt" "$WORK/got-$lib.txt" | tr '\n' ' ')"
+    extra="$(comm -13 "$WORK/want-$lib.txt" "$WORK/got-$lib.txt" | wc -l | tr -d ' ')"
+    [ -z "$missing" ] || { echo "error: ${f#$TREE/} does not export: $missing" >&2; exit 1; }
+    if [ "$extra" -gt 0 ]; then
+      echo "error: ${f#$TREE/} exports $extra names beyond its list, e.g. $(comm -13 "$WORK/want-$lib.txt" "$WORK/got-$lib.txt" | head -5 | tr '\n' ' ')" >&2
+      exit 1
+    fi
+    summary="$summary ${f##*/} $(wc -l < "$WORK/got-$lib.txt" | tr -d ' ');"
+  done
+  echo "== BLAS and LAPACK exports verified:$summary"
+fi
+
 # Windows has no rpaths, glibc or Mach-O: the binary checks further down
 # are unix. Its own: the Tcl/Tk runtime and the DLL closure.
 if [ "$OS" = windows ]; then
@@ -1184,7 +1235,7 @@ if [ "$OS" = windows ]; then
   # the build's vendor step copies, which are not R's.
   r_pe="$WORK/r-pe.txt"
   {
-    for f in R Rblas Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
+    for f in R Rblas Rblas-ref Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
     find "$TREE/$rh/bin" -maxdepth 2 -type f -name '*.exe' ! -path "$TREE/$tc_dir/*"
     find "$TREE/$rh/modules/x64" -type f -name '*.dll'
     find "$TREE/$rh/library" -type f -path '*/libs/x64/*.dll'
@@ -1193,21 +1244,14 @@ if [ "$OS" = windows ]; then
     [ -f "$f" ] || { echo "error: ${f#$TREE/} is missing" >&2; exit 1; }
   done < "$r_pe"
 
-  # openblas: Rblas.dll forwards its exports, so BLAS_LIBS' -lRblas must
-  # find bin/x64/libRblas.dll.a, whose imports are code (nm's T): a
-  # package linked to the forwarder itself gets 32-bit pseudo relocations
-  # (b13-fixes F13). The internal Rblas.dll has real exports and no
-  # import library.
-  rblas_a="$TREE/$rh/bin/x64/libRblas.dll.a"
-  if [ "$BLAS" = openblas ]; then
-    [ -f "$rblas_a" ] || { echo "error: no $rh/bin/x64/libRblas.dll.a (the openblas Rblas.dll is a forwarder)" >&2; exit 1; }
-    "$TREE/$tc_dir/nm.exe" "$rblas_a" | tr -d '\r' | grep -q ' T dgemm_$' ||
-      { echo "error: $rh/bin/x64/libRblas.dll.a has no code import of dgemm_ (nm: T dgemm_)" >&2; exit 1; }
-    echo "== BLAS link verified: $rh/bin/x64/libRblas.dll.a imports dgemm_ as code"
-  elif [ -e "$rblas_a" ]; then
-    echo "error: $rh/bin/x64/libRblas.dll.a in the internal BLAS flavor (zig's install removes no file: build into a clean prefix)" >&2
+  # Rblas.dll (the dispatcher, b16 T7) has real exports: BLAS_LIBS'
+  # -lRblas links it directly, with no import library (the openblas
+  # flavor's libRblas.dll.a went with it, B16-D35).
+  if [ -e "$TREE/$rh/bin/x64/libRblas.dll.a" ]; then
+    echo "error: $rh/bin/x64/libRblas.dll.a: Rblas.dll has real exports and no import library (zig's install removes no file: build into a clean prefix)" >&2
     exit 1
   fi
+  [ -f "$TREE/$rh/bin/x64/Rblas-ref.dll" ] || { echo "error: $rh/bin/x64/Rblas-ref.dll is missing (R's reference BLAS, which Rblas.dll loads)" >&2; exit 1; }
 
   # The bitmap formats grDevices.dll links (the variant table: full png,
   # jpeg, tiff; slim png; minimal none), by the DLLs it imports: the -D
