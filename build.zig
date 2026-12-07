@@ -1059,6 +1059,9 @@ pub fn build(b: *std.Build) !void {
             // the tree's fontconfig configuration, loaded by the module
             // itself (patch 0020; b15-release R-D63)
             if (shipsFonts(&ctx, io)) try flags.append(arena, "-DR_ZIG_FONTCONFIG");
+            // R's generic families in the bundled Liberation fonts
+            // (patch 0021; b16 T8)
+            if (bundlesFonts(&ctx)) try flags.append(arena, "-DR_ZIG_FONTS");
             var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_CPPFLAGS").?, ' ');
             while (it.next()) |tok| try flags.append(arena, tok);
             try flags.append(arena, ctx.absSub("-I{s}/include/libpng16", .{conda}));
@@ -1079,9 +1082,9 @@ pub fn build(b: *std.Build) !void {
         ctx.linkSibling(cairo_mod, ctx.libR);
         ctx.relRPaths(cairo_mod, .pkglibs);
         applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("CAIRO_LIBS").?);
-        // patch 0020 calls fontconfig itself (linux's CAIRO_LIBS names it
-        // not, macOS's does)
-        if (shipsFonts(&ctx, io)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
+        // patches 0020 and 0021 call fontconfig themselves (linux's
+        // CAIRO_LIBS names it not, macOS's does)
+        if (shipsFonts(&ctx, io) or bundlesFonts(&ctx)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
         // full only: rbitmap.c's HAVE_JPEG/HAVE_TIFF branches (from the
         // per-variant config.h) need libjpeg/libtiff — CAIRO_LIBS doesn't
         // carry them (only -lpng16), BITMAP_LIBS does (slim's BITMAP_LIBS is
@@ -1125,7 +1128,8 @@ pub fn build(b: *std.Build) !void {
     // into <prefix>/lib.
     // The env's runtime data, for a tree that is not the env: the CA
     // bundle (etc/Renviron names it, finalRenviron), fontconfig's
-    // configuration, and in full Tcl/Tk's script libraries.
+    // configuration, the bundled fonts, and in full Tcl/Tk's script
+    // libraries.
     try installEnvRuntime(&ctx, io);
     // ------------------------------------------------------------------
     // Static R_HOME payload: headers, etc/, bin scripts, share/, doc/,
@@ -1774,9 +1778,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(cmake_tc, ctx.rhomeInstallDir("etc"), "r-zig.cmake").step);
 
     try installWindowsCompilerContract(ctx, io);
-    // The env's runtime data, for a tree that is not the env (Tcl/Tk with
-    // its headers), and etc/Renviron.site (in the conda build: MY_TCLTK,
-    // the env's Tcl/Tk).
+    // The env's runtime data, for a tree that is not the env (the
+    // bundled fonts, Tcl/Tk with its headers), and etc/Renviron.site (in
+    // the conda build: MY_TCLTK, the env's Tcl/Tk).
     try installEnvRuntime(ctx, io);
 
     // ------------------------------------------------------------------
@@ -1807,6 +1811,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     if (ctx.feat.png) try win_grdevices_extra.append(b.allocator, "-DHAVE_PNG");
     if (ctx.feat.jpeg) try win_grdevices_extra.append(b.allocator, "-DHAVE_JPEG");
     if (ctx.feat.tiff) try win_grdevices_extra.append(b.allocator, "-DHAVE_TIFF");
+    // the bundled Liberation fonts for the GDI devices (patch 0021; b16 T8)
+    if (bundlesFonts(ctx)) try win_grdevices_extra.append(b.allocator, "-DR_ZIG_FONTS");
     {
         const m = newPkgMod(ctx, "src/library/tools/src", &rspec.tools_c, .{
             .extra = &.{"-I%S/src/main"},
@@ -1856,6 +1862,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // streams, and a PE DLL does not reach zlib through R.dll's imports
         // (minimal's BITMAP_LIBS is empty).
         m.linkSystemLibrary("z", .{ .use_pkg_config = .no });
+        // AddFontResourceExW, the bundled fonts (patch 0021)
+        if (bundlesFonts(ctx)) m.linkSystemLibrary("gdi32", .{});
         // Named grDevices, not pkg_grDevices as the other package DLLs
         // are: winCairo.dll imports it, and a PE import names the DLL by
         // the file name it was linked as; the loader then matches it
@@ -1896,6 +1904,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
                 "-I%S/src/library/grDevices/src/cairo",
                 "-I%S/src/library/grDevices/src",
                 cairo.user_define,
+                // the bundled Liberation fonts (patch 0021; b16 T8): every
+                // variant with cairo bundles them (bundlesFonts)
+                "-DR_ZIG_FONTS",
             },
         });
         m.linkLibrary(built.lib);
@@ -4116,6 +4127,8 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// the env's own packages (ca-certificates, fontconfig, tk) provide it
 /// where conda-forge's libraries look for it. Windows' tcltk is the one
 /// exception, below.
+///   - every OS, every variant but minimal: the bundled Liberation fonts
+///     as <prefix>/fonts/liberation (installBundledFonts; patch 0021).
 ///   - unix: the env's CA bundle as <prefix>/ssl/cacert.pem, conda's
 ///     place for it (feat-standalone-toolchain B27 a), which etc/Renviron
 ///     names (finalRenviron); the build fails without it. fontconfig's
@@ -4150,6 +4163,7 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     hand.
 fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
+    try installBundledFonts(ctx, io);
     if (ctx.os != .windows) {
         if (ctx.prefix_is_env) return;
         // TLS trust. The vendored libcurl and OpenSSL are conda-forge's,
@@ -4288,6 +4302,50 @@ fn installEnvDir(ctx: *const Ctx, io: std.Io, src: []const u8, dest: std.Build.I
         }
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = from }, dest, b.dupe(e.path)).step);
     }
+}
+
+/// Whether R's generic families are the bundled Liberation fonts (patch
+/// 0021; b16 T8, N15-33): every variant but minimal (B16-D43), on every
+/// OS, the conda build too, whose fonts are its zig-font-ttf-liberation
+/// dependency's (recipe/recipe.yaml).
+fn bundlesFonts(ctx: *const Ctx) bool {
+    return ctx.variant != .minimal;
+}
+
+/// The bundled fonts, for a tree that is not the env (installEnvRuntime;
+/// patch 0021; b16 T8): zig-font-ttf-liberation's (libs-zig-pixi) files,
+/// the env's fonts/liberation/*.ttf, at the same place in the tree,
+/// <prefix>/fonts/liberation on every OS (Windows too: not Library/,
+/// as the package has them), where R's devices find them from R_HOME;
+/// in the base archive, as the devices need them. Its licence (the SIL
+/// Open Font License) in R_HOME/share/licenses/zig-font-ttf-liberation,
+/// as cairo's on Windows. unix trees also get the package's alias
+/// snippet, etc/fonts/conf.avail/30-zig-liberation-aliases.conf, with
+/// the env's etc/fonts (installFontconfig), which R's cairo module loads
+/// before conf.d. The build fails without them: slim and full have the
+/// package in every env (pixi.toml).
+fn installBundledFonts(ctx: *const Ctx, io: std.Io) !void {
+    const b = ctx.b;
+    if (ctx.prefix_is_env or !bundlesFonts(ctx)) return;
+    const src = ctx.absSub("{s}/fonts/liberation", .{ctx.conda});
+    const license = ctx.absSub("{s}/share/licenses/zig-font-ttf-liberation/LICENSE", .{ctx.conda});
+    var dir = std.Io.Dir.cwd().openDir(io, src, .{ .iterate = true }) catch |err| {
+        std.debug.print("error: {s}: {t} (zig-font-ttf-liberation not in the env?); the tree ships the bundled fonts as fonts/liberation\n", .{ src, err });
+        return error.MissingFonts;
+    };
+    defer dir.close(io);
+    var n: usize = 0;
+    var it = dir.iterate();
+    while (try it.next(io)) |e| {
+        if (e.kind != .file or !std.mem.endsWith(u8, e.name, ".ttf")) continue;
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = b.fmt("{s}/{s}", .{ src, e.name }) }, .{ .custom = "fonts/liberation" }, b.dupe(e.name)).step);
+        n += 1;
+    }
+    if (n == 0 or !pathExists(io, b.fmt("{s}/LiberationSans-Regular.ttf", .{src})) or !pathExists(io, license)) {
+        std.debug.print("error: {s} has no LiberationSans-Regular.ttf, or {s} is missing (zig-font-ttf-liberation)\n", .{ src, license });
+        return error.MissingFonts;
+    }
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = license }, ctx.rhomeInstallDir("share/licenses/zig-font-ttf-liberation"), "LICENSE").step);
 }
 
 /// Whether the tree ships fontconfig's configuration: a unix tree that is

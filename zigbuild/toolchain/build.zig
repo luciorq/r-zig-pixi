@@ -831,8 +831,9 @@ fn envFileName(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
 /// texts (installLicenses). The files: the libraries the R build's vendor
 /// step copied (zigbuild/tools/vendor.zig), which runs before this, and what build.zig's
 /// installEnvRuntime installs, the CA bundle, fontconfig's configuration
-/// and Tcl/Tk's runtime (BaseDir). A file the env has as a link (the
-/// soname links in lib/, conf.d's links into conf.avail) is recorded as
+/// and Tcl/Tk's runtime, and installBundledFonts' fonts/ (BaseDir). A
+/// file the env has as a link (the soname links in lib/, conf.d's links
+/// into conf.avail) is recorded as
 /// the package's file it names. A copy that is not the package's file has
 /// a `changed:` line (conda rewrote it at install, the vendor step stripped
 /// or re-linked it, build.zig took the env's directories out of
@@ -864,6 +865,8 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         .{ .to = "Library/lib/R/Tcl/bin", .from = "Library/bin" },
         .{ .to = "Library/lib/R/Tcl/lib", .from = "Library/lib" },
         .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
+        // the bundled fonts (zig-font-ttf-liberation; b16 T8, review 1 #3)
+        .{ .to = "fonts", .from = "fonts" },
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
         // macOS full's libintl.h beside R's headers (build.zig, NLS): only
@@ -874,6 +877,7 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         .{ .to = "lib/tcl8.6", .from = "lib/tcl8.6" },
         .{ .to = "lib/tk8.6", .from = "lib/tk8.6" },
         .{ .to = "lib/tcl8", .from = "lib/tcl8" },
+        .{ .to = "fonts", .from = "fonts" },
     };
     const env_real = try realPath(b, io, env);
 

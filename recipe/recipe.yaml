@@ -728,6 +728,10 @@ outputs:
         # only one that runs R's packages. A floor and no ceiling: a newer
         # libomp runs code built against an older omp.h.
         - llvm-openmp >=23.1.5 zig_*
+        # the fonts R's devices draw sans, serif and mono in (patch 0021;
+        # b16 T8): libs-zig-pixi's noarch package, <prefix>/fonts/liberation
+        # on every OS, where R finds them from R_HOME
+        - zig-font-ttf-liberation >=2.1.5 zig_*
         # Windows: pixman, which winCairo.dll's cairo (r-zig's build) needs
         - if: unix
           then:

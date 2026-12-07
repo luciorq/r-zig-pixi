@@ -1,0 +1,525 @@
+grDevices: R's generic families in the bundled Liberation fonts
+
+R's own devices draw the generic families in one font set on every OS:
+sans, serif and mono (and the CSS forms sans-serif and monospace) are
+Liberation Sans, Serif and Mono, metric-compatible with Arial (Helvetica),
+Times New Roman and Courier New (N15-33; libs D154, D158; b16 T8). The
+files are zig-font-ttf-liberation's (libs-zig-pixi), in
+<prefix>/fonts/liberation on every OS: the conda build has them from that
+dependency, the standalone tree from build.zig's copy (not minimal,
+B16-D43). R's mapping is where this happens: cairoFns.c turns sans,
+serif and mono into Helvetica, times and courier (Windows: Arial, Times
+New Roman, courier) before fontconfig, pango or cairo see a name, so an
+alias in fonts.conf alone never reaches R's default text.
+
+  - unix (cairo.so): the files are added to fontconfig's current
+    configuration as application fonts (FcConfigAppFontAddDir; patch
+    0020's configuration in the tree, fontconfig's default in the conda
+    build) while the switch is off: when cairo.so loads (the session's
+    first cairo device), and taken out (FcConfigAppFontClear) or added
+    again at the next text after the switch changes, as fontconfig's
+    metric aliases would otherwise still give them for Helvetica, times
+    and courier where the OS lacks those. A tree's fonts.conf gets the
+    package's alias snippet (etc/fonts/conf.avail/
+    30-zig-liberation-aliases.conf) before conf.d, as the first <prefer>
+    of a family wins (libs S6-F2), unless the switch is on at that load.
+    macOS: CoreText sees no fontconfig font, so while the switch is off
+    all of R's cairo text (pango) draws with pango's fontconfig font
+    map, as on linux (B16-D40): the generic families, and also explicit
+    families, the symbol face (plotmath) and the fallback for glyphs a
+    font lacks (CJK, emoji) are found through fontconfig's
+    configuration, not CoreText (b16 review 2 #4). With the switch on R's
+    text is CoreText's, as upstream's; CoreText stays pango's default
+    font map either way, for other pango users in the process. A
+    PANGOCAIRO_BACKEND the user set is kept, and the bundled set is then
+    off unless it is fontconfig.
+  - Windows (grDevices.dll, R_init_grDevices): AddFontResourceExW
+    (FR_PRIVATE) for each file at R's startup, so no other process sees
+    them; windowsFonts()' serif, sans and mono become "TT Liberation *"
+    (.rzigWindowsFonts, from .onLoad and at each GDI device open; an
+    entry the user changed is kept), and the GDI devices draw Rdevga's
+    default "TT Arial" in "TT Liberation Sans". winCairo.dll's devices
+    (GDI fonts, cairoFns.c) name the families when the files are there.
+  - R_ZIG_SYSTEM_FONTS=true (or yes, 1) gives upstream R's families, as
+    do missing files. It is live (B16-D41, B16-D47): Sys.setenv() and
+    Sys.unsetenv() in a session apply to the next text on cairo devices
+    (cairo.so, winCairo.dll), also one already open, and to the next
+    GDI device opened: windowsFonts() and Rdevga's default family then
+    change together, also for the GDI devices already open (b16 review
+    2 #3). With it on, an explicit
+    "Liberation Sans" is the OS's font of that name, if any, on unix.
+
+Explicit families (family = "Helvetica", "DejaVu Sans", windowsFonts
+entries) still reach the OS fonts; on linux without Helvetica or Arial,
+fontconfig's metric aliases now resolve those to Liberation Sans.
+Packages that pick fonts themselves (ragg, svglite, systemfonts, Cairo)
+keep the system's (B16-D42): on linux the tree's libfontconfig has a
+private soname, and nothing is exported to the environment (R-D63). EMF
+and printer output name "Liberation Sans"; a reader without it
+substitutes a font of the same metrics, as for a missing Arial.
+
+--- a/src/library/grDevices/R/windows/windows.R
++++ b/src/library/grDevices/R/windows/windows.R
+@@ -299,6 +299,31 @@
+ windowsFont <- function(family)
+     checkWindowsFont(family)
+ 
++## r-zig: serif, sans and mono in the bundled Liberation fonts
++## (registered when grDevices.dll loaded) unless R_ZIG_SYSTEM_FONTS is
++## true (or yes, 1); from .onLoad and at each device open (devga), so a
++## Sys.setenv() applies to the next device (B16-D47). An entry changed
++## since it was set here is the user's and is kept.
++## zigbuild/patches/ (bundled-fonts)
++.rzigWindowsFonts <- function()
++{
++    if (!.Call(C_rzigFonts)) return(invisible())
++    up <- list(serif = "TT Times New Roman", sans = "TT Arial",
++               mono = "TT Courier New")
++    sys <- tolower(Sys.getenv("R_ZIG_SYSTEM_FONTS")) %in% c("true", "yes", "1")
++    want <- if (sys) up else list(serif = "TT Liberation Serif",
++                                  sans = "TT Liberation Sans",
++                                  mono = "TT Liberation Mono")
++    last <- get0(".rzig.Fonts", envir = .WindowsEnv, inherits = FALSE,
++                 ifnotfound = up)
++    db <- get(".Windows.Fonts", envir = .WindowsEnv)
++    for (f in names(want))
++        if (identical(db[[f]], last[[f]])) db[[f]] <- want[[f]]
++    assign(".Windows.Fonts", db, envir = .WindowsEnv)
++    assign(".rzig.Fonts", want, envir = .WindowsEnv)
++    invisible()
++}
++
+ 
+ windowsFonts(# Default Serif font is Times-like
+              serif = windowsFont("TT Times New Roman"),
+--- a/src/library/grDevices/R/zzz.R
++++ b/src/library/grDevices/R/zzz.R
+@@ -36,6 +36,9 @@
+                       extras, list(device = .select_device()))
+     toset <- !(names(op.grDevices) %in% names(.Options))
+     if(any(toset)) options(op.grDevices[toset])
++    ## r-zig: windowsFonts() in the bundled Liberation fonts
++    ## (zigbuild/patches/, bundled-fonts)
++    if (.Platform$OS.type == "windows") .rzigWindowsFonts()
+ }
+ 
+ .onUnload <- function(libpath)
+--- a/src/library/grDevices/src/cairo/cairoBM.c
++++ b/src/library/grDevices/src/cairo/cairoBM.c
+@@ -733,20 +733,122 @@
+ 	return;
+     config = FcConfigCreate();
+     if (!config) return;
++#ifdef R_ZIG_FONTS
++    /* the bundled fonts' aliases (zig-font-ttf-liberation's snippet:
++       sans-serif, serif, monospace, sans and mono prefer Liberation)
++       between the two: the first <prefer> of a family wins, so after
++       conf.d's 60-latin.conf DejaVu would (libs S6-F2) */
++    char alias[R_PATH_MAX];
++    if (R_zig_system_fonts() ||
++	snprintf(alias, sizeof alias, "%s/../../etc/fonts/conf.avail/30-zig-liberation-aliases.conf", home) >= (int) sizeof alias)
++	alias[0] = '\0';
++#endif
+     /* conf.d after fonts.conf: fonts.conf's relative <include> of it
+        would be looked up in the build env's etc/fonts, so the tree's
+        copy has none (build.zig's fontsConfWithoutEnv) */
+     if (FcConfigParseAndLoad(config, (const FcChar8 *) conf, FcTrue) &&
++#ifdef R_ZIG_FONTS
++	(!alias[0] || access(alias, R_OK) != 0 ||
++	 FcConfigParseAndLoad(config, (const FcChar8 *) alias, FcTrue)) &&
++#endif
+ 	(access(dir, R_OK) != 0 ||
+ 	 FcConfigParseAndLoad(config, (const FcChar8 *) dir, FcTrue)) &&
+ 	FcConfigSetCurrent(config))
+ 	return; /* fontconfig's current one now; this reference is kept */
+     FcConfigDestroy(config);
+ }
++#endif
++
++#if (defined(R_ZIG_FONTCONFIG) || defined(R_ZIG_FONTS)) && !defined(Win32)
++/* r-zig: the bundled fonts; see zigbuild/patches/ (bundled-fonts). */
++#include <fontconfig/fontconfig.h>
++#include <R_ext/Rdynload.h>
++#include <R_ext/Visibility.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++#ifdef R_ZIG_FONTS
++/* <prefix>/fonts/liberation (R_HOME/../../fonts/liberation), the conda
++   build's zig-font-ttf-liberation or the tree's copy of it, added to
++   fontconfig's current configuration (patch 0020's, or fontconfig's
++   default) as application fonts: R's generic families then name them
++   (R_zig_family, cairoFns.c). R_zig_fonts finds the files when cairo.so
++   loads (the session's first cairo device) and registers them unless
++   R_ZIG_SYSTEM_FONTS is true; then R_zig_family takes them out at the
++   next text with the switch on and adds them again with it off
++   (B16-D47). Missing files: upstream R's families. */
++static char R_zig_fonts_dir[R_PATH_MAX];
++# if defined(__APPLE__) && defined(HAVE_PANGOCAIRO)
++static int R_zig_fc_backend; /* PANGOCAIRO_BACKEND=fc: the default map */
++# endif
++
++/* on: add the files to fontconfig's application fonts; else clear them
++   (R adds no other) */
++static void R_zig_fonts_register(int on)
++{
++    R_zig_fonts_on = 0;
++    if (on) {
++	if (!FcConfigAppFontAddDir(NULL, (const FcChar8 *) R_zig_fonts_dir)) return;
++    } else
++	FcConfigAppFontClear(NULL);
++# ifdef HAVE_PANGOCAIRO
++#  ifdef __APPLE__
++    if (R_zig_fc_map) {
++	g_object_unref(R_zig_fc_map);
++	R_zig_fc_map = NULL;
++    }
++    if (!on && !R_zig_fc_backend) {
++	R_zig_fonts_on = 1;
++	return;
++    }
++    /* pango draws through CoreText on macOS, which sees no fontconfig
++       font: the bundled set draws with pango's fontconfig font map
++       (PG_layout, cairoFns.c), as on linux (B16-D40); CoreText's stays
++       the default, for upstream's families and other pango users */
++    if (on && !R_zig_fc_backend) {
++	if (!(R_zig_fc_map = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT)))
++	    return;
++    } else
++#  endif
++    /* a fontconfig font map made before has the old font list */
++    pango_cairo_font_map_set_default(NULL);
++# endif
++    R_zig_fonts_on = on ? 2 : 1;
++}
++
++static void R_zig_fonts(void)
++{
++    const char *home = getenv("R_HOME");
++    char file[R_PATH_MAX];
++    R_zig_fonts_on = 0;
++    if (!home || !home[0] ||
++	snprintf(R_zig_fonts_dir, sizeof R_zig_fonts_dir, "%s/../../fonts/liberation", home) >= (int) sizeof R_zig_fonts_dir ||
++	snprintf(file, sizeof file, "%s/LiberationSans-Regular.ttf", R_zig_fonts_dir) >= (int) sizeof file ||
++	access(file, R_OK) != 0)
++	return;
++# if defined(__APPLE__) && defined(HAVE_PANGOCAIRO)
++    /* a backend the user chose (PANGOCAIRO_BACKEND): the bundled set is
++       off unless it is fontconfig */
++    const char *backend = getenv("PANGOCAIRO_BACKEND");
++    if (backend && backend[0]) {
++	if (!streql(backend, "fc") && !streql(backend, "fontconfig")) return;
++	R_zig_fc_backend = 1;
++    }
++# endif
++    R_zig_fonts_on = 1;
++    if (!R_zig_system_fonts()) R_zig_fonts_register(1);
++}
++#endif
+ 
+ void attribute_visible R_init_cairo(DllInfo *dll)
+ {
+     (void) dll;
++#ifdef R_ZIG_FONTCONFIG
+     R_zig_fontconfig();
++#endif
++#ifdef R_ZIG_FONTS
++    R_zig_fonts();
++#endif
+ }
+ #endif
+--- a/src/library/grDevices/src/cairo/cairoFns.c
++++ b/src/library/grDevices/src/cairo/cairoFns.c
+@@ -1512,6 +1512,81 @@
+ }
+ #endif
+ 
++/* r-zig: R's generic families in the bundled Liberation fonts; see
++   zigbuild/patches/ (bundled-fonts). R_zig_fonts_on: -1 not known yet,
++   0 no bundled set, 1 files found, 2 files registered. unix: set when
++   cairo.so loads (R_init_cairo, cairoBM.c: the session's first cairo
++   device); the files are registered with fontconfig while the switch is
++   off and taken out while it is on, at each text (else fontconfig's
++   metric aliases would still give them for Helvetica, times, courier).
++   Windows (winCairo.dll): the files' presence, at the first text
++   (grDevices.dll registered them with GDI at R's startup). */
++#ifdef R_ZIG_FONTS
++#include <ctype.h>
++static int R_zig_fonts_on = -1;
++# ifndef Win32
++static void R_zig_fonts_register(int on); /* cairoBM.c */
++#  if defined(__APPLE__) && defined(HAVE_PANGOCAIRO)
++/* pango's fontconfig font map for the bundled set (cairoBM.c) */
++static PangoFontMap *R_zig_fc_map;
++#  endif
++# endif
++
++/* R_ZIG_SYSTEM_FONTS=true (or yes, 1): R's generic families are the OS
++   fonts, as upstream R. Read at each mapping, so a Sys.setenv() in a
++   session applies to the next text (B16-D41, B16-D47). */
++static int R_zig_system_fonts(void)
++{
++    const char *v = getenv("R_ZIG_SYSTEM_FONTS");
++    const char *yes[] = {"true", "yes", "1"};
++    if (!v) return 0;
++    for (int i = 0; i < 3; i++) {
++	const char *a = v, *b = yes[i];
++	while (*a && *b && tolower((unsigned char) *a) == *b) a++, b++;
++	if (!*a && !*b) return 1;
++    }
++    return 0;
++}
++
++# ifdef Win32
++#  include <windows.h>
++/* R_HOME/../../../fonts/liberation (<prefix>/fonts/liberation; R_HOME is
++   <prefix>/Library/lib/R) has the regular sans face */
++static int R_zig_fonts_present(void)
++{
++    wchar_t home[MAX_PATH], file[2 * MAX_PATH];
++    DWORD n = GetEnvironmentVariableW(L"R_HOME", home, MAX_PATH);
++    if (n == 0 || n >= MAX_PATH) return 0;
++    if (_snwprintf(file, 2 * MAX_PATH, L"%ls\\..\\..\\..\\fonts\\liberation\\LiberationSans-Regular.ttf", home) < 0)
++	return 0;
++    file[2 * MAX_PATH - 1] = L'\0';
++    return GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES;
++}
++# endif
++
++/* the bundled family for R's generic `fm` (and its CSS form), or NULL
++   (also while the switch is true); called for every text's family */
++static const char *R_zig_family(const char *fm)
++{
++    int sys = R_zig_system_fonts();
++# ifdef Win32
++    if (R_zig_fonts_on < 0) R_zig_fonts_on = R_zig_fonts_present();
++# else
++    if (R_zig_fonts_on == (sys ? 2 : 1)) R_zig_fonts_register(!sys);
++# endif
++    if (R_zig_fonts_on <= 0 || sys) return NULL;
++# ifndef Win32
++    if (R_zig_fonts_on != 2) return NULL;
++# endif
++    if (streql(fm, "sans") || streql(fm, "sans-serif")) return "Liberation Sans";
++    if (streql(fm, "serif")) return "Liberation Serif";
++    if (streql(fm, "mono") || streql(fm, "monospace")) return "Liberation Mono";
++    return NULL;
++}
++#else
++# define R_zig_family(fm) ((const char *) NULL)
++#endif
++
+ #ifdef HAVE_PANGOCAIRO
+ /* ------------- pangocairo section --------------- */
+ 
+@@ -1540,7 +1615,8 @@
+     } else {
+ 	const char *fm = gc->fontfamily;
+ 	if (!fm[0]) fm = family;
+-	if (streql(fm, "mono")) fm = "courier";
++	if (R_zig_family(fm)) fm = R_zig_family(fm);
++	else if (streql(fm, "mono")) fm = "courier";
+ 	else if (streql(fm, "serif")) fm = times;
+ 	else if (streql(fm, "sans")) fm = hv;
+ 	pango_font_description_set_family(fontdesc, fm);
+@@ -1561,6 +1637,16 @@
+ {
+     PangoLayout *layout;
+ 
++#if defined(R_ZIG_FONTS) && defined(__APPLE__)
++    /* r-zig: with the bundled set, pango's fontconfig font map (CoreText
++       sees no fontconfig font; B16-D40); upstream's otherwise */
++    if (R_zig_fc_map && R_zig_fonts_on == 2 && !R_zig_system_fonts()) {
++	PangoContext *ctx = pango_font_map_create_context(R_zig_fc_map);
++	pango_cairo_update_context(cc, ctx);
++	layout = pango_layout_new(ctx);
++	g_object_unref(ctx);
++    } else
++#endif
+     layout = pango_cairo_create_layout(cc);
+     pango_layout_set_font_description(layout, desc);
+     pango_layout_set_text(layout, str, -1);
+@@ -1899,7 +1985,8 @@
+ 	if (!*family) family = xd->symbolfamily;
+     } else {
+ 	if (!*family) family = xd->basefontfamily;
+-	if (streql(family, "sans")) family = hv;
++	if (R_zig_family(family)) family = R_zig_family(family);
++	else if (streql(family, "sans")) family = hv;
+ 	else if (streql(family, "serif")) family = times;
+ 	else if (streql(family, "mono")) family = "Courier";
+     }
+@@ -1947,7 +2034,8 @@
+ 	   "monospace" */
+ 	char *fm = gc->fontfamily;
+ 	if (!fm[0]) fm = xd->basefontfamily;
+-	if (streql(fm, "mono")) family = "courier";
++	if (R_zig_family(fm)) family = (char *) R_zig_family(fm);
++	else if (streql(fm, "mono")) family = "courier";
+ 	else if (streql(fm, "serif")) family = times;
+ 	else if (streql(fm, "sans")) family = hv;
+ 	else if (fm[0]) family = fm;
+--- a/src/library/grDevices/src/devWindows.c
++++ b/src/library/grDevices/src/devWindows.c
+@@ -671,6 +671,96 @@
+     return result;
+ }
+ 
++/* r-zig: the bundled Liberation fonts for R's generic families; see
++   zigbuild/patches/ (bundled-fonts). R_zig_fonts_init, from
++   R_init_grDevices (grDevices.dll loads at R's startup), adds
++   <prefix>/fonts/liberation's files (R_HOME/../../../fonts/liberation)
++   to this process's fonts (FR_PRIVATE: no other process sees them, and
++   they go with it). Unless R_ZIG_SYSTEM_FONTS is true (or yes, 1), read
++   at .onLoad and at each device open (devga; B16-D47):
++   .rzigWindowsFonts (windows.R) makes windowsFonts()' serif, sans and
++   mono "TT Liberation *", and SetFont draws Rdevga's default "TT Arial"
++   in "TT Liberation Sans". Both follow the last device open, also on a
++   device already open: R_zig_fonts_sync keeps the switch for SetFont
++   and drops the open devices' cached fonts when it changed (review 2
++   #3). winCairo.dll's devices (cairoFns.c) map the families at each
++   text. */
++#ifdef R_ZIG_FONTS
++#include <ctype.h>
++#include <wchar.h>
++static int R_zig_fonts_on = 0;
++static int R_zig_fonts_sys = -1; /* the switch at the last device open */
++
++static int R_zig_system_fonts(void)
++{
++    const char *v = getenv("R_ZIG_SYSTEM_FONTS");
++    const char *yes[] = {"true", "yes", "1"};
++    if (!v) return 0;
++    for (int i = 0; i < 3; i++) {
++	const char *a = v, *b = yes[i];
++	while (*a && *b && tolower((unsigned char) *a) == *b) a++, b++;
++	if (!*a && !*b) return 1;
++    }
++    return 0;
++}
++
++void R_zig_fonts_init(void)
++{
++    wchar_t home[MAX_PATH], dir[2 * MAX_PATH], full[2 * MAX_PATH], file[3 * MAX_PATH];
++    WIN32_FIND_DATAW fd;
++    HANDLE h;
++    int sans = 0;
++    DWORD n = GetEnvironmentVariableW(L"R_HOME", home, MAX_PATH);
++    if (n == 0 || n >= MAX_PATH) return;
++    if (_snwprintf(dir, 2 * MAX_PATH, L"%ls\\..\\..\\..\\fonts\\liberation", home) < 0) return;
++    dir[2 * MAX_PATH - 1] = L'\0';
++    n = GetFullPathNameW(dir, 2 * MAX_PATH, full, NULL);
++    if (n == 0 || n >= 2 * MAX_PATH) return;
++    if (_snwprintf(file, 3 * MAX_PATH, L"%ls\\*.ttf", full) < 0) return;
++    file[3 * MAX_PATH - 1] = L'\0';
++    h = FindFirstFileW(file, &fd);
++    if (h == INVALID_HANDLE_VALUE) return;
++    do {
++	if (_snwprintf(file, 3 * MAX_PATH, L"%ls\\%ls", full, fd.cFileName) < 0) continue;
++	file[3 * MAX_PATH - 1] = L'\0';
++	if (AddFontResourceExW(file, FR_PRIVATE, 0) > 0 &&
++	    !wcscmp(fd.cFileName, L"LiberationSans-Regular.ttf"))
++	    sans = 1;
++    } while (FindNextFileW(h, &fd));
++    FindClose(h);
++    R_zig_fonts_on = sans;
++}
++#endif
++
++SEXP rzigFonts(void)
++{
++#ifdef R_ZIG_FONTS
++    return ScalarLogical(R_zig_fonts_on);
++#else
++    return ScalarLogical(FALSE);
++#endif
++}
++
++#ifdef R_ZIG_FONTS
++/* windowsFonts()' generic families and SetFont's "" for the switch's
++   value now; an open device's font is chosen again at its next text */
++static void R_zig_fonts_sync(void)
++{
++    int sys = R_zig_system_fonts();
++    if (R_zig_fonts_sys >= 0 && sys != R_zig_fonts_sys)
++	for (int i = 1; i < R_MaxDevices; i++) {
++	    pGEDevDesc gd = GEgetDevice(i);
++	    if (gd && gd->dev && gd->dev->close == GA_Close && gd->dev->deviceSpecific)
++		((gadesc *) gd->dev->deviceSpecific)->fontsize = -1;
++	}
++    R_zig_fonts_sys = sys;
++    SEXP ns = PROTECT(R_FindNamespace(mkString("grDevices")));
++    SEXP call = PROTECT(lang1(install(".rzigWindowsFonts")));
++    eval(call, ns);
++    UNPROTECT(2);
++}
++#endif
++
+ /* Set the font size and face */
+ /* If the font of this size and at that the specified */
+ /* rotation is not present it is loaded. */
+@@ -714,8 +804,16 @@
+ 				fontfamily, fontstyle[face - 1],
+ 				size, rot, usePoints, quality);
+ 	} else {
++	    const char *fn = fontname[face - 1];
++#ifdef R_ZIG_FONTS
++	    /* Rdevga's default faces 1-4 */
++	    if (R_zig_fonts_on && face <= 4 &&
++		!(R_zig_fonts_sys < 0 ? R_zig_system_fonts() : R_zig_fonts_sys) &&
++		(streql(fn, "TT Arial") || streql(fn, "Arial")))
++		fn = "TT Liberation Sans";
++#endif
+ 	    xd->font = gnewfont2(xd->gawin,
+-				fontname[face - 1], fontstyle[face - 1],
++				fn, fontstyle[face - 1],
+ 				size, rot, usePoints, quality);
+ 	}
+ 	if (xd->font) {
+@@ -3759,6 +3857,9 @@
+     Rboolean restoreConsole, clickToConfirm, fillOddEven;
+     SEXP sc, psenv;
+ 
++#ifdef R_ZIG_FONTS
++    R_zig_fonts_sync(); /* r-zig: bundled-fonts */
++#endif
+     vmax = vmaxget();
+     args = CDR(args); /* skip entry point name */
+     display = translateCharFP(STRING_ELT(CAR(args), 0));
+--- a/src/library/grDevices/src/init.c
++++ b/src/library/grDevices/src/init.c
+@@ -54,6 +54,15 @@
+ }
+ #endif
+ 
++#ifdef _WIN32
++/* r-zig: the bundled fonts (devWindows.c; zigbuild/patches/,
++   bundled-fonts) */
++SEXP rzigFonts(void);
++# ifdef R_ZIG_FONTS
++void R_zig_fonts_init(void);
++# endif
++#endif
++
+ #define CALLDEF(name, n)  {#name, (DL_FUNC) &name, n}
+ 
+ static const R_CallMethodDef CallEntries[] = {
+@@ -82,6 +91,7 @@
+ #else
+     CALLDEF(bringToTop, 2),
+     CALLDEF(msgWindow, 2),
++    CALLDEF(rzigFonts, 0),
+ #endif
+     {NULL, NULL, 0}
+ };
+@@ -141,6 +151,9 @@
+     R_registerRoutines(dll, NULL, CallEntries, NULL, ExtEntries);
+     R_useDynamicSymbols(dll, FALSE);
+     R_forceSymbols(dll, TRUE);
++#if defined(_WIN32) && defined(R_ZIG_FONTS)
++    R_zig_fonts_init();
++#endif
+ 
+ #ifdef HAVE_AQUA
+ /* R.app will run event loop, so if we are running under that we don't

@@ -448,6 +448,13 @@ libdeflate = "*"  # faster lazyload compression; was only transitive via libtiff
 # also the first channel, see [workspace]), and its `_1` the build
 # number, as flang-rt-zig's pin. recipe/recipe.yaml pins the same.
 llvm-openmp = { version = "==23.1.5", build = "zig_*_1" }
+# The fonts R's own devices draw sans, serif and mono in, on every OS
+# (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
+# (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
+# alias snippet in etc/fonts/conf.avail. build.zig copies them into a
+# standalone tree; recipe/recipe.yaml has them as a run dependency. Not
+# in minimal (B16-D43).
+zig-font-ttf-liberation = { version = "==2.1.5", build = "zig_*" }
 # --- headless graphics: cairo + png only in slim ---
 # cairo, pango and harfbuzz: unix only ([feature.slim.target.unix]).
 # Windows builds its cairo (zigbuild/cairo.zig) against pixman

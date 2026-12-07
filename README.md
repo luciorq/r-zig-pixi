@@ -350,6 +350,28 @@ host's include directories come after R's environment ones
 package such as magick or terra builds against `apt`'s ImageMagick or
 GDAL (`libmagick++-dev`, `libgdal-dev`).
 
+From build 16 on, R's own devices draw the generic families `sans`,
+`serif` and `mono` (and `sans-serif`, `monospace`) in the bundled
+Liberation Sans, Serif and Mono (zig-font-ttf-liberation, in
+`<prefix>/fonts/liberation`; not in the minimal variant), metric
+twins of Arial, Times New Roman and Courier New, so a plot has the same
+text on every OS: the cairo devices (`png()`, `svg()`, `cairo_pdf()`,
+`type = "cairo"`), and on Windows `windowsFonts()` and the GDI devices
+(`windows()`, `png(type = "windows")`, `win.metafile()`). Packages that
+choose fonts themselves (ragg, svglite, systemfonts) keep the system's.
+`R_ZIG_SYSTEM_FONTS=1` (`true`, `yes`; any case) gives upstream R's
+families back. It is live in a session: `Sys.setenv()` and
+`Sys.unsetenv()` take effect at the next text on a cairo device, also
+one already open, and on Windows' GDI devices at the next device
+opened, when `windowsFonts()` and the default family `""` change
+together, on the GDI devices already open too. Expected changes, while
+the switch is off: on linux without Helvetica or Arial installed, an
+explicit `family = "Helvetica"` or `"Arial"` resolves to Liberation
+Sans through fontconfig's metric aliases; on macOS all of R's cairo
+text, explicit families, plotmath's symbols and the fallback for
+characters a font lacks (CJK, emoji) included, is found through
+fontconfig, not CoreText (patch 0021).
+
 `R_ZIG_FALLBACK_SOFT` (builds 12 and 13, Windows on ARM: an extracted
 Rtools45 aarch64 library tree after every environment) is gone from
 build 14: libs-zig-pixi's `zig-*` packages serve those libraries on both

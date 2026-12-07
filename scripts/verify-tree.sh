@@ -83,6 +83,9 @@
 #     (full), Tcl/Tk's script libraries
 #     and Tcl's modules are in <prefix>/lib and etc/Renviron points
 #     TCL_LIBRARY there; Windows: no fontconfig configuration;
+#   - every OS, every variant but minimal: the bundled fonts in
+#     <prefix>/fonts/liberation (patch 0021), and in a tree that is not a
+#     conda env their licence and (unix) the alias snippet; minimal none;
 #   - x86_64 (every OS): no binary of R's own has a VEX or EVEX
 #     instruction (AVX, AVX2, FMA, AVX-512, on any register width) or one
 #     of SSE3 to SSE4.2, POPCNT, LZCNT, MOVBE, BMI1/2 (macOS: its
@@ -774,7 +777,8 @@ fi
 # files, as installBase lists them: the vendored ones (vendored_files,
 # links left out: they name a copy), and what build.zig's
 # installEnvRuntime installs, unix ssl/ (the CA bundle), etc/fonts/ and
-# full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/.
+# full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/,
+# and the bundled fonts' fonts/ (b16 T8, review 1 #3).
 # Besides them, what built the tree's binaries and is no file of it (b15
 # W11, decision 4 a): SOURCES' blocks with no file: line are r-zig's and
 # zig's, r-zig/LICENSE is this repository's LICENSE (rzig and the build),
@@ -785,10 +789,10 @@ fi
 if [ -z "$conda_tree" ]; then
   if [ "$OS" = windows ]; then
     lic="Library/share/licenses"
-    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include")
+    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include" fonts)
   else
     lic="share/licenses"
-    env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8)
+    env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8 fonts)
     # macOS with NLS (full): the env's libintl.h beside R's headers
     # (build.zig), which packages' `#ifdef ENABLE_NLS #include <libintl.h>`
     # need; linux has glibc's
@@ -1110,6 +1114,42 @@ private_tls() {
     *) echo "== R's libcurl verified private: no curl or OpenSSL headers, .pc files or unversioned libraries in the tree (two-level namespace)" ;;
   esac
 }
+
+# The bundled fonts (patch 0021; b16 T8, N15-33): every variant but
+# minimal (B16-D43) has zig-font-ttf-liberation's twelve files in
+# <prefix>/fonts/liberation, on every OS (Windows too, not under
+# Library/), where R's devices find them from R_HOME. A tree that is not
+# a conda env has build.zig's copy (installBundledFonts), the licence in
+# R_HOME/share/licenses/zig-font-ttf-liberation and, unix, the package's
+# alias snippet in etc/fonts/conf.avail, which R's cairo module loads
+# before conf.d (libs S6-F2); a conda env has the package. minimal has
+# none. (Which fonts R draws with: verify-bundle.sh.)
+fonts_dir="fonts/liberation"
+if [ "$VARIANT" = minimal ]; then
+  if [ -z "$conda_tree" ] && [ -e "$TREE/$fonts_dir" ]; then
+    echo "error: $fonts_dir in a minimal tree (B16-D43: minimal ships no fonts)" >&2
+    exit 1
+  fi
+  echo "== bundled fonts: none (minimal)"
+else
+  bad=""
+  for fam in Sans Serif Mono; do
+    for face in Regular Bold Italic BoldItalic; do
+      [ -s "$TREE/$fonts_dir/Liberation$fam-$face.ttf" ] || bad="$bad $fonts_dir/Liberation$fam-$face.ttf(missing)"
+    done
+  done
+  if [ -z "$conda_tree" ]; then
+    [ -s "$TREE/$rh/share/licenses/zig-font-ttf-liberation/LICENSE" ] ||
+      bad="$bad $rh/share/licenses/zig-font-ttf-liberation/LICENSE(missing)"
+    [ "$OS" = windows ] || [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] ||
+      bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
+  fi
+  if [ -n "$bad" ]; then
+    echo "error: the bundled fonts (zig-font-ttf-liberation):$bad" >&2
+    exit 1
+  fi
+  echo "== bundled fonts verified: $fonts_dir has Liberation Sans, Serif and Mono, four faces each$([ -n "$conda_tree" ] || echo ", with the licence in $rh/share/licenses/zig-font-ttf-liberation")"
+fi
 
 # Windows has no rpaths, glibc or Mach-O: the binary checks further down
 # are unix. Its own: the Tcl/Tk runtime and the DLL closure.
