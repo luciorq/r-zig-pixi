@@ -19,7 +19,9 @@ name: build-r
 # (feat-standalone-toolchain B31). Docs-only changes never touch the
 # build: they start nothing. On a pull request the paths are matched
 # against its whole diff, so once it changes code, a docs-only push to
-# it runs the core tier too. Note the consequence for branch protection:
+# it starts a run; its changes job (changes.yaml) then skips every leg
+# when the push itself adds only docs since a green run of this
+# workflow (b16 CI shape 1b a). Note the consequence for branch protection:
 # a docs-only PR reports no build-r checks at all, so don't mark them
 # "required" or such PRs can't merge (main requires none). No `[skip ci]`
 # needed, and it skips more than its own commit: in the newest commit of
@@ -74,6 +76,20 @@ permissions:
   contents: read
 
 jobs:
+  # Docs only since a green run? (changes.yaml, b16 CI shape 1b a): on a
+  # pull request's `synchronize` only, the push's own diff; code=false
+  # skips every other job (their conditions). Any other event skips this
+  # job, and the empty output reads as code.
+  changes:
+    name: changes
+    if: vars.ENABLE_HOSTED_JOBS == 'true' && github.event_name == 'pull_request' && github.event.action == 'synchronize'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/changes.yaml
+    with:
+      workflow: build.yaml
+
   # The toolchain groups, once per platform (feat-standalone-toolchain
   # B30, B31): toolchain.yaml builds the toolchain tree, archives its three
   # groups (compilers, build-tools, extras), checks the tree and uploads the
@@ -84,10 +100,15 @@ jobs:
   # five scenarios). One leg per platform the build legs run on,
   # conda-package's six runners; build's condition, which every event
   # that runs a leg of build or build-full meets.
+  # !cancelled(): changes is skipped on every event but `synchronize`,
+  # and a job whose need was skipped is skipped too unless its condition
+  # has a status function.
   toolchain:
     name: ${{ matrix.os }}
+    needs: changes
     if: >-
-      vars.ENABLE_HOSTED_JOBS == 'true' &&
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     strategy:
       fail-fast: false
@@ -111,7 +132,7 @@ jobs:
   # the full tier's other 16.
   build:
     name: ${{ matrix.os }}
-    needs: toolchain
+    needs: [changes, toolchain]
     # Gated behind ENABLE_HOSTED_JOBS (repo Settings > Actions > Variables)
     # — an emergency kill switch more than a cost control now: the repo
     # is public, so hosted standard runners are free with no minute caps
@@ -122,9 +143,11 @@ jobs:
     # job whose need failed is skipped unless its condition has a status
     # function: one platform's failed toolchain leg would skip every leg
     # of all six. With it, only that platform's legs fail, at their
-    # download of its archives (PHASE3 C4).
+    # download of its archives (PHASE3 C4). And changes' code, which
+    # !cancelled() would not carry over from a skipped toolchain job.
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     # The arch axis arrived with the repo going public (2026-09-03):
     # GitHub-hosted arm64-linux (ubuntu-24.04-arm) and Intel-macOS
@@ -211,9 +234,10 @@ jobs:
   # toolchain job as build does, with !cancelled() for the same reason.
   build-full:
     name: ${{ matrix.os }}
-    needs: toolchain
+    needs: [changes, toolchain]
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event_name == 'workflow_dispatch' ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
         (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
@@ -273,8 +297,10 @@ jobs:
   # beats an untested recipe. No checkout and no pixi: it builds nothing,
   # the runner's gh only reads the API.
   packaging:
+    needs: changes
     if: >-
-      vars.ENABLE_HOSTED_JOBS == 'true' &&
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       github.event_name == 'pull_request' && github.event.action != 'labeled' &&
       !contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
@@ -320,9 +346,10 @@ jobs:
   # job exports (b15-release F55).
   conda-package:
     name: conda-package / ${{ matrix.name }}
-    needs: packaging
+    needs: [changes, packaging]
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event_name != 'pull_request' ||
        needs.packaging.outputs.changed == 'true' ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&

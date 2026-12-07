@@ -38,6 +38,22 @@ permissions:
   contents: read
 
 jobs:
+  # Docs only since a green run? As build.yaml's changes job, for a
+  # labelled pull request's `synchronize` (the only event of the three
+  # that runs the legs and has a push of its own).
+  changes:
+    name: changes
+    if: >-
+      vars.ENABLE_HOSTED_JOBS == 'true' &&
+      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      contains(github.event.pull_request.labels.*.name, 'upstream-zig')
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/changes.yaml
+    with:
+      workflow: upstream-zig.yaml
+
   # The toolchain groups built with upstream zig (toolchain.yaml; PHASE3
   # C35), one leg per runner of build below, as build.yaml's toolchain
   # job: these legs download its archives (the artifact's name ends in
@@ -45,8 +61,11 @@ jobs:
   # test are upstream zig's too. build's condition.
   toolchain:
     name: ${{ matrix.os }}
+    needs: changes
+    # !cancelled(): changes is skipped on most events (build.yaml's)
     if: >-
-      vars.ENABLE_HOSTED_JOBS == 'true' &&
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event_name != 'pull_request' ||
        (contains(github.event.pull_request.labels.*.name, 'upstream-zig') &&
         (github.event.action != 'labeled' || github.event.label.name == 'upstream-zig')))
@@ -61,13 +80,14 @@ jobs:
 
   build:
     name: ${{ matrix.os }}
-    needs: toolchain
+    needs: [changes, toolchain]
     # ENABLE_HOSTED_JOBS: build.yaml's kill switch. A pull request runs the
     # legs only with the label, and a `labeled` event only for this label.
     # !cancelled(), as build.yaml's: one runner's failed toolchain leg
-    # fails only that runner's leg (PHASE3 C4).
+    # fails only that runner's leg (PHASE3 C4); changes' code as there.
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event_name != 'pull_request' ||
        (contains(github.event.pull_request.labels.*.name, 'upstream-zig') &&
         (github.event.action != 'labeled' || github.event.label.name == 'upstream-zig')))
