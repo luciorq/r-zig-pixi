@@ -15,6 +15,7 @@ gate" below).
 
 | file | what it is |
 |---|---|
+| `zig-libs.sh` | writes pixi.toml's Windows zig-* lines for the stress env from what libs-zig-pixi publishes (B16-D62; "Windows: zig-libs"). |
 | `packages.tsv` | the data: one row per target, with its group, OSes, system libraries, env vars, timeout, expected result, smoke call and a note. The header explains each column. |
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
@@ -389,8 +390,10 @@ once, on ubuntu-latest:
 For each package, dependencies first:
 
 1. Download the source from CRAN (today's, or `--cran`'s) or
-   Bioconductor's release for this R (base R's `setRepositories(ind =
-   1:2)`, no BiocManager), with 5 tries 15, 60, 180 and 300 s apart
+   Bioconductor's release for this R (base R's `setRepositories()`
+   with CRAN and Bioconductor's software, annotation and experiment
+   repositories, so data packages such as GO.db resolve, B16-D61; no
+   BiocManager), with 5 tries 15, 60, 180 and 300 s apart
    (B16-D28), or take it from `--cache`.
 2. Install it with `R CMD INSTALL` in a child process, with the row's env
    vars and timeout. A network failure gets two more tries. A failed
@@ -523,7 +526,11 @@ its dependents install, its first error is the parallel install's
 the retry fails too, the row keeps the first failure (status, class,
 first error, `logs/<package>.log`); the retry's log is
 `logs/<package>-serial.log`. A row that sets `MAKEFLAGS` itself
-(`-j1` rows; tinyjobs' `-j32`, which tests `-j`) gets no retry.
+(`-j1` rows; tinyjobs' `-j32`, which tests `-j`) gets no retry, nor a
+network failure (its three tries are behind it). With `--build`, the retry
+packs too, unless packing failed before; a packing failure in the retry
+falls back to a plain install as the first install does (b16 wave B
+review lows).
 An `ok (serial)` row is a package matter to fix upstream (its Makevars),
 or a row to give `MAKEFLAGS=-j1`.
 
@@ -733,6 +740,13 @@ since 2026-11-23 (libs-zig-pixi M5; slice 2 since 2026-11-25, b13-slice2;
 slice 3 since 2026-11-27, libs run 46079530353, b14-rhtslib), so the stress env has them on both
 Windows platforms (pixi.toml), a tree run takes them from there and a
 conda run's env gets them from universe with the rows' other sysdeps.
+Since b16 (B16-D62) the stress env has every zig-* library libs
+publishes for win-64 and win-arm64, not a hand-kept subset (core-02's
+Cairo failed with zig-cairo published but not in the env):
+`sh stress/zig-libs.sh` reads universe's repodata and rewrites pixi.toml's
+zig-* lines (`--check` only compares, `--list` prints the names); run it
+after each libs publish, then `pixi lock`. linux and macOS have no
+published zig-* library yet and keep conda-forge's.
 
 A target whose `zig-*` sysdeps (its own or its dependencies' rows', such
 as s2's for sf) are missing gets the expect `?`:

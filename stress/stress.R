@@ -225,7 +225,10 @@ cran_url <- if (!nzchar(cran)) "https://cloud.r-project.org" else
     if (grepl("^(https?|file)://", cran)) sub("/+$", "", cran) else
       stop("--cran takes a date (YYYY-MM-DD) or a URL, not ", cran, call. = FALSE)
 options(repos = c(CRAN = cran_url), timeout = if (is.null(fetch)) 900 else 300)
-setRepositories(ind = 1:2)                                     # CRAN + BioCsoft for this R (3.23 for R 4.6)
+# CRAN + Bioconductor's software, annotation and experiment repositories
+# for this R (3.23 for R 4.6): data packages such as GO.db (GOSemSim's)
+# are in data/annotation (b16, B16-D61)
+setRepositories(name = c("CRAN", "BioCsoft", "BioCann", "BioCexp"))
 repos_net <- getOption("repos")
 bioc <- as.character(utils:::.BioC_version_associated_with_R_version())
 # --cache (b16 T6): a CRAN-like repository, file:///C:/... on Windows
@@ -868,7 +871,10 @@ write_report <- function(final = FALSE) {
   bad <- deps[!deps$status %in% oks, , drop = FALSE]
   if (nrow(bad)) md <- c(md, "", "Dependencies that failed:", "",
     sprintf("- %s: %s, %s: %s", bad$package, bad$status, bad$class, cell(bad$first_error)))
-  md <- c(md, "", "Logs: `logs/<package>.log` (install) and `logs/<package>-smoke.log` in the run directory.")
+  md <- c(md, "", paste("Logs: `logs/<package>.log` (install) and `logs/<package>-smoke.log` in the run directory;",
+                         "after the serial retry `logs/<package>-parallel.log` (the -jN install of an \"ok (serial)\" row)",
+                         "or `logs/<package>-serial.log` (a retry that failed too); `logs/<package>-build.log` a failed",
+                         "--build packing, `logs/<package>-attempt<n>.log` a network failure's earlier tries."))
   put(md, file.path(out, "report.md"))
   if (final && nzchar(Sys.getenv("GITHUB_STEP_SUMMARY"))) cat(md, file = Sys.getenv("GITHUB_STEP_SUMMARY"), sep = "\n", append = TRUE)
   invisible(res)
@@ -896,9 +902,13 @@ run <- function(args, log, minutes, env = character(), wd = NULL) {
 }
 # {cache}: --cache's directory; an entry with it is left out when there
 # is no cache or the path is not there (b16 T6: arrow's third-party
-# sources), so the row runs as without a cache
+# sources), so the row runs as without a cache. NAME@os=VALUE: on that OS
+# only, as sysdeps' name@os (b16, B16-D62: arrow's ARROW_USE_PKG_CONFIG)
 row_env <- function(x) {
   kv <- unlist(strsplit(x, ";")); kv <- trimws(kv[nzchar(kv) & kv != "-"])
+  k <- sub("=.*", "", kv)
+  kv <- kv[!grepl("@", k) | sub(".*@", "", k) == os]
+  kv <- sub("^([^=@]*)@[^=]*=", "\\1=", kv)
   if (!length(kv)) return(character())
   v <- gsub("{env}", envdir, sub("^[^=]*=", "", kv), fixed = TRUE)
   hc <- grepl("{cache}", v, fixed = TRUE)
@@ -1060,21 +1070,26 @@ for (i in seq_len(nrow(items))) {
       took <- 0
       install <- function(build, e = env) run(c("CMD", "INSTALL", if (build) "--build", shQuote(paste0("--library=", vlib)), shQuote(src)),
                                               log, minutes, e, if (build) bin)
+      # unix: packing comes after the install ("* creating tarball"), and
+      # its failure (tar's status, or an R error such as an unwritable
+      # directory) stops INSTALL, which then removes the package; the
+      # row's result is then a plain install's (logs/<p>-build.log keeps
+      # the first). Once packing failed, later installs (a network retry,
+      # B16-D53's serial retry) are plain ones (b16 wave B review low).
+      install_row <- function(e = env) {
+        b <- pack && !startsWith(rec$binary, "failed")
+        r <- install(b, e)
+        if (b && r$status != 0 && r$status != 124 && "* creating tarball" %in% trimws(read_log(log))) {
+          rec$binary <<- paste("failed:", first_error(log, after = "* creating tarball")$line)
+          file.rename(log, sub("\\.log$", "-build.log", log))
+          r <- install(FALSE, e)
+        }
+        r
+      }
       for (k in seq_len(reps)) {                               # until the first failure
         if (k > 1) local_pkg(it$name)
         for (attempt in 1:3) {                                 # more tries only for a network failure
-          r <- install(pack)
-          # unix: packing comes after the install ("* creating tarball"),
-          # and its failure (tar's status, or an R error such as an
-          # unwritable directory) stops INSTALL, which then removes the
-          # package; the row's result is then a plain install's
-          # (logs/<p>-build.log keeps the first)
-          pf <- pack && r$status != 0 && r$status != 124 && "* creating tarball" %in% trimws(read_log(log))
-          if (pf) {
-            rec$binary <- paste("failed:", first_error(log, after = "* creating tarball")$line)
-            file.rename(log, sub("\\.log$", "-build.log", log))
-            r <- install(FALSE)
-          }
+          r <- install_row()
           fe <- first_error(log)
           if (r$status == 0 || r$status == 124 || attempt == 3 || classify(fe$text) != "network") break
           file.rename(log, sub("\\.log$", paste0("-attempt", attempt, ".log"), log))
@@ -1090,13 +1105,16 @@ for (i in seq_len(nrow(items))) {
       # $(SHLIB) clean`). Not a row that sets MAKEFLAGS (tinyjobs' -j32
       # tests -j itself), nor a timeout. Its success is "ok (serial)", the
       # first log kept as <p>-parallel.log; its failure keeps the first
-      # failure (row, class, logs/<p>.log; the retry's is <p>-serial.log)
-      if (r$status != 0 && r$status != 124 && reps == 1L && jobs > 1L && !"MAKEFLAGS" %in% names(env)) {
+      # failure (row, class, logs/<p>.log; the retry's is <p>-serial.log).
+      # Not a network failure either: its 3 tries are behind it (b16 wave
+      # B review low).
+      if (r$status != 0 && r$status != 124 && reps == 1L && jobs > 1L && !"MAKEFLAGS" %in% names(env) &&
+          classify(fe$text) != "network") {
         plog <- sub("\\.log$", "-parallel.log", log)
         file.rename(log, plog)
         if (local_row) local_pkg(it$name)                      # a fresh copy: the first build's objects stay in a local row's tree
         message(sprintf("[%d/%d] %s: install failed under -j%d, once more with MAKEFLAGS unset", i, nrow(items), it$package, jobs))
-        r2 <- install(pack && !startsWith(rec$binary, "failed"), c(env, MAKEFLAGS = NA))
+        r2 <- install_row(c(env, MAKEFLAGS = NA))
         unlink(Sys.glob(file.path(vlib, "00LOCK-*")), recursive = TRUE)
         took <- took + r2$minutes
         if (r2$status == 0) {

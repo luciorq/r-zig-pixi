@@ -876,6 +876,12 @@ imagemagick = "*"
 # with them. Since slice 2 the win-64 table above no longer lists
 # conda-forge's udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
 # libpq, glpk and nlopt (b13-slice2 PLAN.md D1).
+# Since b16 (B16-D62) the list is every zig-* library libs publishes for
+# win-64 and win-arm64 (universe), written by stress/zig-libs.sh: the
+# names above its marker comment are kept as written (pins, the rows
+# that use them), the rest below it; run it after each libs publish, then
+# relock. A name published for one of the two goes into that subdir's
+# table. linux and macOS: none published yet, conda-forge's libraries.
 [feature.stress.target.win.dependencies]
 libboost-headers = "*"
 zig-abseil = "*"        # s2
@@ -907,6 +913,51 @@ zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
 # (libidn2, libpsl, nghttp2, libssh2), so Rhtslib's Rtools link list
 # resolves all but -lgcrypt -lgpg-error. Rhtslib and curl through zig-gdal.
 zig-libcurl = { version = ">=8.18.0", build-number = ">=2" }
+zig-arrow = "*"         # arrow (libarrow by pkg-config on Windows, B16-D62)
+zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32; was the env's shared cairo)
+# published by libs-zig-pixi, no row's note yet (stress/zig-libs.sh, B16-D62)
+zig-brotli = "*"
+zig-bzip2 = "*"
+zig-expat = "*"
+zig-fftw = "*"
+zig-fontconfig = "*"
+zig-hdf4 = "*"
+zig-hiredis = "*"
+zig-jq = "*"
+zig-lcms2 = "*"
+zig-libaec = "*"
+zig-libarchive = "*"
+zig-libdeflate = "*"
+zig-libgit2 = "*"
+zig-libiconv = "*"
+zig-libidn2 = "*"
+zig-libpsl = "*"
+zig-libsodium = "*"
+zig-libssh = "*"
+zig-libssh2 = "*"
+zig-libunistring = "*"
+zig-libxslt = "*"
+zig-libzmq = "*"
+zig-lz4 = "*"
+zig-mariadb-connector-c = "*"
+zig-mimalloc = "*"
+zig-nghttp2 = "*"
+zig-oniguruma = "*"
+zig-openjpeg = "*"
+zig-pcre2 = "*"
+zig-pixman = "*"
+zig-poppler = "*"
+zig-poppler-data = "*"
+zig-re2 = "*"
+zig-simdjson = "*"
+zig-snappy = "*"
+zig-sqlite = "*"
+zig-thrift = "*"
+zig-uriparser = "*"
+zig-utf8proc = "*"
+zig-xz = "*"
+zig-zlib = "*"
+zig-zstd = "*"
 
 # conda-forge's libheif 1.23.4 to 1.23.6 for osx-arm64 link a Homebrew
 # path (/opt/homebrew/.../libsharpyuv), so magick could not load (round
