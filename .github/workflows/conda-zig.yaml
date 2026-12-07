@@ -1,15 +1,17 @@
-name: upstream-zig
+name: conda-zig
 
-# R built with upstream zig (feat-no-host-paths F4): the project builds
-# with conda-forge's zig (the env's, what build.yaml tests on every
-# commit) and with upstream zig, the ziglang.org release, which PyPI's
-# ziglang is. These legs run build.yaml's steps (build-r.yaml, one step
-# list) on the default env with ZIG_BIN from `pixi run fetch-zig`. A gate,
-# not per-commit CI (the user, F4: "treat it as major release gate
-# or an integration test"): on demand, for release tags, and on pull
-# requests labelled `upstream-zig`. Every commit already compiles packages
-# with upstream zig: build.yaml's minimal legs test the r-zig wheel, whose
-# compiler is PyPI's ziglang.
+# The conda-forge zig gate (b16 CI shape 2a, B16-D58, D60; P28): R built
+# with conda-forge's zig, the env's `zig`, which the conda packages are
+# built with (recipe/recipe.yaml) and conda users compile with. build.yaml
+# builds every leg with upstream zig, the ziglang.org release (PyPI's
+# ziglang, `pixi run fetch-zig`), the zig the standalone archives and the
+# wheels ship and are released with; these legs run build.yaml's steps
+# (build-r.yaml, one step list) on the default env with the env's zig, so
+# both zigs build R until cut 3. Before build 16 this was upstream-zig.yaml,
+# the same legs the other way round, on the `upstream-zig` label (retired).
+# Once per wave, not per push: on a pull request labelled `full-ci` (its
+# `labeled` event, then every push while the label stays, as build.yaml's
+# full tier), on demand, and for release tags.
 on:
   workflow_dispatch:
   push:
@@ -25,11 +27,9 @@ on:
 # build.yaml's rule (b16 CI shape 5a): a newer push to a pull request
 # cancels its older run here; a dispatch, a tag push and a pull request
 # event that runs nothing here (another label added) each get a group of
-# their own, the run id, and only pull request runs cancel. Before build
-# 16 the group was the ref, so two dispatches on one branch cancelled
-# each other.
+# their own, the run id, and only pull request runs cancel.
 concurrency:
-  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'upstream-zig')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The token only reads the repository, as in the other workflows. A job
@@ -39,26 +39,26 @@ permissions:
 
 jobs:
   # Docs only since a green run? As build.yaml's changes job, for a
-  # labelled pull request's `synchronize` (the only event of the three
-  # that runs the legs and has a push of its own).
+  # labelled pull request's `synchronize` (the only event here that runs
+  # the legs and has a push of its own).
   changes:
     name: changes
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' &&
       github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
-      contains(github.event.pull_request.labels.*.name, 'upstream-zig')
+      contains(github.event.pull_request.labels.*.name, 'full-ci')
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/changes.yaml
     with:
-      workflow: upstream-zig.yaml
+      workflow: conda-zig.yaml
 
-  # The toolchain groups built with upstream zig (toolchain.yaml; PHASE3
-  # C35), one leg per runner of build below, as build.yaml's toolchain
-  # job: these legs download its archives (the artifact's name ends in
+  # The toolchain groups built with conda-forge's zig (toolchain.yaml),
+  # one leg per runner of build below, as build.yaml's toolchain job:
+  # these legs download its archives (the artifact's name has no
   # -upstream), so the toolchain build and the archives the scenarios
-  # test are upstream zig's too. build's condition.
+  # test are conda-forge zig's too. build's condition.
   toolchain:
     name: ${{ matrix.os }}
     needs: changes
@@ -67,8 +67,8 @@ jobs:
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
       needs.changes.outputs.code != 'false' &&
       (github.event_name != 'pull_request' ||
-       (contains(github.event.pull_request.labels.*.name, 'upstream-zig') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'upstream-zig')))
+       (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     strategy:
       fail-fast: false
       matrix:
@@ -76,28 +76,27 @@ jobs:
     uses: ./.github/workflows/toolchain.yaml
     with:
       os: ${{ matrix.os }}
-      zig: upstream
+      zig: conda
 
   build:
     name: ${{ matrix.os }}
     needs: [changes, toolchain]
     # ENABLE_HOSTED_JOBS: build.yaml's kill switch. A pull request runs the
-    # legs only with the label, and a `labeled` event only for this label.
+    # legs only with `full-ci`, and a `labeled` event only for that label.
     # !cancelled(), as build.yaml's: one runner's failed toolchain leg
     # fails only that runner's leg (PHASE3 C4); changes' code as there.
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
       needs.changes.outputs.code != 'false' &&
       (github.event_name != 'pull_request' ||
-       (contains(github.event.pull_request.labels.*.name, 'upstream-zig') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'upstream-zig')))
+       (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     strategy:
       fail-fast: false
       matrix:
         include:
           # All six runners, as build.yaml's toolchain job and conda-package
-          # (chore-env-ci M-4; linux-aarch64, osx-64 and win-arm64 had no
-          # upstream-zig leg before).
+          # (chore-env-ci M-4).
           - os: ubuntu-latest
           - os: ubuntu-24.04-arm
           - os: macos-latest
@@ -107,7 +106,7 @@ jobs:
           # jpeg(), tiff() or NLS. No full leg here, by choice: the
           # variant changes which defines and libraries R gets, not how
           # zig compiles them, and build.yaml's full tier builds Windows
-          # full with conda-forge's zig. Add one if a zig difference ever
+          # full with upstream zig. Add one if a zig difference ever
           # shows only in full's code (tcltk.dll, libintl.h).
           - os: windows-latest
             build_args: "-- --verbose"
@@ -123,4 +122,4 @@ jobs:
       env: default
       build_args: ${{ matrix.build_args }}
       timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}  # as build.yaml's
-      zig: upstream
+      zig: conda

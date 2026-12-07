@@ -2,9 +2,9 @@ name: build-r leg
 
 # One build leg: the same steps in the same order on every OS (feat-no-
 # host-paths F1.7), on the tree `zig build` installs, which is the tree
-# that ships. Called by build.yaml's matrix (the env's zig, conda-forge's)
-# and by upstream-zig.yaml (upstream zig, F4), so both run exactly these
-# steps. Each caller's toolchain job (toolchain.yaml) has built this
+# that ships. Called by build.yaml's matrix (upstream zig, since b16 CI
+# shape 2a) and by conda-zig.yaml (the env's zig, conda-forge's), so
+# both run exactly these steps. Each caller's toolchain job (toolchain.yaml) has built this
 # platform's toolchain groups first, with the same zig, and the leg
 # downloads them (feat-standalone-toolchain B31). No concurrency group
 # here: a called workflow shares its caller's `github` context, and the
@@ -163,11 +163,12 @@ jobs:
       # conda-forge's r-base 4.6.2, the R this tree builds, as the
       # reference, in a throwaway `pixi exec` env (not in pixi.lock). Under
       # /bin/sh (dash) and bash; a mismatch fails the leg. Once per run: on
-      # linux-64's default leg with the env's zig, as the launcher is one
+      # linux-64's default leg with the development zig, upstream's
+      # (build.yaml, every push; b16 CI shape 2a), as the launcher is one
       # POSIX sh script for every unix OS and does not use the build
       # (b14-review B4, track launcher-front).
       - name: Rscript launcher against the compiled Rscript (r-base 4.6.2)
-        if: runner.os == 'Linux' && runner.arch == 'X64' && inputs.env == 'default' && inputs.zig == 'conda'
+        if: runner.os == 'Linux' && runner.arch == 'X64' && inputs.env == 'default' && inputs.zig == 'upstream'
         shell: bash
         run: |
           # shellcheck disable=SC2016 # $CONDA_PREFIX is the exec env's

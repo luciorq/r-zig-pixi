@@ -3,9 +3,9 @@ name: toolchain
 # The toolchain groups of one platform (feat-standalone-toolchain B30,
 # B31): built, archived and checked once per platform, then downloaded
 # by every build leg of that platform (build-r.yaml), so the legs test
-# the archives this job made. Called by build.yaml (the env's zig,
-# conda-forge's), by upstream-zig.yaml (upstream zig, PHASE3 C35) and by
-# stress.yaml (C3), each from a toolchain job of its own that its legs
+# the archives this job made. Called by build.yaml (upstream zig, since
+# b16 CI shape 2a), by conda-zig.yaml (the env's zig, conda-forge's) and
+# by stress.yaml (C3), each from a toolchain job of its own that its legs
 # need. The toolchain tree, dist/toolchain/R-<ver>-zig, holds the
 # groups' third-party files copied unchanged from the env, each directory
 # with SOURCES and LICENSES/ (zigbuild/toolchain/build.zig): openmp/

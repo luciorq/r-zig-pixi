@@ -61,7 +61,7 @@ on:
 # does a pull request event that runs nothing here (another label
 # added), so that it cannot cancel a run of the legs. And only a pull
 # request's run cancels anything (cancel-in-progress): the one rule of
-# every pull request workflow here (build, upstream-zig, gen-config;
+# every pull request workflow here (build, conda-zig, gen-config;
 # b16 CI shape 5a, B16-D60). No cancel when a pull request closes: its
 # last run is the only result of its head.
 concurrency:
@@ -117,6 +117,8 @@ jobs:
     uses: ./.github/workflows/toolchain.yaml
     with:
       os: ${{ matrix.os }}
+      # upstream zig, as every leg below (build's comment)
+      zig: upstream
 
   # Only build path: `zig build` alone (no autoconf, no make, no
   # gnuwin32) — see .github/devdocs/feat-zig-build/. The autoconf/gnuwin32
@@ -125,11 +127,19 @@ jobs:
   # every OS, Windows included (feat-no-host-paths F1.7): the same steps in
   # the same order everywhere, on the tree `zig build` installs, which is
   # the tree that ships.
-  # The steps themselves are in build-r.yaml, which upstream-zig.yaml
-  # calls too (the same legs with upstream zig, F4): one step list. A leg
-  # reads "<os> / <env>": this job is named after the runner, the called
-  # one after the env. This job runs the core tier's 7 legs, build-full
-  # the full tier's other 16.
+  # The steps themselves are in build-r.yaml, which conda-zig.yaml
+  # calls too (the default legs with conda-forge's zig): one step list.
+  # A leg reads "<os> / <env>": this job is named after the runner, the
+  # called one after the env. This job runs the core tier's 7 legs,
+  # build-full the full tier's other 16.
+  # Every leg builds with upstream zig (b16 CI shape 2a, B16-D58; P28):
+  # the ziglang.org release, PyPI's ziglang (`pixi run fetch-zig`, ZIG_BIN),
+  # the zig the toolchain archives and the wheels already ship. So the
+  # standalone archives and wheels a dispatch on main makes, which
+  # release.yaml releases, are built with the zig every push tested (their
+  # artifacts' names end in -upstream). conda-package keeps conda-forge's
+  # zig, the recipe's own, and conda-zig.yaml builds R with it once per
+  # wave (full-ci).
   build:
     name: ${{ matrix.os }}
     needs: [changes, toolchain]
@@ -202,6 +212,7 @@ jobs:
       os: ${{ matrix.os }}
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
+      zig: upstream
       # The job's limit: the Windows legs' own (above); macOS from the
       # measured maxima of successful legs, about 1.5 times them (b16 CI
       # shape 6a; build-r and upstream-zig runs 2026-11-21 to 12-06, any
@@ -278,6 +289,7 @@ jobs:
       os: ${{ matrix.os }}
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
+      zig: upstream  # as build's
       timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}  # as build's
       # The recommended packages and their archive on the full and minimal
       # legs (this job runs in the full tier only): the release ships each

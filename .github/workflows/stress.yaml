@@ -48,7 +48,7 @@ on:
         type: string
         default: ''
       zig:
-        description: 'conda: the env''s zig; upstream: PyPI''s ziglang (pixi run fetch-zig), as upstream-zig.yaml'
+        description: 'conda: the env''s zig; upstream: PyPI''s ziglang (pixi run fetch-zig), as build.yaml'
         type: choice
         options: [conda, upstream]
         default: conda
