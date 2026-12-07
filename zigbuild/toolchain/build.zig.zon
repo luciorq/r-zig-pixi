@@ -13,9 +13,11 @@
         // usr/bin/make (Windows make.exe) is built from (make.zig;
         // zigbuild/make/build.zig compiles it, the r_zig_make path
         // dependency). The conda build passes its own unpacked copy as
-        // -Dmake instead.
+        // -Dmake instead. Fetched from mirrors.kernel.org, the same bytes
+        // as ftp.gnu.org's (sha256 dd16fb1d...), which timed out three
+        // times in CI (b16-ci CI-D1); SOURCES keeps ftp.gnu.org's url.
         .make = .{
-            .url = "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz",
+            .url = "https://mirrors.kernel.org/gnu/make/make-4.4.1.tar.gz",
             .hash = "N-V-__8AAO76hQBfZsum_DO5EZUzn1Bhfyix3mKAatVWJH40",
             .lazy = true,
         },

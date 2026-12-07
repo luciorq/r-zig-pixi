@@ -6,9 +6,10 @@
     .dependencies = .{
         // GNU make's release tarball (sha256
         // dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3);
-        // the conda build passes its own copy as -Dsource.
+        // the conda build passes its own copy as -Dsource. From
+        // mirrors.kernel.org (ftp.gnu.org's bytes; b16-ci CI-D1).
         .make = .{
-            .url = "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz",
+            .url = "https://mirrors.kernel.org/gnu/make/make-4.4.1.tar.gz",
             .hash = "N-V-__8AAO76hQBfZsum_DO5EZUzn1Bhfyix3mKAatVWJH40",
             .lazy = true,
         },

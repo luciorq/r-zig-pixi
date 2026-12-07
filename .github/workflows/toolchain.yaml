@@ -96,7 +96,10 @@ jobs:
       # tree, then archives its three groups (B17),
       # dist/R-<ver>-<platform>-compilers.tar.xz (every platform, phase 6,
       # B13), -build-tools.tar.gz and -extras.tar.gz (Windows .zip), each with its .sha256
-      # and the top directory R-<ver>-zig/ (B36).
+      # and the top directory R-<ver>-zig/ (B36). zig-toolchain.sh tries
+      # the build three times when zig's fetch of a build.zig.zon archive
+      # fails (b16-ci CI-D1: one ftp.gnu.org timeout cost R0 a 22-job
+      # rerun).
       - name: Build + archive the toolchain tree (compilers, build-tools, extras)
         run: pixi run package-toolchain
       # After the archives, not before: package-toolchain installs the
