@@ -4325,9 +4325,10 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         // 2026-09-28; the wheel, built from this tree, had the same). Ship
         // the env's Mozilla bundle and set R_ZIG_CA_BUNDLE: R's libcurl.c,
         // patched (zigbuild/patches/), then takes CURL_CA_BUNDLE if the
-        // user set one, else SSL_CERT_FILE, else the system's bundle, else
-        // this file, and passes it to curl as CURLOPT_CAINFO, so the
-        // compiled-in path is never used. Not CURL_CA_BUNDLE itself:
+        // user set one, else SSL_CERT_FILE (SSL_CERT_DIR), else this file,
+        // else the system's bundle (b16 T9, B16-D50: env first), and
+        // passes it to curl as CURLOPT_CAINFO, so the compiled-in path is
+        // never used. Not CURL_CA_BUNDLE itself:
         // Renviron exports to every program R starts, and curl or Python's
         // requests would drop their own trust for this frozen copy.
         // Packages never bind this libcurl, so it is R's module's alone:
@@ -5361,9 +5362,9 @@ fn unixRcmdEnvironText(comptime triple: []const u8, comptime is_linux: bool) []c
 /// printing goes to a bare `lpr`, MAKE is R's `make` in every flavor and
 /// the build-tools group's usr/bin leads PATH (feat-standalone-toolchain
 /// B25), CMake's default toolchain file is etc/r-zig.cmake
-/// (cmakeToolchain), and a tree that is not the env names its CA
-/// bundle, its fontconfig configuration and, in full, Tcl's script
-/// library (installEnvRuntime).
+/// (cmakeToolchain), every build names R's env's CA bundle (b16 T9), and
+/// a tree that is not the env, in full, Tcl's script library
+/// (installEnvRuntime).
 /// `${X-default}` keeps a value set in the environment, as upstream's
 /// Renviron does; Renviron expands a nested default only when it is a
 /// whole ${...} term, hence the R_ZIG_ helper variables below. The tool
@@ -5400,14 +5401,15 @@ fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
     // imply --no-environ, which skips Renviron.site but still reads this
     // file. Why R_ZIG_CA_BUNDLE and not CURL_CA_BUNDLE: installEnvRuntime.
     // Both files are outside R_HOME (<prefix>/lib/R), in conda's places
-    // under <prefix> (B27 a).
-    if (!ctx.prefix_is_env) {
-        try out.appendSlice(b.allocator,
-            \\## r-zig: fallback trust anchors (read by the patched libcurl.c).
-            \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
-            \\
-        );
-    }
+    // under <prefix> (B27 a). Every unix build, the conda one too (b16
+    // T9 H a, B16-D50): R's own env's bundle (ca-certificates' file in a
+    // conda env) before the system's, as zig-openssl's default (libs
+    // D187); a missing file falls to the system's (patch 0011).
+    try out.appendSlice(b.allocator,
+        \\## r-zig: R's environment's trust anchors, before the system's (read by the patched libcurl.c).
+        \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
+        \\
+    );
     // No fontconfig variable: R's cairo module loads the tree's
     // etc/fonts itself (patch 0020), so programs R starts keep their own
     // fontconfig configuration (b15-release F76, R-D63; until build 15

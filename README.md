@@ -1106,6 +1106,16 @@ it on linux). C++ packages of the two runtimes must not be loaded in one
 session: R warns at load when they are, naming the packages to
 reinstall (a library built with build 15 or earlier is all libstdc++).
 
+R's own HTTPS (its libcurl) trusts, in order: `CURL_CA_BUNDLE`,
+`SSL_CERT_FILE`, `SSL_CERT_DIR`, R's environment's `ssl/cacert.pem`
+(`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`), then the system bundle; with
+`R_ZIG_CA_BUNDLE` emptied, upstream R's rule (`CURL_CA_BUNDLE`, else
+libcurl's own file). Through build 15 the system bundle came before R's
+environment's, so a certificate added with `update-ca-certificates` (a
+TLS-inspecting proxy's) is no longer trusted by default: set
+`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (or the
+distribution's bundle). `R_ZIG_ENV_LIBS` does not change this.
+
 ## CI
 
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain

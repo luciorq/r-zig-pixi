@@ -1488,9 +1488,15 @@ fi
 # TLS trust (build.zig's installEnvRuntime): a tree that is not a conda env
 # ships the env's Mozilla bundle as ssl/cacert.pem, conda's place for it
 # (feat-standalone-toolchain B27 a), and etc/Renviron names it in
-# R_ZIG_CA_BUNDLE, the patched libcurl.c's last fallback
-# (zigbuild/patches/); without either, HTTPS fails on any other machine.
-# (HTTPS with it: verify-bundle.sh, on the extracted archive.)
+# R_ZIG_CA_BUNDLE, which the patched libcurl.c takes before the system's
+# (zigbuild/patches/; b16 T9, B16-D50); without either, HTTPS fails on
+# any other machine. A conda env's etc/Renviron names it too (its
+# ca-certificates' file). (HTTPS with it: verify-bundle.sh, on the
+# extracted archive.)
+if [ "$OS" != windows ] && ! grep -qxF 'R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem' "$TREE/$rh/etc/Renviron"; then
+  echo "error: $rh/etc/Renviron does not set R_ZIG_CA_BUNDLE=\${R_HOME}/../../ssl/cacert.pem" >&2
+  exit 1
+fi
 if [ -z "$conda_tree" ]; then
   ca="ssl/cacert.pem"
   n_ca="$(grep -c 'BEGIN CERTIFICATE' "$TREE/$ca" 2>/dev/null || true)"

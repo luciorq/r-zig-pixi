@@ -1128,8 +1128,36 @@ RCODE
         fi
         other="$(printf '%s\n' "$opened" | grep -v '^$' | tr '\n' ' ' || true)"
         [ -z "$other" ] || echo "   note: still opened from the build env (missing elsewhere, harmless): $other"
+        # R's environment's bundle before the system's (b16 T9, B16-D50):
+        # step 1's request (tls-check.R's marks) reads the tree's
+        # ssl/cacert.pem and no system CA file; step 1b's (R_ZIG_CA_BUNDLE
+        # naming no file) a system bundle, when this machine has one
+        tls_seg() {
+          awk -v s="/r-zig-tls-mark/$1\"" -v e="/r-zig-tls-mark/$2\"" 'index($0, s) { on = 1; next } index($0, e) { on = 0 } on' "$trace" |
+            grep -v ENOENT | grep -oE '"/[^"]*"' | tr -d '"' | grep -E 'cacert|ca-bundle|ca-certificates|cert\.pem|/certs/' |
+            while IFS= read -r f; do realpath -m -- "$f"; done | sort -u || true
+        }
+        s1="$(tls_seg 1 1b)"
+        printf '%s\n' "$s1" | grep -qxF "$(realpath -m -- "$BUNDLE_DIR/ssl/cacert.pem")" || {
+          echo "error: TLS step 1 (default trust) did not read $BUNDLE_DIR/ssl/cacert.pem; CA files read: ${s1:-none}" >&2
+          exit 1
+        }
+        if printf '%s\n' "$s1" | grep -E '^/(etc|usr)/' > /dev/null; then
+          echo "error: TLS step 1 (default trust) read a system CA file before R's environment's: $s1" >&2
+          exit 1
+        fi
+        s1b="$(tls_seg 1b 1c)"
+        sys_ca=
+        for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem \
+          /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /etc/ssl/cert.pem; do
+          [ -r "$f" ] && { sys_ca=$f; break; }
+        done
+        if [ -n "$sys_ca" ] && ! printf '%s\n' "$s1b" | grep -E '^/(etc|usr)/' > /dev/null; then
+          echo "error: TLS step 1b (R_ZIG_CA_BUNDLE naming no file) read no system CA file: ${s1b:-none}" >&2
+          exit 1
+        fi
       fi
-      echo "== TLS trust verified${strace_bin:+ (no CA file read from the build env)}"
+      echo "== TLS trust verified${strace_bin:+ (no CA file read from the build env; the R environment bundle first, the system bundle when it is missing)}"
     else
       echo "== TLS trust: wiring checked; requests skipped (offline)"
     fi
