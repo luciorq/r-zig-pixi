@@ -138,16 +138,9 @@ case "$VARIANT" in
     ;;
 esac
 
-# BLAS/LAPACK: R's internal reference implementation only. The openblas
-# flavor has no vendored config: build.zig gives it the internal-BLAS
-# table and makes libRblas and libRlapack forwarders to openblas (backlog
-# M-23). A capture with --with-blas=-lopenblas would write a bare
-# -lopenblas into the slim or full directory gen-subst.sh names.
-if [ "$BLAS" != internal ]; then
-  echo "error: no config capture for R_BLAS=$BLAS: the openblas flavor uses the internal-BLAS config (run this in the default, full or minimal environment)" >&2
-  exit 1
-fi
-
+# BLAS/LAPACK: R's reference implementation, the only configure profile:
+# the BLAS is chosen when R runs (libRblas is a dispatcher, b16 T7), so a
+# capture never names an external BLAS.
 
 # The compilers configure runs: rzig (zigbuild/tools/rzig/), the program
 # R's build installs as R_HOME/bin/toolchain's zig-cc, zig-cxx, zig-ar and

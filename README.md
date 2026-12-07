@@ -687,67 +687,70 @@ the same on x86_64 and ARM; its licence texts are in
 wheel wraps (every OS; Windows since build 13). minimal has no OpenMP: a
 Fortran `use omp_lib` compiles but does not link.
 
-### BLAS: R's own or OpenBLAS
+### BLAS: R's own, OpenBLAS, Accelerate or any other
 
-Every distribution (the conda packages, the standalone archives and the
-wheels) uses R's internal reference BLAS and LAPACK. An OpenBLAS flavor
-of the `default` (slim) variant builds from this repository on five
-platforms, all but win-arm64; it is not published
-(feat-standalone-toolchain B31 a). Build 15 has no OpenBLAS flavor on
-win-arm64: conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the
-CPU on Windows, so every Windows ARM64 CPU gets its generic ARMV8
-kernels, and with them R's `make check` fails (`reg-tests-1e.R`, the
-`nlminb` block of R Bug 19086; b15-blas OB5-R2, backlog N15-21).
+Every R tree has one BLAS library, `libRblas` (`Rblas.dll` on Windows),
+which is a dispatcher: each BLAS name it exports goes to the provider
+that `R_ZIG_BLAS` names, or to R's own reference BLAS, `libRblas-ref`
+(`Rblas-ref.dll`) beside it, for every name the provider lacks. It
+chooses once, at the first BLAS call of the process, so the variable
+works from the environment, `Renviron.site` (an administrator's
+default), `~/.Renviron`, or `Sys.setenv()` before the first BLAS call.
+LAPACK is R's own `Rlapack` on every OS, as CRAN's builds. Nothing is
+rebuilt and no file is replaced (b16 T7).
+
+| `R_ZIG_BLAS` | BLAS |
+|---|---|
+| unset, empty or `r` | R's reference BLAS (the default) |
+| `openblas` | OpenBLAS: beside R's libraries, in the prefix's `lib` (`Library\bin` on Windows: conda's), or in `$CONDA_PREFIX`; then on linux the system's `libopenblas.so.0` (the loader's search), on macOS Homebrew's (`/opt/homebrew/opt/openblas/lib`, `/usr/local/opt/openblas/lib`). Not on Windows ARM64 (backlog N15-21) |
+| `accelerate` | macOS, opt-in: Apple's Accelerate (vecLib); `zdotc` and `zdotu` stay R's own (their return convention differs), as R's own Accelerate build. Fails one test of R's `make check` (below) |
+| a path | that library (MKL's `libmkl_rt`, BLIS, AOCL, ...). On linux a file name alone goes to the loader's search; on macOS a full path is required (dyld would search the current directory) |
 
 ```sh
-pixi run -e openblas build    # dist/slim-openblas/R-<ver>-zig
-pixi run -e openblas smoke    # also prints the CPU and the core OpenBLAS chose
+pixi add libopenblas                 # conda, pixi: OpenBLAS into the env
+R_ZIG_BLAS=openblas Rscript -e 'sessionInfo()'
+echo 'R_ZIG_BLAS=openblas' >> "$(Rscript -e 'cat(R.home("etc"))')/Renviron.site"
+pixi run -e openblas smoke           # this repo: the slim tree with OpenBLAS
 ```
 
-The link contract is the same in both flavors: Makeconf's `BLAS_LIBS`
-links `-lRblas` and `LAPACK_LIBS` links `-lRlapack`. In the openblas
-flavor `libRblas` and `libRlapack` are small forwarders to OpenBLAS
-(Windows: `Rblas.dll` forwards every BLAS name to `openblas.dll`, and
-packages link `bin/x64/libRblas.dll.a`). So a package records the same
-library names whichever flavor built it.
+`sessionInfo()` names the file that serves the BLAS and, when a
+provider lacks names, how many came from R's own (Accelerate: `.../libBLAS.dylib;
+4 of 77 names from R's own BLAS`), on every OS (r-zig's R patch 0019).
+A provider that does not load prints one line and R uses its own; so
+does `openblas` where none is found. `R_ZIG_BLAS_VERBOSE=1` prints the
+choice.
 
-| | linux, macOS | Windows (win-64) |
-|---|---|---|
-| BLAS | OpenBLAS | OpenBLAS (`openblas.dll`) |
-| LAPACK | OpenBLAS's (R-admin's advice for an OpenBLAS with a full LAPACK) | R's own `Rlapack.dll`, as upstream R's Windows OpenBLAS build |
-| OpenBLAS | conda-forge 0.3.34, with conda-forge's gfortran runtime (`libgfortran` and the libraries it needs) in the tree's `lib/` | conda-forge 0.3.33 (0.3.34 crashes on AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013); `openblas.dll` and `vcruntime140.dll` in `bin/x64` |
-
-`sessionInfo()` names the BLAS and LAPACK files on every OS (on Windows
-since r-zig's R patch 0019).
-
-Packages built in one flavor and loaded in the other:
-
-- Windows: both ways (both flavors keep R's own `Rlapack.dll`).
-- linux: a package built in the internal flavor loads in both. One built
-  in the openblas flavor loads in both when it calls only BLAS; one that
-  calls LAPACK (`dgesv` and the like) does not load in the internal
-  flavor ("undefined symbol: dgesv_"): the linker drops the empty
-  `libRlapack` forwarder from the package, and the internal flavor makes
-  no LAPACK visible to packages. Build such packages in the flavor that
-  runs them.
-- macOS: a package built in the openblas flavor loads in both; one built
-  in the internal flavor does not load in the openblas flavor ("Symbol
-  not found ... expected in libRblas.dylib"): macOS binds each symbol to
-  the library it was linked against, and the forwarders do not re-export
-  OpenBLAS (zig has no way to ask for that yet). Build packages in the
-  flavor that runs them.
-- LAPACK, on linux: R's internal LAPACK exports two routines that
-  OpenBLAS's does not, `dlascl2` and `dlarscl2`. A package built in the
-  internal flavor that calls either does not load in the openblas
-  flavor.
+Packages link `-lRblas -lRlapack` (Makeconf's `BLAS_LIBS` and
+`LAPACK_LIBS`) as before, and load under every provider; package
+binaries built with r-zig build 15 load unchanged (the same 77 names,
+`dsdot_` included; tested on linux-64 and osx-arm64). CRAN's way,
+replacing the `libRblas` file by another BLAS (R-admin, "Shared BLAS"),
+still works (tested on linux-64 with a copy of `libRblas-ref` and of
+OpenBLAS's `libopenblas.so.0`). R embedded in a program that loads
+`libR` with `RTLD_LOCAL` (Python's `ctypes`, rpy2's ABI mode) works too:
+`libRblas-ref` links `libR` for `xerbla_`. `libRblas`, `libRblas-ref`
+and `libRlapack` export their routines only (Rblas.def's names, `dsdot_`
+and `r_zig_blas_provider`; Rlapack's 624 LAPACK routines) on every OS;
+on macOS a build step cuts what zig's link exports to the list (zig
+0.17.1 ignores `-exported_symbols_list`).
 
 Threads: OpenBLAS runs its own threads (`OPENBLAS_NUM_THREADS`, by
 default one per core). A package that calls BLAS from inside its own
 OpenMP or parallel code can oversubscribe the CPU; set
 `OPENBLAS_NUM_THREADS=1` for it. Results can differ from R's reference
 BLAS in the last bits, and on linux between CPUs too (OpenBLAS #6021):
-that is optimized BLAS, not a build defect. The record is
-`.github/devdocs/b15-blas/PLAN.md`.
+that is optimized BLAS, not a build defect. `accelerate` is opt-in:
+with it R's own `make check` fails one test, the `nlminb` block of
+`reg-tests-1e.R` (R Bug 19086: for p = 22, "function evaluation limit
+reached without convergence"), as with OpenBLAS's generic ARMV8 kernels
+on Windows ARM64. CRAN's own macOS R (4.6.1, arm64) with its
+`libRblas.vecLib.dylib` passes that block on the same Mac, so the cause
+is not Accelerate alone but its pairing with r-zig's build of R's
+optimizer code (`nlminb`'s PORT Fortran, flang here, gfortran in CRAN's
+build; B16-D63). On win-64 the openblas
+environment pins conda-forge's OpenBLAS to 0.3.33 (0.3.34 crashes on
+AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013). The records are
+`.github/devdocs/b15-blas/PLAN.md` and `.github/devdocs/b16-blas/PLAN.md`.
 
 ### Build with upstream zig
 

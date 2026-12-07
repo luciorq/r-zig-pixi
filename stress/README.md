@@ -254,12 +254,15 @@ smoke that did not pass fails the leg; the report is uploaded either
 way), and `variant` (slim by
 default; full or openblas): the R the tree legs build, with that pixi
 env (`pixi run -e full build`), and run, from its compile tree
-(`build/compile-tree/full` or `build/compile-tree/slim-openblas`, made by
-`pixi run -e <env> compile-tree`), in the stress env as for slim. The
-conda legs test r-zig-slim only: a conda leg with another variant fails
-at its first step, and so does a windows-11-arm leg with openblas
-(pixi.toml's openblas env has no win-arm64 in build 15; the blas lane's
-OB5-R2 c, backlog N15-21).
+(`build/compile-tree/full`, made by `pixi run -e <env> compile-tree`), in
+the stress env as for slim. openblas builds slim's tree
+(`build/compile-tree/slim`; the `-Dblas=openblas` flavor went in build 16,
+B16-D35) and runs it with `R_ZIG_BLAS` naming the openblas env's
+OpenBLAS, which libRblas, the dispatcher, then serves to R and every
+package (b16 T7). The conda legs test r-zig-slim only: a conda leg with
+another variant fails at its first step, and so does a windows-11-arm
+leg with openblas (pixi.toml's openblas env has no win-arm64: b16 menu
+38 a; the blas lane's OB5-R2 c, backlog N15-21).
 Each OS and distribution is one job.
 Jobs never stop each other (`fail-fast: false`) and may take up to 6 hours.
 A job that reaches the 6 hours is cancelled, and the runner still runs

@@ -186,13 +186,15 @@ jobs:
       recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
 
   # The full tier's other 16 legs, on the same runners: full on all six,
-  # openblas (external optimized BLAS/LAPACK, conda-forge's; b13-build
-  # M-7, the macOS legs since b15-blas OB-6) on all but windows-11-arm,
-  # and minimal on the five build doesn't run. No openblas on
-  # windows-11-arm in build 15: conda-forge's win-arm64 OpenBLAS 0.3.34
-  # cannot detect the CPU on Windows, and with its generic ARMV8 kernels
-  # R's make check fails (reg-tests-1e.R; pixi.toml's openblas feature
-  # has no win-arm64; b15-blas OB5-R2 c, backlog N15-21). The Windows legs
+  # openblas on all but windows-11-arm, and minimal on the five build
+  # doesn't run. openblas is a provider check since build 16 (b16 T7,
+  # B16-D35): the slim tree, built in the openblas env, with every check
+  # run under R_ZIG_BLAS=openblas, so libRblas (the dispatcher) serves
+  # conda-forge's OpenBLAS. No openblas on windows-11-arm (menu 38 a):
+  # conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the CPU on
+  # Windows, and with its generic ARMV8 kernels R's make check fails
+  # (reg-tests-1e.R; pixi.toml's openblas feature has no win-arm64;
+  # b15-blas OB5-R2 c, backlog N15-21). The Windows legs
   # take build's Windows build_args and timeouts (see there). Only on
   # a pull request labelled `full-ci` (its `labeled` event, then every
   # push while the label stays) and on a manual dispatch. It needs the

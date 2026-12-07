@@ -261,11 +261,10 @@ fi
 # through the features' activation.env in pixi.toml.
 VARIANT="${R_BUILD_VARIANT:-slim}"
 
-# BLAS flavor: "internal" (R's reference BLAS) or "openblas"
-# (feature.openblas activation). Each flavor gets its own objdir/prefix.
-BLAS="${R_BLAS:-internal}"
+# One tree per variant: the BLAS is chosen when R runs, by R_ZIG_BLAS
+# (libRblas is a dispatcher, b16 T7; the openblas build flavor and its
+# R_BLAS are gone, B16-D35).
 FLAVOR="$VARIANT"
-[ "$BLAS" != internal ] && FLAVOR="$VARIANT-$BLAS"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) OS=windows ;;

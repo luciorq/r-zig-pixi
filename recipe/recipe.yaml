@@ -324,9 +324,12 @@ build:
   # is TRUE; win-arm64 keeps the stub (b13-recipe). r-zig-build-tools'
   # unix make is GNU make 4.4.1 built with zig from source
   # (R_HOME/bin/toolchain/usr/bin/make; conda-forge's make before;
-  # Windows keeps m2-make). The openblas flavor ships libRblas/libRlapack
-  # as forwarders to openblas, so packages link -lRblas -lRlapack in every
-  # flavor (b13-build); R's source comes from `zig build fetch`, and the
+  # Windows keeps m2-make). Packages link -lRblas -lRlapack (b13-build);
+  # since build 16 libRblas (Rblas.dll) is a BLAS dispatcher, which serves
+  # R's reference BLAS (libRblas-ref, Rblas-ref.dll, beside it) or the
+  # library R_ZIG_BLAS names when R runs (`openblas`: `pixi add
+  # libopenblas`; `accelerate` on macOS), and the -Dblas=openblas build
+  # flavor is gone (b16 T7, B16-D35); R's source comes from `zig build fetch`, and the
   # vendored configs are captured with rzig. rzig takes the toolchain from
   # R_ZIG_TOOLCHAIN_ENV and builds against distro libraries with
   # R_ZIG_SYSTEM_LIBS (b13-rzig). Windows wheels (b13-env-ci). Published
@@ -394,8 +397,9 @@ build:
   # links against libR alone (F46); on Windows rzig asks python, too, for
   # ziglang. Wheels (not this recipe): six, versioned <R>.post<build>,
   # with r-zig-extras, r-zig-recommended and libR.pc (b15-wheel).
-  # Windows: sessionInfo(), extSoftVersion()["BLAS"] and La_library()
-  # name Rblas.dll and Rlapack.dll (R patch 0019; b15-blas OB-9).
+  # sessionInfo(), extSoftVersion()["BLAS"] and La_library() name the
+  # library that serves the BLAS (the dispatcher's answer) and Rlapack, on
+  # every OS (R patch 0019; b15-blas OB-9, b16 T7).
   # Windows C image links take zig's unwinder; zig-ar on macOS reads an
   # operation given one dash word per letter, as Go's -extar (b15-stress).
   # R's C compiler is cargo's linker and R's compilers and archiver are

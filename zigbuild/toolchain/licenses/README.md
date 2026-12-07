@@ -6,9 +6,11 @@ texts: each toolchain group directory in `LICENSES/<package>/`
 `share/licenses/<package>/` (Windows: `Library/share/licenses/`; the same
 build file's `-Dbase`, feat-standalone-toolchain B33 a, PHASE8). They come
 from the package's `info/licenses/`. A few packages ship none of the
-software's own: libgcc, libstdcxx, libgfortran5 and libfreetype6, whose
-libraries the linux R tree vendors (libgfortran5: the openblas flavor's,
-with libquadmath), and libstdcxx-devel_linux-64 and
+software's own: libgcc, libstdcxx and libfreetype6, whose libraries the
+linux R tree vendors, libgfortran5 (with libquadmath), which the
+`-Dblas=openblas` flavor's tree vendored until build 15 (no tree does
+since build 16 removed the flavor, B16-D35; its directory stays unused,
+b16-blas PLAN), and libstdcxx-devel_linux-64 and
 libstdcxx-devel_linux-aarch64, whose C++ headers the linux compilers
 group copies into `R_HOME/bin/toolchain/libstdcxx` (feat-linux-libstdcxx).
 For a package whose `info/licenses/` is missing, empty or holds only

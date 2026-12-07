@@ -14,10 +14,14 @@
 #   - NLS: full translates a base message (German), where the locale lets
 #     LANGUAGE work (a C locale does not; on Windows it always must);
 #   - BLAS and LAPACK: sessionInfo() names the library that serves them,
-#     on every OS (Windows since patch 0019): openblas or R's own Rblas;
-#     LAPACK is OpenBLAS's in the unix openblas flavor and R's own
-#     Rlapack everywhere else. The openblas flavor also prints the CPU and
-#     the OpenBLAS core it chose (prints only; b15-blas OB-2).
+#     on every OS (patch 0019): the provider R_ZIG_BLAS names (libRblas is
+#     a dispatcher, b16 T7), else R's own libRblas-ref; LAPACK is R's own
+#     Rlapack everywhere. The same results with R's own BLAS (a child R
+#     with R_ZIG_BLAS=r), a provider that does not load (a message, R's
+#     own), and R's xerbla_ error from a bad argument to R's own dgemm_;
+#     R embedded in Python with libR loaded RTLD_LOCAL (embed-test.py).
+#     With openblas, the CPU and the OpenBLAS core it chose (prints only;
+#     b15-blas OB-2).
 . "$(dirname "$0")/env.sh"
 
 # R_TEST_R_BIN: another tree's R (unix bin/R; Windows
@@ -38,11 +42,11 @@ else
 fi
 test -x "$R_BIN" || { echo "error: $R_BIN not built yet — run 'pixi run build'" >&2; exit 1; }
 
-echo "Smoke-testing variant: $VARIANT (BLAS: $BLAS, $OS)"
+echo "Smoke-testing variant: $VARIANT (R_ZIG_BLAS: ${R_ZIG_BLAS:-unset}, $OS)"
 "$R_BIN" --version | head -3
 echo
 
-R_SMOKE_VARIANT="$VARIANT" R_SMOKE_BLAS="$BLAS" run_r '
+R_SMOKE_VARIANT="$VARIANT" run_r '
   # Fortran-backed numerics: LAPACK solve/qr, BLAS matmul, fft
   set.seed(1)
   m <- matrix(rnorm(64), 8, 8)
@@ -167,25 +171,69 @@ R_SMOKE_VARIANT="$VARIANT" R_SMOKE_BLAS="$BLAS" run_r '
 
   cat("\nsessionInfo BLAS/LAPACK:\n")
   si <- sessionInfo(); cat(si$BLAS, "\n", si$LAPACK, "\n")
-  # BLAS: openblas in the openblas flavor, else the internal one (libRblas,
-  # Windows Rblas.dll). LAPACK: the one in OpenBLAS in the unix openblas
-  # flavor, the internal one (libRlapack, Rlapack.dll) in every other
-  # case, as Windows keeps the internal LAPACK in the openblas flavor
-  # (b13-build D8). The file names only: the openblas tree is in
-  # dist/slim-openblas.
-  openblas <- Sys.getenv("R_SMOKE_BLAS") == "openblas"
-  la <- if (openblas && !windows) "openblas" else "Rlapack"
-  if (!grepl(if (openblas) "openblas" else "Rblas", basename(si$BLAS), ignore.case = TRUE) ||
-      !grepl(la, basename(si$LAPACK), ignore.case = TRUE))
+  # BLAS: the file that serves (patch 0019 asks the dispatcher), by
+  # R_ZIG_BLAS: the reference libRblas-ref when unset or "r", OpenBLAS
+  # for "openblas", vecLib for "accelerate", any library for a path.
+  # LAPACK: Rlapack, R own, in every case (b16 T7). A path: the same file
+  # as the one that serves, links resolved (b16 review1 finding 9).
+  prov <- tolower(Sys.getenv("R_ZIG_BLAS"))
+  own <- prov %in% c("", "r")
+  blas_file <- sub(";.*$", "", si$BLAS)
+  blas_ok <- if (own || prov %in% c("openblas", "accelerate")) {
+    grepl(if (own) "Rblas-ref" else if (prov == "openblas") "openblas" else "libBLAS", basename(blas_file), ignore.case = TRUE)
+  } else {
+    identical(basename(normalizePath(Sys.getenv("R_ZIG_BLAS"), mustWork = FALSE)),
+              basename(normalizePath(blas_file, mustWork = FALSE)))
+  }
+  if (!blas_ok ||
+      !grepl("Rlapack", basename(si$LAPACK), ignore.case = TRUE))
     stop("sessionInfo() names BLAS ", dQuote(si$BLAS, FALSE), " and LAPACK ",
-         dQuote(si$LAPACK, FALSE), " in the ", Sys.getenv("R_SMOKE_BLAS"), " flavor")
+         dQuote(si$LAPACK, FALSE), " with R_ZIG_BLAS=", dQuote(prov, FALSE))
+  # The same numbers as the reference BLAS (a child R with R_ZIG_BLAS=r),
+  # and a provider that does not load: one message, then the reference.
+  rs <- file.path(R.home("bin"), if (windows) "Rscript.exe" else "Rscript")
+  child <- function(value, code) {
+    f <- tempfile(fileext = ".R"); writeLines(code, f)
+    old <- Sys.getenv("R_ZIG_BLAS", unset = NA)
+    Sys.setenv(R_ZIG_BLAS = value)
+    on.exit(if (is.na(old)) Sys.unsetenv("R_ZIG_BLAS") else Sys.setenv(R_ZIG_BLAS = old))
+    suppressWarnings(system2(rs, c("--vanilla", shQuote(f)), stdout = TRUE, stderr = TRUE))
+  }
+  calc <- quote({
+    set.seed(2); a <- matrix(rnorm(40000), 200)
+    c(sum(crossprod(a)), sum(solve(crossprod(a) + diag(200), a[, 1])), sum(svd(a)$d))
+  })
+  mine <- eval(calc)
+  ref <- as.numeric(tail(child("r", c(paste("v <-", paste(deparse(calc), collapse = "\n")),
+                                       "cat(sprintf(\"%.17g\", v), sep = \"\\n\")")), 3L))
+  if (!isTRUE(all.equal(mine, ref, tolerance = 1e-10)))
+    stop("BLAS results differ from the reference: ", paste(mine, collapse = " "), " vs ", paste(ref, collapse = " "))
+  cat("BLAS results agree with the reference (rel. diff", format(max(abs(mine - ref) / abs(ref)), digits = 3), ")\n")
+  miss <- child(file.path(tempdir(), "no-such-blas", "libnoblas.so"), "cat(sessionInfo()$BLAS, \"\\n\")")
+  if (!any(grepl("own BLAS instead", miss, fixed = TRUE)) || !any(grepl("Rblas-ref", miss)))
+    stop("a provider that does not load: ", paste(miss, collapse = " | "))
+  cat("a provider that does not load: message, then the reference\n")
+  # xerbla_: a bad argument to the reference dgemm_ is an R error (xerbla_
+  # of libR, R.dll), through the dispatcher.
+  if (own) {
+    f <- if (windows) file.path(R.home("bin"), "Rblas.dll") else
+      list.files(R.home("lib"), "^libRblas[.](so|dylib)$", full.names = TRUE)[1L]
+    dll <- dyn.load(f)
+    # (.Fortran passes no hidden lengths: the routine name in the
+    # message has stray bytes after it, as with the build 15 libRblas)
+    e <- suppressWarnings(tryCatch(.Fortran("dgemm", "Z", "N", 1L, 1L, 1L, 1, 1, 1L, 1, 1L, 0, double(1), 1L,
+                                            PACKAGE = dll[["name"]]), error = conditionMessage))
+    if (!is.character(e) || !grepl("DGEMM", e, fixed = TRUE, useBytes = TRUE))
+      stop("dgemm_ with a bad TRANSA: no xerbla_ error")
+    cat("xerbla_:", iconv(e, "", "ASCII", sub = "?"), "\n")
+  }
 
   # openblas: the CPU, and the core OpenBLAS chose for it (DYNAMIC_ARCH
   # builds print one; a build for one core prints none). A child R, as
   # OpenBLAS reads OPENBLAS_VERBOSE when it loads. Prints only: a CPU-
   # specific kernel fault (b14-openblas F1) is readable from a log only
   # with them (b15-blas OB-2).
-  if (openblas) {
+  if (prov == "openblas") {
     cpu <- tryCatch(
       if (windows) {
         key <- paste("HARDWARE", "DESCRIPTION", "System", "CentralProcessor", "0", sep = "\\")
@@ -210,4 +258,19 @@ R_SMOKE_VARIANT="$VARIANT" R_SMOKE_BLAS="$BLAS" run_r '
     cat("OpenBLAS", if (length(core)) trimws(core[1L]) else "Core: none printed", "\n")
   }
 '
+
+# R embedded with libR loaded RTLD_LOCAL (Python's ctypes): the
+# dispatcher's libRblas-ref finds xerbla_ by its own link to libR, not in
+# the global scope (b16 review1 finding 1). unix; skipped without python3.
+if [ "$OS" != windows ]; then
+  if command -v python3 > /dev/null 2>&1; then
+    rhome="$("$R_BIN" RHOME)"
+    # (macOS: python3 in libR's arch, so an osx-64 tree on arm64 runs
+    # it under Rosetta; the system's arch, not an env's coreutils one)
+    py=python3; [ "$OS" = macos ] && py="/usr/bin/arch -$(lipo -archs "$rhome/lib/libR.dylib") python3"
+    $py -I "$(dirname "$0")/embed-test.py" "$rhome"
+  else
+    echo "embed test: skipped (no python3)"
+  fi
+fi
 echo "Smoke test passed ($OS/$VARIANT)."
