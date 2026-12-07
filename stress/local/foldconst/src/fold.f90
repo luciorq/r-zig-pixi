@@ -1,9 +1,8 @@
 ! foldconst (b15-stress F37): PARAMETERs whose values need a math
 ! function (atan, acos, log, exp, a real power) at compile time, in
 ! real(4) and real(8). flang folds them on linux and Windows; flang-zig
-! 23.1.5 build 0's macOS builds stopped at each one: "Value of named
-! constant ... cannot be computed as a constant value" (F-flang-fold).
-! flang-zig 23.1.5 build 1 folds them on macOS too (b16 T1).
+! 23.1.5's macOS builds stop at each one: "Value of named constant ...
+! cannot be computed as a constant value" (F-flang-fold).
 subroutine foldf90(r4, r8)
   implicit none
   double precision, intent(out) :: r4(5), r8(5)

@@ -560,10 +560,7 @@ build 15's record: chore-release-15/PLAN.md, "Known issues"):
   llvm-openmp `zig_*_1`, pinned by the build string's number
   (recipe/recipe.yaml:515-516, :591), with universe listed before
   conda-forge. flang-pixi built them with conda-forge's zig 0.17.0;
-  r-zig's CI runs them with zig 0.17.1 (both zigs). Build 16 (b16 T1)
-  pins flang-zig `_1`, the macOS fold fix below (lld-zig `_0`,
-  flang-rt-zig `_1` and llvm-openmp `zig_*_1` unchanged); r-zig 4.6.2
-  builds 11 to 15 stay on `_0`.
+  r-zig's CI runs them with zig 0.17.1 (both zigs).
 - **Retained builds.** flang-pixi's prune keeps the newest build of
   its version plus `retain` (scripts/build-alignment.json there). Its
   commit 5788e80 (2026-12-04) retains 23.1.5 lld-zig 0, flang-zig 0,

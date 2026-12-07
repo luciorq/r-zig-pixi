@@ -23,11 +23,8 @@ echo "r-zig: zig = $ZIG ($("$ZIG" version))"
 zcache="$ZIG_LOCAL_CACHE_DIR"
 [ "$OS" = windows ] && zcache="$(cygpath -m "$zcache")"
 
-# Not exec: zig's status through the script's own exit (set -e ends it
-# on a failure), so its EXIT trap runs (env.sh's watcher, b16 T4, B16-D14)
 if [ "${1:-}" = test ]; then
-  "$ZIG" build --build-file "$ROOT/zigbuild/recommended/build.zig" --cache-dir "$zcache" "$@"
-  exit 0
+  exec "$ZIG" build --build-file "$ROOT/zigbuild/recommended/build.zig" --cache-dir "$zcache" "$@"
 fi
 
 if [ -n "${R_RECOMMENDED_PREFIX:-}" ]; then

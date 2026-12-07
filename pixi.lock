@@ -149,7 +149,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-64/flang-rt-zig-23.1.5-zig_4a37d76_1.conda
-      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
+      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
       - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
       - conda: https://prefix.dev/universe/linux-64/llvm-openmp-23.1.5-zig_4a37d76_1.conda
       linux-aarch64:
@@ -265,7 +265,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.28-h585391f_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/flang-rt-zig-23.1.5-zig_ea2e60d_1.conda
-      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
+      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/llvm-openmp-23.1.5-zig_ea2e60d_1.conda
       osx-64:
@@ -355,7 +355,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - conda: https://prefix.dev/universe/osx-64/flang-rt-zig-23.1.5-zig_db81c21_1.conda
-      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
+      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
       - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
       - conda: https://prefix.dev/universe/osx-64/llvm-openmp-23.1.5-zig_db81c21_1.conda
       osx-arm64:
@@ -447,7 +447,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda: https://prefix.dev/universe/osx-arm64/flang-rt-zig-23.1.5-zig_ec1468c_1.conda
-      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
+      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/llvm-openmp-23.1.5-zig_ec1468c_1.conda
       win-64:
@@ -528,7 +528,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-hfd05255_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda: https://prefix.dev/universe/win-64/flang-rt-zig-23.1.5-zig_136e600_1.conda
-      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
+      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
       - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
       - conda: https://prefix.dev/universe/win-64/llvm-openmp-23.1.5-zig_136e600_1.conda
       win-arm64:
@@ -597,7 +597,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zlib-1.3.2-hfbbf558_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zstd-1.5.7-h6f9f45c_7.conda
       - conda: https://prefix.dev/universe/win-arm64/flang-rt-zig-23.1.5-zig_1e4a608_1.conda
-      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_1.conda
+      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_0.conda
       - conda: https://prefix.dev/universe/win-arm64/lld-zig-23.1.5-zig_279c4b1_0.conda
       - conda: https://prefix.dev/universe/win-arm64/llvm-openmp-23.1.5-zig_1e4a608_1.conda
   full:
@@ -726,7 +726,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-64/flang-rt-zig-23.1.5-zig_4a37d76_1.conda
-      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
+      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
       - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
       - conda: https://prefix.dev/universe/linux-64/llvm-openmp-23.1.5-zig_4a37d76_1.conda
       linux-aarch64:
@@ -850,7 +850,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.28-h585391f_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/flang-rt-zig-23.1.5-zig_ea2e60d_1.conda
-      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
+      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/llvm-openmp-23.1.5-zig_ea2e60d_1.conda
       osx-64:
@@ -948,7 +948,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - conda: https://prefix.dev/universe/osx-64/flang-rt-zig-23.1.5-zig_db81c21_1.conda
-      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
+      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
       - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
       - conda: https://prefix.dev/universe/osx-64/llvm-openmp-23.1.5-zig_db81c21_1.conda
       osx-arm64:
@@ -1048,7 +1048,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda: https://prefix.dev/universe/osx-arm64/flang-rt-zig-23.1.5-zig_ec1468c_1.conda
-      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
+      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/llvm-openmp-23.1.5-zig_ec1468c_1.conda
       win-64:
@@ -1133,7 +1133,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-hfd05255_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda: https://prefix.dev/universe/win-64/flang-rt-zig-23.1.5-zig_136e600_1.conda
-      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
+      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
       - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
       - conda: https://prefix.dev/universe/win-64/llvm-openmp-23.1.5-zig_136e600_1.conda
       win-arm64:
@@ -1206,7 +1206,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zlib-1.3.2-hfbbf558_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zstd-1.5.7-h6f9f45c_7.conda
       - conda: https://prefix.dev/universe/win-arm64/flang-rt-zig-23.1.5-zig_1e4a608_1.conda
-      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_1.conda
+      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_0.conda
       - conda: https://prefix.dev/universe/win-arm64/lld-zig-23.1.5-zig_279c4b1_0.conda
       - conda: https://prefix.dev/universe/win-arm64/llvm-openmp-23.1.5-zig_1e4a608_1.conda
   minimal:
@@ -1282,7 +1282,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-64/flang-rt-zig-23.1.5-zig_4a37d76_1.conda
-      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
+      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
       - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
       - conda: https://prefix.dev/universe/linux-64/llvm-openmp-23.1.5-zig_4a37d76_1.conda
       linux-aarch64:
@@ -1353,7 +1353,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.28-h585391f_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/flang-rt-zig-23.1.5-zig_ea2e60d_1.conda
-      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
+      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/llvm-openmp-23.1.5-zig_ea2e60d_1.conda
       osx-64:
@@ -1409,7 +1409,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - conda: https://prefix.dev/universe/osx-64/flang-rt-zig-23.1.5-zig_db81c21_1.conda
-      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
+      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
       - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
       - conda: https://prefix.dev/universe/osx-64/llvm-openmp-23.1.5-zig_db81c21_1.conda
       osx-arm64:
@@ -1465,7 +1465,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda: https://prefix.dev/universe/osx-arm64/flang-rt-zig-23.1.5-zig_ec1468c_1.conda
-      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
+      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/llvm-openmp-23.1.5-zig_ec1468c_1.conda
       win-64:
@@ -1538,7 +1538,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-hfd05255_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda: https://prefix.dev/universe/win-64/flang-rt-zig-23.1.5-zig_136e600_1.conda
-      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
+      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
       - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
       - conda: https://prefix.dev/universe/win-64/llvm-openmp-23.1.5-zig_136e600_1.conda
       win-arm64:
@@ -1599,7 +1599,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zlib-1.3.2-hfbbf558_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zstd-1.5.7-h6f9f45c_7.conda
       - conda: https://prefix.dev/universe/win-arm64/flang-rt-zig-23.1.5-zig_1e4a608_1.conda
-      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_1.conda
+      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_0.conda
       - conda: https://prefix.dev/universe/win-arm64/lld-zig-23.1.5-zig_279c4b1_0.conda
       - conda: https://prefix.dev/universe/win-arm64/llvm-openmp-23.1.5-zig_1e4a608_1.conda
   openblas:
@@ -1724,7 +1724,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-64/flang-rt-zig-23.1.5-zig_4a37d76_1.conda
-      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
+      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
       - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
       - conda: https://prefix.dev/universe/linux-64/llvm-openmp-23.1.5-zig_4a37d76_1.conda
       linux-aarch64:
@@ -1844,7 +1844,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.28-h585391f_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/flang-rt-zig-23.1.5-zig_ea2e60d_1.conda
-      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
+      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/llvm-openmp-23.1.5-zig_ea2e60d_1.conda
       osx-64:
@@ -1940,7 +1940,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - conda: https://prefix.dev/universe/osx-64/flang-rt-zig-23.1.5-zig_db81c21_1.conda
-      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
+      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
       - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
       - conda: https://prefix.dev/universe/osx-64/llvm-openmp-23.1.5-zig_db81c21_1.conda
       osx-arm64:
@@ -2038,7 +2038,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda: https://prefix.dev/universe/osx-arm64/flang-rt-zig-23.1.5-zig_ec1468c_1.conda
-      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
+      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/llvm-openmp-23.1.5-zig_ec1468c_1.conda
       win-64:
@@ -2121,7 +2121,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-hfd05255_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda: https://prefix.dev/universe/win-64/flang-rt-zig-23.1.5-zig_136e600_1.conda
-      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
+      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
       - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
       - conda: https://prefix.dev/universe/win-64/llvm-openmp-23.1.5-zig_136e600_1.conda
   pkg:
@@ -2243,7 +2243,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-64/flang-rt-zig-23.1.5-zig_4a37d76_1.conda
-      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
+      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
       - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
       - conda: https://prefix.dev/universe/linux-64/llvm-openmp-23.1.5-zig_4a37d76_1.conda
       linux-aarch64:
@@ -2360,7 +2360,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.28-h585391f_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/flang-rt-zig-23.1.5-zig_ea2e60d_1.conda
-      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
+      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/llvm-openmp-23.1.5-zig_ea2e60d_1.conda
       osx-64:
@@ -2451,7 +2451,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - conda: https://prefix.dev/universe/osx-64/flang-rt-zig-23.1.5-zig_db81c21_1.conda
-      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
+      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
       - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
       - conda: https://prefix.dev/universe/osx-64/llvm-openmp-23.1.5-zig_db81c21_1.conda
       osx-arm64:
@@ -2544,7 +2544,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda: https://prefix.dev/universe/osx-arm64/flang-rt-zig-23.1.5-zig_ec1468c_1.conda
-      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
+      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/llvm-openmp-23.1.5-zig_ec1468c_1.conda
       win-64:
@@ -2632,7 +2632,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-hfd05255_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda: https://prefix.dev/universe/win-64/flang-rt-zig-23.1.5-zig_136e600_1.conda
-      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
+      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
       - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
       - conda: https://prefix.dev/universe/win-64/llvm-openmp-23.1.5-zig_136e600_1.conda
       win-arm64:
@@ -2708,7 +2708,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zlib-1.3.2-hfbbf558_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zstd-1.5.7-h6f9f45c_7.conda
       - conda: https://prefix.dev/universe/win-arm64/flang-rt-zig-23.1.5-zig_1e4a608_1.conda
-      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_1.conda
+      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_0.conda
       - conda: https://prefix.dev/universe/win-arm64/lld-zig-23.1.5-zig_279c4b1_0.conda
       - conda: https://prefix.dev/universe/win-arm64/llvm-openmp-23.1.5-zig_1e4a608_1.conda
   stress:
@@ -2961,7 +2961,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-64-2.28-h4ee821c_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-64/flang-rt-zig-23.1.5-zig_4a37d76_1.conda
-      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
+      - conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
       - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
       - conda: https://prefix.dev/universe/linux-64/llvm-openmp-23.1.5-zig_4a37d76_1.conda
       linux-aarch64:
@@ -3209,7 +3209,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/sysroot_linux-aarch64-2.28-h585391f_9.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/flang-rt-zig-23.1.5-zig_ea2e60d_1.conda
-      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
+      - conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
       - conda: https://prefix.dev/universe/linux-aarch64/llvm-openmp-23.1.5-zig_ea2e60d_1.conda
       osx-64:
@@ -3408,7 +3408,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zlib-1.3.2-hbb4bfdb_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - conda: https://prefix.dev/universe/osx-64/flang-rt-zig-23.1.5-zig_db81c21_1.conda
-      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
+      - conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
       - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
       - conda: https://prefix.dev/universe/osx-64/llvm-openmp-23.1.5-zig_db81c21_1.conda
       osx-arm64:
@@ -3609,7 +3609,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-1.3.2-h8088a28_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda: https://prefix.dev/universe/osx-arm64/flang-rt-zig-23.1.5-zig_ec1468c_1.conda
-      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
+      - conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
       - conda: https://prefix.dev/universe/osx-arm64/llvm-openmp-23.1.5-zig_ec1468c_1.conda
       win-64:
@@ -3773,7 +3773,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-1.3.2-hfd05255_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda: https://prefix.dev/universe/win-64/flang-rt-zig-23.1.5-zig_136e600_1.conda
-      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
+      - conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
       - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
       - conda: https://prefix.dev/universe/win-64/llvm-openmp-23.1.5-zig_136e600_1.conda
       - conda: https://prefix.dev/universe/win-64/zig-abseil-20250127.0-zig_1ed8917_1.conda
@@ -3900,7 +3900,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zlib-1.3.2-hfbbf558_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-arm64/zstd-1.5.7-h6f9f45c_7.conda
       - conda: https://prefix.dev/universe/win-arm64/flang-rt-zig-23.1.5-zig_1e4a608_1.conda
-      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_1.conda
+      - conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_0.conda
       - conda: https://prefix.dev/universe/win-arm64/lld-zig-23.1.5-zig_279c4b1_0.conda
       - conda: https://prefix.dev/universe/win-arm64/llvm-openmp-23.1.5-zig_1e4a608_1.conda
       - conda: https://prefix.dev/universe/win-arm64/zig-abseil-20250127.0-zig_944986a_1.conda
@@ -20024,9 +20024,9 @@ packages:
   run_exports: {}
   size: 1289808
   timestamp: 1794526020284
-- conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_1.conda
-  sha256: 944965280e60622c025eb8c430da0ced515ca637765e5689d13e1a8df98cc0d1
-  md5: c8bd77c0c8e70ae98290fbb62b04de46
+- conda: https://prefix.dev/universe/linux-64/flang-zig-23.1.5-zig_8dcaa78_0.conda
+  sha256: 439413ffdaf13d67bb84459cf8ea9c3cd46ab61417cd0e8cc5d1736e5ca0b865
+  md5: 6b90a6d05c9c9c998f1e91ecb7742d7d
   depends:
   - lld-zig ==23.1.5 *_0
   - sysroot_linux-64 >=2.17
@@ -20035,8 +20035,8 @@ packages:
   run_exports:
     weak:
     - flang-zig >=23.1.5,<23.2.0a0
-  size: 124311562
-  timestamp: 1796375474575
+  size: 124331506
+  timestamp: 1794441674154
 - conda: https://prefix.dev/universe/linux-64/lld-zig-23.1.5-zig_88cbac0_0.conda
   sha256: 3ed4af0741a4ddf8f2c8221d204bcf86f6f771e939c8d3d09731673b9bb651b9
   md5: beb7c996cb78456692d97362334a6757
@@ -20075,9 +20075,9 @@ packages:
   run_exports: {}
   size: 1090831
   timestamp: 1794526635880
-- conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_1.conda
-  sha256: 2f2479b8b1b1929197f1513686837bb7012126725d8735d392f27b4ab355cac2
-  md5: c699c733647562ecfd88bf299cc3816a
+- conda: https://prefix.dev/universe/linux-aarch64/flang-zig-23.1.5-zig_22c055e_0.conda
+  sha256: 82cbc76f6b501fd61af52bdb351b33d6cc25518f23a3b778597ac06fee0c331d
+  md5: a25bae4329db3782bc3f10378b5b0a47
   depends:
   - lld-zig ==23.1.5 *_0
   - sysroot_linux-aarch64 >=2.17
@@ -20086,8 +20086,8 @@ packages:
   run_exports:
     weak:
     - flang-zig >=23.1.5,<23.2.0a0
-  size: 120023458
-  timestamp: 1796375474575
+  size: 120000583
+  timestamp: 1794447487224
 - conda: https://prefix.dev/universe/linux-aarch64/lld-zig-23.1.5-zig_ea2e60d_0.conda
   sha256: 6baf52a2f657cdb3e7c5b0601d35396ecd119348657b51d85e5237ce81d12c88
   md5: f78ed2c506744442c3cad3f057364810
@@ -20126,9 +20126,9 @@ packages:
   run_exports: {}
   size: 1220316
   timestamp: 1794526472903
-- conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_1.conda
-  sha256: 3fe5f144f58c0b98921293945014d7ac638e76a9ccc93495a98a7d62fc888ba2
-  md5: 7a2643b71d9b3ab0d5b4c90b57361efd
+- conda: https://prefix.dev/universe/osx-64/flang-zig-23.1.5-zig_6d949fe_0.conda
+  sha256: a5907760f94fc2283abe47393cd3cad8818e11279eb5be2e2dba0c4c74b6e62a
+  md5: c0ac6b4f9809f35be2ccc6e472bd3560
   depends:
   - lld-zig ==23.1.5 *_0
   - __osx >=11.0
@@ -20136,8 +20136,8 @@ packages:
   run_exports:
     weak:
     - flang-zig >=23.1.5,<23.2.0a0
-  size: 105448440
-  timestamp: 1796378467593
+  size: 106487370
+  timestamp: 1794445114619
 - conda: https://prefix.dev/universe/osx-64/lld-zig-23.1.5-zig_ca035d8_0.conda
   sha256: 85c0b3f0bc44138d2aa33dcce8e0b008eb2f760fa581551b0a5af5d7cd33de34
   md5: e017149a9856cad50bad9804dc646506
@@ -20176,9 +20176,9 @@ packages:
   run_exports: {}
   size: 998361
   timestamp: 1794526049913
-- conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_1.conda
-  sha256: 22d81b475a1db680029ce506facde77d088af8e15a71cf963dda77f83ac16826
-  md5: 32e0da1ce98e573e80d0902e35772cec
+- conda: https://prefix.dev/universe/osx-arm64/flang-zig-23.1.5-zig_679338f_0.conda
+  sha256: 44f58c9aacefcb150d2150e84029d5efb6163874844be628951d97a0fbe11c2e
+  md5: 0988077a875d87fe57167c00d397e4be
   depends:
   - lld-zig ==23.1.5 *_0
   - __osx >=11.0
@@ -20186,8 +20186,8 @@ packages:
   run_exports:
     weak:
     - flang-zig >=23.1.5,<23.2.0a0
-  size: 98077392
-  timestamp: 1796374980229
+  size: 98870632
+  timestamp: 1794441043617
 - conda: https://prefix.dev/universe/osx-arm64/lld-zig-23.1.5-zig_58db1ef_0.conda
   sha256: 0904fe19bdc03e0ca83a015c42e6756c9fd4b3d2943601f8cab462271e226258
   md5: 9e0e20d50c35cd950978e2e39202f416
@@ -20225,17 +20225,17 @@ packages:
   run_exports: {}
   size: 3283014
   timestamp: 1794526057977
-- conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_1.conda
-  sha256: 6af111da3f62632f5f5b2fa8a05ec22aa6f39805c7512f08c5a482e2f1ef492e
-  md5: 239a7293c2f1e2f25e9777a13763af18
+- conda: https://prefix.dev/universe/win-64/flang-zig-23.1.5-zig_3effd8f_0.conda
+  sha256: e1ab63348391a196910bef560500aff99e4c2504645269a2e7ac742c8c511553
+  md5: 369335701db3157c829c8e22de8c0af6
   depends:
   - lld-zig ==23.1.5 *_0
   license: Apache-2.0 WITH LLVM-exception
   run_exports:
     weak:
     - flang-zig >=23.1.5,<23.2.0a0
-  size: 205612383
-  timestamp: 1796380564536
+  size: 205626506
+  timestamp: 1794444988134
 - conda: https://prefix.dev/universe/win-64/lld-zig-23.1.5-zig_10a5536_0.conda
   sha256: 03bd9d7f56482f6b09761d1c09b8306d189627f616baf09a8ecb8749e00dbaa3
   md5: 9f4a1dc2fba6436bff3abc248a8c65e2
@@ -20725,17 +20725,17 @@ packages:
   run_exports: {}
   size: 2774324
   timestamp: 1794527274486
-- conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_1.conda
-  sha256: b78684894b03fab7f6132d61bb8fd4207662776f5b398bd373ea95294f149d13
-  md5: 89c6c5b971f1178c44c413f96632c741
+- conda: https://prefix.dev/universe/win-arm64/flang-zig-23.1.5-zig_52d3e10_0.conda
+  sha256: b8d0ceebe94b21016395f6213ac0f8f5d6482067953ecddff0fdb1f0cec691c6
+  md5: cd54eb8c89abbf16e2fdf80a67286305
   depends:
   - lld-zig ==23.1.5 *_0
   license: Apache-2.0 WITH LLVM-exception
   run_exports:
     weak:
     - flang-zig >=23.1.5,<23.2.0a0
-  size: 181598352
-  timestamp: 1796390058072
+  size: 181632078
+  timestamp: 1794454940578
 - conda: https://prefix.dev/universe/win-arm64/lld-zig-23.1.5-zig_279c4b1_0.conda
   sha256: fc04ff007b31407c4e98b47b32cc9f3ec21cfe6acb7de7fa594a31932e3fbc1e
   md5: 2bf8d3df9f24b6ce2b4976a1f2bc1e2a

@@ -72,14 +72,13 @@ log, exp and a real power, in real(4) and real(8), in free form, which
 flang must compute at compile time; its smoke compares them with R's
 own values. `foldconst77` holds the fixed-form half (DATAN, DACOS, a
 real power), as its own package so that it is compiled even where
-foldconst's build stops (R4-N5). They guard flang-zig 23.1.5's macOS bug (F-flang-fold:
-build 0's macOS builds computed no libm function (atan, acos, log,
-exp, a real power) at compile time, so the compile stopped at "cannot
-be computed as a constant value"; 8 CRAN packages failed to install on
-macOS for that reason). flang-zig 23.1.5 build 1 fixes it, and r-zig
-pins build 1 since build 16 (b16 T1): both rows expect ok on every OS,
-as regression guards. A `--conda=universe` leg on macOS against r-zig
-4.6.2 `_15` or older (flang-zig build 0) still fails them.
+foldconst's build stops (R4-N5). It guards flang-zig 23.1.5's macOS bug (F-flang-fold:
+its macOS builds compute no libm function (atan, acos, log, exp, a
+real power) at compile time, so the compile stops at "cannot be
+computed as a constant value"; 8 CRAN packages fail to install on
+macOS for that reason): its expect is ok,
+and `fail-package` on macOS until flang-pixi's fix reaches r-zig, when
+the row passes there and a strict leg reports it as unexpected.
 `cxxmix` (b15-stress ST7), the last row, has no code: its smoke loads
 into one R process those of a fixed list of 25 C++, Rust and Go
 packages (smoke/cxxmix.R's `pkgs`: Rcpp to cgo) that the run installed,
