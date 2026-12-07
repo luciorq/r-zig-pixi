@@ -1,15 +1,23 @@
 name: build-r
 
-# Two tiers, so that a commit runs what it can break and the expensive
-# legs run only when asked for (.github/devdocs/chore-ci-tiers/PLAN.md):
-# - core, on every pull request push and every push to main: the default
-#   leg on all 6 platforms and minimal on linux-64, the wheel's (7 legs);
-# - full, on a pull request labelled `full-ci` and on a manual dispatch,
-#   nothing else: all 23 legs (full, openblas and minimal too, Windows
-#   included).
-# conda-package (6 jobs) runs on every push to main, in the full tier,
-# and on a pull request that changes what it builds from. Only a manual
-# dispatch on main publishes, in the conda-publish job, after all six
+# Two tiers, so that a push runs what it can break and the expensive
+# legs run once per wave (.github/devdocs/b16-ci/PLAN.md, which
+# supersedes chore-ci-tiers' CI1; b16 CI shape 1a, 3b, B16-D60):
+# - push, on every pull request push and every push to main: the
+#   toolchain job (6) and the default leg on all 6 platforms plus minimal
+#   on linux-64, the wheel's: 13 jobs, all with upstream zig;
+# - full, on a pull request labelled `full-ci` (its `labeled` event, then
+#   every push while the label stays) and on a manual dispatch: all 23
+#   legs (full, openblas and minimal too, Windows included) and
+#   conda-package (6 jobs); on the same label conda-zig.yaml runs the
+#   conda-forge zig gate (12) and gen-config.yaml its capture when the
+#   pull request touches its paths. `full-ci` is the only label.
+# The merge rule (PLAN.md): a pull request merges to main only with a
+# green `full-ci` run on its head, a wave's top pull request (stacked
+# pull requests merge through it, B16-D45) or a lone hotfix alike, with
+# no push between that run and the merge; so a push to main runs the
+# push tier only, and conda-package runs before the merge, not after.
+# Only a manual dispatch on main publishes, in the conda-publish job, after all six
 # conda-package jobs passed and while the repository variable
 # CONDA_PUBLISH is `true`: a release switch, set for a build-number
 # bump's publish and deleted after it (that job says why). A push never
@@ -130,7 +138,7 @@ jobs:
   # The steps themselves are in build-r.yaml, which conda-zig.yaml
   # calls too (the default legs with conda-forge's zig): one step list.
   # A leg reads "<os> / <env>": this job is named after the runner, the
-  # called one after the env. This job runs the core tier's 7 legs,
+  # called one after the env. This job runs the push tier's 7 legs,
   # build-full the full tier's other 16.
   # Every leg builds with upstream zig (b16 CI shape 2a, B16-D58; P28):
   # the ziglang.org release, PyPI's ziglang (`pixi run fetch-zig`, ZIG_BIN),
@@ -173,7 +181,7 @@ jobs:
         env: [default]
         include:
           # minimal: the r-zig Python wheel's variant (pixi.toml
-          # [feature.minimal]). In the core tier on linux-64, whose wheel
+          # [feature.minimal]). In the push tier on linux-64, whose wheel
           # it builds and tests; the other five platforms are in
           # build-full, Windows included (its wheel since b13-env-ci L2). linux-
           # x86_64's vendored config was captured locally, the other
@@ -298,46 +306,6 @@ jobs:
       # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
       recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
 
-  # Does the pull request change what conda-package builds from? The
-  # recipe, the envs (pixi.toml, pixi.lock), the build (build.zig,
-  # zigbuild/, scripts/) or the workflows. Read from GitHub's list of the
-  # pull request's files, its whole diff (base...head) as paths-ignore
-  # reads it, so a later push that touches no such file still packages a
-  # pull request that changed the recipe. The log lists the files that
-  # matched. Not needed with `full-ci`, on push or on dispatch: those
-  # package anyway. If the list can't be read, it says yes: a spare job
-  # beats an untested recipe. No checkout and no pixi: it builds nothing,
-  # the runner's gh only reads the API.
-  packaging:
-    needs: changes
-    if: >-
-      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
-      needs.changes.outputs.code != 'false' &&
-      github.event_name == 'pull_request' && github.event.action != 'labeled' &&
-      !contains(github.event.pull_request.labels.*.name, 'full-ci')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      changed: ${{ steps.files.outputs.changed }}
-    steps:
-      - name: Files of the pull request
-        id: files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
-        run: |
-          if ! files="$(gh api --paginate "$FILES" --jq '.[] | .filename, .previous_filename // empty')"; then
-            echo "::warning::could not list the pull request's files: packaging anyway"
-            changed=true
-          elif grep -E '^(recipe/|pixi\.toml$|pixi\.lock$|build\.zig$|zigbuild/|scripts/|\.github/workflows/)' <<< "$files"; then
-            changed=true
-          else
-            changed=false
-          fi
-          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
-
   # conda-forge-style package (rattler-build) — always the slim variant
   # regardless of matrix.env above, since recipe/build.sh never sets
   # R_BUILD_VARIANT. A from-scratch build in its own isolated sandbox, so
@@ -348,22 +316,26 @@ jobs:
   # is decommissioned (2026-09-19; see CI_SELF_HOSTED_PLAN.md's closing
   # note). It builds and tests the packages and uploads nothing: the
   # conda-publish job below does, from this job's artifacts.
-  # It runs on every push to main and every manual dispatch; on a pull
-  # request, with `full-ci` or when packaging says
-  # the pull request changes what it builds from. !cancelled(), because
-  # packaging is skipped in all the other cases, and a job whose need was
-  # skipped is skipped too unless its condition has a status function.
+  # The full tier only (b16 CI shape 3b): every manual dispatch (the
+  # release's too, with conda-publish) and a pull request labelled
+  # `full-ci`, not a push to main; the merge rule above puts it before
+  # each merge. It stays in this workflow: conda-publish needs it in the
+  # same run, and prefix.dev's trusted publisher names build.yaml. Until
+  # build 16 it also ran on every push to main and, through a packaging
+  # job, on every pull request whose files touched what it builds from.
+  # !cancelled(), because changes is skipped on most events, and a job
+  # whose need was skipped is skipped too unless its condition has a
+  # status function.
   # No SOURCE_DATE_EPOCH step, as build-r.yaml has: rattler-build gives
   # the recipe's script its own, the build's start time, whatever the
   # job exports (b15-release F55).
   conda-package:
     name: conda-package / ${{ matrix.name }}
-    needs: [changes, packaging]
+    needs: changes
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
       needs.changes.outputs.code != 'false' &&
-      (github.event_name != 'pull_request' ||
-       needs.packaging.outputs.changed == 'true' ||
+      (github.event_name == 'workflow_dispatch' ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
         (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     runs-on: ${{ matrix.runner }}

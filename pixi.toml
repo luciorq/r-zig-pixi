@@ -249,8 +249,8 @@ configure = { cmd = "bash zigbuild/tools/configure-only.sh", depends-on = ["fetc
 # 6 platforms; this dispatch is the only run that publishes (build.yaml's
 # conda-publish job, once, after all six conda-package legs passed), and
 # only while the repository variable CONDA_PUBLISH is `true` (a release
-# switch). A push never publishes and runs only the core tier's 7 legs
-# (.github/devdocs/chore-ci-tiers/PLAN.md). For a branch:
+# switch). A push never publishes and runs only the push tier's 13 jobs
+# (.github/devdocs/b16-ci/PLAN.md). For a branch:
 # `gh workflow run build.yaml --ref <branch>`; for a pull request, the
 # `full-ci` label.
 ci-trigger = "gh workflow run build.yaml --ref main"
