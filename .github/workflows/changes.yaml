@@ -17,9 +17,10 @@ name: changes
 # chains: a docs push's own run succeeds with its legs skipped, so the
 # next docs push finds it green, and the last code push's result is what
 # that chain carries.
-# Called by each pull request workflow (build, conda-zig) for its
-# `synchronize` events, whose jobs then need it: a skipped call (any
-# other event) leaves the output empty, which the callers read as code.
+# Called by each pull request workflow (build, conda-zig, gen-config)
+# for its `synchronize` events, whose jobs then need it: a skipped call
+# (any other event) leaves the output empty, which the callers read as
+# code.
 # A docs push made while a code run is still going cancels that run
 # (the callers' concurrency), so the docs push runs every leg: push docs
 # after the run ends, or with the next code push.

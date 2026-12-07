@@ -23,11 +23,20 @@ name: gen-config
 
 on:
   workflow_dispatch:
-  # A push that changes what the capture runs (this file, the two
+  # A pull request that changes what the capture runs (this file, the two
   # scripts, or rzig's build, since the capture builds rzig: b13-build
-  # N6) runs it on that branch, so a change to the capture is tested
-  # before the next platform needs it. Nothing else starts it.
-  push:
+  # N6) runs it, once it carries `full-ci` (its `labeled` event, then
+  # every push while the label stays, as build.yaml's full tier), so a
+  # change to the capture is tested before the next platform needs it
+  # and before it merges (b16 CI shape 8a, B16-D60). The paths are read
+  # against the pull request's whole diff, the right scope here: does the
+  # wave touch the capture? (A stacked top pull request is retargeted to
+  # main before it gets the label, so its diff is the whole wave's:
+  # b16-ci CI-D15.) Nothing else starts it: no push trigger (it
+  # ran on every branch push touching these paths and again on the merge
+  # until build 16), and a pull request without the label runs no job.
+  pull_request:
+    types: [labeled, synchronize, opened, reopened]
     paths:
       - ".github/workflows/gen-config.yaml"
       - "zigbuild/tools/gen-subst.sh"
@@ -45,10 +54,33 @@ permissions:
   contents: read
 
 jobs:
+  # Docs only since a green run? As build.yaml's changes job, for a
+  # labelled pull request's `synchronize`.
+  changes:
+    name: changes
+    if: >-
+      vars.ENABLE_HOSTED_JOBS == 'true' &&
+      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      contains(github.event.pull_request.labels.*.name, 'full-ci')
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/changes.yaml
+    with:
+      workflow: gen-config.yaml
+
   gen-config:
     name: ${{ matrix.platform }} / ${{ matrix.env }}
-    # build.yaml's kill switch (README, CI).
-    if: vars.ENABLE_HOSTED_JOBS == 'true'
+    needs: changes
+    # build.yaml's kill switch (README, CI); a pull request only with
+    # `full-ci`, a `labeled` event only for it; !cancelled(), as changes
+    # is skipped on most events (build.yaml's toolchain job).
+    if: >-
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
+      (github.event_name != 'pull_request' ||
+       (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
