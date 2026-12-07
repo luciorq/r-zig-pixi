@@ -10,13 +10,28 @@ name: stress
 # harness itself breaks: the R build, the toolchain groups, the conda
 # packages, an env that cannot be made (stress.R exits 2 and still writes
 # its report).
+# Once per wave (b16 CI shape 4, B16-D59, D60): one dispatch on the top
+# pull request's head after its `full-ci` run is green. CRAN scale on
+# hosted runners is Linux only: the core shards on ubuntu-latest, upstream
+# zig, plus one shard on conda-forge's zig (conda_zig). Windows at that
+# scale runs on our own VM (delta, the just-works lane's shards), not
+# here; hosted Windows, macOS and the other runners are not checked at
+# that scale until a release (stress/README.md, "Once per wave" and "The
+# release gate"). No concurrency group: dispatches never cancel each
+# other.
 on:
   workflow_dispatch:
     inputs:
       oses:
-        description: 'JSON list of runners, one per OS/arch (the toolchain artifact is named by runner.os and runner.arch): ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm'
+        description: 'JSON list of runners, one per OS/arch (the toolchain artifact is named by runner.os and runner.arch): ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm. Not read when legs is set'
         type: string
         default: '["ubuntu-latest"]'
+      # b16 CI shape 4.3 c: lists per OS (5 core shards on linux-64, 10 on
+      # win-64 when it runs), instead of every list on every OS
+      legs:
+        description: 'JSON object, runner -> list of data files (one leg per file and distribution), e.g. {"ubuntu-latest":["compat/lists/<date>/core-01.tsv","compat/lists/<date>/core-02.tsv"]}. Empty: every file of tsv on every runner of oses'
+        type: string
+        default: ''
       # b16 T5 (B16-D20): empty is g0 g3 g4 for stress/packages.tsv, all
       # for another list (whose groups are t0500 ... bioc)
       packages:
@@ -47,11 +62,17 @@ on:
         description: 'make -j and cmake parallel level (empty: the runner''s cores, max 8)'
         type: string
         default: ''
+      # b16 CI shape 2.3 a: upstream zig, the development zig, by default
       zig:
-        description: 'conda: the env''s zig; upstream: PyPI''s ziglang (pixi run fetch-zig), as build.yaml'
+        description: 'upstream: PyPI''s ziglang (pixi run fetch-zig), as build.yaml; conda: the env''s zig, conda-forge''s'
         type: choice
-        options: [conda, upstream]
-        default: conda
+        options: [upstream, conda]
+        default: upstream
+      # b16 CI shape 2.3 a: both zigs compile packages until cut 3
+      conda_zig:
+        description: 'one more tree leg on ubuntu-latest with conda-forge''s zig, for this data file (e.g. a core shard); empty: none. Only with zig=upstream'
+        type: string
+        default: ''
       trace:
         description: 'RZIG_TRACE=1 (stress.R --trace): rzig prints its commands into the logs, and `rzig build` its tier (feat-zig-pkg-build: the tier table reads it)'
         type: boolean
@@ -106,24 +127,81 @@ permissions:
   contents: read
 
 jobs:
-  # The toolchain groups for each runner (toolchain.yaml, with the zig
-  # input's zig), as build.yaml's toolchain job: the stress task runs the
-  # compile tree's R, the dev tree with the groups added (compile-tree.sh),
-  # so each leg unpacks its runner's archives first (PHASE3 C3). A job of
-  # its own, not `pixi run toolchain` in the leg: the leg's env comes from
-  # setup-pixi's cache, where the toolchain build finds no licences (C33).
+  # The legs, from the inputs (b16 CI shape 4.3 c, 2.3 a): legs (runner
+  # -> files), or every file of tsv on every runner of oses, times the
+  # distributions, each with the zig input's zig; then conda_zig's leg
+  # (ubuntu-latest, tree, conda-forge's zig). Also the toolchain jobs
+  # those legs need (one per runner and zig) and the files the sources
+  # job plans for. A malformed input fails here, before any runner
+  # starts. No checkout: jq only.
+  legs:
+    name: legs
+    if: vars.ENABLE_HOSTED_JOBS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      legs: ${{ steps.legs.outputs.legs }}
+      toolchains: ${{ steps.legs.outputs.toolchains }}
+      lists: ${{ steps.legs.outputs.lists }}
+    steps:
+      - name: The legs, their toolchains and lists
+        id: legs
+        env:
+          OSES: ${{ inputs.oses }}
+          TSV: ${{ inputs.tsv }}
+          LEGS: ${{ inputs.legs }}
+          DIST: ${{ inputs.distribution }}
+          ZIG: ${{ inputs.zig }}
+          CONDA_ZIG: ${{ inputs.conda_zig }}
+        run: |
+          set -euo pipefail
+          strings='type == "array" and length > 0 and all(.[]; type == "string" and length > 0)'
+          if [ -n "$LEGS" ]; then
+            jq -e "type == \"object\" and length > 0 and all(.[]; $strings)" <<< "$LEGS" > /dev/null ||
+              { echo "::error::legs is not a JSON object of runner -> non-empty list of files: $LEGS"; exit 1; }
+            pairs="$(jq -c '[to_entries[] | .key as $os | .value[] | {os: $os, tsv: .}]' <<< "$LEGS")"
+          else
+            jq -e "$strings" <<< "$OSES" > /dev/null || { echo "::error::oses is not a JSON list of runners: $OSES"; exit 1; }
+            jq -e "$strings" <<< "$TSV" > /dev/null || { echo "::error::tsv is not a JSON list of files: $TSV"; exit 1; }
+            pairs="$(jq -nc --argjson o "$OSES" --argjson t "$TSV" '[$o[] as $os | $t[] | {os: $os, tsv: .}]')"
+          fi
+          if [ "$DIST" = both ]; then dists='["tree","conda"]'; else dists="[\"$DIST\"]"; fi
+          legs="$(jq -c --argjson d "$dists" --arg z "$ZIG" '[.[] as $p | $d[] | $p + {dist: ., zig: $z}]' <<< "$pairs")"
+          if [ -n "$CONDA_ZIG" ]; then
+            if [ "$ZIG" = conda ]; then
+              echo "::notice::conda_zig: zig=conda gives every leg conda-forge's zig already; no extra leg"
+            else
+              legs="$(jq -c --arg t "$CONDA_ZIG" '. + [{os: "ubuntu-latest", tsv: $t, dist: "tree", zig: "conda"}]' <<< "$legs")"
+            fi
+          fi
+          {
+            echo "legs=$legs"
+            echo "toolchains=$(jq -c '[.[] | {os, zig}] | unique' <<< "$legs")"
+            echo "lists=$(jq -c '[.[].tsv] | unique' <<< "$legs")"
+          } | tee -a "$GITHUB_OUTPUT"
+          echo "$(jq length <<< "$legs") legs"
+
+  # The toolchain groups for each runner and zig the legs use
+  # (toolchain.yaml), as build.yaml's toolchain job: the stress task runs
+  # the compile tree's R, the dev tree with the groups added
+  # (compile-tree.sh), so each leg unpacks its runner's archives first
+  # (PHASE3 C3). A job of its own, not `pixi run toolchain` in the leg:
+  # the leg's env comes from setup-pixi's cache, where the toolchain build
+  # finds no licences (C33). One runner with both zigs (conda_zig's) has
+  # two, whose artifacts differ by -upstream.
   toolchain:
     name: ${{ matrix.os }}
+    needs: legs
     # build.yaml's kill switch
     if: vars.ENABLE_HOSTED_JOBS == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.oses) }}
+        include: ${{ fromJSON(needs.legs.outputs.toolchains) }}
     uses: ./.github/workflows/toolchain.yaml
     with:
       os: ${{ matrix.os }}
-      zig: ${{ inputs.zig }}
+      zig: ${{ matrix.zig }}
 
   # The source cache (b16 T6, B16-D26 to D30; R4-N2, R6-N2): the CRAN and
   # Bioconductor sources of every leg's install plan, all OSes' rows, and
@@ -142,8 +220,15 @@ jobs:
   # failures fail it fast; dropped packets are bounded by the 35 minute
   # timeout, about a toolchain job's length (b16 review 3 #2); the legs
   # then use the network.
+  # A lookup first (b16 CI shape 4.2 a): when the plan's set is saved
+  # already, the job ends without downloading it (about a minute), so it
+  # holds the Linux legs, whose toolchain takes 5 minutes, no longer
+  # than that. The key is the plan's sha256, so the plan comes before
+  # it. The first hosted run of this job is a linux-64 only dispatch,
+  # before any dispatch with other runners.
   fetch:
     name: sources
+    needs: legs
     if: vars.ENABLE_HOSTED_JOBS == 'true' && inputs.cache
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -163,7 +248,7 @@ jobs:
         id: plan
         shell: bash
         env:
-          LISTS: ${{ inputs.tsv }}
+          LISTS: ${{ needs.legs.outputs.lists }}
           STRESS_TARGETS: ${{ inputs.packages }}
           STRESS_SKIP: ${{ inputs.skip }}
         run: |
@@ -182,8 +267,18 @@ jobs:
             pixi exec --spec "r-base=$rv" -- Rscript stress/stress.R "${args[@]}" $targets
           done
           echo "key=stress-src-v1-$(sha256sum build/stress/plan/manifest.tsv | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      # this plan's set saved already: nothing to download or save
+      - name: Look up the source cache (no download)
+        id: lookup
+        uses: actions/cache/restore@v5
+        with:
+          path: build/stress/cache
+          key: ${{ steps.plan.outputs.key }}
+          lookup-only: true
+          enableCrossOsArchive: true
       - name: Restore the source cache
         id: restore
+        if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v5
         with:
           path: build/stress/cache
@@ -194,7 +289,7 @@ jobs:
       # downloaded, and what the list no longer names removed
       - name: Download what the cache lacks (stress.R --fetch=get)
         id: get
-        if: steps.restore.outputs.cache-hit != 'true'
+        if: steps.lookup.outputs.cache-hit != 'true' && steps.restore.outputs.cache-hit != 'true'
         continue-on-error: true
         shell: bash
         run: |
@@ -206,7 +301,7 @@ jobs:
             exit 1
           fi
       - name: Save the source cache
-        if: steps.restore.outputs.cache-hit != 'true' && steps.get.outcome == 'success'
+        if: steps.lookup.outputs.cache-hit != 'true' && steps.restore.outputs.cache-hit != 'true' && steps.get.outcome == 'success'
         uses: actions/cache/save@v5
         with:
           path: build/stress/cache
@@ -219,11 +314,12 @@ jobs:
           echo "::warning::the sources job failed (see its steps): no source cache, the legs download from the network"
 
   stress:
-    name: ${{ matrix.os }} / ${{ matrix.dist }}${{ inputs.variant != 'slim' && format(' / {0}', inputs.variant) || '' }}${{ matrix.tsv != 'stress/packages.tsv' && format(' / {0}', matrix.tsv) || '' }}
-    needs: [toolchain, fetch]
+    name: ${{ matrix.os }} / ${{ matrix.dist }}${{ inputs.variant != 'slim' && format(' / {0}', inputs.variant) || '' }}${{ matrix.tsv != 'stress/packages.tsv' && format(' / {0}', matrix.tsv) || '' }}${{ matrix.zig == 'conda' && ' / conda-forge zig' || '' }}
+    needs: [legs, toolchain, fetch]
     # build.yaml's kill switch; !cancelled(), as build.yaml's: one
-    # runner's failed toolchain leg fails only that runner's legs (C4).
-    if: vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled()
+    # runner's failed toolchain leg fails only that runner's legs (C4);
+    # the legs job's list, without which there is no matrix.
+    if: vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() && needs.legs.result == 'success'
     runs-on: ${{ matrix.os }}
     # Hosted jobs stop at 360 minutes. Each package has its own timeout
     # (packages.tsv), so a hang costs one row, not the job. The Stress
@@ -234,9 +330,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.oses) }}
-        dist: ${{ fromJSON(inputs.distribution == 'both' && '["tree","conda"]' || format('["{0}"]', inputs.distribution)) }}
-        tsv: ${{ fromJSON(inputs.tsv) }}
+        # os, dist, tsv and zig per leg (the legs job)
+        include: ${{ fromJSON(needs.legs.outputs.legs) }}
     env:
       STRESS_OUT: build/stress/run
       # the variant's pixi env, which builds its R (build-r.yaml's env
@@ -317,12 +412,12 @@ jobs:
       - name: Download the toolchain groups (the toolchain job's archives)
         uses: actions/download-artifact@v8
         with:
-          name: toolchain-${{ runner.os }}-${{ runner.arch }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          name: toolchain-${{ runner.os }}-${{ runner.arch }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}
           path: dist
       - name: Unpack the toolchain tree
         run: pixi run unpack-toolchain
       - name: Upstream zig (ZIG_BIN)
-        if: inputs.zig == 'upstream'
+        if: matrix.zig == 'upstream'
         shell: bash
         # Two lines, as build-r.yaml: a failing fetch inside echo's
         # argument would not stop the step, and the leg would run with
@@ -446,7 +541,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
+          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: |
             ${{ env.STRESS_OUT }}/report.*
             ${{ env.STRESS_OUT }}/logs/
@@ -459,7 +554,7 @@ jobs:
         if: always() && inputs.binaries
         uses: actions/upload-artifact@v7
         with:
-          name: stress-bin-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
+          name: stress-bin-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: ${{ env.STRESS_OUT }}/bin/
           retention-days: 14
           if-no-files-found: warn
@@ -467,7 +562,7 @@ jobs:
         if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
         uses: actions/upload-artifact@v7
         with:
-          name: errtrap-${{ env.STRESS_R_ENV }}-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
+          name: errtrap-${{ env.STRESS_R_ENV }}-${{ matrix.os }}-${{ matrix.dist }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: ${{ runner.temp }}/errtrap
           retention-days: 7
           if-no-files-found: ignore

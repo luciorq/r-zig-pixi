@@ -232,8 +232,14 @@ The inputs are the runners (a JSON list), the targets (empty, the
 default: `g0 g3 g4` for `stress/packages.tsv`, all rows for another list;
 B16-D20), rows to skip, the
 distribution (tree, conda or both), the conda channel (local: this run's
-`conda-package`; universe), the job count, the zig (conda-forge's, or
-upstream's from `pixi run fetch-zig`), `trace` (`--trace`), the builder
+`conda-package`; universe), the job count, the zig (upstream's from
+`pixi run fetch-zig` by default since build 16, as build.yaml's legs; or
+conda-forge's, the env's), `conda_zig` (a data file: one more tree leg
+on ubuntu-latest with conda-forge's zig, for a dispatch on upstream zig;
+empty by default), `legs` (a JSON object, runner -> list of data files:
+each runner its own lists, e.g. 5 core shards on linux-64 and 10 on
+win-64; empty by default: every file of `tsv` on every runner of
+`oses`; b16 CI shape 4.3 c), `trace` (`--trace`), the builder
 (`R_ZIG_PKG_BUILDER`: auto, R CMD INSTALL and R CMD SHLIB through rzig
 build where the call qualifies, patch 0013; or make, the make path for
 every package and shared object, a make reference),
@@ -263,7 +269,10 @@ package (b16 T7). The conda legs test r-zig-slim only: a conda leg with
 another variant fails at its first step, and so does a windows-11-arm
 leg with openblas (pixi.toml's openblas env has no win-arm64: b16 menu
 38 a; the blas lane's OB5-R2 c, backlog N15-21).
-Each OS and distribution is one job.
+Each OS, list and distribution is one job; a `legs` job (jq only, no
+checkout) lists them, with one toolchain job per runner and zig, before
+any runner starts, and fails at once on a malformed `oses`, `tsv` or
+`legs`.
 Jobs never stop each other (`fail-fast: false`) and may take up to 6 hours.
 A job that reaches the 6 hours is cancelled, and the runner still runs
 the steps after Stress that run always (the report of an unfinished run,
@@ -276,12 +285,40 @@ conda job with the local channel also builds the conda packages. The
 report goes to the job summary (its R_HOME names the compile tree, so the
 variant). The artifact `stress-<os>-<dist>` (`stress-<os>-<dist>-<variant>`
 for full and openblas, and `-upstream` after it for the upstream zig, as
-the toolchain artifact's name) holds `report.md`, `report.json`, the
+the toolchain artifact's name; the default since build 16, and a
+`conda_zig` leg's job name ends in ` / conda-forge zig`) holds `report.md`, `report.json`, the
 logs, the smoke files and the conda env's `pixi.toml` and `pixi.lock`. A
 leg of another list adds the list's path with `/` as `-` and no `.tsv`
 (`-compat-lists-2026-12-04-core`) to its job name's ` / <file>` and to
 its artifacts' names; `stress/packages.tsv`'s names stay as they were.
 `stress-bin-<the same>` holds `bin/` when `binaries` is true.
+
+### Once per wave
+
+Build 16's CI shape (`.github/devdocs/b16-ci/PLAN.md`; B16-D59, D60):
+one dispatch per wave, on the top pull request's head after its
+`full-ci` run is green, never cancelled (no concurrency group). CRAN
+scale on hosted runners is Linux only: the just-works lane's core
+shards (`compat/make-list.R --core-shards=5`, about 110 targets each;
+`compat/lists/2026-12-06/` has them) on ubuntu-latest with upstream zig,
+plus one shard again with conda-forge's zig (both zigs compile packages
+until cut 3):
+
+```sh
+d=compat/lists/2026-12-06   # or a newer dated set with core-01.tsv ... core-05.tsv
+gh workflow run stress.yaml --ref <top branch> \
+  -f legs="{\"ubuntu-latest\":$(ls $d/core-0[1-5].tsv | jq -Rsc 'split("\n")[:-1]')}" \
+  -f conda_zig=$d/core-01.tsv -f cran=<the wave's snapshot date>
+```
+
+Windows at that scale runs on our own VM (delta, the lane's shards,
+`--core-shards=10`: about 55 targets each, not in this tree), not on
+hosted runners;
+hosted Windows, macOS, linux-aarch64 and win-arm64 are not checked at
+CRAN scale until a release, which passes their lists in `legs`. The
+first hosted run of the sources job is a linux-64 only dispatch, before
+any with other runners (b16 CI shape 4.2 a). Read every leg's table row
+by row.
 
 ### The release gate
 
@@ -298,8 +335,8 @@ U-S5 a, b15-stress ST6; critic gap 3, CI5).
 six='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest","windows-11-arm"]'
 # 1. conda-forge's zig, both distributions (strict)
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=both -f channel=local \
-  -f trace=true -f libs_smoke=main -f strict=true
-# 2. upstream zig (PyPI ziglang), the tree (strict; ST1: linux and macOS had no upstream leg before)
+  -f zig=conda -f trace=true -f libs_smoke=main -f strict=true
+# 2. upstream zig (PyPI ziglang; the default since build 16), the tree (strict; ST1: linux and macOS had no upstream leg before)
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f zig=upstream \
   -f trace=true -f strict=true
 # 3. the full variant's tree (strict; CI5)
