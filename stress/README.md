@@ -21,6 +21,7 @@ gate" below).
 | `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
 | `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
+| `../compat/lists/<date>/` | the just-works lane's lists in this file's format (`core.tsv`: CRAN's 500 most-downloaded compiled packages and 50 Bioconductor ones; `rest-NN.tsv`: the other compiled packages in 16 lists; groups `t0500`, `t1000`, `t2000`, `t9999`, `bioc`), for `--tsv` and the workflow's `tsv` input. Copied from that lane (feat-just-works at 6db481e, 2026-12-04) for build 16 (b16 T5, B16-D24); the lists only, not the lane's scripts: each list's `INPUTS` file says how it was written and from what. |
 
 The groups follow the brief:
 
@@ -108,6 +109,11 @@ pixi run -e stress stress g3                  # a group
 pixi run -e stress stress gsl units           # some packages
 pixi run -e stress stress --skip=heavy        # all rows but the longest
 pixi run -e stress stress --list g1           # the install plan only
+pixi run -e stress stress --tsv=compat/lists/2026-12-04/core.tsv --list   # another list
+pixi run -e stress stress --cran=2026-11-27 g3 # CRAN as Posit Package Manager had it that day
+pixi run -e stress stress --build g3           # also keep the binary packages, in <run dir>/bin
+pixi run -e stress stress --fetch --cache=build/stress/cache g0 g3   # fill a source cache
+pixi run -e stress stress --cache=build/stress/cache g0 g3           # read it first
 ```
 
 The conda distribution (r-zig-slim and r-zig-toolchain, plus the selected
@@ -166,6 +172,43 @@ Useful options (`--help` lists them all):
   report.md has one "libs smoke" line: pass or FAIL, the checks that
   failed. Opt-in; meant for Windows, where those four link zig-libs, but it
   runs on any OS.
+- `--tsv=FILE` (or `STRESS_TSV`): another data file in this format, such
+  as a list of `compat/lists/<date>/`. Its targets are its own groups
+  (`t0500` ... `bioc`); none means all its rows. report.md names the file.
+  Group names belong to their list: the workflow's `packages` input
+  applies to every list of its `tsv` input, so a `g*` group (packages.tsv)
+  with a compat list in `tsv`, or `t0500` with packages.tsv, names a
+  target that list does not have, and the sources job and that leg stop
+  ("not in ..."). Dispatch such lists separately, or leave `packages`
+  empty (g0 g3 g4 for packages.tsv, all rows for another list).
+- `--cran=X` (or `STRESS_CRAN`): empty, today's CRAN
+  (`https://cloud.r-project.org`, the default: the suite measures what
+  users meet); a date `YYYY-MM-DD`, Posit Package Manager's snapshot of
+  that day (`https://packagemanager.posit.co/cran/<date>`, the form of
+  `R_ZIG_CRAN` in `scripts/env.sh`, which `stress.R` does not read); or a
+  URL. Bioconductor stays the release this R names on bioconductor.org
+  (3.23 for R 4.6; Posit's Bioconductor snapshots are untried, B16-D19).
+  A run with a binary repository in mind takes one date for its sources
+  and its binaries (R installs the newest version it sees). report.md
+  names a CRAN that is not today's; report.json always has `info.cran`,
+  `info.bioc` and `info.repos`.
+- `--build[=DIR]`: `R CMD INSTALL --build`, so each CRAN or Bioconductor
+  package that installs, dependencies too, is also a binary package in
+  DIR (default `<run dir>/bin`): `<p>_<v>_R_<platform>.tar.gz` on linux,
+  `<p>_<v>.tgz` on macOS, `<p>_<v>.zip` on Windows (r-zig's zip). Local
+  and `name:variant` rows are not packed (a variant's file would replace
+  the plain row's). `bin/MANIFEST.tsv` has one line per file: package,
+  version, file, size, sha256 (`tools::sha256sum`), R's version and
+  platform, the conda subdir, the distribution, the commit, the
+  r-zig conda packages (conda legs), CRAN, Bioconductor and zig. A failed
+  packaging never changes a row's result: on linux and macOS R CMD
+  INSTALL then removes the package, so the runner installs it again
+  without `--build` (the first log is `logs/<p>-build.log`); on Windows a
+  failed zip is a message only. The row's `binary` in report.json is the
+  file, or `failed: <why>`. Tree runs' binaries link the libraries env by
+  path: test builds, not for a channel (the just-works lane's P10).
+- `--cache=DIR` (or `STRESS_CACHE`) and `--fetch`: "The source cache"
+  below.
 
 ## Run it in CI
 
@@ -179,15 +222,28 @@ gh workflow run stress.yaml -f packages='g3 g4' -f trace=true
 gh workflow run stress.yaml -f oses='["windows-latest","windows-11-arm"]' -f packages='g2 g3 g4' \
   -f distribution=both -f trace=true
 gh workflow run stress.yaml -f oses='["ubuntu-latest","windows-latest"]' -f packages='RcppArmadillo igraph' -f variant=openblas
+# lists, a dated CRAN and the binary packages (tree legs)
+gh workflow run stress.yaml -f oses='["ubuntu-latest","macos-latest"]' -f cran=2026-11-27 -f binaries=true \
+  -f tsv="$(ls compat/lists/2026-12-04/rest-0[12].tsv | jq -Rsc 'split("\n")[:-1]')"
 ```
 
-The inputs are the runners (a JSON list), the targets, rows to skip, the
+The inputs are the runners (a JSON list), the targets (empty, the
+default: `g0 g3 g4` for `stress/packages.tsv`, all rows for another list;
+B16-D20), rows to skip, the
 distribution (tree, conda or both), the conda channel (local: this run's
 `conda-package`; universe), the job count, the zig (conda-forge's, or
 upstream's from `pixi run fetch-zig`), `trace` (`--trace`), the builder
 (`R_ZIG_PKG_BUILDER`: auto, R CMD INSTALL and R CMD SHLIB through rzig
 build where the call qualifies, patch 0013; or make, the make path for
 every package and shared object, a make reference),
+`tsv` (a JSON list of data files, `["stress/packages.tsv"]` by default:
+one leg per file, OS and distribution; a file other than
+`stress/packages.tsv` runs on tree legs only, as a list's rows name no
+sysdeps for the conda env, and each leg builds R; B16-D23 to D25),
+`cran` (`--cran`, empty: today's CRAN), `binaries` (`--build`, false by
+default: the artifact `stress-bin-<leg>` holds `bin/`, 14 days), `cache`
+(true by default: "The source cache" below; false, every leg downloads
+as before build 16),
 `libs_smoke` (a libs-zig-pixi git ref, empty by
 default; set, it passes `--libs-smoke=<ref>` on the Windows legs only:
 it tests the zig-* libraries only Windows links, and its terra check is
@@ -211,13 +267,17 @@ the upload), so the job summary and the artifact hold the report as last
 written (actions/runner's source; not yet seen on a hosted runner;
 b15-stress F35, D22). The Stress step has no limit of its own.
 
-Every job builds the dev tree. The conda job with the local channel also
-builds the conda packages. The report goes to the job summary (its
-R_HOME names the compile tree, so the variant). The
-artifact `stress-<os>-<dist>` (`stress-<os>-<dist>-<variant>` for full
-and openblas, and `-upstream` after it for the upstream zig, as the
-toolchain artifact's name) holds `report.md`, `report.json`, the logs, the
-smoke files and the conda env's `pixi.toml` and `pixi.lock`.
+Every job builds the dev tree (one R build per list leg, B16-D25). The
+conda job with the local channel also builds the conda packages. The
+report goes to the job summary (its R_HOME names the compile tree, so the
+variant). The artifact `stress-<os>-<dist>` (`stress-<os>-<dist>-<variant>`
+for full and openblas, and `-upstream` after it for the upstream zig, as
+the toolchain artifact's name) holds `report.md`, `report.json`, the
+logs, the smoke files and the conda env's `pixi.toml` and `pixi.lock`. A
+leg of another list adds the list's path with `/` as `-` and no `.tsv`
+(`-compat-lists-2026-12-04-core`) to its job name's ` / <file>` and to
+its artifacts' names; `stress/packages.tsv`'s names stay as they were.
+`stress-bin-<the same>` holds `bin/` when `binaries` is true.
 
 ### The release gate
 
@@ -253,17 +313,89 @@ rzig's Windows link rules for Rust (`-Wl,-Bdynamic`, `-lstdc++` as zig's
 libc++, `-lkernel32` and the synchronization API set on every package
 DLL link) act on every package, so a release needs dispatches 1 to 4's
 Windows legs read row by row. A strict leg can still fail on CRAN's
-churn (a new arrow, rstan or StanHeaders) or the network after three
-tries: rerun it, or change the expect with the run id.
+churn (a new arrow, rstan or StanHeaders) or the network: rerun it, or
+change the expect with the run id. With the source cache (on by default)
+a leg downloads no CRAN or Bioconductor source and no arrow third-party
+source when the fetch job saved its set, so most network rows of builds
+14 and 15 (R4-N2, R5-N1, R5-N2, R6-N2, R6-N4) should not recur; read the
+report's "Sources" line.
+
+### The source cache
+
+R4-N2 to R6-N4 (build 15's gate): macOS runners lost downloads to DNS
+failures for minutes, and arrow's libarrow build hung 60 minutes on its
+own download (R6-N2). The source cache (b16 T6, B16-D26 to D30) downloads
+once, on ubuntu-latest:
+
+- The workflow's `fetch` job ("sources") runs `stress.R --fetch=plan` for
+  each list with conda-forge's `r-base` of the tree's R minor version
+  (`pixi exec`; the same Bioconductor release, 3.23 for R 4.6) and the
+  `cran` input. It writes `manifest.tsv`: every source the selected rows
+  and their hard dependencies (Depends, Imports, LinkingTo) install on
+  any of the six platforms (the `oses` column and R's `OS_type` not
+  applied), with version and repository. Its sha256 is the key,
+  `stress-src-v1-<sha256>`: the same list, targets, CRAN and Bioconductor
+  give the same key, whatever `oses` says.
+- On a miss, it restores the newest older set (`restore-keys`), and
+  `stress.R --fetch=get` downloads what is missing, removes what the
+  manifest no longer names, writes the index (`src/contrib/PACKAGES`, a
+  CRAN-like repository) and, when arrow is in it, arrow's third-party
+  sources (its
+  `tools/cpp/thirdparty/download_dependencies.sh`, into
+  `arrow-thirdparty/`). Only then is the set saved (actions/cache, one
+  archive for all OSes). An incomplete set is not saved: a warning, and
+  the legs use the network as before (B16-D29).
+- Every leg waits for the fetch job, so it must end soon in an outage
+  too (B16-D29: a dispatch is never worse than today; b16 review 2 #2):
+  `--fetch` downloads with 2 tries 30 s apart (300 s per download), tries
+  no more sources after 3 in a row failed, and runs arrow's script with
+  wget's retries cut to 2 tries (60 s without data). An outage that
+  refuses connections or fails DNS fails the job fast (the plan step
+  at once: an empty index); one that drops packets fails nothing fast
+  (each index file and download waits out its 300 s), and is bounded by
+  the job's 35 minute timeout (b16 review 3 #2). The legs then use the
+  network, with their 5 tries 15, 60, 180 and 300 s apart.
+- Each leg restores that key into `build/stress/cache` and runs
+  `stress.R --cache=build/stress/cache`. When the cache holds every source
+  the run installs, the run reads the cache's index alone and makes no
+  CRAN or Bioconductor request; otherwise it reads the cache's and the
+  network's indexes (the newest version wins, the cache's of two equal
+  ones), and a file the cache lacks is downloaded. arrow's and
+  arrow:source's rows set `ARROW_THIRDPARTY_DEPENDENCY_DIR={cache}/arrow-thirdparty`,
+  which nixlibs.R reads for libarrow's source build (arrow on macOS,
+  arrow:source; arrow on linux downloads a prebuilt libarrow, and Windows
+  uses its own bundle); the entry is left out when the directory is not
+  there.
+- report.md's "Sources" line says where the index came from (report.json's
+  `info.index`: `cache`, `cache and network`, `network`, or `none` for a
+  run of local rows only) and how many sources came from the cache, the
+  network or the run directory; report.json's rows have `source`.
+- Not cached: V8's libv8, the Windows bundles (rwinlib, winlibs),
+  rustup's crates, `--libs-smoke`'s script, the conda envs. The restore
+  itself is a network call; a failed restore is a miss.
+- actions/cache drops an entry unused for 7 days; then the first
+  dispatch fills it again. A dispatch on a new branch misses once (a
+  branch reads its own caches and the default branch's).
+- Locally: `--fetch --cache=DIR [targets]` makes the set for those
+  targets (plain `--fetch` writes a new manifest; `--fetch=plan` adds to
+  it, `--fetch=get` downloads), then `--cache=DIR` reads it. Without
+  network, a run with a complete cache installs all its rows. arrow's
+  third-party sources need bash and wget (arrow's script; macOS has no
+  wget): without them the set has none, `--fetch` exits 1, and arrow's
+  rows download as before. A set made on linux serves every OS.
 
 ## What a run does
 
 For each package, dependencies first:
 
-1. Download the source from CRAN or Bioconductor's release for this R
-   (base R's `setRepositories(ind = 1:2)`, no BiocManager), with 3 tries.
+1. Download the source from CRAN (today's, or `--cran`'s) or
+   Bioconductor's release for this R (base R's `setRepositories(ind =
+   1:2)`, no BiocManager), with 5 tries 15, 60, 180 and 300 s apart
+   (B16-D28), or take it from `--cache`.
 2. Install it with `R CMD INSTALL` in a child process, with the row's env
-   vars and timeout. A network failure gets two more tries.
+   vars and timeout. A network failure gets two more tries. A failed
+   install under the run's `make -jN` gets one more with `MAKEFLAGS`
+   unset, serial ("Serial retry" below).
 3. In a fresh R: load it, run the row's smoke call, unload it with
    `unloadNamespace()`, and let R exit. Dependencies run the same steps
    without a smoke call. Before the unload, `gc()` runs the finalizers of
@@ -376,6 +508,25 @@ harness test) and on macOS: arrow on macos-15-intel timed out in stress
 Interrupt` in its log and the row `timeout` (b14-review F-C10, F-C12).
 No row has timed out on Windows yet.
 
+### Serial retry
+
+B16-D53: a target or dependency whose install fails (not a timeout)
+under the run's own `MAKEFLAGS=-jN` (`--jobs`, N > 1) is installed once
+more with `MAKEFLAGS` unset, so make runs one job at a time. Some
+packages' Makevars build in a race under `make -jN` and work serially,
+as CRAN and Rtools build them: FNN's Makevars.win has `all: $(SHLIB)
+clean` with `clean` removing the objects, so under -jN `clean` can run
+while the objects are compiled or linked. When the retry succeeds, the
+row's status is `ok (serial)`: ok against an `ok` expect (no `(!)`),
+its dependents install, its first error is the parallel install's
+(`with -jN: ...`), and that log is `logs/<package>-parallel.log`. When
+the retry fails too, the row keeps the first failure (status, class,
+first error, `logs/<package>.log`); the retry's log is
+`logs/<package>-serial.log`. A row that sets `MAKEFLAGS` itself
+(`-j1` rows; tinyjobs' `-j32`, which tests `-j`) gets no retry.
+An `ok (serial)` row is a package matter to fix upstream (its Makevars),
+or a row to give `MAKEFLAGS=-j1`.
+
 ## Read the report
 
 `report.md` starts with the run: date, R, commit, minutes, jobs, zig (its
@@ -384,19 +535,22 @@ both zigs are 0.17.1, so the path says which; b15-stress ST10), the
 `CC` from Makeconf, the libraries env, the builder (`R_ZIG_PKG_BUILDER`,
 auto when unset), and what the run removed from rzig's cache. The commit is `GITHUB_SHA` when it is set, else the
 checkout's `git rev-parse HEAD`, plus "(modified)" when tracked files have
-changes; a copy without `.git` says "unknown". Then one line per target:
+changes; a copy without `.git` says "unknown". A run with `--tsv`,
+`--cran`, `--cache` or `--build` has one more line for each: the list,
+the CRAN and Bioconductor, the sources ("The source cache"), the binary
+packages and those not packed. Then one line per target:
 
 | column | meaning |
 |---|---|
 | package | the row; `(!)` marks a result that differs from `expect` |
-| status | `ok`, `install-failed`, `smoke-failed` (the load or the smoke call), `unload-failed` (`unloadNamespace()` gave an error or a warning, or R crashed in it), `exit-failed` (R's exit after the unload did not return 0), `timeout`, `skipped` (a dependency failed), `download-failed`, `unavailable` (not on CRAN or Bioconductor), `error` (the harness) |
+| status | `ok`, `ok (serial)` (only the serial retry installed it: "Serial retry" above), `install-failed`, `smoke-failed` (the load or the smoke call), `unload-failed` (`unloadNamespace()` gave an error or a warning, or R crashed in it), `exit-failed` (R's exit after the unload did not return 0), `timeout`, `skipped` (a dependency failed), `download-failed`, `unavailable` (not on CRAN or Bioconductor), `error` (the harness) |
 | class | the runner's guess at the cause, from the failing part of the log |
 | expect | the row's expectation for this OS and arch (`windows-aarch64=` before `windows=`); `?` when the target's `zig-*` sysdeps are missing (see "Windows: zig-libs") |
 | min, MB | install minutes and installed size |
 | zig-libs | Windows: the target's `zig-*` sysdeps (its row's and its dependencies' rows'), each with its version and build, or `missing`; with `--trace`, the `-l` names that resolved into zig-libs and those rzig dropped (`dropped`: Rtools45's libcurl closure, "Windows on ARM: the Rtools45 fallback (retired in build 14)") (rzig's `lib -l<name> <file>` trace lines), and `copies`: the libraries the log's links took from more than one directory (a `-l` name's file, and a `lib<n>.a` a link names by path, counted as `<n>`), `none` when each came from one place. A name zig serves itself (`c++`, `m`, the MinGW system libraries such as `ws2_32`) shows `(zig)` when rzig finds zig's lib directory (else the file the first `-L` directory has, which zig does not read) |
 | first error | the first error line of the log |
 
-Dependencies that failed a step follow the table. Each package has
+The summary line counts `ok (serial)` apart from `ok`. Dependencies that failed a step follow the table. Each package has
 `logs/<package>.log` (the install) and `logs/<package>-smoke.log`.
 `report.json` has the same data, plus the run's details.
 

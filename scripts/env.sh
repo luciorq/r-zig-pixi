@@ -493,8 +493,9 @@ njobs() {
 # chore-review-consistency N5). It serves the sources and R 4.6's Windows
 # binaries (hermetic-check's win.binary step) as CRAN had them that day.
 # The date moves at each release; set R_ZIG_CRAN to test against another
-# (https://cloud.r-project.org: today's CRAN). The stress suite keeps
-# today's CRAN: it measures what users meet.
+# (https://cloud.r-project.org: today's CRAN). The stress suite does not
+# read it: today's CRAN by default, as it measures what users meet;
+# stress.R --cran (stress.yaml's cran input) takes a date (b16 T5).
 export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-05}"
 
 # macOS deployment target: build.zig's macos_min, rzig's

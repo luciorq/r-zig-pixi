@@ -578,7 +578,8 @@ pixi run contract      # CRAN packages compiled with the tree and the groups (Rc
 snapshot (`R_ZIG_CRAN` in `scripts/env.sh`, a Posit Package Manager
 date, moved at each release); set
 `R_ZIG_CRAN=https://cloud.r-project.org` to test against today's CRAN.
-The stress suite always uses today's.
+The stress suite uses today's unless its `--cran` option (stress.yaml's
+`cran` input) names a date (stress/README.md).
 
 `build` installs `dist/<flavor>/R-<ver>-zig/`, the base that ships: R
 and its libraries, with only rzig, the compiler front Makeconf names, and

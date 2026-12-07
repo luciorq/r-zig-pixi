@@ -17,10 +17,12 @@ on:
         description: 'JSON list of runners, one per OS/arch (the toolchain artifact is named by runner.os and runner.arch): ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm'
         type: string
         default: '["ubuntu-latest"]'
+      # b16 T5 (B16-D20): empty is g0 g3 g4 for stress/packages.tsv, all
+      # for another list (whose groups are t0500 ... bioc)
       packages:
-        description: 'stress/packages.tsv targets: package names, package:variant, groups g0 to g5, tags (heavy, local), or all'
+        description: 'targets of each list: package names, package:variant, groups (packages.tsv: g0 to g5; compat lists: t0500, t1000, t2000, t9999, bioc), tags (heavy, local), or all. Empty: g0 g3 g4 for stress/packages.tsv, all for another list'
         type: string
-        default: 'g0 g3 g4'
+        default: ''
       skip:
         description: 'rows, groups or tags to leave out, comma-separated (heavy: the longest builds)'
         type: string
@@ -78,6 +80,27 @@ on:
         description: 'windows-11-arm legs, the b15-langs Q3 A probe: install rustup''s Rust 1.100.0 with the aarch64-pc-windows-gnullvm host outside the envs and build the rows tagged rustup from source with it (stress.R --rust). Off: those rows left out. No other leg runs them'
         type: boolean
         default: false
+      # b16 T5 (B16-D23, D24, D25): one leg per list file, tree legs only
+      # for a list other than stress/packages.tsv; each leg builds R
+      tsv:
+        description: 'JSON list of data files in packages.tsv''s format, one leg per file and OS (stress.R --tsv), e.g. ["compat/lists/2026-12-04/core.tsv"]; a file other than stress/packages.tsv runs on tree legs only'
+        type: string
+        default: '["stress/packages.tsv"]'
+      # b16 T5 (B16-D18)
+      cran:
+        description: 'stress.R --cran: empty, today''s CRAN (cloud.r-project.org); a date YYYY-MM-DD, Posit Package Manager''s snapshot of that day; or a URL. Bioconductor stays the R''s release'
+        type: string
+        default: ''
+      # b16 T5 (B16-D21, D22)
+      binaries:
+        description: 'stress.R --build: keep the binary packages (and bin/MANIFEST.tsv with their sha256) as the artifact stress-bin-<leg>, 14 days; test builds, not for upload'
+        type: boolean
+        default: false
+      # b16 T6 (B16-D26 to D29)
+      cache:
+        description: 'the source cache: the fetch job downloads every leg''s CRAN and Bioconductor sources (and arrow''s third-party sources) once on ubuntu-latest into actions/cache, keyed by their list; legs read it first (stress.R --cache) and fall back to the network. Off: every leg downloads (the path before build 16)'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -102,9 +125,102 @@ jobs:
       os: ${{ matrix.os }}
       zig: ${{ inputs.zig }}
 
+  # The source cache (b16 T6, B16-D26 to D30; R4-N2, R6-N2): the CRAN and
+  # Bioconductor sources of every leg's install plan, all OSes' rows, and
+  # arrow's third-party sources, downloaded once on ubuntu-latest (the
+  # runner with no DNS failure on record) as a CRAN-like repository,
+  # saved in actions/cache under the sha256 of the sources' list. Only
+  # this job saves. With conda-forge's r-base of the tree's R minor
+  # version (the same Bioconductor release) through pixi exec. A failed
+  # download saves nothing: the legs then miss and use the network. The
+  # job never fails a run (b16 review 1 #1, B16-D29): a failed step is a
+  # warning, and the legs run on the network. Every leg waits for this
+  # job, so it is short in an outage too (B16-D29: a dispatch is never
+  # worse than today; b16 review 2 #2): stress.R --fetch downloads with 2
+  # tries 30 s apart and stops after 3 sources in a row failed (the legs
+  # keep their 5 tries with backoff). Refused connections and DNS
+  # failures fail it fast; dropped packets are bounded by the 35 minute
+  # timeout, about a toolchain job's length (b16 review 3 #2); the legs
+  # then use the network.
+  fetch:
+    name: sources
+    if: vars.ENABLE_HOSTED_JOBS == 'true' && inputs.cache
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+    env:
+      STRESS_CRAN: ${{ inputs.cran }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          run-install: false
+          cache: false
+      - name: The sources the legs install (stress.R --fetch=plan)
+        id: plan
+        shell: bash
+        env:
+          LISTS: ${{ inputs.tsv }}
+          STRESS_TARGETS: ${{ inputs.packages }}
+          STRESS_SKIP: ${{ inputs.skip }}
+        run: |
+          set -euo pipefail
+          rv=$(sed -n 's/^R_VERSION = "\([0-9]*\.[0-9]*\)\..*/\1/p' pixi.toml | head -n 1)
+          [ -n "$rv" ] || { echo "::error::no R_VERSION in pixi.toml"; exit 1; }
+          echo "R_BASE=r-base=$rv" >> "$GITHUB_ENV"
+          mapfile -t lists < <(jq -r '.[]' <<< "$LISTS")
+          for list in "${lists[@]}"; do
+            args=(--fetch=plan --cache=build/stress/plan)
+            if [ "$list" != stress/packages.tsv ]; then args+=("--tsv=$list"); fi
+            if [ -n "$STRESS_SKIP" ]; then args+=("--skip=$STRESS_SKIP"); fi
+            targets=$STRESS_TARGETS
+            if [ -z "$targets" ] && [ "$list" = stress/packages.tsv ]; then targets='g0 g3 g4'; fi
+            # shellcheck disable=SC2086
+            pixi exec --spec "r-base=$rv" -- Rscript stress/stress.R "${args[@]}" $targets
+          done
+          echo "key=stress-src-v1-$(sha256sum build/stress/plan/manifest.tsv | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      - name: Restore the source cache
+        id: restore
+        uses: actions/cache/restore@v5
+        with:
+          path: build/stress/cache
+          key: ${{ steps.plan.outputs.key }}
+          restore-keys: stress-src-v1-
+          enableCrossOsArchive: true
+      # an older set (restore-keys) gives most files: only the rest is
+      # downloaded, and what the list no longer names removed
+      - name: Download what the cache lacks (stress.R --fetch=get)
+        id: get
+        if: steps.restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/stress/cache
+          cp build/stress/plan/manifest.tsv build/stress/cache/manifest.tsv
+          if ! pixi exec --spec "$R_BASE" -- Rscript stress/stress.R --fetch=get --cache=build/stress/cache; then
+            echo "::warning::the source cache is incomplete and is not saved: the legs download from the network"
+            exit 1
+          fi
+      - name: Save the source cache
+        if: steps.restore.outputs.cache-hit != 'true' && steps.get.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: build/stress/cache
+          key: ${{ steps.plan.outputs.key }}
+          enableCrossOsArchive: true
+      - name: A failed step leaves the legs on the network
+        if: failure()
+        shell: bash
+        run: |
+          echo "::warning::the sources job failed (see its steps): no source cache, the legs download from the network"
+
   stress:
-    name: ${{ matrix.os }} / ${{ matrix.dist }}${{ inputs.variant != 'slim' && format(' / {0}', inputs.variant) || '' }}
-    needs: toolchain
+    name: ${{ matrix.os }} / ${{ matrix.dist }}${{ inputs.variant != 'slim' && format(' / {0}', inputs.variant) || '' }}${{ matrix.tsv != 'stress/packages.tsv' && format(' / {0}', matrix.tsv) || '' }}
+    needs: [toolchain, fetch]
     # build.yaml's kill switch; !cancelled(), as build.yaml's: one
     # runner's failed toolchain leg fails only that runner's legs (C4).
     if: vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled()
@@ -120,12 +236,24 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.oses) }}
         dist: ${{ fromJSON(inputs.distribution == 'both' && '["tree","conda"]' || format('["{0}"]', inputs.distribution)) }}
+        tsv: ${{ fromJSON(inputs.tsv) }}
     env:
       STRESS_OUT: build/stress/run
       # the variant's pixi env, which builds its R (build-r.yaml's env
       # input): slim is default's
       STRESS_R_ENV: ${{ inputs.variant == 'slim' && 'default' || inputs.variant }}
     steps:
+      # b16 T5: a list other than stress/packages.tsv names its leg's
+      # artifacts (compat/lists/2026-12-04/core.tsv: -compat-lists-2026-12-04-core);
+      # the default list's names stay as they were
+      - name: The list's name
+        if: matrix.tsv != 'stress/packages.tsv'
+        shell: bash
+        env:
+          LIST: ${{ matrix.tsv }}
+        run: |
+          k=${LIST%.tsv}
+          echo "STRESS_LIST=-${k//\//-}" >> "$GITHUB_ENV"
       # F-R3-1 diagnostics, as build-r.yaml's first step (b15-release F72,
       # R-D57): scripts/env.sh's ERR trap on windows-11-arm, its records
       # uploaded by the last step when the job fails, and the volumes'
@@ -157,7 +285,27 @@ jobs:
             echo "::error::variant=openblas: pixi.toml's openblas env has no win-arm64 in build 15 (b15-blas OB5-R2 c, backlog N15-21)"
           fi
           exit 1
+      # b16 T5 (B16-D23 a): a list other than stress/packages.tsv runs on
+      # tree legs only, which bounds the runners' time
+      - name: Check the list
+        if: matrix.tsv != 'stress/packages.tsv' && matrix.dist == 'conda'
+        shell: bash
+        env:
+          LIST: ${{ matrix.tsv }}
+        run: |
+          echo "::error::tsv=$LIST runs on tree legs only (distribution=tree; B16-D23)"
+          exit 1
       - uses: actions/checkout@v7
+      # the fetch job's source cache (b16 T6): a miss or a failed restore
+      # leaves the leg on the network
+      - name: Restore the source cache
+        if: inputs.cache && needs.fetch.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: build/stress/cache
+          key: ${{ needs.fetch.outputs.key }}
+          enableCrossOsArchive: true
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.84.2  # as build-r.yaml, which says why
@@ -225,9 +373,18 @@ jobs:
           STRESS_LIBS_SMOKE: ${{ inputs.libs_smoke }}
           STRESS_STRICT: ${{ inputs.strict }}
           R_ZIG_PKG_BUILDER: ${{ inputs.builder }}
+          # b16 T5/T6: read by stress.R (empty: today's CRAN, no cache)
+          STRESS_CRAN: ${{ inputs.cran }}
+          STRESS_CACHE: ${{ inputs.cache && 'build/stress/cache' || '' }}
+          STRESS_LIST_FILE: ${{ matrix.tsv }}
+          STRESS_BINARIES: ${{ inputs.binaries }}
         run: |
           set -euo pipefail
           args=("--out=$STRESS_OUT")
+          if [ "$STRESS_LIST_FILE" != stress/packages.tsv ]; then args+=("--tsv=$STRESS_LIST_FILE"); fi
+          # empty: g0 g3 g4 for stress/packages.tsv, every row of another list
+          if [ -z "$STRESS_TARGETS" ] && [ "$STRESS_LIST_FILE" = stress/packages.tsv ]; then STRESS_TARGETS='g0 g3 g4'; fi
+          if [ "$STRESS_BINARIES" = true ]; then args+=("--build"); fi
           if [ -n "$STRESS_CHANNEL" ]; then args+=("--conda=$STRESS_CHANNEL"); fi
           if [ -n "$STRESS_SKIP" ]; then args+=("--skip=$STRESS_SKIP"); fi
           if [ "$STRESS_TRACE" = true ]; then args+=("--trace"); fi
@@ -276,18 +433,28 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: |
             ${{ env.STRESS_OUT }}/report.*
             ${{ env.STRESS_OUT }}/logs/
             ${{ env.STRESS_OUT }}/smoke/
             ${{ env.STRESS_OUT }}/conda/pixi.*
           if-no-files-found: warn
+      # b16 T5 (B16-D21, D22): the binary packages and bin/MANIFEST.tsv;
+      # tree legs' link the runner's stress env, so they are test builds
+      - name: Upload the binary packages
+        if: always() && inputs.binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: stress-bin-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
+          path: ${{ env.STRESS_OUT }}/bin/
+          retention-days: 14
+          if-no-files-found: warn
       - name: Upload the ERR trap records (F-R3-1 diagnostics)
         if: failure() && runner.os == 'Windows' && runner.arch == 'ARM64'
         uses: actions/upload-artifact@v7
         with:
-          name: errtrap-${{ env.STRESS_R_ENV }}-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          name: errtrap-${{ env.STRESS_R_ENV }}-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: ${{ runner.temp }}/errtrap
           retention-days: 7
           if-no-files-found: ignore
