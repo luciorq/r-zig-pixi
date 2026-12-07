@@ -34,6 +34,13 @@ on:
       - "zigbuild/tools/configure-only.sh"
       - "zigbuild/tools/rzig/build.zig"
 
+# build.yaml's rule (b16 CI shape 5a): a pull request's newer run cancels
+# its older one; every other run has a group of its own, the run id, and
+# is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

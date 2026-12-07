@@ -57,10 +57,14 @@ on:
 # dispatch there is the only run that can publish), and neither are
 # manual dispatches: each such run has a group of its own, its run id. So
 # does a pull request event that runs nothing here (another label
-# added), so that it cannot cancel a run of the legs.
+# added), so that it cannot cancel a run of the legs. And only a pull
+# request's run cancels anything (cancel-in-progress): the one rule of
+# every pull request workflow here (build, upstream-zig, gen-config;
+# b16 CI shape 5a, B16-D60). No cancel when a pull request closes: its
+# last run is the only result of its head.
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job starts from a bare runner: the only bootstrap is pixi itself.
 # All compilers, shells, and libraries come from conda-forge via pixi.

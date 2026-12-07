@@ -22,12 +22,15 @@ on:
       - ".github/devdocs/**"
       - "LICENSE"
 
-# One run per ref, a newer one cancelling the older, as build.yaml. A pull
-# request event that runs nothing here (another label added) gets a group
-# of its own, so that it cannot cancel a run of the legs.
+# build.yaml's rule (b16 CI shape 5a): a newer push to a pull request
+# cancels its older run here; a dispatch, a tag push and a pull request
+# event that runs nothing here (another label added) each get a group of
+# their own, the run id, and only pull request runs cancel. Before build
+# 16 the group was the ref, so two dispatches on one branch cancelled
+# each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'upstream-zig') && format('-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'upstream-zig')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The token only reads the repository, as in the other workflows. A job
 # that needs more says so itself.
