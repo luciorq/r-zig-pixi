@@ -115,10 +115,10 @@ published URL on both platforms. By hand, on linux:
 
 ```bash
 pixi exec -c https://prefix.dev/universe -c conda-forge \
-  -s 'r-zig-slim==4.6.2=*_14' -s 'r-zig-toolchain==4.6.2=*_14' -s libxml2-devel -- \
+  -s 'r-zig-slim==4.6.2=*_15' -s 'r-zig-toolchain==4.6.2=*_15' -s libxml2-devel -- \
   Rscript repo/build-repo.R out
 pixi exec -c https://prefix.dev/universe -c conda-forge \
-  -s 'r-zig-slim==4.6.2=*_14' -- \
+  -s 'r-zig-slim==4.6.2=*_15' -- \
   Rscript repo/install-test.R out/repo/linux-x86_64-rzig1/4.6 out/test-lib
 ```
 

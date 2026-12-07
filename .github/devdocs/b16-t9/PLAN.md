@@ -207,3 +207,7 @@ Round 3 (review 2's findings, 2026-12-06), omega linux-64 unless noted:
 | patch 0022 under options(warn = 2) (cxd with R_init_cxd) | omega | the error leaves cxd loaded with its routine registered; the retry loads it and .Call works; after dyn.unload and dyn.load the list names cxd once |
 
 Not run: linux-aarch64, osx-64, Windows, the conda recipe.
+
+**Bump (2026-12-07).** The zig-libs order, the linux C++ runtime,
+R_ZIG_ENV_LIBS, patch 0022's warning and patch 0011's CA order are in
+recipe.yaml's `15 → 16` entry.

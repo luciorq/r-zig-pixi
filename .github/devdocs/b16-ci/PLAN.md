@@ -211,3 +211,13 @@ checked again here:
 4. Risk, not a choice: the full, minimal and openblas legs have never
    built R with upstream zig on hosted CI (upstream-zig.yaml built the
    six default legs only). The first labelled run is where that shows.
+
+**Bump (2026-12-07).** The build number moves to 16 in the pull
+request stacked on this one (base b16-ci), with build 15's publish line,
+the `15 → 16` entry (CI-D1's make mirror among its "not this recipe"
+items), README's next build and chore-release-15's publish record. That
+pull request is the top of the stack: the merge rule above applies to
+it, not to this one. Open (the user's call): README says build 16 drops
+r-zig-native-tools (b15-native ND-D2), but the build-16 recipe still
+builds it; either this stack drops the output, its test and README's
+lines (CI needed), or README says a later build drops it.

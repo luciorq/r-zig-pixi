@@ -153,3 +153,8 @@ synthesizes its own. Not changed: libR has no export list.
   (skipped on an arm64 build machine; `rzig bindcheck` over the tree ran).
 - linux-aarch64, win-arm64: cross-compiles only (T7).
 - B16-D65's macOS stress pass; CI.
+
+**Bump (2026-12-07).** T7's, T3's and T2's lines are in recipe.yaml's
+`15 → 16` entry. The build-16 text this wave wrote into the `12 → 13`
+and `14 → 15` entries went there too, and those entries again say what
+builds 13 and 15 shipped.

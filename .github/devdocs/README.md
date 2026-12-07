@@ -35,6 +35,7 @@ which are history.
 
 | Build | Published | Record |
 | --- | --- | --- |
+| 15 | 2026-12-07 | `chore-release-15/` (conda only; the GitHub Release and PyPI wait for the one-time setup, B16-D75) |
 | 14 | 2026-11-30 | `chore-release-14/` |
 | 13 | 2026-11-26 | `chore-release-13/` |
 | 12 | 2026-11-24 | `chore-release-12/` (`BACKLOG.md` is the list that builds 12 to 15 work through; its section 6 is what is open after build 15) |
@@ -44,15 +45,20 @@ which are history.
 
 ## Branch records, newest first
 
-### Build 15 (in progress)
+### Build 16 (in progress)
 
 | Directory | Topic |
 | --- | --- |
-| `chore-release-15/` | Build 15's release: its user-facing notes (`NOTES.md`, which release.yaml puts into the GitHub Release) and its record (`PLAN.md`: the gate on PR #61's head (CI rounds 3 and 4), the 6c list, the decisions, the known issues; the publish run and the checks after it join it when build 15 is published) |
-| `b15-blas/` | The openblas flavor on five platforms (win-arm64 withdrawn from build 15: OpenBLAS detects no core on Windows ARM64 and runs its generic ARMV8 kernels, OB5-R2 c), `sessionInfo()`'s BLAS and LAPACK on Windows (patch 0019), the win-64 pin's check, the smoke test's file-based run; the next wave's Zig Rblas.dll and the end goal of a BLAS switch like CRAN's (backlog N15-21, N15-22); its upstream drafts and probe programs |
 | `b16-blas/` | Build 16 wave C: `libRblas` as a BLAS dispatcher written in Zig (`R_ZIG_BLAS`: R's own, `openblas`, `accelerate` or a path; the `-Dblas=openblas` flavor removed, B16-D35), export lists for libRblas, libRblas-ref and libRlapack on every OS (macOS by a post-link cut, B16-D64), rzig's Mach-O bind check on R's own images (B16-D6 to D9, D65); the implementer defaults pending the user's menu |
 | `b16-ci/` | Build 16's CI tiers (supersedes chore-ci-tiers' CI1): a push tier of 13 jobs on upstream zig, `full-ci` the only label (full legs, the conda-forge zig gate conda-zig.yaml, conda-package), docs-only pushes skipped after a green run, the merge rule, the wave's stress and repro dispatches, macOS limits, the toolchain fetch retry; the measured baseline; B16-D58 to D60 and the implementer defaults pending the user's menu |
 | `b16-t9/` | Build 16 T9: libs-zig-pixi's zig-* libraries first on linux and macOS too (`<env>/zig-libs/<triple>`, `R_ZIG_ENV_LIBS` to opt out, unix `etc/Rcmd_environ`, libiconv.a; B16-D49, D51, D56), linux C++ with zig's libc++ and the libstdc++ opt-in with the mixed-runtime warning (patch 0022, B16-D54), patch 0011's CA order with R's environment's bundle first (B16-D50, D55); the implementer defaults pending the user's menu |
+
+### Build 15 (2026-11-30 to 2026-12-06, PRs #61 and #63; published 2026-12-07)
+
+| Directory | Topic |
+| --- | --- |
+| `chore-release-15/` | Build 15's release: its user-facing notes (`NOTES.md`, which release.yaml puts into the GitHub Release) and its record (`PLAN.md`: the gate on PR #61's head (CI rounds 3 to 6), SEC-1 (PR #63), the 6c list, the decisions, the known issues, the publish run and the checks after it) |
+| `b15-blas/` | The openblas flavor on five platforms (win-arm64 withdrawn from build 15: OpenBLAS detects no core on Windows ARM64 and runs its generic ARMV8 kernels, OB5-R2 c), `sessionInfo()`'s BLAS and LAPACK on Windows (patch 0019), the win-64 pin's check, the smoke test's file-based run; the next wave's Zig Rblas.dll and the end goal of a BLAS switch like CRAN's (backlog N15-21, N15-22); its upstream drafts and probe programs |
 | `b15-docs/` | Build 15's documentation lane: README's platform table and install text for every channel, the release notes, CONVENTIONS' goals, LICENSE's busybox note, the old records' boxes and the backlog's next-wave list |
 | `b15-langs/` | Rust and Go through R's zig: rzig as cargo's linker and cc-rs's compiler on every OS, Windows' rustc link rules, Go's archiver, the TAR rule; the design study (prototypes, measurements on five platforms, the menu Q1 to Q4) and its implementation |
 | `b15-native/` | The native Windows build tools as the default (busybox-w32, GNU make, zip, pkgconf, the applet launcher and cygpath), no MSYS2 path for users, zip on every OS, long paths (busybox's patch 0004), the CRAN and Bioconductor census |
