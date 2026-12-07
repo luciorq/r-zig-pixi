@@ -1,0 +1,120 @@
+######## zig 0.17.1
+built repro-17 8491504 bytes
+== 1/2. https URL, https_proxy = a proxy that answers CONNECT with 200
+status 400, 0 body bytes
+rc=0
+-- the proxy's log:
+[accept proxy] received:
+    CONNECT target.invalid:443 HTTP/1.1
+    host: target.invalid:443
+    user-agent: zig/0.17.1 (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+[accept proxy] first bytes inside the tunnel are NOT TLS: plain text:
+    GET /private?query=1 HTTP/1.1
+    host: target.invalid
+    authorization: Bearer SECRET-TOKEN
+    user-agent: zig/0.17.1 (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+== 1/2. https URL, https_proxy = a proxy that answers CONNECT with 407
+status 407, 0 body bytes
+rc=0
+-- the proxy's log:
+[refuse proxy] received:
+    CONNECT target.invalid:443 HTTP/1.1
+    host: target.invalid:443
+    user-agent: zig/0.17.1 (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+[refuse proxy] received:
+    GET https://target.invalid/private?query=1 HTTP/1.1
+    host: target.invalid
+    authorization: Bearer SECRET-TOKEN
+    user-agent: zig/0.17.1 (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+== 1b. zig fetch itself, https_proxy = the accepting proxy
+error: bad HTTP response code: '400 Bad Request'
+rc=1
+-- the proxy's log:
+[accept proxy] received:
+    CONNECT target.invalid:443 HTTP/1.1
+    host: target.invalid:443
+    user-agent: zig/0.17.1 (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+[accept proxy] first bytes inside the tunnel are NOT TLS: plain text:
+    GET /x.tar.gz HTTP/1.1
+    host: target.invalid
+    user-agent: zig/0.17.1 (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+== 3. https to a server that accepts and never answers (TLS handshake), no proxy, limit 45 s
+rc=124 after 45.0 s (124 = still waiting when killed)
+== 4. http to a port whose connect gets no answer, no proxy, limit 300 s
+error: Timeout
+rc=1 after 133.1 s
+######## zig 0.18.0-dev.1452+1261d08ff
+built repro-m 8385624 bytes
+== 1/2. https URL, https_proxy = a proxy that answers CONNECT with 200
+status 400, 0 body bytes
+rc=0
+-- the proxy's log:
+[accept proxy] received:
+    CONNECT target.invalid:443 HTTP/1.1
+    host: target.invalid:443
+    user-agent: zig/0.18.0-dev.1452+1261d08ff (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+[accept proxy] first bytes inside the tunnel are NOT TLS: plain text:
+    GET /private?query=1 HTTP/1.1
+    host: target.invalid
+    authorization: Bearer SECRET-TOKEN
+    user-agent: zig/0.18.0-dev.1452+1261d08ff (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+== 1/2. https URL, https_proxy = a proxy that answers CONNECT with 407
+status 407, 0 body bytes
+rc=0
+-- the proxy's log:
+[refuse proxy] received:
+    CONNECT target.invalid:443 HTTP/1.1
+    host: target.invalid:443
+    user-agent: zig/0.18.0-dev.1452+1261d08ff (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+[refuse proxy] received:
+    GET https://target.invalid/private?query=1 HTTP/1.1
+    host: target.invalid
+    authorization: Bearer SECRET-TOKEN
+    user-agent: zig/0.18.0-dev.1452+1261d08ff (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+== 1b. zig fetch itself, https_proxy = the accepting proxy
+error: bad HTTP response code: '400 Bad Request'
+rc=1
+-- the proxy's log:
+[accept proxy] received:
+    CONNECT target.invalid:443 HTTP/1.1
+    host: target.invalid:443
+    user-agent: zig/0.18.0-dev.1452+1261d08ff (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+[accept proxy] first bytes inside the tunnel are NOT TLS: plain text:
+    GET /x.tar.gz HTTP/1.1
+    host: target.invalid
+    user-agent: zig/0.18.0-dev.1452+1261d08ff (std.http)
+    connection: keep-alive
+    accept-encoding: gzip, deflate
+== 3. https to a server that accepts and never answers (TLS handshake), no proxy, limit 45 s
+rc=124 after 45.0 s (124 = still waiting when killed)
+== 4. http to a port whose connect gets no answer, no proxy, limit 300 s
+error: Timeout
+rc=1 after 134.4 s
+== for comparison, curl 8.18.0 with --connect-timeout 5 on cases 3 and 4
+curl: (28) Connection timed out after 5002 milliseconds
+after 5.0 s
+curl: (28) Connection timed out after 5002 milliseconds
+after 5.0 s
+REPRO-DONE
