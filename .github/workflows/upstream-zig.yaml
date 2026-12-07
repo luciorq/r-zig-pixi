@@ -102,5 +102,5 @@ jobs:
       os: ${{ matrix.os }}
       env: default
       build_args: ${{ matrix.build_args }}
-      timeout: ${{ matrix.timeout || 180 }}
+      timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}  # as build.yaml's
       zig: upstream

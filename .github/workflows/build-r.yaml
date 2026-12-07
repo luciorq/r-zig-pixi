@@ -180,7 +180,14 @@ jobs:
       # the env's shared libraries into it (zigbuild/tools/vendor.zig;
       # Windows: conda's DLLs into bin/x64). Every check below runs on
       # that tree, and the archive is made from it last (F1.6).
+      # A limit of its own (b16 CI shape 6a): twice the step's measured
+      # maximum, 14.5 min (macos-15-intel openblas; the successful steps
+      # of 10 build-r and upstream-zig runs, 2026-12-05 to 12-07), rounded
+      # up. A hang inside zig build (run 47509685817: 175 min on
+      # macos-15-intel) then fails here, visibly, long before the job's
+      # limit.
       - name: Build R (zig build alone, no autoconf/make)
+        timeout-minutes: 30
         run: pixi run -e ${{ inputs.env }} build ${{ inputs.build_args }}
       # The build's lists (the job's env above): check's gate rewrites
       # .check.list, and a bootstrap that runs again rewrites .stamp.list.
