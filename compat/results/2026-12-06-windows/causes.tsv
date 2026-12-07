@@ -1,0 +1,27 @@
+# The cause of every failure of the 2026-12-06 Windows x64 runs (core-01 to
+# core-05 of compat/lists/2026-12-06 on main 3861e56, -j12, all 71 zig-*
+# libraries in the env from core-03 on) that is not "a dependency failed",
+# read from the install logs and tested by a second install
+# (feat-just-works F45 to F54). compat/causes.R joins it with failures.tsv.
+# leg: a prefix of the leg's name, empty for every leg.
+# cause: library (a system library r-zig does not bring, or one that was not
+# in the env of that run), rust (no Rust toolchain in the Windows env),
+# zig (zig's compiler driver, linker or libc headers), rzig (r-zig's own
+# build step, tools or shell), parallel (the package's makefile is not safe
+# under make -j, which the run sets and install.packages() does not),
+# package (the package's own, on any R with this C++ library),
+# test (the test's doing: its row or its repositories).
+package	leg	cause	detail
+FNN		parallel	the link starts before ANN.o is written; installs with MAKEFLAGS unset (retry, 3 shards)
+tweedie		parallel	a Fortran file is compiled before the module file it uses is written; installs with MAKEFLAGS unset
+cubature		parallel	several ar -rv calls write one archive at once; installs with MAKEFLAGS unset
+rhdf5filters		rzig	a bundled makefile calls gcc by name and R_HOME/bin/toolchain is not on the install's PATH; installs with it there (retry, 2 shards); rhdf5, which it blocks, then fails at its own link for gpgme (F56)
+scs		rzig	a bundled makefile calls ar by name and R_HOME/bin/toolchain is not on the install's PATH; installs with it there
+Rgraphviz		rzig	the bundled Graphviz's configure: uname -s is Windows_NT, no PATH_SEPARATOR, the shell's file test does not see grep.exe, LD=lld, busybox's ar applet; autoconf's site file settles those (F59); then libltdl's header, which Rtools has in its include directory, is missing, and with it there Rgraphviz installs and loads (F61)
+pbdZMQ		zig	the makefile compiles .cpp files with $(CC): zig cc does not add the C++ include directories for a .cpp file ('vector' file not found), gcc does
+reticulate		package	event_loop.cpp uses sig_atomic_t without including <csignal>: libstdc++ brings it in, libc++ does not
+clarabel		rust	configure: rustc was not found on the PATH
+Cairo		library	cairo: zig-cairo was published and not in the env of core-02; with it Cairo installs and loads (F52)
+rjags		library	JAGS (no zig-jags)
+arrow		test	the row's ARROW_USE_PKG_CONFIG=false makes arrow link its own download of a gcc-built libarrow; without it arrow finds zig-arrow by pkg-config, installs and passes its smoke test (F54)
+GO.db		test	an annotation package: the run's repositories do not hold Bioconductor's annotation repository

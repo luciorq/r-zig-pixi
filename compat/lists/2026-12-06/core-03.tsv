@@ -1,0 +1,114 @@
+# 2026-12-06: core.tsv, shard 3 of 5 (every 5th row)
+# Written by compat/make-list.R (see INPUTS beside this file); the columns are
+# those of stress/packages.tsv. Run: STRESS_TSV=<this file> ... stress/stress.R
+package	group	tags	oses	sysdeps	env	timeout_min	expect	smoke	note
+vctrs	t0500	-	all	-	-	30	?	TRUE	CRAN rank 3 of 5715 compiled, 1831551 downloads
+fs	t0500	-	all	-	-	30	?	TRUE	CRAN rank 8 of 5715 compiled, 1640538 downloads
+sass	t0500	-	all	-	-	30	?	TRUE	CRAN rank 13 of 5715 compiled, 1281003 downloads
+xfun	t0500	-	all	-	-	30	?	TRUE	CRAN rank 18 of 5715 compiled, 1180689 downloads
+tidyr	t0500	-	all	-	-	30	?	TRUE	CRAN rank 23 of 5715 compiled, 1076360 downloads
+base64enc	t0500	-	all	-	-	30	?	TRUE	CRAN rank 28 of 5715 compiled, 1022861 downloads
+rappdirs	t0500	-	all	-	-	30	?	TRUE	CRAN rank 33 of 5715 compiled, 975810 downloads
+lme4	t0500	-	all	-	-	30	ok	lme4::fixef(lme4::lmer(Reaction ~ Days + (Days | Subject), lme4::sleepstudy))[2]	CRAN rank 38 of 5715 compiled, 905605 downloads; the row of stress/packages.tsv
+readr	t0500	-	all	-	-	30	?	TRUE	CRAN rank 43 of 5715 compiled, 711357 downloads
+RcppArmadillo	t0500	-	all	-	-	20	ok	RcppArmadillo::fastLm(cbind(1, 1:10), (1:10) * 2)$coefficients[2]	CRAN rank 48 of 5715 compiled, 665795 downloads; the row of stress/packages.tsv
+vroom	t0500	-	all	-	-	30	?	TRUE	CRAN rank 53 of 5715 compiled, 620396 downloads
+ragg	t0500	-	all	freetype@linux freetype@macos libpng@linux libpng@macos libtiff@linux libtiff@macos libjpeg-turbo@linux libjpeg-turbo@macos libwebp-base@linux libwebp-base@macos zig-freetype@windows zig-libpng@windows zig-libtiff@windows zig-libjpeg@windows zig-libwebp@windows	-	20	linux=ok macos=ok windows=ok	{f <- tempfile(fileext = ".png"); ragg::agg_png(f); plot(1); invisible(dev.off()); file.exists(f)}	CRAN rank 58 of 5715 compiled, 593130 downloads; the row of stress/packages.tsv
+sourcetools	t0500	-	all	-	-	30	?	TRUE	CRAN rank 63 of 5715 compiled, 525860 downloads
+brio	t0500	-	all	-	-	30	?	TRUE	CRAN rank 68 of 5715 compiled, 492097 downloads
+minqa	t0500	-	all	-	-	30	?	TRUE	CRAN rank 73 of 5715 compiled, 457197 downloads
+openxlsx	t0500	-	all	-	-	30	?	TRUE	CRAN rank 78 of 5715 compiled, 422589 downloads
+urca	t0500	-	all	-	-	30	?	TRUE	CRAN rank 83 of 5715 compiled, 392835 downloads
+e1071	t0500	-	all	-	-	30	?	TRUE	CRAN rank 88 of 5715 compiled, 356328 downloads
+parallelly	t0500	-	all	-	-	30	?	TRUE	CRAN rank 93 of 5715 compiled, 329950 downloads
+Matrix	t0500	-	all	-	-	30	?	TRUE	CRAN rank 98 of 5715 compiled, 283135 downloads
+roxygen2	t0500	-	all	-	-	30	?	TRUE	CRAN rank 103 of 5715 compiled, 253332 downloads
+sp	t0500	-	all	-	-	30	?	TRUE	CRAN rank 108 of 5715 compiled, 221259 downloads
+survival	t0500	-	all	-	-	30	?	TRUE	CRAN rank 113 of 5715 compiled, 208432 downloads
+wk	t0500	-	all	-	-	30	?	TRUE	CRAN rank 118 of 5715 compiled, 185966 downloads
+covr	t0500	-	all	-	-	30	?	TRUE	CRAN rank 123 of 5715 compiled, 164590 downloads
+profvis	t0500	-	all	-	-	30	?	TRUE	CRAN rank 128 of 5715 compiled, 155361 downloads
+deSolve	t0500	-	all	-	-	30	?	TRUE	CRAN rank 133 of 5715 compiled, 145943 downloads
+hexbin	t0500	-	all	-	-	30	?	TRUE	CRAN rank 138 of 5715 compiled, 132697 downloads
+ape	t0500	-	all	-	-	30	?	TRUE	CRAN rank 143 of 5715 compiled, 125129 downloads
+randomForest	t0500	-	all	-	-	30	?	TRUE	CRAN rank 148 of 5715 compiled, 115401 downloads
+duckdb	t0500	-	all	-	-	120	ok	{con <- DBI::dbConnect(duckdb::duckdb()); x <- DBI::dbGetQuery(con, "select 42 as x")$x; DBI::dbDisconnect(con, shutdown = TRUE); x == 42}	CRAN rank 153 of 5715 compiled, 112260 downloads; the row of stress/packages.tsv
+leaps	t0500	-	all	-	-	30	?	TRUE	CRAN rank 158 of 5715 compiled, 104217 downloads
+mclust	t0500	-	all	-	-	30	?	TRUE	CRAN rank 163 of 5715 compiled, 99685 downloads
+locfit	t0500	-	all	-	-	30	?	TRUE	CRAN rank 168 of 5715 compiled, 97891 downloads
+survey	t0500	-	all	-	-	30	?	TRUE	CRAN rank 173 of 5715 compiled, 93261 downloads
+ucminf	t0500	-	all	-	-	30	?	TRUE	CRAN rank 178 of 5715 compiled, 86293 downloads
+robustbase	t0500	-	all	-	-	30	?	TRUE	CRAN rank 183 of 5715 compiled, 82463 downloads
+lpSolve	t0500	-	all	-	-	30	?	TRUE	CRAN rank 188 of 5715 compiled, 75763 downloads
+jomo	t0500	-	all	-	-	30	?	TRUE	CRAN rank 193 of 5715 compiled, 70083 downloads
+Seurat	t0500	-	all	-	-	30	?	TRUE	CRAN rank 198 of 5715 compiled, 68226 downloads
+pbivnorm	t0500	-	all	-	-	30	?	TRUE	CRAN rank 203 of 5715 compiled, 64668 downloads
+DescTools	t0500	-	all	-	-	30	?	TRUE	CRAN rank 208 of 5715 compiled, 63348 downloads
+ks	t0500	-	all	-	-	30	?	TRUE	CRAN rank 213 of 5715 compiled, 60308 downloads
+dqrng	t0500	-	all	-	-	30	?	TRUE	CRAN rank 218 of 5715 compiled, 58551 downloads
+nleqslv	t0500	-	all	-	-	30	?	TRUE	CRAN rank 223 of 5715 compiled, 57371 downloads
+strucchange	t0500	-	all	-	-	30	?	TRUE	CRAN rank 228 of 5715 compiled, 55961 downloads
+slider	t0500	-	all	-	-	30	?	TRUE	CRAN rank 233 of 5715 compiled, 53605 downloads
+microbenchmark	t0500	-	all	-	-	30	?	TRUE	CRAN rank 238 of 5715 compiled, 51599 downloads
+stringmagic	t0500	-	all	-	-	30	?	TRUE	CRAN rank 243 of 5715 compiled, 49352 downloads
+SnowballC	t0500	-	all	-	-	30	?	TRUE	CRAN rank 248 of 5715 compiled, 48167 downloads
+bigrquery	t0500	-	all	-	-	30	?	TRUE	CRAN rank 253 of 5715 compiled, 46129 downloads
+mapproj	t0500	-	all	-	-	30	?	TRUE	CRAN rank 258 of 5715 compiled, 43816 downloads
+CompQuadForm	t0500	-	all	-	-	30	?	TRUE	CRAN rank 263 of 5715 compiled, 42600 downloads
+rugarch	t0500	-	all	-	-	30	?	TRUE	CRAN rank 268 of 5715 compiled, 41478 downloads
+adegenet	t0500	-	all	-	-	30	?	TRUE	CRAN rank 273 of 5715 compiled, 39247 downloads
+rms	t0500	-	all	-	-	30	?	TRUE	CRAN rank 278 of 5715 compiled, 37599 downloads
+lpSolveAPI	t0500	-	all	-	-	30	?	TRUE	CRAN rank 283 of 5715 compiled, 36677 downloads
+qs2	t0500	-	all	zstd	-	20	ok	identical(qs2::qs_deserialize(qs2::qs_serialize(mtcars)), mtcars)	CRAN rank 288 of 5715 compiled, 34882 downloads; the row of stress/packages.tsv
+mlbench	t0500	-	all	-	-	30	?	TRUE	CRAN rank 293 of 5715 compiled, 33912 downloads
+jsonify	t0500	-	all	-	-	30	?	TRUE	CRAN rank 298 of 5715 compiled, 32376 downloads
+pscl	t0500	-	all	-	-	30	?	TRUE	CRAN rank 303 of 5715 compiled, 31268 downloads
+charport	t0500	-	all	-	-	30	?	TRUE	CRAN rank 308 of 5715 compiled, 29962 downloads
+qgam	t0500	-	all	-	-	30	?	TRUE	CRAN rank 313 of 5715 compiled, 29395 downloads
+DiceDesign	t0500	-	all	-	-	30	?	TRUE	CRAN rank 318 of 5715 compiled, 28687 downloads
+statnet.common	t0500	-	all	-	-	30	?	TRUE	CRAN rank 323 of 5715 compiled, 27446 downloads
+enrichit	t0500	-	all	-	-	30	?	TRUE	CRAN rank 328 of 5715 compiled, 26486 downloads
+RPostgreSQL	t0500	-	all	-	-	30	?	TRUE	CRAN rank 333 of 5715 compiled, 25212 downloads
+RMySQL	t0500	-	all	-	-	30	?	TRUE	CRAN rank 338 of 5715 compiled, 24340 downloads
+webutils	t0500	-	all	-	-	30	?	TRUE	CRAN rank 343 of 5715 compiled, 23151 downloads
+biglm	t0500	-	all	-	-	30	?	TRUE	CRAN rank 348 of 5715 compiled, 22556 downloads
+hdf5r	t0500	-	all	hdf5@linux hdf5@macos zig-hdf5@windows	-	20	linux=ok macos=ok windows=ok	@hdf5r.R	CRAN rank 353 of 5715 compiled, 22244 downloads; the row of stress/packages.tsv
+logistf	t0500	-	all	-	-	30	?	TRUE	CRAN rank 358 of 5715 compiled, 21253 downloads
+ff	t0500	-	all	-	-	30	?	TRUE	CRAN rank 363 of 5715 compiled, 20737 downloads
+muhaz	t0500	-	all	-	-	30	?	TRUE	CRAN rank 368 of 5715 compiled, 20172 downloads
+WGCNA	t0500	-	all	-	-	30	?	TRUE	CRAN rank 373 of 5715 compiled, 18895 downloads
+tweedie	t0500	-	all	-	-	30	?	TRUE	CRAN rank 378 of 5715 compiled, 18424 downloads
+DEoptim	t0500	-	all	-	-	30	?	TRUE	CRAN rank 383 of 5715 compiled, 17992 downloads
+tree	t0500	-	all	-	-	30	?	TRUE	CRAN rank 388 of 5715 compiled, 17595 downloads
+glasso	t0500	-	all	-	-	30	?	TRUE	CRAN rank 393 of 5715 compiled, 17323 downloads
+tiff	t0500	-	all	-	-	30	?	TRUE	CRAN rank 398 of 5715 compiled, 17184 downloads
+feather	t0500	-	all	-	-	30	?	TRUE	CRAN rank 403 of 5715 compiled, 16806 downloads
+iNEXT	t0500	-	all	-	-	30	?	TRUE	CRAN rank 408 of 5715 compiled, 16295 downloads
+spatstat.linnet	t0500	-	all	-	-	30	?	TRUE	CRAN rank 413 of 5715 compiled, 16048 downloads
+bayesm	t0500	-	all	-	-	30	?	TRUE	CRAN rank 418 of 5715 compiled, 15802 downloads
+brglm2	t0500	-	all	-	-	30	?	TRUE	CRAN rank 423 of 5715 compiled, 15430 downloads
+binom	t0500	-	all	-	-	30	?	TRUE	CRAN rank 428 of 5715 compiled, 14854 downloads
+mirt	t0500	-	all	-	-	30	?	TRUE	CRAN rank 433 of 5715 compiled, 14580 downloads
+evd	t0500	-	all	-	-	30	?	TRUE	CRAN rank 438 of 5715 compiled, 14339 downloads
+spatialreg	t0500	-	all	-	-	30	?	TRUE	CRAN rank 443 of 5715 compiled, 13865 downloads
+Epi	t0500	-	all	-	-	30	?	TRUE	CRAN rank 448 of 5715 compiled, 13543 downloads
+actuar	t0500	-	all	-	-	30	?	TRUE	CRAN rank 453 of 5715 compiled, 13314 downloads
+fGarch	t0500	-	all	-	-	30	?	TRUE	CRAN rank 458 of 5715 compiled, 13032 downloads
+umap	t0500	-	all	-	-	30	?	TRUE	CRAN rank 463 of 5715 compiled, 12913 downloads
+gsDesign	t0500	-	all	-	-	30	?	TRUE	CRAN rank 468 of 5715 compiled, 12804 downloads
+BWStest	t0500	-	all	-	-	30	?	TRUE	CRAN rank 473 of 5715 compiled, 12627 downloads
+topicmodels	t0500	-	all	-	-	30	?	TRUE	CRAN rank 478 of 5715 compiled, 12515 downloads
+unmarked	t0500	-	all	-	-	30	?	TRUE	CRAN rank 483 of 5715 compiled, 11895 downloads
+grf	t0500	-	all	-	-	30	?	TRUE	CRAN rank 488 of 5715 compiled, 11531 downloads
+etm	t0500	-	all	-	-	30	?	TRUE	CRAN rank 493 of 5715 compiled, 11175 downloads
+Kendall	t0500	-	all	-	-	30	?	TRUE	CRAN rank 498 of 5715 compiled, 11000 downloads
+Biobase	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 3 of compiled software, score 64775
+S4Arrays	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 8 of compiled software, score 54370
+Rhdf5lib	bioc	-	all	cmake	-	45	ok	Rhdf5lib::getHdf5Version()	Bioconductor 3.24 rank 13 of compiled software, score 28361; the row of stress/packages.tsv
+GenomicAlignments	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 18 of compiled software, score 26992
+sparseMatrixStats	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 23 of compiled software, score 21542
+BiocNeighbors	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 28 of compiled software, score 16932
+impute	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 33 of compiled software, score 14511
+affyio	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 38 of compiled software, score 10713
+metapod	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 43 of compiled software, score 9674
+vsn	bioc	-	all	-	-	30	?	TRUE	Bioconductor 3.24 rank 48 of compiled software, score 7472

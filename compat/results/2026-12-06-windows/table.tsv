@@ -1,0 +1,809 @@
+package	source	rank	downloads	windows-x86_64-tree
+S4Vectors	Bioconductor 3.24	1	75055	ok
+IRanges	Bioconductor 3.24	2	68748	ok
+Biobase	Bioconductor 3.24	3	64775	ok
+XVector	Bioconductor 3.24	4	63790	ok
+SparseArray	Bioconductor 3.24	5	60070	ok
+Biostrings	Bioconductor 3.24	6	59196	ok
+BiocParallel	Bioconductor 3.24	7	58766	ok
+S4Arrays	Bioconductor 3.24	8	54370	ok
+limma	Bioconductor 3.24	9	46825	ok
+edgeR	Bioconductor 3.24	10	33412	ok
+DESeq2	Bioconductor 3.24	11	31854	ok
+Rsamtools	Bioconductor 3.24	12	29938	ok
+Rhdf5lib	Bioconductor 3.24	13	28361	ok
+fgsea	Bioconductor 3.24	14	28118	ok
+Rhtslib	Bioconductor 3.24	15	28011	ok
+rhdf5	Bioconductor 3.24	16	27484	skipped (dependency)
+GOSemSim	Bioconductor 3.24	17	27355	skipped (dependency)
+GenomicAlignments	Bioconductor 3.24	18	26992	ok
+rtracklayer	Bioconductor 3.24	19	26088	ok
+rhdf5filters	Bioconductor 3.24	20	26027	install-failed (package)
+graph	Bioconductor 3.24	21	25470	ok
+beachmat	Bioconductor 3.24	22	22202	ok
+sparseMatrixStats	Bioconductor 3.24	23	21542	ok
+preprocessCore	Bioconductor 3.24	24	19156	ok
+BiocSingular	Bioconductor 3.24	25	19132	ok
+GenomicFeatures	Bioconductor 3.24	26	18869	ok
+cigarillo	Bioconductor 3.24	27	18187	ok
+BiocNeighbors	Bioconductor 3.24	28	16932	ok
+AnnotationHub	Bioconductor 3.24	29	15597	ok
+h5mread	Bioconductor 3.24	30	15394	skipped (dependency)
+genefilter	Bioconductor 3.24	31	15216	ok
+scuttle	Bioconductor 3.24	32	14569	ok
+impute	Bioconductor 3.24	33	14511	ok
+multtest	Bioconductor 3.24	34	14427	ok
+GSVA	Bioconductor 3.24	35	12785	skipped (dependency)
+bluster	Bioconductor 3.24	36	11405	ok
+Rgraphviz	Bioconductor 3.24	37	10984	install-failed (sysdep)
+affyio	Bioconductor 3.24	38	10713	ok
+scran	Bioconductor 3.24	39	10645	ok
+affy	Bioconductor 3.24	40	10602	ok
+sva	Bioconductor 3.24	41	10599	ok
+RBGL	Bioconductor 3.24	42	10497	ok
+metapod	Bioconductor 3.24	43	9674	ok
+pwalign	Bioconductor 3.24	44	9363	ok
+VariantAnnotation	Bioconductor 3.24	45	9235	ok
+ShortRead	Bioconductor 3.24	46	8036	ok
+apeglm	Bioconductor 3.24	47	7987	ok
+vsn	Bioconductor 3.24	48	7472	ok
+pcaMethods	Bioconductor 3.24	49	7306	ok
+glmGamPoi	Bioconductor 3.24	50	6846	skipped (dependency)
+rlang	CRAN	1	2318616	ok
+cli	CRAN	2	2001084	ok
+vctrs	CRAN	3	1831551	ok
+Rcpp	CRAN	4	1823419	ok
+glue	CRAN	5	1718343	ok
+dplyr	CRAN	6	1712817	ok
+magrittr	CRAN	7	1658307	ok
+fs	CRAN	8	1640538	ok
+tibble	CRAN	9	1596158	ok
+RcppEigen	CRAN	10	1539430	ok
+jsonlite	CRAN	11	1460303	ok
+S7	CRAN	12	1330049	ok
+sass	CRAN	13	1281003	ok
+utf8	CRAN	14	1273355	ok
+isoband	CRAN	15	1243692	ok
+curl	CRAN	16	1214790	ok
+farver	CRAN	17	1202382	ok
+xfun	CRAN	18	1180689	ok
+purrr	CRAN	19	1153746	ok
+RcppParallel	CRAN	20	1108799	ok
+digest	CRAN	21	1104979	ok
+processx	CRAN	22	1095587	ok
+tidyr	CRAN	23	1076360	ok
+stringi	CRAN	24	1067320	ok
+htmltools	CRAN	25	1042513	ok
+tidyselect	CRAN	26	1035151	ok
+mime	CRAN	27	1024319	ok
+base64enc	CRAN	28	1022861	ok
+ps	CRAN	29	1020153	ok
+StanHeaders	CRAN	30	1018545	ok
+fastmap	CRAN	31	1000813	ok
+cachem	CRAN	32	986131	ok
+rappdirs	CRAN	33	975810	ok
+rstan	CRAN	34	967569	ok
+yaml	CRAN	35	944121	ok
+backports	CRAN	36	926498	ok
+readxl	CRAN	37	909913	ok
+lme4	CRAN	38	905605	ok
+openssl	CRAN	39	896235	ok
+data.table	CRAN	40	787665	ok
+xml2	CRAN	41	761019	ok
+zoo	CRAN	42	727285	ok
+readr	CRAN	43	711357	ok
+later	CRAN	44	692164	ok
+testthat	CRAN	45	689021	ok
+checkmate	CRAN	46	678572	ok
+bit64	CRAN	47	668082	ok
+RcppArmadillo	CRAN	48	665795	ok
+askpass	CRAN	49	659069	ok
+sys	CRAN	50	655269	ok
+httpuv	CRAN	51	631665	ok
+matrixStats	CRAN	52	627398	ok
+vroom	CRAN	53	620396	ok
+bit	CRAN	54	617069	ok
+textshaping	CRAN	55	614362	ok
+lubridate	CRAN	56	605662	ok
+systemfonts	CRAN	57	601703	ok
+ragg	CRAN	58	593130	ok
+commonmark	CRAN	59	581966	ok
+tzdb	CRAN	60	578186	ok
+diffobj	CRAN	61	569457	ok
+timechange	CRAN	62	554571	ok
+sourcetools	CRAN	63	525860	ok
+colorspace	CRAN	64	513677	ok
+lmtest	CRAN	65	513577	ok
+igraph	CRAN	66	513565	ok
+plyr	CRAN	67	504261	ok
+brio	CRAN	68	492097	ok
+nloptr	CRAN	69	476954	ok
+reshape2	CRAN	70	472693	ok
+rbibutils	CRAN	71	465689	ok
+terra	CRAN	72	465643	ok
+minqa	CRAN	73	457197	ok
+lazyeval	CRAN	74	453572	ok
+forecast	CRAN	75	448843	ok
+QuickJSR	CRAN	76	448259	ok
+haven	CRAN	77	441596	ok
+openxlsx	CRAN	78	422589	ok
+quantreg	CRAN	79	419655	ok
+tensorA	CRAN	80	412084	ok
+mvtnorm	CRAN	81	406101	ok
+ggrepel	CRAN	82	405914	ok
+urca	CRAN	83	392835	ok
+quadprog	CRAN	84	392579	ok
+fracdiff	CRAN	85	386736	ok
+SparseM	CRAN	86	365625	ok
+zip	CRAN	87	356710	ok
+e1071	CRAN	88	356328	ok
+uuid	CRAN	89	348212	ok
+proxy	CRAN	90	336982	ok
+litedown	CRAN	91	334750	ok
+png	CRAN	92	331126	ok
+parallelly	CRAN	93	329950	ok
+sf	CRAN	94	319159	ok
+Deriv	CRAN	95	310598	ok
+V8	CRAN	96	297204	ok
+writexl	CRAN	97	288624	ok
+Matrix	CRAN	98	283135	ok
+pak	CRAN	99	282151	ok
+xts	CRAN	100	265578	ok
+gtools	CRAN	101	263807	ok
+bitops	CRAN	102	253677	ok
+roxygen2	CRAN	103	253332	ok
+MASS	CRAN	104	245928	ok
+glmnet	CRAN	105	233723	ok
+ggdist	CRAN	106	231368	ok
+watcher	CRAN	107	222387	ok
+sp	CRAN	108	221259	ok
+XML	CRAN	109	220380	ok
+s2	CRAN	110	215755	ok
+units	CRAN	111	211537	ok
+Hmisc	CRAN	112	209305	ok
+survival	CRAN	113	208432	ok
+nlme	CRAN	114	205599	ok
+classInt	CRAN	115	203614	ok
+maps	CRAN	116	200341	ok
+gdtools	CRAN	117	188847	ok
+wk	CRAN	118	185966	ok
+arrow	CRAN	119	185646	install-failed (abi)
+RSQLite	CRAN	120	182710	ok
+jpeg	CRAN	121	176876	ok
+mnormt	CRAN	122	170274	ok
+covr	CRAN	123	164590	ok
+gert	CRAN	124	163960	ok
+rdtools	CRAN	125	163669	ok
+mgcv	CRAN	126	161148	ok
+svglite	CRAN	127	159981	ok
+profvis	CRAN	128	155361	ok
+statmod	CRAN	129	153208	ok
+lattice	CRAN	130	152076	ok
+irlba	CRAN	131	151736	ok
+reticulate	CRAN	132	147129	install-failed (package)
+deSolve	CRAN	133	145943	ok
+fansi	CRAN	134	145097	ok
+caret	CRAN	135	138865	ok
+cluster	CRAN	136	136681	ok
+sparsevctrs	CRAN	137	133036	ok
+hexbin	CRAN	138	132697	ok
+pROC	CRAN	139	132232	ok
+RCurl	CRAN	140	128797	ok
+RcppTOML	CRAN	141	128728	ok
+vegan	CRAN	142	127032	ok
+ape	CRAN	143	125129	ok
+prodlim	CRAN	144	119608	ok
+ipred	CRAN	145	118787	ok
+caTools	CRAN	146	117632	ok
+clock	CRAN	147	116550	ok
+randomForest	CRAN	148	115401	ok
+FactoMineR	CRAN	149	114849	ok
+tseries	CRAN	150	114349	ok
+FNN	CRAN	151	113404	install-failed (package)
+ncdf4	CRAN	152	112386	ok
+duckdb	CRAN	153	112260	ok
+ggforce	CRAN	154	109502	ok
+showtext	CRAN	155	106905	ok
+class	CRAN	156	106848	ok
+sysfonts	CRAN	157	106280	ok
+leaps	CRAN	158	104217	ok
+gower	CRAN	159	103600	ok
+TTR	CRAN	160	103205	ok
+nnet	CRAN	161	101420	ok
+signal	CRAN	162	99886	ok
+mclust	CRAN	163	99685	ok
+rjson	CRAN	164	99341	ok
+polyclip	CRAN	165	99240	ok
+deldir	CRAN	166	98750	ok
+rpart	CRAN	167	98393	ok
+locfit	CRAN	168	97891	ok
+yardstick	CRAN	169	96955	ok
+filelock	CRAN	170	96881	ok
+ordinal	CRAN	171	94709	ok
+tweenr	CRAN	172	93476	ok
+survey	CRAN	173	93261	ok
+raster	CRAN	174	92068	ok
+foreign	CRAN	175	91840	ok
+expm	CRAN	176	90545	ok
+mice	CRAN	177	90243	ok
+ucminf	CRAN	178	86293	ok
+KernSmooth	CRAN	179	86107	ok
+ranger	CRAN	180	83814	ok
+magick	CRAN	181	83431	ok
+ggiraph	CRAN	182	83344	ok
+robustbase	CRAN	183	82463	ok
+spam	CRAN	184	79847	ok
+gridtext	CRAN	185	79348	ok
+RSpectra	CRAN	186	77039	ok
+gmp	CRAN	187	76912	ok
+lpSolve	CRAN	188	75763	ok
+fastmatch	CRAN	189	72760	ok
+xgboost	CRAN	190	72612	ok
+kernlab	CRAN	191	71011	ok
+pan	CRAN	192	70508	ok
+jomo	CRAN	193	70083	ok
+dotCall64	CRAN	194	69196	ok
+TMB	CRAN	195	68884	ok
+RANN	CRAN	196	68670	ok
+uwot	CRAN	197	68640	skipped (dependency)
+Seurat	CRAN	198	68226	skipped (dependency)
+flashClust	CRAN	199	67714	ok
+spatstat.utils	CRAN	200	65455	ok
+bdsmatrix	CRAN	201	65113	ok
+rgl	CRAN	202	64678	ok
+pbivnorm	CRAN	203	64668	ok
+vdiffr	CRAN	204	64581	ok
+odbc	CRAN	205	64464	ok
+graphlayouts	CRAN	206	63891	ok
+Rtsne	CRAN	207	63482	ok
+DescTools	CRAN	208	63348	ok
+pdftools	CRAN	209	62895	ok
+ggraph	CRAN	210	62434	ok
+spdep	CRAN	211	61365	ok
+tidygraph	CRAN	212	60605	ok
+ks	CRAN	213	60308	skipped (dependency)
+restfulr	CRAN	214	59973	ok
+clue	CRAN	215	59814	ok
+slam	CRAN	216	59602	ok
+rJava	CRAN	217	58811	ok
+dqrng	CRAN	218	58551	ok
+stringdist	CRAN	219	58315	ok
+hunspell	CRAN	220	58285	ok
+spatstat.geom	CRAN	221	57776	ok
+sitmo	CRAN	222	57474	ok
+nleqslv	CRAN	223	57371	ok
+glmmTMB	CRAN	224	56842	ok
+ade4	CRAN	225	56689	ok
+rootSolve	CRAN	226	56418	ok
+RcppAnnoy	CRAN	227	56206	ok
+strucchange	CRAN	228	55961	ok
+spatial	CRAN	229	55908	ok
+websocket	CRAN	230	55640	ok
+fixest	CRAN	231	55397	ok
+qpdf	CRAN	232	55157	ok
+slider	CRAN	233	53605	ok
+RcppThread	CRAN	234	53598	ok
+libcoin	CRAN	235	53324	ok
+lmom	CRAN	236	52783	ok
+warp	CRAN	237	52285	ok
+microbenchmark	CRAN	238	51599	ok
+collapse	CRAN	239	51215	ok
+gld	CRAN	240	50615	ok
+RTMB	CRAN	241	49822	ok
+Rsolnp	CRAN	242	49564	ok
+stringmagic	CRAN	243	49352	ok
+interp	CRAN	244	48957	ok
+dbscan	CRAN	245	48705	ok
+spatstat.random	CRAN	246	48561	ok
+coin	CRAN	247	48355	ok
+SnowballC	CRAN	248	48167	ok
+SeuratObject	CRAN	249	47959	ok
+chron	CRAN	250	47279	ok
+truncnorm	CRAN	251	46760	ok
+spatstat.explore	CRAN	252	46189	ok
+bigrquery	CRAN	253	46129	ok
+spatstat.univar	CRAN	254	46033	ok
+partykit	CRAN	255	44526	ok
+fields	CRAN	256	44266	ok
+Cairo	CRAN	257	44064	install-failed (package)
+mapproj	CRAN	258	43816	ok
+RcppHNSW	CRAN	259	43668	ok
+pcaPP	CRAN	260	43431	ok
+ModelMetrics	CRAN	261	43175	ok
+nanonext	CRAN	262	42956	ok
+CompQuadForm	CRAN	263	42600	ok
+gam	CRAN	264	42547	ok
+torch	CRAN	265	42342	ok
+marquee	CRAN	266	42226	ok
+pander	CRAN	267	41897	ok
+rugarch	CRAN	268	41478	skipped (dependency)
+beeswarm	CRAN	269	41471	ok
+VGAM	CRAN	270	40738	ok
+multicool	CRAN	271	39848	ok
+sctransform	CRAN	272	39613	ok
+adegenet	CRAN	273	39247	ok
+gbm	CRAN	274	39193	ok
+sfheaders	CRAN	275	38397	ok
+RPostgres	CRAN	276	38109	ok
+RhpcBLASctl	CRAN	277	38038	ok
+rms	CRAN	278	37599	ok
+languageserver	CRAN	279	37414	ok
+geometries	CRAN	280	37402	ok
+rjags	CRAN	281	36902	install-failed (package)
+scattermore	CRAN	282	36742	ok
+lpSolveAPI	CRAN	283	36677	ok
+spatstat.sparse	CRAN	284	36637	ok
+lobstr	CRAN	285	36473	ok
+urltools	CRAN	286	36052	ok
+gap	CRAN	287	35041	ok
+qs2	CRAN	288	34882	ok
+tm	CRAN	289	34870	ok
+triebeard	CRAN	290	34423	ok
+exactRankTests	CRAN	291	34353	ok
+admisc	CRAN	292	34057	ok
+mlbench	CRAN	293	33912	ok
+tokenizers	CRAN	294	33874	ok
+rstanarm	CRAN	295	32714	ok
+bnlearn	CRAN	296	32505	ok
+goftest	CRAN	297	32460	ok
+jsonify	CRAN	298	32376	ok
+nnls	CRAN	299	32292	ok
+geojsonsf	CRAN	300	32174	ok
+geosphere	CRAN	301	31511	ok
+rsvg	CRAN	302	31379	ok
+pscl	CRAN	303	31268	ok
+TSP	CRAN	304	30716	ok
+Rmpfr	CRAN	305	30357	ok
+network	CRAN	306	30347	ok
+sodium	CRAN	307	30343	ok
+charport	CRAN	308	29962	ok
+scam	CRAN	309	29957	ok
+anytime	CRAN	310	29939	ok
+gsl	CRAN	311	29723	ok
+polspline	CRAN	312	29570	ok
+qgam	CRAN	313	29395	ok
+cmprsk	CRAN	314	29271	ok
+minpack.lm	CRAN	315	29007	ok
+maxstat	CRAN	316	28978	ok
+qap	CRAN	317	28748	ok
+DiceDesign	CRAN	318	28687	ok
+GauPro	CRAN	319	28082	ok
+PerformanceAnalytics	CRAN	320	27998	ok
+lwgeom	CRAN	321	27856	ok
+collections	CRAN	322	27527	ok
+statnet.common	CRAN	323	27446	ok
+seriation	CRAN	324	27338	ok
+geepack	CRAN	325	27279	ok
+pingr	CRAN	326	26800	ok
+wordcloud	CRAN	327	26617	ok
+enrichit	CRAN	328	26486	ok
+MCMCpack	CRAN	329	26114	ok
+sna	CRAN	330	25977	ok
+fBasics	CRAN	331	25947	ok
+lbfgs	CRAN	332	25341	ok
+RPostgreSQL	CRAN	333	25212	ok
+nanoparquet	CRAN	334	25127	ok
+git2r	CRAN	335	24905	ok
+msm	CRAN	336	24764	ok
+fastICA	CRAN	337	24380	ok
+RMySQL	CRAN	338	24340	ok
+gss	CRAN	339	24244	ok
+seqinr	CRAN	340	23878	ok
+hypergeo	CRAN	341	23839	ok
+nanoarrow	CRAN	342	23453	ok
+webutils	CRAN	343	23151	ok
+memuse	CRAN	344	23139	ok
+RcppML	CRAN	345	23082	ok
+phangorn	CRAN	346	22774	ok
+extraDistr	CRAN	347	22693	ok
+biglm	CRAN	348	22556	ok
+RcppRoll	CRAN	349	22480	ok
+EnvStats	CRAN	350	22443	ok
+contfrac	CRAN	351	22326	ok
+MatchIt	CRAN	352	22322	ok
+hdf5r	CRAN	353	22244	ok
+fdrtool	CRAN	354	22222	ok
+shinytest2	CRAN	355	22221	ok
+Rfast	CRAN	356	21536	ok
+fastGHQuad	CRAN	357	21343	ok
+logistf	CRAN	358	21253	ok
+geometry	CRAN	359	21160	ok
+pbdZMQ	CRAN	360	20960	install-failed (package)
+qgraph	CRAN	361	20915	ok
+gstat	CRAN	362	20808	skipped (dependency)
+ff	CRAN	363	20737	ok
+webfakes	CRAN	364	20649	ok
+yyjsonr	CRAN	365	20552	ok
+imputeTS	CRAN	366	20327	ok
+rrcov	CRAN	367	20190	ok
+muhaz	CRAN	368	20172	ok
+betareg	CRAN	369	20029	ok
+paws.common	CRAN	370	19660	ok
+bench	CRAN	371	19541	ok
+BayesFactor	CRAN	372	19533	ok
+WGCNA	CRAN	373	18895	ok
+SuppDists	CRAN	374	18842	ok
+sem	CRAN	375	18835	ok
+party	CRAN	376	18791	ok
+norm	CRAN	377	18454	ok
+tweedie	CRAN	378	18424	install-failed (package)
+AlgDesign	CRAN	379	18261	ok
+bigmemory	CRAN	380	18239	ok
+RJSONIO	CRAN	381	18137	ok
+RcppNumerical	CRAN	382	18114	ok
+DEoptim	CRAN	383	17992	ok
+fastcluster	CRAN	384	17840	ok
+mixsqp	CRAN	385	17827	ok
+RODBC	CRAN	386	17755	ok
+base64url	CRAN	387	17694	ok
+tree	CRAN	388	17595	ok
+cubature	CRAN	389	17544	install-failed (package)
+intervals	CRAN	390	17528	ok
+arules	CRAN	391	17482	ok
+gifski	CRAN	392	17363	ok
+glasso	CRAN	393	17323	ok
+harmony	CRAN	394	17304	ok
+splines2	CRAN	395	17292	ok
+NMF	CRAN	396	17235	ok
+estimatr	CRAN	397	17215	ok
+tiff	CRAN	398	17184	ok
+readstata13	CRAN	399	17160	ok
+zigg	CRAN	400	17048	ok
+mstate	CRAN	401	17038	ok
+diptest	CRAN	402	16942	ok
+feather	CRAN	403	16806	ok
+getPass	CRAN	404	16545	ok
+quanteda	CRAN	405	16498	ok
+spatstat.model	CRAN	406	16318	ok
+otelsdk	CRAN	407	16303	ok
+iNEXT	CRAN	408	16295	ok
+hetGP	CRAN	409	16267	ok
+spacefillr	CRAN	410	16186	ok
+mcmc	CRAN	411	16127	ok
+earth	CRAN	412	16067	ok
+spatstat.linnet	CRAN	413	16048	ok
+gamlss.dist	CRAN	414	16041	ok
+PMCMRplus	CRAN	415	15966	ok
+pbmcapply	CRAN	416	15955	ok
+energy	CRAN	417	15867	ok
+bayesm	CRAN	418	15802	ok
+satellite	CRAN	419	15678	ok
+BiasedUrn	CRAN	420	15596	ok
+highs	CRAN	421	15593	ok
+scoringRules	CRAN	422	15582	ok
+brglm2	CRAN	423	15430	ok
+openxlsx2	CRAN	424	15286	ok
+splancs	CRAN	425	15269	ok
+VIM	CRAN	426	15126	ok
+osqp	CRAN	427	14957	ok
+binom	CRAN	428	14854	ok
+rstpm2	CRAN	429	14777	ok
+flexsurv	CRAN	430	14771	ok
+fastglm	CRAN	431	14711	ok
+keyring	CRAN	432	14704	ok
+mirt	CRAN	433	14580	ok
+compositions	CRAN	434	14576	ok
+CVXR	CRAN	435	14539	skipped (dependency)
+gamlss	CRAN	436	14501	ok
+rvg	CRAN	437	14416	ok
+evd	CRAN	438	14339	ok
+audio	CRAN	439	14311	ok
+sets	CRAN	440	14129	ok
+lhs	CRAN	441	14115	ok
+kSamples	CRAN	442	14057	ok
+spatialreg	CRAN	443	13865	ok
+lsoda	CRAN	444	13739	ok
+mets	CRAN	445	13675	ok
+ash	CRAN	446	13672	ok
+hdrcde	CRAN	447	13621	skipped (dependency)
+Epi	CRAN	448	13543	ok
+DistributionUtils	CRAN	449	13540	ok
+Cubist	CRAN	450	13436	ok
+coxme	CRAN	451	13351	ok
+riskRegression	CRAN	452	13332	ok
+actuar	CRAN	453	13314	ok
+timereg	CRAN	454	13193	ok
+transformr	CRAN	455	13100	ok
+leidenbase	CRAN	456	13090	ok
+partitions	CRAN	457	13076	ok
+fGarch	CRAN	458	13032	ok
+gee	CRAN	459	13029	ok
+BBmisc	CRAN	460	12963	ok
+micsr	CRAN	461	12928	ok
+secretbase	CRAN	462	12928	ok
+umap	CRAN	463	12913	skipped (dependency)
+fmesher	CRAN	464	12896	ok
+lars	CRAN	465	12864	ok
+DRDID	CRAN	466	12857	ok
+clarabel	CRAN	467	12821	install-failed (package)
+gsDesign	CRAN	468	12804	ok
+Rglpk	CRAN	469	12801	ok
+scs	CRAN	470	12762	install-failed (package)
+decor	CRAN	471	12708	ok
+mlr3misc	CRAN	472	12683	ok
+BWStest	CRAN	473	12627	ok
+exactextractr	CRAN	474	12619	ok
+expint	CRAN	475	12619	ok
+RMariaDB	CRAN	476	12545	ok
+qqconf	CRAN	477	12542	ok
+topicmodels	CRAN	478	12515	ok
+OpenMx	CRAN	479	12514	ok
+mixtools	CRAN	480	12141	ok
+copula	CRAN	481	11958	ok
+C50	CRAN	482	11905	ok
+unmarked	CRAN	483	11895	ok
+gmm	CRAN	484	11844	ok
+DiceKriging	CRAN	485	11784	ok
+av	CRAN	486	11694	ok
+memisc	CRAN	487	11598	ok
+grf	CRAN	488	11531	ok
+tgp	CRAN	489	11520	ok
+Rttf2pt1	CRAN	490	11343	ok
+ashr	CRAN	491	11211	ok
+fasttime	CRAN	492	11203	ok
+etm	CRAN	493	11175	ok
+randtoolbox	CRAN	494	11165	ok
+padr	CRAN	495	11133	ok
+BMisc	CRAN	496	11110	ok
+lfe	CRAN	497	11023	ok
+Kendall	CRAN	498	11000	ok
+descr	CRAN	499	10984	ok
+stringfish	CRAN	500	10964	ok
+rngWELL	CRAN	506	10751	ok
+rpf	CRAN	512	10379	ok
+pspline	CRAN	520	9973	ok
+dcurver	CRAN	530	9497	ok
+mco	CRAN	835	3319	ok
+abind	dependency only			ok
+ADGofTest	dependency only			ok
+annotate	dependency only			ok
+AnnotationDbi	dependency only			ok
+arg	dependency only			ok
+arm	dependency only			ok
+AsioHeaders	dependency only			ok
+assertthat	dependency only			ok
+assorthead	dependency only			ok
+bayesplot	dependency only			ok
+bbmle	dependency only			ok
+beepr	dependency only			ok
+BH	dependency only			ok
+bigD	dependency only			ok
+bigmemory.sri	dependency only			ok
+BiocBaseUtils	dependency only			ok
+BiocFileCache	dependency only			ok
+BiocGenerics	dependency only			ok
+BiocIO	dependency only			ok
+biocmake	dependency only			ok
+BiocManager	dependency only			ok
+BiocVersion	dependency only			ok
+blob	dependency only			ok
+boot	dependency only			ok
+brew	dependency only			ok
+broom	dependency only			ok
+BSgenome	dependency only			ok
+bslib	dependency only			ok
+ca	dependency only			ok
+callr	dependency only			ok
+car	dependency only			ok
+carData	dependency only			ok
+cellranger	dependency only			ok
+chromote	dependency only			ok
+clipr	dependency only			ok
+coda	dependency only			ok
+codetools	dependency only			ok
+colourpicker	dependency only			ok
+coro	dependency only			ok
+corpcor	dependency only			ok
+cowplot	dependency only			ok
+cpp11	dependency only			ok
+crayon	dependency only			ok
+credentials	dependency only			ok
+crosstalk	dependency only			ok
+cvar	dependency only			ok
+DBI	dependency only			ok
+dbplyr	dependency only			ok
+DelayedArray	dependency only			ok
+DelayedMatrixStats	dependency only			ok
+DEoptimR	dependency only			ok
+desc	dependency only			ok
+dfidx	dependency only			ok
+diagram	dependency only			ok
+dir.expiry	dependency only			ok
+distributional	dependency only			ok
+doBy	dependency only			ok
+doParallel	dependency only			ok
+dreamerr	dependency only			ok
+DT	dependency only			ok
+dygraphs	dependency only			ok
+dynamicTreeCut	dependency only			ok
+ellipse	dependency only			ok
+elliptic	dependency only			ok
+emdbook	dependency only			ok
+emmeans	dependency only			ok
+enrichwith	dependency only			ok
+estimability	dependency only			ok
+etrunct	dependency only			ok
+evaluate	dependency only			ok
+Exact	dependency only			ok
+fastDummies	dependency only			ok
+flexmix	dependency only			ok
+fontawesome	dependency only			ok
+fontBitstreamVera	dependency only			ok
+fontLiberation	dependency only			ok
+fontquiver	dependency only			ok
+forcats	dependency only			ok
+foreach	dependency only			ok
+formatR	dependency only			ok
+Formula	dependency only			ok
+formula.tools	dependency only			ok
+futile.logger	dependency only			ok
+futile.options	dependency only			ok
+future	dependency only			ok
+future.apply	dependency only			ok
+gamlss.data	dependency only			ok
+gap.datasets	dependency only			ok
+gargle	dependency only			ok
+gbutils	dependency only			ok
+gclus	dependency only			ok
+GeneralizedHyperbolic	dependency only			ok
+generics	dependency only			ok
+GenomicRanges	dependency only			ok
+ggplot2	dependency only			ok
+ggridges	dependency only			ok
+ggtext	dependency only			ok
+globals	dependency only			ok
+GO.db	dependency only			unavailable (network)
+GPArotation	dependency only			ok
+gridBase	dependency only			ok
+gridExtra	dependency only			ok
+GSEABase	dependency only			ok
+gt	dependency only			ok
+gtable	dependency only			ok
+hardhat	dependency only			ok
+HDF5Array	dependency only			skipped (dependency)
+here	dependency only			ok
+highr	dependency only			ok
+hms	dependency only			ok
+htmlTable	dependency only			ok
+htmlwidgets	dependency only			ok
+httr	dependency only			ok
+httr2	dependency only			ok
+hwriter	dependency only			ok
+ica	dependency only			ok
+inline	dependency only			ok
+insight	dependency only			ok
+inum	dependency only			ok
+invgamma	dependency only			ok
+ISOcodes	dependency only			ok
+iterators	dependency only			ok
+jquerylib	dependency only			ok
+juicyjuice	dependency only			ok
+KEGGREST	dependency only			ok
+knitr	dependency only			ok
+labeling	dependency only			ok
+laeken	dependency only			ok
+lambda.r	dependency only			ok
+latticeExtra	dependency only			ok
+lava	dependency only			ok
+lavaan	dependency only			ok
+LearnBayes	dependency only			ok
+lifecycle	dependency only			ok
+linprog	dependency only			ok
+listenv	dependency only			ok
+loo	dependency only			ok
+magic	dependency only			ok
+maptree	dependency only			ok
+marginaleffects	dependency only			ok
+markdown	dependency only			ok
+MatrixGenerics	dependency only			ok
+MatrixModels	dependency only			ok
+memoise	dependency only			ok
+mi	dependency only			ok
+miniUI	dependency only			ok
+mitools	dependency only			ok
+mixopt	dependency only			ok
+modelr	dependency only			ok
+modeltools	dependency only			ok
+multcomp	dependency only			ok
+multcompView	dependency only			ok
+NLP	dependency only			ok
+nortest	dependency only			ok
+numDeriv	dependency only			ok
+officer	dependency only			ok
+operator.tools	dependency only			ok
+otel	dependency only			ok
+patchwork	dependency only			ok
+pbapply	dependency only			ok
+pbkrtest	dependency only			ok
+permute	dependency only			ok
+pillar	dependency only			ok
+pixmap	dependency only			ok
+pkgbuild	dependency only			ok
+pkgconfig	dependency only			ok
+pkgload	dependency only			ok
+plotly	dependency only			ok
+plotmo	dependency only			ok
+plotrix	dependency only			ok
+pls	dependency only			ok
+polynom	dependency only			ok
+posterior	dependency only			ok
+pracma	dependency only			ok
+praise	dependency only			ok
+prettyunits	dependency only			ok
+profmem	dependency only			ok
+progress	dependency only			ok
+progressr	dependency only			ok
+promises	dependency only			ok
+psych	dependency only			ok
+Publish	dependency only			ok
+quantmod	dependency only			ok
+R.methodsS3	dependency only			ok
+R.oo	dependency only			ok
+R.utils	dependency only			ok
+r2rtf	dependency only			ok
+R6	dependency only			ok
+rapidjsonr	dependency only			ok
+RColorBrewer	dependency only			ok
+RcppProgress	dependency only			ok
+Rdpack	dependency only			ok
+reactable	dependency only			ok
+reactR	dependency only			ok
+recipes	dependency only			ok
+reformulas	dependency only			ok
+registry	dependency only			ok
+rematch	dependency only			ok
+rex	dependency only			ok
+rmarkdown	dependency only			ok
+rngtools	dependency only			ok
+rprojroot	dependency only			ok
+rstantools	dependency only			ok
+rstudioapi	dependency only			ok
+rsvd	dependency only			ok
+safetensors	dependency only			ok
+sandwich	dependency only			ok
+ScaledMatrix	dependency only			ok
+scales	dependency only			ok
+scatterplot3d	dependency only			ok
+segmented	dependency only			ok
+Seqinfo	dependency only			ok
+sessioninfo	dependency only			ok
+sftime	dependency only			ok
+shape	dependency only			ok
+shiny	dependency only			ok
+shinyjs	dependency only			ok
+shinystan	dependency only			ok
+shinythemes	dependency only			ok
+showtextdb	dependency only			ok
+SimDesign	dependency only			ok
+SingleCellExperiment	dependency only			ok
+SkewHyperbolic	dependency only			ok
+snow	dependency only			ok
+spacetime	dependency only			ok
+SpatialExperiment	dependency only			ok
+spatstat.data	dependency only			ok
+spd	dependency only			ok
+spData	dependency only			ok
+splitfngr	dependency only			ok
+SQUAREM	dependency only			ok
+stabledist	dependency only			ok
+stars	dependency only			ok
+stinepack	dependency only			ok
+stopwords	dependency only			ok
+stringr	dependency only			ok
+SummarizedExperiment	dependency only			ok
+tensor	dependency only			ok
+TH.data	dependency only			ok
+threejs	dependency only			ok
+timeDate	dependency only			ok
+timeSeries	dependency only			ok
+tinytable	dependency only			ok
+tinytex	dependency only			ok
+trust	dependency only			ok
+vcd	dependency only			ok
+viridis	dependency only			ok
+viridisLite	dependency only			ok
+waldo	dependency only			ok
+withr	dependency only			ok
+xmlparsedata	dependency only			ok
+xtable	dependency only			ok
+yulab.utils	dependency only			ok

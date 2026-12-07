@@ -1,0 +1,27 @@
+written: 2026-12-04 02:07 UTC (from the inputs of a first writing, 02:05 UTC; byte-identical lists)
+CRAN: https://cloud.r-project.org/web/packages/packages.rds: 25906 packages, 5715 with NeedsCompilation: yes
+downloads: https://cranlogs.r-pkg.org/downloads/total/last-month/<names>, 15 requests; period 2026-11-03 2026-12-02
+no download count (ranked last, 0): 0
+Bioconductor 3.24: https://bioconductor.org/packages/3.24/bioc/VIEWS (NeedsCompilation: yes: 541) and https://bioconductor.org/packages/stats/bioc/bioc_pkg_scores.tab (Download_score)
+lists: core.tsv 550, rest-01.tsv 326, rest-02.tsv 326, rest-03.tsv 326, rest-04.tsv 326, rest-05.tsv 326, rest-06.tsv 326, rest-07.tsv 326, rest-08.tsv 326, rest-09.tsv 326, rest-10.tsv 326, rest-11.tsv 326, rest-12.tsv 326, rest-13.tsv 326, rest-14.tsv 326, rest-15.tsv 326, rest-16.tsv 325
+rows taken from stress/packages.tsv: 45
+inputs (md5):
+  34438bf1fbd55489b8614d0378c90ce3  bioc-config.yaml
+  b6521fa4f9c9c956dcdc76040c5319bc  bioc-scores.tab
+  b92c4a412b69f7378d342866ee4bbec4  bioc-VIEWS
+  fcddc9202ba1a105f06b17cdd4fc3379  cran-packages.rds
+  d33bc07734497183586becbd9ee65b25  cranlogs-01.json
+  7b26d5fb44bb52d41ad29163dcfe16cd  cranlogs-02.json
+  d2266f0bf5214626d0a972adb4a7263e  cranlogs-03.json
+  6d33bab4664a15166aeac264b0bcc407  cranlogs-04.json
+  5fa2de46ad5e63877b4ad4805690753d  cranlogs-05.json
+  554358443b83d84edc57da470b51e9c5  cranlogs-06.json
+  c9fec4f07cd8eeaf2bf1d29aa546f80b  cranlogs-07.json
+  a688db4d62c7ace9443d24c67a5efc19  cranlogs-08.json
+  0dc4e317e59974c3db902bc16feca85f  cranlogs-09.json
+  5e1d4ab7fe322c59d2cc0b0366194b28  cranlogs-10.json
+  1ba6639d8978eb737804b6ac8bb6980d  cranlogs-11.json
+  979ce87930014f47ed254f2711ee0be5  cranlogs-12.json
+  6b73ac3d961738debb9252f0676ac434  cranlogs-13.json
+  2c0f3dc5316873660835f9e9a00b9cf9  cranlogs-14.json
+  da9f3c205fa871edc78080ed7f36481f  cranlogs-15.json
