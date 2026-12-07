@@ -1,0 +1,72 @@
+name: A package does not build
+description: An R package fails to install from source, or installs and does not load, with r-zig
+title: "<package> <version> on <platform>: <first error>"
+labels: ["package"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Check the compatibility table first (compat/results/ in the
+        repository): a known failure is listed there with its cause.
+  - type: input
+    id: package
+    attributes:
+      label: Package and version
+      description: And where it comes from, if not CRAN (Bioconductor, a repository URL, a GitHub repository)
+      placeholder: "sf 1.0-21 (CRAN)"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - linux-64
+        - linux-aarch64
+        - osx-64
+        - osx-arm64
+        - win-64
+        - win-arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: How r-zig was installed
+      options:
+        - conda packages (prefix.dev universe)
+        - Python wheels
+        - a standalone archive
+        - built from this repository
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: r-zig build
+      description: "`R.version.string`, and for conda the build of r-zig-slim (`pixi list r-zig-slim`)"
+      placeholder: "R version 4.6.2, r-zig-slim 4.6.2 zig_15"
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: The first error
+      description: The first line of the install output that says error, with a few lines around it
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The whole log
+      description: >-
+        The output of `install.packages("<package>", type = "source")` or
+        `R CMD INSTALL`, pasted or attached. Add what `R CMD config CC`
+        prints.
+      render: text
+  - type: textarea
+    id: syslibs
+    attributes:
+      label: System libraries
+      description: Does the package need a library outside R (libxml2, GDAL, ...)? Where does yours come from (a conda environment, zig-* packages, the system)?

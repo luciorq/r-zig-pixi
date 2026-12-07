@@ -1,0 +1,546 @@
+leg	package	role	group	version	status	class	expect	minutes	first_error	run
+linux-x86_64-tree-conda-zig	abn	target	t2000	3.1.13	skipped	dependency	?	0	failed dependency: Rgraphviz rjags	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	artma	target	t9999	0.5.2	skipped	dependency	?	0	failed dependency: box	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	baggingbwsel	target	t9999	1.1	skipped	dependency	?	0	failed dependency: misc3d	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	bartMachine	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: bartMachineJARs rJava	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	bartMachineJARs	dependency		1.2.2	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	bartXViz	target	t9999	1.0.11	skipped	dependency	?	0	failed dependency: bartMachine bartMachineJARs rJava	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	bayescount	target	t9999	0.9.99-9	skipped	dependency	?	0	failed dependency: runjags rjags	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	BayesTools	target	t1000	0.5.0	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	BayesTools	dependency		0.5.0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	BayesTools	dependency		0.5.0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	BayesTools	dependency		0.5.0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	beastier	dependency		2.5.2	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	Bestie	target	t9999	0.1.5	skipped	dependency	?	0	failed dependency: BiDAG Rgraphviz	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	BiDAG	target	t2000	2.1.4	skipped	dependency	?	0	failed dependency: Rgraphviz	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	bigGP	target	t9999	0.1.9	skipped	dependency	?	0	failed dependency: Rmpi	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	bmggum	target	t9999	0.1.0	skipped	dependency	?	0	failed dependency: GGUM xlsx rJava xlsxjars	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	BNSP	target	t2000	2.2.3	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	boodd	target	t9999	0.1	skipped	dependency	?	0	failed dependency: geoR	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	camtrapdp	dependency		0.6.1	skipped	dependency	ok	0	failed dependency: EML jqr	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	clusterProfiler	dependency		4.20.3	skipped	dependency	ok	0	failed dependency: enrichplot GO.db GOSemSim DOSE	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	CohortIncidence	target	t9999	4.2.0	skipped	dependency	?	0	failed dependency: DatabaseConnector rJava SqlRender	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	CohortMethod	target	t9999	6.0.3	skipped	dependency	?	0	failed dependency: DatabaseConnector FeatureExtraction SqlRender rJava	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	CopulaSCR	target	t9999	1.0.4	skipped	dependency	?	0	failed dependency: Rgraphviz	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	cosimmr	target	t9999	1.0.12	skipped	dependency	?	0	failed dependency: R2jags rjags	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	CoSMoS	target	t9999	2.2.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	cpr	target	t9999	0.4.1	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	Crossover	target	t9999	0.1-22	skipped	dependency	?	0	failed dependency: rJava JavaGD	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	ct	target	t9999	0.5.0	skipped	dependency	?	0	failed dependency: camtrapdp EML jqr	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	curvHDR	target	t9999	1.2-2	skipped	dependency	?	0	failed dependency: feature misc3d ptinpoly plot3D	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	CytoSimplex	target	t9999	0.2.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	DatabaseConnector	dependency		8.0.0	skipped	dependency	ok	0	failed dependency: rJava SqlRender	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	DatabaseConnector	dependency		8.0.0	skipped	dependency	ok	0	failed dependency: rJava SqlRender	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	distcomp	target	t9999	1.3-4	skipped	dependency	?	0	failed dependency: homomorpheR sodium	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	doRedis	target	t2000	3.0.3	skipped	dependency	?	0	failed dependency: redux	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	DOSE	dependency		4.6.0	skipped	dependency	ok	0	failed dependency: GOSemSim GO.db	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	ecr	target	t2000	2.1.1.1	skipped	dependency	?	0	failed dependency: plot3D plot3Drgl misc3d	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	EML	dependency		2.0.7	skipped	dependency	ok	0	failed dependency: jqr	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	emplikDTA	target	t9999	0.1.0	skipped	dependency	?	0	failed dependency: misc3d	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	enrichplot	dependency		1.32.1	skipped	dependency	ok	0	failed dependency: DOSE GOSemSim GO.db	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	espadon	target	t9999	1.11.5	skipped	dependency	?	0	failed dependency: misc3d sodium	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	EthSEQ	target	t9999	3.0.2	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	ExtremeRisks	target	t9999	0.0.6	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	fbati	target	t9999	1.0-11	skipped	dependency	?	0	failed dependency: pbatR fgui	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	fChange	target	t9999	2.1.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	fdaPDE	target	t2000	1.1-24	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	feature	dependency		1.2.16	skipped	dependency	ok	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	FeatureExtraction	dependency		3.14.0	skipped	dependency	ok	0	failed dependency: DatabaseConnector rJava SqlRender	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	fluidsynth	target	t9999	1.0.4	skipped	dependency	?	0	failed dependency: av	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	forensim	target	t9999	4.3.3	skipped	dependency	?	0	failed dependency: tcltk2 tkrplot	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	gemtc	target	t1000	1.1-2	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	GGUM	dependency		0.5	skipped	dependency	ok	0	failed dependency: xlsx rJava xlsxjars	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	gMCP	target	t2000	0.8-17	skipped	dependency	?	0	failed dependency: rJava JavaGD xlsxjars	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	GOSemSim	target	bioc	2.38.3	skipped	dependency	?	0	failed dependency: GO.db	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	GOSemSim	dependency		2.38.3	skipped	dependency	ok	0	failed dependency: GO.db	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	GreedyExperimentalDesign	target	t9999	1.6.1	skipped	dependency	?	0	failed dependency: rJava	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	homomorpheR	dependency		1.0	skipped	dependency	ok	0	failed dependency: sodium	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	jagsUI	dependency		1.6.3	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	JavaGD	target	t2000	0.6-6	skipped	dependency	?	0	failed dependency: rJava	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	JavaGD	dependency		0.6-6	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	JavaGD	dependency		0.6-6	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	JMbayes	target	t2000	0.9-0	skipped	dependency	?	0	failed dependency: jagsUI rjags	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	kazaam	target	t9999	0.1-0	skipped	dependency	?	0	failed dependency: pbdMPI	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	kmeRtone	target	t9999	1.0	skipped	dependency	?	0	failed dependency: venneuler rJava	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	mapscanner	target	t9999	0.1.1	skipped	dependency	?	0	failed dependency: pdftools	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	matchingMarkets	target	t2000	1.0-5	skipped	dependency	?	0	failed dependency: rJava	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	metadynminer3d	target	t9999	0.0.2	skipped	dependency	?	0	failed dependency: misc3d	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	mhazard	target	t9999	0.2.3	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	miscF	target	t9999	0.1-5	skipped	dependency	?	0	failed dependency: R2jags rjags	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	miscF	dependency		0.1-5	skipped	dependency	ok	0	failed dependency: R2jags rjags	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	mlts	target	t9999	2.0.1	skipped	dependency	?	0	failed dependency: pdftools	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	morse	target	t2000	3.6.1	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	mosum	target	t9999	1.2.7	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	neojags	target	t9999	0.1.8	skipped	dependency	?	0	failed dependency: runjags rjags	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	nodeSub	target	t9999	1.2.9	skipped	dependency	?	0	failed dependency: beastier rJava	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	NPCirc	target	t9999	3.2.1	skipped	dependency	?	0	failed dependency: misc3d	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	OceanView	target	t9999	1.0.8	skipped	dependency	?	0	failed dependency: plot3D plot3Drgl misc3d	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	ontologyPlot	dependency		1.7	skipped	dependency	ok	0	failed dependency: Rgraphviz	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	orthoDr	target	t9999	0.6.8	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	pbdSLAP	target	t9999	0.3-8	skipped	dependency	?	0	failed dependency: pbdMPI	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	PDFEstimator	target	t9999	4.5	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	pexm	target	t9999	1.1.3	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	plot3Drgl	dependency		1.0.5	skipped	dependency	ok	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	plot3Drgl	dependency		1.0.5	skipped	dependency	ok	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	pmclust	target	t9999	0.2-1	skipped	dependency	?	0	failed dependency: pbdMPI	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	pompp	target	t9999	0.1.3	skipped	dependency	?	0	failed dependency: geoR	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	PortfolioAnalytics	target	t2000	2.1.2	skipped	dependency	?	0	failed dependency: ROI.plugin.symphony Rsymphony	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	PottsUtils	target	t9999	0.3-3.1	skipped	dependency	?	0	failed dependency: miscF R2jags rjags	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	ptinpoly	target	t9999	2.8	skipped	dependency	?	0	failed dependency: misc3d	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	ptinpoly	dependency		2.8	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	rcosmo	target	t9999	1.1.6	skipped	dependency	?	0	failed dependency: geoR	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	readtext	dependency		0.92.1	skipped	dependency	ok	0	failed dependency: pdftools	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	reqres	target	t2000	1.2.0	skipped	dependency	?	0	failed dependency: sodium	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	ResultModelManager	dependency		0.6.2	skipped	dependency	ok	0	failed dependency: DatabaseConnector SqlRender rJava	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	RoBMA	target	t2000	5.0.0	skipped	dependency	?	0	failed dependency: BayesTools rjags	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	RoBSA	target	t2000	1.2.0	skipped	dependency	?	0	failed dependency: BayesTools rjags	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	RoBTT	target	t9999	1.4.0	skipped	dependency	?	0	failed dependency: BayesTools rjags	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	RobustBayesianCopas	target	t9999	2.0	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	ROI.plugin.symphony	dependency		1.0-0	skipped	dependency	ok	0	failed dependency: Rsymphony	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	rolog	target	t9999	0.9.29	skipped	dependency	?	0	failed dependency: rswipl	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	runjags	target	t1000	2.3.1-1	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	runjags	dependency		2.3.1-1	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	runjags	dependency		2.3.1-1	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	runjags	dependency		2.3.1-1	skipped	dependency	ok	0	failed dependency: rjags	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	SelfControlledCaseSeries	target	t9999	6.1.5	skipped	dependency	?	0	failed dependency: DatabaseConnector SqlRender ResultModelManager rJava	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	SIBER	target	t2000	2.1.10	skipped	dependency	?	0	failed dependency: rjags	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	SimEUCartelLaw	target	t9999	1.0.4	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	simmr	target	t2000	0.5.3	skipped	dependency	?	0	failed dependency: R2jags rjags	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	SimReg	target	t9999	3.4	skipped	dependency	?	0	failed dependency: ontologyPlot Rgraphviz	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	slasso	target	t9999	1.0.1	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	splmm	target	t9999	1.2.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	SqlRender	dependency		1.20.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	SqlRender	dependency		1.20.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	stpp	target	t9999	2.0-8	skipped	dependency	?	0	failed dependency: rpanel plot3D misc3d	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	surveyvoi	target	t9999	1.1.1	skipped	dependency	?	0	failed dependency: Rsymphony	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	tall	target	t2000	1.1.0	skipped	dependency	?	0	failed dependency: pdftools readtext	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	tesseract	target	t1000	5.3.1	skipped	dependency	?	0	failed dependency: pdftools	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	tpfp	target	t9999	0.0.1	skipped	dependency	?	0	failed dependency: xlsx rJava xlsxjars	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	TreeBUGS	target	t9999	1.5.3	skipped	dependency	?	0	failed dependency: runjags rjags	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	venneuler	dependency		1.1-4	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	xlsx	dependency		0.6.5	skipped	dependency	ok	0	failed dependency: rJava xlsxjars	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	xlsxjars	dependency		0.9.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	xlsxjars	dependency		0.9.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	XYomics	target	t9999	0.1.5	skipped	dependency	?	0	failed dependency: clusterProfiler enrichplot GO.db GOSemSim DOSE	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	GO.db	dependency			unavailable	network	ok	0	not in CRAN or Bioconductor for this R	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	GO.db	dependency			unavailable	network	ok	0	not in CRAN or Bioconductor for this R	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	AnalyzeFMRI	target	t2000	1.1-26	install-failed	package	?	0.25	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	BayesX	dependency		0.3-4	unload-failed	package	ok	0.06	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'BayesX', details:	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	box	target	t1000	1.2.3	smoke-failed	package	?	0.05	Error: package or namespace load failed for ‘box’:	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	box	dependency		1.2.3	smoke-failed	package	ok	0.06	Error: package or namespace load failed for ‘box’:	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	cartogramR	target	t2000	1.5-1	install-failed	package	?	0.03	<env>/include/omp.h:546:39: error: expected 'match', 'adjust_args', or 'append_args' clause on 'omp declare variant' directive	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	clustTMB	target	t9999	0.1.0	install-failed	package	?	0.42	clustTMB.cpp:128:12: error: reference to 'array' is ambiguous	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	DALY	target	t9999	1.5.0	install-failed	package	?	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	fgui	dependency		1.0-8	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	geoR	target	t1000	1.9-6	install-failed	package	?	0.02	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	geoR	dependency		1.9-6	install-failed	package	ok	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	geoR	dependency		1.9-6	install-failed	package	ok	0.02	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	geoR	dependency		1.9-6	install-failed	package	ok	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	GTEs	target	t9999	1.0.0	install-failed	package	?	0.13	utils.cpp:10:14: error: no member named 'MappedSparseMatrix' in namespace 'Eigen'	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	hts	target	t1000	6.0.3	install-failed	package	?	0.1	cgm_RcppEigen.cpp:10:14: error: no member named 'MappedSparseMatrix' in namespace 'Eigen'	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	IRISSeismic	target	t2000	1.10.0	unload-failed	package	?	0.16	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'IRISSeismic', details:	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	kpqc	target	t9999	0.1.0	install-failed	package	?	0.01	./native/aimer192s/../common/randombytes.h./native/aimer128s/../common/randombytes.h::9292::2525::  error: error: use of undeclared identifier 'getrandom'use of undeclared identifier 'getrandom'	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	LogConcDEAD	target	t2000	1.6-12	install-failed	package	?	0.1	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	lstar	target	t9999	0.2.2	install-failed	package	?	0.14	../inst/include/libzarr/detail/common.hpp:118:11: error: always_inline function '_mm_crc32_u64' requires target feature 'crc32', but would be inlined into function 'crc32c_sse42' that is compiled without support for 'crc32'	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	mable	target	t9999	4.1.1	install-failed	package	?	0.13	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	misha	target	t9999	5.11.23	unload-failed	package	?	1.7	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'misha', details:	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	misha	dependency		5.11.23	unload-failed	package	ok	2.04	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'misha', details:	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	PAMmisc	target	t9999	1.14.2	install-failed	package	?	0.07	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	pbatR	target	t9999	2.2-17	install-failed	package	?	0.05	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	pbatR	dependency		2.2-17	install-failed	package	ok	0.06	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	PBSddesolve	target	t2000	1.13.7	unload-failed	package	?	0.03	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'PBSddesolve', details:	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	PBSmapping	target	t2000	2.74.1	unload-failed	package	?	0.21	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'PBSmapping', details:	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	PBSmapping	dependency		2.74.1	unload-failed	package	ok	0.19	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'PBSmapping', details:	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	PBSmodelling	target	t2000	2.70.2	install-failed	package	?	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	RAppArmor	target	t9999	3.2.5	install-failed	package	?	0.01	ERROR: configuration failed for package ‘RAppArmor’	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	rAverage	target	t9999	0.5-8	install-failed	package	?	0.02	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	RcppCWB	target	t2000	0.6.11	install-failed	package	?	0.2	undefined symbol: setupterm	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	redland	target	t2000	1.0.17-19	install-failed	package	?	0.02	ERROR: configuration failed for package ‘redland’	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	redux	target	t1000	1.1.5	install-failed	package	?	0.01	ERROR: configuration failed for package ‘redux’	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	redux	dependency		1.1.5	install-failed	package	ok	0.01	ERROR: configuration failed for package ‘redux’	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	rlibkriging	target	t9999	1.2-3	install-failed	package	?	0.96	error: cannot use absolute path as a system library: <prefix>/lib/libomp.so	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	rpanel	dependency		1.1-6.4	install-failed	package	ok	0.02	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	rswipl	target	t2000	10.1.16	install-failed	package	?	1.42	<env>/lib/zig/libc/include/generic-glibc/threads.h:22:5: error: "threads.h did not exist before glibc 2.28"	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	rswipl	dependency		10.1.16	install-failed	package	ok	1.46	<env>/lib/zig/libc/include/generic-glibc/threads.h:22:5: error: "threads.h did not exist before glibc 2.28"	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	Rsymphony	target	t1000	0.1-33	install-failed	package	?	0.01	ERROR: configuration failed for package ‘Rsymphony’	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	Rsymphony	dependency		0.1-33	install-failed	package	ok	0.01	ERROR: configuration failed for package ‘Rsymphony’	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	Rsymphony	dependency		0.1-33	install-failed	package	ok	0.01	ERROR: configuration failed for package ‘Rsymphony’	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	stosim	target	t9999	0.0.15	install-failed	package	?	0.11	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	tcltk2	dependency		1.6.1	install-failed	package	ok	0.03	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	tkrplot	target	t1000	0.0-32	install-failed	package	?	0.03	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	tkrplot	dependency		0.0-32	install-failed	package	ok	0.03	Error: package or namespace load failed for ‘tcltk’:	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	unrtf	target	t9999	1.4.8	install-failed	package	?	0.02	ld.lld: error: undefined symbol: libiconv_open	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	xrnet	target	t9999	1.0.1	install-failed	package	?	0.1	./CoordDescTypes.h:7:16: error: no template named 'MappedSparseMatrix' in namespace 'Eigen'	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	zenplots	target	t9999	1.0.7	install-failed	package	?	0.04	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	av	target	t0500	0.9.6	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/fe10653e9c42e1167452bc906eed31a9-stdin.cpp:1:10: fatal error: 'libavfilter/version.h' file not found	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	av	dependency		0.9.6	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/fe10653e9c42e1167452bc906eed31a9-stdin.cpp:1:10: fatal error: 'libavfilter/version.h' file not found	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	bigrquerystorage	target	t2000	1.3.1	install-failed	sysdep	?	0.02	<run>/zig-cache/tmp/ee4e9b32f390b9909de5fcffd3a1ae2c-stdin.cpp:1:10: fatal error: 'grpc/grpc.h' file not found	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	coinclp	target	t9999	0.1.2	install-failed	sysdep	?	0.01	error: unable to find dynamic system library "Clp" using strategy paths_first. searched paths:	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	colvR	target	t9999	0.2.2	install-failed	sysdep	?	0.42	error: unable to find dynamic system library "nlopt" using strategy paths_first. searched paths:	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	flint	target	t9999	0.1.5	install-failed	sysdep	?	0.06	configure: error: failed to link FLINT library, see https://flintlib.org/	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	GeneralizedUmatrixGPU	target	t9999	0.1.14	install-failed	sysdep	?	0.11	./ocl.h:9:10: fatal error: 'CL/cl.h' file not found	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	impARI	target	t9999	0.0.3	install-failed	sysdep	?	0.13	CPPcoding_30oct.cpp:11:10: fatal error: 'boost/math/distributions/beta.hpp' file not found	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	jqr	target	t1000	1.4.0	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/cc8ad71d2b40f11aa860b07365a988aa-stdin.c:1:10: fatal error: 'jq.h' file not found	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	jqr	dependency		1.4.0	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/cc8ad71d2b40f11aa860b07365a988aa-stdin.c:1:10: fatal error: 'jq.h' file not found	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	mdbx	target	t9999	0.1.2	install-failed	sysdep	?	0.07	<env>/lib/zig/libc/include/generic-glibc/sys/cachectl.h:26:10: fatal error: 'asm/cachectl.h' file not found	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	npRmpi	target	t9999	0.80-3	install-failed	sysdep	?	0.1	configure: error: "Cannot find mpi.h header file"	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	odbc	target	t0500	1.7.2	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/8d7bad059c6746253da65778dd58f4db-stdin.cpp:1:10: fatal error: 'sql.h' file not found	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	OpenCL	target	t9999	0.2-11	install-failed	sysdep	?	0.01	./ocl.h:7:10: fatal error: 'CL/opencl.h' file not found	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	opencv	target	t2000	0.6.1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/24910cd73ced93500d71eb83099c87ef-stdin.cpp:1:10: fatal error: 'opencv2/opencv.hpp' file not found	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	pbdMPI	target	t2000	0.5-5	install-failed	sysdep	?	0.06	configure: error: "Cannot find mpi.h header file"	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	pbdMPI	dependency		0.5-5	install-failed	sysdep	ok	0.06	configure: error: "Cannot find mpi.h header file"	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	pbdMPI	dependency		0.5-5	install-failed	sysdep	ok	0.06	configure: error: "Cannot find mpi.h header file"	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	pcaL1	target	t2000	1.5.10	install-failed	sysdep	?	0.08	configure: error: Could not find Clp_C_Interface.h:	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	pdftools	target	t0500	3.9.1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	r2sbml	target	t9999	0.3.0	install-failed	sysdep	?	0.12	CMake Error at <R_HOME>/bin/toolchain/cmake/share/cmake-4.4/Modules/FindPackageHandleStandardArgs.cmake:290 (message):	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	RapidFuzz	target	t9999	1.1.1	install-failed	sysdep	?	0.1	rapidfuzz_distance.cpp:2:10: error: 'rapidfuzz/distance.hpp' file not found with <angled> include; use "quotes" instead	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	Rcplex	target	t9999	0.3-8	install-failed	sysdep	?	0.01	configure: error: CPLEX include directory ./include does not exist	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	Rhpc	target	t9999	0.26.5	install-failed	sysdep	?	0.07	configure: error: could not compile MPI program!	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	rip.opencv	target	t9999	0.3-1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/24910cd73ced93500d71eb83099c87ef-stdin.cpp:1:10: fatal error: 'opencv2/opencv.hpp' file not found	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	rjags	target	t0500	5-6	install-failed	sysdep	?	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-02
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	rJava	target	t0500	1.0-18	install-failed	sysdep	?	0.07	checking Java support in R... configure: error: absent	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.07	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-03
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.08	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.07	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.09	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.08	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-09
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.08	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-10
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.09	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.08	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.07	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.07	checking Java support in R... configure: error: absent	linux-64-cf-full/rest-15
+linux-x86_64-tree-conda-zig	RMariaDB	target	t0500	1.4.0	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/8b02f04f98b83ed8a0319f7463f2010e-stdin.c:1:10: fatal error: 'mysql.h' file not found	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	Rmpi	target	t1000	0.7-4.1	install-failed	sysdep	?	0.06	configure: error: "Cannot find mpi.h header file"	linux-64-cf-full/rest-16
+linux-x86_64-tree-conda-zig	Rmpi	dependency		0.7-4.1	install-failed	sysdep	ok	0.07	configure: error: "Cannot find mpi.h header file"	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	RMySQL	target	t0500	0.11.3	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/8b02f04f98b83ed8a0319f7463f2010e-stdin.c:1:10: fatal error: 'mysql.h' file not found	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	RODBC	target	t0500	1.3-26.3	install-failed	sysdep	?	0.06	configure: error: "ODBC headers sql.h and sqlext.h not found"	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	Rpoppler	target	t2000	0.1-3	install-failed	sysdep	?	0.01	configure: error: cannot determine poppler-glib compile/link flags	linux-64-cf-full/rest-05
+linux-x86_64-tree-conda-zig	RQuantLib	target	t2000	0.4.29	install-failed	sysdep	?	0.05	configure: error: Please install QuantLib before trying to build RQuantLib.	linux-64-cf-full/rest-14
+linux-x86_64-tree-conda-zig	rzmq	target	t9999	0.9.16	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/0afc81cc5e83e172377b7c65cbe982f7-stdin.cpp:1:10: fatal error: 'zmq.h' file not found	linux-64-cf-full/rest-13
+linux-x86_64-tree-conda-zig	sodium	target	t0500	1.4.0	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/96aaf95a77d06e66dc2041055cb21eea-stdin.c:1:10: fatal error: 'sodium.h' file not found	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	sodium	dependency		1.4.0	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/96aaf95a77d06e66dc2041055cb21eea-stdin.c:1:10: fatal error: 'sodium.h' file not found	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	sodium	dependency		1.4.0	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/96aaf95a77d06e66dc2041055cb21eea-stdin.c:1:10: fatal error: 'sodium.h' file not found	linux-64-cf-full/rest-11
+linux-x86_64-tree-conda-zig	sparselu	target	t9999	0.3.0	install-failed	sysdep	?	0.01	configure: error: Unable to determine SuiteSparse/UMFPACK linker flags.	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	ssh	target	t1000	0.9.4	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/a7a7b5f5b48ef6c298777af6dfee8bb8-stdin.c:1:10: fatal error: 'libssh/libssh.h' file not found	linux-64-cf-full/rest-07
+linux-x86_64-tree-conda-zig	SurfaceMesh	target	t9999	0.1.2	install-failed	sysdep	?	1.6	<run>/lib/RcppCGAL/include/CGAL/Mesh_3/Is_mesh_domain_field_3.h:24:10: fatal error: 'boost/callable_traits/is_invocable.hpp' file not found	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	xslt	target	t1000	1.5.1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/696a97f5840b7caf270b84f0bddf5e86-stdin.c:1:10: fatal error: 'libxslt/xslt.h' file not found	linux-64-cf-full/rest-12
+linux-x86_64-tree-conda-zig	MPCR	target	t9999	2.1.2	install-failed	toolchain	?	0.34	zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-cf-full/rest-08
+linux-x86_64-tree-conda-zig	polyglotSQL	target	t9999	0.1.3	install-failed	toolchain	?	15	error: unsupported linker arg: --exclude-libs	linux-64-cf-full/rest-06
+linux-x86_64-tree-conda-zig	Rgraphviz	target	bioc	2.56.0	install-failed	toolchain	?	1.8	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-cf-full/core
+linux-x86_64-tree-conda-zig	Rgraphviz	dependency		2.56.0	install-failed	toolchain	ok	1.85	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-cf-full/rest-01
+linux-x86_64-tree-conda-zig	Rgraphviz	dependency		2.56.0	install-failed	toolchain	ok	1.88	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-cf-full/rest-04
+linux-x86_64-tree-conda-zig	Rgraphviz	dependency		2.56.0	install-failed	toolchain	ok	1.93	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-cf-full/rest-05
+linux-x86_64-tree-upstream-zig	abn	target	t2000	3.1.13	skipped	dependency	?	0	failed dependency: Rgraphviz rjags	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	artma	target	t9999	0.5.2	skipped	dependency	?	0	failed dependency: box	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	baggingbwsel	target	t9999	1.1	skipped	dependency	?	0	failed dependency: misc3d	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	bartMachine	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: bartMachineJARs rJava	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	bartMachineJARs	dependency		1.2.2	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	bartXViz	target	t9999	1.0.11	skipped	dependency	?	0	failed dependency: bartMachine bartMachineJARs rJava	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	bayescount	target	t9999	0.9.99-9	skipped	dependency	?	0	failed dependency: runjags rjags	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	BayesTools	target	t1000	0.5.0	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	BayesTools	dependency		0.5.0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	BayesTools	dependency		0.5.0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	BayesTools	dependency		0.5.0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	beastier	dependency		2.5.2	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	Bestie	target	t9999	0.1.5	skipped	dependency	?	0	failed dependency: BiDAG Rgraphviz	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	BiDAG	target	t2000	2.1.4	skipped	dependency	?	0	failed dependency: Rgraphviz	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	bigGP	target	t9999	0.1.9	skipped	dependency	?	0	failed dependency: Rmpi	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	bmggum	target	t9999	0.1.0	skipped	dependency	?	0	failed dependency: GGUM xlsx rJava xlsxjars	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	BNSP	target	t2000	2.2.3	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	boodd	target	t9999	0.1	skipped	dependency	?	0	failed dependency: geoR	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	camtrapdp	dependency		0.6.1	skipped	dependency	ok	0	failed dependency: EML jqr	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	clusterProfiler	dependency		4.20.3	skipped	dependency	ok	0	failed dependency: enrichplot GO.db GOSemSim DOSE	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	CohortIncidence	target	t9999	4.2.0	skipped	dependency	?	0	failed dependency: DatabaseConnector rJava SqlRender	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	CohortMethod	target	t9999	6.0.3	skipped	dependency	?	0	failed dependency: DatabaseConnector FeatureExtraction SqlRender rJava	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	CopulaSCR	target	t9999	1.0.4	skipped	dependency	?	0	failed dependency: Rgraphviz	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	cosimmr	target	t9999	1.0.12	skipped	dependency	?	0	failed dependency: R2jags rjags	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	CoSMoS	target	t9999	2.2.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	cpr	target	t9999	0.4.1	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	Crossover	target	t9999	0.1-22	skipped	dependency	?	0	failed dependency: rJava JavaGD	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	ct	target	t9999	0.5.0	skipped	dependency	?	0	failed dependency: camtrapdp EML jqr	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	curvHDR	target	t9999	1.2-2	skipped	dependency	?	0	failed dependency: feature misc3d ptinpoly plot3D	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	CytoSimplex	target	t9999	0.2.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	DatabaseConnector	dependency		8.0.0	skipped	dependency	ok	0	failed dependency: rJava SqlRender	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	DatabaseConnector	dependency		8.0.0	skipped	dependency	ok	0	failed dependency: rJava SqlRender	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	distcomp	target	t9999	1.3-4	skipped	dependency	?	0	failed dependency: homomorpheR sodium	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	doRedis	target	t2000	3.0.3	skipped	dependency	?	0	failed dependency: redux	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	DOSE	dependency		4.6.0	skipped	dependency	ok	0	failed dependency: GOSemSim GO.db	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	ecr	target	t2000	2.1.1.1	skipped	dependency	?	0	failed dependency: plot3D plot3Drgl misc3d	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	EML	dependency		2.0.7	skipped	dependency	ok	0	failed dependency: jqr	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	emplikDTA	target	t9999	0.1.0	skipped	dependency	?	0	failed dependency: misc3d	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	enrichplot	dependency		1.32.1	skipped	dependency	ok	0	failed dependency: DOSE GOSemSim GO.db	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	espadon	target	t9999	1.11.5	skipped	dependency	?	0	failed dependency: misc3d sodium	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	EthSEQ	target	t9999	3.0.2	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	ExtremeRisks	target	t9999	0.0.6	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	fbati	target	t9999	1.0-11	skipped	dependency	?	0	failed dependency: pbatR fgui	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	fChange	target	t9999	2.1.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	fdaPDE	target	t2000	1.1-24	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	feature	dependency		1.2.16	skipped	dependency	ok	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	FeatureExtraction	dependency		3.14.0	skipped	dependency	ok	0	failed dependency: DatabaseConnector rJava SqlRender	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	fluidsynth	target	t9999	1.0.4	skipped	dependency	?	0	failed dependency: av	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	forensim	target	t9999	4.3.3	skipped	dependency	?	0	failed dependency: tcltk2 tkrplot	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	gemtc	target	t1000	1.1-2	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	GGUM	dependency		0.5	skipped	dependency	ok	0	failed dependency: xlsx rJava xlsxjars	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	gMCP	target	t2000	0.8-17	skipped	dependency	?	0	failed dependency: rJava JavaGD xlsxjars	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	GOSemSim	target	bioc	2.38.3	skipped	dependency	?	0	failed dependency: GO.db	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	GOSemSim	dependency		2.38.3	skipped	dependency	ok	0	failed dependency: GO.db	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	GreedyExperimentalDesign	target	t9999	1.6.1	skipped	dependency	?	0	failed dependency: rJava	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	homomorpheR	dependency		1.0	skipped	dependency	ok	0	failed dependency: sodium	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	jagsUI	dependency		1.6.3	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	JavaGD	target	t2000	0.6-6	skipped	dependency	?	0	failed dependency: rJava	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	JavaGD	dependency		0.6-6	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	JavaGD	dependency		0.6-6	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	JMbayes	target	t2000	0.9-0	skipped	dependency	?	0	failed dependency: jagsUI rjags	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	kazaam	target	t9999	0.1-0	skipped	dependency	?	0	failed dependency: pbdMPI	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	kmeRtone	target	t9999	1.0	skipped	dependency	?	0	failed dependency: venneuler rJava	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	mapscanner	target	t9999	0.1.1	skipped	dependency	?	0	failed dependency: pdftools	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	matchingMarkets	target	t2000	1.0-5	skipped	dependency	?	0	failed dependency: rJava	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	metadynminer3d	target	t9999	0.0.2	skipped	dependency	?	0	failed dependency: misc3d	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	mhazard	target	t9999	0.2.3	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	miscF	target	t9999	0.1-5	skipped	dependency	?	0	failed dependency: R2jags rjags	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	miscF	dependency		0.1-5	skipped	dependency	ok	0	failed dependency: R2jags rjags	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	mlts	target	t9999	2.0.1	skipped	dependency	?	0	failed dependency: pdftools	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	morse	target	t2000	3.6.1	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	mosum	target	t9999	1.2.7	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	neojags	target	t9999	0.1.8	skipped	dependency	?	0	failed dependency: runjags rjags	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	nodeSub	target	t9999	1.2.9	skipped	dependency	?	0	failed dependency: beastier rJava	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	NPCirc	target	t9999	3.2.1	skipped	dependency	?	0	failed dependency: misc3d	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	OceanView	target	t9999	1.0.8	skipped	dependency	?	0	failed dependency: plot3D plot3Drgl misc3d	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	ontologyPlot	dependency		1.7	skipped	dependency	ok	0	failed dependency: Rgraphviz	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	orthoDr	target	t9999	0.6.8	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	pbdSLAP	target	t9999	0.3-8	skipped	dependency	?	0	failed dependency: pbdMPI	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	PDFEstimator	target	t9999	4.5	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	pexm	target	t9999	1.1.3	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	plot3D	dependency		1.4.2	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	plot3Drgl	dependency		1.0.5	skipped	dependency	ok	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	plot3Drgl	dependency		1.0.5	skipped	dependency	ok	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	pmclust	target	t9999	0.2-1	skipped	dependency	?	0	failed dependency: pbdMPI	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	pompp	target	t9999	0.1.3	skipped	dependency	?	0	failed dependency: geoR	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	PortfolioAnalytics	target	t2000	2.1.2	skipped	dependency	?	0	failed dependency: ROI.plugin.symphony Rsymphony	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	PottsUtils	target	t9999	0.3-3.1	skipped	dependency	?	0	failed dependency: miscF R2jags rjags	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	ptinpoly	target	t9999	2.8	skipped	dependency	?	0	failed dependency: misc3d	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	ptinpoly	dependency		2.8	skipped	dependency	ok	0	failed dependency: misc3d	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	R2jags	dependency		0.9-0	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	rcosmo	target	t9999	1.1.6	skipped	dependency	?	0	failed dependency: geoR	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	readtext	dependency		0.92.1	skipped	dependency	ok	0	failed dependency: pdftools	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	reqres	target	t2000	1.2.0	skipped	dependency	?	0	failed dependency: sodium	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	ResultModelManager	dependency		0.6.2	skipped	dependency	ok	0	failed dependency: DatabaseConnector SqlRender rJava	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	RoBMA	target	t2000	5.0.0	skipped	dependency	?	0	failed dependency: BayesTools rjags	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	RoBSA	target	t2000	1.2.0	skipped	dependency	?	0	failed dependency: BayesTools rjags	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	RoBTT	target	t9999	1.4.0	skipped	dependency	?	0	failed dependency: BayesTools rjags	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	RobustBayesianCopas	target	t9999	2.0	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	ROI.plugin.symphony	dependency		1.0-0	skipped	dependency	ok	0	failed dependency: Rsymphony	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	rolog	target	t9999	0.9.29	skipped	dependency	?	0	failed dependency: rswipl	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	runjags	target	t1000	2.3.1-1	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	runjags	dependency		2.3.1-1	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	runjags	dependency		2.3.1-1	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	runjags	dependency		2.3.1-1	skipped	dependency	ok	0	failed dependency: rjags	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	SelfControlledCaseSeries	target	t9999	6.1.5	skipped	dependency	?	0	failed dependency: DatabaseConnector SqlRender ResultModelManager rJava	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	SIBER	target	t2000	2.1.10	skipped	dependency	?	0	failed dependency: rjags	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	SimEUCartelLaw	target	t9999	1.0.4	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	simmr	target	t2000	0.5.3	skipped	dependency	?	0	failed dependency: R2jags rjags	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	SimReg	target	t9999	3.4	skipped	dependency	?	0	failed dependency: ontologyPlot Rgraphviz	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	slasso	target	t9999	1.0.1	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	splmm	target	t9999	1.2.0	skipped	dependency	?	0	failed dependency: plot3D misc3d	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	SqlRender	dependency		1.20.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	SqlRender	dependency		1.20.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	stpp	target	t9999	2.0-8	skipped	dependency	?	0	failed dependency: rpanel plot3D misc3d	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	surveyvoi	target	t9999	1.1.1	skipped	dependency	?	0	failed dependency: Rsymphony	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	tall	target	t2000	1.1.0	skipped	dependency	?	0	failed dependency: pdftools readtext	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	tesseract	target	t1000	5.3.1	skipped	dependency	?	0	failed dependency: pdftools	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	tpfp	target	t9999	0.0.1	skipped	dependency	?	0	failed dependency: xlsx rJava xlsxjars	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	TreeBUGS	target	t9999	1.5.3	skipped	dependency	?	0	failed dependency: runjags rjags	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	venneuler	dependency		1.1-4	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	xlsx	dependency		0.6.5	skipped	dependency	ok	0	failed dependency: rJava xlsxjars	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	xlsxjars	dependency		0.9.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	xlsxjars	dependency		0.9.0	skipped	dependency	ok	0	failed dependency: rJava	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	XYomics	target	t9999	0.1.5	skipped	dependency	?	0	failed dependency: clusterProfiler enrichplot GO.db GOSemSim DOSE	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	GO.db	dependency			unavailable	network	ok	0	not in CRAN or Bioconductor for this R	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	GO.db	dependency			unavailable	network	ok	0	not in CRAN or Bioconductor for this R	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	AnalyzeFMRI	target	t2000	1.1-26	install-failed	package	?	0.26	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	BayesX	dependency		0.3-4	unload-failed	package	ok	0.07	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'BayesX', details:	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	box	target	t1000	1.2.3	smoke-failed	package	?	0.05	Error: package or namespace load failed for ‘box’:	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	box	dependency		1.2.3	smoke-failed	package	ok	0.06	Error: package or namespace load failed for ‘box’:	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	cartogramR	target	t2000	1.5-1	install-failed	package	?	0.03	<env>/include/omp.h:546:39: error: expected 'match', 'adjust_args', or 'append_args' clause on 'omp declare variant' directive	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	clustTMB	target	t9999	0.1.0	install-failed	package	?	0.34	clustTMB.cpp:128:12: error: reference to 'array' is ambiguous	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	DALY	target	t9999	1.5.0	install-failed	package	?	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	fgui	dependency		1.0-8	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	geoR	target	t1000	1.9-6	install-failed	package	?	0.02	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	geoR	dependency		1.9-6	install-failed	package	ok	0.02	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	geoR	dependency		1.9-6	install-failed	package	ok	0.02	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	geoR	dependency		1.9-6	install-failed	package	ok	0.02	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	GTEs	target	t9999	1.0.0	install-failed	package	?	0.09	utils.cpp:10:14: error: no member named 'MappedSparseMatrix' in namespace 'Eigen'	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	hts	target	t1000	6.0.3	install-failed	package	?	0.09	cgm_RcppEigen.cpp:10:14: error: no member named 'MappedSparseMatrix' in namespace 'Eigen'	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	IRISSeismic	target	t2000	1.10.0	unload-failed	package	?	0.21	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'IRISSeismic', details:	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	kpqc	target	t9999	0.1.0	install-failed	package	?	0.01	./native/aimer192s/../common/randombytes.h:92:25: error: use of undeclared identifier 'getrandom'	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	LogConcDEAD	target	t2000	1.6-12	install-failed	package	?	0.08	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	lstar	target	t9999	0.2.2	install-failed	package	?	0.1	../inst/include/libzarr/detail/common.hpp:118:11: error: always_inline function '_mm_crc32_u64' requires target feature 'crc32', but would be inlined into function 'crc32c_sse42' that is compiled without support for 'crc32'	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	mable	target	t9999	4.1.1	install-failed	package	?	0.11	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	misc3d	dependency		0.9-2	install-failed	package	ok	0.01	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	misha	target	t9999	5.11.23	unload-failed	package	?	1.48	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'misha', details:	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	misha	dependency		5.11.23	unload-failed	package	ok	1.5	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'misha', details:	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	PAMmisc	target	t9999	1.14.2	install-failed	package	?	0.06	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	pbatR	target	t9999	2.2-17	install-failed	package	?	0.05	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	pbatR	dependency		2.2-17	install-failed	package	ok	0.04	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	PBSddesolve	target	t2000	1.13.7	unload-failed	package	?	0.04	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'PBSddesolve', details:	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	PBSmapping	target	t2000	2.74.1	unload-failed	package	?	0.23	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'PBSmapping', details:	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	PBSmapping	dependency		2.74.1	unload-failed	package	ok	0.2	Error: (converted from warning) .onUnload failed in unloadNamespace() for 'PBSmapping', details:	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	PBSmodelling	target	t2000	2.70.2	install-failed	package	?	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	RAppArmor	target	t9999	3.2.5	install-failed	package	?	0.01	ERROR: configuration failed for package ‘RAppArmor’	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	rAverage	target	t9999	0.5-8	install-failed	package	?	0.01	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	RcppCWB	target	t2000	0.6.11	install-failed	package	?	0.17	undefined symbol: setupterm	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	redland	target	t2000	1.0.17-19	install-failed	package	?	0.01	ERROR: configuration failed for package ‘redland’	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	redux	target	t1000	1.1.5	install-failed	package	?	0.01	ERROR: configuration failed for package ‘redux’	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	redux	dependency		1.1.5	install-failed	package	ok	0.01	ERROR: configuration failed for package ‘redux’	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	rlibkriging	target	t9999	1.2-3	install-failed	package	?	0.82	error: cannot use absolute path as a system library: <prefix>/lib/libomp.so	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	rmsb	target	t1000	1.1-3	install-failed	package	?	0.02	Error in loadNamespace(x) : there is no package called ‘rstantools’	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	rpanel	dependency		1.1-6.4	install-failed	package	ok	0.01	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	rswipl	target	t2000	10.1.16	install-failed	package	?	1.06	<zig>/lib/libc/include/generic-glibc/threads.h:22:5: error: "threads.h did not exist before glibc 2.28"	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	rswipl	dependency		10.1.16	install-failed	package	ok	1.08	<zig>/lib/libc/include/generic-glibc/threads.h:22:5: error: "threads.h did not exist before glibc 2.28"	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	Rsymphony	target	t1000	0.1-33	install-failed	package	?	0.01	ERROR: configuration failed for package ‘Rsymphony’	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	Rsymphony	dependency		0.1-33	install-failed	package	ok	0.01	ERROR: configuration failed for package ‘Rsymphony’	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	Rsymphony	dependency		0.1-33	install-failed	package	ok	0.01	ERROR: configuration failed for package ‘Rsymphony’	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	stosim	target	t9999	0.0.15	install-failed	package	?	0.07	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	tcltk2	dependency		1.6.1	install-failed	package	ok	0.02	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	tkrplot	target	t1000	0.0-32	install-failed	package	?	0.03	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	tkrplot	dependency		0.0-32	install-failed	package	ok	0.03	Error: package or namespace load failed for ‘tcltk’:	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	unrtf	target	t9999	1.4.8	install-failed	package	?	0.02	ld.lld: error: undefined symbol: libiconv_open	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	xrnet	target	t9999	1.0.1	install-failed	package	?	0.08	./CoordDescTypes.h:7:16: error: no template named 'MappedSparseMatrix' in namespace 'Eigen'	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	zenplots	target	t9999	1.0.7	install-failed	package	?	0.03	Error: .onLoad failed in loadNamespace() for 'tcltk', details:	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	av	target	t0500	0.9.6	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/fe10653e9c42e1167452bc906eed31a9-stdin.cpp:1:10: fatal error: 'libavfilter/version.h' file not found	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	av	dependency		0.9.6	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/fe10653e9c42e1167452bc906eed31a9-stdin.cpp:1:10: fatal error: 'libavfilter/version.h' file not found	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	bigrquerystorage	target	t2000	1.3.1	install-failed	sysdep	?	0.02	<run>/zig-cache/tmp/ee4e9b32f390b9909de5fcffd3a1ae2c-stdin.cpp:1:10: fatal error: 'grpc/grpc.h' file not found	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	coinclp	target	t9999	0.1.2	install-failed	sysdep	?	0.01	error: unable to find dynamic system library "Clp" using strategy paths_first. searched paths:	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	colvR	target	t9999	0.2.2	install-failed	sysdep	?	0.38	error: unable to find dynamic system library "nlopt" using strategy paths_first. searched paths:	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	flint	target	t9999	0.1.5	install-failed	sysdep	?	0.05	configure: error: failed to link FLINT library, see https://flintlib.org/	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	GeneralizedUmatrixGPU	target	t9999	0.1.14	install-failed	sysdep	?	0.09	./ocl.h:9:10: fatal error: 'CL/cl.h' file not found	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	impARI	target	t9999	0.0.3	install-failed	sysdep	?	0.09	CPPcoding_30oct.cpp:11:10: fatal error: 'boost/math/distributions/beta.hpp' file not found	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	jqr	target	t1000	1.4.0	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/cc8ad71d2b40f11aa860b07365a988aa-stdin.c:1:10: fatal error: 'jq.h' file not found	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	jqr	dependency		1.4.0	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/cc8ad71d2b40f11aa860b07365a988aa-stdin.c:1:10: fatal error: 'jq.h' file not found	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	mdbx	target	t9999	0.1.2	install-failed	sysdep	?	0.06	<zig>/lib/libc/include/generic-glibc/sys/cachectl.h:26:10: fatal error: 'asm/cachectl.h' file not found	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	npRmpi	target	t9999	0.80-3	install-failed	sysdep	?	0.09	configure: error: "Cannot find mpi.h header file"	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	odbc	target	t0500	1.7.2	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/8d7bad059c6746253da65778dd58f4db-stdin.cpp:1:10: fatal error: 'sql.h' file not found	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	OpenCL	target	t9999	0.2-11	install-failed	sysdep	?	0.01	./ocl.h:7:10: fatal error: 'CL/opencl.h' file not found	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	opencv	target	t2000	0.6.1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/24910cd73ced93500d71eb83099c87ef-stdin.cpp:1:10: fatal error: 'opencv2/opencv.hpp' file not found	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	pbdMPI	target	t2000	0.5-5	install-failed	sysdep	?	0.05	configure: error: "Cannot find mpi.h header file"	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	pbdMPI	dependency		0.5-5	install-failed	sysdep	ok	0.05	configure: error: "Cannot find mpi.h header file"	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	pbdMPI	dependency		0.5-5	install-failed	sysdep	ok	0.04	configure: error: "Cannot find mpi.h header file"	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	pcaL1	target	t2000	1.5.10	install-failed	sysdep	?	0.05	configure: error: Could not find Clp_C_Interface.h:	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	pdftools	target	t0500	3.9.1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	pdftools	dependency		3.9.1	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/94681661995261952c08f587eb31fe71-stdin.cpp:1:10: fatal error: 'poppler-document.h' file not found	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	r2sbml	target	t9999	0.3.0	install-failed	sysdep	?	0.11	CMake Error at <R_HOME>/bin/toolchain/cmake/share/cmake-4.4/Modules/FindPackageHandleStandardArgs.cmake:290 (message):	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	RapidFuzz	target	t9999	1.1.1	install-failed	sysdep	?	0.06	rapidfuzz_damerauLevenshtein.cpp:4:10: error: 'rapidfuzz/distance/DamerauLevenshtein.hpp' file not found with <angled> include; use "quotes" instead	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	Rcplex	target	t9999	0.3-8	install-failed	sysdep	?	0.01	configure: error: CPLEX include directory ./include does not exist	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	Rhpc	target	t9999	0.26.5	install-failed	sysdep	?	0.05	configure: error: could not compile MPI program!	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	rip.opencv	target	t9999	0.3-1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/24910cd73ced93500d71eb83099c87ef-stdin.cpp:1:10: fatal error: 'opencv2/opencv.hpp' file not found	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	rjags	target	t0500	5-6	install-failed	sysdep	?	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-02
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.01	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	rjags	dependency		5-6	install-failed	sysdep	ok	0.02	configure: error: pkg-config file for jags 5 unavailable	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	rJava	target	t0500	1.0-18	install-failed	sysdep	?	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.05	checking Java support in R... configure: error: absent	linux-64-up-full/rest-03
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.05	checking Java support in R... configure: error: absent	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.05	checking Java support in R... configure: error: absent	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/rest-09
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.05	checking Java support in R... configure: error: absent	linux-64-up-full/rest-10
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	rJava	dependency		1.0-18	install-failed	sysdep	ok	0.06	checking Java support in R... configure: error: absent	linux-64-up-full/rest-15
+linux-x86_64-tree-upstream-zig	RMariaDB	target	t0500	1.4.0	install-failed	sysdep	?	0.03	<run>/zig-cache/tmp/8b02f04f98b83ed8a0319f7463f2010e-stdin.c:1:10: fatal error: 'mysql.h' file not found	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	Rmpi	target	t1000	0.7-4.1	install-failed	sysdep	?	0.04	configure: error: "Cannot find mpi.h header file"	linux-64-up-full/rest-16
+linux-x86_64-tree-upstream-zig	Rmpi	dependency		0.7-4.1	install-failed	sysdep	ok	0.04	configure: error: "Cannot find mpi.h header file"	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	RMySQL	target	t0500	0.11.3	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/8b02f04f98b83ed8a0319f7463f2010e-stdin.c:1:10: fatal error: 'mysql.h' file not found	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	RODBC	target	t0500	1.3-26.3	install-failed	sysdep	?	0.04	configure: error: "ODBC headers sql.h and sqlext.h not found"	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	Rpoppler	target	t2000	0.1-3	install-failed	sysdep	?	0.01	configure: error: cannot determine poppler-glib compile/link flags	linux-64-up-full/rest-05
+linux-x86_64-tree-upstream-zig	RQuantLib	target	t2000	0.4.29	install-failed	sysdep	?	0.03	configure: error: Please install QuantLib before trying to build RQuantLib.	linux-64-up-full/rest-14
+linux-x86_64-tree-upstream-zig	rzmq	target	t9999	0.9.16	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/0afc81cc5e83e172377b7c65cbe982f7-stdin.cpp:1:10: fatal error: 'zmq.h' file not found	linux-64-up-full/rest-13
+linux-x86_64-tree-upstream-zig	sodium	target	t0500	1.4.0	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/96aaf95a77d06e66dc2041055cb21eea-stdin.c:1:10: fatal error: 'sodium.h' file not found	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	sodium	dependency		1.4.0	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/96aaf95a77d06e66dc2041055cb21eea-stdin.c:1:10: fatal error: 'sodium.h' file not found	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	sodium	dependency		1.4.0	install-failed	sysdep	ok	0.01	<run>/zig-cache/tmp/96aaf95a77d06e66dc2041055cb21eea-stdin.c:1:10: fatal error: 'sodium.h' file not found	linux-64-up-full/rest-11
+linux-x86_64-tree-upstream-zig	sparselu	target	t9999	0.3.0	install-failed	sysdep	?	0.01	configure: error: Unable to determine SuiteSparse/UMFPACK linker flags.	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	ssh	target	t1000	0.9.4	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/a7a7b5f5b48ef6c298777af6dfee8bb8-stdin.c:1:10: fatal error: 'libssh/libssh.h' file not found	linux-64-up-full/rest-07
+linux-x86_64-tree-upstream-zig	SurfaceMesh	target	t9999	0.1.2	install-failed	sysdep	?	0.96	<run>/lib/RcppCGAL/include/CGAL/Mesh_3/Is_mesh_domain_field_3.h:24:10: fatal error: 'boost/callable_traits/is_invocable.hpp' file not found	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	xslt	target	t1000	1.5.1	install-failed	sysdep	?	0.01	<run>/zig-cache/tmp/696a97f5840b7caf270b84f0bddf5e86-stdin.c:1:10: fatal error: 'libxslt/xslt.h' file not found	linux-64-up-full/rest-12
+linux-x86_64-tree-upstream-zig	MPCR	target	t9999	2.1.2	install-failed	toolchain	?	0.33	zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-up-full/rest-08
+linux-x86_64-tree-upstream-zig	polyglotSQL	target	t9999	0.1.3	install-failed	toolchain	?	14.22	error: unsupported linker arg: --exclude-libs	linux-64-up-full/rest-06
+linux-x86_64-tree-upstream-zig	Rgraphviz	target	bioc	2.56.0	install-failed	toolchain	?	1.61	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-up-full/core
+linux-x86_64-tree-upstream-zig	Rgraphviz	dependency		2.56.0	install-failed	toolchain	ok	1.55	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-up-full/rest-01
+linux-x86_64-tree-upstream-zig	Rgraphviz	dependency		2.56.0	install-failed	toolchain	ok	1.49	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-up-full/rest-04
+linux-x86_64-tree-upstream-zig	Rgraphviz	dependency		2.56.0	install-failed	toolchain	ok	1.62	checking dynamic linker characteristics... zig: error: version '.2.17' in target triple 'x86_64-unknown-linux-gnu.2.17' is invalid	linux-64-up-full/rest-05

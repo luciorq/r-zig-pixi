@@ -1,0 +1,182 @@
+# The compatibility table
+
+How much of CRAN installs from source with r-zig, per platform. The
+stress suite (`stress/`) answers that for a hand-picked set of hard
+packages; this directory answers it for every CRAN package that needs
+compilation, ranked by downloads, with the same runner.
+
+Design and decisions: `.github/devdocs/feat-just-works/PLAN.md`.
+
+## The files
+
+| File | What it does |
+|---|---|
+| `make-list.R` | Ranks CRAN's compiled packages by downloads, adds the most-downloaded compiled Bioconductor packages, writes them as lists in `stress/packages.tsv`'s format |
+| `lists/<date>/` | One dated set of lists: `rank.tsv` (every package, its rank, version and downloads), `core.tsv`, `rest-NN.tsv`, `INPUTS` (what was read, with checksums); with `--core-shards=N` also `core-NN.tsv`, the first list in N parts for a hosted runner |
+| `run.R` | Runs the lists through `stress/stress.R`, several at once |
+| `aggregate.R` | One table from many run directories: package by leg, pass rates, failures by class |
+| `needed.sh`, `libs.R` | Which system libraries the installed packages link to (linux), ranked by packages and downloads: `libraries.tsv` |
+| `cran-checks.R` | What CRAN's own check machines say about the packages that failed: `cran-checks.tsv` |
+| `causes.R` | What each cause of failure costs, from the causes read by hand (`causes.tsv`): `roots.tsv`, `causes.md` |
+| `results/<date>/` | A published table: `summary.md`, `table.tsv`, `failures.tsv`, `table.json`, `libraries.tsv`, `cran-checks.tsv`, `causes.tsv`, `roots.tsv`, `causes.md` |
+
+The R scripts are base R, as `stress.R` is.
+
+## The lists
+
+```sh
+Rscript compat/make-list.R                 # writes compat/lists/<today>/
+Rscript compat/make-list.R --from=compat/lists/2026-12-04 --out=/tmp/again
+```
+
+- **What is ranked.** CRAN packages with `NeedsCompilation: yes` (CRAN's
+  `web/packages/packages.rds`), by their downloads over cranlogs'
+  `last-month`. cranlogs' "top" list stops at 100 packages, so the script
+  asks for the totals of every compiled package, 400 names a request.
+- **Bioconductor.** The 50 software packages with `NeedsCompilation: yes`
+  that have the highest `Download_score`, from the release in
+  Bioconductor's `config.yaml`. `stress.R` installs them from the
+  Bioconductor version the R under test names (3.23 for R 4.6.2, while
+  the list of 2026-12-04 was ranked from 3.24): the names are the
+  list's, the versions that R's. Annotation and data packages are not
+  resolved (`stress.R` reads CRAN and BioCsoft), so a package that
+  needs one is skipped.
+- **`core.tsv`** has CRAN ranks 1 to 500 and the Bioconductor packages.
+  **`rest-NN.tsv`** deal the other ranks round-robin into 16 lists, so
+  every list has the same mix of ranks.
+- **Rows.** A package with a row in `stress/packages.tsv` keeps that
+  row's sysdeps, env, timeout, expect and smoke. Every other row has no
+  sysdeps, `expect` `?` and the smoke `TRUE`: the package loads, unloads
+  and R exits cleanly. The group is the rank tier: `t0500`, `t1000`,
+  `t2000`, `t9999`, or `bioc`.
+- **Reproducible.** The script keeps what it read in `lists/<date>/raw/`
+  (not in git: 13 MB) and their checksums in `INPUTS`; `--from` writes
+  the same lists from kept inputs. `rank.tsv` records each package's
+  version on the day.
+
+On 2026-12-04: 5,715 compiled CRAN packages; the first 500 carry 94.6%
+of all downloads of compiled packages, the first 1,000 96.9%.
+
+## A run
+
+The R under test runs `run.R`, in the environment `stress.R` needs
+(`stress/README.md`, "Run it locally"). For the tree, after `pixi run
+build`, `pixi run toolchain` and `pixi run -e stress compile-tree`:
+
+```sh
+pixi run -e stress bash -c 'build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript \
+  compat/run.R --lists=compat/lists/2026-12-04 --out=/big/disk/compat-run --parallel=16 --jobs=4'
+```
+
+- `core` runs first, alone. Every `rest` list then starts from a copy of
+  core's library with `stress.R --resume`, so what core installed is not
+  built again: those rows say `resumed`, and `aggregate.R` takes core's
+  result for them.
+- `--no-seed`: every list builds its own dependencies, and core runs
+  beside the others. Shorter on a machine with many cores (`stress.R`
+  installs one package at a time, so core alone took 157 minutes for
+  808 installs on 2026-12-04), at the price of building common
+  dependencies once per list.
+- `--only=core` runs the first tier alone; a later call with the same
+  `--out` does the rest. A list with a finished report is left alone, an
+  unfinished one continues.
+- Each list's directory is a normal stress run directory (`report.md`,
+  `report.json`, `logs/`); `stress.out` beside them is `stress.R`'s own
+  output, and `run.log` the runner's.
+- Every list has its own cache home (`XDG_CACHE_HOME=<list>/cache`):
+  `stress.R` removes at its end what its run added to rzig's per-user
+  cache, which with one cache for all lists is what the others added.
+- Size: the full set is about 7,100 installs. Allow 2 GB per list for
+  the library and as much again for zig's cache.
+
+System libraries: a row without sysdeps compiles against whatever the
+libraries env holds (the `stress` env for the tree). A package that
+needs a library the env lacks fails with class `sysdep`; that list of
+failures is one half of the demand list for the `zig-*` libraries, not
+a defect of the run. The other half is what the installed packages link
+to:
+
+```sh
+sh compat/needed.sh /big/disk/compat-run > needed.tsv        # on the run's machine (readelf)
+Rscript compat/libs.R --needed=needed.tsv --rank=compat/lists/2026-12-04/rank.tsv \
+  --out=compat/results/2026-12-04/libraries.tsv
+```
+
+## The table
+
+```sh
+Rscript compat/aggregate.R --out=compat/results/2026-12-04 \
+  --rank=compat/lists/2026-12-04/rank.tsv /big/disk/compat-run
+Rscript compat/aggregate.R --out=/tmp/cmp upstream=/runs/upstream-zig conda=/runs/conda-zig
+```
+
+- A leg is an OS, an architecture and a distribution (`linux-x86_64-tree`),
+  plus the label of `label=DIR` when two legs share those.
+- One result per package and leg: a target row wins over a dependency
+  row, an installed row over a resumed one, and of two real results that
+  disagree the worse one counts (they are listed under "One leg, two
+  results").
+- `summary.md` gives the pass rate of every package installed, of each
+  rank tier, and the share of CRAN's compiled-package downloads that
+  installs; then the packages whose result differs between legs, and
+  the failures by class. Read `failures.tsv` row by row before quoting
+  a rate: a class is the runner's guess from the log's first error.
+- The error lines name `<run>`, `<R_HOME>`, `<env>`, `<prefix>` and
+  `<zig>` where the log had the run directory, R's home, the libraries
+  env, R's prefix and zig's directory, so a published table does not
+  carry a machine's paths.
+
+Checked against a comparison done by hand: over the four Windows reports
+of build 14 (runs 46202784678 and 46202782519, x64 and ARM), the script
+finds 172 packages per leg and one package whose result differs, arrow,
+as the hand comparison of 2026-11-29 did.
+
+## The causes
+
+A class in `failures.tsv` is the runner's guess from one line of the
+log. The cause is read from the log by a person and written down, one
+row per package that failed itself, in `results/<date>/causes.tsv`
+(package, leg, cause, detail; its header names the causes). Two scripts
+help the reading and count the result:
+
+```sh
+Rscript compat/cran-checks.R --failures=compat/results/2026-12-04/failures.tsv \
+  --checks=/dir/with/check_results.rds --out=compat/results/2026-12-04/cran-checks.tsv
+Rscript compat/causes.R --dir=compat/results/2026-12-04
+```
+
+- `cran-checks.R` joins the failures with CRAN's check results
+  (`check_results.rds` and `check_details.rds` from
+  <https://cran.r-project.org/web/checks/>) on four linux flavors.
+  CRAN's `r-devel-linux-x86_64-debian-clang` uses the clang and flang
+  r-zig uses, with the system's libraries installed: a package that
+  fails here and installs there fails for a reason of r-zig's own. CRAN
+  checks a package against the versions of the day of the check, so a
+  package broken by yesterday's update of another can still say OK.
+- `causes.R` follows every skipped package down to the packages that
+  failed below it, and gives per cause the roots, the packages blocked,
+  and the packages that cause alone blocks: what repairing it gains. It
+  fails when a root has no row in `causes.tsv`, so a new run cannot be
+  counted before its new failures are read.
+
+## The result of 2026-12-04
+
+linux-64, the compile tree of build 15's head (6db481e), every list,
+once with conda-forge's zig and once with upstream zig
+(`results/2026-12-04/`):
+
+- 7,123 packages installed (targets and dependencies): 6,937 ok, 97.4%.
+- CRAN's compiled packages: 5,556 of the 5,709 that run on linux, 97.3%
+  (491 of the first 500); they carry 99.5% of the downloads.
+- Both zigs agree on 7,122 of the 7,123.
+- Of the 186 not ok, 76 failed themselves, and every one has a cause in
+  `causes.tsv`: a system library the test environment lacks (38, which
+  block 104 with their dependents), R's tcltk absent from the slim
+  variant (16, 49), the test itself (7, 13), zig (6, 12), the package on
+  any R (4), a conda header shadowing another (2), a glibc newer than
+  2.17 (2, 3), r-zig's build step (1). None is a failure CRAN's own
+  clang and flang machine has.
+
+A rate here is for an R that finds its system libraries in a conda
+environment: 413 of the packages that install link to one of its 70
+libraries (`libraries.tsv`).

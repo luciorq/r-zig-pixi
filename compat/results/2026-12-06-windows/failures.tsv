@@ -1,0 +1,36 @@
+leg	package	role	group	version	status	class	expect	minutes	first_error	run
+windows-x86_64-tree	arrow	target	t0500	26.0.1.1	install-failed	abi	fail-abi	0.55	lld-link: error: undefined symbol: arrow::ChunkResolver::ChunkResolver(std::__1::vector<std::__1::shared_ptr<arrow::Array>, std::__1::allocator<std::__1::shared_ptr<arrow::Array>>> const&)	windows-x86_64-tree/core-04
+windows-x86_64-tree	CVXR	target	t0500	1.9.3	skipped	dependency	?	0	failed dependency: clarabel scs	windows-x86_64-tree/core-05
+windows-x86_64-tree	glmGamPoi	target	bioc	1.24.0	skipped	dependency	?	0	failed dependency: HDF5Array h5mread rhdf5 rhdf5filters	windows-x86_64-tree/core-05
+windows-x86_64-tree	GOSemSim	target	bioc	2.38.3	skipped	dependency	?	0	failed dependency: GO.db	windows-x86_64-tree/core-02
+windows-x86_64-tree	gstat	target	t0500	2.1-6	skipped	dependency	?	0	failed dependency: FNN	windows-x86_64-tree/core-02
+windows-x86_64-tree	GSVA	target	bioc	2.6.15	skipped	dependency	?	0	failed dependency: HDF5Array h5mread rhdf5 rhdf5filters	windows-x86_64-tree/core-05
+windows-x86_64-tree	h5mread	target	bioc	1.4.1	skipped	dependency	?	0	failed dependency: rhdf5 rhdf5filters	windows-x86_64-tree/core-05
+windows-x86_64-tree	HDF5Array	dependency		1.40.0	skipped	dependency	ok	0	failed dependency: h5mread rhdf5 rhdf5filters	windows-x86_64-tree/core-05
+windows-x86_64-tree	hdrcde	target	t0500	3.5.0	skipped	dependency	?	0	failed dependency: ks FNN	windows-x86_64-tree/core-02
+windows-x86_64-tree	ks	target	t0500	1.15.3	skipped	dependency	?	0	failed dependency: FNN	windows-x86_64-tree/core-03
+windows-x86_64-tree	ks	dependency		1.15.3	skipped	dependency	ok	0	failed dependency: FNN	windows-x86_64-tree/core-02
+windows-x86_64-tree	rhdf5	target	bioc	2.56.1	skipped	dependency	?	0	failed dependency: rhdf5filters	windows-x86_64-tree/core-01
+windows-x86_64-tree	rhdf5	dependency		2.56.1	skipped	dependency	ok	0	failed dependency: rhdf5filters	windows-x86_64-tree/core-05
+windows-x86_64-tree	rugarch	target	t0500	1.5-6	skipped	dependency	?	0	failed dependency: ks FNN	windows-x86_64-tree/core-03
+windows-x86_64-tree	Seurat	target	t0500	6.0.1	skipped	dependency	?	0	failed dependency: uwot FNN	windows-x86_64-tree/core-03
+windows-x86_64-tree	umap	target	t0500	0.2.10.0	skipped	dependency	?	0	failed dependency: reticulate	windows-x86_64-tree/core-03
+windows-x86_64-tree	uwot	target	t0500	0.2.5	skipped	dependency	?	0	failed dependency: FNN	windows-x86_64-tree/core-02
+windows-x86_64-tree	uwot	dependency		0.2.5	skipped	dependency	ok	0	failed dependency: FNN	windows-x86_64-tree/core-03
+windows-x86_64-tree	GO.db	dependency			unavailable	network	ok	0	not in CRAN or Bioconductor for this R	windows-x86_64-tree/core-02
+windows-x86_64-tree	Cairo	target	t0500	1.7-0	install-failed	package	?	0.07	undefined symbol: __declspec(dllimport) DeleteDC	windows-x86_64-tree/core-02
+windows-x86_64-tree	clarabel	target	t0500	0.11.3	install-failed	package	?	0.04	Error in value[[3L]](cond) :	windows-x86_64-tree/core-02
+windows-x86_64-tree	clarabel	dependency		0.11.3	install-failed	package	ok	0.04	Error in value[[3L]](cond) :	windows-x86_64-tree/core-05
+windows-x86_64-tree	cubature	target	t0500	2.1.4-1	install-failed	package	?	0.04	ERROR: compilation failed for package 'cubature'	windows-x86_64-tree/core-04
+windows-x86_64-tree	FNN	target	t0500	1.1.4.1	install-failed	package	?	0.08	error: failed to open object ANN.o: FileNotFound	windows-x86_64-tree/core-01
+windows-x86_64-tree	FNN	dependency		1.1.4.1	install-failed	package	ok	0.08	error: failed to open object ANN.o: FileNotFound	windows-x86_64-tree/core-02
+windows-x86_64-tree	FNN	dependency		1.1.4.1	install-failed	package	ok	0.08	error: failed to open object ANN.o: FileNotFound	windows-x86_64-tree/core-03
+windows-x86_64-tree	pbdZMQ	target	t0500	0.3-14	install-failed	package	?	0.08	../zmqsrc/src\select.hpp:38:10: fatal error: 'vector' file not found	windows-x86_64-tree/core-05
+windows-x86_64-tree	reticulate	target	t0500	1.47.0	install-failed	package	?	0.08	event_loop.cpp:40:10: error: unknown type name 'sig_atomic_t'	windows-x86_64-tree/core-02
+windows-x86_64-tree	reticulate	dependency		1.47.0	install-failed	package	ok	0.08	event_loop.cpp:40:10: error: unknown type name 'sig_atomic_t'	windows-x86_64-tree/core-03
+windows-x86_64-tree	rhdf5filters	target	bioc	1.24.1	install-failed	package	?	0.2	ERROR: compilation failed for package 'rhdf5filters'	windows-x86_64-tree/core-05
+windows-x86_64-tree	rhdf5filters	dependency		1.24.1	install-failed	package	ok	0.2	ERROR: compilation failed for package 'rhdf5filters'	windows-x86_64-tree/core-01
+windows-x86_64-tree	rjags	target	t0500	5-6	install-failed	package	?	0.03	ERROR: configuration failed for package 'rjags'	windows-x86_64-tree/core-01
+windows-x86_64-tree	scs	target	t0500	3.3.2	install-failed	package	?	0.07	ERROR: compilation failed for package 'scs'	windows-x86_64-tree/core-05
+windows-x86_64-tree	tweedie	target	t0500	3.2.2	install-failed	package	?	0.05	error: Semantic errors in findAccelStart.f90	windows-x86_64-tree/core-03
+windows-x86_64-tree	Rgraphviz	target	bioc	2.56.0	install-failed	sysdep	?	0.28	configure: error: cannot guess build type; you must specify one	windows-x86_64-tree/core-02

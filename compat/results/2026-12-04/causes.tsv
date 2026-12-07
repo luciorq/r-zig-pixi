@@ -1,0 +1,89 @@
+# The cause of every failure of the 2026-12-04 runs that is not "a dependency
+# failed", read from the install logs by hand. compat/causes.R joins it with
+# failures.tsv. leg: a prefix of the leg's name, empty for every leg.
+# cause: library (a system library r-zig does not bring), tcltk (R's tcltk is
+# not in the slim variant, which was run; the full variant has it), glibc
+# (needs a glibc newer than the 2.17 r-zig targets),
+# zig (zig's compiler driver, linker or libc headers), rzig (r-zig's own build
+# step), env (a header of the conda test environment shadows another),
+# package (the package's own, on any R: broken by a new version of a package
+# it uses, or a dependency it does not declare),
+# test (the test's doing: the package installed and loaded).
+package	leg	cause	detail
+av		library	FFmpeg (libavfilter)
+bigrquerystorage		library	gRPC
+coinclp		library	COIN-OR Clp
+colvR		library	NLopt (-lnlopt)
+flint		library	FLINT
+GeneralizedUmatrixGPU		library	OpenCL headers
+impARI		library	Boost headers (boost/math), not from BH
+jqr		library	jq
+npRmpi		library	MPI
+odbc		library	unixODBC
+OpenCL		library	OpenCL headers
+opencv		library	OpenCV
+pbdMPI		library	MPI
+pcaL1		library	COIN-OR Clp
+pdftools		library	poppler-cpp
+r2sbml		library	libxml2: the package's cmake module looks in /usr only
+RAppArmor		library	libapparmor
+Rcplex		library	CPLEX (commercial)
+RcppCWB		library	ncurses (setupterm unresolved at load); builds its bundled CWB with `cc` from PATH, not R's compiler
+redland		library	Redland librdf
+redux		library	hiredis
+Rhpc		library	MPI
+rip.opencv		library	OpenCV
+rjags		library	JAGS
+rJava		library	a JDK (R has no Java configuration)
+RMariaDB		library	MariaDB or MySQL client
+Rmpi		library	MPI
+RMySQL		library	MariaDB or MySQL client
+RODBC		library	unixODBC
+Rpoppler		library	poppler-glib
+RQuantLib		library	QuantLib
+Rsymphony		library	COIN-OR SYMPHONY
+rzmq		library	ZeroMQ
+sodium		library	libsodium
+sparselu		library	SuiteSparse UMFPACK
+ssh		library	libssh
+SurfaceMesh		library	Boost headers (boost/callable_traits), not in BH
+xslt		library	libxslt
+AnalyzeFMRI		tcltk	Tcl/Tk support is not available on this system
+DALY		tcltk	Tcl/Tk support is not available on this system
+fgui		tcltk	Tcl/Tk support is not available on this system
+geoR		tcltk	Tcl/Tk support is not available on this system
+LogConcDEAD		tcltk	Tcl/Tk support is not available on this system
+mable		tcltk	Tcl/Tk support is not available on this system
+misc3d		tcltk	Tcl/Tk support is not available on this system
+PAMmisc		tcltk	Tcl/Tk support is not available on this system
+pbatR		tcltk	Tcl/Tk support is not available on this system
+PBSmodelling		tcltk	Tcl/Tk support is not available on this system
+rAverage		tcltk	Tcl/Tk support is not available on this system
+rpanel		tcltk	Tcl/Tk support is not available on this system
+stosim		tcltk	Tcl/Tk support is not available on this system
+tcltk2		tcltk	Tcl/Tk support is not available on this system
+tkrplot		tcltk	Tcl/Tk support is not available on this system
+zenplots		tcltk	Tcl/Tk support is not available on this system
+kpqc	linux	glibc	getrandom() is glibc 2.25
+rswipl	linux	glibc	threads.h is glibc 2.28
+lstar	linux-x86_64	zig	zig cc turns the crc32 feature off by name, so target("sse4.2") on a function does not bring _mm_crc32_u64 back (three-line reproducer)
+mdbx	linux	zig	zig's glibc headers have sys/cachectl.h on x86-64, where glibc has none; it includes asm/cachectl.h, which is absent
+MPCR	linux	zig	cmake finds neither OpenMP nor a BLAS with zig cc, and the OpenBLAS it then downloads does not build; not analysed further
+polyglotSQL	linux	zig	zig cc: unsupported linker arg --exclude-libs
+Rgraphviz	linux	zig	lld takes #pragma comment(lib) of the bundled graphviz as dependent libraries (graph.lib, dotgen.lib); zig cc has no --no-dependent-libraries
+rlibkriging	linux	zig	cmake links R's libomp.so by its full path; zig cc: cannot use absolute path as a system library
+RapidFuzz		rzig	Makevars has -I$(PWD); r-zig's build step does not set PWD to the package's src directory
+cartogramR	linux	env	-I of the test environment (from fftw3's flags) puts conda's omp.h of LLVM 23 before r-zig's own; zig's clang 22 cannot parse it
+unrtf	linux	env	iconv.h of conda's libiconv shadows glibc's, and the package does not link -liconv
+clustTMB		package	RcppEigen 0.5.0.1-1 (Eigen 5): 'array' is ambiguous between tmbutils::array and Eigen::array
+GTEs		package	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix
+hts		package	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix
+xrnet		package	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix
+box		test	library(box) is an error by the package's design; it installed
+BayesX		test	the package's .onUnload removes an object that is not there; the test makes the warning an error
+IRISSeismic		test	the package's .onUnload removes an object that is not there; the test makes the warning an error
+misha		test	the package's .onUnload removes an object that is not there; the test makes the warning an error
+PBSddesolve		test	the package's .onUnload removes an object that is not there; the test makes the warning an error
+PBSmapping		test	the package's .onUnload removes an object that is not there; the test makes the warning an error
+GO.db		test	a Bioconductor annotation package: stress.R resolves CRAN and Bioconductor software only
+rmsb		package	its configure runs rstantools, which its DESCRIPTION does not name; it installs where rstantools happens to be there already (the seeded leg)

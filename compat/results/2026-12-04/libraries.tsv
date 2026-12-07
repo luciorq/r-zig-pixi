@@ -1,0 +1,71 @@
+library	packages	share	first
+tbb	152	1.65%	RcppParallel terra rstanarm quanteda prophet
+gsl	66	0.10%	gsl topicmodels RcppGSL spaMM RcppZiggurat
+z	61	1.60%	data.table haven writexl qpdf seqinr
+curl	21	1.63%	curl arrow RSQLite RCurl otelsdk
+fftw3	19	0.04%	qqconf fftwtools imager fftw PoissonBinomial
+crypto	18	1.29%	openssl s2 arrow websocket mongolite
+gmp	13	0.12%	gmp Rmpfr rcdd arrangements symengine
+ssl	11	1.09%	openssl arrow websocket mongolite Rserve
+freetype	10	2.18%	textshaping systemfonts ragg gdtools showtext
+openblas	10	0.02%	float rsparse diversitree RcppPlanc mixture
+png16	9	1.24%	ragg png svglite ggiraph rgl
+xml2	8	1.59%	xml2 igraph XML arrow leidenbase
+proj	8	0.77%	terra sf lwgeom proj4 PROJ
+gdal	8	0.75%	terra sf rlas gdalraster vapour
+zstd	8	0.04%	nanoarrow fstcore pgenlibr seqminer GMMAT
+bz2	8	0.00%	seqminer GMMAT jackalope vcfppR maftools
+tiff	7	0.63%	ragg Cairo tiff unigd imager
+mpfr	7	0.03%	Rmpfr symengine rvMF multibridge scModels
+jpeg	6	0.82%	ragg jpeg qpdf Cairo cito
+lzma	6	0.00%	jackalope vcfppR maftools Rhtslib Rsamtools
+geos_c	5	0.77%	terra sf lwgeom exactextractr apcf
+glpk	5	0.03%	leidenbase Rglpk sdcTable rDEA glpsol
+protobuf	5	0.02%	otelsdk protolite RProtoBuf cld3 tfevents
+X11	4	0.11%	rgl Cairo imager rayrender
+deflate	4	0.00%	pgenlibr GMMAT vcfppR MAGEE
+icuuc	3	1.04%	stringi Cairo charr
+udunits2	3	0.21%	units RNetCDF udunits2
+netcdf	3	0.11%	ncdf4 RNetCDF gdalcubes
+cairo	3	0.08%	Cairo rsvg unigd
+pq	3	0.06%	RPostgres RPostgreSQL adbcpostgresql
+hdf5	3	0.02%	hdf5r RcppPlanc vol2birdR
+uv	2	2.13%	fs httpuv
+icui18n	2	1.00%	stringi charr
+harfbuzz	2	0.62%	textshaping Cairo
+fribidi	2	0.58%	textshaping gridmicrotex
+fontconfig	2	0.57%	systemfonts devEMF
+webp	2	0.56%	ragg webp
+git2	2	0.18%	gert git2r
+lz4	2	0.03%	nanoarrow fstcore
+absl_status	2	0.02%	otelsdk RProtoBuf
+sqlite3	2	0.00%	adbcsqlite seqminer
+webpmux	1	0.56%	ragg
+Magick++-7.Q16HDRI	1	0.08%	magick
+MagickCore-7.Q16HDRI	1	0.08%	magick
+MagickWand-7.Q16HDRI	1	0.08%	magick
+GL	1	0.06%	rgl
+GLU	1	0.06%	rgl
+harfbuzz-icu	1	0.04%	Cairo
+gobject-2.0	1	0.03%	rsvg
+rsvg-2	1	0.03%	rsvg
+hdf5_hl	1	0.02%	hdf5r
+zmq	1	0.02%	pbdZMQ
+utf8_validity	1	0.02%	otelsdk
+pcre2-8	1	0.01%	stringfish
+archive	1	0.01%	archive
+sasl2	1	0.01%	mongolite
+tiffxx	1	0.01%	unigd
+crypt	1	0.01%	Rserve
+float	1	0.00%	rsparse
+blosc	1	0.00%	blosc
+hwloc	1	0.00%	RcppPlanc
+blpapi3_64	1	0.00%	Rblpapi
+absl_hash	1	0.00%	tfevents
+tiledb	1	0.00%	tiledb
+openjp2	1	0.00%	divest
+iconv	1	0.00%	anotherSAS7bdat
+tcc	1	0.00%	Rtinycc
+expat	1	0.00%	marcxmlr
+fftw3f	1	0.00%	fCWTr
+fftw3f_omp	1	0.00%	fCWTr

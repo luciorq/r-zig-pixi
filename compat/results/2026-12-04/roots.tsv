@@ -1,0 +1,154 @@
+leg	package	cause	blocks	detail	blocked
+linux-x86_64-tree-conda-zig	cartogramR	env	1	-I of the test environment (from fftw3's flags) puts conda's omp.h of LLVM 23 before r-zig's own; zig's clang 22 cannot parse it	
+linux-x86_64-tree-conda-zig	unrtf	env	1	iconv.h of conda's libiconv shadows glibc's, and the package does not link -liconv	
+linux-x86_64-tree-conda-zig	rswipl	glibc	2	threads.h is glibc 2.28	rolog
+linux-x86_64-tree-conda-zig	kpqc	glibc	1	getrandom() is glibc 2.25	
+linux-x86_64-tree-conda-zig	rJava	library	25	a JDK (R has no Java configuration)	bartMachine bartMachineJARs bartXViz beastier bmggum CohortIncidence CohortMethod Crossover DatabaseConnector FeatureExtraction GGUM gMCP GreedyExperimentalDesign JavaGD kmeRtone matchingMarkets nodeSub ResultModelManager SelfControlledCaseSeries SqlRender tpfp venneuler xlsx xlsxjars
+linux-x86_64-tree-conda-zig	rjags	library	22	JAGS	abn bayescount BayesTools cosimmr gemtc jagsUI JMbayes miscF morse neojags pexm PottsUtils R2jags RoBMA RoBSA RoBTT RobustBayesianCopas runjags SIBER simmr TreeBUGS
+linux-x86_64-tree-conda-zig	pdftools	library	6	poppler-cpp	mapscanner mlts readtext tall tesseract
+linux-x86_64-tree-conda-zig	sodium	library	5	libsodium	distcomp espadon homomorpheR reqres
+linux-x86_64-tree-conda-zig	jqr	library	4	jq	camtrapdp ct EML
+linux-x86_64-tree-conda-zig	pbdMPI	library	4	MPI	kazaam pbdSLAP pmclust
+linux-x86_64-tree-conda-zig	Rsymphony	library	4	COIN-OR SYMPHONY	PortfolioAnalytics ROI.plugin.symphony surveyvoi
+linux-x86_64-tree-conda-zig	av	library	2	FFmpeg (libavfilter)	fluidsynth
+linux-x86_64-tree-conda-zig	redux	library	2	hiredis	doRedis
+linux-x86_64-tree-conda-zig	Rmpi	library	2	MPI	bigGP
+linux-x86_64-tree-conda-zig	bigrquerystorage	library	1	gRPC	
+linux-x86_64-tree-conda-zig	coinclp	library	1	COIN-OR Clp	
+linux-x86_64-tree-conda-zig	colvR	library	1	NLopt (-lnlopt)	
+linux-x86_64-tree-conda-zig	flint	library	1	FLINT	
+linux-x86_64-tree-conda-zig	GeneralizedUmatrixGPU	library	1	OpenCL headers	
+linux-x86_64-tree-conda-zig	impARI	library	1	Boost headers (boost/math), not from BH	
+linux-x86_64-tree-conda-zig	npRmpi	library	1	MPI	
+linux-x86_64-tree-conda-zig	odbc	library	1	unixODBC	
+linux-x86_64-tree-conda-zig	OpenCL	library	1	OpenCL headers	
+linux-x86_64-tree-conda-zig	opencv	library	1	OpenCV	
+linux-x86_64-tree-conda-zig	pcaL1	library	1	COIN-OR Clp	
+linux-x86_64-tree-conda-zig	r2sbml	library	1	libxml2: the package's cmake module looks in /usr only	
+linux-x86_64-tree-conda-zig	RAppArmor	library	1	libapparmor	
+linux-x86_64-tree-conda-zig	Rcplex	library	1	CPLEX (commercial)	
+linux-x86_64-tree-conda-zig	RcppCWB	library	1	ncurses (setupterm unresolved at load); builds its bundled CWB with `cc` from PATH, not R's compiler	
+linux-x86_64-tree-conda-zig	redland	library	1	Redland librdf	
+linux-x86_64-tree-conda-zig	Rhpc	library	1	MPI	
+linux-x86_64-tree-conda-zig	rip.opencv	library	1	OpenCV	
+linux-x86_64-tree-conda-zig	RMariaDB	library	1	MariaDB or MySQL client	
+linux-x86_64-tree-conda-zig	RMySQL	library	1	MariaDB or MySQL client	
+linux-x86_64-tree-conda-zig	RODBC	library	1	unixODBC	
+linux-x86_64-tree-conda-zig	Rpoppler	library	1	poppler-glib	
+linux-x86_64-tree-conda-zig	RQuantLib	library	1	QuantLib	
+linux-x86_64-tree-conda-zig	rzmq	library	1	ZeroMQ	
+linux-x86_64-tree-conda-zig	sparselu	library	1	SuiteSparse UMFPACK	
+linux-x86_64-tree-conda-zig	ssh	library	1	libssh	
+linux-x86_64-tree-conda-zig	SurfaceMesh	library	1	Boost headers (boost/callable_traits), not in BH	
+linux-x86_64-tree-conda-zig	xslt	library	1	libxslt	
+linux-x86_64-tree-conda-zig	clustTMB	package	1	RcppEigen 0.5.0.1-1 (Eigen 5): 'array' is ambiguous between tmbutils::array and Eigen::array	
+linux-x86_64-tree-conda-zig	GTEs	package	1	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix	
+linux-x86_64-tree-conda-zig	hts	package	1	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix	
+linux-x86_64-tree-conda-zig	xrnet	package	1	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix	
+linux-x86_64-tree-conda-zig	RapidFuzz	rzig	1	Makevars has -I$(PWD); r-zig's build step does not set PWD to the package's src directory	
+linux-x86_64-tree-conda-zig	misc3d	tcltk	29	Tcl/Tk support is not available on this system	baggingbwsel BNSP CoSMoS cpr curvHDR CytoSimplex ecr emplikDTA espadon EthSEQ ExtremeRisks fChange fdaPDE feature metadynminer3d mhazard mosum NPCirc OceanView orthoDr PDFEstimator plot3D plot3Drgl ptinpoly SimEUCartelLaw slasso splmm stpp
+linux-x86_64-tree-conda-zig	geoR	tcltk	4	Tcl/Tk support is not available on this system	boodd pompp rcosmo
+linux-x86_64-tree-conda-zig	fgui	tcltk	2	Tcl/Tk support is not available on this system	fbati
+linux-x86_64-tree-conda-zig	pbatR	tcltk	2	Tcl/Tk support is not available on this system	fbati
+linux-x86_64-tree-conda-zig	rpanel	tcltk	2	Tcl/Tk support is not available on this system	stpp
+linux-x86_64-tree-conda-zig	tcltk2	tcltk	2	Tcl/Tk support is not available on this system	forensim
+linux-x86_64-tree-conda-zig	tkrplot	tcltk	2	Tcl/Tk support is not available on this system	forensim
+linux-x86_64-tree-conda-zig	AnalyzeFMRI	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	DALY	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	LogConcDEAD	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	mable	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	PAMmisc	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	PBSmodelling	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	rAverage	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	stosim	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	zenplots	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-conda-zig	GO.db	test	6	a Bioconductor annotation package: stress.R resolves CRAN and Bioconductor software only	clusterProfiler DOSE enrichplot GOSemSim XYomics
+linux-x86_64-tree-conda-zig	box	test	2	library(box) is an error by the package's design; it installed	artma
+linux-x86_64-tree-conda-zig	BayesX	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-conda-zig	IRISSeismic	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-conda-zig	misha	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-conda-zig	PBSddesolve	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-conda-zig	PBSmapping	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-conda-zig	Rgraphviz	zig	7	lld takes #pragma comment(lib) of the bundled graphviz as dependent libraries (graph.lib, dotgen.lib); zig cc has no --no-dependent-libraries	abn Bestie BiDAG CopulaSCR ontologyPlot SimReg
+linux-x86_64-tree-conda-zig	lstar	zig	1	zig cc turns the crc32 feature off by name, so target("sse4.2") on a function does not bring _mm_crc32_u64 back (three-line reproducer)	
+linux-x86_64-tree-conda-zig	mdbx	zig	1	zig's glibc headers have sys/cachectl.h on x86-64, where glibc has none; it includes asm/cachectl.h, which is absent	
+linux-x86_64-tree-conda-zig	MPCR	zig	1	cmake finds neither OpenMP nor a BLAS with zig cc, and the OpenBLAS it then downloads does not build; not analysed further	
+linux-x86_64-tree-conda-zig	polyglotSQL	zig	1	zig cc: unsupported linker arg --exclude-libs	
+linux-x86_64-tree-conda-zig	rlibkriging	zig	1	cmake links R's libomp.so by its full path; zig cc: cannot use absolute path as a system library	
+linux-x86_64-tree-upstream-zig	cartogramR	env	1	-I of the test environment (from fftw3's flags) puts conda's omp.h of LLVM 23 before r-zig's own; zig's clang 22 cannot parse it	
+linux-x86_64-tree-upstream-zig	unrtf	env	1	iconv.h of conda's libiconv shadows glibc's, and the package does not link -liconv	
+linux-x86_64-tree-upstream-zig	rswipl	glibc	2	threads.h is glibc 2.28	rolog
+linux-x86_64-tree-upstream-zig	kpqc	glibc	1	getrandom() is glibc 2.25	
+linux-x86_64-tree-upstream-zig	rJava	library	25	a JDK (R has no Java configuration)	bartMachine bartMachineJARs bartXViz beastier bmggum CohortIncidence CohortMethod Crossover DatabaseConnector FeatureExtraction GGUM gMCP GreedyExperimentalDesign JavaGD kmeRtone matchingMarkets nodeSub ResultModelManager SelfControlledCaseSeries SqlRender tpfp venneuler xlsx xlsxjars
+linux-x86_64-tree-upstream-zig	rjags	library	22	JAGS	abn bayescount BayesTools cosimmr gemtc jagsUI JMbayes miscF morse neojags pexm PottsUtils R2jags RoBMA RoBSA RoBTT RobustBayesianCopas runjags SIBER simmr TreeBUGS
+linux-x86_64-tree-upstream-zig	pdftools	library	6	poppler-cpp	mapscanner mlts readtext tall tesseract
+linux-x86_64-tree-upstream-zig	sodium	library	5	libsodium	distcomp espadon homomorpheR reqres
+linux-x86_64-tree-upstream-zig	jqr	library	4	jq	camtrapdp ct EML
+linux-x86_64-tree-upstream-zig	pbdMPI	library	4	MPI	kazaam pbdSLAP pmclust
+linux-x86_64-tree-upstream-zig	Rsymphony	library	4	COIN-OR SYMPHONY	PortfolioAnalytics ROI.plugin.symphony surveyvoi
+linux-x86_64-tree-upstream-zig	av	library	2	FFmpeg (libavfilter)	fluidsynth
+linux-x86_64-tree-upstream-zig	redux	library	2	hiredis	doRedis
+linux-x86_64-tree-upstream-zig	Rmpi	library	2	MPI	bigGP
+linux-x86_64-tree-upstream-zig	bigrquerystorage	library	1	gRPC	
+linux-x86_64-tree-upstream-zig	coinclp	library	1	COIN-OR Clp	
+linux-x86_64-tree-upstream-zig	colvR	library	1	NLopt (-lnlopt)	
+linux-x86_64-tree-upstream-zig	flint	library	1	FLINT	
+linux-x86_64-tree-upstream-zig	GeneralizedUmatrixGPU	library	1	OpenCL headers	
+linux-x86_64-tree-upstream-zig	impARI	library	1	Boost headers (boost/math), not from BH	
+linux-x86_64-tree-upstream-zig	npRmpi	library	1	MPI	
+linux-x86_64-tree-upstream-zig	odbc	library	1	unixODBC	
+linux-x86_64-tree-upstream-zig	OpenCL	library	1	OpenCL headers	
+linux-x86_64-tree-upstream-zig	opencv	library	1	OpenCV	
+linux-x86_64-tree-upstream-zig	pcaL1	library	1	COIN-OR Clp	
+linux-x86_64-tree-upstream-zig	r2sbml	library	1	libxml2: the package's cmake module looks in /usr only	
+linux-x86_64-tree-upstream-zig	RAppArmor	library	1	libapparmor	
+linux-x86_64-tree-upstream-zig	Rcplex	library	1	CPLEX (commercial)	
+linux-x86_64-tree-upstream-zig	RcppCWB	library	1	ncurses (setupterm unresolved at load); builds its bundled CWB with `cc` from PATH, not R's compiler	
+linux-x86_64-tree-upstream-zig	redland	library	1	Redland librdf	
+linux-x86_64-tree-upstream-zig	Rhpc	library	1	MPI	
+linux-x86_64-tree-upstream-zig	rip.opencv	library	1	OpenCV	
+linux-x86_64-tree-upstream-zig	RMariaDB	library	1	MariaDB or MySQL client	
+linux-x86_64-tree-upstream-zig	RMySQL	library	1	MariaDB or MySQL client	
+linux-x86_64-tree-upstream-zig	RODBC	library	1	unixODBC	
+linux-x86_64-tree-upstream-zig	Rpoppler	library	1	poppler-glib	
+linux-x86_64-tree-upstream-zig	RQuantLib	library	1	QuantLib	
+linux-x86_64-tree-upstream-zig	rzmq	library	1	ZeroMQ	
+linux-x86_64-tree-upstream-zig	sparselu	library	1	SuiteSparse UMFPACK	
+linux-x86_64-tree-upstream-zig	ssh	library	1	libssh	
+linux-x86_64-tree-upstream-zig	SurfaceMesh	library	1	Boost headers (boost/callable_traits), not in BH	
+linux-x86_64-tree-upstream-zig	xslt	library	1	libxslt	
+linux-x86_64-tree-upstream-zig	clustTMB	package	1	RcppEigen 0.5.0.1-1 (Eigen 5): 'array' is ambiguous between tmbutils::array and Eigen::array	
+linux-x86_64-tree-upstream-zig	GTEs	package	1	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix	
+linux-x86_64-tree-upstream-zig	hts	package	1	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix	
+linux-x86_64-tree-upstream-zig	rmsb	package	1	its configure runs rstantools, which its DESCRIPTION does not name; it installs where rstantools happens to be there already (the seeded leg)	
+linux-x86_64-tree-upstream-zig	xrnet	package	1	RcppEigen 0.5.0.1-1 (Eigen 5) removed Eigen::MappedSparseMatrix	
+linux-x86_64-tree-upstream-zig	RapidFuzz	rzig	1	Makevars has -I$(PWD); r-zig's build step does not set PWD to the package's src directory	
+linux-x86_64-tree-upstream-zig	misc3d	tcltk	29	Tcl/Tk support is not available on this system	baggingbwsel BNSP CoSMoS cpr curvHDR CytoSimplex ecr emplikDTA espadon EthSEQ ExtremeRisks fChange fdaPDE feature metadynminer3d mhazard mosum NPCirc OceanView orthoDr PDFEstimator plot3D plot3Drgl ptinpoly SimEUCartelLaw slasso splmm stpp
+linux-x86_64-tree-upstream-zig	geoR	tcltk	4	Tcl/Tk support is not available on this system	boodd pompp rcosmo
+linux-x86_64-tree-upstream-zig	fgui	tcltk	2	Tcl/Tk support is not available on this system	fbati
+linux-x86_64-tree-upstream-zig	pbatR	tcltk	2	Tcl/Tk support is not available on this system	fbati
+linux-x86_64-tree-upstream-zig	rpanel	tcltk	2	Tcl/Tk support is not available on this system	stpp
+linux-x86_64-tree-upstream-zig	tcltk2	tcltk	2	Tcl/Tk support is not available on this system	forensim
+linux-x86_64-tree-upstream-zig	tkrplot	tcltk	2	Tcl/Tk support is not available on this system	forensim
+linux-x86_64-tree-upstream-zig	AnalyzeFMRI	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	DALY	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	LogConcDEAD	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	mable	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	PAMmisc	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	PBSmodelling	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	rAverage	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	stosim	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	zenplots	tcltk	1	Tcl/Tk support is not available on this system	
+linux-x86_64-tree-upstream-zig	GO.db	test	6	a Bioconductor annotation package: stress.R resolves CRAN and Bioconductor software only	clusterProfiler DOSE enrichplot GOSemSim XYomics
+linux-x86_64-tree-upstream-zig	box	test	2	library(box) is an error by the package's design; it installed	artma
+linux-x86_64-tree-upstream-zig	BayesX	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-upstream-zig	IRISSeismic	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-upstream-zig	misha	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-upstream-zig	PBSddesolve	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-upstream-zig	PBSmapping	test	1	the package's .onUnload removes an object that is not there; the test makes the warning an error	
+linux-x86_64-tree-upstream-zig	Rgraphviz	zig	7	lld takes #pragma comment(lib) of the bundled graphviz as dependent libraries (graph.lib, dotgen.lib); zig cc has no --no-dependent-libraries	abn Bestie BiDAG CopulaSCR ontologyPlot SimReg
+linux-x86_64-tree-upstream-zig	lstar	zig	1	zig cc turns the crc32 feature off by name, so target("sse4.2") on a function does not bring _mm_crc32_u64 back (three-line reproducer)	
+linux-x86_64-tree-upstream-zig	mdbx	zig	1	zig's glibc headers have sys/cachectl.h on x86-64, where glibc has none; it includes asm/cachectl.h, which is absent	
+linux-x86_64-tree-upstream-zig	MPCR	zig	1	cmake finds neither OpenMP nor a BLAS with zig cc, and the OpenBLAS it then downloads does not build; not analysed further	
+linux-x86_64-tree-upstream-zig	polyglotSQL	zig	1	zig cc: unsupported linker arg --exclude-libs	
+linux-x86_64-tree-upstream-zig	rlibkriging	zig	1	cmake links R's libomp.so by its full path; zig cc: cannot use absolute path as a system library	
