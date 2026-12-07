@@ -1,0 +1,10 @@
+R version 4.5.3 (2026-03-11) -- "Reassured Reassurer"
+R6_2.6.1.tar.gz
+== same source path, same library path, twice
+-- files that differ: 
+== R1: another library path, same source path
+-- files that differ: ./R/R6.rdb ./R/R6.rdx 
+== R2: another source path, same library path
+-- files that differ: ./help/paths.rds ./help/R6.rdb ./help/R6.rdx 
+== R3: source references kept (--with-keep.source), same paths, twice
+-- files that differ: ./R/R6.rdb ./R/R6.rdx 
