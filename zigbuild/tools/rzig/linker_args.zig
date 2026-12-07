@@ -13,7 +13,8 @@
 //!   -lm`; zig 0.17.1, conda-forge's and upstream's, every name;
 //!   fix-rzig-quick Q24, L21). It becomes the driver's own -l<name>, in
 //!   the same place, so the rules after this one see it as any -l:
-//!   libstdcxx.zig's libstdc++ on linux, flang_rt.zig's runtime,
+//!   libstdcxx.zig's C++ runtime on linux (zig's libc++, or libstdc++
+//!   under R_ZIG_ENV_LIBS: b16 T9), flang_rt.zig's runtime,
 //!   windows.zig's import libraries. ld64's own -lto_library and -lazy-*
 //!   options are no -l and stay.
 //! - --allow-multiple-definition and -z muldefs: "unsupported linker arg"

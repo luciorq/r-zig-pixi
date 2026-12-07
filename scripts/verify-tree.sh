@@ -56,8 +56,15 @@
 #   - Windows (every tree): grDevices.dll imports the bitmap libraries of
 #     its variant (full png, jpeg, tiff; slim png; minimal none); without
 #     tcltk (slim, minimal) there is no tcltk.dll, no R_HOME/Tcl and
-#     Makeconf's TCLTK_LIBS is empty; openblas: bin/x64/libRblas.dll.a
-#     imports dgemm_ as code (the forwarder Rblas.dll is not linked);
+#     Makeconf's TCLTK_LIBS is empty; Rblas.dll has real exports and no
+#     import library (bin/x64/libRblas.dll.a);
+#   - every OS (every tree): BLAS and LAPACK export their routines only
+#     (b16 T3, T7): libRblas (Rblas.dll, the dispatcher) Rblas.def's
+#     names, dsdot_ and r_zig_blas_provider; libRblas-ref (Rblas-ref.dll)
+#     the same without r_zig_blas_provider; libRlapack (Rlapack.dll)
+#     zigbuild/rspec.zig's rlapack_names; exactly, on macOS too (there
+#     zigbuild/tools/macho_exports.zig cuts what zig's link exports,
+#     B16-D64, the linker's __mh_dylib_header and ___dso_handle with it);
 #   - Windows (a tree that is not a conda env): with tcltk (full), the
 #     Tcl/Tk runtime is in R_HOME/Tcl (with Tcl's modules), Makeconf's
 #     TCL_VERSION names its DLLs (tcl86t, tk86t), Tcl/Tk's headers (tcl.h,
@@ -83,6 +90,9 @@
 #     (full), Tcl/Tk's script libraries
 #     and Tcl's modules are in <prefix>/lib and etc/Renviron points
 #     TCL_LIBRARY there; Windows: no fontconfig configuration;
+#   - every OS, every variant but minimal: the bundled fonts in
+#     <prefix>/fonts/liberation (patch 0021), and in a tree that is not a
+#     conda env their licence and (unix) the alias snippet; minimal none;
 #   - x86_64 (every OS): no binary of R's own has a VEX or EVEX
 #     instruction (AVX, AVX2, FMA, AVX-512, on any register width) or one
 #     of SSE3 to SSE4.2, POPCNT, LZCNT, MOVBE, BMI1/2 (macOS: its
@@ -225,7 +235,7 @@ while IFS= read -r f; do
     case "$extra_dirs" in *" $n "*) continue ;; esac
     bad="$bad $n/"
   else
-    case " $tc_names $lo " in *" $n "*) ;; *) bad="$bad $n" ;; esac
+    case " $tc_names $lo $(base_extra_top) " in *" $n "*) ;; *) bad="$bad $n" ;; esac
   fi
 done < <(find "$TREE/$tc_dir" -mindepth 1 -maxdepth 1)
 if [ -n "$bad" ]; then
@@ -245,6 +255,11 @@ for d in $(base_extra_dirs); do
     echo "error: $tc_dir/$d holds '$got', not '$want' (base_extra_files: feat-linux-libstdcxx; b15-langs Q2 A)" >&2
     exit 1
   fi
+done
+# and the ones directly beside rzig (linux's C++ runtime marker,
+# cxx_libcxx.o; b16 T9)
+for f in $(base_extra_top); do
+  [ -f "$TREE/$tc_dir/$f" ] || { echo "error: $tc_dir/$f is missing (base_extra_files; b16 T9)" >&2; exit 1; }
 done
 # rzig's link object (zigbuild/tools/rzig/build.zig's linkObject): a
 # relocatable object for R's target, which rzig finds beside itself and
@@ -413,7 +428,9 @@ fi
 # is make for every flavor; Windows etc/Rcmd_environ through R's own
 # installer line, with that directory in Rtools' place by a helper
 # variable (Renviron.c expands a default only when it is a whole ${...}
-# term). Windows' Makeconf runs ar and ranlib as rzig, in its LTO block
+# term), bin/toolchain last (gcc and ar by name, as Rtools' compiler dir;
+# b16, B16-D57) and BB_OVERRIDE_APPLETS's ";ar" (busybox's sh runs
+# bin/toolchain's ar.exe, not its applet; B16-D57b). Windows' Makeconf runs ar and ranlib as rzig, in its LTO block
 # too (gcc-ar, gcc-ranlib; its gcc-nm names a file that does not ship,
 # B43-2), names the binutils through BINPREF, rzig's names beside it
 # (binutils.zig; objdump without .exe, which R CMD check adds:
@@ -455,8 +472,9 @@ if [ "$OS" = windows ]; then
   [ "$PLAT" = win-arm64 ] && zl_triple=aarch64-windows-gnu
   for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../../..' \
     'R_ZIG_TOOLCHAIN_ROOT="${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}"' \
-    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin"' \
+    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain"' \
     'PATH="${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/"' \
+    'BB_OVERRIDE_APPLETS="${BB_OVERRIDE_APPLETS};ar"' \
     'CMAKE_GENERATOR="${CMAKE_GENERATOR-Unix Makefiles}"' 'CONFIG_SHELL="${CONFIG_SHELL-sh}"' \
     'R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe' \
     'R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe' \
@@ -516,6 +534,62 @@ else
     has_line "$TREE/$rh/etc/Renviron" "$l" || bad="$bad
   $rh/etc/Renviron lacks: $l"
   done
+  # zig-libs (b16 T9, B16-D49, B16-D56): etc/Rcmd_environ, which bin/Rcmd
+  # sources for every R CMD and plain R sessions never read, gives R CMD
+  # R_ZIG_LIBS, zig-libs' .pc files first and its bin after PATH, each
+  # only when the directory exists, unless R_ZIG_ENV_LIBS (linux: or
+  # R_ZIG_SYSTEM_LIBS) is on; etc/Renviron sets none of it (R-D62/R-D63)
+  case "$PLAT" in
+    linux-64) zl_triple=x86_64-linux-gnu ;;
+    linux-aarch64) zl_triple=aarch64-linux-gnu ;;
+    osx-64) zl_triple=x86_64-macos ;;
+    osx-arm64) zl_triple=aarch64-macos ;;
+  esac
+  rce="$TREE/$rh/etc/Rcmd_environ"
+  rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}"; do'
+  [ "$OS" = linux ] && rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}" "${R_ZIG_SYSTEM_LIBS}"; do'
+  for l in "R_ZIG_LIBS=\"\${R_HOME}/../../zig-libs/$zl_triple\"" '_rz_on=' "$rz_for" \
+    '  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac' 'done' \
+    'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then' \
+    '  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"' '  export PKG_CONFIG_PATH' \
+    'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/bin"; then' \
+    '  PATH="${PATH}:${R_ZIG_LIBS}/bin"' '  export PATH' 'fi' 'unset _rz_on _rz_v' 'export R_ZIG_LIBS'; do
+    has_line "$rce" "$l" || bad="$bad
+  $rh/etc/Rcmd_environ lacks: $l"
+  done
+  for sh_ in sh dash bash; do
+    command -v "$sh_" > /dev/null 2>&1 || continue
+    "$sh_" -n "$rce" 2> /dev/null || bad="$bad
+  $rh/etc/Rcmd_environ is not valid $sh_"
+  done
+  grep -qxF '  . "${R_HOME}/etc${R_ARCH}/Rcmd_environ"' "$TREE/$rh/bin/Rcmd" || bad="$bad
+  $rh/bin/Rcmd does not source etc/Rcmd_environ (patch 0008)"
+  if grep -E '^(R_ZIG_LIBS|PKG_CONFIG_PATH|PKG_CONFIG_LIBDIR)=' "$TREE/$rh/etc/Renviron" > /dev/null; then
+    bad="$bad
+  $rh/etc/Renviron sets zig-libs' variables (R's sessions must not get them): $(grep -E '^(R_ZIG_LIBS|PKG_CONFIG_PATH|PKG_CONFIG_LIBDIR)=' "$TREE/$rh/etc/Renviron" | tr '\n' ' ')"
+  fi
+  # what it gives R CMD, the switch off and on (sh, as bin/Rcmd): with
+  # zig-libs' directories (a scratch R_HOME beside them), and without
+  # them, where R CMD's environment stays as it was (review finding 3)
+  rz_sh="$(command -v sh)"
+  rz_d="$(mktemp -d)"
+  mkdir -p "$rz_d/lib/R" "$rz_d/zig-libs/$zl_triple/lib/pkgconfig" "$rz_d/zig-libs/$zl_triple/bin"
+  rz_z="$rz_d/lib/R/../../zig-libs/$zl_triple"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|/p:$rz_z/bin" ] || bad="$bad
+  $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z|unset|/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"
+  rm -rf "$rz_d"
+  rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
+  [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ without zig-libs changes R CMD's PKG_CONFIG_PATH or PATH: '$rz_got'"
+  # r-zig.cmake: zig-libs on CMAKE_PREFIX_PATH, R's env's first, unless the switch
+  has_line "$TREE/$rh/etc/r-zig.cmake" "  list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
+    has_line "$TREE/$rh/etc/r-zig.cmake" "    list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
+    grep -qF 'if(NOT "$ENV{R_ZIG_ENV_LIBS}" MATCHES "^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss])$"' "$TREE/$rh/etc/r-zig.cmake" || bad="$bad
+  $rh/etc/r-zig.cmake does not add the environments' zig-libs/$zl_triple under the R_ZIG_ENV_LIBS switch"
 fi
 if [ -n "$bad" ]; then
   echo "error: the build tools' lines are not build.zig's:$bad" >&2
@@ -578,9 +652,9 @@ else
   echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
 fi
 if [ "$OS" = windows ]; then
-  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
+  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, bin/toolchain after them, busybox's ar applet yielding to its ar.exe, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else
-  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}"
+  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}; etc/Rcmd_environ (every R CMD's, not plain R sessions') puts zig-libs/$zl_triple's .pc files first and its bin last when there, unless R_ZIG_ENV_LIBS; r-zig.cmake the same"
 fi
 
 # unix: no empty element in a search path R sets (SEC-1). The loader
@@ -774,7 +848,8 @@ fi
 # files, as installBase lists them: the vendored ones (vendored_files,
 # links left out: they name a copy), and what build.zig's
 # installEnvRuntime installs, unix ssl/ (the CA bundle), etc/fonts/ and
-# full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/.
+# full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/,
+# and the bundled fonts' fonts/ (b16 T8, review 1 #3).
 # Besides them, what built the tree's binaries and is no file of it (b15
 # W11, decision 4 a): SOURCES' blocks with no file: line are r-zig's and
 # zig's, r-zig/LICENSE is this repository's LICENSE (rzig and the build),
@@ -785,10 +860,10 @@ fi
 if [ -z "$conda_tree" ]; then
   if [ "$OS" = windows ]; then
     lic="Library/share/licenses"
-    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include")
+    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include" fonts)
   else
     lic="share/licenses"
-    env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8)
+    env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8 fonts)
     # macOS with NLS (full): the env's libintl.h beside R's headers
     # (build.zig), which packages' `#ifdef ENABLE_NLS #include <libintl.h>`
     # need; linux has glibc's
@@ -1111,6 +1186,86 @@ private_tls() {
   esac
 }
 
+# The bundled fonts (patch 0021; b16 T8, N15-33): every variant but
+# minimal (B16-D43) has zig-font-ttf-liberation's twelve files in
+# <prefix>/fonts/liberation, on every OS (Windows too, not under
+# Library/), where R's devices find them from R_HOME. A tree that is not
+# a conda env has build.zig's copy (installBundledFonts), the licence in
+# R_HOME/share/licenses/zig-font-ttf-liberation and, unix, the package's
+# alias snippet in etc/fonts/conf.avail, which R's cairo module loads
+# before conf.d (libs S6-F2); a conda env has the package. minimal has
+# none. (Which fonts R draws with: verify-bundle.sh.)
+fonts_dir="fonts/liberation"
+if [ "$VARIANT" = minimal ]; then
+  if [ -z "$conda_tree" ] && [ -e "$TREE/$fonts_dir" ]; then
+    echo "error: $fonts_dir in a minimal tree (B16-D43: minimal ships no fonts)" >&2
+    exit 1
+  fi
+  echo "== bundled fonts: none (minimal)"
+else
+  bad=""
+  for fam in Sans Serif Mono; do
+    for face in Regular Bold Italic BoldItalic; do
+      [ -s "$TREE/$fonts_dir/Liberation$fam-$face.ttf" ] || bad="$bad $fonts_dir/Liberation$fam-$face.ttf(missing)"
+    done
+  done
+  if [ -z "$conda_tree" ]; then
+    [ -s "$TREE/$rh/share/licenses/zig-font-ttf-liberation/LICENSE" ] ||
+      bad="$bad $rh/share/licenses/zig-font-ttf-liberation/LICENSE(missing)"
+    [ "$OS" = windows ] || [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] ||
+      bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
+  fi
+  if [ -n "$bad" ]; then
+    echo "error: the bundled fonts (zig-font-ttf-liberation):$bad" >&2
+    exit 1
+  fi
+  echo "== bundled fonts verified: $fonts_dir has Liberation Sans, Serif and Mono, four faces each$([ -n "$conda_tree" ] || echo ", with the licence in $rh/share/licenses/zig-font-ttf-liberation")"
+fi
+
+# BLAS and LAPACK exports (b16 T3, T7; menu 10 a, 11 a): one list per
+# library, read from the sources build.zig writes the export lists from
+# (zigbuild/rblas/names.zig, zigbuild/rspec.zig). linux nm -D, macOS nm -gU,
+# Windows llvm-objdump -p's export table.
+blas_names="$WORK/rblas-names.txt"; lapack_names="$WORK/rlapack-names.txt"
+sed -n 's/^ *\.{ \.name = "\([a-z0-9_]*\)", \.F = .*/\1/p' "$ROOT/zigbuild/rblas/names.zig" | sort > "$blas_names"
+sed -n '/^pub const rlapack_names/,/^};/p' "$ROOT/zigbuild/rspec.zig" | grep -o '"[a-z0-9_]*"' | tr -d '"' | sort > "$lapack_names"
+[ "$(wc -l < "$blas_names")" -eq 77 ] || { echo "error: zigbuild/rblas/names.zig: $(wc -l < "$blas_names") names read, 77 expected" >&2; exit 1; }
+[ "$(wc -l < "$lapack_names")" -gt 600 ] || { echo "error: zigbuild/rspec.zig: rlapack_names not read" >&2; exit 1; }
+exports_of() {
+  case "$OS" in
+    linux) nm -D --defined-only "$1" | awk 'NF == 3 { print $3 }' | sed 's/@.*//' ;;
+    macos) nm -gUj "$1" | sed 's/^_//' ;;
+    windows) llvm-objdump -p "$1" | tr -d '\r' | awk '/^Export Table:/ { e = 1; next } e && /^[^ ]/ { e = 0 } e && /^ +[0-9]+ +0x[0-9a-fA-F]+ +[^ ]+$/ { print $3 }' ;;
+  esac | sort -u
+}
+case "$OS" in
+  windows) blas_dir="$TREE/$rh/bin/x64"; lib_blas="$blas_dir/Rblas.dll"; lib_ref="$blas_dir/Rblas-ref.dll"; lib_lapack="$blas_dir/Rlapack.dll"; exp_tool=llvm-objdump ;;
+  macos) blas_dir="$TREE/$rh/lib"; lib_blas="$blas_dir/libRblas.dylib"; lib_ref="$blas_dir/libRblas-ref.dylib"; lib_lapack="$blas_dir/libRlapack.dylib"; exp_tool=nm ;;
+  *) blas_dir="$TREE/$rh/lib"; lib_blas="$blas_dir/libRblas.so"; lib_ref="$blas_dir/libRblas-ref.so"; lib_lapack="$blas_dir/libRlapack.so"; exp_tool=nm ;;
+esac
+if ! command -v "$exp_tool" > /dev/null 2>&1; then
+  cannot_check "$exp_tool unavailable; BLAS and LAPACK exports not checked"
+else
+  { cat "$blas_names"; echo r_zig_blas_provider; } | sort > "$WORK/want-Rblas.txt"
+  cp "$blas_names" "$WORK/want-Rblas-ref.txt"
+  cp "$lapack_names" "$WORK/want-Rlapack.txt"
+  summary=""
+  for pair in "Rblas:$lib_blas" "Rblas-ref:$lib_ref" "Rlapack:$lib_lapack"; do
+    lib="${pair%%:*}"; f="${pair#*:}"
+    [ -f "$f" ] || { echo "error: ${f#$TREE/} is missing" >&2; exit 1; }
+    exports_of "$f" > "$WORK/got-$lib.txt"
+    missing="$(comm -23 "$WORK/want-$lib.txt" "$WORK/got-$lib.txt" | tr '\n' ' ')"
+    extra="$(comm -13 "$WORK/want-$lib.txt" "$WORK/got-$lib.txt" | wc -l | tr -d ' ')"
+    [ -z "$missing" ] || { echo "error: ${f#$TREE/} does not export: $missing" >&2; exit 1; }
+    if [ "$extra" -gt 0 ]; then
+      echo "error: ${f#$TREE/} exports $extra names beyond its list, e.g. $(comm -13 "$WORK/want-$lib.txt" "$WORK/got-$lib.txt" | head -5 | tr '\n' ' ')" >&2
+      exit 1
+    fi
+    summary="$summary ${f##*/} $(wc -l < "$WORK/got-$lib.txt" | tr -d ' ');"
+  done
+  echo "== BLAS and LAPACK exports verified:$summary"
+fi
+
 # Windows has no rpaths, glibc or Mach-O: the binary checks further down
 # are unix. Its own: the Tcl/Tk runtime and the DLL closure.
 if [ "$OS" = windows ]; then
@@ -1141,7 +1296,7 @@ if [ "$OS" = windows ]; then
   # the build's vendor step copies, which are not R's.
   r_pe="$WORK/r-pe.txt"
   {
-    for f in R Rblas Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
+    for f in R Rblas Rblas-ref Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
     find "$TREE/$rh/bin" -maxdepth 2 -type f -name '*.exe' ! -path "$TREE/$tc_dir/*"
     find "$TREE/$rh/modules/x64" -type f -name '*.dll'
     find "$TREE/$rh/library" -type f -path '*/libs/x64/*.dll'
@@ -1150,21 +1305,14 @@ if [ "$OS" = windows ]; then
     [ -f "$f" ] || { echo "error: ${f#$TREE/} is missing" >&2; exit 1; }
   done < "$r_pe"
 
-  # openblas: Rblas.dll forwards its exports, so BLAS_LIBS' -lRblas must
-  # find bin/x64/libRblas.dll.a, whose imports are code (nm's T): a
-  # package linked to the forwarder itself gets 32-bit pseudo relocations
-  # (b13-fixes F13). The internal Rblas.dll has real exports and no
-  # import library.
-  rblas_a="$TREE/$rh/bin/x64/libRblas.dll.a"
-  if [ "$BLAS" = openblas ]; then
-    [ -f "$rblas_a" ] || { echo "error: no $rh/bin/x64/libRblas.dll.a (the openblas Rblas.dll is a forwarder)" >&2; exit 1; }
-    "$TREE/$tc_dir/nm.exe" "$rblas_a" | tr -d '\r' | grep -q ' T dgemm_$' ||
-      { echo "error: $rh/bin/x64/libRblas.dll.a has no code import of dgemm_ (nm: T dgemm_)" >&2; exit 1; }
-    echo "== BLAS link verified: $rh/bin/x64/libRblas.dll.a imports dgemm_ as code"
-  elif [ -e "$rblas_a" ]; then
-    echo "error: $rh/bin/x64/libRblas.dll.a in the internal BLAS flavor (zig's install removes no file: build into a clean prefix)" >&2
+  # Rblas.dll (the dispatcher, b16 T7) has real exports: BLAS_LIBS'
+  # -lRblas links it directly, with no import library (the openblas
+  # flavor's libRblas.dll.a went with it, B16-D35).
+  if [ -e "$TREE/$rh/bin/x64/libRblas.dll.a" ]; then
+    echo "error: $rh/bin/x64/libRblas.dll.a: Rblas.dll has real exports and no import library (zig's install removes no file: build into a clean prefix)" >&2
     exit 1
   fi
+  [ -f "$TREE/$rh/bin/x64/Rblas-ref.dll" ] || { echo "error: $rh/bin/x64/Rblas-ref.dll is missing (R's reference BLAS, which Rblas.dll loads)" >&2; exit 1; }
 
   # The bitmap formats grDevices.dll links (the variant table: full png,
   # jpeg, tiff; slim png; minimal none), by the DLLs it imports: the -D
@@ -1340,9 +1488,15 @@ fi
 # TLS trust (build.zig's installEnvRuntime): a tree that is not a conda env
 # ships the env's Mozilla bundle as ssl/cacert.pem, conda's place for it
 # (feat-standalone-toolchain B27 a), and etc/Renviron names it in
-# R_ZIG_CA_BUNDLE, the patched libcurl.c's last fallback
-# (zigbuild/patches/); without either, HTTPS fails on any other machine.
-# (HTTPS with it: verify-bundle.sh, on the extracted archive.)
+# R_ZIG_CA_BUNDLE, which the patched libcurl.c takes before the system's
+# (zigbuild/patches/; b16 T9, B16-D50); without either, HTTPS fails on
+# any other machine. A conda env's etc/Renviron names it too (its
+# ca-certificates' file). (HTTPS with it: verify-bundle.sh, on the
+# extracted archive.)
+if [ "$OS" != windows ] && ! grep -qxF 'R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem' "$TREE/$rh/etc/Renviron"; then
+  echo "error: $rh/etc/Renviron does not set R_ZIG_CA_BUNDLE=\${R_HOME}/../../ssl/cacert.pem" >&2
+  exit 1
+fi
 if [ -z "$conda_tree" ]; then
   ca="ssl/cacert.pem"
   n_ca="$(grep -c 'BEGIN CERTIFICATE' "$TREE/$ca" 2>/dev/null || true)"

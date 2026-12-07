@@ -44,8 +44,10 @@ platform and the build number.
 - **Records:** a change that takes a decision, or rests on a finding,
   says so in `.github/devdocs/<branch>/PLAN.md`: the options, the
   reason, the evidence (a run id, a host and a date).
-- **Pull requests:** CI's core tier runs on every push; a maintainer
-  adds the `full-ci` and `upstream-zig` labels for the full matrix.
+- **Pull requests:** CI's push tier runs on every push; a maintainer
+  adds the `full-ci` label for the full matrix and the conda-forge zig
+  gate. A pull request merges only with a green `full-ci` run on its
+  head (`.github/devdocs/b16-ci/PLAN.md`).
   Results are read row by row, never from the job status alone.
 
 ## Licence

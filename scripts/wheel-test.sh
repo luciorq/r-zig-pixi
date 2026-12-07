@@ -312,7 +312,10 @@ run Rscript -e "
 # env), so a zig from a conda env on PATH would bring that dependency
 # back. linux: gcc's libstdc++ (feat-linux-libstdcxx), r-zig-compilers'
 # headers and R's runtime, r_zig/R/lib/libstdc++.so.6, which libR loads.
+# (since b16 T9, B16-D54: zig's static libc++ there, libstdc++ only under
+# R_ZIG_ENV_LIBS; verify-helpers.sh's linux_cxx_mode, in run's environment)
 so="$T/lib1/rzigwheeltest/libs/rzigwheeltest.so"
+[ "$OS" != linux ] || LINUX_CXX="$(linux_cxx_mode "$r_home/bin/toolchain/zig-cc" run)"
 cxx_wrong="$(cxx_runtime_wrong "$so")"
 [ -z "$cxx_wrong" ] || { echo "error: the C++ test package: $cxx_wrong" >&2; exit 1; }
 echo "== C++ runtime: $(cxx_runtime_word)"
@@ -590,10 +593,12 @@ left="$(cd "$tc" && find . ! -type d | sed 's|^\./||' | LC_ALL=C sort | tr '\n' 
 want="$(printf '%s\n' $(rzig_names) $(link_object) $(base_extra_files) | LC_ALL=C sort | tr '\n' ' ')"
 [ "$left" = "$want" ] || { echo "error: R_HOME/bin/toolchain after uninstalling the groups holds '$left', not rzig's names, its link object and the base's extra files '$want'" >&2; exit 1; }
 # ziglang stays (pip removes no dependency), and Renviron.site's ZIG_BIN
-# finds it next door: a package that needs no make still compiles, C
-# alone on linux: there C++ needs libstdc++'s headers, which left with
-# r-zig-compilers, and the install preflight says so with the compilers
-# group's text (feat-linux-libstdcxx); on macOS the C/C++ package builds
+# finds it next door: a package that needs no make still compiles, C and
+# C++ (zig's libc++, the linux default since b16 T9, B16-D54, as macOS);
+# only an rzig that links linux C++ with libstdc++ (LINUX_CXX) needs
+# libstdc++'s headers, which left with r-zig-compilers, and the install
+# preflight then says so with the compilers group's text
+# (feat-linux-libstdcxx)
 PC="$T/src/rzigwheelc"
 mkdir -p "$PC/R" "$PC/src"
 printf 'Package: rzigwheelc\nVersion: 0.1\nTitle: r-zig Wheel C Test\nDescription: C only.\nLicense: GPL-2\nAuthors@R: person("r-zig-pixi", role = c("aut", "cre"), email = "noreply@example.com")\n' > "$PC/DESCRIPTION"
@@ -605,7 +610,7 @@ printf '%s\n' '#include <R.h>' '#include <Rinternals.h>' '#include <R_ext/Rdynlo
   'void R_init_rzigwheelc(DllInfo *dll) { R_registerRoutines(dll, NULL, calls, NULL, NULL); R_useDynamicSymbols(dll, FALSE); }' > "$PC/src/twice.c"
 run_venv RZIG_TRACE=1 "$r_home/bin/R" CMD INSTALL -l "$T/lib7" "$PC" > "$T/install7c.log" 2>&1 || { cat "$T/install7c.log" >&2; exit 1; }
 grep -q 'rzig build: tier 1' "$T/install7c.log" || { cat "$T/install7c.log" >&2; echo "error: with the groups uninstalled, the C package did not build through rzig build" >&2; exit 1; }
-if [ "$OS" = linux ]; then
+if [ "$OS" = linux ] && [ "${LINUX_CXX:-}" = libstdc++ ]; then
   if run_venv RZIG_TRACE=1 "$r_home/bin/R" CMD INSTALL -l "$T/lib7" "$P" > "$T/install7.log" 2>&1; then
     cat "$T/install7.log" >&2; echo "error: with r-zig-compilers uninstalled, the C/C++ package installed on linux (no libstdc++ headers expected)" >&2; exit 1
   fi
@@ -621,7 +626,7 @@ run Rscript -e "
   stopifnot(file.exists(file.path(R.home('etc'), 'Makeconf')))
   library(rzigwheelc, lib.loc = '$T/lib7')
   stopifnot(twice(21) == 42)
-  if ('$OS' != 'linux') {
+  if ('$OS' != 'linux' || '${LINUX_CXX:-}' == 'libc++') {
     library(rzigwheeltest, lib.loc = '$T/lib7')
     stopifnot(dot(1:3, 4:6) == 32, cxx_sum(1:10) == 55)
   }

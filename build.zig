@@ -17,7 +17,7 @@
 //! `platform`/`os`/`dylib_ext` are resolved at build-script-execution time
 //! from the target (see `Os` below) — nothing here is hardcoded to linux.
 //!
-//! Two independent build options select the profile:
+//! One build option selects the profile:
 //!   -Dvariant=slim|full|minimal  (default slim) — tcltk/readline/NLS/
 //!      jpeg/tiff for full; minimal (the Python-wheel profile)
 //!      additionally drops cairo/png, ICU, OpenMP and libdeflate. One
@@ -26,12 +26,12 @@
 //!      vendored config dir, checked against the table by
 //!      checkVariantConfig), not a flag toggle, since these are
 //!      compile-time capabilities in R.
-//!   -Dblas=internal|openblas  (default internal) — orthogonal to variant;
-//!      a pure link-time swap (R calls BLAS/LAPACK through a fixed
-//!      Fortran ABI either way), so no separate vendored config needed.
+//! The BLAS is chosen when R runs, not when it is built: libRblas
+//! (Rblas.dll) is a dispatcher, R_ZIG_BLAS its setting (rblasDispatcher;
+//! b16 T7, B16-D35 removed the -Dblas=openblas flavor).
 //!
 //! Prerequisites: run inside the pixi env (`pixi run build`, or
-//! `pixi run -e full build`/`-e openblas build` for the other profiles) with the R
+//! `pixi run -e full build` for the other profiles) with the R
 //! source tree fetched at build/R-<version> with r-zig's patch series
 //! applied (`zig build fetch`, which scripts/zig-build.sh runs: CRAN's
 //! tarball, sha256-checked against scripts/checksums/, and
@@ -50,6 +50,8 @@ const rspec = @import("zigbuild/rspec.zig");
 // rzig, the compiler front installed as R_HOME/bin/toolchain/zig-cc etc.
 // (feat-no-host-paths F3), and the floors it shares with R's own build.
 const rzig_build = @import("zigbuild/tools/rzig/build.zig");
+const rzig_target = @import("zigbuild/tools/rzig/target.zig");
+const rzig_ctx_os = @import("zigbuild/tools/rzig/Ctx.zig").Os;
 const floors = @import("zigbuild/tools/rzig/floors.zig");
 // The static-libc++ mirror against conda-forge zig's shared one, rzig's
 // for packages and R's own build's (staticLibcxxLibDir).
@@ -179,12 +181,9 @@ fn variantFeatures(variant: Variant, os: Os) Features {
     };
 }
 
-/// F3.2: orthogonal to Variant — a pure link-time swap, not a separate
-/// configure profile. R's own C code calls BLAS/LAPACK through a fixed
-/// Fortran-callable ABI regardless of which implementation provides it,
-/// so no vendored-config difference is needed; openblas just replaces the
-/// internal reference libRblas.so/libRlapack.so wherever they'd be linked.
-const Blas = enum { internal, openblas };
+/// The names libRblas exports (zigbuild/rblas/names.zig): Rblas.def's and
+/// dsdot_, for the dispatcher's and libRblas-ref's export lists.
+const rblas_names = @import("zigbuild/rblas/names.zig");
 
 const Ctx = struct {
     b: *std.Build,
@@ -196,7 +195,6 @@ const Ctx = struct {
     variant: Variant,
     feat: Features, // variantFeatures(variant, os); tcltk also with -Dtcltk (addTcltk)
     tcltk_addon: bool, // -Dtcltk: Tcl/Tk on top of the variant (addTcltk)
-    blas: Blas,
     conda: []const u8,
     src_abs: []const u8, // absolute path of R source tree
     src: std.Build.LazyPath,
@@ -241,14 +239,18 @@ const Ctx = struct {
     mk_subst: std.StringHashMap([]const u8),
     geninc: std.Build.LazyPath, // generated headers dir (config.h, Rconfig.h, ...)
     libR: *std.Build.Step.Compile,
-    // libRblas/libRlapack (Rblas.dll/Rlapack.dll): R's own, or in the
-    // openblas flavor forwarders to openblas (blasForwarder, backlog M-23)
+    // libRblas (Rblas.dll): the BLAS dispatcher (rblasDispatcher);
+    // libRlapack (Rlapack.dll): R's LAPACK
     rblas: ?*std.Build.Step.Compile,
     rlapack: ?*std.Build.Step.Compile,
     // rzig for R's target: the compilers Makeconf names (installRzig)
     rzig: std.Build.LazyPath, // rzig_build.Artifacts.bin
     rzig_object: ?rzig_build.LinkObject, // installed beside it (installRzig)
+    rzig_marker: ?rzig_build.LinkObject, // linux: beside it too (installRzig; b16 T9)
     rzig_shim: ?std.Build.LazyPath, // linux: libstdcxx-shim/ beside it (installRzig)
+    // macOS: the step every image's `rzig bindcheck` run joins
+    // (macBindCheck, b16 T2); null where none runs
+    macho_bindcheck: ?*std.Build.Step = null,
     // bootgate (zigbuild/tools/bootgate.zig), built once for the
     // bootstrap's gate and the file ops of the bootstrap and the check
     // (fsops.zig): bootgateExe
@@ -288,14 +290,9 @@ const Ctx = struct {
         for (rel) |r| mod.addRPathSpecial(ctx.b.fmt("{s}{s}", .{ origin, r }));
     }
 
-    /// Link the BLAS provider: internal libRblas.so or system openblas
-    /// (R's own libraries link openblas itself, not the forwarders).
+    /// Link libRblas, the dispatcher (rblasDispatcher).
     fn linkBlas(ctx: *const Ctx, mod: *std.Build.Module) void {
-        if (ctx.blas == .openblas) {
-            mod.linkSystemLibrary("openblas", .{ .use_pkg_config = .no });
-        } else {
-            ctx.linkSibling(mod, ctx.rblas.?);
-        }
+        ctx.linkSibling(mod, ctx.rblas.?);
     }
 
     fn path(ctx: *const Ctx, sub: []const u8) std.Build.LazyPath {
@@ -412,6 +409,26 @@ pub fn build(b: *std.Build) !void {
         });
         fetch_step.dependOn(&run.step);
     }
+    // The BLAS dispatcher's unit tests (zigbuild/rblas/dispatch.zig: its
+    // names, the setting, the per-name fallback, 32 threads on the first
+    // call) and macho-exports' (exportList's macOS half), on the build
+    // machine; R's source is not needed.
+    {
+        const t = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("zigbuild/rblas/dispatch.zig"),
+            .target = b.graph.host,
+            .link_libc = true,
+        }) });
+        t.use_llvm = true;
+        const step = b.step("rblas-test", "Run the unit tests of the BLAS dispatcher and of macho-exports");
+        step.dependOn(&b.addRunArtifact(t).step);
+        // macOS export lists (exportList, B16-D64): zig-linked fixtures
+        const me = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path("zigbuild/tools/macho_exports.zig"),
+            .target = b.graph.host,
+        }) });
+        step.dependOn(&b.addRunArtifact(me).step);
+    }
     const have_src = if (std.Io.Dir.cwd().access(io, rootPath(b, "build/R-" ++ r_version ++ "/VERSION"), .{})) |_| true else |_| false;
     // What the tree carries (rsource.zig): only a tree with this series
     // builds, so `zig build` alone never builds an unpatched R.
@@ -438,7 +455,7 @@ pub fn build(b: *std.Build) !void {
         }
         _ = b.option([]const u8, "prefix", "The same directory as --prefix (zig 0.17's configure step does not see --prefix): R's install tree");
         _ = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal");
-        _ = b.option(Blas, "blas", "BLAS/LAPACK flavor: internal (default) or openblas");
+        _ = b.option(bool, "rzig-linux-libcxx", "rzig: linux C++ with zig's libc++, libstdc++ only under R_ZIG_ENV_LIBS (default: rzig's build.zig linux_libcxx_default)");
         return;
     }
 
@@ -474,7 +491,6 @@ pub fn build(b: *std.Build) !void {
     const src_abs = std.mem.replaceOwned(u8, b.allocator, b.fmt("{s}/{s}", .{ root_abs, src_rel }), "\\", "/") catch @panic("OOM");
 
     const variant = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal") orelse .slim;
-    const blas = b.option(Blas, "blas", "BLAS/LAPACK flavor: internal (default) or openblas") orelse .internal;
     // The conda build's add-on r-zig-tcltk (recipe/recipe.yaml): the
     // variant's R with Tcl/Tk on top (HAVE_TCLTK, the tcltk package's DLL
     // and its real R code), from the full config's Tcl/Tk keys
@@ -659,7 +675,6 @@ pub fn build(b: *std.Build) !void {
         .variant = variant,
         .feat = variantFeatures(variant, os),
         .tcltk_addon = tcltk,
-        .blas = blas,
         .conda = conda,
         .src_abs = src_abs,
         .src = b.path(src_rel),
@@ -686,6 +701,7 @@ pub fn build(b: *std.Build) !void {
         .rlapack = undefined,
         .rzig = undefined,
         .rzig_object = null,
+        .rzig_marker = null,
         .rzig_shim = null,
     };
     ctx.path_flags = try filePathFlags(&ctx, io);
@@ -697,11 +713,18 @@ pub fn build(b: *std.Build) !void {
     // group (groups.zig); the platform there is this target's.
     // `zig build rzig-test` runs its unit tests on the build machine.
     {
-        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version);
+        // linux packages' C++ runtime (rzig's envlibs.zig; b16 T9,
+        // B16-D54): rzig's own default (zig's libc++) unless named
+        const linux_libcxx = b.option(bool, "rzig-linux-libcxx", "rzig: linux C++ with zig's libc++, libstdc++ only under R_ZIG_ENV_LIBS (default: rzig's build.zig linux_libcxx_default)") orelse rzig_build.linux_libcxx_default;
+        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version, linux_libcxx);
         ctx.addSdkPaths(rz.exe.root_module);
         ctx.rzig = rz.bin;
         ctx.rzig_object = rz.object;
+        ctx.rzig_marker = rz.marker;
         ctx.rzig_shim = rz.shim;
+        // macOS: R's own images checked as rzig checks a package's link
+        // (macBindCheck, b16 T2, B16-D7)
+        if (macBindCheckWanted(&ctx)) ctx.macho_bindcheck = b.step("macho-bindcheck", "Check the binds of R's own Mach-O images with rzig (F-macho-addend)");
         const inst = installRzig(&ctx);
         b.getInstallStep().dependOn(inst);
         b.step("rzig", "Build rzig and install it as the compilers in R_HOME/bin/toolchain").dependOn(inst);
@@ -740,14 +763,9 @@ pub fn build(b: *std.Build) !void {
     // same reason (configure.ac: "not part of a binary distribution").
     // R's own link keeps the S-table's LIBS (ctx.subst).
     try ctx.mk_subst.put("LIBS_PKGS", try makeconfLibs(b.allocator, try substKey(&ctx, "LIBS_PKGS")));
-    // openblas has no vendored config of its own (F3.2: a link-time swap),
-    // so it inherits the internal-BLAS S-table, and with it Makeconf's
-    // BLAS_LIBS `-lRblas` and LAPACK_LIBS `-lRlapack`: since backlog M-23
-    // the openblas flavor ships both libraries too, as forwarders to
-    // openblas (blasForwarder), so that a package's binary links the same
-    // two names in every flavor and moves between them. (Before, this
-    // replayed configure --with-blas=-lopenblas: a bare -lopenblas, which
-    // a tree without openblas cannot load.)
+    // Makeconf's BLAS_LIBS `-lRblas` and LAPACK_LIBS `-lRlapack` from the
+    // S-table: libRblas is the dispatcher in every tree (b16 T7), so a
+    // package links the same two names whichever BLAS serves at run time.
     try applyVariantConfig(&ctx, io);
     // FC is the toolchain's Fortran front, rzig's zig-fc (feat-no-host-
     // paths F3c, zigbuild/tools/rzig/fortran.zig), as CC and CXX are its
@@ -783,52 +801,49 @@ pub fn build(b: *std.Build) !void {
     const stats_f = fortranGroup(&ctx, "src/library/stats/src", &rspec.stats_f, &.{});
 
     // ------------------------------------------------------------------
-    // libRblas.so / libRlapack.so — internal reference implementation;
-    // openblas (F3.2) skips compiling them, links R's own libraries
-    // (linkBlas() below) with -lopenblas, and installs both
-    // names as forwarders to openblas for packages (blasForwarder, backlog
-    // M-23). Same Fortran-callable ABI either way, so no source-level
-    // branching anywhere else in the compile graph needs to know which
-    // flavor this is.
+    // libRblas.so: the BLAS dispatcher (b16 T7, rblasDispatcher), which
+    // serves each BLAS name from the provider R_ZIG_BLAS names or from
+    // libRblas-ref.so, R's reference BLAS beside it. libRlapack.so: R's
+    // LAPACK, linked to libRblas. Each exports its list only (b16 T3,
+    // exportList).
     // ------------------------------------------------------------------
-    ctx.rblas = null;
-    ctx.rlapack = null;
-    if (ctx.blas == .internal) {
-        const blas_fixed = fortranGroup(&ctx, "src/extra/blas", &rspec.blas_f, &.{});
-        const blas_free = fortranGroup(&ctx, "src/extra/blas", &rspec.blas_f90, &.{});
+    const blas_fixed = fortranGroup(&ctx, "src/extra/blas", &rspec.blas_f, &.{});
+    const blas_free = fortranGroup(&ctx, "src/extra/blas", &rspec.blas_f90, &.{});
 
-        // libRlapack's f90 files have real module dependencies:
-        // la_constants then la_xisnan must be compiled before their users
-        // (-I their .mod dirs).
-        var lapack_objs = std.ArrayList(std.Build.LazyPath).empty;
-        var lapack_mods = std.ArrayList(std.Build.LazyPath).empty;
-        for (rspec.rlapack_f90_ordered) |f| {
-            const r = fortranOne(&ctx, "src/modules/lapack", f, lapack_mods.items);
-            try lapack_objs.append(arena, r.obj);
-            try lapack_mods.append(arena, r.mods);
-        }
-        for (rspec.rlapack_f) |f| {
-            const r = fortranOne(&ctx, "src/modules/lapack", f, lapack_mods.items);
-            try lapack_objs.append(arena, r.obj);
-        }
-
-        const rblas_mod = newCMod(&ctx);
-        for (blas_fixed) |o| rblas_mod.addObjectFile(o);
-        for (blas_free) |o| rblas_mod.addObjectFile(o);
-        linkFortranRt(&ctx, rblas_mod);
-        ctx.relRPaths(rblas_mod, .rlib);
-        ctx.rblas = addSharedLib(&ctx, "Rblas", rblas_mod);
-
-        const rlapack_mod = newCMod(&ctx);
-        for (lapack_objs.items) |o| rlapack_mod.addObjectFile(o);
-        ctx.linkSibling(rlapack_mod, ctx.rblas.?);
-        linkFortranRt(&ctx, rlapack_mod);
-        ctx.relRPaths(rlapack_mod, .rlib);
-        ctx.rlapack = addSharedLib(&ctx, "Rlapack", rlapack_mod);
-    } else {
-        ctx.rblas = blasForwarder(&ctx, "Rblas");
-        ctx.rlapack = blasForwarder(&ctx, "Rlapack");
+    // libRlapack's f90 files have real module dependencies:
+    // la_constants then la_xisnan must be compiled before their users
+    // (-I their .mod dirs).
+    var lapack_objs = std.ArrayList(std.Build.LazyPath).empty;
+    var lapack_mods = std.ArrayList(std.Build.LazyPath).empty;
+    for (rspec.rlapack_f90_ordered) |f| {
+        const r = fortranOne(&ctx, "src/modules/lapack", f, lapack_mods.items);
+        try lapack_objs.append(arena, r.obj);
+        try lapack_mods.append(arena, r.mods);
     }
+    for (rspec.rlapack_f) |f| {
+        const r = fortranOne(&ctx, "src/modules/lapack", f, lapack_mods.items);
+        try lapack_objs.append(arena, r.obj);
+    }
+
+    const ref_mod = newCMod(&ctx);
+    for (blas_fixed) |o| ref_mod.addObjectFile(o);
+    for (blas_free) |o| ref_mod.addObjectFile(o);
+    linkFortranRt(&ctx, ref_mod);
+    ctx.relRPaths(ref_mod, .rlib);
+    const rblas_ref = addSharedLib(&ctx, "Rblas-ref", ref_mod);
+    const rblas_ref_bin = try exportList(&ctx, rblas_ref, "Rblas-ref.dll", &rblasNames(false));
+
+    const dispatcher = try rblasDispatcher(&ctx, io);
+    ctx.rblas = dispatcher.lib;
+
+    const rlapack_mod = newCMod(&ctx);
+    for (lapack_objs.items) |o| rlapack_mod.addObjectFile(o);
+    ctx.linkSibling(rlapack_mod, ctx.rblas.?);
+    linkFortranRt(&ctx, rlapack_mod);
+    ctx.relRPaths(rlapack_mod, .rlib);
+    ctx.rlapack = addSharedLib(&ctx, "Rlapack", rlapack_mod);
+    const rlapack_bin = try exportList(&ctx, ctx.rlapack.?, "Rlapack.dll", &rspec.rlapack_names);
+    ctx.rlapack.?.step.dependOn(lapackNamesCheck(&ctx));
 
     // ------------------------------------------------------------------
     // libR.so — src/main + appl/nmath/tre/tzone/xdr/unix, all one link
@@ -867,6 +882,12 @@ pub fn build(b: *std.Build) !void {
     linkCxxRuntime(&ctx, libR_mod);
     ctx.relRPaths(libR_mod, .rlib);
     ctx.libR = addSharedLib(&ctx, "R", libR_mod);
+    // libRblas-ref needs libR (xerbla_): the dispatcher loads it
+    // RTLD_LOCAL, and a program that loaded libR RTLD_LOCAL itself
+    // (Python's ctypes, rpy2's ABI mode) has no libR in the global scope
+    // (b16 review1 finding 1; scripts/embed-test.py). Windows'
+    // Rblas-ref.dll imports R.dll by name already.
+    ctx.linkSibling(ref_mod, ctx.libR);
 
     // ------------------------------------------------------------------
     // Executables: bin/exec/R (Rmain.c) and bin/Rscript
@@ -885,6 +906,7 @@ pub fn build(b: *std.Build) !void {
     rbin.each_lib_rpath = false; // see addSharedLib
     rbin.zig_lib_dir = ctx.zig_lib_dir; // see addSharedLib
     macHeaderpad(&ctx, rbin);
+    macBindCheck(&ctx, rbin);
 
     // ------------------------------------------------------------------
     // Loadable modules: modules/lapack.so, modules/internet.so
@@ -894,12 +916,8 @@ pub fn build(b: *std.Build) !void {
     lapmod.addIncludePath(ctx.path("src/include"));
     addCGroup(&ctx, lapmod, "src/modules/lapack", &.{"Lapack.c"}, .{ .openmp = true });
     addCGroup(&ctx, lapmod, "src/main", &.{"flexiblas.c"}, .{ .openmp = true });
-    if (ctx.blas == .openblas) {
-        lapmod.linkSystemLibrary("openblas", .{ .use_pkg_config = .no });
-    } else {
-        ctx.linkSibling(lapmod, ctx.rlapack.?);
-        ctx.linkSibling(lapmod, ctx.rblas.?);
-    }
+    ctx.linkSibling(lapmod, ctx.rlapack.?);
+    ctx.linkSibling(lapmod, ctx.rblas.?);
     ctx.linkSibling(lapmod, ctx.libR);
     linkFortranRt(&ctx, lapmod);
     linkOmp(&ctx, lapmod);
@@ -928,12 +946,8 @@ pub fn build(b: *std.Build) !void {
             .extra = &.{"-DHAVE_CONFIG_H"},
         });
         for (stats_f) |o| m.addObjectFile(o);
-        if (ctx.blas == .openblas) {
-            m.linkSystemLibrary("openblas", .{ .use_pkg_config = .no });
-        } else {
-            ctx.linkSibling(m, ctx.rlapack.?);
-            ctx.linkSibling(m, ctx.rblas.?);
-        }
+        ctx.linkSibling(m, ctx.rlapack.?);
+        ctx.linkSibling(m, ctx.rblas.?);
         linkFortranRt(&ctx, m);
         linkOmp(&ctx, m);
         try pkg_libs.append(arena, .{ .pkg = "stats", .lib = addSharedLib(&ctx, "pkg_stats", m) });
@@ -1059,6 +1073,9 @@ pub fn build(b: *std.Build) !void {
             // the tree's fontconfig configuration, loaded by the module
             // itself (patch 0020; b15-release R-D63)
             if (shipsFonts(&ctx, io)) try flags.append(arena, "-DR_ZIG_FONTCONFIG");
+            // R's generic families in the bundled Liberation fonts
+            // (patch 0021; b16 T8)
+            if (bundlesFonts(&ctx)) try flags.append(arena, "-DR_ZIG_FONTS");
             var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_CPPFLAGS").?, ' ');
             while (it.next()) |tok| try flags.append(arena, tok);
             try flags.append(arena, ctx.absSub("-I{s}/include/libpng16", .{conda}));
@@ -1079,9 +1096,9 @@ pub fn build(b: *std.Build) !void {
         ctx.linkSibling(cairo_mod, ctx.libR);
         ctx.relRPaths(cairo_mod, .pkglibs);
         applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("CAIRO_LIBS").?);
-        // patch 0020 calls fontconfig itself (linux's CAIRO_LIBS names it
-        // not, macOS's does)
-        if (shipsFonts(&ctx, io)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
+        // patches 0020 and 0021 call fontconfig themselves (linux's
+        // CAIRO_LIBS names it not, macOS's does)
+        if (shipsFonts(&ctx, io) or bundlesFonts(&ctx)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
         // full only: rbitmap.c's HAVE_JPEG/HAVE_TIFF branches (from the
         // per-variant config.h) need libjpeg/libtiff — CAIRO_LIBS doesn't
         // carry them (only -lpng16), BITMAP_LIBS does (slim's BITMAP_LIBS is
@@ -1104,8 +1121,10 @@ pub fn build(b: *std.Build) !void {
     const libRblas_name = ctx.absSub("libRblas{s}", .{ctx.dylib_ext});
     const libRlapack_name = ctx.absSub("libRlapack{s}", .{ctx.dylib_ext});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(ctx.libR.getEmittedBin(), lib_dir, libR_name).step);
-    if (ctx.rblas) |rblas| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), lib_dir, libRblas_name).step);
-    if (ctx.rlapack) |rlapack| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack.getEmittedBin(), lib_dir, libRlapack_name).step);
+    // (macOS: the copies exportList cut to their lists)
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(dispatcher.bin, lib_dir, libRblas_name).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref_bin, lib_dir, ctx.absSub("libRblas-ref{s}", .{ctx.dylib_ext})).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack_bin, lib_dir, libRlapack_name).step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_lapack, "lapack.so").getEmittedBin(), modules_dir, "lapack.so").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_internet, "internet.so").getEmittedBin(), modules_dir, "internet.so").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rbin.getEmittedBin(), .{ .custom = "lib/R/bin/exec" }, "R").step);
@@ -1125,7 +1144,8 @@ pub fn build(b: *std.Build) !void {
     // into <prefix>/lib.
     // The env's runtime data, for a tree that is not the env: the CA
     // bundle (etc/Renviron names it, finalRenviron), fontconfig's
-    // configuration, and in full Tcl/Tk's script libraries.
+    // configuration, the bundled fonts, and in full Tcl/Tk's script
+    // libraries.
     try installEnvRuntime(&ctx, io);
     // ------------------------------------------------------------------
     // Static R_HOME payload: headers, etc/, bin scripts, share/, doc/,
@@ -1137,6 +1157,11 @@ pub fn build(b: *std.Build) !void {
     }
     if (mod_cairo) |mc| _ = libstage.addCopyFile(macShlib(&ctx, mc, "cairo.so").getEmittedBin(), "grDevices/libs/cairo.so");
 
+    // b16 T2: no image is installed or run before rzig has checked it
+    if (ctx.macho_bindcheck) |s| {
+        b.getInstallStep().dependOn(s);
+        libstage.step.dependOn(s);
+    }
     // ------------------------------------------------------------------
     // Bootstrap: sequenced R runs (the R-level half make used to drive)
     // ------------------------------------------------------------------
@@ -1214,15 +1239,14 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     ctx.geninc = geninc.getDirectory();
 
     // ------------------------------------------------------------------
-    // Fortran: BLAS (the internal one; -Dblas=openblas makes Rblas.dll a
-    // forwarder instead, winBlasForwarder) and LAPACK (dlapack.f is one
+    // Fortran: R's reference BLAS (Rblas-ref.dll, which the dispatcher
+    // Rblas.dll loads) and LAPACK (dlapack.f is one
     // aggregated file, unlike unix's per-routine split; the
     // la_constants->la_xisnan module chain is the one place Windows'
     // LAPACK layout still matches unix's shape).
     // ------------------------------------------------------------------
-    const internal_blas = ctx.blas == .internal;
-    const blas_f = if (internal_blas) fortranGroup(ctx, "src/extra/blas", &rspec.blas_f, &.{}) else &.{};
-    const blas_f90 = if (internal_blas) fortranGroup(ctx, "src/extra/blas", &rspec.blas_f90, &.{}) else &.{};
+    const blas_f = fortranGroup(ctx, "src/extra/blas", &rspec.blas_f, &.{});
+    const blas_f90 = fortranGroup(ctx, "src/extra/blas", &rspec.blas_f90, &.{});
 
     var lapack_mods = std.ArrayList(std.Build.LazyPath).empty;
     var lapack_objs = std.ArrayList(std.Build.LazyPath).empty;
@@ -1356,7 +1380,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     for (r_appl_f) |o| r_core_mod.addObjectFile(o);
     for (r_xxxpr_f) |o| r_core_mod.addObjectFile(o);
 
-    // Break the R.dll<->Rblas.dll/Rgraphapp.dll mutual dependency the way
+    // Break the R.dll<->Rblas-ref.dll/Rgraphapp.dll mutual dependency the way
     // gnuwin32's own make build does — a `.dll.a` import stub generated
     // *before* R.dll itself is linked. Unlike gnuwin32 (which derives the
     // stub from R.dll's real, fully-compiled objects), ours is a small,
@@ -1366,7 +1390,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // real build attempt), so compiling R's actual ~150 source files just
     // to extract a symbol list isn't viable. Instead: the exact symbol
     // set was read directly off kappa's own working reference DLLs via
-    // `objdump -p` (not guessed) — Rblas.dll imports only `fprintf`/
+    // `objdump -p` (not guessed) — Rblas.dll (now Rblas-ref.dll, b16 T7) imports only `fprintf`/
     // `vfprintf`/`xerbla_` from R.dll; Rgraphapp.dll imports
     // R_ContinueUnwind/R_MakeUnwindCont/R_NilValue/R_ShowMessage/
     // R_UnwindProtect/Rf_mbrtowc/Rf_protect/Rf_strchr/Rf_unprotect/
@@ -1374,7 +1398,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // bodies are never actually executed: Windows' loader binds against
     // whatever DLL genuinely exports each name at load time (the real
     // R.dll, built last, below) — this stub only needs to exist long
-    // enough to satisfy the *linker* when Rblas.dll/Rgraphapp.dll are
+    // enough to satisfy the *linker* when Rblas-ref.dll/Rgraphapp.dll are
     // built, matching name-for-name, not by real implementation.
     const r_stub_mod = newCMod(ctx);
     const stub_wf = b.addWriteFiles();
@@ -1403,31 +1427,21 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const r_stub = winMakeImportStub(ctx, r_stub_obj.getEmittedBin(), "R.dll", "R_stub_lib");
 
     // ------------------------------------------------------------------
-    // Rblas.dll — links against the R.dll stub for `xerbla_`/fprintf/
-    // vfprintf. unix/macOS never need this because ELF/Mach-O tolerate
-    // the symbol staying unresolved until runtime, when libR is already
-    // loaded; PE/COFF does not.
+    // Rblas-ref.dll, R's reference BLAS — links against the R.dll stub for
+    // `xerbla_`/fprintf/vfprintf. unix/macOS never need this because
+    // ELF/Mach-O tolerate the symbol staying unresolved until runtime,
+    // when libR is already loaded; PE/COFF does not. Rblas.dll, the
+    // dispatcher (b16 T7), loads it by its path and imports nothing of
+    // R.dll, so it has no stub.
     // ------------------------------------------------------------------
-    // openblas: the forwarder and its import library (rblas_implib), which
-    // R's own DLLs link here and packages through bin/x64/libRblas.dll.a.
-    var rblas_implib: ?std.Build.LazyPath = null;
-    const rblas = if (ctx.blas == .openblas) blk: {
-        const fwd = try winBlasForwarder(ctx, io);
-        rblas_implib = fwd.implib;
-        break :blk fwd.dll;
-    } else blk: {
-        const rblas_mod = newCMod(ctx);
-        for (blas_f) |o| rblas_mod.addObjectFile(o);
-        for (blas_f90) |o| rblas_mod.addObjectFile(o);
-        rblas_mod.addObjectFile(r_stub);
-        linkFortranRt(ctx, rblas_mod);
-        break :blk addSharedLib(ctx, "Rblas", rblas_mod);
-    };
-    const linkRblas = struct {
-        fn f(mod: *std.Build.Module, dll: *std.Build.Step.Compile, implib: ?std.Build.LazyPath) void {
-            if (implib) |l| mod.addObjectFile(l) else mod.linkLibrary(dll);
-        }
-    }.f;
+    const ref_mod = newCMod(ctx);
+    for (blas_f) |o| ref_mod.addObjectFile(o);
+    for (blas_f90) |o| ref_mod.addObjectFile(o);
+    ref_mod.addObjectFile(r_stub);
+    linkFortranRt(ctx, ref_mod);
+    const rblas_ref = addSharedLib(ctx, "Rblas-ref", ref_mod);
+    _ = try exportList(ctx, rblas_ref, "Rblas-ref.dll", &rblasNames(false));
+    const rblas = (try rblasDispatcher(ctx, io)).lib;
 
     // ------------------------------------------------------------------
     // Rlapack.dll — one-directional (needs R.dll + Rblas.dll, but R.dll
@@ -1437,14 +1451,16 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const rlapack_mod = newCMod(ctx);
     for (lapack_objs.items) |o| rlapack_mod.addObjectFile(o);
     rlapack_mod.addObjectFile(r_stub);
-    linkRblas(rlapack_mod, rblas, rblas_implib);
+    rlapack_mod.linkLibrary(rblas);
     linkFortranRt(ctx, rlapack_mod);
     const rlapack = addSharedLib(ctx, "Rlapack", rlapack_mod);
+    _ = try exportList(ctx, rlapack, "Rlapack.dll", &rspec.rlapack_names);
+    rlapack.step.dependOn(lapackNamesCheck(ctx));
 
     // ------------------------------------------------------------------
     // Rgraphapp.dll — full Win32 GUI-widget toolkit, required link-time
     // dependency of R.dll (F6.0), not exercised at runtime by Rscript.exe.
-    // Also needs the R.dll stub (mutual dependency, same as Rblas.dll).
+    // Also needs the R.dll stub (mutual dependency, same as Rblas-ref.dll).
     // ------------------------------------------------------------------
     const graphapp_mod = newCMod(ctx);
     // graphapp's own internal.h must resolve before R's src/include/
@@ -1499,7 +1515,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // symbol the stub only pretended to.
     // ------------------------------------------------------------------
     const r_final_mod = r_core_mod;
-    linkRblas(r_final_mod, rblas, rblas_implib);
+    r_final_mod.linkLibrary(rblas);
     r_final_mod.linkLibrary(rgraphapp);
     r_final_mod.linkLibrary(riconv);
     // gdi32/user32 not in gnuwin32's own R-DLLLIBS either, for the same
@@ -1558,7 +1574,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     lapmod.addIncludePath(ctx.path("src/include"));
     addCGroup(ctx, lapmod, "src/modules/lapack", &rspec.win_lapack_module_c, .{ .openmp = true });
     lapmod.linkLibrary(rlapack);
-    linkRblas(lapmod, rblas, rblas_implib);
+    lapmod.linkLibrary(rblas);
     lapmod.linkLibrary(libR);
     linkFortranRt(ctx, lapmod);
     linkOmp(ctx, lapmod);
@@ -1735,9 +1751,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const modules_dir: std.Build.InstallDir = ctx.rhomeInstallDir("modules/x64");
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(libR.getEmittedBin(), bin_dir, "R.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), bin_dir, "Rblas.dll").step);
-    // Makeconf's BLAS_LIBS (-L$(R_HOME)/bin/x64 -lRblas) then links the
-    // import library, not the forwarder (rzig takes lib<n>.dll.a first)
-    if (rblas_implib) |l| b.getInstallStep().dependOn(&b.addInstallFileWithDir(l, bin_dir, "libRblas.dll.a").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref.getEmittedBin(), bin_dir, "Rblas-ref.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack.getEmittedBin(), bin_dir, "Rlapack.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rgraphapp.getEmittedBin(), bin_dir, "Rgraphapp.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(riconv.getEmittedBin(), bin_dir, "Riconv.dll").step);
@@ -1774,9 +1788,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(cmake_tc, ctx.rhomeInstallDir("etc"), "r-zig.cmake").step);
 
     try installWindowsCompilerContract(ctx, io);
-    // The env's runtime data, for a tree that is not the env (Tcl/Tk with
-    // its headers), and etc/Renviron.site (in the conda build: MY_TCLTK,
-    // the env's Tcl/Tk).
+    // The env's runtime data, for a tree that is not the env (the
+    // bundled fonts, Tcl/Tk with its headers), and etc/Renviron.site (in
+    // the conda build: MY_TCLTK, the env's Tcl/Tk).
     try installEnvRuntime(ctx, io);
 
     // ------------------------------------------------------------------
@@ -1807,6 +1821,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     if (ctx.feat.png) try win_grdevices_extra.append(b.allocator, "-DHAVE_PNG");
     if (ctx.feat.jpeg) try win_grdevices_extra.append(b.allocator, "-DHAVE_JPEG");
     if (ctx.feat.tiff) try win_grdevices_extra.append(b.allocator, "-DHAVE_TIFF");
+    // the bundled Liberation fonts for the GDI devices (patch 0021; b16 T8)
+    if (bundlesFonts(ctx)) try win_grdevices_extra.append(b.allocator, "-DR_ZIG_FONTS");
     {
         const m = newPkgMod(ctx, "src/library/tools/src", &rspec.tools_c, .{
             .extra = &.{"-I%S/src/main"},
@@ -1856,6 +1872,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // streams, and a PE DLL does not reach zlib through R.dll's imports
         // (minimal's BITMAP_LIBS is empty).
         m.linkSystemLibrary("z", .{ .use_pkg_config = .no });
+        // AddFontResourceExW, the bundled fonts (patch 0021)
+        if (bundlesFonts(ctx)) m.linkSystemLibrary("gdi32", .{});
         // Named grDevices, not pkg_grDevices as the other package DLLs
         // are: winCairo.dll imports it, and a PE import names the DLL by
         // the file name it was linked as; the loader then matches it
@@ -1896,6 +1914,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
                 "-I%S/src/library/grDevices/src/cairo",
                 "-I%S/src/library/grDevices/src",
                 cairo.user_define,
+                // the bundled Liberation fonts (patch 0021; b16 T8): every
+                // variant with cairo bundles them (bundlesFonts)
+                "-DR_ZIG_FONTS",
             },
         });
         m.linkLibrary(built.lib);
@@ -1952,7 +1973,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         for (stats_f_win) |o| m.addObjectFile(o);
         m.linkLibrary(libR);
         m.linkLibrary(rlapack);
-        linkRblas(m, rblas, rblas_implib);
+        m.linkLibrary(rblas);
         linkFortranRt(ctx, m);
         linkOmp(ctx, m);
         try win_pkg_libs.append(b.allocator, .{ .pkg = "stats", .lib = addSharedLib(ctx, "pkg_stats", m) });
@@ -2930,7 +2951,13 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     directory at the root of the current drive
 ///     (chore-review-consistency B2). Both are quoted, so a Windows path
 ///     with backslashes in R_ZIG_TOOLCHAIN_ENV keeps them.
-///     R_CUSTOM_TOOLS_PATH replaces all three. B25's line names R_HOME
+///     Last R_HOME/bin/toolchain itself (b16, B16-D57), as Rtools puts
+///     its compiler dir on PATH: a package's bundled makefile that runs
+///     gcc or ar by name (rhdf5filters' streamvbyte: CC99:=gcc) finds
+///     rzig's. Its names (ar, as, dlltool, gcc, g++, nm, objdump, ranlib,
+///     strip, windres, rzig, zig-*) shadow nothing: only dlltool is also
+///     in usr/bin, which comes first.
+///     R_CUSTOM_TOOLS_PATH replaces all four. B25's line names R_HOME
 ///     inside the default, which would stay unexpanded, hence
 ///     R_ZIG_TOOLS_PATH. Until build 14 the MSYS2 tools were the default,
 ///     and the line also named R's env's own MSYS dir, R_HOME/../../usr/bin
@@ -2939,6 +2966,19 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     shadow them (PHASE7 F2 b). The native tools need no such entry:
 ///     GNU make for Windows starts a recipe's program from its own
 ///     directory first, and busybox's sh runs its applets itself.
+///   - BB_OVERRIDE_APPLETS: busybox's sh runs an applet before a program
+///     of the same name on PATH, and its ar applet knows x, p, t and r
+///     only, so a makefile line through sh (`cd d && ar rcs x.a x.o`)
+///     failed on `rcs` with bin/toolchain on PATH too. busybox-w32 reads
+///     the variable as names before a ';' always overridden and names
+///     after it overridden when a program of that name is on PATH
+///     (libbb/appletlib.c, prefer_applet): ";ar" yields to
+///     bin/toolchain's ar.exe and keeps the applet where PATH has no ar
+///     (R_CUSTOM_TOOLS_PATH without it). ar is the only applet name among
+///     bin/toolchain's (b16, B16-D57b). A value in the environment is
+///     kept, ";ar" appended (an unset one expands to ""); a nested R CMD
+///     appends it again, which changes nothing. Only "-" and "+" alone
+///     lose their meaning (they must be the whole value).
 ///   - CMAKE_GENERATOR: CMake builds of a package's bundled library
 ///     (RcppParallel's TBB, Rhdf5lib's HDF5 through biocmake) pass no -G,
 ///     and conda-forge's cmake then picks NMake Makefiles ("make: invalid
@@ -3023,7 +3063,7 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
     const eol = if (std.mem.indexOf(u8, src, "\r\n") != null) "\r\n" else "\n";
     var out = std.ArrayList(u8).empty;
     try out.appendSlice(b.allocator, src);
-    const zig_libs = zigLibsTriple(ctx.target.result.cpu.arch);
+    const zig_libs = zigLibsTriple(.windows, ctx.target.result.cpu.arch);
     for ([_][]const u8{
         "## r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed.",
         b.fmt("R_ZIG_LIBS=${{R_HOME}}/../../zig-libs/{s}", .{zig_libs}),
@@ -3036,8 +3076,15 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         "## b14 libs request).",
         "R_ZIG_ENV_ROOT=${R_HOME}/../../..",
         "R_ZIG_TOOLCHAIN_ROOT=\"${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}\"",
-        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin\"",
+        "## Last bin/toolchain itself (gcc, g++, ar, ...), as Rtools' compiler dir: a",
+        "## package's own makefile that runs gcc or ar by name finds them (b16, B16-D57).",
+        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain\"",
         "PATH=\"${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/\"",
+        "## r-zig: busybox's sh runs its own ar applet (x, p, t, r only) before an ar.exe",
+        "## on PATH; after the ';' an applet yields to a program of its name on PATH",
+        "## (bin/toolchain's ar.exe), else stays. A value set in the environment is kept",
+        "## (b16, B16-D57b).",
+        "BB_OVERRIDE_APPLETS=\"${BB_OVERRIDE_APPLETS};ar\"",
         "## r-zig: CMake for packages that build a bundled library with it: makefiles for",
         "## the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles).",
         "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-Unix Makefiles}\"",
@@ -3182,11 +3229,16 @@ fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
     }
 }
 
-/// zig's triple for Windows on `arch`: the directory below
-/// <env>/Library/zig-libs that libs-zig-pixi's zig-* packages install into
-/// (rzig's target.zig names the same).
-fn zigLibsTriple(arch: std.Target.Cpu.Arch) []const u8 {
-    return if (arch == .aarch64) "aarch64-windows-gnu" else "x86_64-windows-gnu";
+/// The directory below <env>/zig-libs (Windows: <env>/Library/zig-libs)
+/// that libs-zig-pixi's zig-* packages install into for `os` on `arch`:
+/// rzig's target.zigLibs, the one table (b16 T9; libs D181-D190).
+fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
+    const o: rzig_ctx_os = switch (os) {
+        .linux => .linux,
+        .macos => .macos,
+        .windows => .windows,
+    };
+    return rzig_target.zigLibs(o, if (arch == .aarch64) .aarch64 else .x86_64).?;
 }
 
 /// rzig into R_HOME/bin/toolchain under the names Makeconf uses
@@ -3198,7 +3250,8 @@ fn zigLibsTriple(arch: std.Target.Cpu.Arch) []const u8 {
 /// directory: the toolchain groups' files sit in its subdirectories
 /// (feat-standalone-toolchain B19, B30). On linux the base also has
 /// libstdcxx-shim/, the two headers libstdc++ needs with zig's glibc
-/// headers (rzig's libstdcxx.zig; feat-linux-libstdcxx). The base carries them on every
+/// headers (rzig's libstdcxx.zig; feat-linux-libstdcxx) and cxx_libcxx.o, the
+/// C++ runtime marker (rzig's build.zig markerObject; b16 T9). The base carries them on every
 /// channel: the base archive, r-zig-slim and the r-zig wheel (B19). The
 /// groups' packages hold only subdirectories (B28, B29). The compile
 /// preflight (patch 0009, install.R) runs its check mode by the name of
@@ -3260,6 +3313,9 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     // rzig there is R_HOME/bin/toolchain's (environment.toolchain).
     if (ctx.os == .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain/usr/bin"), "dlltool.exe").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
+    // linux: the C++ runtime marker rzig adds to libc++ C++ links (rzig's
+    // build.zig markerObject; b16 T9, B16-D54)
+    if (ctx.rzig_marker) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: libstdc++'s two shim headers (libstdcxx.zig), R's base
     if (ctx.rzig_shim) |d| step.dependOn(&b.addInstallDirectory(.{ .source_dir = d, .install_dir = ctx.rhomeInstallDir("bin/toolchain"), .install_subdir = rzig_build.shim_dir }).step);
     // `rzig build`'s tier-2 root (feat-zig-pkg-build): build_t2.zig adds a
@@ -3316,6 +3372,7 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
     // can't bring them back.
     lib.each_lib_rpath = false;
     macHeaderpad(ctx, lib);
+    macBindCheck(ctx, lib);
     return lib;
 }
 
@@ -3363,90 +3420,158 @@ fn soStub(ctx: *const Ctx, name: []const u8, symbol: []const u8) std.Build.LazyP
     return b.addLibrary(.{ .linkage = .dynamic, .name = name, .root_module = mod }).getEmittedBin();
 }
 
-/// The BLAS link contract for binary packages (backlog M-23,
-/// .github/devdocs/b13-build/PLAN.md): every flavor ships libRblas and
-/// libRlapack (Rblas.dll and Rlapack.dll), and Makeconf's BLAS_LIBS and
-/// LAPACK_LIBS name them (`-lRblas`, `-lRlapack`) in every flavor, so a
-/// package's binary names the same libraries whichever flavor built it and
-/// loads in the other. In the openblas flavor they hold no BLAS of their
-/// own: on linux and macOS each is an empty library that needs openblas's
-/// (DT_NEEDED / LC_LOAD_DYLIB, kept by referencing one of its functions),
-/// so a package's BLAS and LAPACK symbols resolve in openblas, which the
-/// library loads. Windows' Rblas.dll is buildWindows' (forwarded exports).
-fn blasForwarder(ctx: *const Ctx, name: []const u8) *std.Build.Step.Compile {
+/// libRblas (Rblas.dll): the BLAS dispatcher (b16 T7, B16-D35; menu 32-38
+/// a), zigbuild/rblas/dispatch.zig, the same Zig on every target. It
+/// exports Rblas.def's names and dsdot_ (rblas_names), each a typed
+/// wrapper that tail-calls its slot, and r_zig_blas_provider() for
+/// sessionInfo() (patch 0019). The first BLAS call fills the slots from
+/// the provider R_ZIG_BLAS names (`r`, `openblas`, `accelerate` or a
+/// file), and every name it lacks from R's reference BLAS, libRblas-ref
+/// (Rblas-ref.dll) in the same directory. It links nothing of R's, so
+/// Windows' R.dll<->Rblas.dll cycle is Rblas-ref.dll's alone. Packages
+/// keep linking -lRblas -lRlapack (Makeconf), the same file and the same
+/// names as builds 11-15 (menu 11 a), so their binaries load unchanged.
+/// LLVM for `.always_tail` (zig's own x86_64 backend has no tail calls);
+/// libdl for glibc 2.17's dlopen.
+fn rblasDispatcher(ctx: *const Ctx, io: std.Io) !struct { lib: *std.Build.Step.Compile, bin: std.Build.LazyPath } {
+    try checkRblasDef(ctx, io);
     const b = ctx.b;
-    const mod = newCMod(ctx);
-    mod.root_source_file = b.addWriteFiles().add("blas_forward.zig",
-        \\//! A BLAS/LAPACK library of R's openblas flavor: no code of its own,
-        \\//! a dependency on openblas (build.zig, blasForwarder).
-        \\extern fn openblas_get_config() callconv(.c) [*:0]const u8;
-        \\export const r_zig_blas_provider: *const fn () callconv(.c) [*:0]const u8 = &openblas_get_config;
-        \\
-    );
-    mod.linkSystemLibrary("openblas", .{ .use_pkg_config = .no, .needed = true });
-    ctx.relRPaths(mod, .rlib);
-    return addSharedLib(ctx, name, mod);
+    const mod = b.createModule(.{
+        .root_source_file = b.path("zigbuild/rblas/dispatch.zig"),
+        .target = ctx.target,
+        .optimize = .ReleaseFast,
+        .link_libc = true,
+        .pic = true,
+        .strip = true,
+    });
+    if (ctx.os == .linux) mod.linkSystemLibrary("dl", .{ .use_pkg_config = .no });
+    const lib = addSharedLib(ctx, "Rblas", mod);
+    lib.use_llvm = true;
+    return .{ .lib = lib, .bin = try exportList(ctx, lib, "Rblas.dll", &rblasNames(true)) };
 }
 
-/// Windows' Rblas.dll in the openblas flavor (backlog M-7; the contract:
-/// blasForwarder): every export of R's own (src/extra/blas/Rblas.def, the
-/// names packages import from Rblas.dll) forwarded to the same name in
-/// conda-forge's openblas DLL, so R.dll, Rlapack.dll and every package keep
-/// importing Rblas.dll and the loader binds those imports to openblas, in
-/// every flavor's binaries. R's own USE_OPENBLAS build (MkRules) swaps
-/// Rblas.dll alone the same way and keeps Rlapack.dll R's LAPACK; so does
-/// this. A forwarder needs no import, so the DLL also imports one function
-/// of openblas's: its DLL is then in Rblas.dll's import table, which the
-/// tree's DLL closure (vendorSteps, verify-tree.sh) follows.
-/// Also its import library, from the same names without the forwards
-/// (b13-fixes F13): lld marks the forwarded exports of a DLL it links
-/// directly as data, so a call to one becomes a 32-bit runtime pseudo
-/// relocation, which fails when openblas.dll loads more than 2 GB away
-/// ("32 bit pseudo relocation ... out of range"). The plain names give
-/// code imports (a jump thunk), as for any DLL.
-fn winBlasForwarder(ctx: *Ctx, io: std.Io) !struct { dll: *std.Build.Step.Compile, implib: std.Build.LazyPath } {
+/// rblas_names' names, and with `provider` the dispatcher's query too.
+fn rblasNames(comptime provider: bool) [rblas_names.list.len + @intFromBool(provider)][]const u8 {
+    var out: [rblas_names.list.len + @intFromBool(provider)][]const u8 = undefined;
+    inline for (rblas_names.list, 0..) |e, i| out[i] = e.name;
+    if (provider) out[out.len - 1] = rblas_names.provider_fn;
+    return out;
+}
+
+/// names.zig against R's src/extra/blas/Rblas.def, the names packages
+/// import from Rblas.dll: the same set plus dsdot_ (menu 11 a). An R
+/// version whose Rblas.def changes stops here.
+fn checkRblasDef(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
-    const conda_lib = b.fmt("{s}/Library", .{ctx.conda});
-    // conda-forge's win-64 libopenblas ships Library/bin/openblas.dll and
-    // its openblas (dev) package Library/lib/openblas.lib.
-    const dll = for ([_][]const u8{ "openblas", "libopenblas" }) |cand| {
-        if (std.Io.Dir.cwd().access(io, b.fmt("{s}/bin/{s}.dll", .{ conda_lib, cand }), .{})) |_| break cand else |_| {}
-    } else {
-        std.debug.print("error: -Dblas=openblas: no openblas.dll or libopenblas.dll in {s}/bin (pixi's openblas feature)\n", .{conda_lib});
-        return error.MissingOpenblas;
-    };
-    const rdef = try std.Io.Dir.cwd().readFileAlloc(io, b.fmt("{s}/src/extra/blas/Rblas.def", .{ctx.src_abs}), b.allocator, .limited(64 * 1024));
-    var def: std.ArrayList(u8) = .empty;
-    var plain: std.ArrayList(u8) = .empty;
-    try def.appendSlice(b.allocator, "LIBRARY Rblas.dll\nEXPORTS\n");
-    try plain.appendSlice(b.allocator, "LIBRARY Rblas.dll\nEXPORTS\n");
-    var lines = std.mem.tokenizeAny(u8, rdef, "\r\n");
-    var n: usize = 0;
+    const def = try std.Io.Dir.cwd().readFileAlloc(io, b.fmt("{s}/src/extra/blas/Rblas.def", .{ctx.src_abs}), b.allocator, .limited(64 * 1024));
+    var want = std.StringHashMap(void).init(b.allocator);
+    var lines = std.mem.tokenizeAny(u8, def, "\r\n");
     while (lines.next()) |line| {
         const name = std.mem.trim(u8, line, " \t");
         if (name.len == 0 or std.mem.startsWith(u8, name, "LIBRARY") or std.mem.eql(u8, name, "EXPORTS") or name[0] == ';') continue;
-        try def.print(b.allocator, " {s} = {s}.{s}\n", .{ name, dll, name });
-        try plain.print(b.allocator, " {s}\n", .{name});
-        n += 1;
+        try want.put(name, {});
     }
-    if (n == 0) return error.EmptyRblasDef;
-    const wf = b.addWriteFiles();
-    const def_file = wf.add("Rblas.def", def.items);
-    const mod = newCMod(ctx);
-    mod.root_source_file = wf.add("blas_forward.zig",
-        \\//! Rblas.dll of R's openblas flavor: forwarded exports (Rblas.def) and
-        \\//! one import of openblas, so its DLL is in the import table
-        \\//! (build.zig, winBlasForwarder).
-        \\extern fn openblas_get_config() callconv(.c) [*:0]const u8;
-        \\export const r_zig_blas_provider: *const fn () callconv(.c) [*:0]const u8 = &openblas_get_config;
-        \\
-    );
-    mod.linkSystemLibrary("openblas", .{ .use_pkg_config = .no, .needed = true });
-    const lib = addSharedLib(ctx, "Rblas", mod);
-    lib.win32_module_definition = def_file;
-    def_file.addStepDependencies(&lib.step);
-    const implib = winDlltool(ctx, wf.add("Rblas-imports.def", plain.items), "Rblas.dll", "libRblas");
-    return .{ .dll = lib, .implib = implib };
+    try want.put("dsdot_", {});
+    var ok = want.count() == rblas_names.list.len;
+    inline for (rblas_names.list) |e| {
+        if (!want.contains(e.name)) {
+            std.debug.print("error: zigbuild/rblas/names.zig has {s}, which R's Rblas.def does not\n", .{e.name});
+            ok = false;
+        }
+    }
+    if (!ok) {
+        std.debug.print("error: zigbuild/rblas/names.zig is not R's Rblas.def plus dsdot_ ({d} names there, {d} here)\n", .{ want.count(), rblas_names.list.len });
+        return error.RblasNames;
+    }
+}
+
+/// A library's export list, so it exports its routines only (b16 T3, menu
+/// 10 a): a version script on linux, a module definition on Windows (the
+/// linker writes the import library from it; R's own DLLs link that).
+/// Without one, lld's MinGW auto-export exported every global (Rlapack.dll
+/// 1,252 names: flang's _QQcl literals, _QM module data, the CRT's
+/// _CRT_INIT), and ELF every default-visible symbol (libRlapack.so 1,258,
+/// b15-blas F24). A listed name the library does not define fails the
+/// link on both. macOS: zig 0.17.1 ignores `-exported_symbols_list` and
+/// its Compile step has no such field, so the dylib zig links exports
+/// every global (libRlapack.dylib 1,258, and the linker's own
+/// __mh_dylib_header and ___dso_handle): zigbuild/tools/macho_exports.zig
+/// cuts a copy's export trie and symbol table to the list after the link
+/// and re-hashes its ad-hoc signature (B16-D64); a listed name the dylib
+/// does not export fails there. The file to install: the linked one, on
+/// macOS the cut copy.
+fn exportList(ctx: *const Ctx, lib: *std.Build.Step.Compile, dll: []const u8, syms: []const []const u8) !std.Build.LazyPath {
+    const b = ctx.b;
+    var text: std.ArrayList(u8) = .empty;
+    switch (ctx.os) {
+        .linux => {
+            try text.appendSlice(b.allocator, "{\n  global:\n");
+            for (syms) |n| try text.print(b.allocator, "    {s};\n", .{n});
+            try text.appendSlice(b.allocator, "  local: *;\n};\n");
+            const map = b.addWriteFiles().add(b.fmt("{s}.map", .{lib.name}), text.items);
+            lib.version_script = map;
+            // zig 0.17.1's Compile does not depend on its version script
+            // (a generated one panics the build runner: null path)
+            map.addStepDependencies(&lib.step);
+        },
+        .windows => {
+            try text.print(b.allocator, "LIBRARY {s}\nEXPORTS\n", .{dll});
+            for (syms) |n| try text.print(b.allocator, " {s}\n", .{n});
+            const def_file = b.addWriteFiles().add(b.fmt("{s}.def", .{lib.name}), text.items);
+            lib.win32_module_definition = def_file;
+            def_file.addStepDependencies(&lib.step);
+        },
+        .macos => {
+            for (syms) |n| try text.print(b.allocator, "{s}\n", .{n});
+            const list = b.addWriteFiles().add(b.fmt("{s}.exports", .{lib.name}), text.items);
+            const run = b.addRunArtifact(machoExportsExe(b));
+            run.setName(b.fmt("macho-exports {s}", .{lib.name}));
+            run.addFileArg(lib.getEmittedBin());
+            run.addFileArg(list);
+            const out = run.addOutputFileArg(b.fmt("lib{s}.dylib", .{lib.name}));
+            run.expectExitCode(0);
+            return out;
+        },
+    }
+    return lib.getEmittedBin();
+}
+
+/// zigbuild/tools/macho_exports.zig for the build machine, once.
+var macho_exports_exe: ?*std.Build.Step.Compile = null;
+fn machoExportsExe(b: *std.Build) *std.Build.Step.Compile {
+    if (macho_exports_exe) |e| return e;
+    const e = b.addExecutable(.{ .name = "macho-exports", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/macho_exports.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    macho_exports_exe = e;
+    return e;
+}
+
+/// rspec.rlapack_names against Rlapack's Fortran sources: `vendor
+/// lapack-names --expect` (zigbuild/tools/vendor.zig; b16 T3, menu 13 a)
+/// reads the external SUBROUTINE and FUNCTION names of the files Rlapack
+/// compiles and fails unless they are the list's exactly. Rlapack links
+/// after it.
+fn lapackNamesCheck(ctx: *const Ctx) *std.Build.Step {
+    const b = ctx.b;
+    const exe = b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    const run = b.addRunArtifact(exe);
+    run.setName("Rlapack's names: rspec.rlapack_names");
+    run.addArgs(&.{ "lapack-names", "--expect" });
+    run.addFileArg(b.addWriteFiles().add("rlapack_names.txt", b.fmt("{s}\n", .{joinLines(b, &rspec.rlapack_names)})));
+    for (rspec.rlapack_f90_ordered ++ rspec.rlapack_f) |f| run.addArg(b.fmt("{s}/src/modules/lapack/{s}", .{ ctx.src_abs, f }));
+    run.expectExitCode(0);
+    return &run.step;
+}
+
+fn joinLines(b: *std.Build, items: []const []const u8) []const u8 {
+    return std.mem.join(b.allocator, "\n", items) catch @panic("OOM");
 }
 
 /// macOS: reserve load-command headroom (`-headerpad_max_install_names`,
@@ -3467,6 +3592,43 @@ fn winBlasForwarder(ctx: *Ctx, io: std.Io) !struct { dll: *std.Build.Step.Compil
 /// sequence. No-op on the other OSes.
 fn macHeaderpad(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
     if (ctx.os == .macos) c.headerpad_max_install_names = true;
+}
+
+/// macOS: whether R's own images get `rzig bindcheck` (macBindCheck): a
+/// macOS build machine that runs the rzig built for R's target (a
+/// cross-build cannot), unless R_ZIG_MACHO_BINDCHECK is off (onoff.zig;
+/// on when unset, as rzig's own link check reads it).
+fn macBindCheckWanted(ctx: *const Ctx) bool {
+    const b = ctx.b;
+    if (ctx.os != .macos) return false;
+    const host = b.graph.host.result;
+    if (host.os.tag != .macos or host.cpu.arch != ctx.target.result.cpu.arch) return false;
+    const v = b.graph.environ_map.get("R_ZIG_MACHO_BINDCHECK") orelse return true;
+    return switch (onoff.parse(v)) {
+        .on => true,
+        .off => false,
+        .other => blk: {
+            std.debug.print("warning: " ++ onoff.message ++ "\n", .{ "R_ZIG_MACHO_BINDCHECK", v });
+            break :blk false;
+        },
+    };
+}
+
+/// macOS: `rzig bindcheck <image>` after the link of one of R's own
+/// images (b16 T2, B16-D7). zig 0.17.1's Mach-O linker drops bind
+/// addends (F-macho-addend): a data pointer dyld would load wrong makes
+/// rzig exit 1 and fails the build here, as rzig fails a package's link
+/// (B16-D6). A slot it cannot classify is a warning (B16-D8). Turned off
+/// with rzig's check, by an explicit change at the zig bump (B16-D9).
+fn macBindCheck(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
+    const all = ctx.macho_bindcheck orelse return;
+    const b = ctx.b;
+    const run = std.Build.Step.Run.create(b, b.fmt("rzig bindcheck {s}", .{c.name}));
+    run.addFileArg(ctx.rzig);
+    run.addArg("bindcheck");
+    run.addFileArg(c.getEmittedBin());
+    run.expectExitCode(0);
+    all.dependOn(&run.step);
 }
 
 /// The flags that keep the build machine's directories out of what R's C
@@ -4116,6 +4278,8 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// the env's own packages (ca-certificates, fontconfig, tk) provide it
 /// where conda-forge's libraries look for it. Windows' tcltk is the one
 /// exception, below.
+///   - every OS, every variant but minimal: the bundled Liberation fonts
+///     as <prefix>/fonts/liberation (installBundledFonts; patch 0021).
 ///   - unix: the env's CA bundle as <prefix>/ssl/cacert.pem, conda's
 ///     place for it (feat-standalone-toolchain B27 a), which etc/Renviron
 ///     names (finalRenviron); the build fails without it. fontconfig's
@@ -4150,6 +4314,7 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     hand.
 fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
+    try installBundledFonts(ctx, io);
     if (ctx.os != .windows) {
         if (ctx.prefix_is_env) return;
         // TLS trust. The vendored libcurl and OpenSSL are conda-forge's,
@@ -4160,9 +4325,10 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         // 2026-09-28; the wheel, built from this tree, had the same). Ship
         // the env's Mozilla bundle and set R_ZIG_CA_BUNDLE: R's libcurl.c,
         // patched (zigbuild/patches/), then takes CURL_CA_BUNDLE if the
-        // user set one, else SSL_CERT_FILE, else the system's bundle, else
-        // this file, and passes it to curl as CURLOPT_CAINFO, so the
-        // compiled-in path is never used. Not CURL_CA_BUNDLE itself:
+        // user set one, else SSL_CERT_FILE (SSL_CERT_DIR), else this file,
+        // else the system's bundle (b16 T9, B16-D50: env first), and
+        // passes it to curl as CURLOPT_CAINFO, so the compiled-in path is
+        // never used. Not CURL_CA_BUNDLE itself:
         // Renviron exports to every program R starts, and curl or Python's
         // requests would drop their own trust for this frozen copy.
         // Packages never bind this libcurl, so it is R's module's alone:
@@ -4288,6 +4454,50 @@ fn installEnvDir(ctx: *const Ctx, io: std.Io, src: []const u8, dest: std.Build.I
         }
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = from }, dest, b.dupe(e.path)).step);
     }
+}
+
+/// Whether R's generic families are the bundled Liberation fonts (patch
+/// 0021; b16 T8, N15-33): every variant but minimal (B16-D43), on every
+/// OS, the conda build too, whose fonts are its zig-font-ttf-liberation
+/// dependency's (recipe/recipe.yaml).
+fn bundlesFonts(ctx: *const Ctx) bool {
+    return ctx.variant != .minimal;
+}
+
+/// The bundled fonts, for a tree that is not the env (installEnvRuntime;
+/// patch 0021; b16 T8): zig-font-ttf-liberation's (libs-zig-pixi) files,
+/// the env's fonts/liberation/*.ttf, at the same place in the tree,
+/// <prefix>/fonts/liberation on every OS (Windows too: not Library/,
+/// as the package has them), where R's devices find them from R_HOME;
+/// in the base archive, as the devices need them. Its licence (the SIL
+/// Open Font License) in R_HOME/share/licenses/zig-font-ttf-liberation,
+/// as cairo's on Windows. unix trees also get the package's alias
+/// snippet, etc/fonts/conf.avail/30-zig-liberation-aliases.conf, with
+/// the env's etc/fonts (installFontconfig), which R's cairo module loads
+/// before conf.d. The build fails without them: slim and full have the
+/// package in every env (pixi.toml).
+fn installBundledFonts(ctx: *const Ctx, io: std.Io) !void {
+    const b = ctx.b;
+    if (ctx.prefix_is_env or !bundlesFonts(ctx)) return;
+    const src = ctx.absSub("{s}/fonts/liberation", .{ctx.conda});
+    const license = ctx.absSub("{s}/share/licenses/zig-font-ttf-liberation/LICENSE", .{ctx.conda});
+    var dir = std.Io.Dir.cwd().openDir(io, src, .{ .iterate = true }) catch |err| {
+        std.debug.print("error: {s}: {t} (zig-font-ttf-liberation not in the env?); the tree ships the bundled fonts as fonts/liberation\n", .{ src, err });
+        return error.MissingFonts;
+    };
+    defer dir.close(io);
+    var n: usize = 0;
+    var it = dir.iterate();
+    while (try it.next(io)) |e| {
+        if (e.kind != .file or !std.mem.endsWith(u8, e.name, ".ttf")) continue;
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = b.fmt("{s}/{s}", .{ src, e.name }) }, .{ .custom = "fonts/liberation" }, b.dupe(e.name)).step);
+        n += 1;
+    }
+    if (n == 0 or !pathExists(io, b.fmt("{s}/LiberationSans-Regular.ttf", .{src})) or !pathExists(io, license)) {
+        std.debug.print("error: {s} has no LiberationSans-Regular.ttf, or {s} is missing (zig-font-ttf-liberation)\n", .{ src, license });
+        return error.MissingFonts;
+    }
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = license }, ctx.rhomeInstallDir("share/licenses/zig-font-ttf-liberation"), "LICENSE").step);
 }
 
 /// Whether the tree ships fontconfig's configuration: a unix tree that is
@@ -4711,6 +4921,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
 
     // --- etc/ ---
     _ = stage.add("etc/Renviron", try finalRenviron(ctx, try substFile(ctx, io, "etc/Renviron.in")));
+    _ = stage.add("etc/Rcmd_environ", unixRcmdEnviron(ctx.os, ctx.target.result.cpu.arch));
     _ = stage.add("etc/ldpaths", ldpaths(ctx));
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
@@ -4945,8 +5156,10 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     and a conda env's Library/bin is on PATH, so its conda-forge config
 ///     or library would win (feat-zig-libs finding 14). CMAKE_PREFIX_PATH
 ///     comes before PATH; list(APPEND) keeps a package's -DCMAKE_PREFIX_PATH
-///     first. R's own env's zig-libs before R_ZIG_EXTRA_ENV's. The unix
-///     files are as before.
+///     first. R's own env's zig-libs before R_ZIG_EXTRA_ENV's. unix (b16
+///     T9, B16-D49): the same <dir>/zig-libs/<triple> (zigLibsTriple),
+///     unless R_ZIG_ENV_LIBS (linux: or R_ZIG_SYSTEM_LIBS) is on at
+///     configure time, as rzig and etc/Rcmd_environ.
 fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
     const head =
         \\# r-zig: CMake's default toolchain file for package builds.
@@ -5016,14 +5229,50 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
                 "unset(_r_zig_tc)\n";
         }
     }.f;
+    // unix (b16 T9, B16-D49): the same, unless R_ZIG_ENV_LIBS (linux: or
+    // R_ZIG_SYSTEM_LIBS) is on, the onoff rule (rzig's envlibs.zig)
+    const unix_switch = struct {
+        fn f(comptime is_linux: bool) []const u8 {
+            const on = "MATCHES \"^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss])$\"";
+            return "# libs-zig-pixi's zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS" ++
+                (if (is_linux) " or R_ZIG_SYSTEM_LIBS" else "") ++ " is on.\n" ++
+                "if(NOT \"$ENV{R_ZIG_ENV_LIBS}\" " ++ on ++
+                (if (is_linux) " AND NOT \"$ENV{R_ZIG_SYSTEM_LIBS}\" " ++ on else "") ++ ")\n" ++
+                "  set(_r_zig_libs ON)\n" ++
+                "endif()\n";
+        }
+    }.f;
+    const unix_own = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return "if(_r_zig_libs AND EXISTS \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "  list(APPEND CMAKE_PREFIX_PATH \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "endif()\n";
+        }
+    }.f;
+    const unix_extra_libs = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return "  if(_r_zig_libs AND EXISTS \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "    list(APPEND CMAKE_PREFIX_PATH \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "  endif()\n";
+        }
+    }.f;
+    const unix_tail = "unset(_r_zig_libs)\n";
     const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
     const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
-    const macos = comptime head ++ own_env ++ unix_extra ++ tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
-    const unix = comptime head ++ own_env ++ unix_extra ++ tail ++ compilers("zig-cc", "zig-cxx");
+    const macos_file = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return head ++ unix_switch(false) ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+        }
+    }.f;
+    const linux_file = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return head ++ unix_switch(true) ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx");
+        }
+    }.f;
     return switch (os) {
         .windows => if (arch == .aarch64) windows_a64 else windows_x64,
-        .macos => macos,
-        else => unix,
+        .macos => if (arch == .aarch64) comptime macos_file("aarch64-macos") else comptime macos_file("x86_64-macos"),
+        .linux => if (arch == .aarch64) comptime linux_file("aarch64-linux-gnu") else comptime linux_file("x86_64-linux-gnu"),
     };
 }
 
@@ -5048,6 +5297,64 @@ const makeconf_tar =
     \\
 ;
 
+/// etc/Rcmd_environ on unix (b16 T9, B16-D49, B16-D56; Windows':
+/// rcmdEnviron): R CMD's own settings, which bin/Rcmd sources with sh
+/// after etc/Renviron (patch 0008), for every R CMD subcommand and so
+/// every process an R CMD starts (BATCH, check's example and test runs),
+/// as Windows' Rcmd_environ; not plain R sessions (B16-D56, recorded
+/// against R-D62). libs-zig-pixi's zig-* static libraries
+/// (<env>/zig-libs/<triple>, zigLibsTriple) for package builds: R_ZIG_LIBS,
+/// their .pc files first on PKG_CONFIG_PATH (rzig puts their include/ and
+/// lib/ first, environment.zig item 4) and their bin/ after PATH (it may
+/// hold programs such as protoc; never before the build tools). Not with
+/// R_ZIG_ENV_LIBS on (linux: or R_ZIG_SYSTEM_LIBS; rzig's envlibs.zig, the
+/// onoff rule), which keeps build 15's builds; R_ZIG_LIBS is set either
+/// way. No PKG_CONFIG_LIBDIR: on unix it would replace the system
+/// pkg-config's own default path (a standalone R, R_ZIG_SYSTEM_LIBS).
+/// Not etc/Renviron: every R session and every program R starts would get
+/// PKG_CONFIG_PATH (R-D62/R-D63), and R's reader cannot test the switch.
+/// R_ZIG_EXTRA_ENV's zig-libs are rzig's -I/-L only (stress.R adds its
+/// .pc files for its leg). Each directory only when it exists (review
+/// finding 3): without zig-* packages R CMD's environment is build 15's
+/// plus R_ZIG_LIBS, exported always.
+fn unixRcmdEnviron(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
+    return switch (os) {
+        .linux => switch (arch) {
+            .aarch64 => comptime unixRcmdEnvironText("aarch64-linux-gnu", true),
+            else => comptime unixRcmdEnvironText("x86_64-linux-gnu", true),
+        },
+        .macos => switch (arch) {
+            .aarch64 => comptime unixRcmdEnvironText("aarch64-macos", false),
+            else => comptime unixRcmdEnvironText("x86_64-macos", false),
+        },
+        .windows => unreachable,
+    };
+}
+
+fn unixRcmdEnvironText(comptime triple: []const u8, comptime is_linux: bool) []const u8 {
+    return
+    \\## r-zig: R CMD's settings, sourced by bin/Rcmd after etc/Renviron for every R CMD (as Windows' Rcmd_environ); not plain R sessions.
+    \\
+    ++ "## zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS" ++ (if (is_linux) " (or R_ZIG_SYSTEM_LIBS)" else "") ++ " is on (b16 T9, B16-D49).\n" ++
+        "R_ZIG_LIBS=\"${R_HOME}/../../zig-libs/" ++ triple ++ "\"\n" ++
+        "_rz_on=\n" ++
+        "for _rz_v in \"${R_ZIG_ENV_LIBS}\"" ++ (if (is_linux) " \"${R_ZIG_SYSTEM_LIBS}\"" else "") ++ "; do\n" ++
+        \\  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac
+        \\done
+        \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then
+        \\  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+        \\  export PKG_CONFIG_PATH
+        \\fi
+        \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/bin"; then
+        \\  PATH="${PATH}:${R_ZIG_LIBS}/bin"
+        \\  export PATH
+        \\fi
+        \\unset _rz_on _rz_v
+        \\export R_ZIG_LIBS
+        \\
+    ;
+}
+
 /// etc/Renviron as it ships (phase A4, F1.4), unix only (Windows R reads
 /// etc/Rcmd_environ, rcmdEnviron, and etc/Renviron.site,
 /// installEnvRuntime): untar() and unzip() use R's internal code
@@ -5055,9 +5362,9 @@ const makeconf_tar =
 /// printing goes to a bare `lpr`, MAKE is R's `make` in every flavor and
 /// the build-tools group's usr/bin leads PATH (feat-standalone-toolchain
 /// B25), CMake's default toolchain file is etc/r-zig.cmake
-/// (cmakeToolchain), and a tree that is not the env names its CA
-/// bundle, its fontconfig configuration and, in full, Tcl's script
-/// library (installEnvRuntime).
+/// (cmakeToolchain), every build names R's env's CA bundle (b16 T9), and
+/// a tree that is not the env, in full, Tcl's script library
+/// (installEnvRuntime).
 /// `${X-default}` keeps a value set in the environment, as upstream's
 /// Renviron does; Renviron expands a nested default only when it is a
 /// whole ${...} term, hence the R_ZIG_ helper variables below. The tool
@@ -5094,14 +5401,15 @@ fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
     // imply --no-environ, which skips Renviron.site but still reads this
     // file. Why R_ZIG_CA_BUNDLE and not CURL_CA_BUNDLE: installEnvRuntime.
     // Both files are outside R_HOME (<prefix>/lib/R), in conda's places
-    // under <prefix> (B27 a).
-    if (!ctx.prefix_is_env) {
-        try out.appendSlice(b.allocator,
-            \\## r-zig: fallback trust anchors (read by the patched libcurl.c).
-            \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
-            \\
-        );
-    }
+    // under <prefix> (B27 a). Every unix build, the conda one too (b16
+    // T9 H a, B16-D50): R's own env's bundle (ca-certificates' file in a
+    // conda env) before the system's, as zig-openssl's default (libs
+    // D187); a missing file falls to the system's (patch 0011).
+    try out.appendSlice(b.allocator,
+        \\## r-zig: R's environment's trust anchors, before the system's (read by the patched libcurl.c).
+        \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
+        \\
+    );
     // No fontconfig variable: R's cairo module loads the tree's
     // etc/fonts itself (patch 0020), so programs R starts keep their own
     // fontconfig configuration (b15-release F76, R-D63; until build 15

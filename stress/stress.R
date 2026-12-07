@@ -51,9 +51,41 @@
 #                 rustup run only with it (Windows on ARM: rustup's
 #                 aarch64-pc-windows-gnullvm host, the b15-langs Q3 A probe;
 #                 stress.yaml's rustup input)
+#   --tsv=FILE    another data file in packages.tsv's format (compat/lists/...)
+#   --cran=X      the CRAN to install from: empty (the default) today's,
+#                 https://cloud.r-project.org; a date YYYY-MM-DD, Posit
+#                 Package Manager's snapshot of that day (R_ZIG_CRAN's
+#                 form); or a URL. Bioconductor stays this R's release
+#                 on bioconductor.org (3.23 for R 4.6; b16 T5, B16-D19)
+#   --build[=DIR] R CMD INSTALL --build: each CRAN or Bioconductor package
+#                 that installs (dependencies too; not local or variant
+#                 rows) is also packed as a binary package into DIR
+#                 (default <out>/bin) and listed in DIR/MANIFEST.tsv with
+#                 its sha256. A packaging failure never changes a row's
+#                 result: the install runs again without --build
+#   --cache=DIR   a local CRAN-like repository (DIR/src/contrib, made by
+#                 --fetch) read before the network: with every planned
+#                 package in it the run reads no index and downloads
+#                 nothing; what it lacks comes from the network. {cache}
+#                 in a row's env is DIR (the entry is dropped when there
+#                 is no cache or the path is missing)
+#   --fetch[=plan|get]  with --cache, fill the cache and stop: plan adds
+#                 the install plan's sources over all OSes (the selected
+#                 rows and their hard dependencies, OS_type not applied)
+#                 to DIR/manifest.tsv; get downloads what the manifest
+#                 names and DIR lacks, removes what it does not name,
+#                 writes the index (PACKAGES) and, with arrow, arrow's
+#                 third-party sources (DIR/arrow-thirdparty); plain
+#                 --fetch does both, with a new manifest. Exit 1 when a
+#                 download failed (b16 T6). Its downloads: 2 tries 30 s
+#                 apart, and none after 3 sources in a row failed
+#                 (B16-D29)
 #   --help        print this
-# Environment: STRESS_JOBS (as --jobs), STRESS_TSV (another data file),
-# R_ZIG_PKG_BUILDER (auto or make; the report records it).
+# Environment: STRESS_JOBS (as --jobs), STRESS_TSV (as --tsv), STRESS_CRAN
+# (as --cran), STRESS_CACHE (as --cache), R_ZIG_PKG_BUILDER (auto or make;
+# the report records it). An option wins over its variable.
+# Downloads of sources: 5 tries, 15, 60, 180 and 300 s apart (B16-D28);
+# --fetch's: 2 tries 30 s apart (B16-D29).
 
 argv <- commandArgs(trailingOnly = TRUE)
 opt <- function(name, default = NULL) {
@@ -64,7 +96,7 @@ opt <- function(name, default = NULL) {
 }
 flag <- function(name) isTRUE(opt(name))
 known <- c("skip", "tree", "conda", "out", "jobs", "resume", "keep-path", "trace", "list",
-           "sysdeps", "strict", "help", "libs-smoke", "rust")
+           "sysdeps", "strict", "help", "libs-smoke", "rust", "tsv", "cran", "build", "cache", "fetch")
 bad <- setdiff(sub("=.*", "", sub("^--", "", grep("^--", argv, value = TRUE))), known)
 if (length(bad)) stop("unknown option: --", paste(bad, collapse = " --"), " (see --help)", call. = FALSE)
 ca <- commandArgs()                                             # Rscript passes --file=FILE (r-zig before build 14: -f FILE)
@@ -100,9 +132,15 @@ root <- sub("/(Library/)?lib/R$", "", rhome)                 # R's own environme
 dist <- if (dir.exists(file.path(root, "conda-meta"))) "conda" else "tree"
 conda <- opt("conda")
 if (flag("tree") && !is.null(conda)) stop("--tree and --conda: choose one", call. = FALSE)
-# zig's triple, the directory below a Windows env's Library/zig-libs that
-# the zig-* packages install into (rzig's environment.zig)
-zig_triple <- paste0(arch, "-windows-gnu")
+# zig's triple, the directory below an env's zig-libs (Windows:
+# Library/zig-libs) that the zig-* packages install into (rzig's
+# target.zigLibs; b16 T9: every OS)
+zig_triple <- paste0(arch, switch(os, linux = "-linux-gnu", macos = "-macos", "-windows-gnu"))
+# R_ZIG_ENV_LIBS (rzig's envlibs.zig, the onoff rule; linux: or
+# R_ZIG_SYSTEM_LIBS): unix compiles as through build 15, no zig-libs, and
+# linux C++ with libstdc++; expect keys with +envlibs apply (b16 T9)
+on_switch <- function(v) tolower(Sys.getenv(v)) %in% c("1", "true", "yes")
+envlibs <- !win && (on_switch("R_ZIG_ENV_LIBS") || (os == "linux" && on_switch("R_ZIG_SYSTEM_LIBS")))
 # conda's name for this R's platform: the --conda env's, and the one the
 # libraries env must have
 subdir <- switch(paste(os, arch), "linux x86_64" = "linux-64", "linux aarch64" = "linux-aarch64",
@@ -122,7 +160,13 @@ env_subdir <- function(prefix) {
 }
 
 # --- the data file and the selection ----------------------------------------
-tsv <- normalizePath(Sys.getenv("STRESS_TSV", file.path(dirname(script), "packages.tsv")), winslash = "/")
+tsv <- opt("tsv", Sys.getenv("STRESS_TSV", file.path(dirname(script), "packages.tsv")))
+if (isTRUE(tsv)) stop("--tsv needs a file", call. = FALSE)
+tsv <- normalizePath(tsv, winslash = "/")
+default_tsv <- normalizePath(file.path(dirname(script), "packages.tsv"), winslash = "/")
+# --fetch: the rows of every OS, as the cache serves all six (b16 T6)
+fetch <- opt("fetch")
+if (!is.null(fetch) && !isTRUE(fetch) && !fetch %in% c("plan", "get")) stop("--fetch takes plan or get", call. = FALSE)
 tab <- read.delim(text = grep("^#", readLines(tsv, warn = FALSE), value = TRUE, invert = TRUE),
                   quote = "", comment.char = "", colClasses = "character", na.strings = character())
 tab$name <- sub(":.*", "", tab$package)
@@ -133,12 +177,12 @@ on_os <- function(x, any_os = FALSE) { d <- words(x); sub("@.*", "", d[any_os | 
 # macos-aarch64); every row filter uses it (b14-review D-S1, b15-stress ST10)
 on_this <- function(oses) any(words(oses) %in% c("all", os, paste0(os, "-", arch)))
 labels <- function(t, any_os = FALSE) lapply(seq_len(nrow(t)), function(i) c(t$package[i], t$group[i], on_os(t$tags[i], any_os)))
-named <- function(t, sel) vapply(labels(t), function(l) any(l %in% sel), NA)
+named <- function(t, sel) vapply(labels(t, any_os = !is.null(fetch)), function(l) any(l %in% sel), NA)
 targets_arg <- argv[!startsWith(argv, "--")]
 skip <- if (is.null(opt("skip"))) character() else words(opt("skip"))
 unknown <- setdiff(c(targets_arg, skip), c(unlist(labels(tab, any_os = TRUE)), "all"))
 if (length(unknown)) stop("not in ", tsv, ": ", paste(unknown, collapse = " "), call. = FALSE)
-rows <- tab[vapply(tab$oses, on_this, NA), ]
+rows <- tab[!is.null(fetch) | vapply(tab$oses, on_this, NA), ]
 if (length(targets_arg) && !"all" %in% targets_arg) rows <- rows[named(rows, targets_arg), ]
 rows <- rows[!named(rows, skip), ]
 # rows tagged rustup build Rust from source with a Rust from outside the
@@ -146,7 +190,7 @@ rows <- rows[!named(rows, skip), ]
 # F15): only with --rust
 rust_bin <- opt("rust")
 if (isTRUE(rust_bin)) stop("--rust needs a directory (--rust=DIR)", call. = FALSE)
-if (is.null(rust_bin) && any(named(rows, "rustup"))) {
+if (is.null(rust_bin) && is.null(fetch) && any(named(rows, "rustup"))) {
   message("stress: leaving out the rows tagged rustup (no --rust=DIR): ", paste(rows$package[named(rows, "rustup")], collapse = " "))
   rows <- rows[!named(rows, "rustup"), ]
 }
@@ -157,6 +201,9 @@ sm <- sm[!file.exists(file.path(dirname(script), "smoke", sm))]
 if (length(sm)) stop("no smoke file ", paste(file.path(dirname(script), "smoke", sm), collapse = " "), call. = FALSE)
 
 # --- what to install, in order ------------------------------------------------
+# Downloads of sources: 5 tries, 15, 60, 180 and 300 s apart (b16 T6,
+# B16-D28; R-D65's backoff): R4-N2's macOS DNS outages lasted minutes.
+# The index keeps 3 tries.
 retry <- function(f, tries = 3, wait = c(5, 30)) {
   for (i in seq_len(tries)) {
     r <- tryCatch(f(), error = function(e) e)
@@ -165,22 +212,130 @@ retry <- function(f, tries = 3, wait = c(5, 30)) {
   }
   r
 }
-options(repos = c(CRAN = "https://cloud.r-project.org"), timeout = 900)
-setRepositories(ind = 1:2)                                     # CRAN + BioCsoft for this R (3.23 for R 4.6)
+backoff <- c(15, 60, 180, 300)
+# --fetch (stress.yaml's sources job, which every leg waits for): 2 tries
+# 30 s apart, a 300 s limit per download, and no more downloads after 3
+# sources in a row failed, so an outage ends the job in minutes and the
+# legs start on the network with their own 5 tries (B16-D29: a dispatch
+# never worse than today; b16 review 2 #2)
+fetch_tries <- 2
+fetch_wait <- 30
+fetch_give_up <- 3
+# --cran (b16 T5, B16-D18): today's CRAN unless asked; a date is Posit
+# Package Manager's snapshot of that day, as R_ZIG_CRAN (scripts/env.sh),
+# which the stress suite does not read
+cran <- opt("cran", Sys.getenv("STRESS_CRAN"))
+if (isTRUE(cran)) stop("--cran needs a date (YYYY-MM-DD) or a URL", call. = FALSE)
+cran_url <- if (!nzchar(cran)) "https://cloud.r-project.org" else
+  if (grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", cran)) paste0("https://packagemanager.posit.co/cran/", cran) else
+    if (grepl("^(https?|file)://", cran)) sub("/+$", "", cran) else
+      stop("--cran takes a date (YYYY-MM-DD) or a URL, not ", cran, call. = FALSE)
+options(repos = c(CRAN = cran_url), timeout = if (is.null(fetch)) 900 else 300)
+# CRAN + Bioconductor's software, annotation and experiment repositories
+# for this R (3.23 for R 4.6): data packages such as GO.db (GOSemSim's)
+# are in data/annotation (b16, B16-D61)
+setRepositories(name = c("CRAN", "BioCsoft", "BioCann", "BioCexp"))
+repos_net <- getOption("repos")
+bioc <- as.character(utils:::.BioC_version_associated_with_R_version())
+# --cache (b16 T6): a CRAN-like repository, file:///C:/... on Windows
+cache <- opt("cache", Sys.getenv("STRESS_CACHE"))
+if (isTRUE(cache)) stop("--cache needs a directory", call. = FALSE)
+if (!nzchar(cache)) cache <- NULL else {
+  if (!is.null(fetch)) dir.create(cache, recursive = TRUE, showWarnings = FALSE)
+  cache <- normalizePath(cache, winslash = "/", mustWork = FALSE)
+}
+if (!is.null(fetch) && is.null(cache)) stop("--fetch needs --cache=DIR", call. = FALSE)
+contrib <- if (!is.null(cache)) file.path(cache, "src", "contrib") else ""
+cache_url <- if (!is.null(cache)) paste0("file://", if (!startsWith(cache, "/")) "/", cache) else ""
+cache_ok <- !is.null(cache) && file.exists(file.path(contrib, "PACKAGES"))
+
+# --fetch=get: the sources manifest.tsv names (package, version, the
+# repository's contrib URL), then the index and arrow's third-party
+# sources (nixlibs.R reads them from ARROW_THIRDPARTY_DEPENDENCY_DIR:
+# R6-N2's 60 min hang was libarrow's own download). Nothing is kept from
+# a failed download, so a leg falls back to the network (B16-D29).
+fetch_get <- function() {
+  m <- read.delim(file.path(cache, "manifest.tsv"), colClasses = "character")
+  dir.create(contrib, recursive = TRUE, showWarnings = FALSE)
+  want <- paste0(m$package, "_", m$version, ".tar.gz")
+  unlink(file.path(contrib, setdiff(list.files(contrib, "\\.tar\\.gz$"), want)))
+  miss <- which(!file.exists(file.path(contrib, want)))
+  failed <- character()
+  in_row <- 0L                                                 # failures in a row
+  for (k in seq_along(miss)) {
+    i <- miss[k]
+    if (in_row >= fetch_give_up) {
+      failed <- c(failed, want[i])
+      next
+    }
+    dest <- file.path(contrib, want[i])
+    part <- paste0(dest, ".part")
+    r <- retry(function() {
+      if (download.file(paste0(m$repository[i], "/", want[i]), part, mode = "wb", quiet = TRUE) != 0) stop("download failed")
+    }, fetch_tries, fetch_wait)
+    if (inherits(r, "error") || !file.rename(part, dest)) {
+      unlink(part)
+      failed <- c(failed, want[i])
+      in_row <- in_row + 1L
+      message("stress fetch: ", want[i], " failed: ", if (inherits(r, "error")) conditionMessage(r) else "rename")
+      if (in_row == fetch_give_up && k < length(miss))
+        message("stress fetch: ", fetch_give_up, " sources in a row failed: the other ", length(miss) - k, " are not tried")
+    } else in_row <- 0L
+  }
+  unlink(file.path(contrib, c("PACKAGES", "PACKAGES.gz", "PACKAGES.rds")))
+  tools::write_PACKAGES(contrib, type = "source")
+  tp <- file.path(cache, "arrow-thirdparty")
+  av <- m$version[m$package == "arrow"]
+  arrow_tgz <- file.path(contrib, paste0("arrow_", av, ".tar.gz"))
+  if (!length(av)) unlink(tp, recursive = TRUE) else
+    if (!file.exists(file.path(tp, "arrow-version")) || !identical(readLines(file.path(tp, "arrow-version")), av)) {
+      unlink(tp, recursive = TRUE)
+      x <- tempfile("arrow-tp")
+      tpl <- file.path(dirname(cache), "arrow-thirdparty.log")
+      # the script downloads with wget (ubuntu-latest has it; macOS not)
+      if (!nzchar(Sys.which("wget"))) message("stress fetch: no wget on PATH, which arrow's download_dependencies.sh runs")
+      ok <- file.exists(arrow_tgz) && nzchar(Sys.which("wget")) && {
+        d <- "arrow/tools/cpp/thirdparty/"
+        utils::untar(arrow_tgz, files = paste0(d, c("download_dependencies.sh", "versions.txt")), exdir = x)
+        # wget's own retries (20 tries, 900 s read timeout by default)
+        # cut to the fetch's: 2 tries, 60 s without data
+        rc <- file.path(x, "wgetrc")
+        writeLines(c("tries = 2", "waitretry = 30", "timeout = 60"), rc)
+        r <- retry(function() {
+          if (system2("bash", shQuote(c(file.path(x, d, "download_dependencies.sh"), tp)), stdout = tpl, stderr = tpl,
+                      env = paste0("WGETRC=", rc)) != 0)
+            stop("arrow's download_dependencies.sh failed (", tpl, ")")
+        }, fetch_tries, fetch_wait)
+        !inherits(r, "error")
+      }
+      unlink(x, recursive = TRUE)
+      if (ok) writeLines(av, file.path(tp, "arrow-version")) else {
+        unlink(tp, recursive = TRUE)
+        failed <- c(failed, paste0("arrow ", av, "'s third-party sources"))
+      }
+    }
+  message(sprintf("stress fetch: %s: %d sources, %d downloaded, %d failed%s; arrow third-party: %s", cache, length(want),
+                  length(miss) - sum(failed %in% want), length(failed),
+                  if (length(failed)) paste0(" (", paste(failed, collapse = " "), ")") else "",
+                  if (dir.exists(tp)) av else "none"))
+  quit(status = if (length(failed)) 1 else 0)
+}
+if (identical(fetch, "get")) fetch_get()
+
 # A run whose targets are all local rows (stress/local/<p>, no CRAN
 # dependencies) reads no repository index, so it also runs offline
 # (b15-release R-D69): an empty index with the usual columns.
-all_local <- all(vapply(rows$tags, function(t) "local" %in% on_os(t), NA))
-db <- if (all_local) available.packages(contriburl = character()) else
-  retry(function() suppressWarnings(available.packages()))
+all_local <- all(vapply(rows$tags, function(t) "local" %in% on_os(t, !is.null(fetch)), NA))
+local_names <- rows$name[vapply(rows$tags, function(t) "local" %in% on_os(t, !is.null(fetch)), NA)]
 base <- rownames(installed.packages(lib.loc = .Library, priority = "base"))
 hard <- c("Depends", "Imports", "LinkingTo")
-plan <- character()
-if (!inherits(db, "error")) {
+# the install order from an index: dependencies first, variants' own
+# packages after their dependencies; need: every source the run installs
+resolve <- function(db) {
   have_db <- intersect(unique(rows$name), rownames(db))
   closure <- unique(c(rows$name, unlist(tools::package_dependencies(have_db, db = db, which = hard, recursive = TRUE))))
   direct <- tools::package_dependencies(intersect(closure, rownames(db)), db = db, which = hard)
-  seen <- character()
+  plan <- seen <- character()
   visit <- function(p) {                                       # dependencies first
     if (p %in% seen || p %in% base) return(invisible())
     seen <<- c(seen, p)
@@ -190,6 +345,50 @@ if (!inherits(db, "error")) {
   for (i in seq_len(nrow(rows))) {
     if (nzchar(rows$variant[i])) for (d in direct[[rows$name[i]]]) visit(d) else visit(rows$name[i])
   }
+  list(plan = plan, need = setdiff(closure, c(base, local_names)))
+}
+# The index: with a cache that holds every source the run needs, the
+# cache's alone (no network); else the cache's and the network's, the
+# cache first (R keeps the newest version, the first of equals). --fetch
+# reads the network's for every OS (no OS_type filter). A run of local
+# rows only reads none (b16 review 1 #10b).
+index_from <- if (all_local) "none" else "network"
+db <- if (all_local) available.packages(contriburl = character()) else if (!is.null(fetch))
+  retry(function() suppressWarnings(available.packages(filters = c("R_version", "duplicates")))) else {
+  dc <- if (cache_ok) tryCatch(suppressWarnings(available.packages(repos = cache_url)), error = function(e) NULL)
+  if (!is.null(dc) && all(resolve(dc)$need %in% rownames(dc))) {
+    index_from <- "cache"
+    dc
+  } else {
+    if (cache_ok) {
+      options(repos = c(cache = cache_url, repos_net))
+      index_from <- "cache and network"
+    }
+    retry(function() suppressWarnings(available.packages()))
+  }
+}
+plan <- character()
+if (!inherits(db, "error")) {
+  rs <- resolve(db)
+  plan <- rs$plan
+}
+# --fetch, --fetch=plan: the sources of the plan, every OS's, into
+# manifest.tsv (plan adds to it: stress.yaml's fetch job runs it once
+# per list); its sha256 is the cache's key in CI (b16 T6, B16-D26)
+if (!is.null(fetch)) {
+  if (inherits(db, "error")) stop("cannot read the repositories: ", conditionMessage(db), call. = FALSE)
+  # unreachable repositories give an empty index with warnings
+  if (!nrow(db)) stop("cannot read the repositories: no package in their indexes", call. = FALSE)
+  mf <- file.path(cache, "manifest.tsv")
+  n <- intersect(rs$need, rownames(db))
+  m <- data.frame(package = n, version = unname(db[n, "Version"]), repository = unname(db[n, "Repository"]))
+  if (identical(fetch, "plan") && file.exists(mf)) m <- rbind(read.delim(mf, colClasses = "character"), m)
+  m <- unique(m)
+  m <- m[order(m$package, m$version, method = "radix"), ]
+  write.table(m, mf, sep = "\t", quote = FALSE, row.names = FALSE)
+  message(sprintf("stress fetch: %d sources in %s (%s, %s; Bioconductor %s)", nrow(m), mf, basename(tsv), cran_url, bioc))
+  if (isTRUE(fetch)) fetch_get()
+  quit(status = 0)
 }
 items <- rbind(data.frame(package = plan, name = plan, variant = rep("", length(plan)), stringsAsFactors = FALSE),
                rows[nzchar(rows$variant), c("package", "name", "variant")])   # variants last
@@ -200,12 +399,16 @@ items$target <- items$package %in% rows$package
 inst <- tab[tab$package %in% c(rows$package, items$package), ]
 inst <- inst[vapply(inst$oses, on_this, NA), ]
 needed <- sort(unique(unlist(lapply(inst$sysdeps, on_os))))
+# under the switch the zig-* libraries are not used (b16 T9)
+if (envlibs) needed <- needed[!startsWith(needed, "zig-")]
 if (flag("sysdeps")) { writeLines(needed); quit(status = 0) }
 if (flag("list")) {
   if (inherits(db, "error")) stop("cannot read the repositories: ", conditionMessage(db), call. = FALSE)
   items$group <- rows$group[match(items$package, rows$package)]
   items$group[is.na(items$group)] <- "(dependency)"
   print(items[, c("package", "group", "variant")], row.names = FALSE)
+  r <- getOption("repos")
+  message("repositories: ", paste(names(r), r, sep = " ", collapse = ", "), "; index: ", index_from)
   quit(status = 0)
 }
 
@@ -232,6 +435,13 @@ dir.create(out, recursive = TRUE, showWarnings = FALSE)
 out <- normalizePath(out, winslash = "/")
 lib <- file.path(out, "lib")
 if (!flag("resume") && length(list.files(lib))) stop(lib, " is not empty: use --resume or another --out", call. = FALSE)
+# --build (b16 T5): the binary packages, outside the library
+bin <- opt("build")
+if (!is.null(bin)) {
+  bin <- if (isTRUE(bin)) file.path(out, "bin") else bin
+  dir.create(bin, recursive = TRUE, showWarnings = FALSE)
+  bin <- normalizePath(bin, winslash = "/")
+}
 
 # --- the classifier --------------------------------------------------------------
 # The class is a suggestion from the failing part of the log; a person
@@ -405,7 +615,19 @@ envdir <- if (win && nzchar(sysroot)) file.path(sysroot, "Library") else sysroot
 meta <- function(pattern) sub("\\.json$", "", list.files(file.path(sysroot, "conda-meta"), pattern))
 have <- env_pkgs(sysroot)
 sysdeps_missing <- if (nzchar(sysroot)) setdiff(needed, have) else needed
+# unix: a zig-* sysdep the env has no conda-meta record of is no failure:
+# the conda library the row also names is used, as through build 15 (b16
+# T9); listed apart. An env whose zig-libs/<triple> holds files without
+# records (libs' local packages copied in, a dev run) links from them
+# where they have the library: the zig-libs column's -l list says which
+# (review 2 finding 7)
+zig_fallback <- if (!win) sysdeps_missing[startsWith(sysdeps_missing, "zig-")] else character()
+sysdeps_missing <- setdiff(sysdeps_missing, zig_fallback)
+zig_unrecorded <- !win && !envlibs && nzchar(envdir) && length(list.files(file.path(envdir, "zig-libs", zig_triple, "lib"))) > 0
+zig_fallback_says <- if (zig_unrecorded) sprintf("no conda-meta record; zig-libs/%s holds files without records, which the rows link where they have the library, else conda's", zig_triple) else
+  "not in the env: conda's libraries used"
 if (length(sysdeps_missing)) message("warning: sysdeps not in the env: ", paste(sysdeps_missing, collapse = " "))
+if (length(zig_fallback)) message("stress: zig-* sysdeps (", zig_fallback_says, "): ", paste(zig_fallback, collapse = " "))
 
 for (d in c("lib", "logs", "smoke", "src", "tmp")) dir.create(file.path(out, d), showWarnings = FALSE)
 jobs <- Sys.getenv("STRESS_JOBS")                              # empty counts as unset (CI passes an empty input)
@@ -463,16 +685,26 @@ rzig_cache_old <- list.files(rzig_cache, all.files = TRUE, no.. = TRUE)
 # zig-proj's and zig-gdal's libraries, else the env's Library. A tree's
 # Rcmd_environ knows only R's own env's zig-libs, not R_ZIG_EXTRA_ENV's:
 # here that env's .pc files go first on PKG_CONFIG_PATH and PKG_CONFIG_LIBDIR
-zig_libs <- if (win && nzchar(envdir)) file.path(envdir, "zig-libs", zig_triple) else ""
+# unix (b16 T9): the env's <env>/zig-libs/<triple>, unless the switch;
+# R's own tree's are its Rcmd_environ's (R_ZIG_LIBS)
+zig_libs <- if (nzchar(envdir) && !envlibs) file.path(envdir, "zig-libs", zig_triple) else ""
 if (!nzchar(zig_libs) || !dir.exists(zig_libs)) zig_libs <- ""
+own_zig_libs <- file.path(if (win) file.path(root, "Library") else root, "zig-libs", zig_triple)
+if (envlibs || !dir.exists(own_zig_libs)) own_zig_libs <- ""
 if (win && nzchar(envdir)) Sys.setenv(R_TOOLS_SOFT = if (nzchar(zig_libs)) zig_libs else envdir)
 # LOCAL_SOFT (jpeg's configure.win reads it): the env's zig-libs, as
 # Rcmd_environ's default is R's own (b13-fixes). Only zig-libs: rzig turns
 # its -I (Makeconf.win's LOCAL_CPPFLAGS) into -idirafter, which it does
 # not for another directory (a MinGW sysroot such as Rtools45's would
 # shadow zig's headers: feat-winarm-gaps finding 22)
-if (nzchar(zig_libs)) Sys.setenv(LOCAL_SOFT = zig_libs)
-if (nzchar(zig_libs) && dist == "tree") {
+if (nzchar(zig_libs) && win) Sys.setenv(LOCAL_SOFT = zig_libs)
+if (nzchar(zig_libs) && dist == "tree" && !win) {
+  # unix: R CMD's etc/Rcmd_environ puts R's own zig-libs' .pc files first
+  # and keeps this order after them (":"); never PKG_CONFIG_LIBDIR
+  pcp <- Sys.getenv("PKG_CONFIG_PATH")
+  Sys.setenv(PKG_CONFIG_PATH = paste(c(file.path(zig_libs, "lib/pkgconfig"), if (nzchar(pcp)) pcp), collapse = ":"))
+}
+if (nzchar(zig_libs) && dist == "tree" && win) {
   pcp <- Sys.getenv("PKG_CONFIG_PATH")
   pcp <- if (nzchar(pcp)) strsplit(pcp, ";", fixed = TRUE)[[1]] else file.path(envdir, c("lib/pkgconfig", "share/pkgconfig"))
   zpc <- file.path(zig_libs, "lib/pkgconfig")
@@ -508,7 +740,8 @@ if (os == "macos" && !flag("keep-path") && nzchar(sysroot) && !file.exists(file.
 if (!flag("keep-path") && nzchar(sysroot)) Sys.setenv(PATH = paste(if (win) c(
   file.path(rhome, "bin/x64"), sysroot, if (nzchar(zig_libs)) file.path(zig_libs, "bin"),
   file.path(sysroot, c("Library/bin", "Scripts", "bin")),
-  file.path(Sys.getenv("SystemRoot", "C:/Windows"), c("System32", ""))) else c(file.path(sysroot, "bin"), "/usr/bin", "/bin"),
+  file.path(Sys.getenv("SystemRoot", "C:/Windows"), c("System32", ""))) else c(file.path(sysroot, "bin"), "/usr/bin", "/bin",
+  if (nzchar(zig_libs)) file.path(zig_libs, "bin")),
   collapse = .Platform$path.sep))
 # --rust's cargo and rustc before any other (the rows tagged rustup), and
 # what it is, for the report
@@ -554,7 +787,8 @@ if (!nzchar(builder)) builder <- "auto"
 info <- list(
   date = format(t_start, "%Y-%m-%d %H:%M %Z", tz = "UTC"), r = R.version.string, os = os, arch = arch, dist = dist,
   channel = Sys.getenv("STRESS_CHANNEL"), r_zig = paste(meta("^r-zig-(slim|toolchain)-.*\\.json$"), collapse = " "),
-  zig_libs = zig_libs,
+  zig_libs = paste(c(own_zig_libs, zig_libs)[nzchar(c(own_zig_libs, zig_libs))], collapse = " "),
+  envlibs = envlibs,
   zig_pkgs = paste(meta("^zig-[a-z].*\\.json$"), collapse = " "),
   r_home = rhome, libraries_env = sysroot, commit = commit, jobs = jobs, path = if (flag("keep-path")) "kept" else "narrowed",
   # what sh, make and the tools R's makefiles run are: r-zig's build
@@ -577,7 +811,12 @@ info <- list(
   platform = platform_facts, rust = rust,
   sysdeps_missing = paste(sysdeps_missing, collapse = " "), tsv = tsv, out = out, rzig_cache = rzig_cache,
   rzig_cache_removed = "", libs_smoke = "", args = paste(argv, collapse = " "), minutes = 0, finished = FALSE,
-  not_run = "", error = "")
+  not_run = "", error = "",
+  # where the sources came from (b16 T5/T6): CRAN (--cran), this R's
+  # Bioconductor, the cache (--cache) and the index's source; --build's
+  # directory
+  cran = cran_url, bioc = bioc, repos = paste(c(if (startsWith(index_from, "cache")) cache_url, repos_net), collapse = " "),
+  cache = if (is.null(cache)) "" else cache, index = index_from, bin = if (is.null(bin)) "" else bin)
 
 # --- the report (written after every package, so a killed run keeps one) ------
 # Each file whole or not at all: written beside itself, then renamed over
@@ -592,6 +831,17 @@ put <- function(x, f) {
   if (!suppressWarnings(file.rename(part, f))) { writeLines(x, f); unlink(part) }
 }
 results <- list()
+# bin/MANIFEST.tsv (b16 T5, B16-D21): one row per binary package, with
+# where and how it was built, for the just-works lane's channel
+bins <- list()
+write_manifest <- function() {
+  m <- do.call(rbind, lapply(bins, function(b) as.data.frame(as.list(b), stringsAsFactors = FALSE)))
+  m <- cbind(m, r = paste(R.version$major, R.version$minor, sep = "."), platform = R.version$platform, subdir = subdir,
+             dist = dist, commit = commit, r_zig = info$r_zig, cran = cran_url, bioc = bioc, zig = info$zig)
+  put(c(paste(names(m), collapse = "\t"), do.call(paste, c(lapply(m, function(x) gsub("[\t\r\n]", " ", x)), sep = "\t"))),
+      file.path(bin, "MANIFEST.tsv"))
+}
+oks <- c("ok", "ok (serial)")                                # B16-D53: the serial retry's success is a status of its own
 write_report <- function(final = FALSE) {
   info$minutes <- round(as.numeric(difftime(Sys.time(), t_start, units = "mins")), 1)
   info$finished <- final
@@ -602,8 +852,9 @@ write_report <- function(final = FALSE) {
   res <- if (length(results)) do.call(rbind, lapply(results, as.data.frame, stringsAsFactors = FALSE)) else
     data.frame(package = character(), role = character(), group = character(), status = character(), class = character(),
                expect = character(), minutes = numeric(), size_mb = numeric(), first_error = character(), zig_libs = character())
+  ok <- res$status %in% oks                                   # "ok (serial)" is ok against the expect (B16-D53)
   res$unexpected <- res$role == "target" & res$expect != "?" &
-    ifelse(res$expect == "ok", res$status != "ok", res$status == "ok" | sub("^fail-", "", res$expect) != res$class)
+    ifelse(res$expect == "ok", !ok, ok | sub("^fail-", "", res$expect) != res$class)
   put(js(list(info = info, results = res)), file.path(out, "report.json"))
   tg <- res[res$role == "target", , drop = FALSE]
   deps <- res[res$role == "dependency", , drop = FALSE]
@@ -618,27 +869,44 @@ write_report <- function(final = FALSE) {
           sprintf("Builder %s (R_ZIG_PKG_BUILDER); R_HOME `%s`.", builder, rhome),
           sprintf("%s%s.", info$platform, if (nzchar(info$rust)) sprintf("; Rust (--rust) %s", info$rust) else ""),
           if (win) "Build tools: r-zig (busybox-w32, GNU make, zip, pkgconf; no MSYS2 on PATH).",
-          if (win)
-            sprintf("zig-libs `%s` (%s).", if (nzchar(info$zig_libs)) info$zig_libs else "none",
-                    if (nzchar(info$zig_pkgs)) info$zig_pkgs else "no zig-* package"),
+          sprintf("zig-libs `%s` (%s)%s.", if (nzchar(info$zig_libs)) info$zig_libs else "none",
+                  if (nzchar(info$zig_pkgs)) info$zig_pkgs else "no zig-* package",
+                  if (envlibs) "; R_ZIG_ENV_LIBS on: the environment's libraries, as through build 15 (+envlibs expects)" else ""),
+          if (length(zig_fallback)) sprintf("zig-* sysdeps (%s): %s.", zig_fallback_says, paste(zig_fallback, collapse = " ")),
           if (length(sysdeps_missing)) sprintf("Sysdeps missing from the env: %s.", info$sysdeps_missing),
+          # b16 T5/T6: lines only for what a default run does not do
+          if (tsv != default_tsv) sprintf("List `%s`.", tsv),
+          if (cran_url != "https://cloud.r-project.org") sprintf("CRAN `%s` (--cran); Bioconductor %s.", cran_url, bioc),
+          if (!is.null(cache)) {
+            src <- if (!is.null(res$source)) res$source else character()
+            sprintf("Sources (--cache `%s`): index %s; %d from the cache, %d downloaded, %d reused.", cache,
+                    index_from, sum(src == "cache"), sum(src == "download"), sum(src == "reused"))
+          },
+          if (!is.null(bin)) {
+            nb <- if (!is.null(res$binary)) res$binary else character()
+            nf <- res$package[startsWith(nb, "failed")]
+            sprintf("Binary packages (--build): %d in `%s` (MANIFEST.tsv)%s.", length(bins), bin,
+                    if (length(nf)) sprintf("; not packed: %s", paste(nf, collapse = " ")) else "")
+          },
           if (nzchar(info$rzig_cache_removed)) sprintf("The run added to rzig's cache `%s`, and removed at its end: %s.",
                                                        info$rzig_cache, info$rzig_cache_removed),
           if (nzchar(info$libs_smoke)) sprintf("libs smoke (`logs/libs-smoke.log`): %s.", info$libs_smoke),
           if (nzchar(info$error)) c("", sprintf("**The harness stopped: %s**", cell(info$error))), "",
           sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)),
           if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)))
-  # the zig-libs column on Windows only (the zig-* packages are Windows')
-  if (nrow(tg)) md <- c(md, "", if (win) "| package | group | status | class | expect | min | MB | zig-libs | first error |" else
-    "| package | group | status | class | expect | min | MB | first error |",
-    if (win) "|---|---|---|---|---|---|---|---|---|" else "|---|---|---|---|---|---|---|---|",
-    sprintf("| %s%s | %s | %s | %s | %s | %s | %s |%s %s |", tg$package, ifelse(tg$unexpected, " (!)", ""), tg$group, tg$status,
+  # the zig-libs column on every OS (b16 T9: unix zig-libs)
+  if (nrow(tg)) md <- c(md, "", "| package | group | status | class | expect | min | MB | zig-libs | first error |",
+    "|---|---|---|---|---|---|---|---|---|",
+    sprintf("| %s%s | %s | %s | %s | %s | %s | %s | %s | %s |", tg$package, ifelse(tg$unexpected, " (!)", ""), tg$group, tg$status,
             tg$class, tg$expect, tg$minutes, ifelse(is.na(tg$size_mb), "", tg$size_mb),
-            if (win) paste0(" ", cell(tg$zig_libs), " |") else "", cell(tg$first_error)))
-  bad <- deps[deps$status != "ok", , drop = FALSE]
+            cell(tg$zig_libs), cell(tg$first_error)))
+  bad <- deps[!deps$status %in% oks, , drop = FALSE]
   if (nrow(bad)) md <- c(md, "", "Dependencies that failed:", "",
     sprintf("- %s: %s, %s: %s", bad$package, bad$status, bad$class, cell(bad$first_error)))
-  md <- c(md, "", "Logs: `logs/<package>.log` (install) and `logs/<package>-smoke.log` in the run directory.")
+  md <- c(md, "", paste("Logs: `logs/<package>.log` (install) and `logs/<package>-smoke.log` in the run directory;",
+                         "after the serial retry `logs/<package>-parallel.log` (the -jN install of an \"ok (serial)\" row)",
+                         "or `logs/<package>-serial.log` (a retry that failed too); `logs/<package>-build.log` a failed",
+                         "--build packing, `logs/<package>-attempt<n>.log` a network failure's earlier tries."))
   put(md, file.path(out, "report.md"))
   if (final && nzchar(Sys.getenv("GITHUB_STEP_SUMMARY"))) cat(md, file = Sys.getenv("GITHUB_STEP_SUMMARY"), sep = "\n", append = TRUE)
   invisible(res)
@@ -652,38 +920,71 @@ harness_error <- function(msg) {
 if (inherits(db, "error")) harness_error(paste("cannot read the repositories:", conditionMessage(db)))
 
 # --- one child process per step -------------------------------------------------
-run <- function(args, log, minutes, env = character()) {
+run <- function(args, log, minutes, env = character(), wd = NULL) {
+  if (!is.null(wd)) { owd <- setwd(wd); on.exit(setwd(owd), add = TRUE) }   # --build writes into R CMD INSTALL's cwd
   old <- Sys.getenv(names(env), unset = NA, names = TRUE)
-  if (length(env)) do.call(Sys.setenv, as.list(env))
-  on.exit(for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])))
+  if (any(!is.na(env))) do.call(Sys.setenv, as.list(env[!is.na(env)]))   # NA: unset (B16-D53's serial retry)
+  if (anyNA(env)) Sys.unsetenv(names(env)[is.na(env)])
+  on.exit(for (n in names(old)) if (is.na(old[[n]])) Sys.unsetenv(n) else do.call(Sys.setenv, as.list(old[n])), add = TRUE)
   t0 <- Sys.time()
   # timeout: unix kills the child's process group, Windows its job object;
   # both return 124 (system2's env= is ignored on Windows, hence Sys.setenv)
   st <- suppressWarnings(system2(file.path(R.home("bin"), "R"), args, stdout = log, stderr = log, timeout = round(60 * minutes)))
   list(status = st, minutes = round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 2))
 }
+# {cache}: --cache's directory; an entry with it is left out when there
+# is no cache or the path is not there (b16 T6: arrow's third-party
+# sources), so the row runs as without a cache. NAME@os=VALUE: on that OS
+# only, as sysdeps' name@os (b16, B16-D62: arrow's ARROW_USE_PKG_CONFIG)
 row_env <- function(x) {
   kv <- unlist(strsplit(x, ";")); kv <- trimws(kv[nzchar(kv) & kv != "-"])
+  k <- sub("=.*", "", kv)
+  kv <- kv[!grepl("@", k) | sub(".*@", "", k) == os]
+  kv <- sub("^([^=@]*)@[^=]*=", "\\1=", kv)
   if (!length(kv)) return(character())
-  setNames(gsub("{env}", envdir, sub("^[^=]*=", "", kv), fixed = TRUE), sub("=.*", "", kv))
+  v <- gsub("{env}", envdir, sub("^[^=]*=", "", kv), fixed = TRUE)
+  hc <- grepl("{cache}", v, fixed = TRUE)
+  v <- gsub("{cache}", if (is.null(cache)) "" else cache, v, fixed = TRUE)
+  setNames(v, sub("=.*", "", kv))[!hc | (!is.null(cache) & file.exists(v))]
 }
 # the most specific key wins: os-arch= (R's arch: windows-aarch64=), then
-# os=, then a bare value, the default for every other platform
+# os=, then a bare value, the default for every other platform; under
+# R_ZIG_ENV_LIBS a key with +envlibs (linux+envlibs=ok) before the same
+# key without it (b16 T9)
 expected <- function(e) {
   e <- words(e)
   if (!length(e)) return("?")
-  for (k in c(paste0(os, "-", arch), os)) {
+  e <- if (envlibs) e else e[!grepl("+envlibs=", e, fixed = TRUE)]
+  keys <- c(paste0(os, "-", arch), os)
+  if (envlibs) keys <- c(rbind(paste0(keys, "+envlibs"), keys))
+  for (k in keys) {
     hit <- e[startsWith(e, paste0(k, "="))]
     if (length(hit)) return(sub(".*=", "", hit[1]))
   }
   bare <- e[!grepl("=", e)]
   if (length(bare)) bare[1] else "?"
 }
+# A package's source: the index's version, already in <out>/src (reused),
+# from the cache (a path in it, not a copy) or downloaded; src_from says
+# which. A file the cache's index names but lacks comes from the network.
+src_from <- ""
+net_db <- NULL
 tarball <- function(p) {
-  f <- list.files(file.path(out, "src"), paste0("^", p, "_.*\\.tar\\.gz$"), full.names = TRUE)
-  if (length(f)) return(f[1])
-  r <- retry(function() download.packages(p, file.path(out, "src"), available = db, type = "source", quiet = TRUE))
-  if (inherits(r, "error") || !NROW(r)) return(NA_character_)
+  f <- file.path(out, "src", paste0(p, "_", db[p, "Version"], ".tar.gz"))
+  if (file.exists(f)) { src_from <<- "reused"; return(f) }
+  a <- db
+  if (startsWith(db[p, "Repository"], "file:") && !file.exists(file.path(contrib, paste0(p, "_", db[p, "Version"], ".tar.gz")))) {
+    if (is.null(net_db)) net_db <<- retry(function() suppressWarnings(available.packages(repos = repos_net)))
+    if (inherits(net_db, "error") || !p %in% rownames(net_db)) return(NA_character_)
+    a <- net_db
+  }
+  r <- retry(function() {
+    r <- download.packages(p, file.path(out, "src"), available = a, type = "source", quiet = TRUE)
+    if (!NROW(r)) stop("no file")
+    r
+  }, 5, backoff)
+  if (inherits(r, "error")) return(NA_character_)
+  src_from <<- if (nzchar(contrib) && startsWith(r[1, 2], paste0(contrib, "/"))) "cache" else "download"
   r[1, 2]
 }
 # A row tagged local is no CRAN package: stress.R writes it, a fresh copy
@@ -713,7 +1014,8 @@ local_pkg <- function(p, n = 64L) {
 # The report's zig-libs column (libs-zig-pixi DESIGN 7, item 8): a target's
 # zig-* sysdeps, its row's and its dependencies' rows' (sf: s2's
 # zig-abseil), each with its version and build from conda-meta, or
-# "missing"; then, from a --trace log (rzig's `lib -l<n> <file>` lines,
+# "missing" ("no record": zig-libs holds files without conda-meta
+# records, zig_unrecorded); then, from a --trace log (rzig's `lib -l<n> <file>` lines,
 # windows.zig), the -l names that resolved into zig-libs, those rzig
 # dropped (`(dropped: Rtools curl closure)`, b14-rhtslib U2), and the
 # libraries the log's links took from more than one directory (copies:
@@ -731,7 +1033,7 @@ zig_column <- function(z, log) {
   if (!length(z)) return("")
   b <- vapply(z, function(n) {
     m <- meta(paste0("^", gsub(".", "\\.", n, fixed = TRUE), "-[^-]+-[^-]+\\.json$"))
-    if (length(m)) sub("^(.*)-([^-]+)-([^-]+)$", "\\1 \\2 \\3", m[1]) else paste(n, "missing")
+    if (length(m)) sub("^(.*)-([^-]+)-([^-]+)$", "\\1 \\2 \\3", m[1]) else paste(n, if (zig_unrecorded) "no record" else "missing")
   }, "")
   if (!file.exists(log)) return(paste(b, collapse = ", "))      # not installed (skipped, unavailable)
   x <- grep(": lib -l[^ ]+ ", read_log(log), value = TRUE)
@@ -775,7 +1077,10 @@ for (i in seq_len(nrow(items))) {
               expect = if (nrow(row)) expected(row$expect) else "ok",
               status = "", class = "", minutes = 0, size_mb = NA, first_error = "", log = paste0("logs/", id, ".log"),
               loads = NA, zig_libs = "")
-  rz <- if (it$target) row_zig(it$name) else character()
+  serial <- FALSE                                             # B16-D53: set when only the serial retry installed it
+  if (!is.null(cache)) rec$source <- ""                       # b16 T6: cache, download, reused or local
+  if (!is.null(bin)) rec$binary <- ""                         # b16 T5: the file, or why there is none
+  rz <- if (it$target && !envlibs) row_zig(it$name) else character()
   if (length(intersect(rz, sysdeps_missing))) rec$expect <- "?"
   rec <- tryCatch({
     vlib <- if (nzchar(it$variant)) file.path(out, paste0("lib-", it$variant)) else lib
@@ -787,6 +1092,7 @@ for (i in seq_len(nrow(items))) {
     installed <- flag("resume") && file.exists(file.path(vlib, it$name, "DESCRIPTION"))
     local_row <- nrow(row) && "local" %in% on_os(row$tags)
     src <- NA_character_
+    pack <- !is.null(bin) && !local_row && !nzchar(it$variant)
     if (installed) {
       rec$class <- "resumed"
     } else if (!local_row && !it$name %in% rownames(db)) {
@@ -794,14 +1100,34 @@ for (i in seq_len(nrow(items))) {
     } else if (length(bad_deps)) {
       rec$status <- "skipped"; rec$class <- "dependency"; rec$first_error <- paste("failed dependency:", paste(bad_deps, collapse = " "))
     } else if (is.na(src <- if (local_row) local_pkg(it$name) else tarball(it$name))) {
-      rec$status <- "download-failed"; rec$class <- "network"; rec$first_error <- "download.packages failed 3 times"
+      rec$status <- "download-failed"; rec$class <- "network"
+      rec$first_error <- "download failed (5 tries, 15, 60, 180, 300 s apart; or no index for a source the cache lacks)"
     } else {
+      if (!is.null(cache)) rec$source <- if (local_row) "local" else src_from
       reps <- if (local_row && "STRESS_REPEAT" %in% names(env)) as.integer(env[["STRESS_REPEAT"]]) else 1L
       took <- 0
+      install <- function(build, e = env) run(c("CMD", "INSTALL", if (build) "--build", shQuote(paste0("--library=", vlib)), shQuote(src)),
+                                              log, minutes, e, if (build) bin)
+      # unix: packing comes after the install ("* creating tarball"), and
+      # its failure (tar's status, or an R error such as an unwritable
+      # directory) stops INSTALL, which then removes the package; the
+      # row's result is then a plain install's (logs/<p>-build.log keeps
+      # the first). Once packing failed, later installs (a network retry,
+      # B16-D53's serial retry) are plain ones (b16 wave B review low).
+      install_row <- function(e = env) {
+        b <- pack && !startsWith(rec$binary, "failed")
+        r <- install(b, e)
+        if (b && r$status != 0 && r$status != 124 && "* creating tarball" %in% trimws(read_log(log))) {
+          rec$binary <<- paste("failed:", first_error(log, after = "* creating tarball")$line)
+          file.rename(log, sub("\\.log$", "-build.log", log))
+          r <- install(FALSE, e)
+        }
+        r
+      }
       for (k in seq_len(reps)) {                               # until the first failure
         if (k > 1) local_pkg(it$name)
         for (attempt in 1:3) {                                 # more tries only for a network failure
-          r <- run(c("CMD", "INSTALL", shQuote(paste0("--library=", vlib)), shQuote(src)), log, minutes, env)
+          r <- install_row()
           fe <- first_error(log)
           if (r$status == 0 || r$status == 124 || attempt == 3 || classify(fe$text) != "network") break
           file.rename(log, sub("\\.log$", paste0("-attempt", attempt, ".log"), log))
@@ -811,6 +1137,33 @@ for (i in seq_len(nrow(items))) {
         if (r$status != 0) break
       }
       unlink(Sys.glob(file.path(vlib, "00LOCK-*")), recursive = TRUE)   # left by a killed install
+      # B16-D53: a failed install under stress.R's own make -jN gets one
+      # more with MAKEFLAGS unset (serial, as CRAN and Rtools build): a
+      # Makevars whose rules race under -jN (FNN's Makevars.win, `all:
+      # $(SHLIB) clean`). Not a row that sets MAKEFLAGS (tinyjobs' -j32
+      # tests -j itself), nor a timeout. Its success is "ok (serial)", the
+      # first log kept as <p>-parallel.log; its failure keeps the first
+      # failure (row, class, logs/<p>.log; the retry's is <p>-serial.log).
+      # Not a network failure either: its 3 tries are behind it (b16 wave
+      # B review low).
+      if (r$status != 0 && r$status != 124 && reps == 1L && jobs > 1L && !"MAKEFLAGS" %in% names(env) &&
+          classify(fe$text) != "network") {
+        plog <- sub("\\.log$", "-parallel.log", log)
+        file.rename(log, plog)
+        if (local_row) local_pkg(it$name)                      # a fresh copy: the first build's objects stay in a local row's tree
+        message(sprintf("[%d/%d] %s: install failed under -j%d, once more with MAKEFLAGS unset", i, nrow(items), it$package, jobs))
+        r2 <- install_row(c(env, MAKEFLAGS = NA))
+        unlink(Sys.glob(file.path(vlib, "00LOCK-*")), recursive = TRUE)
+        took <- took + r2$minutes
+        if (r2$status == 0) {
+          serial <- TRUE; r <- r2
+          rec$first_error <- sprintf("with -j%d: %s (logs/%s-parallel.log)", jobs,
+                                     if (nzchar(fe$line)) fe$line else "install failed", id)
+        } else {
+          file.rename(log, sub("\\.log$", "-serial.log", log))
+          file.rename(plog, log)
+        }
+      }
       rec$minutes <- took
       if (reps > 1 && r$status != 0) fe$line <- sprintf("install %d of %d: %s", k, reps, fe$line)
       if (r$status == 124) {
@@ -820,6 +1173,22 @@ for (i in seq_len(nrow(items))) {
         rec$status <- "install-failed"; rec$class <- classify(fe$text)
         rec$first_error <- if (nzchar(fe$line)) fe$line else paste("exit status", r$status)
       } else installed <- TRUE
+    }
+    # the binary --build made: <p>_<v>_R_<platform>.tar.gz (linux),
+    # <p>_<v>.tgz (macOS), <p>_<v>.zip (Windows, where a failed zip is a
+    # message only); a resumed package's from an earlier run, if there
+    if (pack && installed && !nzchar(rec$binary)) {
+      bf <- list.files(bin, paste0("^", gsub(".", "\\.", paste0(it$name, "_", rec$version), fixed = TRUE),
+                                   "(_R_.*\\.tar\\.gz|\\.tgz|\\.zip)$"))
+      zf <- grep("running 'zip' failed", read_log(log), value = TRUE, fixed = TRUE)
+      rec$binary <- if (length(bf) == 1 && !length(zf)) bf else
+        if (length(zf)) "failed: running 'zip' failed" else if (rec$class == "resumed") "resumed" else
+          sprintf("failed: %d files", length(bf))
+      if (length(bf) == 1 && !length(zf)) {
+        bins[[it$name]] <- c(package = it$name, version = rec$version, file = bf, size = file.size(file.path(bin, bf)),
+                              sha256 = unname(tools::sha256sum(file.path(bin, bf))))
+        write_manifest()
+      }
     }
     if (installed) {
       files <- list.files(file.path(vlib, it$name), recursive = TRUE, full.names = TRUE)
@@ -847,7 +1216,7 @@ for (i in seq_len(nrow(items))) {
       # 10 min: rstan's smoke call compiles a Stan model (1.5 min on linux in round 1)
       s <- run(c("--vanilla", "--no-echo", shQuote(paste0("--file=", sf))), slog, 10, env)
       seen <- marks %in% trimws(read_log(slog))
-      if (s$status == 0 && all(seen)) rec$status <- "ok" else {
+      if (s$status == 0 && all(seen)) rec$status <- if (serial) "ok (serial)" else "ok" else {
         step <- if (!seen[2]) "smoke" else if (!seen[3]) "unload" else "exit"
         fe <- first_error(slog, after = switch(step, unload = marks[2], exit = marks[3]))
         rec$status <- if (step == "smoke" && s$status == 124) "timeout" else paste0(step, "-failed")
@@ -864,9 +1233,9 @@ for (i in seq_len(nrow(items))) {
   # anything but ok skips the package's dependents, except a package that
   # loaded (its smoke call, unload or exit failed); variants live in their
   # own library: nothing depends on them
-  if (rec$status != "ok" && !nzchar(it$variant) && !isTRUE(rec$loads)) failed <- c(failed, it$name)
+  if (!rec$status %in% oks && !nzchar(it$variant) && !isTRUE(rec$loads)) failed <- c(failed, it$name)
   message(sprintf("[%d/%d] %s: %s%s (%s min)", i, nrow(items), it$package, rec$status,
-                  if (nzchar(rec$class) && rec$status != "ok") paste0(", ", rec$class) else "", rec$minutes))
+                  if (nzchar(rec$class) && !rec$status %in% oks) paste0(", ", rec$class) else "", rec$minutes))
   results[[i]] <- rec
   write_report()
   # what a build left in TMPDIR (s2's abseil prefix, a killed build's tree)
@@ -881,7 +1250,7 @@ for (i in seq_len(nrow(items))) {
 ls_ref <- opt("libs-smoke")
 if (!is.null(ls_ref)) info$libs_smoke <- tryCatch({
   if (isTRUE(ls_ref)) ls_ref <- "main"
-  ok <- vapply(results, function(r) if (r$status == "ok") r$package else "", "")
+  ok <- vapply(results, function(r) if (r$status %in% oks) r$package else "", "")
   pk <- intersect(c("sf", "terra", "gdalraster", "s2"), ok)
   if (!length(pk)) stop("none of sf, terra, gdalraster, s2 installed and passed in this run")
   f <- file.path(out, "smoke", "libs-smoke.R")

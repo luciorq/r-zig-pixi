@@ -1,5 +1,11 @@
 # chore-ci-tiers — a core tier on every push, the full matrix on the `full-ci` label
 
+> **2026-12-07:** superseded by build 16's CI tiers (`b16-ci/PLAN.md`):
+> a push tier of 13 jobs on upstream zig, `full-ci` the only label (full
+> legs, conda-forge zig gate, conda-package), no conda-package on main
+> pushes, a docs-only push skipped after a green run. This record is
+> history from here on.
+
 **Status (2026-10-08).** Branch chore-ci-tiers, not committed yet. It
 starts from PR (i)'s pushed state, not from main: PR #17,
 chore-deps-ci-checks at 3510530, with D13's `linux_runner` input in

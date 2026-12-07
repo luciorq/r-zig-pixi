@@ -36,6 +36,10 @@ os: Os,
 /// The architecture rzig compiles for (target.zig): its own, which is
 /// R's. Unit tests set the other one to check its command lines.
 arch: target.Arch = .own,
+/// linux C++ links zig's libc++, not gcc's libstdc++, unless
+/// R_ZIG_ENV_LIBS is on (envlibs.zig; b16 T9). main.zig sets it from the
+/// build option linux-libcxx; unit tests from the test.
+linux_libcxx: bool = false,
 /// The shim this run stands for, in messages ("zig-cc", ...).
 name: []const u8,
 /// This binary's own path (symlinks resolved, `/` separators), from which

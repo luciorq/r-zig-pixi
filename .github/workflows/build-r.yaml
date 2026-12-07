@@ -2,9 +2,9 @@ name: build-r leg
 
 # One build leg: the same steps in the same order on every OS (feat-no-
 # host-paths F1.7), on the tree `zig build` installs, which is the tree
-# that ships. Called by build.yaml's matrix (the env's zig, conda-forge's)
-# and by upstream-zig.yaml (upstream zig, F4), so both run exactly these
-# steps. Each caller's toolchain job (toolchain.yaml) has built this
+# that ships. Called by build.yaml's matrix (upstream zig, since b16 CI
+# shape 2a) and by conda-zig.yaml (the env's zig, conda-forge's), so
+# both run exactly these steps. Each caller's toolchain job (toolchain.yaml) has built this
 # platform's toolchain groups first, with the same zig, and the leg
 # downloads them (feat-standalone-toolchain B31). No concurrency group
 # here: a called workflow shares its caller's `github` context, and the
@@ -17,7 +17,7 @@ on:
         type: string
         required: true
       env:
-        description: The pixi environment (default, full, openblas, minimal)
+        description: 'The pixi environment (default, full, openblas, minimal); openblas builds the slim tree and runs every check with R_ZIG_BLAS=openblas (b16 T7)'
         type: string
         required: true
       build_args:
@@ -153,17 +153,22 @@ jobs:
       # link-objects-test.sh (Windows links of CFG code, cross-built).
       - name: rzig tests
         run: pixi run -e ${{ inputs.env }} rzig-test
+      # libRblas, the BLAS dispatcher (b16 T7): its unit tests on this OS
+      # with this leg's zig, including 32 threads making the first call.
+      - name: BLAS dispatcher tests
+        run: pixi run -e ${{ inputs.env }} rblas-test
       # zigbuild/launchers/Rscript, the bin/Rscript of every unix tree,
       # against R's compiled Rscript (src/unix/Rscript.c): rscript-test.sh
       # compares the two case by case (stdout, stderr, exit status), with
       # conda-forge's r-base 4.6.2, the R this tree builds, as the
       # reference, in a throwaway `pixi exec` env (not in pixi.lock). Under
       # /bin/sh (dash) and bash; a mismatch fails the leg. Once per run: on
-      # linux-64's default leg with the env's zig, as the launcher is one
+      # linux-64's default leg with the development zig, upstream's
+      # (build.yaml, every push; b16 CI shape 2a), as the launcher is one
       # POSIX sh script for every unix OS and does not use the build
       # (b14-review B4, track launcher-front).
       - name: Rscript launcher against the compiled Rscript (r-base 4.6.2)
-        if: runner.os == 'Linux' && runner.arch == 'X64' && inputs.env == 'default' && inputs.zig == 'conda'
+        if: runner.os == 'Linux' && runner.arch == 'X64' && inputs.env == 'default' && inputs.zig == 'upstream'
         shell: bash
         run: |
           # shellcheck disable=SC2016 # $CONDA_PREFIX is the exec env's
@@ -176,7 +181,14 @@ jobs:
       # the env's shared libraries into it (zigbuild/tools/vendor.zig;
       # Windows: conda's DLLs into bin/x64). Every check below runs on
       # that tree, and the archive is made from it last (F1.6).
+      # A limit of its own (b16 CI shape 6a): twice the step's measured
+      # maximum, 14.5 min (macos-15-intel openblas; the successful steps
+      # of 10 build-r and upstream-zig runs, 2026-12-05 to 12-07), rounded
+      # up. A hang inside zig build (run 47509685817: 175 min on
+      # macos-15-intel) then fails here, visibly, long before the job's
+      # limit.
       - name: Build R (zig build alone, no autoconf/make)
+        timeout-minutes: 30
         run: pixi run -e ${{ inputs.env }} build ${{ inputs.build_args }}
       # The build's lists (the job's env above): check's gate rewrites
       # .check.list, and a bootstrap that runs again rewrites .stamp.list.
@@ -199,9 +211,9 @@ jobs:
       # R_HOME/Tcl and libintl.h, so without it nothing in CI checks them
       # (feat-win-variants). One rule for every OS: the check is cheap,
       # and linux-64 full passed it and hermetic locally (feat-zig-017);
-      # macOS full runs them first in CI. openblas too: its BLAS
-      # forwarders (libRblas/libRlapack, Windows Rblas.dll) and the
-      # vendored openblas library are in the closure (b13-build M-7, M-23).
+      # macOS full runs them first in CI. openblas too: the slim tree,
+      # built in the openblas env (one tree for every BLAS since b16 T7;
+      # its BLAS and LAPACK export checks).
       - name: Verify the installed tree (Makeconf, rzig, libraries, floors)
         if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full' || inputs.env == 'openblas'
         run: pixi run -e ${{ inputs.env }} verify-tree
@@ -211,6 +223,10 @@ jobs:
       # tree, the base, with the toolchain tree's group directories added,
       # as a user who extracted all three archives has it. Every leg runs
       # it, full and openblas too, which CI does not package (B31 a).
+      # openblas: the provider check. Every step of that leg runs with the
+      # env's R_ZIG_BLAS=openblas (pixi.toml), so smoke, contract,
+      # pkg-parity and check run the slim tree's R with conda-forge's
+      # OpenBLAS serving the BLAS through libRblas, the dispatcher.
       - name: Package contract test (Rcpp, data.table, minqa + OpenMP)
         run: pixi run -e ${{ inputs.env }} contract
       # Packages built without make (feat-zig-pkg-build): R CMD INSTALL
@@ -258,7 +274,8 @@ jobs:
       # pixi.toml pins win-64 to 0.3.33, which has no such block; the step
       # goes with that pin (b15-blas OB-1). x86_64 only: the block and the
       # kernel are x86 code, and the cdb search below is for x64.
-      # In the installed tree, one Rterm process per case:
+      # In the installed tree, one Rterm process per case, with the env's
+      # R_ZIG_BLAS=openblas (the dispatcher loads the env's openblas.dll):
       #   1. each BLAS/LAPACK call ar.ols makes, alone (inputs built with
       #      matprod "internal", so no other BLAS call runs first);
       #   2. cdb (Debugging Tools for Windows) at the fault: registers,
@@ -278,12 +295,12 @@ jobs:
           # Rterm.exe, not Rscript.exe: Rscript starts Rterm as a child
           # process, which cdb would not follow.
           $rt = Get-ChildItem dist -Recurse -Filter Rterm.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match 'slim-openblas\\R-[^\\]+-zig\\Library\\lib\\R\\bin\\x64\\Rterm\.exe$' } |
+            Where-Object { $_.FullName -match '\\slim\\R-[^\\]+-zig\\Library\\lib\\R\\bin\\x64\\Rterm\.exe$' } |
             Select-Object -First 1
           if (-not $rt) { "no installed openblas Rterm.exe under dist"; exit 0 }
           $rterm = $rt.FullName
           $rterm
-          "openblas.dll beside Rterm.exe: $(Test-Path (Join-Path $rt.DirectoryName 'openblas.dll'))"
+          "R_ZIG_BLAS=$env:R_ZIG_BLAS; the env's openblas.dll: $(Test-Path (Join-Path $env:CONDA_PREFIX 'Library\bin\openblas.dll'))"
           $d = Join-Path $env:RUNNER_TEMP 'openblas-diag'
           New-Item -ItemType Directory -Force $d | Out-Null
           # ar.ols(order.max = 6)'s inputs at its largest order (X is
@@ -380,6 +397,7 @@ jobs:
             try {
               $copy = Join-Path $d 'R'
               Copy-Item -Recurse -Force (Split-Path (Split-Path $rt.DirectoryName)) $copy
+              # beside Rblas.dll: the dispatcher's first place for `openblas`
               Copy-Item -Force $new (Join-Path $copy 'bin\x64\openblas.dll')
               $rt2 = Join-Path $copy 'bin\x64\Rterm.exe'
               foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853', 'dgemm Y %*% X k=1853') { Invoke-Case $c @{} $rt2 $tag }
@@ -414,15 +432,15 @@ jobs:
       # R and installs source R-only and binary packages with an empty
       # environment and only its own bin/ on PATH (unix: plus /bin/sh, and
       # on linux strace fails any other program; Windows: bin\x64 plus
-      # System32). Also full and openblas on every OS, as verify-tree: on
-      # Windows full it loads tcltk from R_HOME/Tcl, and openblas starts R,
-      # whose libRblas (Rblas.dll) loads OpenBLAS, with no env (b15-blas
-      # OB-7). That the tree holds each library R loads is verify-tree's
+      # System32). Also full on every OS, as verify-tree: on Windows full it
+      # loads tcltk from R_HOME/Tcl. Not openblas: its tree is slim's, and
+      # an empty environment has no R_ZIG_BLAS (OpenBLAS is not in the
+      # tree since b16 T7). That the tree holds each library R loads is verify-tree's
       # closure check, which on Windows counts System32's DLLs as the
       # system's, except the VC++ runtime (vcruntime140*, msvcp140*,
       # vcomp140, concrt140), which the tree must hold (b15-blas F32).
       - name: Hermetic tier 0/1 check (installed tree, empty environment)
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full' || inputs.env == 'openblas'
+        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
         run: pixi run -e ${{ inputs.env }} hermetic
       # Standalone archive: package-standalone.sh only archives this job's
       # installed tree (cheap), the base (feat-standalone-toolchain B19).

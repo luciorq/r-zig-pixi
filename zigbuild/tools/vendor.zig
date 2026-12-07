@@ -6,6 +6,7 @@
 //!
 //!   vendor remove <prefix> <env> [--os <os>]
 //!   vendor copy <prefix> <env> [--os <os>] [--omp] [--strip <strip>]
+//!   vendor lapack-names [--expect <list>] <fortran file>...
 //!
 //! remove, before the bootstrap: what an earlier run copied, recognised
 //! by name (`vendored`): unix, every file or link directly in
@@ -65,6 +66,13 @@
 //!   in Tcl/bin, CRAN's layout: a copy in bin/x64 wins the search order
 //!   but then looks for init.tcl relative to itself and fails.
 //!
+//! lapack-names (b16 T3, menu 13 a): the external SUBROUTINE and FUNCTION
+//! names of Rlapack's Fortran (lowercase with flang's trailing `_`; module
+//! procedures are not external), sorted, as zigbuild/rspec.zig's
+//! rlapack_names, the names Rlapack exports (build.zig, exportList). With
+//! --expect, build.zig's check before Rlapack links: exit 1 unless the
+//! list file (one name per line) holds exactly these names.
+//!
 //! Both are no-ops when the prefix is the env (the conda build, whose
 //! packages provide the libraries): build.zig does not run them then.
 //! --os names the tree's OS (default this machine's), so a tree of
@@ -80,6 +88,7 @@ pub const Os = enum { linux, macos, windows };
 const usage =
     \\usage: vendor remove <prefix> <env> [--os linux|macos|windows]
     \\       vendor copy <prefix> <env> [--os linux|macos|windows] [--omp] [--strip <strip>]
+    \\       vendor lapack-names [--expect <list>] <fortran file>...
     \\
 ;
 
@@ -87,6 +96,7 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(arena);
+    if (args.len >= 2 and mem.eql(u8, args[1], "lapack-names")) return lapackNamesMain(arena, io, args[2..]);
     if (args.len < 4) {
         std.debug.print("{s}", .{usage});
         return 2;
@@ -1203,6 +1213,159 @@ fn testPe(a: mem.Allocator, imports: []const []const u8, delayed: []const []cons
 }
 
 fn expectNames(want: []const []const u8, got: []const []const u8) !void {
+    try testing.expectEqual(want.len, got.len);
+    for (want, got) |w, g| try testing.expectEqualStrings(w, g);
+}
+
+/// `vendor lapack-names [--expect <list>] <file>...`
+fn lapackNamesMain(arena: mem.Allocator, io: Io, args: []const []const u8) !u8 {
+    var expect: ?[]const u8 = null;
+    var files = args;
+    if (files.len >= 2 and mem.eql(u8, files[0], "--expect")) {
+        expect = files[1];
+        files = files[2..];
+    }
+    if (files.len == 0) {
+        std.debug.print("{s}", .{usage});
+        return 2;
+    }
+    var all: std.ArrayList([]const u8) = .empty;
+    for (files) |f| {
+        const text = try Dir.cwd().readFileAlloc(io, f, arena, .limited(64 << 20));
+        try lapackNames(arena, text, mem.endsWith(u8, f, ".f90"), &all);
+    }
+    const got = try sortUnique(arena, all.items);
+    if (expect) |e| {
+        const text = try Dir.cwd().readFileAlloc(io, e, arena, .limited(1 << 20));
+        var want: std.ArrayList([]const u8) = .empty;
+        var it = mem.tokenizeAny(u8, text, " \t\r\n");
+        while (it.next()) |n| try want.append(arena, n);
+        const w = try sortUnique(arena, want.items);
+        var bad: usize = 0;
+        for (got) |n| if (!contains(w, n)) {
+            std.debug.print("error: Rlapack defines {s}, which rspec.rlapack_names lacks\n", .{n});
+            bad += 1;
+        };
+        for (w) |n| if (!contains(got, n)) {
+            std.debug.print("error: rspec.rlapack_names has {s}, which Rlapack's sources do not define\n", .{n});
+            bad += 1;
+        };
+        if (bad > 0) {
+            std.debug.print("error: rspec.rlapack_names is not Rlapack's names ({d} in the sources, {d} listed): regenerate it with `vendor lapack-names <files>`\n", .{ got.len, w.len });
+            return 1;
+        }
+        return 0;
+    }
+    var o: std.ArrayList(u8) = .empty;
+    try o.appendSlice(arena, "pub const rlapack_names = [_][]const u8{\n");
+    var k: usize = 0;
+    while (k < got.len) : (k += 6) {
+        try o.appendSlice(arena, "   ");
+        for (got[k..@min(k + 6, got.len)]) |n| try o.print(arena, " \"{s}\",", .{n});
+        try o.appendSlice(arena, "\n");
+    }
+    try o.appendSlice(arena, "};\n");
+    try Io.File.stdout().writeStreamingAll(io, o.items);
+    return 0;
+}
+
+fn contains(sorted: []const []const u8, n: []const u8) bool {
+    for (sorted) |x| if (mem.eql(u8, x, n)) return true;
+    return false;
+}
+
+fn sortUnique(arena: mem.Allocator, items: []const []const u8) ![]const []const u8 {
+    const a = try arena.dupe([]const u8, items);
+    mem.sort([]const u8, a, {}, struct {
+        fn lt(_: void, x: []const u8, y: []const u8) bool {
+            return mem.lessThan(u8, x, y);
+        }
+    }.lt);
+    var n: usize = 0;
+    for (a) |x| {
+        if (n > 0 and mem.eql(u8, a[n - 1], x)) continue;
+        a[n] = x;
+        n += 1;
+    }
+    return a[0..n];
+}
+
+/// The external procedure names one Fortran source defines: a statement
+/// whose words before SUBROUTINE or FUNCTION are only prefixes and a type
+/// (`RECURSIVE`, `DOUBLE PRECISION`, `COMPLEX*16`, `real(wp)`...), outside
+/// a MODULE. Fixed form (.f): a C, c, * or ! in column 1 is a comment.
+pub fn lapackNames(arena: mem.Allocator, text: []const u8, free_form: bool, out: *std.ArrayList([]const u8)) !void {
+    var in_module = false;
+    var lines = mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        if (!free_form and raw.len > 0 and mem.indexOfScalar(u8, "Cc*!", raw[0]) != null) continue;
+        const code = if (mem.indexOfScalar(u8, raw, '!')) |k| raw[0..k] else raw;
+        var up_buf: [512]u8 = undefined;
+        const t = mem.trim(u8, code, " \t\r");
+        if (t.len == 0 or t.len > up_buf.len) continue;
+        const up = std.ascii.upperString(&up_buf, t);
+        var words = mem.tokenizeAny(u8, up, " \t(),*=");
+        const first = words.next() orelse continue;
+        if (mem.eql(u8, first, "MODULE")) {
+            const second = words.next() orelse "";
+            if (!mem.eql(u8, second, "PROCEDURE")) in_module = true;
+            continue;
+        }
+        if (mem.eql(u8, first, "ENDMODULE") or (mem.eql(u8, first, "END") and mem.eql(u8, words.next() orelse "", "MODULE"))) {
+            in_module = false;
+            continue;
+        }
+        if (in_module) continue;
+        words.reset();
+        while (words.next()) |word| {
+            if (mem.eql(u8, word, "SUBROUTINE") or mem.eql(u8, word, "FUNCTION")) {
+                const name = words.next() orelse break;
+                const lower = try arena.alloc(u8, name.len + 1);
+                _ = std.ascii.lowerString(lower, name);
+                lower[name.len] = '_';
+                try out.append(arena, lower);
+                break;
+            }
+            const prefix = [_][]const u8{ "RECURSIVE", "PURE", "ELEMENTAL", "IMPURE", "DOUBLE", "PRECISION", "COMPLEX", "INTEGER", "LOGICAL", "REAL", "CHARACTER", "KIND", "LEN", "WP", "DP", "SP" };
+            const ok = for (prefix) |pfx| {
+                if (mem.eql(u8, word, pfx)) break true;
+            } else for (word) |c| {
+                if (!std.ascii.isDigit(c)) break false;
+            } else true;
+            if (!ok) break;
+        }
+    }
+}
+
+test "lapack-names: fixed and free form, types and prefixes, no comments, no END lines, no module procedures" {
+    const a = testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(a);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var out: std.ArrayList([]const u8) = .empty;
+    try lapackNames(arena,
+        \\*> \brief DGESV
+        \\      SUBROUTINE DGESV( N, NRHS, A, LDA, IPIV, B, LDB, INFO )
+        \\      END SUBROUTINE DGESV
+        \\      DOUBLE PRECISION FUNCTION DLAMCH( CMACH )
+        \\      COMPLEX*16 FUNCTION ZLADIV( X, Y )
+        \\      INTEGER          FUNCTION ILAENV( ISPEC, NAME )
+        \\c     SUBROUTINE COMMENTED
+        \\      CALL XERBLA( 'DGESV ', -INFO )
+        \\      RECURSIVE SUBROUTINE DGETRF2( M, N, A, LDA, IPIV, INFO )
+        \\
+    , false, &out);
+    try lapackNames(arena,
+        \\module LA_XISNAN
+        \\   logical function DISNAN( x )
+        \\   end function DISNAN
+        \\end module LA_XISNAN
+        \\subroutine DLARTG( f, g, c, s, r ) ! the f90 one
+        \\   real(wp) function DLAPY( x )
+        \\
+    , true, &out);
+    const got = try sortUnique(arena, out.items);
+    const want = [_][]const u8{ "dgesv_", "dgetrf2_", "dlamch_", "dlapy_", "dlartg_", "ilaenv_", "zladiv_" };
     try testing.expectEqual(want.len, got.len);
     for (want, got) |w, g| try testing.expectEqualStrings(w, g);
 }

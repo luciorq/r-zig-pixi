@@ -1,0 +1,140 @@
+Rdynload: warn when one session loads C++ packages of two C++ runtimes
+
+linux only. Since b16 T9 (B16-D54) rzig links C++ packages on linux
+with zig's libc++, statically, as on macOS and Windows; R_ZIG_ENV_LIBS=1
+keeps gcc's libstdc++ (the conda-forge and system C++ libraries'), and
+every C++ package of a library built before the flip has libstdc++.
+C++ objects of the two runtimes in one process crash at the first
+exception or std object passed between packages ("double free",
+"terminate called after throwing", an irrecoverable exception), with
+nothing naming the cause (b16 T9 design F, R2).
+
+rzig links a marker into each C++ package it builds with libc++ on
+linux, the data symbol R_zig_cxx_stdlib ("libc++"; rzig's
+objects/cxx_libcxx.zig, never under R_ZIG_ENV_LIBS, whose commands stay
+build 15's). AddDLL, through which dyn.load and library.dynam load every
+package's library, now reads each newly loaded library's runtime: the
+marker; else libstdc++ when the library needs libstdc++.so (DT_NEEDED,
+from its dynamic section, dlinfo's link map); else none (C, Fortran, or
+a runtime it cannot tell: no warning). The first C++ library of the
+session sets the runtime; a later one of the other runtime gives a
+warning naming both and the packages to reinstall: those of the runtime
+this session's setting does not build with (R_ZIG_ENV_LIBS or
+R_ZIG_SYSTEM_LIBS on: the libc++ ones, else the libstdc++ ones), each
+once. The library still loads. The check runs after the library's init
+routine (R_init_<pkg>): a warning made an error (options(warn = 2))
+leaves it registered and initialised, and a retry finds it loaded
+(review 2 finding 2). The marker is not libR's R_zig_cxx_runtime
+(zigbuild/cxx_runtime.zig): a lookup in a package's handle searches
+libR as well. macOS and Windows have one C++ runtime and are unchanged.
+
+--- a/src/main/Rdynload.c
++++ b/src/main/Rdynload.c
+@@ -825,6 +825,94 @@
+ 	/* or if dlopen fails for some reason. */
+ 
+ 
++#if defined(__linux__) && defined(HAVE_DYNAMIC_LOADING)
++/* r-zig: one C++ runtime per session; see zigbuild/patches/
++   (cxx-runtime-check). */
++#include <dlfcn.h>
++#include <link.h>
++#include <strings.h>
++
++#define R_ZIG_CXX_NAMES 2048
++static const char *R_zig_cxx_first_rt = NULL;
++static char R_zig_cxx_first[256];
++/* the C++ libraries loaded so far, by runtime: 0 libstdc++, 1 libc++ */
++static char R_zig_cxx_names[2][R_ZIG_CXX_NAMES];
++
++/* The C++ runtime a library just loaded was built with: zig's libc++
++   when it has rzig's marker, R_zig_cxx_stdlib; else gcc's libstdc++ when
++   it needs libstdc++.so (DT_NEEDED), as every C++ package rzig built
++   with libstdc++ does; else none (no C++, or a runtime it cannot tell). */
++static const char *R_zig_cxx_stdlib(void *handle)
++{
++    const char *m = (const char *) dlsym(handle, "R_zig_cxx_stdlib");
++    (void) dlerror();
++    if (m) return strcmp(m, "libc++") ? NULL : "libc++";
++    struct link_map *lm = NULL;
++    if (dlinfo(handle, RTLD_DI_LINKMAP, &lm) != 0 || !lm || !lm->l_ld) {
++	(void) dlerror();
++	return NULL;
++    }
++    const char *strtab = NULL;
++    for (const ElfW(Dyn) *d = lm->l_ld; d->d_tag != DT_NULL; d++)
++	if (d->d_tag == DT_STRTAB) {
++	    ElfW(Addr) a = d->d_un.d_ptr;
++	    /* ld.so relocates it in place on most targets, not all */
++	    if (a < lm->l_addr) a += lm->l_addr;
++	    strtab = (const char *) a;
++	}
++    if (!strtab) return NULL;
++    for (const ElfW(Dyn) *d = lm->l_ld; d->d_tag != DT_NULL; d++)
++	if (d->d_tag == DT_NEEDED && !strncmp(strtab + d->d_un.d_val, "libstdc++.so", 12))
++	    return "libstdc++";
++    return NULL;
++}
++
++static int R_zig_on(const char *var)
++{
++    const char *p = getenv(var);
++    return p && (!strcmp(p, "1") || !strcasecmp(p, "true") || !strcasecmp(p, "yes"));
++}
++
++/* `name` is one of the ", "-separated names of `list` */
++static int R_zig_listed(const char *list, const char *name)
++{
++    size_t len = strlen(name);
++    for (const char *p = list; (p = strstr(p, name)); p += len)
++	if ((p == list || p[-1] == ' ') && (p[len] == '\0' || p[len] == ','))
++	    return 1;
++    return 0;
++}
++
++static void R_zig_cxx_check(void *handle, const char *name)
++{
++    const char *rt = R_zig_cxx_stdlib(handle);
++    if (!rt) return;
++    int k = !strcmp(rt, "libc++");
++    char *list = R_zig_cxx_names[k];
++    size_t n = strlen(list);
++    /* once each: a library unloaded and loaded again */
++    if (!R_zig_listed(list, name) && n + strlen(name) + 3 < R_ZIG_CXX_NAMES) {
++	if (n) strcat(list, ", ");
++	strcat(list, name);
++    }
++    if (!R_zig_cxx_first_rt) {
++	R_zig_cxx_first_rt = rt;
++	snprintf(R_zig_cxx_first, sizeof R_zig_cxx_first, "%s", name);
++	return;
++    }
++    if (!strcmp(rt, R_zig_cxx_first_rt)) return;
++    /* the packages to reinstall: those of the runtime this session's
++       setting does not build with (R_ZIG_ENV_LIBS: libstdc++) */
++    int env = R_zig_on("R_ZIG_ENV_LIBS") || R_zig_on("R_ZIG_SYSTEM_LIBS");
++    int bad = env ? 1 : 0;
++    warning(_("C++ packages of two C++ runtimes are loaded: '%s' (%s) after '%s' (%s, loaded first); C++ objects passed between them can crash R. Reinstall the packages built with %s: %s (%s)"),
++	    name, rt, R_zig_cxx_first, R_zig_cxx_first_rt,
++	    bad ? "libc++" : "libstdc++", R_zig_cxx_names[bad],
++	    env ? "R_ZIG_ENV_LIBS is on: libstdc++, for the conda-forge or system C++ libraries"
++		: "R_ZIG_ENV_LIBS is off: zig's libc++");
++}
++#endif
++
+ static DllInfo* AddDLL(const char *path, int asLocal, int now,
+ 		       const char *DLLsearchpath)
+ {
+@@ -905,6 +993,12 @@
+ 	}
+ 	if(f) f(info);
+     }
++#if defined(__linux__) && defined(HAVE_DYNAMIC_LOADING)
++    /* after the init routine: a warning turned into an error
++       (options(warn = 2)) leaves the library loaded and initialised, and
++       a retry finds it loaded and runs no check again */
++    if (info) R_zig_cxx_check(handle, info->name);
++#endif
+ 
+     return info;
+ }

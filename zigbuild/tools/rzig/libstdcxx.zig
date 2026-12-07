@@ -4,6 +4,11 @@
 //! are gcc builds, and packages pass C++ objects to each other at run
 //! time (Rcpp's callables), so one standard library for all C++ on linux.
 //! macOS and Windows keep zig's libc++.
+//! Since b16 T9 (B16-X1, B16-D54) only while envlibs.libcxx is false:
+//! rzig's default build (linux-libcxx) uses zig's libc++ on linux too, as
+//! macOS and Windows (`toLibcxx`), and this file applies under
+//! R_ZIG_ENV_LIBS (or R_ZIG_SYSTEM_LIBS), exactly as before, or in an rzig
+//! built with linux-libcxx=false.
 //!
 //! Compile: -nostdinc++ before the caller's arguments; after them (and
 //! after the environments' -I, as gcc searches -I before its own C++
@@ -214,6 +219,59 @@ pub fn rewriteLibs(ctx: *Ctx, args: Args, rt: ?Runtime) !Args {
     return out.items;
 }
 
+/// The caller names a C++ runtime: -lstdc++ (`-l stdc++`,
+/// -l:libstdc++.so*) or -lc++, as a C link of C++ objects does.
+pub fn namesRuntime(args: Args) bool {
+    for (args, 0..) |x, i| {
+        const lib = if (mem.eql(u8, x, "-l") and i + 1 < args.len) args[i + 1] else if (mem.startsWith(u8, x, "-l")) x[2..] else continue;
+        if (mem.eql(u8, lib, "stdc++") or mem.startsWith(u8, lib, ":libstdc++.so") or mem.eql(u8, lib, "c++")) return true;
+    }
+    return false;
+}
+
+/// linux with zig's libc++ (envlibs.libcxx; b16 T9), on any link: the
+/// caller's -lstdc++ (`-l stdc++`, -l:libstdc++.so*) as -lc++, zig's
+/// static libc++, as windows.libs does (every C++ object is zig c++'s,
+/// std::__1); -lstdc++fs and -lstdc++exp dropped (libc++ has
+/// std::filesystem); -static-libstdc++ dropped (libc++ is static
+/// anyway); -lgcc_s as the runtime's path, as `rewriteLibs` (Rust's std
+/// unwinds through it; libR loads it). A C link (`c_shared`: zig-cc's
+/// -shared, which links no C++ runtime of its own) gets -lc++ last when
+/// it names none: cc-rs, CMake C targets and $(CC) links of C++ objects
+/// (tok) found the libstdc++ libR loads, and nothing global has libc++
+/// (b16 T9 E a; a C-only library takes no archive member from it).
+pub fn toLibcxx(ctx: *Ctx, args: Args, rt: ?Runtime, c_shared: bool) !Args {
+    if (cmdline.compileOnly(args)) return args;
+    const a = ctx.arena;
+    var out: std.ArrayList([]const u8) = .empty;
+    var gcc_s = false;
+    var libcxx = false;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const x = args[i];
+        const two = mem.eql(u8, x, "-l") and i + 1 < args.len;
+        const lib = if (two) try ctx.fmt("-l{s}", .{args[i + 1]}) else x;
+        const orig = if (two) args[i .. i + 2] else args[i .. i + 1];
+        if (two) i += 1;
+        if (mem.eql(u8, lib, "-lgcc_s") or mem.eql(u8, lib, "-l:libgcc_s.so.1") or mem.eql(u8, lib, "-l:libgcc_s.so")) {
+            const r = rt orelse {
+                try out.appendSlice(a, orig);
+                continue;
+            };
+            if (!gcc_s) try out.append(a, r.gcc_s);
+            gcc_s = true;
+        } else if (mem.eql(u8, lib, "-lstdc++") or mem.startsWith(u8, lib, "-l:libstdc++.so") or mem.eql(u8, lib, "-lc++")) {
+            if (!libcxx) try out.append(a, "-lc++");
+            libcxx = true;
+            if (traced(ctx) and !mem.eql(u8, lib, "-lc++")) ctx.warn("note: {s} is zig's libc++ (-lc++) on linux (R_ZIG_ENV_LIBS=1: libstdc++)", .{lib});
+        } else if (mem.eql(u8, lib, "-lstdc++fs") or mem.eql(u8, lib, "-lstdc++exp") or mem.eql(u8, lib, "-static-libstdc++")) {
+            if (traced(ctx)) ctx.warn("note: {s} dropped: C++ on linux links zig's libc++ statically", .{lib});
+        } else try out.appendSlice(a, orig);
+    }
+    if (c_shared and !libcxx and !ownLibs(args) and hasInput(args)) try out.append(a, "-lc++");
+    return out.items;
+}
+
 /// The flags of a C++ command on linux. No input: none. No headers (or,
 /// on a link, no runtime): error.NoLibstdcxx, after what is missing (the
 /// headers: the compilers group's text).
@@ -342,6 +400,38 @@ test "rewriteLibs: -lstdc++ with libgcc_s once, -l stdc++, -lgcc_s, -lstdc++fs, 
     const compile: Args = &.{ "-c", "a.cpp", "-lstdc++" };
     try expectArgs(compile, try rewriteLibs(c, compile, rt));
     try expectArgs(&.{ "-o", "m", "-lstdc++", "-lgcc_s" }, try rewriteLibs(c, &.{ "-o", "m", "-lstdc++", "-lgcc_s" }, null));
+}
+
+test "toLibcxx: -lstdc++ as zig's -lc++ once, -lstdc++fs and -static-libstdc++ dropped, -lgcc_s's path, C shared links get -lc++ (b16 T9)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const rt: Runtime = .{ .stdcxx = "/e/lib/libstdc++.so.6", .gcc_s = "/e/lib/libgcc_s.so.1" };
+    // every spelling, once; other -l kept in place
+    try expectArgs(&.{ "-o", "m", "m.o", "-lc++", "-lm" }, try toLibcxx(c, &.{ "-o", "m", "m.o", "-lstdc++", "-l", "stdc++", "-lm", "-l:libstdc++.so.6" }, rt, false));
+    try expectArgs(&.{ "-o", "m", "m.o", "-lc++" }, try toLibcxx(c, &.{ "-o", "m", "m.o", "-lc++", "-lstdc++" }, rt, false));
+    // -lgcc_s: the runtime's path, as rewriteLibs; none: the name
+    try expectArgs(&.{ "-shared", "-o", "x.so", "a.o", rt.gcc_s }, try toLibcxx(c, &.{ "-shared", "-o", "x.so", "a.o", "-lgcc_s", "-l:libgcc_s.so.1" }, rt, false));
+    try expectArgs(&.{ "-shared", "-o", "x.so", "a.o", "-lgcc_s" }, try toLibcxx(c, &.{ "-shared", "-o", "x.so", "a.o", "-lgcc_s" }, null, false));
+    // dropped, silently unless traced
+    try expectArgs(&.{ "-o", "m", "m.o" }, try toLibcxx(c, &.{ "-static-libstdc++", "-o", "m", "m.o", "-lstdc++fs", "-lstdc++exp" }, rt, false));
+    try testing.expectEqualStrings("", f.takeWarnings());
+    try f.env.put("RZIG_TRACE", "1");
+    try expectArgs(&.{ "-o", "m", "m.o", "-lc++" }, try toLibcxx(c, &.{ "-o", "m", "m.o", "-lstdc++fs", "-lstdc++" }, rt, false));
+    const w = f.takeWarnings();
+    try testing.expect(mem.find(u8, w, "-lstdc++fs dropped") != null);
+    try testing.expect(mem.find(u8, w, "-lstdc++ is zig's libc++") != null);
+    _ = f.env.swapRemove("RZIG_TRACE");
+    // a C shared link (tok's cc-rs objects): -lc++ last, once; not with
+    // the caller's own runtime choice, nor without an input
+    try expectArgs(&.{ "-shared", "-o", "x.so", "a.o", "-lc++" }, try toLibcxx(c, &.{ "-shared", "-o", "x.so", "a.o" }, rt, true));
+    try expectArgs(&.{ "-shared", "-o", "x.so", "a.o", "-lc++", "-lm" }, try toLibcxx(c, &.{ "-shared", "-o", "x.so", "a.o", "-lstdc++", "-lm" }, rt, true));
+    try expectArgs(&.{ "-shared", "-nostdlib", "-o", "x.so", "a.o" }, try toLibcxx(c, &.{ "-shared", "-nostdlib", "-o", "x.so", "a.o" }, rt, true));
+    try expectArgs(&.{ "-shared", "--version" }, try toLibcxx(c, &.{ "-shared", "--version" }, rt, true));
+    // compiles: unchanged
+    const compile: Args = &.{ "-c", "a.cpp", "-lstdc++" };
+    try expectArgs(compile, try toLibcxx(c, compile, rt, true));
 }
 
 test "flags: headers and runtime, the caller's opt-outs, no input, a missing group" {

@@ -68,11 +68,13 @@ for (fmt in c("jpeg", "tiff")) {
   if (identical(r$msgs, "drawn")) stop(fmt, "() wrote no file and gave no warning or error")
   cat(fmt, "() fails cleanly: ", paste(r$msgs, collapse = "; "), "\n", sep = "")
 }
-## sessionInfo() names R's own Rblas.dll and Rlapack.dll, as unix names
-## libRblas and libRlapack (zigbuild/patches 0019; b15-blas OB-9)
+## sessionInfo() names the DLL that serves the BLAS, R's own Rblas-ref.dll
+## with no R_ZIG_BLAS (Rblas.dll is a dispatcher, b16 T7), and Rlapack.dll,
+## as unix names libRblas-ref and libRlapack (zigbuild/patches 0019;
+## b15-blas OB-9)
 si <- sessionInfo()
 cat("BLAS:", si$BLAS, "\nLAPACK:", si$LAPACK, "\n")
-stopifnot(tolower(basename(si$BLAS)) == "rblas.dll",
+stopifnot(tolower(basename(si$BLAS)) == "rblas-ref.dll",
           tolower(basename(si$LAPACK)) == "rlapack.dll")
 cat("conda R OK\n")
 ## tcltk: the package is r-zig-tcltk's, so r-zig-slim has none

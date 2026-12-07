@@ -864,7 +864,12 @@ def main() -> None:
     shims = {TOOLCHAIN_SHIM + "bits/c++config.h", TOOLCHAIN_SHIM + "sys/single_threaded.h"} if linux else set()
     if not shims <= set(dict(files[:len(tree)])):
         die(f"{prefix} has no R_HOME/bin/toolchain/libstdcxx-shim/ headers — run `pixi run -e minimal build` first")
-    stray = [r for r, d in files[:len(tree)] if r.startswith(TOOLCHAIN_PREFIX) and d != rzig and r != link_object and r not in shims]
+    # linux: the C++ runtime marker rzig adds to libc++ C++ links (rzig's
+    # build.zig markerObject; b16 T9, B16-D54)
+    marker = TOOLCHAIN_PREFIX + "cxx_libcxx.o" if linux else None
+    if marker and marker not in dict(files[:len(tree)]):
+        die(f"{prefix} has no R_HOME/bin/toolchain/cxx_libcxx.o, rzig's C++ runtime marker — run `pixi run -e minimal build` first")
+    stray = [r for r, d in files[:len(tree)] if r.startswith(TOOLCHAIN_PREFIX) and d != rzig and r != link_object and r != marker and r not in shims]
     if stray:
         die(f"not rzig in {prefix}'s R_HOME/bin/toolchain: {', '.join(stray)} — remove {prefix} and run `pixi run -e minimal build` again")
 

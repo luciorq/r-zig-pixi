@@ -59,6 +59,22 @@ pub fn name(os: Ctx.Os, arch: Arch) ?[]const u8 {
     };
 }
 
+/// The directory below an environment's zig-libs that libs-zig-pixi's
+/// zig-* packages install into (environment.zig item 4; build.zig's
+/// zigLibsTriple calls this): `<arch>-linux-gnu`, `<arch>-macos`,
+/// `<arch>-windows-gnu` (libs D181-D190). Not `zig`'s query: no glibc
+/// floor, no "native". null for another OS.
+pub fn zigLibs(os: Ctx.Os, arch: Arch) ?[]const u8 {
+    return switch (arch) {
+        inline else => |a| switch (os) {
+            .linux => @tagName(a) ++ "-linux-gnu",
+            .macos => @tagName(a) ++ "-macos",
+            .windows => @tagName(a) ++ "-windows-gnu",
+            .other => null,
+        },
+    };
+}
+
 /// flang's --target for `os` on `arch`: the default target triple of
 /// flang-zig 23.1.5's flang for that platform (`flang --version` on
 /// linux-64; the triple-named files and module directories of the other
@@ -109,6 +125,16 @@ test "R's platform in a message: readable, every OS, each arch (final review RZ-
     try testing.expectEqualStrings("x86_64-windows-gnu", name(.windows, .x86_64).?);
     try testing.expectEqualStrings("aarch64-windows-gnu", name(.windows, .aarch64).?);
     try testing.expect(name(.other, .own) == null);
+}
+
+test "zig-libs' directory: libs' triples, every OS, each arch (b16 T9)" {
+    try testing.expectEqualStrings("x86_64-linux-gnu", zigLibs(.linux, .x86_64).?);
+    try testing.expectEqualStrings("aarch64-linux-gnu", zigLibs(.linux, .aarch64).?);
+    try testing.expectEqualStrings("x86_64-macos", zigLibs(.macos, .x86_64).?);
+    try testing.expectEqualStrings("aarch64-macos", zigLibs(.macos, .aarch64).?);
+    try testing.expectEqualStrings("x86_64-windows-gnu", zigLibs(.windows, .x86_64).?);
+    try testing.expectEqualStrings("aarch64-windows-gnu", zigLibs(.windows, .aarch64).?);
+    try testing.expect(zigLibs(.other, .own) == null);
 }
 
 test "flang's target: flang-zig's default triple, every OS, each arch" {

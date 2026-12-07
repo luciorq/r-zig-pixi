@@ -261,11 +261,10 @@ fi
 # through the features' activation.env in pixi.toml.
 VARIANT="${R_BUILD_VARIANT:-slim}"
 
-# BLAS flavor: "internal" (R's reference BLAS) or "openblas"
-# (feature.openblas activation). Each flavor gets its own objdir/prefix.
-BLAS="${R_BLAS:-internal}"
+# One tree per variant: the BLAS is chosen when R runs, by R_ZIG_BLAS
+# (libRblas is a dispatcher, b16 T7; the openblas build flavor and its
+# R_BLAS are gone, B16-D35).
 FLAVOR="$VARIANT"
-[ "$BLAS" != internal ] && FLAVOR="$VARIANT-$BLAS"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) OS=windows ;;
@@ -493,8 +492,9 @@ njobs() {
 # chore-review-consistency N5). It serves the sources and R 4.6's Windows
 # binaries (hermetic-check's win.binary step) as CRAN had them that day.
 # The date moves at each release; set R_ZIG_CRAN to test against another
-# (https://cloud.r-project.org: today's CRAN). The stress suite keeps
-# today's CRAN: it measures what users meet.
+# (https://cloud.r-project.org: today's CRAN). The stress suite does not
+# read it: today's CRAN by default, as it measures what users meet;
+# stress.R --cran (stress.yaml's cran input) takes a date (b16 T5).
 export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-05}"
 
 # macOS deployment target: build.zig's macos_min, rzig's

@@ -276,8 +276,9 @@ if (windows) {
     ## under R CMD (Rcmd_environ): the group's sh and make first on PATH,
     ## CONFIG_SHELL sh and CMAKE_GENERATOR Unix Makefiles (their defaults,
     ## unset here), and no MSYS DLL in a directory of R_ZIG_TOOLS_PATH
-    ## (its three entries: the group's usr/bin and cmake/bin, then
-    ## R_ZIG_TOOLCHAIN_ENV's build tools, here R's own env's), and the
+    ## (its four entries: the group's usr/bin and cmake/bin,
+    ## R_ZIG_TOOLCHAIN_ENV's build tools, here R's own env's, then
+    ## R_HOME/bin/toolchain, b16 B16-D57), and the
     ## dlltool rustc runs from PATH is rzig's in the group's usr/bin
     ## (b15-langs Q2 A). Rcmd.exe quotes an argument with a space without
     ## escaping a quote in it: the script has none
@@ -291,7 +292,7 @@ if (windows) {
     stopifnot(r$status == 0L, length(r$out) == 7L, r$out[1L] == "Windows_NT",
               grepl("usr/bin/sh", fwd(r$out[2L]), fixed = TRUE),
               grepl("usr/bin/make", fwd(r$out[3L]), fixed = TRUE),
-              r$out[4L] == "sh", r$out[5L] == "Unix Makefiles", length(tools_path) == 3L,
+              r$out[4L] == "sh", r$out[5L] == "Unix Makefiles", length(tools_path) == 4L,
               !any(file.exists(file.path(tools_path, "msys-2.0.dll"))),
               grepl("bin/toolchain/usr/bin/dlltool", fwd(r$out[7L]), fixed = TRUE))
     cat("build tools: under R CMD, sh, make and dlltool are the group's, CONFIG_SHELL sh, CMAKE_GENERATOR Unix Makefiles, no MSYS DLL: OK\n")

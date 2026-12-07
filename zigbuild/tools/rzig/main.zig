@@ -26,6 +26,8 @@
 //!   rzig def ...      a package DLL's .def from its objects (def.zig)
 //!   rzig config ...   R CMD config without make or sh (config.zig;
 //!                     R CMD's dispatch, patch 0010)
+//!   rzig bindcheck ... Mach-O images' bound pointer slots, as dyld will
+//!                     load them (bindcheck.zig, b16 T2)
 //!
 //! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
 //! rzig's own archiver beside them, which is how Go finds its archiver
@@ -56,6 +58,9 @@
 //! (execve); on Windows it runs it and exits with its exit code. A
 //! command of several steps (zig-fc's split) is run step by step on every
 //! OS, rzig waiting for each, so it can remove the steps' objects after.
+//! A macOS link (zig-cc, zig-cxx, zig-fc's) is waited for too, and its
+//! output's binds then checked (bindcheck.zig, b16 T2): an image dyld
+//! would load with a wrong pointer fails the link and is removed.
 //!
 //! The compilers own the compile environment (F3b): zig-cc and zig-cxx
 //! add the include/ and lib/ (and, for a conda env on unix, an rpath into
@@ -80,6 +85,14 @@
 //!                      as each environment's own zig-libs
 //!                      (windows.demoteZigLibs): Makeconf.win's
 //!                      LOCAL_CPPFLAGS never shadows zig's headers.
+//!                      unix etc/Rcmd_environ sets it too (b16 T9); rzig
+//!                      does not read it there.
+//!   R_ZIG_ENV_LIBS=1   unix (ignored on Windows): compile against the
+//!                      environments' libraries as through build 15: no
+//!                      zig-libs, no iconv archive, and on linux gcc's
+//!                      libstdc++ for C++ (envlibs.zig; b16 T9, B16-X1).
+//!                      A library-wide setting (etc/Renviron.site,
+//!                      ~/.Renviron). R_ZIG_SYSTEM_LIBS implies it.
 //!   R_ZIG_TOOLCHAIN_ENV=<root>  the environment that holds the
 //!                      toolchain, when it is not R's own (backlog L6): zig
 //!                      and flang in its bin/ (Library/bin on Windows),
@@ -95,6 +108,8 @@
 //!                      the build machine's env and carry the libraries
 //!                      they need beside their .so (repo/build-repo.R;
 //!                      b14-l5; experimental).
+//!   R_ZIG_MACHO_BINDCHECK=0  macOS: no bind check after a link
+//!                      (bindcheck.zig, B16-D6). On when unset.
 //!   R_ZIG_SYSTEM_LIBS=1  linux only (ignored elsewhere):
 //!                      compile and link against the distribution's
 //!                      libraries in /usr (system_libs.zig, M-29): the
@@ -145,6 +160,9 @@
 //!                      machine. Ignored otherwise.
 //!   RZIG_XCRUN=<path>  with RZIG_PRINT_ARGV only: what to run in place of
 //!                      /usr/bin/xcrun for the macOS SDK.
+//!   RZIG_LINUX_LIBCXX=1|0  with RZIG_PRINT_ARGV only: linux C++ as a
+//!                      build with linux-libcxx on (1) or off (0) would
+//!                      compile it (envlibs.zig; b16 T9).
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
@@ -157,6 +175,7 @@ const ar = @import("ar.zig");
 const find_zig = @import("find_zig.zig");
 const environment = @import("environment.zig");
 const libcxx_mirror = @import("libcxx_mirror.zig");
+const envlibs = @import("envlibs.zig");
 const cache = @import("cache.zig");
 const pkgbuild = @import("pkgbuild.zig");
 const def = @import("def.zig");
@@ -166,6 +185,12 @@ const groups = @import("groups.zig");
 const testutil = @import("testutil.zig");
 const crash = @import("crash.zig");
 const binutils = @import("binutils.zig");
+const bindcheck = @import("bindcheck.zig");
+
+/// This build's linux C++ runtime (the build option linux-libcxx;
+/// envlibs.zig): true, zig's libc++, by default since b16 T9 (B16-D54);
+/// false, gcc's libstdc++, before.
+const linux_libcxx = @import("build_options").linux_libcxx;
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
 pub const panic = crash.panic;
@@ -224,6 +249,7 @@ const Subcommand = enum {
     def,
     t1,
     config,
+    bindcheck,
 
     fn fromName(name: []const u8) ?Subcommand {
         return std.meta.stringToEnum(Subcommand, name);
@@ -239,6 +265,7 @@ const usage =
     \\       rzig build --shlib --output <lib> [options] -- <file>...
     \\       rzig def -o <file>.def <object>|@<file>...
     \\       rzig config [options] [VAR]   (R CMD config)
+    \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
     \\
 ;
@@ -273,12 +300,14 @@ pub fn main(init: std.process.Init) !u8 {
                 .os = Ctx.Os.host,
                 .name = "rzig",
                 .self_exe = selfExe(io, arena, arg0),
+                .linux_libcxx = linux_libcxx,
             };
             return switch (sub) {
                 .build => pkgbuild.run(&ctx, args[2..]),
                 .def => def.run(&ctx, args[2..]),
                 .t1 => @import("tier1.zig").run(&ctx, args[2..]),
                 .config => @import("config.zig").run(&ctx, args[2..]),
+                .bindcheck => bindcheck.run(&ctx, args[2..]),
             };
         }
         tool = Tool.fromName(toolName(args[1]));
@@ -298,6 +327,7 @@ pub fn main(init: std.process.Init) !u8 {
         .name = t.shimName(),
         .self_exe = selfExe(io, arena, arg0),
         .quiet = quiet(t),
+        .linux_libcxx = linux_libcxx,
     };
     const dry_run = ctx.on("RZIG_PRINT_ARGV");
     ctx.dry_run = dry_run;
@@ -307,6 +337,7 @@ pub fn main(init: std.process.Init) !u8 {
             return 2;
         };
         if (env.get("RZIG_XCRUN")) |v| ctx.xcrun = v;
+        if (env.get("RZIG_LINUX_LIBCXX")) |v| ctx.linux_libcxx = @import("onoff.zig").parse(v) == .on;
     }
 
     const caller = args[1..];
@@ -416,6 +447,9 @@ pub fn main(init: std.process.Init) !u8 {
         // environments it chose (environment.zig)
         ctx.warn("self {s}", .{ctx.self_exe orelse "(unknown)"});
         for (try environment.list(&ctx)) |e| ctx.warn("environment {s}{s}", .{ e.dir, if (e.conda) " (conda)" else if (e.zig_libs) " (zig-libs)" else "" });
+        // the switch (envlibs.zig), when it changes anything (b16 T9)
+        if (envlibs.on(&ctx)) ctx.warn("note: {s} on: no zig-libs{s}", .{ envlibs.variable, if (ctx.os == .linux) ", C++ with libstdc++" else "" });
+        if (ctx.os == .windows and ctx.on(envlibs.variable)) ctx.warn("note: {s} is ignored on Windows", .{envlibs.variable});
         // and its cache: an empty cache where a harness looks says
         // nothing unless this is the directory (verify-helpers.sh's
         // rzig_cache_odd)
@@ -447,10 +481,40 @@ pub fn main(init: std.process.Init) !u8 {
         }
         return binutils.writeDepfile(&ctx, d);
     }
+    // macOS: a link spawned and waited for, then its output's binds
+    // checked (bindcheck.zig, b16 T2): exec would leave no one to check
+    if (ctx.os == .macos and (t == .cc or t == .cxx or t == .fc)) {
+        const words: ?[]const []const u8 = switch (cmd) {
+            .zig => |z| z,
+            .steps => |st| lastZig(st.steps),
+            .program => null,
+        };
+        if (words) |w| if (try bindcheck.linkOutput(&ctx, w)) |out| if (bindcheck.enabled(&ctx)) {
+            const code = switch (cmd) {
+                .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
+                else => spawnWait(&ctx, blocks.items[0].argv, if (zig_env) env else null),
+            };
+            if (code != 0) return code;
+            return bindcheck.afterLink(&ctx, out, traces(&ctx, t));
+        };
+    }
     return switch (cmd) {
         .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
         else => run(&ctx, blocks.items[0].argv, if (zig_env) env else null),
     };
+}
+
+/// zig's arguments of the last zig step: a split's link.
+fn lastZig(steps: []const Ctx.Step) ?[]const []const u8 {
+    var i = steps.len;
+    while (i > 0) {
+        i -= 1;
+        switch (steps[i]) {
+            .zig => |z| return z,
+            .program => {},
+        }
+    }
+    return null;
 }
 
 /// Whether rzig writes nothing to stderr for `t` but what stops the
@@ -801,6 +865,19 @@ test {
     _ = @import("rust.zig");
     _ = @import("system_libs.zig");
     _ = @import("onoff.zig");
+    _ = bindcheck;
+    _ = envlibs;
+    _ = @import("ziglibs.zig");
+}
+
+test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {
+    try std.testing.expectEqual(Subcommand.bindcheck, Subcommand.fromName("bindcheck").?);
+    const steps = [_]Ctx.Step{
+        .{ .program = &.{ "flang", "-c", "a.f90" } },
+        .{ .zig = &.{ "cc", "-o", "p", "a.o" } },
+    };
+    try std.testing.expectEqualStrings("p", lastZig(&steps).?[2]);
+    try std.testing.expectEqual(null, lastZig(steps[0..1]));
 }
 
 test "rzig's root panic and debug are crash.zig's (K4)" {

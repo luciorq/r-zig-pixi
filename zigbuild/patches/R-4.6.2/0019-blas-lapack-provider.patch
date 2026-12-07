@@ -1,0 +1,120 @@
+sessionInfo() names the BLAS that serves, and Windows' BLAS and LAPACK
+
+r-zig's libRblas (Rblas.dll) is a BLAS dispatcher (b16 T7): it serves
+each BLAS name from the library R_ZIG_BLAS names, or from R's reference
+BLAS (libRblas-ref, Rblas-ref.dll), and its r_zig_blas_provider() says
+which file serves and how many names came from R's own. On unix,
+extSoftVersion()["BLAS"] (platform.c's do_eSoftVersion) is the library
+that defines dgemm_ (dladdr() and realpath()), which is now libRblas
+itself: when the process has r_zig_blas_provider, its answer is the
+BLAS. A libRblas replaced by another BLAS (CRAN's way) has no such
+function, and R's own answer stands.
+
+Windows has no dladdr(), the vendored config.h leaves HAVE_DLADDR
+undefined, and both extSoftVersion()["BLAS"] and La_library() stay "":
+in upstream R too. Here the BLAS is Rblas.dll's r_zig_blas_provider()
+(UTF-8, forward slashes), else, for a replaced Rblas.dll, the module
+that holds the code of its dgemm_ (GetProcAddress() follows a forwarded
+export, GetModuleHandleExW(FROM_ADDRESS) names the module,
+GetModuleFileNameW() its path, written in UTF-8 with forward slashes, as
+R.home() gives); La_library() is the module that holds Rlapack.dll's
+ilaver_ the same way: Rlapack.dll, R's LAPACK on every OS. b16 T7,
+b15-blas OB-9, b13-build N2.
+
+--- a/src/main/platform.c
++++ b/src/main/platform.c
+@@ -3896,6 +3896,49 @@
+ 	       found, report what we have from the dynamic linker. */
+ 	    SET_STRING_ELT(ans, i, mkChar(dl_info1.dli_fname));
+     }
++#elif defined(Win32)
++    /* r-zig: the DLL that serves the BLAS, as the dladdr() branch finds
++       the library on unix. r-zig's Rblas.dll is a dispatcher (b16 T7):
++       its r_zig_blas_provider() names the DLL that serves (UTF-8, with
++       forward slashes). A Rblas.dll without it (replaced by another BLAS,
++       CRAN's way): the module that holds the code of its dgemm_
++       (GetProcAddress() follows a forwarded export), its path in UTF-8
++       with forward slashes as R.home() gives. */
++    {
++	HMODULE hblas = GetModuleHandleW(L"Rblas.dll"), hm;
++	FARPROC prov = hblas ? GetProcAddress(hblas, "r_zig_blas_provider") : NULL;
++	FARPROC addr = hblas ? GetProcAddress(hblas, "dgemm_") : NULL;
++	wchar_t wpath[4096];
++	char path[3 * 4096];
++	DWORD n;
++	if (prov)
++	    SET_STRING_ELT(ans, i, mkCharCE(((const char *(*)(void)) prov)(), CE_UTF8));
++	else if (addr
++	    && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
++				  | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++				  (LPCWSTR) (ULONG_PTR) addr, &hm)
++	    && (n = GetModuleFileNameW(hm, wpath, 4096)) > 0 && n < 4096
++	    && WideCharToMultiByte(CP_UTF8, 0, wpath, -1, path, sizeof(path),
++				   NULL, NULL) > 0) {
++	    for (char *q = path; *q; q++) if (*q == '\\') *q = '/';
++	    SET_STRING_ELT(ans, i, mkCharCE(path, CE_UTF8));
++	}
++    }
++#endif
++#if defined(HAVE_DLSYM) && defined(HAVE_DECL_RTLD_DEFAULT) && HAVE_DECL_RTLD_DEFAULT
++    /* r-zig: libRblas is a dispatcher (b16 T7), so dladdr() above names
++       libRblas itself; its r_zig_blas_provider() names the library that
++       serves the BLAS, and how many names came from R's own. A libRblas
++       replaced by another BLAS (CRAN's way) has no such function, and the
++       answer above stands. */
++    {
++	void *q = dlsym(RTLD_DEFAULT, "r_zig_blas_provider");
++	if (q) {
++	    const char *(*provider)(void);
++	    memcpy(&provider, &q, sizeof provider);
++	    SET_STRING_ELT(ans, i, mkChar(provider()));
++	}
++    }
+ #endif
+     SET_STRING_ELT(nms, i++, mkChar("BLAS"));
+ 
+--- a/src/modules/lapack/Lapack.c
++++ b/src/modules/lapack/Lapack.c
+@@ -48,6 +48,11 @@
+ 
+ #include "Lapack.h"
+ 
++#ifdef Win32
++/* r-zig: for La_library() (case 1001) */
++# include <windows.h>
++#endif
++
+ /* NB: the handling of dims is odd here.  Most are coerced to be
+  * integers (which dimgets currently guarantees), but a couple were
+  * used unchecked.
+@@ -1559,6 +1564,30 @@
+ #elif defined __GNUC__
+ # pragma GCC diagnostic pop
+ #endif
++#elif defined(Win32)
++	/* r-zig: the DLL that serves ilaver_, as the dladdr() branch finds
++	   the library on unix: Rlapack.dll in every Windows flavor (the
++	   openblas flavor keeps R's LAPACK). GetProcAddress() follows a
++	   forwarded export, as for the BLAS in platform.c's
++	   do_eSoftVersion(). */
++	{
++	    HMODULE hlapack = GetModuleHandleW(L"Rlapack.dll"), hm;
++	    FARPROC addr = hlapack ? GetProcAddress(hlapack, "ilaver_") : NULL;
++	    wchar_t wpath[4096];
++	    char path[3 * 4096];
++	    DWORD n;
++	    if (addr
++		&& GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
++				      | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++				      (LPCWSTR) (ULONG_PTR) addr, &hm)
++		&& (n = GetModuleFileNameW(hm, wpath, 4096)) > 0 && n < 4096
++		&& WideCharToMultiByte(CP_UTF8, 0, wpath, -1, path,
++				       sizeof(path), NULL, NULL) > 0) {
++		for (char *q = path; *q; q++) if (*q == '\\') *q = '/';
++		ans = ScalarString(mkCharCE(path, CE_UTF8));
++		break;
++	    }
++	}
+ #endif
+ 	ans = mkString(""); /* LAPACK library not known */
+ 	break;

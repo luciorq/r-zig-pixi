@@ -1,15 +1,18 @@
 # chore-release-15: publish build 15
 
-Build 15 is not published yet. It is PR #61 (branch build15). CI round
+Build 15 was published on 2026-12-07 to universe, conda only
+(B16-D75), from main a030ea4: the merge of PR #63 (SEC-1, head
+6798e2c) on 3861e56, the merge of PR #61 (branch build15, 2026-12-05).
+Lock 3e8d3cdbbc30 (pixi.lock's sha256, the same on 079a4d2, 3861e56
+and a030ea4). The publish and the checks after it are in "Publish" and
+"After" below. Before the merge: CI round
 3 ran on head 6db481e (tree d7759fd63aea, lock 3e8d3cdbbc30, recipe
 number 15, 113 commits on main a1609ac, build 14's merge), round 4 on
 7701375 (series 114 to 121, tree 51c6f6e63c42), round 5 on 089d87e
 (series 122 to 129), round 6, the final gate, on 079a4d2 (series 130
-to 132, tree 029e48beec74); 133 is this record of it. The merge follows
-round 6 (R-D76); the release follows the merge, when the user decides it
-(RELEASE.md "Publish"). This record then gets the publish run and the
-checks after it, as chore-release-14/PLAN.md has them for build 14.
-Build 14 was published on 2026-11-30 (run 46411525937).
+to 132, tree 029e48beec74); 133 is this record of it. The merge
+followed round 6 (R-D76). Build 14 was published on 2026-11-30 (run
+46411525937).
 
 Tags: **V** verified (a command, a log line or file:line), **I**
 inferred, **A** assumption. Paths that start with `b15/` are the
@@ -96,6 +99,75 @@ with each variable unset, empty and set and fails on any empty
 element (it fails on build 14's ldpaths); verify-bundle runs the moved
 R under `env -i` the same way. Under the fixed tree neither planted
 library loads. Not run before CI: macOS and Windows hosts.
+
+## Publish (2026-12-07)
+
+The user's choices (b16/DECISIONS.md, V): build 15 goes to universe
+only (B16-D75, 2026-12-07); the GitHub Release and PyPI wait for
+RELEASE.md's one-time setup and go out together later (rejected: conda
+and GitHub now with PyPI later; the setup first for all channels). The
+setup is not done (V, 2026-12-07): the repository has no environments
+(pypi, testpypi) and immutable releases are off. So release.yaml's
+rehearsal (R_ZIG_RELEASE, testpypi) waits with them, and the conda
+rehearsal is a build.yaml dispatch without CONDA_PUBLISH. The tag
+v4.6.2-15 was free (V, before PR #63).
+
+| step | result |
+|---|---|
+| `gh pr merge 63` | user, 2026-12-06 22:55 UTC, merge a030ea4 (SEC-1 above; its gate: build-r's full tier and upstream-zig on 6798e2c, the stress gate cited from round 6, SEC-1 d) |
+| R0, the rehearsal: `gh workflow run build.yaml --ref main`, no CONDA_PUBLISH | run 47713046879 (22:55 UTC). Attempt 1 failed only on its 5 ubuntu-latest jobs: the toolchain job's zig lazy fetch of make-4.4.1.tar.gz from ftp.gnu.org timed out, and the 4 jobs that download its archive followed; every other job passed, the 6 conda-package jobs included. Attempt 2 (`gh run rerun --failed`, which reran the 22 jobs that need the toolchain matrix, not only the 5): success, packaging and conda-publish skipped by design. A second dispatch, 47713497548, was cancelled by the user (a duplicate) |
+| R0's packages | 7 r-zig `_15` per unix subdir and 8 per Windows subdir (After 1's count); linux-64 r-zig-slim's etc/ldpaths, sourced with LD_LIBRARY_PATH unset, empty (R_LD_LIBRARY_PATH empty too) and set, gives no empty element (V) |
+| `gh variable set CONDA_PUBLISH --body true` | user, 2026-12-07 13:20 UTC |
+| P1, the publish: `gh workflow run build.yaml --ref main` | run 47829411011 on a030ea4, dispatched 13:20 UTC. conda-publish success at 14:07 UTC: 44 files on universe (`rattler-build upload prefix --skip-existing` per subdir, through OIDC). Run conclusion: success, every job (packaging skipped by design) |
+| `gh variable delete CONDA_PUBLISH` | done (user; `gh variable list` shows only ENABLE_HOSTED_JOBS) |
+| release-check.yaml, conda | run 47839397728 (v4.6.2-15, dispatched 14:13 UTC): success, read row by row. ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest and windows-11-arm each install r-zig-slim and r-zig-toolchain `==4.6.2=*_15` from universe; relocate-check: R.home() in the cached env, `R CMD config CC` the env's zig-cc (gcc.exe on Windows), its two C libraries and the Fortran one build and load, install OK (RELEASE.md Publish 3) |
+
+Main moved after P1 (V): the user merged #64 (feat-just-works,
+f6c00b3) and #62 (b16-wave-a, b8c9784) on 2026-12-07, 14:40 to 14:41
+UTC. P1 and release-check ran on a030ea4 and are not affected; a
+release.yaml run for P1 would now stop at its "only docs since the run"
+check. Whether build 15 still gets a GitHub Release and PyPI upload, or
+the first is build 16's, is open (I; the user's call, B16-D75).
+
+## After (RELEASE.md "After")
+
+| check | host | result |
+|---|---|---|
+| 1. universe at `_15` | gamma, universe's repodata.json | 44 files: seven on linux-64, linux-aarch64, osx-64, osx-arm64; eight on win-64 and win-arm64 (r-zig-tcltk on win-arm64 from build 15, and r-zig-native-tools) (V) |
+| 2. a fresh universe environment, six platforms | GitHub, release-check 47839397728's conda leg | as in Publish, above; no host check of build 15 from universe in this record |
+| 3. macOS minos 13.0 | none | not recorded for `_15` (build 14's: 74 Mach-O files, all 13.0; build 15 builds them with the same zig and floor: I) |
+| 4. the github and pypi legs, L5 | none | not run: nothing is published there (B16-D75) |
+
+Build strings (V, universe's repodata, 2026-12-07):
+
+| subdir | r-zig-slim | r-zig-toolchain | compilers, build-tools, extras, recommended, tcltk | native-tools |
+|---|---|---|---|---|
+| linux-64 | h3e03716_15 | hd27fc9b_15 | h50fdccf_15 | none |
+| linux-aarch64 | h0122563_15 | hef5ceb6_15 | h1d9d5c3_15 | none |
+| osx-64 | h9825941_15 | h8db8318_15 | h7287305_15 | none |
+| osx-arm64 | ha6b6fea_15 | h01ca926_15 | h73f584d_15 | none |
+| win-64 | hb04b5bb_15 | h36bc318_15 | h6edb79f_15 | h8cdcc19_15 |
+| win-arm64 | he73fba8_15 | h53de3ed_15 | h2961b48_15 | h28b3ff1_15 |
+
+r-zig-slim's hashes are build 14's; r-zig-toolchain's, the groups' and
+native-tools' changed (their dependencies changed).
+
+Open after the publish:
+- The prune of build 14 from universe (B16-D73, the user's, 2026-12-06):
+  every r-zig-* `_14` file on the six subdirs (43 files), for SEC-1.
+  It waits for libs-zig-pixi: its r-consumer jobs pin r-zig-slim and
+  r-zig-toolchain `*_14` on its main; its move to `*_15` (its PR #23)
+  must be merged and confirmed first. B16-D74's GitHub Release and PyPI
+  deletions of build 14 do not apply: build 14 was never published
+  there (correction of 2026-12-07, V: no release, no tag, the six PyPI
+  names unknown on pypi.org and test.pypi.org).
+- The first GitHub Release and PyPI upload (B16-D75): after the
+  one-time setup (the pypi and testpypi environments, the trusted
+  publishers, immutable releases), with release.yaml's rehearsal.
+- The recipe comment on the published number (RELEASE.md After 5),
+  README's "newest is build 15; build 16 is next" and the release
+  table of `.github/devdocs/README.md`: written with this record, at
+  the 15 to 16 bump (build 16's top pull request).
 
 ## Gate on 079a4d2 (CI rounds 5 and 6)
 

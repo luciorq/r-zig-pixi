@@ -25,7 +25,6 @@ The same R on six platforms, through every channel:
 | | linux-64 | linux-aarch64 | osx-64 | osx-arm64 | win-64 | win-arm64 |
 |---|---|---|---|---|---|---|
 | conda packages on prefix.dev `universe`: r-zig-slim, -compilers, -build-tools, -extras, -toolchain, -recommended, -tcltk | yes | yes | yes | yes | yes | yes (r-zig-tcltk from build 15) |
-| conda: r-zig-native-tools, an empty package for build 14's environments | no | no | no | no | yes | yes |
 | Python wheels: r-zig, -compilers, -build-tools, -extras, -toolchain, -recommended (not on PyPI yet) | manylinux2014 | manylinux2014 | macOS 13 | macOS 13 | win_amd64 | win_arm64 |
 | standalone archives: the slim, minimal and full bases, their recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
 | linux binary package repository (experimental; not published yet) | yes | yes | no | no | no | no |
@@ -38,7 +37,7 @@ What differs, and why:
   its own console line editing. Memory profiling (`Rprofmem()`) is on in
   every Windows variant and off on unix, as in CRAN's R (Variants).
 - No r-zig-tcltk wheel: the wheels wrap the minimal variant, which has
-  no Tcl/Tk. r-zig-native-tools is conda only (Windows).
+  no Tcl/Tk.
 - The binary package repository serves linux only (`repo/README.md`).
 - `R_ZIG_SYSTEM_LIBS` (the distribution's libraries in `/usr`) is linux
   only.
@@ -62,8 +61,8 @@ The packages target `linux-64`, `linux-aarch64`, `osx-64`, `osx-arm64`,
 `universe` channel on prefix.dev.
 The channel is public: adding it is all it takes, with no login.
 A release is published by hand, not on every merge: universe's newest
-is build 14 (R 4.6.2, all six platforms, published 2026-11-30); build
-15 is next. `win-arm64` is published since build
+is build 15 (R 4.6.2, all six platforms, published 2026-12-07); build
+16 is next. `win-arm64` is published since build
 11: R and the groups go through the same CI steps as `win-64`, on
 GitHub's `windows-11-arm` runner. Its build tools are aarch64 builds
 since build 15 (until build 14 they were MSYS2's x64 binaries, run
@@ -186,9 +185,12 @@ pixi add r-zig-toolchain
   `PATH`, the same with the conda packages, the standalone archives and
   the wheels.
 - `r-zig-native-tools` (Windows): build 14's opt-in native set, which
-  is `r-zig-build-tools` itself since build 15. Build 15 keeps the name
+  is `r-zig-build-tools` itself since build 15. Build 15 kept the name
   as an empty package that depends on `r-zig-build-tools`; build 16
-  drops it.
+  drops it. An environment that has it keeps build 15's empty package,
+  which no package depends on, and which holds `r-zig-build-tools` (and
+  so R) at build 15: `pixi remove r-zig-native-tools`, then
+  `pixi add r-zig-build-tools` if the environment lacks it, moves on.
 
 r-zig-toolchain has the three groups from the start.
 
@@ -245,6 +247,14 @@ the environment (`pixi shell`, `conda activate`) or start R with
   still find `find`, `sort`, `expand`, `hostname`, `timeout`, `whoami`,
   `tar` and `bash` (WSL's) in System32, as with R's own installer and
   Rtools; sh, make and configure scripts get the build tools'.
+- On Windows, under `R CMD`, `R_HOME\bin\toolchain` (rzig's `gcc.exe`,
+  `g++.exe`, `ar.exe`, ...) is on `PATH` too, after the build tools, as
+  Rtools puts its compiler directory there: a package's own makefile
+  that runs `gcc` or `ar` by name finds rzig's (b16, B16-D57). busybox's
+  sh runs its own applets before a program on `PATH`, and its `ar` knows
+  `x`, `p`, `t` and `r` only, so `R CMD` sets `BB_OVERRIDE_APPLETS` to
+  `;ar` (busybox-w32: an applet after the `;` yields to a program of its
+  name on `PATH`), appended to a value you set.
 - On Windows, R's DLLs come from the environment's `Library\bin`.
   Without activation, start R as `<env>\Library\lib\R\bin\R.exe` or
   `Rscript.exe`, which put `Library\bin` on `PATH` first; `bin\x64\`'s
@@ -349,6 +359,28 @@ host's include directories come after R's environment ones
 (`-idirafter`), and its library directories are the last `-L`, so a
 package such as magick or terra builds against `apt`'s ImageMagick or
 GDAL (`libmagick++-dev`, `libgdal-dev`).
+
+From build 16 on, R's own devices draw the generic families `sans`,
+`serif` and `mono` (and `sans-serif`, `monospace`) in the bundled
+Liberation Sans, Serif and Mono (zig-font-ttf-liberation, in
+`<prefix>/fonts/liberation`; not in the minimal variant), metric
+twins of Arial, Times New Roman and Courier New, so a plot has the same
+text on every OS: the cairo devices (`png()`, `svg()`, `cairo_pdf()`,
+`type = "cairo"`), and on Windows `windowsFonts()` and the GDI devices
+(`windows()`, `png(type = "windows")`, `win.metafile()`). Packages that
+choose fonts themselves (ragg, svglite, systemfonts) keep the system's.
+`R_ZIG_SYSTEM_FONTS=1` (`true`, `yes`; any case) gives upstream R's
+families back. It is live in a session: `Sys.setenv()` and
+`Sys.unsetenv()` take effect at the next text on a cairo device, also
+one already open, and on Windows' GDI devices at the next device
+opened, when `windowsFonts()` and the default family `""` change
+together, on the GDI devices already open too. Expected changes, while
+the switch is off: on linux without Helvetica or Arial installed, an
+explicit `family = "Helvetica"` or `"Arial"` resolves to Liberation
+Sans through fontconfig's metric aliases; on macOS all of R's cairo
+text, explicit families, plotmath's symbols and the fallback for
+characters a font lacks (CJK, emoji) included, is found through
+fontconfig, not CoreText (patch 0021).
 
 `R_ZIG_FALLBACK_SOFT` (builds 12 and 13, Windows on ARM: an extracted
 Rtools45 aarch64 library tree after every environment) is gone from
@@ -532,21 +564,18 @@ pixi run -e pkg conda-consume
 `conda-package` produces the packages,
 `dist/conda/<platform>/r-zig-slim-*.conda`, `r-zig-compilers-*.conda`,
 `r-zig-build-tools-*.conda`, `r-zig-extras-*.conda`,
-`r-zig-toolchain-*.conda`, `r-zig-recommended-*.conda`,
-`r-zig-tcltk-*.conda` and, on Windows, `r-zig-native-tools-*.conda`
-(build 14's name, now an empty package that brings
-`r-zig-build-tools`), via
+`r-zig-toolchain-*.conda`, `r-zig-recommended-*.conda` and
+`r-zig-tcltk-*.conda`, via
 `rattler-build`, using this repo's own recipe (`recipe/recipe.yaml`), and
 tests each one in a fresh environment of its own. Useful for testing a
 change to the build before publishing, or for producing a package for a
 platform not published upstream. Each run empties `dist/conda` first, so
 the previous run's packages do not survive it. `conda-consume` then
 installs them as a user does: a fresh pixi workspace from `dist/conda`,
-with `r-zig-slim` alone, with each group, with `r-zig-toolchain` and
-with `r-zig-recommended`, with `r-zig-tcltk` and, on Windows, with
-`r-zig-native-tools`, each in an environment of its own, where it
-runs the recipe's tests through pixi's activation. CI runs
-both on every `conda-package` leg, before the publish.
+with `r-zig-slim` alone, with each group, with `r-zig-toolchain`,
+with `r-zig-recommended` and with `r-zig-tcltk`, each in an environment
+of its own, where it runs the recipe's tests through pixi's activation.
+CI runs both on every `conda-package` leg, before the publish.
 
 ### Publish to your own channel
 
@@ -578,7 +607,8 @@ pixi run contract      # CRAN packages compiled with the tree and the groups (Rc
 snapshot (`R_ZIG_CRAN` in `scripts/env.sh`, a Posit Package Manager
 date, moved at each release); set
 `R_ZIG_CRAN=https://cloud.r-project.org` to test against today's CRAN.
-The stress suite always uses today's.
+The stress suite uses today's unless its `--cran` option (stress.yaml's
+`cran` input) names a date (stress/README.md).
 
 `build` installs `dist/<flavor>/R-<ver>-zig/`, the base that ships: R
 and its libraries, with only rzig, the compiler front Makeconf names, and
@@ -656,67 +686,70 @@ the same on x86_64 and ARM; its licence texts are in
 wheel wraps (every OS; Windows since build 13). minimal has no OpenMP: a
 Fortran `use omp_lib` compiles but does not link.
 
-### BLAS: R's own or OpenBLAS
+### BLAS: R's own, OpenBLAS, Accelerate or any other
 
-Every distribution (the conda packages, the standalone archives and the
-wheels) uses R's internal reference BLAS and LAPACK. An OpenBLAS flavor
-of the `default` (slim) variant builds from this repository on five
-platforms, all but win-arm64; it is not published
-(feat-standalone-toolchain B31 a). Build 15 has no OpenBLAS flavor on
-win-arm64: conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the
-CPU on Windows, so every Windows ARM64 CPU gets its generic ARMV8
-kernels, and with them R's `make check` fails (`reg-tests-1e.R`, the
-`nlminb` block of R Bug 19086; b15-blas OB5-R2, backlog N15-21).
+Every R tree has one BLAS library, `libRblas` (`Rblas.dll` on Windows),
+which is a dispatcher: each BLAS name it exports goes to the provider
+that `R_ZIG_BLAS` names, or to R's own reference BLAS, `libRblas-ref`
+(`Rblas-ref.dll`) beside it, for every name the provider lacks. It
+chooses once, at the first BLAS call of the process, so the variable
+works from the environment, `Renviron.site` (an administrator's
+default), `~/.Renviron`, or `Sys.setenv()` before the first BLAS call.
+LAPACK is R's own `Rlapack` on every OS, as CRAN's builds. Nothing is
+rebuilt and no file is replaced (b16 T7).
+
+| `R_ZIG_BLAS` | BLAS |
+|---|---|
+| unset, empty or `r` | R's reference BLAS (the default) |
+| `openblas` | OpenBLAS: beside R's libraries, in the prefix's `lib` (`Library\bin` on Windows: conda's), or in `$CONDA_PREFIX`; then on linux the system's `libopenblas.so.0` (the loader's search), on macOS Homebrew's (`/opt/homebrew/opt/openblas/lib`, `/usr/local/opt/openblas/lib`). Not on Windows ARM64 (backlog N15-21) |
+| `accelerate` | macOS, opt-in: Apple's Accelerate (vecLib); `zdotc` and `zdotu` stay R's own (their return convention differs), as R's own Accelerate build. Fails one test of R's `make check` (below) |
+| a path | that library (MKL's `libmkl_rt`, BLIS, AOCL, ...). On linux a file name alone goes to the loader's search; on macOS a full path is required (dyld would search the current directory) |
 
 ```sh
-pixi run -e openblas build    # dist/slim-openblas/R-<ver>-zig
-pixi run -e openblas smoke    # also prints the CPU and the core OpenBLAS chose
+pixi add libopenblas                 # conda, pixi: OpenBLAS into the env
+R_ZIG_BLAS=openblas Rscript -e 'sessionInfo()'
+echo 'R_ZIG_BLAS=openblas' >> "$(Rscript -e 'cat(R.home("etc"))')/Renviron.site"
+pixi run -e openblas smoke           # this repo: the slim tree with OpenBLAS
 ```
 
-The link contract is the same in both flavors: Makeconf's `BLAS_LIBS`
-links `-lRblas` and `LAPACK_LIBS` links `-lRlapack`. In the openblas
-flavor `libRblas` and `libRlapack` are small forwarders to OpenBLAS
-(Windows: `Rblas.dll` forwards every BLAS name to `openblas.dll`, and
-packages link `bin/x64/libRblas.dll.a`). So a package records the same
-library names whichever flavor built it.
+`sessionInfo()` names the file that serves the BLAS and, when a
+provider lacks names, how many came from R's own (Accelerate: `.../libBLAS.dylib;
+4 of 77 names from R's own BLAS`), on every OS (r-zig's R patch 0019).
+A provider that does not load prints one line and R uses its own; so
+does `openblas` where none is found. `R_ZIG_BLAS_VERBOSE=1` prints the
+choice.
 
-| | linux, macOS | Windows (win-64) |
-|---|---|---|
-| BLAS | OpenBLAS | OpenBLAS (`openblas.dll`) |
-| LAPACK | OpenBLAS's (R-admin's advice for an OpenBLAS with a full LAPACK) | R's own `Rlapack.dll`, as upstream R's Windows OpenBLAS build |
-| OpenBLAS | conda-forge 0.3.34, with conda-forge's gfortran runtime (`libgfortran` and the libraries it needs) in the tree's `lib/` | conda-forge 0.3.33 (0.3.34 crashes on AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013); `openblas.dll` and `vcruntime140.dll` in `bin/x64` |
-
-`sessionInfo()` names the BLAS and LAPACK files on every OS (on Windows
-since r-zig's R patch 0019).
-
-Packages built in one flavor and loaded in the other:
-
-- Windows: both ways (both flavors keep R's own `Rlapack.dll`).
-- linux: a package built in the internal flavor loads in both. One built
-  in the openblas flavor loads in both when it calls only BLAS; one that
-  calls LAPACK (`dgesv` and the like) does not load in the internal
-  flavor ("undefined symbol: dgesv_"): the linker drops the empty
-  `libRlapack` forwarder from the package, and the internal flavor makes
-  no LAPACK visible to packages. Build such packages in the flavor that
-  runs them.
-- macOS: a package built in the openblas flavor loads in both; one built
-  in the internal flavor does not load in the openblas flavor ("Symbol
-  not found ... expected in libRblas.dylib"): macOS binds each symbol to
-  the library it was linked against, and the forwarders do not re-export
-  OpenBLAS (zig has no way to ask for that yet). Build packages in the
-  flavor that runs them.
-- LAPACK, on linux: R's internal LAPACK exports two routines that
-  OpenBLAS's does not, `dlascl2` and `dlarscl2`. A package built in the
-  internal flavor that calls either does not load in the openblas
-  flavor.
+Packages link `-lRblas -lRlapack` (Makeconf's `BLAS_LIBS` and
+`LAPACK_LIBS`) as before, and load under every provider; package
+binaries built with r-zig build 15 load unchanged (the same 77 names,
+`dsdot_` included; tested on linux-64 and osx-arm64). CRAN's way,
+replacing the `libRblas` file by another BLAS (R-admin, "Shared BLAS"),
+still works (tested on linux-64 with a copy of `libRblas-ref` and of
+OpenBLAS's `libopenblas.so.0`). R embedded in a program that loads
+`libR` with `RTLD_LOCAL` (Python's `ctypes`, rpy2's ABI mode) works too:
+`libRblas-ref` links `libR` for `xerbla_`. `libRblas`, `libRblas-ref`
+and `libRlapack` export their routines only (Rblas.def's names, `dsdot_`
+and `r_zig_blas_provider`; Rlapack's 624 LAPACK routines) on every OS;
+on macOS a build step cuts what zig's link exports to the list (zig
+0.17.1 ignores `-exported_symbols_list`).
 
 Threads: OpenBLAS runs its own threads (`OPENBLAS_NUM_THREADS`, by
 default one per core). A package that calls BLAS from inside its own
 OpenMP or parallel code can oversubscribe the CPU; set
 `OPENBLAS_NUM_THREADS=1` for it. Results can differ from R's reference
 BLAS in the last bits, and on linux between CPUs too (OpenBLAS #6021):
-that is optimized BLAS, not a build defect. The record is
-`.github/devdocs/b15-blas/PLAN.md`.
+that is optimized BLAS, not a build defect. `accelerate` is opt-in:
+with it R's own `make check` fails one test, the `nlminb` block of
+`reg-tests-1e.R` (R Bug 19086: for p = 22, "function evaluation limit
+reached without convergence"), as with OpenBLAS's generic ARMV8 kernels
+on Windows ARM64. CRAN's own macOS R (4.6.1, arm64) with its
+`libRblas.vecLib.dylib` passes that block on the same Mac, so the cause
+is not Accelerate alone but its pairing with r-zig's build of R's
+optimizer code (`nlminb`'s PORT Fortran, flang here, gfortran in CRAN's
+build; B16-D63). On win-64 the openblas
+environment pins conda-forge's OpenBLAS to 0.3.33 (0.3.34 crashes on
+AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013). The records are
+`.github/devdocs/b15-blas/PLAN.md` and `.github/devdocs/b16-blas/PLAN.md`.
 
 ### Build with upstream zig
 
@@ -777,9 +810,7 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
 | `r-zig-recommended` | R's 15 recommended packages, built for minimal | `r-zig` | r-zig-recommended |
 
-No wheel: r-zig-tcltk (the minimal profile has no Tcl/Tk), and on
-Windows r-zig-native-tools (conda only, an empty package for build 14's
-environments; the build-tools wheel is the same set).
+No wheel: r-zig-tcltk (the minimal profile has no Tcl/Tk).
 
 `r-zig` (import name `r_zig`) installs packages that need no compiling.
 r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)
@@ -1040,6 +1071,48 @@ on Windows on ARM compiled for x64 against an arm64 R. The scripts stop
 when pixi installed the environment for another platform than the
 machine's (an emulated one, such as win-64 on Windows on ARM).
 
+### zig-* libraries first, linux C++ with libc++, and R_ZIG_ENV_LIBS
+
+libs-zig-pixi's `zig-*` conda packages hold static libraries built with
+zig in `<env>/zig-libs/<triple>` (`x86_64-linux-gnu`, `aarch64-linux-gnu`,
+`x86_64-macos`, `aarch64-macos`, `<arch>-windows-gnu`). When one is
+installed, rzig searches its headers and archives before the
+environment's own on every OS, every `R CMD` puts its `.pc` files first
+on `PKG_CONFIG_PATH` and its `bin/` last on `PATH` (unix:
+`etc/Rcmd_environ`, as Windows' `Rcmd_environ`: every `R CMD`
+subcommand and what it starts, not plain R sessions; with no zig-*
+package installed only `R_ZIG_LIBS`, the directory's path, is exported)
+and CMake's toolchain file puts it first on
+`CMAKE_PREFIX_PATH`. Linux and macOS links also take zig-libiconv's
+`libiconv.a`, as packages compile `iconv_open` as `libiconv_open`. On
+linux a package's shared library does not export the symbols of the
+zig-libs archives it links (a version script in rzig's cache), so it
+calls its own copies.
+
+C++ on linux links zig's libc++ statically, as on macOS and Windows
+(through build 15 it linked gcc's libstdc++). Packages that use the C++
+API of a conda-forge or distribution library, which are libstdc++
+builds, then fail at load: sf, terra, gdalraster and lwgeom (GDAL),
+magick (ImageMagick), protolite and RProtoBuf (protobuf), V8 (its
+downloaded libv8). rzig warns at the link when a C++ package uses the
+C++ API of such a library (not its C API alone). For them set `R_ZIG_ENV_LIBS=1` (unix; in
+`etc/Renviron.site` or `~/.Renviron`, for the whole library) and
+reinstall the library's C++ packages: it compiles as build 15 did, no
+zig-libs, and on linux libstdc++ for C++ (`R_ZIG_SYSTEM_LIBS=1` implies
+it on linux). C++ packages of the two runtimes must not be loaded in one
+session: R warns at load when they are, naming the packages to
+reinstall (a library built with build 15 or earlier is all libstdc++).
+
+R's own HTTPS (its libcurl) trusts, in order: `CURL_CA_BUNDLE`,
+`SSL_CERT_FILE`, `SSL_CERT_DIR`, R's environment's `ssl/cacert.pem`
+(`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`), then the system bundle; with
+`R_ZIG_CA_BUNDLE` emptied, upstream R's rule (`CURL_CA_BUNDLE`, else
+libcurl's own file). Through build 15 the system bundle came before R's
+environment's, so a certificate added with `update-ca-certificates` (a
+TLS-inspecting proxy's) is no longer trusted by default: set
+`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (or the
+distribution's bundle). `R_ZIG_ENV_LIBS` does not change this.
+
 ## CI
 
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain
@@ -1064,26 +1137,34 @@ install section names universe's newest build).
 There is no self-hosted fleet — the former gamma/omicron/kappa runners
 were decommissioned in September 2026 and fully removed on 2026-09-24.
 Docs-only changes (`*.md`, `.github/devdocs/`, `LICENSE`) skip the
-workflow.
+workflow; on a pull request that changed code, a push that adds only
+docs since a green run of the workflow runs one small `changes` job and
+skips the rest (`.github/workflows/changes.yaml`).
 
-The full matrix above runs only on request: on a pull request labelled
-`full-ci` and on a manual dispatch (`pixi run ci-trigger` for main, `gh
-workflow run build.yaml --ref <branch>` for a branch). Every other pull
-request push and every push to `main` runs the core tier: `default` on
-all six platforms and `minimal` on linux-64 (7 legs; the full tier has
-23: `default`, `full` and `minimal` on all six, `openblas` on all but
-windows-11-arm). `conda-package`
-also runs on every push to `main` (build and test only), and on a pull
-request that changes `recipe/`, `pixi.toml`, `pixi.lock`, `build.zig`,
-`zigbuild/`, `scripts/` or the workflows. See
-`.github/devdocs/chore-ci-tiers/PLAN.md`.
+Two tiers (build 16, `.github/devdocs/b16-ci/PLAN.md`). Every pull
+request push and every push to `main` runs the push tier: the
+`toolchain` job and `default` on all six platforms, and `minimal` on
+linux-64 (13 jobs), all built with upstream zig, the ziglang.org release
+(PyPI's `ziglang`, `pixi run fetch-zig`), which the toolchain groups and
+the wheels ship. The full tier runs on a pull request labelled `full-ci`
+(when the label is added, then on every push while it stays) and on a
+manual dispatch (`pixi run ci-trigger` for main, `gh workflow run
+build.yaml --ref <branch>` for a branch): all 23 legs (`default`,
+`full` and `minimal` on all six, `openblas`, the BLAS provider check,
+on all but windows-11-arm) and `conda-package`; on the same label the
+`conda-zig` workflow builds `default` on all six with conda-forge's zig
+(the zig the conda packages are built with), and `gen-config` runs when
+the pull request touches its paths. `full-ci` is the only label. A pull
+request merges to `main` only with a green `full-ci` run on its head;
+stacked pull requests merge through the top one.
 
 The build legs of both tiers wait for the `toolchain` job
 (`.github/workflows/toolchain.yaml`), six legs, one per platform. Each
 runs the toolchain build's unit tests (`toolchain-test`), makes the
 toolchain tree and its three group archives (`package-toolchain`), checks
 the tree (`verify-toolchain`) and uploads the archives as the artifact
-`toolchain-<OS>-<arch>` (for example `toolchain-Linux-X64`). Every build
+`toolchain-<OS>-<arch>-upstream` (for example `toolchain-Linux-X64-upstream`;
+`conda-zig`'s without `-upstream`). Every build
 leg downloads its platform's archives first and unpacks them
 (`unpack-toolchain`), so `contract` compiles in the compile tree. The
 packaging legs (`default`, `minimal` and `full`) run `verify-package`: the base archive, then the five scenarios with the
@@ -1092,8 +1173,8 @@ packages' archive over it when the leg made one; with the compilers
 group; with the build-tools group; with the extras group; and the
 archives extracted by the OS's own tools into a non-ASCII path, used,
 then moved). They upload the base archive and the recommended
-packages' archive as `standalone-<env>-<runner>` (for example
-`standalone-default-macos-latest`). The base and recommended archives
+packages' archive as `standalone-<env>-<runner>-upstream` (for example
+`standalone-default-macos-latest-upstream`). The base and recommended archives
 are kept 30 days from a dispatch (a release takes them from that run)
 and 7 days from other runs, the group archives 30; a release
 (release.yaml) publishes them. A platform whose `toolchain` leg fails
@@ -1114,17 +1195,19 @@ F60). `conda-package` does not set it: rattler-build gives the recipe
 its own. A local `pixi run package` takes `SOURCE_DATE_EPOCH` when it
 is set, else the checkout's HEAD commit time.
 
-`upstream-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
-shared by both workflows) on `default` for all six runners
-with upstream zig (`pixi run fetch-zig`), after a
-`toolchain` job of its own built with upstream zig (its artifacts' names
-end in `-upstream`). It is a release gate, not per-commit CI: it runs on
-demand (`gh workflow run upstream-zig.yaml`), for `v*` tags, and on pull
-requests labelled `upstream-zig`. Every commit already compiles packages
-with upstream zig through the wheel tests, whose compiler is PyPI's
-`ziglang`.
+`conda-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
+shared by both workflows) on `default` for all six runners with
+conda-forge's zig, the env's, after a `toolchain` job of its own built
+with it (`build`'s artifacts' names end in `-upstream`, its don't). It
+is the once-per-wave gate of the zig conda users compile with: on pull
+requests labelled `full-ci`, on demand (`gh workflow run
+conda-zig.yaml`) and for `v*` tags. Until build 16 it was
+`upstream-zig`, the same legs with upstream zig on an `upstream-zig`
+label, while `build` used conda-forge's zig. A dispatch of `build.yaml`
+on `main` with `-f repro=true`, once per wave, runs the push tier and
+compares its archives with `main`'s push run of the same commit.
 
-The build, upstream-zig, stress, repo, release-check, win-binary and
+The build, conda-zig, stress, repo, release-check, win-binary and
 gen-config workflows are gated behind one repo variable, an emergency
 kill switch rather than a cost control (hosted runners are free for
 this public repo); release (its own switch, below) does not read it:
