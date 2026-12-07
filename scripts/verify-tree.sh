@@ -416,7 +416,9 @@ fi
 # is make for every flavor; Windows etc/Rcmd_environ through R's own
 # installer line, with that directory in Rtools' place by a helper
 # variable (Renviron.c expands a default only when it is a whole ${...}
-# term). Windows' Makeconf runs ar and ranlib as rzig, in its LTO block
+# term), bin/toolchain last (gcc and ar by name, as Rtools' compiler dir;
+# b16, B16-D57) and BB_OVERRIDE_APPLETS's ";ar" (busybox's sh runs
+# bin/toolchain's ar.exe, not its applet; B16-D57b). Windows' Makeconf runs ar and ranlib as rzig, in its LTO block
 # too (gcc-ar, gcc-ranlib; its gcc-nm names a file that does not ship,
 # B43-2), names the binutils through BINPREF, rzig's names beside it
 # (binutils.zig; objdump without .exe, which R CMD check adds:
@@ -458,8 +460,9 @@ if [ "$OS" = windows ]; then
   [ "$PLAT" = win-arm64 ] && zl_triple=aarch64-windows-gnu
   for l in 'R_ZIG_ENV_ROOT=${R_HOME}/../../..' \
     'R_ZIG_TOOLCHAIN_ROOT="${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}"' \
-    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin"' \
+    'R_ZIG_TOOLS_PATH="${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain"' \
     'PATH="${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/"' \
+    'BB_OVERRIDE_APPLETS="${BB_OVERRIDE_APPLETS};ar"' \
     'CMAKE_GENERATOR="${CMAKE_GENERATOR-Unix Makefiles}"' 'CONFIG_SHELL="${CONFIG_SHELL-sh}"' \
     'R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe' \
     'R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe' \
@@ -581,7 +584,7 @@ else
   echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
 fi
 if [ "$OS" = windows ]; then
-  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
+  echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, bin/toolchain after them, busybox's ar applet yielding to its ar.exe, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else
   echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}"
 fi

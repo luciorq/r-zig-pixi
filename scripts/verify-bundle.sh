@@ -925,7 +925,8 @@ RCODE
   # group's usr/bin, the extras' cmake/bin, then the build tools of the env
   # R_ZIG_TOOLCHAIN_ENV names, unset here: R's own env's,
   # R_HOME/../../../Library/lib/R/bin/toolchain/usr/bin (b15 ND-D4 a; a
-  # conda env's MSYS dir, R_HOME/../../usr/bin, until build 14), or
+  # conda env's MSYS dir, R_HOME/../../usr/bin, until build 14), then
+  # R_HOME/bin/toolchain (gcc and ar by name, b16 B16-D57), or
   # R_CUSTOM_TOOLS_PATH's value when that is set (R's installer line).
   # unix: the same third entry, R_HOME/../../lib/R/bin/toolchain/usr/bin.
   if [ "$OS" = windows ]; then
@@ -936,7 +937,8 @@ i <- match(TRUE, endsWith(slash(p), "/bin/x64"))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
 tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
 want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin")),
-    paste0(if (nzchar(tc)) tc else paste0(R.home(), "/../../.."), "/Library/lib/R/bin/toolchain/usr/bin"))
+    paste0(if (nzchar(tc)) tc else paste0(R.home(), "/../../.."), "/Library/lib/R/bin/toolchain/usr/bin"),
+    paste0(R.home(), "/bin/toolchain"))
 got <- if (is.na(i)) "" else p[i + seq_along(want)]
 if (anyNA(got) || any(grepl("${", got, fixed = TRUE)) || any(slash(got) != slash(want)))
     stop("the PATH entries after bin/x64 are '", paste(got, collapse = ";"), "', not '",
@@ -978,12 +980,12 @@ RCODE
       esac
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$R_EXE" CMD Rscript.exe --vanilla path.R) ||
-        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
+        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin and R_HOME/bin/toolchain, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$RSCRIPT" --vanilla session-path.R) ||
         { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, patch 0014)" >&2; exit 1; }
     done
-    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
+    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools and R_HOME/bin/toolchain (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
   else
     tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin:$(cd "$RHD" && pwd -P)/../../lib/R/bin/toolchain/usr/bin"
     in_r="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e 'cat(Sys.getenv("PATH"))')"
@@ -3260,6 +3262,23 @@ RCODE
   (cd "$tw" && env -i "${base_env[@]}" UserNM='C:\r-zig-user\nm.exe' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla nm.R 'C:\r-zig-user\nm.exe') ||
     { echo "error: under R CMD, a UserNM the user set is not kept (Rcmd_environ's \${UserNM-...})" >&2; exit 1; }
   echo "== R CMD check's nm: UserNM is rzig's nm.exe under R CMD (a user's is kept), and tools:::read_symbols_from_object_file reads t.o with it"
+
+  # gcc and ar by name under R CMD (b16, B16-D57, B16-D57b): Rcmd_environ
+  # puts R_HOME/bin/toolchain last on PATH, as Rtools' compiler dir (a
+  # bundled makefile's CC = gcc: rhdf5filters' streamvbyte), and its
+  # BB_OVERRIDE_APPLETS ";ar" makes busybox's sh run that ar.exe, not its
+  # ar applet (x, p, t, r only), for a makefile line through sh (`cd d &&
+  # ar rcs x.a x.o`); a value the user set is kept, ";ar" appended.
+  mkdir -p "$tw/arsh"
+  printf 'int ar_sym(void) { return 1; }\n' > "$tw/arsh/a.c"
+  printf 'cd arsh && gcc -c a.c -o a.o && ar rcs liba.a a.o && ar t liba.a && echo "BB=$BB_OVERRIDE_APPLETS"\n' > "$tw/arsh.sh"
+  printf 'echo "BB=$BB_OVERRIDE_APPLETS"\n' > "$tw/arbb.sh"
+  (cd "$tw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$bt_path" "$R_EXE" CMD sh arsh.sh) > "$tw/arsh.log" 2>&1 &&
+    [ "$(tr -d '\r' < "$tw/arsh.log")" = "$(printf 'a.o\nBB=;ar')" ] &&
+    (cd "$tw" && env -i "${base_env[@]}" BB_OVERRIDE_APPLETS=make PATH="$bt_path" "$R_EXE" CMD sh arbb.sh) > "$tw/arbb.log" 2>&1 &&
+    [ "$(tr -d '\r' < "$tw/arbb.log")" = "BB=make;ar" ] ||
+    { cat "$tw/arsh.log" "$tw/arbb.log" >&2 2> /dev/null; echo "error: under R CMD, sh did not compile with gcc and archive with ar rcs by name (R_HOME/bin/toolchain on PATH and BB_OVERRIDE_APPLETS ';ar', a user's value kept; Rcmd_environ, B16-D57)" >&2; exit 1; }
+  echo "== gcc and ar by name under R CMD: sh compiles with gcc and archives with ar rcs (R_HOME/bin/toolchain on PATH; BB_OVERRIDE_APPLETS ';ar', a user's value kept: 'make;ar')"
 
   # Git for Windows' MSYS on PATH does not shadow the group's tools
   # (PHASE7 open point M a, amendment Am4), where it is installed (every

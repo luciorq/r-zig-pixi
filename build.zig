@@ -2941,7 +2941,13 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     directory at the root of the current drive
 ///     (chore-review-consistency B2). Both are quoted, so a Windows path
 ///     with backslashes in R_ZIG_TOOLCHAIN_ENV keeps them.
-///     R_CUSTOM_TOOLS_PATH replaces all three. B25's line names R_HOME
+///     Last R_HOME/bin/toolchain itself (b16, B16-D57), as Rtools puts
+///     its compiler dir on PATH: a package's bundled makefile that runs
+///     gcc or ar by name (rhdf5filters' streamvbyte: CC99:=gcc) finds
+///     rzig's. Its names (ar, as, dlltool, gcc, g++, nm, objdump, ranlib,
+///     strip, windres, rzig, zig-*) shadow nothing: only dlltool is also
+///     in usr/bin, which comes first.
+///     R_CUSTOM_TOOLS_PATH replaces all four. B25's line names R_HOME
 ///     inside the default, which would stay unexpanded, hence
 ///     R_ZIG_TOOLS_PATH. Until build 14 the MSYS2 tools were the default,
 ///     and the line also named R's env's own MSYS dir, R_HOME/../../usr/bin
@@ -2950,6 +2956,19 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     shadow them (PHASE7 F2 b). The native tools need no such entry:
 ///     GNU make for Windows starts a recipe's program from its own
 ///     directory first, and busybox's sh runs its applets itself.
+///   - BB_OVERRIDE_APPLETS: busybox's sh runs an applet before a program
+///     of the same name on PATH, and its ar applet knows x, p, t and r
+///     only, so a makefile line through sh (`cd d && ar rcs x.a x.o`)
+///     failed on `rcs` with bin/toolchain on PATH too. busybox-w32 reads
+///     the variable as names before a ';' always overridden and names
+///     after it overridden when a program of that name is on PATH
+///     (libbb/appletlib.c, prefer_applet): ";ar" yields to
+///     bin/toolchain's ar.exe and keeps the applet where PATH has no ar
+///     (R_CUSTOM_TOOLS_PATH without it). ar is the only applet name among
+///     bin/toolchain's (b16, B16-D57b). A value in the environment is
+///     kept, ";ar" appended (an unset one expands to ""); a nested R CMD
+///     appends it again, which changes nothing. Only "-" and "+" alone
+///     lose their meaning (they must be the whole value).
 ///   - CMAKE_GENERATOR: CMake builds of a package's bundled library
 ///     (RcppParallel's TBB, Rhdf5lib's HDF5 through biocmake) pass no -G,
 ///     and conda-forge's cmake then picks NMake Makefiles ("make: invalid
@@ -3047,8 +3066,15 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         "## b14 libs request).",
         "R_ZIG_ENV_ROOT=${R_HOME}/../../..",
         "R_ZIG_TOOLCHAIN_ROOT=\"${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}\"",
-        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin\"",
+        "## Last bin/toolchain itself (gcc, g++, ar, ...), as Rtools' compiler dir: a",
+        "## package's own makefile that runs gcc or ar by name finds them (b16, B16-D57).",
+        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain\"",
         "PATH=\"${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/\"",
+        "## r-zig: busybox's sh runs its own ar applet (x, p, t, r only) before an ar.exe",
+        "## on PATH; after the ';' an applet yields to a program of its name on PATH",
+        "## (bin/toolchain's ar.exe), else stays. A value set in the environment is kept",
+        "## (b16, B16-D57b).",
+        "BB_OVERRIDE_APPLETS=\"${BB_OVERRIDE_APPLETS};ar\"",
         "## r-zig: CMake for packages that build a bundled library with it: makefiles for",
         "## the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles).",
         "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-Unix Makefiles}\"",

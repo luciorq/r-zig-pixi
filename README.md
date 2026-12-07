@@ -245,6 +245,14 @@ the environment (`pixi shell`, `conda activate`) or start R with
   still find `find`, `sort`, `expand`, `hostname`, `timeout`, `whoami`,
   `tar` and `bash` (WSL's) in System32, as with R's own installer and
   Rtools; sh, make and configure scripts get the build tools'.
+- On Windows, under `R CMD`, `R_HOME\bin\toolchain` (rzig's `gcc.exe`,
+  `g++.exe`, `ar.exe`, ...) is on `PATH` too, after the build tools, as
+  Rtools puts its compiler directory there: a package's own makefile
+  that runs `gcc` or `ar` by name finds rzig's (b16, B16-D57). busybox's
+  sh runs its own applets before a program on `PATH`, and its `ar` knows
+  `x`, `p`, `t` and `r` only, so `R CMD` sets `BB_OVERRIDE_APPLETS` to
+  `;ar` (busybox-w32: an applet after the `;` yields to a program of its
+  name on `PATH`), appended to a value you set.
 - On Windows, R's DLLs come from the environment's `Library\bin`.
   Without activation, start R as `<env>\Library\lib\R\bin\R.exe` or
   `Rscript.exe`, which put `Library\bin` on `PATH` first; `bin\x64\`'s
