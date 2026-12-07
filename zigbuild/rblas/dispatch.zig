@@ -776,6 +776,8 @@ test "no setting: every name from R's own, sessionInfo names libRblas-ref" {
 }
 
 test "a provider without dgemmtr_ and zgemmtr_: those two from R's own, counted" {
+    // Windows ARM64 refuses the openblas keyword (the next test but one).
+    if (os == .windows and builtin.cpu.arch == .aarch64) return error.SkipZigTest;
     host = fake.host;
     fake.reset("openblas");
     try testing.expectEqual(@as(f64, 1.0), callDdot());
@@ -783,6 +785,16 @@ test "a provider without dgemmtr_ and zgemmtr_: those two from R's own, counted"
     try testing.expect(slots[indexOf("dgemmtr_")] == @as(*const anyopaque, @ptrCast(&fake.refAny)));
     try testing.expect(slots[indexOf("dgemm_")] == @as(*const anyopaque, @ptrCast(&fake.provAny)));
     try testing.expectEqualStrings("", fake.saidText());
+}
+
+test "openblas on Windows ARM64: refused, one message, R's own" {
+    if (!(os == .windows and builtin.cpu.arch == .aarch64)) return error.SkipZigTest;
+    host = fake.host;
+    fake.reset("openblas");
+    try testing.expectEqual(@as(f64, 2.0), callDdot());
+    try testing.expect(std.mem.indexOf(u8, fake.saidText(), "not offered on Windows ARM64") != null);
+    try testing.expectEqual(@as(u32, 0), fake.opens.load(.monotonic));
+    try testing.expectEqualStrings("/t/R/lib/" ++ ref_file, provider());
 }
 
 test "a provider that does not load: one message, R's own" {
@@ -840,7 +852,9 @@ test "openblas: where it looks, per OS" {
 
 test "32 threads make the first call at once: one fill, every thread the provider's" {
     host = fake.host;
-    fake.reset("openblas");
+    // A provider file rather than the openblas keyword, which Windows
+    // ARM64 refuses: the test is about the first call, on every OS.
+    fake.reset("/t/conda/lib/libopenblas.so.0");
     const nt = 32;
     var go = std.atomic.Value(u32).init(0);
     var results: [nt]f64 = @splat(0);
