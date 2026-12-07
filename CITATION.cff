@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use r-zig in your work, please cite it as below."
+type: software
+title: "r-zig-pixi: R and R packages built with one toolchain, Zig, on six platforms"
+abstract: >-
+  R built with the Zig toolchain (zig cc and LLVM flang) for linux-64,
+  linux-aarch64, osx-64, osx-arm64, win-64 and win-arm64, with a
+  compiler toolchain that installs beside it, so R packages with C, C++,
+  Fortran, Rust or Go code build from source without Rtools, Xcode or a
+  system compiler. Distributed as conda packages, Python wheels and
+  standalone archives.
+authors:
+  - family-names: Queiroz
+    given-names: Lucio Rezende
+repository-code: "https://github.com/luciorq/r-zig-pixi"
+license: MIT
+keywords:
+  - R
+  - Zig
+  - LLVM flang
+  - compiler toolchain
+  - reproducible builds
+  - conda
+  - pixi
