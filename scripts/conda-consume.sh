@@ -13,9 +13,8 @@
 # (test-toolchain.R through activation, as a user's `pixi add
 # r-zig-toolchain` gets it; PHASE7 open point P a), base + R's
 # recommended packages (feat-recommended-packages), base + the tcltk
-# add-on (b13-recipe; win-arm64 too since build 15, b15-recipe T1) and, on
-# Windows where the recipe has it (build 15), r-zig-native-tools, the
-# transitional package (b15 decision ND-D2: it brings r-zig-build-tools).
+# add-on (b13-recipe; win-arm64 too since build 15, b15-recipe T1).
+# Build 15's r-zig-native-tools (empty, ND-D2) is gone in build 16.
 # Removing a group is the package manager's, and the files that move
 # between packages are the upgrade test's.
 . "$(dirname "$0")/env.sh"
@@ -73,19 +72,6 @@ tests="default:test-preflight.R compilers:test-compilers.R build-tools:test-buil
 if [ "$OS" = windows ]; then
   # r-zig-slim's Windows recipe test runs test-win.R before the preflight
   tests="default:test-win.R $tests"
-  # r-zig-native-tools (build 15's transitional package), when this
-  # checkout's recipe builds it (its test file is there)
-  if [ -f "$rec/test-native-tools.R" ]; then
-    cat >> "$T/pixi.toml" << EOF
-
-[feature.native-tools.dependencies]
-r-zig-native-tools = "*"
-
-[environments.native-tools]
-features = ["native-tools"]
-EOF
-    tests="$tests native-tools:test-native-tools.R"
-  fi
 fi
 # the zig cache conda-package's recipe tests filled (pixi.toml)
 export R_ZIG_TEST_ZIG_CACHE="$cache"

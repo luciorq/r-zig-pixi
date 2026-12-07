@@ -54,8 +54,9 @@ How the work is done:
   optional groups (compilers, build tools, extras) and add-ons (the
   recommended packages, tcltk). Since build 15 Windows' native tools
   are the build-tools group itself, on every channel (conda's
-  r-zig-native-tools is an empty package that brings it, for build
-  14's environments). A user installs only what they need.
+  r-zig-native-tools, build 14's, was an empty package that brought
+  it in build 15; build 16 drops it). A user installs only what they
+  need.
 - **Both zigs.** Everything works with conda-forge zig and with
   upstream zig (PyPI ziglang), the reference. A conda-forge quirk gets
   an isolated workaround.

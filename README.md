@@ -25,7 +25,6 @@ The same R on six platforms, through every channel:
 | | linux-64 | linux-aarch64 | osx-64 | osx-arm64 | win-64 | win-arm64 |
 |---|---|---|---|---|---|---|
 | conda packages on prefix.dev `universe`: r-zig-slim, -compilers, -build-tools, -extras, -toolchain, -recommended, -tcltk | yes | yes | yes | yes | yes | yes (r-zig-tcltk from build 15) |
-| conda: r-zig-native-tools, an empty package for build 14's environments | no | no | no | no | yes | yes |
 | Python wheels: r-zig, -compilers, -build-tools, -extras, -toolchain, -recommended (not on PyPI yet) | manylinux2014 | manylinux2014 | macOS 13 | macOS 13 | win_amd64 | win_arm64 |
 | standalone archives: the slim, minimal and full bases, their recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
 | linux binary package repository (experimental; not published yet) | yes | yes | no | no | no | no |
@@ -38,7 +37,7 @@ What differs, and why:
   its own console line editing. Memory profiling (`Rprofmem()`) is on in
   every Windows variant and off on unix, as in CRAN's R (Variants).
 - No r-zig-tcltk wheel: the wheels wrap the minimal variant, which has
-  no Tcl/Tk. r-zig-native-tools is conda only (Windows).
+  no Tcl/Tk.
 - The binary package repository serves linux only (`repo/README.md`).
 - `R_ZIG_SYSTEM_LIBS` (the distribution's libraries in `/usr`) is linux
   only.
@@ -186,9 +185,12 @@ pixi add r-zig-toolchain
   `PATH`, the same with the conda packages, the standalone archives and
   the wheels.
 - `r-zig-native-tools` (Windows): build 14's opt-in native set, which
-  is `r-zig-build-tools` itself since build 15. Build 15 keeps the name
+  is `r-zig-build-tools` itself since build 15. Build 15 kept the name
   as an empty package that depends on `r-zig-build-tools`; build 16
-  drops it.
+  drops it. An environment that has it keeps build 15's empty package,
+  which no package depends on, and which holds `r-zig-build-tools` (and
+  so R) at build 15: `pixi remove r-zig-native-tools`, then
+  `pixi add r-zig-build-tools` if the environment lacks it, moves on.
 
 r-zig-toolchain has the three groups from the start.
 
@@ -562,21 +564,18 @@ pixi run -e pkg conda-consume
 `conda-package` produces the packages,
 `dist/conda/<platform>/r-zig-slim-*.conda`, `r-zig-compilers-*.conda`,
 `r-zig-build-tools-*.conda`, `r-zig-extras-*.conda`,
-`r-zig-toolchain-*.conda`, `r-zig-recommended-*.conda`,
-`r-zig-tcltk-*.conda` and, on Windows, `r-zig-native-tools-*.conda`
-(build 14's name, now an empty package that brings
-`r-zig-build-tools`), via
+`r-zig-toolchain-*.conda`, `r-zig-recommended-*.conda` and
+`r-zig-tcltk-*.conda`, via
 `rattler-build`, using this repo's own recipe (`recipe/recipe.yaml`), and
 tests each one in a fresh environment of its own. Useful for testing a
 change to the build before publishing, or for producing a package for a
 platform not published upstream. Each run empties `dist/conda` first, so
 the previous run's packages do not survive it. `conda-consume` then
 installs them as a user does: a fresh pixi workspace from `dist/conda`,
-with `r-zig-slim` alone, with each group, with `r-zig-toolchain` and
-with `r-zig-recommended`, with `r-zig-tcltk` and, on Windows, with
-`r-zig-native-tools`, each in an environment of its own, where it
-runs the recipe's tests through pixi's activation. CI runs
-both on every `conda-package` leg, before the publish.
+with `r-zig-slim` alone, with each group, with `r-zig-toolchain`,
+with `r-zig-recommended` and with `r-zig-tcltk`, each in an environment
+of its own, where it runs the recipe's tests through pixi's activation.
+CI runs both on every `conda-package` leg, before the publish.
 
 ### Publish to your own channel
 
@@ -811,9 +810,7 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
 | `r-zig-recommended` | R's 15 recommended packages, built for minimal | `r-zig` | r-zig-recommended |
 
-No wheel: r-zig-tcltk (the minimal profile has no Tcl/Tk), and on
-Windows r-zig-native-tools (conda only, an empty package for build 14's
-environments; the build-tools wheel is the same set).
+No wheel: r-zig-tcltk (the minimal profile has no Tcl/Tk).
 
 `r-zig` (import name `r_zig`) installs packages that need no compiling.
 r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)

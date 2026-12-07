@@ -221,8 +221,12 @@ next build number (final review REL-3).
    -recommended and -tcltk, seven per subdir, six on win-arm64 (no
    r-zig-tcltk there). Build 14 adds r-zig-native-tools on Windows: seven per unix subdir, eight on win-64, seven on win-arm64. Build 15
    adds r-zig-tcltk on win-arm64 (conda-forge's tk 8.6.13, b15-recipe):
-   seven per unix subdir, eight on win-64 and on win-arm64. The staging
-   output r-zig-build is not published.
+   seven per unix subdir, eight on win-64 and on win-arm64. Build 16
+   drops r-zig-native-tools (empty since build 15; ND-D2, B16-D78):
+   seven per subdir on every platform (slim, compilers, build-tools,
+   extras, toolchain, recommended, tcltk); an environment that has
+   it keeps build 15's. The staging output r-zig-build is not
+   published.
 2. A fresh environment from universe only (no local channel, fresh
    caches), universe listed before conda-forge (README's `--prepend`):
    `pixi add r-zig-slim r-zig-toolchain`, R starts,

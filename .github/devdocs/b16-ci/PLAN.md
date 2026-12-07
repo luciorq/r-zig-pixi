@@ -149,6 +149,7 @@ dispatch compares with its push run (CONVENTIONS.md, Skip tags).
 | CI-D15 | path filters on a stacked top pull request (review B1, B2): its diff is against the lower branch, so gen-config's `paths` miss a lower pull request's capture change, and a top pull request with docs only starts no full tier; retargeting fires `edited`, which no workflow takes | a retarget the top pull request to main before the `full-ci` label (a wave step); b add `edited` to the types; c gen-config also on lower pull requests' diffs | a: no YAML change, one rule; the label's `labeled` run then reads the whole wave's diff | implementer default (pending the user's menu), 2026-12-07 |
 | CI-D16 | a repro run given to release.yaml (review A2): it passed the event and branch checks and failed later, at the conda-publish or file-set check | a refuse it at the first check: a run whose `repro compare` job ran is the push tier; b leave it to the later checks | a (commit 8) | implementer default (pending the user's menu), 2026-12-07 |
 | CI-D17 | a cancelled run of `event.before` (review B6: `full-ci` added while the push-tier run of the same head runs cancels it, and the next docs-only push reruns the full tier) | a keep 1b a's rule (every non-skipped run green), the wave step adds the label after the push-tier run finished; b ignore a cancelled run when a later run of the same head succeeded | a: the rule as the user decided it; it only costs a rerun | implementer default (pending the user's menu), 2026-12-07 |
+| B16-D78 | r-zig-native-tools, empty since build 15 (b15-native ND-D2), still built by the build-16 recipe while README says build 16 drops it | a this stack drops it in the bump's second commit (the output, its test, conda-consume's environment, README's lines, RELEASE.md's counts; CI needed); b README says a later build drops it | a: ND-D2 planned the drop for build 16, an empty package has nothing left to ship, and no package depends on it (an environment that has it keeps build 15's) | user, 2026-12-07 |
 
 ## Static checks of this branch (gamma; no build)
 
@@ -220,4 +221,9 @@ pull request is the top of the stack: the merge rule above applies to
 it, not to this one. Open (the user's call): README says build 16 drops
 r-zig-native-tools (b15-native ND-D2), but the build-16 recipe still
 builds it; either this stack drops the output, its test and README's
-lines (CI needed), or README says a later build drops it.
+lines (CI needed), or README says a later build drops it. Decided
+2026-12-07 (B16-D78, the user): this stack drops it, in the bump's
+second commit (the output, recipe/test-native-tools.R, conda-consume's
+native-tools environment, README's lines and RELEASE.md's After 1
+counts: seven per subdir on every platform), as ND-D2 planned: the
+package has been empty since build 15 (decisions table, B16-D78).
