@@ -17,9 +17,11 @@ name: build-r
 # pull requests merge through it, B16-D45) or a lone hotfix alike, with
 # no push between that run and the merge; so a push to main runs the
 # push tier only, and conda-package runs before the merge, not after.
-# Only a manual dispatch on main publishes, in the conda-publish job, after all six
-# conda-package jobs passed and while the repository variable
-# CONDA_PUBLISH is `true`: a release switch, set for a build-number
+# A repro dispatch (the repro input) is the push tier plus a compare
+# with main's push run of the same commit, once per wave (PLAN.md).
+# Only a manual dispatch on main publishes, in the conda-publish job,
+# after all six conda-package jobs passed and while the repository
+# variable CONDA_PUBLISH is `true`: a release switch, set for a build-number
 # bump's publish and deleted after it (that job says why). A push never
 # publishes.
 # Both tiers' legs wait for the toolchain job (6 jobs, one per
@@ -60,6 +62,15 @@ on:
         description: Runner for the linux-64 legs
         type: string
         default: ubuntu-latest
+      # b16 CI shape 7a: once per wave, on main at the wave's merge commit
+      # (`gh workflow run build.yaml --ref main -f repro=true`), after main's
+      # push run of that commit finished. A pull request's run builds its
+      # test merge commit, never the same commit as a dispatch, so main's
+      # push run is the run to compare with.
+      repro:
+        description: 'The push tier only (13 jobs), then compare its archives and wheels with main''s push run of the same commit (the compare job); no full legs, no conda-package'
+        type: boolean
+        default: false
 
 # A newer push to a pull request cancels its older run (the group is the
 # pull request's number): the old commit's result no longer matters.
@@ -235,7 +246,9 @@ jobs:
       # (chore-env-ci M-5). And on every minimal leg, every tier: the
       # r-zig-recommended wheel is built from them (make-wheel.py needs
       # them; b15-wheel W6, decision WD3 a; about 3 min on linux-64).
-      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+      # A repro dispatch is the push tier: none on default (as the push
+      # run it is compared with).
+      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && ((github.event_name == 'workflow_dispatch' && !inputs.repro) || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
 
   # The full tier's other 16 legs, on the same runners: full on all six,
   # openblas on all but windows-11-arm, and minimal on the five build
@@ -249,15 +262,16 @@ jobs:
   # b15-blas OB5-R2 c, backlog N15-21). The Windows legs
   # take build's Windows build_args and timeouts (see there). Only on
   # a pull request labelled `full-ci` (its `labeled` event, then every
-  # push while the label stays) and on a manual dispatch. It needs the
-  # toolchain job as build does, with !cancelled() for the same reason.
+  # push while the label stays) and on a manual dispatch, but a repro
+  # one (the push tier). It needs the toolchain job as build does, with
+  # !cancelled() for the same reason.
   build-full:
     name: ${{ matrix.os }}
     needs: [changes, toolchain]
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
       needs.changes.outputs.code != 'false' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && !inputs.repro) ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
         (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     strategy:
@@ -306,6 +320,58 @@ jobs:
       # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
       recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
 
+  # Archive reproducibility (b16 CI shape 7a): a repro dispatch's
+  # archives and wheels against main's push run of the same commit, both
+  # the push tier with upstream zig and one SOURCE_DATE_EPOCH, the
+  # commit's time (scripts/repro-compare.py: the toolchain group archives
+  # must be the same bytes; the base, recommended and wheel archives may
+  # differ only by the known members of b15-release F59 and F60, backlog
+  # N15-4). After every leg passed; the push run must have finished with
+  # success, and its standalone artifacts last 7 days. A red compare shows
+  # on main before any release dispatch.
+  compare:
+    name: repro compare
+    needs: build
+    if: >-
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      github.event_name == 'workflow_dispatch' && inputs.repro &&
+      needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: main's push run of this commit
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yaml/runs?event=push&head_sha=$SHA&per_page=100" \
+            --jq '.workflow_runs[] | [.id, .head_branch, .status, (.conclusion // "none")] | @tsv')"
+          echo "build.yaml push runs at $SHA (id, branch, status, conclusion):"
+          echo "${runs:-(none)}"
+          run="$(awk -F'\t' '$2 == "main" && $3 == "completed" && $4 == "success" { print $1; exit }' <<< "$runs")"
+          [ -n "$run" ] || { echo "::error::no successful push run of build.yaml on main at $SHA: dispatch repro on main at a commit whose push run passed (a docs-only commit has none)"; exit 1; }
+          echo "run_id=$run" | tee -a "$GITHUB_OUTPUT"
+      - name: This run's archives and wheels
+        uses: actions/download-artifact@v8
+        with:
+          path: repro/dispatch
+      - name: The push run's archives and wheels
+        uses: actions/download-artifact@v8
+        with:
+          path: repro/push
+          run-id: ${{ steps.push.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Compare (scripts/repro-compare.py)
+        run: python3 scripts/repro-compare.py repro/push repro/dispatch --summary "$GITHUB_STEP_SUMMARY"
+
   # conda-forge-style package (rattler-build) — always the slim variant
   # regardless of matrix.env above, since recipe/build.sh never sets
   # R_BUILD_VARIANT. A from-scratch build in its own isolated sandbox, so
@@ -316,13 +382,14 @@ jobs:
   # is decommissioned (2026-09-19; see CI_SELF_HOSTED_PLAN.md's closing
   # note). It builds and tests the packages and uploads nothing: the
   # conda-publish job below does, from this job's artifacts.
-  # The full tier only (b16 CI shape 3b): every manual dispatch (the
-  # release's too, with conda-publish) and a pull request labelled
-  # `full-ci`, not a push to main; the merge rule above puts it before
-  # each merge. It stays in this workflow: conda-publish needs it in the
-  # same run, and prefix.dev's trusted publisher names build.yaml. Until
-  # build 16 it also ran on every push to main and, through a packaging
-  # job, on every pull request whose files touched what it builds from.
+  # The full tier only (b16 CI shape 3b): every manual dispatch but a
+  # repro one (the release's too, with conda-publish) and a pull
+  # request labelled `full-ci`, not a push to main; the merge rule above
+  # puts it before each merge. It stays in this workflow: conda-publish
+  # needs it in the same run, and prefix.dev's trusted publisher names
+  # build.yaml. Until build 16 it also ran on every push to main and,
+  # through a packaging job, on every pull request whose files touched
+  # what it builds from.
   # !cancelled(), because changes is skipped on most events, and a job
   # whose need was skipped is skipped too unless its condition has a
   # status function.
@@ -335,7 +402,7 @@ jobs:
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
       needs.changes.outputs.code != 'false' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && !inputs.repro) ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
         (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     runs-on: ${{ matrix.runner }}

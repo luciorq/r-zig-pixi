@@ -131,10 +131,15 @@ jobs:
           echo "run $RUN_ID: $path, $event on $branch at $run_sha, $conclusion"
           [ "$path" = .github/workflows/build.yaml ] || die "run $RUN_ID is $path's, not build.yaml's"
           # a dispatch on main is the full tier (all six platforms, every
-          # flavor) and the only run with a conda-publish job
+          # flavor) and the only run with a conda-publish job, except a
+          # repro dispatch (-f repro=true), the push tier: its compare job
+          # ran (b16-ci CI-D16)
           [ "$event" = workflow_dispatch ] || die "run $RUN_ID is a $event run, not a dispatch (the full tier)"
           [ "$branch" = main ] || die "run $RUN_ID is on $branch, not main"
           [ "$conclusion" = success ] || die "run $RUN_ID concluded $conclusion"
+          repro="$(gh api --paginate "repos/$R/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "repro compare" and .conclusion != "skipped") | .id')"
+          [ -z "$repro" ] || die "run $RUN_ID is a repro dispatch (the push tier, no full legs): take a full dispatch's run"
           # The run's code is this dispatch's, or main moved on with
           # records and docs only (the release record, a README fix).
           if [ "$run_sha" != "$GITHUB_SHA" ]; then
