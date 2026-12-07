@@ -43,8 +43,10 @@ excepted), and that every wheel says the same version.
   and PyPI: release.yaml stops unless all six platforms' files are
   there, exactly the expected set.
 - **Both zigs.** conda-forge zig and upstream zig (PyPI ziglang) must
-  both pass on the release code: the `upstream-zig` label run is a
-  release gate, not optional.
+  both pass on the release code: build-r builds every leg with upstream
+  zig, the zig of the standalone archives and wheels (B16-D58), and the
+  `full-ci` label also runs conda-zig.yaml, conda-forge zig's gate, which
+  is not optional (b16-ci/PLAN.md).
 - **The other channels take the run that published conda.** The GitHub
   Release and PyPI are made from that run's artifacts (nothing is
   rebuilt), and PyPI only from a published GitHub Release, whose
@@ -84,8 +86,9 @@ excepted), and that every wheel says the same version.
 
 ## Before
 
-1. The release code is on one sha: a release PR with the `full-ci` and
-   `upstream-zig` labels (build-r full tier and upstream-zig), plus the
+1. The release code is on one sha: a release PR with the `full-ci`
+   label (build-r full tier and the conda-zig gate; since build 16 the
+   only label, b16-ci/PLAN.md), plus the
    stress gate's four dispatches on it (stress/README.md, "The release
    gate": strict legs for conda-forge's zig on both distributions,
    upstream zig, and the full and openblas variants) and the Windows on
@@ -159,7 +162,7 @@ between. R is the dispatch's run id, N the build number.
    checksums, requirements, quarantine and Mark of the Web, source; the
    changes from NOTES.md when it was on main).
 7. Publish it: `gh release edit v4.6.2-N --draft=false --latest`. This
-   creates the tag at the run's commit, which starts upstream-zig.yaml
+   creates the tag at the run's commit, which starts conda-zig.yaml
    (`v*` tags) on that commit: an expected, redundant confirmation.
 8. `gh workflow run release-check.yaml --ref main -f tag=v4.6.2-N` (github).
 9. PyPI: `gh workflow run release.yaml --ref main -f run_id=R -f tag=v4.6.2-N -f github=false -f pypi=pypi`,

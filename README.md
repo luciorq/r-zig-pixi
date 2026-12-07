@@ -1140,26 +1140,34 @@ install section names universe's newest build).
 There is no self-hosted fleet — the former gamma/omicron/kappa runners
 were decommissioned in September 2026 and fully removed on 2026-09-24.
 Docs-only changes (`*.md`, `.github/devdocs/`, `LICENSE`) skip the
-workflow.
+workflow; on a pull request that changed code, a push that adds only
+docs since a green run of the workflow runs one small `changes` job and
+skips the rest (`.github/workflows/changes.yaml`).
 
-The full matrix above runs only on request: on a pull request labelled
-`full-ci` and on a manual dispatch (`pixi run ci-trigger` for main, `gh
-workflow run build.yaml --ref <branch>` for a branch). Every other pull
-request push and every push to `main` runs the core tier: `default` on
-all six platforms and `minimal` on linux-64 (7 legs; the full tier has
-23: `default`, `full` and `minimal` on all six, `openblas` on all but
-windows-11-arm). `conda-package`
-also runs on every push to `main` (build and test only), and on a pull
-request that changes `recipe/`, `pixi.toml`, `pixi.lock`, `build.zig`,
-`zigbuild/`, `scripts/` or the workflows. See
-`.github/devdocs/chore-ci-tiers/PLAN.md`.
+Two tiers (build 16, `.github/devdocs/b16-ci/PLAN.md`). Every pull
+request push and every push to `main` runs the push tier: the
+`toolchain` job and `default` on all six platforms, and `minimal` on
+linux-64 (13 jobs), all built with upstream zig, the ziglang.org release
+(PyPI's `ziglang`, `pixi run fetch-zig`), which the toolchain groups and
+the wheels ship. The full tier runs on a pull request labelled `full-ci`
+(when the label is added, then on every push while it stays) and on a
+manual dispatch (`pixi run ci-trigger` for main, `gh workflow run
+build.yaml --ref <branch>` for a branch): all 23 legs (`default`,
+`full` and `minimal` on all six, `openblas`, the BLAS provider check,
+on all but windows-11-arm) and `conda-package`; on the same label the
+`conda-zig` workflow builds `default` on all six with conda-forge's zig
+(the zig the conda packages are built with), and `gen-config` runs when
+the pull request touches its paths. `full-ci` is the only label. A pull
+request merges to `main` only with a green `full-ci` run on its head;
+stacked pull requests merge through the top one.
 
 The build legs of both tiers wait for the `toolchain` job
 (`.github/workflows/toolchain.yaml`), six legs, one per platform. Each
 runs the toolchain build's unit tests (`toolchain-test`), makes the
 toolchain tree and its three group archives (`package-toolchain`), checks
 the tree (`verify-toolchain`) and uploads the archives as the artifact
-`toolchain-<OS>-<arch>` (for example `toolchain-Linux-X64`). Every build
+`toolchain-<OS>-<arch>-upstream` (for example `toolchain-Linux-X64-upstream`;
+`conda-zig`'s without `-upstream`). Every build
 leg downloads its platform's archives first and unpacks them
 (`unpack-toolchain`), so `contract` compiles in the compile tree. The
 packaging legs (`default`, `minimal` and `full`) run `verify-package`: the base archive, then the five scenarios with the
@@ -1168,8 +1176,8 @@ packages' archive over it when the leg made one; with the compilers
 group; with the build-tools group; with the extras group; and the
 archives extracted by the OS's own tools into a non-ASCII path, used,
 then moved). They upload the base archive and the recommended
-packages' archive as `standalone-<env>-<runner>` (for example
-`standalone-default-macos-latest`). The base and recommended archives
+packages' archive as `standalone-<env>-<runner>-upstream` (for example
+`standalone-default-macos-latest-upstream`). The base and recommended archives
 are kept 30 days from a dispatch (a release takes them from that run)
 and 7 days from other runs, the group archives 30; a release
 (release.yaml) publishes them. A platform whose `toolchain` leg fails
@@ -1190,17 +1198,19 @@ F60). `conda-package` does not set it: rattler-build gives the recipe
 its own. A local `pixi run package` takes `SOURCE_DATE_EPOCH` when it
 is set, else the checkout's HEAD commit time.
 
-`upstream-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
-shared by both workflows) on `default` for all six runners
-with upstream zig (`pixi run fetch-zig`), after a
-`toolchain` job of its own built with upstream zig (its artifacts' names
-end in `-upstream`). It is a release gate, not per-commit CI: it runs on
-demand (`gh workflow run upstream-zig.yaml`), for `v*` tags, and on pull
-requests labelled `upstream-zig`. Every commit already compiles packages
-with upstream zig through the wheel tests, whose compiler is PyPI's
-`ziglang`.
+`conda-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
+shared by both workflows) on `default` for all six runners with
+conda-forge's zig, the env's, after a `toolchain` job of its own built
+with it (`build`'s artifacts' names end in `-upstream`, its don't). It
+is the once-per-wave gate of the zig conda users compile with: on pull
+requests labelled `full-ci`, on demand (`gh workflow run
+conda-zig.yaml`) and for `v*` tags. Until build 16 it was
+`upstream-zig`, the same legs with upstream zig on an `upstream-zig`
+label, while `build` used conda-forge's zig. A dispatch of `build.yaml`
+on `main` with `-f repro=true`, once per wave, runs the push tier and
+compares its archives with `main`'s push run of the same commit.
 
-The build, upstream-zig, stress, repo, release-check, win-binary and
+The build, conda-zig, stress, repo, release-check, win-binary and
 gen-config workflows are gated behind one repo variable, an emergency
 kill switch rather than a cost control (hosted runners are free for
 this public repo); release (its own switch, below) does not read it:

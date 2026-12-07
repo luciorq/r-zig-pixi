@@ -76,8 +76,11 @@ request whose head already ran CI on the same tree, so that main does
 not run it twice. Never on a commit pushed to a pull request (as its
 newest commit it skips the whole push: #15's merge of main went
 untested that way), and not on docs-only commits, which the workflows'
-path filters skip already (chore-ci-tiers CI1). The user,
-2026-11-26 (chore-review-consistency M2).
+path filters skip already (chore-ci-tiers CI1; on a pull request that
+changed code, the changes job, b16-ci). Not on a wave's merge commit
+either: the repro dispatch compares its archives with main's push run of
+that commit (b16-ci CI-D9). The user, 2026-11-26
+(chore-review-consistency M2).
 
 ## Commit messages
 
