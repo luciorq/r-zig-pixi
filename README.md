@@ -1074,6 +1074,24 @@ on Windows on ARM compiled for x64 against an arm64 R. The scripts stop
 when pixi installed the environment for another platform than the
 machine's (an emulated one, such as win-64 on Windows on ARM).
 
+### zig-* libraries first, linux C++ with libc++, and R_ZIG_ENV_LIBS
+
+libs-zig-pixi's `zig-*` conda packages hold static libraries built with
+zig in `<env>/zig-libs/<triple>` (`x86_64-linux-gnu`, `aarch64-linux-gnu`,
+`x86_64-macos`, `aarch64-macos`, `<arch>-windows-gnu`). When one is
+installed, rzig searches its headers and archives before the
+environment's own on every OS, every `R CMD` puts its `.pc` files first
+on `PKG_CONFIG_PATH` and its `bin/` last on `PATH` (unix:
+`etc/Rcmd_environ`, as Windows' `Rcmd_environ`: every `R CMD`
+subcommand and what it starts, not plain R sessions; with no zig-*
+package installed only `R_ZIG_LIBS`, the directory's path, is exported)
+and CMake's toolchain file puts it first on
+`CMAKE_PREFIX_PATH`. Linux and macOS links also take zig-libiconv's
+`libiconv.a`, as packages compile `iconv_open` as `libiconv_open`. On
+linux a package's shared library does not export the symbols of the
+zig-libs archives it links (a version script in rzig's cache), so it
+calls its own copies.
+
 ## CI
 
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain

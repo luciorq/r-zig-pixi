@@ -529,6 +529,62 @@ else
     has_line "$TREE/$rh/etc/Renviron" "$l" || bad="$bad
   $rh/etc/Renviron lacks: $l"
   done
+  # zig-libs (b16 T9, B16-D49, B16-D56): etc/Rcmd_environ, which bin/Rcmd
+  # sources for every R CMD and plain R sessions never read, gives R CMD
+  # R_ZIG_LIBS, zig-libs' .pc files first and its bin after PATH, each
+  # only when the directory exists, unless R_ZIG_ENV_LIBS (linux: or
+  # R_ZIG_SYSTEM_LIBS) is on; etc/Renviron sets none of it (R-D62/R-D63)
+  case "$PLAT" in
+    linux-64) zl_triple=x86_64-linux-gnu ;;
+    linux-aarch64) zl_triple=aarch64-linux-gnu ;;
+    osx-64) zl_triple=x86_64-macos ;;
+    osx-arm64) zl_triple=aarch64-macos ;;
+  esac
+  rce="$TREE/$rh/etc/Rcmd_environ"
+  rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}"; do'
+  [ "$OS" = linux ] && rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}" "${R_ZIG_SYSTEM_LIBS}"; do'
+  for l in "R_ZIG_LIBS=\"\${R_HOME}/../../zig-libs/$zl_triple\"" '_rz_on=' "$rz_for" \
+    '  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac' 'done' \
+    'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then' \
+    '  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"' '  export PKG_CONFIG_PATH' \
+    'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/bin"; then' \
+    '  PATH="${PATH}:${R_ZIG_LIBS}/bin"' '  export PATH' 'fi' 'unset _rz_on _rz_v' 'export R_ZIG_LIBS'; do
+    has_line "$rce" "$l" || bad="$bad
+  $rh/etc/Rcmd_environ lacks: $l"
+  done
+  for sh_ in sh dash bash; do
+    command -v "$sh_" > /dev/null 2>&1 || continue
+    "$sh_" -n "$rce" 2> /dev/null || bad="$bad
+  $rh/etc/Rcmd_environ is not valid $sh_"
+  done
+  grep -qxF '  . "${R_HOME}/etc${R_ARCH}/Rcmd_environ"' "$TREE/$rh/bin/Rcmd" || bad="$bad
+  $rh/bin/Rcmd does not source etc/Rcmd_environ (patch 0008)"
+  if grep -E '^(R_ZIG_LIBS|PKG_CONFIG_PATH|PKG_CONFIG_LIBDIR)=' "$TREE/$rh/etc/Renviron" > /dev/null; then
+    bad="$bad
+  $rh/etc/Renviron sets zig-libs' variables (R's sessions must not get them): $(grep -E '^(R_ZIG_LIBS|PKG_CONFIG_PATH|PKG_CONFIG_LIBDIR)=' "$TREE/$rh/etc/Renviron" | tr '\n' ' ')"
+  fi
+  # what it gives R CMD, the switch off and on (sh, as bin/Rcmd): with
+  # zig-libs' directories (a scratch R_HOME beside them), and without
+  # them, where R CMD's environment stays as it was (review finding 3)
+  rz_sh="$(command -v sh)"
+  rz_d="$(mktemp -d)"
+  mkdir -p "$rz_d/lib/R" "$rz_d/zig-libs/$zl_triple/lib/pkgconfig" "$rz_d/zig-libs/$zl_triple/bin"
+  rz_z="$rz_d/lib/R/../../zig-libs/$zl_triple"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|/p:$rz_z/bin" ] || bad="$bad
+  $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z|unset|/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"
+  rm -rf "$rz_d"
+  rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
+  [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ without zig-libs changes R CMD's PKG_CONFIG_PATH or PATH: '$rz_got'"
+  # r-zig.cmake: zig-libs on CMAKE_PREFIX_PATH, R's env's first, unless the switch
+  has_line "$TREE/$rh/etc/r-zig.cmake" "  list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
+    has_line "$TREE/$rh/etc/r-zig.cmake" "    list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
+    grep -qF 'if(NOT "$ENV{R_ZIG_ENV_LIBS}" MATCHES "^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss])$"' "$TREE/$rh/etc/r-zig.cmake" || bad="$bad
+  $rh/etc/r-zig.cmake does not add the environments' zig-libs/$zl_triple under the R_ZIG_ENV_LIBS switch"
 fi
 if [ -n "$bad" ]; then
   echo "error: the build tools' lines are not build.zig's:$bad" >&2
@@ -593,7 +649,7 @@ fi
 if [ "$OS" = windows ]; then
   echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, bin/toolchain after them, busybox's ar applet yielding to its ar.exe, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else
-  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}"
+  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}; etc/Rcmd_environ (every R CMD's, not plain R sessions') puts zig-libs/$zl_triple's .pc files first and its bin last when there, unless R_ZIG_ENV_LIBS; r-zig.cmake the same"
 fi
 
 # unix: no empty element in a search path R sets (SEC-1). The loader

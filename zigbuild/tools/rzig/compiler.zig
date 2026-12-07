@@ -9,6 +9,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
+const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const cmdline = @import("cmdline.zig");
 const darwin = @import("darwin.zig");
@@ -24,7 +25,10 @@ const strip = @import("strip.zig");
 const target = @import("target.zig");
 const libstdcxx = @import("libstdcxx.zig");
 const system_libs = @import("system_libs.zig");
+const envlibs = @import("envlibs.zig");
+const ziglibs = @import("ziglibs.zig");
 const rust = @import("rust.zig");
+const response_file = @import("response.zig");
 const Args = cmdline.Args;
 
 pub const Lang = enum { c, cxx };
@@ -42,7 +46,9 @@ pub const Lang = enum { c, cxx };
 ///          [Windows DLL link: -lws2_32 -lkernel32
 ///          -lapi-ms-win-core-synch-l1-2-0] [Windows C image link:
 ///          -lunwind] [linux C++: libstdc++'s
-///          headers, -D_GLIBCXX_SYSHDR, its runtime's paths]
+///          headers, -D_GLIBCXX_SYSHDR, its runtime's paths | linux-libcxx
+///          C shared link: -lc++] [linux and macOS link: zig-libs'
+///          libiconv.a]
 ///          [-L<SDK>/usr/lib | linux, R_ZIG_SYSTEM_LIBS: -idirafter
 ///          /usr/include/<multiarch> -idirafter /usr/include, links: the
 ///          host's library directories' -L]
@@ -106,6 +112,14 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     const soname = try sonameFlag(ctx, args);
     const undefined_version = ctx.os == .linux and !cmdline.compileOnly(args) and cmdline.anyContains(args, "-version-script");
     const fini = if (ctx.os == .linux and dso_fini.wanted(args)) try linkObject(ctx, dso_fini.file, dso_fini.consequence) else null;
+    // linux C++ with zig's libc++ (envlibs.libcxx): a C++ command, or one
+    // that names a C++ runtime (a C link of C++ objects), as the caller
+    // gave it
+    const cxx_libcxx = ctx.os == .linux and envlibs.libcxx(ctx) and (lang == .cxx or libstdcxx.namesRuntime(args));
+    // and on its shared links the marker R's loader reads (b16 T9, design
+    // F b; rzig's build.zig markerObject, patch 0022): not on C links, not
+    // under R_ZIG_ENV_LIBS (build 15's commands)
+    const marker = if (cxx_libcxx and dso_fini.wanted(args)) try linkObject(ctx, cxx_marker.file, cxx_marker.consequence) else null;
     // Windows: the CFG stub is x86_64 code, the cache flush aarch64's;
     // aarch64 CFG needs no stub (cfguard.zig)
     const cfg = if (ctx.os == .windows and cfguard.wanted(args)) switch (ctx.arch) {
@@ -123,17 +137,32 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     }
     // Windows: a zig-libs -I (LOCAL_SOFT's) searched after zig's headers
     if (ctx.os == .windows) args = try windows.demoteZigLibs(ctx, args);
+    // unix, R_ZIG_ENV_LIBS on: no zig-libs path from the caller either
+    // (b16 T9 R5: a pkg-config answer from an R CMD whose shell had not
+    // seen the switch, set only in ~/.Renviron)
+    if (envlibs.on(ctx)) args = try dropZigLibs(ctx, args);
     args = try envFlags(ctx, args);
     // linux: libstdc++ for all C++ (libstdcxx.zig). The caller's
     // -lstdc++ and -lgcc_s become the runtime's paths on every link, C
     // links too; a C++ command gets the headers and the runtime, after
     // the environments' -I, as gcc searches -I before its C++ headers.
+    // An rzig built with linux-libcxx: zig's libc++ instead, as macOS and
+    // Windows, unless R_ZIG_ENV_LIBS is on (envlibs.zig; b16 T9, B16-X1).
     var cxx: libstdcxx.Flags = .{};
     if (ctx.os == .linux) {
         const rt = try libstdcxx.runtime(ctx);
-        args = try libstdcxx.rewriteLibs(ctx, args, rt);
-        if (libstdcxx.isCxx(lang == .cxx, args)) cxx = try libstdcxx.flags(ctx, args, rt);
+        if (envlibs.libcxx(ctx)) {
+            args = try libstdcxx.toLibcxx(ctx, args, rt, lang == .c and cmdline.anyWord(args, "-shared"));
+        } else {
+            args = try libstdcxx.rewriteLibs(ctx, args, rt);
+            if (libstdcxx.isCxx(lang == .cxx, args)) cxx = try libstdcxx.flags(ctx, args, rt);
+        }
     }
+    // linux and macOS: zig-libiconv's archive on links (b16 T9, B16-D51)
+    const iconv = try iconvArchive(ctx, args);
+    // linux shared links: zig-libs archives' symbols local, not exported
+    // (b16 T9 review finding 4; ziglibs.hideScript)
+    const hide = if (envlibs.on(ctx)) null else try ziglibs.hideScript(ctx, args, iconv);
     // after envFlags: an -l, -lomp included, resolves in its directories
     var implib: Args = &.{};
     if (ctx.os == .windows) {
@@ -201,9 +230,9 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     if (undefined_version) try out.append(a, "-Wl,--undefined-version");
     // -g0 leaves the DWARF of zig's own libc++, libc++abi and libunwind,
     // which zig builds with debug info whatever the caller asks: 4 to 6 MB
-    // in every linux C++ package (stress round 2, Z10's residual; linux
-    // C++ links gcc's libstdc++.so.6 since feat-linux-libstdcxx, so libc++
-    // is macOS's and Windows'); on macOS, the debug map of zig's compiler_rt, which names build paths
+    // in every linux C++ package (stress round 2, Z10's residual; again
+    // since b16 T9, B16-D54, outside R_ZIG_ENV_LIBS); on macOS, the debug
+    // map of zig's compiler_rt, which names build paths
     // (rel11: Matrix.so). So linux and macOS links strip all debug info
     // when nothing asks for it: no -g option (-g0's test) and no input
     // object with debug info (one compiled with -g whose link line has
@@ -211,6 +240,7 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // on a command that does not link (--version, -print-*, a header's -o).
     if (strip_debug) try out.append(a, "-Wl,--strip-debug");
     if (fini) |o| try out.append(a, o);
+    if (marker) |o| try out.append(a, o);
     // zig's MinGW runtime lacks x86_64's __guard_dispatch_icall_dummy
     // (stress round 2, Z11: magick's bundle; cfguard.zig), and its aarch64
     // compiler_rt __clear_cache (finding 36: the same bundle's libffi;
@@ -222,7 +252,25 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     try out.appendSlice(a, cxx.pre);
     try out.appendSlice(a, args);
     try out.appendSlice(a, cxx.post);
+    if (iconv) |p| try out.append(a, p);
+    if (hide) |p| {
+        try out.append(a, try ctx.fmt("-Wl,--version-script={s}", .{p}));
+        // names the link does not take (members no input needs)
+        try out.append(a, "-Wl,--undefined-version");
+        if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s}: zig-libs archives' symbols not exported", .{p});
+    }
     try out.appendSlice(a, link_last);
+    // RZIG_TRACE, unix links: which file each -l binds (b16 T9), as
+    // windows.libs says it on Windows: stress.R's zig-libs column
+    if ((ctx.os == .linux or ctx.os == .macos) and !cmdline.compileOnly(out.items) and ctx.on("RZIG_TRACE")) try traceLibs(ctx, out.items[1..]);
+    // linux C++ with zig's libc++, a shared link whose code uses the C++
+    // API of a library built with gcc's libstdc++ (conda-forge's, the
+    // system's): say what builds it (b16 T9, B16-D54). The link may
+    // succeed and the package fail at load. Not for a C API alone, nor an
+    // executable (review 2 finding 1; ziglibs.libstdcxxLibrary).
+    if (cxx_libcxx and !cmdline.compileOnly(out.items) and libstdcxx.hasInput(out.items)) {
+        if (try ziglibs.libstdcxxLibrary(ctx, out.items[1..])) |u| ctx.warn("warning: this library uses the C++ API of {s} ({s}), which was built with gcc's libstdc++ (conda-forge's or the system's C++ libraries), and C++ on linux links zig's libc++: such a package fails at load (undefined std::__1 or __cxx11 symbols). R_ZIG_ENV_LIBS=1 (etc/Renviron.site or ~/.Renviron; then reinstall the library's C++ packages) builds against the conda-forge/system C++ libraries with libstdc++", .{ u.library, u.scope });
+    }
     if (rsp.file) |f| {
         const repacked = try rust.repack(ctx, out.items, f);
         // RZIG_TRACE: that rustc passed its words in a response file, so a
@@ -419,6 +467,13 @@ fn linkObject(ctx: *Ctx, file: []const u8, consequence: []const u8) !?[]const u8
     return null;
 }
 
+/// The C++ runtime marker beside rzig on linux (rzig's build.zig
+/// markerObject, objects/cxx_libcxx.zig; b16 T9, design F b).
+const cxx_marker = struct {
+    const file = "cxx_libcxx.o";
+    const consequence = "R cannot tell at load that this library's C++ is zig's libc++ (patch 0022's check)";
+};
+
 /// linux's target for rzig's own architecture (target.zig), which the
 /// tests compare with.
 pub const linux_target = target.zig(.linux, .own).?;
@@ -452,8 +507,8 @@ fn sonameFlag(ctx: *Ctx, args: Args) !?[]const u8 {
 const windows_headers_always = true;
 
 /// The environments' flags (environment.zig), each only when its directory
-/// exists, R's own environment first (on Windows after its zig-libs, item
-/// 4, as R_ZIG_EXTRA_ENV's), then the toolchain's openmp/ (when
+/// exists, R's own environment first (after its zig-libs, item 4, as
+/// R_ZIG_EXTRA_ENV's; on unix since b16 T9), then the toolchain's openmp/ (when
 /// the base has libomp, B40; its lib/ only on Windows, with libomp.lib):
 ///   -I<dir>/include (Windows: -idirafter <dir>/include) on every call,
 ///     after the caller's arguments: a package's own and its LinkingTo
@@ -507,6 +562,127 @@ fn envFlags(ctx: *Ctx, args: Args) !Args {
         omp = &.{"-lomp"};
     }
     return mem.concat(a, []const u8, &.{ args, lib.items, inc.items, omp });
+}
+
+/// zig-libiconv's lib/libiconv.a, by path, last on a linux or macOS link
+/// (b16 T9, B16-D51): packages compile iconv_open as libiconv_open
+/// (zig-libs' iconv.h, first on the -I list, as conda's iconv.h maps
+/// it), and zig-libiconv defines only libiconv_* (libs D184, D190).
+/// Until now libR's NEEDED libiconv.so.2 gave those at load (linux's
+/// global scope; macOS's flat lookup); a static libiconv in libR, which
+/// exports nothing extra (D51), cannot, and macOS's two-level namespace
+/// needs the library at link time anyway. By path, not -liconv: a
+/// caller's earlier -L<env>/lib (a conda .pc) would bind conda's
+/// libiconv.so, and without zig-libiconv -liconv may not resolve at all.
+/// Only when the link's own code names libiconv (`refersToIconv`): lld
+/// also takes an archive's members for a shared library's undefined
+/// symbols, and libR.so's libiconv_* made every package carry the 0.9 MB
+/// member, exported (b16 T9-F4: stress leg 2, foldconst.so 3.9 KB -> 932 KB).
+/// The first zig-libs environment that has it; none under R_ZIG_ENV_LIBS
+/// (no zig-libs), on a compile, a relocatable (-r) or -nostdlib link, or a
+/// command with no input (--version); once.
+fn iconvArchive(ctx: *Ctx, args: Args) !?[]const u8 {
+    if (ctx.os != .linux and ctx.os != .macos) return null;
+    if (cmdline.compileOnly(args) or !libstdcxx.hasInput(args)) return null;
+    for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(args, w)) return null;
+    for (try environment.list(ctx)) |e| {
+        if (!e.zig_libs) continue;
+        const p = try ctx.fmt("{s}/lib/libiconv.a", .{e.dir});
+        if (!ctx.isFile(p)) continue;
+        if (cmdline.anyWord(args, p)) return null;
+        const why = (try refersToIconv(ctx, args, p)) orelse return null;
+        if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s} added: {s} names libiconv", .{ p, why });
+        return p;
+    }
+    return null;
+}
+
+/// The first of the link's own inputs that names libiconv, or null: an
+/// object whose bytes, or an archive whose members' string tables, hold
+/// "libiconv" (libiconv_open, Mach-O's _libiconv_open; ziglibs.mentions:
+/// names only, not code, review finding 9), on the command line or in its
+/// response file, a source compiled in the same command whose text
+/// holds "iconv" (a configure test), or an archive an -l finds in the
+/// command's -L directories (a zig-libs library over iconv: libxml2.a).
+/// A false hit adds an archive that may give nothing. Not shared
+/// libraries, not `iconv` itself.
+fn refersToIconv(ctx: *Ctx, given: Args, iconv: []const u8) !?[]const u8 {
+    const args = response_file.expand(ctx, given) catch given;
+    var it = cmdline.inputs(args);
+    while (it.next()) |i| {
+        const x = args[i];
+        if (mem.endsWith(u8, x, ".o") or mem.endsWith(u8, x, ".a")) {
+            if (!mem.eql(u8, x, iconv) and ziglibs.mentions(ctx, x, "libiconv")) return x;
+        } else if (cmdline.isSource(x) and ziglibs.mentions(ctx, x, "iconv")) return x;
+    }
+    const dirs = try cmdline.libDirs(ctx.arena, args);
+    for (args) |x| {
+        const name = cmdline.flagValue(x, "-l") orelse continue;
+        if (ziglibs.unix_runtimes.has(name) or mem.eql(u8, name, "iconv")) continue;
+        const f = (try ziglibs.resolvedUnix(ctx, dirs.items, name)) orelse continue;
+        if (mem.endsWith(u8, f, ".a") and ziglibs.mentions(ctx, f, "libiconv")) return f;
+    }
+    return null;
+}
+
+/// R_ZIG_ENV_LIBS on, unix (envlibs.zig; b16 T9 R5): the caller's words
+/// that name a zig-libs directory go, -I, -isystem, -idirafter and -L
+/// (one word or two, and the linker's -Wl,-L<dir> and -Wl,-L,<dir>) and an
+/// archive below one, so the environments' libraries alone are used, as
+/// through build 15. They come from an R CMD whose shell had not seen the
+/// switch (etc/Rcmd_environ puts zig-libs' .pc files first; the switch
+/// set in ~/.Renviron only reaches R). A dropped archive is a warning
+/// (the link may then miss its symbols; review finding 7), a directory a
+/// note under RZIG_TRACE.
+fn dropZigLibs(ctx: *Ctx, args: Args) !Args {
+    const n = (try ziglibs.needle(ctx)) orelse return args;
+    const a = ctx.arena;
+    const flags = [_][]const u8{ "-I", "-L", "-isystem", "-idirafter", "-Wl,-L,", "-Wl,-L" };
+    var out: std.ArrayList([]const u8) = .empty;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const x = args[i];
+        const two = i + 1 < args.len and for (flags[0..4]) |f| {
+            if (mem.eql(u8, x, f)) break true;
+        } else false;
+        const archive = !two and mem.endsWith(u8, x, ".a") and x.len > 0 and x[0] != '-';
+        const path: ?[]const u8 = if (two) args[i + 1] else if (archive) x else for (flags) |f| {
+            if (mem.startsWith(u8, x, f)) break x[f.len..];
+        } else null;
+        if (path) |p| if (ziglibs.underDir(p, n)) {
+            if (archive) {
+                ctx.warn("warning: {s} on: {s} dropped (a zig-libs archive; the switch builds against the environments' libraries)", .{ envlibs.variable, x });
+            } else if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s} on: {s}{s}{s} dropped (zig-libs)", .{ envlibs.variable, x, if (two) " " else "", if (two) args[i + 1] else "" });
+            if (two) i += 1;
+            continue;
+        };
+        try out.append(a, x);
+    }
+    return out.items;
+}
+
+/// RZIG_TRACE on a linux or macOS link: one line per -l, `lib -l<n>
+/// <file>` (windows.libs' format; stress.R's zig-libs column reads it):
+/// the file the linker takes, in its order, the -L directories as the
+/// command has them (the caller's, then the environments', zig-libs
+/// first), in each linux's lib<n>.so then lib<n>.a, macOS's lib<n>.tbd,
+/// .dylib, then .a (zig's paths-first search); `(zig)` for a name zig
+/// serves itself (libc's, its libc++), `(none)` when no directory has it.
+fn traceLibs(ctx: *Ctx, args: Args) !void {
+    const dirs = try cmdline.libDirs(ctx.arena, args);
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const x = args[i];
+        const name = cmdline.flagValue(x, "-l") orelse if (mem.eql(u8, x, "-l") and i + 1 < args.len) blk: {
+            i += 1;
+            break :blk args[i];
+        } else continue;
+        if (ziglibs.unix_runtimes.has(name)) {
+            ctx.warn("lib -l{s} (zig)", .{name});
+            continue;
+        }
+        ctx.warn("lib -l{s} {s}", .{ name, (try ziglibs.resolvedUnix(ctx, dirs.items, name)) orelse "(none)" });
+    }
 }
 
 /// R_ZIG_ENV_RPATH (b14-l5, b13-design L5-F4; experimental): the rpath
@@ -714,6 +890,166 @@ test "R's environment: -I, -L after the caller's, -lomp on -fopenmp links (stand
     inline for ([_][]const u8{ "-c", "-S", "-E", "-M", "-MM" }) |only| {
         const p = comptime if (mem.eql(u8, only, "-S")) pre_s else pre;
         try expectArgs(p ++ &[_][]const u8{ only, "-fopenmp", "a.c", inc }, try argv(c, .c, &.{ only, "-fopenmp", "a.c" }));
+    }
+}
+
+/// The `lib -l` lines among the warnings so far, which it forgets.
+fn libLines(f: *testutil.Fixture) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var it = mem.splitScalar(u8, f.takeWarnings(), '\n');
+    while (it.next()) |l| if (mem.find(u8, l, ": lib -l") != null) {
+        try out.appendSlice(f.ctx.arena, l);
+        try out.append(f.ctx.arena, '\n');
+    };
+    return out.items;
+}
+
+test "unix zig-libs (b16 T9): -I/-L before the environment's, no rpath, the iconv archive last; R_ZIG_ENV_LIBS: build 15's line, the caller's zig-libs words dropped" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    try decoy(&f);
+    try f.touch("decoy/zig-libs/x86_64-linux-gnu/lib/libiconv.a");
+    try f.touch("decoy/zig-libs/aarch64-linux-gnu/lib/libiconv.a");
+    const c = &f.ctx;
+    c.self_exe = try tree(&f, "env", true, false);
+    const zt = target.zigLibs(.linux, c.arch).?;
+    const zl = f.path(f.fmt("env/zig-libs/{s}", .{zt}));
+    try f.touch(f.fmt("env/zig-libs/{s}/include/zlib.h", .{zt}));
+    try f.touch(f.fmt("env/zig-libs/{s}/lib/libz.a", .{zt}));
+    try f.touch("env/include/zlib.h");
+    try f.touch("env/lib/libz.so");
+    try f.touch("env/lib/libiconv.so");
+    const env_l: Args = &.{ f.fmt("-L{s}/lib", .{zl}), f.fmt("-L{s}", .{f.path("env/lib")}), f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")}) };
+    const env_i: Args = &.{ f.fmt("-I{s}/include", .{zl}), f.fmt("-I{s}", .{f.path("env/include")}) };
+    // an object whose symbol string table names libiconv_open, one that
+    // does not (its code or data bytes may: review 2 finding 6)
+    try f.write("obj/a.o", try ziglibs.testObject(c.arena, "\x00libiconv_open\x00iconv\x00"), .default_file);
+    try f.write("obj/b.o", try mem.concat(c.arena, u8, &.{ try ziglibs.testObject(c.arena, "\x00iconv_open\x00"), "libiconv_open in its data" }), .default_file);
+    try f.write("obj/conftest.c", "#include <iconv.h>\nint main(void) { return iconv_open(\"a\", \"b\") == 0; }\n", .default_file);
+    const ao = f.path("obj/a.o");
+    const bo = f.path("obj/b.o");
+    const link: Args = &.{ "-shared", "-o", "p.so", ao, "-lz", "-liconv", "-lm", "-lfoo" };
+    // no libiconv.a in zig-libs: no archive
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, link, env_l, env_i }), try argv(c, .c, link));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-c", "a.c" }, env_i }), try argv(c, .c, &.{ "-c", "a.c" }));
+    const iconv = f.fmt("{s}/lib/libiconv.a", .{zl});
+    try f.touch(f.fmt("env/zig-libs/{s}/lib/libiconv.a", .{zt}));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, link, env_l, env_i, &.{iconv} }), try argv(c, .c, link));
+    // only when the link's own code names libiconv: libR.so's libiconv_*
+    // would pull the member into every package (stress leg 2)
+    const nolink: Args = &.{ "-shared", "-o", "p.so", bo, "-lz", "-lm" };
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, nolink, env_l, env_i }), try argv(c, .c, nolink));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "m", "m.o" }, env_l, env_i }), try argv(c, .c, &.{ "-o", "m", "m.o" }));
+    // a zig-libs archive over iconv an -l finds (libxml2.a): a member's
+    // string table names it (its symbol table, empty here, would not)
+    try f.write(f.fmt("env/zig-libs/{s}/lib/libxml2.a", .{zt}), try ziglibs.testArchive(c.arena, &.{}, &.{try ziglibs.testObject(c.arena, "\x00xmlInit\x00libiconv_open\x00")}), .default_file);
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", bo, "-lxml2" }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-shared", "-o", "p.so", bo, "-lxml2" }));
+    // a configure test compiled and linked at once: its source names iconv
+    const conftest = f.path("obj/conftest.c");
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "conftest", conftest }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-o", "conftest", conftest }));
+    // in a response file (rzig build's objects.rsp)
+    try f.write("obj/objs.rsp", ao, .default_file);
+    const rsp = f.fmt("@{s}", .{f.path("obj/objs.rsp")});
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", rsp }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-shared", "-o", "p.so", rsp }));
+    // once: the caller's own path kept
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "m", ao, iconv }, env_l, env_i }), try argv(c, .c, &.{ "-o", "m", ao, iconv }));
+    // none on a compile, -r, -nostdlib, or with no input
+    for ([_]Args{ &.{ "-c", conftest }, &.{ "-r", "-o", "x.o", ao }, &.{ "-nostdlib", "-shared", "-o", "x.so", ao }, &.{"--version"} }) |x| {
+        for (try argv(c, .c, x)) |w| try testing.expect(!mem.eql(u8, w, iconv));
+    }
+    // RZIG_TRACE: the file each -l binds, zig-libs' first (the
+    // fixture's missing dso_fini.o warns too: only the lib lines here)
+    _ = f.takeWarnings();
+    try f.env.put("RZIG_TRACE", "1");
+    _ = try argv(c, .c, link);
+    try testing.expect(mem.find(u8, f.warnings.items, f.fmt("note: {s} added: {s} names libiconv", .{ iconv, ao })) != null);
+    try testing.expectEqualStrings(f.fmt(
+        \\rzig-test: lib -lz {s}/lib/libz.a
+        \\rzig-test: lib -liconv {s}/lib/libiconv.a
+        \\rzig-test: lib -lm (zig)
+        \\rzig-test: lib -lfoo (none)
+        \\
+    , .{ zl, zl }), try libLines(&f));
+    // nothing on a compile
+    _ = try argv(c, .c, &.{ "-c", "a.c" });
+    try testing.expectEqualStrings("", f.takeWarnings());
+    _ = f.env.swapRemove("RZIG_TRACE");
+    // the switch: build 15's line; a zig-libs path from the caller (a
+    // pkg-config answer, R5) goes, one word or two
+    const plain_l: Args = &.{ f.fmt("-L{s}", .{f.path("env/lib")}), f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")}) };
+    const plain_i: Args = &.{f.fmt("-I{s}", .{f.path("env/include")})};
+    for ([_][]const u8{ "R_ZIG_ENV_LIBS", "R_ZIG_SYSTEM_LIBS" }) |v| {
+        try f.env.put(v, "1");
+        if (mem.eql(u8, v, "R_ZIG_ENV_LIBS")) {
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, link, plain_l, plain_i }), try argv(c, .c, link));
+            const callers: Args = &.{ "-shared", "-o", "p.so", "a.o", f.fmt("-I{s}/include", .{zl}), "-L", f.fmt("{s}/lib", .{zl}), f.fmt("{s}/lib/libz.a", .{zl}), "-isystem", f.fmt("{s}/include/sub", .{zl}), f.fmt("-I{s}-x/include", .{zl}), f.fmt("-Wl,-L,{s}/lib", .{zl}), f.fmt("-Wl,-L{s}/lib", .{zl}), "-lz" };
+            _ = f.takeWarnings();
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", "a.o", f.fmt("-I{s}-x/include", .{zl}), "-lz" }, plain_l, plain_i }), try argv(c, .c, callers));
+            // a dropped archive warns without RZIG_TRACE (review finding 7)
+            try testing.expect(mem.find(u8, f.takeWarnings(), f.fmt("warning: R_ZIG_ENV_LIBS on: {s}/lib/libz.a dropped (a zig-libs archive", .{zl})) != null);
+            try f.env.put("RZIG_TRACE", "1");
+            _ = try argv(c, .c, callers);
+            const w = f.takeWarnings();
+            try testing.expect(mem.find(u8, w, "note: R_ZIG_ENV_LIBS on: -L ") != null);
+            _ = f.env.swapRemove("RZIG_TRACE");
+        } else {
+            // R_ZIG_SYSTEM_LIBS adds the host's directories last
+            const got = try argv(c, .c, link);
+            for (got) |w| try testing.expect(mem.find(u8, w, "/zig-libs/") == null);
+        }
+        _ = f.env.swapRemove(v);
+    }
+    try expectNoDecoy(try argv(c, .c, link));
+    // a zig-libs archive with a symbol table: its names kept out of the
+    // shared library's exports (ziglibs.hideScript; review finding 4)
+    try f.env.put("XDG_CACHE_HOME", f.path("cache"));
+    try f.write(f.fmt("env/zig-libs/{s}/lib/libz.a", .{zt}), try ziglibs.testArchive(c.arena, &.{"deflate"}, &.{}), .default_file);
+    const hidden = try argv(c, .c, &.{ "-shared", "-o", "p.so", bo, "-lz" });
+    const vs = hidden[hidden.len - 2 ..];
+    try testing.expect(mem.startsWith(u8, vs[0], f.fmt("-Wl,--version-script={s}", .{f.path("cache/r-zig/version-script-")})));
+    try testing.expectEqualStrings("-Wl,--undefined-version", vs[1]);
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    for (try argv(c, .c, &.{ "-shared", "-o", "p.so", bo, "-lz" })) |w| try testing.expect(mem.find(u8, w, "version-script") == null);
+    _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
+}
+
+test "linux C++ with zig's libc++ (an rzig built with linux-libcxx; b16 T9): no libstdc++ flags, -lstdc++ is -lc++, C shared links get -lc++; R_ZIG_ENV_LIBS: libstdc++'s line" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const cxx = try cxxEnv(&f);
+    const cxx_pre: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+    const libstdcxx_compile = try mem.concat(c.arena, []const u8, &.{ cxx_pre, cxx.pre, &.{ "-c", "a.cpp" }, cxx.post });
+    // the fixture's default (Ctx's): libstdc++
+    try expectArgs(libstdcxx_compile, try argv(c, .cxx, &.{ "-c", "a.cpp" }));
+    c.linux_libcxx = true;
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_pre, &.{ "-c", "a.cpp" } }), try argv(c, .cxx, &.{ "-c", "a.cpp" }));
+    const l = f.fmt("-L{s}", .{f.path("cxx/lib")});
+    const cxx_link = try mem.concat(c.arena, []const u8, &.{ cxx_pre, &.{"-Wl,--strip-debug"} });
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_link, &.{ "-shared", "-o", "p.so", "a.o", "-lc++", l } }), try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o", "-lstdc++", "-lstdc++fs" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_link, &.{ "-shared", "-o", "p.so", "a.o", l } }), try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }));
+    // a C shared link (tok's cc-rs objects; CMake C targets): -lc++ last
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", "a.o", l, "-lc++" } }), try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
+    // a C executable (configure): nothing added
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "conftest", "conftest.c", l } }), try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
+    // R_ZIG_ENV_LIBS: today's libstdc++ line exactly
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    try expectArgs(libstdcxx_compile, try argv(c, .cxx, &.{ "-c", "a.cpp" }));
+    c.linux_libcxx = false;
+    const want = try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o", "-lstdc++" });
+    c.linux_libcxx = true;
+    try expectArgs(want, try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o", "-lstdc++" }));
+    // macOS and Windows: unchanged by the build option
+    _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
+    _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
+    for ([_]Ctx.Os{ .macos, .windows }) |os| {
+        c.os = os;
+        c.linux_libcxx = false;
+        const before = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        c.linux_libcxx = true;
+        try expectArgs(before, try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
     }
 }
 
@@ -1462,6 +1798,85 @@ test "linux shared links: the finalization object first among the inputs; nothin
         for (try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" })) |x| try testing.expect(mem.find(u8, x, "dso_fini") == null);
     }
     try testing.expectEqualStrings("", f.takeWarnings());
+}
+
+test "linux C++ with zig's libc++: the C++ runtime marker after the finalization object on C++ shared links only; a shared link that uses the C++ API of a library built with libstdc++ warns (b16 T9, B16-D54)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    c.self_exe = f.path("tc/zig-cc");
+    try f.touch("tc/dso_fini.o");
+    try f.touch("tc/cxx_libcxx.o");
+    // libstdc++'s headers and runtime, for the switch's commands
+    _ = try cxxEnv(&f);
+    const fini = f.path("tc/dso_fini.o");
+    const mark = f.path("tc/cxx_libcxx.o");
+    const at = struct {
+        fn index(args: Args, w: []const u8) ?usize {
+            for (args, 0..) |x, i| if (mem.eql(u8, x, w)) return i;
+            return null;
+        }
+    }.index;
+    c.linux_libcxx = true;
+    // a C++ shared link, a C link naming a C++ runtime: right after
+    // dso_fini.o
+    for ([_]struct { Lang, Args }{
+        .{ .cxx, &.{ "-shared", "-o", "p.so", "a.o" } },
+        .{ .c, &.{ "-shared", "-o", "p.so", "a.o", "-lstdc++" } },
+    }) |x| {
+        const got = try argv(c, x[0], x[1]);
+        try testing.expectEqual(at(got, fini).? + 1, at(got, mark).?);
+    }
+    // not on a C link (-lc++ appended, E a), an executable, a compile,
+    // -nostdlib; not under R_ZIG_ENV_LIBS, nor in an rzig built with
+    // libstdc++
+    for ([_]struct { Lang, Args }{
+        .{ .c, &.{ "-shared", "-o", "p.so", "a.o" } },
+        .{ .cxx, &.{ "-o", "prog", "a.o" } },
+        .{ .cxx, &.{ "-c", "a.cpp" } },
+        .{ .cxx, &.{ "-shared", "-nostdlib", "-o", "p.so", "a.o" } },
+    }) |x| try testing.expect(at(try argv(c, x[0], x[1]), mark) == null);
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    try testing.expect(at(try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }), mark) == null);
+    _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
+    c.linux_libcxx = false;
+    try testing.expect(at(try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }), mark) == null);
+    c.linux_libcxx = true;
+    // a library built with libstdc++ (version needs: libstdc++.so.6)
+    // whose C++ API the objects use: the hint, once, on C++ shared links;
+    // its C API alone, a C library, an executable: none (review 2
+    // finding 1)
+    const a = c.arena;
+    try f.write("lib/libgdal.so", try ziglibs.testElf(a, 3, 11, &.{
+        .{ .name = "GDALOpen", .defined = true },
+        .{ .name = "_ZN18OGRGeometryFactory7forceToESt10unique_ptrI11OGRGeometrySt14default_deleteIS1_EE18OGRwkbGeometryTypePKPKcPKv", .defined = true },
+    }, true), .default_file);
+    try f.write("lib/libcurl.so", try ziglibs.testShared(a, false), .default_file);
+    try f.write("ogr.o", try ziglibs.testElf(a, 1, 2, &.{.{ .name = "_ZN18OGRGeometryFactory7forceToENSt3__110unique_ptrI11OGRGeometryNS0_14default_deleteIS2_EEEE18OGRwkbGeometryTypePKPKcPKv", .defined = false }}, null), .default_file);
+    try f.write("capi.o", try ziglibs.testElf(a, 1, 2, &.{ .{ .name = "GDALOpen", .defined = false }, .{ .name = "_Znwm", .defined = false } }, null), .default_file);
+    const ogr = f.path("ogr.o");
+    const capi = f.path("capi.o");
+    _ = f.takeWarnings();
+    const l = f.fmt("-L{s}", .{f.path("lib")});
+    _ = try argv(c, .cxx, &.{ "-shared", "-o", "p.so", capi, ogr, l, "-lcurl", "-lgdal" });
+    const w = f.takeWarnings();
+    try testing.expect(mem.find(u8, w, f.fmt("warning: this library uses the C++ API of {s} (OGRGeometryFactory), which was built with gcc's libstdc++", .{f.path("lib/libgdal.so")})) != null);
+    try testing.expect(mem.find(u8, w, "R_ZIG_ENV_LIBS=1") != null);
+    try testing.expectEqual(1, mem.count(u8, w, "gcc's libstdc++ (conda-forge's"));
+    for ([_]struct { Lang, Args }{
+        .{ .cxx, &.{ "-shared", "-o", "p.so", ogr, l, "-lcurl" } },
+        .{ .cxx, &.{ "-shared", "-o", "p.so", capi, l, "-lcurl", "-lgdal" } },
+        .{ .cxx, &.{ "-o", "conftest", ogr, l, "-lgdal" } },
+        .{ .c, &.{ "-shared", "-o", "p.so", ogr, l, "-lgdal" } },
+        .{ .cxx, &.{ "-c", "a.cpp", l, "-lgdal" } },
+    }) |x| {
+        _ = try argv(c, x[0], x[1]);
+        try testing.expect(mem.find(u8, f.takeWarnings(), "libstdc++ (conda-forge's") == null);
+    }
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    _ = try argv(c, .cxx, &.{ "-shared", "-o", "p.so", ogr, l, "-lgdal" });
+    try testing.expect(mem.find(u8, f.takeWarnings(), "libstdc++ (conda-forge's") == null);
 }
 
 test "a link object missing beside rzig: the link goes on without it, with a warning; no zig is asked" {

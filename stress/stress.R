@@ -132,9 +132,15 @@ root <- sub("/(Library/)?lib/R$", "", rhome)                 # R's own environme
 dist <- if (dir.exists(file.path(root, "conda-meta"))) "conda" else "tree"
 conda <- opt("conda")
 if (flag("tree") && !is.null(conda)) stop("--tree and --conda: choose one", call. = FALSE)
-# zig's triple, the directory below a Windows env's Library/zig-libs that
-# the zig-* packages install into (rzig's environment.zig)
-zig_triple <- paste0(arch, "-windows-gnu")
+# zig's triple, the directory below an env's zig-libs (Windows:
+# Library/zig-libs) that the zig-* packages install into (rzig's
+# target.zigLibs; b16 T9: every OS)
+zig_triple <- paste0(arch, switch(os, linux = "-linux-gnu", macos = "-macos", "-windows-gnu"))
+# R_ZIG_ENV_LIBS (rzig's envlibs.zig, the onoff rule; linux: or
+# R_ZIG_SYSTEM_LIBS): unix compiles as through build 15, no zig-libs, and
+# linux C++ with libstdc++; expect keys with +envlibs apply (b16 T9)
+on_switch <- function(v) tolower(Sys.getenv(v)) %in% c("1", "true", "yes")
+envlibs <- !win && (on_switch("R_ZIG_ENV_LIBS") || (os == "linux" && on_switch("R_ZIG_SYSTEM_LIBS")))
 # conda's name for this R's platform: the --conda env's, and the one the
 # libraries env must have
 subdir <- switch(paste(os, arch), "linux x86_64" = "linux-64", "linux aarch64" = "linux-aarch64",
@@ -393,6 +399,8 @@ items$target <- items$package %in% rows$package
 inst <- tab[tab$package %in% c(rows$package, items$package), ]
 inst <- inst[vapply(inst$oses, on_this, NA), ]
 needed <- sort(unique(unlist(lapply(inst$sysdeps, on_os))))
+# under the switch the zig-* libraries are not used (b16 T9)
+if (envlibs) needed <- needed[!startsWith(needed, "zig-")]
 if (flag("sysdeps")) { writeLines(needed); quit(status = 0) }
 if (flag("list")) {
   if (inherits(db, "error")) stop("cannot read the repositories: ", conditionMessage(db), call. = FALSE)
@@ -607,7 +615,19 @@ envdir <- if (win && nzchar(sysroot)) file.path(sysroot, "Library") else sysroot
 meta <- function(pattern) sub("\\.json$", "", list.files(file.path(sysroot, "conda-meta"), pattern))
 have <- env_pkgs(sysroot)
 sysdeps_missing <- if (nzchar(sysroot)) setdiff(needed, have) else needed
+# unix: a zig-* sysdep the env has no conda-meta record of is no failure:
+# the conda library the row also names is used, as through build 15 (b16
+# T9); listed apart. An env whose zig-libs/<triple> holds files without
+# records (libs' local packages copied in, a dev run) links from them
+# where they have the library: the zig-libs column's -l list says which
+# (review 2 finding 7)
+zig_fallback <- if (!win) sysdeps_missing[startsWith(sysdeps_missing, "zig-")] else character()
+sysdeps_missing <- setdiff(sysdeps_missing, zig_fallback)
+zig_unrecorded <- !win && !envlibs && nzchar(envdir) && length(list.files(file.path(envdir, "zig-libs", zig_triple, "lib"))) > 0
+zig_fallback_says <- if (zig_unrecorded) sprintf("no conda-meta record; zig-libs/%s holds files without records, which the rows link where they have the library, else conda's", zig_triple) else
+  "not in the env: conda's libraries used"
 if (length(sysdeps_missing)) message("warning: sysdeps not in the env: ", paste(sysdeps_missing, collapse = " "))
+if (length(zig_fallback)) message("stress: zig-* sysdeps (", zig_fallback_says, "): ", paste(zig_fallback, collapse = " "))
 
 for (d in c("lib", "logs", "smoke", "src", "tmp")) dir.create(file.path(out, d), showWarnings = FALSE)
 jobs <- Sys.getenv("STRESS_JOBS")                              # empty counts as unset (CI passes an empty input)
@@ -665,16 +685,26 @@ rzig_cache_old <- list.files(rzig_cache, all.files = TRUE, no.. = TRUE)
 # zig-proj's and zig-gdal's libraries, else the env's Library. A tree's
 # Rcmd_environ knows only R's own env's zig-libs, not R_ZIG_EXTRA_ENV's:
 # here that env's .pc files go first on PKG_CONFIG_PATH and PKG_CONFIG_LIBDIR
-zig_libs <- if (win && nzchar(envdir)) file.path(envdir, "zig-libs", zig_triple) else ""
+# unix (b16 T9): the env's <env>/zig-libs/<triple>, unless the switch;
+# R's own tree's are its Rcmd_environ's (R_ZIG_LIBS)
+zig_libs <- if (nzchar(envdir) && !envlibs) file.path(envdir, "zig-libs", zig_triple) else ""
 if (!nzchar(zig_libs) || !dir.exists(zig_libs)) zig_libs <- ""
+own_zig_libs <- file.path(if (win) file.path(root, "Library") else root, "zig-libs", zig_triple)
+if (envlibs || !dir.exists(own_zig_libs)) own_zig_libs <- ""
 if (win && nzchar(envdir)) Sys.setenv(R_TOOLS_SOFT = if (nzchar(zig_libs)) zig_libs else envdir)
 # LOCAL_SOFT (jpeg's configure.win reads it): the env's zig-libs, as
 # Rcmd_environ's default is R's own (b13-fixes). Only zig-libs: rzig turns
 # its -I (Makeconf.win's LOCAL_CPPFLAGS) into -idirafter, which it does
 # not for another directory (a MinGW sysroot such as Rtools45's would
 # shadow zig's headers: feat-winarm-gaps finding 22)
-if (nzchar(zig_libs)) Sys.setenv(LOCAL_SOFT = zig_libs)
-if (nzchar(zig_libs) && dist == "tree") {
+if (nzchar(zig_libs) && win) Sys.setenv(LOCAL_SOFT = zig_libs)
+if (nzchar(zig_libs) && dist == "tree" && !win) {
+  # unix: R CMD's etc/Rcmd_environ puts R's own zig-libs' .pc files first
+  # and keeps this order after them (":"); never PKG_CONFIG_LIBDIR
+  pcp <- Sys.getenv("PKG_CONFIG_PATH")
+  Sys.setenv(PKG_CONFIG_PATH = paste(c(file.path(zig_libs, "lib/pkgconfig"), if (nzchar(pcp)) pcp), collapse = ":"))
+}
+if (nzchar(zig_libs) && dist == "tree" && win) {
   pcp <- Sys.getenv("PKG_CONFIG_PATH")
   pcp <- if (nzchar(pcp)) strsplit(pcp, ";", fixed = TRUE)[[1]] else file.path(envdir, c("lib/pkgconfig", "share/pkgconfig"))
   zpc <- file.path(zig_libs, "lib/pkgconfig")
@@ -710,7 +740,8 @@ if (os == "macos" && !flag("keep-path") && nzchar(sysroot) && !file.exists(file.
 if (!flag("keep-path") && nzchar(sysroot)) Sys.setenv(PATH = paste(if (win) c(
   file.path(rhome, "bin/x64"), sysroot, if (nzchar(zig_libs)) file.path(zig_libs, "bin"),
   file.path(sysroot, c("Library/bin", "Scripts", "bin")),
-  file.path(Sys.getenv("SystemRoot", "C:/Windows"), c("System32", ""))) else c(file.path(sysroot, "bin"), "/usr/bin", "/bin"),
+  file.path(Sys.getenv("SystemRoot", "C:/Windows"), c("System32", ""))) else c(file.path(sysroot, "bin"), "/usr/bin", "/bin",
+  if (nzchar(zig_libs)) file.path(zig_libs, "bin")),
   collapse = .Platform$path.sep))
 # --rust's cargo and rustc before any other (the rows tagged rustup), and
 # what it is, for the report
@@ -756,7 +787,8 @@ if (!nzchar(builder)) builder <- "auto"
 info <- list(
   date = format(t_start, "%Y-%m-%d %H:%M %Z", tz = "UTC"), r = R.version.string, os = os, arch = arch, dist = dist,
   channel = Sys.getenv("STRESS_CHANNEL"), r_zig = paste(meta("^r-zig-(slim|toolchain)-.*\\.json$"), collapse = " "),
-  zig_libs = zig_libs,
+  zig_libs = paste(c(own_zig_libs, zig_libs)[nzchar(c(own_zig_libs, zig_libs))], collapse = " "),
+  envlibs = envlibs,
   zig_pkgs = paste(meta("^zig-[a-z].*\\.json$"), collapse = " "),
   r_home = rhome, libraries_env = sysroot, commit = commit, jobs = jobs, path = if (flag("keep-path")) "kept" else "narrowed",
   # what sh, make and the tools R's makefiles run are: r-zig's build
@@ -837,9 +869,10 @@ write_report <- function(final = FALSE) {
           sprintf("Builder %s (R_ZIG_PKG_BUILDER); R_HOME `%s`.", builder, rhome),
           sprintf("%s%s.", info$platform, if (nzchar(info$rust)) sprintf("; Rust (--rust) %s", info$rust) else ""),
           if (win) "Build tools: r-zig (busybox-w32, GNU make, zip, pkgconf; no MSYS2 on PATH).",
-          if (win)
-            sprintf("zig-libs `%s` (%s).", if (nzchar(info$zig_libs)) info$zig_libs else "none",
-                    if (nzchar(info$zig_pkgs)) info$zig_pkgs else "no zig-* package"),
+          sprintf("zig-libs `%s` (%s)%s.", if (nzchar(info$zig_libs)) info$zig_libs else "none",
+                  if (nzchar(info$zig_pkgs)) info$zig_pkgs else "no zig-* package",
+                  if (envlibs) "; R_ZIG_ENV_LIBS on: the environment's libraries, as through build 15 (+envlibs expects)" else ""),
+          if (length(zig_fallback)) sprintf("zig-* sysdeps (%s): %s.", zig_fallback_says, paste(zig_fallback, collapse = " ")),
           if (length(sysdeps_missing)) sprintf("Sysdeps missing from the env: %s.", info$sysdeps_missing),
           # b16 T5/T6: lines only for what a default run does not do
           if (tsv != default_tsv) sprintf("List `%s`.", tsv),
@@ -861,13 +894,12 @@ write_report <- function(final = FALSE) {
           if (nzchar(info$error)) c("", sprintf("**The harness stopped: %s**", cell(info$error))), "",
           sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)),
           if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)))
-  # the zig-libs column on Windows only (the zig-* packages are Windows')
-  if (nrow(tg)) md <- c(md, "", if (win) "| package | group | status | class | expect | min | MB | zig-libs | first error |" else
-    "| package | group | status | class | expect | min | MB | first error |",
-    if (win) "|---|---|---|---|---|---|---|---|---|" else "|---|---|---|---|---|---|---|---|",
-    sprintf("| %s%s | %s | %s | %s | %s | %s | %s |%s %s |", tg$package, ifelse(tg$unexpected, " (!)", ""), tg$group, tg$status,
+  # the zig-libs column on every OS (b16 T9: unix zig-libs)
+  if (nrow(tg)) md <- c(md, "", "| package | group | status | class | expect | min | MB | zig-libs | first error |",
+    "|---|---|---|---|---|---|---|---|---|",
+    sprintf("| %s%s | %s | %s | %s | %s | %s | %s | %s | %s |", tg$package, ifelse(tg$unexpected, " (!)", ""), tg$group, tg$status,
             tg$class, tg$expect, tg$minutes, ifelse(is.na(tg$size_mb), "", tg$size_mb),
-            if (win) paste0(" ", cell(tg$zig_libs), " |") else "", cell(tg$first_error)))
+            cell(tg$zig_libs), cell(tg$first_error)))
   bad <- deps[!deps$status %in% oks, , drop = FALSE]
   if (nrow(bad)) md <- c(md, "", "Dependencies that failed:", "",
     sprintf("- %s: %s, %s: %s", bad$package, bad$status, bad$class, cell(bad$first_error)))
@@ -916,11 +948,16 @@ row_env <- function(x) {
   setNames(v, sub("=.*", "", kv))[!hc | (!is.null(cache) & file.exists(v))]
 }
 # the most specific key wins: os-arch= (R's arch: windows-aarch64=), then
-# os=, then a bare value, the default for every other platform
+# os=, then a bare value, the default for every other platform; under
+# R_ZIG_ENV_LIBS a key with +envlibs (linux+envlibs=ok) before the same
+# key without it (b16 T9)
 expected <- function(e) {
   e <- words(e)
   if (!length(e)) return("?")
-  for (k in c(paste0(os, "-", arch), os)) {
+  e <- if (envlibs) e else e[!grepl("+envlibs=", e, fixed = TRUE)]
+  keys <- c(paste0(os, "-", arch), os)
+  if (envlibs) keys <- c(rbind(paste0(keys, "+envlibs"), keys))
+  for (k in keys) {
     hit <- e[startsWith(e, paste0(k, "="))]
     if (length(hit)) return(sub(".*=", "", hit[1]))
   }
@@ -977,7 +1014,8 @@ local_pkg <- function(p, n = 64L) {
 # The report's zig-libs column (libs-zig-pixi DESIGN 7, item 8): a target's
 # zig-* sysdeps, its row's and its dependencies' rows' (sf: s2's
 # zig-abseil), each with its version and build from conda-meta, or
-# "missing"; then, from a --trace log (rzig's `lib -l<n> <file>` lines,
+# "missing" ("no record": zig-libs holds files without conda-meta
+# records, zig_unrecorded); then, from a --trace log (rzig's `lib -l<n> <file>` lines,
 # windows.zig), the -l names that resolved into zig-libs, those rzig
 # dropped (`(dropped: Rtools curl closure)`, b14-rhtslib U2), and the
 # libraries the log's links took from more than one directory (copies:
@@ -995,7 +1033,7 @@ zig_column <- function(z, log) {
   if (!length(z)) return("")
   b <- vapply(z, function(n) {
     m <- meta(paste0("^", gsub(".", "\\.", n, fixed = TRUE), "-[^-]+-[^-]+\\.json$"))
-    if (length(m)) sub("^(.*)-([^-]+)-([^-]+)$", "\\1 \\2 \\3", m[1]) else paste(n, "missing")
+    if (length(m)) sub("^(.*)-([^-]+)-([^-]+)$", "\\1 \\2 \\3", m[1]) else paste(n, if (zig_unrecorded) "no record" else "missing")
   }, "")
   if (!file.exists(log)) return(paste(b, collapse = ", "))      # not installed (skipped, unavailable)
   x <- grep(": lib -l[^ ]+ ", read_log(log), value = TRUE)
@@ -1042,7 +1080,7 @@ for (i in seq_len(nrow(items))) {
   serial <- FALSE                                             # B16-D53: set when only the serial retry installed it
   if (!is.null(cache)) rec$source <- ""                       # b16 T6: cache, download, reused or local
   if (!is.null(bin)) rec$binary <- ""                         # b16 T5: the file, or why there is none
-  rz <- if (it$target) row_zig(it$name) else character()
+  rz <- if (it$target && !envlibs) row_zig(it$name) else character()
   if (length(intersect(rz, sysdeps_missing))) rec$expect <- "?"
   rec <- tryCatch({
     vlib <- if (nzchar(it$variant)) file.path(out, paste0("lib-", it$variant)) else lib

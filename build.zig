@@ -50,6 +50,8 @@ const rspec = @import("zigbuild/rspec.zig");
 // rzig, the compiler front installed as R_HOME/bin/toolchain/zig-cc etc.
 // (feat-no-host-paths F3), and the floors it shares with R's own build.
 const rzig_build = @import("zigbuild/tools/rzig/build.zig");
+const rzig_target = @import("zigbuild/tools/rzig/target.zig");
+const rzig_ctx_os = @import("zigbuild/tools/rzig/Ctx.zig").Os;
 const floors = @import("zigbuild/tools/rzig/floors.zig");
 // The static-libc++ mirror against conda-forge zig's shared one, rzig's
 // for packages and R's own build's (staticLibcxxLibDir).
@@ -3054,7 +3056,7 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
     const eol = if (std.mem.indexOf(u8, src, "\r\n") != null) "\r\n" else "\n";
     var out = std.ArrayList(u8).empty;
     try out.appendSlice(b.allocator, src);
-    const zig_libs = zigLibsTriple(ctx.target.result.cpu.arch);
+    const zig_libs = zigLibsTriple(.windows, ctx.target.result.cpu.arch);
     for ([_][]const u8{
         "## r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed.",
         b.fmt("R_ZIG_LIBS=${{R_HOME}}/../../zig-libs/{s}", .{zig_libs}),
@@ -3220,11 +3222,16 @@ fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
     }
 }
 
-/// zig's triple for Windows on `arch`: the directory below
-/// <env>/Library/zig-libs that libs-zig-pixi's zig-* packages install into
-/// (rzig's target.zig names the same).
-fn zigLibsTriple(arch: std.Target.Cpu.Arch) []const u8 {
-    return if (arch == .aarch64) "aarch64-windows-gnu" else "x86_64-windows-gnu";
+/// The directory below <env>/zig-libs (Windows: <env>/Library/zig-libs)
+/// that libs-zig-pixi's zig-* packages install into for `os` on `arch`:
+/// rzig's target.zigLibs, the one table (b16 T9; libs D181-D190).
+fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
+    const o: rzig_ctx_os = switch (os) {
+        .linux => .linux,
+        .macos => .macos,
+        .windows => .windows,
+    };
+    return rzig_target.zigLibs(o, if (arch == .aarch64) .aarch64 else .x86_64).?;
 }
 
 /// rzig into R_HOME/bin/toolchain under the names Makeconf uses
@@ -4902,6 +4909,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
 
     // --- etc/ ---
     _ = stage.add("etc/Renviron", try finalRenviron(ctx, try substFile(ctx, io, "etc/Renviron.in")));
+    _ = stage.add("etc/Rcmd_environ", unixRcmdEnviron(ctx.os, ctx.target.result.cpu.arch));
     _ = stage.add("etc/ldpaths", ldpaths(ctx));
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
@@ -5136,8 +5144,10 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     and a conda env's Library/bin is on PATH, so its conda-forge config
 ///     or library would win (feat-zig-libs finding 14). CMAKE_PREFIX_PATH
 ///     comes before PATH; list(APPEND) keeps a package's -DCMAKE_PREFIX_PATH
-///     first. R's own env's zig-libs before R_ZIG_EXTRA_ENV's. The unix
-///     files are as before.
+///     first. R's own env's zig-libs before R_ZIG_EXTRA_ENV's. unix (b16
+///     T9, B16-D49): the same <dir>/zig-libs/<triple> (zigLibsTriple),
+///     unless R_ZIG_ENV_LIBS (linux: or R_ZIG_SYSTEM_LIBS) is on at
+///     configure time, as rzig and etc/Rcmd_environ.
 fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
     const head =
         \\# r-zig: CMake's default toolchain file for package builds.
@@ -5207,14 +5217,50 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
                 "unset(_r_zig_tc)\n";
         }
     }.f;
+    // unix (b16 T9, B16-D49): the same, unless R_ZIG_ENV_LIBS (linux: or
+    // R_ZIG_SYSTEM_LIBS) is on, the onoff rule (rzig's envlibs.zig)
+    const unix_switch = struct {
+        fn f(comptime is_linux: bool) []const u8 {
+            const on = "MATCHES \"^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss])$\"";
+            return "# libs-zig-pixi's zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS" ++
+                (if (is_linux) " or R_ZIG_SYSTEM_LIBS" else "") ++ " is on.\n" ++
+                "if(NOT \"$ENV{R_ZIG_ENV_LIBS}\" " ++ on ++
+                (if (is_linux) " AND NOT \"$ENV{R_ZIG_SYSTEM_LIBS}\" " ++ on else "") ++ ")\n" ++
+                "  set(_r_zig_libs ON)\n" ++
+                "endif()\n";
+        }
+    }.f;
+    const unix_own = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return "if(_r_zig_libs AND EXISTS \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "  list(APPEND CMAKE_PREFIX_PATH \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "endif()\n";
+        }
+    }.f;
+    const unix_extra_libs = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return "  if(_r_zig_libs AND EXISTS \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "    list(APPEND CMAKE_PREFIX_PATH \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
+                "  endif()\n";
+        }
+    }.f;
+    const unix_tail = "unset(_r_zig_libs)\n";
     const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
     const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
-    const macos = comptime head ++ own_env ++ unix_extra ++ tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
-    const unix = comptime head ++ own_env ++ unix_extra ++ tail ++ compilers("zig-cc", "zig-cxx");
+    const macos_file = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return head ++ unix_switch(false) ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+        }
+    }.f;
+    const linux_file = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return head ++ unix_switch(true) ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx");
+        }
+    }.f;
     return switch (os) {
         .windows => if (arch == .aarch64) windows_a64 else windows_x64,
-        .macos => macos,
-        else => unix,
+        .macos => if (arch == .aarch64) comptime macos_file("aarch64-macos") else comptime macos_file("x86_64-macos"),
+        .linux => if (arch == .aarch64) comptime linux_file("aarch64-linux-gnu") else comptime linux_file("x86_64-linux-gnu"),
     };
 }
 
@@ -5238,6 +5284,64 @@ const makeconf_tar =
     \\endif
     \\
 ;
+
+/// etc/Rcmd_environ on unix (b16 T9, B16-D49, B16-D56; Windows':
+/// rcmdEnviron): R CMD's own settings, which bin/Rcmd sources with sh
+/// after etc/Renviron (patch 0008), for every R CMD subcommand and so
+/// every process an R CMD starts (BATCH, check's example and test runs),
+/// as Windows' Rcmd_environ; not plain R sessions (B16-D56, recorded
+/// against R-D62). libs-zig-pixi's zig-* static libraries
+/// (<env>/zig-libs/<triple>, zigLibsTriple) for package builds: R_ZIG_LIBS,
+/// their .pc files first on PKG_CONFIG_PATH (rzig puts their include/ and
+/// lib/ first, environment.zig item 4) and their bin/ after PATH (it may
+/// hold programs such as protoc; never before the build tools). Not with
+/// R_ZIG_ENV_LIBS on (linux: or R_ZIG_SYSTEM_LIBS; rzig's envlibs.zig, the
+/// onoff rule), which keeps build 15's builds; R_ZIG_LIBS is set either
+/// way. No PKG_CONFIG_LIBDIR: on unix it would replace the system
+/// pkg-config's own default path (a standalone R, R_ZIG_SYSTEM_LIBS).
+/// Not etc/Renviron: every R session and every program R starts would get
+/// PKG_CONFIG_PATH (R-D62/R-D63), and R's reader cannot test the switch.
+/// R_ZIG_EXTRA_ENV's zig-libs are rzig's -I/-L only (stress.R adds its
+/// .pc files for its leg). Each directory only when it exists (review
+/// finding 3): without zig-* packages R CMD's environment is build 15's
+/// plus R_ZIG_LIBS, exported always.
+fn unixRcmdEnviron(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
+    return switch (os) {
+        .linux => switch (arch) {
+            .aarch64 => comptime unixRcmdEnvironText("aarch64-linux-gnu", true),
+            else => comptime unixRcmdEnvironText("x86_64-linux-gnu", true),
+        },
+        .macos => switch (arch) {
+            .aarch64 => comptime unixRcmdEnvironText("aarch64-macos", false),
+            else => comptime unixRcmdEnvironText("x86_64-macos", false),
+        },
+        .windows => unreachable,
+    };
+}
+
+fn unixRcmdEnvironText(comptime triple: []const u8, comptime is_linux: bool) []const u8 {
+    return
+    \\## r-zig: R CMD's settings, sourced by bin/Rcmd after etc/Renviron for every R CMD (as Windows' Rcmd_environ); not plain R sessions.
+    \\
+    ++ "## zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS" ++ (if (is_linux) " (or R_ZIG_SYSTEM_LIBS)" else "") ++ " is on (b16 T9, B16-D49).\n" ++
+        "R_ZIG_LIBS=\"${R_HOME}/../../zig-libs/" ++ triple ++ "\"\n" ++
+        "_rz_on=\n" ++
+        "for _rz_v in \"${R_ZIG_ENV_LIBS}\"" ++ (if (is_linux) " \"${R_ZIG_SYSTEM_LIBS}\"" else "") ++ "; do\n" ++
+        \\  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac
+        \\done
+        \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then
+        \\  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+        \\  export PKG_CONFIG_PATH
+        \\fi
+        \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/bin"; then
+        \\  PATH="${PATH}:${R_ZIG_LIBS}/bin"
+        \\  export PATH
+        \\fi
+        \\unset _rz_on _rz_v
+        \\export R_ZIG_LIBS
+        \\
+    ;
+}
 
 /// etc/Renviron as it ships (phase A4, F1.4), unix only (Windows R reads
 /// etc/Rcmd_environ, rcmdEnviron, and etc/Renviron.site,

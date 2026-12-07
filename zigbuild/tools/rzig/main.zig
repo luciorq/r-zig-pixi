@@ -85,6 +85,14 @@
 //!                      as each environment's own zig-libs
 //!                      (windows.demoteZigLibs): Makeconf.win's
 //!                      LOCAL_CPPFLAGS never shadows zig's headers.
+//!                      unix etc/Rcmd_environ sets it too (b16 T9); rzig
+//!                      does not read it there.
+//!   R_ZIG_ENV_LIBS=1   unix (ignored on Windows): compile against the
+//!                      environments' libraries as through build 15: no
+//!                      zig-libs, no iconv archive, and on linux gcc's
+//!                      libstdc++ for C++ (envlibs.zig; b16 T9, B16-X1).
+//!                      A library-wide setting (etc/Renviron.site,
+//!                      ~/.Renviron). R_ZIG_SYSTEM_LIBS implies it.
 //!   R_ZIG_TOOLCHAIN_ENV=<root>  the environment that holds the
 //!                      toolchain, when it is not R's own (backlog L6): zig
 //!                      and flang in its bin/ (Library/bin on Windows),
@@ -152,6 +160,9 @@
 //!                      machine. Ignored otherwise.
 //!   RZIG_XCRUN=<path>  with RZIG_PRINT_ARGV only: what to run in place of
 //!                      /usr/bin/xcrun for the macOS SDK.
+//!   RZIG_LINUX_LIBCXX=1|0  with RZIG_PRINT_ARGV only: linux C++ as a
+//!                      build with linux-libcxx on (1) or off (0) would
+//!                      compile it (envlibs.zig; b16 T9).
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
@@ -164,6 +175,7 @@ const ar = @import("ar.zig");
 const find_zig = @import("find_zig.zig");
 const environment = @import("environment.zig");
 const libcxx_mirror = @import("libcxx_mirror.zig");
+const envlibs = @import("envlibs.zig");
 const cache = @import("cache.zig");
 const pkgbuild = @import("pkgbuild.zig");
 const def = @import("def.zig");
@@ -174,6 +186,11 @@ const testutil = @import("testutil.zig");
 const crash = @import("crash.zig");
 const binutils = @import("binutils.zig");
 const bindcheck = @import("bindcheck.zig");
+
+/// This build's linux C++ runtime (the build option linux-libcxx;
+/// envlibs.zig): true, zig's libc++, by default since b16 T9 (B16-D54);
+/// false, gcc's libstdc++, before.
+const linux_libcxx = @import("build_options").linux_libcxx;
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
 pub const panic = crash.panic;
@@ -283,6 +300,7 @@ pub fn main(init: std.process.Init) !u8 {
                 .os = Ctx.Os.host,
                 .name = "rzig",
                 .self_exe = selfExe(io, arena, arg0),
+                .linux_libcxx = linux_libcxx,
             };
             return switch (sub) {
                 .build => pkgbuild.run(&ctx, args[2..]),
@@ -309,6 +327,7 @@ pub fn main(init: std.process.Init) !u8 {
         .name = t.shimName(),
         .self_exe = selfExe(io, arena, arg0),
         .quiet = quiet(t),
+        .linux_libcxx = linux_libcxx,
     };
     const dry_run = ctx.on("RZIG_PRINT_ARGV");
     ctx.dry_run = dry_run;
@@ -318,6 +337,7 @@ pub fn main(init: std.process.Init) !u8 {
             return 2;
         };
         if (env.get("RZIG_XCRUN")) |v| ctx.xcrun = v;
+        if (env.get("RZIG_LINUX_LIBCXX")) |v| ctx.linux_libcxx = @import("onoff.zig").parse(v) == .on;
     }
 
     const caller = args[1..];
@@ -427,6 +447,9 @@ pub fn main(init: std.process.Init) !u8 {
         // environments it chose (environment.zig)
         ctx.warn("self {s}", .{ctx.self_exe orelse "(unknown)"});
         for (try environment.list(&ctx)) |e| ctx.warn("environment {s}{s}", .{ e.dir, if (e.conda) " (conda)" else if (e.zig_libs) " (zig-libs)" else "" });
+        // the switch (envlibs.zig), when it changes anything (b16 T9)
+        if (envlibs.on(&ctx)) ctx.warn("note: {s} on: no zig-libs{s}", .{ envlibs.variable, if (ctx.os == .linux) ", C++ with libstdc++" else "" });
+        if (ctx.os == .windows and ctx.on(envlibs.variable)) ctx.warn("note: {s} is ignored on Windows", .{envlibs.variable});
         // and its cache: an empty cache where a harness looks says
         // nothing unless this is the directory (verify-helpers.sh's
         // rzig_cache_odd)
@@ -843,6 +866,8 @@ test {
     _ = @import("system_libs.zig");
     _ = @import("onoff.zig");
     _ = bindcheck;
+    _ = envlibs;
+    _ = @import("ziglibs.zig");
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {

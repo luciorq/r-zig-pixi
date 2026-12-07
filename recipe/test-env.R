@@ -8,6 +8,7 @@
 ##   R_ZIG_EXTRA_ENV      one more environment (pixi.toml sets it)
 ##   R_ZIG_TOOLCHAIN_ENV  another environment's zig and flang
 ##   R_ZIG_SYSTEM_LIBS    linux: the host's /usr libraries too
+##   R_ZIG_ENV_LIBS       unix: no zig-libs, linux C++ with libstdc++ (b16 T9)
 ##   R_ZIG_ENV_RPATH      0 or origin: no rpath into the env, which
 ##                        test-toolchain.R asserts (repo/build-repo.R)
 ##   R_ZIG_NO_PREFLIGHT   skips the install preflight (patch 0009)
@@ -32,7 +33,7 @@
 ##   R_ZIPCMD             names another zip
 ## R's own variables (R_HOME, R_LIBS*, R_ZIG_LIBS, which Rcmd_environ sets)
 ## stay; each test sets its zig caches and R_MAKEVARS_USER itself.
-Sys.unsetenv(c("R_ZIG_EXTRA_ENV", "R_ZIG_TOOLCHAIN_ENV", "R_ZIG_SYSTEM_LIBS", "R_ZIG_ENV_RPATH",
+Sys.unsetenv(c("R_ZIG_EXTRA_ENV", "R_ZIG_TOOLCHAIN_ENV", "R_ZIG_SYSTEM_LIBS", "R_ZIG_ENV_LIBS", "R_ZIG_ENV_RPATH",
                "R_ZIG_NO_PREFLIGHT", "R_ZIG_TOOLCHAIN_HINT", "R_ZIG_PKG_BUILDER", "R_ZIG_JOBS",
                "R_ZIG_C_STD", "R_ZIG_CONFIGURE", "ZIG_BIN", "ZIG_LIB_DIR",
                "ZIG_LOCAL_CACHE_DIR", "RZIG_TRACE", "RZIG_PRINT_ARGV", "RZIG_KEEP_ROOT", "RZIG_OS",
