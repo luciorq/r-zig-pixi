@@ -375,12 +375,24 @@ pub const CxxUse = struct { library: []const u8, scope: []const u8 };
 /// and on V8's configure executables. Headers, tables and string tables
 /// only; null: none, an executable, a compile.
 pub fn libstdcxxLibrary(ctx: *Ctx, given: Args) !?CxxUse {
+    const all = try libstdcxxLibraries(ctx, given);
+    return if (all.len == 0) null else all[0];
+}
+
+/// Every library `libstdcxxLibrary` would name, in the link's order, each
+/// with the first scope of it the link's code uses: a link can use
+/// several (terra: GDAL and TBB), and naming the first alone hid GDAL
+/// behind TBB (b17; the just-works lane's F73).
+pub fn libstdcxxLibraries(ctx: *Ctx, given: Args) ![]const CxxUse {
+    const none: []const CxxUse = &.{};
     const args = response_file.expand(ctx, given) catch given;
-    if (cmdline.compileOnly(args) or !cmdline.anyWord(args, "-shared")) return null;
+    if (cmdline.compileOnly(args) or !cmdline.anyWord(args, "-shared")) return none;
     const n = try needle(ctx);
     const files = try linked(ctx, args);
     var built: std.ArrayList([]const u8) = .empty;
-    for (files) |f| {
+    each_file: for (files) |f| {
+        // a library the link names twice is one library
+        for (built.items) |b| if (mem.eql(u8, b, f)) continue :each_file;
         if (isShared(f)) {
             if (needsLibstdcxx(ctx, f)) try built.append(ctx.arena, f);
         } else if (mem.endsWith(u8, f, ".a") and !(if (n) |x| underDir(f, x) else false)) {
@@ -388,7 +400,7 @@ pub fn libstdcxxLibrary(ctx: *Ctx, given: Args) !?CxxUse {
             if (mem.find(u8, t.bytes, "B5cxx11") != null) try built.append(ctx.arena, f);
         }
     }
-    if (built.items.len == 0) return null;
+    if (built.items.len == 0) return none;
     // the C++ scopes the link's code uses: its objects' and its other
     // archives' undefined C++ names
     var used: std.StringHashMapUnmanaged(void) = .empty;
@@ -404,8 +416,9 @@ pub fn libstdcxxLibrary(ctx: *Ctx, given: Args) !?CxxUse {
             while (it.next(ctx)) |m| try addScopes(ctx, &used, try elfCxxNames(ctx, file, m.off, sht_symtab, false));
         } else try addScopes(ctx, &used, try elfCxxNames(ctx, file, 0, sht_symtab, false));
     }
-    if (used.count() == 0) return null;
-    for (built.items) |b| {
+    if (used.count() == 0) return none;
+    var found: std.ArrayList(CxxUse) = .empty;
+    each_built: for (built.items) |b| {
         const defined: []const []const u8 = if (isShared(b)) blk: {
             var file = Io.Dir.cwd().openFile(ctx.io, b, .{}) catch continue;
             defer file.close(ctx.io);
@@ -413,10 +426,13 @@ pub fn libstdcxxLibrary(ctx: *Ctx, given: Args) !?CxxUse {
         } else try tableNames(ctx, symbolTable(ctx, b) orelse continue);
         for (defined) |d| {
             const sc = cxxScope(d) orelse continue;
-            if (used.contains(sc)) return .{ .library = b, .scope = mem.trimStart(u8, sc, "0123456789") };
+            if (used.contains(sc)) {
+                try found.append(ctx.arena, .{ .library = b, .scope = mem.trimStart(u8, sc, "0123456789") });
+                continue :each_built;
+            }
         }
     }
-    return null;
+    return found.items;
 }
 
 fn addScopes(ctx: *Ctx, set: *std.StringHashMapUnmanaged(void), names: []const []const u8) !void {
@@ -802,6 +818,13 @@ test "libstdcxxLibrary: a libstdc++ library (version needs; an archive with std:
     try testing.expectEqualStrings(f.path("env/lib/libgdal.so"), hit.library);
     try testing.expectEqualStrings("OGRGeometryFactory", hit.scope);
     try testing.expectEqualStrings(f.path("env/lib/libicuuc.so"), (try libstdcxxLibrary(c, &.{ "-shared", "-o", "p.so", cxx_icu, l, "-licuuc" })).?.library);
+    // two libraries' C++ APIs: both, in the link's order (b17; terra's
+    // GDAL was hidden behind TBB)
+    const two = try libstdcxxLibraries(c, &.{ "-shared", "-o", "p.so", cxx_gdal, cxx_icu, l, "-licuuc", "-lgdal" });
+    try testing.expectEqual(@as(usize, 2), two.len);
+    try testing.expectEqualStrings(f.path("env/lib/libicuuc.so"), two[0].library);
+    try testing.expectEqualStrings(f.path("env/lib/libgdal.so"), two[1].library);
+    try testing.expectEqualStrings("OGRGeometryFactory", two[1].scope);
     // the objects in a package's own archive count
     try f.write("own/libpkg.a", try testArchive(a, &.{"R_init_p"}, &.{try testElf(a, 1, sht_symtab, &.{.{ .name = "_ZN6icu_7813UnicodeString8fromUTF8ENS_11StringPieceE", .defined = false }}, null)}), .default_file);
     try testing.expectEqualStrings(f.path("env/lib/libicuuc.so"), (try libstdcxxLibrary(c, &.{ "-shared", "-o", "p.so", cxx_c, f.path("own/libpkg.a"), l, "-licuuc" })).?.library);
