@@ -1,0 +1,130 @@
+# The sources r-zig's toolchain build compiles into its build tools,
+# each the upstream release archive byte for byte, as noarch packages on
+# universe (b17, B16-D76): GNU make, Info-ZIP zip (every OS), busybox-w32
+# and pkgconf (Windows). zig fetched them from one url each in every CI
+# job (zigbuild/toolchain/build.zig.zon), and the hosts failed: ftp.gnu.org
+# timed out (R0 47713046879, b15 round 2, b13-fixes F12), pkgconf's host
+# and zig's https client on Windows failed (gate 48045583623, B16-F4).
+# A package here is fetched by pixi with the rest of the env, from the
+# channel every job already reads. scripts/zig-toolchain.sh unpacks
+# <env>/share/r-zig/sources/<archive> and passes the directory as
+# -D<name>, as recipe/build.sh does with the recipe's own sources.
+#
+# Each package holds share/r-zig/sources/<archive> (the upstream bytes,
+# its sha256 checked here and again at install) and <archive>.sha256.
+# The archive is the complete corresponding source of the binaries the
+# toolchain build makes from it (with r-zig's patches, which ship beside
+# those binaries). The urls and sha256 are those of zigbuild/toolchain/
+# make.zig, zip.zig, busybox.zig and pkgconf.zig, written out (no
+# context variables) so their tests can check each archive's name and
+# sha256 here and in scripts/zig-toolchain.sh.
+# This recipe is published before r-zig's own, and a package here is
+# never deleted from universe while a published r-zig lock names it.
+schema_version: 1
+
+recipe:
+  name: r-zig-sources
+  version: "1"
+
+build:
+  number: 0
+  noarch: generic
+
+outputs:
+  - package:
+      name: r-zig-source-make
+      version: 4.4.1
+    source:
+      url:
+        - https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz
+        - https://mirrors.kernel.org/gnu/make/make-4.4.1.tar.gz
+        - https://ftpmirror.gnu.org/gnu/make/make-4.4.1.tar.gz
+      sha256: dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
+      file_name: make-4.4.1.tar.gz
+    build:
+      noarch: generic
+      script:
+        - mkdir -p "$PREFIX/share/r-zig/sources"
+        - cp make-4.4.1.tar.gz "$PREFIX/share/r-zig/sources/"
+        - echo "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3  make-4.4.1.tar.gz" > "$PREFIX/share/r-zig/sources/make-4.4.1.tar.gz.sha256"
+    tests:
+      - package_contents:
+          files:
+            - share/r-zig/sources/make-4.4.1.tar.gz
+            - share/r-zig/sources/make-4.4.1.tar.gz.sha256
+    about:
+      homepage: https://www.gnu.org/software/make/
+      license: GPL-3.0-or-later
+      summary: GNU make's release archive, the source of r-zig-build-tools' make
+
+  - package:
+      name: r-zig-source-zip
+      version: 3.0
+    source:
+      url:
+        - https://downloads.sourceforge.net/project/infozip/Zip%203.x%20%28latest%29/3.0/zip30.tar.gz
+        - https://deb.debian.org/debian/pool/main/z/zip/zip_3.0.orig.tar.gz
+      sha256: f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369
+      file_name: zip30.tar.gz
+    build:
+      noarch: generic
+      script:
+        - mkdir -p "$PREFIX/share/r-zig/sources"
+        - cp zip30.tar.gz "$PREFIX/share/r-zig/sources/"
+        - echo "f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369  zip30.tar.gz" > "$PREFIX/share/r-zig/sources/zip30.tar.gz.sha256"
+    tests:
+      - package_contents:
+          files:
+            - share/r-zig/sources/zip30.tar.gz
+            - share/r-zig/sources/zip30.tar.gz.sha256
+    about:
+      homepage: https://infozip.sourceforge.net/Zip.html
+      license: Info-ZIP
+      summary: Info-ZIP zip 3.0's release archive, the source of r-zig-build-tools' zip
+
+  - package:
+      name: r-zig-source-busybox
+      # busybox-w32's release tag FRP-6354-g5f09fb446, as a conda version
+      version: "6354"
+    source:
+      url: https://github.com/rmyorston/busybox-w32/archive/refs/tags/FRP-6354-g5f09fb446.tar.gz
+      sha256: b076d55e4aca74d57d4e77c2ca77abc94dd4926f424fa752889414e1b68f6ebc
+      file_name: busybox-w32-FRP-6354-g5f09fb446.tar.gz
+    build:
+      noarch: generic
+      script:
+        - mkdir -p "$PREFIX/share/r-zig/sources"
+        - cp busybox-w32-FRP-6354-g5f09fb446.tar.gz "$PREFIX/share/r-zig/sources/"
+        - echo "b076d55e4aca74d57d4e77c2ca77abc94dd4926f424fa752889414e1b68f6ebc  busybox-w32-FRP-6354-g5f09fb446.tar.gz" > "$PREFIX/share/r-zig/sources/busybox-w32-FRP-6354-g5f09fb446.tar.gz.sha256"
+    tests:
+      - package_contents:
+          files:
+            - share/r-zig/sources/busybox-w32-FRP-6354-g5f09fb446.tar.gz
+            - share/r-zig/sources/busybox-w32-FRP-6354-g5f09fb446.tar.gz.sha256
+    about:
+      homepage: https://frippery.org/busybox/
+      license: GPL-2.0-only
+      summary: busybox-w32 FRP-6354-g5f09fb446's source archive, the source of r-zig-build-tools' busybox.exe
+
+  - package:
+      name: r-zig-source-pkgconf
+      version: 3.0.11
+    source:
+      url: https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz
+      sha256: d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4
+      file_name: pkgconf-3.0.11.tar.xz
+    build:
+      noarch: generic
+      script:
+        - mkdir -p "$PREFIX/share/r-zig/sources"
+        - cp pkgconf-3.0.11.tar.xz "$PREFIX/share/r-zig/sources/"
+        - echo "d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4  pkgconf-3.0.11.tar.xz" > "$PREFIX/share/r-zig/sources/pkgconf-3.0.11.tar.xz.sha256"
+    tests:
+      - package_contents:
+          files:
+            - share/r-zig/sources/pkgconf-3.0.11.tar.xz
+            - share/r-zig/sources/pkgconf-3.0.11.tar.xz.sha256
+    about:
+      homepage: http://pkgconf.org/
+      license: ISC
+      summary: pkgconf 3.0.11's release archive, the source of r-zig-build-tools' pkgconf.exe on Windows

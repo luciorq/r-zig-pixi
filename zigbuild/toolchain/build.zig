@@ -251,6 +251,9 @@ pub fn build(b: *std.Build) !void {
     paths.addOption([]const u8, "zip_zon", b.fmt("{s}/../zip/build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "make_build", b.fmt("{s}/../make/build.zig", .{root_abs}));
     paths.addOption([]const u8, "zip_build", b.fmt("{s}/../zip/build.zig", .{root_abs}));
+    // b17: the build tools' source packages and the script that unpacks them
+    paths.addOption([]const u8, "recipe_sources", b.fmt("{s}/../../recipe-sources/recipe.yaml", .{root_abs}));
+    paths.addOption([]const u8, "toolchain_sh", b.fmt("{s}/../../scripts/zig-toolchain.sh", .{root_abs}));
     for ([_]std.Build.LazyPath{
         b.path("conda.zig"),
         b.path("wheel.zig"),
