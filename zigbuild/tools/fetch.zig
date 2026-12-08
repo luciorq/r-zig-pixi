@@ -151,7 +151,17 @@ fn applySeries(arena: std.mem.Allocator, io: Io, src_dir: []const u8, series: rs
                 std.debug.print("error: {s} did not apply to {s}/{s} ({t})\n", .{ name, src_dir, f.path, err });
                 return 1;
             };
+            // The patched file's time: the archive's second, not the
+            // build's clock, which reaches R's databases (an Rd file's
+            // srcfile record holds its file's time, b17 patch 0024); and a
+            // fraction of that second from the patched bytes, so a patch
+            // that changes a file's content but not its size still gives
+            // it a new time (zig's cache takes size, time and inode).
+            const archive_ns = (try src.statFile(io, f.path, .{})).mtime.toNanoseconds();
+            const frac: i96 = @intCast((std.hash.Wyhash.hash(0, out) % 10_000_000) * 100);
+            const mtime = @divFloor(archive_ns, std.time.ns_per_s) * std.time.ns_per_s + frac;
             try src.writeFile(io, .{ .sub_path = f.path, .data = out });
+            try setTime(io, src, f.path, mtime);
         }
     }
     try cwd.writeFile(io, .{ .sub_path = stamp, .data = series.stamp });
