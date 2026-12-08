@@ -1,0 +1,86 @@
+tools: no build directory in a package's code and help databases
+
+The same package installed from two directories differs in
+R/<pkg>.rdb and .rdx and in help/<pkg>.rdb, .rdx and paths.rds, only
+by those directories (b17, B16-D79; the just-works lane's R1 and R2,
+REPRODUCIBLE_BUILDS.md):
+
+- makeLazyLoadDB saves the namespace's information, whose path is
+  <library>/<pkg>. A staged install already replaces it with the final
+  directory (set.install.dir); R never reads the saved value
+  (nspackloader.R filters .__NAMESPACE__., makeNamespace sets the path
+  from the library the package loads from). makeLazyLoading now passes
+  the package's name when no set.install.dir is given, which also
+  covers R's own packages, and INSTALL passes the name, staged or not.
+  A package with KeepSource gets the name in its srcfilecopy filename
+  too, where a staged install put the final directory.
+- .install_package_Rd_objects names each Rd file by its absolute path
+  (paths.rds, Rdfile, the srcrefs) and keeps R's working directory in
+  each srcfile. It now works in the package's source directory with
+  relative names (./man/x.Rd; paths.rds' "first" still marks where the
+  file's name starts) and sets each srcfile's wd to ".", as build.zig
+  already does for R's own packages' help.
+
+--- a/src/library/tools/R/admin.R
++++ b/src/library/tools/R/admin.R
+@@ -863,7 +863,14 @@ function(dir) {
+ function(dir, outDir, encoding = "unknown")
+ {
+     packageName <- basename(outDir)
+-    dir <- file_path_as_absolute(dir)
++    ## r-zig: names relative to the package's source (./man/x.Rd in
++    ## paths.rds, Rdfile and the srcrefs; "first" marks where the file's
++    ## own name starts), not its absolute path, so the help database is
++    ## the same from any build directory.
++    outDir <- file_path_as_absolute(outDir)
++    owd <- setwd(dir)
++    on.exit(setwd(owd))
++    dir <- "."
+     mandir <- file.path(dir, "man")
+     manfiles <- if(!dir.exists(mandir)) character()
+                 else list_files_with_type(mandir, "docs")
+@@ -905,6 +912,11 @@ function(dir, outDir, encoding = "unknown")
+         at <- list(first = nchar(file.path(mandir)) + 2L)
+         saveRDS(`attributes<-`(nm, at), pathsFile)
+         names(db) <- sub("\\.[Rr]d$", "", basename(nm))
++        ## r-zig: each srcfile's working directory is ".", not getwd()
++        for (rd in db) {
++            sf <- attr(attr(rd, "srcref"), "srcfile")
++            if (is.environment(sf)) assign("wd", ".", envir = sf)
++        }
+         makeLazyLoadDB(db, file.path(manOutDir, packageName))
+     }
+     invisible()
+--- a/src/library/tools/R/install.R
++++ b/src/library/tools/R/install.R
+@@ -1879,11 +1879,11 @@ if(FALSE) {
+                            " unloadNamespace(\"", pkg_name, "\")"))
+             cmd <- append(cmd,
+                 "suppressPackageStartupMessages(.getRequiredPackages(quietly = TRUE))")
+-            if (pkg_staged_install)
+-                set.install.dir <- paste0(", set.install.dir = ",
+-                                          quote_path(final_instdir))
+-            else
+-                set.install.dir <- ""
++            ## r-zig: the package's name, staged or not, in place of the
++            ## final directory (makeLazyLoading's default): the database
++            ## then holds no path of the machine that built it.
++            set.install.dir <- paste0(", set.install.dir = \"",
++                                      pkg_name, "\"")
+             cmd <- append(cmd,
+                 paste0("tools:::makeLazyLoading(\"", pkg_name, "\", ",
+                                               quote_path(lib), ", ",
+--- a/src/library/tools/R/makeLazyLoad.R
++++ b/src/library/tools/R/makeLazyLoad.R
+@@ -346,6 +346,11 @@ makeLazyLoading <-
+ 
+     if (package == "base")
+         stop("this cannot be used for package 'base'")
++    ## r-zig: the saved namespace information names the package, not the
++    ## library it is built in: .__NAMESPACE__.$path is not read at load
++    ## (nspackloader.R filters it, makeNamespace sets the path anew), and
++    ## a path here makes the same package differ by its build directory.
++    if (is.null(set.install.dir)) set.install.dir <- package
+ 
+     loaderFile <- file.path(R.home("share"), "R", "nspackloader.R")
+     pkgpath <- findpack(package, lib.loc)
