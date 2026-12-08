@@ -228,6 +228,12 @@ exports come out in another order from one run to the next; and
 made. So no `.conda` of r-zig has the same sha256 in two CI runs, while
 about 95% of the files inside are the same bytes.
 
+flang-pixi sees the same with 0.81, and local paths in `info/about.json`
+and the rendered recipe, and one more map written in hash order; it
+normalises its packages after the build with a script of its own, and two
+builds of its chain in two directories then give identical `.conda` files
+(F72).
+
 ### macOS gzip
 
 Not a fault: it writes the time of day into the header when it compresses
