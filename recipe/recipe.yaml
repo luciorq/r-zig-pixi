@@ -353,16 +353,15 @@ build:
   # unset, and the Rscript launcher passes --file= (b14-l5). Published
   # 2026-11-30, build.yaml run 46411525937 on main a1609ac. Record:
   # .github/devdocs/chore-release-14/PLAN.md.
-  # 14 → 15 (2026-11-30, build15; not yet published: no release before
-  # every lane works on every host, the user's direction of 2026-11-30):
-  # `zig build fetch` applies R's patch series in Zig and stops without a
-  # pinned checksum; the bootstrap's and the check's file steps are Zig
-  # (no rm, cp, unzip, gzip or sh from PATH), and so is the vendor step
-  # (scripts/vendor-libs.sh removed), so the unix build deps drop patch,
-  # unzip and gzip; no utils/iconvlist on any OS; base.rdx names no user
-  # library of the build machine; tcltk.so links zig-built stand-ins for
-  # libtcl8.6 and libtk8.6; a Makevars with an automatic variable or a
-  # per-target <stem>-CPPFLAGS goes to make (b15-rzig).
+  # 14 → 15 (2026-11-30, build15): `zig build fetch` applies R's patch
+  # series in Zig and stops without a pinned checksum; the bootstrap's
+  # and the check's file steps are Zig (no rm, cp, unzip, gzip or sh
+  # from PATH), and so is the vendor step (scripts/vendor-libs.sh
+  # removed), so the unix build deps drop patch, unzip and gzip; no
+  # utils/iconvlist on any OS; base.rdx names no user library of the
+  # build machine; tcltk.so links zig-built stand-ins for libtcl8.6 and
+  # libtk8.6; a Makevars with an automatic variable or a per-target
+  # <stem>-CPPFLAGS goes to make (b15-rzig).
   # r-zig-tcltk on win-arm64 too, against conda-forge's win-arm64 tk
   # 8.6.13, so win-arm64's r-zig-slim has HAVE_TCLTK and no tcltk package,
   # as every other subdir's. On macOS R's package and module objects
@@ -416,8 +415,61 @@ build:
   # Not this recipe: the recommended and full standalone archives, the
   # Windows zips reproducible, a release's copyleft sources mirrored, the
   # gated release.yaml and release-check.yaml, the linux binary package
-  # repository on GitHub Pages (b15-release).
-  number: 15
+  # repository on GitHub Pages (b15-release). Published 2026-12-07 to
+  # universe only (conda; the GitHub Release and PyPI wait for the
+  # one-time setup, B16-D75), build.yaml run 47829411011 on main
+  # a030ea4, with SEC-1 fixed before the publish (PR #63): no empty
+  # element in the search paths R sets (etc/ldpaths' LD_LIBRARY_PATH,
+  # etc/Renviron's PATH, patch 0014's Windows PATH), so R never loads a
+  # library or runs a program from the current directory; release-check
+  # run 47839397728 green on six platforms. Record:
+  # .github/devdocs/chore-release-15/PLAN.md.
+  # 15 → 16 (2026-12-07, build 16; not yet published): flang-zig 23.1.5
+  # build 1 on every platform, whose macOS build folds libm intrinsics
+  # again, so a Fortran constant that needs one compiles (F-flang-fold;
+  # b16 T1). libRblas (Rblas.dll) is a BLAS dispatcher written in Zig:
+  # R_ZIG_BLAS picks R's reference BLAS (libRblas-ref, Rblas-ref.dll,
+  # beside it: the default, and the source of any routine a provider
+  # lacks), `openblas` (`pixi add libopenblas`; not on Windows ARM64) or
+  # `accelerate` (macOS) or a path, when R runs; the -Dblas=openblas
+  # build flavor is gone (B16-D35); package binaries built with build 15
+  # load unchanged (the same 77 names, dsdot_ included, as builds 11 to
+  # 14 export); sessionInfo(), extSoftVersion()["BLAS"] and La_library()
+  # name the library that serves the BLAS and Rlapack on every OS (patch
+  # 0019; b16 T7). libRblas, libRblas-ref and libRlapack export only
+  # their routine names (78, 77 and 624; b16 T3). On macOS rzig checks
+  # the Mach-O bind addends after each link (zig 0.17.1's linker can
+  # write a wrong one): the link fails naming the slot,
+  # R_ZIG_MACHO_BINDCHECK=0 bypasses it, and the build checks R's own
+  # images (F-macho-addend; b16 T2). R's generic font names sans, serif
+  # and mono draw in the Liberation fonts on every OS (r-zig-slim
+  # depends on zig-font-ttf-liberation; patch 0021);
+  # R_ZIG_SYSTEM_FONTS=1 gives upstream R's fonts back, live in a
+  # session (b16 T8). On linux and macOS rzig puts
+  # <env>/zig-libs/<triple> (libs-zig-pixi's static zig-* libraries)
+  # first, as on Windows, R CMD sources a unix etc/Rcmd_environ for
+  # their pkg-config path, and libiconv.a joins the links that use
+  # iconv; linux C++ packages link zig's libc++ statically, as on macOS
+  # and Windows; R_ZIG_ENV_LIBS=1 builds as through build 15 (no
+  # zig-libs, gcc's libstdc++), and sf, terra, magick, V8 and four more
+  # need it on linux until libs ships their libraries; rzig names the
+  # library when a link mixes C++ runtimes and R warns when one session
+  # loads C++ packages of both (patch 0022; b16 T9, B16-D49, D51, D54,
+  # D56). R's downloads take CURL_CA_BUNDLE, SSL_CERT_FILE and
+  # SSL_CERT_DIR, then R's environment's CA bundle (R_ZIG_CA_BUNDLE),
+  # then the system's, so a certificate added to the system store needs
+  # SSL_CERT_FILE or an empty R_ZIG_CA_BUNDLE; they are upstream R's
+  # when R_ZIG_CA_BUNDLE is unset or empty (patch 0011; B16-D50, D55).
+  # Windows' R CMD finds the toolchain's gcc, g++ and ar by name,
+  # R_HOME/bin/toolchain last on its PATH, as Rtools' compiler directory
+  # gives them (B16-D57). `zig build fetch` stops with a clear error
+  # when an https download would go through a proxy (B16-D67). Not this
+  # recipe: the stress suite's package lists, dated CRAN snapshots,
+  # binary output and source cache (b16 T5, T6), build 16's CI tiers
+  # (b16-ci), and the toolchain build's zig fetch of GNU make from
+  # mirrors.kernel.org, with retries (b16-ci CI-D1, B16-D76).
+  # r-zig-native-tools is gone (empty since build 15; ND-D2).
+  number: 16
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
@@ -474,11 +526,11 @@ build:
           - "**/ld-linux-aarch64.so.1"
 
 outputs:
-  # One build (scripts/zig-build.sh, then scripts/zig-toolchain.sh), eight
+  # One build (scripts/zig-build.sh, then scripts/zig-toolchain.sh), seven
   # packages (feat-standalone-toolchain B28 a; r-zig-extras and
-  # r-zig-recommended since build 11, r-zig-tcltk since build 13,
-  # Windows' r-zig-native-tools since build 14, an empty transitional
-  # package since build 15). The
+  # r-zig-recommended since build 11, r-zig-tcltk since build 13;
+  # Windows' r-zig-native-tools was build 14's, an empty transitional
+  # package in build 15, dropped in build 16: ND-D2, B16-D78). The
   # base, r-zig-slim, owns R and its compiler front rzig
   # (R_HOME/bin/toolchain's compiler names, which Makeconf points at, and
   # share/zig/rpkg), as the standalone base
@@ -728,6 +780,10 @@ outputs:
         # only one that runs R's packages. A floor and no ceiling: a newer
         # libomp runs code built against an older omp.h.
         - llvm-openmp >=23.1.5 zig_*
+        # the fonts R's devices draw sans, serif and mono in (patch 0021;
+        # b16 T8): libs-zig-pixi's noarch package, <prefix>/fonts/liberation
+        # on every OS, where R finds them from R_HOME
+        - zig-font-ttf-liberation >=2.1.5 zig_*
         # Windows: pixman, which winCairo.dll's cairo (r-zig's build) needs
         - if: unix
           then:
@@ -881,6 +937,9 @@ outputs:
               - if: linux
                 then:
                   - lib/R/bin/toolchain/dso_fini.o
+                  # the C++ runtime marker (rzig's build.zig
+                  # markerObject; b16 T9, B16-D54)
+                  - lib/R/bin/toolchain/cxx_libcxx.o
                   # libstdc++'s shims (rzig's libstdcxx.zig;
                   # verify-helpers.sh's base_extra_files)
                   - lib/R/bin/toolchain/libstdcxx-shim/bits/c++config.h
@@ -1162,40 +1221,6 @@ outputs:
             - pkgconf-src/COPYING
         - licenses/zig/**
 
-  # r-zig-native-tools was build 14's opt-in native set (b14-l4: native/,
-  # with R_ZIG_NATIVE_TOOLS=1), which is r-zig-build-tools itself since
-  # build 15 (b15 decision ND-D1 a). Build 14 is published, so it stays
-  # for build 15 as an empty Windows package that depends on
-  # r-zig-build-tools (exact): an env that added it updates cleanly and
-  # keeps the tools (ND-D2). Build 16 drops it.
-  - package:
-      name: r-zig-native-tools
-    inherit:
-      from: r-zig-build
-      run_exports: false
-    build:
-      skip:
-        - not win
-      files: []
-    requirements:
-      run:
-        - ${{ pin_subpackage("r-zig-build-tools", exact=True) }}
-    tests:
-      - package_contents:
-          files:
-            not_exists:
-              - Library/lib/R/**
-              - Library/usr/**
-      - script:
-          content:
-            - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-native-tools.R'
-        files:
-          recipe:
-            - test-native-tools.R
-            - test-env.R
-    about:
-      summary: "Transitional, build 15 only: build 14's native Windows build tools are r-zig-build-tools since build 15, which this empty package depends on"
-
   # The extras group (feat-extras-group): cmake, for packages that build
   # a bundled library with it (nloptr, s2, RcppParallel's TBB...).
   # conda-forge's cmake, not bundled, as r-zig-compilers depends on zig;
@@ -1424,9 +1449,8 @@ about:
   license: GPL-2.0-only OR GPL-3.0-only
   # info/licenses (rattler-build reads the work dir, then recipe/): R's
   # texts and r-zig's own MIT text (recipe sources); the payload-less
-  # packages (r-zig-compilers, r-zig-extras, r-zig-toolchain, Windows'
-  # r-zig-native-tools) take these, their dependencies (zig, flang-zig,
-  # cmake...) ship their own.
+  # packages (r-zig-compilers, r-zig-extras, r-zig-toolchain) take these,
+  # their dependencies (zig, flang-zig, cmake...) ship their own.
   # r-zig-slim, r-zig-build-tools, r-zig-tcltk and r-zig-recommended
   # list theirs.
   license_file:

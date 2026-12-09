@@ -1,17 +1,27 @@
 name: build-r
 
-# Two tiers, so that a commit runs what it can break and the expensive
-# legs run only when asked for (.github/devdocs/chore-ci-tiers/PLAN.md):
-# - core, on every pull request push and every push to main: the default
-#   leg on all 6 platforms and minimal on linux-64, the wheel's (7 legs);
-# - full, on a pull request labelled `full-ci` and on a manual dispatch,
-#   nothing else: all 23 legs (full, openblas and minimal too, Windows
-#   included).
-# conda-package (6 jobs) runs on every push to main, in the full tier,
-# and on a pull request that changes what it builds from. Only a manual
-# dispatch on main publishes, in the conda-publish job, after all six
-# conda-package jobs passed and while the repository variable
-# CONDA_PUBLISH is `true`: a release switch, set for a build-number
+# Two tiers, so that a push runs what it can break and the expensive
+# legs run once per wave (.github/devdocs/b16-ci/PLAN.md, which
+# supersedes chore-ci-tiers' CI1; b16 CI shape 1a, 3b, B16-D60):
+# - push, on every pull request push and every push to main: the
+#   toolchain job (6) and the default leg on all 6 platforms plus minimal
+#   on linux-64, the wheel's: 13 jobs, all with upstream zig;
+# - full, on a pull request labelled `full-ci` (its `labeled` event, then
+#   every push while the label stays) and on a manual dispatch: all 23
+#   legs (full, openblas and minimal too, Windows included) and
+#   conda-package (6 jobs); on the same label conda-zig.yaml runs the
+#   conda-forge zig gate (12) and gen-config.yaml its capture when the
+#   pull request touches its paths. `full-ci` is the only label.
+# The merge rule (PLAN.md): a pull request merges to main only with a
+# green `full-ci` run on its head, a wave's top pull request (stacked
+# pull requests merge through it, B16-D45) or a lone hotfix alike, with
+# no push between that run and the merge; so a push to main runs the
+# push tier only, and conda-package runs before the merge, not after.
+# A repro dispatch (the repro input) is the push tier plus a compare
+# with main's push run of the same commit, once per wave (PLAN.md).
+# Only a manual dispatch on main publishes, in the conda-publish job,
+# after all six conda-package jobs passed and while the repository
+# variable CONDA_PUBLISH is `true`: a release switch, set for a build-number
 # bump's publish and deleted after it (that job says why). A push never
 # publishes.
 # Both tiers' legs wait for the toolchain job (6 jobs, one per
@@ -19,7 +29,9 @@ name: build-r
 # (feat-standalone-toolchain B31). Docs-only changes never touch the
 # build: they start nothing. On a pull request the paths are matched
 # against its whole diff, so once it changes code, a docs-only push to
-# it runs the core tier too. Note the consequence for branch protection:
+# it starts a run; its changes job (changes.yaml) then skips every leg
+# when the push itself adds only docs since a green run of this
+# workflow (b16 CI shape 1b a). Note the consequence for branch protection:
 # a docs-only PR reports no build-r checks at all, so don't mark them
 # "required" or such PRs can't merge (main requires none). No `[skip ci]`
 # needed, and it skips more than its own commit: in the newest commit of
@@ -50,6 +62,15 @@ on:
         description: Runner for the linux-64 legs
         type: string
         default: ubuntu-latest
+      # b16 CI shape 7a: once per wave, on main at the wave's merge commit
+      # (`gh workflow run build.yaml --ref main -f repro=true`), after main's
+      # push run of that commit finished. A pull request's run builds its
+      # test merge commit, never the same commit as a dispatch, so main's
+      # push run is the run to compare with.
+      repro:
+        description: 'The push tier only (13 jobs), then compare its archives and wheels with main''s push run of the same commit (the compare job); no full legs, no conda-package'
+        type: boolean
+        default: false
 
 # A newer push to a pull request cancels its older run (the group is the
 # pull request's number): the old commit's result no longer matters.
@@ -57,10 +78,14 @@ on:
 # dispatch there is the only run that can publish), and neither are
 # manual dispatches: each such run has a group of its own, its run id. So
 # does a pull request event that runs nothing here (another label
-# added), so that it cannot cancel a run of the legs.
+# added), so that it cannot cancel a run of the legs. And only a pull
+# request's run cancels anything (cancel-in-progress): the one rule of
+# every pull request workflow here (build, conda-zig, gen-config;
+# b16 CI shape 5a, B16-D60). No cancel when a pull request closes: its
+# last run is the only result of its head.
 concurrency:
   group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job starts from a bare runner: the only bootstrap is pixi itself.
 # All compilers, shells, and libraries come from conda-forge via pixi.
@@ -70,6 +95,20 @@ permissions:
   contents: read
 
 jobs:
+  # Docs only since a green run? (changes.yaml, b16 CI shape 1b a): on a
+  # pull request's `synchronize` only, the push's own diff; code=false
+  # skips every other job (their conditions). Any other event skips this
+  # job, and the empty output reads as code.
+  changes:
+    name: changes
+    if: vars.ENABLE_HOSTED_JOBS == 'true' && github.event_name == 'pull_request' && github.event.action == 'synchronize'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/changes.yaml
+    with:
+      workflow: build.yaml
+
   # The toolchain groups, once per platform (feat-standalone-toolchain
   # B30, B31): toolchain.yaml builds the toolchain tree, archives its three
   # groups (compilers, build-tools, extras), checks the tree and uploads the
@@ -80,10 +119,15 @@ jobs:
   # five scenarios). One leg per platform the build legs run on,
   # conda-package's six runners; build's condition, which every event
   # that runs a leg of build or build-full meets.
+  # !cancelled(): changes is skipped on every event but `synchronize`,
+  # and a job whose need was skipped is skipped too unless its condition
+  # has a status function.
   toolchain:
     name: ${{ matrix.os }}
+    needs: changes
     if: >-
-      vars.ENABLE_HOSTED_JOBS == 'true' &&
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     strategy:
       fail-fast: false
@@ -92,6 +136,8 @@ jobs:
     uses: ./.github/workflows/toolchain.yaml
     with:
       os: ${{ matrix.os }}
+      # upstream zig, as every leg below (build's comment)
+      zig: upstream
 
   # Only build path: `zig build` alone (no autoconf, no make, no
   # gnuwin32) — see .github/devdocs/feat-zig-build/. The autoconf/gnuwin32
@@ -100,14 +146,22 @@ jobs:
   # every OS, Windows included (feat-no-host-paths F1.7): the same steps in
   # the same order everywhere, on the tree `zig build` installs, which is
   # the tree that ships.
-  # The steps themselves are in build-r.yaml, which upstream-zig.yaml
-  # calls too (the same legs with upstream zig, F4): one step list. A leg
-  # reads "<os> / <env>": this job is named after the runner, the called
-  # one after the env. This job runs the core tier's 7 legs, build-full
-  # the full tier's other 16.
+  # The steps themselves are in build-r.yaml, which conda-zig.yaml
+  # calls too (the default legs with conda-forge's zig): one step list.
+  # A leg reads "<os> / <env>": this job is named after the runner, the
+  # called one after the env. This job runs the push tier's 7 legs,
+  # build-full the full tier's other 16.
+  # Every leg builds with upstream zig (b16 CI shape 2a, B16-D58; P28):
+  # the ziglang.org release, PyPI's ziglang (`pixi run fetch-zig`, ZIG_BIN),
+  # the zig the toolchain archives and the wheels already ship. So the
+  # standalone archives and wheels a dispatch on main makes, which
+  # release.yaml releases, are built with the zig every push tested (their
+  # artifacts' names end in -upstream). conda-package keeps conda-forge's
+  # zig, the recipe's own, and conda-zig.yaml builds R with it once per
+  # wave (full-ci).
   build:
     name: ${{ matrix.os }}
-    needs: toolchain
+    needs: [changes, toolchain]
     # Gated behind ENABLE_HOSTED_JOBS (repo Settings > Actions > Variables)
     # — an emergency kill switch more than a cost control now: the repo
     # is public, so hosted standard runners are free with no minute caps
@@ -118,9 +172,11 @@ jobs:
     # job whose need failed is skipped unless its condition has a status
     # function: one platform's failed toolchain leg would skip every leg
     # of all six. With it, only that platform's legs fail, at their
-    # download of its archives (PHASE3 C4).
+    # download of its archives (PHASE3 C4). And changes' code, which
+    # !cancelled() would not carry over from a skipped toolchain job.
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
       (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     # The arch axis arrived with the repo going public (2026-09-03):
     # GitHub-hosted arm64-linux (ubuntu-24.04-arm) and Intel-macOS
@@ -136,7 +192,7 @@ jobs:
         env: [default]
         include:
           # minimal: the r-zig Python wheel's variant (pixi.toml
-          # [feature.minimal]). In the core tier on linux-64, whose wheel
+          # [feature.minimal]). In the push tier on linux-64, whose wheel
           # it builds and tests; the other five platforms are in
           # build-full, Windows included (its wheel since b13-env-ci L2). linux-
           # x86_64's vendored config was captured locally, the other
@@ -175,7 +231,14 @@ jobs:
       os: ${{ matrix.os }}
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
-      timeout: ${{ matrix.timeout || 180 }}
+      zig: upstream
+      # The job's limit: the Windows legs' own (above); macOS from the
+      # measured maxima of successful legs, about 1.5 times them (b16 CI
+      # shape 6a; build-r and upstream-zig runs 2026-11-21 to 12-06, any
+      # env): macos-latest 40 min -> 70, macos-15-intel 112.5 (minimal;
+      # full 97.5) -> 150. A hang there held a macos-15-intel runner for
+      # the old 180 (run 47509685817). linux: 180.
+      timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}
       # R's recommended packages (pixi run recommended, verify-recommended)
       # in the full tier on the default (slim) leg of each of the six
       # runners: slim is the flavor conda's r-zig-recommended is built for
@@ -183,26 +246,32 @@ jobs:
       # (chore-env-ci M-5). And on every minimal leg, every tier: the
       # r-zig-recommended wheel is built from them (make-wheel.py needs
       # them; b15-wheel W6, decision WD3 a; about 3 min on linux-64).
-      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+      # A repro dispatch is the push tier: none on default (as the push
+      # run it is compared with).
+      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && ((github.event_name == 'workflow_dispatch' && !inputs.repro) || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
 
   # The full tier's other 16 legs, on the same runners: full on all six,
-  # openblas (external optimized BLAS/LAPACK, conda-forge's; b13-build
-  # M-7, the macOS legs since b15-blas OB-6) on all but windows-11-arm,
-  # and minimal on the five build doesn't run. No openblas on
-  # windows-11-arm in build 15: conda-forge's win-arm64 OpenBLAS 0.3.34
-  # cannot detect the CPU on Windows, and with its generic ARMV8 kernels
-  # R's make check fails (reg-tests-1e.R; pixi.toml's openblas feature
-  # has no win-arm64; b15-blas OB5-R2 c, backlog N15-21). The Windows legs
+  # openblas on all but windows-11-arm, and minimal on the five build
+  # doesn't run. openblas is a provider check since build 16 (b16 T7,
+  # B16-D35): the slim tree, built in the openblas env, with every check
+  # run under R_ZIG_BLAS=openblas, so libRblas (the dispatcher) serves
+  # conda-forge's OpenBLAS. No openblas on windows-11-arm (menu 38 a):
+  # conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the CPU on
+  # Windows, and with its generic ARMV8 kernels R's make check fails
+  # (reg-tests-1e.R; pixi.toml's openblas feature has no win-arm64;
+  # b15-blas OB5-R2 c, backlog N15-21). The Windows legs
   # take build's Windows build_args and timeouts (see there). Only on
   # a pull request labelled `full-ci` (its `labeled` event, then every
-  # push while the label stays) and on a manual dispatch. It needs the
-  # toolchain job as build does, with !cancelled() for the same reason.
+  # push while the label stays) and on a manual dispatch, but a repro
+  # one (the push tier). It needs the toolchain job as build does, with
+  # !cancelled() for the same reason.
   build-full:
     name: ${{ matrix.os }}
-    needs: toolchain
+    needs: [changes, toolchain]
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
-      (github.event_name == 'workflow_dispatch' ||
+      needs.changes.outputs.code != 'false' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.repro) ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
         (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     strategy:
@@ -242,7 +311,8 @@ jobs:
       os: ${{ matrix.os }}
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
-      timeout: ${{ matrix.timeout || 180 }}
+      zig: upstream  # as build's
+      timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}  # as build's
       # The recommended packages and their archive on the full and minimal
       # legs (this job runs in the full tier only): the release ships each
       # flavor's recommended archive beside its base (b15-release SR2, the
@@ -250,43 +320,57 @@ jobs:
       # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
       recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
 
-  # Does the pull request change what conda-package builds from? The
-  # recipe, the envs (pixi.toml, pixi.lock), the build (build.zig,
-  # zigbuild/, scripts/) or the workflows. Read from GitHub's list of the
-  # pull request's files, its whole diff (base...head) as paths-ignore
-  # reads it, so a later push that touches no such file still packages a
-  # pull request that changed the recipe. The log lists the files that
-  # matched. Not needed with `full-ci`, on push or on dispatch: those
-  # package anyway. If the list can't be read, it says yes: a spare job
-  # beats an untested recipe. No checkout and no pixi: it builds nothing,
-  # the runner's gh only reads the API.
-  packaging:
+  # Archive reproducibility (b16 CI shape 7a): a repro dispatch's
+  # archives and wheels against main's push run of the same commit, both
+  # the push tier with upstream zig and one SOURCE_DATE_EPOCH, the
+  # commit's time (scripts/repro-compare.py: the toolchain group archives
+  # must be the same bytes; the base, recommended and wheel archives may
+  # differ only by the known members of b15-release F59 and F60, backlog
+  # N15-4). After every leg passed; the push run must have finished with
+  # success, and its standalone artifacts last 7 days. A red compare shows
+  # on main before any release dispatch.
+  compare:
+    name: repro compare
+    needs: build
     if: >-
-      vars.ENABLE_HOSTED_JOBS == 'true' &&
-      github.event_name == 'pull_request' && github.event.action != 'labeled' &&
-      !contains(github.event.pull_request.labels.*.name, 'full-ci')
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      github.event_name == 'workflow_dispatch' && inputs.repro &&
+      needs.build.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
     permissions:
-      pull-requests: read
-    outputs:
-      changed: ${{ steps.files.outputs.changed }}
+      actions: read
+      contents: read
     steps:
-      - name: Files of the pull request
-        id: files
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: main's push run of this commit
+        id: push
         env:
           GH_TOKEN: ${{ github.token }}
-          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
+          SHA: ${{ github.sha }}
         run: |
-          if ! files="$(gh api --paginate "$FILES" --jq '.[] | .filename, .previous_filename // empty')"; then
-            echo "::warning::could not list the pull request's files: packaging anyway"
-            changed=true
-          elif grep -E '^(recipe/|pixi\.toml$|pixi\.lock$|build\.zig$|zigbuild/|scripts/|\.github/workflows/)' <<< "$files"; then
-            changed=true
-          else
-            changed=false
-          fi
-          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+          set -euo pipefail
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yaml/runs?event=push&head_sha=$SHA&per_page=100" \
+            --jq '.workflow_runs[] | [.id, .head_branch, .status, (.conclusion // "none")] | @tsv')"
+          echo "build.yaml push runs at $SHA (id, branch, status, conclusion):"
+          echo "${runs:-(none)}"
+          run="$(awk -F'\t' '$2 == "main" && $3 == "completed" && $4 == "success" { print $1; exit }' <<< "$runs")"
+          [ -n "$run" ] || { echo "::error::no successful push run of build.yaml on main at $SHA: dispatch repro on main at a commit whose push run passed (a docs-only commit has none)"; exit 1; }
+          echo "run_id=$run" | tee -a "$GITHUB_OUTPUT"
+      - name: This run's archives and wheels
+        uses: actions/download-artifact@v8
+        with:
+          path: repro/dispatch
+      - name: The push run's archives and wheels
+        uses: actions/download-artifact@v8
+        with:
+          path: repro/push
+          run-id: ${{ steps.push.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Compare (scripts/repro-compare.py)
+        run: python3 scripts/repro-compare.py repro/push repro/dispatch --summary "$GITHUB_STEP_SUMMARY"
 
   # conda-forge-style package (rattler-build) — always the slim variant
   # regardless of matrix.env above, since recipe/build.sh never sets
@@ -298,21 +382,27 @@ jobs:
   # is decommissioned (2026-09-19; see CI_SELF_HOSTED_PLAN.md's closing
   # note). It builds and tests the packages and uploads nothing: the
   # conda-publish job below does, from this job's artifacts.
-  # It runs on every push to main and every manual dispatch; on a pull
-  # request, with `full-ci` or when packaging says
-  # the pull request changes what it builds from. !cancelled(), because
-  # packaging is skipped in all the other cases, and a job whose need was
-  # skipped is skipped too unless its condition has a status function.
+  # The full tier only (b16 CI shape 3b): every manual dispatch but a
+  # repro one (the release's too, with conda-publish) and a pull
+  # request labelled `full-ci`, not a push to main; the merge rule above
+  # puts it before each merge. It stays in this workflow: conda-publish
+  # needs it in the same run, and prefix.dev's trusted publisher names
+  # build.yaml. Until build 16 it also ran on every push to main and,
+  # through a packaging job, on every pull request whose files touched
+  # what it builds from.
+  # !cancelled(), because changes is skipped on most events, and a job
+  # whose need was skipped is skipped too unless its condition has a
+  # status function.
   # No SOURCE_DATE_EPOCH step, as build-r.yaml has: rattler-build gives
   # the recipe's script its own, the build's start time, whatever the
   # job exports (b15-release F55).
   conda-package:
     name: conda-package / ${{ matrix.name }}
-    needs: packaging
+    needs: changes
     if: >-
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
-      (github.event_name != 'pull_request' ||
-       needs.packaging.outputs.changed == 'true' ||
+      needs.changes.outputs.code != 'false' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.repro) ||
        (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
         (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
     runs-on: ${{ matrix.runner }}

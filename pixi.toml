@@ -29,7 +29,8 @@ version = "0.1.0"
 # variant table: build.zig's variantFeatures; Windows too since
 # 2026-11-14):
 #   default -> "slim": headless. cairo+png graphics, ICU, pcre2, libcurl,
-#              compression, OpenMP, internal BLAS/LAPACK, R shlib. No
+#              compression, OpenMP, BLAS/LAPACK (R's own, or a provider
+#              R_ZIG_BLAS names when R runs), R shlib. No
 #              X11/quartz/tcltk/readline/NLS/jpeg/tiff. R's recommended
 #              packages are a product of their own (pixi run recommended;
 #              r-zig-recommended), never in the R tree.
@@ -228,6 +229,11 @@ hermetic = "bash scripts/hermetic-check.sh"
 # linux also runs smoke-test.sh against it: packages installed through
 # that tree's R CMD INSTALL, rzig build [tests-T12].
 rzig-test = "bash zigbuild/tools/rzig/test.sh"
+# The BLAS dispatcher's unit tests (zigbuild/rblas/dispatch.zig, b16 T7:
+# its names, the setting, the per-name fallback, 32 threads making the
+# first call at once), with env.sh's zig (ZIG_BIN, else the env's). Needs
+# no R build; -Dfetch-only keeps R's source out of the configure.
+rblas-test = "bash -c '. scripts/env.sh && \"$ZIG\" build rblas-test -Dfetch-only --summary all'"
 clean = "bash scripts/clean.sh"
 # Not part of the build path (zig-build.sh never calls this) — exists
 # solely so zigbuild/tools/gen-subst.sh has a config.status to replay
@@ -243,8 +249,8 @@ configure = { cmd = "bash zigbuild/tools/configure-only.sh", depends-on = ["fetc
 # 6 platforms; this dispatch is the only run that publishes (build.yaml's
 # conda-publish job, once, after all six conda-package legs passed), and
 # only while the repository variable CONDA_PUBLISH is `true` (a release
-# switch). A push never publishes and runs only the core tier's 7 legs
-# (.github/devdocs/chore-ci-tiers/PLAN.md). For a branch:
+# switch). A push never publishes and runs only the push tier's 13 jobs
+# (.github/devdocs/b16-ci/PLAN.md). For a branch:
 # `gh workflow run build.yaml --ref <branch>`; for a pull request, the
 # `full-ci` label.
 ci-trigger = "gh workflow run build.yaml --ref main"
@@ -448,6 +454,13 @@ libdeflate = "*"  # faster lazyload compression; was only transitive via libtiff
 # also the first channel, see [workspace]), and its `_1` the build
 # number, as flang-rt-zig's pin. recipe/recipe.yaml pins the same.
 llvm-openmp = { version = "==23.1.5", build = "zig_*_1" }
+# The fonts R's own devices draw sans, serif and mono in, on every OS
+# (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
+# (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
+# alias snippet in etc/fonts/conf.avail. build.zig copies them into a
+# standalone tree; recipe/recipe.yaml has them as a run dependency. Not
+# in minimal (B16-D43).
+zig-font-ttf-liberation = { version = "==2.1.5", build = "zig_*" }
 # --- headless graphics: cairo + png only in slim ---
 # cairo, pango and harfbuzz: unix only ([feature.slim.target.unix]).
 # Windows builds its cairo (zigbuild/cairo.zig) against pixman
@@ -539,19 +552,20 @@ gettext = "*"
 [feature.full-build.activation.env]
 R_BUILD_VARIANT = "full"
 
-# External optimized BLAS/LAPACK instead of R's internal reference
-# implementation: build.zig's -Dblas=openblas (R_BLAS, scripts/env.sh).
-# libRblas/libRlapack (Windows: Rblas.dll) forward to openblas, so a
-# package links the same names in every flavor (b13-build D6-D8). No
-# win-arm64 in build 15: conda-forge has built win-arm64 openblas since
-# 2026-09-11 (openblas-feedstock PR #195), but its OpenBLAS 0.3.34 cannot
-# detect the CPU on Windows, so every Windows ARM64 CPU gets the generic
-# ARMV8 kernels, and with them R's make check fails (reg-tests-1e.R, the
-# nlminb block of R Bug 19086). win-arm64 comes back by one of backlog
-# N15-21's routes (a Zig Rblas.dll that chooses the core from the CPU
-# id, a conda-forge OpenBLAS that detects it, or R relaxing the test),
-# after a full R check on Windows ARM64 (b15-blas OB5-R2 c). The
-# openblas environment takes these platforms.
+# The slim tree's R with conda-forge's OpenBLAS as its BLAS provider:
+# libRblas is a dispatcher, and R_ZIG_BLAS=openblas (activation below)
+# makes it serve the BLAS names from this env's libopenblas, each name
+# OpenBLAS lacks from R's own (b16 T7). R's LAPACK, Rlapack, in every
+# case. The tree is the default env's: no build flavor since build 16
+# (-Dblas=openblas removed, B16-D35); CI's openblas legs build it here and
+# run the checks with OpenBLAS (provider checks). Any R tree uses it the
+# same way: `pixi add libopenblas` and R_ZIG_BLAS=openblas, or a path.
+# No win-arm64 (menu 38 a): conda-forge's OpenBLAS 0.3.34 cannot detect
+# the CPU on Windows ARM64, every CPU gets the generic ARMV8 kernels, and
+# with them R's make check fails (reg-tests-1e.R, the nlminb block of R
+# Bug 19086); the dispatcher refuses `openblas` there until backlog
+# N15-21 (the core chosen from the CPU id) after a full R check
+# (b15-blas OB5-R2 c).
 # Numerical results may differ in last-bit rounding from the reference
 # BLAS — that is inherent to optimized BLAS, not a build defect.
 [feature.openblas]
@@ -573,7 +587,7 @@ libopenblas = "0.3.33.*"
 openblas = "0.3.33.*"
 
 [feature.openblas.activation.env]
-R_BLAS = "openblas"
+R_ZIG_BLAS = "openblas"
 
 # --- "minimal": the Python-wheel variant ------------------------------------
 # Smaller than slim: no cairo/png (so no pango/harfbuzz/fontconfig/freetype/
@@ -869,6 +883,12 @@ imagemagick = "*"
 # with them. Since slice 2 the win-64 table above no longer lists
 # conda-forge's udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
 # libpq, glpk and nlopt (b13-slice2 PLAN.md D1).
+# Since b16 (B16-D62) the list is every zig-* library libs publishes for
+# win-64 and win-arm64 (universe), written by stress/zig-libs.sh: the
+# names above its marker comment are kept as written (pins, the rows
+# that use them), the rest below it; run it after each libs publish, then
+# relock. A name published for one of the two goes into that subdir's
+# table. linux and macOS: none published yet, conda-forge's libraries.
 [feature.stress.target.win.dependencies]
 libboost-headers = "*"
 zig-abseil = "*"        # s2
@@ -900,6 +920,51 @@ zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
 # (libidn2, libpsl, nghttp2, libssh2), so Rhtslib's Rtools link list
 # resolves all but -lgcrypt -lgpg-error. Rhtslib and curl through zig-gdal.
 zig-libcurl = { version = ">=8.18.0", build-number = ">=2" }
+zig-arrow = "*"         # arrow (libarrow by pkg-config on Windows, B16-D62)
+zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32; was the env's shared cairo)
+# published by libs-zig-pixi, no row's note yet (stress/zig-libs.sh, B16-D62)
+zig-brotli = "*"
+zig-bzip2 = "*"
+zig-expat = "*"
+zig-fftw = "*"
+zig-fontconfig = "*"
+zig-hdf4 = "*"
+zig-hiredis = "*"
+zig-jq = "*"
+zig-lcms2 = "*"
+zig-libaec = "*"
+zig-libarchive = "*"
+zig-libdeflate = "*"
+zig-libgit2 = "*"
+zig-libiconv = "*"
+zig-libidn2 = "*"
+zig-libpsl = "*"
+zig-libsodium = "*"
+zig-libssh = "*"
+zig-libssh2 = "*"
+zig-libunistring = "*"
+zig-libxslt = "*"
+zig-libzmq = "*"
+zig-lz4 = "*"
+zig-mariadb-connector-c = "*"
+zig-mimalloc = "*"
+zig-nghttp2 = "*"
+zig-oniguruma = "*"
+zig-openjpeg = "*"
+zig-pcre2 = "*"
+zig-pixman = "*"
+zig-poppler = "*"
+zig-poppler-data = "*"
+zig-re2 = "*"
+zig-simdjson = "*"
+zig-snappy = "*"
+zig-sqlite = "*"
+zig-thrift = "*"
+zig-uriparser = "*"
+zig-utf8proc = "*"
+zig-xz = "*"
+zig-zlib = "*"
+zig-zstd = "*"
 
 # conda-forge's libheif 1.23.4 to 1.23.6 for osx-arm64 link a Homebrew
 # path (/opt/homebrew/.../libsharpyuv), so magick could not load (round

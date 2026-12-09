@@ -15,7 +15,13 @@
 //!   cloud.r-project.org), three tries each, into <tarball>.part, renamed
 //!   once complete. TLS with the system's roots (as zig's own package
 //!   fetch), plus SSL_CERT_FILE when set; proxies from the environment
-//!   (HTTPS_PROXY, ALL_PROXY, ...), as zig's fetch.
+//!   (HTTPS_PROXY, ALL_PROXY, ...), as zig's fetch, but an https url that
+//!   would go through one stops with an error before any connection (b16,
+//!   B16-D67): zig 0.17's std.http client sends plain HTTP into the
+//!   proxy's CONNECT tunnel (the proxy answers 400) and, when the proxy
+//!   refuses the CONNECT, sends the request in clear. Plain http through
+//!   a proxy is allowed. no_proxy/NO_PROXY (which std.http ignores) is
+//!   honoured: a host it covers is fetched directly (`proxyRoute`).
 //! - Its sha256 against <checksum-file>'s first word ("<sha256>  R-<v>.tar.gz",
 //!   scripts/checksums/). A mismatch stops, and the tarball is removed so
 //!   the next run downloads it again. No checksum file stops too, the
@@ -312,9 +318,37 @@ fn download(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.
         client.now = now;
     };
 
+    const proxies = [2]?*std.http.Client.Proxy{ client.http_proxy, client.https_proxy };
+    var refused = false;
+
     const part = try std.fmt.allocPrint(arena, "{s}.part", .{tarball});
     const cwd = Io.Dir.cwd();
     for (urls) |url| {
+        // b16, B16-D67: the proxy for this url, as std.http would pick it,
+        // with no_proxy applied (std.http ignores it)
+        client.http_proxy = proxies[0];
+        client.https_proxy = proxies[1];
+        switch (proxyRoute(environ_map, url)) {
+            .direct => {},
+            .no_proxy => {
+                client.http_proxy = null;
+                client.https_proxy = null;
+            },
+            .https_proxy => |name| if (client.https_proxy != null) {
+                if (!refused) std.debug.print(
+                    \\error: {s} is set: {s} would go through that proxy, and Zig's HTTP
+                    \\  client cannot tunnel https through a proxy yet (b16, B16-D67).
+                    \\  For `zig build fetch`, either unset it (every one of https_proxy, HTTPS_PROXY,
+                    \\  all_proxy, ALL_PROXY that is set), or add the host to no_proxy if it is reachable
+                    \\  directly, or download the file yourself (curl, a browser) to
+                    \\    {s}
+                    \\  and run `zig build fetch` again: it checks the file's sha256 and goes on.
+                    \\
+                , .{ name, url, tarball }) else std.debug.print("error: {s} would go through {s}'s proxy too: skipped (B16-D67)\n", .{ url, name });
+                refused = true;
+                continue;
+            },
+        }
         var attempt: usize = 1;
         while (attempt <= 3) : (attempt += 1) {
             std.debug.print("Downloading {s} (try {d})\n", .{ url, attempt });
@@ -332,6 +366,59 @@ fn download(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.
             cwd.deleteFile(io, part) catch {};
             if (attempt < 3) io.sleep(.fromSeconds(@intCast(2 * attempt)), .awake) catch {};
         }
+    }
+    return false;
+}
+
+/// How `url` is fetched (b16, B16-D67): `.https_proxy` names the variable
+/// that gives an https url its proxy, as std.http's initDefaultProxies
+/// reads them (the first set and non-empty of https_proxy, HTTPS_PROXY,
+/// all_proxy, ALL_PROXY; http_proxy, HTTP_PROXY, all_proxy, ALL_PROXY for
+/// http); `.no_proxy` a proxy variable is set but no_proxy (else NO_PROXY)
+/// covers the host; `.direct` otherwise, plain http through its proxy
+/// included, and a url that does not parse (the client reports it).
+const Route = union(enum) { direct, no_proxy, https_proxy: []const u8 };
+
+fn proxyRoute(environ_map: *const std.process.Environ.Map, url: []const u8) Route {
+    const uri = std.Uri.parse(url) catch return .direct;
+    const https = std.ascii.eqlIgnoreCase(uri.scheme, "https");
+    if (!https and !std.ascii.eqlIgnoreCase(uri.scheme, "http")) return .direct;
+    const names: []const []const u8 = if (https)
+        &.{ "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY" }
+    else
+        &.{ "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY" };
+    const name = for (names) |n| {
+        if (environ_map.get(n)) |v| if (v.len > 0) break n;
+    } else return .direct;
+    var buf: [255]u8 = undefined;
+    const host = (uri.host orelse return .direct).toRaw(&buf) catch return .direct;
+    for ([_][]const u8{ "no_proxy", "NO_PROXY" }) |n| {
+        const list = environ_map.get(n) orelse continue;
+        if (list.len == 0) continue;
+        if (noProxyCovers(list, host)) return .no_proxy;
+        break;
+    }
+    return if (https) .{ .https_proxy = name } else .direct;
+}
+
+/// Whether a no_proxy list (names separated by commas or spaces) covers
+/// `host`, as curl reads it: `*` covers every host; an entry covers that
+/// name and the names under it (`example.org`, `.example.org` and
+/// `*.example.org` all cover `cran.example.org`), case aside; an entry's
+/// `:port` is ignored.
+fn noProxyCovers(list: []const u8, host: []const u8) bool {
+    var it = std.mem.tokenizeAny(u8, list, ", \t");
+    while (it.next()) |raw| {
+        if (std.mem.eql(u8, raw, "*")) return true;
+        var e = raw;
+        if (std.mem.startsWith(u8, e, "*")) e = e[1..];
+        if (std.mem.startsWith(u8, e, ".")) e = e[1..];
+        if (std.mem.indexOfScalar(u8, e, ':')) |c| {
+            if (std.mem.lastIndexOfScalar(u8, e, ':').? == c) e = e[0..c];
+        }
+        if (e.len == 0 or e.len > host.len) continue;
+        if (!std.ascii.eqlIgnoreCase(host[host.len - e.len ..], e)) continue;
+        if (host.len == e.len or host[host.len - e.len - 1] == '.') return true;
     }
     return false;
 }
@@ -635,6 +722,53 @@ test "normalize: separators, `.` and `..`; absolute or escaping paths are none" 
     try testing.expect((try normalize(ar, "C:/x")) == null);
     try testing.expect((try normalize(ar, "R/../..")) == null);
     try testing.expect((try normalize(ar, "./.")) == null);
+}
+
+test "proxyRoute: an https url through a proxy is refused; plain http and no_proxy hosts are not (B16-D67)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var env: std.process.Environ.Map = .init(arena.allocator());
+    const cran = "https://cran.r-project.org/src/base/R-4/R-4.6.2.tar.gz";
+    const plain = "http://cran.r-project.org/src/base/R-4/R-4.6.2.tar.gz";
+    // Windows' names ignore case: https_proxy finds HTTPS_PROXY there
+    const eq = std.ascii.eqlIgnoreCase;
+    try testing.expectEqual(Route.direct, proxyRoute(&env, cran));
+    try env.put("HTTPS_PROXY", "http://127.0.0.1:3128");
+    try testing.expect(eq("HTTPS_PROXY", proxyRoute(&env, cran).https_proxy));
+    try testing.expectEqual(Route.direct, proxyRoute(&env, plain));
+    try env.put("http_proxy", "http://127.0.0.1:3128");
+    try testing.expectEqual(Route.direct, proxyRoute(&env, plain));
+    try env.put("NO_PROXY", "localhost, .r-project.org");
+    try testing.expectEqual(Route.no_proxy, proxyRoute(&env, cran));
+    try testing.expectEqual(Route.no_proxy, proxyRoute(&env, plain));
+    try testing.expect(eq("HTTPS_PROXY", proxyRoute(&env, "https://example.org/x").https_proxy));
+    if (builtin.os.tag != .windows) {
+        // no_proxy before NO_PROXY, as curl; an empty one is unset
+        try env.put("no_proxy", "example.org");
+        try testing.expectEqualStrings("HTTPS_PROXY", proxyRoute(&env, cran).https_proxy);
+        try env.put("no_proxy", "");
+        try testing.expectEqual(Route.no_proxy, proxyRoute(&env, cran));
+    }
+    // ALL_PROXY counts for https too; an empty https_proxy does not
+    var env2: std.process.Environ.Map = .init(arena.allocator());
+    try env2.put("HTTPS_PROXY", "");
+    try env2.put("ALL_PROXY", "http://proxy:8080");
+    try testing.expect(eq("ALL_PROXY", proxyRoute(&env2, cran).https_proxy));
+    try testing.expectEqual(Route.direct, proxyRoute(&env2, "ftp://cran.r-project.org/x"));
+}
+
+test "noProxyCovers: names, their subdomains, *, wildcards and ports" {
+    try testing.expect(noProxyCovers("*", "cran.r-project.org"));
+    try testing.expect(noProxyCovers("r-project.org", "cran.r-project.org"));
+    try testing.expect(noProxyCovers("x.org,.r-project.org", "cran.r-project.org"));
+    try testing.expect(noProxyCovers("*.R-Project.org", "cran.r-project.org"));
+    try testing.expect(noProxyCovers("cran.r-project.org:443", "cran.r-project.org"));
+    try testing.expect(noProxyCovers("cran.r-project.org", "cran.r-project.org"));
+    try testing.expect(!noProxyCovers("project.org", "cran.r-project.org.evil"));
+    try testing.expect(!noProxyCovers("-project.org", "cran.r-project.org"));
+    try testing.expect(!noProxyCovers("cloud.r-project.org", "cran.r-project.org"));
+    try testing.expect(!noProxyCovers("", "cran.r-project.org"));
+    try testing.expect(!noProxyCovers(" , ", "cran.r-project.org"));
 }
 
 test "resolveLink: against the link's directory, inside the archive's top directory" {

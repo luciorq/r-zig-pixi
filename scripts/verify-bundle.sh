@@ -666,24 +666,217 @@ RCODE
   # (FC_DEBUG=1024: TAB-led lines on stdout) must show the tree's fonts.conf
   # loaded first, every file it loads under the tree's etc/fonts, and no
   # built-in configuration ("from memory"); the build env's conf.avail,
-  # which it only scans, does not count (round 5's omega run). PANGOCAIRO_BACKEND=fc:
-  # macOS's pango draws through CoreText by default, where fontconfig is
-  # never loaded. Windows: R picks its fonts through Win32 and the tree
-  # ships no configuration.
+  # which it only scans, does not count (round 5's omega run). macOS
+  # too, with no PANGOCAIRO_BACKEND: R's cairo module draws the bundled
+  # fonts with pango's fontconfig font map there (patch 0021, B16-D40),
+  # where pango drew through CoreText and never loaded fontconfig. Windows: R
+  # picks its fonts through Win32 and the tree ships no configuration.
+  # The bundled fonts (patch 0021; b16 T8, N15-33): cairo_pdf() embeds
+  # sans, serif and mono (and sans-serif, monospace) as Liberation Sans,
+  # Serif and Mono, the font names in the PDF's font dictionaries, on
+  # every OS; Windows' GDI devices too: windowsFonts() names "TT
+  # Liberation *", png(type = "windows") draws the default family and
+  # Rdevga's (family "") as an explicit "TT Liberation Sans" does, byte
+  # for byte, and win.metafile() names Liberation Sans. Then once more
+  # with R_ZIG_SYSTEM_FONTS=true (B16-D41): each generic family embeds
+  # the font upstream R's name for it does (Helvetica, times, courier;
+  # Windows Arial, Times New Roman, courier), and on Windows
+  # windowsFonts() and png(type = "windows") are upstream's. The switch
+  # is live (B16-D47): each run then flips it with Sys.setenv() or
+  # Sys.unsetenv() and checks the other mode, then flips it back and
+  # checks its own again, in the same session (on Windows after a GDI
+  # device open, where windowsFonts() follows it). The cairo_pdf() names
+  # alone cannot fail with the switch on (upstream R names sans Helvetica
+  # either way), so svg()'s glyphs decide (b16 review 2 #1): the system
+  # run goes first and saves the checksum of the glyphs svg() draws sans
+  # in (fonts-system-sans.txt), and every session with the switch on must
+  # draw those, also the bundled run's after it flipped the switch on (a
+  # session that registered the fonts and cleared them again, not one
+  # that never did: with the files left registered, fontconfig's metric
+  # aliases gave Liberation Sans for Helvetica; wave B fix round 1); each
+  # mode draws the same glyphs at each of its checks. The switch on a
+  # device already open (review 2 #3, #5): one svg() device (a file per
+  # page) and one png(type = "cairo") draw a page, flip, draw, flip back,
+  # draw, and each page must match a new device's in the switch's state
+  # then; Windows' GDI png() draws "" and "sans" on each page alike, in
+  # the state of the last device open, also after a flip with no device
+  # opened since.
   if [ "$VARIANT" != minimal ]; then
     cat > "$VERIFY_DIR/fonts.R" <<'RCODE'
-stopifnot(!nzchar(Sys.getenv("FONTCONFIG_PATH")), !nzchar(Sys.getenv("FONTCONFIG_FILE")))
+mode <- commandArgs(TRUE)[1L] # "bundled" or "system"
+sysf <- commandArgs(TRUE)[2L] # the system run's svg() sans glyphs
+stopifnot(mode %in% c("bundled", "system"), !is.na(sysf),
+          !nzchar(Sys.getenv("FONTCONFIG_PATH")), !nzchar(Sys.getenv("FONTCONFIG_FILE")))
 f <- tempfile(fileext = ".svg")
 svg(f)
 plot(1, main = "r-zig fonts")
 for (fam in c("sans", "serif", "mono")) text(1, 1, fam, family = fam)
 invisible(dev.off())
 stopifnot(file.size(f) > 1000)
+# The fonts a PDF embeds: /BaseFont and /FontName in its dictionaries,
+# also those inside compressed object streams, without the subset tag.
+pdf_fonts <- function(f) {
+  b <- readBin(f, "raw", file.size(f))
+  txt <- function(r) { r[r == as.raw(0)] <- as.raw(32); rawToChar(r) }
+  parts <- txt(b)
+  en <- grepRaw("endstream", b, fixed = TRUE, all = TRUE)
+  for (s in setdiff(grepRaw("stream", b, fixed = TRUE, all = TRUE), en + 3L)) {
+    i <- s + 6L
+    if (b[i] == as.raw(13)) i <- i + 1L
+    if (b[i] == as.raw(10)) i <- i + 1L
+    e <- en[en > i][1L]
+    if (is.na(e)) next
+    d <- tryCatch(memDecompress(b[i:(e - 1L)], "gzip"), error = function(e) NULL)
+    if (!is.null(d)) parts <- c(parts, txt(d))
+  }
+  m <- unlist(regmatches(parts, gregexpr("/(BaseFont|FontName) */[^][/ ()<>{}%\r\n\t]+", parts, useBytes = TRUE)))
+  unique(sub("^[A-Z]{6}\\+", "", sub("^/(BaseFont|FontName) */", "", m)))
+}
+draw_pdf <- function(family) {
+  f <- tempfile(fileext = ".pdf")
+  cairo_pdf(f, family = family)
+  plot.new(); text(0.5, 0.5, "Hamburgefonstiv 0123")
+  invisible(dev.off())
+  pdf_fonts(f)
+}
+win <- .Platform$OS.type == "windows"
+upstream <- if (win) c(sans = "Arial", serif = "Times New Roman", mono = "courier") else
+  c(sans = "Helvetica", serif = "times", mono = "courier")
+bundled <- c(sans = "LiberationSans", serif = "LiberationSerif", mono = "LiberationMono",
+             "sans-serif" = "LiberationSans", monospace = "LiberationMono")
+draw_png <- function(family) {
+  f <- tempfile(fileext = ".png")
+  png(f, width = 240, height = 80, family = family, type = "windows")
+  par(mar = c(0, 0, 0, 0)); plot.new(); text(0.5, 0.5, "Hamburgefonstiv", cex = 2)
+  invisible(dev.off())
+  readBin(f, "raw", file.size(f))
+}
+# svg() draws text as glyph outlines (no font names): the checksum of
+# the glyph definitions (<path d=...> before </defs>) tells which font
+# drew it; png(type = "cairo") the bytes
+svg_glyphs <- function(f) {
+  s <- readLines(f, warn = FALSE)
+  s <- s[seq_len(max(0L, grep("</defs>", s, fixed = TRUE)[1L], na.rm = TRUE))]
+  s <- s[startsWith(s, "<path d=")]
+  if (!length(s)) stop("no glyphs in ", f)
+  tf <- tempfile(); writeLines(s, tf)
+  unname(tools::md5sum(tf))
+}
+page <- function(family = "sans") { plot.new(); text(0.5, 0.5, "Hamburgefonstiv", family = family) }
+draw_svg <- function() {
+  f <- tempfile(fileext = ".svg")
+  svg(f); page(); invisible(dev.off())
+  svg_glyphs(f)
+}
+draw_cpng <- function() {
+  f <- tempfile(fileext = ".png")
+  png(f, width = 240, height = 80, type = "cairo"); par(mar = c(0, 0, 0, 0)); page(); invisible(dev.off())
+  unname(tools::md5sum(f))
+}
+seen <- list()
+glyphs <- function(mode, how) {
+  g <- c(svg = draw_svg(), png = draw_cpng())
+  if (mode == "system") {
+    if (!file.exists(sysf)) {
+      if (how != "at start") stop(how, ": no ", sysf, " (the system run goes first)")
+      writeLines(g[["svg"]], sysf)
+    }
+    if (!identical(g[["svg"]], readLines(sysf)))
+      stop(how, ", R_ZIG_SYSTEM_FONTS=true: svg() draws sans in other glyphs (", g[["svg"]], ") than a session ",
+           "that started with the switch on (", readLines(sysf), "): the bundled fonts still in use?")
+  }
+  if (!is.null(seen[[mode]]) && !identical(seen[[mode]], g))
+    stop(how, ": svg() or png(type = \"cairo\") draw sans in other glyphs than at the first ", mode, " check")
+  seen[[mode]] <<- g
+  cat(sprintf("%s: svg() sans glyphs %s, png(type = \"cairo\") %s\n", how, substr(g[["svg"]], 1, 8), substr(g[["png"]], 1, 8)))
+}
+gdi <- list()
+check <- function(mode, how) {
+  glyphs(mode, how)
+  for (fam in names(bundled)) {
+    got <- draw_pdf(fam)
+    # upstream's Windows "courier" is GDI's bitmap Courier, which a PDF
+    # embeds as glyphs with no font name
+    if (mode == "bundled" && (!length(got) || !all(startsWith(got, bundled[[fam]]))))
+      stop(how, ": cairo_pdf(family = \"", fam, "\") embeds ", paste(got, collapse = ", "),
+           ", not ", bundled[[fam]], " (the bundled fonts, patch 0021)")
+    if (mode == "system" && fam %in% names(upstream) && !identical(got, draw_pdf(upstream[[fam]])))
+      stop(how, ", R_ZIG_SYSTEM_FONTS=true: cairo_pdf(family = \"", fam, "\") embeds ", paste(got, collapse = ", "),
+           ", not upstream's ", upstream[[fam]], " (", paste(draw_pdf(upstream[[fam]]), collapse = ", "), ")")
+    cat(sprintf("%s: cairo_pdf %s: %s\n", how, fam, paste(got, collapse = ", ")))
+  }
+  if (!win) return(invisible())
+  # windowsFonts() follows the switch at a GDI device open (and .onLoad)
+  if (how != "at start") invisible(draw_png(""))
+  want <- if (mode == "bundled") c(serif = "TT Liberation Serif", sans = "TT Liberation Sans", mono = "TT Liberation Mono") else
+    c(serif = "TT Times New Roman", sans = "TT Arial", mono = "TT Courier New")
+  got <- unlist(windowsFonts()[names(want)])
+  if (!identical(got, want)) stop(how, ": windowsFonts(): ", paste(names(got), got, sep = " = ", collapse = ", "))
+  windowsFonts(rzig_want = windowsFont(if (mode == "bundled") "TT Liberation Sans" else "TT Arial"))
+  ref <- draw_png("rzig_want")
+  # "sans" (png()'s default) through windowsFonts(), "" through Rdevga
+  for (fam in c("sans", ""))
+    if (!identical(draw_png(fam), ref)) stop(how, ": png(type = \"windows\", family = \"", fam, "\") does not draw as ", windowsFonts()$rzig_want)
+  gdi[[mode]] <<- ref
+  if (mode == "bundled") {
+    f <- tempfile(fileext = ".emf")
+    win.metafile(f)
+    plot.new(); text(0.5, 0.5, "Hamburgefonstiv")
+    invisible(dev.off())
+    b <- readBin(f, "raw", file.size(f))
+    if (!length(grepRaw(iconv("Liberation Sans", "UTF-8", "UTF-16LE", toRaw = TRUE)[[1L]], b, fixed = TRUE)))
+      stop(how, ": win.metafile() names no Liberation Sans")
+  }
+  cat(how, ": GDI devices: ", windowsFonts()$sans, "\n", sep = "")
+}
+other <- setdiff(c("bundled", "system"), mode)
+flip <- function(to) if (to == "system") Sys.setenv(R_ZIG_SYSTEM_FONTS = "true") else Sys.unsetenv("R_ZIG_SYSTEM_FONTS")
+check(mode, "at start")
+flip(other); check(other, "Sys.setenv in the session")
+flip(mode); check(mode, "and back")
+# the switch on a device already open: cairo's devices map the families
+# at each text, so each page is in the switch's state then
+want <- unlist(seen[c(mode, other, mode)])
+f <- file.path(tempdir(), "rzig-open-%d.svg")
+svg(f); page(); flip(other); page(); flip(mode); page(); invisible(dev.off())
+g <- vapply(sprintf(f, 1:3), svg_glyphs, "")
+f <- file.path(tempdir(), "rzig-open-%d.png")
+png(f, width = 240, height = 80, type = "cairo"); par(mar = c(0, 0, 0, 0))
+page(); flip(other); page(); flip(mode); page(); invisible(dev.off())
+g <- c(rbind(g, unname(tools::md5sum(sprintf(f, 1:3)))))
+if (!identical(unname(g), unname(want)))
+  stop("an open svg() and png(type = \"cairo\") device, a flip before pages 2 and 3: glyphs ",
+       paste(substr(g, 1, 8), collapse = " "), ", new devices' ", paste(substr(want, 1, 8), collapse = " "))
+cat("open cairo devices: each page in the switch's state then (", mode, ", ", other, ", ", mode, ")\n", sep = "")
+# Windows' GDI devices: "" (Rdevga) and "sans" (windowsFonts()) in the
+# state of the last device open, on a device already open too (review 2
+# #3): a flip alone changes neither, the next device open both
+if (win) {
+  f <- file.path(tempdir(), "rzig-gdi-%d.png")
+  png(f, width = 240, height = 80, family = "", type = "windows"); par(mar = c(0, 0, 0, 0))
+  d <- dev.cur()
+  pg <- function(fams = c("", "sans")) for (fam in fams) { plot.new(); text(0.5, 0.5, "Hamburgefonstiv", cex = 2, family = fam) }
+  reopen <- function() { png(tempfile(fileext = ".png"), type = "windows"); invisible(dev.off()); invisible(dev.set(d)) }
+  pg()                       # pages 1, 2
+  flip(other); pg()          # 3, 4: no device opened since the flip
+  reopen(); pg()             # 5, 6
+  # 7, 8: "sans" first, the family page 6 drew, so SetFont picks a new
+  # font only through the sync's reset of the cached one (review 3 #1)
+  flip(mode); reopen(); pg(c("sans", ""))
+  invisible(dev.off())
+  b <- lapply(sprintf(f, 1:8), function(x) readBin(x, "raw", file.size(x)))
+  ok <- mapply(identical, b, gdi[c(mode, mode, mode, mode, other, other, mode, mode)])
+  if (!all(ok))
+    stop("an open GDI png(), \"\" then \"sans\" on pages 1 to 6 (a flip before 3, a device open before 5), ",
+         "\"sans\" then \"\" on 7 and 8 (a flip and a device open before 7): pages ", paste(which(!ok), collapse = " "),
+         " do not draw as a new device in the last device open's state")
+  cat("an open GDI device: \"\" and \"sans\" in the last device open's state (", mode, ", ", mode, ", ", other, ", ", mode, ")\n", sep = "")
+}
 # R exports no fontconfig variable (b15-release R-D63), before a cairo
 # device or after
 for (v in c("FONTCONFIG_PATH", "FONTCONFIG_FILE"))
   if (nzchar(Sys.getenv(v))) stop(v, " is set in R (", Sys.getenv(v), "); R must export no fontconfig variable")
-cat("fonts OK: no fontconfig variable in R's environment\n")
+cat("fonts OK (", mode, "): no fontconfig variable in R's environment\n", sep = "")
 RCODE
     if [ "$OS" = windows ]; then
       runs=("$RSCRIPT")
@@ -692,23 +885,32 @@ RCODE
     else
       runs=("$RSCRIPT" "$RHD/bin/Rscript")
       fonts_how="<top>/bin/Rscript and lib/R/bin/Rscript, the tree's fonts.conf loaded by R's cairo module"
-      fonts_env=(PATH=/usr/bin:/bin FC_DEBUG=1024 PANGOCAIRO_BACKEND=fc)
+      fonts_env=(PATH=/usr/bin:/bin)
       fc_want="$(cd "$RHD/../../etc/fonts" && pwd -P)"
     fi
+    # the system run first: its svg() sans glyphs are the bundled run's
+    # reference with the switch on (both runs of each Rscript compare)
+    rm -f "$VERIFY_DIR/fonts-system-sans.txt"
     for r in "${runs[@]}"; do
-      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${fonts_env[@]}" "$r" --vanilla fonts.R) > "$VERIFY_DIR/fonts.out" 2> "$VERIFY_DIR/fonts.err" ||
-        { cat "$VERIFY_DIR/fonts.out" "$VERIFY_DIR/fonts.err" >&2; echo "error: svg() text through $r" >&2; exit 1; }
-      grep -v "$(printf '^\t')" "$VERIFY_DIR/fonts.out" || true
-      if grep -qi 'fontconfig error' "$VERIFY_DIR/fonts.err"; then
-        cat "$VERIFY_DIR/fonts.err" >&2
-        echo "error: fontconfig errors through $r" >&2
-        exit 1
-      fi
-      [ "$OS" = windows ] || fc_loaded "$VERIFY_DIR/fonts.out" "$fc_want" ||
-        { grep "$(printf '^\t')" "$VERIFY_DIR/fonts.out" | head -80 >&2 || true
-          echo "error: fontconfig did not load (only) the tree's configuration through $r (FC_DEBUG=1024 above)" >&2; exit 1; }
+      for mode in system bundled; do
+        # unix: fontconfig's trace for the default run (fc_loaded)
+        if [ "$mode" = system ]; then mode_env=(R_ZIG_SYSTEM_FONTS=true)
+        elif [ "$OS" = windows ]; then mode_env=()
+        else mode_env=(FC_DEBUG=1024); fi
+        (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${fonts_env[@]}" "${mode_env[@]}" "$r" --vanilla fonts.R "$mode" fonts-system-sans.txt) > "$VERIFY_DIR/fonts.out" 2> "$VERIFY_DIR/fonts.err" ||
+          { cat "$VERIFY_DIR/fonts.out" "$VERIFY_DIR/fonts.err" >&2; echo "error: fonts ($mode) through $r" >&2; exit 1; }
+        grep -v "$(printf '^\t')" "$VERIFY_DIR/fonts.out" || true
+        if grep -qi 'fontconfig error' "$VERIFY_DIR/fonts.err"; then
+          cat "$VERIFY_DIR/fonts.err" >&2
+          echo "error: fontconfig errors through $r ($mode)" >&2
+          exit 1
+        fi
+        [ "$OS" = windows ] || [ "$mode" = system ] || fc_loaded "$VERIFY_DIR/fonts.out" "$fc_want" ||
+          { grep "$(printf '^\t')" "$VERIFY_DIR/fonts.out" | head -80 >&2 || true
+            echo "error: fontconfig did not load (only) the tree's configuration through $r (FC_DEBUG=1024 above)" >&2; exit 1; }
+      done
     done
-    echo "== fonts verified: svg() text in sans, serif and mono, no fontconfig error ($fonts_how)"
+    echo "== fonts verified: svg() text in sans, serif and mono, no fontconfig error; cairo_pdf() embeds Liberation Sans, Serif and Mono for the generic families$([ "$OS" != windows ] || echo ", the GDI devices draw them"), and with R_ZIG_SYSTEM_FONTS=true upstream's fonts; the switch live in a session both ways, svg() with it on drawing the glyphs of a session that never had the bundled fonts, and on devices already open ($fonts_how)"
   fi
 
   # The build tools first on PATH at run time (B25, C27), with the base
@@ -723,7 +925,8 @@ RCODE
   # group's usr/bin, the extras' cmake/bin, then the build tools of the env
   # R_ZIG_TOOLCHAIN_ENV names, unset here: R's own env's,
   # R_HOME/../../../Library/lib/R/bin/toolchain/usr/bin (b15 ND-D4 a; a
-  # conda env's MSYS dir, R_HOME/../../usr/bin, until build 14), or
+  # conda env's MSYS dir, R_HOME/../../usr/bin, until build 14), then
+  # R_HOME/bin/toolchain (gcc and ar by name, b16 B16-D57), or
   # R_CUSTOM_TOOLS_PATH's value when that is set (R's installer line).
   # unix: the same third entry, R_HOME/../../lib/R/bin/toolchain/usr/bin.
   if [ "$OS" = windows ]; then
@@ -734,7 +937,8 @@ i <- match(TRUE, endsWith(slash(p), "/bin/x64"))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
 tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
 want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin")),
-    paste0(if (nzchar(tc)) tc else paste0(R.home(), "/../../.."), "/Library/lib/R/bin/toolchain/usr/bin"))
+    paste0(if (nzchar(tc)) tc else paste0(R.home(), "/../../.."), "/Library/lib/R/bin/toolchain/usr/bin"),
+    paste0(R.home(), "/bin/toolchain"))
 got <- if (is.na(i)) "" else p[i + seq_along(want)]
 if (anyNA(got) || any(grepl("${", got, fixed = TRUE)) || any(slash(got) != slash(want)))
     stop("the PATH entries after bin/x64 are '", paste(got, collapse = ";"), "', not '",
@@ -776,12 +980,12 @@ RCODE
       esac
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$R_EXE" CMD Rscript.exe --vanilla path.R) ||
-        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
+        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin and R_HOME/bin/toolchain, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$RSCRIPT" --vanilla session-path.R) ||
         { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, patch 0014)" >&2; exit 1; }
     done
-    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
+    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools and R_HOME/bin/toolchain (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
   else
     tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin:$(cd "$RHD" && pwd -P)/../../lib/R/bin/toolchain/usr/bin"
     in_r="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e 'cat(Sys.getenv("PATH"))')"
@@ -924,8 +1128,36 @@ RCODE
         fi
         other="$(printf '%s\n' "$opened" | grep -v '^$' | tr '\n' ' ' || true)"
         [ -z "$other" ] || echo "   note: still opened from the build env (missing elsewhere, harmless): $other"
+        # R's environment's bundle before the system's (b16 T9, B16-D50):
+        # step 1's request (tls-check.R's marks) reads the tree's
+        # ssl/cacert.pem and no system CA file; step 1b's (R_ZIG_CA_BUNDLE
+        # naming no file) a system bundle, when this machine has one
+        tls_seg() {
+          awk -v s="/r-zig-tls-mark/$1\"" -v e="/r-zig-tls-mark/$2\"" 'index($0, s) { on = 1; next } index($0, e) { on = 0 } on' "$trace" |
+            grep -v ENOENT | grep -oE '"/[^"]*"' | tr -d '"' | grep -E 'cacert|ca-bundle|ca-certificates|cert\.pem|/certs/' |
+            while IFS= read -r f; do realpath -m -- "$f"; done | sort -u || true
+        }
+        s1="$(tls_seg 1 1b)"
+        printf '%s\n' "$s1" | grep -qxF "$(realpath -m -- "$BUNDLE_DIR/ssl/cacert.pem")" || {
+          echo "error: TLS step 1 (default trust) did not read $BUNDLE_DIR/ssl/cacert.pem; CA files read: ${s1:-none}" >&2
+          exit 1
+        }
+        if printf '%s\n' "$s1" | grep -E '^/(etc|usr)/' > /dev/null; then
+          echo "error: TLS step 1 (default trust) read a system CA file before R's environment's: $s1" >&2
+          exit 1
+        fi
+        s1b="$(tls_seg 1b 1c)"
+        sys_ca=
+        for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem \
+          /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /etc/ssl/cert.pem; do
+          [ -r "$f" ] && { sys_ca=$f; break; }
+        done
+        if [ -n "$sys_ca" ] && ! printf '%s\n' "$s1b" | grep -E '^/(etc|usr)/' > /dev/null; then
+          echo "error: TLS step 1b (R_ZIG_CA_BUNDLE naming no file) read no system CA file: ${s1b:-none}" >&2
+          exit 1
+        fi
       fi
-      echo "== TLS trust verified${strace_bin:+ (no CA file read from the build env)}"
+      echo "== TLS trust verified${strace_bin:+ (no CA file read from the build env; the R environment bundle first, the system bundle when it is missing)}"
     else
       echo "== TLS trust: wiring checked; requests skipped (offline)"
     fi
@@ -1091,6 +1323,10 @@ t0=$SECONDS
 cx_s=$((SECONDS - t0))
 test -d "$cx_cache" ||
   { echo "error: after the first C++ compile, zig's cache is not at $cx_cache (a zig cache variable reached the $pass pass?)" >&2; exit 1; }
+# linux: the runtime this rzig links C++ with (b16 T9; verify-helpers.sh's
+# linux_cxx_mode, in the bundle's own environment): zig's static libc++
+# (the default since B16-D54), or libstdc++ under R_ZIG_ENV_LIBS
+[ "$OS" != linux ] || LINUX_CXX="$(linux_cxx_mode "$cc" env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path")"
 cx_dep="$(cxx_runtime_wrong "$cx/$cx_lib")"
 [ -z "$cx_dep" ] || { echo "error: $cx_lib, the first C++ compile, has the wrong C++ runtime (wanted $(cxx_runtime_word)): $cx_dep" >&2; exit 1; }
 cx_rt="$(cxx_runtime_word)"
@@ -3058,6 +3294,23 @@ RCODE
   (cd "$tw" && env -i "${base_env[@]}" UserNM='C:\r-zig-user\nm.exe' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla nm.R 'C:\r-zig-user\nm.exe') ||
     { echo "error: under R CMD, a UserNM the user set is not kept (Rcmd_environ's \${UserNM-...})" >&2; exit 1; }
   echo "== R CMD check's nm: UserNM is rzig's nm.exe under R CMD (a user's is kept), and tools:::read_symbols_from_object_file reads t.o with it"
+
+  # gcc and ar by name under R CMD (b16, B16-D57, B16-D57b): Rcmd_environ
+  # puts R_HOME/bin/toolchain last on PATH, as Rtools' compiler dir (a
+  # bundled makefile's CC = gcc: rhdf5filters' streamvbyte), and its
+  # BB_OVERRIDE_APPLETS ";ar" makes busybox's sh run that ar.exe, not its
+  # ar applet (x, p, t, r only), for a makefile line through sh (`cd d &&
+  # ar rcs x.a x.o`); a value the user set is kept, ";ar" appended.
+  mkdir -p "$tw/arsh"
+  printf 'int ar_sym(void) { return 1; }\n' > "$tw/arsh/a.c"
+  printf 'cd arsh && gcc -c a.c -o a.o && ar rcs liba.a a.o && ar t liba.a && echo "BB=$BB_OVERRIDE_APPLETS"\n' > "$tw/arsh.sh"
+  printf 'echo "BB=$BB_OVERRIDE_APPLETS"\n' > "$tw/arbb.sh"
+  (cd "$tw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$bt_path" "$R_EXE" CMD sh arsh.sh) > "$tw/arsh.log" 2>&1 &&
+    [ "$(tr -d '\r' < "$tw/arsh.log")" = "$(printf 'a.o\nBB=;ar')" ] &&
+    (cd "$tw" && env -i "${base_env[@]}" BB_OVERRIDE_APPLETS=make PATH="$bt_path" "$R_EXE" CMD sh arbb.sh) > "$tw/arbb.log" 2>&1 &&
+    [ "$(tr -d '\r' < "$tw/arbb.log")" = "BB=make;ar" ] ||
+    { cat "$tw/arsh.log" "$tw/arbb.log" >&2 2> /dev/null; echo "error: under R CMD, sh did not compile with gcc and archive with ar rcs by name (R_HOME/bin/toolchain on PATH and BB_OVERRIDE_APPLETS ';ar', a user's value kept; Rcmd_environ, B16-D57)" >&2; exit 1; }
+  echo "== gcc and ar by name under R CMD: sh compiles with gcc and archives with ar rcs (R_HOME/bin/toolchain on PATH; BB_OVERRIDE_APPLETS ';ar', a user's value kept: 'make;ar')"
 
   # Git for Windows' MSYS on PATH does not shadow the group's tools
   # (PHASE7 open point M a, amendment Am4), where it is installed (every

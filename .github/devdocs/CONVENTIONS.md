@@ -54,8 +54,9 @@ How the work is done:
   optional groups (compilers, build tools, extras) and add-ons (the
   recommended packages, tcltk). Since build 15 Windows' native tools
   are the build-tools group itself, on every channel (conda's
-  r-zig-native-tools is an empty package that brings it, for build
-  14's environments). A user installs only what they need.
+  r-zig-native-tools, build 14's, was an empty package that brought
+  it in build 15; build 16 drops it). A user installs only what they
+  need.
 - **Both zigs.** Everything works with conda-forge zig and with
   upstream zig (PyPI ziglang), the reference. A conda-forge quirk gets
   an isolated workaround.
@@ -76,8 +77,11 @@ request whose head already ran CI on the same tree, so that main does
 not run it twice. Never on a commit pushed to a pull request (as its
 newest commit it skips the whole push: #15's merge of main went
 untested that way), and not on docs-only commits, which the workflows'
-path filters skip already (chore-ci-tiers CI1). The user,
-2026-11-26 (chore-review-consistency M2).
+path filters skip already (chore-ci-tiers CI1; on a pull request that
+changed code, the changes job, b16-ci). Not on a wave's merge commit
+either: the repro dispatch compares its archives with main's push run of
+that commit (b16-ci CI-D9). The user, 2026-11-26
+(chore-review-consistency M2).
 
 ## Commit messages
 

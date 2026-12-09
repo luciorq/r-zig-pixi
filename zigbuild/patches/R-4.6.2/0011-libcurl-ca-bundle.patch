@@ -1,17 +1,26 @@
-libcurl: CA bundle rule for the standalone tree and the wheel
+libcurl: CA bundle rule, R's environment's bundle before the system's
 
-Their vendored libcurl and OpenSSL are conda-forge's, with the build
-env's CA paths compiled in, so the tree ships a Mozilla bundle and sets
-R_ZIG_CA_BUNDLE in etc/Renviron (build.zig's installEnvRuntime and
-finalRenviron, for a tree that is not the env). CURL_CA_BUNDLE there
-instead would leak into every program R starts (curl, Python's requests,
-...) and override their own trust, so curlCommon() reads the r-zig
-variable itself: CURL_CA_BUNDLE as upstream, then, only when
-R_ZIG_CA_BUNDLE is set, SSL_CERT_FILE, the distribution bundles
-(certificates added with update-ca-certificates, e.g. for TLS-inspecting
-proxies, live there) and last the shipped file. Conda and Windows builds
-don't set R_ZIG_CA_BUNDLE and behave as upstream. feat-no-host-paths
-PLAN.md, phase A7.
+Every unix build names R's own environment's Mozilla bundle in
+R_ZIG_CA_BUNDLE (etc/Renviron, build.zig's finalRenviron): the tree and
+the wheel ship it as <top>/ssl/cacert.pem (installEnvRuntime), a conda
+env has ca-certificates' file there. Their vendored libcurl and OpenSSL
+are conda-forge's, with the build env's CA paths compiled in.
+CURL_CA_BUNDLE there instead would leak into every program R starts
+(curl, Python's requests, ...) and override their own trust, so
+curlCommon() reads the r-zig variable itself. R_ZIG_CA_BUNDLE unset or
+empty: upstream exactly (CURL_CA_BUNDLE, else libcurl's compiled-in
+file; B16-D55). Set, in this order (b16 T9, B16-D50, B16-D55, the order
+of zig-openssl's default verify paths, libs D187, so one process has
+one order): CURL_CA_BUNDLE as upstream; SSL_CERT_FILE when readable;
+SSL_CERT_DIR, a directory of hashed certificates (CURLOPT_CAPATH, no CA
+file); R_ZIG_CA_BUNDLE when readable; then the distribution bundles.
+Through build 15 the system bundles came before R's: a certificate added
+with update-ca-certificates (a TLS-inspecting proxy's) is no longer
+trusted by default; such a user sets SSL_CERT_FILE (or SSL_CERT_DIR)
+to the system bundle, or empties R_ZIG_CA_BUNDLE (upstream's rule).
+R_ZIG_ENV_LIBS does not bring the old order back. CONDA_PREFIX is not
+read: R's own environment is known (B16-D55). Windows behaves as
+upstream (Schannel). feat-no-host-paths PLAN.md, phase A7.
 
 Only R's internet module uses this libcurl, so nothing is exported to
 the environment for anyone else: packages never bind it. On linux the
@@ -26,20 +35,29 @@ uses Schannel (b15-release F77, F80, R-D62, R-D63).
 
 --- a/src/modules/internet/libcurl.c
 +++ b/src/modules/internet/libcurl.c
-@@ -246,10 +246,35 @@
+@@ -246,10 +246,45 @@
      return retval;
  }
  
-+/* r-zig: the CA bundle rule; see zigbuild/patches/ (libcurl-ca-bundle). */
-+static const char *R_zig_ca_bundle(void)
++/* r-zig: the CA bundle rule; see zigbuild/patches/ (libcurl-ca-bundle).
++   Sets *dir to a directory of certificates (SSL_CERT_DIR) when that is
++   the rule's answer; the file is then NULL. */
++static const char *R_zig_ca_bundle(const char **dir)
 +{
++    *dir = NULL;
 +    const char *p = getenv("CURL_CA_BUNDLE");
 +    if (p && p[0]) return p;
 +#ifndef Win32
-+    const char *shipped = getenv("R_ZIG_CA_BUNDLE");
-+    if (!shipped || !shipped[0]) return p; /* conda: upstream behaviour */
++    const char *env = getenv("R_ZIG_CA_BUNDLE");
++    if (!env || !env[0]) return p; /* unset: upstream behaviour, exactly */
 +    const char *ssl = getenv("SSL_CERT_FILE");
 +    if (ssl && ssl[0] && access(ssl, R_OK) == 0) return ssl;
++    const char *ssldir = getenv("SSL_CERT_DIR");
++    if (ssldir && ssldir[0] && access(ssldir, R_OK | X_OK) == 0) {
++	*dir = ssldir;
++	return NULL;
++    }
++    if (access(env, R_OK) == 0) return env;
 +    static const char *const sys[] = {
 +	"/etc/ssl/certs/ca-certificates.crt", /* Debian, Ubuntu, Arch */
 +	"/etc/pki/tls/certs/ca-bundle.crt",   /* Fedora, RHEL */
@@ -50,7 +68,7 @@ uses Schannel (b15-release F77, F80, R-D62, R-D63).
 +    };
 +    for (int i = 0; sys[i]; i++)
 +	if (access(sys[i], R_OK) == 0) return sys[i];
-+    return shipped;
++    return env;
 +#else
 +    return p;
 +#endif
@@ -59,7 +77,20 @@ uses Schannel (b15-release F77, F80, R-D62, R-D63).
  void curlCommon(CURL *hnd, int redirect, int verify)
  {
 -    const char *capath = getenv("CURL_CA_BUNDLE");
-+    const char *capath = R_zig_ca_bundle();
++    const char *cadir = NULL;
++    const char *capath = R_zig_ca_bundle(&cadir);
      if (verify) {
  #ifdef Win32
  	struct curl_tlssessioninfo *tls_backend_info = NULL;
+@@ -267,6 +302,11 @@
+ #endif
+ 	if (capath && capath[0])
+ 	    curl_easy_setopt(hnd, CURLOPT_CAINFO, capath);
++	else if (cadir) {
++	    /* r-zig: SSL_CERT_DIR alone, no compiled-in file */
++	    curl_easy_setopt(hnd, CURLOPT_CAINFO, NULL);
++	    curl_easy_setopt(hnd, CURLOPT_CAPATH, cadir);
++	}
+     } else {
+ 	curl_easy_setopt(hnd, CURLOPT_SSL_VERIFYHOST, 0L);
+ 	curl_easy_setopt(hnd, CURLOPT_SSL_VERIFYPEER, 0L);

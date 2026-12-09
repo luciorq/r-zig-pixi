@@ -51,7 +51,7 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # env.
 # -Dprefix repeats --prefix: zig 0.17's configure step never sees
 # --prefix, and the build reads the tree and names R_HOME at configure.
-"$ZIG" build --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dvariant="$VARIANT" -Dblas="$BLAS" "$@"
+"$ZIG" build --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dvariant="$VARIANT" "$@"
 
 # The tree's records (feat-standalone-toolchain B33 a, PHASE8): which
 # conda package each file it has from the env comes from, and that

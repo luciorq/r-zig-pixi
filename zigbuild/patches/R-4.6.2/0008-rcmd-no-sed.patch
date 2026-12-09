@@ -1,4 +1,4 @@
-bin/Rcmd: export Renviron's variables without sed
+bin/Rcmd: export Renviron's variables without sed; source etc/Rcmd_environ
 
 Every `R CMD` (INSTALL included) exported the variables etc/Renviron
 sets with an `export` of sed's output. The same with the shell's own
@@ -6,9 +6,16 @@ read: the name before the first "=" on each line, when it is an
 identifier (comment lines never are). feat-no-host-paths PLAN.md,
 phase A3.
 
+Then etc/Rcmd_environ, when the tree has one (b16 T9, B16-D49,
+B16-D56): R CMD's own settings (zig-libs' R_ZIG_LIBS, PKG_CONFIG_PATH
+and PATH, the directories only when they exist; build.zig's
+unixRcmdEnviron), for every R CMD subcommand and so every process an R
+CMD starts (BATCH, check's examples and tests), as Windows' Rcmd_environ;
+not plain R sessions (recorded against R-D62). It exports what it sets.
+
 --- a/src/scripts/Rcmd.in
 +++ b/src/scripts/Rcmd.in
-@@ -37,7 +37,13 @@
+@@ -37,7 +37,18 @@
  export BSTINPUTS
  
  . "${R_HOME}/etc${R_ARCH}/Renviron"
@@ -20,6 +27,11 @@ phase A3.
 +         case "${_n}" in ''|[0-9]*|*[!A-Za-z0-9_]*) ;; *) export "${_n}" ;; esac ;;
 +  esac
 +done < "${R_HOME}/etc${R_ARCH}/Renviron"
++## r-zig: R CMD's own settings (etc/Rcmd_environ: zig-libs), every
++## subcommand's, not plain R sessions'; it exports what it sets
++if test -f "${R_HOME}/etc${R_ARCH}/Rcmd_environ"; then
++  . "${R_HOME}/etc${R_ARCH}/Rcmd_environ"
++fi
  
  extra=
  case "${1}" in

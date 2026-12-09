@@ -23,19 +23,24 @@
 //!    library tree after every environment on Windows on ARM. zig-*
 //!    packages serve those libraries now; b14-rhtslib.)
 //!
-//! 4. zig-libs, Windows only: an environment's (1, 2) static libraries
-//!    built with zig and libc++ by libs-zig-pixi (its zig-* conda
-//!    packages: zig-gdal, zig-proj, zig-geos, zig-abseil, ...), in
-//!    <dir>/zig-libs/<triple> (x86_64-windows-gnu, aarch64-windows-gnu,
-//!    target.zig's), with include/, lib/ (lib<n>.a only) and
-//!    lib/pkgconfig. When that directory exists it counts as one more
-//!    environment right before its parent: its headers and archives come
-//!    first, so a -lgdal binds the zig-built archive and not conda-forge's
-//!    MSVC import library of the same name, and gdal.h is the archive's
-//!    (libs-zig-pixi DESIGN 7, item 1). It also takes the -l of every
-//!    library it has (-lz, -lssl, -lexpat, -lsqlite3) for every package
-//!    of that environment. Never the OpenMP provider (none ships omp.h).
-//!    RZIG_TRACE marks it `(zig-libs)`.
+//! 4. zig-libs, every OS: an environment's (1, 2) static libraries
+//!    built with zig (C++ with libc++) by libs-zig-pixi (its zig-* conda
+//!    packages: zig-zlib, zig-openssl, zig-gdal, zig-proj, ...), in
+//!    <dir>/zig-libs/<triple> (target.zigLibs: x86_64-linux-gnu,
+//!    aarch64-linux-gnu, x86_64-macos, aarch64-macos, x86_64-windows-gnu,
+//!    aarch64-windows-gnu; libs D181-D190), with include/, lib/ (lib<n>.a
+//!    only) and lib/pkgconfig. When that directory exists it counts as one
+//!    more environment right before its parent: its headers and archives
+//!    come first, so a -lgdal binds the zig-built archive and not
+//!    conda-forge's library of the same name (on Windows its MSVC import
+//!    library), and gdal.h is the archive's (libs-zig-pixi DESIGN 7, item
+//!    1). It also takes the -l of every library it has (-lz, -lssl,
+//!    -lexpat, -lsqlite3) for every package of that environment. Never
+//!    the OpenMP provider (none ships omp.h). RZIG_TRACE marks it
+//!    `(zig-libs)`. On unix since b16 T9 (B16-D49: zig-* first is r-zig's
+//!    rule on every OS), as plain -I/-L like the environment's own; not
+//!    with R_ZIG_ENV_LIBS on (envlibs.zig), which keeps build 15's
+//!    environments.
 //!
 //! 5. R_ZIG_TOOLCHAIN_ENV, when set (backlog L6; feat-no-host-paths item
 //!    4): the root of an environment that holds the toolchain, zig and
@@ -71,6 +76,7 @@ const mem = std.mem;
 const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const target = @import("target.zig");
+const envlibs = @import("envlibs.zig");
 
 pub const Env = struct {
     /// Holds include/ and lib/: the root, or <root>/Library on Windows.
@@ -78,8 +84,8 @@ pub const Env = struct {
     /// <root>/conda-meta is a directory (never on Windows): links get an
     /// rpath into <dir>/lib.
     conda: bool,
-    /// An environment's <dir>/zig-libs/<triple> (Windows): never the
-    /// OpenMP provider.
+    /// An environment's <dir>/zig-libs/<triple> (item 4): never the
+    /// OpenMP provider, never an rpath.
     zig_libs: bool = false,
 };
 
@@ -168,11 +174,13 @@ pub fn list(ctx: *Ctx) ![]const Env {
     return out.items;
 }
 
-/// <parent dir>/zig-libs/<triple> (item 4), on Windows, when it is a
-/// directory; null elsewhere.
-pub fn zigLibs(ctx: *const Ctx, parent: Env) !?Env {
-    if (ctx.os != .windows) return null;
-    const dir = try ctx.fmt("{s}/zig-libs/{s}", .{ parent.dir, target.zig(ctx.os, ctx.arch).? });
+/// <parent dir>/zig-libs/<triple> (item 4), when it is a directory and
+/// R_ZIG_ENV_LIBS is off (on unix; Windows ignores the switch); null
+/// otherwise.
+pub fn zigLibs(ctx: *Ctx, parent: Env) !?Env {
+    const triple = target.zigLibs(ctx.os, ctx.arch) orelse return null;
+    if (envlibs.on(ctx)) return null;
+    const dir = try ctx.fmt("{s}/zig-libs/{s}", .{ parent.dir, triple });
     if (!ctx.isDir(dir)) return null;
     return .{ .dir = dir, .conda = false, .zig_libs = true };
 }
@@ -358,7 +366,7 @@ test "R_ZIG_EXTRA_ENV: resolved, after R's own, dropped when the same" {
     try expectEnvs(&f, &.{.{ .dir = f.fmt("{s}/Library", .{f.path("env")}), .conda = false }});
 }
 
-test "zig-libs: Windows only, <dir>/zig-libs/<triple> before its environment, never OpenMP" {
+test "zig-libs on Windows: <dir>/zig-libs/<triple> before its environment, never OpenMP" {
     var f: testutil.Fixture = undefined;
     try f.init(.windows);
     defer f.deinit();
@@ -409,14 +417,72 @@ test "zig-libs: Windows only, <dir>/zig-libs/<triple> before its environment, ne
     try f.touch("env/Library/include/omp.h");
     try testing.expectEqualStrings(env.dir, (try openmp(&f.ctx, got)).?.dir);
     try testing.expectEqualStrings("", f.takeWarnings());
-    // unix: never, a zig-libs directory or not
-    f.ctx.os = .linux;
-    f.ctx.self_exe = f.path("tree/lib/R/bin/toolchain/zig-cc");
-    try f.tmp.dir.createDirPath(testing.io, "tree/lib/R/bin/toolchain");
-    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-linux-gnu.2.28/lib");
-    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-windows-gnu/lib");
+    // Windows ignores R_ZIG_ENV_LIBS (b16 T9)
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    f.ctx.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
     _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
-    try expectEnvs(&f, &.{.{ .dir = f.path("tree"), .conda = false }});
+    try expectEnvs(&f, &.{ own_x64, env });
+}
+
+test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS (and R_ZIG_SYSTEM_LIBS on linux) drops them (b16 T9)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    try decoy(&f);
+    try f.tmp.dir.createDirPath(testing.io, "decoy/zig-libs/x86_64-linux-gnu/lib");
+    try f.tmp.dir.createDirPath(testing.io, "tree/lib/R/bin/toolchain");
+    try f.tmp.dir.createDirPath(testing.io, "env/conda-meta");
+    f.ctx.self_exe = f.path("tree/lib/R/bin/toolchain/zig-cc");
+    try f.env.put("R_ZIG_EXTRA_ENV", f.path("env"));
+    const tree: Env = .{ .dir = f.path("tree"), .conda = false };
+    const env: Env = .{ .dir = f.path("env"), .conda = true };
+    // none installed: build 15's list
+    try expectEnvs(&f, &.{ tree, env });
+    // zig's -target names (glibc floor, native) and other OSes' are not libs'
+    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-linux-gnu.2.17/lib");
+    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/aarch64-linux-gnu.2.17/lib");
+    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-windows-gnu/lib");
+    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-native.13.0/lib");
+    try expectEnvs(&f, &.{ tree, env });
+    for ([_]target.Arch{ .x86_64, .aarch64 }) |a| {
+        f.ctx.arch = a;
+        const triple = target.zigLibs(.linux, a).?;
+        try f.tmp.dir.createDirPath(testing.io, f.fmt("tree/zig-libs/{s}/lib", .{triple}));
+        try f.tmp.dir.createDirPath(testing.io, f.fmt("env/zig-libs/{s}/include", .{triple}));
+        const tz: Env = .{ .dir = f.path(f.fmt("tree/zig-libs/{s}", .{triple})), .conda = false };
+        const ez: Env = .{ .dir = f.path(f.fmt("env/zig-libs/{s}", .{triple})), .conda = false };
+        try expectEnvs(&f, &.{ tz, tree, ez, env });
+        const got = try list(&f.ctx);
+        try testing.expect(got[0].zig_libs and !got[1].zig_libs and got[2].zig_libs and !got[3].zig_libs);
+        // never conda (no rpath into it), even inside a conda env
+        try testing.expect(!got[2].conda);
+        // the switch: build 15's list, whatever is installed
+        for ([_][]const u8{ "R_ZIG_ENV_LIBS", "R_ZIG_SYSTEM_LIBS" }) |v| {
+            try f.env.put(v, "1");
+            try expectEnvs(&f, &.{ tree, env });
+            _ = f.env.swapRemove(v);
+        }
+    }
+    f.ctx.arch = .x86_64;
+    // macOS: <arch>-macos; R_ZIG_SYSTEM_LIBS is linux's alone
+    f.ctx.os = .macos;
+    try expectEnvs(&f, &.{ tree, env });
+    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-macos/lib");
+    const mz: Env = .{ .dir = f.path("tree/zig-libs/x86_64-macos"), .conda = false };
+    try expectEnvs(&f, &.{ mz, tree, env });
+    try f.env.put("R_ZIG_SYSTEM_LIBS", "1");
+    try expectEnvs(&f, &.{ mz, tree, env });
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    try expectEnvs(&f, &.{ tree, env });
+    _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
+    _ = f.env.swapRemove("R_ZIG_SYSTEM_LIBS");
+    // the extra environment is R's own: its zig-libs once
+    try f.env.put("R_ZIG_EXTRA_ENV", f.path("tree"));
+    try expectEnvs(&f, &.{ mz, tree });
+    // never the OpenMP provider
+    try f.touch("tree/zig-libs/x86_64-macos/include/omp.h");
+    try testing.expect(try openmp(&f.ctx, try list(&f.ctx)) == null);
+    try testing.expectEqualStrings("", f.takeWarnings());
 }
 
 test "zig-libs before the extra environment, on Windows on ARM; R_ZIG_FALLBACK_SOFT no longer read" {

@@ -20,9 +20,9 @@
 //! other goes. Before (linux-64, 2026-10-08): -lgfortran failed the link
 //! ("unable to find dynamic system library 'gfortran'") wherever the
 //! environment had no conda-forge libgfortran (all but the openblas
-//! variants'), and where it had one zig dropped it as unneeded and the
-//! package failed to load ("undefined symbol:
-//! _FortranAioBeginExternalListOutput"); -lquadmath linked nothing (libgcc's
+//! flavor's, which build 16 removed: B16-D35), and where it had one zig
+//! dropped it as unneeded and the package failed to load ("undefined
+//! symbol: _FortranAioBeginExternalListOutput"); -lquadmath linked nothing (libgcc's
 //! libquadmath, dropped as unneeded) or, with no environment, failed the
 //! link. macOS (osx-arm64, the same day): both failed the link, as neither
 //! the environment nor the SDK has either library. Windows looked for a

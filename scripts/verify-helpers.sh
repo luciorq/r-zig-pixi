@@ -83,8 +83,10 @@ link_object() {
 
 # The base's files in R_HOME/bin/toolchain besides rzig and its link
 # object, as paths below it: on linux libstdc++'s two shim headers in
-# libstdcxx-shim/, which every C++ compile there takes (rzig's
-# libstdcxx.zig; feat-linux-libstdcxx); on Windows rzig's copy
+# libstdcxx-shim/, which every C++ compile under R_ZIG_ENV_LIBS takes
+# (rzig's libstdcxx.zig; feat-linux-libstdcxx), and cxx_libcxx.o, the C++
+# runtime marker rzig adds to C++ links with zig's libc++ (rzig's
+# build.zig markerObject; b16 T9, B16-D54); on Windows rzig's copy
 # usr/bin/dlltool.exe, on Rcmd_environ's PATH for rustc (build.zig's
 # installRzig; b15-langs Q2 A), the R tree's and so the standalone base
 # archive's, while conda's r-zig-build-tools and the r-zig-build-tools
@@ -94,7 +96,7 @@ link_object() {
 # allow these and no other.
 base_extra_files() {
   case "$PLAT" in
-    linux-*) echo "libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;;
+    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;;
     win-*) echo "usr/bin/dlltool.exe" ;;
   esac
 }
@@ -103,7 +105,14 @@ base_extra_files() {
 # in R_HOME/bin/toolchain beside its files.
 base_extra_dirs() {
   local f
-  for f in $(base_extra_files); do echo "${f%%/*}"; done | sort -u | tr '\n' ' '
+  for f in $(base_extra_files); do case "$f" in */*) echo "${f%%/*}" ;; esac; done | sort -u | tr '\n' ' '
+}
+
+# base_extra_files directly in R_HOME/bin/toolchain (no directory):
+# linux's cxx_libcxx.o.
+base_extra_top() {
+  local f
+  for f in $(base_extra_files); do case "$f" in */*) ;; *) echo "$f" ;; esac; done | tr '\n' ' '
 }
 
 # A configure script in package directory $1 (unix configure, Windows
@@ -344,6 +353,7 @@ elf_undefined() {
 # needs nothing, and that is right.
 stdcxx_wrong() {
   local h und
+  [ "${LINUX_CXX:-libstdc++}" = libc++ ] && { libcxx_static_wrong "$1"; return 0; }
   h="$(libcxx_deps "$1")"
   [ -z "$h" ] || { echo "needs $(echo $h | tr ' ' ',')"; return 0; }
   und="$(elf_undefined "$1")"
@@ -361,9 +371,44 @@ stdcxx_wrong() {
   return 0
 }
 
+# linux with zig's libc++ (an rzig built with linux-libcxx and
+# R_ZIG_ENV_LIBS off; b16 T9, B16-X1): what is wrong with $1, one line, or
+# nothing: libc++ is static, as on macOS and Windows, so no shared libc++
+# or libstdc++.so.6 needed, and no std::__1 (libc++) or GLIBCXX_/CXXABI_
+# (libstdc++) symbol left undefined.
+libcxx_static_wrong() {
+  local h und
+  h="$( { libcxx_deps "$1"; elf_needed "$1" | grep -x 'libstdc++\.so\.6'; } || true)"
+  [ -z "$h" ] || { echo "needs $(echo $h | tr ' ' ',')"; return 0; }
+  und="$(elf_undefined "$1")"
+  if printf '%s\n' "$und" | grep -Eq 'St3__1|@(GLIBCXX|CXXABI)_'; then
+    echo "has undefined C++ runtime symbols: $(printf '%s\n' "$und" | grep -E 'St3__1|@(GLIBCXX|CXXABI)_' | head -3 | tr '\n' ' ')"
+  fi
+  return 0
+}
+
+# linux: the C++ runtime the rzig at $1 (a zig-cc) links packages with,
+# libstdc++ or libc++ (b16 T9), as its dry run of a C shared link shows:
+# with libc++ rzig adds -lc++ to it (libstdcxx.zig's toLibcxx), with
+# libstdc++ nothing. The rest, when given: a command that takes NAME=value
+# words and then a program, which runs it (`env -i NAME=value ...`,
+# wheel-test.sh's `run`); none: the caller's environment, whose
+# R_ZIG_ENV_LIBS counts, as for rzig. The scripts set LINUX_CXX from it.
+linux_cxx_mode() {
+  local cc="$1"
+  shift
+  [ $# -gt 0 ] || set -- env
+  if "$@" RZIG_PRINT_ARGV=1 RZIG_OS=linux "$cc" -shared -o x.so x.o 2> /dev/null | grep -qx -- '-lc++'; then
+    echo libc++
+  else
+    echo libstdc++
+  fi
+}
+
 # What is wrong with $1, a C++ library R's compilers built, on this OS,
-# one line, or nothing: linux, stdcxx_wrong; macOS and Windows, a shared
-# C++ runtime it needs (libc++ is static there).
+# one line, or nothing: linux, stdcxx_wrong (LINUX_CXX: libstdc++, or
+# libcxx_static_wrong for libc++); macOS and Windows, a shared C++
+# runtime it needs (libc++ is static there).
 cxx_runtime_wrong() {
   local h
   if [ "$OS" = linux ]; then
@@ -377,7 +422,7 @@ cxx_runtime_wrong() {
 # How a C++ library R's compilers built links its C++ runtime on this OS,
 # for the scripts' "verified" lines.
 cxx_runtime_word() {
-  if [ "$OS" = linux ]; then echo "libstdc++.so.6"; else echo "static libc++"; fi
+  if [ "$OS" = linux ] && [ "${LINUX_CXX:-libstdc++}" = libstdc++ ]; then echo "libstdc++.so.6"; else echo "static libc++"; fi
 }
 
 # macOS: succeeds, printing the file's minos ("none" when it has none),

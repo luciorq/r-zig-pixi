@@ -7,7 +7,8 @@
 //! RZIG_SMOKE_CRAN) read the same way.
 //!
 //! Readers: rzig (Ctx.on: RZIG_TRACE, RZIG_PRINT_ARGV, RZIG_KEEP_ROOT,
-//! R_ZIG_SYSTEM_LIBS, R_ZIG_NO_PREFLIGHT, R_ZIG_CONFIGURE), build.zig and
+//! R_ZIG_SYSTEM_LIBS, R_ZIG_ENV_LIBS, R_ZIG_NO_PREFLIGHT, R_ZIG_CONFIGURE, and
+//! R_ZIG_MACHO_BINDCHECK, on when unset: bindcheck.zig), build.zig and
 //! zigbuild/tools/bootgate.zig (R_ZIG_BOOTGATE_LIST). Variables with
 //! values of their own (R_ZIG_ENV_RPATH: 0 or origin; R_ZIG_PKG_BUILDER;
 //! the paths) do not use it.

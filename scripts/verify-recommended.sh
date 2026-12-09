@@ -121,9 +121,9 @@ while IFS= read -r f; do
     seen="$seen
 $dep"
   done
-  # no recommended package is C++; on linux one that became C++ would
-  # need libstdc++.so.6, R's runtime (feat-linux-libstdcxx): libc++ alone
-  # is wrong there
+  # no recommended package is C++; one that became C++ would link zig's
+  # libc++ statically (linux too since b16 T9, B16-D54): a shared libc++
+  # is wrong everywhere
   hit="$(cxx_deps "$f")"
   [ -z "$hit" ] || bad="$bad
   $rel: a shared C++ runtime ($hit)"

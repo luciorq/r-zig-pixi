@@ -1,0 +1,107 @@
+name: changes
+
+# Does a pull request push need the legs again (b16 CI shape 1b a,
+# B16-D60)? A pull request's paths filter reads its whole diff, so once
+# it changes code, a push that adds only docs ran every leg again (b5a8d4e:
+# 47 jobs for a devdocs commit). This job reads the push itself, from
+# event.before to event.after, and says code=false only when both hold:
+#   1. every changed path is a docs path, the callers' paths-ignore list
+#      (*.md at any depth, .github/devdocs/, LICENSE);
+#   2. every run of the calling workflow for event.before that ran jobs
+#      (conclusion other than `skipped`: a run for another label skips
+#      all of its jobs) finished with success, and there is at least one.
+# Anything else says code=true: another event than `synchronize`, a
+# before commit the compare cannot reach (a force push or a rebase), a
+# compare of 300 files or more (the API's limit), an API error, a run of
+# event.before that failed, was cancelled or is still running. Rule 2
+# chains: a docs push's own run succeeds with its legs skipped, so the
+# next docs push finds it green, and the last code push's result is what
+# that chain carries.
+# Called by each pull request workflow (build, conda-zig, gen-config)
+# for its `synchronize` events, whose jobs then need it: a skipped call
+# (any other event) leaves the output empty, which the callers read as
+# code.
+# A docs push made while a code run is still going cancels that run
+# (the callers' concurrency), so the docs push runs every leg: push docs
+# after the run ends, or with the next code push.
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: "The calling workflow's file in .github/workflows (whose runs for event.before count), e.g. build.yaml"
+        type: string
+        required: true
+    outputs:
+      code:
+        description: "false: the push adds only docs since a green run of the workflow (the legs are skipped); true otherwise"
+        value: ${{ jobs.changes.outputs.code }}
+
+jobs:
+  changes:
+    name: docs-only push?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+    # No checkout and no pixi: the runner's gh reads the API (the caller
+    # grants actions: read and contents: read).
+    steps:
+      - name: Docs only since a green run of the workflow?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ inputs.workflow }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          code=true
+          decide() {
+            if [ "$EVENT" != pull_request ] || [ "$ACTION" != synchronize ]; then
+              echo "a $EVENT${ACTION:+ $ACTION} event: the legs run"; return
+            fi
+            if ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$AFTER" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "no before or after commit in the event: the legs run"; return
+            fi
+            local cmp status nfiles files other runs counted bad
+            if ! cmp="$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" \
+                --jq '.status, (.files | length), (.files[] | .filename, (.previous_filename // empty))')"; then
+              echo "::warning::cannot compare $BEFORE...$AFTER (a force push or a rebase, or the API): the legs run"; return
+            fi
+            { read -r status; read -r nfiles; } <<< "$cmp" || true
+            if [ "$status" != ahead ]; then
+              echo "$AFTER is '$status' from $BEFORE, not a push on top of it: the legs run"; return
+            fi
+            if ! [ "$nfiles" -lt 300 ] 2> /dev/null; then
+              echo "$nfiles files changed (the compare lists 300 at most): the legs run"; return
+            fi
+            files="$(tail -n +3 <<< "$cmp")"
+            other="$(grep -Ev '\.md$|^\.github/devdocs/|^LICENSE$' <<< "$files" || true)"
+            if [ -n "$other" ]; then
+              echo "the push changes more than docs, e.g.:"
+              head -n 20 <<< "$other"
+              return
+            fi
+            echo "the push changes docs only ($nfiles files):"
+            head -n 20 <<< "$files"
+            if ! runs="$(gh api --paginate "repos/$REPO/actions/workflows/$WORKFLOW/runs?head_sha=$BEFORE&per_page=100" \
+                --jq '.workflow_runs[] | [.id, .event, .status, (.conclusion // "none")] | @tsv')"; then
+              echo "::warning::cannot list $WORKFLOW's runs for $BEFORE: the legs run"; return
+            fi
+            echo "$WORKFLOW's runs for $BEFORE (id, event, status, conclusion):"
+            echo "${runs:-(none)}"
+            counted="$(awk -F'\t' 'NF && $4 != "skipped"' <<< "$runs")"
+            if [ -z "$counted" ]; then
+              echo "no run of $WORKFLOW for $BEFORE ran jobs: the legs run"; return
+            fi
+            bad="$(awk -F'\t' '$3 != "completed" || $4 != "success"' <<< "$counted")"
+            if [ -n "$bad" ]; then
+              echo "a run of $WORKFLOW for $BEFORE did not succeed (yet): the legs run"; return
+            fi
+            code=false
+            echo "only docs since $BEFORE, whose runs of $WORKFLOW all succeeded: the legs are skipped"
+          }
+          decide
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"

@@ -21,6 +21,10 @@ const mem = std.mem;
 
 pub const version = "4.4.1";
 pub const url = "https://ftp.gnu.org/gnu/make/make-" ++ version ++ ".tar.gz";
+/// Where build.zig.zon fetches it: the same bytes from the mirror
+/// recipe.yaml lists after `url` (ftp.gnu.org timed out in CI three
+/// times; b16-ci CI-D1). SOURCES names `url`.
+pub const fetch_url = "https://mirrors.kernel.org/gnu/make/make-" ++ version ++ ".tar.gz";
 pub const sha256 = "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3";
 /// COPYING is its text (GPL version 3; the sources say "or any later").
 pub const license = "GPL-3.0-or-later";
@@ -31,9 +35,14 @@ pub const patches = [_][]const u8{
     "patches/0001-unix-shell-lists.patch",
 };
 
-test "build.zig.zon fetches this url" {
+test "build.zig.zon fetches fetch_url, a mirror recipe.yaml lists" {
     const zon = @embedFile("build.zig.zon");
-    try std.testing.expect(mem.indexOf(u8, zon, ".url = \"" ++ url ++ "\",") != null);
+    try std.testing.expect(mem.indexOf(u8, zon, ".url = \"" ++ fetch_url ++ "\",") != null);
+    const recipe_path = @import("paths").recipe;
+    const io = std.testing.io;
+    const yaml = try std.Io.Dir.cwd().readFileAlloc(io, recipe_path, std.testing.allocator, .limited(1024 * 1024));
+    defer std.testing.allocator.free(yaml);
+    try std.testing.expect(mem.indexOf(u8, yaml, "- " ++ fetch_url ++ "\n") != null);
 }
 
 test "recipe.yaml's source is this url and sha256" {

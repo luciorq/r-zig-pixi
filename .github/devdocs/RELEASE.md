@@ -43,8 +43,10 @@ excepted), and that every wheel says the same version.
   and PyPI: release.yaml stops unless all six platforms' files are
   there, exactly the expected set.
 - **Both zigs.** conda-forge zig and upstream zig (PyPI ziglang) must
-  both pass on the release code: the `upstream-zig` label run is a
-  release gate, not optional.
+  both pass on the release code: build-r builds every leg with upstream
+  zig, the zig of the standalone archives and wheels (B16-D58), and the
+  `full-ci` label also runs conda-zig.yaml, conda-forge zig's gate, which
+  is not optional (b16-ci/PLAN.md).
 - **The other channels take the run that published conda.** The GitHub
   Release and PyPI are made from that run's artifacts (nothing is
   rebuilt), and PyPI only from a published GitHub Release, whose
@@ -84,8 +86,9 @@ excepted), and that every wheel says the same version.
 
 ## Before
 
-1. The release code is on one sha: a release PR with the `full-ci` and
-   `upstream-zig` labels (build-r full tier and upstream-zig), plus the
+1. The release code is on one sha: a release PR with the `full-ci`
+   label (build-r full tier and the conda-zig gate; since build 16 the
+   only label, b16-ci/PLAN.md), plus the
    stress gate's four dispatches on it (stress/README.md, "The release
    gate": strict legs for conda-forge's zig on both distributions,
    upstream zig, and the full and openblas variants) and the Windows on
@@ -159,7 +162,7 @@ between. R is the dispatch's run id, N the build number.
    checksums, requirements, quarantine and Mark of the Web, source; the
    changes from NOTES.md when it was on main).
 7. Publish it: `gh release edit v4.6.2-N --draft=false --latest`. This
-   creates the tag at the run's commit, which starts upstream-zig.yaml
+   creates the tag at the run's commit, which starts conda-zig.yaml
    (`v*` tags) on that commit: an expected, redundant confirmation.
 8. `gh workflow run release-check.yaml --ref main -f tag=v4.6.2-N` (github).
 9. PyPI: `gh workflow run release.yaml --ref main -f run_id=R -f tag=v4.6.2-N -f github=false -f pypi=pypi`,
@@ -218,8 +221,12 @@ next build number (final review REL-3).
    -recommended and -tcltk, seven per subdir, six on win-arm64 (no
    r-zig-tcltk there). Build 14 adds r-zig-native-tools on Windows: seven per unix subdir, eight on win-64, seven on win-arm64. Build 15
    adds r-zig-tcltk on win-arm64 (conda-forge's tk 8.6.13, b15-recipe):
-   seven per unix subdir, eight on win-64 and on win-arm64. The staging
-   output r-zig-build is not published.
+   seven per unix subdir, eight on win-64 and on win-arm64. Build 16
+   drops r-zig-native-tools (empty since build 15; ND-D2, B16-D78):
+   seven per subdir on every platform (slim, compilers, build-tools,
+   extras, toolchain, recommended, tcltk); an environment that has
+   it keeps build 15's. The staging output r-zig-build is not
+   published.
 2. A fresh environment from universe only (no local channel, fresh
    caches), universe listed before conda-forge (README's `--prepend`):
    `pixi add r-zig-slim r-zig-toolchain`, R starts,
