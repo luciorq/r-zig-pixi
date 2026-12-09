@@ -48,6 +48,7 @@ packages' own causes) and its F59, F60, F63 to F73.
 | R CMD check of praise | omega | every check but tests (testthat not installed) |
 | 148 packages at two build paths (the lane, tree 271f75c) | omega | 147 built (terra does not load against conda-forge's GDAL, intended since build 16's libc++ switch); 142 of 147 binaries identical; the 5 are cli, vctrs (KeepSource), mvtnorm (flang's path), nloptr, RcppParallel's TBB; an unchanged R uses all 147 |
 | the toolchain build with the source packages in the env (dev lock, delta's local channel) | omega, delta win2025 | the four sources from the env, zig fetched only cmake; busybox.exe, make.exe, pkgconf.exe, zip.exe built |
+| the four source packages on universe (sources.yaml dispatch, run 48386282952, 2026-12-09) and the lock naming them, universe only | gamma, omega | the lock's sha256 equal the served files; on omega the env holds make's and zip's archives, the toolchain unpacks them into build/sources, zig's package cache has no make or zip; toolchain-test, verify-toolchain pass |
 | rzig-test, zig fmt, verify-tree, smoke | omega (and the platforms above) | pass |
 
 One Windows run had `library/methods/Meta/package.rds` differ between
@@ -70,13 +71,8 @@ known (the once-per-wave repro compare will catch it again).
 
 ## Not in this change, open
 
-- **The source packages in the env.** `.github/workflows/sources.yaml`
-  (B17-D1) builds and tests them on a pull request that touches
-  recipe-sources/, and a dispatch on main with CONDA_PUBLISH publishes
-  them (`pixi run -e pkg sources-package`, `sources-publish`). Once they
-  are on universe: pixi.toml names them (make and zip in
-  feature.toolchain, busybox and pkgconf for Windows) with a relock,
-  and later recipe/recipe.yaml takes them in place of its own url lists.
+- **recipe/recipe.yaml takes the source packages** in place of its
+  own url lists (the conda build still downloads the four archives).
 - **Path independence:** the vendored conda libraries' env prefix (a
   fixed same-length placeholder, or wave 17's zig-* libraries, which
   remove the copies); Fortran objects (flang-zig's next build);
