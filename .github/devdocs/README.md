@@ -45,6 +45,12 @@ which are history.
 
 ## Branch records, newest first
 
+### Build 18 (planned)
+
+| Directory | Topic |
+| --- | --- |
+| `b18-wheel-blas/` | After one R: can the wheel be the same R as the standalone tree and conda (what one R removes from minimal's reasons, OpenMP in a Python process, the console scripts), and zig-openblas (shared, pthreads and OpenMP variants, Fortran LAPACK) with the benchmarks that choose its threading |
+
 ### Build 17 (in progress)
 
 | Directory | Topic |
