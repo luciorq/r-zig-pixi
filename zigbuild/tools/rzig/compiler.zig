@@ -269,7 +269,17 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // succeed and the package fail at load. Not for a C API alone, nor an
     // executable (review 2 finding 1; ziglibs.libstdcxxLibrary).
     if (cxx_libcxx and !cmdline.compileOnly(out.items) and libstdcxx.hasInput(out.items)) {
-        if (try ziglibs.libstdcxxLibrary(ctx, out.items[1..])) |u| ctx.warn("warning: this library uses the C++ API of {s} ({s}), which was built with gcc's libstdc++ (conda-forge's or the system's C++ libraries), and C++ on linux links zig's libc++: such a package fails at load (undefined std::__1 or __cxx11 symbols). R_ZIG_ENV_LIBS=1 (etc/Renviron.site or ~/.Renviron; then reinstall the library's C++ packages) builds against the conda-forge/system C++ libraries with libstdc++", .{ u.library, u.scope });
+        const uses = try ziglibs.libstdcxxLibraries(ctx, out.items[1..]);
+        if (uses.len > 0) {
+            // every such library, in the link's order (b17): "A (a)",
+            // "A (a) and B (b)", "A (a), B (b) and C (c)"
+            var list: std.ArrayList(u8) = .empty;
+            for (uses, 0..) |u, i| {
+                if (i > 0) try list.appendSlice(ctx.arena, if (i + 1 == uses.len) " and " else ", ");
+                try list.print(ctx.arena, "{s} ({s})", .{ u.library, u.scope });
+            }
+            ctx.warn("warning: this library uses the C++ API of {s}, which {s} built with gcc's libstdc++ (conda-forge's or the system's C++ libraries), and C++ on linux links zig's libc++: such a package fails at load (undefined std::__1 or __cxx11 symbols). R_ZIG_ENV_LIBS=1 (etc/Renviron.site or ~/.Renviron; then reinstall the library's C++ packages) builds against the conda-forge/system C++ libraries with libstdc++", .{ list.items, if (uses.len == 1) "was" else "were" });
+        }
     }
     if (rsp.file) |f| {
         const repacked = try rust.repack(ctx, out.items, f);

@@ -50,7 +50,37 @@ prefix=()
 if [ "${1:-}" != test ]; then
   prefix=("-Dprefix=$TOOLCHAIN_PREFIX")
 fi
-build=("$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$TOOLCHAIN_PREFIX" "${prefix[@]}" "${ziglang[@]}" "$@")
+# The build tools' sources from the env's r-zig-source-* packages (b17,
+# B16-D76): each <env>/share/r-zig/sources/<archive> unpacked once into
+# build/sources/<name> (its sha256 checked) and passed as -D<name>, as
+# recipe/build.sh passes the recipe's sources. A source the env lacks is
+# zig's lazy fetch, as before (zigbuild/toolchain/build.zig.zon). Not
+# for the unit tests, which fetch nothing.
+srcs=()
+if [ "${1:-}" != test ] && [ -n "${CONDA_PREFIX:-}" ]; then
+  sdir="$CONDA_PREFIX/share/r-zig/sources"
+  for spec in make:make-4.4.1.tar.gz zip:zip30.tar.gz busybox:busybox-w32-FRP-6354-g5f09fb446.tar.gz pkgconf:pkgconf-3.0.11.tar.xz; do
+    name="${spec%%:*}" archive="${spec#*:}"
+    [ -f "$sdir/$archive" ] || continue
+    # the caller's own -D<name> (recipe/build.sh passes the recipe's) wins
+    case " $* " in *" -D$name="*) continue ;; esac
+    out="$BUILD_DIR/sources/$name"
+    if [ ! -f "$out/.r-zig-source" ] || [ "$(cat "$out/.r-zig-source")" != "$archive" ]; then
+      (cd "$sdir" && sha256sum -c --quiet "$archive.sha256") ||
+        { echo "error: $sdir/$archive does not match its sha256" >&2; exit 1; }
+      rm -rf "$out" && mkdir -p "$out"
+      # From inside $sdir, by its bare name: GNU tar reads the D: of a
+      # Windows CONDA_PREFIX as a remote host (--force-local is GNU only).
+      (cd "$sdir" && tar -xf "$archive" -C "$out" --strip-components=1) ||
+        { echo "error: cannot unpack $sdir/$archive" >&2; exit 1; }
+      printf '%s' "$archive" > "$out/.r-zig-source"
+    fi
+    if [ "$OS" = windows ]; then out="$(cygpath -m "$out")"; fi
+    srcs+=("-D$name=$out")
+    echo "r-zig: $name's source from the env ($archive)"
+  done
+fi
+build=("$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$TOOLCHAIN_PREFIX" "${prefix[@]}" "${ziglang[@]}" "${srcs[@]}" "$@")
 
 # At a terminal, the build as it is: zig's progress display, and a
 # person who sees a failed download and runs it again. Not exec: env.sh's

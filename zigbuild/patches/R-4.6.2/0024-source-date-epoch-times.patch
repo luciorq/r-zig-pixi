@@ -1,0 +1,49 @@
+methods, tools: SOURCE_DATE_EPOCH for the two build times in R's own databases
+
+With patch 0023 R's own library is the same from two build directories
+but for two build times (b17, B16-D79; the just-works lane's F59, F60;
+Guix patches the same places):
+
+- methods' class sourceEnvironment has dateCreated = Sys.time() in its
+  prototype, evaluated when methods is built, so methods.rdb and
+  .classTable differ by the build's clock. The prototype now takes
+  SOURCE_DATE_EPOCH when it is set (the build sets it), else the time.
+- tools' Rd2HTML help shows when it was built and installed through two
+  \Sexpr[stage=build|install]{Sys.time()}; those stages run at R's
+  build and are saved in help/tools.rdb. They now print
+  SOURCE_DATE_EPOCH's time when it is set; the render stage keeps the
+  clock (it runs when the page is shown).
+
+--- a/src/library/methods/R/trace.R
++++ b/src/library/methods/R/trace.R
+@@ -472,7 +472,15 @@
+     }
+     setClass("sourceEnvironment", contains = "environment",
+              representation(packageName = "character", dateCreated = "POSIXt", sourceFile = "character"),
+-             prototype = prototype( packageName = "", dateCreated = Sys.time(), sourceFile = ""))
++             prototype = prototype( packageName = "",
++                                     ## r-zig: SOURCE_DATE_EPOCH when set, so
++                                     ## methods' saved class is the same
++                                     ## from every build
++                                     dateCreated = {
++                                         e <- Sys.getenv("SOURCE_DATE_EPOCH")
++                                         if (nzchar(e)) .POSIXct(as.numeric(e)) else Sys.time()
++                                     },
++                                     sourceFile = ""))
+     clList <- c(clList, "sourceEnvironment")
+     assign(".SealedClasses", c(get(".SealedClasses", envir), clList), envir)
+     setMethod("initialize", "traceable",
+--- a/src/library/tools/man/Rd2HTML.Rd
++++ b/src/library/tools/man/Rd2HTML.Rd
+@@ -171,9 +171,9 @@ Rd2ex(Rd, out = "", defines = .Platform$OS.type,
+   For example, this man page was:
+   \enumerate{
+     \item built on
+-    \Sexpr[stage=build]{format(Sys.time(), "\%Y-\%m-\%d at \%H:\%M:\%S")},
++    \Sexpr[stage=build]{format(if (nzchar(e <- Sys.getenv("SOURCE_DATE_EPOCH"))) .POSIXct(as.numeric(e), tz = "UTC") else Sys.time(), "\%Y-\%m-\%d at \%H:\%M:\%S")},
+     \item installed on
+-    \Sexpr[stage=install]{format(Sys.time(), "\%Y-\%m-\%d at \%H:\%M:\%S")}, and
++    \Sexpr[stage=install]{format(if (nzchar(e <- Sys.getenv("SOURCE_DATE_EPOCH"))) .POSIXct(as.numeric(e), tz = "UTC") else Sys.time(), "\%Y-\%m-\%d at \%H:\%M:\%S")}, and
+     \item rendered on
+     \Sexpr[stage=render]{format(Sys.time(), "\%Y-\%m-\%d at \%H:\%M:\%S")}.
+   }

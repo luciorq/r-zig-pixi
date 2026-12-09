@@ -84,3 +84,17 @@ test "zigbuild/make applies these patches, which exist" {
         try std.Io.Dir.cwd().access(io, path, .{});
     }
 }
+
+test "recipe-sources/recipe.yaml packages this archive with this sha256, and zig-toolchain.sh unpacks it (b17, B16-D76)" {
+    const archive = "make-" ++ version ++ ".tar.gz";
+    const io = std.testing.io;
+    const a = std.testing.allocator;
+    const paths = @import("paths");
+    const yaml = try std.Io.Dir.cwd().readFileAlloc(io, paths.recipe_sources, a, .limited(1024 * 1024));
+    defer a.free(yaml);
+    // the source's sha256, then its file_name on the next line
+    try std.testing.expect(std.mem.indexOf(u8, yaml, "sha256: " ++ sha256 ++ "\n      file_name: " ++ archive ++ "\n") != null);
+    const sh = try std.Io.Dir.cwd().readFileAlloc(io, paths.toolchain_sh, a, .limited(1024 * 1024));
+    defer a.free(sh);
+    try std.testing.expect(std.mem.indexOf(u8, sh, "make:" ++ archive) != null);
+}

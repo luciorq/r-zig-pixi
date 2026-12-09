@@ -769,6 +769,10 @@ conda-channel-delete = "bash scripts/prefix-delete-package.sh"
 # Not run by hand either: hosted CI publishes, for a build-number bump
 # only (build.yaml's CONDA_PUBLISH says why).
 conda-publish = { cmd = "rattler-build upload prefix --channel universe --skip-existing dist/conda/{{ subdir }}/*.conda", args = ["subdir"] }
+# The build tools' source packages (recipe-sources/, b17): built and
+# tested on any host (noarch), published by sources.yaml's dispatch.
+sources-package = "rm -rf dist/sources && rattler-build build --recipe recipe-sources/recipe.yaml --output-dir dist/sources --no-build-id"
+sources-publish = "rattler-build upload prefix --channel universe --skip-existing dist/sources/noarch/*.conda"
 
 # --- stress suite (stress/README.md) -----------------------------------------
 # The on-demand stress run compiles hard CRAN/Bioconductor packages against

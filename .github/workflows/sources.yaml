@@ -1,0 +1,72 @@
+# The build tools' source packages (recipe-sources/recipe.yaml; b17,
+# B16-D76): r-zig-source-make, -zip, -busybox and -pkgconf, noarch, each
+# the upstream archive with its sha256. They change only when a tool's
+# version does, so they publish on their own, before r-zig's lock names
+# them (b17 B17-D1, the user's choice): a dispatch on main with
+# CONDA_PUBLISH set builds, tests and uploads them through OIDC trusted
+# publishing, as build.yaml's conda-publish; --skip-existing passes over
+# a file universe already has. A pull request that touches the recipe
+# builds and tests them only.
+name: sources
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "recipe-sources/**"
+      - ".github/workflows/sources.yaml"
+
+# build.yaml's rule (b16 CI shape 5a): only a pull request's own older
+# run is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: vars.ENABLE_HOSTED_JOBS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          environments: pkg
+          cache: true
+      - name: Build and test the source packages
+        run: pixi run -e pkg sources-package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources-noarch
+          path: dist/sources/noarch/*.conda
+          retention-days: 30
+
+  publish:
+    needs: package
+    if: >-
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.package.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      vars.CONDA_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2
+          environments: pkg
+          cache: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources-noarch
+          path: dist/sources/noarch
+      - name: Publish to prefix.dev (OIDC trusted publishing)
+        run: pixi run -e pkg sources-publish
