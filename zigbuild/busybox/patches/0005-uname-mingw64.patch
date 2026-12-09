@@ -1,0 +1,41 @@
+busybox-w32: uname -s answers as MSYS2's MINGW64 shell (MINGW64_NT-<ver>-<build>)
+
+busybox-w32's uname() says "Windows_NT". Configure scripts under
+r-zig's build tools ask uname what they run on: autoconf's config.guess
+does not know Windows_NT ("cannot guess build type": Rgraphviz's bundled
+Graphviz), and hand-written scripts accept only *MINGW*, *MSYS* or
+*CYGWIN* ("Unsupported Windows build shell: Windows_NT": Rduckhts). With
+Rtools those scripts run under MSYS2, whose MINGW64 shell answers
+MINGW64_NT-10.0-<build>. This patch gives that answer for the system
+name, from the same version numbers -r and -v print; the machine stays
+x86_64 or aarch64 (config.guess then gives <machine>-pc-mingw64).
+r-zig b17, ND-8 (the user's decision of 2026-12-08); the just-works
+lane's F56, F59.
+
+Applied by zigbuild/busybox/build.zig (patch.zig) to the release tarball.
+r-zig, 2026-12-08.
+
+--- a/win32/uname.c
++++ b/win32/uname.c
+@@ -8,8 +8,6 @@
+ 	OSVERSIONINFO os_info;
+ 	SYSTEM_INFO sys_info;
+ 
+-	strcpy(name->sysname, "Windows_NT");
+-
+ 	if ( gethostname(name->nodename, sizeof(name->nodename)) != 0 ) {
+ 		strcpy(name->nodename, unk);
+ 	}
+@@ -18,6 +16,12 @@
+ 	os_info.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
+ 
+ 	GetVersionEx(&os_info);
++	/* MSYS2's MINGW64 answer, as config.guess and configure scripts
++	   expect of a Windows build shell */
++	sprintf(name->sysname, "MINGW64_NT-%u.%u-%u",
++			(unsigned int)os_info.dwMajorVersion,
++			(unsigned int)os_info.dwMinorVersion,
++			(unsigned int)os_info.dwBuildNumber);
+ 	sprintf(name->release, "%u.%u", (unsigned int)os_info.dwMajorVersion,
+ 			(unsigned int)os_info.dwMinorVersion);
+ 	sprintf(name->version, "%u", (unsigned int)os_info.dwBuildNumber);

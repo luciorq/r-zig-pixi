@@ -140,9 +140,12 @@ pixi add r-zig-toolchain
   is r-zig's small launcher, which starts busybox, so R's `system2()`
   and CMake start them by name too. `cygpath` converts drive paths
   (`-u`, `-w`, `-m`, `-a`, `-p`) without a mount table; `-u` gives
-  `C:/dir`, the form busybox's sh uses. `uname -s` says `Windows_NT`,
-  not `MSYS_NT-*` or `MINGW64_NT-*`: a script that needs MSYS2 (one that
-  tests `uname` for MINGW or MSYS, or uses bash arrays) needs an MSYS2
+  `C:/dir`, the form busybox's sh uses. `uname -s` says `MINGW64_NT-*`,
+  as MSYS2's MINGW64 shell does, so configure scripts that ask uname take
+  their Windows path (from build 17; `uname -o` says `MS/Windows`, not
+  `Msys`), and R CMD gives autoconf a site file and `PATH_SEPARATOR=;`
+  (`etc/config.site`, unless `CONFIG_SITE` is set). A script that needs
+  MSYS2 itself (bash arrays, MSYS2's own programs) needs an MSYS2
   userland (below). The shell sees R's environment as R holds it,
   whatever started R: `HOME`, `TMPDIR` or `JAVA_HOME` keep their
   backslashes (`C:\...`), as `R CMD config` prints them (r-zig's patch;

@@ -49,6 +49,7 @@ which are history.
 
 | Directory | Topic |
 | --- | --- |
+| `b17-winac/` | Build 17, ND-8: autoconf configure scripts on Windows with no settings: busybox's uname answers MINGW64_NT (patch 0005), an R-shipped etc/config.site and PATH_SEPARATOR in Rcmd_environ; Rgraphviz, Rmpfr and Rduckhts install |
 | `b17-repro/` | Build 17: R's code and help databases without the build directory (patch 0023) or build times (patch 0024, fetch.zig), two builds at one path byte-identical on linux-64, osx-arm64 and win-64; rzig's mixed-runtime warning naming every libstdc++ library; the build tools' sources as noarch packages (recipe-sources/, B16-D76); the implementer defaults pending the user's menu |
 
 ### Build 16 (in progress)

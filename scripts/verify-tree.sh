@@ -487,7 +487,9 @@ if [ "$OS" = windows ]; then
     'LOCAL_SOFT="${LOCAL_SOFT-${R_ZIG_LIBS}}"' \
     'UserNM="${UserNM-${R_ZIG_NM}}"' 'RC="${RC-${R_ZIG_RC}}"' \
     'R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake' \
-    'CMAKE_TOOLCHAIN_FILE="${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}"'; do
+    'CMAKE_TOOLCHAIN_FILE="${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}"' \
+    'R_ZIG_CONFIG_SITE=${R_HOME}/etc/config.site' \
+    'CONFIG_SITE="${CONFIG_SITE-${R_ZIG_CONFIG_SITE}}"' 'PATH_SEPARATOR="${PATH_SEPARATOR-;}"'; do
     has_line "$TREE/$rh/etc/Rcmd_environ" "$l" || bad="$bad
   $rh/etc/Rcmd_environ lacks: $l"
   done
@@ -508,6 +510,14 @@ if [ "$OS" = windows ]; then
   has_line "$TREE/$rh/etc/r-zig.cmake" "  list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" ||
     bad="$bad
   $rh/etc/r-zig.cmake does not add R's env's zig-libs/$zl_triple"
+  # autoconf's site file (b17, ND-8): the build type for this arch, lld
+  # as a GNU ld and the toolchain's ar unless set
+  case "$PLAT" in win-arm64) sb=aarch64-w64-mingw32 ;; *) sb=x86_64-w64-mingw32 ;; esac
+  for l in 'ac_executable_extensions=.exe' "test -n \"\$build_alias\" || ac_cv_build=$sb" \
+    'lt_cv_prog_gnu_ld=yes' 'test -n "$AR" || AR="$R_HOME/bin/toolchain/ar.exe"'; do
+    has_line "$TREE/$rh/etc/config.site" "$l" || bad="$bad
+  $rh/etc/config.site lacks: $l"
+  done
   has_line "$TREE/$rh/etc/r-zig.cmake" "    list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/Library/zig-libs/$zl_triple\")" ||
     bad="$bad
   $rh/etc/r-zig.cmake does not add R_ZIG_EXTRA_ENV's zig-libs/$zl_triple"

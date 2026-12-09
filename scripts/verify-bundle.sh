@@ -3120,8 +3120,9 @@ RCODE
   # group's sh, the tools R's makefiles and configure scripts call
   # (coreutils, sed, grep, gawk, awk, expr, find and xargs, which, and
   # patch -p0 with a two-line diff: feat-win-link-fixes item 4), each
-  # step checked, uname -s saying Windows_NT (busybox-w32's sh, no MSYS:
-  # b15 ND-D1 a; gawk is MSYS2's name, which busybox answers as awk
+  # step checked, uname -s saying MINGW64_NT-* as MSYS2's MINGW64 shell
+  # does (busybox patch 0005; b17 ND-8) and uname -o MS/Windows, which
+  # MSYS2's says Msys (busybox-w32's sh, no MSYS: b15 ND-D1 a; gawk is MSYS2's name, which busybox answers as awk
   # through r-zig's applet launcher, usr/bin/gawk.exe, ND-D3 a), and
   # writes src/Makevars.win with the count as
   # BTTOOLS and a rule of its own, so make builds it; its cleanup.win
@@ -3150,7 +3151,7 @@ test "`echo a:b | cut -d: -f2`" = b && ok || no cut
 test "`printf '1\n2\n3\n' | tail -n 1`" = 3 && ok || no tail
 test "`basename src/f.c .c`" = f && ok || no basename
 test "`dirname src/f.c`" = src && ok || no dirname
-test "`uname -s`" = Windows_NT && ok || no "uname (not Windows_NT: an MSYS sh)"
+case "`uname -s`/`uname -o`" in MINGW64_NT-*/MS/Windows) ok ;; *) no "uname (not MINGW64_NT and MS/Windows: an MSYS sh, or busybox without patch 0005)" ;; esac
 t=`mktemp` && test -f "$t" && rm -f "$t" && ok || no mktemp
 mkdir -p tt/a/b && ok || no mkdir
 cat DESCRIPTION > tt/a/b/d && cp tt/a/b/d tt/c && mv tt/c tt/e && ok || no cat/cp/mv
@@ -3241,7 +3242,7 @@ CONFIGURE
       { echo "error: btTools (f() == $n) or btPc (f() == 7) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
   }
   tools_pc_install "$bt_path" "$VERIFY_DIR/tools-pc"
-  echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname -s Windows_NT, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
+  echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname -s MINGW64_NT and -o MS/Windows, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
   echo "   btPc: $(tr -d '\r' < "$VERIFY_DIR/tools-pc/btPc.log" | grep '^btPc: pkg-config --\(libs\|static\|cflags\)' | sed 's/^btPc: //' | tr '\n' ';')"
   echo "== pkg-config and pkgconf (the group's pkgconf): btPc's configure.win under a path with a space: the public libraries only, the private ones with --static, pkgconf's --libs the same, the prefix the .pc file's, --cflags escaped and compiled through make and sh; loads, f() = 7"
 
