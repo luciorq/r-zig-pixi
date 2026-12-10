@@ -320,6 +320,12 @@ flang-zig = { version = "==23.1.5", build-number = "==1" }
 flang-rt-zig = { version = "==23.1.5", build-number = "==1" }
 # --- portable userland (fetch/extract tools; coreutils are per-target below) ---
 curl = "*"
+# The build tools' sources as noarch packages on universe (b17, B16-D76;
+# recipe-sources/): scripts/zig-toolchain.sh passes them as -Dmake and
+# -Dzip, and zig fetches them no more (zigbuild/toolchain/build.zig.zon
+# keeps the urls for a tree without the packages).
+r-zig-source-make = "==4.4.1"
+r-zig-source-zip = "==3.0"
 
 # find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
@@ -398,6 +404,10 @@ uutils-coreutils = "*"
 # keeps it off PATH on Windows.
 [feature.toolchain.target.win.dependencies]
 llvm-tools = "*"
+# Windows' busybox-w32 and pkgconf sources (b17, B16-D76; -Dbusybox,
+# -Dpkgconf; m2-tar unpacks pkgconf's .tar.xz with the env's xz).
+r-zig-source-busybox = "==6354"
+r-zig-source-pkgconf = "==3.0.11"
 m2-bash = "*"
 m2-make = "*"
 m2-coreutils = "*"

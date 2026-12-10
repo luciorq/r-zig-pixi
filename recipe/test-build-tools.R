@@ -209,8 +209,9 @@ if (windows) {
     ## (b15 ND-D6 a), as usr/SOURCES records them, its licence, r-zig's
     ## patches and the
     ## SOURCE note in LICENSES/busybox-w32/ (GPL-2.0-only: the complete
-    ## source); sh runs with System32 alone and says Windows_NT, make
-    ## says Windows32
+    ## source); sh runs with System32 alone and says MINGW64_NT-* as
+    ## MSYS2's MINGW64 shell (r-zig's patch 0005; b17 ND-8) and MS/Windows
+    ## for -o, which MSYS2's does not (Msys); make says Windows32
     bb <- block("busybox-w32")
     names_bb <- sub("^file: busybox[.]exe -> bin/([^ ]+) .*$", "\\1", bb[startsWith(bb, "file: busybox.exe -> bin/")])
     lic <- file.path(ub, "LICENSES", "busybox-w32")
@@ -219,13 +220,14 @@ if (windows) {
               file.exists(file.path(lic, c("LICENSE", "SOURCE"))),
               length(list.files(file.path(lic, "patches"), pattern = "[.]patch$")) >= 4L)
     Sys.setenv(PATH = sys32)
-    r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote("uname -s")))
+    r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote("uname -s; uname -o")))
     m <- run_to(file.path(make_dir, "make.exe"), "--version")
     narrow(usr_bin = TRUE)
     cat(r$out, m$out[1:2], sep = "\n")
-    stopifnot(r$status == 0L, identical(r$out, "Windows_NT"),
+    stopifnot(r$status == 0L, length(r$out) == 2L, startsWith(r$out[1L], "MINGW64_NT-"),
+              identical(r$out[2L], "MS/Windows"),
               m$status == 0L, any(grepl("Windows32", m$out, fixed = TRUE)))
-    cat("build tools: busybox-w32 (", length(names_bb), "names), its sh says Windows_NT, make Windows32: OK\n")
+    cat("build tools: busybox-w32 (", length(names_bb), "names), its sh says MINGW64_NT and MS/Windows, make Windows32: OK\n")
 
     ## busybox's sh started by R from a Windows environment, a mixed-case
     ## ProgramData (R started from PowerShell, cmd or RStudio has one;
@@ -289,7 +291,7 @@ if (windows) {
     cat(r$out, sep = "\n")
     fwd <- function(p) tolower(gsub("\\\\", "/", p))
     tools_path <- strsplit(r$out[6L], ";", fixed = TRUE)[[1]]
-    stopifnot(r$status == 0L, length(r$out) == 7L, r$out[1L] == "Windows_NT",
+    stopifnot(r$status == 0L, length(r$out) == 7L, startsWith(r$out[1L], "MINGW64_NT-"),
               grepl("usr/bin/sh", fwd(r$out[2L]), fixed = TRUE),
               grepl("usr/bin/make", fwd(r$out[3L]), fixed = TRUE),
               r$out[4L] == "sh", r$out[5L] == "Unix Makefiles", length(tools_path) == 4L,

@@ -55,7 +55,8 @@
 #     alone, sh and bash copies of busybox.exe, every other busybox name
 #     a copy of r-zig's applet launcher (ND-D3 a, ND-D6 a); every exe
 #     there is a PE file for this arch; make and zip say the versions
-#     SOURCES records, busybox's sh says uname -s Windows_NT (no MSYS) and
+#     SOURCES records, busybox's sh says uname -s MINGW64_NT-* and -o
+#     MS/Windows (no MSYS: MSYS2's says Msys; patch 0005, b17 ND-8) and
 #     uname -m this arch (ND-19), cygpath (ND-D5 a) turns drive paths, zip
 #     writes an archive busybox's unzip lists; no MSYS DLL;
 #   - unix's build tools (the build-tools group, L7; zip WD11 a):
@@ -421,7 +422,7 @@ fi
 # answering as its applet (`--help`: not "applet not found", not exit 127,
 # and gawk as awk), and pkg-config and pkgconf (B43) running `--version`;
 # make and zip say the versions SOURCES records, busybox's sh says uname -s
-# Windows_NT (no MSYS) and uname -m this machine's arch (win-arm64: aarch64,
+# MINGW64_NT-* and -o MS/Windows (no MSYS; patch 0005, b17 ND-8) and uname -m this machine's arch (win-arm64: aarch64,
 # where MSYS2's x64 tools said x86_64; ND-19), every exe there is a PE file
 # for this arch, cygpath turns drive paths as zigbuild/busybox/cygpath.zig
 # says, zip writes an archive busybox's unzip lists, and no MSYS DLL is
@@ -510,9 +511,9 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
     got="$(run_cmd "$ub/make.exe" --version | tr -d '\r' | sed -n '1s/^GNU Make //p')" || true
     [ -n "$want" ] && [ "$got" = "$want" ] || bad="$bad
   usr/bin/make.exe says GNU Make '$got', SOURCES records make '${want:-(none)}'"
-    uname="$(run_cmd "$ub/sh.exe" "-c \"uname -s; uname -m\"" | tr -d '\r' | tr '\n' ' ')" || true
-    [ "$uname" = "Windows_NT $arch " ] || bad="$bad
-  usr/bin/sh.exe -c 'uname -s; uname -m' says '$uname', not 'Windows_NT $arch'"
+    uname="$(run_cmd "$ub/sh.exe" "-c \"uname -s; uname -o; uname -m\"" | tr -d '\r' | tr '\n' ' ')" || true
+    case "$uname" in "MINGW64_NT-"*" MS/Windows $arch ") ;; *) bad="$bad
+  usr/bin/sh.exe -c 'uname -s; uname -o; uname -m' says '$uname', not 'MINGW64_NT-* MS/Windows $arch'" ;; esac
     # cygpath: an MSYS2 drive path and a Windows one, in the three forms
     cyg="$(run_cmd "$ub/cygpath.exe" "-m /c/r/x" | tr -d '\r'; run_cmd "$ub/cygpath.exe" "-w /c/r/x" | tr -d '\r'; run_cmd "$ub/cygpath.exe" "-u C:\\r\\x" | tr -d '\r')" || true
     [ "$(printf '%s\n' "$cyg" | tr '\n' ' ')" = 'C:/r/x C:\r\x C:/r/x ' ] || bad="$bad
@@ -533,7 +534,7 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
     echo "error: the build-tools group's usr/ (Windows):$bad" >&2
     exit 1
   fi
-  echo "== usr/ verified: $n tools run with PATH = System32; busybox.exe and $n_copies copies, $n_launch launcher names; every exe $PLAT's; sh says Windows_NT $arch; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; no MSYS DLL"
+  echo "== usr/ verified: $n tools run with PATH = System32; busybox.exe and $n_copies copies, $n_launch launcher names; every exe $PLAT's; sh says MINGW64_NT, MS/Windows, $arch; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; no MSYS DLL"
 fi
 
 # unix's build tools (the build-tools group, backlog L7; zip since build

@@ -1786,6 +1786,10 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // (cmakeToolchain); etc/Rcmd_environ names it.
     const cmake_tc = rcmd_env_wf.add("r-zig.cmake", cmakeToolchain(.windows, ctx.target.result.cpu.arch));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(cmake_tc, ctx.rhomeInstallDir("etc"), "r-zig.cmake").step);
+    // etc/config.site: autoconf's site file, which etc/Rcmd_environ names
+    // as CONFIG_SITE (configSite; b17, ND-8).
+    const site = rcmd_env_wf.add("config.site", configSite(ctx.target.result.cpu.arch));
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc"), "config.site").step);
 
     try installWindowsCompilerContract(ctx, io);
     // The env's runtime data, for a tree that is not the env (the
@@ -3113,12 +3117,44 @@ fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
         "## r-zig: CMake's default toolchain file: it searches R's env and R_ZIG_EXTRA_ENV's first.",
         "R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake",
         "CMAKE_TOOLCHAIN_FILE=\"${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}\"",
+        "## r-zig: autoconf's site file, unless one is set: the build type, .exe programs,",
+        "## lld as a GNU ld and the toolchain's ar (etc/config.site; b17, ND-8). And the",
+        "## Windows PATH separator autoconf would otherwise take as ':'.",
+        "R_ZIG_CONFIG_SITE=${R_HOME}/etc/config.site",
+        "CONFIG_SITE=\"${CONFIG_SITE-${R_ZIG_CONFIG_SITE}}\"",
+        "PATH_SEPARATOR=\"${PATH_SEPARATOR-;}\"",
     }) |line| {
         try out.appendSlice(b.allocator, line);
         try out.appendSlice(b.allocator, eol);
     }
     try rustEnv(ctx, &out, eol);
     return out.items;
+}
+
+/// autoconf's site file for R CMD on Windows (etc/config.site, named by
+/// etc/Rcmd_environ's CONFIG_SITE; b17, ND-8; the just-works lane's F59 and
+/// F61): what a configure under busybox's sh cannot find out. The build
+/// type, which config.guess would take from uname (now MINGW64_NT, as
+/// MSYS2's: busybox patch 0005), here also for a configure that runs no
+/// config.guess; .exe as the programs' extension (the shell's file test
+/// does not see grep.exe as grep); lld as a GNU ld for libtool; and the
+/// toolchain's ar, before busybox's ar applet. Each only when the package
+/// or the user has not set it. In Rgraphviz's bundled Graphviz this is
+/// what five hand steps did; Rmpfr, the other autoconf configure among
+/// the top CRAN packages, loads it harmlessly (F61).
+fn configSite(arch: std.Target.Cpu.Arch) []const u8 {
+    return switch (arch) {
+        .aarch64 => configSiteFor("aarch64-w64-mingw32"),
+        else => configSiteFor("x86_64-w64-mingw32"),
+    };
+}
+
+fn configSiteFor(comptime build_triple: []const u8) []const u8 {
+    return "# r-zig: autoconf's site file for R CMD on Windows (etc/Rcmd_environ's CONFIG_SITE)\n" ++
+        "ac_executable_extensions=.exe\n" ++
+        "test -n \"$build_alias\" || ac_cv_build=" ++ build_triple ++ "\n" ++
+        "lt_cv_prog_gnu_ld=yes\n" ++
+        "test -n \"$AR\" || AR=\"$R_HOME/bin/toolchain/ar.exe\"\n";
 }
 
 /// Rust's names for R's platform, the host triples of a rustc that builds

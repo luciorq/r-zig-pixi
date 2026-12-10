@@ -44,6 +44,7 @@ pub const patches = [_][]const u8{
     "patches/0002-sum-long-options.patch",
     "patches/0003-short-name-applet.patch",
     "patches/0004-long-paths.patch",
+    "patches/0005-uname-mingw64.patch",
 };
 
 /// The names usr/bin has busybox.exe under, each a copy (b15 decision
