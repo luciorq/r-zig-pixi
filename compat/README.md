@@ -18,6 +18,7 @@ Design and decisions: `.github/devdocs/feat-just-works/PLAN.md`.
 | `needed.sh`, `libs.R` | Which system libraries the installed packages link to (linux), ranked by packages and downloads: `libraries.tsv` |
 | `cran-checks.R` | What CRAN's own check machines say about the packages that failed: `cran-checks.tsv` |
 | `causes.R` | What each cause of failure costs, from the causes read by hand (`causes.tsv`): `roots.tsv`, `causes.md` |
+| `binary.R` | Binary packages from source tarballs, built so that a second build at the same path gives the same bytes; `--check` builds twice and compares |
 | `results/<date>/` | A published table: `summary.md`, `table.tsv`, `failures.tsv`, `table.json`, `libraries.tsv`, `cran-checks.tsv`, `causes.tsv`, `roots.tsv`, `causes.md` |
 
 The R scripts are base R, as `stress.R` is.
@@ -158,6 +159,47 @@ Rscript compat/causes.R --dir=compat/results/2026-12-04
   and the packages that cause alone blocks: what repairing it gains. It
   fails when a root has no row in `causes.tsv`, so a new run cannot be
   counted before its new failures are read.
+
+## Binary packages
+
+`binary.R` builds a binary of every source tarball in a directory, in the
+order of their dependencies, and writes the binaries with their sha256
+(`binaries.tsv`).
+
+```sh
+pixi run -e stress bash -c 'build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript \
+  compat/binary.R --src=<tarballs> --out=<dir> --check'
+```
+
+The promise is "same build path, same bytes": a second build of the same
+sources with the same R, at the same build path (`--work`, by default
+`/tmp/rz-bin`, on Windows `C:/rz-bin`), gives files with the same sha256.
+`--check` tests it: everything is built twice and compared, the names of
+the files that differ inside a binary are written to `check.tsv`, and the
+exit status is 1 when one differs.
+
+What the script sets, and why (each measured, PLAN.md F64, F69):
+
+| Setting | Without it |
+|---|---|
+| `R CMD INSTALL --built-timestamp=`, the package's own `Packaged:` time | `DESCRIPTION` and `Meta/package.rds` hold the time of the build |
+| The source unpacked first, installed from that directory | INSTALL unpacks a tarball under a random name, which the help files and Fortran objects hold |
+| The archive made again from the installed files: GNU tar in name order, one time, owner 0, compressed by R; on Windows zip in name order with one time | The archive holds each file's time of installation and its owner; macOS's gzip adds the time of day |
+| One build path, the library below it, an own `TMPDIR`, no user profile, environment file or Makevars, `TZ=UTC` | The R code database holds the library's path, the help database the source's path |
+
+It needs GNU tar on the `PATH` on linux and macOS (the `tar` package of
+the stress environment), and r-zig's `zip` on Windows.
+
+Measured on 2026-12-07 (PLAN.md F69): on linux 146 of 148 binaries are
+the same bytes in a second build, on macOS and on Windows 24 of 26. The
+two that are not, on all three: `cli`, which keeps the number of the
+process that built it, and `vctrs`, which keeps its source references
+(`KeepSource: true`) and with them the time of the build.
+
+Not promised: the same bytes from another build path, or from an R
+installed at another path. PLAN.md F70 has what was measured towards
+that, and what would have to change in R, in the Fortran compiler and in
+the compiler driver.
 
 ## The result of 2026-12-04
 
