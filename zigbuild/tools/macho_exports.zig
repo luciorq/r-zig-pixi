@@ -8,9 +8,15 @@
 //! libRblas-ref and libRlapack and installs what it writes; linux and
 //! Windows get the same lists from a version script and a .def file.
 //!
-//!   macho-exports [--verbose] <in.dylib> <names.txt> <out.dylib>
+//!   macho-exports [--verbose] [--drop] <in.dylib> <names.txt> <out.dylib>
 //!
-//! names.txt: one C name per line (dgemm_, not _dgemm_). Nothing moves:
+//! names.txt: one C name per line (dgemm_, not _dgemm_). With --drop
+//! (wave 17, decision A: libR and R's modules hide the zig-libs archives
+//! linked into them, as the linux version script's `local:` list does)
+//! the list is what goes, every other export stays: a line may be a
+//! pattern with `*` (any run of characters; zig's libc++: `*St3__1*`),
+//! and a listed name the dylib does not export is no error (an archive
+//! member the link did not pull in). Nothing moves:
 //! every size and offset of the file stays, so the load commands (LC_ID,
 //! the rpaths, the dependencies) and every other byte are the linker's.
 //! What changes:
@@ -26,17 +32,18 @@
 //!     the CodeDirectory's page hashes, recomputed over the new bytes. A
 //!     signature with an identity (not ad-hoc) is an error: re-signing
 //!     needs the identity.
-//! A listed name the dylib does not export is an error, as the version
-//! script and the .def file make it on linux and Windows. Exit 0 when
-//! written (silent; --verbose prints the counts), 1 on such an error, 2
-//! on a usage or file error.
+//! A listed name the dylib does not export is an error (not with
+//! --drop), as the version script and the .def file make it on linux and
+//! Windows. Exit 0 when written (silent; --verbose prints the counts), 1
+//! on such an error, 2 on a usage or file error.
 const std = @import("std");
 const mem = std.mem;
 
 const usage =
-    \\usage: macho-exports [--verbose] <in.dylib> <names.txt> <out.dylib>
+    \\usage: macho-exports [--verbose] [--drop] <in.dylib> <names.txt> <out.dylib>
     \\  cuts the dylib's exports to the names (one C name per line), keeps
-    \\  every offset, re-hashes an ad-hoc signature (b16 T3, B16-D64)
+    \\  every offset, re-hashes an ad-hoc signature (b16 T3, B16-D64);
+    \\  --drop: the names (or `*` patterns) go, every other export stays
     \\
 ;
 
@@ -44,19 +51,24 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     const all = try init.minimal.args.toSlice(arena);
-    const verbose = all.len > 1 and mem.eql(u8, all[1], "--verbose");
-    const args = if (verbose) all[1..] else all;
-    if (args.len != 4) {
+    var verbose = false;
+    var dropping = false;
+    var args: std.ArrayList([]const u8) = .empty;
+    for (all) |x| {
+        if (mem.eql(u8, x, "--verbose")) verbose = true else if (mem.eql(u8, x, "--drop")) dropping = true else try args.append(arena, x);
+    }
+    if (args.items.len != 4) {
         std.debug.print("{s}", .{usage});
         return 2;
     }
     const cwd = std.Io.Dir.cwd();
-    const bytes = cwd.readFileAlloc(io, args[1], arena, .limited(1 << 30)) catch |err| {
-        std.debug.print("macho-exports: cannot read {s} ({t})\n", .{ args[1], err });
+    const argv = args.items;
+    const bytes = cwd.readFileAlloc(io, argv[1], arena, .limited(1 << 30)) catch |err| {
+        std.debug.print("macho-exports: cannot read {s} ({t})\n", .{ argv[1], err });
         return 2;
     };
-    const list = cwd.readFileAlloc(io, args[2], arena, .limited(16 << 20)) catch |err| {
-        std.debug.print("macho-exports: cannot read {s} ({t})\n", .{ args[2], err });
+    const list = cwd.readFileAlloc(io, argv[2], arena, .limited(16 << 20)) catch |err| {
+        std.debug.print("macho-exports: cannot read {s} ({t})\n", .{ argv[2], err });
         return 2;
     };
     var keep: std.ArrayList([]const u8) = .empty;
@@ -66,19 +78,19 @@ pub fn main(init: std.process.Init) !u8 {
         if (n.len > 0) try keep.append(arena, n);
     }
     var missing: std.ArrayList([]const u8) = .empty;
-    const r = restrict(arena, bytes, keep.items, &missing) catch |err| {
-        std.debug.print("macho-exports: {s}: {s}\n", .{ args[1], describe(err) });
+    const r = (if (dropping) drop(arena, bytes, keep.items) else restrict(arena, bytes, keep.items, &missing)) catch |err| {
+        std.debug.print("macho-exports: {s}: {s}\n", .{ argv[1], describe(err) });
         for (missing.items) |n| std.debug.print("  not exported: {s}\n", .{n});
         return if (err == error.NotExported or err == error.SignedWithIdentity) 1 else 2;
     };
-    cwd.writeFile(io, .{ .sub_path = args[3], .data = bytes, .flags = .{ .permissions = .fromMode(0o755) } }) catch |err| {
-        std.debug.print("macho-exports: cannot write {s} ({t})\n", .{ args[3], err });
+    cwd.writeFile(io, .{ .sub_path = argv[3], .data = bytes, .flags = .{ .permissions = .fromMode(0o755) } }) catch |err| {
+        std.debug.print("macho-exports: cannot write {s} ({t})\n", .{ argv[3], err });
         return 2;
     };
     // Silent on success: zig's build runner shows a Run step's stderr
     // with a "failed command" line. --verbose prints the counts.
     if (verbose) std.debug.print("macho-exports: {s}: {d} exports kept of {d}; {d} symbols made private extern; {s}\n", .{
-        std.fs.path.basename(args[1]),
+        std.fs.path.basename(argv[1]),
         r.kept,
         r.exported,
         r.hidden,
@@ -108,6 +120,7 @@ fn describe(err: anyerror) []const u8 {
 
 const MH_MAGIC_64 = 0xfeedfacf;
 const MH_DYLIB = 0x6;
+const MH_BUNDLE = 0x8;
 const LC_SYMTAB = 0x2;
 const LC_CODE_SIGNATURE = 0x1d;
 const LC_DYLD_INFO = 0x22;
@@ -137,8 +150,67 @@ pub const Result = struct { exported: usize, kept: usize, hidden: usize, pages: 
 /// Cut `file`'s exports to `keep` (C names), in place; on
 /// error.NotExported, `missing` holds the names the dylib lacks.
 pub fn restrict(gpa: mem.Allocator, file: []u8, keep: []const []const u8, missing: *std.ArrayList([]const u8)) !Result {
+    return cut(gpa, file, .{ .keep = .{ .names = keep, .missing = missing } });
+}
+
+/// `file`'s exports less the ones `drop` names (C names, or patterns
+/// with `*`), in place (--drop). A name the dylib does not export is
+/// left alone.
+pub fn drop(gpa: mem.Allocator, file: []u8, names: []const []const u8) !Result {
+    var exact = std.StringHashMap(void).init(gpa);
+    var patterns: std.ArrayList([]const u8) = .empty;
+    for (names) |n| {
+        if (mem.findScalar(u8, n, '*') != null) try patterns.append(gpa, n) else try exact.put(n, {});
+    }
+    return cut(gpa, file, .{ .drop = .{ .exact = &exact, .patterns = patterns.items } });
+}
+
+/// zig's libc++ and libc++abi (std::__1, the C++ ABI, operator new and
+/// delete), as C names or `*` patterns: what a library that links them
+/// statically keeps to itself. build.zig's hideZigLibs (libR's version
+/// script on linux, --drop on macOS) and rzig's package links on macOS
+/// (ziglibs.machoDropList) take these.
+pub const libcxx_patterns = [_][]const u8{
+    "*St3__1*",           "_ZNKSt3__1*",          "__cxa_*", "__cxxabiv1*", "_ZTVN10__cxxabiv1*", "_ZTIN10__cxxabiv1*",
+    "_ZTSN10__cxxabiv1*", "__gxx_personality_v0", "_Znwm*",  "_Znam*",      "_ZdlPv*",            "_ZdaPv*",
+    "_ZSt*",              "_ZNSt*",               "_ZNKSt*", "_ZTISt*",     "_ZTSSt*",            "_ZTVSt*",
+};
+
+const Drop = struct {
+    exact: *const std.StringHashMap(void),
+    patterns: []const []const u8,
+
+    /// A Mach-O name (`_` and the C name) the list drops.
+    fn has(d: Drop, mname: []const u8) bool {
+        const c = if (mname.len > 0 and mname[0] == '_') mname[1..] else mname;
+        if (d.exact.contains(c)) return true;
+        for (d.patterns) |p| if (glob(p, c)) return true;
+        return false;
+    }
+};
+
+/// `*` matches any run of characters; every other byte itself.
+fn glob(p: []const u8, s: []const u8) bool {
+    if (p.len == 0) return s.len == 0;
+    if (p[0] == '*') {
+        var i: usize = 0;
+        while (i <= s.len) : (i += 1) if (glob(p[1..], s[i..])) return true;
+        return false;
+    }
+    return s.len > 0 and s[0] == p[0] and glob(p[1..], s[1..]);
+}
+
+const Mode = union(enum) {
+    keep: struct { names: []const []const u8, missing: *std.ArrayList([]const u8) },
+    drop: Drop,
+};
+
+fn cut(gpa: mem.Allocator, file: []u8, mode: Mode) !Result {
     if (try rd32(file, 0) != MH_MAGIC_64) return error.NotMachO64;
-    if (try rd32(file, 12) != MH_DYLIB) return error.NotDylib;
+    // a bundle (-bundle, a package .so) has an export trie too: --drop
+    // takes it (rzig's package links); the keep list is for dylibs
+    const ftype = try rd32(file, 12);
+    if (ftype != MH_DYLIB and !(ftype == MH_BUNDLE and mode == .drop)) return error.NotDylib;
     const ncmds = try rd32(file, 16);
     var trie: ?[]u8 = null;
     var symtab: ?struct { symoff: u32, nsyms: u32, stroff: u32, strsize: u32 } = null;
@@ -165,16 +237,29 @@ pub fn restrict(gpa: mem.Allocator, file: []u8, keep: []const []const u8, missin
 
     // Mach-O names: C names with a leading underscore.
     var want = std.StringHashMap(void).init(gpa);
-    for (keep) |n| try want.put(try std.fmt.allocPrint(gpa, "_{s}", .{n}), {});
-
     var entries = NameMap.empty;
     try parseTrie(gpa, t, &entries);
     var kept: std.ArrayList(Entry) = .empty;
-    for (keep) |n| {
-        const mname = try std.fmt.allocPrint(gpa, "_{s}", .{n});
-        if (entries.get(mname)) |info| try kept.append(gpa, .{ .name = mname, .info = info }) else try missing.append(gpa, n);
+    switch (mode) {
+        .keep => |k| {
+            for (k.names) |n| {
+                const mname = try std.fmt.allocPrint(gpa, "_{s}", .{n});
+                try want.put(mname, {});
+                if (entries.get(mname)) |info| try kept.append(gpa, .{ .name = mname, .info = info }) else try k.missing.append(gpa, n);
+            }
+            if (k.missing.items.len > 0) return error.NotExported;
+        },
+        .drop => |d| {
+            // the trie's own names (copies: the trie's bytes change below)
+            var it = entries.iterator();
+            while (it.next()) |e| {
+                if (d.has(e.key_ptr.*)) continue;
+                const name = try gpa.dupe(u8, e.key_ptr.*);
+                try want.put(name, {});
+                try kept.append(gpa, .{ .name = name, .info = try gpa.dupe(u8, e.value_ptr.*) });
+            }
+        },
     }
-    if (missing.items.len > 0) return error.NotExported;
     const new_trie = try buildTrie(gpa, kept.items);
     if (new_trie.len > t.len) return error.TrieGrew;
     @memcpy(t[0..new_trie.len], new_trie);
@@ -191,6 +276,9 @@ pub fn restrict(gpa: mem.Allocator, file: []u8, keep: []const []const u8, missin
             if (strx >= strtab.len) return error.Truncated;
             const name = mem.sliceTo(strtab[strx..], 0);
             if (want.contains(name)) continue;
+            // --drop: a defined external the trie does not have (none in
+            // zig's dylibs) stays as it is unless the list drops it
+            if (mode == .drop and !entries.contains(name) and !mode.drop.has(name)) continue;
             e[4] = (ty & ~@as(u8, N_EXT)) | N_PEXT;
             hidden += 1;
         }
@@ -549,6 +637,30 @@ test "a listed name the dylib does not export fails" {
     try testing.expectError(error.NotExported, restrict(a, file, &.{ "bindcheck_sum", "dgemm_" }, &missing));
     try testing.expectEqual(@as(usize, 1), missing.items.len);
     try testing.expectEqualStrings("dgemm_", missing.items[0]);
+}
+
+test "--drop: the listed names and patterns go, every other export stays, an unknown name is no error" {
+    for (fixtures) |fx| {
+        var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena_state.deinit();
+        const a = arena_state.allocator();
+        const file = try a.dupe(u8, fx.data);
+        const before = try exportsOf(a, file);
+        const n_before = before.count();
+        try testing.expect(before.contains("_bindcheck_sum") and before.contains("_bw_f"));
+        const r = try drop(a, file, &.{ "bindcheck_sum", "not_in_the_dylib", "_*dso_hand*" });
+        try testing.expectEqual(n_before, r.exported);
+        try testing.expectEqual(n_before - 2, r.kept);
+        const after = try exportsOf(a, file);
+        try testing.expectEqual(n_before - 2, after.count());
+        try testing.expect(!after.contains("_bindcheck_sum") and !after.contains("___dso_handle"));
+        try testing.expect(after.contains("_bw_f") and after.contains("__mh_dylib_header"));
+        for (try externsOf(a, file)) |n| try testing.expect(!mem.eql(u8, n, "_bindcheck_sum") and !mem.eql(u8, n, "___dso_handle"));
+        if (r.pages > 0) try testing.expect(try signatureHolds(a, file));
+    }
+    try testing.expect(glob("*St3__1*", "_ZNSt3__16vectorIiE"));
+    try testing.expect(glob("_Znwm*", "_Znwm"));
+    try testing.expect(!glob("_Znwm*", "x_Znwm"));
 }
 
 test "not a dylib" {
