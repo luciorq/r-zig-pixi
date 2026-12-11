@@ -431,25 +431,34 @@ m2-patch = "*"  # no script here runs patch now (R's series is applied in Zig, b
 uutils-coreutils = "*"
 
 # --- core libraries R links against in every variant ---
-[feature.r-libs.dependencies]
+# Windows: conda-forge's shared libraries. linux and macOS (wave 17
+# prototype, "one R, no conda-forge library"): libs-zig-pixi's static
+# zig-* archives (universe), in <env>/zig-libs/<triple>; build.zig links
+# them by path (zigLibs).
+[feature.r-libs.target.win.dependencies]
 zlib = "*"
 bzip2 = "*"
 xz = "*"
 liblzma-devel = "*"
 pcre2 = "10.47.*"  # mirrors recipe/variants.yaml (conda-forge's global pin)
 libcurl = "*"
-
 # zstd: R.dll links -lzstd (WIN_R_DLL_LIBS) in every variant. Listed so
 # R's own link inputs do not depend on the toolchain's closure (on
 # Windows libcurl does not bring it).
-[feature.r-libs.target.win.dependencies]
 zstd = "*"
+
+[feature.r-libs.target.unix.dependencies]
+zig-zlib = { version = "*", build = "zig_*" }
+zig-bzip2 = { version = "*", build = "zig_*" }
+zig-xz = { version = "*", build = "zig_*" }
+zig-zstd = { version = "*", build = "zig_*" }
+zig-pcre2 = { version = "10.47.*", build = "zig_*" }
+zig-libiconv = { version = "*", build = "zig_*" }
+zig-libcurl = { version = "*", build = "zig_*" }
 
 # --- slim's libraries (default, full, openblas; not minimal) ---
 [feature.slim.dependencies]
-icu = "*"
 tzdata = "*"
-libdeflate = "*"  # faster lazyload compression; was only transitive via libtiff
 # OpenMP: zig cc does -fopenmp codegen but ships no libomp or omp.h, so
 # LLVM's libomp, on every platform: R and packages link it, never
 # libgomp (which libgcc still brings into the linux and win envs). It is
@@ -476,49 +485,32 @@ zig-font-ttf-liberation = { version = "==2.1.5", build = "zig_*" }
 # Windows builds its cairo (zigbuild/cairo.zig) against pixman
 # ([feature.slim.target.win]): conda-forge has none of the three for
 # win-arm64, and R's Windows device has no pango.
-libpng = "*"
 # glib, expat, fontconfig and freetype: unix only
 # ([feature.slim.target.unix]).
 
-# conda-forge's linux cairo is built with X11 backends; its pkg-config
-# metadata needs the xorg proto files even though R is built --with-x=no
-[feature.slim.target.linux.dependencies]
-xorg-xorgproto = "*"
-
 [feature.slim.target.unix.dependencies]
-cairo = "*"
-# glib, not libglib alone (2026-10-08, glib 2.90.0): R's cairo device
-# compiles against pango's headers, which include glibconfig.h, and only
-# glib ships it (lib/glib-2.0/include). R links -lgobject-2.0 -lglib-2.0,
-# and the unversioned libraries those name are in glib-tools, which glib
-# brings; libglib has only the versioned ones. glib needs python, so
-# python is in R's build envs on unix. Unix only since 2026-11-14: R's
-# Windows build uses no glib (its cairo has none of its backends;
-# zigbuild/cairo.zig), and on Windows glib's python brought tk, tcl and
-# libintl-devel into Windows slim.
-glib = "*"
-# fontconfig and freetype for R's cairo device (cairoFns.c's FreeType and
-# fontconfig branch, !_WIN32), expat for fontconfig. Unix only since
-# chore-env-ci (Q12): Windows' cairo (zigbuild/cairo.zig) is built
-# without FreeType or fontconfig and R picks its fonts through GDI;
-# nothing in build.zig, zigbuild/config/win-* or the scripts names them
-# for Windows.
-expat = "*"
-fontconfig = "*"
-freetype = "*"
-# pango for R's cairo device; harfbuzz for its headers (pango's include
-# hb.h; the recipe lists it for the same reason). Unpinned since
-# 2026-11-15 (chore-release-11 finding 27): pango 1.56.* and harfbuzz
-# 14.2.* were held from 2026-09-19, when a solve with pango 1.58 and the
-# split libharfbuzz 14.3 broke R's cairo device compile (hb.h include
-# churn). R 4.6.2 builds and runs its cairo device with pango 1.58 and
-# harfbuzz 15 (linux-64, 2026-11-15; osx-64 resolves harfbuzz 14.6), as
-# the conda recipe, which never pinned them, already did.
-pango = "*"
-harfbuzz = "*"
-
-[feature.slim.target.osx.dependencies]
-glib = "2.90.0.*"  # mirrors recipe/variants.yaml (conda-forge's global pin)
+# wave 17 prototype: libs-zig-pixi's static archives (universe) for ICU,
+# libdeflate and R's cairo device (cairo, pango, harfbuzz, fontconfig,
+# freetype, glib, png); their closure (expat, fribidi, pixman, libffi)
+# comes as their dependencies. Replaces conda-forge's icu, libdeflate,
+# libpng, cairo, glib (and its python), expat, fontconfig, freetype,
+# pango, harfbuzz and linux's xorg-xorgproto.
+zig-icu = { version = "78.3.*", build = "zig_*" }
+zig-libdeflate = { version = "*", build = "zig_*" }
+zig-libpng = { version = "*", build = "zig_*" }
+zig-cairo = { version = "*", build = "zig_*" }
+zig-pango = { version = "*", build = "zig_*" }
+zig-harfbuzz = { version = "*", build = "zig_*" }
+zig-fontconfig = { version = "*", build = "zig_*" }
+zig-freetype = { version = "*", build = "zig_*" }
+zig-glib = { version = "*", build = "zig_*" }
+# libxml2: R links none; for packages (CRAN xml2 finds libxml-2.0.pc and
+# the xml2-config shim, build.zig's config_shims), as the env's other
+# zig-* archives serve curl, png and stringi.
+zig-libxml2 = { version = "*", build = "zig_*" }
+# libuv: R links none; for packages (CRAN fs finds libuv.pc, httpuv's
+# configure takes it when present), as libxml2 above.
+zig-libuv = { version = "*", build = "zig_*" }
 
 # pixman: cairo's, which R's build compiles for winCairo.dll
 # (zigbuild/cairo.zig) with the env's libpng and zlib.
@@ -531,8 +523,14 @@ glib = "2.90.0.*"  # mirrors recipe/variants.yaml (conda-forge's global pin)
 # (minimal-deny.txt), and packages get the toolchain group's pkgconf
 # (build.zig's Rcmd_environ).
 [feature.slim.target.win.dependencies]
+icu = "*"
+libdeflate = "*"  # faster lazyload compression; was only transitive via libtiff
+libpng = "*"
 pixman = "*"
 pkg-config = "*"
+# libuv for packages (CRAN fs's configure.win asks pkg-config for it), as
+# unix's zig-libuv above; R links none (D8)
+zig-libuv = { version = "*", build = "zig_*" }
 
 # --- optional capabilities (compile-time: only via the 'full' environment) ---
 
@@ -543,6 +541,13 @@ pkg-config = "*"
 # layout; conda-forge's tk 9.0 has other names (tcl90.dll,
 # tcl9tk90.dll). recipe/recipe.yaml pins the same.
 tk = "8.6.*"
+
+# linux: X11's headers, which tk.h includes (X11/Xlib.h) when the full
+# build compiles the tcltk package; conda-forge's cairo brought them
+# until one R (zig-cairo has no X11). As recipe/recipe.yaml's host.
+[feature.tcltk.target.linux.dependencies]
+xorg-libx11 = "*"
+xorg-xorgproto = "*"
 
 [feature.img-formats.dependencies]
 libjpeg-turbo = "*"
