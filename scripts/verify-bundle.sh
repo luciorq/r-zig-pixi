@@ -1702,10 +1702,27 @@ if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
     n="${f##*/}"; bind_names="$bind_names ${n/.rz./.so.}"
   done
   bind_re="/($(printf '%s\n' $bind_names | sort -u | sed 's/\./\\./g' | paste -sd'|' -))\""
+  # one R (wave 17): R's libcurl is zig-libcurl's archive inside
+  # internet.so, linked with zig-openssl, so there is no tree libcurl
+  # image to find. Then internet.so and libR must need no libcurl, and
+  # tls-bind.R checks that R's libcurlVersion() is the one the tree's
+  # records name (version and OpenSSL) and that no tree libcurl image
+  # is loaded; the system probe's binding and both requests as before.
+  bind_static=""
+  bind_rlib="$BUNDLE_DIR/lib/R/lib/libR.$([ "$OS" = macos ] && echo dylib || echo so)"
+  bind_sources="$BUNDLE_DIR/share/licenses/SOURCES"
+  if [ -f "$bind_sources" ] && grep -q '^package: zig-libcurl$' "$bind_sources"; then
+    for f in "$BUNDLE_DIR/lib/R/modules/internet.so" "$bind_rlib"; do
+      dep="$(needed_of "$f" | grep -E '(^|/)libcurl[.]' || true)"
+      [ -z "$dep" ] || { echo "error: ${f#$BUNDLE_DIR/} needs $dep: R's libcurl is to be zig-libcurl's archive inside internet.so (wave 17)" >&2; exit 1; }
+    done
+    bind_static="$(awk '/^package: / {p = $2} /^version: / && p == "zig-libcurl" {c = $2} /^version: / && p == "zig-openssl" {o = $2} END {if (c != "" && o != "") print c " OpenSSL/" o}' "$bind_sources")"
+    [ -n "$bind_static" ] || { echo "error: $bind_sources names zig-libcurl but not zig-openssl's version" >&2; exit 1; }
+  fi
   bind_ok=0
   for order in A B; do
     bind_out="$cp_dir/tls-bind-$order.out"
-    bind_cmd=("$R_BIN" --vanilla --no-echo -f "$ROOT/scripts/tls-bind.R" --args "$cp_dir/rzcurlprobe.$SO" "$order")
+    bind_cmd=("$R_BIN" --vanilla --no-echo -f "$ROOT/scripts/tls-bind.R" --args "$cp_dir/rzcurlprobe.$SO" "$order" ${bind_static:+"$bind_static"})
     if [ -n "$bind_strace" ]; then
       # -ff: one file per thread ($bind_trace.<tid>), so no open is split
       # into "unfinished" and "resumed" lines (libcurl's resolver thread)
@@ -1735,7 +1752,7 @@ if [ "$pass" = toolchain ] && [ "$OS" != windows ]; then
     bind_ok=$((bind_ok + 1))
   done
   if [ "$bind_ok" = 2 ]; then
-    echo "== packages' libcurl verified apart from R's: the system's and the tree's in one process, either order, both HTTPS requests OK${bind_strace:+, no build-env CA file and no tree library by its original name opened} (b15-release F77, F80)"
+    echo "== packages' libcurl verified apart from R's: the system's and the tree's${bind_static:+ (zig-libcurl $bind_static inside internet.so; neither it nor libR needs a libcurl)} in one process, either order, both HTTPS requests OK${bind_strace:+, no build-env CA file and no tree library by its original name opened} (b15-release F77, F80)"
   else
     echo "== packages' libcurl: requests not checked here (offline or no system libcurl; tls-bind lines above)"
   fi
