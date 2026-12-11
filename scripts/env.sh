@@ -411,6 +411,16 @@ if [ "$OS" != windows ] && [ -n "${CONDA_PREFIX:-}" ]; then
   # BUILD_PREFIX: in a rattler-build/conda-build run the compilers live
   # in a separate build env — keep it on PATH there.
   export PATH="$CONDA_PREFIX/bin${BUILD_PREFIX:+:$BUILD_PREFIX/bin}:/usr/bin:/bin"
+  # zig-libs' tools after the env's own bin and before the system's
+  # (wave 17): zig-xz's xz, which package-standalone.sh's .tar.xz and
+  # verify-helpers.sh's extraction run. conda-forge's xz left the unix
+  # envs with one R (only Windows' env has it), and macOS has no xz of
+  # its own; a runner's /usr/bin/xz is not this env's.
+  for _zl_bin in "$CONDA_PREFIX"/zig-libs/*/bin; do
+    if [ -x "$_zl_bin/xz" ]; then PATH="$CONDA_PREFIX/bin:$_zl_bin:${PATH#"$CONDA_PREFIX/bin:"}"; break; fi
+  done
+  unset _zl_bin
+  export PATH
 fi
 
 # The zig the scripts run (zig-build.sh, rzig's test.sh, verify-bundle's
