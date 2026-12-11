@@ -74,7 +74,7 @@ this record (conda-forge's DLLs; see "Windows" below).
   shims), scripts/conda-consume.sh (the conda records), unit tests in
   conda.zig, ziglibs.zig and macho_exports.zig.
 
-## Measured (rounds 7 to 12, b17-oner2 on #75, universe lock d969c757)
+## Measured (rounds 7 to 13, b17-oner2 on #75, universe lock d969c757)
 
 | check | host | result |
 |---|---|---|
@@ -96,6 +96,8 @@ this record (conda-forge's DLLs; see "Windows" below).
 | an httpuv-style SHLIB under R_ZIG_ENV_LIBS=1 (missingEnvLibs) | omega linux-64, omicron osx-arm64 | V (libz.so.1, libz.1.dylib) |
 | R_ZIG_ENV_LIBS=1 (D9, D10): httpuv (zig-zlib's libz.a), data.table (zlib.pc found, gzip fwrite), curl; plain mode the same three | omega linux-64, omicron osx-arm64 | V |
 | the baseline check with a planted AVX2 image named as a libdeflate helper | omicron osx-64 | V caught |
+| (round 13, PR #76's CI sequence) toolchain job (toolchain-test, package-toolchain, verify-toolchain), then default and minimal: unpack-toolchain, rzig-test, rblas-test, build, verify-tree, smoke, contract, pkg-parity, check, recommended(-test), verify-recommended, package-recommended, hermetic, verify-package (verify-bundle's tls-bind: orders A and B OK, R's libcurl 8.18.0 (OpenSSL/3.6.0) in internet.so); minimal also wheel, wheel-test | omega linux-64 | V (minimal's wheel after OF30's fix; lock d969c757) |
+| (round 13) xz on env.sh's PATH = zig-libs' bin/xz (XZ Utils 5.8.2); toolchain job as linux; default: unpack-toolchain through verify-package as linux but pkg-parity and check (tls-bind: orders A and B OK, internet.so, system libcurl 8.7.1 SecureTransport) | omicron osx-arm64 | V |
 
 ## Findings
 
@@ -128,6 +130,9 @@ this record (conda-forge's DLLs; see "Windows" below).
 | OF26 | V | (D10) Under the switch R CMD's PKG_CONFIG_PATH starts with `rzig zlib-pc`'s directory: zig-zlib's zlib.pc alone (includedir: D9's two-header directory, Libs -lz, zig-zlib's version), from etc/Rcmd_environ, which runs that rzig command only under the switch; no other zig-libs .pc is visible. Under the switch data.table's configure says "zlib 1.3.1 is available ok" and fwrite(..., compress = "gzip") writes gzip; httpuv and curl too; plain mode unchanged (linux-64, osx-arm64). |
 | OF27 | V | (D11, D12) zig-libiconv 1.18 build 0 (universe; libs' --enable-extra-encodings and conda-forge's UTF-8-MAC patch, with the encoder's double-increment fixed after a first local build wrote garbage): the lock moves only zig-libiconv, 1.17 _1 -> 1.18 _0 on all six subdirs. iconvlist() 672 again (linux-64, osx-arm64; osx-64 on the dev build); CP437, IBM037, CP852 round-trip; "café" -> UTF-8-MAC 63 61 66 65 cc 81 and back, from R and from C against libiconv.a. Windows R keeps its own Riconv.dll (win_iconv). |
 | OF25 | V | Windows ships no zig-materialized CRT (no compiler_rt.lib, zigc.lib, libcompiler_rt.a, crtbegin.o/crtend.o or a zig-built mingw-w64 archive): the toolchain's zig/ group is the zig package (its lib/ sources), the only .lib copied is conda-forge's libomp.lib (zigbuild/toolchain/build.zig), and the zig-built files R_HOME/bin/toolchain ships are rzig's own one-object link stubs (cfguard.o, clear_cache.o; linux dso_fini.o, cxx_libcxx.o). zig links its CRT into each output at link time. |
+| OF28 | V | (PR #76 CI, all 14 macOS jobs) package-toolchain failed with "xz: command not found": one R moved conda-forge's xz to the Windows env, macOS has no xz, and linux passed only through the runner's /usr/bin/xz. scripts/env.sh puts zig-libs' bin (zig-xz's xz) after the env's bin and before the system's; no package added and nothing new in R's link inputs (libR already links zig-xz's liblzma archive). The other xz users (verify-helpers.sh's `xz -dc`) go through env.sh too; release.yaml's `tar -xJf` runs on the runners, not in an env. |
+| OF29 | V | (PR #76 CI, linux default, full and minimal, both zigs, x86_64 and arm64) verify-bundle's TLS binding check (tls-bind.R) required the tree's libcurl image (lib/libcurl.rz.4; macOS lib/libcurl.4.dylib), which one R has no more: zig-libcurl's archive is inside modules/internet.so. When the tree's records name zig-libcurl, verify-bundle.sh checks that internet.so and libR need no libcurl and passes the records' versions; tls-bind.R then requires libcurlVersion() = "8.18.0 OpenSSL/3.6.0", no loaded tree image named libcurl.*, internet.so loaded, the system probe bound to the system's libcurl, both HTTPS requests verified, in orders A and B. Trees without zig-libs and Windows keep the old check. macOS's jobs stopped before it (OF28); its tree has no lib/libcurl.4.dylib either. |
+| OF30 | V | (found running PR #76's CI sequence; CI's minimal legs stopped before it) make-wheel.py's check that the tree was built looked for vendored conda libraries in lib/; one R's minimal vendors none on linux (lib/ holds only R/ and pkgconfig/), so the wheel step stopped with "no vendored libraries". A unix tree whose records (share/licenses/SOURCES) name zig-zlib passes the check; Windows keeps its zlib.dll check. Then wheel and wheel-test pass on linux-64 minimal (r_zig 3.0 MiB wheel). macOS minimal not run here. |
 
 ## Decisions
 
@@ -163,3 +168,4 @@ this record (conda-forge's DLLs; see "Windows" below).
 - Windows R's iconvlist() count was never measured (test-win.R checks
   > 100).
 - macOS xml2 uses its own downloaded libxml2, not zig-libxml2.
+- macOS minimal's wheel step after OF30's fix: not run here (CI's minimal leg).
