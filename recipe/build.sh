@@ -46,7 +46,25 @@ fi
 # its R code, from the full config's Tcl/Tk keys) for the add-on
 # r-zig-tcltk, against the host's tk 8.6, on every subdir (win-arm64 since
 # build 15, b15-recipe T1)
+# unix: the zig-libs archives' records for r-zig-slim's info/licenses
+# (zig-build.sh; recipe.yaml's license_file licenses/zig-libs/**): SOURCES
+# with a linked: line per archive and binary, and each package's texts
+# (wave 17, D4)
+export R_ZIG_LINKED_RECORDS_DIR="$PWD/licenses/zig-libs"
 bash scripts/zig-build.sh "${cairo[@]}" -Dtcltk=true
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) ;;
+  *)
+    grep -q '^linked: ' licenses/zig-libs/SOURCES 2> /dev/null ||
+      { echo "build.sh: licenses/zig-libs/SOURCES has no linked: line (zig-build.sh, -Dlinked-records)" >&2; exit 1; }
+    for p in $(sed -n 's/^package: //p' licenses/zig-libs/SOURCES); do
+      [ -n "$(find "licenses/zig-libs/$p" -type f 2> /dev/null | head -n 1)" ] ||
+        { echo "build.sh: licenses/zig-libs/$p/ has no licence text" >&2; exit 1; }
+    done
+    [ ! -e "$PREFIX/share/licenses/zig-libs.linked" ] ||
+      { echo "build.sh: R's build's list share/licenses/zig-libs.linked is still in the env (it must not ship)" >&2; exit 1; }
+    ;;
+esac
 # The toolchain build (zigbuild/toolchain/build.zig), into the env itself,
 # as the dev tree's groups are installed into dist/toolchain/R-<ver>-zig.
 # Here too conda's own packages provide the groups' files where they are

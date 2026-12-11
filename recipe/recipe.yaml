@@ -620,84 +620,71 @@ outputs:
         # libflang_rt.runtime.a on every platform, see build.zig's
         # linkFortranRt), must be in host too; pinned as in build
         - flang-rt-zig ==23.1.5 *_1
-        - zlib
-        - bzip2
-        - xz
-        - liblzma-devel
-        # The libraries below without a version take conda-forge's global
-        # pin from recipe/variants.yaml (pcre2 10.47.*, icu 78.*,
-        # libdeflate 1.26.*, ...), as a conda-forge feedstock's do: their
-        # run exports then match the conda-forge packages r-zig-slim
-        # shares an env with. A version here would switch that off.
-        # icu, for one, was `icu 78.*` here (2026-11-05): conda-forge's
-        # zig needs libxml2-16, built against icu 78 only, and `<79` alone
-        # let the solver take the 2022 cairo/pango stack of icu 70.
-        - pcre2
-        - libcurl
-        - icu
+        # unix (wave 17, "one R"): libs-zig-pixi's static zig-* archives
+        # (universe), as pixi.toml's [feature.r-libs.target.unix] and
+        # [feature.slim.target.unix]; build.zig links them by path into
+        # libR, internet.so, grDevices.so, utils.so and cairo.so (zigLibs),
+        # and their licences go to r-zig-slim's info/licenses/zig-libs
+        # (build.sh, D4). Windows: conda-forge's shared libraries, as
+        # before.
+        - if: unix
+          then:
+            - zig-zlib * zig_*
+            - zig-bzip2 * zig_*
+            - zig-xz * zig_*
+            - zig-zstd * zig_*
+            - zig-pcre2 10.47.* zig_*
+            - zig-libiconv * zig_*
+            - zig-libcurl * zig_*
+            - zig-icu 78.3.* zig_*
+            - zig-libdeflate * zig_*
+            - zig-libpng * zig_*
+            - zig-cairo * zig_*
+            - zig-pango * zig_*
+            - zig-harfbuzz * zig_*
+            - zig-fontconfig * zig_*
+            - zig-freetype * zig_*
+            - zig-glib * zig_*
+            # R links neither: packages' (xml2, fs), so that the env
+            # has them as the dev env does
+            - zig-libxml2 * zig_*
+            - zig-libuv * zig_*
         - tzdata
-        - libdeflate
         # flang-pixi's libomp, as pixi.toml: the zig_* build of the same
         # LLVM release as flang, on every platform (conda-forge's
         # win-arm64 libomp.dll breaks parallel regions with more than six
         # shared variables).
         - llvm-openmp ==23.1.5 zig_*_1
-        # cairo and pango on unix only: Windows builds its cairo
-        # (zigbuild/cairo.zig) against the env's pixman, libpng and zlib,
-        # and R's Windows device has no pango
-        - if: unix
-          then:
-            - cairo
-            - pango
-        - if: win
-          then:
-            - pixman
-        - libpng
-        # glib on unix only, as pixi.toml: R's Windows build uses none of
-        # it, and on Windows glib's python brings tk. expat, fontconfig
-        # and freetype too (chore-env-ci Q12): Windows' cairo
-        # (zigbuild/cairo.zig) has no FreeType or fontconfig backend.
-        - if: unix
-          then:
-            - glib
-            - expat
-            - fontconfig
-            - freetype
-        # pango/cairo only pull in libharfbuzz (the runtime .so) as their own
-        # transitive run dependency, not the headers — the vendored
-        # CAIRO_CPPFLAGS build.zig applies unconditionally references
-        # <include>/harfbuzz/hb.h directly (pango-coverage.h's own #include),
-        # a real gap only surfaced once zig-build.sh started compiling the
-        # cairo module unconditionally in the rattler-build sandbox (found via
-        # a real "'hb.h' file not found" error, verified with a real `pixi run
-        # -e pkg conda-package` run) — the equivalent pixi.toml dev env never
-        # hit this because something else in its much larger dependency graph
-        # happens to pull the headers package in transitively too. Build-time
-        # only: end users don't need hb.h, and libharfbuzz.so is already
-        # pulled in at runtime via pango's own run dependency. unix only,
-        # as pango.
-        - if: unix
-          then:
-            - harfbuzz
-        # conda-forge's linux cairo needs xorg proto headers even though R
-        # builds --with-x=no (pkg-config chain, not an actual X11 dep)
+        # libR on linux needs no C++ runtime with zig-libs (ICU on zig's
+        # static libc++; build.zig linkCxxRuntime); libstdcxx and libgcc
+        # stay for R_ZIG_ENV_LIBS=1 packages (rzig's libstdcxx.zig)
         - if: linux
           then:
-            - xorg-xorgproto
-        # discovered via `ldd`/`otool -L` on the actual built bin/exec/R +
-        # libR — the full runtime closure, not just pixi.toml's direct deps.
-        # zstd on every OS (feat-standalone-toolchain E2, widened from
-        # win-64 by phase 4's survey): libR.so, libR.dylib and R.dll link
-        # it (HAVE_ZSTD in every config)
-        - zstd
-        - if: linux
-          then:
-            - libiconv
             - libstdcxx
             - libgcc
-        - if: osx
+        - if: win
           then:
-            - libiconv
+            - zlib
+            - bzip2
+            - xz
+            - liblzma-devel
+            # The libraries below without a version take conda-forge's
+            # global pin from recipe/variants.yaml (pcre2 10.47.*, icu
+            # 78.*, libdeflate 1.26.*, ...), as a conda-forge feedstock's
+            # do: their run exports then match the conda-forge packages
+            # r-zig-slim shares an env with.
+            - pcre2
+            - libcurl
+            - icu
+            - libdeflate
+            # Windows builds its cairo (zigbuild/cairo.zig) against the
+            # env's pixman, libpng and zlib; R's Windows device has no pango
+            - pixman
+            - libpng
+            # E2: R.dll links zstd in every variant
+            - zstd
+            # R links none: packages' (fs), as unix's zig-libuv (D8)
+            - zig-libuv * zig_*
         # Tcl/Tk for r-zig-tcltk, the add-on (build.sh's -Dtcltk): 8.6,
         # as pixi.toml's feature.tcltk (the vendored full configs link
         # -ltcl8.6 -ltk8.6, Windows tcl86t and tk86t). r-zig-slim ignores
@@ -705,6 +692,15 @@ outputs:
         # too since build 15: conda-forge's win-arm64 tk 8.6.13 (pixi.lock),
         # which the build-13 search missed (b15-recipe T1).
         - tk 8.6.*
+        # linux: X11's headers, which tk.h includes (X11/Xlib.h) when
+        # build.sh's -Dtcltk compiles the tcltk package; conda-forge's
+        # cairo brought them until wave 17 (zig-cairo has no X11).
+        # Headers only for R: tcltk.so links no -lX11 (libtk needs it;
+        # build.zig), and r-zig-slim ignores xorg-libx11's run export.
+        - if: linux
+          then:
+            - xorg-libx11
+            - xorg-xorgproto
         # No libjpeg-turbo, libtiff or gettext, on Windows too
         # (2026-11-14): r-zig-slim is the slim variant on every OS
         # (build.zig's variant table, zigbuild/config/win-slim). R's
@@ -756,25 +752,56 @@ outputs:
           - lib/R/library/tcltk/**
           - Library/lib/R/library/tcltk/**
     requirements:
-      # tk is r-zig-tcltk's (the staging host has it for that build)
+      # tk is r-zig-tcltk's (the staging host has it for that build), and
+      # so is X11 (the host's xorg-libx11, for tk.h; linux)
       ignore_run_exports:
         by_name:
           - tk
+          - xorg-libx11
       run:
-        # R's own shared libraries (libR, base packages like stats/utils via
-        # pcre2/icu, cairo devices, ...) are runtime-loaded — every *runtime*
-        # lib from host: must be repeated here, or R fails to initialize in a
-        # freshly solved env (host: alone is build-time only). xorg-xorgproto
-        # and liblzma-devel are headers-only (pkg-config/build inputs),
-        # intentionally omitted here.
-        - zlib
-        - bzip2
-        - xz
-        - pcre2
-        - libcurl
-        - icu
+        # Windows: R's own shared libraries (R.dll, the base packages'
+        # DLLs, winCairo.dll) are runtime-loaded: every *runtime* lib from
+        # host repeated here (host: alone is build-time only). unix (wave
+        # 17): libR and R's modules carry the zig-* archives statically, so
+        # R needs none of them at run time; they are run dependencies for
+        # packages, which compile against <env>/zig-libs (rzig, the .pc
+        # files R CMD finds, etc/Rcmd_environ) as the dev env's do.
+        - if: win
+          then:
+            - zlib
+            - bzip2
+            - xz
+            - pcre2
+            - libcurl
+            - icu
+            - libdeflate
+            - pixman
+            - libpng
+            # E2: R.dll links it in every variant
+            - zstd
+            # packages' (fs), as unix's zig-libuv (D8)
+            - zig-libuv * zig_*
+        - if: unix
+          then:
+            - zig-zlib * zig_*
+            - zig-bzip2 * zig_*
+            - zig-xz * zig_*
+            - zig-zstd * zig_*
+            - zig-pcre2 10.47.* zig_*
+            - zig-libiconv * zig_*
+            - zig-libcurl * zig_*
+            - zig-icu 78.3.* zig_*
+            - zig-libdeflate * zig_*
+            - zig-libpng * zig_*
+            - zig-cairo * zig_*
+            - zig-pango * zig_*
+            - zig-harfbuzz * zig_*
+            - zig-fontconfig * zig_*
+            - zig-freetype * zig_*
+            - zig-glib * zig_*
+            - zig-libxml2 * zig_*
+            - zig-libuv * zig_*
         - tzdata
-        - libdeflate
         # The zig_* build (flang-pixi's, `universe`) on every platform:
         # the libomp R was built and tested with, and on win-arm64 the
         # only one that runs R's packages. A floor and no ceiling: a newer
@@ -784,32 +811,14 @@ outputs:
         # b16 T8): libs-zig-pixi's noarch package, <prefix>/fonts/liberation
         # on every OS, where R finds them from R_HOME
         - zig-font-ttf-liberation >=2.1.5 zig_*
-        # Windows: pixman, which winCairo.dll's cairo (r-zig's build) needs
-        - if: unix
-          then:
-            - cairo
-            - pango
-        - if: win
-          then:
-            - pixman
-        - libpng
-        # unix only, as the staging host
-        - if: unix
-          then:
-            - glib
-            - expat
-            - fontconfig
-            - freetype
-        # E2, on every OS (staging host): R.dll links it in every variant
-        - zstd
+        # linux: gcc's runtime for R_ZIG_ENV_LIBS=1 packages (rzig links it
+        # by path; D3); libR needs none with zig-libs
         - if: linux
           then:
-            - libiconv
             - libstdcxx
             - libgcc
         - if: osx
           then:
-            - libiconv
             # build.zig's deployment target (macos_min): every Mach-O says
             # minos 13.0, so refuse older macOS at solve time rather than
             # at load time. The group packages get it through their exact
@@ -953,6 +962,9 @@ outputs:
                 then:
                   - Library/lib/R/bin/toolchain/clear_cache.o
             not_exists:
+              # R's build's list of linked zig-libs archives: the records
+              # in info/licenses/zig-libs replace it (build.sh, D4)
+              - share/licenses/zig-libs.linked
               - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - lib/R/library/${{ recommended }}/**
@@ -981,6 +993,13 @@ outputs:
         - if: win
           then:
             - cairo-src/{COPYING,COPYING-LGPL-2.1,COPYING-MPL-1.1}
+        # unix (wave 17, D4): the zig-* archives linked into R's binaries:
+        # zig-libs/SOURCES (each package's record and a `linked: <archive>
+        # -> <binary> <sha256>` line per binary) and zig-libs/<package>/,
+        # its licence texts (build.sh, zig-build.sh -Dlinked-records)
+        - if: unix
+          then:
+            - licenses/zig-libs/**
       description: |
         R built from source with the zig toolchain, in the headless slim
         profile on every OS: cairo and PNG graphics, ICU, libcurl and
