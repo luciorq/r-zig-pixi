@@ -236,6 +236,10 @@ pub const Copy = struct {
     /// Set when the copy is not the package's file (the R tree's records,
     /// PHASE8 open point B a): what changed it, and the copy's sha256.
     changed: ?Changed = null,
+    /// No copy: a static archive of the package (a zig-libs one) linked
+    /// into the R binary `to` (the R tree's records, wave 17 F8), written
+    /// as a `linked:` line.
+    linked: bool = false,
 };
 
 pub const Changed = struct {
@@ -298,7 +302,13 @@ fn copyLess(_: void, a: Copy, b: Copy) bool {
     return switch (mem.order(u8, a.record.name, b.record.name)) {
         .lt => true,
         .gt => false,
-        .eq => mem.lessThan(u8, a.to, b.to),
+        // a block's file: lines, then its linked: lines, each by the
+        // path here, then by the path in the package
+        .eq => if (a.linked != b.linked) !a.linked else switch (mem.order(u8, a.to, b.to)) {
+            .lt => true,
+            .gt => false,
+            .eq => mem.lessThan(u8, a.from, b.from),
+        },
     };
 }
 
@@ -314,7 +324,10 @@ fn copyLess(_: void, a: Copy, b: Copy) bool {
 /// path here (relative to the directory SOURCES is in; the R tree's: to
 /// its top) and the package's sha256 of it, followed, when the copy is not
 /// the package's file, by a `changed:` line, how, then the copy's sha256
-/// last; a blank line between blocks. verify-toolchain.sh and
+/// last; then a `linked:` line per static archive of the package linked
+/// into one of the R tree's binaries (Copy.linked: the archive's path in
+/// the package, the binary's path here and the package's sha256 of the
+/// archive), by the binary; a blank line between blocks. verify-toolchain.sh and
 /// verify-tree.sh read the `file:` lines as five space-separated fields,
 /// so a path with a blank is refused.
 pub fn writeSources(gpa: mem.Allocator, w: *std.Io.Writer, copies: []const Copy) !void {
@@ -330,7 +343,7 @@ pub fn writeSources(gpa: mem.Allocator, w: *std.Io.Writer, copies: []const Copy)
             try writeRecord(w, c.record);
             last = c.record;
         }
-        try w.print("file: {s} -> {s} {s}\n", .{ c.from, c.to, c.sha256 });
+        try w.print("{s}: {s} -> {s} {s}\n", .{ if (c.linked) "linked" else "file", c.from, c.to, c.sha256 });
         if (c.changed) |ch| {
             if (mem.indexOfAny(u8, ch.how, "\r\n") != null) return error.NewlineInHow;
             try w.print("changed: {s} {s}\n", .{ ch.how, ch.sha256 });
@@ -391,7 +404,7 @@ fn writeUpstream(w: *std.Io.Writer, u: Upstream) !void {
 /// repository with its rev:; `unknown` gives none), the `feedstock:`
 /// line (`unknown` gives none; the second word, a commit or for r-zig's
 /// own builds a path in this repository, is `commit`) and `licenses:
-/// from`. The `file:` and `changed:` lines are left out, and so is a
+/// from`. The `file:`, `changed:` and `linked:` lines are left out, and so is a
 /// block that starts with a `written:` note instead of a package (etc/'s
 /// fstab, which r-zig's build writes). Any other line is an error: the
 /// format changed. `arena` owns the result.
@@ -432,7 +445,7 @@ pub fn readSources(arena: mem.Allocator, text: []const u8) ![]const Record {
         const r = if (cur) |*c| c else {
             if (mem.eql(u8, key, "written")) {
                 noted = true;
-            } else if (!noted or !(mem.eql(u8, key, "file") or mem.eql(u8, key, "changed"))) {
+            } else if (!noted or !(mem.eql(u8, key, "file") or mem.eql(u8, key, "changed") or mem.eql(u8, key, "linked"))) {
                 return error.BadSourcesLine;
             }
             continue;
@@ -471,7 +484,7 @@ pub fn readSources(arena: mem.Allocator, text: []const u8) ![]const Record {
         } else if (mem.eql(u8, key, "licenses")) {
             if (!mem.startsWith(u8, val, "from ")) return error.BadSourcesLine;
             up.licenses_from = val["from ".len..];
-        } else if (!mem.eql(u8, key, "file") and !mem.eql(u8, key, "changed")) {
+        } else if (!mem.eql(u8, key, "file") and !mem.eql(u8, key, "changed") and !mem.eql(u8, key, "linked")) {
             return error.BadSourcesLine;
         }
     }
@@ -1020,6 +1033,44 @@ test "readSources: the writer's own output read back; file lines and a written: 
     try std.testing.expectEqual(@as(usize, 1), own.len);
     try std.testing.expectEqualStrings("zigbuild/zip/build.zig", own[0].upstream.?.commit);
     try std.testing.expectEqualStrings("f0e8", own[0].upstream.?.sources[0].sha256);
+}
+
+test "SOURCES: a zig-libs archive's linked: lines after the block's file: lines, by the binary; read back" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    const arena = a.allocator();
+    var z = try parse(arena,
+        \\{
+        \\  "build": "zig_d27c588_2", "name": "zig-zlib", "version": "1.3.1",
+        \\  "license": "Zlib", "sha256": "77aa",
+        \\  "url": "https://prefix.dev/universe/linux-64/zig-zlib-1.3.1-zig_d27c588_2.conda",
+        \\  "files": ["zig-libs/x86_64-linux-gnu/lib/libz.a", "zig-libs/x86_64-linux-gnu/licenses/zlib/LICENSE"],
+        \\  "paths_data": {"paths": [
+        \\    {"_path": "zig-libs/x86_64-linux-gnu/lib/libz.a", "sha256": "5a5a"},
+        \\    {"_path": "zig-libs/x86_64-linux-gnu/licenses/zlib/LICENSE", "sha256": "1c1c"}
+        \\  ]}
+        \\}
+    );
+    z.upstream = .{};
+    const rs = [_]Record{z};
+    var l1 = try find(&rs, "zig-libs/x86_64-linux-gnu/lib/libz.a", "lib/R/modules/internet.so");
+    l1.linked = true;
+    var l2 = try find(&rs, "zig-libs/x86_64-linux-gnu/lib/libz.a", "lib/R/lib/libR.so");
+    l2.linked = true;
+    const f = try find(&rs, "zig-libs/x86_64-linux-gnu/licenses/zlib/LICENSE", "share/x/LICENSE");
+    var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer aw.deinit();
+    try writeSources(std.testing.allocator, &aw.writer, &.{ l1, f, l2 });
+    try std.testing.expect(mem.endsWith(u8, aw.written(),
+        \\file: zig-libs/x86_64-linux-gnu/licenses/zlib/LICENSE -> share/x/LICENSE 1c1c
+        \\linked: zig-libs/x86_64-linux-gnu/lib/libz.a -> lib/R/lib/libR.so 5a5a
+        \\linked: zig-libs/x86_64-linux-gnu/lib/libz.a -> lib/R/modules/internet.so 5a5a
+        \\
+    ));
+    const back = try readSources(arena, aw.written());
+    try std.testing.expectEqual(@as(usize, 1), back.len);
+    try std.testing.expectEqualStrings("zig-zlib", back[0].name);
+    try std.testing.expectEqualStrings("zig_d27c588_2", back[0].build);
 }
 
 test "writeRecord: the R tree's blocks with no file line, read back; r-zig's empty sha256 too" {

@@ -292,6 +292,7 @@ pub fn build(b: *std.Build) !void {
     const busybox_dir = b.option([]const u8, "busybox", "busybox-w32's source tarball, unpacked (the conda build's; else build.zig.zon's busybox): Windows usr/bin/busybox.exe");
     const zip_dir = b.option([]const u8, "zip", "Info-ZIP zip's source tarball, unpacked (the conda build's; else build.zig.zon's zip): usr/bin/zip (Windows zip.exe)");
     const base = b.option(bool, "base", "Write the records of the R tree at --prefix (its files from the env) instead of the toolchain tree") orelse false;
+    const linked_records = b.option(bool, "linked-records", "With -Dbase and -Dprefix the env (the conda build): write the records of the zig-libs archives R's binaries link (SOURCES, the packages' licence texts) into --prefix, the work dir recipe.yaml's license_file reads, and remove R's build's list from the env") orelse false;
     // zig 0.17's configure step does not see --prefix (the maker installs
     // there): -Dprefix names the same directory, which the toolchain tree's
     // copies, records and prefix_is_env read now. scripts/zig-toolchain.sh
@@ -310,7 +311,7 @@ pub fn build(b: *std.Build) !void {
         return;
     }, "\\", "/");
     const prefix_is_env = samePhysicalDir(io, arena, prefix, env);
-    if (base) return installBase(b, io, env, prefix, prefix_is_env, os);
+    if (base) return installBase(b, io, env, prefix, prefix_is_env, os, linked_records);
     const tc = if (os == .windows) "Library/lib/R/bin/toolchain" else "lib/R/bin/toolchain";
     const dirs: []const Dir = switch (os) {
         .windows => &windows_dirs,
@@ -840,7 +841,13 @@ fn envFileName(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
 /// the package's file it names. A copy that is not the package's file has
 /// a `changed:` line (conda rewrote it at install, the vendor step stripped
 /// or re-linked it, build.zig took the env's directories out of
-/// fonts.conf), with the copy's sha256, which verify-tree.sh checks. Then
+/// fonts.conf), with the copy's sha256, which verify-tree.sh checks. The
+/// zig-libs archives R's build linked into its binaries (wave 17 F8:
+/// zlib, OpenSSL, ICU, curl, cairo ... in libR, internet.so, cairo.so),
+/// as build.zig's share/licenses/zig-libs.linked lists them, are no file
+/// of the tree but the package's code in it: each its package's block,
+/// with the package's licence texts, and a `linked:` line per binary
+/// (the archive, the binary, the package's sha256 of the archive). Then
 /// what built the tree's binaries, which is no file from the env (b15 W11,
 /// decision 4 a): r-zig/LICENSE, this repository's MIT text (rzig, in
 /// bin/, and the build), and zig/, the texts of the zig that built R
@@ -849,10 +856,56 @@ fn envFileName(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
 /// step's copies do. The conda build (the prefix is the env) has none:
 /// conda keeps every package's licences in its info/ (recipe/build.sh
 /// puts r-zig's and zig's there).
-fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, prefix_is_env: bool, os: std.Target.Os.Tag) !void {
+fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, prefix_is_env: bool, os: std.Target.Os.Tag, linked_records: bool) !void {
     const arena = b.allocator;
+    // R's build's list of the zig-libs archives in R's binaries (build.zig
+    // installLinkedManifest; wave 17 F8): read, then removed with the
+    // directory (the conda build: by the -Dlinked-records run)
+    const manifest = b.fmt("{s}/share/licenses/zig-libs.linked", .{prefix});
+    const linked_text: []const u8 = if (os == .windows) "" else std.Io.Dir.cwd().readFileAlloc(io, manifest, arena, .limited(1 << 20)) catch |err| switch (err) {
+        error.FileNotFound => "",
+        else => return fail("cannot read {s} ({t})", .{ manifest, err }),
+    };
     if (prefix_is_env) {
-        std.debug.print("r-zig: the R tree's records: none (the prefix is the env, whose packages keep their own)\n", .{});
+        if (!linked_records) {
+            std.debug.print("r-zig: the R tree's records: none (the prefix is the env, whose packages keep their own; the zig-libs archives' by -Dlinked-records)\n", .{});
+            return;
+        }
+        // the conda build (recipe/build.sh): the zig-libs archives' records
+        // alone, into --prefix (the work dir recipe.yaml's license_file
+        // reads into r-zig-slim's info/licenses/zig-libs/); the env's own
+        // packages keep the rest
+        if (linked_text.len == 0) return fail("{s}: missing or empty: R's build linked no zig-libs archive (is the host env's zig-* missing?), so -Dlinked-records has nothing to record", .{manifest});
+        const env_real = try realPath(b, io, env);
+        const linked = try readLinked(b, io, env, env_real, prefix, manifest, linked_text);
+        var wanted: std.StringHashMapUnmanaged(void) = .empty;
+        for (linked) |l| try wanted.put(arena, l.archive, {});
+        var records: std.ArrayList(conda.Record) = .empty;
+        for (try readRecords(b, io, env, null)) |r| {
+            for (r.files) |f| {
+                if (!wanted.contains(try mem.replaceOwned(u8, arena, f, "\\", "/"))) continue;
+                try records.append(arena, r);
+                break;
+            }
+        }
+        var copies: std.ArrayList(conda.Copy) = .empty;
+        for (linked) |l| try copies.append(arena, try linkedCopy(b, io, env, records.items, l));
+        var packages: std.ArrayList(*const conda.Record) = .empty;
+        for (copies.items) |c| {
+            if (mem.indexOfScalar(*const conda.Record, packages.items, c.record) == null) try packages.append(arena, c.record);
+        }
+        for (records.items) |*r| {
+            if (mem.indexOfScalar(*const conda.Record, packages.items, r) == null) continue;
+            r.upstream = try readUpstream(b, io, r);
+            try installLicenses(b, io, r, .prefix, r.name);
+        }
+        var sources: std.Io.Writer.Allocating = .init(arena);
+        try conda.writeSources(arena, &sources.writer, copies.items);
+        const wf = b.addWriteFiles();
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(wf.add("SOURCES", sources.written()), .prefix, "SOURCES").step);
+        if (linked_text.len > 0) std.Io.Dir.cwd().deleteFile(io, manifest) catch |err|
+            return fail("cannot remove {s} ({t})", .{ manifest, err });
+        std.debug.print("r-zig: the zig-libs archives' records: {d} linked into R's binaries, {d} packages, into --prefix\n", .{ copies.items.len, packages.items.len });
         return;
     }
     const share = if (os == .windows) "Library/share/licenses" else "share/licenses";
@@ -923,6 +976,11 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
             }
         }
         for (rels.items, env_rels.items) |rel, env_rel| {
+            // r-zig's own fonts.conf (build.zig's installWrittenFontconfig,
+            // for zig-fontconfig, whose package has none): no file of
+            // the env, so no record
+            if (mem.eql(u8, d.to, "etc/fonts") and mem.eql(u8, rel, "fonts.conf") and
+                !pathExists(io, b.fmt("{s}/{s}/{s}", .{ env, d.from, env_rel }))) continue;
             const real = try realPath(b, io, b.fmt("{s}/{s}/{s}", .{ env, d.from, env_rel }));
             if (!mem.startsWith(u8, real, env_real) or real.len <= env_real.len or real[env_real.len] != '/')
                 return fail("{s}/{s}: the env's {s}/{s} is {s}, outside the env {s}", .{ d.to, rel, d.from, rel, real, env_real });
@@ -931,6 +989,12 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
             try wanted.put(arena, from, {});
         }
     }
+
+    // The zig-libs archives linked into R's binaries (wave 17 F8): no
+    // file of the tree, but code of the package's in R's binaries, so
+    // its record and licence texts too, a `linked:` line per binary.
+    const linked = try readLinked(b, io, env, env_real, prefix, manifest, linked_text);
+    for (linked) |l| try wanted.put(arena, l.archive, {});
 
     // The records that list one of those paths: findInEnv then sees every
     // owner of each (a clobber stops the build), and reads no other.
@@ -978,6 +1042,7 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         try copies.append(arena, copy);
     }
     if (copies.items.len == 0) return fail("{s}: no file from the env in the tree (run pixi run build first)", .{prefix});
+    for (linked) |l| try copies.append(arena, try linkedCopy(b, io, env, records.items, l));
 
     const dest: std.Build.InstallDir = .{ .custom = share };
     var packages: std.ArrayList(*const conda.Record) = .empty;
@@ -1026,9 +1091,52 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     }
     const wf = b.addWriteFiles();
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(wf.add("SOURCES", sources.written()), dest, "SOURCES").step);
-    std.debug.print("r-zig: the R tree's records {s}/{s}: {d} files from the env ({d} changed), {d} packages; r-zig's and zig's texts ({s} {s} {s})\n", .{
-        prefix, share, copies.items.len, n_changed, packages.items.len, zig.name, zig.version, zig.build,
+    std.debug.print("r-zig: the R tree's records {s}/{s}: {d} files from the env ({d} changed), {d} zig-libs archives linked into R's binaries, {d} packages; r-zig's and zig's texts ({s} {s} {s})\n", .{
+        prefix, share, copies.items.len - linked.len, n_changed, linked.len, packages.items.len, zig.name, zig.version, zig.build,
     });
+}
+
+/// One zig-libs archive R's build linked into one of R's binaries
+/// (build.zig installLinkedManifest): the archive relative to the env
+/// (its real path), the binary relative to the prefix.
+const Linked = struct { archive: []const u8, to: []const u8 };
+
+/// R's build's list (`text`, read from `manifest`): each binary must be
+/// in the tree at `prefix`, each archive in the env.
+fn readLinked(b: *std.Build, io: std.Io, env: []const u8, env_real: []const u8, prefix: []const u8, manifest: []const u8, text: []const u8) ![]const Linked {
+    var linked: std.ArrayList(Linked) = .empty;
+    var lines = mem.tokenizeScalar(u8, text, '\n');
+    while (lines.next()) |l| {
+        const sp = mem.indexOfScalar(u8, l, ' ') orelse return fail("{s}: a line with no binary: {s}", .{ manifest, l });
+        const archive = l[0..sp];
+        const to = l[sp + 1 ..];
+        if (!pathExists(io, b.fmt("{s}/{s}", .{ prefix, to }))) return fail("{s}: {s} links {s}, and the tree has no {s}", .{ manifest, to, archive, to });
+        const real = try realPath(b, io, b.fmt("{s}/{s}", .{ env, archive }));
+        if (!mem.startsWith(u8, real, env_real) or real.len <= env_real.len or real[env_real.len] != '/')
+            return fail("{s}: the env's {s} is {s}, outside the env {s}", .{ manifest, archive, real, env_real });
+        try linked.append(b.allocator, .{ .archive = real[env_real.len + 1 ..], .to = to });
+    }
+    return linked.items;
+}
+
+/// `l`'s record: its package (by path in conda-meta), whose sha256 the
+/// env's archive must have, as a `linked:` line (conda.Copy.linked).
+fn linkedCopy(b: *std.Build, io: std.Io, env: []const u8, records: []const conda.Record, l: Linked) !conda.Copy {
+    const found = conda.findInEnv(records, l.archive, l.to) catch |err| {
+        const name = if (conda.owner(records, l.archive)) |r| r.name else "";
+        return switch (err) {
+            error.NoOwner => fail("{s} links the env's {s}, which no package of the env lists in conda-meta, so its source and licence are unknown", .{ l.to, l.archive }),
+            error.TwoOwners => fail("{s} links the env's {s}, which two packages of the env list (a clobber)", .{ l.to, l.archive }),
+            error.NotInPathsData, error.NoSha256 => fail("{s} links the env's {s}: {s}'s conda-meta record has no sha256 for it (paths_data)", .{ l.to, l.archive, name }),
+            error.PrefixPlaceholder => unreachable,
+        };
+    };
+    const in_env = try sha256Hex(b, io, b.fmt("{s}/{s}", .{ env, l.archive }));
+    if (found.rewritten or !mem.eql(u8, &in_env, found.copy.sha256))
+        return fail("{s}: the env's archive is not {s}'s (its sha256 differs): reinstall the env (pixi reinstall)", .{ l.archive, found.copy.record.name });
+    var copy = found.copy;
+    copy.linked = true;
+    return copy;
 }
 
 /// The zig running this build, the one that built R (zig-build.sh runs
