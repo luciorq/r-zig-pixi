@@ -469,6 +469,20 @@ build:
   # (b16-ci), and the toolchain build's zig fetch of GNU make from
   # mirrors.kernel.org, with retries (b16-ci CI-D1, B16-D76).
   # r-zig-native-tools is gone (empty since build 15; ND-D2).
+  # Build 17's changes, published in `_16` (build 17 got no number of
+  # its own): on linux and macOS R links libs-zig-pixi's static zig-*
+  # archives (one R: zlib, xz, ICU with collation-only data, libcurl
+  # and OpenSSL, cairo, pango, fontconfig and the rest), so R's binaries
+  # need no conda-forge library but libomp; libR exports R's API only;
+  # the unix host and r-zig-slim's run dependencies are the zig-*
+  # packages, and r-zig-slim's info/licenses holds a record per linked
+  # archive (b17-oner). zig-libiconv 1.18 with the extra encodings:
+  # iconvlist() has 672 names, as through build 15 (b17-oner D11, D12).
+  # R's code and help databases hold no build directory and R's own
+  # library no build time (patches 0023 and 0024; b17-repro). Windows:
+  # busybox's `uname -s` answers MINGW64_NT (busybox patch 0005), and
+  # R CMD gives autoconf scripts etc/config.site and PATH_SEPARATOR `;`
+  # (b17-winac, ND-8); Windows R's libraries stay conda-forge's.
   number: 16
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
