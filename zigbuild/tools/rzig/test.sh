@@ -28,6 +28,16 @@ echo "rzig-test: zig = $ZIG ($("$ZIG" version))"
 # bootgate's, with the file ops of R's bootstrap and check (fsops.zig),
 # and vendor's (the env's libraries copied into the tree)
 (cd "$here/.." && "$ZIG" test bootgate.zig)
+# the vendored zig-toolchain-core is its release unchanged (register
+# S-2): its tree hash against the one recorded beside it
+vendor="$here/../../vendor"
+want=$(sed -n 's/^tree-hash: //p' "$vendor/zig-toolchain-core.txt")
+got=$("$ZIG" run "$vendor/zig-toolchain-core/tools/tree-hash.zig" -- "$vendor/zig-toolchain-core")
+if [ "$got" != "$want" ]; then
+  echo "rzig-test: zigbuild/vendor/zig-toolchain-core differs from its release: tree hash $got, recorded $want" >&2
+  exit 1
+fi
+echo "rzig-test: zig-toolchain-core $(sed -n 's/^tag: //p' "$vendor/zig-toolchain-core.txt") tree hash ok"
 (cd "$here/.." && "$ZIG" test vendor.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"

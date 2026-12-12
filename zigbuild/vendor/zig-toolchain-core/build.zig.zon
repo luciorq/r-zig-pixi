@@ -1,0 +1,7 @@
+.{
+    .name = .zig_toolchain_core,
+    .fingerprint = 0x773482085dafd256,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.1",
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools", "LICENSE", "README.md", ".gitattributes" },
+}

@@ -483,7 +483,14 @@ build:
   # busybox's `uname -s` answers MINGW64_NT (busybox patch 0005), and
   # R CMD gives autoconf scripts etc/config.site and PATH_SEPARATOR `;`
   # (b17-winac, ND-8); Windows R's libraries stay conda-forge's.
-  number: 16
+  # 16 → 17 (2026-12-12, build 17; not yet published): on Windows rzig
+  # links every package DLL and program with -Brepro, so its PE
+  # timestamp is a hash of the image, not the time of the link (b18-shim
+  # B18-D1, ZT-112); on x86_64 Windows its cfguard.o carries
+  # zig-toolchain-core's setjmp shim, so packages link objects that
+  # upstream zig compiled, libs-zig-pixi's win-64 archives among them
+  # (B18-D2, M-3, ZT-070).
+  number: 17
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one

@@ -1,0 +1,92 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Upstream zig (ziglang.org) is the reference; conda-forge's zig must
+  # give the same results. Both are 0.17.1. One job has both, so it can
+  # build the links that mix their objects (the setjmp shim's purpose).
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Upstream zig (ziglang.org archive, sha256 pinned)
+        run: |
+          f=zig-x86_64-linux-0.17.1.tar.xz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$f" "https://ziglang.org/download/0.17.1/$f"
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP"
+          echo "ZIG_U=$RUNNER_TEMP/zig-x86_64-linux-0.17.1/zig" >> "$GITHUB_ENV"
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.84.2
+          run-install: false
+      - name: conda-forge zig
+        run: |
+          z=$(pixi exec --spec 'zig==0.17.1' -- sh -c 'command -v zig')
+          echo "ZIG_C=$z" >> "$GITHUB_ENV"
+      - name: zig build test, zig build (each zig, own caches)
+        run: |
+          mkdir -p exe
+          for z in U C; do
+            zig=$(eval echo "\$ZIG_$z"); "$zig" version
+            export ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zc-$z ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zcl-$z
+            rm -rf zig-out
+            "$zig" build test --summary all
+            cp zig-out/bin/setjmp-shim-test.exe "exe/same-$z.exe"
+            "$zig" build
+            cp zig-out/lib/x86_64-windows-gnu/setjmp-shim.o "shim-$z.o"
+          done
+          sha256sum shim-U.o shim-C.o
+          cmp shim-U.o shim-C.o
+      - name: Mixed links (objects from one zig, linked by the other)
+        run: |
+          t=x86_64-windows-gnu
+          for z in U C; do
+            zig=$(eval echo "\$ZIG_$z")
+            for f in lib main; do
+              ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zc-$z "$zig" cc -target $t -O2 -c "tests/shim/$f.c" -o "$f-$z.o"
+            done
+          done
+          for l in U C; do
+            zig=$(eval echo "\$ZIG_$l")
+            for m in "U C" "C U"; do
+              set -- $m
+              ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zc-$l "$zig" cc -target $t -O2 -s \
+                "lib-$1.o" "main-$2.o" shim-U.o -o "exe/mixed-lib$1-main$2-link$l.exe"
+            done
+          done
+          ls -l exe
+      - name: Tree hash of src/
+        run: '"$ZIG_U" run tools/tree-hash.zig -- src'
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: exe
+          path: exe/
+          if-no-files-found: error
+
+  run-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: exe
+          path: exe
+      - name: Every test program prints lib_run=7 and ok
+        shell: bash
+        run: |
+          fail=0
+          for e in exe/*.exe; do
+            out=$("./$e" | tr -d '\r' | tr '\n' ' ')
+            echo "$e: $out"
+            [ "$out" = "lib_run=7 ok " ] || fail=1
+          done
+          exit $fail
