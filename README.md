@@ -142,7 +142,7 @@ pixi add r-zig-toolchain
   (`-u`, `-w`, `-m`, `-a`, `-p`) without a mount table; `-u` gives
   `C:/dir`, the form busybox's sh uses. `uname -s` says `MINGW64_NT-*`,
   as MSYS2's MINGW64 shell does, so configure scripts that ask uname take
-  their Windows path (from build 17; `uname -o` says `MS/Windows`, not
+  their Windows path (from `_16`; `uname -o` says `MS/Windows`, not
   `Msys`), and R CMD gives autoconf a site file and `PATH_SEPARATOR=;`
   (`etc/config.site`, unless `CONFIG_SITE` is set). A script that needs
   MSYS2 itself (bash arrays, MSYS2's own programs) needs an MSYS2

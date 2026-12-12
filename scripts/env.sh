@@ -505,7 +505,7 @@ njobs() {
 # (https://cloud.r-project.org: today's CRAN). The stress suite does not
 # read it: today's CRAN by default, as it measures what users meet;
 # stress.R --cran (stress.yaml's cran input) takes a date (b16 T5).
-export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-05}"
+export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-10}"
 
 # macOS deployment target: build.zig's macos_min, rzig's
 # "<arch>-native.13.0". The checks assert every Mach-O is at or below it.
