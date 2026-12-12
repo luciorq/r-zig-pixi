@@ -19,6 +19,7 @@ Design and decisions: `.github/devdocs/feat-just-works/PLAN.md`.
 | `cran-checks.R` | What CRAN's own check machines say about the packages that failed: `cran-checks.tsv` |
 | `causes.R` | What each cause of failure costs, from the causes read by hand (`causes.tsv`): `roots.tsv`, `causes.md` |
 | `binary.R` | Binary packages from source tarballs, built so that a second build at the same path gives the same bytes; `--check` builds twice and compares |
+| `channel.py` | The binaries of `binary.R` as a conda channel directory: one `.conda` per package, the conda index and R's `PACKAGES`; the same input gives the same bytes |
 | `results/<date>/` | A published table: `summary.md`, `table.tsv`, `failures.tsv`, `table.json`, `libraries.tsv`, `cran-checks.tsv`, `causes.tsv`, `roots.tsv`, `causes.md` |
 
 The R scripts are base R, as `stress.R` is.
@@ -200,6 +201,57 @@ Not promised: the same bytes from another build path, or from an R
 installed at another path. PLAN.md F70 has what was measured towards
 that, and what would have to change in R, in the Fortran compiler and in
 the compiler driver.
+
+## The channel directory
+
+`channel.py` turns an output directory of `binary.R` into the files a
+channel serves. One file per package serves conda clients and R (PLAN.md
+F22): a `.conda` with the package under `lib/R/library/`, on Windows
+under `Library/lib/R/library/`, where r-zig's own conda packages keep R's
+library.
+
+```sh
+python3 compat/channel.py --bin=<binary.R's out> --out=<dir> --subdir=linux-64 \
+  [--only=<file of package names>]
+```
+
+| Written | For |
+|---|---|
+| `<subdir>/rz-cran-<pkg>-<version>-r46_0.conda` | both |
+| `<subdir>/repodata.json`, `noarch/repodata.json` | conda clients (pixi) |
+| `<subdir>/PACKAGES`, `PACKAGES.gz` | R, with `contriburl` the channel's URL and the subdir: each `File:` names the `.conda` beside it |
+| `channel.tsv`, `channel-info.txt` | each file's sha256 and the binary it came from; the zstd version |
+
+- **Names.** `rz-cran-<pkg>` in lower case; `rz-bioc-<pkg>` for the names
+  in `--bioc=<file>`. The version is the package's with `-` written as
+  `.`; the build string is the R series and `--build-number`.
+- **Dependencies** are the package's `Depends` and `Imports` with their
+  version bounds, without base R's packages and without `LinkingTo`,
+  which a binary does not need to run. `--r-dep=<spec>` adds one
+  dependency to every package (the R it was built by); none by default.
+- **`--only`** packs the named packages and stops when one of them
+  depends on a package that is left out.
+- **The same input gives the same bytes.** Nothing is unpacked to disk,
+  so no owner, time or file order of the machine gets in; every time is
+  the package's own (the `Built:` field); zstd runs on one thread at
+  level 19. Measured (PLAN.md F79): 148 packages twice, on two machines
+  and with zstd 1.5.7 and 1.6.0, every `.conda` and index the same.
+  Another zstd version can still give other bytes: `channel-info.txt`
+  names the one used.
+- **R's index is beside the files** because R joins the repository's URL
+  and `File:`, so `File:` cannot name another directory or host. An
+  unchanged R installs from it when `R_INSTALL_TAR` names a tar that
+  unpacks a `.conda` (PLAN.md F22).
+
+It needs Python 3.14 or newer (`compression.zstd`) and nothing else, and
+runs on any machine: Windows binaries (`.zip`) are packed the same way
+(PLAN.md F80; macOS: F81).
+
+Two things to know when using the result with pixi (F80): a package name
+with a dot is quoted in `pixi.toml` (`"rz-cran-data.table" = "*"`), and a
+package that r-zig's own conda packages already ship (the recommended
+ones, Matrix for example) must not be installed from this channel beside
+them: both own the same files and pixi does not say so.
 
 ## The result of 2026-12-04
 
