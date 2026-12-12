@@ -297,6 +297,25 @@ pub fn implib(ctx: *Ctx, args: Args) !Args {
     return ctx.arena.dupe([]const u8, &.{ "-Xlinker", try ctx.fmt("--out-implib={s}", .{lib}) });
 }
 
+/// A reproducible PE timestamp on an image link: `-Wl,-Brepro`, so lld
+/// writes a hash of the image in the COFF header's TimeDateStamp, as zig
+/// already asks for in an optimized link. R's package links carry -s
+/// (DLLFLAGS) and no -O, and there zig 0.17 writes SOURCE_DATE_EPOCH, or
+/// the time of the link when it is unset: two builds of one package gave
+/// DLLs that differed in those 4 bytes (T85; ZT-112). With -Brepro the
+/// stamp is a hash whatever SOURCE_DATE_EPOCH says, and needs no release
+/// epoch (D-10). zig cc takes it through -Wl, (not --Brepro, and GNU ld's
+/// --no-insert-timestamp is "unsupported linker arg"). A link that names
+/// -Brepro or /Brepro itself gets nothing more. An unstripped image is
+/// not fixed by it: its CodeView record names a .pdb in zig's cache (b15
+/// F69), which no timestamp choice changes.
+/// The words go with rzig's own before the caller's (compiler.zig).
+pub fn brepro(args: Args) Args {
+    for (args) |x| if (std.ascii.findIgnoreCase(x, "brepro") != null) return &.{};
+    return &.{repro_flag};
+}
+pub const repro_flag = "-Wl,-Brepro";
+
 /// lld's identical code folding (ICF) off on a link: `/OPT:NOICF` in
 /// _LINK_, which lld-link reads as words of its command line (as MSVC's
 /// link.exe does), before zig's own. zig cc turns ICF on for every
@@ -776,6 +795,15 @@ test "implib: <output>.rzig.lib through -Xlinker, to delete; none over the calle
         &.{ "-shared", "a.o", "-o" },
     }) |args| try expectArgs(&.{}, try implib(c, args));
     try testing.expectEqual(0, c.discard.items.len);
+}
+
+test "brepro: -Wl,-Brepro on an image link, none when the caller names it" {
+    try expectArgs(&.{"-Wl,-Brepro"}, brepro(&.{ "-shared", "-s", "-o", "p.dll", "a.o" }));
+    for ([_]Args{
+        &.{ "-shared", "-o", "p.dll", "a.o", "-Wl,-Brepro" },
+        &.{ "-shared", "-o", "p.dll", "a.o", "-Wl,/BREPRO" },
+        &.{ "-shared", "-o", "p.dll", "a.o", "-Xlinker", "/Brepro" },
+    }) |in| try expectArgs(&.{}, brepro(in));
 }
 
 test "noIcf: /OPT:NOICF first in _LINK_, the caller's words kept after it, once" {
