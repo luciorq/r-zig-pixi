@@ -73,5 +73,38 @@ else
   fail=1
 fi
 
+# x86_64: cfguard.o also carries zig-toolchain-core's setjmp shim
+# (register M-3, ZT-070). Two objects call setjmp the two zigs' ways:
+# imp.c through the CRT import __imp__setjmp (upstream zig's setjmp.h,
+# _CRTIMP), plain.c as a call to _setjmp (conda-forge zig's patched
+# one). One DLL of both must link with cfguard.o, with either zig.
+# Without it conda-forge's zig stops ("__intrinsic_setjmp was
+# replaced"); that link is reported, not checked.
+cat > "$T/imp.c" << 'X'
+__declspec(dllimport) int _setjmp(void *buf, void *ctx);
+static long long b1[32];
+int via_import(void) { return _setjmp(b1, 0); }
+X
+cat > "$T/plain.c" << 'X'
+int _setjmp(void *buf, void *ctx);
+static long long b2[32];
+int via_call(void) { return _setjmp(b2, 0); }
+X
+t=x86_64-windows-gnu
+"$ZIG" cc -target $t -O2 -Wno-incompatible-library-redeclaration -c "$T/imp.c" -o "$T/imp.o"
+"$ZIG" cc -target $t -O2 -Wno-incompatible-library-redeclaration -c "$T/plain.c" -o "$T/plain.o"
+if "$ZIG" cc -target $t -shared -s -o "$T/sj.dll" "$T/imp.o" "$T/plain.o" "$T/x86_64/bin/cfguard.o" 2> "$T/sj.log"; then
+  echo "ok: x86_64 DLL calling setjmp both ways links with cfguard.o (setjmp shim)"
+else
+  cat "$T/sj.log" >&2
+  echo "FAIL: x86_64 DLL calling setjmp both ways does not link with cfguard.o" >&2
+  fail=1
+fi
+if "$ZIG" cc -target $t -shared -s -o "$T/sj-no.dll" "$T/imp.o" "$T/plain.o" 2> "$T/sj-no.log"; then
+  echo "note: x86_64 DLL calling setjmp both ways links without the shim with this zig"
+else
+  echo "note: x86_64 DLL calling setjmp both ways needs the shim with this zig: $(grep -m1 -o 'error: .*' "$T/sj-no.log")"
+fi
+
 echo "link-objects-test: $((SECONDS - start)) s"
 exit $fail

@@ -40,6 +40,19 @@
 //! member, pulled only when needed, would avoid both, but takes a second
 //! tool (zig ar) and step to make.
 //!
+//! The object also carries zig-toolchain-core's setjmp shim (register
+//! M-3; zigbuild/vendor/zig-toolchain-core, src/shim/setjmp.zig, linked
+//! in by rzig's build.zig as the module setjmp_shim). conda-forge's zig
+//! compiles setjmp as a call to `_setjmp` (its libmingw32's), upstream
+//! zig as a call through the CRT import `__imp__setjmp`. A link by
+//! conda-forge's zig of objects of both kinds, such as libs-zig-pixi's
+//! win-64 archives built with upstream zig (libpng, poppler; ZT-070),
+//! stopped at "__intrinsic_setjmp was replaced". The shim defines
+//! `__imp__setjmp` as a pointer to `__intrinsic_setjmp`, the one that
+//! link already has; with upstream zig the CRT import member is then not
+//! pulled. zig-toolchain-core tested the 8 combinations of objects and
+//! linking zig on Windows Server 2025.
+//!
 //! No object when the file is missing: the link goes on without it, with
 //! a warning.
 const std = @import("std");

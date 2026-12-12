@@ -1,0 +1,5 @@
+# No end-of-line conversion anywhere in this tree, also when it is
+# vendored into another repository (git applies this file to its own
+# directory): a checkout gives the committed bytes on every OS and with
+# any core.autocrlf, so tools/tree-hash.zig sees the same bytes everywhere.
+* -text

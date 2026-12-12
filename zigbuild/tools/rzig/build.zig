@@ -130,6 +130,11 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
 /// baseline CPU, ReleaseSmall and stripped: no debug information, so no
 /// build path (C compiled for Windows carries CodeView's object-name
 /// record, the build machine's path, even at -g0; chore-release-11).
+/// zig-toolchain-core's setjmp shim in its vendored copy (the tag and
+/// tree hash beside it: zigbuild/vendor/zig-toolchain-core.txt), from
+/// rzig's directory.
+pub const setjmp_shim = "../../vendor/zig-toolchain-core/src/shim/setjmp.zig";
+
 pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget) ?LinkObject {
     const t = target.result;
     const stem: []const u8, const triple: []const u8 = switch (t.os.tag) {
@@ -144,17 +149,24 @@ pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Reso
     };
     const query = std.Target.Query.parse(.{ .arch_os_abi = triple, .cpu_features = "baseline" }) catch |e|
         std.debug.panic("rzig: link object target {s}: {t}", .{ triple, e });
-    const obj = b.addObject(.{
-        .name = stem,
-        .root_module = b.createModule(.{
-            .root_source_file = dir.path(b, b.fmt("objects/{s}.zig", .{stem})),
-            .target = b.resolveTargetQuery(query),
-            .optimize = .ReleaseSmall,
-            .strip = true,
-            // linux: the object goes into shared libraries
-            .pic = if (t.os.tag == .linux) true else null,
-        }),
+    const resolved = b.resolveTargetQuery(query);
+    const mod = b.createModule(.{
+        .root_source_file = dir.path(b, b.fmt("objects/{s}.zig", .{stem})),
+        .target = resolved,
+        .optimize = .ReleaseSmall,
+        .strip = true,
+        // linux: the object goes into shared libraries
+        .pic = if (t.os.tag == .linux) true else null,
     });
+    // x86_64 Windows: cfguard.o also carries zig-toolchain-core's setjmp
+    // shim (objects/cfguard.zig, register M-3), from the vendored release
+    if (t.os.tag == .windows and t.cpu.arch == .x86_64) mod.addImport("setjmp_shim", b.createModule(.{
+        .root_source_file = dir.path(b, setjmp_shim),
+        .target = resolved,
+        .optimize = .ReleaseSmall,
+        .strip = true,
+    }));
+    const obj = b.addObject(.{ .name = stem, .root_module = mod });
     return .{ .name = b.fmt("{s}.o", .{stem}), .file = obj.getEmittedBin() };
 }
 

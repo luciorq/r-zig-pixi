@@ -13,6 +13,9 @@ fn guardDispatchIcallDummy() callconv(.naked) noreturn {
 }
 
 comptime {
+    // zig-toolchain-core's setjmp shim, its `__imp__setjmp` (register
+    // M-3; ../cfguard.zig)
+    _ = @import("setjmp_shim");
     @export(&guardDispatchIcallDummy, .{ .name = "__guard_dispatch_icall_dummy" });
     // lld's MinGW auto-export (a DLL with no .def file and no dllexport
     // exports every global symbol) leaves it out
