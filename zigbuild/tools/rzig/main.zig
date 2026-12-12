@@ -117,8 +117,9 @@
 //!                      caller passed them as -I or -isystem (distro .pc
 //!                      files), and its library directories as the last -L.
 //!   _LINK_             rzig puts /OPT:NOICF first in it for zig on every
-//!                      Windows image link (windows.noIcf, lld's ICF off,
-//!                      finding 35); the caller's words follow.
+//!                      Windows image link (zig-toolchain-core's NOICF
+//!                      rule, lld's ICF off, finding 35); the caller's
+//!                      words follow.
 //!                      RZIG_TRACE shows it before zig's line, as
 //!                      `_LINK_=<value> `; RZIG_PRINT_ARGV does not print
 //!                      it, so dry runs cannot see it (verify-bundle.sh's
@@ -464,7 +465,7 @@ pub fn main(init: std.process.Init) !u8 {
         ctx.warn("cache {s}", .{cache_root});
         for (blocks.items) |b| {
             const lib_dir = if (env_changed and b.zig) try ctx.fmt("ZIG_LIB_DIR={f} ", .{shellQuoted(env.get("ZIG_LIB_DIR") orelse "")}) else "";
-            // the variables rzig set for zig (windows.noIcf's _LINK_)
+            // the variables rzig set for zig (the core's _LINK_, compiler.sharedRules)
             var set: []const u8 = "";
             if (b.zig) for (ctx.env_set.items) |n| {
                 set = try ctx.fmt("{s}{s}={f} ", .{ set, n, shellQuoted(env.get(n) orelse "") });
@@ -846,12 +847,10 @@ test {
     _ = @import("cmdline.zig");
     _ = binutils;
     _ = @import("cache.zig");
-    _ = @import("linker_args.zig");
     _ = @import("archives.zig");
     _ = @import("dso_fini.zig");
     _ = @import("cfguard.zig");
     _ = @import("clear_cache.zig");
-    _ = @import("strip.zig");
     _ = @import("darwin.zig");
     _ = @import("target.zig");
     _ = @import("windows.zig");

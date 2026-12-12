@@ -84,6 +84,7 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
     });
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
+    addCore(b, dir, mod);
     const exe = b.addExecutable(.{ .name = "rzig", .root_module = mod });
     var bin = exe.getEmittedBin();
     if (target.result.os.tag == .macos) {
@@ -203,6 +204,16 @@ fn addMachoExports(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Modul
     mod.addAnonymousImport("macho_exports", .{ .root_source_file = dir.path(b, "../macho_exports.zig") });
 }
 
+/// The vendored zig-toolchain-core's root, beside setjmp_shim.
+pub const core_root = "../../vendor/zig-toolchain-core/src/root.zig";
+
+/// zig-toolchain-core (its vendored release, register S-2) as the module
+/// `zig_toolchain_core`: the shared rules compiler.zig applies to every
+/// compile and link (compiler.sharedRules, Z-1).
+fn addCore(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) void {
+    mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = dir.path(b, core_root) });
+}
+
 /// The marker object's name (compiler.zig's cxx_marker).
 pub const marker_stem = "cxx_libcxx";
 
@@ -220,6 +231,7 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
     });
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
+    addCore(b, dir, mod);
     // tier1.zig's scheduler tests run this compiler and linker stand-in
     // (testdata/fake_cc.zig), embedded: a program, not a shell script, so
     // they run on Windows too, and wherever the test binary is copied

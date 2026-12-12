@@ -753,23 +753,23 @@ test "linux: a shared link of objects goes through zig cc, as zig-cc's, with the
     // R CMD SHLIB under USE_FC_TO_LINK: $(SHLIB_FCLD) $(SHLIB_FCLDFLAGS)
     // $(LIBR0) $(LDFLAGS) -o pkg.so <objects> $(PKG_LIBS) $(SHLIB_LIBADD)
     try expectZig(
-        pre ++ &[_][]const u8{ "-Wl,--strip-debug", fini, "-shared", "-L/r/lib", "-o", "pkg.so", "a.o", "b.o", "-L/opt/lib", "-lfoo", a, "-lm", l, rp },
+        pre ++ &[_][]const u8{ fini, "-shared", "-L/r/lib", "-o", "pkg.so", "a.o", "b.o", "-L/opt/lib", "-lfoo", a, "-lm", "-Wl,--strip-debug", l, rp },
         try command(c, &.{ "-shared", "-L/r/lib", "-o", "pkg.so", "a.o", "b.o", "-L/opt/lib", "-lfoo" }),
     );
     // a package that also asks for $(FLIBS): the runtime once; a SONAME for lib*.so
     try expectZig(
-        pre ++ &[_][]const u8{ "-Wl,-soname,libfx.so", "-Wl,--strip-debug", fini, "-shared", "-o", "libfx.so", "a.o", a, "-lm", "-lm", l, rp },
+        pre ++ &[_][]const u8{ "-Wl,-soname,libfx.so", fini, "-shared", "-o", "libfx.so", "a.o", a, "-lm", "-lm", "-Wl,--strip-debug", l, rp },
         try command(c, &.{ "-shared", "-o", "libfx.so", "a.o", "-lflang_rt.runtime", "-lm" }),
     );
     // a -mtune= on the link (zig cc's: dropped, compiler.zig dropTune)
     try expectZig(
-        pre ++ &[_][]const u8{ "-Wl,--strip-debug", fini, "-shared", "-O2", "-o", "pkg.so", "a.o", a, "-lm", l, rp },
+        pre ++ &[_][]const u8{ fini, "-shared", "-O2", "-o", "pkg.so", "a.o", a, "-lm", "-Wl,--strip-debug", l, rp },
         try command(c, &.{ "-shared", "-O2", "-mtune=native", "-o", "pkg.so", "a.o" }),
     );
     // OpenMP, as zig-cc: -lomp when an environment has omp.h
     try f.touch("env/include/omp.h");
     try expectZig(
-        pre ++ &[_][]const u8{ "-Wl,--strip-debug", fini, "-shared", "-fopenmp", "-o", "p.so", "a.o", a, "-lm", l, rp, f.fmt("-I{s}", .{f.path("env/include")}), "-lomp" },
+        pre ++ &[_][]const u8{ fini, "-shared", "-fopenmp", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", l, rp, f.fmt("-I{s}", .{f.path("env/include")}), "-lomp" },
         try command(c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -787,13 +787,13 @@ test "macOS: the shared link has the target, the SDK and the runtime; -dynamicli
     const t: Args = &.{ "-target", (if (builtin.cpu.arch == .aarch64) "aarch64" else "x86_64") ++ "-native.13.0", "-F/SDK/System/Library/Frameworks" };
     // macOS SHLIB_FCLDFLAGS; the caller's -lm is kept and the runtime's
     // second one dropped (darwin.dedupLibs), the SDK's -L last; no -g, no
-    // object with debug info: --strip-debug (strip.zig)
+    // object with debug info: --strip-debug (compiler.sharedRules)
     try expectZig(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,--strip-debug", "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm", a, "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm", a, "-Wl,--strip-debug", "-L/SDK/usr/lib" },
         try command(c, &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm" }),
     );
     try expectZig(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,--strip-debug", "-dynamiclib", "-o", "p.so", "a.o", a, "-lm", "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", "-L/SDK/usr/lib" },
         try command(c, &.{ "-dynamiclib", "-o", "p.so", "a.o" }),
     );
 }
@@ -811,7 +811,7 @@ test "Windows: the shared link resolves -l to import libraries, adds the runtime
     // then a DLL's default system libraries (windows.defaultLibs) and a C
     // link's unwinder (windows.unwinder)
     try expectZig(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try command(c, &.{ "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, "-lz" }),
     );
 }

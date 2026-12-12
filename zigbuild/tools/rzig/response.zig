@@ -7,7 +7,7 @@
 //!
 //! zig cc reads `@file` itself, with both zigs, so the compilers pass it
 //! on untouched. rzig reads it only where it reads the objects: `rzig def`
-//! (def.zig), the debug-info test of linux and macOS links (strip.zig)
+//! (def.zig), the debug-info test of linux and macOS links (compiler.sharedRules)
 //! and RZIG_TRACE's line (main.zig), so a traced link shows its objects
 //! as make's does. The words as zig cc splits them:
 //! std.process.Args.IteratorGeneral with comments and single quotes,

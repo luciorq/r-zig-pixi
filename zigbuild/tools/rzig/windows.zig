@@ -91,8 +91,8 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
 /// on kappa, 2026-11-30). zig's -search_paths_first looks for the dynamic
 /// names, then lib<n>.a, as cargo-zigbuild does. It acts on the word
 /// `-Wl,-Bdynamic` on every package's link, not only Rust's (b15-langs
-/// M3): rustc's form, and what linker_args.rewrite leaves of a -Wl, list
-/// whose -l items it took out (`-Wl,-Bstatic,-lfoo,-Bdynamic`). A
+/// M3): rustc's form, and what the core's linker_args.rewrite leaves of a
+/// -Wl, list whose -l items it took out (`-Wl,-Bstatic,-lfoo,-Bdynamic`). A
 /// -Bdynamic after -Xlinker or among other options
 /// (`-Wl,-Bdynamic,-rpath,/x`), which rustc does not write, is left as it
 /// is. -Bstatic stays: zig finds lib<n>.a with it, and zig 0.17.1 (both)
@@ -296,61 +296,6 @@ pub fn implib(ctx: *Ctx, args: Args) !Args {
     try ctx.discard.append(ctx.arena, lib);
     return ctx.arena.dupe([]const u8, &.{ "-Xlinker", try ctx.fmt("--out-implib={s}", .{lib}) });
 }
-
-/// A reproducible PE timestamp on an image link: `-Wl,-Brepro`, so lld
-/// writes a hash of the image in the COFF header's TimeDateStamp, as zig
-/// already asks for in an optimized link. R's package links carry -s
-/// (DLLFLAGS) and no -O, and there zig 0.17 writes SOURCE_DATE_EPOCH, or
-/// the time of the link when it is unset: two builds of one package gave
-/// DLLs that differed in those 4 bytes (T85; ZT-112). With -Brepro the
-/// stamp is a hash whatever SOURCE_DATE_EPOCH says, and needs no release
-/// epoch (D-10). zig cc takes it through -Wl, (not --Brepro, and GNU ld's
-/// --no-insert-timestamp is "unsupported linker arg"). A link that names
-/// -Brepro or /Brepro itself gets nothing more. An unstripped image is
-/// not fixed by it: its CodeView record names a .pdb in zig's cache (b15
-/// F69), which no timestamp choice changes.
-/// The words go with rzig's own before the caller's (compiler.zig).
-pub fn brepro(args: Args) Args {
-    for (args) |x| if (std.ascii.findIgnoreCase(x, "brepro") != null) return &.{};
-    return &.{repro_flag};
-}
-pub const repro_flag = "-Wl,-Brepro";
-
-/// lld's identical code folding (ICF) off on a link: `/OPT:NOICF` in
-/// _LINK_, which lld-link reads as words of its command line (as MSVC's
-/// link.exe does), before zig's own. zig cc turns ICF on for every
-/// Windows link with -s, R's DLLFLAGS: it gives lld no -DEBUG then, and
-/// lld's default without -DEBUG is /OPT:REF,ICF. ICF reads each object's
-/// .llvm_addrsig, and the r-windows clang-aarch64 and clang-x86_64
-/// freetype bundles' have a symbol index past the symbol table, so
-/// textshaping's and ragg's links stopped: "invalid symbol index in
-/// addrsig section" (chore-release-11 finding 35; reproduced with a
-/// cross link from linux, both arches). zig cc takes no /OPT: from -Wl,
-/// or -Xlinker ("unsupported linker arg"), so the environment is the way
-/// in. Little is lost: in a png+zlib C DLL and in a small C++ DLL of
-/// templates (std::vector, std::map, std::sort), both arches, both zigs
-/// 0.17.1, ICF folded no function (lld's /VERBOSE), and the DLLs were
-/// the same size with and without it; on aarch64 it merged one string
-/// constant. Not checked on a large C++ package. Off, it also cannot fold two functions whose addresses a package
-/// compares. -s keeps lld's /OPT:REF, which -g would drop with ICF. A
-/// _LINK_ of the caller's comes after, so its own /OPT:ICF still wins.
-/// lld-link reads LINK too: it puts _LINK_'s words first, then LINK's,
-/// then zig's arguments, and the last /OPT: wins. So a LINK=/OPT:ICF of
-/// the caller's also turns ICF back on; rzig leaves LINK alone (checked
-/// with zig 0.17.1 and _LINK_="/OPT:NOICF /VERBOSE" LINK=/OPT:ICF: lld's
-/// "Command line: lld-link /OPT:NOICF /VERBOSE /OPT:ICF -lldmingw ...",
-/// and the addrsig error again; feat-winarm-gaps).
-pub fn noIcf(ctx: *Ctx) !void {
-    const old = ctx.getenv(link_env);
-    if (old) |v| {
-        var it = mem.tokenizeAny(u8, v, " \t");
-        while (it.next()) |w| if (std.ascii.eqlIgnoreCase(w, no_icf)) return;
-    }
-    try ctx.env.put(link_env, if (old) |v| try ctx.fmt("{s} {s}", .{ no_icf, v }) else no_icf);
-    try ctx.env_set.append(ctx.arena, link_env);
-}
-pub const link_env = "_LINK_";
-pub const no_icf = "/OPT:NOICF";
 
 /// MinGW gcc writes `-c a.c` without `-o` to a.o; zig writes a.obj, its
 /// COFF default. Packages compile that way and then name the .o (stress
@@ -795,35 +740,6 @@ test "implib: <output>.rzig.lib through -Xlinker, to delete; none over the calle
         &.{ "-shared", "a.o", "-o" },
     }) |args| try expectArgs(&.{}, try implib(c, args));
     try testing.expectEqual(0, c.discard.items.len);
-}
-
-test "brepro: -Wl,-Brepro on an image link, none when the caller names it" {
-    try expectArgs(&.{"-Wl,-Brepro"}, brepro(&.{ "-shared", "-s", "-o", "p.dll", "a.o" }));
-    for ([_]Args{
-        &.{ "-shared", "-o", "p.dll", "a.o", "-Wl,-Brepro" },
-        &.{ "-shared", "-o", "p.dll", "a.o", "-Wl,/BREPRO" },
-        &.{ "-shared", "-o", "p.dll", "a.o", "-Xlinker", "/Brepro" },
-    }) |in| try expectArgs(&.{}, brepro(in));
-}
-
-test "noIcf: /OPT:NOICF first in _LINK_, the caller's words kept after it, once" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.windows);
-    defer f.deinit();
-    const c = &f.ctx;
-    try noIcf(c);
-    try testing.expectEqualStrings("/OPT:NOICF", c.env.get("_LINK_").?);
-    try testing.expectEqual(1, c.env_set.items.len);
-    // already there (a nested rzig): left as it is
-    try c.env.put("_LINK_", "/verbose /opt:noicf");
-    c.env_set = .empty;
-    try noIcf(c);
-    try testing.expectEqualStrings("/verbose /opt:noicf", c.env.get("_LINK_").?);
-    try testing.expectEqual(0, c.env_set.items.len);
-    // the caller's own, after ours
-    try c.env.put("_LINK_", "/OPT:ICF");
-    try noIcf(c);
-    try testing.expectEqualStrings("/OPT:NOICF /OPT:ICF", c.env.get("_LINK_").?);
 }
 
 test "objSuffix: gcc's .o for -c without -o" {

@@ -356,8 +356,9 @@ if [ -n "$real_zig" ]; then
   # double quotes, named from src/ (tier1.zig, response.zig's rspText;
   # feat-win-link-fixes item 1); RZIG_TRACE's line names them in its
   # place, as make's link does (response.zig). A -g compile with no -g on
-  # the link (pkgbuild's compile_dll(debug = TRUE)): strip.zig reads the
-  # objects in the file and the library keeps its .debug_info.
+  # the link (pkgbuild's compile_dll(debug = TRUE)): rzig reads the
+  # objects in the file (zig-toolchain-core's debug_info.zig) and the
+  # library keeps its .debug_info.
   check "rzig build: tier 1 links through objects.rsp in the build root, the object named from src/; the traced link names it" \
     bash -c "$pc rb_build 4 && [ \"\$(cat '$W/rb/4/out/.rzig/objects.rsp')\" = '\"../../out/.rzig/obj/0/a.o\"' ] &&
       grep -qE -- '^zig-cc: .* -o $W/rb/4/out/\\.rzig/pb\\.so \\.\\./\\.\\./out/\\.rzig/obj/0/a\\.o( |\$)' '$W/check.err' &&

@@ -71,7 +71,7 @@ discard: std.ArrayList([]const u8) = .empty,
 /// Keyed by the value, so a test that changes the variable gets a fresh
 /// answer.
 env_roots: std.ArrayList(EnvRoot) = .empty,
-/// Variables rzig put into `env` for the command (windows.noIcf's
+/// Variables rzig put into `env` for the command (the core's NOICF rule's
 /// _LINK_): main.zig's run then hands `env` to zig, and RZIG_TRACE shows
 /// them before zig's line.
 env_set: std.ArrayList([]const u8) = .empty,

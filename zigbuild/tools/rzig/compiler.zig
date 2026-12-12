@@ -16,12 +16,10 @@ const darwin = @import("darwin.zig");
 const windows = @import("windows.zig");
 const flang_rt = @import("flang_rt.zig");
 const environment = @import("environment.zig");
-const linker_args = @import("linker_args.zig");
 const archives = @import("archives.zig");
 const dso_fini = @import("dso_fini.zig");
 const cfguard = @import("cfguard.zig");
 const clear_cache = @import("clear_cache.zig");
-const strip = @import("strip.zig");
 const target = @import("target.zig");
 const libstdcxx = @import("libstdcxx.zig");
 const system_libs = @import("system_libs.zig");
@@ -29,19 +27,69 @@ const envlibs = @import("envlibs.zig");
 const ziglibs = @import("ziglibs.zig");
 const rust = @import("rust.zig");
 const response_file = @import("response.zig");
+const core = @import("zig_toolchain_core");
 const Args = cmdline.Args;
 
 pub const Lang = enum { c, cxx };
 
+/// zig-toolchain-core's shared rules (zigbuild/vendor/zig-toolchain-core,
+/// register S-2; one call, Z-1), the call libs-zig-pixi's wrapper makes,
+/// so both give zig the same words: linker options zig cc cannot take out
+/// of -Wl, and -Xlinker (M-2); on linux and macOS links, -Wl,--strip-debug
+/// when nothing asks for debug info; on Windows image links, lld's ICF off
+/// (/OPT:NOICF in _LINK_) and -Wl,-Brepro (M-6, D-10). Each rule's reasons
+/// are in the core's files (linker_args.zig, link_rules.zig). The words it
+/// adds go at the end of the caller's.
+///
+/// The core reads no file: the input objects' debug info is read here
+/// (debug_info.anyInput), from the words with a response file's in its
+/// place, as zig reads them (rzig build's links name their objects in
+/// one). A -g inside a response file counts as debug info asked for. A
+/// variable a rule sets goes into the command's environment, named in
+/// ctx.env_set (RZIG_TRACE shows it before zig's line).
+fn sharedRules(ctx: *Ctx, lang: Lang, args: Args) !Args {
+    const a = ctx.arena;
+    var facts: core.Facts = .{};
+    if ((ctx.os == .linux or ctx.os == .macos) and !cmdline.compileOnly(args)) {
+        const words = response_file.expand(ctx, args) catch args;
+        facts.debug_inputs = cmdline.debugOption(words) or core.debug_info.anyInput(ctx.io, words);
+    }
+    var env: std.ArrayList([2][]const u8) = .empty;
+    var it = ctx.env.iterator();
+    while (it.next()) |kv| try env.append(a, .{ kv.key_ptr.*, kv.value_ptr.* });
+    const tool: core.Tool = switch (lang) {
+        .c => .cc,
+        .cxx => .cxx,
+    };
+    // the core's triple names the OS its rules go by; rzig's own -target
+    // (target.zig) says more, and macOS's "native" would be the host's
+    const triple = target.zigLibs(ctx.os, ctx.arch) orelse "unknown-other";
+    switch (try core.rewrite(a, tool, triple, env.items, facts, args)) {
+        .fail => |msg| {
+            ctx.warn("{s}", .{msg});
+            return error.SharedRule;
+        },
+        .out => |o| {
+            for (o.env) |kv| {
+                try ctx.env.put(kv[0], kv[1]);
+                try ctx.env_set.append(a, kv[0]);
+            }
+            return o.words;
+        },
+    }
+}
+
 /// zig's arguments after its own path:
 ///   cc|c++ -fno-sanitize=undefined -mcpu=baseline -Wno-error=date-time
 ///          [-g0] [<target>] [-F<SDK frameworks>] [<soname>]
-///          [-Wl,--undefined-version] [-Wl,--strip-debug] [<linux shared
-///          library's finalization object | Windows link's CFG stub and
-///          import library>]
+///          [-Wl,--undefined-version] [<linux shared library's
+///          finalization object | Windows link's CFG stub and import
+///          library>]
 ///          [linux C++: -nostdinc++ -nostdlib++]
 ///          <caller's, rewritten (rust.zig: R's own triple and -arch,
 ///          rustc's link words), no -mtune= (Windows links: no -flto)>
+///          [zig-toolchain-core's: linux and macOS -Wl,--strip-debug |
+///          Windows -Wl,-Brepro (sharedRules)]
 ///          [<environments' -L/-rpath>] <environments' headers> [-lomp]
 ///          [Windows DLL link: -lws2_32 -lkernel32
 ///          -lapi-ms-win-core-synch-l1-2-0] [Windows C image link:
@@ -89,10 +137,6 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // R's target above says it; rustc's link words zig cannot take
     // (rust.zig)
     var args = try marchArgs(ctx, try dropTune(ctx, try rust.linkWords(ctx, try rust.ownPlatform(ctx, rsp.args))));
-    args = try linker_args.rewrite(ctx, args);
-    args = try flang_rt.resolve(ctx, args);
-    args = try archives.rename(ctx, args);
-    if (ctx.os == .windows) args = try windows.objSuffix(ctx, args);
     // zig cc --version on macOS writes an empty a.o in the working
     // directory (conda-forge's zig and upstream 0.16.0, and both 0.17.1
     // on omicron, cc and c++, with and without -target: backlog H1,
@@ -109,6 +153,12 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
             break;
         };
     }
+    // zig-toolchain-core's shared rules, libs-zig-pixi's wrapper's too
+    // (sharedRules): before the rest, so they see the caller's words
+    args = try sharedRules(ctx, lang, args);
+    args = try flang_rt.resolve(ctx, args);
+    args = try archives.rename(ctx, args);
+    if (ctx.os == .windows) args = try windows.objSuffix(ctx, args);
     // the caller's arguments decide these, not a directory's name
     const soname = try sonameFlag(ctx, args);
     const undefined_version = ctx.os == .linux and !cmdline.compileOnly(args) and cmdline.anyContains(args, "-version-script");
@@ -128,7 +178,6 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
         .aarch64 => try linkObject(ctx, clear_cache.file, clear_cache.consequence),
     } else null;
     const g0 = !cmdline.debugOption(args);
-    const strip_debug = (ctx.os == .linux or ctx.os == .macos) and strip.wanted(ctx, args);
     // linux, opt-in: the distribution's libraries (system_libs.zig, M-29):
     // the caller's host include roots as -idirafter, and the host's
     // directories last
@@ -185,7 +234,6 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     const hide = if (envlibs.on(ctx)) null else try ziglibs.hideScript(ctx, args, iconv);
     // after envFlags: an -l, -lomp included, resolves in its directories
     var implib: Args = &.{};
-    var repro: Args = &.{};
     if (ctx.os == .windows) {
         args = try windows.libs(ctx, args);
         args = try windows.defaultLibs(ctx, args);
@@ -195,12 +243,6 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
         if (cfguard.wanted(args)) {
             args = try windows.noLtoLink(ctx, args);
             implib = try windows.implib(ctx, args);
-            // lld's ICF off (finding 35): an environment variable, not
-            // an argument (windows.noIcf)
-            try windows.noIcf(ctx);
-            // a content hash for the PE timestamp, not the time of the
-            // link (windows.brepro, ZT-112)
-            repro = windows.brepro(args);
         }
     }
     if (ctx.os == .macos) {
@@ -252,17 +294,6 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // the caller's arguments, so its own --no-undefined-version wins. It
     // also lets a real mistake in a version script pass, as GNU ld does.
     if (undefined_version) try out.append(a, "-Wl,--undefined-version");
-    // -g0 leaves the DWARF of zig's own libc++, libc++abi and libunwind,
-    // which zig builds with debug info whatever the caller asks: 4 to 6 MB
-    // in every linux C++ package (stress round 2, Z10's residual; again
-    // since b16 T9, B16-D54, outside R_ZIG_ENV_LIBS); on macOS, the debug
-    // map of zig's compiler_rt, which names build paths
-    // (rel11: Matrix.so). So linux and macOS links strip all debug info
-    // when nothing asks for it: no -g option (-g0's test) and no input
-    // object with debug info (one compiled with -g whose link line has
-    // none, as devtools::load_all() builds); strip.zig. It changes nothing
-    // on a command that does not link (--version, -print-*, a header's -o).
-    if (strip_debug) try out.append(a, "-Wl,--strip-debug");
     if (fini) |o| try out.append(a, o);
     if (marker) |o| try out.append(a, o);
     // zig's MinGW runtime lacks x86_64's __guard_dispatch_icall_dummy
@@ -273,8 +304,6 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // zig's import library, which GNU ld does not write, where it is
     // deleted after the link; windows.implib
     try out.appendSlice(a, implib);
-    // a content hash for its PE timestamp; windows.brepro
-    try out.appendSlice(a, repro);
     try out.appendSlice(a, cxx.pre);
     try out.appendSlice(a, args);
     try out.appendSlice(a, cxx.post);
@@ -764,8 +793,6 @@ const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-e
 const win_target = target.zig(.windows, .own).?;
 /// `pre` of a command with -S: zig's unused -c is no warning (argv)
 const pre_s: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-Wno-unused-command-line-argument", "-target", linux_target };
-/// A linux link without a -g option: `pre` and -Wl,--strip-debug.
-const pre_link: Args = pre ++ &[_][]const u8{"-Wl,--strip-debug"};
 
 /// What a linux C++ compile gets from libstdcxx.zig: `pre` before the
 /// caller's arguments, `post` after them.
@@ -798,7 +825,7 @@ test "linux: glibc floor pinned, UBSan off, the caller's arguments kept" {
     try expectArgs(try mem.concat(f.ctx.arena, []const u8, &.{ &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target }, cxx.pre, &.{ "-c", "a.cpp" }, cxx.post }), try argv(&f.ctx, .cxx, &.{ "-c", "a.cpp" }));
     _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
     // nothing is de-duplicated off macOS
-    try expectArgs(pre_link ++ &[_][]const u8{ "-lm", "-lm" }, try argv(&f.ctx, .c, &.{ "-lm", "-lm" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-lm", "-lm", "-Wl,--strip-debug" }, try argv(&f.ctx, .c, &.{ "-lm", "-lm" }));
 }
 
 test "every OS: the baseline CPU, once, before the target and the caller's own -march/-mcpu; -mtune dropped" {
@@ -847,17 +874,17 @@ test "SONAME for lib*.so* only, first -o only, never over an explicit one" {
     try f.init(.linux);
     defer f.deinit();
     const c = &f.ctx;
-    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,libR.so", "-Wl,--strip-debug", "-shared", "-o", "../lib/libR.so", "x.o" }, try argv(c, .c, &.{ "-shared", "-o", "../lib/libR.so", "x.o" }));
-    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,libfoo.something", "-Wl,--strip-debug", "-shared", "-o", "libfoo.something" }, try argv(c, .c, &.{ "-shared", "-o", "libfoo.something" }));
-    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,lib.so", "-Wl,--strip-debug", "-shared", "-o", "lib.so" }, try argv(c, .c, &.{ "-shared", "-o", "lib.so" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "-o", "libx.so" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "-o", "libx.so" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-Wl,-soname,x", "-o", "libx.so" }, try argv(c, .c, &.{ "-shared", "-Wl,-soname,x", "-o", "libx.so" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-o", "libx.so" }, try argv(c, .c, &.{ "-o", "libx.so" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o" }, try argv(c, .c, &.{ "-shared", "-o" }));
-    try expectArgs(pre_link ++ &[_][]const u8{"-shared"}, try argv(c, .c, &.{"-shared"}));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-olibx.so" }, try argv(c, .c, &.{ "-shared", "-olibx.so" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,libR.so", "-shared", "-o", "../lib/libR.so", "x.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "../lib/libR.so", "x.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,libfoo.something", "-shared", "-o", "libfoo.something", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "libfoo.something" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,lib.so", "-shared", "-o", "lib.so", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "lib.so" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "-o", "libx.so", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "-o", "libx.so" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-Wl,-soname,x", "-o", "libx.so", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-Wl,-soname,x", "-o", "libx.so" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-o", "libx.so", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-o", "libx.so" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-Wl,--strip-debug" }, try argv(c, .c, &.{"-shared"}));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-olibx.so", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-olibx.so" }));
     // a word inside one argument counts, as it did in " $* "
-    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,liby.so", "-Wl,--strip-debug", "-DX=a -shared b", "-o", "liby.so" }, try argv(c, .c, &.{ "-DX=a -shared b", "-o", "liby.so" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-Wl,-soname,liby.so", "-DX=a -shared b", "-o", "liby.so", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-DX=a -shared b", "-o", "liby.so" }));
 }
 
 /// A decoy every environment test sets: an activated conda env with
@@ -902,26 +929,26 @@ test "R's environment: -I, -L after the caller's, -lomp on -fopenmp links (stand
         try argv(c, .c, &.{ "-std=gnu23", rinc, "-DNDEBUG", "-fopenmp", "-fpic", "-O2", "-c", "a.c", "-o", "a.o" }),
     );
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-std=gnu23", "-shared", rlib, "-o", "pkg.so", "a.o", "-fopenmp", rlib, "-lR", l, inc, "-lomp" },
+        pre ++ &[_][]const u8{ "-std=gnu23", "-shared", rlib, "-o", "pkg.so", "a.o", "-fopenmp", rlib, "-lR", "-Wl,--strip-debug", l, inc, "-lomp" },
         try argv(c, .c, &.{ "-std=gnu23", "-shared", rlib, "-o", "pkg.so", "a.o", "-fopenmp", rlib, "-lR" }),
     );
     // a package's own -L comes before the environment's (R2): its bundled
     // libfoo wins over the environment's
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-shared", rlib, "-o", "pkg.so", "a.o", "-L/opt/foo/lib", "-lfoo", "-lz", rlib, "-lR", l, inc },
+        pre ++ &[_][]const u8{ "-shared", rlib, "-o", "pkg.so", "a.o", "-L/opt/foo/lib", "-lfoo", "-lz", rlib, "-lR", "-Wl,--strip-debug", l, inc },
         try argv(c, .c, &.{ "-shared", rlib, "-o", "pkg.so", "a.o", "-L/opt/foo/lib", "-lfoo", "-lz", rlib, "-lR" }),
     );
     // configure's ac_link
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-std=gnu23", "-o", "conftest", "-O2", "conftest.c", "-lz", l, inc },
+        pre ++ &[_][]const u8{ "-std=gnu23", "-o", "conftest", "-O2", "conftest.c", "-lz", "-Wl,--strip-debug", l, inc },
         try argv(c, .c, &.{ "-std=gnu23", "-o", "conftest", "-O2", "conftest.c", "-lz" }),
     );
     // no -o (a.out); -lomp last
-    try expectArgs(pre_link ++ &[_][]const u8{ "-O2", "-fopenmp", "test-omp.c", l, inc, "-lomp" }, try argv(c, .c, &.{ "-O2", "-fopenmp", "test-omp.c" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-O2", "-fopenmp", "test-omp.c", "-Wl,--strip-debug", l, inc, "-lomp" }, try argv(c, .c, &.{ "-O2", "-fopenmp", "test-omp.c" }));
     // the caller's own -lomp: none added; -fopenmp-simd counts (a substring, as in the shims)
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "dt.so", "a.o", "-fopenmp", "-lomp", l, inc }, try argv(c, .c, &.{ "-shared", "-o", "dt.so", "a.o", "-fopenmp", "-lomp" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-fopenmp-simd", "-o", "p", "a.o", l, inc, "-lomp" }, try argv(c, .c, &.{ "-fopenmp-simd", "-o", "p", "a.o" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-Xlinker", "-o", "-Xlinker", "x", "a.o", l, inc }, try argv(c, .c, &.{ "-Xlinker", "-o", "-Xlinker", "x", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "dt.so", "a.o", "-fopenmp", "-lomp", "-Wl,--strip-debug", l, inc }, try argv(c, .c, &.{ "-shared", "-o", "dt.so", "a.o", "-fopenmp", "-lomp" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-fopenmp-simd", "-o", "p", "a.o", "-Wl,--strip-debug", l, inc, "-lomp" }, try argv(c, .c, &.{ "-fopenmp-simd", "-o", "p", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-Xlinker", "-o", "-Xlinker", "x", "a.o", "-Wl,--strip-debug", l, inc }, try argv(c, .c, &.{ "-Xlinker", "-o", "-Xlinker", "x", "a.o" }));
     // compile only (-c -S -E -M -MM): headers, no -L, no -lomp
     inline for ([_][]const u8{ "-c", "-S", "-E", "-M", "-MM" }) |only| {
         const p = comptime if (mem.eql(u8, only, "-S")) pre_s else pre;
@@ -1011,29 +1038,29 @@ test "unix zig-libs (b16 T9): -I/-L before the environment's, no rpath, the icon
     const bo = f.path("obj/b.o");
     const link: Args = &.{ "-shared", "-o", "p.so", ao, "-lz", "-liconv", "-lm", "-lfoo" };
     // no libiconv.a in zig-libs: no archive
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, link, env_l, env_i }), try argv(c, .c, link));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, link, &.{"-Wl,--strip-debug"}, env_l, env_i }), try argv(c, .c, link));
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-c", "a.c" }, env_i }), try argv(c, .c, &.{ "-c", "a.c" }));
     const iconv = f.fmt("{s}/lib/libiconv.a", .{zl});
     try f.touch(f.fmt("env/zig-libs/{s}/lib/libiconv.a", .{zt}));
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, link, env_l, env_i, &.{iconv} }), try argv(c, .c, link));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, link, &.{"-Wl,--strip-debug"}, env_l, env_i, &.{iconv} }), try argv(c, .c, link));
     // only when the link's own code names libiconv: libR.so's libiconv_*
     // would pull the member into every package (stress leg 2)
     const nolink: Args = &.{ "-shared", "-o", "p.so", bo, "-lz", "-lm" };
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, nolink, env_l, env_i }), try argv(c, .c, nolink));
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "m", "m.o" }, env_l, env_i }), try argv(c, .c, &.{ "-o", "m", "m.o" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, nolink, &.{"-Wl,--strip-debug"}, env_l, env_i }), try argv(c, .c, nolink));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-o", "m", "m.o", "-Wl,--strip-debug" }, env_l, env_i }), try argv(c, .c, &.{ "-o", "m", "m.o" }));
     // a zig-libs archive over iconv an -l finds (libxml2.a): a member's
     // string table names it (its symbol table, empty here, would not)
     try f.write(f.fmt("env/zig-libs/{s}/lib/libxml2.a", .{zt}), try ziglibs.testArchive(c.arena, &.{}, &.{try ziglibs.testObject(c.arena, "\x00xmlInit\x00libiconv_open\x00")}), .default_file);
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", bo, "-lxml2" }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-shared", "-o", "p.so", bo, "-lxml2" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-shared", "-o", "p.so", bo, "-lxml2", "-Wl,--strip-debug" }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-shared", "-o", "p.so", bo, "-lxml2" }));
     // a configure test compiled and linked at once: its source names iconv
     const conftest = f.path("obj/conftest.c");
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "conftest", conftest }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-o", "conftest", conftest }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-o", "conftest", conftest, "-Wl,--strip-debug" }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-o", "conftest", conftest }));
     // in a response file (rzig build's objects.rsp)
     try f.write("obj/objs.rsp", ao, .default_file);
     const rsp = f.fmt("@{s}", .{f.path("obj/objs.rsp")});
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", rsp }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-shared", "-o", "p.so", rsp }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-shared", "-o", "p.so", rsp, "-Wl,--strip-debug" }, env_l, env_i, &.{iconv} }), try argv(c, .c, &.{ "-shared", "-o", "p.so", rsp }));
     // once: the caller's own path kept
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "m", ao, iconv }, env_l, env_i }), try argv(c, .c, &.{ "-o", "m", ao, iconv }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-o", "m", ao, iconv, "-Wl,--strip-debug" }, env_l, env_i }), try argv(c, .c, &.{ "-o", "m", ao, iconv }));
     // none on a compile, -r, -nostdlib, or with no input
     for ([_]Args{ &.{ "-c", conftest }, &.{ "-r", "-o", "x.o", ao }, &.{ "-nostdlib", "-shared", "-o", "x.so", ao }, &.{"--version"} }) |x| {
         for (try argv(c, .c, x)) |w| try testing.expect(!mem.eql(u8, w, iconv));
@@ -1062,10 +1089,10 @@ test "unix zig-libs (b16 T9): -I/-L before the environment's, no rpath, the icon
     for ([_][]const u8{ "R_ZIG_ENV_LIBS", "R_ZIG_SYSTEM_LIBS" }) |v| {
         try f.env.put(v, "1");
         if (mem.eql(u8, v, "R_ZIG_ENV_LIBS")) {
-            try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, link, plain_l, plain_i }), try argv(c, .c, link));
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, link, &.{"-Wl,--strip-debug"}, plain_l, plain_i }), try argv(c, .c, link));
             const callers: Args = &.{ "-shared", "-o", "p.so", "a.o", f.fmt("-I{s}/include", .{zl}), "-L", f.fmt("{s}/lib", .{zl}), f.fmt("{s}/lib/libz.a", .{zl}), "-isystem", f.fmt("{s}/include/sub", .{zl}), f.fmt("-I{s}-x/include", .{zl}), f.fmt("-Wl,-L,{s}/lib", .{zl}), f.fmt("-Wl,-L{s}/lib", .{zl}), "-lz" };
             _ = f.takeWarnings();
-            try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", "a.o", f.fmt("-I{s}-x/include", .{zl}), "-lz" }, plain_l, plain_i }), try argv(c, .c, callers));
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-shared", "-o", "p.so", "a.o", f.fmt("-I{s}-x/include", .{zl}), "-lz", "-Wl,--strip-debug" }, plain_l, plain_i }), try argv(c, .c, callers));
             // a dropped archive warns without RZIG_TRACE (review finding 7)
             try testing.expect(mem.find(u8, f.takeWarnings(), f.fmt("warning: R_ZIG_ENV_LIBS on: {s}/lib/libz.a dropped (a zig-libs archive", .{zl})) != null);
             try f.env.put("RZIG_TRACE", "1");
@@ -1107,13 +1134,12 @@ test "linux C++ with zig's libc++ (an rzig built with linux-libcxx; b16 T9): no 
     c.linux_libcxx = true;
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_pre, &.{ "-c", "a.cpp" } }), try argv(c, .cxx, &.{ "-c", "a.cpp" }));
     const l = f.fmt("-L{s}", .{f.path("cxx/lib")});
-    const cxx_link = try mem.concat(c.arena, []const u8, &.{ cxx_pre, &.{"-Wl,--strip-debug"} });
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_link, &.{ "-shared", "-o", "p.so", "a.o", "-lc++", l } }), try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o", "-lstdc++", "-lstdc++fs" }));
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_link, &.{ "-shared", "-o", "p.so", "a.o", l } }), try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_pre, &.{ "-shared", "-o", "p.so", "a.o", "-lc++", "-Wl,--strip-debug", l } }), try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o", "-lstdc++", "-lstdc++fs" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_pre, &.{ "-shared", "-o", "p.so", "a.o", "-Wl,--strip-debug", l } }), try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }));
     // a C shared link (tok's cc-rs objects; CMake C targets): -lc++ last
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-shared", "-o", "p.so", "a.o", l, "-lc++" } }), try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-shared", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, "-lc++" } }), try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
     // a C executable (configure): nothing added
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, &.{ "-o", "conftest", "conftest.c", l } }), try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-o", "conftest", "conftest.c", "-Wl,--strip-debug", l } }), try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
     // R_ZIG_ENV_LIBS: today's libstdc++ line exactly
     try f.env.put("R_ZIG_ENV_LIBS", "1");
     try expectArgs(libstdcxx_compile, try argv(c, .cxx, &.{ "-c", "a.cpp" }));
@@ -1143,18 +1169,18 @@ test "conda env: rpath into its lib after its -L; missing directories add nothin
     const inc = f.fmt("-I{s}", .{f.path("env/include")});
     const l = f.fmt("-L{s}", .{f.path("env/lib")});
     const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-lz", l, rp, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o", "-lz" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-lz", "-Wl,--strip-debug", l, rp, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o", "-lz" }));
     // a package's own rpath and -L first (R2): its bundled libtbb.so.2
     // is found, at link and at load time, before the environment's
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-shared", "-Ltbb/lib", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-ltbb", l, rp, inc },
+        pre ++ &[_][]const u8{ "-shared", "-Ltbb/lib", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-ltbb", "-Wl,--strip-debug", l, rp, inc },
         try argv(c, .c, &.{ "-shared", "-Wl,-Ltbb/lib", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-ltbb" }),
     );
     try expectArgs(pre ++ &[_][]const u8{ "-c", "z.c", inc }, try argv(c, .c, &.{ "-c", "z.c" }));
     // no include/ (the wheel's r_zig/R): -L only; no omp.h: no -lomp
     c.self_exe = try tree(&f, "wheel", false, false);
     const wl = f.fmt("-L{s}", .{f.path("wheel/lib")});
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", wl }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug", wl }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
     try expectArgs(pre ++ &[_][]const u8{ "-fopenmp", "-c", "a.c" }, try argv(c, .c, &.{ "-fopenmp", "-c", "a.c" }));
 }
 
@@ -1169,10 +1195,10 @@ test "R_ZIG_ENV_RPATH: 0 drops a conda env's rpath, origin puts $ORIGIN in its p
     const l = f.fmt("-L{s}", .{f.path("env/lib")});
     const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
     try f.env.put("R_ZIG_ENV_RPATH", "0");
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-lz", l, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o", "-lz" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-lz", "-Wl,--strip-debug", l, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o", "-lz" }));
     // a package's own rpath is the package's: kept
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", l, inc },
+        pre ++ &[_][]const u8{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, inc },
         try argv(c, .c, &.{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o" }),
     );
     // R_ZIG_EXTRA_ENV's conda env loses its rpath too
@@ -1180,22 +1206,22 @@ test "R_ZIG_ENV_RPATH: 0 drops a conda env's rpath, origin puts $ORIGIN in its p
     try f.tmp.dir.createDirPath(testing.io, "extra/conda-meta");
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("extra"));
     const xl = f.fmt("-L{s}", .{f.path("extra/lib")});
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", l, xl, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-Wl,--strip-debug", l, xl, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o" }));
     _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
     // empty is unset, as everywhere in rzig; "1" keeps it
     inline for ([_][]const u8{ "", "1" }) |v| {
         try f.env.put("R_ZIG_ENV_RPATH", v);
-        try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", l, rp, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o" }));
+        try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-Wl,--strip-debug", l, rp, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o" }));
     }
     // origin: $ORIGIN once, before the environments' -L, on links only
     try f.env.put("R_ZIG_ENV_RPATH", "origin");
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("extra"));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-lz", "-Wl,-rpath,$ORIGIN", l, xl, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o", "-lz" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "z.so", "z.o", "-lz", "-Wl,--strip-debug", "-Wl,-rpath,$ORIGIN", l, xl, inc }, try argv(c, .c, &.{ "-shared", "-o", "z.so", "z.o", "-lz" }));
     try expectArgs(pre ++ &[_][]const u8{ "-c", "z.c", inc }, try argv(c, .c, &.{ "-c", "z.c" }));
     _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
     // a package's own rpath stays first
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-Wl,-rpath,$ORIGIN", l, inc },
+        pre ++ &[_][]const u8{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-Wl,--strip-debug", "-Wl,-rpath,$ORIGIN", l, inc },
         try argv(c, .c, &.{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o" }),
     );
 }
@@ -1226,19 +1252,19 @@ test "linux C++: libstdc++'s headers after the environments', its runtime on lin
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_head, &.{ "-nostdinc++", "-c", "a.cpp", inc }, hdr }), try argv(c, .cxx, &.{ "-c", "a.cpp" }));
     // a link: -nostdlib++, and the runtime by path, last
     try expectArgs(
-        try mem.concat(c.arena, []const u8, &.{ cxx_head, &.{ "-Wl,--strip-debug", "-nostdinc++", "-nostdlib++", "-shared", "-o", "p.so", "a.o", l, inc }, hdr, &.{ so, gcc_s } }),
+        try mem.concat(c.arena, []const u8, &.{ cxx_head, &.{ "-nostdinc++", "-nostdlib++", "-shared", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, inc }, hdr, &.{ so, gcc_s } }),
         try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }),
     );
     // a C link of C++ objects: -lstdc++ is the runtime, with libgcc_s
     // (zig would link its libunwind.a, and a throw aborts); -lgcc_s alone
-    try expectArgs(pre_link ++ &[_][]const u8{ "-o", "m", "m.o", "t.o", so, gcc_s, l, inc }, try argv(c, .c, &.{ "-o", "m", "m.o", "t.o", "-lstdc++" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "r.so", "a.o", gcc_s, l, inc }, try argv(c, .c, &.{ "-shared", "-o", "r.so", "a.o", "-lgcc_s" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-o", "m", "m.o", "t.o", so, gcc_s, "-Wl,--strip-debug", l, inc }, try argv(c, .c, &.{ "-o", "m", "m.o", "t.o", "-lstdc++" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "r.so", "a.o", gcc_s, "-Wl,--strip-debug", l, inc }, try argv(c, .c, &.{ "-shared", "-o", "r.so", "a.o", "-lgcc_s" }));
     // zig-cc with -x c++ is C++
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, &.{ "-nostdinc++", "-x", "c++", "-c", "a.c", inc }, hdr }), try argv(c, .c, &.{ "-x", "c++", "-c", "a.c" }));
     // no input: nothing added, and no headers needed
-    try expectArgs(cxx_head ++ &[_][]const u8{ "-Wl,--strip-debug", "--version", l, inc }, try argv(c, .cxx, &.{"--version"}));
+    try expectArgs(cxx_head ++ &[_][]const u8{ "--version", "-Wl,--strip-debug", l, inc }, try argv(c, .cxx, &.{"--version"}));
     c.self_exe = "/x/zig-out/bin/zig-cxx";
-    try expectArgs(cxx_head ++ &[_][]const u8{ "-Wl,--strip-debug", "-dumpversion" }, try argv(c, .cxx, &.{"-dumpversion"}));
+    try expectArgs(cxx_head ++ &[_][]const u8{ "-dumpversion", "-Wl,--strip-debug" }, try argv(c, .cxx, &.{"-dumpversion"}));
     // no headers anywhere: a compile stops with the compilers group's text
     try testing.expectError(error.NoLibstdcxx, argv(c, .cxx, &.{ "-c", "a.cpp" }));
     try testing.expect(mem.find(u8, f.takeWarnings(), "Compiling needs the r-zig compilers") != null);
@@ -1263,15 +1289,15 @@ test "R_ZIG_EXTRA_ENV: after R's own; with no R tree; the decoy never" {
     const inc = f.fmt("-I{s}", .{f.path("tree/include")});
     const l = f.fmt("-L{s}", .{f.path("tree/lib")});
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", l, el, erp, inc, einc, "-lomp" },
+        pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, el, erp, inc, einc, "-lomp" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }),
     );
     // a bare copy of rzig: the extra environment alone
     c.self_exe = "/x/zig-out/bin/zig-cc";
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "p.so", "a.o", el, erp, einc }, try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "p.so", "a.o", "-Wl,--strip-debug", el, erp, einc }, try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
     // and none at all: the caller's arguments only, CONDA_PREFIX or not
     _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
     try expectArgs(pre ++ &[_][]const u8{ "-fopenmp", "-c", "a.c" }, try argv(c, .c, &.{ "-fopenmp", "-c", "a.c" }));
     // linux C++ needs libstdc++'s headers and runtime: an environment
     // that is not the decoy
@@ -1303,12 +1329,12 @@ test "Windows: -idirafter, no rpath, -lz and -lomp through the environment's -L"
     const z = f.path("env/Library/lib/libz.dll.a");
     try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-c", "z.c", "-o", "z.o", "-idirafter", inc }, try argv(c, .c, &.{ "-c", "z.c", "-o", "z.o" }));
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", z, l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
+        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", z, "-Wl,-Brepro", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz" }),
     );
     // the caller's -lomp, resolved the same way; none added
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", omp, l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", omp, "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lomp" }),
     );
 }
@@ -1396,7 +1422,7 @@ test "Windows on ARM: the environment's headers and libraries; R_ZIG_FALLBACK_SO
     // Rtools' curl closure, in no -L directory, dropped; -lz and -lomp:
     // the environment's (libz.dll.a and libomp.lib by path)
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", omp, f.path("env/Library/lib/libz.dll.a"), l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
+        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", omp, f.path("env/Library/lib/libz.dll.a"), "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", "-lidn2", "-lomp", "-lz" }),
     );
     // conda-forge's real names: z.lib and libomp.lib. -lz is left to zig,
@@ -1406,7 +1432,7 @@ test "Windows on ARM: the environment's headers and libraries; R_ZIG_FALLBACK_SO
     try f.touch("env/Library/lib/z.lib");
     try f.touch("env/Library/include/omp.h");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz", "-Wl,-Brepro", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -1414,13 +1440,13 @@ test "Windows on ARM: the environment's headers and libraries; R_ZIG_FALLBACK_SO
     try f.tmp.dir.deleteFile(testing.io, "env/Library/include/omp.h");
     try f.tmp.dir.deleteFile(testing.io, "env/Library/lib/libomp.lib");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }),
     );
     // an import library in the environment's lib/: by path
     try f.touch("env/Library/lib/libboost_thread-mt-a64.dll.a");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-o", "pkg.dll", "a.o", f.path("env/Library/lib/libboost_thread-mt-a64.dll.a"), l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", f.path("env/Library/lib/libboost_thread-mt-a64.dll.a"), "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-o", "pkg.dll", "a.o", "-lboost_thread-mt-a64" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -1438,14 +1464,14 @@ test "the toolchain's openmp/: headers on every call, -lomp on -fopenmp links, o
     const l = f.fmt("-L{s}", .{f.path("tree/lib")});
     const oinc = f.fmt("-I{s}", .{f.path("tree/lib/R/bin/toolchain/openmp/include")});
     // minimal: no libomp in the base, so nothing from openmp/
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", l }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug", l }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
     try expectArgs(pre ++ &[_][]const u8{ "-fopenmp", "-c", "a.c" }, try argv(c, .c, &.{ "-fopenmp", "-c", "a.c" }));
     // slim and full: libomp.so in <top>/lib, where -lomp then finds it
     try f.touch("tree/lib/libomp.so");
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", l, oinc, "-lomp" }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, oinc, "-lomp" }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
     try expectArgs(pre ++ &[_][]const u8{ "-c", "a.c", oinc }, try argv(c, .c, &.{ "-c", "a.c" }));
     // the caller's own -lomp: none added
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "dt.so", "a.o", "-lomp", l, oinc }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "dt.so", "a.o", "-lomp" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "dt.so", "a.o", "-lomp", "-Wl,--strip-debug", l, oinc }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "dt.so", "a.o", "-lomp" }));
     // after R's own environment's headers, before R_ZIG_EXTRA_ENV's
     try f.touch("tree/include/zlib.h");
     _ = try tree(&f, "env", true, true);
@@ -1466,16 +1492,16 @@ test "Windows: the toolchain's openmp/: -idirafter, -L openmp/lib and libomp.lib
     for ([_][]const u8{ "env/Library/lib/R/bin/toolchain/gcc.exe", "env/Library/lib/R/bin/toolchain/openmp/include/omp.h", "env/Library/lib/R/bin/toolchain/openmp/lib/libomp.lib" }) |p| try f.touch(p);
     c.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
     const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
-    const implib: Args = &.{ "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro" };
+    const implib: Args = &.{ "-Xlinker", "--out-implib=pkg.dll.rzig.lib" };
     const l = f.fmt("-L{s}", .{f.path("env/Library/lib")});
     const ol = f.fmt("-L{s}", .{f.path("env/Library/lib/R/bin/toolchain/openmp/lib")});
     const oinc = f.path("env/Library/lib/R/bin/toolchain/openmp/include");
     const omp = f.path("env/Library/lib/R/bin/toolchain/openmp/lib/libomp.lib");
     // no libomp.dll beside R.dll: nothing from openmp/
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }), try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }), try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }));
     try f.touch("env/Library/lib/R/bin/x64/libomp.dll");
     try expectArgs(
-        try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", l, ol, "-idirafter", oinc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
+        try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, ol, "-idirafter", oinc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
         try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }),
     );
     // a compile: the headers only
@@ -1490,7 +1516,7 @@ test "Windows: R's target, the Fortran runtime before the -l lookup" {
     try f.touch("d/libz.dll.a");
     const l = f.fmt("-L{s}", .{f.path("d")});
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-o", "pkg.dll", "a.o", l, f.path("d/libz.dll.a"), "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", l, f.path("d/libz.dll.a"), "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(&f.ctx, .c, &.{ "-shared", "-o", "pkg.dll", "a.o", l, "-lz", "-lflang_rt.runtime" }),
     );
 }
@@ -1510,10 +1536,10 @@ test "every OS: -lgfortran and -lquadmath link flang's runtime, once; no gfortra
     try f.write("bin/gfortran", f.fmt("#!/bin/sh\n: > '{s}'\necho '{s}'\n", .{ f.path("gfortran-ran"), f.path("gcc/libgfortran.dll.a") }), .fromMode(0o755));
     try f.env.put("PATH", f.path("bin"));
     const mac: Args = &.{ "-target", (if (builtin.cpu.arch == .aarch64) "aarch64" else "x86_64") ++ "-native.13.0" };
-    const targets = [_]struct { os: Ctx.Os, target: Args, strip: Args = &.{}, implib: Args = &.{}, ws2: Args = &.{} }{
-        .{ .os = .linux, .target = &.{ "-target", linux_target }, .strip = &.{"-Wl,--strip-debug"} },
-        .{ .os = .macos, .target = mac, .strip = &.{"-Wl,--strip-debug"} },
-        .{ .os = .windows, .target = &.{ "-target", win_target, windows.iec_60559_types }, .implib = &.{ "-Xlinker", "--out-implib=p.so.rzig.lib", "-Wl,-Brepro" }, .ws2 = &.{ "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" } },
+    const targets = [_]struct { os: Ctx.Os, target: Args, tail: Args = &.{}, implib: Args = &.{}, ws2: Args = &.{} }{
+        .{ .os = .linux, .target = &.{ "-target", linux_target }, .tail = &.{"-Wl,--strip-debug"} },
+        .{ .os = .macos, .target = mac, .tail = &.{"-Wl,--strip-debug"} },
+        .{ .os = .windows, .target = &.{ "-target", win_target, windows.iec_60559_types }, .tail = &.{"-Wl,-Brepro"}, .implib = &.{ "-Xlinker", "--out-implib=p.so.rzig.lib" }, .ws2 = &.{ "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" } },
     };
     for (targets) |t| {
         c.os = t.os;
@@ -1521,13 +1547,13 @@ test "every OS: -lgfortran and -lquadmath link flang's runtime, once; no gfortra
         // R CMD SHLIB's link of a package whose Makevars was written for
         // gcc (PKG_LIBS = -lgfortran -lquadmath), then $(FLIBS)
         try expectArgs(
-            try mem.concat(c.arena, []const u8, &.{ head, t.target, t.strip, t.implib, &.{ "-shared", "-o", "p.so", "a.o", "-L/r/lib", rt, "-lm" }, t.ws2 }),
+            try mem.concat(c.arena, []const u8, &.{ head, t.target, t.implib, &.{ "-shared", "-o", "p.so", "a.o", "-L/r/lib", rt, "-lm" }, t.tail, t.ws2 }),
             try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o", "-L/r/lib", "-lgfortran", "-lquadmath", "-lflang_rt.runtime", "-lm" }),
         );
         // either alone
         for ([_][]const u8{ "-lgfortran", "-lquadmath" }) |l| {
             try expectArgs(
-                try mem.concat(c.arena, []const u8, &.{ head, t.target, t.strip, t.implib, &.{ "-shared", "-o", "p.so", "a.o", rt }, t.ws2 }),
+                try mem.concat(c.arena, []const u8, &.{ head, t.target, t.implib, &.{ "-shared", "-o", "p.so", "a.o", rt }, t.tail, t.ws2 }),
                 try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o", l }),
             );
         }
@@ -1552,7 +1578,7 @@ test "macOS: target, SONAME, -l de-duplicated with the environment's, SDK -L las
     const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
     const t: Args = &.{ "-target", (if (builtin.cpu.arch == .aarch64) "aarch64" else "x86_64") ++ "-native.13.0", "-F/SDK/System/Library/Frameworks" };
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-Wl,--strip-debug", "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", l, rp, inc, "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-lR", "-lflang_rt.runtime", "-lomp" }),
     );
     // data.table: -lomp added once, then no second from the caller's; compiles get no SDK -L
@@ -1561,7 +1587,7 @@ test "macOS: target, SONAME, -l de-duplicated with the environment's, SDK -L las
         try argv(c, .cxx, &.{ "-Xclang", "-fopenmp", "-c", "a.cpp" }),
     );
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,--strip-debug", "-dynamiclib", "-o", "p.so", "a.o", "-L/env/lib", "-lomp", "-fopenmp", l, rp, inc, "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", "-L/env/lib", "-lomp", "-fopenmp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-dynamiclib", "-o", "p.so", "a.o", "-L/env/lib", "-lomp", "-fopenmp", "-lomp" }),
     );
     // a version query: -c, so zig writes no a.o, and no link flags
@@ -1572,7 +1598,7 @@ test "macOS: target, SONAME, -l de-duplicated with the environment's, SDK -L las
     // a standalone tree: its -L before the SDK's, so its libz wins
     c.self_exe = try tree(&f, "tree", false, false);
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,--strip-debug", "-dynamiclib", "-o", "z.so", "z.o", "-lz", f.fmt("-L{s}", .{f.path("tree/lib")}), "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "z.so", "z.o", "-lz", "-Wl,--strip-debug", f.fmt("-L{s}", .{f.path("tree/lib")}), "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-dynamiclib", "-o", "z.so", "z.o", "-lz", "-lz" }),
     );
 }
@@ -1609,15 +1635,22 @@ test "linux links without a -g option or an object with debug info: --strip-debu
     defer f.deinit();
     const c = &f.ctx;
     // a package's library and an executable (configure's, CMake's), C and C++
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
-    try expectArgs(pre_link ++ &[_][]const u8{ "-o", "conftest", "conftest.c" }, try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
-    // C++: libstdc++'s flags come after it (libstdcxx.zig)
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-o", "conftest", "conftest.c", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
+    // C++: right after the caller's words, libstdc++'s flags after it
+    // (libstdcxx.zig)
     _ = try cxxEnv(&f);
-    try testing.expectEqualStrings("-Wl,--strip-debug", (try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }))[pre.len]);
+    {
+        const got = try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" });
+        const i = for (got, 0..) |x, k| {
+            if (mem.eql(u8, x, "a.o")) break k;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqualStrings("-Wl,--strip-debug", got[i + 1]);
+    }
     _ = f.env.swapRemove("R_ZIG_EXTRA_ENV");
     // before the caller's arguments
     try expectArgs(
-        pre ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-Wl,--undefined-version", "-Wl,--strip-debug", "-shared", "-Wl,--version-script=v", "-o", "libx.so", "a.o" },
+        pre ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-Wl,--undefined-version", "-shared", "-Wl,--version-script=v", "-o", "libx.so", "a.o", "-Wl,--strip-debug" },
         try argv(c, .c, &.{ "-shared", "-Wl,--version-script=v", "-o", "libx.so", "a.o" }),
     );
     // any -g option on the link line keeps the debug info, -g0 included
@@ -1628,7 +1661,7 @@ test "linux links without a -g option or an object with debug info: --strip-debu
         );
     }
     // an input object with debug info keeps it: -g on the compile lines
-    // only (pkgbuild's compile_dll(debug = TRUE)); strip.zig
+    // only (pkgbuild's compile_dll(debug = TRUE)); sharedRules
     try f.write("dbg.o", @embedFile("testdata/f-g.o"), .default_file);
     const dbg = f.path("dbg.o");
     try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "p.so", "a.o", dbg, "-lR" }, try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o", dbg, "-lR" }));
@@ -1638,7 +1671,7 @@ test "linux links without a -g option or an object with debug info: --strip-debu
         try expectArgs(p ++ &[_][]const u8{ only, "a.c" }, try argv(c, .c, &.{ only, "a.c" }));
     }
     // a command that links nothing gets it too; zig ignores it there
-    try expectArgs(pre_link ++ &[_][]const u8{"--version"}, try argv(c, .c, &.{"--version"}));
+    try expectArgs(pre ++ &[_][]const u8{ "--version", "-Wl,--strip-debug" }, try argv(c, .c, &.{"--version"}));
     // Windows: none (macOS: the next test)
     c.os = .windows;
     for ([_]Args{ &.{ "-shared", "-o", "p.so", "a.o" }, &.{ "-o", "prog", "a.o" } }) |args| {
@@ -1678,26 +1711,30 @@ test "macOS links without a -g option or an object with debug info: --strip-debu
     // no SDK (the fixture's xcrun runs nothing): macOS's target alone
     const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time" };
     const t: Args = &.{ "-target", (if (builtin.cpu.arch == .aarch64) "aarch64" else "x86_64") ++ "-native.13.0" };
-    const strip_g0 = head ++ &[_][]const u8{"-g0"} ++ t ++ &[_][]const u8{"-Wl,--strip-debug"};
+    const g0 = head ++ &[_][]const u8{"-g0"} ++ t;
+    const strip: Args = &.{"-Wl,--strip-debug"};
     // R CMD SHLIB's link (SHLIB_LDFLAGS), an executable, C and C++
     const shlib: Args = &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-o", "pkg.so", "a.o", "-L/r/lib", "-lR" };
-    try expectArgs(strip_g0 ++ shlib, try argv(c, .c, shlib));
-    try expectArgs(strip_g0 ++ &[_][]const u8{ "-o", "conftest", "conftest.c" }, try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
-    try testing.expectEqualStrings("-Wl,--strip-debug", (try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }))[strip_g0.len - 1]);
+    try expectArgs(g0 ++ shlib ++ strip, try argv(c, .c, shlib));
+    try expectArgs(g0 ++ &[_][]const u8{ "-o", "conftest", "conftest.c" } ++ strip, try argv(c, .c, &.{ "-o", "conftest", "conftest.c" }));
+    {
+        const got = try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expectEqualStrings("-Wl,--strip-debug", got[got.len - 1]);
+    }
     // after the SONAME
-    try expectArgs(head ++ &[_][]const u8{"-g0"} ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-Wl,--strip-debug", "-shared", "-o", "libx.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-o", "libx.so", "a.o" }));
+    try expectArgs(head ++ &[_][]const u8{"-g0"} ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-shared", "-o", "libx.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "libx.so", "a.o" }));
     // any -g option on the link line keeps the debug map, -g0 included
     for ([_][]const u8{ "-g", "-g0", "-g3", "-gdwarf-4", "-gline-tables-only" }) |g| {
         try expectArgs(head ++ t ++ &[_][]const u8{ "-dynamiclib", g, "-o", "p.so", "a.o" }, try argv(c, .c, &.{ "-dynamiclib", g, "-o", "p.so", "a.o" }));
     }
     // an input object with debug info keeps it (a Mach-O object's
-    // __debug_info); strip.zig
+    // __debug_info); sharedRules
     try f.write("dbg.o", @embedFile("testdata/f-g-macos.o"), .default_file);
     try f.write("nodbg.o", @embedFile("testdata/f-g0-macos.o"), .default_file);
     const dbg = f.path("dbg.o");
     const nodbg = f.path("nodbg.o");
     try expectArgs(head ++ &[_][]const u8{"-g0"} ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", nodbg, dbg, "-lR" }, try argv(c, .c, &.{ "-dynamiclib", "-o", "p.so", nodbg, dbg, "-lR" }));
-    try expectArgs(strip_g0 ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", nodbg, "-lR" }, try argv(c, .c, &.{ "-dynamiclib", "-o", "p.so", nodbg, "-lR" }));
+    try expectArgs(g0 ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", nodbg, "-lR" } ++ strip, try argv(c, .c, &.{ "-dynamiclib", "-o", "p.so", nodbg, "-lR" }));
     // compiles and a version query (-c added): none
     try expectArgs(head ++ &[_][]const u8{"-g0"} ++ t ++ &[_][]const u8{ "-c", "a.c" }, try argv(c, .c, &.{ "-c", "a.c" }));
     try expectArgs(head ++ &[_][]const u8{"-g0"} ++ t ++ &[_][]const u8{ "--version", "-c" }, try argv(c, .c, &.{"--version"}));
@@ -1710,19 +1747,19 @@ test "linux links with a version script: --undefined-version, before the caller'
     const c = &f.ctx;
     // oneTBB's tbbmalloc
     try expectArgs(
-        pre ++ &[_][]const u8{ "-Wl,-soname,libtbbmalloc.so.2", "-Wl,--undefined-version", "-Wl,--strip-debug", "-shared", "-Wl,--version-script=tbbmalloc.def", "-o", "libtbbmalloc.so.2", "a.o" },
+        pre ++ &[_][]const u8{ "-Wl,-soname,libtbbmalloc.so.2", "-Wl,--undefined-version", "-shared", "-Wl,--version-script=tbbmalloc.def", "-o", "libtbbmalloc.so.2", "a.o", "-Wl,--strip-debug" },
         try argv(c, .c, &.{ "-shared", "-Wl,--version-script=tbbmalloc.def", "-o", "libtbbmalloc.so.2", "a.o" }),
     );
     // every spelling; the caller's own --no-undefined-version comes later and wins
     for ([_][]const u8{ "-Wl,--version-script,v.map", "-Wl,-version-script=v.map" }) |vs| {
-        try expectArgs(pre ++ &[_][]const u8{ "-Wl,--undefined-version", "-Wl,--strip-debug", "-shared", vs, "-o", "p.so", "a.o" }, try argv(c, .c, &.{ "-shared", vs, "-o", "p.so", "a.o" }));
+        try expectArgs(pre ++ &[_][]const u8{ "-Wl,--undefined-version", "-shared", vs, "-o", "p.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", vs, "-o", "p.so", "a.o" }));
     }
     try expectArgs(
-        pre ++ &[_][]const u8{ "-Wl,--undefined-version", "-Wl,--strip-debug", "-shared", "-Xlinker", "--version-script", "-Xlinker", "v.map", "-Wl,--no-undefined-version", "-o", "p.so" },
+        pre ++ &[_][]const u8{ "-Wl,--undefined-version", "-shared", "-Xlinker", "--version-script", "-Xlinker", "v.map", "-Wl,--no-undefined-version", "-o", "p.so", "-Wl,--strip-debug" },
         try argv(c, .c, &.{ "-shared", "-Xlinker", "--version-script", "-Xlinker", "v.map", "-Wl,--no-undefined-version", "-o", "p.so" }),
     );
     // no version script, a compile, macOS and Windows: nothing
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "p.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "p.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" }));
     try expectArgs(pre ++ &[_][]const u8{ "-Wl,--version-script=v.map", "-c", "a.c" }, try argv(c, .c, &.{ "-Wl,--version-script=v.map", "-c", "a.c" }));
     for ([_]Ctx.Os{ .macos, .windows }) |os| {
         c.os = os;
@@ -1779,17 +1816,17 @@ test "linker options zig cannot take, through the whole line" {
     const c = &f.ctx;
     // RcppParallel's bundled TBB through CMake, then its PKG_LIBS
     try expectArgs(
-        pre ++ &[_][]const u8{ "-Wl,-soname,libtbb.so.2", "-Wl,--undefined-version", "-Wl,--strip-debug", "-shared", "-Xlinker", "--dependency-file=CMakeFiles/tbb.dir/link.d", "-Wl,--version-script=tbb.def", "-o", "libtbb.so.2", "a.o" },
+        pre ++ &[_][]const u8{ "-Wl,-soname,libtbb.so.2", "-Wl,--undefined-version", "-shared", "-Xlinker", "--dependency-file=CMakeFiles/tbb.dir/link.d", "-Wl,--version-script=tbb.def", "-o", "libtbb.so.2", "a.o", "-Wl,--strip-debug" },
         try argv(c, .c, &.{ "-shared", "-Xlinker", "--dependency-file=CMakeFiles/tbb.dir/link.d", "-Wl,--version-script=tbb.def", "-o", "libtbb.so.2", "a.o" }),
     );
     try expectArgs(
-        pre_link ++ &[_][]const u8{ "-shared", "-o", "RcppParallel.so", "a.o", "-Ltbb/build/lib_release", "-ltbb", "-ltbbmalloc" },
+        pre ++ &[_][]const u8{ "-shared", "-o", "RcppParallel.so", "a.o", "-Ltbb/build/lib_release", "-ltbb", "-ltbbmalloc", "-Wl,--strip-debug" },
         try argv(c, .c, &.{ "-shared", "-o", "RcppParallel.so", "a.o", "-Wl,-Ltbb/build/lib_release", "-ltbb", "-ltbbmalloc" }),
     );
     // StanHeaders' Makevars.win
     c.os = .windows;
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=StanHeaders.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-o", "StanHeaders.dll", "a.o", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
+        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=StanHeaders.dll.rzig.lib", "-shared", "-o", "StanHeaders.dll", "a.o", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-Wl,--allow-multiple-definition", "-o", "StanHeaders.dll", "a.o" }),
     );
 }
@@ -1803,13 +1840,15 @@ test "every OS: an archive input without zig's extension goes as a copy named .a
     try f.write("deps/v8_monolith", "!<arch>\nmember data", .default_file);
     // V8's link line on macOS
     const got = try argv(c, .cxx, &.{ "-dynamiclib", "-o", "V8.so", "a.o", f.path("deps/v8_monolith"), "-lR" });
-    try testing.expectEqualStrings(f.path("cache/r-zig/archive-7c6d5f344466ae401a4452a2a4a40ec7/v8_monolith.a"), got[got.len - 2]);
+    try testing.expectEqualStrings(f.path("cache/r-zig/archive-7c6d5f344466ae401a4452a2a4a40ec7/v8_monolith.a"), got[got.len - 3]);
     for ([_]Ctx.Os{ .linux, .windows }) |os| {
         c.os = os;
         const l = try argv(c, .c, &.{ "-shared", "-o", "p.so", f.path("deps/v8_monolith") });
-        // Windows: then its default system libraries (windows.defaultLibs)
-        // and the unwinder of a C link (windows.unwinder)
-        const tail: usize = if (os == .windows) 4 else 0;
+        // then the shared rules' word (linux's -Wl,--strip-debug,
+        // Windows' -Wl,-Brepro); Windows: then its default system
+        // libraries (windows.defaultLibs) and the unwinder of a C link
+        // (windows.unwinder)
+        const tail: usize = if (os == .windows) 5 else 1;
         try testing.expect(mem.endsWith(u8, l[l.len - 1 - tail], "/v8_monolith.a"));
     }
 }
@@ -1860,9 +1899,9 @@ test "linux shared links: the finalization object first among the inputs; nothin
     const fini = f.path("tc/dso_fini.o");
     // after the SONAME and --undefined-version, before the caller's
     // arguments (and an -x it may give)
-    try expectArgs(pre_link ++ &[_][]const u8{ fini, "-shared", "-o", "pkg.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ fini, "-shared", "-o", "pkg.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
     try expectArgs(
-        pre ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-Wl,--undefined-version", "-Wl,--strip-debug", fini, "-x", "c", "-shared", "-Wl,--version-script=v", "-o", "libx.so", "x.c" },
+        pre ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-Wl,--undefined-version", fini, "-x", "c", "-shared", "-Wl,--version-script=v", "-o", "libx.so", "x.c", "-Wl,--strip-debug" },
         try argv(c, .c, &.{ "-x", "c", "-shared", "-Wl,--version-script=v", "-o", "libx.so", "x.c" }),
     );
     // executables, links that bring their own startup files, compiles
@@ -1870,7 +1909,7 @@ test "linux shared links: the finalization object first among the inputs; nothin
         &.{ "-o", "prog", "a.o" },
         &.{ "-shared", "-nostartfiles", "-o", "p.so", "crtbeginS.o", "a.o", "crtendS.o" },
         &.{ "-shared", "-nostdlib", "-o", "p.so", "a.o" },
-    }) |args| try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre_link, args }), try argv(c, .c, args));
+    }) |args| try expectArgs(try mem.concat(c.arena, []const u8, &.{ pre, args, &.{"-Wl,--strip-debug"} }), try argv(c, .c, args));
     try expectArgs(pre ++ &[_][]const u8{ "-shared", "-c", "a.c", "-o", "a.o" }, try argv(c, .c, &.{ "-shared", "-c", "a.c", "-o", "a.o" }));
     // macOS and Windows: none
     for ([_]Ctx.Os{ .macos, .windows }) |os| {
@@ -1967,7 +2006,7 @@ test "a link object missing beside rzig: the link goes on without it, with a war
     // a zig that would fail to run: the object is never compiled now
     c.zig = &.{f.path("no/zig")};
     c.self_exe = f.path("tc/zig-cc");
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
     try testing.expectEqualStrings(f.fmt("rzig-test: warning: no {s}: this library's static destructors may run after it is unloaded\n", .{f.path("tc/dso_fini.o")}), f.takeWarnings());
     // nothing written anywhere: no cache, no object
     try testing.expect(!c.exists(f.path("tc")));
@@ -1987,7 +2026,7 @@ test "a link object missing beside rzig: the link goes on without it, with a war
     // rzig's directory unknown: none, and no warning
     c.self_exe = null;
     c.os = .linux;
-    try expectArgs(pre_link ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "a.o" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
+    try expectArgs(pre ++ &[_][]const u8{ "-shared", "-o", "pkg.so", "a.o", "-Wl,--strip-debug" }, try argv(c, .c, &.{ "-shared", "-o", "pkg.so", "a.o" }));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 
@@ -2008,7 +2047,7 @@ test "Windows: -target names R's arch, x86_64 and aarch64, on compiles and links
         try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, &.{ "-O2", "-c", "a.c", "-o", "a.o" } }), try argv(c, .c, &.{ "-O2", "-c", "a.c", "-o", "a.o" }));
         const stub: Args = &.{f.path(if (arch == .x86_64) "tc/cfguard.o" else "tc/clear_cache.o")};
         try expectArgs(
-            try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=p.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-o", "p.dll", "a.o", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" } }),
+            try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=p.dll.rzig.lib", "-shared", "-o", "p.dll", "a.o", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" } }),
             try argv(c, .c, &.{ "-shared", "-o", "p.dll", "a.o" }),
         );
         // a caller's own -target comes after R's, so zig takes it
@@ -2033,15 +2072,15 @@ test "Windows links: the CFG stub and the import library before the caller's arg
     // magick's link, and an executable (CMake's): the default libraries
     // on the DLL only
     try expectArgs(
-        try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=magick.dll.rzig.lib", "-Wl,-Brepro", "-shared", "-s", "-o", "magick.dll", "tmp.def", "a.o", "-lrsvg-2", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
+        try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=magick.dll.rzig.lib", "-shared", "-s", "-o", "magick.dll", "tmp.def", "a.o", "-lrsvg-2", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
         try argv(c, .cxx, &.{ "-shared", "-s", "-o", "magick.dll", "tmp.def", "a.o", "-lrsvg-2" }),
     );
-    try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=cmTC_1.exe.rzig.lib", "-Wl,-Brepro", "-o", "cmTC_1.exe", "a.obj" } }), try argv(c, .cxx, &.{ "-o", "cmTC_1.exe", "a.obj" }));
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=cmTC_1.exe.rzig.lib", "-o", "cmTC_1.exe", "a.obj", "-Wl,-Brepro" } }), try argv(c, .cxx, &.{ "-o", "cmTC_1.exe", "a.obj" }));
     // R CMD INSTALL --use-LTO (LTO_OPT=-flto): the compile keeps it, the
     // link drops it, after exeSuffix's name
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, &.{ "-O2", "-flto", "-c", "f.cpp", "-o", "f.o" } }), try argv(c, .cxx, &.{ "-O2", "-flto", "-c", "f.cpp", "-o", "f.o" }));
     try expectArgs(
-        try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=px.exe.rzig.lib", "-Wl,-Brepro", "-O2", "-o", "px.exe", "f.o" } }),
+        try mem.concat(c.arena, []const u8, &.{ head, stub, &.{ "-Xlinker", "--out-implib=px.exe.rzig.lib", "-O2", "-o", "px.exe", "f.o", "-Wl,-Brepro" } }),
         try argv(c, .cxx, &.{ "-flto", "-O2", "-o", "px", "f.o", "-flto=thin" }),
     );
     // what main.zig's run deletes after each link: the import libraries
@@ -2101,13 +2140,7 @@ test "Windows: rustc's build-script and proc-macro links through the whole line,
     // -lws2_32 or second -lunwind (an executable, -nodefaultlibs)
     c.arch = .x86_64;
     const exe = "C:/p/target/release/build/x/build_script_build-1.exe";
-    try expectArgs(&.{
-        "cc",                                                                           "-fno-sanitize=undefined", "-mcpu=baseline",                                "-Wno-error=date-time",                                        "-g0",                    "-target",                        "x86_64-windows-gnu", windows.iec_60559_types,
-        f.path("tc/cfguard.o"),                                                         "-Xlinker",                "--out-implib=" ++ exe ++ ".rzig.lib",           "-Wl,-Brepro",                                                 "-fno-use-linker-plugin", "-Wl,--dynamicbase",              "-m64",               "C:/t/rustc1/symbols.o",
-        "C:/p/target/release/build/x/build_script_build-1.build_script_build.0.rcgu.o", "-L",                      "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib/libstd-1.rlib", "-lkernel32",             "-lapi-ms-win-core-synch-l1-2-0", "-lntdll",            "-lunwind",
-        "-lmingwex",                                                                    "-lmingw32",               "-lgcc",                                         "-lmingwex",                                                   "-luser32",               "-lkernel32",                     "-nodefaultlibs",     "-o",
-        exe,                                                                            "-Wl,--gc-sections",
-    }, try argv(c, .c, &.{
+    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", "x86_64-windows-gnu", windows.iec_60559_types, f.path("tc/cfguard.o"), "-Xlinker", "--out-implib=" ++ exe ++ ".rzig.lib", "-fno-use-linker-plugin", "-Wl,--dynamicbase", "-m64", "C:/t/rustc1/symbols.o", "C:/p/target/release/build/x/build_script_build-1.build_script_build.0.rcgu.o", "-L", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib/libstd-1.rlib", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lntdll", "-lunwind", "-lmingwex", "-lmingw32", "-lgcc", "-lmingwex", "-luser32", "-lkernel32", "-nodefaultlibs", "-o", exe, "-Wl,--gc-sections", "-Wl,-Brepro" }, try argv(c, .c, &.{
         "-fno-use-linker-plugin",                                                       "-Wl,--dynamicbase", "-Wl,--disable-auto-image-base",                 "-m64",                                                        "C:/t/rustc1/symbols.o",
         "C:/p/target/release/build/x/build_script_build-1.build_script_build.0.rcgu.o", "-L",                "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib/libstd-1.rlib", "-lkernel32",
         "-lsynchronization",                                                            "-lntdll",           "-lgcc_eh",                                      "-l:libpthread.a",                                             "-lmsvcrt",
@@ -2120,12 +2153,7 @@ test "Windows: rustc's build-script and proc-macro links through the whole line,
     // input, -lunwind for --unwindlib, no -nolibc, then the default
     // libraries of a DLL
     c.arch = .aarch64;
-    try expectArgs(&.{
-        "cc",                       "-fno-sanitize=undefined",        "-mcpu=baseline", "-Wno-error=date-time", "-g0",                                     "-target",                  "aarch64-windows-gnu",  windows.iec_60559_types,
-        f.path("tc/clear_cache.o"), "-Wl,-Brepro",                    "-lunwind",       "-static-libgcc",       "C:/t/rustc2/symbols.o",                   "C:/p/deps/m-1.m.0.rcgu.o", "C:/t/rustc2/list.def", "-lkernel32",
-        "-lmingw32",                "-lmingwex",                      "-luser32",       "-shared",              "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o",                       "C:/p/deps/m-1.dll",    "-lws2_32",
-        "-lkernel32",               "-lapi-ms-win-core-synch-l1-2-0",
-    }, try argv(c, .c, &.{ "-nolibc", "--unwindlib=libunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "-Wl,C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-lmsvcrt", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll" }));
+    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", "aarch64-windows-gnu", windows.iec_60559_types, f.path("tc/clear_cache.o"), "-lunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" }, try argv(c, .c, &.{ "-nolibc", "--unwindlib=libunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "-Wl,C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-lmsvcrt", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll" }));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 
@@ -2143,9 +2171,9 @@ test "rustc's response file through the whole line: zig gets rzig's, with every 
     try expectArgs(&.{ "cc", f.fmt("@{s}.rzig", .{rsp}) }, got);
     const response = @import("response.zig");
     try expectArgs(&.{
-        "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time",                 "-g0",         "-target",                "x86_64-windows-gnu",              windows.iec_60559_types,
-        f.path("tc/cfguard.o"),    "-Xlinker",       "--out-implib=C:\\p\\b-1.exe.rzig.lib", "-Wl,-Brepro", "-fno-use-linker-plugin", "C:\\Users\\R user\\t\\symbols.o", "-lunwind",
-        "-nodefaultlibs",          "-o",             "C:\\p\\b-1.exe",
+        "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time",                 "-g0",                    "-target",                         "x86_64-windows-gnu", windows.iec_60559_types,
+        f.path("tc/cfguard.o"),    "-Xlinker",       "--out-implib=C:\\p\\b-1.exe.rzig.lib", "-fno-use-linker-plugin", "C:\\Users\\R user\\t\\symbols.o", "-lunwind",           "-nodefaultlibs",
+        "-o",                      "C:\\p\\b-1.exe", "-Wl,-Brepro",
     }, try response.expand(c, got[1..]));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
