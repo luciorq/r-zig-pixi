@@ -83,6 +83,7 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
         .strip = optimize != .debug,
     });
     mod.addOptions("build_options", options);
+    addMachoExports(b, dir, mod);
     const exe = b.addExecutable(.{ .name = "rzig", .root_module = mod });
     var bin = exe.getEmittedBin();
     if (target.result.os.tag == .macos) {
@@ -182,6 +183,14 @@ pub fn markerObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Re
     return .{ .name = marker_stem ++ ".o", .file = obj.getEmittedBin() };
 }
 
+/// zigbuild/tools/macho_exports.zig, beside rzig's directory, as the
+/// module `macho_exports`: its --drop cut of a Mach-O export trie, which
+/// rzig applies to macOS package links (ziglibs.hideMachoExports; wave
+/// 17, M3 b).
+fn addMachoExports(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) void {
+    mod.addAnonymousImport("macho_exports", .{ .root_source_file = dir.path(b, "../macho_exports.zig") });
+}
+
 /// The marker object's name (compiler.zig's cxx_marker).
 pub const marker_stem = "cxx_libcxx";
 
@@ -198,6 +207,7 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
         .optimize = .debug,
     });
     mod.addOptions("build_options", options);
+    addMachoExports(b, dir, mod);
     // tier1.zig's scheduler tests run this compiler and linker stand-in
     // (testdata/fake_cc.zig), embedded: a program, not a shell script, so
     // they run on Windows too, and wherever the test binary is copied

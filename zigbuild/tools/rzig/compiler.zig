@@ -47,8 +47,9 @@ pub const Lang = enum { c, cxx };
 ///          -lapi-ms-win-core-synch-l1-2-0] [Windows C image link:
 ///          -lunwind] [linux C++: libstdc++'s
 ///          headers, -D_GLIBCXX_SYSHDR, its runtime's paths | linux-libcxx
-///          C shared link: -lc++] [linux and macOS link: zig-libs'
-///          libiconv.a]
+///          C shared link: -lc++] [linux and macOS link: the closure
+///          of each zig-libs archive a bare -l binds (ziglibs.closure),
+///          zig-libs' libiconv.a]
 ///          [-L<SDK>/usr/lib | linux, R_ZIG_SYSTEM_LIBS: -idirafter
 ///          /usr/include/<multiarch> -idirafter /usr/include, links: the
 ///          host's library directories' -L]
@@ -141,6 +142,11 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // (b16 T9 R5: a pkg-config answer from an R CMD whose shell had not
     // seen the switch, set only in ~/.Renviron)
     if (envlibs.on(ctx)) args = try dropZigLibs(ctx, args);
+    // ... but zlib stays zig-zlib's (D9): its two headers before the
+    // environments' -I, -lz its libz.a
+    if (envlibs.on(ctx)) if (try ziglibs.zigZlib(ctx)) |zl| {
+        args = try ziglibs.envZlib(ctx, args, zl);
+    };
     args = try envFlags(ctx, args);
     // linux: libstdc++ for all C++ (libstdcxx.zig). The caller's
     // -lstdc++ and -lgcc_s become the runtime's paths on every link, C
@@ -158,6 +164,20 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
             if (libstdcxx.isCxx(lang == .cxx, args)) cxx = try libstdcxx.flags(ctx, args, rt);
         }
     }
+    // linux and macOS: a bare -l that binds a zig-libs archive takes that
+    // archive's static closure from its .pc file (wave 17, decision B;
+    // ziglibs.closure): pak's bundled curl links -lcurl alone. Before
+    // iconvArchive and hideScript, which then see the added archives.
+    if (!envlibs.on(ctx)) args = try ziglibs.closure(ctx, args);
+    // linux and macOS shared links: a zig-libs library libR exported
+    // until wave 17 (zlib, bzip2, xz, zstd, libdeflate, PCRE2) that the
+    // link's code uses and nothing on the line defines (httpuv's linux
+    // Makevars links no -lz): its archive and closure
+    // (ziglibs.missingArchives)
+    if (!envlibs.on(ctx)) args = try ziglibs.missingArchives(ctx, args);
+    // R_ZIG_ENV_LIBS on: the environments' shared zlib, xz, ... for the
+    // same names (ziglibs.missingEnvLibs)
+    if (envlibs.on(ctx)) args = try ziglibs.missingEnvLibs(ctx, args);
     // linux and macOS: zig-libiconv's archive on links (b16 T9, B16-D51)
     const iconv = try iconvArchive(ctx, args);
     // linux shared links: zig-libs archives' symbols local, not exported
@@ -912,6 +932,50 @@ fn libLines(f: *testutil.Fixture) ![]const u8 {
         try out.append(f.ctx.arena, '\n');
     };
     return out.items;
+}
+
+test "R_ZIG_ENV_LIBS (D9): zlib stays zig-zlib's: -lz its libz.a, its two headers alone before the environment's -I; nothing without zconf.h" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    c.self_exe = try tree(&f, "env", true, false);
+    const zt = target.zigLibs(.linux, c.arch).?;
+    const zl = f.path(f.fmt("env/zig-libs/{s}", .{zt}));
+    try f.write(f.fmt("env/zig-libs/{s}/include/zlib.h", .{zt}), "/* zlib.h */\n", .default_file);
+    try f.touch(f.fmt("env/zig-libs/{s}/include/curl/curl.h", .{zt}));
+    try f.touch(f.fmt("env/zig-libs/{s}/lib/libz.a", .{zt}));
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    try f.env.put("XDG_CACHE_HOME", f.path("cache"));
+    // no zconf.h: zlib follows the switch
+    for (try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o", "-lz" })) |w| try testing.expect(!mem.endsWith(u8, w, "libz.a"));
+    try f.write(f.fmt("env/zig-libs/{s}/include/zconf.h", .{zt}), "/* zconf.h */\n", .default_file);
+    const link = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o", "-lz" });
+    const za = f.fmt("{s}/lib/libz.a", .{zl});
+    var has_za = false;
+    for (link) |w| has_za = has_za or mem.eql(u8, w, za);
+    try testing.expect(has_za);
+    for (link) |w| try testing.expect(!mem.eql(u8, w, "-lz"));
+    const comp = try argv(c, .c, &.{ "-c", "h.c" });
+    var inc: ?[]const u8 = null;
+    for (comp) |w| if (mem.startsWith(u8, w, "-I") and mem.indexOf(u8, w, "zlib-include-") != null) {
+        inc = w[2..];
+    };
+    const d = inc orelse return error.NoZlibInclude;
+    try testing.expect(c.isFile(f.fmt("{s}/zlib.h", .{d})) and c.isFile(f.fmt("{s}/zconf.h", .{d})));
+    // zig-libs' other headers stay out, and its include/ is not on the line
+    try testing.expect(!c.isFile(f.fmt("{s}/curl/curl.h", .{d})));
+    for (comp) |w| try testing.expect(!mem.eql(u8, w, f.fmt("-I{s}/include", .{zl})));
+    // D10: `rzig zlib-pc`'s directory, zlib.pc alone: Cflags that
+    // directory, Libs -lz, zig-zlib's version
+    try f.write(f.fmt("env/zig-libs/{s}/lib/pkgconfig/zlib.pc", .{zt}), "Name: zlib\nVersion: 1.3.1\nLibs: -lz\n", .default_file);
+    try f.touch(f.fmt("env/zig-libs/{s}/lib/pkgconfig/libcurl.pc", .{zt}));
+    const pcd = (try ziglibs.zlibPcDir(c)) orelse return error.NoZlibPc;
+    const pc = try std.Io.Dir.cwd().readFileAlloc(c.io, f.fmt("{s}/zlib.pc", .{pcd}), c.arena, .limited(1 << 16));
+    try testing.expect(mem.indexOf(u8, pc, f.fmt("includedir={s}\n", .{d})) != null);
+    try testing.expect(mem.indexOf(u8, pc, "Cflags: -I${includedir}\n") != null and mem.indexOf(u8, pc, "Libs: -lz\n") != null);
+    try testing.expect(mem.indexOf(u8, pc, "Version: 1.3.1\n") != null);
+    try testing.expect(!c.isFile(f.fmt("{s}/libcurl.pc", .{pcd})));
 }
 
 test "unix zig-libs (b16 T9): -I/-L before the environment's, no rpath, the iconv archive last; R_ZIG_ENV_LIBS: build 15's line, the caller's zig-libs words dropped" {

@@ -546,9 +546,12 @@ else
   done
   # zig-libs (b16 T9, B16-D49, B16-D56): etc/Rcmd_environ, which bin/Rcmd
   # sources for every R CMD and plain R sessions never read, gives R CMD
-  # R_ZIG_LIBS, zig-libs' .pc files first and its bin after PATH, each
-  # only when the directory exists, unless R_ZIG_ENV_LIBS (linux: or
-  # R_ZIG_SYSTEM_LIBS) is on; etc/Renviron sets none of it (R-D62/R-D63)
+  # R_ZIG_LIBS, zig-libs' .pc files first, unless R_ZIG_ENV_LIBS (linux:
+  # or R_ZIG_SYSTEM_LIBS) is on, and its bin (tools: xz), then
+  # R_ZIG_EXTRA_ENV's, after R's own tools (etc/Renviron's) and before the
+  # rest of PATH, also under the switch (wave 17, M2 b, D2; as Windows'),
+  # each only when the directory exists; the *-config shims last;
+  # etc/Renviron sets none of it (R-D62/R-D63)
   case "$PLAT" in
     linux-64) zl_triple=x86_64-linux-gnu ;;
     linux-aarch64) zl_triple=aarch64-linux-gnu ;;
@@ -562,8 +565,17 @@ else
     '  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac' 'done' \
     'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then' \
     '  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"' '  export PKG_CONFIG_PATH' \
-    'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/bin"; then' \
-    '  PATH="${PATH}:${R_ZIG_LIBS}/bin"' '  export PATH' 'fi' 'unset _rz_on _rz_v' 'export R_ZIG_LIBS'; do
+    "_rz_x=\"\${R_ZIG_EXTRA_ENV:+\${R_ZIG_EXTRA_ENV}/zig-libs/$zl_triple/lib/pkgconfig}\"" \
+    'if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then' \
+    'if test -n "${_rz_on}" && test -x "${R_HOME}/bin/toolchain/rzig"; then' \
+    '  _rz_x=$("${R_HOME}/bin/toolchain/rzig" zlib-pc 2>/dev/null)' \
+    '    case ":${PKG_CONFIG_PATH}:" in *":${_rz_x}:"*) ;; *) PKG_CONFIG_PATH="${_rz_x}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"; export PKG_CONFIG_PATH ;; esac' \
+    "for _rz_x in \"\${R_ZIG_LIBS}/bin\" \"\${R_ZIG_EXTRA_ENV:+\${R_ZIG_EXTRA_ENV}/zig-libs/$zl_triple/bin}\"; do" \
+    '_rz_t="${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin"' \
+    '    "") PATH="${_rz_b%:}" ;;' '    "${_rz_t}") PATH="${_rz_t}:${_rz_b%:}" ;;' \
+    '    "${_rz_t}:"*) PATH="${_rz_t}:${_rz_b}${PATH#"${_rz_t}:"}" ;;' '    *) PATH="${_rz_b}${PATH}" ;;' \
+    'if test -z "${_rz_on}" && test -d "${R_HOME}/share/zig-config"; then' '  PATH="${PATH:+${PATH}:}${R_HOME}/share/zig-config"' \
+    'unset _rz_on _rz_v _rz_x _rz_b _rz_t' 'export R_ZIG_LIBS'; do
     has_line "$rce" "$l" || bad="$bad
   $rh/etc/Rcmd_environ lacks: $l"
   done
@@ -586,11 +598,69 @@ else
   mkdir -p "$rz_d/lib/R" "$rz_d/zig-libs/$zl_triple/lib/pkgconfig" "$rz_d/zig-libs/$zl_triple/bin"
   rz_z="$rz_d/lib/R/../../zig-libs/$zl_triple"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|/p:$rz_z/bin" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_z/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|unset|/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|unset|$rz_z/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"
+  # R_ZIG_EXTRA_ENV's zig-libs .pc files after R's own (wave 17: the
+  # compile tree, whose R_HOME has no zig-libs beside it), once
+  mkdir -p "$rz_d/x/zig-libs/$zl_triple/lib/pkgconfig"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PKG_CONFIG_PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z/lib/pkgconfig:$rz_z/lib/pkgconfig:/pc:$rz_d/x/zig-libs/$zl_triple/lib/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; echo "${PKG_CONFIG_PATH-unset}"' sh "$rce")
+  [ "$rz_got" = "$rz_d/x/zig-libs/$zl_triple/lib/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV and no zig-libs of R's own gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "${PKG_CONFIG_PATH-unset}"' sh "$rce")
+  [ "$rz_got" = unset ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV and R_ZIG_ENV_LIBS=1 gives R CMD '$rz_got'"
+  # and its tools, once, before the rest of PATH, also under the switch
+  # (M2 b, D2)
+  mkdir -p "$rz_d/x/zig-libs/$zl_triple/bin"
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin gives R CMD PATH '$rz_got'"
+  # after etc/Renviron's tools: R's own tools, R's env's zig-libs bin,
+  # R_ZIG_EXTRA_ENV's, the rest (as Windows' Rcmd_environ)
+  rz_t="$rz_d/lib/R/bin/toolchain/usr/bin:$rz_d/lib/R/bin/toolchain/cmake/bin:/T/lib/R/bin/toolchain/usr/bin"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" R_ZIG_TOOLCHAIN_ROOT=/T PATH="$rz_t:/p" R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ after etc/Renviron's tools gives R CMD PATH '$rz_got'"
+  # PATH that is the tools alone, and an empty PATH: no empty element
+  # (SEC-1)
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" R_ZIG_TOOLCHAIN_ROOT=/T PATH="$rz_t" R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin" ] || bad="$bad
+  $rh/etc/Rcmd_environ with PATH = etc/Renviron's tools alone gives R CMD PATH '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH= "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z/bin" ] || bad="$bad
+  $rh/etc/Rcmd_environ with an empty PATH gives R CMD PATH '$rz_got'"
+  rm -rf "$rz_d/x/zig-libs/$zl_triple/bin"
+  # the *-config shims (B16-D69): last on R CMD's PATH, not under the switch
+  mkdir -p "$rz_d/lib/R/share/zig-config"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
+  $rh/etc/Rcmd_environ with share/zig-config gives R CMD PATH '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_z/bin:/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with share/zig-config and R_ZIG_ENV_LIBS=yes gives R CMD PATH '$rz_got'"
+  # the switch on: `rzig zlib-pc`'s directory (zig-zlib's zlib.pc alone)
+  # first on PKG_CONFIG_PATH, once; nothing with the switch off (D10)
+  mkdir -p "$rz_d/lib/R/bin/toolchain" "$rz_d/zpc"
+  printf '#!/bin/sh\n[ "$1" = zlib-pc ] && echo %s\n' "$rz_d/zpc" > "$rz_d/lib/R/bin/toolchain/rzig"
+  chmod +x "$rz_d/lib/R/bin/toolchain/rzig"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; . "$1"; echo "$PKG_CONFIG_PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_d/zpc:/pc" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=1 and rzig zlib-pc gives R CMD PKG_CONFIG_PATH '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$PKG_CONFIG_PATH"' sh "$rce")
+  case ":$rz_got:" in *":$rz_d/zpc:"*) bad="$bad
+  $rh/etc/Rcmd_environ without the switch puts rzig zlib-pc's directory on PKG_CONFIG_PATH: '$rz_got'" ;; esac
+  rm -rf "$rz_d/lib/R/bin/toolchain" "$rz_d/zpc"
+  for n_ in libpng gdal geos xml2 freetype; do
+    f_="$TREE/$rh/share/zig-config/$n_-config"
+    [ -x "$f_" ] && sh -n "$f_" || bad="$bad
+  $rh/share/zig-config/$n_-config missing, not executable or not valid sh"
+  done
   rm -rf "$rz_d"
   rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
   [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/p" ] || bad="$bad
@@ -664,7 +734,7 @@ fi
 if [ "$OS" = windows ]; then
   echo "== build tools verified: Makeconf's AR, RANLIB and binutils are rzig's names in \$(BINPREF), each a file there, PKG_CONFIG = pkg-config; etc/Rcmd_environ puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, bin/toolchain after them, busybox's ar applet yielding to its ar.exe, CMAKE_GENERATOR Unix Makefiles, CONFIG_SHELL sh, and gives PKG_CONFIG_PATH R's env's .pc directories as its default"
 else
-  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}; etc/Rcmd_environ (every R CMD's, not plain R sessions') puts zig-libs/$zl_triple's .pc files first and its bin last when there, unless R_ZIG_ENV_LIBS; r-zig.cmake the same"
+  echo "== build tools verified: etc/Renviron puts bin/toolchain/usr/bin, cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools first on PATH, MAKE=\${MAKE-'make'}; etc/Rcmd_environ (every R CMD's, not plain R sessions') puts zig-libs/$zl_triple's .pc files first when there, unless R_ZIG_ENV_LIBS, and its bin (tools) after R's own tools in both modes, the *-config shims last; r-zig.cmake the same"
 fi
 
 # unix: no empty element in a search path R sets (SEC-1). The loader
@@ -892,7 +962,10 @@ if [ -z "$conda_tree" ]; then
     for d in "${env_dirs[@]}"; do
       if [ -e "$TREE/$d" ]; then (cd "$TREE" && find "$d" -type f); fi
     done
-  } | LC_ALL=C sort > "$WORK/from-env.txt"
+  } | { # r-zig's own fonts.conf (zig-fontconfig: the env has none; build.zig's
+        # installWrittenFontconfig) is no file of the env
+        if [ -n "${CONDA_PREFIX:-}" ] && [ ! -e "$CONDA_PREFIX/etc/fonts/fonts.conf" ]; then grep -vxF etc/fonts/fonts.conf; else cat; fi; } |
+    LC_ALL=C sort > "$WORK/from-env.txt"
   # "<path here> <sha256> <package>" per file line, the changed: line's
   # sha256 when there is one.
   awk '/^package: / {p = $2}
@@ -911,9 +984,75 @@ if [ -z "$conda_tree" ]; then
   $f: sha256 $got, its record says $sha ($pkg)"
   done < "$WORK/records.txt"
   cut -d' ' -f3 "$WORK/records.txt" | LC_ALL=C sort -u > "$WORK/record-pkgs.txt"
-  # the blocks with no file: line
+  # the zig-libs archives linked into R's binaries (wave 17 F8):
+  # "<archive> <binary here> <sha256> <package>" per linked: line
+  awk '/^package: / {p = $2}
+       /^linked: / {print $2, $4, $5, p}' "$TREE/$lic/SOURCES" | LC_ALL=C sort > "$WORK/linked.txt"
+  # what R's build links (build.zig: libR LIBS (LIBINTL is the env's
+  # gettext, never a zig-libs archive), internet.so
+  # CURL_LIBS, grDevices.so -lz, utils.so -llzma, cairo.so CAIRO_LIBS,
+  # -lfontconfig and full's BITMAP_LIBS, tcltk.so TCLTK_LIBS), each -l
+  # that names an archive of the env's zig-libs (-licudata: its
+  # collation-only libicudata-coll.a when there), from the tree's
+  # vendored configuration: every such archive must have its linked:
+  # line, and no other may
+  : > "$WORK/linked-want.txt"
+  if [ "$OS" != windows ]; then
+    case "$PLAT" in
+      linux-64) zl_t=x86_64-linux-gnu; cfg=linux-x86_64 ;;
+      linux-aarch64) zl_t=aarch64-linux-gnu; cfg=linux-arm64 ;;
+      osx-64) zl_t=x86_64-macos; cfg=osx-x86_64 ;;
+      *) zl_t=aarch64-macos; cfg=osx-arm64 ;;
+    esac
+    subst="$ROOT/zigbuild/config/$cfg-$VARIANT/subst.txt"
+    zl_lib="${CONDA_PREFIX:-}/zig-libs/$zl_t/lib"
+    if [ -d "$zl_lib" ] && [ -f "$subst" ]; then
+      skey() { sed -n "s/^S\[\"$1\"\]=\"\(.*\)\"\$/\1/p" "$subst"; }
+      want_libs() { # <binary here> <link words...>
+        local to=$1 w a; shift
+        [ -f "$TREE/$to" ] || return 0
+        for w in "$@"; do
+          case "$w" in -l*) ;; *) continue ;; esac
+          a="lib${w#-l}.a"
+          if [ "$w" = -licudata ] && [ -f "$zl_lib/libicudata-coll.a" ]; then a=libicudata-coll.a; fi
+          if [ -f "$zl_lib/$a" ]; then echo "zig-libs/$zl_t/lib/$a $to"; fi
+        done
+      }
+      ext=so; [ "$OS" = macos ] && ext=dylib
+      {
+        # shellcheck disable=SC2046
+        want_libs "$rh/lib/libR.$ext" $(skey LIBS)
+        # shellcheck disable=SC2046
+        want_libs "$rh/modules/internet.so" $(skey CURL_LIBS)
+        want_libs "$rh/library/grDevices/libs/grDevices.so" -lz
+        want_libs "$rh/library/utils/libs/utils.so" -llzma
+        # shellcheck disable=SC2046
+        want_libs "$rh/library/grDevices/libs/cairo.so" $(skey CAIRO_LIBS) -lfontconfig $([ "$VARIANT" = full ] && skey BITMAP_LIBS)
+        # shellcheck disable=SC2046
+        want_libs "$rh/library/tcltk/libs/tcltk.so" $(skey TCLTK_LIBS)
+      } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
+    fi
+  fi
+  cut -d' ' -f1,2 "$WORK/linked.txt" > "$WORK/linked-have.txt"
+  while IFS= read -r l; do bad="$bad
+  ${l#* }: links the env's ${l%% *}, and SOURCES has no linked: line for it"; done < <(LC_ALL=C comm -23 "$WORK/linked-want.txt" "$WORK/linked-have.txt")
+  while IFS= read -r l; do bad="$bad
+  SOURCES: linked: ${l%% *} -> ${l#* }, which R's build does not link"; done < <(LC_ALL=C comm -13 "$WORK/linked-want.txt" "$WORK/linked-have.txt")
+  # each linked: line: the env's archive is its package's (conda-meta
+  # lists it, the sha256 is the line's)
+  while read -r a to sha pkg; do
+    m="$(ls "${CONDA_PREFIX:-/nonexistent}/conda-meta/$pkg"-[0-9]*.json 2>/dev/null | head -n 1 || true)"
+    if [ -z "$m" ] || ! grep -qF "\"$a\"" "$m"; then bad="$bad
+  SOURCES: linked: $a -> $to: no $pkg in the env's conda-meta lists it"; continue; fi
+    got="$(sha256sum "$CONDA_PREFIX/$a" 2>/dev/null | cut -d' ' -f1)"
+    [ "$got" = "$sha" ] || bad="$bad
+  SOURCES: linked: $a -> $to: the env's archive's sha256 is ${got:-<none>}, the line says $sha ($pkg)"
+  done < "$WORK/linked.txt"
+  cut -d' ' -f4 "$WORK/linked.txt" | LC_ALL=C sort -u > "$WORK/linked-pkgs.txt"
+  LC_ALL=C sort -u "$WORK/record-pkgs.txt" "$WORK/linked-pkgs.txt" -o "$WORK/record-pkgs.txt"
+  # the blocks with no file: or linked: line
   awk '/^package: / {if (p != "" && n == 0) print p; p = $2; n = 0}
-       /^file: / {n++}
+       /^(file|linked): / {n++}
        END {if (p != "" && n == 0) print p}' "$TREE/$lic/SOURCES" | LC_ALL=C sort > "$WORK/built-by.txt"
   [ "$(tr '\n' ' ' < "$WORK/built-by.txt")" = "r-zig zig " ] || bad="$bad
   $lic/SOURCES: the blocks with no file: line are [$(tr '\n' ' ' < "$WORK/built-by.txt")], not r-zig's and zig's (installBase)"
@@ -941,7 +1080,7 @@ if [ -z "$conda_tree" ]; then
     echo "error: the tree's records ($lic):$bad" >&2
     exit 1
   fi
-  echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts; r-zig's and zig's texts ($(find "$TREE/$lic/zig" -type f | wc -l | tr -d ' ') of zig $(awk '/^package: zig$/ {z = 1} z && /^url: / {print $2; exit}' "$TREE/$lic/SOURCES"))"
+  echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/linked.txt" | tr -d ' ') zig-libs archives linked into R's binaries ($(cut -d' ' -f1 "$WORK/linked.txt" | LC_ALL=C sort -u | wc -l | tr -d ' ') archives of $(wc -l < "$WORK/linked-pkgs.txt" | tr -d ' ') packages, as R's build links them), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts; r-zig's and zig's texts ($(find "$TREE/$lic/zig" -type f | wc -l | tr -d ' ') of zig $(awk '/^package: zig$/ {z = 1} z && /^url: / {print $2; exit}' "$TREE/$lic/SOURCES"))"
 fi
 
 # OpenMP for packages (feat-standalone-toolchain B22, B40), in a tree that
@@ -1094,21 +1233,68 @@ case "$PLAT" in
     # or {evex} pseudo-prefix first). Counts: VEX/EVEX instructions,
     # instructions naming a %ymm, a %zmm register, and the legacy-encoded
     # (or v-less VEX) ones of legacy_mnemonics.
+    # The code of the static zig-* libraries (libs-zig-pixi's archives in
+    # <env>/zig-libs) is not R's own: libdeflate, zstd, xz's CRC, OpenSSL
+    # and pixman pick AVX2/AVX-512/SSSE3 paths at run time by CPUID.
+    # linux: build.zig links it into the output section .text.zig_libs
+    # (hideZigLibs' linker script; R's binaries are stripped, so no
+    # symbol says where it is); that section's instructions are counted
+    # apart (x) and not judged. Every other executable section is.
+    # macOS (wave 17, M1 a): Mach-O keeps the images' local symbols, so
+    # objdump labels each function: the instructions under a label that a
+    # zig-libs archive the image links defines (the records' linked:
+    # lines for that image, share/licenses/SOURCES; nm over those
+    # archives, their static helpers included: libdeflate's
+    # deflate_decompress_bmi2 is one) and that the image does not export
+    # (R's API names are R's own) are counted apart (x) and not judged;
+    # every other function, R's own code, is. An image that links no
+    # archive (a package, a planted library) has no such label. A conda
+    # env (no records): the archives' external names alone.
+    zl_names=""; zl_dir=""
+    if [ "$OS" = macos ]; then
+      case "$PLAT" in osx-64) zl_t=x86_64-macos ;; *) zl_t=aarch64-macos ;; esac
+      for d in "${CONDA_PREFIX:-}/zig-libs/$zl_t/lib" "$TREE/zig-libs/$zl_t/lib"; do
+        if [ -d "$d" ]; then zl_dir="$d"; break; fi
+      done
+    fi
+    # img_names <image>: zl_names, the names exempt in that image
+    img_names() {
+      zl_names=""
+      [ -n "$zl_dir" ] || return 0
+      local rel="${1#"$TREE"/}" a
+      if [ -f "$TREE/${lic:-share/licenses}/SOURCES" ]; then
+        awk -v r="$rel" '/^linked: / && $4 == r {print $2}' "$TREE/${lic:-share/licenses}/SOURCES" |
+          while read -r a; do nm -U -j "${CONDA_PREFIX:-}/$a" 2> /dev/null; done
+      else
+        for a in "$zl_dir"/*.a; do [ -e "$a" ] && nm -gU -j "$a" 2> /dev/null; done
+      fi | { grep -vE ':$|^$' || true; } | LC_ALL=C sort -u > "$WORK/zl-names.txt"
+      if [ -s "$WORK/zl-names.txt" ]; then zl_names="$WORK/zl-names.txt"; fi
+      return 0
+    }
+    # the image's exports (macOS: never exempted)
+    img_exports() { if [ -n "$zl_names" ]; then nm -gUj "$1" 2> /dev/null; fi > "$WORK/img-exports.txt"; }
     vex_counts() {
-      "$objdump_cmd" "${objdump_d[@]}" "$1" | awk -v L="$legacy_mnemonics" '
+      img_names "$1"
+      img_exports "$1"
+      "$objdump_cmd" "${objdump_d[@]}" "$1" | awk -v L="$legacy_mnemonics" -v N="$zl_names" -v E="$WORK/img-exports.txt" '
+        BEGIN { if (N != "") { while ((getline s < N) > 0) zn[s] = 1; while ((getline s < E) > 0) ex[s] = 1 } }
+        /^Disassembly of section / { zl = ($4 == ".text.zig_libs:"); next }
+        N != "" && /^[^[:space:]]+:$/ { f = substr($0, 1, length($0) - 1); zl = (f in zn) && !(f in ex); next }
         !sub(/^[[:space:]]*[0-9a-f]+:[[:space:]]+/, "") { next }
         { sub(/^[{][a-z0-9]+[}][[:space:]]+/, "") }
+        zl { if ((/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L) x++; next }
         /^v[a-z]/ && !/^ver[rw][[:space:]]/ { v++ }
         /%ymm/ { y++ }
         /%zmm/ { z++ }
         $1 ~ L { l++ }
-        END { print v + 0, y + 0, z + 0, l + 0 }'
+        END { print v + 0, y + 0, z + 0, l + 0, x + 0 }'
     }
-    bad=""; n_vex=0; n_ymm=0; n_zmm=0; n_leg=0
+    bad=""; n_vex=0; n_ymm=0; n_zmm=0; n_leg=0; n_zl=0; zl_bins=""
     while IFS= read -r f; do
       vyz="$(vex_counts "$f")" || { echo "error: $objdump_cmd cannot disassemble ${f#$TREE/}" >&2; exit 1; }
-      read -r v y z l <<< "$vyz"
-      n_vex=$((n_vex + v)); n_ymm=$((n_ymm + y)); n_zmm=$((n_zmm + z)); n_leg=$((n_leg + l))
+      read -r v y z l x <<< "$vyz"
+      n_vex=$((n_vex + v)); n_ymm=$((n_ymm + y)); n_zmm=$((n_zmm + z)); n_leg=$((n_leg + l)); n_zl=$((n_zl + x))
+      [ "$x" -eq 0 ] || zl_bins="$zl_bins ${f#$TREE/$rh/}($x)"
       if [ "$v" -gt 0 ] || [ "$y" -gt 0 ] || [ "$z" -gt 0 ] || [ "$l" -gt 0 ]; then bad="$bad
   ${f#$TREE/}: $v VEX/EVEX instructions, $y on %ymm, $z on %zmm, $l of $legacy_set"; fi
     done < "$WORK/r-bins.txt"
@@ -1116,7 +1302,13 @@ case "$PLAT" in
       echo "error: R's own binaries use instructions beyond the x86-64 baseline (an object compiled for the build machine's CPU):$bad" >&2
       # name the functions: the first 10 offending instructions per binary
       while IFS= read -r f; do
-        "$objdump_cmd" "${objdump_d[@]}" "$f" | awk -v F="${f#$TREE/}" -v L="$legacy_mnemonics" '
+        img_names "$f"
+        img_exports "$f"
+        "$objdump_cmd" "${objdump_d[@]}" "$f" | awk -v F="${f#$TREE/}" -v L="$legacy_mnemonics" -v N="$zl_names" -v E="$WORK/img-exports.txt" '
+          BEGIN { if (N != "") { while ((getline s < N) > 0) zn[s] = 1; while ((getline s < E) > 0) ex[s] = 1 } }
+          /^Disassembly of section / { zl = ($4 == ".text.zig_libs:"); next }
+          N != "" && /^[^[:space:]]+:$/ { g = substr($0, 1, length($0) - 1); zl = (g in zn) && !(g in ex); if (!zl) fn = "<" g ">"; next }
+          zl { next }
           /^[0-9a-f]+ <.*>:$/ { fn = $2; sub(/:$/, "", fn); next }
           /^[^[:space:]]+:$/ { fn = "<" $1; sub(/:$/, ">", fn); next }
           !sub(/^[[:space:]]*[0-9a-f]+:[[:space:]]+/, "") { next }
@@ -1126,7 +1318,7 @@ case "$PLAT" in
       exit 1
     fi
     n_conda=$(($(wc -l < "$WORK/r-bins-all.txt") - n_rb))
-    echo "== baseline CPU verified: $n_rb binaries of R's own under R_HOME, $n_vex VEX/EVEX instructions (AVX, FMA, AVX-512), $n_ymm on %ymm, $n_zmm on %zmm, $n_leg of $legacy_set ($objdump_cmd ${objdump_d[*]}; $n_conda conda binaries there not counted)"
+    echo "== baseline CPU verified: $n_rb binaries of R's own under R_HOME, $n_vex VEX/EVEX instructions (AVX, FMA, AVX-512), $n_ymm on %ymm, $n_zmm on %zmm, $n_leg of $legacy_set ($objdump_cmd ${objdump_d[*]}; $n_conda conda binaries there not counted; $n_zl such instructions of the zig-libs archives' run-time dispatched code $([ "$OS" = macos ] && echo "in functions they define" || echo "in .text.zig_libs") not judged${zl_bins:+:$zl_bins})"
     ;;
   *) echo "== baseline CPU: the VEX/EVEX check is x86_64's; on $PLAT it does not apply" ;;
 esac
@@ -1150,7 +1342,7 @@ esac
 # private_tls: run below for unix (after the binary list), in the
 # Windows block for Windows (which ends before it).
 private_tls() {
-  local bad="" inv f n so priv="" dep ssl curl_dll
+  local bad="" inv f n so priv="" dep ssl curl_dll inet n_inet_exp tls_how
   inv="$(find "$TREE" \( -path '*/include/curl' -o -path '*/include/openssl' -o -name libcurl.pc -o -name openssl.pc \
     -o -name libcurl.so -o -name libssl.so -o -name libcrypto.so -o -name libcurl.dylib -o -name libssl.dylib -o -name libcrypto.dylib \) -print 2>/dev/null || true)"
   for f in $inv; do bad="$bad ${f#$TREE/}(would let a package build against R's own)"; done
@@ -1166,8 +1358,25 @@ private_tls() {
     for n in libcurl libssl libcrypto libfontconfig; do
       for f in "$TREE"/lib/"$n".so.*; do [ -e "$f" ] && bad="$bad lib/${f##*/}(left with its original name)"; done
     done
-    needed_of "$TREE/lib/R/modules/internet.so" | grep -qxF libcurl.rz.4 ||
-      bad="$bad lib/R/modules/internet.so(does not need libcurl.rz.4)"
+    inet="$TREE/lib/R/modules/internet.so"
+    n_inet_exp="$(exports_of "$inet" | wc -l | tr -d ' ')"
+    if [ -d "${CONDA_PREFIX:-/nonexistent}/zig-libs/$(case "$PLAT" in linux-aarch64) echo aarch64 ;; *) echo x86_64 ;; esac)-linux-gnu/lib" ]; then
+      # wave 17 (decision D): libcurl and OpenSSL are zig-libs' static
+      # archives inside internet.so, which needs no TLS library and
+      # exports none of their names (hideZigLibs); no private
+      # libcurl.rz.4 copy (vendor.zig's privatize)
+      tls_how="internet.so links libcurl and OpenSSL statically (needs no TLS library, exports $n_inet_exp names, none of theirs)"
+      dep="$(needed_of "$inet" | grep -E '^lib(curl|ssl|crypto|nghttp2|ssh2|z|zstd)[.]' | tr '\n' ' ' || true)"
+      [ -z "$dep" ] || bad="$bad lib/R/modules/internet.so(needs $dep: not the static libcurl)"
+      dep="$(exports_of "$inet" | grep -E '^(curl_|Curl_|SSL_|ssl_|OPENSSL_|CRYPTO_|EVP_|X509_|nghttp2_|libssh2_|ZSTD_|deflate|inflate)' | head -5 | tr '\n' ' ' || true)"
+      [ -z "$dep" ] || bad="$bad lib/R/modules/internet.so(exports $dep)"
+    else
+      # an env without zig-libs (conda-forge's shared libcurl): internet.so
+      # needs the vendor step's private copy, libcurl.rz.4
+      tls_how="internet.so needs libcurl.rz.4"
+      needed_of "$inet" | grep -qxF libcurl.rz.4 ||
+        bad="$bad lib/R/modules/internet.so(does not need libcurl.rz.4)"
+    fi
     if [ -n "$priv" ]; then
       while IFS= read -r f; do
         for dep in $(needed_of "$f"); do
@@ -1190,7 +1399,7 @@ private_tls() {
     exit 1
   fi
   case "$OS" in
-    linux) echo "== private names verified:$priv given .rz. names (DT_SONAME each), no ELF needs one by its original name, internet.so needs libcurl.rz.4; no curl or OpenSSL headers, .pc files or unversioned libraries" ;;
+    linux) echo "== R's TLS stack verified private: $tls_how;${priv:+$priv given .rz. names (DT_SONAME each), no ELF needs one by its original name;} no curl or OpenSSL headers, .pc files or unversioned libraries" ;;
     windows) echo "== R's libcurl verified private: libcurl.dll imports no libssl/libcrypto (Schannel); no curl or OpenSSL headers or .pc files in the tree" ;;
     *) echo "== R's libcurl verified private: no curl or OpenSSL headers, .pc files or unversioned libraries in the tree (two-level namespace)" ;;
   esac
@@ -1531,15 +1740,35 @@ if [ -z "$conda_tree" ]; then
   if [ -d "$TREE/etc/fonts" ]; then
     bad=""
     [ -s "$TREE/etc/fonts/fonts.conf" ] || bad="$bad etc/fonts/fonts.conf(missing)"
-    [ -n "$(find "$TREE/etc/fonts/conf.d" -name '*.conf' 2>/dev/null)" ] || bad="$bad etc/fonts/conf.d(no .conf files)"
     ! grep -q '<include[^>]*>conf\.d</include>' "$TREE/etc/fonts/fonts.conf" 2>/dev/null ||
       bad="$bad etc/fonts/fonts.conf(includes conf.d, which fontconfig looks up in the build env)"
     ! grep -q 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" || bad="$bad etc/Renviron($(grep 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" | tr '\n' ' '))"
+    # zig-fontconfig (wave 17, decision D: no vendored libfontconfig in
+    # lib/): build.zig's own fonts.conf (installWrittenFontconfig): the
+    # bundled fonts relative to it, the system's font directories, the
+    # alias rules in conf.d, no absolute path but the system's and ~
+    if [ -z "$(find "$TREE/lib" -maxdepth 1 -name 'libfontconfig*' 2>/dev/null)" ]; then
+      grep -qF '<dir prefix="relative">../../fonts/liberation</dir>' "$TREE/etc/fonts/fonts.conf" ||
+        bad="$bad etc/fonts/fonts.conf(no <dir prefix=\"relative\">../../fonts/liberation</dir>)"
+      case "$OS" in linux) fc_sys=/usr/share/fonts ;; *) fc_sys=/System/Library/Fonts ;; esac
+      grep -qxF "  <dir>$fc_sys</dir>" "$TREE/etc/fonts/fonts.conf" || bad="$bad etc/fonts/fonts.conf(no <dir>$fc_sys</dir>)"
+      [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] || bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
+      [ ! -e "$TREE/etc/fonts/conf.d" ] || bad="$bad etc/fonts/conf.d(there: conda-forge's rules, not with zig-fontconfig)"
+      fc_abs="$(grep -oE '<(dir|cachedir)>/[^<]*' "$TREE/etc/fonts/fonts.conf" | sed 's/^<[a-z]*>//' | grep -vE '^/(usr|System|Library|Network)/' || true)"
+      [ -z "$fc_abs" ] || bad="$bad etc/fonts/fonts.conf(names $(echo $fc_abs))"
+      if command -v xmllint > /dev/null 2>&1; then
+        xmllint --noout "$TREE/etc/fonts/fonts.conf" 2> /dev/null || bad="$bad etc/fonts/fonts.conf(not well-formed XML)"
+      fi
+      fc_kind="build.zig's fonts.conf (zig-fontconfig: bundled fonts relative, $fc_sys; the aliases in conf.avail, loaded by patch 0021)"
+    else
+      [ -n "$(find "$TREE/etc/fonts/conf.d" -name '*.conf' 2>/dev/null)" ] || bad="$bad etc/fonts/conf.d(no .conf files)"
+      fc_kind="etc/fonts/fonts.conf and conf.d"
+    fi
     if [ -n "$bad" ]; then
       echo "error: fontconfig's configuration:$bad" >&2
       exit 1
     fi
-    echo "== fontconfig verified: etc/fonts/fonts.conf and conf.d (for R's cairo module), no fontconfig variable in etc/Renviron"
+    echo "== fontconfig verified: $fc_kind (for R's cairo module), no fontconfig variable in etc/Renviron"
   fi
 
   # tcltk (full): the vendored libtcl names only the build env's script
@@ -1751,7 +1980,32 @@ if [ -n "$bad" ]; then
   echo "error: R binaries depend on a shared $([ "$OS" = linux ] && echo libc++ || echo C++ runtime):$bad" >&2
   exit 1
 fi
-if [ "$OS" = linux ]; then
+# linux with zig-libs (wave 17, decision C; build.zig's linkCxxRuntime):
+# libR's only C++ is ICU's, on zig's static libc++ and libc++abi, hidden;
+# libR needs neither libstdc++.so.6 nor libgcc_s.so.1, binds no
+# GLIBCXX_/CXXABI_ version and exports no C++ runtime name. Packages' C++
+# is zig's static libc++ too (rzig's linux-libcxx); gcc's libstdc++ only
+# under R_ZIG_ENV_LIBS, which links it into those packages itself.
+zl_cxx=""
+case "$PLAT" in
+  linux-64) [ -d "${CONDA_PREFIX:-/nonexistent}/zig-libs/x86_64-linux-gnu/lib" ] && zl_cxx=1 ;;
+  linux-aarch64) [ -d "${CONDA_PREFIX:-/nonexistent}/zig-libs/aarch64-linux-gnu/lib" ] && zl_cxx=1 ;;
+esac
+if [ "$OS" = linux ] && [ -n "$zl_cxx" ]; then
+  libr="$TREE/lib/R/lib/libR.so"
+  for so in libstdc++.so.6 libgcc_s.so.1; do
+    if needed_of "$libr" | grep -qxF "$so"; then
+      echo "error: lib/R/lib/libR.so needs $so: with zig-libs its ICU's C++ runtime is zig's static libc++ (build.zig's linkCxxRuntime, wave 17 decision C)" >&2; exit 1
+    fi
+  done
+  n_ver="$(readelf -V --wide "$libr" | grep -cE 'Name: (GLIBCXX|CXXABI)_' || true)"
+  [ "$n_ver" -eq 0 ] ||
+    { echo "error: lib/R/lib/libR.so binds $n_ver GLIBCXX_/CXXABI_ versions (a C++ runtime from a shared library)" >&2; exit 1; }
+  n_cxx="$(nm -D --defined-only "$libr" | awk '{print $NF}' | grep -cE '^(_ZNSt3__1|_ZSt|__cxa_|_Unwind_|_Zn[wa]|_Zd[la])' || true)"
+  [ "$n_cxx" -eq 0 ] ||
+    { echo "error: lib/R/lib/libR.so exports $n_cxx C++ runtime names (zig's libc++ is R's own copy, hideZigLibs)" >&2; exit 1; }
+  echo "== C++ runtime verified: libR needs no libstdc++.so.6 or libgcc_s.so.1, binds no GLIBCXX_/CXXABI_ version and exports no C++ runtime name (ICU on zig's static libc++, zig-libs), none of $n_r R binaries needs libc++"
+elif [ "$OS" = linux ]; then
   libr="$TREE/lib/R/lib/libR.so"
   for so in libstdc++.so.6 libgcc_s.so.1; do
     needed_of "$libr" | grep -qxF "$so" ||

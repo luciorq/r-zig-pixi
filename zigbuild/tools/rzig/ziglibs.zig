@@ -7,6 +7,7 @@
 //! their symbol table and their members' string tables, never whole:
 //! a package's own archive can be hundreds of MB (arrow's).
 const std = @import("std");
+const builtin = @import("builtin");
 const mem = std.mem;
 const Io = std.Io;
 const Ctx = @import("Ctx.zig");
@@ -14,8 +15,11 @@ const cache = @import("cache.zig");
 const cmdline = @import("cmdline.zig");
 const response_file = @import("response.zig");
 const target = @import("target.zig");
+const environment = @import("environment.zig");
+const stdio = @import("stdio.zig");
 const Args = cmdline.Args;
 const Sha256 = std.crypto.hash.sha2.Sha256;
+const macho_exports = @import("macho_exports");
 
 /// The libraries zig links itself on linux and macOS, whatever -L holds.
 pub const unix_runtimes = std.StaticStringMap(void).initComptime(.{
@@ -85,6 +89,653 @@ fn linked(ctx: *Ctx, given: Args) ![]const []const u8 {
     return out.items;
 }
 
+// --- a bare -l of a zig-libs archive: its static closure --------------------
+
+/// linux and macOS links (wave 17, decision B): an `-l<name>` that binds a
+/// zig-libs archive (lib<name>.a under `needle`, in the link's -L order)
+/// gets the libraries that archive needs, from the pkg-config file that
+/// owns it: the .pc in that lib/pkgconfig whose own Libs start with
+/// -l<name> (libcurl.pc for -lcurl, zlib.pc for -lz), with its Requires
+/// followed (libs' .pc files are closed: Libs.private and
+/// Requires.private are merged into Libs and Requires, CONTRACT 3). A
+/// package that names a library without its closure (pak's bundled curl:
+/// `PKG_LIBS=-lcurl` when its configure finds no libcurl.pc) linked the
+/// env's shared libcurl.so before R's env carried zig-* archives; a
+/// static libcurl.a alone leaves OpenSSL's, libssh2's, nghttp2's, ...
+/// symbols undefined at load (X509_INFO_free). Each library of the
+/// closure the line does not name yet is appended: an archive of that
+/// lib/ by path (no search can bind a shared library of the same name),
+/// zig's own runtimes (`unix_runtimes`) and -latomic (zig's compiler-rt)
+/// not at all, any other name as -l<n>. lld takes archives in any order.
+/// None on a compile, a -r or -nostdlib link, or when no -l binds a
+/// zig-libs archive; the caller skips it under R_ZIG_ENV_LIBS.
+pub fn closure(ctx: *Ctx, given: Args) !Args {
+    if (ctx.os != .linux and ctx.os != .macos) return given;
+    if (cmdline.compileOnly(given)) return given;
+    for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(given, w)) return given;
+    const n = (try needle(ctx)) orelse return given;
+    const a = ctx.arena;
+    // the words of @response files too (as missingArchives); the line
+    // itself is kept as given
+    const args = response_file.expand(ctx, given) catch given;
+    const dirs = try cmdline.libDirs(a, args);
+    // what the line names already: -l names and input files
+    var named: std.StringHashMapUnmanaged(void) = .empty;
+    var files: std.StringHashMapUnmanaged(void) = .empty;
+    var it = cmdline.inputs(args);
+    while (it.next()) |i| try files.put(a, args[i], {});
+    for (args) |x| if (cmdline.flagValue(x, "-l")) |l| try named.put(a, l, {});
+    var added: std.ArrayList([]const u8) = .empty;
+    var pcs: ?[]const Pc = null;
+    var pcs_dir: []const u8 = "";
+    for (args) |x| {
+        const name = cmdline.flagValue(x, "-l") orelse continue;
+        if (name[0] == ':' or unix_runtimes.has(name)) continue;
+        if (mem.eql(u8, name, "R") or mem.eql(u8, name, "Rblas") or mem.eql(u8, name, "Rlapack")) continue;
+        const f = (try resolvedUnix(ctx, dirs.items, name)) orelse continue;
+        if (!mem.endsWith(u8, f, ".a") or !underDir(f, n)) continue;
+        const lib_dir = f[0 .. mem.findScalarLast(u8, f, '/') orelse continue];
+        const pc_dir = try ctx.fmt("{s}/pkgconfig", .{lib_dir});
+        if (pcs == null or !mem.eql(u8, pcs_dir, pc_dir)) {
+            pcs = try readPcDir(ctx, pc_dir);
+            pcs_dir = pc_dir;
+        }
+        const owner = pcOwner(pcs.?, name) orelse continue;
+        const what = try appendClosure(ctx, pcs.?, owner, lib_dir, &named, &files, &added);
+        if (what.len > 0 and ctx.on("RZIG_TRACE")) ctx.warn("note: -l{s} binds {s}: added its closure ({s}/{s}.pc):{s}", .{ name, f, pc_dir, owner.module, what });
+    }
+    if (added.items.len == 0) return given;
+    return mem.concat(a, []const u8, &.{ given, added.items });
+}
+
+/// `owner`'s libraries (pcLibs) the line does not name yet (`named`: -l
+/// names, `files`: input words), appended to `added`: an archive of
+/// `lib_dir` by path, zig's runtimes and -latomic not at all, any other
+/// name as -l<n>. What was added, for a trace line.
+fn appendClosure(ctx: *Ctx, pcs: []const Pc, owner: Pc, lib_dir: []const u8, named: *std.StringHashMapUnmanaged(void), files: *std.StringHashMapUnmanaged(void), added: *std.ArrayList([]const u8)) ![]const u8 {
+    const a = ctx.arena;
+    var libs: std.ArrayList([]const u8) = .empty;
+    var visited: std.StringHashMapUnmanaged(void) = .empty;
+    try pcLibs(ctx, pcs, owner, &libs, &visited);
+    var what: std.ArrayList(u8) = .empty;
+    for (libs.items) |l| {
+        if ((try named.getOrPut(a, l)).found_existing) continue;
+        if (unix_runtimes.has(l) and !mem.eql(u8, l, "c++")) continue;
+        if (mem.eql(u8, l, "atomic")) continue;
+        const archive = try ctx.fmt("{s}/lib{s}.a", .{ lib_dir, l });
+        const word = if (ctx.isFile(archive)) archive else try ctx.fmt("-l{s}", .{l});
+        if ((try files.getOrPut(a, word)).found_existing) continue;
+        try added.append(a, word);
+        try what.print(a, " {s}", .{word});
+    }
+    return what.items;
+}
+
+/// The zig-libs libraries R's libR exported until wave 17 (decision A:
+/// libR now hides them) and that packages used through it without
+/// linking them: httpuv's linux Makevars names no -lz (its gzip code
+/// bound libR's zlib). iconv has its own rule (compiler.iconvArchive).
+const hidden_by_libR = [_][]const u8{ "z", "bz2", "lzma", "zstd", "deflate", "pcre2-8" };
+
+/// linux and macOS shared links (wave 17, decision A follow-up): a
+/// library of `hidden_by_libR` whose zig-libs archive defines a name that
+/// the link's own objects or archives on the line (also ones without .a,
+/// httpuv's libuv.b) use undefined, while nothing on the line defines it
+/// (those objects and archives, the libraries its -l bind, libR among
+/// them), is added: its archive by path and the closure of its .pc
+/// (appendClosure). Symbol tables only: linux archive members' and
+/// objects' .symtab, shared libraries' .dynsym; macOS objects' and
+/// members' LC_SYMTAB, a dylib's external definitions (LC_SYMTAB: what
+/// `nm -gU` lists; libR's hidden copies are private extern there), a .tbd
+/// stub's names, the BSD archive table (`tableNames`). On macOS a package
+/// links `-undefined dynamic_lookup`, so such a name is no link error
+/// but dyld's "symbol not found in flat namespace" at the call. None on
+/// a compile, an executable, a -r or -nostdlib link, or when no
+/// environment has zig-libs; the caller skips it under R_ZIG_ENV_LIBS.
+pub fn missingArchives(ctx: *Ctx, given: Args) !Args {
+    if (ctx.os != .linux and ctx.os != .macos) return given;
+    if (cmdline.compileOnly(given) or !sharedLink(ctx, given)) return given;
+    for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(given, w)) return given;
+    const n = (try needle(ctx)) orelse return given;
+    const a = ctx.arena;
+    const args = response_file.expand(ctx, given) catch given;
+    // the zig-libs lib/ the link searches (its -L order), else none
+    const dirs = try cmdline.libDirs(a, args);
+    var lib_dir: ?[]const u8 = null;
+    for (dirs.items) |d| if (underDir(d, n)) {
+        lib_dir = d;
+        break;
+    };
+    const zl = lib_dir orelse return given;
+    var used: std.StringHashMapUnmanaged(void) = .empty;
+    var defined: std.StringHashMapUnmanaged(void) = .empty;
+    var named: std.StringHashMapUnmanaged(void) = .empty;
+    var files: std.StringHashMapUnmanaged(void) = .empty;
+    var it = cmdline.inputs(args);
+    while (it.next()) |i| {
+        const f = args[i];
+        try files.put(a, f, {});
+        if (isShared(f)) {
+            try addFileNames(ctx, f, &defined, null);
+        } else if (underDir(f, n)) {
+            const t = symbolTable(ctx, f) orelse continue;
+            for (try tableNames(ctx, t)) |x| try defined.put(a, x, {});
+        } else try addFileNames(ctx, f, &defined, &used);
+    }
+    for (args) |x| {
+        const l = cmdline.flagValue(x, "-l") orelse continue;
+        try named.put(a, l, {});
+        if (unix_runtimes.has(l)) continue;
+        const f = (try resolvedUnix(ctx, dirs.items, l)) orelse continue;
+        if (isShared(f)) {
+            try addFileNames(ctx, f, &defined, null);
+        } else {
+            const t = symbolTable(ctx, f) orelse continue;
+            for (try tableNames(ctx, t)) |y| try defined.put(a, y, {});
+        }
+    }
+    if (used.count() == 0) return given;
+    var added: std.ArrayList([]const u8) = .empty;
+    var pcs: ?[]const Pc = null;
+    for (hidden_by_libR) |l| {
+        if (named.contains(l)) continue;
+        const archive = try ctx.fmt("{s}/lib{s}.a", .{ zl, l });
+        if (files.contains(archive) or !ctx.isFile(archive)) continue;
+        const t = symbolTable(ctx, archive) orelse continue;
+        const why = for (try tableNames(ctx, t)) |x| {
+            if (used.contains(x) and !defined.contains(x)) break x;
+        } else continue;
+        try named.put(a, l, {});
+        try files.put(a, archive, {});
+        try added.append(a, archive);
+        var what: []const u8 = "";
+        if (pcs == null) pcs = try readPcDir(ctx, try ctx.fmt("{s}/pkgconfig", .{zl}));
+        if (pcOwner(pcs.?, l)) |owner| what = try appendClosure(ctx, pcs.?, owner, zl, &named, &files, &added);
+        if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s} added: the link's code uses {s}, which nothing on the line defines{s}{s}", .{ archive, why, if (what.len > 0) "; its closure:" else "", what });
+    }
+    if (added.items.len == 0) return given;
+    return mem.concat(a, []const u8, &.{ given, added.items });
+}
+
+/// R_ZIG_ENV_LIBS on (the opt-out), linux and macOS shared links: the
+/// counterpart of missingArchives. A library of `hidden_by_libR` whose
+/// shared library in one of the link's -L directories (the
+/// environments', none of zig-libs) defines a name that the link's own
+/// objects or archives use undefined, while nothing on the line defines
+/// it, is added: `-l<name>`, or the versioned file by path when the
+/// directory has only that (libz.so.1: conda-forge's libzlib), so that
+/// a package that relied on libR's exports before wave 17 (httpuv's
+/// linux zlib) loads. None when no such library is there (then a
+/// warning names it), on a compile, an executable, a -r or -nostdlib
+/// link.
+pub fn missingEnvLibs(ctx: *Ctx, given: Args) !Args {
+    if (ctx.os != .linux and ctx.os != .macos) return given;
+    if (cmdline.compileOnly(given) or !sharedLink(ctx, given)) return given;
+    for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(given, w)) return given;
+    const a = ctx.arena;
+    const n = try needle(ctx);
+    const args = response_file.expand(ctx, given) catch given;
+    const dirs = try cmdline.libDirs(a, args);
+    var used: std.StringHashMapUnmanaged(void) = .empty;
+    var defined: std.StringHashMapUnmanaged(void) = .empty;
+    var named: std.StringHashMapUnmanaged(void) = .empty;
+    var it = cmdline.inputs(args);
+    while (it.next()) |i| {
+        const f = args[i];
+        if (isShared(f)) {
+            try addFileNames(ctx, f, &defined, null);
+        } else try addFileNames(ctx, f, &defined, &used);
+    }
+    for (args) |x| {
+        const l = cmdline.flagValue(x, "-l") orelse continue;
+        try named.put(a, l, {});
+        if (unix_runtimes.has(l)) continue;
+        const f = (try resolvedUnix(ctx, dirs.items, l)) orelse continue;
+        if (isShared(f)) {
+            try addFileNames(ctx, f, &defined, null);
+        } else {
+            const t = symbolTable(ctx, f) orelse continue;
+            for (try tableNames(ctx, t)) |y| try defined.put(a, y, {});
+        }
+    }
+    if (used.count() == 0) return given;
+    var added: std.ArrayList([]const u8) = .empty;
+    const zzl = try zigZlib(ctx);
+    for (hidden_by_libR) |l| {
+        if (named.contains(l)) continue;
+        // zlib: zig-zlib's archive, under the switch too (D9)
+        const zarchive: ?[]const u8 = if (mem.eql(u8, l, "z")) (if (zzl) |z| try ctx.fmt("{s}/lib/libz.a", .{z}) else null) else null;
+        if (zarchive) |za| {
+            const t = symbolTable(ctx, za) orelse continue;
+            const why = for (try tableNames(ctx, t)) |x| {
+                if (used.contains(x) and !defined.contains(x)) break x;
+            } else continue;
+            try named.put(a, l, {});
+            try added.append(a, za);
+            if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s} added: the link's code uses {s}, which nothing on the line defines (zig-zlib under the switch too)", .{ za, why });
+            continue;
+        }
+        const lib = (try envSharedLib(ctx, dirs.items, n, l)) orelse continue;
+        var defs: std.StringHashMapUnmanaged(void) = .empty;
+        try addFileNames(ctx, lib.path, &defs, null);
+        var why: ?[]const u8 = null;
+        var uit = used.keyIterator();
+        while (uit.next()) |k| {
+            if (!defined.contains(k.*) and defs.contains(k.*)) {
+                why = k.*;
+                break;
+            }
+        }
+        const w = why orelse continue;
+        try named.put(a, l, {});
+        try added.append(a, if (lib.versioned) lib.path else try ctx.fmt("-l{s}", .{l}));
+        if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s} added: the link's code uses {s}, which nothing on the line defines (libR does not export it since wave 17)", .{ lib.path, w });
+    }
+    if (added.items.len == 0) return given;
+    return mem.concat(a, []const u8, &.{ given, added.items });
+}
+
+/// R_ZIG_ENV_LIBS on (D9): zlib stays zig-zlib's under the switch, as
+/// outside it: its zig-libs directory (R's environment's, then
+/// R_ZIG_EXTRA_ENV's) when it has include/zlib.h, zconf.h and lib/libz.a, else
+/// null (then zlib follows the switch: the environments').
+pub fn zigZlib(ctx: *Ctx) !?[]const u8 {
+    const triple = target.zigLibs(ctx.os, ctx.arch) orelse return null;
+    if (ctx.os != .linux and ctx.os != .macos) return null;
+    const envs = [_]?environment.Env{ try environment.own(ctx), try environment.extra(ctx) };
+    for (envs) |e| {
+        const env = e orelse continue;
+        const z = try ctx.fmt("{s}/zig-libs/{s}", .{ env.dir, triple });
+        if (ctx.isFile(try ctx.fmt("{s}/include/zlib.h", .{z})) and ctx.isFile(try ctx.fmt("{s}/include/zconf.h", .{z})) and
+            ctx.isFile(try ctx.fmt("{s}/lib/libz.a", .{z}))) return z;
+    }
+    return null;
+}
+
+/// R_ZIG_ENV_LIBS on (D9): zig-zlib for zlib, as without the switch.
+/// A command with an input gets -I of a directory in rzig's cache that
+/// holds zig-zlib's zlib.h and zconf.h alone (zig-libs' other headers
+/// stay out, as the switch wants), before the environments' -I; a link's
+/// -lz binds zig-zlib's libz.a by path. `zl` is zigZlib's.
+pub fn envZlib(ctx: *Ctx, args: Args, zl: []const u8) !Args {
+    const a = ctx.arena;
+    var out: std.ArrayList([]const u8) = .empty;
+    const archive = try ctx.fmt("{s}/lib/libz.a", .{zl});
+    for (args) |x| {
+        if (!cmdline.compileOnly(args) and mem.eql(u8, x, "-lz")) {
+            try out.append(a, archive);
+            continue;
+        }
+        try out.append(a, x);
+    }
+    var it = cmdline.inputs(args);
+    if (it.next() == null) return out.items;
+    const inc = (try zlibInclude(ctx, zl)) orelse return out.items;
+    try out.append(a, try ctx.fmt("-I{s}", .{inc}));
+    return out.items;
+}
+
+/// `rzig zlib-pc` (D10), which etc/Rcmd_environ runs under
+/// R_ZIG_ENV_LIBS: a pkg-config directory holding zig-zlib's zlib.pc
+/// alone, so that a configure that asks pkg-config for zlib (data.table)
+/// finds it under the switch too while every other zig-libs .pc stays
+/// out. Its Cflags name zlibInclude's directory (the two headers alone),
+/// its Libs `-lz`, which rzig binds to zig-zlib's libz.a (envZlib).
+/// Prints the directory, or nothing when there is no zig-zlib; 0 always
+/// (a warning when it cannot be written).
+pub fn zlibPcRun(ctx: *Ctx) u8 {
+    const dir = zlibPcDir(ctx) catch |err| {
+        ctx.warn("warning: rzig zlib-pc: {t}", .{err});
+        return 0;
+    } orelse return 0;
+    const line = ctx.fmt("{s}\n", .{dir}) catch return 0;
+    stdio.writeAll(ctx.io, .stdout(), line) catch {};
+    return 0;
+}
+
+/// zlibPcRun's directory: `<zlibInclude's directory>/pkgconfig`, made
+/// once (zlib.pc written under a temporary name, then renamed).
+pub fn zlibPcDir(ctx: *Ctx) !?[]const u8 {
+    const zl = (try zigZlib(ctx)) orelse return null;
+    const inc = (try zlibInclude(ctx, zl)) orelse return null;
+    const dir = try ctx.fmt("{s}/pkgconfig", .{inc});
+    const path = try ctx.fmt("{s}/zlib.pc", .{dir});
+    if (ctx.isFile(path)) return dir;
+    const cwd = Io.Dir.cwd();
+    // zig-zlib's own version
+    var version: []const u8 = "";
+    if (cwd.readFileAlloc(ctx.io, try ctx.fmt("{s}/lib/pkgconfig/zlib.pc", .{zl}), ctx.arena, .limited(1 << 16))) |pc| {
+        var lines = mem.splitScalar(u8, pc, '\n');
+        while (lines.next()) |l| if (mem.startsWith(u8, l, "Version:")) {
+            version = mem.trim(u8, l["Version:".len..], " \t\r");
+        };
+    } else |_| {}
+    const text = try ctx.fmt(
+        \\# rzig zlib-pc (D10): zig-zlib's zlib alone for R_ZIG_ENV_LIBS
+        \\includedir={s}
+        \\
+        \\Name: zlib
+        \\Description: zlib compression library (zig-zlib, {s})
+        \\Version: {s}
+        \\Libs: -lz
+        \\Cflags: -I${{includedir}}
+        \\
+    , .{ inc, zl, version });
+    try cwd.createDirPath(ctx.io, dir);
+    const tmp = try cache.tempName(ctx, path, "");
+    try cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = text });
+    try Io.Dir.rename(cwd, tmp, cwd, path, ctx.io);
+    return dir;
+}
+
+/// rzig's cache directory with zig-zlib's zlib.h and zconf.h (keyed by
+/// their contents); null, with a warning, when it cannot be written.
+fn zlibInclude(ctx: *Ctx, zl: []const u8) !?[]const u8 {
+    const cwd = Io.Dir.cwd();
+    var hs: [2][]const u8 = undefined;
+    var h = Sha256.init(.{});
+    for ([_][]const u8{ "zlib.h", "zconf.h" }, 0..) |n, i| {
+        hs[i] = cwd.readFileAlloc(ctx.io, try ctx.fmt("{s}/include/{s}", .{ zl, n }), ctx.arena, .limited(1 << 20)) catch |err| {
+            ctx.warn("warning: cannot read zig-zlib's {s} ({t})", .{ n, err });
+            return null;
+        };
+        h.update(hs[i]);
+    }
+    var digest: [Sha256.digest_length]u8 = undefined;
+    h.final(&digest);
+    const key = cache.hexKey(digest);
+    const root = cache.root(ctx) catch |err| {
+        ctx.warn("warning: cannot write zig-zlib's headers into rzig's cache ({t})", .{err});
+        return null;
+    };
+    const dir = try ctx.fmt("{s}/zlib-include-{s}", .{ root, &key });
+    if (ctx.isFile(try ctx.fmt("{s}/zconf.h", .{dir}))) return dir;
+    cwd.createDirPath(ctx.io, dir) catch |err| {
+        ctx.warn("warning: cannot make {s} ({t})", .{ dir, err });
+        return null;
+    };
+    // zconf.h last: its presence says the directory is complete
+    for ([_][]const u8{ "zlib.h", "zconf.h" }, 0..) |n, i| {
+        const path = try ctx.fmt("{s}/{s}", .{ dir, n });
+        const tmp = try cache.tempName(ctx, path, "");
+        cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = hs[i] }) catch |err| {
+            ctx.warn("warning: cannot write {s} ({t})", .{ tmp, err });
+            return null;
+        };
+        Io.Dir.rename(cwd, tmp, cwd, path, ctx.io) catch |err| {
+            ctx.warn("warning: cannot write {s} ({t})", .{ path, err });
+            return null;
+        };
+    }
+    return dir;
+}
+
+/// The shared library lib<name> in `dirs` (none under zig-libs), linux
+/// lib<name>.so or else a versioned lib<name>.so.N, macOS lib<name>.dylib
+/// or else lib<name>.N.dylib; `versioned` when it is the latter (an -l
+/// cannot name it).
+fn envSharedLib(ctx: *Ctx, dirs: Args, zl: ?[]const u8, name: []const u8) !?struct { path: []const u8, versioned: bool } {
+    for (dirs) |d| {
+        if (zl) |z| if (underDir(d, z)) continue;
+        const plain = try ctx.fmt("{s}/lib{s}.{s}", .{ d, name, if (ctx.os == .macos) "dylib" else "so" });
+        if (ctx.isFile(plain)) return .{ .path = plain, .versioned = false };
+        var dir = Io.Dir.cwd().openDir(ctx.io, d, .{ .iterate = true }) catch continue;
+        defer dir.close(ctx.io);
+        var dit = dir.iterate();
+        const pre = try ctx.fmt("lib{s}.", .{name});
+        while (dit.next(ctx.io) catch null) |e| {
+            if (!mem.startsWith(u8, e.name, pre)) continue;
+            const rest = e.name[pre.len..];
+            const ok = if (ctx.os == .macos)
+                mem.endsWith(u8, rest, ".dylib") and rest.len > 6 and std.ascii.isDigit(rest[0])
+            else
+                mem.startsWith(u8, rest, "so.") and rest.len > 3 and std.ascii.isDigit(rest[3]);
+            if (!ok) continue;
+            const p = try ctx.fmt("{s}/{s}", .{ d, e.name });
+            if (ctx.isFile(p)) return .{ .path = p, .versioned = true };
+        }
+    }
+    return null;
+}
+
+/// A shared link: -shared (linux), -dynamiclib or -bundle (macOS too).
+fn sharedLink(ctx: *Ctx, args: Args) bool {
+    if (cmdline.anyWord(args, "-shared")) return true;
+    return ctx.os == .macos and (cmdline.anyWord(args, "-dynamiclib") or cmdline.anyWord(args, "-bundle"));
+}
+
+/// An object's, an archive's members' (any name: magic decides) or a
+/// shared library's global names: defined ones into `defined`,
+/// undefined ones into `used` when given (objects and archives only).
+/// ELF or Mach-O, whichever the bytes are; a macOS .tbd stub its names.
+fn addFileNames(ctx: *Ctx, path: []const u8, defined: *std.StringHashMapUnmanaged(void), used: ?*std.StringHashMapUnmanaged(void)) !void {
+    if (mem.endsWith(u8, path, ".tbd")) {
+        for (try tbdNames(ctx, path)) |x| try defined.put(ctx.arena, x, {});
+        return;
+    }
+    var file = Io.Dir.cwd().openFile(ctx.io, path, .{}) catch return;
+    defer file.close(ctx.io);
+    var head: [8]u8 = undefined;
+    const got = file.readPositionalAll(ctx.io, &head, 0) catch return;
+    if (got < 4) return;
+    if (used == null) {
+        for (try elfNames(ctx, file, 0, sht_dynsym, true, false)) |x| try defined.put(ctx.arena, x, {});
+        for (try machoNames(ctx, file, 0, true)) |x| try defined.put(ctx.arena, x, {});
+        return;
+    }
+    if (got == 8 and mem.eql(u8, &head, ar_magic)) {
+        var it: Members = .{ .file = file };
+        while (it.next(ctx)) |m| try addObjectNames(ctx, file, m.off, defined, used.?);
+        return;
+    }
+    try addObjectNames(ctx, file, 0, defined, used.?);
+}
+
+fn addObjectNames(ctx: *Ctx, file: Io.File, base: u64, defined: *std.StringHashMapUnmanaged(void), used: *std.StringHashMapUnmanaged(void)) !void {
+    for (try elfNames(ctx, file, base, sht_symtab, true, false)) |x| try defined.put(ctx.arena, x, {});
+    for (try elfNames(ctx, file, base, sht_symtab, false, false)) |x| try used.put(ctx.arena, x, {});
+    for (try machoNames(ctx, file, base, true)) |x| try defined.put(ctx.arena, x, {});
+    for (try machoNames(ctx, file, base, false)) |x| try used.put(ctx.arena, x, {});
+}
+
+const mh_magic_64 = 0xfeedfacf;
+const lc_symtab = 0x2;
+const n_stab = 0xe0;
+const n_type = 0x0e;
+const n_ext = 0x01;
+const n_undf = 0x0;
+
+/// The external names of a 64-bit Mach-O file's LC_SYMTAB at `base` (an
+/// object, an archive member, a dylib): the ones it defines (`defined`:
+/// N_EXT, not N_UNDF, or a common symbol: N_UNDF with a size; what
+/// `nm -gU` lists, so a private extern is not one), else the ones it uses
+/// undefined. Mach-O names (`_` and the C name), as a BSD archive table
+/// lists them. None: another file, a table larger than `max_table`.
+fn machoNames(ctx: *Ctx, file: Io.File, base: u64, defined: bool) ![]const []const u8 {
+    var h: [32]u8 = undefined;
+    if ((file.readPositionalAll(ctx.io, &h, base) catch return &.{}) < h.len) return &.{};
+    if (mem.readInt(u32, h[0..4], .little) != mh_magic_64) return &.{};
+    const ncmds = mem.readInt(u32, h[16..20], .little);
+    const sizeofcmds = mem.readInt(u32, h[20..24], .little);
+    if (sizeofcmds > max_table) return &.{};
+    const cmds = try ctx.arena.alloc(u8, sizeofcmds);
+    if ((file.readPositionalAll(ctx.io, cmds, base + 32) catch return &.{}) < cmds.len) return &.{};
+    var p: usize = 0;
+    for (0..ncmds) |_| {
+        if (p + 8 > cmds.len) return &.{};
+        const cmd = mem.readInt(u32, cmds[p..][0..4], .little);
+        const size = mem.readInt(u32, cmds[p + 4 ..][0..4], .little);
+        if (size < 8) return &.{};
+        if (cmd == lc_symtab and p + 24 <= cmds.len) {
+            const symoff = mem.readInt(u32, cmds[p + 8 ..][0..4], .little);
+            const nsyms = mem.readInt(u32, cmds[p + 12 ..][0..4], .little);
+            const stroff = mem.readInt(u32, cmds[p + 16 ..][0..4], .little);
+            const strsize = mem.readInt(u32, cmds[p + 20 ..][0..4], .little);
+            if (@as(u64, nsyms) * 16 > max_table or strsize > max_table) return &.{};
+            const syms = try ctx.arena.alloc(u8, @as(usize, nsyms) * 16);
+            const strs = try ctx.arena.alloc(u8, strsize);
+            const gs = file.readPositionalAll(ctx.io, syms, base + symoff) catch return &.{};
+            const gt = file.readPositionalAll(ctx.io, strs, base + stroff) catch return &.{};
+            var out: std.ArrayList([]const u8) = .empty;
+            // nlist_64: n_strx (u32), n_type, n_sect, n_desc (u16), n_value (u64)
+            var at: usize = 0;
+            while (at + 16 <= gs) : (at += 16) {
+                const e = syms[at..][0..16];
+                const ty = e[4];
+                if (ty & n_stab != 0 or ty & n_ext == 0) continue;
+                const undef = ty & n_type == n_undf and mem.readInt(u64, e[8..16], .little) == 0;
+                if (undef == defined) continue;
+                const off = mem.readInt(u32, e[0..4], .little);
+                if (off >= gt) continue;
+                const name = mem.sliceTo(strs[off..gt], 0);
+                if (name.len > 0) try out.append(ctx.arena, name);
+            }
+            return out.items;
+        }
+        p += size;
+    }
+    return &.{};
+}
+
+/// A macOS text stub's (.tbd) names: every `_`-word of its symbol lists
+/// (an over-count is harmless here: it only says "defined").
+fn tbdNames(ctx: *Ctx, path: []const u8) ![]const []const u8 {
+    const text = Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.arena, .limited(16 << 20)) catch return &.{};
+    var out: std.ArrayList([]const u8) = .empty;
+    var t = mem.tokenizeAny(u8, text, " \t\r\n,[]'\"");
+    while (t.next()) |w| if (w.len > 1 and w[0] == '_') try out.append(ctx.arena, w);
+    return out.items;
+}
+
+/// One pkg-config file of a zig-libs lib/pkgconfig: its module name, its
+/// Libs' -l names and its Requires' module names, variables expanded.
+const Pc = struct {
+    module: []const u8,
+    libs: []const []const u8,
+    requires: []const []const u8,
+};
+
+/// Every <dir>/*.pc, parsed (`parsePc`); none when the directory is not
+/// there.
+fn readPcDir(ctx: *Ctx, dir_path: []const u8) ![]const Pc {
+    var out: std.ArrayList(Pc) = .empty;
+    var dir = Io.Dir.cwd().openDir(ctx.io, dir_path, .{ .iterate = true }) catch return out.items;
+    defer dir.close(ctx.io);
+    var it = dir.iterate();
+    while (it.next(ctx.io) catch null) |e| {
+        if (!mem.endsWith(u8, e.name, ".pc") or e.name.len == 3) continue;
+        const p = try ctx.fmt("{s}/{s}", .{ dir_path, e.name });
+        const text = Io.Dir.cwd().readFileAlloc(ctx.io, p, ctx.arena, .limited(1 << 20)) catch continue;
+        try out.append(ctx.arena, try parsePc(ctx, try ctx.arena.dupe(u8, e.name[0 .. e.name.len - 3]), dir_path, text));
+    }
+    // a stable choice among owners (pcOwner): byte order of the names
+    mem.sort(Pc, out.items, {}, struct {
+        fn lt(_: void, x: Pc, y: Pc) bool {
+            return mem.lessThan(u8, x.module, y.module);
+        }
+    }.lt);
+    return out.items;
+}
+
+/// A .pc file's Libs -l names and Requires modules, pkg-config's syntax:
+/// `name=value` variables (${pcfiledir} predefined), `Key: value`
+/// fields, `#` comments, ${var} expanded (nested, to a depth of 16).
+/// Libs.private and Requires.private count too: libs' files have merged
+/// them already, and a file that has not needs them for a static link.
+fn parsePc(ctx: *Ctx, module: []const u8, pc_dir: []const u8, text: []const u8) !Pc {
+    const a = ctx.arena;
+    var vars: std.StringHashMapUnmanaged([]const u8) = .empty;
+    try vars.put(a, "pcfiledir", pc_dir);
+    var libs: std.ArrayList([]const u8) = .empty;
+    var requires: std.ArrayList([]const u8) = .empty;
+    var lines = mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        const line = mem.trim(u8, if (mem.findScalar(u8, raw, '#')) |h| raw[0..h] else raw, " \t\r");
+        if (line.len == 0) continue;
+        var k: usize = 0;
+        while (k < line.len and (std.ascii.isAlphanumeric(line[k]) or line[k] == '_' or line[k] == '.')) k += 1;
+        const key = line[0..k];
+        const rest = mem.trimStart(u8, line[k..], " \t");
+        if (key.len == 0 or rest.len == 0) continue;
+        const value = try expandPc(ctx, &vars, mem.trim(u8, rest[1..], " \t"), 0);
+        if (rest[0] == '=') {
+            try vars.put(a, key, value);
+        } else if (rest[0] == ':') {
+            if (mem.eql(u8, key, "Libs") or mem.eql(u8, key, "Libs.private")) {
+                var t = mem.tokenizeAny(u8, value, " \t");
+                while (t.next()) |w| if (cmdline.flagValue(w, "-l")) |l| try libs.append(a, l);
+            } else if (mem.eql(u8, key, "Requires") or mem.eql(u8, key, "Requires.private")) {
+                var t = mem.tokenizeAny(u8, value, " \t,");
+                var skip = false;
+                while (t.next()) |w| {
+                    if (skip) {
+                        skip = false;
+                        continue;
+                    }
+                    if (w[0] == '=' or w[0] == '<' or w[0] == '>' or w[0] == '!') {
+                        // `>= 1.4.0`; `>=1.4.0` carries its version
+                        skip = mem.trimStart(u8, w, "=<>!").len == 0;
+                        continue;
+                    }
+                    try requires.append(a, w);
+                }
+            }
+        }
+    }
+    return .{ .module = module, .libs = libs.items, .requires = requires.items };
+}
+
+fn expandPc(ctx: *Ctx, vars: *std.StringHashMapUnmanaged([]const u8), s: []const u8, depth: u8) ![]const u8 {
+    if (depth > 16 or mem.find(u8, s, "${") == null) return s;
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < s.len) {
+        if (i + 1 < s.len and s[i] == '$' and s[i + 1] == '{') {
+            if (mem.findScalarPos(u8, s, i + 2, '}')) |end| {
+                const v = vars.get(s[i + 2 .. end]) orelse "";
+                try out.appendSlice(ctx.arena, try expandPc(ctx, vars, v, depth + 1));
+                i = end + 1;
+                continue;
+            }
+        }
+        try out.append(ctx.arena, s[i]);
+        i += 1;
+    }
+    return out.items;
+}
+
+/// The .pc whose own Libs name -l<name> first (libcurl.pc: -lcurl
+/// -lssh2 ...; libpng16.pc and libpng.pc both -lpng16: the first in byte
+/// order). null: none owns it.
+fn pcOwner(pcs: []const Pc, name: []const u8) ?Pc {
+    // several may: zig-icu's icu-coll.pc (-licui18n -licuuc
+    // -licudata-coll, R's collation-only variant) and icu-i18n.pc
+    // (-licui18n, Requires icu-uc: the full data); the one with the
+    // fewest own libraries is the library's own .pc, never a variant
+    // that swaps a library of its closure for another
+    var best: ?Pc = null;
+    for (pcs) |p| {
+        if (p.libs.len == 0 or !mem.eql(u8, p.libs[0], name)) continue;
+        if (best == null or p.libs.len < best.?.libs.len) best = p;
+    }
+    return best;
+}
+
+/// `p`'s -l names, then its Requires' (depth first), each once.
+fn pcLibs(ctx: *Ctx, pcs: []const Pc, p: Pc, out: *std.ArrayList([]const u8), visited: *std.StringHashMapUnmanaged(void)) !void {
+    if ((try visited.getOrPut(ctx.arena, p.module)).found_existing) return;
+    outer: for (p.libs) |l| {
+        for (out.items) |o| if (mem.eql(u8, o, l)) continue :outer;
+        try out.append(ctx.arena, l);
+    }
+    for (p.requires) |r| {
+        for (pcs) |q| if (mem.eql(u8, q.module, r)) {
+            try pcLibs(ctx, pcs, q, out, visited);
+            break;
+        };
+    }
+}
+
 // --- archives --------------------------------------------------------------
 
 const ar_magic = "!<arch>\n";
@@ -95,8 +746,8 @@ const max_table = 256 << 20;
 
 pub const Table = struct {
     /// GNU's `/` (32-bit offsets), `/SYM64/`, or BSD's `__.SYMDEF*`
-    /// (macOS); empty: the archive has none.
-    kind: enum { gnu, gnu64, bsd, none },
+    /// (macOS; `__.SYMDEF_64`: bsd64); empty: the archive has none.
+    kind: enum { gnu, gnu64, bsd, bsd64, none },
     bytes: []const u8,
 };
 
@@ -121,7 +772,7 @@ pub fn symbolTable(ctx: *Ctx, path: []const u8) ?Table {
     } else if (mem.startsWith(u8, name, "/ ")) {
         kind = .gnu;
     } else if (mem.startsWith(u8, name, "__.SYMDEF")) {
-        kind = .bsd;
+        kind = if (mem.startsWith(u8, name, "__.SYMDEF_64")) .bsd64 else .bsd;
     } else if (mem.startsWith(u8, name, "#1/")) {
         // BSD's long name, at the start of the member's data
         const nl = std.fmt.parseInt(u64, mem.trim(u8, name[3..], " "), 10) catch return none;
@@ -129,7 +780,7 @@ pub fn symbolTable(ctx: *Ctx, path: []const u8) ?Table {
         var nb: [64]u8 = undefined;
         const got = file.readPositionalAll(ctx.io, nb[0..nl], off) catch return none;
         if (!mem.startsWith(u8, nb[0..got], "__.SYMDEF")) return none;
-        kind = .bsd;
+        kind = if (mem.startsWith(u8, nb[0..got], "__.SYMDEF_64")) .bsd64 else .bsd;
         off += nl;
         len -= nl;
     } else return none;
@@ -139,12 +790,17 @@ pub fn symbolTable(ctx: *Ctx, path: []const u8) ?Table {
     return .{ .kind = kind, .bytes = buf[0..got] };
 }
 
-/// The names a GNU symbol table lists (linux's archives); none for BSD's.
+/// The names a symbol table lists: GNU's (linux's archives), or BSD's
+/// (macOS's: `__.SYMDEF`, `__.SYMDEF SORTED`, ranlib entries of two u32,
+/// or `__.SYMDEF_64` of two u64, little-endian, then the string table;
+/// Mach-O names, `_` and the C name).
 pub fn tableNames(ctx: *Ctx, t: Table) ![]const []const u8 {
     const w: usize = switch (t.kind) {
         .gnu => 4,
         .gnu64 => 8,
-        .bsd, .none => return &.{},
+        .bsd => return bsdTableNames(ctx, t.bytes, 4),
+        .bsd64 => return bsdTableNames(ctx, t.bytes, 8),
+        .none => return &.{},
     };
     if (t.bytes.len < w) return &.{};
     const count: u64 = if (w == 4) mem.readInt(u32, t.bytes[0..4], .big) else mem.readInt(u64, t.bytes[0..8], .big);
@@ -155,6 +811,27 @@ pub fn tableNames(ctx: *Ctx, t: Table) ![]const []const u8 {
     while (it.next()) |s| {
         if (out.items.len == count) break;
         if (s.len > 0) try out.append(ctx.arena, s);
+    }
+    return out.items;
+}
+
+fn bsdTableNames(ctx: *Ctx, b: []const u8, w: usize) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    if (b.len < w) return out.items;
+    const rsize: u64 = if (w == 8) mem.readInt(u64, b[0..8], .little) else mem.readInt(u32, b[0..4], .little);
+    if (rsize > b.len or w + rsize + w > b.len) return out.items;
+    const r: usize = @intCast(rsize);
+    const ssize: u64 = if (w == 8) mem.readInt(u64, b[w + r ..][0..8], .little) else mem.readInt(u32, b[w + r ..][0..4], .little);
+    const strs = b[w + r + w ..];
+    if (ssize > strs.len) return out.items;
+    const st = strs[0..@intCast(ssize)];
+    var i: usize = 0;
+    while (i + 2 * w <= r) : (i += 2 * w) {
+        const e = b[w + i ..];
+        const strx: u64 = if (w == 8) mem.readInt(u64, e[0..8], .little) else mem.readInt(u32, e[0..4], .little);
+        if (strx >= st.len) continue;
+        const name = mem.sliceTo(st[@intCast(strx)..], 0);
+        if (name.len > 0) try out.append(ctx.arena, name);
     }
     return out.items;
 }
@@ -349,6 +1026,81 @@ pub fn hideScript(ctx: *Ctx, args: Args, extra: ?[]const u8) !?[]const u8 {
     return null;
 }
 
+// --- macOS: a package's exports less zig-libs' -------------------------------
+
+/// macOS shared links (wave 17, M3 b): the names to cut from the image's
+/// exports after the link, as linux's hideScript keeps them local: the
+/// names the symbol tables of the zig-libs archives on the line define
+/// (by path, as rzig adds them, or bound by an -l; C names: a BSD table's
+/// Mach-O names less their `_`), and zig's libc++ patterns
+/// (macho_exports.libcxx_patterns). A package then exports only its own
+/// names (R_init_<pkg>, its .Call/.C entry points: every name no zig-libs
+/// archive defines). null: no zig-libs archive on the line, a compile,
+/// no shared link (-dynamiclib, -bundle, -shared), another OS. The caller
+/// skips it under R_ZIG_ENV_LIBS.
+pub fn machoDropList(ctx: *Ctx, words: Args) !?[]const []const u8 {
+    if (ctx.os != .macos) return null;
+    const args = response_file.expand(ctx, words) catch words;
+    if (cmdline.compileOnly(args) or !sharedLink(ctx, args)) return null;
+    const n = (try needle(ctx)) orelse return null;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    var names: std.ArrayList([]const u8) = .empty;
+    var any = false;
+    for (try linked(ctx, args)) |f| {
+        if (!mem.endsWith(u8, f, ".a") or !underDir(f, n)) continue;
+        any = true;
+        const t = symbolTable(ctx, f) orelse continue;
+        for (try tableNames(ctx, t)) |x| {
+            const c = if (x.len > 1 and x[0] == '_') x[1..] else x;
+            if ((try seen.getOrPut(ctx.arena, c)).found_existing) continue;
+            try names.append(ctx.arena, c);
+        }
+    }
+    if (!any) return null;
+    try names.appendSlice(ctx.arena, &macho_exports.libcxx_patterns);
+    return names.items;
+}
+
+/// After a macOS link that exited 0 (main.zig): `out`'s exports less
+/// `drop` (machoDropList), by macho_exports.drop: the export trie and the
+/// symbol table cut in place in a copy, an ad-hoc signature re-hashed,
+/// the copy renamed over `out` (a new file: the kernel caches a signed
+/// image's pages by file). 1 when the image cannot be cut (the output
+/// removed, why on stderr), else 0; an output that is not there or no
+/// 64-bit Mach-O dylib or bundle (a -r object) is left alone.
+pub fn hideMachoExports(ctx: *Ctx, out: []const u8, drop: []const []const u8, trace: bool) u8 {
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cwd = Io.Dir.cwd();
+    const data = cwd.readFileAlloc(ctx.io, out, a, .unlimited) catch return 0;
+    const r = macho_exports.drop(a, data, drop) catch |err| switch (err) {
+        error.NotMachO64, error.NotDylib => return 0,
+        else => {
+            ctx.warn("error: {s}: cannot cut the zig-libs archives' names from its exports ({t}); removed", .{ out, err });
+            cwd.deleteFile(ctx.io, out) catch {};
+            return 1;
+        },
+    };
+    if (r.kept == r.exported) return 0;
+    const tmp = cache.tempName(ctx, out, ".rzig-cut") catch return 1;
+    write: {
+        // rzig runs this on macOS only (an image it links there), but it
+        // is compiled for every host: zig 0.17.1's Windows Permissions
+        // has no fromMode (fsops.zig's userWritable)
+        const written = if (builtin.os.tag == .windows)
+            cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = data })
+        else
+            cwd.writeFile(ctx.io, .{ .sub_path = tmp, .data = data, .flags = .{ .permissions = .fromMode(0o755) } });
+        written catch |err| break :write ctx.warn("error: cannot write {s} ({t})", .{ tmp, err });
+        Io.Dir.rename(cwd, tmp, cwd, out, ctx.io) catch |err| break :write ctx.warn("error: cannot rename {s} to {s} ({t})", .{ tmp, out, err });
+        if (trace) ctx.warn("note: {s}: {d} of {d} exports kept; the zig-libs archives' and libc++'s names are no longer exported", .{ out, r.kept, r.exported });
+        return 0;
+    }
+    cwd.deleteFile(ctx.io, tmp) catch {};
+    return 1;
+}
+
 // --- a library built with gcc's libstdc++ ----------------------------------
 
 /// What `libstdcxxLibrary` found: the library, and the C++ namespace,
@@ -472,6 +1224,13 @@ const sht_dynsym = 11;
 /// the ones it uses and does not define. None: another file, no such
 /// table, a table larger than `max_table`.
 fn elfCxxNames(ctx: *Ctx, file: Io.File, base: u64, sh_type: u32, defined: bool) ![]const []const u8 {
+    return elfNames(ctx, file, base, sh_type, defined, true);
+}
+
+/// The global (and weak) names of an ELF object's (or shared library's)
+/// symbol table of type `sh_type`, defined or undefined ones; C++ names
+/// only when `cxx_only`. 64-bit little-endian ELF only: none otherwise.
+fn elfNames(ctx: *Ctx, file: Io.File, base: u64, sh_type: u32, defined: bool, cxx_only: bool) ![]const []const u8 {
     var h: [64]u8 = undefined;
     if ((file.readPositionalAll(ctx.io, &h, base) catch return &.{}) < h.len) return &.{};
     if (!mem.startsWith(u8, &h, "\x7fELF") or h[4] != 2 or h[5] != 1) return &.{};
@@ -507,7 +1266,7 @@ fn elfCxxNames(ctx: *Ctx, file: Io.File, base: u64, sh_type: u32, defined: bool)
             const off = mem.readInt(u32, e[0..4], .little);
             if (off >= gt) continue;
             const name = mem.sliceTo(strs[off..gt], 0);
-            if (mem.startsWith(u8, name, "_Z")) try out.append(ctx.arena, name);
+            if (name.len > 0 and (!cxx_only or mem.startsWith(u8, name, "_Z"))) try out.append(ctx.arena, name);
         }
         return out.items;
     }
@@ -516,7 +1275,8 @@ fn elfCxxNames(ctx: *Ctx, file: Io.File, base: u64, sh_type: u32, defined: bool)
 
 fn isShared(f: []const u8) bool {
     const base = cmdline.baseName(f);
-    return mem.endsWith(u8, base, ".so") or mem.find(u8, base, ".so.") != null;
+    return mem.endsWith(u8, base, ".so") or mem.find(u8, base, ".so.") != null or
+        mem.endsWith(u8, base, ".dylib") or mem.endsWith(u8, base, ".tbd");
 }
 
 /// A 64-bit little-endian ELF shared library whose SHT_GNU_verneed
@@ -852,6 +1612,267 @@ test cxxScope {
     try testing.expectEqualStrings("14CPLGetPathSafe", cxxScope("_Z14CPLGetPathSafePKcS0_").?);
     for ([_][]const u8{ "_ZNSt3__16vectorIiNS_9allocatorIiEEE9push_backERKi", "_ZSt9terminatev", "_ZTVN6icu_7813UnicodeStringE", "_ZGVZN1a1bEvE1c", "_Znwm", "_ZdlPv", "u_isupper_78", "_Z", "_ZN99x" }) |x|
         try testing.expect(cxxScope(x) == null);
+}
+
+test "closure: a bare -l of a zig-libs archive gets its .pc closure (Requires followed, closed Libs), archives by path, runtimes and named ones left out; not for an archive outside zig-libs, a compile, a -r link" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.arch).?});
+    const zl = f.path(zrel);
+    for ([_][]const u8{ "curl", "ssl", "crypto", "nghttp2", "z", "zstd" }) |l| try f.touch(f.fmt("{s}/lib{s}.a", .{ zrel, l }));
+    try f.write(f.fmt("{s}/pkgconfig/libcurl.pc", .{zrel}),
+        \\prefix=${pcfiledir}/../..
+        \\libdir=${prefix}/lib
+        \\# a comment
+        \\Name: libcurl
+        \\Requires: libssl >= 3.0, libnghttp2,zlib
+        \\Libs: -L${libdir} -lcurl -lzstd -pthread -lm
+        \\
+    , .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/libssl.pc", .{zrel}), "libdir=${pcfiledir}/..\nRequires.private: libcrypto\nLibs: -L${libdir} -lssl\n", .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/libcrypto.pc", .{zrel}), "libdir=${pcfiledir}/..\nLibs: -L${libdir} -lcrypto -ldl -latomic\nLibs.private: -lfoo\n", .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/libnghttp2.pc", .{zrel}), "Libs: -lnghttp2\n", .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/zlib.pc", .{zrel}), "Libs: -lz\n", .default_file);
+    const link: Args = &.{ "-shared", "-o", "curl.so", "a.o", f.fmt("-L{s}", .{zl}), "-lcurl", "-lz" };
+    try testutil.expectArgs(&.{
+        "-shared",                     "-o",                         "curl.so",                       "a.o",   f.fmt("-L{s}", .{zl}),            "-lcurl", "-lz",
+        f.fmt("{s}/libzstd.a", .{zl}), f.fmt("{s}/libssl.a", .{zl}), f.fmt("{s}/libcrypto.a", .{zl}), "-lfoo", f.fmt("{s}/libnghttp2.a", .{zl}),
+    }, try closure(c, link));
+    // -lz alone: zlib.pc adds nothing
+    const z: Args = &.{ "-shared", "-o", "z.so", "a.o", f.fmt("-L{s}", .{zl}), "-lz" };
+    try testutil.expectArgs(z, try closure(c, z));
+    // the closure already on the line (a pkg-config answer): nothing added
+    const full: Args = &.{ "-shared", "-o", "c.so", "a.o", f.fmt("-L{s}", .{zl}), "-lcurl", "-lzstd", "-lssl", "-lcrypto", "-lfoo", "-lnghttp2", "-lz" };
+    try testutil.expectArgs(full, try closure(c, full));
+    // an archive outside zig-libs first in the search: untouched
+    try f.touch("own/libcurl.a");
+    const own: Args = &.{ "-shared", "-o", "c.so", "a.o", f.fmt("-L{s}", .{f.path("own")}), f.fmt("-L{s}", .{zl}), "-lcurl" };
+    try testutil.expectArgs(own, try closure(c, own));
+    for ([_]Args{
+        &.{ "-c", "a.c", f.fmt("-L{s}", .{zl}), "-lcurl" },
+        &.{ "-r", "-o", "x.o", "a.o", f.fmt("-L{s}", .{zl}), "-lcurl" },
+    }) |x| try testutil.expectArgs(x, try closure(c, x));
+    // two .pc own -licui18n (zig-icu's icu-coll.pc first by name): the
+    // library's own icu-i18n.pc, the full data, never the variant
+    for ([_][]const u8{ "icui18n", "icuuc", "icudata", "icudata-coll" }) |l| try f.touch(f.fmt("{s}/lib{s}.a", .{ zrel, l }));
+    try f.write(f.fmt("{s}/pkgconfig/icu-coll.pc", .{zrel}), "Libs: -L${libdir} -licui18n -licuuc -licudata-coll -lpthread -lm -lc++\n", .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/icu-i18n.pc", .{zrel}), "Requires: icu-uc\nLibs: -L${libdir} -licui18n\n", .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/icu-uc.pc", .{zrel}), "Libs: -L${libdir} -licuuc -licudata -lc++\n", .default_file);
+    const icu: Args = &.{ "-shared", "-o", "s.so", "a.o", f.fmt("-L{s}", .{zl}), "-licui18n" };
+    try testutil.expectArgs(&.{ "-shared", "-o", "s.so", "a.o", f.fmt("-L{s}", .{zl}), "-licui18n", f.fmt("{s}/libicuuc.a", .{zl}), f.fmt("{s}/libicudata.a", .{zl}), "-lc++" }, try closure(c, icu));
+    c.os = .windows;
+    try testutil.expectArgs(link, try closure(c, link));
+}
+
+test "missingEnvLibs: under R_ZIG_ENV_LIBS a shared link whose code uses zlib undefined gets the environment's shared libz (-lz, or libz.so.1 by path); not when the line defines it, names it, or is no shared link" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const a = c.arena;
+    try f.write("p.o", try testElf(a, 1, sht_symtab, &.{ .{ .name = "deflateInit2_", .defined = false }, .{ .name = "own_fn", .defined = true } }, null), .default_file);
+    // the environment's lib/ has the versioned libz.so.1 only (libzlib)
+    try f.write("env/lib/libz.so.1", try testElf(a, 3, sht_dynsym, &.{.{ .name = "deflateInit2_", .defined = true }}, null), .default_file);
+    const L = f.fmt("-L{s}", .{f.path("env/lib")});
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), L, f.path("env/lib/libz.so.1") }, try missingEnvLibs(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), L }));
+    // with the link name libz.so: -lz
+    try f.write("env/lib/libz.so", try testElf(a, 3, sht_dynsym, &.{.{ .name = "deflateInit2_", .defined = true }}, null), .default_file);
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), L, "-lz" }, try missingEnvLibs(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), L }));
+    // the line names -lz, an object defines it, an executable, a compile
+    for ([_]Args{
+        &.{ "-shared", "-o", "p.so", f.path("p.o"), L, "-lz" },
+        &.{ "-o", "prog", f.path("p.o"), L },
+        &.{ "-c", "p.c", L },
+    }) |x| try testutil.expectArgs(x, try missingEnvLibs(c, x));
+    try f.write("z.o", try testElf(a, 1, sht_symtab, &.{.{ .name = "deflateInit2_", .defined = true }}, null), .default_file);
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), f.path("z.o"), L }, try missingEnvLibs(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), f.path("z.o"), L }));
+}
+
+test "missingArchives: a shared link whose objects (or an archive of any name) use zlib or lzma undefined gets zig-libs' archive and its closure; not when the line defines it, names the library, or is no shared link" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const a = c.arena;
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.arch).?});
+    const zl = f.path(zrel);
+    const obj = try testElf(a, 1, sht_symtab, &.{ .{ .name = "deflateInit2_", .defined = false }, .{ .name = "own_fn", .defined = true }, .{ .name = "memcpy", .defined = false } }, null);
+    try f.write("p.o", obj, .default_file);
+    // httpuv's libuv.b: an archive by its magic, whose member uses lzma
+    const uvobj = try testElf(a, 1, sht_symtab, &.{.{ .name = "lzma_crc64", .defined = false }}, null);
+    try f.write("libuv.b", try testArchive(a, &.{}, &.{uvobj}), .default_file);
+    try f.write(f.fmt("{s}/libz.a", .{zrel}), try testArchive(a, &.{ "deflateInit2_", "inflate" }, &.{}), .default_file);
+    try f.write(f.fmt("{s}/liblzma.a", .{zrel}), try testArchive(a, &.{ "lzma_crc64", "lzma_code" }, &.{}), .default_file);
+    try f.write(f.fmt("{s}/libzstd.a", .{zrel}), try testArchive(a, &.{"ZSTD_compress"}, &.{}), .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/liblzma.pc", .{zrel}), "Libs: -llzma -lpthread\nRequires: libzstd\n", .default_file);
+    try f.write(f.fmt("{s}/pkgconfig/libzstd.pc", .{zrel}), "Libs: -lzstd\n", .default_file);
+    const L = f.fmt("-L{s}", .{zl});
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), f.path("libuv.b"), L, f.fmt("{s}/libz.a", .{zl}), f.fmt("{s}/liblzma.a", .{zl}), f.fmt("{s}/libzstd.a", .{zl}) }, try missingArchives(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), f.path("libuv.b"), L }));
+    // the line names -lz: zlib left alone (closure's business)
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), L, "-lz" }, try missingArchives(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), L, "-lz" }));
+    // an object of the line defines it (a bundled zlib)
+    try f.write("z.o", try testElf(a, 1, sht_symtab, &.{.{ .name = "deflateInit2_", .defined = true }}, null), .default_file);
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), f.path("z.o"), L }, try missingArchives(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), f.path("z.o"), L }));
+    // a shared library an -l binds defines it
+    try f.write("own/libmyz.so", try testElf(a, 3, sht_dynsym, &.{.{ .name = "deflateInit2_", .defined = true }}, null), .default_file);
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), f.fmt("-L{s}", .{f.path("own")}), "-lmyz", L }, try missingArchives(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), f.fmt("-L{s}", .{f.path("own")}), "-lmyz", L }));
+    // an executable, a compile, no zig-libs -L, macOS (whose zig-libs
+    // triple the linux -L does not name): untouched
+    for ([_]Args{
+        &.{ "-o", "prog", f.path("p.o"), L },
+        &.{ "-c", "p.c", L },
+        &.{ "-shared", "-o", "p.so", f.path("p.o") },
+    }) |x| try testutil.expectArgs(x, try missingArchives(c, x));
+    c.os = .macos;
+    try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), L }, try missingArchives(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), L }));
+}
+
+/// A minimal 64-bit Mach-O file of type `ftype` (1 an object, 6 a
+/// dylib) with one LC_SYMTAB: `syms`, defined ones N_SECT|N_EXT, the
+/// others N_UNDF|N_EXT, and `hidden` ones N_SECT|N_PEXT (a dylib's
+/// private extern: macho-exports --drop).
+pub fn testMacho(a: mem.Allocator, ftype: u32, syms: []const TestSym, hidden: []const []const u8) ![]u8 {
+    var strs: std.ArrayList(u8) = .empty;
+    try strs.append(a, 0);
+    const n = syms.len + hidden.len;
+    const offs = try a.alloc(u32, n);
+    for (0..n) |i| {
+        offs[i] = @intCast(strs.items.len);
+        try strs.appendSlice(a, if (i < syms.len) syms[i].name else hidden[i - syms.len]);
+        try strs.append(a, 0);
+    }
+    const symoff: usize = 32 + 24;
+    const stroff = symoff + n * 16;
+    const b = try a.alloc(u8, stroff + strs.items.len);
+    @memset(b, 0);
+    mem.writeInt(u32, b[0..4], mh_magic_64, .little);
+    mem.writeInt(u32, b[12..16], ftype, .little);
+    mem.writeInt(u32, b[16..20], 1, .little);
+    mem.writeInt(u32, b[20..24], 24, .little);
+    const c = b[32..][0..24];
+    mem.writeInt(u32, c[0..4], lc_symtab, .little);
+    mem.writeInt(u32, c[4..8], 24, .little);
+    mem.writeInt(u32, c[8..12], @intCast(symoff), .little);
+    mem.writeInt(u32, c[12..16], @intCast(n), .little);
+    mem.writeInt(u32, c[16..20], @intCast(stroff), .little);
+    mem.writeInt(u32, c[20..24], @intCast(strs.items.len), .little);
+    for (0..n) |i| {
+        const e = b[symoff + i * 16 ..][0..16];
+        mem.writeInt(u32, e[0..4], offs[i], .little);
+        const def = i >= syms.len or syms[i].defined;
+        e[4] = if (i >= syms.len) 0x0e | 0x10 else if (def) 0x0e | n_ext else n_ext;
+        e[5] = if (def) 1 else 0;
+        if (def) mem.writeInt(u64, e[8..16], 0x1000 + i * 16, .little);
+    }
+    @memcpy(b[stroff..], strs.items);
+    return b;
+}
+
+/// A BSD archive (macOS's): a `#1/20` `__.SYMDEF SORTED` table listing
+/// `defined` (all in member 1), then `members`, each by a `#1/<n>` name.
+pub fn testBsdArchive(a: mem.Allocator, defined: []const []const u8, members: []const []const u8) ![]u8 {
+    var strs: std.ArrayList(u8) = .empty;
+    var ranlib: std.ArrayList(u8) = .empty;
+    for (defined) |d| {
+        var e: [8]u8 = undefined;
+        mem.writeInt(u32, e[0..4], @intCast(strs.items.len), .little);
+        mem.writeInt(u32, e[4..8], 0, .little);
+        try ranlib.appendSlice(a, &e);
+        try strs.appendSlice(a, d);
+        try strs.append(a, 0);
+    }
+    while (strs.items.len % 8 != 0) try strs.append(a, 0);
+    var table: std.ArrayList(u8) = .empty;
+    var w: [4]u8 = undefined;
+    mem.writeInt(u32, &w, @intCast(ranlib.items.len), .little);
+    try table.appendSlice(a, &w);
+    try table.appendSlice(a, ranlib.items);
+    mem.writeInt(u32, &w, @intCast(strs.items.len), .little);
+    try table.appendSlice(a, &w);
+    try table.appendSlice(a, strs.items);
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, ar_magic);
+    const parts = try mem.concat(a, []const u8, &[_][]const []const u8{ &[_][]const u8{table.items}, members });
+    for (parts, 0..) |part, i| {
+        const name: []const u8 = if (i == 0) "__.SYMDEF SORTED\x00\x00\x00\x00" else "m.o\x00\x00\x00\x00\x00";
+        try out.appendSlice(a, try std.fmt.allocPrint(a, "#1/{d: <13}{s: <12}{s: <6}{s: <6}{s: <8}{d: <10}`\n", .{ name.len, "0", "0", "0", "644", name.len + part.len }));
+        try out.appendSlice(a, name);
+        try out.appendSlice(a, part);
+        if ((name.len + part.len) & 1 == 1) try out.append(a, '\n');
+    }
+    return out.items;
+}
+
+test "missingArchives, macOS: Mach-O objects and BSD archives read; libR's private extern copy defines nothing, an exported one does" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.macos);
+    defer f.deinit();
+    const c = &f.ctx;
+    const a = c.arena;
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.macos, c.arch).?});
+    const zl = f.path(zrel);
+    try f.write("p.o", try testMacho(a, 1, &.{ .{ .name = "_deflateInit2_", .defined = false }, .{ .name = "_own_fn", .defined = true } }, &.{}), .default_file);
+    try f.write(f.fmt("{s}/libz.a", .{zrel}), try testBsdArchive(a, &.{ "_deflateInit2_", "_inflate" }, &.{try testMacho(a, 1, &.{.{ .name = "_deflateInit2_", .defined = true }}, &.{})}), .default_file);
+    try f.write(f.fmt("{s}/liblzma.a", .{zrel}), try testBsdArchive(a, &.{"_lzma_crc64"}, &.{}), .default_file);
+    // BSD table read
+    try testing.expectEqual(@as(usize, 2), (try tableNames(c, symbolTable(c, f.path(f.fmt("{s}/libz.a", .{zrel}))).?)).len);
+    // libR hides zlib (private extern): nothing defines it
+    try f.write("R/lib/libR.dylib", try testMacho(a, 6, &.{.{ .name = "_Rf_error", .defined = true }}, &.{"_deflateInit2_"}), .default_file);
+    const L = f.fmt("-L{s}", .{zl});
+    const RL = f.fmt("-L{s}", .{f.path("R/lib")});
+    try testutil.expectArgs(&.{ "-dynamiclib", "-undefined", "dynamic_lookup", "-o", "p.so", f.path("p.o"), RL, "-lR", L, f.fmt("{s}/libz.a", .{zl}) }, try missingArchives(c, &.{ "-dynamiclib", "-undefined", "dynamic_lookup", "-o", "p.so", f.path("p.o"), RL, "-lR", L }));
+    // a libR that exports it (before wave 17): nothing added
+    try f.write("R2/lib/libR.dylib", try testMacho(a, 6, &.{ .{ .name = "_Rf_error", .defined = true }, .{ .name = "_deflateInit2_", .defined = true } }, &.{}), .default_file);
+    const RL2 = f.fmt("-L{s}", .{f.path("R2/lib")});
+    const kept: Args = &.{ "-dynamiclib", "-o", "p.so", f.path("p.o"), RL2, "-lR", L };
+    try testutil.expectArgs(kept, try missingArchives(c, kept));
+    // a .tbd stub an -l binds defines it
+    try f.write("sdk/libmyz.tbd", "--- !tapi-tbd\nexports:\n  - targets: [ arm64-macos ]\n    symbols: [ _deflateInit2_, _inflate ]\n...\n", .default_file);
+    const tbd: Args = &.{ "-bundle", "-o", "p.so", f.path("p.o"), f.fmt("-L{s}", .{f.path("sdk")}), "-lmyz", L };
+    try testutil.expectArgs(tbd, try missingArchives(c, tbd));
+    // no shared link
+    const exe: Args = &.{ "-o", "prog", f.path("p.o"), L };
+    try testutil.expectArgs(exe, try missingArchives(c, exe));
+}
+
+test "machoDropList and hideMachoExports: a macOS package link with a zig-libs archive exports its own names only" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.macos);
+    defer f.deinit();
+    const c = &f.ctx;
+    const a = c.arena;
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.macos, c.arch).?});
+    const zl = f.path(zrel);
+    // a zig-linked bundle-like dylib exporting _bindcheck_sum and _bw_f
+    // (macho_exports' fixture); the archive defines _bindcheck_sum
+    try f.write(f.fmt("{s}/libz.a", .{zrel}), try testBsdArchive(a, &.{ "_bindcheck_sum", "_inflate" }, &.{}), .default_file);
+    try f.write("pkg.so", @embedFile("testdata/macho-plain-arm64.so"), .default_file);
+    const link: Args = &.{ "-dynamiclib", "-undefined", "dynamic_lookup", "-o", f.path("pkg.so"), "a.o", f.fmt("-L{s}", .{zl}), "-lz" };
+    const drop = (try machoDropList(c, link)).?;
+    try testing.expect(drop.len == 2 + macho_exports.libcxx_patterns.len);
+    try testing.expectEqualStrings("bindcheck_sum", drop[0]);
+    try testing.expectEqual(@as(u8, 0), hideMachoExports(c, f.path("pkg.so"), drop, false));
+    const out = try Io.Dir.cwd().readFileAlloc(c.io, f.path("pkg.so"), a, .unlimited);
+    var m = macho_exports.NameMap.empty;
+    var off: usize = 32;
+    for (0..mem.readInt(u32, out[16..20], .little)) |_| {
+        const cmd = mem.readInt(u32, out[off..][0..4], .little);
+        if (cmd == 0x80000033) try macho_exports.parseTrie(a, out[mem.readInt(u32, out[off + 8 ..][0..4], .little)..][0..mem.readInt(u32, out[off + 12 ..][0..4], .little)], &m);
+        if (cmd == 0x80000022) try macho_exports.parseTrie(a, out[mem.readInt(u32, out[off + 40 ..][0..4], .little)..][0..mem.readInt(u32, out[off + 44 ..][0..4], .little)], &m);
+        off += mem.readInt(u32, out[off + 4 ..][0..4], .little);
+    }
+    try testing.expect(!m.contains("_bindcheck_sum"));
+    try testing.expect(m.contains("_bw_f"));
+    // a second cut changes nothing; no zig-libs archive, a compile, an
+    // executable, linux: no list
+    try testing.expectEqual(@as(u8, 0), hideMachoExports(c, f.path("pkg.so"), drop, false));
+    try testing.expect((try machoDropList(c, &.{ "-dynamiclib", "-o", "p.so", "a.o" })) == null);
+    try testing.expect((try machoDropList(c, &.{ "-c", "a.c", f.fmt("-L{s}", .{zl}), "-lz" })) == null);
+    try testing.expect((try machoDropList(c, &.{ "-o", "prog", "a.o", f.fmt("-L{s}", .{zl}), "-lz" })) == null);
+    c.os = .linux;
+    try testing.expect((try machoDropList(c, link)) == null);
 }
 
 test underDir {

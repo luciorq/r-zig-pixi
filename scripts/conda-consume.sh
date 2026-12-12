@@ -79,3 +79,26 @@ for t in $tests; do
   echo "== ${t%%:*}: ${t#*:}"
   "$pixi" run --manifest-path "$T/pixi.toml" -e "${t%%:*}" Rscript "$rec/${t#*:}"
 done
+# unix (wave 17, D4): r-zig-slim's info/licenses has the records of the
+# zig-* archives linked into R's binaries (recipe.yaml's license_file
+# licenses/zig-libs/**): SOURCES with linked: lines whose archives the
+# default env's zig-* packages list in conda-meta with that sha256, and
+# each such package's licence texts beside it
+if [ "$OS" != windows ]; then
+  envd="$T/.pixi/envs/default"
+  m="$(ls "$envd"/conda-meta/r-zig-slim-[0-9]*.json)"
+  pkgd="$(sed -n 's/.*"extracted_package_dir": *"\([^"]*\)".*/\1/p' "$m")"
+  src="$(find "$pkgd/info/licenses" -path '*zig-libs/SOURCES' | head -n 1)"
+  [ -n "$src" ] || { echo "error: r-zig-slim's info/licenses has no zig-libs/SOURCES ($pkgd)" >&2; exit 1; }
+  bad=""; n=0
+  while read -r a to sha pkg; do
+    n=$((n + 1))
+    mm="$(ls "$envd/conda-meta/$pkg"-[0-9]*.json 2> /dev/null | head -n 1 || true)"
+    if [ -z "$mm" ] || ! grep -qF "\"$a\"" "$mm"; then bad="$bad $pkg:$a(not in the env's $pkg)"; continue; fi
+    [ "$(sha256sum "$envd/$a" | cut -d' ' -f1)" = "$sha" ] || bad="$bad $pkg:$a(sha256)"
+    [ -n "$(find "$(dirname "$src")/$pkg" -type f 2> /dev/null | head -n 1)" ] || bad="$bad $pkg(no licence text)"
+  done < <(awk '/^package: / {p = $2} /^linked: / {print $2, $4, $5, p}' "$src")
+  [ "$n" -gt 0 ] || bad="$bad (no linked: line)"
+  [ -z "$bad" ] || { echo "error: r-zig-slim's zig-libs records:$bad" >&2; exit 1; }
+  echo "== r-zig-slim's info/licenses: $n linked: lines in ${src#$pkgd/}, each archive the env's package's (sha256), each package's texts there"
+fi

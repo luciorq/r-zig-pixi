@@ -186,6 +186,7 @@ const testutil = @import("testutil.zig");
 const crash = @import("crash.zig");
 const binutils = @import("binutils.zig");
 const bindcheck = @import("bindcheck.zig");
+const ziglibs = @import("ziglibs.zig");
 
 /// This build's linux C++ runtime (the build option linux-libcxx;
 /// envlibs.zig): true, zig's libc++, by default since b16 T9 (B16-D54);
@@ -250,6 +251,7 @@ const Subcommand = enum {
     t1,
     config,
     bindcheck,
+    @"zlib-pc",
 
     fn fromName(name: []const u8) ?Subcommand {
         return std.meta.stringToEnum(Subcommand, name);
@@ -266,6 +268,7 @@ const usage =
     \\       rzig def -o <file>.def <object>|@<file>...
     \\       rzig config [options] [VAR]   (R CMD config)
     \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
+    \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
     \\
 ;
@@ -308,6 +311,7 @@ pub fn main(init: std.process.Init) !u8 {
                 .t1 => @import("tier1.zig").run(&ctx, args[2..]),
                 .config => @import("config.zig").run(&ctx, args[2..]),
                 .bindcheck => bindcheck.run(&ctx, args[2..]),
+                .@"zlib-pc" => ziglibs.zlibPcRun(&ctx),
             };
         }
         tool = Tool.fromName(toolName(args[1]));
@@ -489,13 +493,21 @@ pub fn main(init: std.process.Init) !u8 {
             .steps => |st| lastZig(st.steps),
             .program => null,
         };
-        if (words) |w| if (try bindcheck.linkOutput(&ctx, w)) |out| if (bindcheck.enabled(&ctx)) {
-            const code = switch (cmd) {
-                .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
-                else => spawnWait(&ctx, blocks.items[0].argv, if (zig_env) env else null),
-            };
-            if (code != 0) return code;
-            return bindcheck.afterLink(&ctx, out, traces(&ctx, t));
+        // and a package link that took zig-libs archives: their names cut
+        // from its exports (ziglibs.hideMachoExports; wave 17, M3 b), as
+        // linux's version script keeps them local, before the check
+        if (words) |w| if (try bindcheck.linkOutput(&ctx, w)) |out| {
+            const drop = if (envlibs.on(&ctx)) null else try ziglibs.machoDropList(&ctx, w[1..]);
+            const checked = bindcheck.enabled(&ctx);
+            if (drop != null or checked) {
+                const code = switch (cmd) {
+                    .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
+                    else => spawnWait(&ctx, blocks.items[0].argv, if (zig_env) env else null),
+                };
+                if (code != 0) return code;
+                if (drop) |d| if (ziglibs.hideMachoExports(&ctx, out, d, traces(&ctx, t)) != 0) return 1;
+                return if (checked) bindcheck.afterLink(&ctx, out, traces(&ctx, t)) else 0;
+            }
         };
     }
     return switch (cmd) {
