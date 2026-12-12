@@ -53,4 +53,27 @@ pub fn build(b: *std.Build) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(unit).step);
+
+    // the shared test table: every row of tests/table/*.zon against
+    // rewrite (tests/table/README.md); -Dzig also runs the rows for one zig
+    const zig = b.option(enum { upstream, conda_forge }, "zig", "The zig that runs the table, for its own rows (default: none, they are skipped)");
+    const runner = b.addExecutable(.{
+        .name = "table-runner",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/table/runner.zig"),
+            .target = b.graph.host,
+            .optimize = .Debug,
+            .imports = &.{.{ .name = "ztc", .module = b.createModule(.{
+                .root_source_file = b.path("src/root.zig"),
+                .target = b.graph.host,
+                .optimize = .Debug,
+            }) }},
+        }),
+    });
+    const table = b.addRunArtifact(runner);
+    table.addDirectoryArg(b.path("tests/table"));
+    if (zig) |z| table.addArg(@tagName(z));
+    // the .zon files are read at run time: run every time
+    table.has_side_effects = true;
+    test_step.dependOn(&table.step);
 }

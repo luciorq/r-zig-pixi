@@ -1,8 +1,9 @@
 # The shared test table
 
 One table of compiler-wrapper cases that all three repositories run in
-CI (register M-1, M-2). A row says: these words given to this tool, for
-this target, become these words for zig.
+CI (register M-1, M-2, M-6, D-10). A row says: these words given to this tool, for
+this target, become these words for zig, with these environment
+variables set for it.
 
 ## What a row tests
 
@@ -10,18 +11,24 @@ The table tests the module's own entry point, a pure function applied
 before any project defaults:
 
 ```zig
-rewrite(allocator, tool, target, env, in) -> out   // or error with a message
+rewrite(allocator, tool, target, env, facts, in) -> out { words, env }   // or error with a message
 ```
 
+`facts` is what the caller knows about the command that its words do
+not say, from reading files (for example, whether an input object has
+debug info); `rewrite` itself reads no file. `out.env` holds the
+environment variables to set for zig, as name and value pairs.
+
 Every repository's test runner calls this same function with the row's
-fields and compares the result with `.out`. Project defaults (`-target`,
-`-mcpu=baseline`, project flags) are not part of a row. Until a
-repository has adopted the module, it may compare its own wrapper
-instead, after removing its defaults; that is a stopgap only.
+fields and compares the result's words with `.out` and its environment
+with `.env_out`. Project defaults (`-target`, `-mcpu=baseline`, project
+flags) are not part of a row. Until a repository has adopted the
+module, it may compare its own wrapper instead, after removing its
+defaults; that is a stopgap only.
 
 ## Format
 
-One ZON file per rule group (`linker.zon`, `debug.zon`, ...), each a
+One ZON file per rule group (`linker.zon`, `link.zon`, ...), each a
 list of rows:
 
 ```zig
@@ -48,7 +55,9 @@ Required fields:
 - `.in`, `.out`: the words before and after the shared rules, in order.
   `.out` is empty for `.fail`.
 - `.rule`: `keep`, `rewrite`, `drop` or `fail`. A `.fail` row also gives
-  `.message`, a substring of the error.
+  `.message`, a substring of the error. A row that sets an environment
+  variable (a non-empty `.env_out`) is a `.rewrite` row, also when its
+  words do not change.
 - `.why`: one line, with the register row, finding or older test id it
   comes from.
 
@@ -56,6 +65,10 @@ Optional fields:
 
 - `.env`: environment the rule reads, as `.{ .{ "NAME", "value" } }`
   (for example `ZIG_LIBCXX` or `R_ZIG_ENV_LIBS`). Default: none set.
+- `.facts`: the facts the caller gives, as `.{ .debug_inputs = false }`.
+  Default: `.{}`, every fact unknown.
+- `.env_out`: the environment variables `rewrite` sets for zig, in its
+  order, as `.{ .{ "NAME", "value" } }`. Default: none.
 - `.zig`: `.any`, `.upstream` or `.conda_forge`, for a rule that holds
   for one zig only. Default: `.any`.
 
@@ -63,8 +76,32 @@ Optional fields:
 
 - One rule per row. A case that combines rules (for example
   `-Wl,-L,dir,--exclude-libs,ALL`) is split into one row per rule.
+  When the words for one rule also start another, the row holds the
+  other rule off with its other fields, so `.out` and `.env_out` show
+  its own rule only. A Windows image link starts both Windows link
+  rules: a row for another rule ends with `-Wl,-Brepro` (in `.in` and
+  `.out`) and sets `_LINK_` to `/OPT:NOICF` in `.env`. The strip rule
+  starts only on a row that gives `.facts = .{ .debug_inputs = false }`.
 - One spelling per row. Give each spelling its own row: `-Wl` with one
   item, `-Wl` with two items, `-Xlinker` pairs, and the bare forms (such
   as `-z muldefs`, `--disable-auto-import`).
-- Id ranges: `M2-001` to `M2-099` hold the linker rules taken over from
-  r-zig-pixi's linker_args.zig, in its order.
+- Id ranges:
+  - `M2-001` to `M2-099`: the linker rules taken over from r-zig-pixi's
+    linker_args.zig, in its order (`linker.zon`).
+  - `M6-001` to `M6-099`: the strip rule (linux, macOS) and the NOICF
+    rule (Windows) of `src/link_rules.zig` (`link.zon`).
+  - `D10-001` to `D10-099`: the -Brepro rule (Windows) of
+    `src/link_rules.zig` (`link.zon`).
+
+## Running
+
+`zig build test` runs `runner.zig` on this directory: every row of
+every `*.zon` file, against `rewrite` in `src/rewrite.zig`. A row for
+`"any"` target runs for each OS and CPU the repositories build for.
+Rows for one zig run only with `-Dzig=upstream` or `-Dzig=conda_forge`
+and are skipped otherwise. The runner also checks each row's own
+fields: unique ids over all files, a `.keep` row's `.out` equal to its
+`.in` and its `.env_out` empty, a `.rewrite` or `.drop` row's not, and
+a `.message` on `.fail` rows only (which have no `.out` or `.env_out`).
+A new rule group needs a new `.zon` file here and a step in `rewrite`;
+the runner needs no change.

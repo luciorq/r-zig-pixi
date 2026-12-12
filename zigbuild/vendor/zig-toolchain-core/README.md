@@ -14,17 +14,53 @@ The zig version is 0.17.1.
 | path | what |
 |---|---|
 | `src/shim/setjmp.zig` | x86_64-windows-gnu link shim: objects from upstream zig and from conda-forge zig link together (register M-3) |
-| `src/root.zig` | root of the shared Zig code; the wrapper core and the linker table land here (M-1, M-2) |
-| `tests/table/` | the shared wrapper test table and its format |
+| `src/root.zig` | root of the shared Zig code; the wrapper core lands here (M-1) |
+| `src/rewrite.zig` | `rewrite(allocator, tool, target, env, facts, in)`, the entry point the test table tests; one step per rule group |
+| `src/linker_args.zig` | rule group M-2: linker options zig cc cannot take, out of `-Wl,` and `-Xlinker` |
+| `src/link_rules.zig` | rule groups M-6 and D-10: `-Wl,--strip-debug` on linux and macOS links, `/OPT:NOICF` in `_LINK_` and `-Wl,-Brepro` on Windows image links |
+| `src/debug_info.zig` | whether a link's input objects have debug info, for `Facts.debug_inputs` |
+| `tests/table/` | the shared wrapper test table, its format and its runner (`runner.zig`) |
 | `tests/shim/` | setjmp/longjmp across two objects, linked with the shim |
 | `tools/tree-hash.zig` | one sha256 for a directory tree, to check a vendored copy |
 
 ```sh
 zig build        # zig-out/lib/x86_64-windows-gnu/setjmp-shim.o
-zig build test   # unit tests; zig-out/bin/setjmp-shim-test.exe
+zig build test   # unit tests, the test table; zig-out/bin/setjmp-shim-test.exe
+zig build test -Dzig=upstream   # also the table rows for that zig (or conda_forge)
 ```
 
 `setjmp-shim-test.exe` prints `lib_run=7` and `ok` on Windows.
+
+## The wrapper rules
+
+A compiler wrapper calls one function on the words it gives zig, before
+its own defaults:
+
+```zig
+const ztc = @import("ztc"); // src/root.zig
+const facts: ztc.Facts = .{ .debug_inputs = ztc.debug_info.anyInput(io, words) };
+const out = switch (try ztc.rewrite(arena, .cc, "x86_64-linux-gnu", env, facts, words)) {
+    .out => |o| o,
+    .fail => |msg| return fail(msg), // the caller's: stop the build with msg
+};
+// run `zig cc` with out.words, with each pair of out.env set
+```
+
+- `env` is the caller's environment as name and value pairs
+  (`ztc.Env`); rules read it (the NOICF rule reads `_LINK_`).
+- `facts` (`ztc.Facts`) is what the caller knows that the words do not
+  say. `debug_inputs`: whether an input object has debug info; null
+  (the default) when the caller did not look, and then the strip rule
+  does nothing. `ztc.debug_info.anyInput(io, words)` computes it; it
+  does not expand response files (`@file`).
+- `out.words` are the words for zig; `out.env` the variables to set for
+  it (name and value pairs; the value already includes the caller's,
+  where a rule keeps it).
+
+The rule groups and their order are in `src/rewrite.zig`; each group's
+reasons are in its file. Changes since v0.1.0: `rewrite` takes `facts`
+before `in`, and `Result.out` is `ztc.Out` (`words`, `env`) instead of
+the words alone.
 
 ## The setjmp shim
 
