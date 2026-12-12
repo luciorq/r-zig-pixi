@@ -40,13 +40,10 @@ SOURCE_DATE_EPOCH (F2).
 | F5 | V | The setjmp shim in cfguard.o, both zigs 0.17.1 (link-objects-test.sh): a DLL of one object calling `_setjmp` through the CRT import (`__imp__setjmp`, upstream zig's setjmp.h) and one calling `_setjmp` directly (conda-forge zig's) links with cfguard.o on both zigs. Without it conda-forge's zig stops: "__intrinsic_setjmp was replaced" (ZT-070); upstream zig links. |
 | F6 | V | A DLL with no .def file that links cfguard.o exports no `__imp__setjmp` (lld's MinGW auto-export leaves `__imp_` names out). cfguard.o is the same bytes from both zigs. |
 | F7 | V | The vendored tree's hash equals v0.1.0's (2624258c...); rzig-test checks it and passes with both zigs. |
-| F8 | I | Not run here: a package DLL with the shim loaded on Windows (the delta VM was busy). zig-toolchain-core ran the 8 combinations of objects and linking zig on Windows Server 2025 (S-4). |
+| F8 | V | After the merge (b19-trace records it): on the delta Windows Server 2025 VM, core's shim test programs, compiled by either zig and linked by either zig with this branch's cfguard.o, `-Wl,-Brepro` and `-s`, print `lib_run=7 ok` (8 of 8); so does a program using a DLL built that way. The control without the shim does not link with conda-forge's zig. Earlier, before the VM was free, this row said the test had not run. |
 
 ## Not in this branch
 
 Wave 18's other items: rzig's single-job cache keying (ZT-173), one R
-on Windows, zig-openblas, WHEEL-1, Windows cairo, and making rzig's
-trace lines survive parallel compiles on Windows (the `_16`
-rehearsal's pkg-parity failure on windows-latest / openblas with
-upstream zig: two trace lines of one compile were lost, the object
-was built).
+on Windows, zig-openblas, WHEEL-1, Windows cairo. The pkg-parity
+trace flake: b19-trace.

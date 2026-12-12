@@ -55,6 +55,7 @@ which are history.
 
 | Directory | Topic |
 | --- | --- |
+| `b19-trace/` | Wave 18's first item: rzig tries a failed write of its own output again on Windows (stdio.zig), and pkg-parity runs a package's zig path once more when its log lacks some of make's command lines and adds none (two compiles' trace lines lost on hosted runners; not a write race, F2) |
 | `b18-shim/` | Build 17's first wave: rzig gives every Windows image link `-Wl,-Brepro` (a hash for the PE timestamp, ZT-112) and x86_64 links zig-toolchain-core's setjmp shim in cfguard.o (M-3, ZT-070), from the vendored v0.1.0 checked by its tree hash (S-2) |
 | `b17-oner/` | Build 17, "one R": on linux and macOS R links libs-zig-pixi's static zig-* archives (no conda-forge library in R's binaries but libomp), libR exports R's API only, rzig gives a bare -l its archive's closure and the libraries libR no longer exports, macOS package images drop the archives' names, collation-only ICU data in libR and no libstdc++, r-zig's fonts.conf for zig-fontconfig, the static libraries' licence records in the tree and the conda packages, zig-libs' tools on R CMD's PATH |
 | `b17-winac/` | Build 17, ND-8: autoconf configure scripts on Windows with no settings: busybox's uname answers MINGW64_NT (patch 0005), an R-shipped etc/config.site and PATH_SEPARATOR in Rcmd_environ; Rgraphviz, Rmpfr and Rduckhts install |
