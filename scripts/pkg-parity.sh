@@ -187,6 +187,14 @@ trace_diag() {
     done
   done
 }
+# lost_only <zig argv> <make argv> (argv_of's sorted lists): they differ
+# only by lines the first lacks. A compile's trace lines went missing that
+# way on hosted Windows runners twice (b15-release F75, b18 T5) while its
+# object was built and linked; rzig now tries a failed write again
+# (stdio.zig), and tier 1 below runs such a zig path once more.
+lost_only() {
+  ! cmp -s "$1" "$2" && [ -z "$(LC_ALL=C comm -23 "$1" "$2")" ]
+}
 # The zig path's compiles in traced install log $1 that name their source
 # by an absolute path (`-c /...`, Windows `-c C:...`), one per line: none,
 # as make names it from src/ [tests-T1, tests-T7]. (grep reads to the
@@ -250,6 +258,13 @@ for p in $PKGS; do
   # check (b15-release F74: round 4 printed only the diff).
   cmp -s "$WORK/logs/$p-exports-zig" "$WORK/logs/$p-exports-make" || { diff "$WORK/logs/$p-exports-zig" "$WORK/logs/$p-exports-make" | head -20 >&2 || true; fail "$p: the exported symbols differ between the zig and the make build"; }
   argv_of "$WORK/logs/$p-zig.log" > "$WORK/logs/$p-argv-zig"; argv_of "$WORK/logs/$p-make.log" > "$WORK/logs/$p-argv-make"
+  if lost_only "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make"; then
+    echo "   $p: the zig path's log lacks $(LC_ALL=C comm -13 "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" | wc -l | tr -d ' ') of make's rzig command lines and has none of its own: the zig path once more (b18 T5)" >&2
+    trace_diag "$WORK/logs/$p-zig.log" "$WORK/logs/$p-make.log" "$(diff "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" || true)"
+    rm -rf "$WORK/lib-zig-again"; mkdir -p "$WORK/lib-zig-again"
+    install_pkg "$WORK/lib-zig-again" "$t" "$p-zig-again" > /dev/null || { tail -20 "$WORK/logs/$p-zig-again.log" >&2; fail "$p: the zig path failed when run once more"; }
+    argv_of "$WORK/logs/$p-zig-again.log" > "$WORK/logs/$p-argv-zig"
+  fi
   a=$(wc -l < "$WORK/logs/$p-argv-zig" | tr -d ' ')
   [ "$a" -gt 1 ] || fail "$p: no rzig command lines in the zig path's log (RZIG_TRACE)"
   cmp -s "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" || { d="$(diff "$WORK/logs/$p-argv-zig" "$WORK/logs/$p-argv-make" || true)"; printf '%s\n' "$d" | head -20 >&2 || true; trace_diag "$WORK/logs/$p-zig.log" "$WORK/logs/$p-make.log" "$d"; fail "$p: rzig's command lines differ between the zig and the make path"; }
