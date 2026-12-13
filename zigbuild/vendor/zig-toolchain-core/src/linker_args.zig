@@ -28,6 +28,20 @@
 //!   builds. Dropped: a safety flag only, which makes a link fail where
 //!   it would auto-import data from a DLL; without it lld does what its
 //!   MinGW default is, auto-import on, as GNU ld's.
+//! - --exclude-libs <libs> (and -exclude-libs, --exclude-libs=<libs>):
+//!   "unsupported linker arg", zig 0.17.1, conda-forge's and upstream's
+//!   (flang-pixi build.sh, r-zig-pixi 2026-12-11). Dropped, so a shared
+//!   library also exports, and on linux may bind its own calls to, the
+//!   default-visibility symbols of the static archives it links (a
+//!   same-named definition already in the global scope wins: r-zig-pixi
+//!   b16 T9, libiconv); a build that must hide them uses a version script
+//!   (`local:`) or -fvisibility=hidden. On Windows it only widens MinGW's
+//!   auto-export when there is no .def; ld64 has no such option. Inside
+//!   -Wl, and after -Xlinker only, plus `--exclude-libs=<libs>` on its
+//!   own: the driver takes no bare `--exclude-libs <libs>`, so that one
+//!   stays for zig to reject (dropping two words there could eat an
+//!   input), as does a value in the next -Wl, argument. The linker
+//!   itself (`zig ld.lld`) takes the option and keeps it.
 /// Whether `-l<n>` is a linker option of its own, not a library: ld64's
 /// -lto_library, -lazy-l<name>, -lazy_library, -lazy_framework and
 /// -load_hidden, and GNU ld's long options with one dash
@@ -80,6 +94,8 @@ pub fn rewrite(a: Allocator, args: Args) Allocator.Error!Args {
         } else if (mem.eql(u8, x, "-z") and i + 1 < args.len and mem.eql(u8, args[i + 1], "muldefs")) {
             i += 1;
         } else if (disableAutoImport(x)) {
+            continue;
+        } else if (excludeLibsValue(x)) {
             continue;
         } else {
             try out.append(a, x);
@@ -163,8 +179,21 @@ fn item(x: []const u8, next: ?[]const u8) Item {
     if (mem.eql(u8, x, "--allow-multiple-definition") or
         mem.eql(u8, x, "-allow-multiple-definition") or
         mem.eql(u8, x, "-zmuldefs") or
-        disableAutoImport(x)) return .{ .what = .drop };
+        disableAutoImport(x) or
+        excludeLibsValue(x)) return .{ .what = .drop };
+    if (excludeLibs(x)) {
+        _ = next orelse return .{ .what = .keep };
+        return .{ .what = .drop, .items = 2 };
+    }
     return .{ .what = .keep };
+}
+
+fn excludeLibs(x: []const u8) bool {
+    return mem.eql(u8, x, "--exclude-libs") or mem.eql(u8, x, "-exclude-libs");
+}
+
+fn excludeLibsValue(x: []const u8) bool {
+    return mem.startsWith(u8, x, "--exclude-libs=") or mem.startsWith(u8, x, "-exclude-libs=");
 }
 
 fn disableAutoImport(x: []const u8) bool {

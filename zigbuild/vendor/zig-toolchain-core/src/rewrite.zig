@@ -9,7 +9,12 @@
 //! 1. linker_args.zig (register M-2): linker options zig cc cannot
 //!    take, out of -Wl, and -Xlinker; for `cc` and `cxx`, on every
 //!    target.
-//! 2. link_rules.zig (M-6, D-10): on linux and macOS links,
+//! 2. lib_words.zig (M-5): the two-word `-l <name>` as `-l<name>`, on
+//!    every target, then on Windows targets the MinGW library names
+//!    upstream zig has no import library for (-lsynchronization) under
+//!    the name it has one under. For `cc` and `cxx`. After linker_args,
+//!    whose -Wl, and -Xlinker -l items it sees as driver -l words.
+//! 3. link_rules.zig (M-6, D-10): on linux and macOS links,
 //!    -Wl,--strip-debug when nothing asks for debug info (it reads
 //!    `facts.debug_inputs`); on Windows image links, /OPT:NOICF in
 //!    _LINK_ (the one variable a rule sets so far; it reads the caller's
@@ -19,6 +24,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const linker_args = @import("linker_args.zig");
+const lib_words = @import("lib_words.zig");
 const link_rules = @import("link_rules.zig");
 
 /// The program the words were given to.
@@ -87,7 +93,8 @@ pub fn rewrite(
     switch (tool) {
         .cc, .cxx => {
             const words = try linker_args.rewrite(allocator, in);
-            return .{ .out = try link_rules.rewrite(allocator, target, env, facts, words) };
+            const libs = try lib_words.rewrite(allocator, target, words);
+            return .{ .out = try link_rules.rewrite(allocator, target, env, facts, libs) };
         },
         // linker words come without -Wl, and -Xlinker: no rule yet
         .ld => return .{ .out = .{ .words = in } },
@@ -125,6 +132,21 @@ test "link rules: after linker_args, for cc and c++, not for the linker" {
     const r = try rewrite(a, .ld, "x86_64-windows-gnu", &.{}, .{ .debug_inputs = false }, in);
     try std.testing.expectEqual(in.ptr, r.out.words.ptr);
     try std.testing.expectEqual(@as(usize, 0), r.out.env.len);
+}
+
+test "lib words: after linker_args, for cc and c++, not for the linker" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const in: []const []const u8 = &.{ "a.o", "-Wl,-lsynchronization", "-l", "synchronization" };
+    for ([_]Tool{ .cc, .cxx }) |t| {
+        const r = try rewrite(a, t, "aarch64-windows-gnu", &.{}, .{}, in);
+        const want: []const []const u8 = &.{ "a.o", "-lapi-ms-win-core-synch-l1-2-0", "-lapi-ms-win-core-synch-l1-2-0" };
+        try std.testing.expectEqual(want.len, r.out.words.len);
+        for (want, r.out.words) |w, x| try std.testing.expectEqualStrings(w, x);
+    }
+    const r = try rewrite(a, .ld, "aarch64-windows-gnu", &.{}, .{}, in);
+    try std.testing.expectEqual(in.ptr, r.out.words.ptr);
 }
 
 test getEnv {

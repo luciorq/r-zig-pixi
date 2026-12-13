@@ -1,0 +1,139 @@
+// Rule group M-5: the driver's -l words (src/lib_words.zig). The
+// two-word -l <name> as -l<name> on every target; on Windows targets
+// -lsynchronization as the API set upstream zig has a .def for. From
+// r-zig-pixi's rzig (windows.zig mingw_names) and libs-zig-pixi's
+// zig-toolchain (D255, S8-F51), settled for both by r-zig-pixi's user
+// 2026-12-13 (both forms). Probe, omega 2026-12-13, -target
+// x86_64-windows-gnu -shared: upstream zig 0.17.1 stops at
+// -lsynchronization and at -l synchronization ("unable to find dynamic
+// system library"), conda-forge's links both; -lapi-ms-win-core-synch-l1-2-0
+// links with both. No row has a -o, so the Windows link rules (link.zon)
+// do not start.
+.{
+    .{
+        .id = "M5-001",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "a.o", "-l", "m", "b.o" },
+        .out = .{ "a.o", "-lm", "b.o" },
+        .rule = .rewrite,
+        .why = "two-word -l as one word, in place (M-5); clang's driver reads both alike",
+    },
+    .{
+        .id = "M5-002",
+        .tool = .cxx,
+        .target = "any",
+        .in = .{ "a.o", "-l", ":libx.a" },
+        .out = .{ "a.o", "-l:libx.a" },
+        .rule = .rewrite,
+        .why = "two-word -l with a file name, for zig c++ (M-5)",
+    },
+    .{
+        .id = "M5-003",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Xlinker", "-l", "a.o" },
+        .out = .{ "-Xlinker", "-l", "a.o" },
+        .rule = .keep,
+        .why = "a -l that is -Xlinker's value is no driver -l (M-5); zig reports it",
+    },
+    .{
+        .id = "M5-004",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-c", "a.c", "-MF", "-l" },
+        .out = .{ "-c", "a.c", "-MF", "-l" },
+        .rule = .keep,
+        .why = "a -l that is a separate option's value (-MF) stays (M-5; rzig cmdline takes_value)",
+    },
+    .{
+        .id = "M5-005",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "a.o", "-l" },
+        .out = .{ "a.o", "-l" },
+        .rule = .keep,
+        .why = "a -l with no value stays, for zig to report (M-5)",
+    },
+    .{
+        .id = "M5-006",
+        .tool = .cc,
+        .target = "x86_64-windows-gnu",
+        .in = .{ "a.o", "-lws2_32", "-lsynchronization", "-lntdll" },
+        .out = .{ "a.o", "-lws2_32", "-lapi-ms-win-core-synch-l1-2-0", "-lntdll" },
+        .rule = .rewrite,
+        .why = "-lsynchronization as the API set, in place (M-5; rustc's native-static-libs; rzig mingw_names)",
+    },
+    .{
+        .id = "M5-007",
+        .tool = .cc,
+        .target = "aarch64-windows-gnu",
+        .in = .{ "a.o", "-lsynchronization" },
+        .out = .{ "a.o", "-lapi-ms-win-core-synch-l1-2-0" },
+        .rule = .rewrite,
+        .why = "M5-006 on aarch64 (M-5; libs D255, zig-libuv win-arm64 smoke link)",
+    },
+    .{
+        .id = "M5-008",
+        .tool = .cc,
+        .target = "x86_64-windows-gnu",
+        .in = .{ "a.o", "-l", "synchronization" },
+        .out = .{ "a.o", "-lapi-ms-win-core-synch-l1-2-0" },
+        .rule = .rewrite,
+        .why = "two-word form renamed too (M-5; upstream zig stops at it, probe 2026-12-13)",
+    },
+    .{
+        .id = "M5-009",
+        .tool = .cxx,
+        .target = "x86_64-windows-gnu",
+        .in = .{ "a.o", "-Wl,-lsynchronization" },
+        .out = .{ "a.o", "-lapi-ms-win-core-synch-l1-2-0" },
+        .rule = .rewrite,
+        .why = "-Wl, item: a driver -l after M-2 (linker.zon), then renamed (M-5)",
+    },
+    .{
+        .id = "M5-010",
+        .tool = .cc,
+        .target = "aarch64-windows-gnu",
+        .in = .{ "-Xlinker", "-lsynchronization", "a.o" },
+        .out = .{ "-lapi-ms-win-core-synch-l1-2-0", "a.o" },
+        .rule = .rewrite,
+        .why = "-Xlinker item: a driver -l after M-2 (linker.zon), then renamed (M-5)",
+    },
+    .{
+        .id = "M5-011",
+        .tool = .cc,
+        .target = "x86_64-windows-gnu",
+        .in = .{ "-lsynchronizationx", "-lsynch", "-lapi-ms-win-core-synch-l1-2-0" },
+        .out = .{ "-lsynchronizationx", "-lsynch", "-lapi-ms-win-core-synch-l1-2-0" },
+        .rule = .keep,
+        .why = "only that name is renamed (M-5; rzig windows.zig test)",
+    },
+    .{
+        .id = "M5-012",
+        .tool = .cc,
+        .target = "x86_64-linux-gnu",
+        .in = .{ "a.o", "-lsynchronization" },
+        .out = .{ "a.o", "-lsynchronization" },
+        .rule = .keep,
+        .why = "not a Windows target: no rename (M-5)",
+    },
+    .{
+        .id = "M5-013",
+        .tool = .cc,
+        .target = "aarch64-macos-none",
+        .in = .{ "a.o", "-l", "synchronization" },
+        .out = .{ "a.o", "-lsynchronization" },
+        .rule = .rewrite,
+        .why = "not a Windows target: one word, no rename (M-5)",
+    },
+    .{
+        .id = "M5-014",
+        .tool = .ld,
+        .target = "x86_64-windows-gnu",
+        .in = .{ "a.o", "-l", "synchronization" },
+        .out = .{ "a.o", "-l", "synchronization" },
+        .rule = .keep,
+        .why = "the linker itself: no rule (M-5 is for zig cc and zig c++)",
+    },
+}

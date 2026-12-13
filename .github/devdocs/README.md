@@ -55,6 +55,7 @@ which are history.
 
 | Directory | Topic |
 | --- | --- |
+| `b21-core3/` | zig-toolchain-core v0.3.0 vendored: every `-l <name>` as one word before rzig's -l rules, and Windows' -lsynchronization as the API set in the core for both wrappers (M-5); --exclude-libs dropped in -Wl,/-Xlinker; rzig's own rename gone |
 | `relock-flang3/` | flang-pixi's 4302f08 builds (flang-zig, flang-rt-zig, llvm-openmp 3; lld-zig 2): reproducible outputs, win-64 CRT objects built one way, macOS libomp with a pinned SDK, relative rpath and fixed UUID; pins and lock moved after a dev-lock test on five platforms |
 | `b20-core/` | Wave 18: zig-toolchain-core v0.2.0 vendored; rzig applies its shared rules in one call (linker options zig cc cannot take, the strip of unasked debug info, NOICF and -Brepro on Windows) instead of its own copies, so rzig and libs-zig-pixi give zig the same words |
 | `b19-trace/` | Wave 18's first item: rzig tries a failed write of its own output again on Windows (stdio.zig), and pkg-parity runs a package's zig path once more when its log lacks some of make's command lines and adds none (two compiles' trace lines lost on hosted runners; not a write race, F2) |

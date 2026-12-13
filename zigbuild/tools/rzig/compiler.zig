@@ -35,10 +35,13 @@ pub const Lang = enum { c, cxx };
 /// zig-toolchain-core's shared rules (zigbuild/vendor/zig-toolchain-core,
 /// register S-2; one call, Z-1), the call libs-zig-pixi's wrapper makes,
 /// so both give zig the same words: linker options zig cc cannot take out
-/// of -Wl, and -Xlinker (M-2); on linux and macOS links, -Wl,--strip-debug
+/// of -Wl, and -Xlinker (M-2); every -l as one word, `-l <name>` as
+/// `-l<name>`, so rzig's -l rules (libstdcxx, flang_rt, windows.libs) see
+/// one spelling, and on Windows -lsynchronization as the API set
+/// -lapi-ms-win-core-synch-l1-2-0 (M-5); on linux and macOS links, -Wl,--strip-debug
 /// when nothing asks for debug info; on Windows image links, lld's ICF off
 /// (/OPT:NOICF in _LINK_) and -Wl,-Brepro (M-6, D-10). Each rule's reasons
-/// are in the core's files (linker_args.zig, link_rules.zig). The words it
+/// are in the core's files (linker_args.zig, lib_words.zig, link_rules.zig). The words it
 /// adds go at the end of the caller's.
 ///
 /// The core reads no file: the input objects' debug info is read here
@@ -87,7 +90,9 @@ fn sharedRules(ctx: *Ctx, lang: Lang, args: Args) !Args {
 ///          library>]
 ///          [linux C++: -nostdinc++ -nostdlib++]
 ///          <caller's, rewritten (rust.zig: R's own triple and -arch,
-///          rustc's link words), no -mtune= (Windows links: no -flto)>
+///          rustc's link words; every -l one word, Windows'
+///          -lsynchronization the API set: sharedRules), no -mtune=
+///          (Windows links: no -flto)>
 ///          [zig-toolchain-core's: linux and macOS -Wl,--strip-debug |
 ///          Windows -Wl,-Brepro (sharedRules)]
 ///          [<environments' -L/-rpath>] <environments' headers> [-lomp]
@@ -2122,6 +2127,34 @@ test "Windows: -Wl,-Bdynamic through the whole line, a -Wl, list's too; -Xlinker
     while (i < got.len and !mem.eql(u8, got[i], "-lfoo")) : (i += 1) {}
     try testing.expect(i > 0 and i + 6 <= got.len);
     try expectArgs(&.{ "-Wl,-Bstatic", "-lfoo", "-Wl,-search_paths_first", "-lbar", "-Xlinker", "-Bdynamic", "-lbaz" }, got[i - 1 .. i + 6]);
+}
+
+test "every -l one word and Windows' -lsynchronization the API set, before rzig's -l rules (zig-toolchain-core v0.3.0, M-5)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    const c = &f.ctx;
+    // the two-word and -Wl, spellings reach windows.libs as one -l word:
+    // -l stdc++ becomes zig's libc++ as -lstdc++ does
+    const got = try argv(c, .c, &.{ "-shared", "-o", "p.dll", "a.o", "-l", "synchronization", "-Wl,-lsynchronization", "-l", "stdc++", "-lfoo" });
+    var i: usize = 0;
+    while (i < got.len and !mem.eql(u8, got[i], "a.o")) : (i += 1) {}
+    try testing.expect(i + 5 <= got.len);
+    try expectArgs(&.{ "a.o", "-lapi-ms-win-core-synch-l1-2-0", "-lapi-ms-win-core-synch-l1-2-0", "-lc++", "-lfoo" }, got[i .. i + 5]);
+    // a -l that is another option's value stays
+    const kept = try argv(c, .c, &.{ "-shared", "-o", "p.dll", "a.o", "-Xlinker", "-l" });
+    i = 0;
+    while (i < kept.len and !mem.eql(u8, kept[i], "a.o")) : (i += 1) {}
+    try expectArgs(&.{ "a.o", "-Xlinker", "-l" }, kept[i .. i + 3]);
+
+    var g: testutil.Fixture = undefined;
+    try g.init(.linux);
+    defer g.deinit();
+    // elsewhere: one word, no rename
+    const lin = try argv(&g.ctx, .c, &.{ "-shared", "-o", "p.so", "a.o", "-l", "m", "-l", "synchronization" });
+    i = 0;
+    while (i < lin.len and !mem.eql(u8, lin[i], "a.o")) : (i += 1) {}
+    try expectArgs(&.{ "a.o", "-lm", "-lsynchronization" }, lin[i .. i + 3]);
 }
 
 test "Windows: rustc's build-script and proc-macro links through the whole line, gnu and gnullvm (b15-langs)" {

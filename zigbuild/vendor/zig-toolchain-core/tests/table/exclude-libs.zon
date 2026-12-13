@@ -1,0 +1,108 @@
+// --exclude-libs: zig rejects it on every target, both zigs, every
+// spelling (register C-1, settled 2026-12-11 on omega: upstream and
+// conda-forge 0.17.0/0.17.1, rc 1). LLVM's MLIR runtime libraries add it
+// on Linux. The shared rule drops the item and keeps everything else.
+// From flang-pixi's inventory FP-13 (its unix shim drops the -Wl, and
+// -Xlinker spellings; packages/*/recipe/build.sh). Rows M2-105 to M2-107
+// state the shared rule for spellings flang's shim does not handle yet.
+.{
+    .{
+        .id = "M2-101",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Wl,--exclude-libs,ALL", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "zig rejects --exclude-libs (C-1); flang FP-13, CMake's MLIR spelling",
+    },
+    .{
+        .id = "M2-102",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Wl,-exclude-libs,ALL", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "single-dash spelling of M2-101 (C-1; flang FP-13)",
+    },
+    .{
+        .id = "M2-103",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Xlinker", "--exclude-libs", "-Xlinker", "ALL", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "-Xlinker pair spelling (C-1; flang FP-13)",
+    },
+    .{
+        .id = "M2-104",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Xlinker", "-exclude-libs", "-Xlinker", "ALL", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "single-dash -Xlinker pair spelling (C-1; flang FP-13)",
+    },
+    .{
+        .id = "M2-105",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Wl,--exclude-libs=ALL", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "= spelling (C-1 covers every spelling); not handled by flang's shim yet",
+    },
+    .{
+        .id = "M2-106",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Wl,-z,now,--exclude-libs,ALL", "a.o" },
+        .out = .{ "-Wl,-z,now", "a.o" },
+        .rule = .drop,
+        .why = "drop only the item inside a longer -Wl, list; flang's shim drops only a leading item",
+    },
+    .{
+        .id = "M2-107",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Wl,--exclude-libs,libfoo.a:libbar.a", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "library-list value instead of ALL (C-1)",
+    },
+    .{
+        .id = "M2-108",
+        .tool = .cxx,
+        .target = "any",
+        .in = .{ "-Wl,--exclude-libs,ALL", "a.o" },
+        .out = .{"a.o"},
+        .rule = .drop,
+        .why = "same rule for c++ links (C-1; flang FP-13)",
+    },
+    .{
+        .id = "M2-109",
+        .tool = .ld,
+        .target = "any",
+        .in = .{ "--exclude-libs", "ALL", "a.o" },
+        .out = .{ "--exclude-libs", "ALL", "a.o" },
+        .rule = .keep,
+        .why = "the linker itself (zig ld.lld) takes it; only zig cc rejects it (C-1)",
+    },
+    .{
+        .id = "M2-110",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-Wl,--exclude-libs", "-Wl,ALL", "a.o" },
+        .out = .{ "-Wl,--exclude-libs", "-Wl,ALL", "a.o" },
+        .rule = .keep,
+        .why = "value in the next -Wl, argument: not recognized, kept, and zig rejects it (r-zig review 2026-12-12)",
+    },
+    .{
+        .id = "M2-111",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "--exclude-libs", "ALL", "a.o" },
+        .out = .{ "--exclude-libs", "ALL", "a.o" },
+        .rule = .keep,
+        .why = "bare on the driver line, which takes no such option: kept for zig to reject, so no input is eaten (r-zig review 2026-12-12)",
+    },
+}
