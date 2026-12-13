@@ -109,8 +109,8 @@ was T/abi-libstdcxx: zig c++ against the env's `libstdcxx-devel` 15.3.0.
   ignores it too, and a note on every link would reach configure and CMake checks that read stderr). The
   two-argument `-l stdc++` is rewritten too, and so are `-Wl,-lstdc++`
   and `-Xlinker -lstdc++` since build 12: rzig passes a linker list's
-  `-l` as the driver's own before this rule (linker_args.zig;
-  fix-rzig-quick Q24, I7).
+  `-l` as the driver's own before this rule (zig-toolchain-core's
+  linker_args.zig; fix-rzig-quick Q24, I7).
 - libR needs `libstdc++.so.6` and `libgcc_s.so.1` (build.zig's
   `linkCxxRuntime`; a reference from `zigbuild/cxx_runtime.zig` keeps
   zig's `--as-needed` from dropping them). Its RUNPATH then loads the

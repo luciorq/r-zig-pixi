@@ -12,11 +12,11 @@
 //!   "error: unsupported linker arg: -lstdc++" (`-Wl,-lstdc++`, `-Xlinker
 //!   -lm`; zig 0.17.1, conda-forge's and upstream's, every name;
 //!   fix-rzig-quick Q24, L21). It becomes the driver's own -l<name>, in
-//!   the same place, so the rules after this one see it as any -l:
-//!   libstdcxx.zig's C++ runtime on linux (zig's libc++, or libstdc++
-//!   under R_ZIG_ENV_LIBS: b16 T9), flang_rt.zig's runtime,
-//!   windows.zig's import libraries. ld64's own -lto_library and -lazy-*
-//!   options are no -l and stay.
+//!   the same place, so the rules after this one see it as any -l (in
+//!   r-zig-pixi's rzig: libstdcxx.zig's C++ runtime on linux, zig's
+//!   libc++, or libstdc++ under R_ZIG_ENV_LIBS: b16 T9; flang_rt.zig's
+//!   runtime; windows.zig's import libraries). ld64's own -lto_library
+//!   and -lazy-* options are no -l and stay.
 //! - --allow-multiple-definition and -z muldefs: "unsupported linker arg"
 //!   (StanHeaders' Makevars.win). Dropped: with nothing defined twice the
 //!   link is the same, and a real duplicate now fails loudly instead of
@@ -41,19 +41,27 @@ fn linkerOptionAfterL(n: []const u8) bool {
 
 const std = @import("std");
 const mem = std.mem;
-const Ctx = @import("Ctx.zig");
-const cmdline = @import("cmdline.zig");
-const Args = cmdline.Args;
+const Allocator = mem.Allocator;
 
-/// `args` with the rules above applied.
-pub fn rewrite(ctx: *Ctx, args: Args) !Args {
-    const a = ctx.arena;
+/// A command line, without the program's name.
+pub const Args = []const []const u8;
+
+/// The value glued to `flag` in `x` (`-lm`: "m"), or null when `x` is
+/// not `flag` with a value (rzig's cmdline.flagValue).
+fn flagValue(x: []const u8, comptime flag: []const u8) ?[]const u8 {
+    return if (x.len > flag.len and mem.startsWith(u8, x, flag)) x[flag.len..] else null;
+}
+
+/// `args` with the rules above applied. `a` is best an arena: the
+/// result and its new words are allocated in it and nothing is freed;
+/// words that do not change are `args`' own.
+pub fn rewrite(a: Allocator, args: Args) Allocator.Error!Args {
     var out: std.ArrayList([]const u8) = .empty;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const x = args[i];
         if (mem.startsWith(u8, x, "-Wl,")) {
-            try wl(ctx, &out, x);
+            try wl(a, &out, x);
         } else if (mem.eql(u8, x, "-Xlinker") and i + 1 < args.len) {
             // -Xlinker <option> [-Xlinker <its value>]
             const v: ?[]const u8 = if (i + 3 < args.len and mem.eql(u8, args[i + 2], "-Xlinker")) args[i + 3] else null;
@@ -65,8 +73,8 @@ pub fn rewrite(ctx: *Ctx, args: Args) !Args {
                     continue;
                 },
                 .drop => {},
-                .lib_dir => try out.append(a, try ctx.fmt("-L{s}", .{it.value})),
-                .lib => try out.append(a, try ctx.fmt("-l{s}", .{it.value})),
+                .lib_dir => try out.append(a, try std.fmt.allocPrint(a, "-L{s}", .{it.value})),
+                .lib => try out.append(a, try std.fmt.allocPrint(a, "-l{s}", .{it.value})),
             }
             i += 2 * it.items - 1;
         } else if (mem.eql(u8, x, "-z") and i + 1 < args.len and mem.eql(u8, args[i + 1], "muldefs")) {
@@ -83,8 +91,7 @@ pub fn rewrite(ctx: *Ctx, args: Args) !Args {
 /// One -Wl, argument: its -L directories out as -L<dir>, its dropped
 /// options gone, the rest kept as one -Wl, (the argument as it was when
 /// nothing changed).
-fn wl(ctx: *Ctx, out: *std.ArrayList([]const u8), x: []const u8) !void {
-    const a = ctx.arena;
+fn wl(a: Allocator, out: *std.ArrayList([]const u8), x: []const u8) Allocator.Error!void {
     var items: std.ArrayList([]const u8) = .empty;
     var split = mem.splitScalar(u8, x["-Wl,".len..], ',');
     while (split.next()) |w| try items.append(a, w);
@@ -98,28 +105,28 @@ fn wl(ctx: *Ctx, out: *std.ArrayList([]const u8), x: []const u8) !void {
             .keep => try kept.append(a, items.items[j]),
             .drop => changed = true,
             .lib_dir => {
-                try out.append(a, try ctx.fmt("-L{s}", .{it.value}));
+                try out.append(a, try std.fmt.allocPrint(a, "-L{s}", .{it.value}));
                 changed = true;
             },
             .lib => {
                 // in order: zig applies -Wl,'s --whole-archive, -Bstatic
                 // and --as-needed to the -l after them, so what came
                 // before goes first (`-Wl,--whole-archive,-lfoo,...`)
-                try flush(ctx, out, &kept);
-                try out.append(a, try ctx.fmt("-l{s}", .{it.value}));
+                try flush(a, out, &kept);
+                try out.append(a, try std.fmt.allocPrint(a, "-l{s}", .{it.value}));
                 changed = true;
             },
         }
         j += it.items;
     }
     if (!changed) return out.append(a, x);
-    try flush(ctx, out, &kept);
+    try flush(a, out, &kept);
 }
 
 /// `kept` as one -Wl, argument, when there is any; emptied.
-fn flush(ctx: *Ctx, out: *std.ArrayList([]const u8), kept: *std.ArrayList([]const u8)) !void {
+fn flush(a: Allocator, out: *std.ArrayList([]const u8), kept: *std.ArrayList([]const u8)) Allocator.Error!void {
     if (kept.items.len == 0) return;
-    try out.append(ctx.arena, try ctx.fmt("-Wl,{s}", .{try mem.join(ctx.arena, ",", kept.items)}));
+    try out.append(a, try std.fmt.allocPrint(a, "-Wl,{s}", .{try mem.join(a, ",", kept.items)}));
     kept.clearRetainingCapacity();
 }
 
@@ -147,12 +154,12 @@ fn item(x: []const u8, next: ?[]const u8) Item {
         if (n.len == 0) return .{ .what = .keep };
         return .{ .what = .lib, .value = n, .items = 2 };
     }
-    if (cmdline.flagValue(x, "--library=") orelse cmdline.flagValue(x, "-library=")) |n| return .{ .what = .lib, .value = n };
-    if (cmdline.flagValue(x, "--library-path=") orelse cmdline.flagValue(x, "-library-path=")) |d| return .{ .what = .lib_dir, .value = d };
-    if (cmdline.flagValue(x, "-l")) |n| {
+    if (flagValue(x, "--library=") orelse flagValue(x, "-library=")) |n| return .{ .what = .lib, .value = n };
+    if (flagValue(x, "--library-path=") orelse flagValue(x, "-library-path=")) |d| return .{ .what = .lib_dir, .value = d };
+    if (flagValue(x, "-l")) |n| {
         if (!linkerOptionAfterL(n)) return .{ .what = .lib, .value = n };
     }
-    if (cmdline.flagValue(x, "-L")) |d| return .{ .what = .lib_dir, .value = d };
+    if (flagValue(x, "-L")) |d| return .{ .what = .lib_dir, .value = d };
     if (mem.eql(u8, x, "--allow-multiple-definition") or
         mem.eql(u8, x, "-allow-multiple-definition") or
         mem.eql(u8, x, "-zmuldefs") or
@@ -167,14 +174,37 @@ fn disableAutoImport(x: []const u8) bool {
 // ---------------------------------------------------------------------------
 
 const testing = std.testing;
-const testutil = @import("testutil.zig");
-const expectArgs = testutil.expectArgs;
+
+/// One test's arena (rzig's testutil.Fixture without its Ctx).
+const Fixture = struct {
+    arena: std.heap.ArenaAllocator,
+
+    fn init() Fixture {
+        return .{ .arena = .init(testing.allocator) };
+    }
+
+    fn deinit(f: *Fixture) void {
+        f.arena.deinit();
+    }
+};
+
+/// rzig's testutil.expectArgs.
+fn expectArgs(expected: Args, actual: Args) !void {
+    errdefer {
+        std.debug.print("expected:", .{});
+        for (expected) |x| std.debug.print(" [{s}]", .{x});
+        std.debug.print("\nactual:  ", .{});
+        for (actual) |x| std.debug.print(" [{s}]", .{x});
+        std.debug.print("\n", .{});
+    }
+    try testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |e, x| try testing.expectEqualStrings(e, x);
+}
 
 test "-L out of -Wl, and -Xlinker, in every spelling" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.linux);
+    var f: Fixture = .init();
     defer f.deinit();
-    const c = &f.ctx;
+    const c = f.arena.allocator();
     // RcppParallel's PKG_LIBS
     try expectArgs(
         &.{ "-o", "p.so", "a.o", "-Ltbb/build/lib_release", "-ltbb", "-Wl,-rpath,$ORIGIN/../lib" },
@@ -189,10 +219,9 @@ test "-L out of -Wl, and -Xlinker, in every spelling" {
 }
 
 test "-l out of -Wl, and -Xlinker, in every spelling (Q24, L21)" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.linux);
+    var f: Fixture = .init();
     defer f.deinit();
-    const c = &f.ctx;
+    const c = f.arena.allocator();
     try expectArgs(&.{ "-o", "p.so", "a.o", "-lstdc++", "b.o" }, try rewrite(c, &.{ "-o", "p.so", "a.o", "-Wl,-lstdc++", "b.o" }));
     try expectArgs(&.{ "-lm", "-lz", "-ly", "-lw", "-Wl,-z,now" }, try rewrite(c, &.{"-Wl,-lm,-l,z,--library=y,--library,w,-z,now"}));
     try expectArgs(&.{ "-lm", "-lz", "a.o" }, try rewrite(c, &.{ "-Xlinker", "-lm", "-Xlinker", "-l", "-Xlinker", "z", "a.o" }));
@@ -212,10 +241,9 @@ test "-l out of -Wl, and -Xlinker, in every spelling (Q24, L21)" {
 // round 1, Z3) and rzig dropped it; zig 0.17 links with it and writes the
 // file, on every target (feat-zig-017's audit), so it passes through.
 test "--dependency-file kept, in every spelling" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.linux);
+    var f: Fixture = .init();
     defer f.deinit();
-    const c = &f.ctx;
+    const c = f.arena.allocator();
     // CMake's
     const lines = [_]Args{
         &.{ "-shared", "-Xlinker", "--dependency-file=CMakeFiles/t.dir/link.d", "-o", "l.so" },
@@ -229,10 +257,9 @@ test "--dependency-file kept, in every spelling" {
 }
 
 test "--allow-multiple-definition and -z muldefs dropped, in every spelling" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.windows);
+    var f: Fixture = .init();
     defer f.deinit();
-    const c = &f.ctx;
+    const c = f.arena.allocator();
     // StanHeaders' Makevars.win
     try expectArgs(&.{ "-shared", "-o", "p.dll", "a.o" }, try rewrite(c, &.{ "-shared", "-Wl,--allow-multiple-definition", "-o", "p.dll", "a.o" }));
     try expectArgs(&.{"-Wl,-z,now"}, try rewrite(c, &.{"-Wl,-allow-multiple-definition,-z,muldefs,-z,now,-zmuldefs"}));
@@ -243,10 +270,9 @@ test "--allow-multiple-definition and -z muldefs dropped, in every spelling" {
 }
 
 test "--disable-auto-import dropped, in every spelling" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.windows);
+    var f: Fixture = .init();
     defer f.deinit();
-    const c = &f.ctx;
+    const c = f.arena.allocator();
     try expectArgs(&.{ "-shared", "-o", "p.dll", "a.o" }, try rewrite(c, &.{ "-shared", "-Wl,--disable-auto-import", "-o", "p.dll", "a.o" }));
     try expectArgs(&.{"-Wl,--enable-auto-image-base,-s"}, try rewrite(c, &.{"-Wl,--enable-auto-image-base,-disable-auto-import,-s"}));
     try expectArgs(&.{ "a.o", "-Wl,-s" }, try rewrite(c, &.{ "-Xlinker", "--disable-auto-import", "a.o", "--disable-auto-import", "-disable-auto-import", "-Xlinker", "-disable-auto-import", "-Wl,-s" }));
@@ -256,11 +282,10 @@ test "--disable-auto-import dropped, in every spelling" {
 }
 
 test "everything else is left alone" {
-    var f: testutil.Fixture = undefined;
-    try f.init(.macos);
+    var f: Fixture = .init();
     defer f.deinit();
     const same: Args = &.{ "-Wl,--version-script=v.def", "-Xlinker", "-rpath", "-Xlinker", "/x", "-L/c", "-L", "/d", "-Wl,", "-Wl,a,,b,", "-Xlinker" };
-    try expectArgs(same, try rewrite(&f.ctx, same));
+    try expectArgs(same, try rewrite(f.arena.allocator(), same));
     // a changed -Wl, keeps its empty items
-    try expectArgs(&.{ "-L/a", "-Wl,x,,y" }, try rewrite(&f.ctx, &.{"-Wl,x,,-L/a,y"}));
+    try expectArgs(&.{ "-L/a", "-Wl,x,,y" }, try rewrite(f.arena.allocator(), &.{"-Wl,x,,-L/a,y"}));
 }

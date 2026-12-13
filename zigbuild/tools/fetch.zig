@@ -22,6 +22,10 @@
 //!   refuses the CONNECT, sends the request in clear. Plain http through
 //!   a proxy is allowed. no_proxy/NO_PROXY (which std.http ignores) is
 //!   honoured: a host it covers is fetched directly (`proxyRoute`).
+//!   Each try runs in a child process (`fetch --get <url> <part>`), so a
+//!   panic in zig's HTTP client ends that try, not the fetch: build 17's
+//!   publish run had two legs stop at "attempt to use null value" in
+//!   std.http on the first try, with no second try or url (b20-core B20-D5).
 //! - Its sha256 against <checksum-file>'s first word ("<sha256>  R-<v>.tar.gz",
 //!   scripts/checksums/). A mismatch stops, and the tarball is removed so
 //!   the next run downloads it again. No checksum file stops too, the
@@ -63,6 +67,8 @@ const usage = "usage: fetch [--pin] <tarball> <checksum-file> <src-dir> <patch-d
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const all = try init.minimal.args.toSlice(arena);
+    // one download try, in a child of `download` (getOnce)
+    if (all.len == 4 and std.mem.eql(u8, all[1], get_flag)) return getOnce(arena, init.io, init.environ_map, all[2], all[3]);
     const pin = all.len > 1 and std.mem.eql(u8, all[1], "--pin");
     const args = if (pin) all[1..] else all;
     if (args.len < 6) {
@@ -315,36 +321,22 @@ fn checkPin(arena: std.mem.Allocator, io: Io, dir: Io.Dir, checksum_file: []cons
 
 /// Each url, three tries each, until one gives the whole file with 200.
 fn download(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, tarball: []const u8, urls: []const []const u8) !bool {
-    var client: std.http.Client = .{ .allocator = arena, .io = io };
-    defer client.deinit();
-    try client.initDefaultProxies(arena, environ_map);
-    if (environ_map.get("SSL_CERT_FILE")) |extra| if (extra.len > 0) {
-        // The system's roots first (what the client would scan itself),
-        // then the file's; client.now set marks the bundle as loaded.
-        const now = Io.Clock.real.now(io);
-        client.ca_bundle.rescan(arena, io, now) catch {};
-        client.ca_bundle.addCertsFromFilePath(arena, io, now, Io.Dir.cwd(), extra) catch |err|
-            std.debug.print("warning: SSL_CERT_FILE={s}: {t}\n", .{ extra, err });
-        client.now = now;
-    };
-
-    const proxies = [2]?*std.http.Client.Proxy{ client.http_proxy, client.https_proxy };
+    // which proxy variables are set, as std.http reads them; the child
+    // makes its own client (getOnce)
+    var probe: std.http.Client = .{ .allocator = arena, .io = io };
+    defer probe.deinit();
+    try probe.initDefaultProxies(arena, environ_map);
+    const https_proxy = probe.https_proxy != null;
     var refused = false;
 
+    const self = try std.process.executablePathAlloc(io, arena);
     const part = try std.fmt.allocPrint(arena, "{s}.part", .{tarball});
     const cwd = Io.Dir.cwd();
     for (urls) |url| {
-        // b16, B16-D67: the proxy for this url, as std.http would pick it,
-        // with no_proxy applied (std.http ignores it)
-        client.http_proxy = proxies[0];
-        client.https_proxy = proxies[1];
+        // b16, B16-D67: an https url that would go through a proxy
         switch (proxyRoute(environ_map, url)) {
-            .direct => {},
-            .no_proxy => {
-                client.http_proxy = null;
-                client.https_proxy = null;
-            },
-            .https_proxy => |name| if (client.https_proxy != null) {
+            .direct, .no_proxy => {},
+            .https_proxy => |name| if (https_proxy) {
                 if (!refused) std.debug.print(
                     \\error: {s} is set: {s} would go through that proxy, and Zig's HTTP
                     \\  client cannot tunnel https through a proxy yet (b16, B16-D67).
@@ -362,22 +354,92 @@ fn download(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.
         var attempt: usize = 1;
         while (attempt <= 3) : (attempt += 1) {
             std.debug.print("Downloading {s} (try {d})\n", .{ url, attempt });
-            if (get(&client, io, url, part)) |status| {
-                if (status == .ok) {
+            var term: std.process.Child.Term = .{ .exited = exit_again };
+            if (std.process.spawn(io, .{ .argv = &.{ self, get_flag, url, part } })) |c| {
+                var child = c;
+                term = child.wait(io) catch |err| blk: {
+                    std.debug.print("  failed: {t}\n", .{err});
+                    break :blk .{ .exited = exit_again };
+                };
+            } else |err| std.debug.print("  failed: cannot start {s}: {t}\n", .{ self, err });
+            const outcome = outcomeOf(term);
+            switch (outcome) {
+                .ok => {
                     try cwd.rename(part, cwd, tarball, io);
                     return true;
-                }
-                std.debug.print("  {d} {s}\n", .{ @backingInt(status), status.phrase() orelse "" });
-                // A 4xx will not change on a retry: next url.
-                if (@backingInt(status) >= 400 and @backingInt(status) < 500) break;
-            } else |err| {
-                std.debug.print("  failed: {t}\n", .{err});
+                },
+                // a 4xx will not change on a retry: next url
+                .client_error => {
+                    cwd.deleteFile(io, part) catch {};
+                    break;
+                },
+                .again => {},
+                // a panic (its message above), or an error out of getOnce
+                .crashed => std.debug.print("  failed: the try ended abnormally ({any})\n", .{term}),
             }
             cwd.deleteFile(io, part) catch {};
             if (attempt < 3) io.sleep(.fromSeconds(@intCast(2 * attempt)), .awake) catch {};
         }
     }
     return false;
+}
+
+/// fetch's hidden first argument for one download try (getOnce).
+const get_flag = "--get";
+
+/// getOnce's exit codes: the file is complete (200), the server answered
+/// 4xx (no retry helps), or another failure (try again). Codes no other
+/// way of ending gives: a crash exits 3 on Windows (std's abort) or ends
+/// by a signal elsewhere.
+const exit_ok = 0;
+const exit_client_error = 10;
+const exit_again = 11;
+
+const Outcome = enum { ok, client_error, again, crashed };
+
+/// What a getOnce child's end means for `download`.
+fn outcomeOf(term: std.process.Child.Term) Outcome {
+    return switch (term) {
+        .exited => |code| switch (code) {
+            exit_ok => .ok,
+            exit_client_error => .client_error,
+            exit_again => .again,
+            else => .crashed,
+        },
+        else => .crashed,
+    };
+}
+
+/// One try of `url` into `part`, in a child process of `download`: the
+/// client as std.http makes it (the system's roots, plus SSL_CERT_FILE;
+/// the environment's proxies, none for a host no_proxy covers), its
+/// answer on stderr, and an exit code for outcomeOf.
+fn getOnce(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, url: []const u8, part: []const u8) !u8 {
+    var client: std.http.Client = .{ .allocator = arena, .io = io };
+    defer client.deinit();
+    try client.initDefaultProxies(arena, environ_map);
+    if (environ_map.get("SSL_CERT_FILE")) |extra| if (extra.len > 0) {
+        // The system's roots first (what the client would scan itself),
+        // then the file's; client.now set marks the bundle as loaded.
+        const now = Io.Clock.real.now(io);
+        client.ca_bundle.rescan(arena, io, now) catch {};
+        client.ca_bundle.addCertsFromFilePath(arena, io, now, Io.Dir.cwd(), extra) catch |err|
+            std.debug.print("warning: SSL_CERT_FILE={s}: {t}\n", .{ extra, err });
+        client.now = now;
+    };
+    // the url's route (proxyRoute): `download` has refused an https url
+    // through a proxy already
+    if (proxyRoute(environ_map, url) == .no_proxy) {
+        client.http_proxy = null;
+        client.https_proxy = null;
+    }
+    const status = get(&client, io, url, part) catch |err| {
+        std.debug.print("  failed: {t}\n", .{err});
+        return exit_again;
+    };
+    if (status == .ok) return exit_ok;
+    std.debug.print("  {d} {s}\n", .{ @backingInt(status), status.phrase() orelse "" });
+    return if (@backingInt(status) >= 400 and @backingInt(status) < 500) exit_client_error else exit_again;
 }
 
 /// How `url` is fetched (b16, B16-D67): `.https_proxy` names the variable
@@ -765,6 +827,16 @@ test "proxyRoute: an https url through a proxy is refused; plain http and no_pro
     try env2.put("ALL_PROXY", "http://proxy:8080");
     try testing.expect(eq("ALL_PROXY", proxyRoute(&env2, cran).https_proxy));
     try testing.expectEqual(Route.direct, proxyRoute(&env2, "ftp://cran.r-project.org/x"));
+}
+
+test "outcomeOf: getOnce's codes; any other end, a crash, is a try that failed (b20-core B20-D5)" {
+    try testing.expectEqual(Outcome.ok, outcomeOf(.{ .exited = exit_ok }));
+    try testing.expectEqual(Outcome.client_error, outcomeOf(.{ .exited = exit_client_error }));
+    try testing.expectEqual(Outcome.again, outcomeOf(.{ .exited = exit_again }));
+    // Windows' abort (a panic), a signal elsewhere, an error return of main
+    for ([_]std.process.Child.Term{ .{ .exited = 3 }, .{ .exited = 1 } }) |t|
+        try testing.expectEqual(Outcome.crashed, outcomeOf(t));
+    if (builtin.os.tag != .windows) try testing.expectEqual(Outcome.crashed, outcomeOf(.{ .signal = .ABRT }));
 }
 
 test "noProxyCovers: names, their subdomains, *, wildcards and ports" {
