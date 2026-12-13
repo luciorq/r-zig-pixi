@@ -55,6 +55,7 @@ which are history.
 
 | Directory | Topic |
 | --- | --- |
+| `relock-flang3/` | flang-pixi's 4302f08 builds (flang-zig, flang-rt-zig, llvm-openmp 3; lld-zig 2): reproducible outputs, win-64 CRT objects built one way, macOS libomp with a pinned SDK, relative rpath and fixed UUID; pins and lock moved after a dev-lock test on five platforms |
 | `b20-core/` | Wave 18: zig-toolchain-core v0.2.0 vendored; rzig applies its shared rules in one call (linker options zig cc cannot take, the strip of unasked debug info, NOICF and -Brepro on Windows) instead of its own copies, so rzig and libs-zig-pixi give zig the same words |
 | `b19-trace/` | Wave 18's first item: rzig tries a failed write of its own output again on Windows (stdio.zig), and pkg-parity runs a package's zig path once more when its log lacks some of make's command lines and adds none (two compiles' trace lines lost on hosted runners; not a write race, F2) |
 | `b18-shim/` | Build 17's first wave: rzig gives every Windows image link `-Wl,-Brepro` (a hash for the PE timestamp, ZT-112) and x86_64 links zig-toolchain-core's setjmp shim in cfguard.o (M-3, ZT-070), from the vendored v0.1.0 checked by its tree hash (S-2) |
