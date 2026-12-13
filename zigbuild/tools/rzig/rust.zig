@@ -108,7 +108,8 @@
 //!   - `-Wl,-Bdynamic` (around a cdylib's, proc-macro's or build
 //!     script's native libraries): windows.libs' rule, zig's
 //!     `-Wl,-search_paths_first`, on every link with that word.
-//!   - `-lsynchronization`: windows.libs' rule (mingw_names).
+//!   - `-lsynchronization`: zig-toolchain-core's lib_words (M-5), the
+//!     API set's name, before windows.libs.
 //! Its other words zig takes: `-fno-use-linker-plugin`, `-m64`,
 //! `-static-libgcc` and `-nodefaultlibs` as clang options a link ignores,
 //! `-Wl,--dynamicbase`, `-Wl,--high-entropy-va`, `-Wl,--out-implib=`.

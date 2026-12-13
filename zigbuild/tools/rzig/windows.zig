@@ -23,8 +23,10 @@ pub const iec_60559_types = "-D__STDC_WANT_IEC_60559_TYPES_EXT__";
 /// misses lib<n>.dll.a (MinGW import libraries, what GNU ld tries first)
 /// and lib<n>.lib (conda-forge's MSVC naming: libbz2.lib, libcurl.lib), so
 /// name the file when only a missed name exists. MinGW's library names
-/// zig has no import library for under that name are renamed first
-/// (mingw_names). Also the -mwindows libraries. (-lgfortran and
+/// zig has no import library for under that name (-lsynchronization)
+/// arrive renamed, and every -l as one word, from zig-toolchain-core's
+/// lib_words (compiler.sharedRules, before this; M-5). Also the -mwindows
+/// libraries. (-lgfortran and
 /// -lquadmath are flang's runtime by now: flang_rt.zig.) An -l of
 /// Rtools' curl closure that no -L directory has and zig does not serve
 /// is dropped (`rtools_curl`).
@@ -44,11 +46,11 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
             try out.append(a, search_first);
             continue;
         }
-        var name = cmdline.flagValue(x, "-l") orelse {
+        const name = cmdline.flagValue(x, "-l") orelse {
             try out.append(a, x);
             continue;
         };
-        var l = x;
+        const l = x;
         // GNU's C++ runtime is zig's libc++ here (b15-langs Q2 A, F16):
         // every C++ object of a package, a crate's cc-rs objects too, is
         // zig c++'s (libc++'s std::__1), and a conda env's
@@ -61,10 +63,6 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
             try out.append(a, "-lc++");
             if (trace) ctx.warn("lib -lstdc++ -lc++ (zig)", .{});
             continue;
-        }
-        if (mingw_names.get(name)) |n| {
-            name = n;
-            l = try ctx.fmt("-l{s}", .{n});
         }
         if (rtools_curl.has(name) and try resolved(ctx, dirs.items, name) == null and !try zigServes(ctx, name)) {
             if (trace) ctx.warn("lib -l{s} (dropped: Rtools curl closure)", .{name});
@@ -177,28 +175,6 @@ pub fn unwinder(ctx: *Ctx, args: Args, cxx: bool) !Args {
     }
     return mem.concat(ctx.arena, []const u8, &.{ args, &.{"-lunwind"} });
 }
-
-/// MinGW library names upstream zig has no import library for, and the
-/// name it has one under. zig makes the import library for -l<n> from
-/// <n>.def in its lib/libc/mingw, and upstream zig ships no .def under
-/// these names; conda-forge's zig ships prebuilt MinGW import libraries
-/// as well, so it links either name. One rule for both zigs: the name
-/// both have a .def for, which imports the same functions from the same
-/// DLL.
-///   synchronization: WaitOnAddress, WakeByAddressSingle and
-///     WakeByAddressAll, which Rust's standard library calls on
-///     windows-gnu (rustc's native-static-libs list -lsynchronization, so
-///     Rust-based packages' Makevars.win name it, and rustc passes it on
-///     its own links). They live in the API set api-ms-win-core-synch-l1-2-0;
-///     conda-forge's synchronization.def is that API set's .def (LIBRARY
-///     api-ms-win-core-synch-l1-2-0.dll, the same 17 exports). Upstream
-///     zig 0.16.0: "unable to find dynamic system library
-///     'synchronization'"; with the API set's name both zigs link it
-///     (cross-compiled from linux-64, and natively on kappa with this
-///     rule, 2026-10-08: the same import table).
-const mingw_names = std.StaticStringMap([]const u8).initComptime(.{
-    .{ "synchronization", "api-ms-win-core-synch-l1-2-0" },
-});
 
 /// The libraries of Rtools45's static libcurl closure that zig-libcurl
 /// may not have (older builds) or does not use (gcrypt, gpg-error). A
@@ -691,22 +667,18 @@ test "unwinder: -lunwind last on a C image link (DLL or program); nothing elsewh
     }) |args| try expectArgs(args, try unwinder(c, args, false));
 }
 
-test "-lsynchronization: the API set's name, which both zigs have an import library for" {
+test "-lsynchronization: renamed before libs, by the core (M-5); libs looks the name up as any other" {
     var f: testutil.Fixture = undefined;
     try f.init(.windows);
     defer f.deinit();
     const l1 = f.fmt("-L{s}", .{f.path("d1")});
-    // Rust's libraries on a package's link line
-    try expectArgs(
-        &.{ "a.o", l1, "-lrustpkg", "-lws2_32", "-lapi-ms-win-core-synch-l1-2-0", "-lntdll" },
-        try libs(&f.ctx, &.{ "a.o", l1, "-lrustpkg", "-lws2_32", "-lsynchronization", "-lntdll" }),
-    );
-    // looked up under the new name, as any other -l
+    // libs itself renames nothing: zig-toolchain-core's lib_words has
+    // (compiler.sharedRules), in every spelling (compiler.zig's test)
+    const same: Args = &.{ "a.o", l1, "-lrustpkg", "-lws2_32", "-lapi-ms-win-core-synch-l1-2-0", "-lntdll" };
+    try expectArgs(same, try libs(&f.ctx, same));
+    // the API set's import library in a -L directory is found as any -l
     try f.touch("d1/libapi-ms-win-core-synch-l1-2-0.dll.a");
-    try expectArgs(&.{ l1, f.path("d1/libapi-ms-win-core-synch-l1-2-0.dll.a") }, try libs(&f.ctx, &.{ l1, "-lsynchronization" }));
-    // only that name, as a one-argument -l
-    const others: Args = &.{ "-lsynchronizationx", "-lsynch", "-l", "synchronization", "-Wl,-lsynchronization" };
-    try expectArgs(others, try libs(&f.ctx, others));
+    try expectArgs(&.{ l1, f.path("d1/libapi-ms-win-core-synch-l1-2-0.dll.a") }, try libs(&f.ctx, &.{ l1, "-lapi-ms-win-core-synch-l1-2-0" }));
 }
 
 test "noLtoLink: -flto and -flto=<x> off a link; the rest kept" {
