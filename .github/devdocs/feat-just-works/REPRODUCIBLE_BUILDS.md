@@ -234,6 +234,12 @@ normalises its packages after the build with a script of its own, and two
 builds of its chain in two directories then give identical `.conda` files
 (F72).
 
+Between two hosts one more record differs: the rendered recipe holds the
+resolved build dependencies, and conda-forge moves between two solves.
+flang-pixi pins the solve with `--exclude-newer <time of the release>`,
+and its `llvm-zig` is then byte-identical between a local host and CI on
+three platforms (F77).
+
 ### macOS gzip
 
 Not a fault: it writes the time of day into the header when it compresses
