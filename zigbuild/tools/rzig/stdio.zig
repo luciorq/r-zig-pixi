@@ -24,19 +24,48 @@ pub const Error = error{WriteFailed};
 /// All of `bytes` to `file` (stdout or stderr).
 pub fn writeAll(io: Io, file: Io.File, bytes: []const u8) Error!void {
     if (builtin.os.tag != .windows) return file.writeStreamingAll(io, bytes) catch error.WriteFailed;
-    const w = std.os.windows;
+    return writeTrying(bytes, file.handle, ntWrite);
+}
+
+/// How many times in a row writeAll tries a write that failed before it
+/// gives up. On a hosted Windows runner a compile's two trace lines in a
+/// row were lost, its earlier ones in the log, while 32 processes x 200
+/// lines on one inherited log handle lost none on the VM, through bash
+/// or R's system() (b18 T5; b15-release F75 lost one line the same way).
+/// Ctx.warn drops a failed write, so its status is unknown; a write tried
+/// again costs nothing when the first one succeeds.
+pub const tries = 3;
+
+/// `bytes` through `piece`, which writes a prefix of what it is given and
+/// returns its length, or null when the write failed: a failed write is
+/// tried again, `tries` times in a row at most.
+fn writeTrying(bytes: []const u8, context: anytype, comptime piece: fn (@TypeOf(context), []const u8) ?usize) Error!void {
     var rest = bytes;
+    var failed: usize = 0;
     while (rest.len > 0) {
-        var iosb: w.IO_STATUS_BLOCK = undefined;
-        const len: w.ULONG = @intCast(@min(rest.len, 1 << 30));
-        var status = w.ntdll.NtWriteFile(file.handle, null, null, null, &iosb, rest.ptr, len, null, null);
-        if (status == .PENDING) {
-            _ = w.ntdll.NtWaitForSingleObject(file.handle, .FALSE, null);
-            status = iosb.u.Status;
+        const n = piece(context, rest) orelse 0;
+        if (n == 0) {
+            failed += 1;
+            if (failed == tries) return error.WriteFailed;
+            continue;
         }
-        if (status != .SUCCESS or iosb.Information == 0) return error.WriteFailed;
-        rest = rest[@min(iosb.Information, rest.len)..];
+        failed = 0;
+        rest = rest[@min(n, rest.len)..];
     }
+}
+
+/// One NtWriteFile of a prefix of `bytes`: what it wrote, or null.
+fn ntWrite(handle: std.os.windows.HANDLE, bytes: []const u8) ?usize {
+    const w = std.os.windows;
+    var iosb: w.IO_STATUS_BLOCK = undefined;
+    const len: w.ULONG = @intCast(@min(bytes.len, 1 << 30));
+    var status = w.ntdll.NtWriteFile(handle, null, null, null, &iosb, bytes.ptr, len, null, null);
+    if (status == .PENDING) {
+        _ = w.ntdll.NtWaitForSingleObject(handle, .FALSE, null);
+        status = iosb.u.Status;
+    }
+    if (status != .SUCCESS) return null;
+    return iosb.Information;
 }
 
 /// A buffered Io.Writer on `file` whose drain is writeAll.
@@ -80,4 +109,31 @@ test "Writer: buffer, then each slice, the last one splat times" {
     var rbuf: [64]u8 = undefined;
     const got = try tmp.dir.readFile(io, "out", &rbuf);
     try std.testing.expectEqualStrings("abcdefgh1xyxyxy", got);
+}
+
+test "writeAll's tries: a failed write again, up to `tries` in a row (b18 T5)" {
+    const Fake = struct {
+        /// failures to give before each success; written bytes collected
+        fail_first: usize,
+        failed: usize = 0,
+        out: [16]u8 = undefined,
+        len: usize = 0,
+        fn piece(self: *@This(), b: []const u8) ?usize {
+            if (self.failed < self.fail_first) {
+                self.failed += 1;
+                return null;
+            }
+            self.failed = 0;
+            const n = @min(b.len, 2); // two bytes a write
+            @memcpy(self.out[self.len..][0..n], b[0..n]);
+            self.len += n;
+            return n;
+        }
+    };
+    var ok: Fake = .{ .fail_first = tries - 1 };
+    try writeTrying("abcde", &ok, Fake.piece);
+    try std.testing.expectEqualStrings("abcde", ok.out[0..ok.len]);
+    var bad: Fake = .{ .fail_first = tries };
+    try std.testing.expectError(error.WriteFailed, writeTrying("abcde", &bad, Fake.piece));
+    try std.testing.expectEqual(0, bad.len);
 }
