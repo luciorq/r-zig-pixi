@@ -17,16 +17,20 @@ The zig version is 0.17.1.
 | `src/root.zig` | root of the shared Zig code; the wrapper core lands here (M-1) |
 | `src/rewrite.zig` | `rewrite(allocator, tool, target, env, facts, in)`, the entry point the test table tests; one step per rule group |
 | `src/linker_args.zig` | rule group M-2: linker options zig cc cannot take, out of `-Wl,` and `-Xlinker` |
+| `src/lib_words.zig` | rule group M-5: the two-word `-l <name>` as `-l<name>`, and on Windows `-lsynchronization` as `-lapi-ms-win-core-synch-l1-2-0` |
 | `src/link_rules.zig` | rule groups M-6 and D-10: `-Wl,--strip-debug` on linux and macOS links, `/OPT:NOICF` in `_LINK_` and `-Wl,-Brepro` on Windows image links |
 | `src/debug_info.zig` | whether a link's input objects have debug info, for `Facts.debug_inputs` |
 | `tests/table/` | the shared wrapper test table, its format and its runner (`runner.zig`) |
 | `tests/shim/` | setjmp/longjmp across two objects, linked with the shim |
 | `tools/tree-hash.zig` | one sha256 for a directory tree, to check a vendored copy |
+| `tools/canonicalize-conda/` | makes a rattler-build `.conda` byte-for-byte reproducible (register M-10): the Python reference, its Zig port, the fixture and vectors |
 
 ```sh
 zig build        # zig-out/lib/x86_64-windows-gnu/setjmp-shim.o
 zig build test   # unit tests, the test table; zig-out/bin/setjmp-shim-test.exe
 zig build test -Dzig=upstream   # also the table rows for that zig (or conda_forge)
+zig build test -Dzig-libs=<env>/zig-libs/<triple>   # also canonicalize-conda's
+                 # fixture test, and zig-out/bin/canonicalize-conda (libzstd from zig-zstd)
 ```
 
 `setjmp-shim-test.exe` prints `lib_run=7` and `ok` on Windows.

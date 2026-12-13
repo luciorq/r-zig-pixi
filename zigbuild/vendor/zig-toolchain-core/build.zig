@@ -76,4 +76,44 @@ pub fn build(b: *std.Build) void {
     // the .zon files are read at run time: run every time
     table.has_side_effects = true;
     test_step.dependOn(&table.step);
+
+    // the canonicalizer (tools/canonicalize-conda, register M-10): its
+    // pure-Zig parts are always tested; the program and the fixture test
+    // link libzstd, a static one built with ZSTD_MULTITHREAD_SUPPORT for
+    // the target, taken from a zig-libs sub-prefix (zig-zstd:
+    // -Dzig-libs=<env>/zig-libs/<triple>, or <env>/Library/zig-libs/<triple>
+    // on Windows)
+    const canon_unit = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/canonicalize-conda/unit_test.zig"),
+            .target = b.graph.host,
+            .optimize = .Debug,
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(canon_unit).step);
+    if (b.option([]const u8, "zig-libs", "A zig-libs sub-prefix with lib/libzstd.a (zig-zstd), for canonicalize-conda")) |zig_libs| {
+        const target = b.standardTargetOptions(.{});
+        const libzstd: std.Build.LazyPath = .{ .cwd_relative = b.pathJoin(&.{ zig_libs, "lib", "libzstd.a" }) };
+        const canon = b.addExecutable(.{
+            .name = "canonicalize-conda",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tools/canonicalize-conda/main.zig"),
+                .target = target,
+                .optimize = .ReleaseSafe,
+                .link_libc = true,
+            }),
+        });
+        canon.root_module.addObjectFile(libzstd);
+        b.installArtifact(canon);
+        const fixture = b.addTest(.{
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tools/canonicalize-conda/fixture_test.zig"),
+                .target = b.graph.host,
+                .optimize = .ReleaseSafe,
+                .link_libc = true,
+            }),
+        });
+        fixture.root_module.addObjectFile(libzstd);
+        test_step.dependOn(&b.addRunArtifact(fixture).step);
+    }
 }

@@ -17,6 +17,9 @@ pub const Result = entry.Result;
 /// Rule group M-2: linker options zig cc cannot take.
 pub const linker_args = @import("linker_args.zig");
 
+/// Rule group M-5: the driver's -l words (one spelling; Windows names).
+pub const lib_words = @import("lib_words.zig");
+
 /// Rule groups M-6 and D-10: strip, NOICF and -Brepro on links.
 pub const link_rules = @import("link_rules.zig");
 

@@ -1,7 +1,7 @@
 # The shared test table
 
 One table of compiler-wrapper cases that all three repositories run in
-CI (register M-1, M-2, M-6, D-10). A row says: these words given to this tool, for
+CI (register M-1, M-2, M-5, M-6, D-10). A row says: these words given to this tool, for
 this target, become these words for zig, with these environment
 variables set for it.
 
@@ -92,6 +92,10 @@ Optional fields:
     rule (Windows) of `src/link_rules.zig` (`link.zon`).
   - `D10-001` to `D10-099`: the -Brepro rule (Windows) of
     `src/link_rules.zig` (`link.zon`).
+  - `M2-101` to `M2-199`: the --exclude-libs rule of
+    `src/linker_args.zig`, from flang-pixi's build.sh (`exclude-libs.zon`).
+  - `M5-001` to `M5-099`: the driver's -l words of `src/lib_words.zig`
+    (one spelling; Windows library names) (`lib-words.zon`).
 
 ## Running
 
