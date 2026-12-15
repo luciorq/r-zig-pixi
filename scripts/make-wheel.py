@@ -820,14 +820,15 @@ def main() -> None:
     # (zlib.dll is one in every variant). One R (wave 17) links zig-libs'
     # archives on unix and may vendor nothing: then the records name the
     # zig-libs packages (share/licenses/SOURCES) instead
+    # (one R on Windows, wave 18: the same, under Library/)
     if windows:
         vendored = os.path.isfile(os.path.join(prefix, "lib", "R", "bin", "x64", "zlib.dll"))
     else:
         vendored = any(re.search(r"\.(so(\.\d+)*|dylib)$", f) for f in os.listdir(os.path.join(prefix, "lib")))
-        sources = os.path.join(prefix, "share", "licenses", "SOURCES")
-        if not vendored and os.path.isfile(sources):
-            with open(sources, "rb") as f:
-                vendored = b"\npackage: zig-zlib\n" in b"\n" + f.read()
+    sources = os.path.join(prefix, "share", "licenses", "SOURCES")
+    if not vendored and os.path.isfile(sources):
+        with open(sources, "rb") as f:
+            vendored = b"\npackage: zig-zlib\n" in b"\n" + f.read()
     if not vendored:
         die(f"no vendored libraries in {prefix} — run `pixi run{RUN_ENV} build` first")
     if not windows:

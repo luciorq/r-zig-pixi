@@ -1,0 +1,55 @@
+Windows: Riconv.dll is GNU libiconv, so R maps "utf8" and CP65001 itself
+
+One R on Windows (wave 18, WIN-1 b): build.zig builds Riconv.dll from
+libs-zig-pixi's zig-libiconv 1.18 (the same build as unix's: 672
+names, CP1250-1258, CP437/850/852/866, CP932/936/949/950, CP54936,
+UTF-16*, UCS-2*, UTF-32*) in place of R's src/extra/win_iconv.
+R.dll imports the same names from it (src/gnuwin32/fixed/h/iconv.h:
+libiconv_open, libiconv, libiconv_close, libiconvlist), so R's C code
+is unchanged but here: win_iconv took "utf8" and "CP65001" as UTF-8, and
+Riconv_open's Win32 branch relied on that ("These two support "utf8"";
+"" is CP<localeCP>, CP65001 in R's UTF-8 locale, R's default on Windows
+since 4.2). GNU libiconv knows neither name (its CP list has no 65001:
+R stopped at startup, "unsupported conversion from '' in codepage
+65001"), so the branch maps both, and "" in a CP65001 locale, to
+"UTF-8", as the unix branch below maps "utf8". Code pages
+outside libiconv's list (win_iconv took any the OS has, through
+MultiByteToWideChar) now fail at iconv_open; the wave 18 record lists
+them. extSoftVersion()'s "iconv" reads libiconv's own version from
+Riconv.dll (_libiconv_version, which build.zig exports), not
+"win_iconv".
+
+--- a/src/main/platform.c
++++ b/src/main/platform.c
+@@ -3745,7 +3745,13 @@
+ #endif
+     }
+ #elif defined(_WIN32)
+-    snprintf(p, 256, "%s", "win_iconv");
++    /* r-zig: Riconv.dll is GNU libiconv (zig-libiconv), which exports
++       its version; see zigbuild/patches/ (riconv-libiconv) */
++    {
++	extern __declspec(dllimport) int _libiconv_version;
++	int ver = _libiconv_version;
++	snprintf(p, 256, "GNU libiconv %d.%d", ver/0x0100, ver%0x0100);
++    }
+ #elif defined(__GLIBC__)
+     snprintf(p, 256, "glibc %s", gnu_get_libc_version());
+ #else
+--- a/src/main/sysutils.c
++++ b/src/main/sysutils.c
+@@ -1467,6 +1467,14 @@
+     const char *cp = "ASCII";
+     char to[20] = "";
+     if (localeCP > 0) {snprintf(to, 20, "CP%d", localeCP); cp = to;}
++    /* r-zig: Riconv.dll is GNU libiconv (zig-libiconv), not win_iconv,
++       which took "utf8" and "CP65001" (R's UTF-8 locale) as UTF-8;
++       libiconv knows neither; see zigbuild/patches/ (riconv-libiconv) */
++    if (localeCP == 65001) cp = "UTF-8";
++    if(strcasecmp(tocode, "utf8") == 0 || strcasecmp(tocode, "CP65001") == 0)
++	tocode = "UTF-8";
++    if(strcasecmp(fromcode, "utf8") == 0 || strcasecmp(fromcode, "CP65001") == 0)
++	fromcode = "UTF-8";
+ # else /* __APPLE__ */
+     const char *cp = "UTF-8";
+     if (latin1locale) cp = "ISO-8859-1";

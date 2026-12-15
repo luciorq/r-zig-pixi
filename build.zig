@@ -60,7 +60,6 @@ const onoff = @import("zigbuild/tools/rzig/onoff.zig");
 const rsource = @import("zigbuild/tools/rsource.zig");
 // The file ops bootgate runs for the bootstrap and the check (isOp).
 const fsops = @import("zigbuild/tools/fsops.zig");
-const cairo = @import("zigbuild/cairo.zig");
 
 const r_version = "4.6.2";
 
@@ -217,9 +216,6 @@ const Ctx = struct {
     cc_ver: []const u8,
     fc_ver: []const u8,
     sdk: []const u8, // macOS: the installed SDK's root (xcrun); "" elsewhere
-    // Windows: cairo's unpacked source (-Dcairo), else null for
-    // build.zig.zon's lazy `cairo` (zigbuild/cairo.zig; winCairo.dll).
-    cairo_dir: ?[]const u8,
     prefix_is_env: bool, // the install prefix is the env R is built in (the conda build): samePhysicalDir
     // linux and macOS: <env>/zig-libs/<triple> when the env has it
     // (libs-zig-pixi's static zig-* packages; wave 17, "one R, no
@@ -516,7 +512,6 @@ pub fn build(b: *std.Build) !void {
     // and its real R code), from the full config's Tcl/Tk keys
     // (addTcltk). The full variant has it already.
     const tcltk = b.option(bool, "tcltk", "Tcl/Tk on top of the variant (the conda build's r-zig-tcltk add-on)") orelse false;
-    const cairo_dir = b.option([]const u8, "cairo", "cairo's source tarball, unpacked (the conda build's; else build.zig.zon's cairo): Windows' winCairo.dll");
 
     // R's platform is the native one of the zig that runs this build,
     // which is the platform pixi installed the environment for (env.sh
@@ -702,7 +697,6 @@ pub fn build(b: *std.Build) !void {
         .rhome = rhome,
         .config_dir = config_dir,
         .sdk = sdk,
-        .cairo_dir = cairo_dir,
         .prefix_is_env = samePhysicalDir(io, arena, install_prefix, conda),
         // From subst.txt, once it is loaded: applyVariantConfig.
         .openmp = false,
@@ -724,8 +718,10 @@ pub fn build(b: *std.Build) !void {
         .rzig_shim = null,
     };
     ctx.path_flags = try filePathFlags(&ctx, io);
-    if (os != .windows) {
-        const d = b.fmt("{s}/zig-libs/{s}", .{ conda, zigLibsTriple(os, target.result.cpu.arch) });
+    {
+        // Windows: <env>/Library/zig-libs/<triple> (libs CONTRACT §6; one R
+        // on Windows, wave 18)
+        const d = b.fmt("{s}/{s}zig-libs/{s}", .{ conda, if (os == .windows) "Library/" else "", zigLibsTriple(os, target.result.cpu.arch) });
         if (pathExists(io, d)) ctx.ziglibs = d;
     }
 
@@ -1542,22 +1538,31 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const rgraphapp = addSharedLib(ctx, "Rgraphapp", graphapp_mod);
 
     // ------------------------------------------------------------------
-    // Riconv.dll — R's own bundled iconv (independent, no R.dll
-    // dependency at all).
+    // Riconv.dll — R's iconv (independent, no R.dll dependency at all).
+    // One R on Windows (wave 18, WIN-1 b): GNU libiconv 1.18, libs-zig-pixi's
+    // zig-libiconv (the same build as unix's: 672 names, CP1250-1258,
+    // CP932/936/949/950, CP65001, UTF-16*, ...), in place of R's
+    // src/extra/win_iconv. R.dll imports the same five names from it as
+    // from win_iconv (src/gnuwin32/fixed/h/iconv.h: libiconv_open,
+    // libiconv, libiconv_close, libiconvlist; libiconvctl too), so R's
+    // C code is unchanged but for patch 0026 (sysutils.c: "utf8"). The
+    // DLL is the archive and an -export directive for those names, which
+    // also keeps libiconv's other names unexported.
     // ------------------------------------------------------------------
     const iconv_mod = newCMod(ctx);
-    // win_iconv.c does `#define BUILDING_LIBICONV` then `#include <iconv.h>`,
-    // expecting R's OWN bundled fixed/h/iconv.h (which declares the matching
-    // prototypes for BUILDING_LIBICONV) — not conda-forge's libiconv header,
-    // which conflicts (`#if 0 && BUILDING_LIBICONV` parse error, clashing
-    // `iconv`/`libiconv` macro). Same include-shadowing class of bug as
-    // graphapp's internal.h: R's own dir must win, so list it before the
-    // conda include path (found via a real compile error).
-    iconv_mod.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
-    iconv_mod.addIncludePath(ctx.geninc);
-    iconv_mod.addIncludePath(ctx.path("src/include"));
-    addCGroup(ctx, iconv_mod, "src/extra/win_iconv", &rspec.win_iconv_c, .{});
+    const libiconv_a = b.fmt("{s}/lib/libiconv.a", .{winZigLibs(ctx)});
+    if (!pathExists(io, libiconv_a)) {
+        std.debug.print("error: {s} is missing: Riconv.dll is zig-libiconv's (pixi.toml)\n", .{libiconv_a});
+        return error.MissingZigLibs;
+    }
+    iconv_mod.addObjectFile(.{ .cwd_relative = libiconv_a });
+    noteZigArchive(ctx, iconv_mod, libiconv_a);
+    iconv_mod.addCSourceFile(.{ .file = b.addWriteFiles().add("riconv_exports.c",
+        \\__asm__(".section .drectve,\"yni\"\n\t.ascii \" -export:libiconv_open -export:libiconv -export:libiconv_close -export:libiconvlist -export:libiconvctl -export:_libiconv_version,DATA\"\n\t.text");
+        \\
+    ), .flags = &.{} });
     const riconv = addSharedLib(ctx, "Riconv", iconv_mod);
+    noteLinked(ctx, riconv, "Library/lib/R/bin/x64/Riconv.dll");
 
     // ------------------------------------------------------------------
     // The real R.dll: r_core_mod's sources, linked for real against
@@ -1607,6 +1612,10 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // TC/openmp/ (zigbuild/toolchain/build.zig). minimal: none of it.
     linkOmp(ctx, r_final_mod);
     const libR = addSharedLib(ctx, "R", r_final_mod);
+    // one R on Windows: the archives' names stay out of R.dll's exports
+    // (MinGW auto-export), as unix's libR (decision A); their records
+    try hideZigLibs(ctx, io, libR, b.fmt("{s} {s} {s}", .{ ctx.subst.get("WIN_R_DLL_LIBS").?, ctx.subst.get("ICU_LIBS").?, ctx.subst.get("LIBDEFLATE_LIBS").? }));
+    noteLinked(ctx, libR, "Library/lib/R/bin/x64/R.dll");
     ctx.libR = libR;
     ctx.rblas = rblas;
     ctx.rlapack = rlapack;
@@ -1659,6 +1668,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     applyLinkFlags(ctx, inetmod, ctx.subst.get("WIN_INTERNET_LIBS").?);
     linkOmp(ctx, inetmod);
     const mod_internet = addSharedLib(ctx, "mod_internet", inetmod);
+    try hideZigLibs(ctx, io, mod_internet, ctx.subst.get("WIN_INTERNET_LIBS").?);
+    noteLinked(ctx, mod_internet, "Library/lib/R/modules/x64/internet.dll");
 
     // (The package-compilation contract's gcc.exe and g++.exe are rzig,
     // installed from build() by installRzig.)
@@ -1927,7 +1938,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // zlib on every variant: devPS.c calls compress() for PDF
         // streams, and a PE DLL does not reach zlib through R.dll's imports
         // (minimal's BITMAP_LIBS is empty).
-        m.linkSystemLibrary("z", .{ .use_pkg_config = .no });
+        applyLinkFlags(ctx, m, "-lz");
         // AddFontResourceExW, the bundled fonts (patch 0021)
         if (bundlesFonts(ctx)) m.linkSystemLibrary("gdi32", .{});
         // Named grDevices, not pkg_grDevices as the other package DLLs
@@ -1939,6 +1950,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // capabilities("cairo") said TRUE); found by verify-tree.sh's DLL
         // closure check (F1.7).
         grdevices_lib = addSharedLib(ctx, "grDevices", m);
+        try hideZigLibs(ctx, io, grdevices_lib.?, b.fmt("{s} -lz", .{ctx.subst.get("BITMAP_LIBS").?}));
+        noteLinked(ctx, grdevices_lib.?, "Library/lib/R/library/grDevices/libs/x64/grDevices.dll");
         try win_pkg_libs.append(b.allocator, .{ .pkg = "grDevices", .lib = grdevices_lib.? });
     }
 
@@ -1949,34 +1962,30 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // documented "still deferred" note). Ground truth from gnuwin32's real
     // src/library/grDevices/src/cairo/Makefile.win: one source (cairoBM.c),
     // linked against grDevices.dll itself (-lgrDevices) plus cairo
-    // (CAIRO_LIBS/CAIRO_CPPFLAGS). cairo itself is r-zig's build
-    // (zigbuild/cairo.zig), linked in statically, as CRAN's Rtools links
-    // it: conda-forge has no cairo for win-arm64, and one cairo keeps both
-    // Windows arches alike. CAIRO_LIBS, from this config dir's vendored
-    // subst.txt (hand-populated: gnuwin32 has no config.status), names the
-    // env's libraries cairo needs (pixman, libpng, zlib); cairo.zig names
-    // the Windows ones. Not built without cairo (minimal, ctx.devcairo
+    // (CAIRO_LIBS/CAIRO_CPPFLAGS). One cairo device on every OS (wave 18,
+    // W18-U1 a): cairoFns.c's pango branch, text through pango and
+    // fontconfig as on unix (patch 0025), against libs-zig-pixi's static
+    // zig-cairo, zig-pango and their closure (linkWinZigCairo), on both
+    // Windows arches. Not built without cairo (minimal, ctx.devcairo
     // false): capabilities("cairo") then reads FALSE, as it stats this file
     // (platform.c), and grDevices' cairo devices say so.
     const win_cairo: ?*std.Build.Step.Compile = if (ctx.devcairo) blk: {
-        const built = try buildCairo(ctx, io);
         const m = newCMod(ctx);
         m.addIncludePath(ctx.geninc);
         m.addIncludePath(ctx.path("src/include"));
-        m.addIncludePath(built.generated);
-        m.addIncludePath(built.include);
-        addCGroup(ctx, m, "src/library/grDevices/src/cairo", &.{"cairoBM.c"}, .{
-            .extra = &.{
-                "-I%S/src/library/grDevices/src/cairo",
-                "-I%S/src/library/grDevices/src",
-                cairo.user_define,
-                // the bundled Liberation fonts (patch 0021; b16 T8): every
-                // variant with cairo bundles them (bundlesFonts)
-                "-DR_ZIG_FONTS",
-            },
+        var extra = std.ArrayList([]const u8).empty;
+        try extra.appendSlice(b.allocator, &.{
+            "-I%S/src/library/grDevices/src/cairo",
+            "-I%S/src/library/grDevices/src",
+            // the bundled Liberation fonts (patch 0021; b16 T8): every
+            // variant with cairo bundles them (bundlesFonts)
+            "-DR_ZIG_FONTS",
         });
-        m.linkLibrary(built.lib);
-        for (cairo.system_libs) |l| m.linkSystemLibrary(l, .{});
+        // the tree's fontconfig configuration, loaded by the module
+        // itself (patches 0020, 0025), as unix's cairo.so
+        if (shipsFonts(ctx, io)) try extra.append(b.allocator, "-DR_ZIG_FONTCONFIG");
+        try linkWinZigCairo(ctx, io, m, &extra);
+        addCGroup(ctx, m, "src/library/grDevices/src/cairo", &.{"cairoBM.c"}, .{ .extra = extra.items });
         // cairoBM.c/cairoFns.c call R API + graphics-engine functions
         // (Rf_cons, R_GlobalEnv, GEcurrentDevice, ...) directly, not just
         // through grDevices.dll — gnuwin32's real Makefile.win link line
@@ -1985,8 +1994,19 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // (found via a real ~80-symbol undefined-symbol link error).
         m.linkLibrary(libR);
         m.linkLibrary(grdevices_lib.?);
-        applyLinkFlags(ctx, m, ctx.subst.get("CAIRO_LIBS").?);
-        break :blk addSharedLib(ctx, "winCairo", m);
+        // The DLL exports the four functions devWindows.c looks up
+        // (GetProcAddress in Load_Rcairo_Dll) and nothing else: an
+        // -export directive turns LLD's MinGW auto-export off, which would
+        // otherwise export every global symbol of the archives (cairo,
+        // pango, glib, harfbuzz, FreeType, ...: 5543 names; wave 18).
+        // zig 0.17 takes no --exclude-libs.
+        m.addCSourceFile(.{ .file = b.addWriteFiles().add("wincairo_exports.c",
+            \\__asm__(".section .drectve,\"yni\"\n\t.ascii \" -export:in_Cairo -export:in_CairoVersion -export:in_PangoVersion -export:in_CairoFT\"\n\t.text");
+            \\
+        ), .flags = &.{} });
+        const wc = addSharedLib(ctx, "winCairo", m);
+        noteLinked(ctx, wc, "Library/lib/R/library/grDevices/libs/x64/winCairo.dll");
+        break :blk wc;
     } else null;
     {
         // grDevices' own bootstrap step (`tools:::makeLazyLoading
@@ -2004,8 +2024,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         m.linkLibrary(libR);
         m.linkLibrary(rgraphapp);
         m.linkSystemLibrary("version", .{ .use_pkg_config = .no });
-        m.linkSystemLibrary("lzma", .{ .use_pkg_config = .no });
-        try win_pkg_libs.append(b.allocator, .{ .pkg = "utils", .lib = addSharedLib(ctx, "pkg_utils", m) });
+        applyLinkFlags(ctx, m, "-llzma");
+        const ul = addSharedLib(ctx, "pkg_utils", m);
+        try hideZigLibs(ctx, io, ul, "-llzma");
+        noteLinked(ctx, ul, "Library/lib/R/library/utils/libs/x64/utils.dll");
+        try win_pkg_libs.append(b.allocator, .{ .pkg = "utils", .lib = ul });
     }
     {
         // stats' bootstrap step namespace-imports graphics — found via a
@@ -2071,6 +2094,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // find) — `Rscript.exe --version` works either way (doesn't touch
     // R_HOME's tree at all), but `-e` needs the full bootstrap below.
     // ------------------------------------------------------------------
+    // the records of every zig-libs archive in R's binaries (F8)
+    installLinkedManifest(ctx);
     const libstage_dir = try installLibraryWindows(ctx, io, win_pkg_libs.items, win_cairo);
     const boot_step = try bootstrap(ctx, io, libstage_dir.getDirectory());
 
@@ -2387,31 +2412,62 @@ fn installCommonPayload(ctx: *Ctx) void {
     }).step);
 }
 
-/// libcairo.a for winCairo.dll (zigbuild/cairo.zig), from -Dcairo's
-/// directory (the conda build's unpacked source), else build.zig.zon's lazy
-/// `cairo`, which zig fetches (and then runs this configure step again).
-/// pixman's, libpng's and zlib's headers are the env's.
-fn buildCairo(ctx: *Ctx, io: std.Io) !cairo.Built {
+/// winCairo.dll's link list is the vendored subst.txt's CAIRO_LIBS: the
+/// closure of libs-zig-pixi's pangocairo.pc, pangoft2.pc and
+/// fontconfig.pc (`pkg-config --static --libs`), as unix's cairo.so has
+/// it; each -l of an archive in <env>/Library/zig-libs/<triple>/lib is
+/// linked by its path (no conda-forge import library can bind instead)
+/// and recorded for the tree's licences (noteZigArchive, noteLinked;
+/// wave 17 F8), -lc++ (cairo's DirectWrite backend is C++) is zig's
+/// static libc++, the rest are Windows' libraries. zig-cairo's font
+/// backends are FreeType, fontconfig, Win32 and DirectWrite (libs
+/// CONTRACT.md): pango draws through FreeType and fontconfig (patch
+/// 0025).
+/// The .pc files' include directories (under zig-libs/<triple>).
+const win_zig_cairo_inc = [_][]const u8{
+    "include/pango-1.0", "include/glib-2.0",  "lib/glib-2.0/include", "include/harfbuzz", "include/fribidi",
+    "include/cairo",     "include/freetype2", "include/pixman-1",     "include",
+};
+/// The .pc files' defines (static archives: no dllimport), and R's own
+/// switches: cairoBM.c's Win32 block leaves HAVE_PANGOCAIRO commented
+/// out, so it takes cairoFns.c's pango text functions (PangoCairo_*)
+/// from here, and USE_FC its UTF-8 symbol font (wantSymbolUTF8 TRUE, as
+/// unix); patch 0025 does the rest.
+const win_zig_cairo_def = [_][]const u8{
+    "-DG_INTL_STATIC_COMPILATION", "-DPCRE2_STATIC", "-DFRIBIDI_LIB_STATIC", "-mms-bitfields",
+    "-DCAIRO_WIN32_STATIC_BUILD",  "-DXML_STATIC",   "-DHAVE_PANGOCAIRO",    "-DUSE_FC",
+};
+
+/// <env>/Library/zig-libs/<triple>, libs-zig-pixi's static archives on
+/// Windows (R's own links take the env's conda-forge libraries; only
+/// winCairo.dll links these).
+fn winZigLibs(ctx: *const Ctx) []const u8 {
+    return ctx.ziglibs orelse ctx.absSub("{s}/Library/zig-libs/{s}", .{ ctx.conda, zigLibsTriple(ctx.os, ctx.target.result.cpu.arch) });
+}
+
+fn linkWinZigCairo(ctx: *const Ctx, io: std.Io, m: *std.Build.Module, extra: *std.ArrayList([]const u8)) !void {
     const b = ctx.b;
-    const src = if (ctx.cairo_dir) |d| d else blk: {
-        const dep = try b.dependencyLazy("cairo", .{});
-        break :blk dep.builder.root.root_dir.path orelse ".";
-    };
-    const real = std.Io.Dir.cwd().realPathFileAlloc(io, src, b.allocator) catch |err| {
-        std.debug.print("error: cairo: cannot resolve {s} ({t})\n", .{ src, err });
-        return error.CairoBuild;
-    };
-    const abs = std.mem.replaceOwned(u8, b.allocator, real, "\\", "/") catch @panic("OOM");
-    const built = try cairo.add(b, ctx.target, abs, &.{ ctx.condaDir("include/pixman-1"), ctx.condaDir("include") });
-    // cairo's licence texts and where it came from, in R_HOME (both
-    // channels: the conda package and the standalone tree ship the same
-    // R_HOME); winCairo.dll holds it, no file of the env
-    const dest = ctx.rhomeInstallDir("share/licenses/cairo");
-    for (cairo.license_files) |f|
-        b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(b.fmt("{s}/{s}", .{ abs, f })), dest, f).step);
-    const record = b.addWriteFiles().add("SOURCE", cairo.record(b, ctx.target.result.cpu.arch));
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(record, dest, "SOURCE").step);
-    return built;
+    const z = winZigLibs(ctx);
+    if (!pathExists(io, b.fmt("{s}/lib/libcairo.a", .{z}))) {
+        std.debug.print("error: {s}/lib/libcairo.a is missing: winCairo.dll needs zig-cairo, zig-pango and their dependencies in the env (pixi.toml)\n", .{z});
+        return error.MissingZigLibs;
+    }
+    var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_LIBS").?, ' ');
+    while (it.next()) |tok| {
+        if (!std.mem.startsWith(u8, tok, "-l")) continue;
+        const name = tok[2..];
+        const a = b.fmt("{s}/lib/lib{s}.a", .{ z, name });
+        if (pathExists(io, a)) {
+            m.addObjectFile(.{ .cwd_relative = a });
+            noteZigArchive(ctx, m, a);
+        } else if (std.mem.eql(u8, name, "c++")) {
+            m.link_libcpp = true;
+        } else {
+            m.linkSystemLibrary(b.dupe(name), .{ .use_pkg_config = .no });
+        }
+    }
+    for (win_zig_cairo_inc) |d| try extra.append(b.allocator, b.fmt("-I{s}/{s}", .{ z, d }));
+    try extra.appendSlice(b.allocator, &win_zig_cairo_def);
 }
 
 fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win_cairo: ?*std.Build.Step.Compile) !*std.Build.Step.WriteFile {
@@ -3767,10 +3823,20 @@ fn addCGroup(ctx: *const Ctx, mod: *std.Build.Module, dir: []const u8, files: []
         flags.append(b.allocator, f1) catch @panic("OOM");
     }
     if (ctx.nls_include) |d| flags.append(b.allocator, b.fmt("-I{s}", .{d})) catch @panic("OOM");
-    if (ctx.ziglibs) |z| flags.append(b.allocator, b.fmt("-I{s}/include", .{z})) catch @panic("OOM");
+    if (ctx.ziglibs) |z| {
+        flags.append(b.allocator, b.fmt("-I{s}/include", .{z})) catch @panic("OOM");
+        // Windows: the archives are static, so their headers must not
+        // declare dllimport (the .pc files' Cflags; one R on Windows)
+        if (ctx.os == .windows) flags.appendSlice(b.allocator, &win_zig_static_defs) catch @panic("OOM");
+    }
     flags.append(b.allocator, b.fmt("-I{s}", .{ctx.condaDir("include")})) catch @panic("OOM");
     mod.addCSourceFiles(.{ .root = ctx.path(dir), .files = files, .flags = flags.items });
 }
+
+/// The static-library defines of the zig-libs .pc files R's own code
+/// includes on Windows (liblzma.pc, libpcre2-8.pc, libcurl.pc, icu-uc.pc;
+/// libxml-2.0.pc and the cairo stack's are winCairo.dll's alone).
+const win_zig_static_defs = [_][]const u8{ "-DLZMA_API_STATIC", "-DPCRE2_STATIC", "-DCURL_STATICLIB", "-DU_STATIC_IMPLEMENTATION" };
 
 /// ctx.nls_include: macOS, NLS (full) and zig-libs, whose include/ has
 /// zig-glib's proxy-libintl libintl.h (it renames gettext's API to
@@ -3996,6 +4062,7 @@ fn noteLinked(ctx: *const Ctx, lib: *std.Build.Step.Compile, to: []const u8) voi
 /// zigbuild/toolchain/build.zig's installBase (zig-build.sh runs it right
 /// after this build), which records each archive's package, its licence
 /// texts and the binaries that link it in SOURCES (`linked:` lines).
+/// Windows: under Library/, as the tree's records (installBase).
 const linked_manifest = "share/licenses/zig-libs.linked";
 
 /// Install noteLinked's list (sorted, one line each), when R links any
@@ -4012,7 +4079,7 @@ fn installLinkedManifest(ctx: *const Ctx) void {
         last = l;
     }
     const f = b.addWriteFiles().add("zig-libs.linked", text.items);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, .prefix, linked_manifest).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, .prefix, if (ctx.os == .windows) "Library/" ++ linked_manifest else linked_manifest).step);
 }
 
 /// The symbols of the zig-libs archives a link list names stay local to
@@ -4031,7 +4098,6 @@ fn installLinkedManifest(ctx: *const Ctx) void {
 /// zig-libs.
 fn hideZigLibs(ctx: *const Ctx, io: std.Io, lib: *std.Build.Step.Compile, flags: []const u8) !void {
     if (ctx.ziglibs == null) return;
-    if (ctx.os == .windows) return;
     const b = ctx.b;
     const a = b.allocator;
     var seen = std.StringHashMap(void).init(a);
@@ -4050,6 +4116,26 @@ fn hideZigLibs(ctx: *const Ctx, io: std.Io, lib: *std.Build.Step.Compile, flags:
     }
     if (names.items.len == 0 and !cxx) return;
     std.mem.sort([]const u8, names.items, {}, strLessThan);
+    if (ctx.os == .windows) {
+        // one R on Windows (wave 18): a DLL without a .def exports every
+        // global name (LLD's MinGW auto-export); -exclude-symbols in a
+        // .drectve section takes the archives' names out (what gcc and
+        // clang emit for a hidden symbol; zig 0.17 takes no
+        // --exclude-libs). zig's static libc++ is in LLD's own
+        // auto-export exclusions (libc++.a, libc++abi.a, libunwind.a).
+        var text: std.ArrayList(u8) = .empty;
+        try text.appendSlice(a, "/* zig-libs archives' names, not exported (build.zig hideZigLibs) */\n__asm__(\".section .drectve,\\\"yni\\\"\\n\"\n");
+        var i: usize = 0;
+        while (i < names.items.len) : (i += 64) {
+            const chunk = names.items[i..@min(i + 64, names.items.len)];
+            try text.appendSlice(a, "        \"\\t.ascii \\\" -exclude-symbols:");
+            for (chunk, 0..) |n, j| try text.print(a, "{s}{s}", .{ if (j == 0) "" else ",", n });
+            try text.appendSlice(a, "\\\"\\n\"\n");
+        }
+        try text.appendSlice(a, "        \"\\t.text\");\n");
+        lib.root_module.addCSourceFile(.{ .file = b.addWriteFiles().add(b.fmt("{s}_hidden.c", .{lib.name}), text.items), .flags = &.{} });
+        return;
+    }
     if (ctx.os == .macos) {
         var list: std.ArrayList(u8) = .empty;
         for (names.items) |s| try list.print(a, "{s}\n", .{s});
@@ -4617,11 +4703,9 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     TCLLIBPATH); the build fails without it. Also Tcl/Tk's headers in R_HOME/Tcl/include, for packages
 ///     that compile against Tcl/Tk (tkrplot): compile-time files, kept
 ///     in the base by T1 (feat-standalone-toolchain PLAN.md; below).
-///     No fontconfig configuration: R on Windows picks its fonts through
-///     Win32 and never loads one (PHASE8 open point D a: cairoFns.c's
-///     fontconfig branch is not compiled there, and fontconfig's own
-///     fallback lists Windows' font folders), so the tree ships the DLLs
-///     cairo imports and nothing else of fontconfig's. etc/Renviron.site
+///     fontconfig's configuration as <prefix>/etc/fonts, written
+///     (installWrittenFontconfig), for winCairo.dll's pango text (wave
+///     18; patch 0025), which links zig-fontconfig. etc/Renviron.site
 ///     is written here for the conda build (Windows R reads Renviron.site,
 ///     not etc/Renviron, which finalRenviron writes for unix): it carries
 ///     MY_TCLTK: tcltk's .onLoad
@@ -4690,9 +4774,20 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         }
         return;
     }
+    // fontconfig's configuration for winCairo.dll's pango text, as unix's
+    // (wave 18; patches 0020, 0025)
+    if (writesFonts(ctx, io)) try installWrittenFontconfig(ctx, io);
+    // the env's zig-libs/<triple> (headers, archives, .pc files, tools) as
+    // <prefix>/Library/zig-libs/<triple>, where etc/Rcmd_environ's
+    // R_ZIG_LIBS (R_HOME/../../zig-libs) and rzig look: packages built
+    // from source with the tree link the same static libraries as R
+    // (one R on Windows, wave 18, WIN-2 a). The conda build's prefix is
+    // the env, which has them.
+    if (!ctx.prefix_is_env) if (ctx.ziglibs) |z|
+        try installEnvDir(ctx, io, z, .{ .custom = b.fmt("Library/zig-libs/{s}", .{zigLibsTriple(ctx.os, ctx.target.result.cpu.arch)}) }, &.{});
     var site = std.ArrayList(u8).empty;
-    // Windows' runtime data is all Tcl/Tk's: none without tcltk (slim,
-    // minimal), whose tcltk is the stub.
+    // Windows' other runtime data is all Tcl/Tk's: none without tcltk
+    // (slim, minimal), whose tcltk is the stub.
     if (!ctx.feat.tcltk) {
         // nothing
     } else if (ctx.prefix_is_env) {
@@ -4830,7 +4925,8 @@ fn installBundledFonts(ctx: *const Ctx, io: std.Io) !void {
 /// that is not the env, from an env that has one (installFontconfig), or
 /// whose fontconfig is zig-fontconfig's archive (writesFonts).
 fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
-    if (ctx.os == .windows or ctx.prefix_is_env) return false;
+    if (ctx.prefix_is_env) return false;
+    if (ctx.os == .windows) return writesFonts(ctx, io);
     return pathExists(io, ctx.condaDir("etc/fonts/fonts.conf")) or writesFonts(ctx, io);
 }
 
@@ -4841,7 +4937,9 @@ fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
 /// configuration is compiled in: libs CONTRACT.md, D185/D197), with the
 /// bundled fonts (bundlesFonts).
 fn writesFonts(ctx: *const Ctx, io: std.Io) bool {
-    if (ctx.os == .windows or ctx.prefix_is_env or !bundlesFonts(ctx)) return false;
+    if (ctx.prefix_is_env or !bundlesFonts(ctx)) return false;
+    // Windows: winCairo.dll links zig-fontconfig (linkWinZigCairo; wave 18)
+    if (ctx.os == .windows) return pathExists(io, ctx.b.fmt("{s}/lib/libfontconfig.a", .{winZigLibs(ctx)}));
     const z = ctx.ziglibs orelse return false;
     if (pathExists(io, ctx.condaDir("etc/fonts/fonts.conf"))) return false;
     return pathExists(io, ctx.b.fmt("{s}/lib/libfontconfig.a", .{z}));
@@ -4859,7 +4957,8 @@ fn writesFonts(ctx: *const Ctx, io: std.Io) bool {
 /// the snippet itself. No file names a build path.
 fn installWrittenFontconfig(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
-    const alias = ctx.condaDir("etc/fonts/conf.avail/30-zig-liberation-aliases.conf");
+    // the package's place on every OS (Windows too: not Library/)
+    const alias = ctx.absSub("{s}/etc/fonts/conf.avail/30-zig-liberation-aliases.conf", .{ctx.conda});
     if (!pathExists(io, alias)) {
         std.debug.print("error: {s} is missing (zig-font-ttf-liberation): the tree's fontconfig configuration needs its alias rules\n", .{alias});
         return error.MissingFonts;
@@ -4879,7 +4978,11 @@ fn installWrittenFontconfig(ctx: *const Ctx, io: std.Io) !void {
 /// /usr/share/fonts, /usr/local/share/fonts, the XDG data fonts and
 /// ~/.fonts, the cache in the XDG cache directory; macOS the system's,
 /// the local and the user's Library/Fonts and Apple's downloadable
-/// font assets, the cache in ~/Library/Caches/fontconfig.
+/// font assets, the cache in ~/Library/Caches/fontconfig; Windows
+/// %WINDIR%\Fonts and the user's fonts, the cache in
+/// %LOCALAPPDATA%\fontconfig\cache (fontconfig's own names for them,
+/// as zig-fontconfig's compiled-in Windows configuration; wave 18),
+/// and R's symbol font in Liberation Sans first, as on linux.
 fn fontsConf(os: Os) []const u8 {
     const head =
         \\<?xml version="1.0"?>
@@ -4906,6 +5009,17 @@ fn fontsConf(os: Os) []const u8 {
             \\  <dir>/System/Library/Assets/com_apple_MobileAsset_Font4</dir>
             \\  <dir>/System/Library/AssetsV2/com_apple_MobileAsset_Font7</dir>
             \\  <cachedir>~/Library/Caches/fontconfig</cachedir>
+            \\
+        ++ tail,
+        .windows => head ++
+            \\  <dir>WINDOWSFONTDIR</dir>
+            \\  <dir>WINDOWSUSERFONTDIR</dir>
+            \\  <cachedir>LOCAL_APPDATA_FONTCONFIG_CACHE</cachedir>
+            \\  <!-- R's symbol font ("Symbol", cairoSymbolFont's default) in Liberation Sans first, as on linux, which has no Symbol: Windows' symbol.ttf is symbol-encoded, and pango falls back from it per glyph -->
+            \\  <alias binding="same">
+            \\    <family>Symbol</family>
+            \\    <prefer><family>Liberation Sans</family></prefer>
+            \\  </alias>
             \\
         ++ tail,
         else => head ++

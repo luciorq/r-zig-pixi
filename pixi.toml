@@ -439,21 +439,21 @@ m2-patch = "*"  # no script here runs patch now (R's series is applied in Zig, b
 uutils-coreutils = "*"
 
 # --- core libraries R links against in every variant ---
-# Windows: conda-forge's shared libraries. linux and macOS (wave 17
-# prototype, "one R, no conda-forge library"): libs-zig-pixi's static
-# zig-* archives (universe), in <env>/zig-libs/<triple>; build.zig links
-# them by path (zigLibs).
+# One R on every OS (wave 17 unix, wave 18 Windows): libs-zig-pixi's
+# static zig-* archives (universe), in <env>/zig-libs/<triple> (Windows
+# <env>/Library/zig-libs/<triple>); build.zig links them by path
+# (zigLibs). Windows: zig-libiconv is Riconv.dll's (WIN-1 b), R.dll
+# links zstd in every variant (E2); xz stays for its xz.exe (scripts),
+# R links none of conda-forge's.
 [feature.r-libs.target.win.dependencies]
-zlib = "*"
-bzip2 = "*"
+zig-zlib = { version = "*", build = "zig_*" }
+zig-bzip2 = { version = "*", build = "zig_*" }
+zig-xz = { version = "*", build = "zig_*" }
+zig-zstd = { version = "*", build = "zig_*" }
+zig-pcre2 = { version = "10.47.*", build = "zig_*" }
+zig-libiconv = { version = "*", build = "zig_*" }
+zig-libcurl = { version = "*", build = "zig_*" }
 xz = "*"
-liblzma-devel = "*"
-pcre2 = "10.47.*"  # mirrors recipe/variants.yaml (conda-forge's global pin)
-libcurl = "*"
-# zstd: R.dll links -lzstd (WIN_R_DLL_LIBS) in every variant. Listed so
-# R's own link inputs do not depend on the toolchain's closure (on
-# Windows libcurl does not bring it).
-zstd = "*"
 
 [feature.r-libs.target.unix.dependencies]
 zig-zlib = { version = "*", build = "zig_*" }
@@ -489,12 +489,10 @@ llvm-openmp = { version = "==23.1.5", build = "zig_*_3" }
 # in minimal (B16-D43).
 zig-font-ttf-liberation = { version = "==2.1.5", build = "zig_*" }
 # --- headless graphics: cairo + png only in slim ---
-# cairo, pango and harfbuzz: unix only ([feature.slim.target.unix]).
-# Windows builds its cairo (zigbuild/cairo.zig) against pixman
-# ([feature.slim.target.win]): conda-forge has none of the three for
-# win-arm64, and R's Windows device has no pango.
-# glib, expat, fontconfig and freetype: unix only
-# ([feature.slim.target.unix]).
+# One cairo device on every OS: libs-zig-pixi's static zig-cairo,
+# zig-pango and their closure (harfbuzz, fontconfig, freetype, glib, ...),
+# on unix for R's cairo.so ([feature.slim.target.unix]), on Windows for
+# winCairo.dll ([feature.slim.target.win]; wave 18, patch 0025).
 
 [feature.slim.target.unix.dependencies]
 # wave 17 prototype: libs-zig-pixi's static archives (universe) for ICU,
@@ -520,8 +518,6 @@ zig-libxml2 = { version = "*", build = "zig_*" }
 # configure takes it when present), as libxml2 above.
 zig-libuv = { version = "*", build = "zig_*" }
 
-# pixman: cairo's, which R's build compiles for winCairo.dll
-# (zigbuild/cairo.zig) with the env's libpng and zlib.
 # Windows slim has slim's libraries only (2026-11-14): tk comes with
 # feature.tcltk and libjpeg-turbo/libtiff with feature.img-formats, in
 # the full envs, as on unix. No gettext on Windows in any variant: R's
@@ -531,14 +527,24 @@ zig-libuv = { version = "*", build = "zig_*" }
 # (minimal-deny.txt), and packages get the toolchain group's pkgconf
 # (build.zig's Rcmd_environ).
 [feature.slim.target.win.dependencies]
-icu = "*"
-libdeflate = "*"  # faster lazyload compression; was only transitive via libtiff
-libpng = "*"
-pixman = "*"
+# one R (wave 18): ICU (collation-only data in R.dll), libdeflate, libpng
+# as unix's
+zig-icu = { version = "78.3.*", build = "zig_*" }
+zig-libdeflate = { version = "*", build = "zig_*" }
+zig-libpng = { version = "*", build = "zig_*" }
+# libxml2 for packages (CRAN xml2), as unix's; R links none
+zig-libxml2 = { version = "*", build = "zig_*" }
 pkg-config = "*"
 # libuv for packages (CRAN fs's configure.win asks pkg-config for it), as
 # unix's zig-libuv above; R links none (D8)
 zig-libuv = { version = "*", build = "zig_*" }
+# winCairo.dll (wave 18, W18-U1 a): libs-zig-pixi's static zig-cairo and
+# zig-pango, text through pango and fontconfig as on unix (patch 0025);
+# their closure (harfbuzz, fontconfig, freetype, glib, fribidi, pixman,
+# libpng, zlib, expat, brotli, bzip2, pcre2, libffi) comes as their
+# dependencies. build.zig links them by path (linkWinZigCairo).
+zig-cairo = { version = "*", build = "zig_*" }
+zig-pango = { version = "*", build = "zig_*" }
 
 # --- optional capabilities (compile-time: only via the 'full' environment) ---
 

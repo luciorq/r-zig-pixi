@@ -238,14 +238,11 @@ pub fn build(b: *std.Build) !void {
     const arena = b.allocator;
     const io = b.graph.io;
 
-    const test_step = b.step("test", "Run the conda-meta and wheel readers', SOURCES writer's and pkgconf's, cmake's and cairo's pins' unit tests");
-    // pkgconf.zig's and cairo.zig's pin tests read the recipe and R's
-    // build.zig.zon (paths). cairo.zig is R's build's (zigbuild/), tested
-    // here with the other pins.
+    const test_step = b.step("test", "Run the conda-meta and wheel readers', SOURCES writer's and pkgconf's and cmake's pins' unit tests");
+    // the pin tests read the recipe (paths)
     const root_abs = try buildRoot(b, io);
     const paths = b.addOptions();
     paths.addOption([]const u8, "recipe", b.fmt("{s}/../../recipe/recipe.yaml", .{root_abs}));
-    paths.addOption([]const u8, "zon", b.fmt("{s}/../../build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "busybox", b.fmt("{s}/../busybox/build.zig", .{root_abs}));
     paths.addOption([]const u8, "busybox_zon", b.fmt("{s}/../busybox/build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "zip_zon", b.fmt("{s}/../zip/build.zig.zon", .{root_abs}));
@@ -269,7 +266,6 @@ pub fn build(b: *std.Build) !void {
         b.path("cmake.zig"),
         // release.yaml's source mirror (b15-release SR4), run by `zig run`
         b.path("mirror.zig"),
-        b.graph.cwdRelativePath(b.fmt("{s}/../cairo.zig", .{root_abs})),
         // the patch applier zigbuild/busybox/build.zig and
         // zigbuild/make/build.zig use (zigbuild/patcher), busybox's usage
         // header writer, and r-zig's launcher and cygpath it builds (their
@@ -861,8 +857,9 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     // R's build's list of the zig-libs archives in R's binaries (build.zig
     // installLinkedManifest; wave 17 F8): read, then removed with the
     // directory (the conda build: by the -Dlinked-records run)
-    const manifest = b.fmt("{s}/share/licenses/zig-libs.linked", .{prefix});
-    const linked_text: []const u8 = if (os == .windows) "" else std.Io.Dir.cwd().readFileAlloc(io, manifest, arena, .limited(1 << 20)) catch |err| switch (err) {
+    // (Windows: winCairo.dll's, under Library/ as the records; wave 18)
+    const manifest = b.fmt("{s}/{s}share/licenses/zig-libs.linked", .{ prefix, if (os == .windows) "Library/" else "" });
+    const linked_text: []const u8 = std.Io.Dir.cwd().readFileAlloc(io, manifest, arena, .limited(1 << 20)) catch |err| switch (err) {
         error.FileNotFound => "",
         else => return fail("cannot read {s} ({t})", .{ manifest, err }),
     };
@@ -923,6 +920,11 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
         // the bundled fonts (zig-font-ttf-liberation; b16 T8, review 1 #3)
         .{ .to = "fonts", .from = "fonts" },
+        // winCairo.dll's fontconfig alias snippet (wave 18)
+        .{ .to = "etc/fonts", .from = "etc/fonts" },
+        // zig-libs for packages built with the tree (one R on Windows,
+        // wave 18, WIN-2 a)
+        .{ .to = "Library/zig-libs", .from = "Library/zig-libs" },
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
         // macOS full's libintl.h beside R's headers (build.zig, NLS): only

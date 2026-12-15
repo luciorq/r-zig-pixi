@@ -67,13 +67,14 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # packages keep their own.
 "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase || exit 1
 
-# The conda build (recipe/build.sh sets R_ZIG_LINKED_RECORDS_DIR, unix):
+# The conda build (recipe/build.sh sets R_ZIG_LINKED_RECORDS_DIR; Windows
+# too since wave 18, for winCairo.dll's archives):
 # the records of the zig-libs archives R's binaries link (build.zig's
 # share/licenses/zig-libs.linked, which this removes from the env): SOURCES'
 # linked: lines and each package's licence texts, into that directory of
 # the work dir, which recipe.yaml's license_file puts in r-zig-slim's
 # info/licenses (wave 17, D4). The standalone tree has them in
 # share/licenses already (the call above).
-if [ -n "${R_ZIG_LINKED_RECORDS_DIR:-}" ] && [ "$OS" != windows ]; then
+if [ -n "${R_ZIG_LINKED_RECORDS_DIR:-}" ]; then
   "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$R_ZIG_LINKED_RECORDS_DIR" "-Dprefix=$PREFIX" -Dbase -Dlinked-records
 fi

@@ -964,7 +964,9 @@ fi
 if [ -z "$conda_tree" ]; then
   if [ "$OS" = windows ]; then
     lic="Library/share/licenses"
-    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include" fonts)
+    # etc/fonts: winCairo.dll's alias snippet; Library/zig-libs: the
+    # env's zig-libs/<triple> for packages (one R on Windows, WIN-2 a)
+    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include" fonts etc/fonts Library/zig-libs)
   else
     lic="share/licenses"
     env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8 fonts)
@@ -1056,6 +1058,39 @@ if [ -z "$conda_tree" ]; then
         want_libs "$rh/library/tcltk/libs/tcltk.so" $(skey TCLTK_LIBS)
       } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
     fi
+  else
+    # Windows (one R, wave 18): R.dll (WIN_R_DLL_LIBS, ICU_LIBS,
+    # LIBDEFLATE_LIBS), Riconv.dll (zig-libiconv), internet.dll
+    # (WIN_INTERNET_LIBS), grDevices.dll (BITMAP_LIBS, -lz), utils.dll
+    # (-llzma) and winCairo.dll (CAIRO_LIBS), from
+    # <env>/Library/zig-libs/<triple>
+    zl_t=x86_64-windows-gnu; [ "$PLAT" = win-arm64 ] && zl_t=aarch64-windows-gnu
+    subst="$ROOT/zigbuild/config/win-$VARIANT/subst.txt"
+    zl_lib="${CONDA_PREFIX:-}/Library/zig-libs/$zl_t/lib"
+    if [ -d "$zl_lib" ] && [ -f "$subst" ]; then
+      skey() { sed -n "s/^S\[\"$1\"\]=\"\(.*\)\"\$/\1/p" "$subst"; }
+      want_libs() { # <binary here> <link words...>
+        local to=$1 w a; shift
+        [ -f "$TREE/$to" ] || return 0
+        for w in "$@"; do
+          case "$w" in -l*) ;; *) continue ;; esac
+          a="lib${w#-l}.a"
+          if [ -f "$zl_lib/$a" ]; then echo "Library/zig-libs/$zl_t/lib/$a $to"; fi
+        done
+      }
+      {
+        # shellcheck disable=SC2046
+        want_libs "$rh/bin/x64/R.dll" $(skey WIN_R_DLL_LIBS) $(skey ICU_LIBS) $(skey LIBDEFLATE_LIBS)
+        want_libs "$rh/bin/x64/Riconv.dll" -liconv
+        # shellcheck disable=SC2046
+        want_libs "$rh/modules/x64/internet.dll" $(skey WIN_INTERNET_LIBS)
+        # shellcheck disable=SC2046
+        want_libs "$rh/library/grDevices/libs/x64/grDevices.dll" $(skey BITMAP_LIBS) -lz
+        want_libs "$rh/library/utils/libs/x64/utils.dll" -llzma
+        # shellcheck disable=SC2046
+        want_libs "$rh/library/grDevices/libs/x64/winCairo.dll" $(skey CAIRO_LIBS)
+      } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
+    fi
   fi
   cut -d' ' -f1,2 "$WORK/linked.txt" > "$WORK/linked-have.txt"
   while IFS= read -r l; do bad="$bad
@@ -1068,7 +1103,8 @@ if [ -z "$conda_tree" ]; then
     m="$(ls "${CONDA_PREFIX:-/nonexistent}/conda-meta/$pkg"-[0-9]*.json 2>/dev/null | head -n 1 || true)"
     if [ -z "$m" ] || ! grep -qF "\"$a\"" "$m"; then bad="$bad
   SOURCES: linked: $a -> $to: no $pkg in the env's conda-meta lists it"; continue; fi
-    got="$(sha256sum "$CONDA_PREFIX/$a" 2>/dev/null | cut -d' ' -f1)"
+    # stdin: sha256sum escapes a name with a backslash (Windows' CONDA_PREFIX)
+    got="$(sha256sum < "$CONDA_PREFIX/$a" 2>/dev/null | cut -d' ' -f1)"
     [ "$got" = "$sha" ] || bad="$bad
   SOURCES: linked: $a -> $to: the env's archive's sha256 is ${got:-<none>}, the line says $sha ($pkg)"
   done < "$WORK/linked.txt"
@@ -1295,18 +1331,48 @@ case "$PLAT" in
       if [ -s "$WORK/zl-names.txt" ]; then zl_names="$WORK/zl-names.txt"; fi
       return 0
     }
+    # Windows (wave 18): PE images are stripped, so no label says where an
+    # archive's code is. R.dll, Riconv, internet, grDevices, utils and
+    # winCairo link zig-libs archives (the records' linked: lines; one R
+    # on Windows), whose run-time dispatched code (OpenSSL's AVX-512,
+    # zstd's and xz's BMI2, pixman's SSSE3) is among them:
+    # each above-baseline instruction of the image counts apart (x) when
+    # the same instruction (its text; displacements dropped, addresses,
+    # immediates and symbol names masked: an object's RIP-relative operand
+    # is (%rip) before the link)
+    # is one of those archives' own, as many times as the archives have
+    # it; every other one is judged. img_pe_lib <image>: that list.
+    zl_pe=""
+    img_pe_lib() {
+      zl_pe=""
+      [ "$OS" = windows ] && [ -f "$TREE/${lic:-share/licenses}/SOURCES" ] || return 0
+      local rel="${1#"$TREE"/}" a
+      awk -v r="$rel" '/^linked: / && $4 == r {print $2}' "$TREE/${lic:-share/licenses}/SOURCES" |
+        while read -r a; do "$objdump_cmd" "${objdump_d[@]}" "${CONDA_PREFIX:-}/$a" 2> /dev/null; done |
+        awk -v L="$legacy_mnemonics" '
+          !sub(/^[[:space:]]*[0-9a-f]+:[[:space:]]+/, "") { next }
+          { sub(/^[{][a-z0-9]+[}][[:space:]]+/, ""); sub(/[[:space:]]*(#|<).*$/, ""); gsub(/-?(0x)?[0-9a-f]+\(/, "("); gsub(/\$?-?0x[0-9a-f]+/, "N") }
+          (/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L { print }' > "$WORK/zl-pe.txt"
+      if [ -s "$WORK/zl-pe.txt" ]; then zl_pe="$WORK/zl-pe.txt"; fi
+      return 0
+    }
     # the image's exports (macOS: never exempted)
     img_exports() { if [ -n "$zl_names" ]; then nm -gUj "$1" 2> /dev/null; fi > "$WORK/img-exports.txt"; }
     vex_counts() {
       img_names "$1"
       img_exports "$1"
-      "$objdump_cmd" "${objdump_d[@]}" "$1" | awk -v L="$legacy_mnemonics" -v N="$zl_names" -v E="$WORK/img-exports.txt" '
-        BEGIN { if (N != "") { while ((getline s < N) > 0) zn[s] = 1; while ((getline s < E) > 0) ex[s] = 1 } }
+      img_pe_lib "$1"
+      "$objdump_cmd" "${objdump_d[@]}" "$1" | awk -v L="$legacy_mnemonics" -v N="$zl_names" -v E="$WORK/img-exports.txt" -v P="$zl_pe" '
+        BEGIN { if (N != "") { while ((getline s < N) > 0) zn[s] = 1; while ((getline s < E) > 0) ex[s] = 1 }
+                if (P != "") while ((getline s < P) > 0) pe[s]++ }
         /^Disassembly of section / { zl = ($4 == ".text.zig_libs:"); next }
         N != "" && /^[^[:space:]]+:$/ { f = substr($0, 1, length($0) - 1); zl = (f in zn) && !(f in ex); next }
         !sub(/^[[:space:]]*[0-9a-f]+:[[:space:]]+/, "") { next }
         { sub(/^[{][a-z0-9]+[}][[:space:]]+/, "") }
         zl { if ((/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L) x++; next }
+        P != "" && ((/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L) {
+          k = $0; sub(/[[:space:]]*(#|<).*$/, "", k); gsub(/-?(0x)?[0-9a-f]+\(/, "(", k); gsub(/\$?-?0x[0-9a-f]+/, "N", k)
+          if (pe[k] > 0) { pe[k]--; x++; next } }
         /^v[a-z]/ && !/^ver[rw][[:space:]]/ { v++ }
         /%ymm/ { y++ }
         /%zmm/ { z++ }
@@ -1342,7 +1408,7 @@ case "$PLAT" in
       exit 1
     fi
     n_conda=$(($(wc -l < "$WORK/r-bins-all.txt") - n_rb))
-    echo "== baseline CPU verified: $n_rb binaries of R's own under R_HOME, $n_vex VEX/EVEX instructions (AVX, FMA, AVX-512), $n_ymm on %ymm, $n_zmm on %zmm, $n_leg of $legacy_set ($objdump_cmd ${objdump_d[*]}; $n_conda conda binaries there not counted; $n_zl such instructions of the zig-libs archives' run-time dispatched code $([ "$OS" = macos ] && echo "in functions they define" || echo "in .text.zig_libs") not judged${zl_bins:+:$zl_bins})"
+    echo "== baseline CPU verified: $n_rb binaries of R's own under R_HOME, $n_vex VEX/EVEX instructions (AVX, FMA, AVX-512), $n_ymm on %ymm, $n_zmm on %zmm, $n_leg of $legacy_set ($objdump_cmd ${objdump_d[*]}; $n_conda conda binaries there not counted; $n_zl such instructions of the zig-libs archives' run-time dispatched code $(case "$OS" in macos) echo "in functions they define" ;; windows) echo "the archives' own instructions" ;; *) echo "in .text.zig_libs" ;; esac) not judged${zl_bins:+:$zl_bins})"
     ;;
   *) echo "== baseline CPU: the VEX/EVEX check is x86_64's; on $PLAT it does not apply" ;;
 esac
@@ -1369,7 +1435,13 @@ private_tls() {
   local bad="" inv f n so priv="" dep ssl curl_dll inet n_inet_exp tls_how
   inv="$(find "$TREE" \( -path '*/include/curl' -o -path '*/include/openssl' -o -name libcurl.pc -o -name openssl.pc \
     -o -name libcurl.so -o -name libssl.so -o -name libcrypto.so -o -name libcurl.dylib -o -name libssl.dylib -o -name libcrypto.dylib \) -print 2>/dev/null || true)"
-  for f in $inv; do bad="$bad ${f#$TREE/}(would let a package build against R's own)"; done
+  for f in $inv; do
+    # Windows: the tree's zig-libs/<triple> is the env's, for packages
+    # (WIN-2 a): its libcurl is static, with Schannel and the Windows
+    # store, so a package that builds against it carries no CA file path
+    case "${f#$TREE/}" in Library/zig-libs/*) continue ;; esac
+    bad="$bad ${f#$TREE/}(would let a package build against R's own)"
+  done
   if [ "$OS" = linux ]; then
     priv=""
     for f in "$TREE"/lib/*.rz.* "$TREE"/lib/*.rz; do
@@ -1410,13 +1482,16 @@ private_tls() {
     fi
   fi
   if [ "$OS" = windows ]; then
-    curl_dll="$TREE/$rh/bin/x64/libcurl.dll"
-    if [ -f "$curl_dll" ]; then
-      ssl="$(needed_of "$curl_dll" | grep -iE '^lib(ssl|crypto)' || true)"
-      [ -z "$ssl" ] || bad="$bad $rh/bin/x64/libcurl.dll(imports $(echo $ssl): not Schannel)"
-    else
-      bad="$bad $rh/bin/x64/libcurl.dll(missing)"
-    fi
+    # one R (wave 18): zig-libcurl (Schannel, the Windows store) is
+    # static inside internet.dll, which imports no curl or TLS DLL and
+    # exports none of their names (hideZigLibs); no libcurl.dll
+    inet="$TREE/$rh/modules/x64/internet.dll"
+    n_inet_exp="$(exports_of "$inet" | wc -l | tr -d ' ')"
+    dep="$(needed_of "$inet" | grep -iE '^(lib)?(curl|ssl|crypto|ssh2|nghttp2|psl|z|zlib|zstd)[-0-9a-z]*[.]dll$' | tr '\n' ' ' || true)"
+    [ -z "$dep" ] || bad="$bad $rh/modules/x64/internet.dll(imports $dep: not the static libcurl)"
+    dep="$(exports_of "$inet" | grep -E '^(curl_|Curl_|SSL_|ssl_|OPENSSL_|CRYPTO_|EVP_|X509_|nghttp2_|libssh2_|ZSTD_|deflate|inflate)' | head -5 | tr '\n' ' ' || true)"
+    [ -z "$dep" ] || bad="$bad $rh/modules/x64/internet.dll(exports $dep)"
+    [ ! -e "$TREE/$rh/bin/x64/libcurl.dll" ] || bad="$bad $rh/bin/x64/libcurl.dll(vendored: R links libcurl statically)"
   fi
   if [ -n "$bad" ]; then
     echo "error: R's own TLS stack is not private to R (b15-release F77, F80):$bad" >&2
@@ -1424,7 +1499,7 @@ private_tls() {
   fi
   case "$OS" in
     linux) echo "== R's TLS stack verified private: $tls_how;${priv:+$priv given .rz. names (DT_SONAME each), no ELF needs one by its original name;} no curl or OpenSSL headers, .pc files or unversioned libraries" ;;
-    windows) echo "== R's libcurl verified private: libcurl.dll imports no libssl/libcrypto (Schannel); no curl or OpenSSL headers or .pc files in the tree" ;;
+    windows) echo "== R's libcurl verified private: internet.dll links zig-libcurl statically (Schannel; imports no curl or TLS DLL, exports $n_inet_exp names, none of theirs); no curl or OpenSSL headers or .pc files in the tree outside Library/zig-libs" ;;
     *) echo "== R's libcurl verified private: no curl or OpenSSL headers, .pc files or unversioned libraries in the tree (two-level namespace)" ;;
   esac
 }
@@ -1577,6 +1652,11 @@ if [ "$OS" = windows ]; then
       tiff) re='^(lib)?tiff[0-9]*\.dll$' ;;
     esac
     hit="$(printf '%s\n' "$gd_deps" | grep -iE "$re" || true)"
+    # one R on Windows (wave 18): libpng is zig-libpng's archive inside
+    # grDevices.dll, which the records' linked: line names
+    if [ -z "$hit" ] && [ "$fmt" = png ] && [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
+      hit="$(awk -v r="$gd" '/^linked: / && $4 == r && $2 ~ /\/libpng[0-9]*[.]a$/ {print "static " $2}' "$TREE/${lic:-Library/share/licenses}/SOURCES")"
+    fi
     case " $want_fmt " in
       *" $fmt "*) [ -n "$hit" ] || bad="$bad $fmt(not imported)" ;;
       *) [ -z "$hit" ] || bad="$bad $fmt($hit imported)" ;;
@@ -1586,7 +1666,7 @@ if [ "$OS" = windows ]; then
     echo "error: $gd for variant $VARIANT (wants:${want_fmt:+ }${want_fmt:-none}):$bad" >&2
     exit 1
   fi
-  echo "== grDevices.dll verified: imports the bitmap libraries of $VARIANT (${want_fmt:-none})"
+  echo "== grDevices.dll verified: imports or links the bitmap libraries of $VARIANT (${want_fmt:-none})"
 
   # minimal: none of R's own PE files imports a library the profile
   # excludes, and winCairo.dll and tcltk.dll are not built. The conda DLLs
@@ -1602,6 +1682,13 @@ if [ "$OS" = windows ]; then
       hit="$(needed_of "$f" | grep -iE "$win_excluded_re" || true)"
       [ -z "$hit" ] || bad="$bad ${f#$TREE/}->$(echo $hit | tr ' ' ',')"
     done < "$r_pe"
+    # and no such zig-libs archive linked statically (one R on Windows)
+    if [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
+      while read -r a to; do
+        case "${a##*/}" in lib*) n="${a##*/lib}" ;; *) n="${a##*/}" ;; esac
+        if printf '%s\n' "$n" | grep -qiE "$win_excluded_re"; then bad="$bad $to->${a##*/}(static)"; fi
+      done < <(awk '/^linked: / {print $2, $4}' "$TREE/${lic:-Library/share/licenses}/SOURCES")
+    fi
     if [ -n "$bad" ]; then
       echo "error: minimal R links libraries its profile excludes:$bad" >&2
       exit 1
