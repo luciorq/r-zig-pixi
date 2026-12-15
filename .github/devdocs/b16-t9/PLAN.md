@@ -211,3 +211,17 @@ Not run: linux-aarch64, osx-64, Windows, the conda recipe.
 **Bump (2026-12-07).** The zig-libs order, the linux C++ runtime,
 R_ZIG_ENV_LIBS, patch 0022's warning and patch 0011's CA order are in
 recipe.yaml's `15 → 16` entry.
+
+## Note, 2026-12-14: the user's menu
+
+Wave 18 reviewed these defaults against the design where every library
+comes from libs-zig-pixi first (wave18 W18-E1 to W18-E6):
+- T9-A and T9-B: kept, one switch named R_ZIG_ENV_LIBS (W18-E1); on
+  macOS too (W18-E2).
+- T9-G: R_ZIG_SYSTEM_LIBS is removed in build 18; setting it prints a
+  warning (W18-E3).
+- T9-E, T9-F, T9-J, T9-K, T9-L: kept as recorded; their messages name
+  the opt-in (W18-E4).
+- R_ZIG_ENV_RPATH: kept until repo/ is kept or retired (W18-E5).
+- rzig's linux libc++ build option: removed, libc++ is the only linux
+  build (W18-E6).

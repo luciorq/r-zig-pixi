@@ -227,3 +227,8 @@ second commit (the output, recipe/test-native-tools.R, conda-consume's
 native-tools environment, README's lines and RELEASE.md's After 1
 counts: seven per subdir on every platform), as ND-D2 planned: the
 package has been empty since build 15 (decisions table, B16-D78).
+
+## Note, 2026-12-14: the user's menu
+
+The user confirmed the implementer defaults CI-D2 to CI-D17 as recorded
+above (wave18 W18-U5).

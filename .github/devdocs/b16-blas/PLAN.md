@@ -158,3 +158,10 @@ synthesizes its own. Not changed: libR has no export list.
 `15 → 16` entry. The build-16 text this wave wrote into the `12 → 13`
 and `14 → 15` entries went there too, and those entries again say what
 builds 13 and 15 shipped.
+
+## Note, 2026-12-14: the user's menu
+
+The user confirmed the implementer defaults D-a to D-p and D-T2-a to
+D-T2-d as recorded above, and chose (b) for D-q:
+zigbuild/toolchain/licenses/libgfortran5 is removed in wave 18
+(wave18 W18-U5).
