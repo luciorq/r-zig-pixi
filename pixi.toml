@@ -881,14 +881,6 @@ go = { version = "*", build = "nocgo*" }
 # M-3, stress 45219870330: "Protobuf C++ gencode is built with an
 # incompatible version of").
 [feature.stress.target.unix.dependencies]
-libgdal-core = "*"      # sf, terra, gdalraster (gdal-config, gdal.pc)
-# geos and proj: unix only since b13-slice2 F11. On Windows zig-geos and
-# zig-proj serve sf, terra, gdalraster and lwgeom, and conda-forge proj's
-# activation sets PROJ_DATA to its own data and PROJ_NETWORK=ON (no
-# proj-data), so zig-proj (no curl) chose a CDN grid and failed.
-geos = "*"              # sf, terra, lwgeom
-proj = "*"              # sf, terra, lwgeom
-libprotobuf = "*"       # protolite (protoc, protobuf.pc; brings libabseil)
 udunits2 = "*"          # units
 imagemagick = "*"       # magick (Magick++.pc)
 harfbuzz = "*"          # textshaping
@@ -914,6 +906,28 @@ tbb-devel = "*"
 # zig-cc (b15-langs Q1 A), so stress.R unsets nothing and the rows test
 # R's own.
 rust = "*"
+
+# GDAL, GEOS, PROJ, protobuf: on linux libs-zig-pixi's zig-* (wave 18,
+# W18-M1: sf, terra, lwgeom, gdalraster, protolite and RProtoBuf build
+# and load with these alone, no libstdc++; omega 2026-12-14), never
+# together with conda-forge's (gdal-config and -L<env>/lib would win:
+# gdalraster then links conda's libgdal and fails to load). macOS keeps
+# conda-forge's (not measured there). geos and proj are not on Windows
+# since b13-slice2 F11: zig-geos and zig-proj serve there, and
+# conda-forge proj's activation sets PROJ_DATA to its own data and
+# PROJ_NETWORK=ON (no proj-data), so zig-proj (no curl) chose a CDN grid.
+[feature.stress.target.linux.dependencies]
+zig-gdal = "*"          # sf, terra, gdalraster
+zig-geos = "*"          # sf, terra, gdalraster, lwgeom
+zig-proj = "*"          # sf, terra, gdalraster, lwgeom
+zig-onetbb = "*"        # terra
+zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
+
+[feature.stress.target.osx.dependencies]
+libgdal-core = "*"      # sf, terra, gdalraster (gdal-config, gdal.pc)
+geos = "*"              # sf, terra, lwgeom
+proj = "*"              # sf, terra, lwgeom
+libprotobuf = "*"       # protolite (protoc, protobuf.pc; brings libabseil)
 
 [feature.stress.target.win-64.dependencies]
 imagemagick = "*"
