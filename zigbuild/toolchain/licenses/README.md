@@ -7,10 +7,7 @@ texts: each toolchain group directory in `LICENSES/<package>/`
 build file's `-Dbase`, feat-standalone-toolchain B33 a, PHASE8). They come
 from the package's `info/licenses/`. A few packages ship none of the
 software's own: libgcc, libstdcxx and libfreetype6, whose libraries the
-linux R tree vendors, libgfortran5 (with libquadmath), which the
-`-Dblas=openblas` flavor's tree vendored until build 15 (no tree does
-since build 16 removed the flavor, B16-D35; its directory stays unused,
-b16-blas PLAN), and libstdcxx-devel_linux-64 and
+linux R tree vendors, and libstdcxx-devel_linux-64 and
 libstdcxx-devel_linux-aarch64, whose C++ headers the linux compilers
 group copies into `R_HOME/bin/toolchain/libstdcxx` (feat-linux-libstdcxx).
 For a package whose `info/licenses/` is missing, empty or holds only
@@ -58,7 +55,7 @@ come from its top directory.
 
 | package | archive | files |
 |---|---|---|
-| libgcc, libstdcxx, libgfortran5 | gcc-16.2.0.tar.gz | COPYING3, COPYING.RUNTIME |
+| libgcc, libstdcxx | gcc-16.2.0.tar.gz | COPYING3, COPYING.RUNTIME |
 | libstdcxx-devel_linux-64, libstdcxx-devel_linux-aarch64 | gcc-15.3.0.tar.gz | COPYING3, COPYING.RUNTIME |
 | libfreetype6 | freetype-2.14.3.tar.gz | LICENSE.TXT, docs/FTL.TXT, docs/GPLv2.TXT |
 
