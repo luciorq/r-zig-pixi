@@ -10,15 +10,17 @@
 #     published after that time, so a release dispatched later solves as
 #     its commit did;
 #   - canonicalize-conda's --epoch: every time in the packages;
-#   - SOURCE_DATE_EPOCH in the recipe's script (a secret, as ZIG_BIN):
-#     the times R writes into its library.
+#   - R_ZIG_SOURCE_DATE_EPOCH in the recipe's script (a secret, as
+#     ZIG_BIN): the times R writes into its library. conda-stage makes it
+#     the builds' SOURCE_DATE_EPOCH; rattler-build replaces a
+#     SOURCE_DATE_EPOCH of the caller's with the time it starts.
 #
 # The zig that builds R is upstream zig, the ziglang.org release (PyPI's
 # ziglang wheel, sha256-pinned in scripts/fetch-zig.sh), as the standalone
 # archives and wheels (register M-17): fetched here, outside the recipe,
 # and passed to the recipe's script as ZIG_BIN (a secret: rattler-build
 # keeps no caller variable but these, and records only the name).
-# recipe/build.sh writes what it was into each package with zig-built
+# conda-stage (zig build conda) writes what it was into each package with zig-built
 # files (info/licenses/licenses/zig/PROVENANCE.txt). The packages' tests,
 # and users' package builds, compile with conda-forge's zig,
 # r-zig-compilers'.
@@ -53,7 +55,7 @@ echo "conda-package: epoch $epoch ($when): the solve's --exclude-newer and the p
 zig_bin="$(bash scripts/fetch-zig.sh)"
 
 rm -rf dist/conda build/conda-test-zig-cache
-SOURCE_DATE_EPOCH="$epoch" ZIG_BIN="$zig_bin" R_ZIG_TEST_ZIG_CACHE="$PIXI_PROJECT_ROOT/build/conda-test-zig-cache" \
+SOURCE_DATE_EPOCH="$epoch" R_ZIG_SOURCE_DATE_EPOCH="$epoch" ZIG_BIN="$zig_bin" R_ZIG_TEST_ZIG_CACHE="$PIXI_PROJECT_ROOT/build/conda-test-zig-cache" \
   rattler-build build --recipe recipe/recipe.yaml --output-dir dist/conda \
   --no-build-id --error-overlapping-files --error-unused-staging-files \
   --exclude-newer "$when" \

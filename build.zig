@@ -414,6 +414,28 @@ pub fn build(b: *std.Build) !void {
         });
         fetch_step.dependOn(&run.step);
     }
+    // `zig build conda`: the conda recipe's one script line
+    // (recipe/recipe.yaml). It runs conda-stage
+    // (zigbuild/conda/stage.zig), which starts with the recipe's pristine
+    // R-src and runs the fetch above, this build, the toolchain build and
+    // the recommended packages' as child `zig build`s. Defined here, with
+    // fetch, before the configure step reads R's tree: the recipe's work
+    // dir has none yet. Its children take ZIG_BIN's zig when set, else
+    // the zig that runs this step.
+    {
+        const conda_step = b.step("conda", "The conda recipe's build: R, the toolchain's build tools and the recommended packages into $PREFIX (rattler-build runs it)");
+        const stage_exe = b.addExecutable(.{ .name = "conda-stage", .root_module = b.createModule(.{
+            .root_source_file = b.path("zigbuild/conda/stage.zig"),
+            .target = b.graph.host,
+            .optimize = .ReleaseSafe,
+        }) });
+        const run = b.addRunArtifact(stage_exe);
+        run.setName("conda stage");
+        run.has_side_effects = true;
+        run.stdio = .inherit;
+        run.addArgs(&.{ b.graph.zig_exe, try buildRoot(b, io), r_version });
+        conda_step.dependOn(&run.step);
+    }
     // The BLAS dispatcher's unit tests (zigbuild/rblas/dispatch.zig: its
     // names, the setting, the per-name fallback, 32 threads on the first
     // call) and macho-exports' (exportList's macOS half), on the build

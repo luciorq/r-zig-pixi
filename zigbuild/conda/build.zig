@@ -22,7 +22,9 @@
 //! (<env>/zig-libs/<triple>, Windows <env>/Library/zig-libs/<triple>) or
 //! given as -Dzig-libs. `guard -Dguard-dir=<dir>/<subdir>`: the publish
 //! guard (zigbuild/tools/conda_provenance.zig). `test` runs the tools'
-//! unit tests.
+//! unit tests, and conda-stage's (stage.zig: the recipe's build, which the
+//! root build.zig's `zig build conda` runs before rattler-build writes the
+//! packages).
 //! scripts/conda-package.sh (pixi run -e pkg conda-package) runs `finish`.
 const std = @import("std");
 const mem = std.mem;
@@ -40,7 +42,7 @@ pub fn build(b: *std.Build) !void {
     });
     const check = b.addExecutable(.{ .name = "check-macho-relocatable", .root_module = check_mod });
     b.installArtifact(check);
-    const test_step = b.step("test", "Run the unit tests of check-macho-relocatable and conda-provenance");
+    const test_step = b.step("test", "Run the unit tests of check-macho-relocatable, conda-provenance and conda-stage");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("../tools/check_macho_relocatable.zig"),
@@ -63,6 +65,13 @@ pub fn build(b: *std.Build) !void {
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("../tools/conda_provenance.zig"),
+            .target = b.graph.host,
+        }),
+    })).step);
+    // conda-stage (stage.zig), which the root build.zig's `conda` step runs
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("stage.zig"),
             .target = b.graph.host,
         }),
     })).step);
