@@ -18,7 +18,10 @@ the run.
 
 The same input gives the same bytes: nothing is unpacked to disk, so no
 owner, time or order of this machine gets in; every time is the
-package's own (the binary's Built field); zstd runs on one thread. The
+package's own (the binary's Built field); zstd runs with four worker
+threads, the shared packer's mode (zig-toolchain-core's canonicalize-conda;
+any count of one or more gives the same bytes, none differs above one
+zstd job, about 32 MiB at level 19: register ZT-119, wave18 W18-U4). The
 zstd library's version is part of the result and is in
 channel-info.txt.
 
@@ -32,6 +35,13 @@ from compression import zstd
 
 BASE = set("R base compiler datasets graphics grDevices grid methods parallel "
            "splines stats stats4 tcltk tools utils".split())
+# R's 15 recommended packages: r-zig-recommended owns them (one owner of
+# each library directory; feat-just-works F80 (5), wave18 W18-U2 a). They
+# are left out of the channel, and a dependency on one names that package,
+# without a version (its own number is r-zig's).
+RECOMMENDED = set("KernSmooth MASS Matrix boot class cluster codetools foreign lattice "
+                  "mgcv nlme nnet rpart spatial survival".split())
+RECOMMENDED_NAME = "r-zig-recommended"
 ARCH = {"linux-64": ("linux", "x86_64"), "linux-aarch64": ("linux", "aarch64"),
         "osx-64": ("osx", "x86_64"), "osx-arm64": ("osx", "arm64"),
         "win-64": ("win", "x86_64"), "win-arm64": ("win", "arm64")}
@@ -67,7 +77,7 @@ def deps_of(d, name_of):
             if pkg in BASE:
                 continue
             spec = out.setdefault(name_of(pkg), [])
-            if op:
+            if op and pkg not in RECOMMENDED:
                 spec.append(op + conda_version(ver))
     return sorted(k + (" " + ",".join(sorted(set(v))) if v else "") for k, v in out.items())
 
@@ -94,7 +104,7 @@ def tar_bytes(members):
 def compress(b, level):
     p = zstd.CompressionParameter
     return zstd.compress(b, options={p.compression_level: level, p.checksum_flag: 1,
-                                     p.content_size_flag: 1, p.nb_workers: 0})
+                                     p.content_size_flag: 1, p.nb_workers: 4})
 
 
 def read_zip(path, package):
@@ -226,7 +236,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     bioc = set(open(a.bioc).read().split()) if a.bioc else set()
-    name_of = lambda p: "rz-%s-%s" % ("bioc" if p in bioc else "cran", p.lower())
+    name_of = lambda p: (RECOMMENDED_NAME if p in RECOMMENDED
+                         else "rz-%s-%s" % ("bioc" if p in bioc else "cran", p.lower()))
 
     rows = []
     with open(os.path.join(a.bin, "binaries.tsv"), encoding="utf-8") as f:
@@ -235,9 +246,13 @@ def main():
             row = dict(zip(head, line.rstrip("\n").split("\t")))
             if row["state"] == "ok":
                 rows.append(row)
+    left = sorted(r["package"] for r in rows if r["package"] in RECOMMENDED)
+    if left:
+        print("left out, %s owns them: %s" % (RECOMMENDED_NAME, " ".join(left)))
+        rows = [r for r in rows if r["package"] not in RECOMMENDED]
     if a.only:
         only = set(open(a.only).read().split())
-        absent = sorted(only - {r["package"] for r in rows})
+        absent = sorted(only - RECOMMENDED - {r["package"] for r in rows})
         if absent:
             sys.exit("named by --only and not built: " + " ".join(absent))
         rows = [r for r in rows if r["package"] in only]
@@ -255,7 +270,7 @@ def main():
 
     if a.only:
         have = {x["name"] for x in res}
-        gone = sorted({s.split()[0] for x in res for s in x["rec"]["depends"]} - have - {a.r_dep.split()[0] if a.r_dep else ""})
+        gone = sorted({s.split()[0] for x in res for s in x["rec"]["depends"]} - have - {RECOMMENDED_NAME, a.r_dep.split()[0] if a.r_dep else ""})
         if gone:
             sys.exit("dependencies that --only leaves out: " + " ".join(gone))
 
@@ -281,7 +296,7 @@ def main():
             f.write("\t".join([x["pkg"], x["version"], x["name"], x["fn"], str(x["rec"]["size"]),
                                x["rec"]["sha256"], x["source"]]) + "\n")
     with open(os.path.join(a.out, "channel-info.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("subdir: %s\nzstd: %s, level %d, one thread\npython: %s\nbuild number: %d\nR dependency: %s\n"
+        f.write("subdir: %s\nzstd: %s, level %d, four workers\npython: %s\nbuild number: %d\nR dependency: %s\n"
                 % (a.subdir, ".".join(map(str, zstd.zstd_version_info)), a.level, sys.version.split()[0],
                    a.build_number, a.r_dep or "none"))
     print("%d packages, %d files, %d bytes" % (len(res), sum(x["files"] for x in res),
