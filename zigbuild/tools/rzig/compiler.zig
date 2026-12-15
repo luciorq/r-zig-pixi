@@ -643,9 +643,33 @@ fn envFlags(ctx: *Ctx, args: Args) !Args {
     }
     var omp: Args = &.{};
     if (link and cmdline.anyContains(args, "-fopenmp") and !linksLibomp(args) and try environment.openmp(ctx, envs) != null) {
-        omp = &.{"-lomp"};
+        omp = try ompFlags(ctx, args, envs, rpath);
     }
     return mem.concat(a, []const u8, &.{ args, lib.items, inc.items, omp });
+}
+
+/// envFlags' -lomp, and on a linux or macOS executable an rpath to the
+/// directory of the libomp it binds, when no rpath above names it (a
+/// standalone tree or the wheel: no conda env, so no environment rpath).
+/// A package's shared library needs none, as R has loaded libomp before
+/// it; an executable runs on its own: a program that embeds R, linked
+/// with R CMD config's --ldflags (-fopenmp, as Debian's R), or a
+/// configure test. macOS's linker keeps libomp even when the program
+/// calls none of it, so dyld must find @rpath/libomp.dylib at start
+/// (wave 18 FE1).
+fn ompFlags(ctx: *Ctx, args: Args, envs: []const environment.Env, rpath: EnvRpath) !Args {
+    const lomp: Args = &.{"-lomp"};
+    if (ctx.os == .windows or rpath != .env) return lomp;
+    for ([_][]const u8{ "-shared", "-dynamiclib", "-bundle", "-r" }) |w| if (cmdline.anyWord(args, w)) return lomp;
+    const name = if (ctx.os == .macos) "libomp.dylib" else "libomp.so";
+    for (envs) |e| {
+        const dir = try ctx.fmt("{s}/lib", .{e.dir});
+        if (!ctx.isFile(try ctx.fmt("{s}/{s}", .{ dir, name }))) continue;
+        // a conda env's lib/ has its environment rpath already
+        if (e.conda) return lomp;
+        return ctx.arena.dupe([]const u8, &.{ "-lomp", try ctx.fmt("-Wl,-rpath,{s}", .{dir}) });
+    }
+    return lomp;
 }
 
 /// zig-libiconv's lib/libiconv.a, by path, last on a linux or macOS link
@@ -1020,6 +1044,54 @@ test "R's environment: -I, -L after the caller's, -lomp on -fopenmp links (stand
         const p = comptime if (mem.eql(u8, only, "-S")) pre_s else pre;
         try expectArgs(p ++ &[_][]const u8{ m, only, "-fopenmp", "a.c", inc }, try argv(c, .c, &.{ only, "-fopenmp", "a.c" }));
     }
+}
+
+fn hasWord(args: Args, w: []const u8) bool {
+    for (args) |x| if (mem.eql(u8, x, w)) return true;
+    return false;
+}
+
+test "-fopenmp executables: an rpath to the tree's libomp, none on shared links (FE1)" {
+    inline for (.{ .linux, .macos }) |os| {
+        var f: testutil.Fixture = undefined;
+        try f.init(os);
+        defer f.deinit();
+        try decoy(&f);
+        const c = &f.ctx;
+        c.self_exe = try tree(&f, "tree", false, true);
+        try f.touch(if (os == .macos) "tree/lib/libomp.dylib" else "tree/lib/libomp.so");
+        const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("tree/lib")});
+        // a program that embeds R, linked with R CMD config's --ldflags
+        const exe = try argv(c, .c, &.{ "embed.c", "-o", "embed", "-fopenmp", "-Ltree/lib/R/lib", "-lR" });
+        try testing.expect(hasWord(exe, "-lomp") and hasWord(exe, rp));
+        // a package's shared library: R has loaded libomp already
+        const so = try argv(c, .c, &.{ if (os == .macos) "-dynamiclib" else "-shared", "-o", "p.so", "a.o", "-fopenmp" });
+        try testing.expect(hasWord(so, "-lomp") and !hasWord(so, rp));
+        // the caller's own -lomp: nothing added
+        const own = try argv(c, .c, &.{ "-o", "x", "a.o", "-fopenmp", "-lomp" });
+        try testing.expect(!hasWord(own, rp));
+        // R_ZIG_ENV_RPATH=0: no rpath from rzig at all
+        try f.env.put("R_ZIG_ENV_RPATH", "0");
+        const none = try argv(c, .c, &.{ "embed.c", "-o", "embed", "-fopenmp" });
+        try testing.expect(hasWord(none, "-lomp") and !hasWord(none, rp));
+    }
+}
+
+test "-fopenmp executables in a conda env: its environment rpath only (FE1)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    try decoy(&f);
+    const c = &f.ctx;
+    c.self_exe = try tree(&f, "env", true, true);
+    try f.touch("env/lib/libomp.so");
+    const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
+    const exe = try argv(c, .c, &.{ "embed.c", "-o", "embed", "-fopenmp" });
+    var n: usize = 0;
+    for (exe) |x| if (mem.eql(u8, x, rp)) {
+        n += 1;
+    };
+    try testing.expectEqual(@as(usize, 1), n);
 }
 
 /// The `lib -l` lines among the warnings so far, which it forgets.
