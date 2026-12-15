@@ -223,6 +223,22 @@ so W-P1 to W-P6 are decided as (a). W-P7 to W-P12 were put after spike W1 and de
 | W-P11 | After W1.5 (W-F19 to W-F23): W2, the wasm target in the repository | (a) ★ W2 now on its own branch from main (`feat-wasm-build`), stacked as a draft PR: the W1 config directory as `zigbuild/config/emscripten-wasm32-minimal`, a wasm target in build.zig expressed as ability fields (T1 to T14), the host-tree R_HOME of W-F12, `wasm-main.c`, the cast flag, and an rzig wasm mode (Makeconf values of W-F15, the COMMON rewrite and link step of W-F17, the target's `Rconfig.h` of W-F16, the three empty `libR`/`libRblas`/`libRlapack` side modules of W-F23); it touches main's build files, so the main session is told and the branch rebases onto T-order step 1 when that lands; (b) W2 waits until the main session lands T-order step 1, then builds on it; (c) stop: the record and the scratch evidence stand | neither: the user, 2026-12-15: the main session's build 19 includes the wasm target; after build 18's release the main session opens the build-19 PR and this lane works on top of it with that session; this lane sends it what it learned (W-F10 to W-F23) |
 | W-P12 | Hosts for flang-pixi's wasm compilers (W-P9, W-P10) | (a) ★ linux-64 and osx-arm64, the two hosts where emscripten-forge ships Emscripten itself (`emscripten-core` 6.0.8) and its flang (6x channel, read 2026-12-15: those two subdirs carry `flang_emscripten-wasm32`/`-wasm64`, linux-aarch64, osx-64 and win-64 carry none): a wasm Fortran compiler without emcc on the same host has nothing to link with; the wasm flang-rt (`emscripten-wasm32`, `emscripten-wasm64` subdirs) built once, on linux-64; the extra cost per host is two flang builds (wasm32 and wasm64 are two binaries while patch 0003 fixes the sizes at build time) against an llvm-zig that adds `WebAssembly` to `LLVM_TARGETS_TO_BUILD` (`variants.yaml:67`, now `X86;AArch64`), LLVM itself not built twice; (b) linux-64 only: one host, CI-shaped, and macOS users use pixi's linux containers or CI; (c) all six hosts: no Emscripten to pair with on four of them until emscripten-forge or we build `emscripten-core` there | (b), user, 2026-12-15: linux-64 only first, tested well; other hosts later |
 
+Wave 19's answer (relayed by the user on 2026-12-15, from the main
+session): its user confirmed W19-WASM a the same day. The
+`emscripten-wasm32` target is stage 11 of wave 19 / build 19, after the
+target record (T1) and rzig's host/target classing (T3), so it lands as
+one new target row, not as OS branches. Pass line: R runs in node and in
+a browser page, the 22 packages of W-F15 give native answers, and the
+six platforms' slim trees stay unchanged. The ten build-19 items
+(W-F10 to W-F23) are recorded there. Wave 19 works in worktrees on top
+of `58756f3` (runners and pixi 0.87.0, on build 18's `db9e32f`); stages
+1 (G12 pkgconf on unix), 2 (win-arm64 without `bin/x64`) and 3 part 1
+(T5, T9, T11, T14) were running; T1 and T3 start after stages 1 and 2
+merge. The wave-19 PR opens after build 18's release, and this lane
+works on top of its branch. The main session adopts the target-
+`Rconfig.h` rule for its own cross builds (X2); that rule is W-F16 (the
+main session's note cites W-F23, the emscripten-forge finding).
+
 ## Tests run (2026-12-15)
 
 Scratch under the job's temporary directory on gamma; the Fortran checks
