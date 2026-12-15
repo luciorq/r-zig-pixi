@@ -530,8 +530,7 @@ RHD="$BUNDLE_DIR/$RH"           # R_HOME
 TC="$RHD/bin/toolchain"         # rzig, and the groups' directories once extracted
 # HOME for every env -i run: a fresh directory, so that no ~/.R/Makevars
 # and no user library of this machine's reach a compile, and rzig's cache
-# (its libc++ mirror, its compiled helper objects) starts empty, as a new
-# user's does.
+# (its archive copies) starts empty, as a new user's does.
 home="$VERIFY_DIR/home"
 mkdir -p "$home/tmp"
 if [ "$OS" = windows ]; then
@@ -1339,13 +1338,11 @@ echo "== the first C++ compile (the $pass pass, $cx_which): $cx_s s, zig's cache
 # The zig the compilers run, every OS (Cg4): rzig takes ZIG_BIN only
 # when it names a zig from the compile's own directory, and otherwise
 # quietly looks further (TC/zig's, the tree's bin/, then PATH's), so the
-# command's first word, after the ZIG_LIB_DIR= line rzig prints first
-# where it gives conda-forge's zig the libc++ mirror (every macOS env),
-# must be the pass's zig. Windows: rzig joins TC/zig's as
+# command's first word must be the pass's zig. Windows: rzig joins TC/zig's as
 # <TC>/zig\zig.exe, hence `\` to `/`, and NTFS ignores case (open
 # point Q). A dry run: no zig runs.
 rz="$(cd "$cx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" RZIG_PRINT_ARGV=1 "$cc" -c a.c |
-    tr -d '\r' | grep -v '^ZIG_LIB_DIR=' | sed -n 1p | tr '\\' /)" || true
+    tr -d '\r' | sed -n 1p | tr '\\' /)" || true
 printf '%s\n' "$rz" | grep -qixF -- "$pass_zig" ||
   { echo "error: the bundle's ${cc##*/} runs '$rz', not the $pass pass's zig $pass_zig" >&2; exit 1; }
 echo "== the bundle's compilers run the $pass pass's zig, $pass_zig"
@@ -1401,15 +1398,13 @@ echo "== the first Fortran compile (TC/flang, zig from $pass_what, $fx_which): $
 # is /private/var/... physically). A program's link is two blocks:
 # TC/flang compiling the source, a line `&&`, then the pass's zig
 # linking with TC/flang's static runtime (decision E: every link
-# through zig). The ZIG_LIB_DIR= line rzig prints before zig's block
-# where it mirrors conda-forge zig's libc++ (macOS) is skipped wherever
-# it stands (Cc6). Windows: `\` read as `/` and every path compared in
+# through zig). Windows: `\` read as `/` and every path compared in
 # lower case (NTFS ignores case; open point Q). lc_win <text>: that
 # case rule for a path compared with fc_argv's lines.
 lc_win() { if [ "$OS" = windows ]; then printf '%s\n' "$1" | tr '[:upper:]' '[:lower:]'; else printf '%s\n' "$1"; fi; }
 fc_argv() {
   (cd "$fx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" RZIG_PRINT_ARGV=1 "$fc" "$@") |
-    tr -d '\r' | grep -v '^ZIG_LIB_DIR=' | tr '\\' / | { if [ "$OS" = windows ]; then tr '[:upper:]' '[:lower:]'; else cat; fi; }
+    tr -d '\r' | tr '\\' / | { if [ "$OS" = windows ]; then tr '[:upper:]' '[:lower:]'; else cat; fi; }
 }
 lc_flang="$(lc_win "$pass_flang")"; lc_zig="$(lc_win "$pass_zig")"; lc_tc="$(lc_win "$tc_phys")"
 argv="$(fc_argv -c m.f90 -o m.o)" || true
@@ -2127,13 +2122,13 @@ if [ "$OS" != windows ]; then
   # that; these, under $pkg_path, check that the compiles below still
   # run the pass's zig (find_zig's order: ZIG_BIN, then TC/zig, before
   # PATH; B4) and TC/flang (flang_rt.zig's order: TC/flang before
-  # PATH): each command's first word, after the ZIG_LIB_DIR= line.
+  # PATH): each command's first word.
   rz="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 \
-      "$cc" -c a.c | grep -v '^ZIG_LIB_DIR=' | sed -n 1p)" || true
+      "$cc" -c a.c | sed -n 1p)" || true
   [ "$rz" = "$pass_zig" ] ||
     { echo "error: with the env's bin on PATH (conda-forge's zig there), the bundle's ${cc##*/} runs '$rz', not the $pass pass's zig $pass_zig" >&2; exit 1; }
   rf="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 \
-      "$fc" -c a.f90 | grep -v '^ZIG_LIB_DIR=' | sed -n 1p)" || true
+      "$fc" -c a.f90 | sed -n 1p)" || true
   [ "$rf" = "$pass_flang" ] ||
     { echo "error: with the env's bin on PATH (its flang there), the bundle's ${fc##*/} runs '$rf', not TC/flang's $pass_flang" >&2; exit 1; }
   echo "== with the env's bin on PATH too, the bundle's compilers run the $pass pass's zig and TC/flang"
@@ -2224,7 +2219,7 @@ CPP
   fi
   # macOS: zig's own libc++ is static, and rzig keeps it so where
   # conda-forge zig would pick a shared one
-  # (zigbuild/tools/rzig/libcxx_mirror.zig). linux: gcc's libstdc++,
+  # (zigbuild/tools/rzig/libcxx_guard.zig). linux: gcc's libstdc++,
   # the base's lib/libstdc++.so.6 by its soname (feat-linux-libstdcxx).
   check_minos "$pkg_dir/rp.o" "$pkg_dir/rp.so"
   cxx_dep="$(cxx_runtime_wrong "$pkg_dir/rp.so")"
@@ -2344,8 +2339,7 @@ FORTRAN
   # FC names zig-fc whether or not a flang is installed: with none (not
   # in the toolchain's flang/, the tree's bin or PATH), a Fortran compile
   # stops at once with exit 127 and the compilers group's text, which
-  # names flang (feat-standalone-toolchain B35; rzig never reads
-  # R_ZIG_TOOLCHAIN_HINT). A host's own flang in /usr/bin or /bin is one
+  # names flang (feat-standalone-toolchain B35). A host's own flang in /usr/bin or /bin is one
   # rzig rightly finds: then this is skipped.
   if ! [ -x /usr/bin/flang ] && ! [ -x /bin/flang ]; then
     printf '      end\n' > "$pkg_dir/nofc.f"
@@ -2570,7 +2564,7 @@ FORTRAN
     # (zig itself, and its lib dir, may live in the build env)
     argv="$(cd "$pkg_dir" && for a in "-fopenmp -c a.c" "-shared -fopenmp -o x.so a.o -lz" "-o conftest conftest.c -lz"; do
         env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" CONDA_PREFIX="$cpfx" RZIG_PRINT_ARGV=1 "$cc" $a; done |
-        grep -vxF -- "$pass_zig" | grep -v '^ZIG_LIB_DIR=')"
+        grep -vxF -- "$pass_zig")"
     if printf '%s\n' "$argv" | grep -F -- "$cpfx"; then
       echo "error: rzig's command lines name CONDA_PREFIX=$cpfx" >&2; exit 1
     fi

@@ -299,8 +299,7 @@ case "$PLAT" in
   *) echo "error: no target known for platform $PLAT" >&2; exit 1 ;;
 esac
 # dry_argv <tool> <args...>: the command's words, one per line
-# (less the ZIG_LIB_DIR= line rzig prints before zig's on macOS)
-dry_argv() { (cd "$WORK" && RZIG_PRINT_ARGV=1 "$TREE/$tc_dir/$1" "${@:2}") | tr -d '\r' | grep -v '^ZIG_LIB_DIR='; }
+dry_argv() { (cd "$WORK" && RZIG_PRINT_ARGV=1 "$TREE/$tc_dir/$1" "${@:2}") | tr -d '\r'; }
 # has_target <words>: `-target` then $want_t, once, before any other -target
 has_target() { printf '%s\n' "$1" | awk -v t="$want_t" '$0 == "-target" { n++; if (n == 1) { getline v; ok = (v == t) } } END { exit !(ok && n == 1) }'; }
 if [ "$OS" = windows ]; then
@@ -525,12 +524,6 @@ if [ "$OS" = windows ]; then
   zl_own=$(tr -d '\r' < "$TREE/$rh/etc/r-zig.cmake" | grep -nF -- "/zig-libs/$zl_triple\")" | head -1)
   case "$zl_own" in *'${_r_zig_env}/zig-libs/'*) ;; *) bad="$bad
   $rh/etc/r-zig.cmake adds R_ZIG_EXTRA_ENV's zig-libs before R's own env's" ;; esac
-  # and no R_ZIG_FALLBACK_SOFT tree any more (retired in build 14,
-  # b14-rhtslib U3; a win-arm64 file had it until then)
-  if grep -q R_ZIG_FALLBACK_SOFT "$TREE/$rh/etc/r-zig.cmake" 2>/dev/null; then
-    bad="$bad
-  $rh/etc/r-zig.cmake still reads R_ZIG_FALLBACK_SOFT (retired in build 14)"
-  fi
   # and R's compilers for a build that names none (b15-stress F25)
   { has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_C_COMPILER "${_r_zig_tc}/gcc.exe")' &&
     has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/g++.exe")' &&
@@ -546,8 +539,8 @@ else
   done
   # zig-libs (b16 T9, B16-D49, B16-D56): etc/Rcmd_environ, which bin/Rcmd
   # sources for every R CMD and plain R sessions never read, gives R CMD
-  # R_ZIG_LIBS, zig-libs' .pc files first, unless R_ZIG_ENV_LIBS (linux:
-  # or R_ZIG_SYSTEM_LIBS) is on, and its bin (tools: xz), then
+  # R_ZIG_LIBS, zig-libs' .pc files first, unless R_ZIG_ENV_LIBS is on,
+  # and its bin (tools: xz), then
   # R_ZIG_EXTRA_ENV's, after R's own tools (etc/Renviron's) and before the
   # rest of PATH, also under the switch (wave 17, M2 b, D2; as Windows'),
   # each only when the directory exists; the *-config shims last;
@@ -560,7 +553,6 @@ else
   esac
   rce="$TREE/$rh/etc/Rcmd_environ"
   rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}"; do'
-  [ "$OS" = linux ] && rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}" "${R_ZIG_SYSTEM_LIBS}"; do'
   for l in "R_ZIG_LIBS=\"\${R_HOME}/../../zig-libs/$zl_triple\"" '_rz_on=' "$rz_for" \
     '  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac' 'done' \
     'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then' \
@@ -601,7 +593,7 @@ else
   [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_z/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|unset|$rz_z/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|unset|/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"
   # R_ZIG_EXTRA_ENV's zig-libs .pc files after R's own (wave 17: the
   # compile tree, whose R_HOME has no zig-libs beside it), once
@@ -615,12 +607,15 @@ else
   rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "${PKG_CONFIG_PATH-unset}"' sh "$rce")
   [ "$rz_got" = unset ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV and R_ZIG_ENV_LIBS=1 gives R CMD '$rz_got'"
-  # and its tools, once, before the rest of PATH, also under the switch
-  # (M2 b, D2)
+  # and its tools, once, before the rest of PATH (M2 b, D2); not under
+  # the switch, whose tools are the environments' (w18 M1 F3: protoc)
   mkdir -p "$rz_d/x/zig-libs/$zl_triple/bin"
-  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
   [ "$rz_got" = "$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin gives R CMD PATH '$rz_got'"
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin and R_ZIG_ENV_LIBS=1 gives R CMD PATH '$rz_got'"
   # after etc/Renviron's tools: R's own tools, R's env's zig-libs bin,
   # R_ZIG_EXTRA_ENV's, the rest (as Windows' Rcmd_environ)
   rz_t="$rz_d/lib/R/bin/toolchain/usr/bin:$rz_d/lib/R/bin/toolchain/cmake/bin:/T/lib/R/bin/toolchain/usr/bin"
@@ -642,7 +637,7 @@ else
   [ "$rz_got" = "$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config and R_ZIG_ENV_LIBS=yes gives R CMD PATH '$rz_got'"
   # the switch on: `rzig zlib-pc`'s directory (zig-zlib's zlib.pc alone)
   # first on PKG_CONFIG_PATH, once; nothing with the switch off (D10)
@@ -656,11 +651,40 @@ else
   case ":$rz_got:" in *":$rz_d/zpc:"*) bad="$bad
   $rh/etc/Rcmd_environ without the switch puts rzig zlib-pc's directory on PKG_CONFIG_PATH: '$rz_got'" ;; esac
   rm -rf "$rz_d/lib/R/bin/toolchain" "$rz_d/zpc"
+  # PKG_CONFIG_LIBDIR (w18 M3 a): zig-libs', R's prefix's and
+  # R_ZIG_EXTRA_ENV's .pc directories, never the host's; under the switch
+  # the environments' alone; a user's own value wins; once
+  rz_p="$rz_d/lib/R/../.."
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; . "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_z/lib/pkgconfig:$rz_p/lib/pkgconfig:$rz_p/share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_EXTRA_ENV=/x "$rz_sh" -c '. "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_z/lib/pkgconfig:/x/zig-libs/$zl_triple/lib/pkgconfig:$rz_p/lib/pkgconfig:$rz_p/share/pkgconfig:/x/lib/pkgconfig:/x/share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_EXTRA_ENV=/x R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_p/lib/pkgconfig:$rz_p/share/pkgconfig:/x/lib/pkgconfig:/x/share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=1 gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  for v_ in /usr/lib/x86_64-linux-gnu/pkgconfig ""; do
+    rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_LIBDIR="$v_" "$rz_sh" -c '. "$1"; echo "${PKG_CONFIG_LIBDIR-unset}"' sh "$rce")
+    [ "$rz_got" = "$v_" ] || bad="$bad
+  $rh/etc/Rcmd_environ replaces the user's PKG_CONFIG_LIBDIR '$v_' with '$rz_got'"
+  done
   for n_ in libpng gdal geos xml2 freetype; do
     f_="$TREE/$rh/share/zig-config/$n_-config"
     [ -x "$f_" ] && sh -n "$f_" || bad="$bad
   $rh/share/zig-config/$n_-config missing, not executable or not valid sh"
   done
+  # geos-config's GEOS options (w18 M1 F1: sf, terra and lwgeom link
+  # --clibs; --static-clibs, --includes) and gdal-config's --dep-libs,
+  # answered from pkg-config (a stand-in here)
+  printf '#!/bin/sh\ncase "$1" in --exists) exit 0 ;; --libs) echo "-lgeos_c -lgeos" ;; --variable=includedir) echo /inc ;; *) echo other ;; esac\n' > "$rz_d/pc"
+  chmod +x "$rz_d/pc"
+  rz_got=$(PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/geos-config" --clibs --static-clibs --includes 2>&1)
+  [ "$rz_got" = "-lgeos_c -lgeos -lgeos_c -lgeos /inc" ] || bad="$bad
+  $rh/share/zig-config/geos-config --clibs --static-clibs --includes gives '$rz_got'"
+  rz_got=$(PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/gdal-config" --dep-libs 2>&1)
+  [ "$rz_got" = "-lgeos_c -lgeos" ] || bad="$bad
+  $rh/share/zig-config/gdal-config --dep-libs gives '$rz_got'"
   rm -rf "$rz_d"
   rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
   [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/p" ] || bad="$bad
@@ -1984,7 +2008,7 @@ fi
 # libR's only C++ is ICU's, on zig's static libc++ and libc++abi, hidden;
 # libR needs neither libstdc++.so.6 nor libgcc_s.so.1, binds no
 # GLIBCXX_/CXXABI_ version and exports no C++ runtime name. Packages' C++
-# is zig's static libc++ too (rzig's linux-libcxx); gcc's libstdc++ only
+# is zig's static libc++ too (rzig's only linux build); gcc's libstdc++ only
 # under R_ZIG_ENV_LIBS, which links it into those packages itself.
 zl_cxx=""
 case "$PLAT" in

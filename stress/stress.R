@@ -136,11 +136,11 @@ if (flag("tree") && !is.null(conda)) stop("--tree and --conda: choose one", call
 # Library/zig-libs) that the zig-* packages install into (rzig's
 # target.zigLibs; b16 T9: every OS)
 zig_triple <- paste0(arch, switch(os, linux = "-linux-gnu", macos = "-macos", "-windows-gnu"))
-# R_ZIG_ENV_LIBS (rzig's envlibs.zig, the onoff rule; linux: or
-# R_ZIG_SYSTEM_LIBS): unix compiles as through build 15, no zig-libs, and
-# linux C++ with libstdc++; expect keys with +envlibs apply (b16 T9)
+# R_ZIG_ENV_LIBS (rzig's envlibs.zig, the onoff rule): unix compiles as
+# through build 15, no zig-libs, and linux C++ with libstdc++; expect keys
+# with +envlibs apply (b16 T9)
 on_switch <- function(v) tolower(Sys.getenv(v)) %in% c("1", "true", "yes")
-envlibs <- !win && (on_switch("R_ZIG_ENV_LIBS") || (os == "linux" && on_switch("R_ZIG_SYSTEM_LIBS")))
+envlibs <- !win && on_switch("R_ZIG_ENV_LIBS")
 # conda's name for this R's platform: the --conda env's, and the one the
 # libraries env must have
 subdir <- switch(paste(os, arch), "linux x86_64" = "linux-64", "linux aarch64" = "linux-aarch64",
@@ -541,7 +541,11 @@ if (!is.null(conda) && !in_ws) {
   # reports them as sysdeps missing from the env, as the tree's run does.
   # Only when the libraries env is the stress env: another env does not
   # say what conda-forge has for the platform, so all sysdeps stay.
+  # zig-* packages stay whatever the stress env has: they come from
+  # universe, which this env lists, and the stress env has them on Windows
+  # only (pixi.toml); linux rows name them since w18 (M1)
   absent <- if (nzchar(libs) && dir.exists(libs) && basename(libs) == "stress") setdiff(needed, env_pkgs(libs)) else character()
+  absent <- absent[!startsWith(absent, "zig-")]
   if (length(absent)) message("stress: not in the stress env (", libs, ") for ", subdir, ", so not in the conda env: ",
                               paste(absent, collapse = " "))
   deps <- unique(c("r-zig-slim", "r-zig-toolchain", "pkg-config",
@@ -672,7 +676,7 @@ Sys.setenv(CARGO_HOME = file.path(out, "cargo-home"))
 # rzig's own cache is outside the run directory, where cache.zig puts it
 # (an empty variable counts as unset; with no cache home, zig's global
 # cache). The run removes at its end what it added there (V8's archive
-# copy on macOS, a libc++ mirror per zig), never an older entry.
+# copy on macOS), never an older entry.
 cache_home <- c(Sys.getenv("XDG_CACHE_HOME"), if (win) Sys.getenv("LOCALAPPDATA"),
                 if (nzchar(Sys.getenv("HOME"))) file.path(Sys.getenv("HOME"), ".cache"), Sys.getenv("ZIG_GLOBAL_CACHE_DIR"))
 rzig_cache <- file.path(chartr("\\", "/", cache_home[nzchar(cache_home)][1]), "r-zig")
@@ -700,7 +704,8 @@ if (win && nzchar(envdir)) Sys.setenv(R_TOOLS_SOFT = if (nzchar(zig_libs)) zig_l
 if (nzchar(zig_libs) && win) Sys.setenv(LOCAL_SOFT = zig_libs)
 if (nzchar(zig_libs) && dist == "tree" && !win) {
   # unix: R CMD's etc/Rcmd_environ puts R's own zig-libs' .pc files first
-  # and keeps this order after them (":"); never PKG_CONFIG_LIBDIR
+  # and keeps this order after them (":"); PKG_CONFIG_LIBDIR is
+  # Rcmd_environ's (R's prefix and R_ZIG_EXTRA_ENV's, w18 M3), not set here
   pcp <- Sys.getenv("PKG_CONFIG_PATH")
   Sys.setenv(PKG_CONFIG_PATH = paste(c(file.path(zig_libs, "lib/pkgconfig"), if (nzchar(pcp)) pcp), collapse = ":"))
 }
@@ -767,7 +772,6 @@ zig <- local({
   Sys.setenv(RZIG_PRINT_ARGV = "1")
   x <- tryCatch(suppressWarnings(system2(prog, "--version", stdout = TRUE, stderr = FALSE)), error = function(e) character())
   if (is.na(old)) Sys.unsetenv("RZIG_PRINT_ARGV") else Sys.setenv(RZIG_PRINT_ARGV = old)
-  x <- x[!startsWith(x, "ZIG_LIB_DIR=")]
   if (length(x) >= 3 && identical(x[2:3], c("-m", "ziglang"))) x[1:3] else
     if (length(x) && !is.na(x[1]) && nzchar(x[1])) x[1] else Sys.getenv("ZIG_BIN", Sys.which("zig"))
 })
@@ -1266,7 +1270,7 @@ if (!is.null(ls_ref)) info$libs_smoke <- tryCatch({
 }, error = function(e) paste("not run:", conditionMessage(e)))
 
 # what the run added to rzig's cache, and the cache itself if the run made
-# it; unlink() removes a symlink (the libc++ mirror's), not what it points to
+# it
 added <- setdiff(list.files(rzig_cache, all.files = TRUE, no.. = TRUE), rzig_cache_old)
 unlink(c(file.path(rzig_cache, added), if (!rzig_cache_had) rzig_cache), recursive = TRUE)
 info$rzig_cache_removed <- paste(added, collapse = " ")

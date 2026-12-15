@@ -60,7 +60,13 @@
 //! OS, rzig waiting for each, so it can remove the steps' objects after.
 //! A macOS link (zig-cc, zig-cxx, zig-fc's) is waited for too, and its
 //! output's binds then checked (bindcheck.zig, b16 T2): an image dyld
-//! would load with a wrong pointer fails the link and is removed.
+//! would load with a wrong pointer fails the link and is removed, as
+//! does one that loads a shared libc++ (libcxx_guard.zig, M-16 c). zig
+//! never sees ZIG_LIBCXX: rzig removes it from zig's environment
+//! (conda-forge's shared libc++ switch, libcxx_guard.zig). Each zig gets
+//! ZIG_GLOBAL_CACHE_DIR=<zig's global cache>/rzig-j1, a cache only rzig
+//! fills, and a link's compiler_rt is built there single-job first, so
+//! its names do not follow the CPU count (zig_cache.zig, M-20 a).
 //!
 //! The compilers own the compile environment (F3b): zig-cc and zig-cxx
 //! add the include/ and lib/ (and, for a conda env on unix, an rpath into
@@ -92,7 +98,7 @@
 //!                      zig-libs, no iconv archive, and on linux gcc's
 //!                      libstdc++ for C++ (envlibs.zig; b16 T9, B16-X1).
 //!                      A library-wide setting (etc/Renviron.site,
-//!                      ~/.Renviron). R_ZIG_SYSTEM_LIBS implies it.
+//!                      ~/.Renviron).
 //!   R_ZIG_TOOLCHAIN_ENV=<root>  the environment that holds the
 //!                      toolchain, when it is not R's own (backlog L6): zig
 //!                      and flang in its bin/ (Library/bin on Windows),
@@ -110,12 +116,10 @@
 //!                      b14-l5; experimental).
 //!   R_ZIG_MACHO_BINDCHECK=0  macOS: no bind check after a link
 //!                      (bindcheck.zig, B16-D6). On when unset.
-//!   R_ZIG_SYSTEM_LIBS=1  linux only (ignored elsewhere):
-//!                      compile and link against the distribution's
-//!                      libraries in /usr (system_libs.zig, M-29): the
-//!                      host's include roots as -idirafter, also where the
-//!                      caller passed them as -I or -isystem (distro .pc
-//!                      files), and its library directories as the last -L.
+//!   R_ZIG_SYSTEM_LIBS  gone since build 18 (ENV-1 E3): set, the compilers
+//!                      say once per command that it has no effect, and
+//!                      name R_ZIG_ENV_LIBS and R_ZIG_EXTRA_ENV
+//!                      (envlibs.removedSwitches).
 //!   _LINK_             rzig puts /OPT:NOICF first in it for zig on every
 //!                      Windows image link (zig-toolchain-core's NOICF
 //!                      rule, lld's ICF off, finding 35); the caller's
@@ -147,23 +151,17 @@
 //!
 //! Test hooks (not for builds):
 //!   RZIG_PRINT_ARGV=1  print what would run instead of running it: the
-//!                      child's ZIG_LIB_DIR as `ZIG_LIB_DIR=<value>` when
-//!                      it has one, then the argv, one per line; for a
-//!                      command of several steps each step's so, a line
-//!                      `&&` between two, ZIG_LIB_DIR before the first
-//!                      zig step's (the only ones it applies to). Side
-//!                      effects of preparing the call still happen (the
-//!                      libc++ mirror, ar's archive seed, asking flang and
-//!                      xcrun, copying an archive to an .a name).
+//!                      argv, one per line; for a command of several
+//!                      steps each step's so, a line `&&` between two.
+//!                      Side effects of preparing the call still happen
+//!                      (ar's archive seed, asking flang and xcrun,
+//!                      copying an archive to an .a name).
 //!   RZIG_OS=linux|macos|windows  with RZIG_PRINT_ARGV only: apply that
 //!                      OS's rewriting (what the shims' `uname -s` chose),
 //!                      so every OS's branches can be checked from one
 //!                      machine. Ignored otherwise.
 //!   RZIG_XCRUN=<path>  with RZIG_PRINT_ARGV only: what to run in place of
 //!                      /usr/bin/xcrun for the macOS SDK.
-//!   RZIG_LINUX_LIBCXX=1|0  with RZIG_PRINT_ARGV only: linux C++ as a
-//!                      build with linux-libcxx on (1) or off (0) would
-//!                      compile it (envlibs.zig; b16 T9).
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
@@ -175,7 +173,6 @@ const fortran = @import("fortran.zig");
 const ar = @import("ar.zig");
 const find_zig = @import("find_zig.zig");
 const environment = @import("environment.zig");
-const libcxx_mirror = @import("libcxx_mirror.zig");
 const envlibs = @import("envlibs.zig");
 const cache = @import("cache.zig");
 const pkgbuild = @import("pkgbuild.zig");
@@ -188,11 +185,8 @@ const crash = @import("crash.zig");
 const binutils = @import("binutils.zig");
 const bindcheck = @import("bindcheck.zig");
 const ziglibs = @import("ziglibs.zig");
-
-/// This build's linux C++ runtime (the build option linux-libcxx;
-/// envlibs.zig): true, zig's libc++, by default since b16 T9 (B16-D54);
-/// false, gcc's libstdc++, before.
-const linux_libcxx = @import("build_options").linux_libcxx;
+const libcxx_guard = @import("libcxx_guard.zig");
+const zig_cache = @import("zig_cache.zig");
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
 pub const panic = crash.panic;
@@ -304,7 +298,6 @@ pub fn main(init: std.process.Init) !u8 {
                 .os = Ctx.Os.host,
                 .name = "rzig",
                 .self_exe = selfExe(io, arena, arg0),
-                .linux_libcxx = linux_libcxx,
             };
             return switch (sub) {
                 .build => pkgbuild.run(&ctx, args[2..]),
@@ -332,7 +325,6 @@ pub fn main(init: std.process.Init) !u8 {
         .name = t.shimName(),
         .self_exe = selfExe(io, arena, arg0),
         .quiet = quiet(t),
-        .linux_libcxx = linux_libcxx,
     };
     const dry_run = ctx.on("RZIG_PRINT_ARGV");
     ctx.dry_run = dry_run;
@@ -342,8 +334,10 @@ pub fn main(init: std.process.Init) !u8 {
             return 2;
         };
         if (env.get("RZIG_XCRUN")) |v| ctx.xcrun = v;
-        if (env.get("RZIG_LINUX_LIBCXX")) |v| ctx.linux_libcxx = @import("onoff.zig").parse(v) == .on;
     }
+    // a variable rzig no longer reads, set: what replaces it, once
+    // (envlibs.removedSwitches; ENV-1 E3)
+    if (t == .cc or t == .cxx or t == .fc) envlibs.removedSwitches(&ctx);
 
     const caller = args[1..];
     if (caller.len == 1) {
@@ -420,8 +414,7 @@ pub fn main(init: std.process.Init) !u8 {
         },
         .nm, .objdump, .strip => unreachable,
     };
-    // zig, when the command is zig's: for a compile or link with the
-    // libc++ mirror prepared (a flang command needs neither)
+    // zig, when the command is zig's (a flang command needs none)
     var blocks: std.ArrayList(Block) = .empty;
     switch (cmd) {
         .program => |p| try blocks.append(arena, .{ .argv = p, .zig = false }),
@@ -431,8 +424,13 @@ pub fn main(init: std.process.Init) !u8 {
             .zig => |z| .{ .argv = z, .zig = true },
         }),
     }
-    var env_changed = false;
-    var mirrored = false;
+    var prepared = false;
+    // conda-forge's ZIG_LIBCXX never reaches zig (libcxx_guard.zig;
+    // register M-16 c)
+    var libcxx_unset = false;
+    // and every zig its own global cache, keyed by single job
+    // (zig_cache.zig; register M-20 a)
+    var zig_cache_dir: ?[]const u8 = null;
     for (blocks.items) |*b| {
         if (!b.zig) continue;
         // no zig: 127, as a shell gives for a command it cannot find,
@@ -441,12 +439,15 @@ pub fn main(init: std.process.Init) !u8 {
             try groups.report(&ctx, groups.no_zig, .compilers);
             return 127;
         };
-        if (!mirrored and (t == .cc or t == .cxx or t == .fc) and ctx.os != .windows) env_changed = try libcxx_mirror.apply(&ctx, zig[0]);
-        mirrored = true;
+        if (!prepared) {
+            libcxx_unset = libcxx_guard.unset(&ctx);
+            zig_cache_dir = try zig_cache.apply(&ctx);
+        }
+        prepared = true;
         b.argv = try mem.concat(arena, []const u8, &.{ zig, b.argv });
     }
 
-    if (dry_run) return printArgv(io, .stdout(), env, blocks.items);
+    if (dry_run) return printArgv(io, .stdout(), blocks.items);
     if (traces(&ctx, t)) {
         // what the environment rule saw: this binary's path, and the
         // environments it chose (environment.zig)
@@ -463,8 +464,8 @@ pub fn main(init: std.process.Init) !u8 {
             else => |e| return e,
         };
         ctx.warn("cache {s}", .{cache_root});
+        if (libcxx_unset) ctx.warn("note: {s} unset for zig (register M-16)", .{libcxx_guard.variable});
         for (blocks.items) |b| {
-            const lib_dir = if (env_changed and b.zig) try ctx.fmt("ZIG_LIB_DIR={f} ", .{shellQuoted(env.get("ZIG_LIB_DIR") orelse "")}) else "";
             // the variables rzig set for zig (the core's _LINK_, compiler.sharedRules)
             var set: []const u8 = "";
             if (b.zig) for (ctx.env_set.items) |n| {
@@ -473,10 +474,19 @@ pub fn main(init: std.process.Init) !u8 {
             // a response file's words in its place, as zig reads it: rzig
             // build's links name their objects in one (response.zig), and
             // the line shows them as make's link does
-            ctx.warn("{s}{s}{f}", .{ lib_dir, set, shellCommand(try response.expand(&ctx, b.argv)) });
+            ctx.warn("{s}{f}", .{ set, shellCommand(try response.expand(&ctx, b.argv)) });
         }
     }
-    const zig_env = env_changed or ctx.env_set.items.len > 0;
+    // a link's compiler_rt, built single-job into that cache first
+    if (zig_cache_dir) |d| if (t == .cc or t == .cxx or t == .fc) {
+        const words: ?[]const []const u8 = switch (cmd) {
+            .zig => |z| z,
+            .steps => |st| lastZig(st.steps),
+            .program => null,
+        };
+        if (words) |w| zig_cache.prewarm(&ctx, ctx.zig.?, w, d, traces(&ctx, t));
+    };
+    const zig_env = libcxx_unset or ctx.env_set.items.len > 0;
     if (depfile) |d| {
         // spawned, not exec'd: the rule is written after
         const code = spawnWait(&ctx, blocks.items[0].argv, if (zig_env) env else null);
@@ -496,19 +506,20 @@ pub fn main(init: std.process.Init) !u8 {
         };
         // and a package link that took zig-libs archives: their names cut
         // from its exports (ziglibs.hideMachoExports; wave 17, M3 b), as
-        // linux's version script keeps them local, before the check
+        // linux's version script keeps them local, before the check.
+        // Every link is waited for: an image that loads a shared libc++
+        // fails it (libcxx_guard.afterLink, M-16 c), the bind check or not.
         if (words) |w| if (try bindcheck.linkOutput(&ctx, w)) |out| {
             const drop = if (envlibs.on(&ctx)) null else try ziglibs.machoDropList(&ctx, w[1..]);
             const checked = bindcheck.enabled(&ctx);
-            if (drop != null or checked) {
-                const code = switch (cmd) {
-                    .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
-                    else => spawnWait(&ctx, blocks.items[0].argv, if (zig_env) env else null),
-                };
-                if (code != 0) return code;
-                if (drop) |d| if (ziglibs.hideMachoExports(&ctx, out, d, traces(&ctx, t)) != 0) return 1;
-                return if (checked) bindcheck.afterLink(&ctx, out, traces(&ctx, t)) else 0;
-            }
+            const code = switch (cmd) {
+                .steps => |st| runSteps(&ctx, blocks.items, st.tmp, if (zig_env) env else null),
+                else => spawnWait(&ctx, blocks.items[0].argv, if (zig_env) env else null),
+            };
+            if (code != 0) return code;
+            if (libcxx_guard.afterLink(&ctx, out) != 0) return 1;
+            if (drop) |d| if (ziglibs.hideMachoExports(&ctx, out, d, traces(&ctx, t)) != 0) return 1;
+            return if (checked) bindcheck.afterLink(&ctx, out, traces(&ctx, t)) else 0;
         };
     }
     return switch (cmd) {
@@ -548,7 +559,7 @@ fn traces(ctx: *Ctx, t: Tool) bool {
 }
 
 /// One command rzig runs or prints: its argv, and whether it is zig's,
-/// the only kind the libc++ mirror's ZIG_LIB_DIR is for.
+/// the only kind the variables rzig sets for zig are for.
 const Block = struct { argv: []const []const u8, zig: bool };
 
 /// `argv` as one shell command line, for RZIG_TRACE.
@@ -624,20 +635,12 @@ fn longPathName(arena: mem.Allocator, p: []const u8) ?[]const u8 {
 /// overwrote what followed (kappa, 2026-10-08).
 /// Each block's argv, one per line, a line `&&` between two blocks (the
 /// shell's "then", which no argument rzig prints alone can be).
-/// `ZIG_LIB_DIR=<value>`, when the environment has one, goes before the
-/// first block that is zig's, else on top: on top for a single command,
-/// as before; after flang's blocks in a split, so its first line is still
-/// flang's (phase 6, Cc6).
-fn printArgv(io: Io, out_file: Io.File, env: *const std.process.Environ.Map, blocks: []const Block) !u8 {
+fn printArgv(io: Io, out_file: Io.File, blocks: []const Block) !u8 {
     var buf: [4096]u8 = undefined;
     var w: stdio.Writer = .init(io, out_file, &buf);
     const out = &w.interface;
-    const first_zig = for (blocks, 0..) |b, i| {
-        if (b.zig) break i;
-    } else 0;
     for (blocks, 0..) |b, i| {
         if (i > 0) try out.writeAll("&&\n");
-        if (i == first_zig) if (env.get("ZIG_LIB_DIR")) |v| try out.print("ZIG_LIB_DIR={s}\n", .{v});
         for (b.argv) |x| try out.print("{s}\n", .{x});
     }
     try out.flush();
@@ -683,7 +686,7 @@ fn run(ctx: *Ctx, argv: []const []const u8, env: ?*const std.process.Environ.Map
 /// own, 128+n for one killed by signal n on unix (the shell's, and what a
 /// single exec'd command gives; Cc15), 1 for another end on Windows, as
 /// run has it; cannotRun's for a step that would not start. `env` is for
-/// zig's steps only (the libc++ mirror's ZIG_LIB_DIR).
+/// zig's steps only (the variables rzig sets for zig).
 fn runSteps(ctx: *Ctx, blocks: []const Block, tmp: []const u8, env: ?*const std.process.Environ.Map) u8 {
     defer for (ctx.discard.items) |p| Io.Dir.cwd().deleteFile(ctx.io, p) catch {};
     Io.Dir.cwd().createDirPath(ctx.io, tmp) catch |err| {
@@ -760,30 +763,27 @@ test printArgv {
     defer tmp.cleanup();
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var env: std.process.Environ.Map = .init(arena.allocator());
-    try env.put("ZIG_LIB_DIR", "/cache/r-zig/zig-lib-1/lib/zig");
     // `{ echo first; RZIG_PRINT_ARGV=1 zig-cc -c a.c; } > out`: one open
     // file, its offset past what the shell wrote
     const file = try tmp.dir.createFile(io, "out", .{});
     defer file.close(io);
     var w = file.writerStreaming(io, &.{});
     try w.interface.writeAll("first\n");
-    try std.testing.expectEqual(0, try printArgv(io, file, &env, &.{.{ .argv = &.{ "/z/zig", "cc", "-c", "a.c" }, .zig = true }}));
-    try std.testing.expectEqual(0, try printArgv(io, file, &env, &.{.{ .argv = &.{"ranlib"}, .zig = false }}));
+    try std.testing.expectEqual(0, try printArgv(io, file, &.{.{ .argv = &.{ "/z/zig", "cc", "-c", "a.c" }, .zig = true }}));
+    try std.testing.expectEqual(0, try printArgv(io, file, &.{.{ .argv = &.{"ranlib"}, .zig = false }}));
     const got = try tmp.dir.readFileAlloc(io, "out", arena.allocator(), .limited(4096));
     try std.testing.expectEqualStrings(
-        "first\nZIG_LIB_DIR=/cache/r-zig/zig-lib-1/lib/zig\n/z/zig\ncc\n-c\na.c\nZIG_LIB_DIR=/cache/r-zig/zig-lib-1/lib/zig\nranlib\n",
+        "first\n/z/zig\ncc\n-c\na.c\nranlib\n",
         got,
     );
 }
 
-test "printArgv: a split's steps, `&&` between them, ZIG_LIB_DIR before zig's block only (Cc6)" {
+test "printArgv: a split's steps, `&&` between them (Cc6)" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var env: std.process.Environ.Map = .init(arena.allocator());
     const blocks = [_]Block{
         .{ .argv = &.{ "/tc/flang/bin/flang", "-c", "a.f90", "-o", "/t/rzig-fc-dryrun/0-a.o" }, .zig = false },
         .{ .argv = &.{ "/tc/flang/bin/flang", "-c", "b.f90", "-o", "/t/rzig-fc-dryrun/1-b.o" }, .zig = false },
@@ -792,18 +792,11 @@ test "printArgv: a split's steps, `&&` between them, ZIG_LIB_DIR before zig's bl
     {
         const file = try tmp.dir.createFile(io, "plain", .{});
         defer file.close(io);
-        _ = try printArgv(io, file, &env, &blocks);
-    }
-    try env.put("ZIG_LIB_DIR", "/m/lib/zig");
-    {
-        const file = try tmp.dir.createFile(io, "mirror", .{});
-        defer file.close(io);
-        _ = try printArgv(io, file, &env, &blocks);
+        _ = try printArgv(io, file, &blocks);
     }
     const flang_part = "/tc/flang/bin/flang\n-c\na.f90\n-o\n/t/rzig-fc-dryrun/0-a.o\n&&\n/tc/flang/bin/flang\n-c\nb.f90\n-o\n/t/rzig-fc-dryrun/1-b.o\n&&\n";
     const zig_part = "/z/zig\ncc\n-o\np\n/t/rzig-fc-dryrun/0-a.o\n/t/rzig-fc-dryrun/1-b.o\n";
     try std.testing.expectEqualStrings(flang_part ++ zig_part, try tmp.dir.readFileAlloc(io, "plain", arena.allocator(), .limited(4096)));
-    try std.testing.expectEqualStrings(flang_part ++ "ZIG_LIB_DIR=/m/lib/zig\n" ++ zig_part, try tmp.dir.readFileAlloc(io, "mirror", arena.allocator(), .limited(4096)));
 }
 
 test "runSteps: the first failing step's code, 128+n for a signal, no later step, tmp removed" {
@@ -871,14 +864,15 @@ test {
     _ = fortran;
     _ = ar;
     _ = find_zig;
-    _ = libcxx_mirror;
     _ = @import("libstdcxx.zig");
     _ = @import("rust.zig");
-    _ = @import("system_libs.zig");
+    _ = Ctx;
     _ = @import("onoff.zig");
     _ = bindcheck;
     _ = envlibs;
     _ = @import("ziglibs.zig");
+    _ = libcxx_guard;
+    _ = zig_cache;
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {

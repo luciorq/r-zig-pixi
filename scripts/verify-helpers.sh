@@ -145,8 +145,7 @@ make_recipes() {
 }
 
 # The entries of rzig's cache $1 (cache.zig's root) that are not of its
-# own kinds, one per line: the archive copies (archive-*) and the libc++
-# mirror (zig-lib-*). Tier 1 runs no zig build (tier1.zig), so a
+# own kinds, one per line: the archive copies (archive-*). Tier 1 runs no zig build (tier1.zig), so a
 # build-runner-* or an install's object there is one
 # (feat-tier1-engine), and the link objects are R's, beside rzig, so a
 # dso-fini-* or cfguard-* is one too (feat-r-home-link-objects). A link
@@ -161,7 +160,7 @@ rzig_cache_odd() {
   for e in "$1"/*; do
     [ -e "$e" ] || continue
     case "${e##*/}" in
-      archive-*|zig-lib-*) ;;
+      archive-*) ;;
       *) printf '%s\n' "${e##*/}" ;;
     esac
   done
@@ -371,8 +370,8 @@ stdcxx_wrong() {
   return 0
 }
 
-# linux with zig's libc++ (an rzig built with linux-libcxx and
-# R_ZIG_ENV_LIBS off; b16 T9, B16-X1): what is wrong with $1, one line, or
+# linux with zig's libc++ (R_ZIG_ENV_LIBS off; b16 T9, B16-X1): what is
+# wrong with $1, one line, or
 # nothing: libc++ is static, as on macOS and Windows, so no shared libc++
 # or libstdc++.so.6 needed, and no std::__1 (libc++) or GLIBCXX_/CXXABI_
 # (libstdc++) symbol left undefined.
@@ -388,7 +387,8 @@ libcxx_static_wrong() {
 }
 
 # linux: the C++ runtime the rzig at $1 (a zig-cc) links packages with,
-# libstdc++ or libc++ (b16 T9), as its dry run of a C shared link shows:
+# libc++, or libstdc++ under R_ZIG_ENV_LIBS (b16 T9), as its dry run of
+# a C shared link shows:
 # with libc++ rzig adds -lc++ to it (libstdcxx.zig's toLibcxx), with
 # libstdc++ nothing. The rest, when given: a command that takes NAME=value
 # words and then a program, which runs it (`env -i NAME=value ...`,

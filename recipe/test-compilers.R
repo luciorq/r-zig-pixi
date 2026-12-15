@@ -247,7 +247,7 @@ owd <- setwd(p)
 Sys.setenv(RZIG_PRINT_ARGV = "1")
 r <- run_to(fc, c("-o", "p", "m.f90", "u.f90"))
 Sys.unsetenv("RZIG_PRINT_ARGV")
-argv <- r$out[!startsWith(r$out, "ZIG_LIB_DIR=")]
+argv <- r$out
 blocks <- split(argv[argv != "&&"], cumsum(argv == "&&")[argv != "&&"])
 firsts <- vapply(blocks, `[`, "", 1L)
 if (r$status != 0L || length(blocks) != 3L) { cat(r$out, sep = "\n"); stop("zig-fc -o p m.f90 u.f90: not two compiles and a link") }

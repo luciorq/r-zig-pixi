@@ -20,7 +20,7 @@ gate" below).
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
 | `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
-| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). |
+| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). On linux sf, terra, gdalraster, lwgeom, protolite and RProtoBuf name zig-gdal, zig-geos, zig-proj, zig-onetbb and zig-protobuf instead of conda-forge's libraries (w18 M1, 2026-12-14: all six ok with them and no switch); `--conda` puts them in its env from universe. The stress environment itself still has conda-forge's libgdal-core, geos, proj and libprotobuf on linux (a pixi.toml and lock change, not made yet), so a tree run there builds those rows against conda's libraries, which fail at load under zig's libc++ (abi). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 | `../compat/lists/<date>/` | the just-works lane's lists in this file's format (`core.tsv`: CRAN's 500 most-downloaded compiled packages and 50 Bioconductor ones; `rest-NN.tsv`: the other compiled packages in 16 lists; groups `t0500`, `t1000`, `t2000`, `t9999`, `bioc`), for `--tsv` and the workflow's `tsv` input. Copied from that lane (feat-just-works at 6db481e, 2026-12-04) for build 16 (b16 T5, B16-D24); the lists only, not the lane's scripts: each list's `INPUTS` file says how it was written and from what. |
 
@@ -474,9 +474,8 @@ nothing else on the machine:
   build; tier 2 takes `ZIG_LOCAL_CACHE_DIR` as its zig build cache, so in
   a stress run it is the run's, not one per build root. The temp files
   are deleted after each package. rzig's own cache is elsewhere:
-  `$XDG_CACHE_HOME/r-zig`, by default `~/.cache/r-zig` (Windows: `%LOCALAPPDATA%\r-zig`). There, with
-  conda-forge's zig on macOS, rzig makes a libc++ mirror (a directory of
-  symlinks) per zig. On linux zig builds no libc++ for packages: rzig
+  `$XDG_CACHE_HOME/r-zig`, by default `~/.cache/r-zig` (Windows: `%LOCALAPPDATA%\r-zig`).
+  On linux zig builds no libc++ for packages: rzig
   compiles C++ against gcc's libstdc++ headers (the env's
   libstdcxx-devel, or the compilers group's libstdcxx/) and links R's
   libstdc++.so.6 and libgcc_s.so.1 by path (feat-linux-libstdcxx). Since build 7 it also keeps a copy of each archive
@@ -798,8 +797,8 @@ Through build 13 conda-forge had no win-arm64 build of gdal, hdf5,
 netcdf, gsl, gmp, mpfr, glpk, nlopt, udunits2, harfbuzz or libpq
 (chore-release-11 finding 26), so on Windows on ARM stress.R downloaded
 CRAN's Rtools45 aarch64 "full" toolchain-libs tree (a pinned tarball,
-6768), wrote closed `.pc` files for it and handed it to rzig as
-`R_ZIG_FALLBACK_SOFT` (`-idirafter` and `-L` after every environment;
+6768), wrote closed `.pc` files for it and handed it to rzig as a
+fallback tree (`-idirafter` and `-L` after every environment;
 feat-winarm-gaps). libs-zig-pixi's `zig-*` packages now serve every
 library the rows took from it (slice 2; b13-slice2 F2, F10) but one:
 Rhtslib's `regex.h` and `-lregex`, which zig-libgnurx serves since
@@ -807,7 +806,7 @@ slice 3 (libs run 46079530353, 2026-11-27), in the stress env on both
 Windows arches with zig-protobuf (protolite, RProtoBuf) and zig-libcurl
 build 2 (b14-rhtslib). Build 14
 removed the tree: stress.R's download and `--no-rtools-libs`, stress.yaml's
-`rtools_libs` input and tarball cache, rzig's `R_ZIG_FALLBACK_SOFT` and
+`rtools_libs` input and tarball cache, rzig's fallback tree and
 `etc/r-zig.cmake`'s block for it (b14-rhtslib U3). The tree's rules,
 expects and checks are recorded in feat-winarm-gaps PLAN.md (findings
 83-88) and in this file's history.

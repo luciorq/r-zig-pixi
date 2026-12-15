@@ -19,8 +19,8 @@ from its dynamic section, dlinfo's link map); else none (C, Fortran, or
 a runtime it cannot tell: no warning). The first C++ library of the
 session sets the runtime; a later one of the other runtime gives a
 warning naming both and the packages to reinstall: those of the runtime
-this session's setting does not build with (R_ZIG_ENV_LIBS or
-R_ZIG_SYSTEM_LIBS on: the libc++ ones, else the libstdc++ ones), each
+this session's setting does not build with (R_ZIG_ENV_LIBS on: the
+libc++ ones, else the libstdc++ ones), each
 once. The library still loads. The check runs after the library's init
 routine (R_init_<pkg>): a warning made an error (options(warn = 2))
 leaves it registered and initialised, and a retry finds it loaded
@@ -112,13 +112,13 @@ libR as well. macOS and Windows have one C++ runtime and are unchanged.
 +    if (!strcmp(rt, R_zig_cxx_first_rt)) return;
 +    /* the packages to reinstall: those of the runtime this session's
 +       setting does not build with (R_ZIG_ENV_LIBS: libstdc++) */
-+    int env = R_zig_on("R_ZIG_ENV_LIBS") || R_zig_on("R_ZIG_SYSTEM_LIBS");
++    int env = R_zig_on("R_ZIG_ENV_LIBS");
 +    int bad = env ? 1 : 0;
 +    warning(_("C++ packages of two C++ runtimes are loaded: '%s' (%s) after '%s' (%s, loaded first); C++ objects passed between them can crash R. Reinstall the packages built with %s: %s (%s)"),
 +	    name, rt, R_zig_cxx_first, R_zig_cxx_first_rt,
 +	    bad ? "libc++" : "libstdc++", R_zig_cxx_names[bad],
-+	    env ? "R_ZIG_ENV_LIBS is on: libstdc++, for the conda-forge or system C++ libraries"
-+		: "R_ZIG_ENV_LIBS is off: zig's libc++");
++	    env ? "R_ZIG_ENV_LIBS is on: libstdc++, for C++ libraries built with gcc's libstdc++"
++		: "R_ZIG_ENV_LIBS is off: zig's libc++; R_ZIG_ENV_LIBS=1 is the opt-in for C++ libraries built with libstdc++");
 +}
 +#endif
 +
