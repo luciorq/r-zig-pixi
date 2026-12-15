@@ -3393,11 +3393,10 @@ fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
 ///            CMake finds beside gcc.exe, rzig's own (binutils.zig; until
 ///            feat-win-zig-binutils conda-forge's MinGW binutils in the
 ///            build-tools group's bin/toolchain/binutils/, B24).
-/// Windows also has rzig as usr/bin/dlltool.exe, the build-tools group's
-/// directory (Rcmd_environ's PATH), for rustc (b15-langs Q2 A): the R
-/// tree's only file there, so the standalone base archive carries it;
-/// conda's r-zig-build-tools and the r-zig-build-tools wheel take it with
-/// the rest of usr/ (verify-helpers.sh's base_extra_files).
+/// rustc's dlltool.exe in the build-tools group's usr/bin (Rcmd_environ's
+/// PATH; b15-langs Q2 A) is rzig too, which the toolchain build compiles
+/// and installs (zigbuild/toolchain/build.zig's installDlltool; backlog
+/// N15-17): the R tree has no usr/.
 /// Before rzig these were bash scripts (toolchain/), and on Windows a C
 /// forwarder that ran them through the env's bash; rzig needs neither
 /// bash nor CONDA_PREFIX to compile.
@@ -3414,12 +3413,6 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     for (names) |n| {
         step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain"), n).step);
     }
-    // Windows: one more copy as the build tools' usr/bin/dlltool.exe, on
-    // Rcmd_environ's PATH: rustc runs `dlltool.exe` from PATH for a
-    // windows-gnu crate's raw-dylib import libraries (windows-targets',
-    // string2path's), where it found none (b15-langs Q2 A, F16, F17).
-    // rzig there is R_HOME/bin/toolchain's (environment.toolchain).
-    if (ctx.os == .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain/usr/bin"), "dlltool.exe").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: the C++ runtime marker rzig adds to libc++ C++ links (rzig's
     // build.zig markerObject; b16 T9, B16-D54)

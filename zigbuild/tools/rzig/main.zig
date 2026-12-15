@@ -52,9 +52,11 @@
 //! directory Makeconf names (Windows: gcc.exe and g++.exe, Makeconf.win's
 //! $(BINPREF)gcc and g++, zig-fc.exe, its FC, zig-ar.exe and
 //! zig-ranlib.exe, its AR and RANLIB, gcc-ar.exe and gcc-ranlib.exe, and
-//! ar.exe and ranlib.exe for CMake). Windows has one more copy, the build
-//! tools' usr/bin/dlltool.exe, which rustc runs from PATH
-//! (environment.zig's toolchain: it is R_HOME/bin/toolchain's rzig).
+//! ar.exe and ranlib.exe for CMake). Windows has one more rzig, the build
+//! tools' usr/bin/dlltool.exe, which rustc runs from PATH, built by the
+//! toolchain build from these sources (zigbuild/toolchain/build.zig's
+//! installDlltool; environment.zig's toolchain: it acts as
+//! R_HOME/bin/toolchain's rzig).
 //! On unix rzig replaces itself with the program it runs, zig or flang
 //! (execve); on Windows it runs it and exits with its exit code. A
 //! command of several steps (zig-fc's split) is run step by step on every

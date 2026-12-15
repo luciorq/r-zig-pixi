@@ -281,8 +281,7 @@ grep -q '^contract program ran to the end$' "$LIB/contract.out" || { echo "error
 
 # Run-time compiles with no make (feat-shlib-rzig-build, patch 0013's one
 # hook in .shlib_internal; Cc1, Cc6): the base tree (env.sh's
-# R_HOME_DIR), which has no build tools (on Windows rzig as
-# usr/bin/dlltool.exe, base_extra_files), with the packages installed
+# R_HOME_DIR), which has no build tools, with the packages installed
 # above (R_LIBS), under env -i as pkg-parity's no-make install: zig
 # through ZIG_BIN, with env.sh's global cache and rzig's cache above
 # (XDG_CACHE_HOME), and on PATH only a directory holding sh, flang and,
@@ -341,9 +340,9 @@ fi
 # first exception aborted R)
 [ -z "${R_ZIG_ENV_LIBS:-}" ] || nm_env+=(R_ZIG_ENV_LIBS="$R_ZIG_ENV_LIBS")
 test -x "$base_rscript" || { echo "error: no base tree at $R_HOME_DIR: run 'pixi run build'" >&2; exit 1; }
-# the base alone: no build tools in bin/toolchain/usr, where Windows'
-# base has only rzig as usr/bin/dlltool.exe (base_extra_files; b15-langs
-# Q2 A) and the others nothing
+# the base alone: no build tools in bin/toolchain/usr (base_extra_files
+# names none there; Windows' rzig as usr/bin/dlltool.exe is the
+# build-tools group's since backlog N15-17)
 if [ -e "$R_HOME_DIR/bin/toolchain/usr" ]; then
   got="$(cd "$R_HOME_DIR/bin/toolchain" && find usr ! -type d | LC_ALL=C sort | tr '\n' ' ')"
   want="$(printf '%s\n' $(base_extra_files) | grep '^usr/' | LC_ALL=C sort | tr '\n' ' ')" || true

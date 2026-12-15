@@ -36,7 +36,9 @@
 # (kappa, 2026-10-11). The cost: every build downloads R's sources.
 # rattler-build's options: pixi.toml's conda-package task says why each.
 # Arguments go to rattler-build (`pixi run -e pkg conda-package --
-# --up-to r-zig-slim --test skip`: one output, untested).
+# --test skip`: untested). Not --up-to: with --error-unused-staging-files
+# rattler-build stops on the staging files the outputs after it take
+# (725 on linux-64), before this script's finish step.
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 

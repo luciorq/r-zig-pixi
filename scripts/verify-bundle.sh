@@ -259,9 +259,9 @@ if [ -n "$compile_time" ]; then
   printf '%s\n' "$compile_time" | sed 's/^/  /' >&2
   exit 1
 fi
-# and on linux libstdc++'s shims (base_extra_files; feat-linux-libstdcxx),
-# on Windows rzig's usr/bin/dlltool.exe (b15-langs Q2 A): the base
-# archive's only file in the build-tools group's directory
+# and on linux libstdc++'s shims (base_extra_files; feat-linux-libstdcxx);
+# no file in the build-tools group's directory (Windows' usr/bin/dlltool.exe,
+# rzig for rustc, is the build-tools archive's since backlog N15-17)
 names=" $(rzig_names) $(link_object) $(base_extra_files) "
 not_rzig=""
 while IFS= read -r m; do
@@ -544,6 +544,12 @@ if [ "$OS" = windows ]; then
   sysdir="$(cygpath -u "${SYSTEMROOT:-C:\Windows}")"
   sys32="$sysdir/System32"
   w() { cygpath -w "$1"; }
+  # A profile's AppData\Local, as every Windows profile has: fontconfig
+  # (winCairo.dll) puts its cache in the shell's local app data folder,
+  # USERPROFILE's AppData\Local, and creates only the last directories of
+  # it; without it every cairo device printed "Fontconfig error: No
+  # writable cache directories" (w18 integration, delta VM)
+  mkdir -p "$home/AppData/Local"
   # What Windows itself needs (hermetic-check.sh's set), and cmd.exe for R
   # CMD's commands. Paths in Windows' form: these go to native programs.
   base_env=(SYSTEMROOT="$(w "$sysdir")" WINDIR="$(w "$sysdir")" COMSPEC="$(w "$sys32/cmd.exe")"

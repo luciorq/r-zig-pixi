@@ -19,7 +19,8 @@
 #     feat-r-home-link-objects), nothing else:
 #     the groups' files are the toolchain tree's (feat-standalone-toolchain
 #     B19, B30; verify-toolchain.sh), a conda env's Windows usr/
-#     excepted; Windows also rzig as usr/bin/dlltool.exe (b15-langs Q2 A);
+#     excepted (r-zig-build-tools'), whose usr/bin/dlltool.exe is rzig
+#     (b15-langs Q2 A; the toolchain build's since backlog N15-17);
 #   - Makeconf names no build path and has no rpath; CPPFLAGS and LDFLAGS
 #     are empty; FLIBS is the bare -lflang_rt.runtime; FC is zig-fc;
 #     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1); unix:
@@ -221,8 +222,7 @@ fi
 # removes a file, so a tree built before phase 3 still has the files that
 # left it (PHASE3 C25).
 # The base's own extra files (base_extra_files: linux's libstdc++ shims
-# in libstdcxx-shim/, feat-linux-libstdcxx; Windows' usr/bin/dlltool.exe,
-# rzig, b15-langs Q2 A) are checked by name below.
+# in libstdcxx-shim/, feat-linux-libstdcxx) are checked by name below.
 lo="$(link_object)"
 extra_dirs=" $(base_extra_dirs) "
 bad=""
@@ -246,9 +246,6 @@ fi
 # a missing directory fails find, and under set -e and pipefail the
 # assignment would end the script before the message below.
 for d in $(base_extra_dirs); do
-  # a conda env's usr/ is r-zig-build-tools' (its tools, and rzig's
-  # dlltool.exe, which it carries; the Rust check below looks at that)
-  if [ -n "$conda_tree" ] && [ "$OS" = windows ] && [ "$d" = usr ]; then continue; fi
   got="$(cd "$TREE/$tc_dir" && find "$d" -type f 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')" || true
   want="$(printf '%s\n' $(base_extra_files) | grep "^$d/" | LC_ALL=C sort | tr '\n' ' ')" || true
   if [ "$got" != "$want" ]; then
@@ -277,7 +274,6 @@ if [ -n "$lo" ]; then
 fi
 extra_files="$(base_extra_files)"
 extra_what="the libstdc++ shims"
-[ "$OS" != windows ] || extra_what="rzig, rustc's dlltool"
 echo "== compilers verified: $tc_dir/{${tc_names// /,}} are rzig${lo:+, $tc_dir/$lo is its link object}${extra_files:+, $tc_dir/{${extra_files// /,}\} $extra_what}, and nothing else is there"
 
 # R's target, named on every command rzig runs, every OS
@@ -705,8 +701,13 @@ fi
 # A), each value R's tool unless R_ZIG_CARGO_LINKER, _CC, _CXX or _AR
 # names another: etc/Renviron's lines (Windows: etc/Rcmd_environ's,
 # quoted), on macOS R's floor as MACOSX_DEPLOYMENT_TARGET; Windows also
-# etc/x64/Makevars.site's CARGO_LINKER and rzig as usr/bin/dlltool.exe
-# (installRzig), which rustc runs from Rcmd_environ's PATH.
+# etc/x64/Makevars.site's CARGO_LINKER; and in a conda env with
+# r-zig-build-tools, its usr/bin/dlltool.exe, which rustc runs from
+# Rcmd_environ's PATH, is rzig: the toolchain build's (installDlltool;
+# backlog N15-17), compiled apart from R's rzig, so the check is its
+# --version text, the same as R_HOME/bin/toolchain/dlltool.exe's
+# (binutils.zig: rzig and the zig it was built with). A standalone tree
+# has none: it is the build-tools archive's (verify-toolchain.sh).
 case "$PLAT" in
   linux-64) rts=x86_64_unknown_linux_gnu ;;
   linux-aarch64) rts=aarch64_unknown_linux_gnu ;;
@@ -739,11 +740,18 @@ if [ "$OS" = windows ]; then
   has_line "$site" "$site_line" ||
     bad="$bad
   $rh/etc/x64/Makevars.site lacks: $site_line"
-  # (a conda env has it with r-zig-build-tools only)
-  if [ -z "$conda_tree" ] || [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
-    same_rzig "$TREE/$tc_dir/usr/bin/dlltool.exe" "$TREE/$tc_dir/gcc.exe" ||
-      bad="$bad
-  $tc_dir/usr/bin/dlltool.exe is missing or not rzig"
+  dlltool_note=""
+  if [ -n "$conda_tree" ] && [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
+    dt_want="$("$TREE/$tc_dir/dlltool.exe" --version 2> /dev/null | tr -d '\r')" || true
+    dt_got="$("$TREE/$tc_dir/usr/bin/dlltool.exe" --version 2> /dev/null | tr -d '\r')" || true
+    case "$dt_got" in
+      "GNU-compatible dlltool (rzig, "*) [ "$dt_got" = "$dt_want" ] ||
+        bad="$bad
+  $tc_dir/usr/bin/dlltool.exe --version says '$dt_got', R's rzig '$dt_want'" ;;
+      *) bad="$bad
+  $tc_dir/usr/bin/dlltool.exe is not rzig: --version says '$dt_got'" ;;
+    esac
+    dlltool_note=", and $tc_dir/usr/bin/dlltool.exe is rzig ($dt_got)"
   fi
 fi
 if [ -n "$bad" ]; then
@@ -751,7 +759,7 @@ if [ -n "$bad" ]; then
   exit 1
 fi
 if [ "$OS" = windows ]; then
-  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER), and $tc_dir/usr/bin/dlltool.exe is rzig"
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER)$dlltool_note"
 else
   echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
 fi

@@ -95,7 +95,7 @@ platform, b15-native ND-10; MSYS2's x86_64 programs until then). The
 tree is recognised by its Library/lib/R/bin/x64/R.dll, not by the host,
 so a Windows tree (a CI artifact) can be wrapped on linux too.
 r-zig-build-tools takes the build-tools group's usr/, on Windows with
-the R tree's usr/bin/dlltool.exe (rzig, build.zig's installRzig). The
+rzig as usr/bin/dlltool.exe (the toolchain build's installDlltool). The
 Windows tree has no ssl/cacert.pem to check (wheel-test-windows.py makes
 an HTTPS request through R's libcurl instead).
 
@@ -135,9 +135,11 @@ TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in 
 # group's usr/ (GNU make and zip; on Windows also busybox-w32, r-zig's
 # applet launcher and cygpath, and pkgconf; its SOURCES and LICENSES/),
 # on every OS (b15-native ND-10: Windows' etc/, MSYS2's fstab, is gone).
-# On Windows also the R tree's usr/bin/dlltool.exe, rzig, the dlltool
-# rustc runs from PATH for a windows-gnu crate (b15-langs Q2 A): r-zig's
-# MIT text covers it, as it covers the launcher and cygpath
+# On Windows usr/bin/dlltool.exe there is rzig, the dlltool rustc runs
+# from PATH for a windows-gnu crate (b15-langs Q2 A), which the toolchain
+# build compiles (installDlltool; backlog N15-17; until then the R tree
+# had it): r-zig's MIT text covers it, as it covers the launcher and
+# cygpath
 TOOLCHAIN_USR = TOOLCHAIN_PREFIX + "usr/"
 # rzig's names in the R tree's R_HOME/bin/toolchain on Windows
 # (verify-helpers.sh's rzig_names) and the link object beside them
@@ -917,7 +919,22 @@ def main() -> None:
     # ship in r-zig (a usr/ there, beside the toolchain tree's in
     # r-zig-build-tools). The R tree's files come first in `files`.
     rzig = dict(files)[TOOLCHAIN_PREFIX + ("gcc.exe" if windows else "zig-cc")]
+    # the build tools' usr/ is the toolchain tree's alone: one in the R
+    # tree is a leftover of a build before backlog N15-17, when R's build
+    # installed rustc's dlltool.exe there
+    old_usr = [r for r, _ in files[:len(tree)] if r.startswith(TOOLCHAIN_USR)]
+    if old_usr:
+        die(f"{prefix}'s R_HOME/bin/toolchain has {old_usr[0][len(TOOLCHAIN_PREFIX):]}, which is the toolchain tree's — remove {prefix} and run `pixi run{RUN_ENV} build` again")
     if windows:
+        # rustc's usr/bin/dlltool.exe is rzig, built by the toolchain build
+        # from the same sources as R's: the --version text both carry
+        # (binutils.zig) names rzig and the zig that built it
+        def dlltool_text(data: bytes) -> bytes | None:
+            i = data.find(b"GNU-compatible dlltool (rzig, zig dlltool, ")
+            return data[i:data.find(b")", i) + 1] if i >= 0 else None
+        dlltool = dict(files[len(tree):]).get(TOOLCHAIN_USR + "bin/dlltool.exe", b"")
+        if dlltool_text(dlltool) is None or dlltool_text(dlltool) != dlltool_text(rzig):
+            die(f"the toolchain tree {tc_prefix} has no {TOOLCHAIN_USR}bin/dlltool.exe that is rzig as {prefix}'s is — run `pixi run{RUN_ENV} toolchain` first")
         win_tags = windows_tags(files[:len(tree)] + [f for f in files[len(tree):] if f[0].startswith(bt_dirs)])
         link_object = TOOLCHAIN_PREFIX + WINDOWS_LINK_OBJECTS[win_tags[0]]
         missing = [n for n in WINDOWS_RZIG_NAMES if dict(files[:len(tree)]).get(TOOLCHAIN_PREFIX + n) != rzig]
@@ -955,9 +972,9 @@ def main() -> None:
     files = [(r, d) for r, d in files if r != rprof] + [(rprof, rprofile_site(existing))]
     modes.setdefault(rprof, 0o644)
 
-    # r-zig-build-tools' files: the toolchain tree's usr/, and on Windows
-    # the R tree's usr/bin/dlltool.exe. Everything else, rzig under each
-    # of its other names included, is r-zig's (B19, B29 a).
+    # r-zig-build-tools' files: the toolchain tree's usr/ (on Windows with
+    # rzig as dlltool.exe). Everything else, rzig under its names in
+    # R_HOME/bin/toolchain, is r-zig's (B19, B29 a).
     bt_files = [(r, d) for r, d in files if r.startswith(bt_dirs)]
     cc_files = [(r, d) for r, d in files if cc_dirs and r.startswith(cc_dirs)]
     files = [(r, d) for r, d in files if not r.startswith(bt_dirs) and not (cc_dirs and r.startswith(cc_dirs))]

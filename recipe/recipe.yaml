@@ -1095,9 +1095,10 @@ outputs:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
       # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and patch 0014), before the
-      # env's. On Windows usr/bin also holds rzig as dlltool.exe, which R's
-      # build installs there for rustc's windows-gnu import libraries
-      # (build.zig's installRzig; b15-langs Q2 A).
+      # env's. On Windows usr/bin also holds rzig as dlltool.exe, for
+      # rustc's windows-gnu import libraries (b15-langs Q2 A), which the
+      # toolchain build compiles from rzig's sources and installs there
+      # (zigbuild/toolchain/build.zig's installDlltool; backlog N15-17).
       files:
         - if: win
           then:

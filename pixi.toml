@@ -743,12 +743,6 @@ rattler-build = ">=0.76"  # --error-overlapping-files, --error-unused-staging-fi
 curl = "*"
 python = ">=3.9"
 
-# Windows: zig-zstd's static, multithreaded libzstd for canonicalize-conda
-# (zigbuild/conda/build.zig's finish step), which unix has from r-libs'
-# zig-* set; Windows' r-libs are conda-forge's (register M-10, M10-W a).
-[feature.pkg.target.win.dependencies]
-zig-zstd = { version = "*", build = "zig_*" }
-
 [feature.pkg.tasks]
 # --no-build-id: drops the "_<timestamp>" suffix from rattler-build's own
 # bld/rattler-build_<pkg>_<id>/work directory name, a shorter path on

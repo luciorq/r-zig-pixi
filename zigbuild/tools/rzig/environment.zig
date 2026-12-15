@@ -187,8 +187,8 @@ pub fn zigLibs(ctx: *Ctx, parent: Env) !?Env {
 /// rzig's own directory, where the toolchain's groups are (R_HOME/bin/
 /// toolchain when it is installed): zig/, flang/, openmp/. The copy in
 /// the build tools' R_HOME/bin/toolchain/usr/bin, Windows' dlltool.exe
-/// (build.zig's installRzig: rustc runs a windows-gnu crate's dlltool from
-/// PATH, b15-langs Q2 A), is rzig of R_HOME/bin/toolchain too, so it finds
+/// (the toolchain build's installDlltool: rustc runs a windows-gnu crate's
+/// dlltool from PATH, b15-langs Q2 A), is rzig of R_HOME/bin/toolchain too, so it finds
 /// the same zig and environment. null when the OS would not say where
 /// rzig is.
 pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
