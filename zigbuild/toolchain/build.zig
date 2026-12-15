@@ -254,6 +254,9 @@ pub fn build(b: *std.Build) !void {
     // b17: the build tools' source packages and the script that unpacks them
     paths.addOption([]const u8, "recipe_sources", b.fmt("{s}/../../recipe-sources/recipe.yaml", .{root_abs}));
     paths.addOption([]const u8, "toolchain_sh", b.fmt("{s}/../../scripts/zig-toolchain.sh", .{root_abs}));
+    // the download code mirror.zig shares with zigbuild/tools/fetch.zig
+    const download_zig = b.graph.cwdRelativePath(b.fmt("{s}/../tools/download.zig", .{root_abs}));
+    const download_mod = b.createModule(.{ .root_source_file = download_zig });
     for ([_]std.Build.LazyPath{
         b.path("conda.zig"),
         b.path("wheel.zig"),
@@ -267,8 +270,10 @@ pub fn build(b: *std.Build) !void {
         b.path("busybox.zig"),
         b.path("zip.zig"),
         b.path("cmake.zig"),
-        // release.yaml's source mirror (b15-release SR4), run by `zig run`
+        // release.yaml's source mirror (b15-release SR4), run by `zig run`,
+        // and its downloads
         b.path("mirror.zig"),
+        download_zig,
         // the patch applier zigbuild/busybox/build.zig and
         // zigbuild/make/build.zig use (zigbuild/patcher), busybox's usage
         // header writer, and r-zig's launcher and cygpath it builds (their
@@ -283,6 +288,7 @@ pub fn build(b: *std.Build) !void {
             .target = b.graph.host,
         });
         mod.addOptions("paths", paths);
+        mod.addImport("download", download_mod);
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mod })).step);
     }
     const ziglang = b.option([]const u8, "ziglang", "PyPI's ziglang wheel, unpacked (scripts/fetch-zig.sh's directory): the compilers group's zig/");

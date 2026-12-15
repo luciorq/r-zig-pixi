@@ -445,7 +445,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pixi exec --spec zig==0.17.1 -- zig run -OReleaseSafe zigbuild/toolchain/mirror.zig -- trees sources
+          pixi exec --spec zig==0.17.1 -- zig run -OReleaseSafe --dep download -Mroot=zigbuild/toolchain/mirror.zig \
+            -Mdownload=zigbuild/tools/download.zig -- trees sources
           v="${TAG#v}"; n="${v##*-}"; v="${v%-*}"
           epoch="$(date -u -d "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RUN_SHA" --jq .commit.committer.date)" +%s)"
           mkdir out

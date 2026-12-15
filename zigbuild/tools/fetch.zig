@@ -13,19 +13,12 @@
 //!   meets an old one.
 //! - <tarball> missing: each url in turn (CRAN, then its CDN,
 //!   cloud.r-project.org), three tries each, into <tarball>.part, renamed
-//!   once complete. TLS with the system's roots (as zig's own package
-//!   fetch), plus SSL_CERT_FILE when set; proxies from the environment
-//!   (HTTPS_PROXY, ALL_PROXY, ...), as zig's fetch, but an https url that
-//!   would go through one stops with an error before any connection (b16,
-//!   B16-D67): zig 0.17's std.http client sends plain HTTP into the
-//!   proxy's CONNECT tunnel (the proxy answers 400) and, when the proxy
-//!   refuses the CONNECT, sends the request in clear. Plain http through
-//!   a proxy is allowed. no_proxy/NO_PROXY (which std.http ignores) is
-//!   honoured: a host it covers is fetched directly (`proxyRoute`).
-//!   Each try runs in a child process (`fetch --get <url> <part>`), so a
-//!   panic in zig's HTTP client ends that try, not the fetch: build 17's
-//!   publish run had two legs stop at "attempt to use null value" in
-//!   std.http on the first try, with no second try or url (b20-core B20-D5).
+//!   once complete, by download.zig (the download code mirror.zig shares:
+//!   each try in a child process, `fetch --get <url> <part>`, so a panic
+//!   in zig's HTTP client ends that try, not the fetch, b20-core B20-D5;
+//!   TLS with the system's roots plus SSL_CERT_FILE; proxies from the
+//!   environment, with no_proxy honoured, but an https url that would go
+//!   through one stops with an error before any connection, b16, B16-D67).
 //! - Its sha256 against <checksum-file>'s first word ("<sha256>  R-<v>.tar.gz",
 //!   scripts/checksums/). A mismatch stops, and the tarball is removed so
 //!   the next run downloads it again. No checksum file stops too, the
@@ -61,14 +54,15 @@ const Io = std.Io;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const patch = @import("patch");
 const rsource = @import("rsource.zig");
+const download = @import("download.zig");
 
 const usage = "usage: fetch [--pin] <tarball> <checksum-file> <src-dir> <patch-dir> <url>...\n";
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const all = try init.minimal.args.toSlice(arena);
-    // one download try, in a child of `download` (getOnce)
-    if (all.len == 4 and std.mem.eql(u8, all[1], get_flag)) return getOnce(arena, init.io, init.environ_map, all[2], all[3]);
+    // one download try, in a child of download.download
+    if (download.child(arena, init.io, init.environ_map, all)) |rc| return rc;
     const pin = all.len > 1 and std.mem.eql(u8, all[1], "--pin");
     const args = if (pin) all[1..] else all;
     if (args.len < 6) {
@@ -185,16 +179,16 @@ fn extract(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.M
     try cwd.createDirPath(io, build_dir);
 
     if (cwd.access(io, tarball, .{})) |_| {} else |_| {
-        if (!try download(arena, io, environ_map, tarball, o.urls)) {
+        const sources = try arena.alloc(download.Source, o.urls.len);
+        for (sources, o.urls) |*src, url| src.* = .{ .url = url };
+        if (!try download.download(arena, io, environ_map, tarball, sources, .{ .command = "zig build fetch" })) {
             std.debug.print("error: could not download {s}\n", .{std.fs.path.basename(tarball)});
             return 1;
         }
     }
 
+    const actual = (try download.digests(io, cwd, tarball)).sha256;
     const bytes = try cwd.readFileAlloc(io, tarball, arena, .limited(1 << 30));
-    var digest: [Sha256.digest_length]u8 = undefined;
-    Sha256.hash(bytes, &digest, .{});
-    const actual = std.fmt.bytesToHex(digest, .lower);
     switch (try checkPin(arena, io, cwd, o.checksum_file, std.fs.path.basename(tarball), &actual, o.pin)) {
         .ok => std.debug.print("Checksum OK\n", .{}),
         .pinned => std.debug.print("Pinned new checksum in {s}: commit this file.\n", .{o.checksum_file}),
@@ -317,192 +311,6 @@ fn checkPin(arena: std.mem.Allocator, io: Io, dir: Io.Dir, checksum_file: []cons
         },
         else => |e| return e,
     }
-}
-
-/// Each url, three tries each, until one gives the whole file with 200.
-fn download(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, tarball: []const u8, urls: []const []const u8) !bool {
-    // which proxy variables are set, as std.http reads them; the child
-    // makes its own client (getOnce)
-    var probe: std.http.Client = .{ .allocator = arena, .io = io };
-    defer probe.deinit();
-    try probe.initDefaultProxies(arena, environ_map);
-    const https_proxy = probe.https_proxy != null;
-    var refused = false;
-
-    const self = try std.process.executablePathAlloc(io, arena);
-    const part = try std.fmt.allocPrint(arena, "{s}.part", .{tarball});
-    const cwd = Io.Dir.cwd();
-    for (urls) |url| {
-        // b16, B16-D67: an https url that would go through a proxy
-        switch (proxyRoute(environ_map, url)) {
-            .direct, .no_proxy => {},
-            .https_proxy => |name| if (https_proxy) {
-                if (!refused) std.debug.print(
-                    \\error: {s} is set: {s} would go through that proxy, and Zig's HTTP
-                    \\  client cannot tunnel https through a proxy yet (b16, B16-D67).
-                    \\  For `zig build fetch`, either unset it (every one of https_proxy, HTTPS_PROXY,
-                    \\  all_proxy, ALL_PROXY that is set), or add the host to no_proxy if it is reachable
-                    \\  directly, or download the file yourself (curl, a browser) to
-                    \\    {s}
-                    \\  and run `zig build fetch` again: it checks the file's sha256 and goes on.
-                    \\
-                , .{ name, url, tarball }) else std.debug.print("error: {s} would go through {s}'s proxy too: skipped (B16-D67)\n", .{ url, name });
-                refused = true;
-                continue;
-            },
-        }
-        var attempt: usize = 1;
-        while (attempt <= 3) : (attempt += 1) {
-            std.debug.print("Downloading {s} (try {d})\n", .{ url, attempt });
-            var term: std.process.Child.Term = .{ .exited = exit_again };
-            if (std.process.spawn(io, .{ .argv = &.{ self, get_flag, url, part } })) |c| {
-                var child = c;
-                term = child.wait(io) catch |err| blk: {
-                    std.debug.print("  failed: {t}\n", .{err});
-                    break :blk .{ .exited = exit_again };
-                };
-            } else |err| std.debug.print("  failed: cannot start {s}: {t}\n", .{ self, err });
-            const outcome = outcomeOf(term);
-            switch (outcome) {
-                .ok => {
-                    try cwd.rename(part, cwd, tarball, io);
-                    return true;
-                },
-                // a 4xx will not change on a retry: next url
-                .client_error => {
-                    cwd.deleteFile(io, part) catch {};
-                    break;
-                },
-                .again => {},
-                // a panic (its message above), or an error out of getOnce
-                .crashed => std.debug.print("  failed: the try ended abnormally ({any})\n", .{term}),
-            }
-            cwd.deleteFile(io, part) catch {};
-            if (attempt < 3) io.sleep(.fromSeconds(@intCast(2 * attempt)), .awake) catch {};
-        }
-    }
-    return false;
-}
-
-/// fetch's hidden first argument for one download try (getOnce).
-const get_flag = "--get";
-
-/// getOnce's exit codes: the file is complete (200), the server answered
-/// 4xx (no retry helps), or another failure (try again). Codes no other
-/// way of ending gives: a crash exits 3 on Windows (std's abort) or ends
-/// by a signal elsewhere.
-const exit_ok = 0;
-const exit_client_error = 10;
-const exit_again = 11;
-
-const Outcome = enum { ok, client_error, again, crashed };
-
-/// What a getOnce child's end means for `download`.
-fn outcomeOf(term: std.process.Child.Term) Outcome {
-    return switch (term) {
-        .exited => |code| switch (code) {
-            exit_ok => .ok,
-            exit_client_error => .client_error,
-            exit_again => .again,
-            else => .crashed,
-        },
-        else => .crashed,
-    };
-}
-
-/// One try of `url` into `part`, in a child process of `download`: the
-/// client as std.http makes it (the system's roots, plus SSL_CERT_FILE;
-/// the environment's proxies, none for a host no_proxy covers), its
-/// answer on stderr, and an exit code for outcomeOf.
-fn getOnce(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, url: []const u8, part: []const u8) !u8 {
-    var client: std.http.Client = .{ .allocator = arena, .io = io };
-    defer client.deinit();
-    try client.initDefaultProxies(arena, environ_map);
-    if (environ_map.get("SSL_CERT_FILE")) |extra| if (extra.len > 0) {
-        // The system's roots first (what the client would scan itself),
-        // then the file's; client.now set marks the bundle as loaded.
-        const now = Io.Clock.real.now(io);
-        client.ca_bundle.rescan(arena, io, now) catch {};
-        client.ca_bundle.addCertsFromFilePath(arena, io, now, Io.Dir.cwd(), extra) catch |err|
-            std.debug.print("warning: SSL_CERT_FILE={s}: {t}\n", .{ extra, err });
-        client.now = now;
-    };
-    // the url's route (proxyRoute): `download` has refused an https url
-    // through a proxy already
-    if (proxyRoute(environ_map, url) == .no_proxy) {
-        client.http_proxy = null;
-        client.https_proxy = null;
-    }
-    const status = get(&client, io, url, part) catch |err| {
-        std.debug.print("  failed: {t}\n", .{err});
-        return exit_again;
-    };
-    if (status == .ok) return exit_ok;
-    std.debug.print("  {d} {s}\n", .{ @backingInt(status), status.phrase() orelse "" });
-    return if (@backingInt(status) >= 400 and @backingInt(status) < 500) exit_client_error else exit_again;
-}
-
-/// How `url` is fetched (b16, B16-D67): `.https_proxy` names the variable
-/// that gives an https url its proxy, as std.http's initDefaultProxies
-/// reads them (the first set and non-empty of https_proxy, HTTPS_PROXY,
-/// all_proxy, ALL_PROXY; http_proxy, HTTP_PROXY, all_proxy, ALL_PROXY for
-/// http); `.no_proxy` a proxy variable is set but no_proxy (else NO_PROXY)
-/// covers the host; `.direct` otherwise, plain http through its proxy
-/// included, and a url that does not parse (the client reports it).
-const Route = union(enum) { direct, no_proxy, https_proxy: []const u8 };
-
-fn proxyRoute(environ_map: *const std.process.Environ.Map, url: []const u8) Route {
-    const uri = std.Uri.parse(url) catch return .direct;
-    const https = std.ascii.eqlIgnoreCase(uri.scheme, "https");
-    if (!https and !std.ascii.eqlIgnoreCase(uri.scheme, "http")) return .direct;
-    const names: []const []const u8 = if (https)
-        &.{ "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY" }
-    else
-        &.{ "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY" };
-    const name = for (names) |n| {
-        if (environ_map.get(n)) |v| if (v.len > 0) break n;
-    } else return .direct;
-    var buf: [255]u8 = undefined;
-    const host = (uri.host orelse return .direct).toRaw(&buf) catch return .direct;
-    for ([_][]const u8{ "no_proxy", "NO_PROXY" }) |n| {
-        const list = environ_map.get(n) orelse continue;
-        if (list.len == 0) continue;
-        if (noProxyCovers(list, host)) return .no_proxy;
-        break;
-    }
-    return if (https) .{ .https_proxy = name } else .direct;
-}
-
-/// Whether a no_proxy list (names separated by commas or spaces) covers
-/// `host`, as curl reads it: `*` covers every host; an entry covers that
-/// name and the names under it (`example.org`, `.example.org` and
-/// `*.example.org` all cover `cran.example.org`), case aside; an entry's
-/// `:port` is ignored.
-fn noProxyCovers(list: []const u8, host: []const u8) bool {
-    var it = std.mem.tokenizeAny(u8, list, ", \t");
-    while (it.next()) |raw| {
-        if (std.mem.eql(u8, raw, "*")) return true;
-        var e = raw;
-        if (std.mem.startsWith(u8, e, "*")) e = e[1..];
-        if (std.mem.startsWith(u8, e, ".")) e = e[1..];
-        if (std.mem.indexOfScalar(u8, e, ':')) |c| {
-            if (std.mem.lastIndexOfScalar(u8, e, ':').? == c) e = e[0..c];
-        }
-        if (e.len == 0 or e.len > host.len) continue;
-        if (!std.ascii.eqlIgnoreCase(host[host.len - e.len ..], e)) continue;
-        if (host.len == e.len or host[host.len - e.len - 1] == '.') return true;
-    }
-    return false;
-}
-
-fn get(client: *std.http.Client, io: Io, url: []const u8, part: []const u8) !std.http.Status {
-    const file = try Io.Dir.cwd().createFile(io, part, .{});
-    defer file.close(io);
-    var buf: [64 * 1024]u8 = undefined;
-    var fw = file.writer(io, &buf);
-    const res = try client.fetch(.{ .location = .{ .url = url }, .response_writer = &fw.interface });
-    try fw.interface.flush();
-    return res.status;
 }
 
 /// Sets each file's and directory's modification (and access) time to its
@@ -796,63 +604,6 @@ test "normalize: separators, `.` and `..`; absolute or escaping paths are none" 
     try testing.expect((try normalize(ar, "./.")) == null);
 }
 
-test "proxyRoute: an https url through a proxy is refused; plain http and no_proxy hosts are not (B16-D67)" {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    var env: std.process.Environ.Map = .init(arena.allocator());
-    const cran = "https://cran.r-project.org/src/base/R-4/R-4.6.2.tar.gz";
-    const plain = "http://cran.r-project.org/src/base/R-4/R-4.6.2.tar.gz";
-    // Windows' names ignore case: https_proxy finds HTTPS_PROXY there
-    const eq = std.ascii.eqlIgnoreCase;
-    try testing.expectEqual(Route.direct, proxyRoute(&env, cran));
-    try env.put("HTTPS_PROXY", "http://127.0.0.1:3128");
-    try testing.expect(eq("HTTPS_PROXY", proxyRoute(&env, cran).https_proxy));
-    try testing.expectEqual(Route.direct, proxyRoute(&env, plain));
-    try env.put("http_proxy", "http://127.0.0.1:3128");
-    try testing.expectEqual(Route.direct, proxyRoute(&env, plain));
-    try env.put("NO_PROXY", "localhost, .r-project.org");
-    try testing.expectEqual(Route.no_proxy, proxyRoute(&env, cran));
-    try testing.expectEqual(Route.no_proxy, proxyRoute(&env, plain));
-    try testing.expect(eq("HTTPS_PROXY", proxyRoute(&env, "https://example.org/x").https_proxy));
-    if (builtin.os.tag != .windows) {
-        // no_proxy before NO_PROXY, as curl; an empty one is unset
-        try env.put("no_proxy", "example.org");
-        try testing.expectEqualStrings("HTTPS_PROXY", proxyRoute(&env, cran).https_proxy);
-        try env.put("no_proxy", "");
-        try testing.expectEqual(Route.no_proxy, proxyRoute(&env, cran));
-    }
-    // ALL_PROXY counts for https too; an empty https_proxy does not
-    var env2: std.process.Environ.Map = .init(arena.allocator());
-    try env2.put("HTTPS_PROXY", "");
-    try env2.put("ALL_PROXY", "http://proxy:8080");
-    try testing.expect(eq("ALL_PROXY", proxyRoute(&env2, cran).https_proxy));
-    try testing.expectEqual(Route.direct, proxyRoute(&env2, "ftp://cran.r-project.org/x"));
-}
-
-test "outcomeOf: getOnce's codes; any other end, a crash, is a try that failed (b20-core B20-D5)" {
-    try testing.expectEqual(Outcome.ok, outcomeOf(.{ .exited = exit_ok }));
-    try testing.expectEqual(Outcome.client_error, outcomeOf(.{ .exited = exit_client_error }));
-    try testing.expectEqual(Outcome.again, outcomeOf(.{ .exited = exit_again }));
-    // Windows' abort (a panic), a signal elsewhere, an error return of main
-    for ([_]std.process.Child.Term{ .{ .exited = 3 }, .{ .exited = 1 } }) |t|
-        try testing.expectEqual(Outcome.crashed, outcomeOf(t));
-    if (builtin.os.tag != .windows) try testing.expectEqual(Outcome.crashed, outcomeOf(.{ .signal = .ABRT }));
-}
-
-test "noProxyCovers: names, their subdomains, *, wildcards and ports" {
-    try testing.expect(noProxyCovers("*", "cran.r-project.org"));
-    try testing.expect(noProxyCovers("r-project.org", "cran.r-project.org"));
-    try testing.expect(noProxyCovers("x.org,.r-project.org", "cran.r-project.org"));
-    try testing.expect(noProxyCovers("*.R-Project.org", "cran.r-project.org"));
-    try testing.expect(noProxyCovers("cran.r-project.org:443", "cran.r-project.org"));
-    try testing.expect(noProxyCovers("cran.r-project.org", "cran.r-project.org"));
-    try testing.expect(!noProxyCovers("project.org", "cran.r-project.org.evil"));
-    try testing.expect(!noProxyCovers("-project.org", "cran.r-project.org"));
-    try testing.expect(!noProxyCovers("cloud.r-project.org", "cran.r-project.org"));
-    try testing.expect(!noProxyCovers("", "cran.r-project.org"));
-    try testing.expect(!noProxyCovers(" , ", "cran.r-project.org"));
-}
-
 test "resolveLink: against the link's directory, inside the archive's top directory" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -1013,6 +764,7 @@ test "the R source's two pins agree: scripts/checksums/R-<version>.sha256 and re
 
 test {
     _ = rsource;
+    _ = download;
 }
 
 /// `data` in a gzip container, as R's tarball is.
