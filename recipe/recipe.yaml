@@ -1128,6 +1128,9 @@ outputs:
           recipe:
             - test-compilers.R
             - test-env.R
+          # the front end check test-compilers.R runs (backlog N15-9)
+          source:
+            - scripts/frontend-link-check.R
     about:
       summary: The r-zig compilers for r-zig-slim (zig 0.17, LLVM flang from flang-pixi, OpenMP; on linux libstdc++'s headers)
 

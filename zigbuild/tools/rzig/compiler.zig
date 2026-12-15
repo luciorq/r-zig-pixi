@@ -365,31 +365,41 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
 /// them too, which is why dropTune drops it.
 const cpu_flag = "-mcpu=baseline";
 
-/// The answer to `--print-prog-name=ar` and `=ranlib` (also
-/// `-print-prog-name=`, and the name as the next word): rzig's own
-/// archiver beside this binary (zig-ar and zig-ranlib; Windows ar.exe and
-/// ranlib.exe), so a caller needs no host ar (b15-langs Q4 A, F31). Go
-/// asks its C compiler so for the archiver of a -buildmode=c-archive
-/// build when no -extar names one (cmd/link's findExtLinkTool, after its
+/// The answer to `--print-prog-name=<tool>` (also `-print-prog-name=`,
+/// and the name as the next word) for the tools rzig knows: `ar` and
+/// `ranlib`, rzig's own archiver beside this binary (zig-ar and
+/// zig-ranlib; Windows ar.exe and ranlib.exe), so a caller needs no host
+/// ar (b15-langs Q4 A, F31); on Windows also nm, objdump, strip, dlltool,
+/// windres and as, rzig's binutils beside it (nm.exe ...; binutils.zig);
+/// and `ld`, the bare name, as clang prints a tool it finds nowhere: the
+/// toolchain has no ld, and zig's clang would name one from its own
+/// directory or PATH, such as the build env's x86_64-conda-linux-gnu-ld
+/// (conda-forge zig, w18 N15-14), which links with another toolchain's
+/// rules. Go asks so for the archiver of a -buildmode=c-archive build
+/// when no -extar names one (cmd/link's findExtLinkTool, after its
 /// linkerFlagSupported probe with the flag among a link's words), and
 /// reads the whole output, stderr too, as the path: main.zig prints it
-/// before any zig or trace line. null for any other name or command,
-/// which zig answers (clang prints the bare name), and when that file is
-/// not there (a lone rzig, such as a dev build of rzig's own build.zig,
-/// which installs `rzig` only; final review RZ-7). A compile or link in
-/// the same command does not run: clang prints and stops there too.
+/// before any zig or trace line; libtool's configure asks for ld. null
+/// for any other name or command, which zig answers (clang prints the
+/// bare name, or a path it found), and when the tool's file is not there
+/// (a lone rzig, such as a dev build of rzig's own build.zig, which
+/// installs `rzig` only; final review RZ-7). A compile or link in the
+/// same command does not run: clang prints and stops there too.
 pub fn progName(ctx: *Ctx, caller: Args) !?[]const u8 {
     var i: usize = 0;
     while (i < caller.len) : (i += 1) {
         const x = caller[i];
         const tool = cmdline.flagValue(x, "--print-prog-name=") orelse cmdline.flagValue(x, "-print-prog-name=") orelse
             if ((mem.eql(u8, x, "--print-prog-name") or mem.eql(u8, x, "-print-prog-name")) and i + 1 < caller.len) caller[i + 1] else continue;
+        if (mem.eql(u8, tool, "ld")) return "ld";
+        const windows_binutils = [_][]const u8{ "nm", "objdump", "strip", "dlltool", "windres", "as" };
         const own: []const u8 = if (mem.eql(u8, tool, "ar"))
             (if (ctx.os == .windows) "ar.exe" else "zig-ar")
         else if (mem.eql(u8, tool, "ranlib"))
             (if (ctx.os == .windows) "ranlib.exe" else "zig-ranlib")
-        else
-            return null;
+        else for (windows_binutils) |n| {
+            if (ctx.os == .windows and mem.eql(u8, tool, n)) break try ctx.fmt("{s}.exe", .{n});
+        } else return null;
         const dir = environment.toolchain(ctx) orelse return null;
         const path = try ctx.fmt("{s}/{s}", .{ dir, own });
         return if (ctx.isFile(path)) path else null;
@@ -2293,7 +2303,7 @@ test "macOS: rustc's build-script link keeps R's target, drops -arch; another ar
     }
 }
 
-test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spelling Go uses; other names, no path and no file: zig's (b15-langs Q4 A)" {
+test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spelling Go uses; Windows' binutils; ld bare; other names, no path and no file: zig's (b15-langs Q4 A)" {
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
     defer f.deinit();
@@ -2325,7 +2335,20 @@ test "--print-prog-name=ar and =ranlib: rzig's archiver beside it, every spellin
     const ranlib_exe = f.path(wtc ++ "/ranlib.exe");
     try testing.expectEqualStrings(ar_exe, (try progName(c, &.{"--print-prog-name=ar"})).?);
     try testing.expectEqualStrings(ranlib_exe, (try progName(c, &.{"--print-prog-name=ranlib"})).?);
-    for ([_]Args{ &.{"--print-prog-name=ld"}, &.{"--print-prog-name"}, &.{ "-c", "a.c" }, &.{"-print-prog-name=nm"}, &.{"--print-file-name=ar"} }) |a| try testing.expect(try progName(c, a) == null);
+    // Windows' binutils beside gcc.exe, when there (w18 N15-14)
+    try testing.expect(try progName(c, &.{"-print-prog-name=nm"}) == null);
+    for ([_][]const u8{ "nm", "objdump", "strip", "dlltool", "windres", "as" }) |n| {
+        try f.touch(f.fmt(wtc ++ "/{s}.exe", .{n}));
+        try testing.expectEqualStrings(f.path(f.fmt(wtc ++ "/{s}.exe", .{n})), (try progName(c, &.{f.fmt("--print-prog-name={s}", .{n})})).?);
+    }
+    // ld: the bare name on every OS, never zig's clang's search
+    try testing.expectEqualStrings("ld", (try progName(c, &.{"--print-prog-name=ld"})).?);
+    try testing.expectEqualStrings("ld", (try progName(c, &.{ "-print-prog-name", "ld" })).?);
+    for ([_]Args{ &.{"--print-prog-name"}, &.{ "-c", "a.c" }, &.{"-print-prog-name=ld.lld"}, &.{"--print-file-name=ar"} }) |a| try testing.expect(try progName(c, a) == null);
+    c.os = .linux;
+    try testing.expectEqualStrings("ld", (try progName(c, &.{"--print-prog-name=ld"})).?);
+    try testing.expect(try progName(c, &.{"--print-prog-name=nm"}) == null);
+    c.os = .windows;
     c.self_exe = null;
     try testing.expect(try progName(c, &.{"--print-prog-name=ar"}) == null);
     try testing.expectEqualStrings("", f.takeWarnings());

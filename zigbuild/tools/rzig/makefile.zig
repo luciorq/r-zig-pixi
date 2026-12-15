@@ -101,15 +101,16 @@ pub const Evaluator = struct {
 
     /// The variables GNU make sets itself, after the environment: CURDIR
     /// (`cwd`, absolute), MAKELEVEL (the environment's, else 0), SHELL
-    /// (/bin/sh: make does not take it from the environment),
-    /// .SHELLFLAGS and MAKECMDGOALS (`goal`); the rest of make's own
-    /// (MAKEFLAGS, MAKEFILE_LIST, MAKE_VERSION, ...) as `automatic`, so a
-    /// value that reads one fails instead of printing it empty.
-    pub fn seedMakeVariables(e: *Evaluator, cwd: []const u8, goal: []const u8) Allocator.Error!void {
+    /// (`shell`, make's default shell: make does not take it from the
+    /// environment), .SHELLFLAGS and MAKECMDGOALS (`goal`); the rest of
+    /// make's own (MAKEFLAGS, MAKEFILE_LIST, MAKE_VERSION, ...) as
+    /// `automatic`, so a value that reads one fails instead of printing it
+    /// empty.
+    pub fn seedMakeVariables(e: *Evaluator, cwd: []const u8, goal: []const u8, shell: []const u8) Allocator.Error!void {
         try e.vars.put(e.arena, "CURDIR", .{ .value = cwd, .flavor = .simple, .origin = .file });
         if (e.vars.get("MAKELEVEL") == null) try e.setEnvironment("MAKELEVEL", "0");
         try e.exports.put(e.arena, "MAKELEVEL", true); // always, one more (config.zig)
-        try e.vars.put(e.arena, "SHELL", .{ .value = "/bin/sh", .flavor = .recursive, .origin = .default });
+        try e.vars.put(e.arena, "SHELL", .{ .value = shell, .flavor = .recursive, .origin = .default });
         _ = e.exports.remove("SHELL");
         try e.vars.put(e.arena, ".SHELLFLAGS", .{ .value = "-c", .flavor = .recursive, .origin = .default });
         try e.vars.put(e.arena, "MAKECMDGOALS", .{ .value = goal, .flavor = .recursive, .origin = .default });
@@ -1538,7 +1539,7 @@ test "export, unexport and the variables make sets itself" {
     var e = testEvaluator(arena.allocator());
     try e.seedDefaults("make");
     try e.importEnvironment(&env);
-    try e.seedMakeVariables("/w", "print");
+    try e.seedMakeVariables("/w", "print", "/bin/sh");
     try e.setCommandLine("VAR", "CC");
     try e.load(
         \\export A = 1

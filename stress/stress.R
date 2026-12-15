@@ -80,9 +80,16 @@
 #                 download failed (b16 T6). Its downloads: 2 tries 30 s
 #                 apart, and none after 3 sources in a row failed
 #                 (B16-D29)
+#   --deadline=T  start no row after T, a Unix time in seconds: the rows
+#                 left are reported as "not run" (class deadline), so a
+#                 leg near its job's time limit ends with a report of what
+#                 ran (stress.yaml passes the job's start + its budget;
+#                 backlog N15-26). A row started before T keeps its own
+#                 timeout
 #   --help        print this
 # Environment: STRESS_JOBS (as --jobs), STRESS_TSV (as --tsv), STRESS_CRAN
-# (as --cran), STRESS_CACHE (as --cache), R_ZIG_PKG_BUILDER (auto or make;
+# (as --cran), STRESS_CACHE (as --cache), STRESS_DEADLINE (as --deadline),
+# R_ZIG_PKG_BUILDER (auto or make;
 # the report records it). An option wins over its variable.
 # Downloads of sources: 5 tries, 15, 60, 180 and 300 s apart (B16-D28);
 # --fetch's: 2 tries 30 s apart (B16-D29).
@@ -96,7 +103,8 @@ opt <- function(name, default = NULL) {
 }
 flag <- function(name) isTRUE(opt(name))
 known <- c("skip", "tree", "conda", "out", "jobs", "resume", "keep-path", "trace", "list",
-           "sysdeps", "strict", "help", "libs-smoke", "rust", "tsv", "cran", "build", "cache", "fetch")
+           "sysdeps", "strict", "help", "libs-smoke", "rust", "tsv", "cran", "build", "cache", "fetch",
+           "deadline")
 bad <- setdiff(sub("=.*", "", sub("^--", "", grep("^--", argv, value = TRUE))), known)
 if (length(bad)) stop("unknown option: --", paste(bad, collapse = " --"), " (see --help)", call. = FALSE)
 ca <- commandArgs()                                             # Rscript passes --file=FILE (r-zig before build 14: -f FILE)
@@ -111,6 +119,12 @@ if (flag("help")) {
   quit(status = 0)
 }
 t_start <- Sys.time()
+# --deadline (N15-26): no row starts after it
+deadline <- opt("deadline", Sys.getenv("STRESS_DEADLINE"))
+deadline <- if (isTRUE(deadline) || !nzchar(deadline)) NULL else {
+  if (!grepl("^[0-9]+$", deadline)) stop("--deadline takes a Unix time in seconds, not ", deadline, call. = FALSE)
+  as.POSIXct(as.numeric(deadline), origin = "1970-01-01", tz = "UTC")
+}
 words <- function(x) { x <- unlist(strsplit(x, "[[:space:],]+")); x[nzchar(x) & x != "-"] }
 # JSON and Markdown table cells, for the reports
 js <- function(x) {
@@ -185,6 +199,9 @@ if (length(unknown)) stop("not in ", tsv, ": ", paste(unknown, collapse = " "), 
 rows <- tab[!is.null(fetch) | vapply(tab$oses, on_this, NA), ]
 if (length(targets_arg) && !"all" %in% targets_arg) rows <- rows[named(rows, targets_arg), ]
 rows <- rows[!named(rows, skip), ]
+# the list's rows tagged cxx (every row, selected or not): the packages
+# cxxmix's smoke loads into one R process (smoke/cxxmix.R; backlog N15-12)
+Sys.setenv(STRESS_CXX_PKGS = paste(unique(tab$name[vapply(tab$tags, function(t) "cxx" %in% on_os(t), NA)]), collapse = " "))
 # rows tagged rustup build Rust from source with a Rust from outside the
 # libraries env (conda-forge's Windows rustc is an MSVC host, b15-langs
 # F15): only with --rust
@@ -816,6 +833,7 @@ info <- list(
   sysdeps_missing = paste(sysdeps_missing, collapse = " "), tsv = tsv, out = out, rzig_cache = rzig_cache,
   rzig_cache_removed = "", libs_smoke = "", args = paste(argv, collapse = " "), minutes = 0, finished = FALSE,
   not_run = "", error = "",
+  deadline = if (is.null(deadline)) "" else format(deadline, "%Y-%m-%d %H:%M:%S %Z", tz = "UTC"),
   # where the sources came from (b16 T5/T6): CRAN (--cran), this R's
   # Bioconductor, the cache (--cache) and the index's source; --build's
   # directory
@@ -897,7 +915,10 @@ write_report <- function(final = FALSE) {
           if (nzchar(info$libs_smoke)) sprintf("libs smoke (`logs/libs-smoke.log`): %s.", info$libs_smoke),
           if (nzchar(info$error)) c("", sprintf("**The harness stopped: %s**", cell(info$error))), "",
           sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)),
-          if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)))
+          if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)),
+          if (any(res$class == "deadline")) c("", sprintf("Not run (the deadline %s passed, --deadline): %d of %d items: %s.", info$deadline,
+                                                         sum(res$class == "deadline"), nrow(items),
+                                                         paste(res$package[res$class == "deadline"], collapse = " "))))
   # the zig-libs column on every OS (b16 T9: unix zig-libs)
   if (nrow(tg)) md <- c(md, "", "| package | group | status | class | expect | min | MB | zig-libs | first error |",
     "|---|---|---|---|---|---|---|---|---|",
@@ -1084,6 +1105,14 @@ for (i in seq_len(nrow(items))) {
   serial <- FALSE                                             # B16-D53: set when only the serial retry installed it
   if (!is.null(cache)) rec$source <- ""                       # b16 T6: cache, download, reused or local
   if (!is.null(bin)) rec$binary <- ""                         # b16 T5: the file, or why there is none
+  if (!is.null(deadline) && Sys.time() >= deadline) {           # N15-26: the rest is reported, not started
+    rec$status <- "not run"; rec$class <- "deadline"
+    rec$first_error <- sprintf("not started: the run's deadline (--deadline) %s passed", info$deadline)
+    message(sprintf("[%d/%d] %s: not run (deadline)", i, nrow(items), it$package))
+    results[[i]] <- rec
+    write_report()
+    next
+  }
   rz <- if (it$target && !envlibs) row_zig(it$name) else character()
   if (length(intersect(rz, sysdeps_missing))) rec$expect <- "?"
   rec <- tryCatch({
@@ -1254,6 +1283,7 @@ for (i in seq_len(nrow(items))) {
 ls_ref <- opt("libs-smoke")
 if (!is.null(ls_ref)) info$libs_smoke <- tryCatch({
   if (isTRUE(ls_ref)) ls_ref <- "main"
+  if (!is.null(deadline) && Sys.time() >= deadline) stop("the run's deadline (--deadline) passed")
   ok <- vapply(results, function(r) if (r$status %in% oks) r$package else "", "")
   pk <- intersect(c("sf", "terra", "gdalraster", "s2"), ok)
   if (!length(pk)) stop("none of sf, terra, gdalraster, s2 installed and passed in this run")

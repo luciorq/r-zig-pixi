@@ -235,7 +235,7 @@ fn evaluator(ctx: *Ctx, s: Setup, variable: []const u8, goal: []const u8) !makef
     // by the host too, since a backslash is an escape in sh's words
     const cwd = try Io.Dir.cwd().realPathFileAlloc(ctx.io, ".", ctx.arena);
     if (s.windows or builtin.os.tag == .windows) mem.replaceScalar(u8, cwd, '\\', '/');
-    try e.seedMakeVariables(cwd, goal);
+    try e.seedMakeVariables(cwd, goal, if (s.windows) try windowsShell(ctx) else "/bin/sh");
     // Windows: the script sets them from R_HOME; unix: R CMD's, or the
     // same defaults for rzig started by hand (Makeconf includes
     // $(R_SHARE_DIR)/make/vars.mk)
@@ -245,6 +245,26 @@ fn evaluator(ctx: *Ctx, s: Setup, variable: []const u8, goal: []const u8) !makef
     try e.setCommandLine("R_HOME", s.r_home);
     try e.setCommandLine("VAR", variable);
     return e;
+}
+
+/// SHELL as GNU make for Windows sets it (the build tools' make since
+/// build 15; main.c find_and_set_default_shell): sh.exe in the working
+/// directory, else the first PATH entry (`;`-separated) that holds
+/// sh.exe, as `<entry>/sh.exe`; backslashes turned into `/` (w32ify).
+/// Found nowhere: its default, sh.exe. On unix make's /bin/sh.
+fn windowsShell(ctx: *Ctx) ![]const u8 {
+    if (ctx.isFile("sh.exe")) return "sh.exe";
+    const path = ctx.env.get("PATH") orelse "";
+    var it = mem.splitScalar(u8, path, ';');
+    while (path.len > 0) {
+        const dir = it.next() orelse break;
+        const sh = try ctx.fmt("{s}/sh.exe", .{dir});
+        if (!ctx.isFile(sh)) continue;
+        const out = try ctx.arena.dupe(u8, sh);
+        mem.replaceScalar(u8, out, '\\', '/');
+        return out;
+    }
+    return "sh.exe";
 }
 
 /// One file, as `make -f` reads it; false (and the message) when it
@@ -658,6 +678,72 @@ test "what make exports to the echo, and the variables make sets itself" {
         try testing.expectEqualStrings("", x.out);
         try testing.expect(mem.startsWith(u8, x.err, f.fmt("R CMD config: {s}:1: ", .{f.path("mine.mk")})));
     }
+}
+
+test "Windows: $(SHELL) is the sh.exe make finds on PATH, written with `/`, and so is an exported $$SHELL" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    try f.write("R/etc/x64/Makeconf", "CC = gcc\n", .default_file);
+    try f.env.put("R_HOME", f.path("R"));
+    try f.env.put("R_ARCH", "/x64");
+    try f.env.put("R_OSTYPE", "windows");
+    try f.env.put("HOME", f.path("home"));
+    try f.env.put("R_MAKEVARS_USER", f.path("mine.mk"));
+    try f.write("usr/bin/sh.exe", "", .default_file);
+    try f.write("other/sh.exe", "", .default_file);
+    // the first PATH entry that holds sh.exe; backslashes (a Windows
+    // host's paths) become `/`, as make's w32ify writes them
+    try f.env.put("PATH", f.fmt("{s};{s};{s}", .{ f.path("none"), f.path("usr/bin"), f.path("other") }));
+    const sh = try mem.replaceOwned(u8, f.ctx.arena, f.fmt("{s}/sh.exe\n", .{f.path("usr/bin")}), "\\", "/");
+    try f.write("mine.mk", "CFLAGS = $(SHELL) $(.SHELLFLAGS) $(origin SHELL)\n", .default_file);
+    var x = try runConfig(&f, &.{"CFLAGS"});
+    try testing.expectEqualStrings("", x.err);
+    try testing.expectEqualStrings(f.fmt("{s} -c default\n", .{sh[0 .. sh.len - 1]}), x.out);
+    try f.write("mine.mk", "export SHELL\nCFLAGS = $$SHELL\n", .default_file);
+    x = try runConfig(&f, &.{"CFLAGS"});
+    try testing.expectEqualStrings(sh, x.out);
+    // no sh.exe on PATH: make's default name
+    try f.env.put("PATH", f.path("none"));
+    try f.write("mine.mk", "CFLAGS = $(SHELL)\n", .default_file);
+    x = try runConfig(&f, &.{"CFLAGS"});
+    try testing.expectEqualStrings("sh.exe\n", x.out);
+}
+
+test "Windows: LOCAL_SOFT and R_TOOLS_SOFT written C:\\x or C:/x read with `/` from R's Makeconf, exported (N15-20)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    try f.write("R/etc/x64/Makeconf", @embedFile("makeconf_win"), .default_file);
+    try f.env.put("R_HOME", f.path("R"));
+    try f.env.put("R_ARCH", "/x64");
+    try f.env.put("R_OSTYPE", "windows");
+    try f.env.put("HOME", f.path("home"));
+    try f.env.put("R_MAKEVARS_USER", f.path("mine.mk"));
+    try f.write("mine.mk", "CFLAGS = $$LOCAL_SOFT $$R_TOOLS_SOFT\n", .default_file);
+    const cases = [_]struct { local: ?[]const u8, tools: ?[]const u8, want_local: []const u8, want_tools: []const u8 }{
+        .{ .local = "C:\\zl\\x86_64-windows-gnu", .tools = null, .want_local = "C:/zl/x86_64-windows-gnu", .want_tools = "C:/zl/x86_64-windows-gnu" },
+        .{ .local = "C:/zl/x86_64-windows-gnu", .tools = null, .want_local = "C:/zl/x86_64-windows-gnu", .want_tools = "C:/zl/x86_64-windows-gnu" },
+        .{ .local = "C:\\zl\\a", .tools = "D:\\t\\b", .want_local = "C:/zl/a", .want_tools = "D:/t/b" },
+        .{ .local = "C:/zl/a", .tools = "D:/t/b", .want_local = "C:/zl/a", .want_tools = "D:/t/b" },
+    };
+    for (cases) |c| {
+        if (c.local) |v| try f.env.put("LOCAL_SOFT", v) else _ = f.env.swapRemove("LOCAL_SOFT");
+        if (c.tools) |v| try f.env.put("R_TOOLS_SOFT", v) else _ = f.env.swapRemove("R_TOOLS_SOFT");
+        var x = try runConfig(&f, &.{"LOCAL_SOFT"});
+        try testing.expectEqualStrings("", x.err);
+        try testing.expectEqualStrings(f.fmt("{s}\n", .{c.want_local}), x.out);
+        x = try runConfig(&f, &.{"R_TOOLS_SOFT"});
+        try testing.expectEqualStrings(f.fmt("{s}\n", .{c.want_tools}), x.out);
+        // what a recipe's environment holds: the value make exports
+        x = try runConfig(&f, &.{"CFLAGS"});
+        try testing.expectEqualStrings(if (c.tools == null) f.fmt("{s}\n", .{c.want_local}) else f.fmt("{s} {s}\n", .{ c.want_local, c.want_tools }), x.out);
+    }
+    // unset: empty, as the template's `?=` leaves it
+    _ = f.env.swapRemove("LOCAL_SOFT");
+    _ = f.env.swapRemove("R_TOOLS_SOFT");
+    const x = try runConfig(&f, &.{"LOCAL_SOFT"});
+    try testing.expectEqualStrings("\n", x.out);
 }
 
 test "a backslash path in a value: make for Windows keeps it where it starts echo, sh reads escapes" {

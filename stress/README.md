@@ -83,8 +83,9 @@ pins build 1 since build 16 (b16 T1): both rows expect ok on every OS,
 as regression guards. A `--conda=universe` leg on macOS against r-zig
 4.6.2 `_15` or older (flang-zig build 0) still fails them.
 `cxxmix` (b15-stress ST7), the last row, has no code: its smoke loads
-into one R process those of a fixed list of 25 C++, Rust and Go
-packages (smoke/cxxmix.R's `pkgs`: Rcpp to cgo) that the run installed,
+into one R process those of the 25 C++, Rust and Go packages that
+packages.tsv tags `cxx` (stress.R passes their names to the smoke as
+STRESS_CXX_PKGS; backlog N15-12) that the run installed,
 not every C++ package of the run (not DESeq2, StanHeaders or fst, for
 example), takes an error path through each that has one (a C++ or Rust
 exception turned into an R error in its own library) and two working
@@ -165,6 +166,12 @@ Useful options (`--help` lists them all):
   first is the default, the second is what the default does).
 - `--strict`: exit 1 when a result differs from its `expect`, or when
   `--libs-smoke` was given and its line is not "pass" (FAIL, or not run).
+- `--deadline=T` (or `STRESS_DEADLINE`): start no row after T, a Unix
+  time in seconds; the rows left are "not run" with class `deadline`,
+  which `--strict` counts as differing from their expect. stress.yaml
+  passes the job's start plus `STRESS_BUDGET_MIN` (300 minutes), so a
+  leg near the job's 360-minute limit ends with a report of what ran
+  (backlog N15-26).
 - `--libs-smoke[=REF]`: after the rows, run libs-zig-pixi's own
   `tests/r/smoke.R` (REF: a git ref of github.com/luciorq/libs-zig-pixi,
   `main` by default, or a local file) for those of sf, terra, gdalraster

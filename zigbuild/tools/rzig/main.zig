@@ -30,8 +30,9 @@
 //!                     load them (bindcheck.zig, b16 T2)
 //!
 //! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
-//! rzig's own archiver beside them, which is how Go finds its archiver
-//! (compiler.progName).
+//! rzig's own archiver beside them, which is how Go finds its archiver,
+//! on Windows `=nm` and the other binutils with rzig's, and `=ld` with
+//! the bare name (compiler.progName).
 //!
 //! gcc-ar and gcc-ranlib are the names Makeconf.win's LTO lines use
 //! (feat-standalone-toolchain B43); Windows has those copies from phase 3.
@@ -351,7 +352,7 @@ pub fn main(init: std.process.Init) !u8 {
             return r.code;
         }
     }
-    // `--print-prog-name=ar|ranlib`, Go's question: rzig's own archiver,
+    // `--print-prog-name=ar|ranlib|ld|...`, Go's question: rzig's own archiver,
     // before any zig run or trace line, as Go reads stderr too
     // (compiler.progName)
     if (t == .cc or t == .cxx) if (try compiler.progName(&ctx, caller)) |p| {
@@ -838,6 +839,8 @@ test shellCommand {
 
 test {
     _ = @import("cmdline.zig");
+    // the build's macOS signing tool (build.zig), tested here
+    _ = @import("adhoc_sign.zig");
     _ = binutils;
     _ = @import("cache.zig");
     _ = @import("archives.zig");

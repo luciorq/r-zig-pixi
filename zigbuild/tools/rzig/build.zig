@@ -93,8 +93,15 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
         // same binary signed by codesign alone: Intel Macs with such an
         // agent would lose the compiler. XProtect's YARA rules do not
         // match it (scanned).
+        // The copy and the signature are adhoc_sign.zig's, a tool built for
+        // this machine (no sh, cp or chmod; backlog N15-6).
         if (b.graph.host.result.os.tag == .macos) {
-            const sign = b.addSystemCommand(&.{ "/bin/sh", "-c", "cp \"$1\" \"$2\" && chmod u+w \"$2\" && /usr/bin/codesign --force --sign - \"$2\"", "rzig-codesign" });
+            const tool = b.addExecutable(.{ .name = "adhoc-sign", .root_module = b.createModule(.{
+                .root_source_file = dir.path(b, "adhoc_sign.zig"),
+                .target = b.graph.host,
+            }) });
+            const sign = b.addRunArtifact(tool);
+            sign.setName("rzig-codesign");
             sign.addFileArg(exe.getEmittedBin());
             bin = sign.addOutputFileArg("rzig");
         }
@@ -221,6 +228,9 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
     addCore(b, dir, mod);
+    // config.zig's tests read R's Windows Makeconf template as build.zig
+    // installs it (its LOCAL_SOFT and R_TOOLS_SOFT lines)
+    mod.addAnonymousImport("makeconf_win", .{ .root_source_file = dir.path(b, "../../config/win-common/Makeconf.win") });
     // tier1.zig's scheduler tests run this compiler and linker stand-in
     // (testdata/fake_cc.zig), embedded: a program, not a shell script, so
     // they run on Windows too, and wherever the test binary is copied

@@ -1637,7 +1637,9 @@ const testing = std.testing;
 const testutil = @import("testutil.zig");
 const expectArgs = testutil.expectArgs;
 
-// testdata/win-syms.c compiled with `zig cc -target x86_64-windows-gnu -O2 -c`
+// testdata/win-syms.c compiled with `zig cc -target x86_64-windows-gnu -O2 -g0 -c
+// win-syms.c -o win-syms.o -Xclang -object-file-name=win-syms.o` in its own
+// directory: no debug information and no build machine path in it
 const win_syms = @embedFile("testdata/win-syms.o");
 // testdata/bu.c: `zig cc -target <t> -g0 -O2 -c` (bu-arm64.o) and
 // -shared (bu-x64.dll, bu-arm64.dll; imports printf from the CRT);

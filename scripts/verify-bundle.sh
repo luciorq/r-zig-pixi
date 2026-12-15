@@ -1957,6 +1957,16 @@ if [ "$tune" != "$want" ]; then
 fi
 echo "== packages compile for the baseline CPU: the bundle's ${cc##*/} gives target-cpu $got, as zig cc -mcpu=baseline does ($(uname -m)), and with -mtune=native too"
 
+# A front end that embeds R (scripts/frontend-link-check.R, b15-wheel W1;
+# backlog N15-9): a C program linked with R CMD config's --cppflags and
+# --ldflags through R CMD config CC (the bundle's compiler), with the
+# check mode's PATH, which starts R and prints sum(1:10).
+fe_r="$(cd "$(dirname "$0")" && pwd)/frontend-link-check.R"
+[ "$OS" != windows ] || fe_r="$(cygpath -m "$fe_r")"
+(cd "$home/tmp" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$RSCRIPT" --vanilla "$fe_r") > "$VERIFY_DIR/frontend.out" 2>&1 ||
+  { cat "$VERIFY_DIR/frontend.out" >&2; echo "error: a front end linked with R CMD config's flags through the bundle's compiler does not embed R (scripts/frontend-link-check.R)" >&2; exit 1; }
+echo "== $(tail -n 1 "$VERIFY_DIR/frontend.out" | tr -d '\r')"
+
 # Windows: what rzig (gcc.exe) adds for the environment it is installed in
 # (F3b): -L<prefix>/Library/lib on a link, no rpath, and nothing from a
 # CONDA_PREFIX it is not installed in; and the compilers group's openmp/
