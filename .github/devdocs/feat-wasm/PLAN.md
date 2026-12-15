@@ -1,0 +1,225 @@
+# feat-wasm: R on WebAssembly, and what r-zig could unify
+
+Branch `feat-wasm`, from main `6ce8515`. A review, no code. Started
+2026-12-15.
+
+Tags: V verified here (with how), R read in a source (repository, file,
+issue), A reported by someone else, I inferred.
+
+## Why
+
+The user asked (2026-12-15): what would it take for this project to
+support WebAssembly; two projects already ship R for WebAssembly, webR
+and the emscripten-forge distribution (Isabel Paredes, QuantStack; the
+user calls it "R-lite"), and both apply several workarounds; can this
+project unify them. Earlier prior art, read 2026-09-25, is in
+`feat-no-host-paths/PLAN.md` ("Prior art: R on WebAssembly"); this
+record supersedes it where they differ.
+
+Sources read on 2026-12-15 (R unless marked): `r-wasm/webr` (main),
+`r-wasm/flang-wasm`, `r-wasm/llvm-project` branch `wasm`, `r-wasm/rwasm`,
+`emscripten-forge/recipes` branch `emscripten-6x` (`recipes_wasm/r-base`,
+`recipes_native/cross-r-base`, `recipes_native/flang_emscripten-wasm`),
+`IsabelParedes/r-main`, the Jupyter blog post "R in the Browser:
+Announcing Our WebAssembly Distribution" (2025-02-28), Zig 0.17.0 and
+0.17.1 sources and issues, and the three repositories of this project.
+
+## The two projects today
+
+| | webR (Posit) | emscripten-forge R (QuantStack) |
+|---|---|---|
+| R | 4.6.0; 9 patches in `patches/R-4.6.0/`, applied with quilt | 4.6.2 and 4.5.3; 16 patches in `recipes_wasm/r-base/` |
+| C and C++ | Emscripten 5.0.7 (`flang-wasm` Dockerfile `EMSCRIPTEN_VERSION`; a Nix flake too) | Emscripten 6.0.8, a conda package (`emscripten_emscripten-wasm32`); its clang reports 24.0.0git (V, W-F6) |
+| Fortran | LLVM flang 23.1.4 from the fork `r-wasm/llvm-project` branch `wasm`: 6 commits (wasm32 codegen target, 32-bit `long` and index types, 32-bit `C_PTR`, complex reductions, and Fortran COMMON blocks in the wasm object writer and `wasm-ld`); flang-rt built with `emcmake` | `flang_emscripten-wasm32` 23.1.6, 7 patches originally from Serge Guelton's `feature/flang-wasm` branch, built against conda-forge's LLVM; `libflang-rt` as its own package |
+| Build of R | autotools; a native R is built first and runs every build-time R step; `emscripten-lazyload.diff` makes it write lazy-load databases into the wasm library | the same in one recipe: `0009-Use-linux-executables.patch` points `R_EXE` at the native R; native `.so` files of the base packages are swapped in for lazy loading, then restored |
+| Errors | `-fwasm-exceptions -sSUPPORT_LONGJMP=wasm` everywhere | the same |
+| Loading | R is `MAIN_MODULE`, packages `SIDE_MODULE`, Emscripten's `dlopen` | the same (`emcc -shared`) |
+| Packages | rwasm: the host R runs `R CMD INSTALL --build`; a package's `configure` is renamed and run under `emconfigure`; fake `uname`, `pkg-config` (adds `--static`, drops duplicates) and `cargo` first on PATH; `R.version` patched by a profile; per-package Makevars overrides (`inst/Makevars/<pkg>.mk`) and forks (`inst/webr-remotes`). `repo.r-wasm.org/bin/emscripten/contrib/4.6/PACKAGES`: 24,640 binaries | rattler-build recipes run `$R CMD INSTALL $R_ARGS` over `cross-r-base` (conda-forge's native r-base 4.5.3 or 4.6.1 with a Makeconf rewritten for the wasm R); 178 recipe directories, 172 names in the wasm32 index; pure-R packages from conda-forge `noarch` |
+| Libraries | about 40 Makefile recipes (`libs/recipes/`), static, `-fPIC` | conda recipes on the same channel |
+| Run-time install | `webr::install()`; a package `.tgz` is mounted as a filesystem image | `%mamba install` in JupyterLite (mambajs: rattler in wasm); `install.packages()` stops by design (xeus-r #159; #301 open) |
+| Front end | the `webr` npm package: a worker, SharedArrayBuffer or PostMessage channel, a canvas device, `download.file` over XMLHttpRequest | r-main (BSD-3, `Rf_initEmbeddedR`, empack), the xeus-r kernel, Lucent (Shiny) |
+| Off | X11, readline, NLS, OpenMP, threads, libcurl in base R, JIT, recommended packages | the same, and the internet module |
+| Other ABIs | WASI: none (webr #166: setjmp/longjmp was the blocker) | wasm32 and wasm64 (6x, announced 2026-12-03) |
+
+Their shared workarounds: a native R for R's build steps; a
+`sigsuspend` stub; `Sys.which()` returning `""`; `system()` stopped or
+hooked; configure answers forced by hand; libtool told that
+`emscripten*` is linux; libcurl cut out; duplicate `-lz` and `-lpng16`
+removed with sed; `ERROR_ON_UNDEFINED_SYMBOLS=0`. No shared work shows in
+either tracker; xeus-r #248 calls emscripten-forge's R "webR's R build",
+which the recipes contradict.
+
+What keeps their binaries apart: three Emscripten pins (webR 5.0.7,
+Pyodide's `pyemscripten_2026_0` 5.0.3, emscripten-forge 6.0.8), and
+Emscripten makes no ABI promise between versions (Pyodide's ABI page);
+two flang patch sets; two R patch sets; two package formats.
+
+## Findings
+
+| ID | Finding |
+|---|---|
+| W-F1 | **Zig cannot be the browser toolchain alone.** Zig 0.17 builds a libc only for `wasm32-wasi-musl` among wasm targets (`std/zig/target.zig`, R); Emscripten's libc is not bundled (ziglang #20090, closed not planned 2025-10-31, R). V: `zig cc -target wasm32-emscripten -c sj.c` fails with "'setjmp.h' file not found" without emsdk's headers. The JS glue, `dlopen`, wasm exception handling and sjlj come from `emcc`. |
+| W-F2 | **WASI is not a route for R today.** V with zig 0.17.1 (conda-forge): `zig cc -target wasm32-wasi` on a setjmp file stops at wasi-libc's `#error` ("Setjmp/longjmp support requires Exception handling support ... compile with -mllvm -wasm-enable-sjlj"); with `-mcpu=generic+exception_handling -mllvm -wasm-enable-sjlj` the link fails on an undefined `__c_longjmp`; a C++ `throw` fails to link (`__cxa_allocate_exception`, `__cxa_throw` undefined: Zig builds libc++abi without exceptions for WASI, R `src/libs/libcxx.zig`); a `dlopen` call links, and wasi-libc's `dlopen` is a stub (R `dl.c`). No flang runtime exists for WASI (R). Zig 0.18's milestone lists dropping wasi-libc (`feat-no-host-paths/ZIG_IO.md`). |
+| W-F3 | **Zig as the C compiler, emcc as the linker, works.** V: `zig cc -target wasm32-emscripten -isystem <emsdk>/cache/sysroot/include -O2 -fno-sanitize=undefined -mcpu=generic+exception_handling -mllvm -wasm-enable-sjlj -fPIC -c`, linked by `emcc -fwasm-exceptions -sSUPPORT_LONGJMP=wasm`, runs in node 26 ("longjmp 3"); a side module built the same way and `dlopen`ed by an `emcc -sMAIN_MODULE=1` program returns the right value (it also sets and takes a longjmp). Three things had to be given by hand, each a trap for a driver: (1) zig cc's default debug mode adds UBSan calls (`__ubsan_handle_*` undefined at link), so `-O2` or `-fno-sanitize=undefined`; (2) zig cc hides symbols by default on this target, so the side module's function was `.hidden` and the call stopped with "function signature mismatch" until `-fvisibility=default` (rwasm's comment notes Emscripten's `dlopen` ignores `RTLD_LOCAL`); (3) the EH feature and `-mllvm -wasm-enable-sjlj`. Not tried: C++ exceptions across zig-compiled objects with emcc's libc++ (Zig's own libc++ for Emscripten would clash with emcc's, I). Zig 0.17.1's clang is 22.1.8, Emscripten 6.0.8's is 24.0.0git (V): two LLVM versions on one object format. |
+| W-F4 | **emcc alone covers C and C++.** V: `emcc -fwasm-exceptions -sSUPPORT_LONGJMP=wasm` setjmp test prints "longjmp 3" in node; `em++ -fwasm-exceptions` C++ throw/catch prints "caught boom". |
+| W-F5 | **Our flang has no wasm target.** V: flang-zig 23.1.5 (universe) `--target=wasm32-unknown-emscripten -c` stops: "No available targets are compatible with triple". flang-pixi builds `LLVM_TARGETS_TO_BUILD = X86;AArch64` (R, `packages/llvm-zig/recipe/variants.yaml`); its flang-rt cross block knows the six conda subdirs only (R, `flang-rt-zig/recipe/build.sh`). lld-zig already ships `wasm-ld` (R, FLANG_PIXI_HANDOFF.md). Upstream wasm support in flang is open: llvm#226471 (meta), PRs #226427 and #226470 (R). |
+| W-F6 | **emscripten-forge's flang does not run on Ubuntu 24.04 and does not compile an uninitialized Fortran COMMON block.** V: `flang_emscripten-wasm32` 23.1.6 `hb5feae5_0` needs `GLIBC_2.43` (`objdump -T`) and declares no `__glibc` constraint, so pixi installs it on gamma (glibc 2.39) and it fails at start ("version `GLIBC_2.43' not found"). On omega (glibc 2.43) it runs and reports "flang version 23.1.7" (the driver comes from conda-forge's libclang-cpp 23.1.7). A subroutine that uses `common /blk/` with no BLOCK DATA in the same file stops: "common symbols are not yet implemented for Wasm: blk_" (with and without `-fPIC -O2`); a BLOCK DATA unit and R's `stats/src/ppr.f` (its commons are initialized in the same file) compile. webR's fork carries a COMMON-block patch for the object writer and `wasm-ld` (commit `3a3a2ac`, R), so the two Fortran compilers differ here; a CRAN package whose commons are defined in another file than they are used is the case that fails (I; not counted). The same env also showed that `flang_emscripten-wasm32` and flang-zig both own `bin/flang`, `bin/flang-new` and `bin/flang-23`, and emscripten-core and lld-zig both own `bin/wasm-ld`: one env cannot hold both toolchains (V). |
+| W-F7 | **What our build already removes.** build.zig builds R from a captured configuration with no autotools run (R: `zigbuild/config/*`, `zigbuild/tools/gen-subst.sh`). emscripten-forge's patches 0001, 0002, 0003, 0008, 0010 and 0012 and webR's `emscripten-configure.diff` change `configure` or Makefiles, which this build does not run (I). Our R patches 0002 (`Sys.which` in R), 0003 (`osVersion` without `uname`; its text notes webR patches the same function), 0004 (tempdir removed in R), 0005 (INSTALL without mv, cp, tar) and 0006 (`install.packages` without make) take out process calls on every platform, where the wasm projects stub them out (R). Patch 0012 (spawnWait) adds a fork path, to be left out for wasm. |
+| W-F8 | **What our build lacks for wasm** (R, file:line in the exploration of 2026-12-15): build.zig has no target option and three OSes (`Os = enum { linux, macos, windows }`, `build.zig:82`; `error.UnsupportedOS` at `:528-535`); 18 `switch (os)` sites and about 53 `ctx.os` tests; `bootstrap()` (`:6336-6788`) runs the just-built R about 25 times, which for wasm must be a host R writing into the target library; libRblas is a Zig dispatcher that `dlopen`s the BLAS (`zigbuild/rblas/dispatch.zig`); rzig compiles for x86_64 and aarch64 only (`rzig/target.zig:21-24`) and rejects foreign Rust triples, `wasm32-unknown-unknown` among them, by design (`rust.zig:419`); libs-zig-pixi's target table has six rows (`toolchain/src/target.zig:57-64`); the wheel tagger knows no emscripten tag (`scripts/make-wheel.py`). |
+| W-F9 | **Our host R would be exact.** emscripten-forge's packages for its 4.6.2 wasm R are cross-built against conda-forge's native r-base 4.6.1 (R, `cross-r-base` variants); webR builds a native R in its image. r-zig's linux-64 R is the same source, the same patches and the same build.zig as a wasm R built here would be (I). This is spike X2 of `feat-just-works` (cross-building packages from one linux host) on a target where cross is the only way. |
+
+## Where unification is real (I)
+
+1. **One process-free R patch set, aimed at R itself.** Ours (0002 to
+   0006) plus a small `__EMSCRIPTEN__` set (a `sigsuspend` stub, a
+   `system()` hook, a download hook) covers what both projects patch,
+   apart from their configure patches (W-F7). A patch that removes a
+   process call works natively too, which is what makes it a candidate
+   for R; a stub is not.
+2. **One ABI: emscripten-forge's.** The same machinery as ours (pixi,
+   rattler-build, prefix.dev, conda subdirs), wasm32 and wasm64, R
+   4.6.2, flang 23. Matching its Emscripten pin lets its packages and
+   conda-forge's `noarch` R packages install next to our R, and ours
+   next to theirs. webR's binaries stay on webR's pin; the channel step
+   (`compat/channel.py`, one `.conda` with conda's index and R's
+   `PACKAGES` beside it) can write both install paths from one artifact.
+3. **One package build path.** An rzig `wasm32-emscripten` mode answers
+   the target to `configure`, gives emcc's flags, `SIDE_MODULE` links and
+   static pkg-config, and replaces rwasm's fake programs and the
+   per-recipe `cross-r-base`; the pipeline that builds native binaries
+   (stress, `--build`, channel) builds wasm binaries, and the
+   compatibility table gains a wasm column that names each failure's
+   cause. W-F3's three traps are exactly what such a driver must own.
+4. **One Fortran.** Two downstream flang-wasm patch sets exist and
+   differ on COMMON blocks (W-F6); flang-pixi, whose flang already runs on
+   glibc 2.17, could carry one and follow llvm#226471.
+
+## What is missing, by layer (sizes: S days, M one to two weeks, L more)
+
+| Layer | Needed | Size | Owner |
+|---|---|---|---|
+| C and C++ | Emscripten as emscripten-forge's conda package; compile with emcc, or zig cc with W-F3's flags, and link with emcc | S | main |
+| Fortran | a flang with the WebAssembly target and a wasm patch set, flang-rt built with emcc, and the COMMON-block patch (W-F6); in a separate env from flang-zig until the file clash is solved | S to adopt (on glibc 2.43 hosts only), L to own | flang-pixi |
+| Libraries | an `emscripten-wasm32` row in libs' target table, cross files, per-recipe fixes; R itself needs zlib, bzip2, xz, pcre2, and libpng, freetype and the cairo stack for graphics | M | libs-zig-pixi |
+| R | a fourth OS in build.zig; a hand-written config set (as Windows has); `bootstrap()` on a host R writing into the target library; base packages as side modules or linked in; the reference BLAS linked in place of the dispatcher; patch 0012 off; new patches: `sigsuspend`, `system()` policy, download hook | M to L | main |
+| Front end | none of ours: a `MAIN_MODULE` R and `libR` that webR's worker, r-main and xeus-r can load; `node Rscript.js` for tests | S | main |
+| Packages | rzig's wasm mode; a wasm column in the compatibility table | M | main, this lane |
+| Distribution | the `emscripten-wasm32` subdir on universe; optionally a CRAN-like `bin/emscripten/contrib/4.6` | S, last | lane |
+
+Said plainly: on the browser target the project goal "one toolchain,
+Zig" does not hold; Emscripten stays the linker and the C library. What
+Zig and this project bring is the build of R without autotools, the
+process-free patches, the host R, rzig, the static libraries and the
+reproducible channel. The README would list wasm as a seventh platform
+with its exceptions (no processes, no compiling in the browser, no
+threads).
+
+## What the most restrictive target teaches (the user's question, 2026-12-15)
+
+The user asked to use WebAssembly as the baseline: it is the most
+restrictive target in sight, so what it needs shows where the project
+names targets where it should name abilities, and what could change now
+without breaking the six platforms.
+
+**The principle.** Describe a target by what it can do, not by its name.
+Today a branch asks "is this Windows?" where it means "does this target
+have processes?", "can the build host run this target's R?", "which
+program links?". Wasm answers "no" or "something else" to all of them,
+so each such question shows up as a place to change. The six platforms
+keep their answers, so their builds do not move.
+
+What a target needs to declare (wasm's answer in brackets):
+
+| Ability | linux | macOS | Windows | wasm32-emscripten |
+|---|---|---|---|---|
+| processes (spawn, a shell for scripts) | yes | yes | yes, no `/bin/sh` | no |
+| the build host can run this target's R | yes, natively | yes (osx-64 under Rosetta) | yes (win-arm64 runs x64 under emulation) | no: a host R, or node for tests |
+| dynamic loading | `dlopen` | `dlopen` | `LoadLibrary` | Emscripten's `dlopen`, symbols must be visible (W-F3) |
+| threads, OpenMP | yes | yes | yes | no |
+| C library from | zig (glibc stubs, 2.17 floor) | the macOS SDK | zig (MinGW-w64) | emsdk's sysroot |
+| link driver | zig | zig + SDK paths | zig | `emcc` |
+| shared library form | `.so` | `.dylib` | `.dll` + import lib | `.so` side module |
+| R_HOME in a prefix | `lib/R` | `lib/R` | `Library/lib/R` | `lib/R` |
+| downloads | libcurl | libcurl | libcurl | the host's fetch |
+| Fortran | flang-zig | flang-zig | flang-zig | a patched flang (W-F5, W-F6) |
+| configuration source | captured configure run | captured | R's fixed headers, edited | hand-written |
+
+### Where the code names targets, and the change that names abilities
+
+Each row: the assumption, where it lives (read 2026-12-15 at `6ce8515`),
+the change, and whether the six platforms stay as they are.
+
+| ID | Assumption | Where | Change | Six platforms |
+|---|---|---|---|---|
+| T1 | A target is one of three OS names | build.zig `Os = enum { linux, macos, windows }` (`:82`), `error.UnsupportedOS` (`:528-535`), `UnsupportedArch` (`:601-608`); `platform`, `dylib_ext`, `config_dir`, `rhome` as switches (`:610-660`); 17 `switch (os)` lines and 41 `os ==`/`!=` tests in build.zig (grep) | One target record (a struct per row of a table): zig query, conda subdir, config directory, library suffix, R_HOME layout, and the abilities above. The switches read fields. A new target is a new row plus whatever its answers make new | unchanged: the six rows give today's values. Checked by building before and after the change at one path and comparing the installed tree: b17-repro measured two builds at one path as identical for the whole slim tree (2,020 of 2,020 files on linux-64, 2,000 on osx-arm64, 1,955 on win-64), so any changed byte is the refactor's |
+| T2 | The build host runs the R it builds | `bootstrap()` (`build.zig:6336-6788`) runs the new `bin/R` about 25 times; its last step runs Rscript | A `-Dhost-r=<path>` option: the R that runs the build-time R code, default the R just built. Lazy-load files go to the target library (webR's `emscripten-lazyload.diff` is the reference) | unchanged by default. A native build with `-Dhost-r` set to the same version's published R must give the same bytes: that is the test, and the same option is spike X2 (linux-aarch64 or win-arm64 R built on an x86_64 host) |
+| T3 | rzig's target is the OS and CPU rzig was built for | `rzig/target.zig:21-24` (`@compileError("rzig compiles for x86_64 and aarch64 only")`), `target.zig` `zig()` switch; `Ctx.Os.host` from `builtin.os.tag`; 84 `os.tag` uses in 19 rzig files | Split the host (where rzig runs: paths, spawning, file system) from the target (flags, suffixes, link rules), and read the target from the same table as T1, given at rzig's build. Each of the 84 uses is classed host or target | unchanged: on the six, host and target are the same row. Classing the 84 uses is the work; no rzig behavior changes until a row differs |
+| T4 | zig is the link driver | rzig's link path; zig-toolchain-core's link rules (`link_rules.zig` derives the OS from the triple, `osOf`) | The link driver as a target field (`zig` or `emcc`); the shared core already reads its target from a triple string, the natural place for that field and for the table of T1 (the three repositories then share one target list) | unchanged: `zig` on the six |
+| T5 | zig cc's defaults are the right defaults | W-F3: on wasm zig cc hides symbols by default and adds UBSan in debug mode | rzig names every such choice on every target: it already passes `-fno-sanitize=undefined` (`compiler.zig:265`); add the symbol visibility R packages expect, stated, not left to zig's per-target default | to check: `-fvisibility=default` is what the six get today without the flag (I); bindcheck (`bindcheck.zig:979`) already knows the hidden case. Same bytes before and after proves it |
+| T6 | R may start processes | R patch 0012 adds a fork path (spawnWait); `system()`, `system2()`, `Sys.which()` | One switch in our R, a `HAVE_PROCESSES`-style define from the target record: 0012 off, `system()` stops with one clear message, `Sys.which()` returns `""`. Patches 0002 to 0006 already remove process calls on every platform: keep writing patches that way (in R, not stubs) | unchanged: the define is on for the six |
+| T7 | Binary installs on linux go through `R CMD INSTALL` | R itself installs binaries in-process on macOS (`.install.macbinary`) and Windows (`unpackPkgZip`); linux and the `.conda` files of the channel step need a tar program (`R_INSTALL_TAR`, F22; F80 (6) for Windows) | One in-process binary install for every target (R code over `utils::untar` and a `.conda` reader), which wasm needs because it has no processes, and which removes the tar program F80 (6) waits for | new path beside the old; the old stays until the new one passes the channel tests of F79 to F81 |
+| T8 | BLAS is loaded at run time | libRblas's dispatcher `dlopen`s `R_ZIG_BLAS` or the reference BLAS (`zigbuild/rblas/dispatch.zig:466-495`) | A build option that links the reference BLAS in directly; the dispatcher stays the default where `dlopen` exists | unchanged by default; the option also serves fully static builds (spike X3, musl) |
+| T9 | A configuration comes from configure or from R's Windows headers | `gen-subst.sh:35-39` refuses any OS but linux and macOS; Windows is hand-made (`zigbuild/config/win-*/PROVENANCE`) | Write down the contract a config directory meets (its files, the keys build.zig reads, the variant flips `checkVariantConfig` checks), so a hand-written set for a new target is checked the same way as a captured one | unchanged: the check already runs on the six |
+| T10 | The variant table knows three flavors | slim, minimal, full (`zigbuild/config/*`, `-Dvariant`) | Abilities limit a variant: a target without threads drops OpenMP, one without libcurl drops the internet module, whatever the variant asks. minimal (no cairo, ICU, OpenMP, libdeflate) is already closest to wasm | unchanged: every ability is present on the six |
+| T11 | A platform list is written out in many places | pixi.toml `platforms` (several environments), recipe subdirs, `scripts/make-wheel.py` tags (`:65-87`, `:272-336`), `compat/channel.py` `ARCH` and `PREFIX`, libs `toolchain/src/target.zig:57-64`, flang-rt's cross block (`flang-rt-zig/recipe/build.sh:221-247`), CI matrices | One generated or checked list: each place reads the target table or a check fails when one place has a row the others lack | unchanged; the check finds today's deliberate differences (win-arm64's missing r-zig-tcltk until build 15, pixi.toml `:595` with five platforms) and records each as an exception |
+| T12 | Tests run the target's R on the runner | stress, recipe tests, `rscript-test.sh` | A runner prefix per target (none; Rosetta and x64 emulation already happen without one; `node` for wasm) used by every script that starts R | unchanged: the prefix is empty on the six |
+| T13 | Two toolchains never share an environment | W-F6: flang-zig and `flang_emscripten-wasm32` both own `bin/flang`; lld-zig and emscripten-core both own `bin/wasm-ld` | Target-prefixed tool names in our packages (flang-zig already ships `x86_64-conda-linux-gnu-flang.cfg`), plain names only as aliases, so a cross environment can hold the host's and the target's tools | unchanged for users of the plain names; flang-pixi's decision |
+| T14 | Our tools run where they are installed | W-F6: emscripten-forge's flang needs glibc 2.43 and declares nothing, so it installs and then fails | A check in each recipe that every executable's highest GLIBC symbol is at most the declared floor, and a `__glibc` run constraint that says it (our floor is 2.17; `make-wheel.py` already reads the highest GLIBC symbol for the wheel tag) | unchanged if every package already meets 2.17; the check makes it a test |
+
+### Order (I)
+
+1. **Now, no behavior change, each proved by same bytes:** T1 (the target
+   record in build.zig), T3's classing of host and target uses, T5
+   (stated visibility), T9 (the config contract), T11 (one checked
+   list), T14 (the glibc check). These are refactors and checks; the
+   test for each is that the six platforms build the same tree.
+2. **New options with the old default:** T2 (`-Dhost-r`), T6 (the
+   processes define), T8 (static reference BLAS), T10 (abilities limit
+   a variant), T12 (runner prefix). Each also serves a native goal:
+   X2's cross builds, musl (X3), a static R.
+3. **New paths beside old ones:** T7 (in-process binary install), T4
+   (the link driver field), T13 (prefixed tool names).
+4. **Wasm itself** (W-P1) then needs only its row, its config set, its
+   patches and its toolchain.
+
+What stays per-OS on purpose: Windows' front ends (Rterm, `Rgraphapp`,
+`R_ARCH` `/x64`), macOS's SDK lookup, Windows' `Library/` prefix and
+MinGW import libraries. They are facts of those systems; the record
+holds them as fields of their rows, not as branches spread through the
+build.
+
+## Decisions
+
+Open, for the user (2026-12-15). Recommended option first, marked ★.
+
+| ID | Question | Options |
+|---|---|---|
+| W-P1 | Scope | (a) ★ a spike first (W1, omega, about a week): R 4.6.2 with our patches built by build.zig for `emscripten-wasm32` with emscripten-forge's Emscripten and flang and our linux-64 R as host; success is `node Rscript.js -e 'sessionInfo(); summary(lm(...))'`, then 20 packages through an rzig wasm mode; numbers and a new menu after; (b) this record only, revisit after wave 19; (c) a full lane now, wasm as a seventh platform |
+| W-P2 | ABI to match | (a) ★ emscripten-forge's (Emscripten 6.0.8, conda, wasm32 and wasm64); (b) webR's (5.0.7, its 24,640 binaries); (c) Pyodide's (5.0.3, R inside Python in the browser) |
+| W-P3 | Fortran | (a) ★ emscripten-forge's `flang_emscripten-wasm32` for the spike, on omega (glibc 2.43), packages with cross-file COMMON blocks counted as known failures; flang-pixi decides later whether to own a wasm flang; (b) flang-pixi builds the WebAssembly target now, with webR's COMMON patch (its session's work) |
+| W-P4 | Upstream (P57 of feat-just-works says none now) | (a) ★ none; this record keeps the list of what could be proposed (W-F6's missing `__glibc` constraint, the process-free patches, the shared ABI); (b) the user opens a conversation with webR and emscripten-forge |
+| W-P5 | The target-neutral changes (T1 to T14) | (a) ★ step 1 of the order (T1, T3's classing, T5, T9, T11, T14) goes to the main session as a design item for the next wave, each change proved by an unchanged slim tree on the six platforms; steps 2 and 3 follow as their native uses come up (X2, X3, F80 (6)); (b) only with the wasm spike, if W-P1 is (a) or (c); (c) record only |
+
+## Tests run (2026-12-15)
+
+Scratch under the job's temporary directory on gamma; the Fortran checks
+on omega under `~/rz/wchk`, removed after. Toolchains: zig 0.17.1 and
+flang-zig 23.1.5 (universe, conda-forge); `emscripten_emscripten-wasm32`
+6.0.8 `ha770c72_4`, `emscripten-core` 6.0.8 `h7db64ff_4` and
+`flang_emscripten-wasm32` 23.1.6 `hb5feae5_0` from
+`https://prefix.dev/emscripten-forge/6x`; nodejs 26.14.0. Sources: a
+setjmp/longjmp test, a `dlopen` test, a C++ throw, a Fortran COMMON
+subroutine with a C caller, a BLOCK DATA unit, R 4.6.2's
+`src/library/stats/src/ppr.f`, and a side module with its host. Results
+are in W-F1 to W-F6.
+
+## Not verified
+
+- webR's Fortran history before LLVM flang beyond the gfortran and
+  DragonEgg route (no f2c found).
+- The exact module format of emscripten-forge's `-shared` package
+  libraries.
+- Zig master's libc++ for WASI (it may have dropped the WASI branch).
+- How many CRAN packages define a COMMON block in one file and use it in
+  another (W-F6's failure case).
+- C++ exceptions across zig-compiled objects linked by emcc (W-F3).
