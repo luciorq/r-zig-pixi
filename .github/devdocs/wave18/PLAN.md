@@ -51,6 +51,14 @@ inferred, **A** assumption.
 | W18-MS-D6 | rzig doing a package's build after configure | (a) everywhere; (b) never; **(c) only for packages on a list proven equal to make** | user (c), 2026-12-14 |
 | W18-MS-D7 | sh on Windows | **(a) busybox ash stays as sh.exe and bash.exe through wave 19; decided again on G1's numbers** | user (a), 2026-12-14 |
 | W18-MS-D8 | CA certificates on unix | (a) the bundle; (b) the system directory; **(c) both: R's curl gets CAINFO and CAPATH; ca-certificates a run dependency** | user (c), 2026-12-14 |
+| W18-L1 | libomp's lookups of host libarcher.so and libmemkind.so at the first parallel region | (a) `OMP_TOOL=${OMP_TOOL-disabled}` in etc/Renviron and a flang patch for libmemkind; **(b) a flang patch for both, no R-side setting (b1: no stopgap)**; (c) the Renviron line only; (d) record | user (b1), 2026-12-15 |
+| W18-N23 | the wrong 17-digit output on win-arm64 (N15-23) | (a) record; **(b) measure CRAN's win-arm64 R first, patch only if it prints otherwise**; (c) an R bug report | user (b), 2026-12-15 |
+| W18-N23-2 | after F14: CRAN prints the same digits | **(a) record as upstream R's**; (b) an R patch of our own; (c) a report to R | user (a), 2026-12-15 |
+| W18-N23-3 | bin/x64 on win-arm64 (F14) | **(a) no sub-architecture on win-arm64, as CRAN's R, in wave 19**; (b) keep and record | user (a), 2026-12-15 |
+| W18-U7 | the CP65000 (UTF-7) tail | **(a) record**; (b) an R patch; (c) upstream | user (a), 2026-12-15 |
+| W18-D2W | R CMD-only tools on Windows | **(a) busybox patch and pkgconf stay on the session's PATH**; (b) R CMD only, as on unix | user (a), 2026-12-15 |
+| W18-N158-D1 | mirror.zig's tries | **(a) each try a child process; https through a proxy refused**; (b) in-process | user (a), 2026-12-15 |
+| W18-L2 | libs-zig-pixi's #33 (zig-toolchain 0.3.0, 82 libraries, builds +1) | **(a) a relock PR after this wave, with flang's llvm-openmp 4 (W18-L1) and core v0.3.1 if out**; (b) in this wave; (c) wait for core v0.3.1 | user (a), 2026-12-15 |
 
 ## The list
 
@@ -98,6 +106,10 @@ inferred, **A** assumption.
 | F9 | V | R's `.vinstall_package_descriptions_as_RDS` rewrites a base package's Meta/package.rds only when it is not newer than DESCRIPTION; the step before it writes both. On linux the rewrite never happened; on Windows, whose file times tie, it sometimes rewrote methods' with a different References wrap. build.zig no longer runs the step; linux's packages are unchanged. |
 | F10 | V | rzig split a make variable, OBJECTS, with shell word rules, which dropped the backslashes of a Windows tempdir() path (`TMB::compile`); it now splits at blanks, as make does. |
 | F11 | V | Rcpp, cpp11, inline and rstan compile from a plain R session through rzig on linux-64, osx-arm64 and win-64; TMB on linux and macOS, and on Windows after F10; rextendr on linux and macOS (G11). |
+| F12 | V | PR #84's core CI: the unix `default` legs failed in verify-bundle.sh, which still wanted R CMD's PATH to start with bin/toolchain/usr/bin; G7 put bin/toolchain/rcmd first there (W18-MS-D2). The check now wants rcmd, then the build tools. Past it, on omega, tls-check.R still had build 17's CA rule (a directory alone under SSL_CERT_DIR); with W18-MS-D8 c a file and a directory are trusted together, and the checks now pair them. Its CONDA_PREFIX check flagged rzig's prefix maps of zig's lib dir, in the build env with conda-forge's zig (CI uses upstream zig); they are left out as the zig word is. |
+| F13 | V | PR #84's macos-latest leg: pkg-parity saw digest's `-ffile-prefix-map` words in another order on the two paths. rzig orders them by directory length (prefix_map.zig), and the package's temporary directory and rzig's zig cache differ in length between installs; pkg-parity now sorts those words before comparing. |
+| F14 | V | CRAN's R Core win-arm64 builds (R 4.5.3, R-devel r89353) print the same `%.17g` digits as r-zig on win-arm64 (1e-300 as 0.99999999999999947e-300): upstream R's (trio in a 64-bit long double). r-zig's win-arm64 R has bin/x64 and reports `aarch64-w64-mingw32/x64`; CRAN's has no sub-architecture. |
+| F15 | V | libomp looks up libarcher.so and libmemkind.so at the first parallel region, not at R's start; OMP_TOOL set inside the session removes the libarcher lookup only. flang's llvm-openmp 4 removes both (flang's trace); macOS has the libarcher lookup only, Windows neither (flang, from the binaries' strings). |
 
 ## Wave 19, planned
 
@@ -119,7 +131,9 @@ Carried from wave 18:
 - zig-openblas, after libs-zig-pixi's CONTRACT draft.
 - rextendr on Windows looks for Rtools (G11): a compat-table row, and
   r-zig's cargo linker setting in a plain Windows session.
-- the menus open at the end of wave 18: libomp's host lookups, the
-  17-digit output on win-arm64 (N15-23), the UTF-7 tail, the R CMD-only
-  tools on Windows.
+- the relock onto libs-zig-pixi's #33 and flang's llvm-openmp 4 /
+  flang-rt-zig 4 (W18-L2, W18-L1).
+- no bin/x64 sub-architecture on win-arm64 (W18-N23-3): build.zig,
+  rzig's R_ARCH default, runtime-expect/windows.txt, tested on the
+  win-arm64 VM.
 - ZT-174 (macOS `-g` links): upstream zig; recorded.
