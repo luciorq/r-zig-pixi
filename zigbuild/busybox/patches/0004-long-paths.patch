@@ -21,15 +21,23 @@ done in open(), fopen(), mkstemp(), stat() and lstat() (attributes, find
 data, the file's handle), opendir() (no length limit), unlink(),
 rmdir(), mkdir(), rename(), chmod(), access() and utimensat(): what rm,
 cp, mv, mkdir, find, ls, du, tar, touch, sed -i, test, cat and the
-shell's redirections use (F48). Not done: chdir(), as Windows keeps a
-current directory of at most MAX_PATH characters without the system
-setting (and starts no program in a longer one, F49), link(),
-symlink(), readlink() and realpath(). opendir() gets the \\?\ form
-through mingw_find_first_file(), a function with FEATURE_UTF8_MANIFEST
-only (busybox-w32's other configurations call FindFirstFileA there).
+shell's redirections use (F48); since wave 18 (backlog N15-7) also
+link() and symlink() (ln, ln -s: the link, and an absolute target),
+readlink() (readlink, and lstat() of a link) and realpath() (realpath,
+readlink -f), whose result can now be past MAX_PATH (from the wide
+GetFinalPathNameByHandleW() where the ANSI call has no room):
+realpath(path, NULL) returns it from malloc (POSIX.1-2008), which
+libbb's xmalloc_realpath() then calls as glibc's, and a caller's buffer
+gets ENAMETOOLONG for a result of PATH_MAX characters or more. Not done:
+chdir(), as Windows keeps a current directory of at most MAX_PATH
+characters without the system setting (and starts no program in a
+longer one, F49): `cd` into a longer directory stays a limit.
+opendir() gets the \\?\ form through mingw_find_first_file(), a
+function with FEATURE_UTF8_MANIFEST only (busybox-w32's other
+configurations call FindFirstFileA there).
 
 Applied by zigbuild/busybox/build.zig (patch.zig) to the release tarball.
-r-zig, 2026-12-01.
+r-zig, 2026-12-01; link, symlink, readlink and realpath 2026-12-14.
 
 --- a/win32/dirent.c
 +++ b/win32/dirent.c
@@ -303,7 +311,235 @@ r-zig, 2026-12-01.
  static char *gethomedir(void)
  {
  	static char *buf = NULL;
-@@ -1913,7 +2017,7 @@
+@@ -1473,16 +1577,23 @@
+ {
+ 	DECLARE_PROC_ADDR(BOOL, CreateHardLinkA, LPCSTR, LPCSTR,
+ 						LPSECURITY_ATTRIBUTES);
++	char *lold, *lnew;
++	int ret = 0;
+ 
+ 	if (!INIT_PROC_ADDR(kernel32.dll, CreateHardLinkA)) {
+ 		errno = ENOSYS;
+ 		return -1;
+ 	}
+-	if (!CreateHardLinkA(newpath, oldpath, NULL)) {
++	/* r-zig: and past MAX_PATH */
++	lold = long_path(oldpath);
++	lnew = long_path(newpath);
++	if (!CreateHardLinkA(lnew ?: newpath, lold ?: oldpath, NULL)) {
+ 		errno = err_win_to_posix();
+-		return -1;
++		ret = -1;
+ 	}
+-	return 0;
++	free_long_path(lold);
++	free_long_path(lnew);
++	return ret;
+ }
+ 
+ #ifndef SYMBOLIC_LINK_FLAG_DIRECTORY
+@@ -1496,7 +1607,8 @@
+ {
+ 	DWORD flag = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+ 	DECLARE_PROC_ADDR(BOOLEAN, CreateSymbolicLinkA, LPCSTR, LPCSTR, DWORD);
+-	char *targ, *relative = NULL;
++	char *targ, *relative = NULL, *llink, *ltarg;
++	int ret = 0;
+ 
+ 	if (!INIT_PROC_ADDR(kernel32.dll, CreateSymbolicLinkA)) {
+ 		errno = ENOSYS;
+@@ -1517,8 +1629,13 @@
+ 	targ = auto_string(strdup(target));
+ 	slash_to_bs(targ);
+ 
++	/* r-zig: a link past MAX_PATH, and an absolute target past it (a
++	 * relative target is kept as it is: Windows takes it from the
++	 * link's directory) */
++	llink = long_path(linkpath);
++	ltarg = is_relative_path(target) ? NULL : long_path(target);
+  retry:
+-	if (!CreateSymbolicLinkA(linkpath, targ, flag)) {
++	if (!CreateSymbolicLinkA(llink ?: linkpath, ltarg ?: targ, flag)) {
+ 		/* Old Windows versions see 'UNPRIVILEGED_CREATE' as an invalid
+ 		 * parameter.  Retry without it. */
+ 		if ((flag & SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) &&
+@@ -1527,9 +1644,11 @@
+ 			goto retry;
+ 		}
+ 		errno = err_win_to_posix();
+-		return -1;
++		ret = -1;
+ 	}
+-	return 0;
++	free_long_path(llink);
++	free_long_path(ltarg);
++	return ret;
+ }
+ 
+ /* Create a directory junction */
+@@ -1691,42 +1810,80 @@
+ 	return buf;
+ }
+ 
+-static char *resolve_symlinks(char *path)
++static wchar_t *normalize_ntpath(wchar_t *wbuf);
++
++/* r-zig: GetFinalPathNameByHandleW's path of h, normalized, in the ANSI
++ * code page, from malloc: for a path of MAX_PATH characters or more,
++ * which the ANSI call does not give */
++static char *final_path_long(HANDLE h)
++{
++	DECLARE_PROC_ADDR(DWORD, GetFinalPathNameByHandleW, HANDLE,
++						LPWSTR, DWORD, DWORD);
++	DWORD n, got;
++	wchar_t *wbuf, *w;
++	char *out = NULL;
++	int len;
++
++	if (!INIT_PROC_ADDR(kernel32.dll, GetFinalPathNameByHandleW))
++		return NULL;
++	n = GetFinalPathNameByHandleW(h, NULL, 0,
++						FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
++	if (n == 0)
++		return NULL;
++	wbuf = xmalloc(n * sizeof(wchar_t));
++	got = GetFinalPathNameByHandleW(h, wbuf, n,
++						FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
++	if (got != 0 && got < n) {
++		w = normalize_ntpath(wbuf);
++		len = WideCharToMultiByte(CP_ACP, 0, w, -1, NULL, 0, NULL, NULL);
++		if (len > 0) {
++			out = xmalloc(len);
++			WideCharToMultiByte(CP_ACP, 0, w, -1, out, len, NULL, NULL);
++		}
++	}
++	free(wbuf);
++	return out;
++}
++
++/* r-zig: the resolved path from malloc, of any length (realpath()) */
++static char *resolve_symlinks(const char *path)
+ {
+ 	HANDLE h;
+ 	DWORD status;
+-	char *ptr = NULL;
++	char buf[MAX_PATH];
++	char *ptr = NULL, *lpath;
+ 	DECLARE_PROC_ADDR(DWORD, GetFinalPathNameByHandleA, HANDLE,
+ 						LPSTR, DWORD, DWORD);
+ 	char *resolve = NULL;
+ 
+-	if (GetFileAttributesA(path) & FILE_ATTRIBUTE_REPARSE_POINT) {
++	lpath = long_path(path);
++	if (GetFileAttributesA(lpath ?: path) & FILE_ATTRIBUTE_REPARSE_POINT) {
+ 		resolve = xmalloc_follow_symlinks(path);
++		free_long_path(lpath);
+ 		if (!resolve)
+ 			return NULL;
++		lpath = long_path(resolve);
+ 	}
+ 
+ 	/* need a file handle to resolve symlinks */
+-	h = CreateFileA(resolve ?: path, 0, 0, NULL, OPEN_EXISTING,
++	h = CreateFileA(lpath ?: resolve ?: path, 0, 0, NULL, OPEN_EXISTING,
+ 				FILE_FLAG_BACKUP_SEMANTICS, NULL);
+ 	if (h != INVALID_HANDLE_VALUE) {
+ 		if (!INIT_PROC_ADDR(kernel32.dll, GetFinalPathNameByHandleA)) {
+-			if (resolve)
+-				strcpy(path, resolve);
+-			ptr = path;
++			ptr = xstrdup(resolve ?: path);
+ 			goto end;
+ 		}
+ 
+ 		/* normalize the path and return it on success */
+-		status = GetFinalPathNameByHandleA(h, path, MAX_PATH,
++		status = GetFinalPathNameByHandleA(h, buf, MAX_PATH,
+ 							FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
+ 		if (status != 0 && status < MAX_PATH) {
+-			ptr = normalize_ntpathA(path);
++			ptr = xstrdup(normalize_ntpathA(buf));
++			goto end;
++		} else if (status != 0 && (ptr = final_path_long(h))) {
+ 			goto end;
+ 		} else if (err_win_to_posix() == ENOSYS) {
+-			if (resolve)
+-				strcpy(path, resolve);
+-			ptr = path;
++			ptr = xstrdup(resolve ?: path);
+ 			goto end;
+ 		}
+ 	}
+@@ -1735,6 +1892,7 @@
+  end:
+ 	CloseHandle(h);
+ 	free(resolve);
++	free_long_path(lpath);
+ 	return ptr;
+ }
+ 
+@@ -1746,22 +1904,40 @@
+  *
+  * - resolve_symlinks checks that the file exists (by opening it) and
+  *   resolves symlinks by calling GetFinalPathNameByHandleA.
++ *
++ * r-zig: past MAX_PATH long_path() does the first stage (its \\?\ form
++ * is GetFullPathNameW's absolute path, as _fullpath's); a resolved_path
++ * of NULL gets a result from malloc (POSIX.1-2008), of any length, and a
++ * caller's buffer one of less than PATH_MAX characters, else
++ * ENAMETOOLONG.
+  */
+ char * FAST_FUNC realpath(const char *path, char *resolved_path)
+ {
+ 	char buffer[MAX_PATH];
+-	char *real_path;
++	char *real_path, *lpath;
+ 
+-	/* enforce glibc pre-2.3 behaviour */
+-	if (path == NULL || resolved_path == NULL) {
++	if (path == NULL) {
+ 		errno = EINVAL;
+ 		return NULL;
+ 	}
+ 
+-	if (_fullpath(buffer, path, MAX_PATH) &&
+-			(real_path=resolve_symlinks(buffer))) {
+-		return bs_to_slash_strip_slash(strcpy(resolved_path, real_path));
++	lpath = long_path(path);
++	if ((lpath || _fullpath(buffer, path, MAX_PATH)) &&
++			(real_path=resolve_symlinks(lpath ?: buffer))) {
++		free_long_path(lpath);
++		bs_to_slash_strip_slash(real_path);
++		if (resolved_path == NULL)
++			return real_path;
++		if (strlen(real_path) >= PATH_MAX) {
++			free(real_path);
++			errno = ENAMETOOLONG;
++			return NULL;
++		}
++		strcpy(resolved_path, real_path);
++		free(real_path);
++		return resolved_path;
+ 	}
++	free_long_path(lpath);
+ 	return NULL;
+ }
+ 
+@@ -1819,9 +1995,12 @@
+ 	HANDLE h;
+ 	char *buf;
+ 	int bufsiz;
++	/* r-zig: and past MAX_PATH */
++	char *lpath = long_path(pathname);
+ 
+-	h = CreateFile(pathname, 0, 0, NULL, OPEN_EXISTING,
++	h = CreateFile(lpath ?: pathname, 0, 0, NULL, OPEN_EXISTING,
+ 				FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS, NULL);
++	free_long_path(lpath);
+ 	if (h != INVALID_HANDLE_VALUE) {
+ 		DWORD nbytes;
+ 		BYTE rbuf[MAXIMUM_REPARSE_DATA_BUFFER_SIZE];
+@@ -1913,7 +2092,7 @@
  }
  
  #undef mkdir
@@ -312,7 +548,7 @@ r-zig, 2026-12-01.
  {
  	int ret;
  	struct stat st;
-@@ -1930,6 +2034,16 @@
+@@ -1930,6 +2109,16 @@
  	return ret;
  }
  
@@ -329,7 +565,7 @@ r-zig, 2026-12-01.
  #undef chdir
  int FAST_FUNC mingw_chdir(const char *dirname)
  {
-@@ -1953,10 +2067,18 @@
+@@ -1953,10 +2142,18 @@
  #undef chmod
  int FAST_FUNC mingw_chmod(const char *path, int mode)
  {
@@ -349,7 +585,7 @@ r-zig, 2026-12-01.
  }
  
  int fcntl(int fd, int cmd, ...)
-@@ -2004,7 +2126,7 @@
+@@ -2004,7 +2201,7 @@
  
  #undef unlink
  #undef rmdir
@@ -358,7 +594,7 @@ r-zig, 2026-12-01.
  {
  	int ret;
  
-@@ -2022,6 +2144,16 @@
+@@ -2022,6 +2219,16 @@
  	return ret;
  }
  
@@ -375,7 +611,7 @@ r-zig, 2026-12-01.
  struct pagefile_info {
  	SIZE_T total;
  	SIZE_T in_use;
-@@ -2167,7 +2299,7 @@
+@@ -2167,7 +2374,7 @@
  }
  
  #undef access
@@ -384,7 +620,7 @@ r-zig, 2026-12-01.
  {
  	int ret;
  	struct stat s;
-@@ -2193,7 +2325,17 @@
+@@ -2193,7 +2400,17 @@
  	return ret;
  }
  
@@ -403,7 +639,7 @@ r-zig, 2026-12-01.
  {
  	/* On Linux rmdir(2) doesn't remove symlinks */
  	if (is_symlink(path)) {
-@@ -2206,6 +2348,16 @@
+@@ -2206,6 +2423,16 @@
  	return rmdir(path);
  }
  
@@ -420,3 +656,21 @@ r-zig, 2026-12-01.
  void mingw_sync(void)
  {
  	HANDLE h;
+--- a/libbb/xreadlink.c
++++ b/libbb/xreadlink.c
+@@ -119,10 +119,13 @@
+ /* NB: uclibc also defines __GLIBC__
+  * Therefore the test "if glibc, or uclibc >= 0.9.31" looks a bit weird:
+  */
+-#if defined(__GLIBC__) && \
+-    (!defined(__UCLIBC__) || UCLIBC_VERSION >= KERNEL_VERSION(0, 9, 31))
++#if (defined(__GLIBC__) && \
++    (!defined(__UCLIBC__) || UCLIBC_VERSION >= KERNEL_VERSION(0, 9, 31))) || \
++    ENABLE_PLATFORM_MINGW32
+ 	/* glibc provides a non-standard extension */
+ 	/* new: POSIX.1-2008 specifies this behavior as well */
++	/* r-zig: and busybox-w32's realpath() (win32/mingw.c), for a
++	 * result past MAX_PATH */
+ 	return realpath(path, NULL);
+ #else
+ 	char buf[PATH_MAX+1];

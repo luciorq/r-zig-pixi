@@ -535,7 +535,8 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
 /// 2.17, macOS 13.0, baseline CPU; Windows: the GNU ABI), on both
 /// channels, as usr/bin/make (backlog L7; Windows make.exe, since build 15:
 /// m2-make until then, b13-build D12); LICENSES/make/: COPYING (Windows
-/// also the mingw-w64 CRT's, which zig links into every exe), r-zig's
+/// also the mingw-w64 CRT's, which zig links into every exe, and r-zig's
+/// Zig sources make.exe links, zig/), r-zig's
 /// patches (patches/, make.patches) and SOURCE, where its source is
 /// (GPL-3.0-or-later: the exact tarball, which SOURCES names with its
 /// sha256, and those patches are the complete source), as
@@ -568,10 +569,13 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
         \\  {s}
         \\  sha256 {s}
         \\with r-zig's patches in patches/ beside this file applied in name
-        \\order (make for Windows' shell lists as unix make's; each says
-        \\what it changes and why). The configuration (zigbuild/make/config/;
-        \\Windows: the tarball's src/config.h.W32) and the build script are
-        \\in r-zig's repository and its conda recipe's source:
+        \\order (make for Windows' shell lists as unix make's; paths past
+        \\MAX_PATH on Windows; each says what it changes and why), and on
+        \\Windows r-zig's Zig sources in zig/ beside it, which make.exe
+        \\links (opendir and readdir, and the \\?\ form of a long path).
+        \\The configuration (zigbuild/make/config/; Windows: the tarball's
+        \\src/config.h.W32) and the build script are in r-zig's repository
+        \\and its conda recipe's source:
         \\  {s}
         \\
     , .{ name, make.version, make.url, make.sha256, "https://github.com/luciorq/r-zig-pixi" }));
@@ -583,6 +587,12 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
         if (!pathExists(io, file)) return fail("make: {s} is missing (LICENSES/make/{s})", .{ file, p });
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/make/{s}", .{p})).step);
     }
+    // Windows: r-zig's Zig sources make.exe links, part of its source
+    if (host.os.tag == .windows) for (make.windows_zig) |z| {
+        const file = b.fmt("{s}/{s}", .{ patch_dir, z });
+        if (!pathExists(io, file)) return fail("make: {s} is missing (LICENSES/make/zig/)", .{file});
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/make/zig/{s}", .{std.fs.path.basename(z)})).step);
+    };
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "make",
@@ -606,8 +616,9 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
 /// r_zig_zip path dependency) for this machine at R's floors, as make's,
 /// on both channels, as usr/bin/zip (Windows zip.exe, b14-l4 U4; linux
 /// and macOS since build 15, WD11 a); LICENSES/zip/: its LICENSE (Windows
-/// also the mingw-w64 CRT's); and the record SOURCES writes for it, as
-/// installMake's. The source: `dir` (-Dzip, the conda build's unpacked
+/// also the mingw-w64 CRT's, r-zig's patches (patches/, zip.patches), the
+/// Zig source they call (zig/) and SOURCE, which says so); and the record
+/// SOURCES writes for it, as installMake's. The source: `dir` (-Dzip, the conda build's unpacked
 /// source), else build.zig.zon's lazy `zip`.
 fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
     const arena = b.allocator;
@@ -625,8 +636,35 @@ fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]co
     const license = b.fmt("{s}/LICENSE", .{abs});
     if (!pathExists(io, license)) return fail("zip: {s} is missing (LICENSES/zip/LICENSE)", .{license});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(license), dest, "LICENSES/zip/LICENSE").step);
-    if (host.os.tag == .windows)
+    if (host.os.tag == .windows) {
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING"), dest, "LICENSES/zip/mingw-w64-crt-COPYING").step);
+        // r-zig's patches to zip for Windows and the Zig source they call
+        // (zip.patches, zip.windows_zig), and SOURCE, which says so: the
+        // license asks that an altered version be marked as one
+        const zip_dir = b.fmt("{s}/../zip", .{try buildRoot(b, io)});
+        for (zip.patches ++ zip.windows_zig) |p| {
+            const file = b.fmt("{s}/{s}", .{ zip_dir, p });
+            if (!pathExists(io, file)) return fail("zip: {s} is missing (LICENSES/zip/)", .{file});
+            const to = if (mem.endsWith(u8, p, ".zig")) b.fmt("zig/{s}", .{std.fs.path.basename(p)}) else p;
+            b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/zip/{s}", .{to})).step);
+        }
+        const source_note = b.addWriteFiles().add("SOURCE", b.fmt(
+            \\{s} in bin/, which SOURCES (beside LICENSES/) lists under zip,
+            \\is Info-ZIP zip {s} (LICENSE), altered and built with zig by
+            \\r-zig's zigbuild/zip/build.zig: not the original from Info-ZIP.
+            \\Its source is this release tarball
+            \\  {s}
+            \\  sha256 {s}
+            \\with r-zig's patches in patches/ beside this file applied in name
+            \\order (paths past MAX_PATH; each says what it changes and why),
+            \\and r-zig's Zig source in zig/ beside it, which zip.exe links.
+            \\The build script is in r-zig's repository and its conda recipe's
+            \\source:
+            \\  {s}
+            \\
+        , .{ name, zip.version, zip.url, zip.sha256, "https://github.com/luciorq/r-zig-pixi" }));
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(source_note, dest, "LICENSES/zip/SOURCE").step);
+    }
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "zip",
@@ -781,7 +819,8 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8) !*const conda.Record {
 /// standalone archive, r-zig-build-tools, the wheel), from this build
 /// alone. rzig's build.zig is outside this build root, which cannot import
 /// it, so its module setup is repeated: main.zig with build_options'
-/// r_version and the macho_exports and zig_toolchain_core modules. Its
+/// r_version and the macho_exports, zig_toolchain_core and patcher_gnu
+/// (zigbuild/patcher/gnu.zig, the patch applet's) modules. Its
 /// record is r-zig's own (`own`, ownRecord).
 fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record) ![]const BuiltFile {
     const version = r_version orelse {
@@ -800,6 +839,7 @@ fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const
     mod.addOptions("build_options", options);
     mod.addAnonymousImport("macho_exports", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../macho_exports.zig", .{rzig_dir})) });
     mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../vendor/zig-toolchain-core/src/root.zig", .{rzig_dir})) });
+    mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../patcher/gnu.zig", .{rzig_dir})) });
     const bin = b.addExecutable(.{ .name = "rzig", .root_module = mod }).getEmittedBin();
     const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, "bin/dlltool.exe").step);

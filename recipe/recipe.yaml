@@ -1179,8 +1179,14 @@ outputs:
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/SOURCE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/mingw-w64-crt-COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/patches/0002-long-paths.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/zig/dirent.zig
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/zig/longpath.zig
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/zip/SOURCE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/mingw-w64-crt-COPYING
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/zip/patches/0001-long-paths.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/zip/zig/longpath.zig
                   - Library/lib/R/bin/toolchain/usr/LICENSES/pkgconf/COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/pkgconf/mingw-w64-crt-COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/r-zig/LICENSE
@@ -1191,6 +1197,7 @@ outputs:
                   - lib/R/bin/toolchain/usr/LICENSES/make/COPYING
                   - lib/R/bin/toolchain/usr/LICENSES/make/SOURCE
                   - lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
+                  - lib/R/bin/toolchain/usr/LICENSES/make/patches/0002-long-paths.patch
                   - lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
             not_exists:
               # unix: only usr/ under lib/R (the base's files stay r-zig-slim's)

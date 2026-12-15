@@ -300,11 +300,12 @@ the environment (`pixi shell`, `conda activate`) or start R with
   `LIBRARY_PATH`. Neither R's install path nor that environment's path
   may contain spaces (pkg-config escapes them, and some packages'
   scripts then split), and keep R's install path and `TMPDIR` short:
-  busybox takes paths past Windows' 260 characters (r-zig's patch 0004,
-  build 15: a package's `rm -Rf` of a deep cargo target directory needs
-  it), but make stops reading a directory past them, zip leaves such
-  files out, and R itself takes them only with Windows' long-path
-  setting (`LongPathsEnabled`) on.
+  busybox, make and zip take paths past Windows' 260 characters with
+  Windows' long-path setting (`LongPathsEnabled`) off or on (r-zig's
+  patches; a package's deep cargo target directory needs them), but no
+  program starts in a current directory that long, so `cd` and
+  `make -C` into one fail, and R itself takes such paths only with that
+  setting on.
 - From Git Bash on Windows (`MSYSTEM=MINGW64`), `R CMD` still puts the
   build tools first on `PATH`, and configure scripts run busybox's sh,
   not Git's bash; packages build either way. Run builds from R
