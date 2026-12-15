@@ -235,3 +235,26 @@ if (!windows) {
               !dir.exists(file.path(lib, "rzigsrc")))
     cat("base: a zig that is not R's stops as a package that cannot be built: OK\n")
 }
+## rzig as patch (wave 18 G7, decision D2 b): R CMD finds it first on its
+## PATH (etc/Rcmd_environ), in R_HOME/bin/toolchain/rcmd, and it applies a
+## unified diff; an R session started from here has no such directory on
+## its PATH (etc/Renviron)
+if (!windows) {
+    rcmd <- normalizePath(file.path(tc, "rcmd"))
+    stopifnot(file.exists(file.path(rcmd, "patch")))
+    narrow(usr_bin = TRUE)
+    r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "patch", "--version"))
+    stopifnot(r$status == 0L, startsWith(r$out[1L], "patch (r-zig rzig)"))
+    pd <- file.path(d, "patchme"); dir.create(pd)
+    writeLines(c("one", "two", "three"), file.path(pd, "f.txt"))
+    writeLines(c("--- a/f.txt", "+++ b/f.txt", "@@ -1,3 +1,3 @@", " one", "-two", "+TWO", " three"),
+               file.path(d, "f.diff"))
+    r <- run_to(file.path(R.home("bin"), "R"),
+                c("CMD", "patch", "-p1", "-d", shQuote(pd), "-i", shQuote(file.path(d, "f.diff"))))
+    stopifnot(r$status == 0L, identical(readLines(file.path(pd, "f.txt")), c("one", "TWO", "three")))
+    r <- run_to(file.path(R.home("bin"), "Rscript"), c("-e", shQuote("cat(Sys.getenv('PATH'))")))
+    stopifnot(r$status == 0L,
+              !(rcmd %in% normalizePath(strsplit(paste(r$out, collapse = ""), ":", fixed = TRUE)[[1L]], mustWork = FALSE)))
+    narrow()
+    cat("base: rzig as patch, on R CMD's PATH only: OK\n")
+}

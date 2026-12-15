@@ -28,6 +28,9 @@
 //!                     R CMD's dispatch, patch 0010)
 //!   rzig bindcheck ... Mach-O images' bound pointer slots, as dyld will
 //!                     load them (bindcheck.zig, b16 T2)
+//!   patch, rzig patch  unified diffs by GNU patch's rules
+//!                     (patch_applet.zig; linux and macOS install it for
+//!                     R CMD only, wave 18 G7)
 //!
 //! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
 //! rzig's own archiver beside them, which is how Go finds its archiver,
@@ -190,6 +193,7 @@ const bindcheck = @import("bindcheck.zig");
 const ziglibs = @import("ziglibs.zig");
 const libcxx_guard = @import("libcxx_guard.zig");
 const zig_cache = @import("zig_cache.zig");
+const patch_applet = @import("patch_applet.zig");
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
 pub const panic = crash.panic;
@@ -250,6 +254,7 @@ const Subcommand = enum {
     config,
     bindcheck,
     @"zlib-pc",
+    patch,
 
     fn fromName(name: []const u8) ?Subcommand {
         return std.meta.stringToEnum(Subcommand, name);
@@ -267,6 +272,7 @@ const usage =
     \\       rzig config [options] [VAR]   (R CMD config)
     \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
     \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
+    \\       patch|rzig patch [options] [file [patchfile]]   (patch --help)
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
     \\
 ;
@@ -281,6 +287,8 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     const arg0 = args[0];
+    // patch: the applet by its name (patch_applet.zig)
+    if (mem.eql(u8, toolName(arg0), "patch")) return patch_applet.run(io, arena, init.environ_map, arg0, args[1..]);
     // the name without directory or extension (gcc.exe is gcc)
     var tool = Tool.fromName(toolName(args[0]));
     // R on Windows starts programs by the 8.3 short form of their path
@@ -309,6 +317,7 @@ pub fn main(init: std.process.Init) !u8 {
                 .config => @import("config.zig").run(&ctx, args[2..]),
                 .bindcheck => bindcheck.run(&ctx, args[2..]),
                 .@"zlib-pc" => ziglibs.zlibPcRun(&ctx),
+                .patch => patch_applet.run(io, arena, init.environ_map, "patch", args[2..]),
             };
         }
         tool = Tool.fromName(toolName(args[1]));
@@ -879,6 +888,7 @@ test {
     _ = @import("ziglibs.zig");
     _ = libcxx_guard;
     _ = zig_cache;
+    _ = patch_applet;
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {

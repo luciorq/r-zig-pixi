@@ -1073,6 +1073,50 @@ const test_p2 =
     \\
 ;
 
+test "the series is strict: no hunk applies by fuzz or by the nearest of several matches (G7)" {
+    // patch.apply takes no options: nothing in a patch, the series or the
+    // environment turns on what the patch applet (zigbuild/patcher/gnu.zig)
+    // does, an offset search and fuzz
+    comptime std.debug.assert(@typeInfo(@TypeOf(patch.apply)).@"fn".param_types.len == 3);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try testSource(ar, io, tmp.dir);
+    try tmp.dir.createDirPath(io, "patches");
+    const root = try tmp.dir.realPathFileAlloc(io, ".", ar);
+    const o: Options = .{
+        .tarball = try std.fmt.allocPrint(ar, "{s}/R-9.9.9.tar.gz", .{root}),
+        .checksum_file = try std.fmt.allocPrint(ar, "{s}/R-9.9.9.sha256", .{root}),
+        .src_dir = try std.fmt.allocPrint(ar, "{s}/R-9.9.9", .{root}),
+        .patch_dir = try std.fmt.allocPrint(ar, "{s}/patches", .{root}),
+        .urls = &.{},
+    };
+    var env: std.process.Environ.Map = .init(ar);
+    // a context line the tree does not have: GNU patch applies it with
+    // fuzz 1 (gnu.zig's test of the same hunk)
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0001-fuzz.patch", .data = test_fuzz });
+    try testing.expectEqual(@as(u8, 1), try prepare(ar, io, &env, o));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(io, "R-9.9.9/" ++ rsource.stamp_name, .{}));
+    // a hunk away from its line whose text is there twice: GNU patch takes
+    // the nearer one (offset -1)
+    try tmp.dir.deleteFile(io, "patches/0001-fuzz.patch");
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0001-more.patch", .data = "--- a/a.txt\n+++ b/a.txt\n@@ -3,1 +3,3 @@\n three\n+one\n+two\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0002-offset.patch", .data = test_offset });
+    try testing.expectEqual(@as(u8, 1), try prepare(ar, io, &env, o));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(io, "R-9.9.9/" ++ rsource.stamp_name, .{}));
+    // the same at its own line: applied
+    try tmp.dir.writeFile(io, .{ .sub_path = "patches/0002-offset.patch", .data = "--- a/a.txt\n+++ b/a.txt\n@@ -2,1 +2,1 @@\n-two\n+TWO\n" });
+    try testing.expectEqual(@as(u8, 0), try prepare(ar, io, &env, o));
+    try testing.expectEqualStrings("one\nTWO\nthree\none\ntwo\n", try tmp.dir.readFileAlloc(io, "R-9.9.9/a.txt", ar, .limited(100)));
+}
+
+/// gnu.zig's tests apply these two with fuzz 1 and at offset -1.
+const test_fuzz = "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n ONE\n-two\n+TWO\n three\n";
+const test_offset = "--- a/a.txt\n+++ b/a.txt\n@@ -3,1 +3,1 @@\n-two\n+TWO\n";
+
 test "prepare: extracted and patched; applied: untouched; a changed series: extracted again; a failing hunk: no stamp" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

@@ -221,6 +221,13 @@ for t in $tc_names; do
     exit 1
   fi
 done
+# rzig as R CMD's patch on linux and macOS (base_extra_files; build.zig's
+# rcmd_tools_dir; wave 18 G7): the same rzig
+case "$PLAT" in
+  linux-*|osx-*)
+    same_rzig "$TREE/$tc_dir/rcmd/patch" "$TREE/$tc_dir/${tc_names%% *}" ||
+      { echo "error: $tc_dir/rcmd/patch is missing or not the same rzig as the rest (wave 18 G7)" >&2; exit 1; } ;;
+esac
 
 # No utils/iconvlist on any OS: iconvlist() returns the linked converter's
 # own list (HAVE_ICONVLIST, which build.zig requires of every config), and
@@ -602,11 +609,14 @@ else
   rz_d="$(mktemp -d)"
   mkdir -p "$rz_d/lib/R" "$rz_d/zig-libs/$zl_triple/lib/pkgconfig" "$rz_d/zig-libs/$zl_triple/bin"
   rz_z="$rz_d/lib/R/../../zig-libs/$zl_triple"
+  # R CMD's own tools (rzig as patch), first on every R CMD PATH below,
+  # once (wave 18 G7, decision D2 b)
+  rz_r="$rz_d/lib/R/bin/toolchain/rcmd"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_z/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_r:$rz_z/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|unset|/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|unset|$rz_r:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"
   # R_ZIG_EXTRA_ENV's zig-libs .pc files after R's own (wave 17: the
   # compile tree, whose R_HOME has no zig-libs beside it), once
@@ -624,33 +634,33 @@ else
   # the switch, whose tools are the environments' (w18 M1 F3: protoc)
   mkdir -p "$rz_d/x/zig-libs/$zl_triple/bin"
   rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "/R/bin/toolchain/rcmd:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "/p" ] || bad="$bad
+  [ "$rz_got" = "/R/bin/toolchain/rcmd:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin and R_ZIG_ENV_LIBS=1 gives R CMD PATH '$rz_got'"
   # after etc/Renviron's tools: R's own tools, R's env's zig-libs bin,
   # R_ZIG_EXTRA_ENV's, the rest (as Windows' Rcmd_environ)
   rz_t="$rz_d/lib/R/bin/toolchain/usr/bin:$rz_d/lib/R/bin/toolchain/cmake/bin:/T/lib/R/bin/toolchain/usr/bin"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" R_ZIG_TOOLCHAIN_ROOT=/T PATH="$rz_t:/p" R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ after etc/Renviron's tools gives R CMD PATH '$rz_got'"
   # PATH that is the tools alone, and an empty PATH: no empty element
   # (SEC-1)
   rz_got=$(env -i R_HOME="$rz_d/lib/R" R_ZIG_TOOLCHAIN_ROOT=/T PATH="$rz_t" R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin" ] || bad="$bad
   $rh/etc/Rcmd_environ with PATH = etc/Renviron's tools alone gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH= "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z/bin" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_z/bin" ] || bad="$bad
   $rh/etc/Rcmd_environ with an empty PATH gives R CMD PATH '$rz_got'"
   rm -rf "$rz_d/x/zig-libs/$zl_triple/bin"
   # the *-config shims (B16-D69): last on R CMD's PATH, not under the switch
   mkdir -p "$rz_d/lib/R/share/zig-config"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config and R_ZIG_ENV_LIBS=yes gives R CMD PATH '$rz_got'"
   # the switch on: `rzig zlib-pc`'s directory (zig-zlib's zlib.pc alone)
   # first on PKG_CONFIG_PATH, once; nothing with the switch off (D10)
@@ -700,7 +710,7 @@ else
   $rh/share/zig-config/gdal-config --dep-libs gives '$rz_got'"
   rm -rf "$rz_d"
   rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
-  [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/p" ] || bad="$bad
+  [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/R/bin/toolchain/rcmd:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ without zig-libs changes R CMD's PKG_CONFIG_PATH or PATH: '$rz_got'"
   # r-zig.cmake: zig-libs on CMAKE_PREFIX_PATH, R's env's first, unless the switch
   has_line "$TREE/$rh/etc/r-zig.cmake" "  list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&

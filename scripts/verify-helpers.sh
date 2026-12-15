@@ -86,16 +86,19 @@ link_object() {
 # libstdcxx-shim/, which every C++ compile under R_ZIG_ENV_LIBS takes
 # (rzig's libstdcxx.zig; feat-linux-libstdcxx), and cxx_libcxx.o, the C++
 # runtime marker rzig adds to C++ links with zig's libc++ (rzig's
-# build.zig markerObject; b16 T9, B16-D54); none on macOS and Windows
+# build.zig markerObject; b16 T9, B16-D54); none on Windows
 # (Windows' usr/bin/dlltool.exe, rzig for rustc, is the build-tools
 # group's since backlog N15-17: zigbuild/toolchain/build.zig's
-# installDlltool). The checks that
+# installDlltool). On linux and macOS rzig's copy rcmd/patch, R CMD's
+# own tools, first on R CMD's PATH only (build.zig's rcmd_tools_dir; wave
+# 18 G7, decision D2 b). The checks that
 # the base holds nothing more (verify-tree.sh, verify-bundle.sh,
 # wheel-test.sh, the recipe's package_contents and test-preflight.R)
 # allow these and no other.
 base_extra_files() {
   case "$PLAT" in
-    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;;
+    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h rcmd/patch" ;;
+    osx-*) echo "rcmd/patch" ;;
   esac
 }
 

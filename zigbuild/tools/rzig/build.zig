@@ -76,6 +76,7 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
     addCore(b, dir, mod);
+    addPatcher(b, dir, mod);
     const exe = b.addExecutable(.{ .name = "rzig", .root_module = mod });
     var bin = exe.getEmittedBin();
     if (target.result.os.tag == .macos) {
@@ -202,6 +203,13 @@ fn addMachoExports(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Modul
     mod.addAnonymousImport("macho_exports", .{ .root_source_file = dir.path(b, "../macho_exports.zig") });
 }
 
+/// zigbuild/patcher/gnu.zig (with the patch.zig beside it) as the module
+/// `patcher_gnu`: GNU patch's rules, for the patch applet
+/// (patch_applet.zig, wave 18 G7).
+fn addPatcher(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) void {
+    mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = dir.path(b, "../../patcher/gnu.zig") });
+}
+
 /// The vendored zig-toolchain-core's root, beside setjmp_shim.
 pub const core_root = "../../vendor/zig-toolchain-core/src/root.zig";
 
@@ -228,6 +236,7 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
     addCore(b, dir, mod);
+    addPatcher(b, dir, mod);
     // config.zig's tests read R's Windows Makeconf template as build.zig
     // installs it (its LOCAL_SOFT and R_TOOLS_SOFT lines)
     mod.addAnonymousImport("makeconf_win", .{ .root_source_file = dir.path(b, "../../config/win-common/Makeconf.win") });

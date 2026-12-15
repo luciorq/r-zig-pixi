@@ -940,6 +940,9 @@ outputs:
                 else:
                   - lib/R/bin/toolchain/rzig
                   - lib/R/bin/toolchain/zig-cc
+                  # rzig as patch, R CMD's only (build.zig's
+                  # rcmd_tools_dir; wave 18 G7, decision D2 b)
+                  - lib/R/bin/toolchain/rcmd/patch
                   - lib/R/share/zig/rpkg/build_t2.zig
               - if: linux
                 then:

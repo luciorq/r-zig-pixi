@@ -272,6 +272,14 @@ the environment (`pixi shell`, `conda activate`) or start R with
   naming `-lws2_32` (ragg with a conda environment's libraries) links
   (whether Rtools' libraries bring it for CRAN is not verified). A DLL
   imports from it only what it calls.
+- On linux and macOS, `R CMD` (and so `install.packages()` of a source
+  package) finds r-zig's `patch` first on `PATH`
+  (`R_HOME/bin/toolchain/rcmd`): rzig, which applies unified diffs by
+  GNU patch 2.8's rules (offset, fuzz, `.orig` and `.rej` files, exit
+  status 1 and 2). It knows GNU patch's common options; any other option
+  (context or ed diffs, `-o`, `-D`, merging) stops with exit status 2
+  and names the option. A plain R session's `system("patch ...")` gets
+  the host's, as with CRAN's R. On Windows `patch` is busybox's.
 - On Windows, `pkg-config` and `pkgconf` are pkgconf 3.0.11, built from
   source with zig into `R_HOME/bin/toolchain/usr/bin` (the build tools,
   on both channels). Under `R CMD`, R's `etc\Rcmd_environ` puts

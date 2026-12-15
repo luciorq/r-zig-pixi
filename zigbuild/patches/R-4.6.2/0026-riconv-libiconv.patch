@@ -1,4 +1,4 @@
-Windows: Riconv.dll is GNU libiconv, so R maps "utf8" and CP65001 itself
+Windows: Riconv.dll is GNU libiconv, so R maps "utf8" and Windows' CP<n> names itself
 
 One R on Windows (wave 18, WIN-1 b): build.zig builds Riconv.dll from
 libs-zig-pixi's zig-libiconv 1.18 (the same build as unix's: 672
@@ -6,16 +6,28 @@ names, CP1250-1258, CP437/850/852/866, CP932/936/949/950, CP54936,
 UTF-16*, UCS-2*, UTF-32*) in place of R's src/extra/win_iconv.
 R.dll imports the same names from it (src/gnuwin32/fixed/h/iconv.h:
 libiconv_open, libiconv, libiconv_close, libiconvlist), so R's C code
-is unchanged but here: win_iconv took "utf8" and "CP65001" as UTF-8, and
-Riconv_open's Win32 branch relied on that ("These two support "utf8"";
-"" is CP<localeCP>, CP65001 in R's UTF-8 locale, R's default on Windows
-since 4.2). GNU libiconv knows neither name (its CP list has no 65001:
-R stopped at startup, "unsupported conversion from '' in codepage
-65001"), so the branch maps both, and "" in a CP65001 locale, to
-"UTF-8", as the unix branch below maps "utf8". Code pages
-outside libiconv's list (win_iconv took any the OS has, through
-MultiByteToWideChar) now fail at iconv_open; the wave 18 record lists
-them. extSoftVersion()'s "iconv" reads libiconv's own version from
+is unchanged but here: win_iconv took "utf8" as UTF-8 and any "CP<n>"
+Windows has (through MultiByteToWideChar), and Riconv_open's Win32
+branch relied on that ("These two support "utf8""; "" is
+CP<localeCP>, CP65001 in R's UTF-8 locale, R's default on Windows
+since 4.2). GNU libiconv knows "utf8" by no name and many CP<n> by
+other names (CP65001 not at all: R stopped at startup, "unsupported
+conversion from '' in codepage 65001"). So the branch maps "utf8",
+and each CP<n> that build 17's win_iconv accepted and that libiconv
+has under another name, to libiconv's name of the same encoding (the
+encoding Microsoft's code page table names for <n>): CP65001 UTF-8,
+CP65000 UTF-7, CP1200/1201 UTF-16LE/BE, CP12000/12001 UTF-32LE/BE,
+CP20127 ASCII, CP20866 KOI8-R, CP21866 KOI8-U, CP28591-28605
+ISO-8859-n, CP38598 ISO-8859-8, CP20932 and CP51932 EUC-JP, CP51949
+EUC-KR, CP20936 GB2312, CP52936 HZ, CP54936 GB18030, CP50220
+ISO-2022-JP, CP50225 ISO-2022-KR, the Mac code pages (CP10000
+MACINTOSH ...) and the IBM EBCDIC ones (CP37 CP037, CP1140-1149
+IBM-1140-1149, CP20273 IBM273 ...). The code pages with no equal in
+libiconv (Arabic DOS 708/720, CNS and other Taiwan sets, IA5, T.61,
+ISO 6937, EBCDIC 290, 420, 833, the Mac CJK sets, ISO-2022 variants
+50222, 50227, 50229, Korean 20949, ISCII 57002-57011, 55000-55004,
+21027) now fail at iconv_open; the wave 18 record lists them.
+extSoftVersion()'s "iconv" reads libiconv's own version from
 Riconv.dll (_libiconv_version, which build.zig exports), not
 "win_iconv".
 
@@ -38,18 +50,69 @@ Riconv.dll (_libiconv_version, which build.zig exports), not
  #else
 --- a/src/main/sysutils.c
 +++ b/src/main/sysutils.c
-@@ -1467,6 +1467,14 @@
+@@ -1459,6 +1459,54 @@
+ #endif
+ }
+ 
++#ifdef Win32
++/* r-zig: Riconv.dll is GNU libiconv (zig-libiconv), not win_iconv; see
++   zigbuild/patches/ (riconv-libiconv). win_iconv took "utf8" and every
++   "CP<n>" Windows has; libiconv knows neither "utf8" nor these CP<n>
++   names, so each becomes libiconv's name of the same encoding (the
++   Microsoft code page identifier's). A CP<n> that libiconv has under
++   that name, or that has no equal there, is passed on unchanged. */
++static const char *rzig_iconv_name(const char *name)
++{
++    static const struct { int cp; const char *name; } cps[] = {
++	{37, "CP037"}, {1140, "IBM-1140"}, {1141, "IBM-1141"},
++	{1142, "IBM-1142"}, {1143, "IBM-1143"}, {1144, "IBM-1144"},
++	{1145, "IBM-1145"}, {1146, "IBM-1146"}, {1147, "IBM-1147"},
++	{1148, "IBM-1148"}, {1149, "IBM-1149"}, {1200, "UTF-16LE"},
++	{1201, "UTF-16BE"}, {10000, "MACINTOSH"}, {10004, "MACARABIC"},
++	{10005, "MACHEBREW"}, {10006, "MACGREEK"}, {10007, "MACCYRILLIC"},
++	{10010, "MACROMANIA"}, {10017, "MACUKRAINE"}, {10021, "MACTHAI"},
++	{10029, "MACCENTRALEUROPE"}, {10079, "MACICELAND"},
++	{10081, "MACTURKISH"}, {10082, "MACCROATIAN"}, {12000, "UTF-32LE"},
++	{12001, "UTF-32BE"}, {20127, "ASCII"}, {20273, "IBM273"},
++	{20277, "IBM277"}, {20278, "IBM278"}, {20280, "IBM280"},
++	{20284, "IBM284"}, {20285, "IBM285"}, {20297, "IBM297"},
++	{20423, "IBM423"}, {20424, "IBM424"}, {20838, "IBM-THAI"},
++	{20866, "KOI8-R"}, {20871, "IBM871"}, {20880, "IBM880"},
++	{20905, "IBM905"}, {20924, "IBM00924"}, {20932, "EUC-JP"},
++	{20936, "GB2312"}, {21025, "CP1025"}, {21866, "KOI8-U"},
++	{28591, "ISO-8859-1"}, {28592, "ISO-8859-2"}, {28593, "ISO-8859-3"},
++	{28594, "ISO-8859-4"}, {28595, "ISO-8859-5"}, {28596, "ISO-8859-6"},
++	{28597, "ISO-8859-7"}, {28598, "ISO-8859-8"}, {28599, "ISO-8859-9"},
++	{28603, "ISO-8859-13"}, {28605, "ISO-8859-15"},
++	{38598, "ISO-8859-8"}, {50220, "ISO-2022-JP"},
++	{50225, "ISO-2022-KR"}, {51932, "EUC-JP"}, {51949, "EUC-KR"},
++	{52936, "HZ"}, {54936, "GB18030"}, {65000, "UTF-7"},
++	{65001, "UTF-8"}
++    };
++    if (strcasecmp(name, "utf8") == 0) return "UTF-8";
++    if ((name[0] == 'C' || name[0] == 'c') && (name[1] == 'P' || name[1] == 'p')
++	&& name[2] >= '1' && name[2] <= '9') {
++	char *end;
++	long n = strtol(name + 2, &end, 10);
++	if (*end == '\0')
++	    for (size_t i = 0; i < sizeof(cps) / sizeof(cps[0]); i++)
++		if (cps[i].cp == n) return cps[i].name;
++    }
++    return name;
++}
++#endif
++
+ void * Riconv_open (const char* tocode, const char* fromcode)
+ {
+ #if defined Win32 || __APPLE__
+@@ -1467,6 +1515,10 @@
      const char *cp = "ASCII";
      char to[20] = "";
      if (localeCP > 0) {snprintf(to, 20, "CP%d", localeCP); cp = to;}
-+    /* r-zig: Riconv.dll is GNU libiconv (zig-libiconv), not win_iconv,
-+       which took "utf8" and "CP65001" (R's UTF-8 locale) as UTF-8;
-+       libiconv knows neither; see zigbuild/patches/ (riconv-libiconv) */
-+    if (localeCP == 65001) cp = "UTF-8";
-+    if(strcasecmp(tocode, "utf8") == 0 || strcasecmp(tocode, "CP65001") == 0)
-+	tocode = "UTF-8";
-+    if(strcasecmp(fromcode, "utf8") == 0 || strcasecmp(fromcode, "CP65001") == 0)
-+	fromcode = "UTF-8";
++    /* r-zig: libiconv's names (rzig_iconv_name, above) */
++    cp = rzig_iconv_name(cp);
++    tocode = rzig_iconv_name(tocode);
++    fromcode = rzig_iconv_name(fromcode);
  # else /* __APPLE__ */
      const char *cp = "UTF-8";
      if (latin1locale) cp = "ISO-8859-1";
