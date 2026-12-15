@@ -612,11 +612,13 @@ openblas = "0.3.33.*"
 [feature.openblas.activation.env]
 R_ZIG_BLAS = "openblas"
 
-# --- "minimal": the Python-wheel variant ------------------------------------
+# --- "minimal": the macOS and Windows Python-wheel variant -------------------
 # Smaller than slim: no cairo/png (so no pango/harfbuzz/fontconfig/freetype/
 # glib/X11 closure) and no ICU (collation falls back to the C library). It
-# also drops OpenMP, because libomp inside a Python process conflicts with
-# the libgomp/libomp that numpy/scipy/torch wheels bring. libdeflate is
+# also drops OpenMP, because R's libomp inside a Python process conflicts
+# with the LLVM libomp that macOS torch/scikit-learn wheels bundle (measured,
+# .github/devdocs/b18-wheel-blas/PLAN.md WHEEL-1; linux wheels bring libgomp, which coexists, so the linux
+# wheels wrap slim with OpenMP: [feature.wheel]). libdeflate is
 # dropped too (lazy-load compression falls back to zlib). What remains is
 # only what R's configure requires: pcre2, libcurl, zlib/bzip2/xz (plus
 # libiconv, see below). pdf()/postscript() still work;
@@ -645,7 +647,7 @@ R_ZIG_BLAS = "openblas"
 # slim (the toolchain feature), and zstd for R.dll's -lzstd (r-libs). The
 # wheel ([feature.wheel]) is on Windows too since b13-env-ci (L2).
 #
-# The wheels (`pixi run -e wheel wheel`) wrap this variant's standalone
+# The macOS and Windows wheels (`pixi run -e wheel wheel`) wrap this variant's standalone
 # tree: r-zig is the tree. The runtime compiler for install.packages() is
 # the PyPI `ziglang` package (the same zig 0.17 as this env's: 0.17.1 on conda-forge and PyPI),
 # which the r-zig-compilers wheel requires (feat-standalone-toolchain
@@ -666,14 +668,15 @@ minimal-check = "bash scripts/check-minimal.sh"
 # Wheel assembly + test: only Python (stdlib zipfile/hashlib, venv, pip).
 # Not the build env: python's own closure (readline, tk, sqlite, ...)
 # has no business being visible to R's configure. Six wheels, as the
-# conda packages (B29 a; b15-wheel W4, W6): r-zig from the minimal
-# build's installed, vendored tree (`pixi run -e minimal build`),
-# dist/minimal/R-<ver>-zig, with rzig; r-zig-build-tools from the
+# conda packages (B29 a; b15-wheel W4, W6): r-zig from the wheel
+# variant's installed, vendored tree (R_BUILD_VARIANT: slim on linux,
+# `pixi run build`, dist/slim/R-<ver>-zig; minimal on macOS and Windows,
+# `pixi run -e minimal build`, dist/minimal/R-<ver>-zig), with rzig; r-zig-build-tools from the
 # toolchain tree's usr/, GNU make and zip (Windows: also busybox-w32,
 # r-zig's applet launcher and cygpath, pkgconf; b15-native WD11, ND-10)
 # (`pixi run -e minimal toolchain`), dist/toolchain/R-<ver>-zig;
 # r-zig-recommended from
-# dist/recommended/minimal/R-<ver>-zig (`pixi run -e minimal
+# dist/recommended/<variant>/R-<ver>-zig (`pixi run [-e minimal]
 # recommended`); r-zig-compilers (it requires ziglang; linux: libstdc++'s
 # headers), r-zig-extras (it requires PyPI's cmake) and r-zig-toolchain
 # (the three groups) hold no file. Version <R>.post<build> (the recipe's
@@ -688,6 +691,15 @@ platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-
 [feature.wheel.activation.env]
 R_VERSION = "4.6.2"
 R_BUILD_VARIANT = "minimal"
+
+# linux wheels wrap slim, OpenMP on (WHEEL-1, user 2026-12-14): the pip
+# ecosystem's OpenMP on linux is libgomp (torch, scikit-learn), which
+# coexists with R's libomp in one Python process. macOS and Windows stay
+# minimal: on macOS torch and scikit-learn each bundle an LLVM libomp, and
+# a second LLVM runtime in the process aborts (OMP Error #15) or crashes
+# (.github/devdocs/b18-wheel-blas/PLAN.md, WHEEL-1 result).
+[feature.wheel.target.linux.activation.env]
+R_BUILD_VARIANT = "slim"
 
 [feature.wheel.dependencies]
 python = ">=3.9"

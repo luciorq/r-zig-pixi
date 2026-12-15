@@ -191,10 +191,13 @@ jobs:
         os: ["${{ inputs.linux_runner || 'ubuntu-latest' }}", ubuntu-24.04-arm, macos-latest, macos-15-intel]
         env: [default]
         include:
-          # minimal: the r-zig Python wheel's variant (pixi.toml
-          # [feature.minimal]). In the push tier on linux-64, whose wheel
-          # it builds and tests; the other five platforms are in
-          # build-full, Windows included (its wheel since b13-env-ci L2). linux-
+          # minimal: the macOS and Windows r-zig wheels' variant (pixi.toml
+          # [feature.minimal], [feature.wheel]; linux's wheels are built
+          # on the default legs, slim with OpenMP: WHEEL-1, user
+          # 2026-12-14, full tier only). In the push tier on linux-64 as
+          # a standalone flavor; the other five platforms are in
+          # build-full, with the macOS and Windows wheels (Windows since
+          # b13-env-ci L2). linux-
           # x86_64's vendored config was captured locally, the other
           # three unix ones by gen-config's minimal legs (run
           # 36151245208, 2026-09-25); win-minimal is vendored from
@@ -244,8 +247,11 @@ jobs:
       # runners: slim is the flavor conda's r-zig-recommended is built for
       # (recipe/build.sh). The full tier is build-full's condition
       # (chore-env-ci M-5). And on every minimal leg, every tier: the
-      # r-zig-recommended wheel is built from them (make-wheel.py needs
-      # them; b15-wheel W6, decision WD3 a; about 3 min on linux-64).
+      # macOS and Windows r-zig-recommended wheels are built from them
+      # (make-wheel.py needs them; b15-wheel W6, decision WD3 a; about 3
+      # min on linux-64). The linux wheels come from the default legs
+      # where they build these (full tier, dispatch; WHEEL-1), so the
+      # push tier builds no linux wheel.
       # A repro dispatch is the push tier: none on default (as the push
       # run it is compared with).
       recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && ((github.event_name == 'workflow_dispatch' && !inputs.repro) || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
