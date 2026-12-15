@@ -1,0 +1,81 @@
+// Rule group D-23: the driver's mode words (src/mode_words.zig). When a
+// word is -E, every -c word is dropped: gcc and clang let -E win in
+// either order, zig takes the later of the two (register ZT-015; meson's
+// cc.preprocess). Probe, omega 2026-12-13, upstream and conda-forge zig
+// 0.17.1, -target x86_64-linux-gnu: `-E -P -xc t.c -c -o out.i` writes
+// an ELF object to out.i; `-c -E t.c` preprocesses. -E is compile-only
+// for the link rules (link.zon), so no row starts them.
+.{
+    .{
+        .id = "D23-001",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-E", "-P", "-xc", "a.c", "-c" },
+        .out = .{ "-E", "-P", "-xc", "a.c" },
+        .rule = .drop,
+        .why = "meson's cc.preprocess: -c after -E would make zig compile (D-23, ZT-015)",
+    },
+    .{
+        .id = "D23-002",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-c", "-E", "a.c" },
+        .out = .{ "-E", "a.c" },
+        .rule = .drop,
+        .why = "-c before -E: the same rule in either order (D-23)",
+    },
+    .{
+        .id = "D23-003",
+        .tool = .cxx,
+        .target = "any",
+        .in = .{ "-E", "-c", "a.cpp", "-o", "a.i" },
+        .out = .{ "-E", "a.cpp", "-o", "a.i" },
+        .rule = .drop,
+        .why = "zig c++, with -o: the preprocessed text goes to a.i, not an object (D-23)",
+    },
+    .{
+        .id = "D23-004",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-c", "a.c", "-o", "a.o" },
+        .out = .{ "-c", "a.c", "-o", "a.o" },
+        .rule = .keep,
+        .why = "no -E: a compile stays a compile (D-23)",
+    },
+    .{
+        .id = "D23-005",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-E", "a.c" },
+        .out = .{ "-E", "a.c" },
+        .rule = .keep,
+        .why = "-E alone: nothing to drop (D-23)",
+    },
+    .{
+        .id = "D23-006",
+        .tool = .cc,
+        .target = "x86_64-windows-gnu",
+        .in = .{ "-E", "-xc", "-DRC_INVOKED", "r.rc" },
+        .out = .{ "-E", "-xc", "-DRC_INVOKED", "r.rc" },
+        .rule = .keep,
+        .why = "windres' preprocess step has no -c (D-23)",
+    },
+    .{
+        .id = "D23-007",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-c", "a.c", "-MD", "-MF", "-E", "-o", "a.o" },
+        .out = .{ "-c", "a.c", "-MD", "-MF", "-E", "-o", "a.o" },
+        .rule = .keep,
+        .why = "an -E that is -MF's value is a file name, no mode (D-23)",
+    },
+    .{
+        .id = "D23-008",
+        .tool = .cc,
+        .target = "any",
+        .in = .{ "-E", "a.c", "-o", "-c" },
+        .out = .{ "-E", "a.c", "-o", "-c" },
+        .rule = .keep,
+        .why = "a -c that is -o's value is a file name, no mode (D-23)",
+    },
+}

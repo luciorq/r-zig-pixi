@@ -23,7 +23,9 @@ left byte for byte. Only the following changes:
 | `info/about.json`, `info/recipe/rendered_recipe.yaml` | each `--map OLD=NEW` prefix, in its `/`, `\` and `\\` spellings and as a `file:///` URL | `NEW` (longest `OLD` first) |
 | same two files | `rattler-build_<name>_<9+ digits>` build-dir names | the digits removed |
 | same two files | `host_env_placehold_placehold...` padding | `host_env_placehold` |
+| `info/index.json` | `depends`, `constrains` (sets; run exports in rattler-build's hash-map order) | sorted (code points), when every item is a string |
 | rendered recipe | `library_to_package:` block (a hash map, random order) | its lines sorted |
+| rendered recipe | the `depends:` and `constraints:` lists of `run:` under `finalized_dependencies:` and `finalized_cache_dependencies:` (sets; run exports in hash-map order) | items (a `- ` line and its deeper lines) sorted by their text |
 | rendered recipe | each `resolved:` list (solver order varies) | items sorted by their `fn:` |
 | rendered recipe | each record in a `resolved:` list (copied from the channel's current repodata, which conda-forge patches after publication) | only name, version, build, build_number, subdir, fn, channel, sha256, md5, size; identity fields only, so a different solver pick still differs |
 | rendered recipe | `- __unix/__linux/__glibc/__archspec/__osx/__win/__cuda=<version>` | the name only |
@@ -137,4 +139,7 @@ set), while the port's is fixed.
    run artifacts for the listed commit (too large to check in). The
    reference passes both tests (2026-12-12). The vectors are flang-pixi
    commit 4302f080, CI run 48957478115, each equal to an independent
-   local build (omega, omicron, delta win2025 VM).
+   local build (omega, omicron, delta win2025 VM). The sorted index.json
+   `depends` (2026-12-14) changes 8 of those 30 packages (flang-pixi's
+   count: recipe run dependencies, then the `__glibc`/`__osx` run
+   export); their vectors are to be made again with the new rule.

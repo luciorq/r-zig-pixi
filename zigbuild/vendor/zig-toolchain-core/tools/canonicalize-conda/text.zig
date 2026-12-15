@@ -133,6 +133,7 @@ pub fn rewrite(a: Allocator, text: []const u8, maps: []const Map, epoch: u64, ya
         while (it.next()) |l| try lines.append(a, l);
         try sortUnorderedMaps(a, &lines);
         try sortResolvedLists(a, &lines);
+        try sortRunLists(a, &lines);
         try stripVirtualVersions(a, lines.items);
         try dropCuda(a, &lines);
         try setTimestamps(a, lines.items, epoch);
@@ -287,6 +288,67 @@ fn itemKey(a: Allocator, it: []const []const u8) ![]const u8 {
         if (mem.startsWith(u8, s, "fn: ")) return s[4..];
     }
     return mem.join(a, "\n", it);
+}
+
+/// sort_run_lists: under the top-level `finalized_dependencies:` and
+/// `finalized_cache_dependencies:`, the items of the `depends:` and
+/// `constraints:` lists of each `run:` (indent 2), sorted by their lines
+/// joined with "\n" (code point order, as Python's sorted). Run
+/// requirements are sets; rattler-build writes the run exports in
+/// hash-map order, which differs per build.
+fn sortRunLists(a: Allocator, lines: *std.ArrayList([]const u8)) !void {
+    const ls = lines.items;
+    var out: std.ArrayList([]const u8) = .empty;
+    var in_parent = false;
+    var in_run = false;
+    var i: usize = 0;
+    while (i < ls.len) {
+        const ln = ls[i];
+        try out.append(a, ln);
+        i += 1;
+        const l = lead(ln).cps;
+        if (!blank(ln) and l == 0) {
+            in_parent = keyLine(ln, "finalized_dependencies") != null or keyLine(ln, "finalized_cache_dependencies") != null;
+            in_run = false;
+            continue;
+        }
+        if (!in_parent) continue;
+        if (l == 2 and !blank(ln)) {
+            in_run = keyLine(ln, "run") != null;
+            continue;
+        }
+        if (!in_run) continue;
+        const ind = keyLine(ln, "depends") orelse keyLine(ln, "constraints") orelse continue;
+        var items: std.ArrayList(std.ArrayList([]const u8)) = .empty;
+        var item_ind: ?usize = null;
+        while (i < ls.len) {
+            const nx = ls[i];
+            const nl = lead(nx).cps;
+            if (blank(nx)) break;
+            const dash = mem.startsWith(u8, lstrip(nx), "- ");
+            if (item_ind == null and dash and ind <= nl and nl <= ind + 2) item_ind = nl;
+            if (item_ind) |n| {
+                if (nl == n and dash) {
+                    var it: std.ArrayList([]const u8) = .empty;
+                    try it.append(a, nx);
+                    try items.append(a, it);
+                    i += 1;
+                    continue;
+                }
+                if (items.items.len > 0 and nl > n) {
+                    try items.items[items.items.len - 1].append(a, nx);
+                    i += 1;
+                    continue;
+                }
+            }
+            break;
+        }
+        const keyed = try a.alloc(Item, items.items.len);
+        for (items.items, keyed) |it, *k| k.* = .{ .lines = it.items, .key = try mem.join(a, "\n", it.items) };
+        stableSortItems(keyed);
+        for (keyed) |k| try out.appendSlice(a, k.lines);
+    }
+    lines.* = out;
 }
 
 const record_keep = [_][]const u8{ "name", "version", "build", "build_number", "subdir", "fn", "channel", "sha256", "md5", "size" };
@@ -486,4 +548,71 @@ test "maps: longest first, URL and Windows spellings" {
     );
     try testing.expectError(error.BadMap, parseMaps(a, &.{"x"}));
     try testing.expectError(error.BadMap, parseMaps(a, &.{"=x"}));
+}
+
+test "finalized run lists: items sorted, other lists kept" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const in =
+        \\recipe:
+        \\  requirements:
+        \\    run:
+        \\    - zlib
+        \\    - abc
+        \\finalized_dependencies:
+        \\  run:
+        \\    depends:
+        \\    - spec: zig-zlib >=1.3
+        \\      from: host
+        \\      run_export: zig-zlib
+        \\    - source: libgcc
+        \\    - spec: llvm-openmp >=23
+        \\      from: host
+        \\    constraints:
+        \\    - b >=1
+        \\    - a >=1
+        \\finalized_cache_dependencies:
+        \\  host:
+        \\    specs:
+        \\    - z
+        \\    - y
+        \\  run:
+        \\    depends:
+        \\    - spec: zz
+        \\    - spec: aa
+        \\    constraints: []
+        \\
+    ;
+    const want =
+        \\recipe:
+        \\  requirements:
+        \\    run:
+        \\    - zlib
+        \\    - abc
+        \\finalized_dependencies:
+        \\  run:
+        \\    depends:
+        \\    - source: libgcc
+        \\    - spec: llvm-openmp >=23
+        \\      from: host
+        \\    - spec: zig-zlib >=1.3
+        \\      from: host
+        \\      run_export: zig-zlib
+        \\    constraints:
+        \\    - a >=1
+        \\    - b >=1
+        \\finalized_cache_dependencies:
+        \\  host:
+        \\    specs:
+        \\    - z
+        \\    - y
+        \\  run:
+        \\    depends:
+        \\    - spec: aa
+        \\    - spec: zz
+        \\    constraints: []
+        \\
+    ;
+    try std.testing.expectEqualStrings(want, try rewrite(a, in, &.{}, 1796688000, true));
 }

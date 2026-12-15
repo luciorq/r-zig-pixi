@@ -252,7 +252,8 @@ fn evaluator(ctx: *Ctx, s: Setup, variable: []const u8, goal: []const u8) !makef
 /// directory, else the first PATH entry (`;`-separated) that holds
 /// sh.exe, as `<entry>/sh.exe`; backslashes turned into `/` (w32ify).
 /// Found nowhere: its default, sh.exe. On unix make's /bin/sh.
-fn windowsShell(ctx: *Ctx) ![]const u8 {
+/// pkgplan.zig gives rzig build's makefile reader the same.
+pub fn windowsShell(ctx: *Ctx) ![]const u8 {
     if (ctx.isFile("sh.exe")) return "sh.exe";
     const path = ctx.env.get("PATH") orelse "";
     var it = mem.splitScalar(u8, path, ';');

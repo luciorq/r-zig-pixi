@@ -2259,6 +2259,20 @@ test "every -l one word and Windows' -lsynchronization the API set, before rzig'
     try expectArgs(&.{ "a.o", "-lm", "-lsynchronization" }, lin[i .. i + 3]);
 }
 
+test "meson's preprocess step reaches zig without -c: -E wins, as with gcc and clang (zig-toolchain-core v0.3.1, D-23, ZT-015)" {
+    for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
+        var f: testutil.Fixture = undefined;
+        try f.init(os);
+        defer f.deinit();
+        const got = try argv(&f.ctx, .c, &.{ "-E", "-P", "-xc", "a.c", "-c", "-o", "a.i" });
+        for (got) |w| try testing.expect(!mem.eql(u8, w, "-c"));
+        var i: usize = 0;
+        while (i < got.len and !mem.eql(u8, got[i], "-P")) : (i += 1) {}
+        try testing.expect(i > 0 and i + 4 < got.len);
+        try expectArgs(&.{ "-E", "-P", "-xc", "a.c" }, got[i - 1 .. i + 3]);
+    }
+}
+
 test "Windows: rustc's build-script and proc-macro links through the whole line, gnu and gnullvm (b15-langs)" {
     var f: testutil.Fixture = undefined;
     try f.init(.windows);

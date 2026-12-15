@@ -14,6 +14,9 @@ pub const Facts = entry.Facts;
 pub const Out = entry.Out;
 pub const Result = entry.Result;
 
+/// Rule group D-23: `-E` with `-c` (see rewrite.zig).
+pub const mode_words = @import("mode_words.zig");
+
 /// Rule group M-2: linker options zig cc cannot take.
 pub const linker_args = @import("linker_args.zig");
 

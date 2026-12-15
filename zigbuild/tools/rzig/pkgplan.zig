@@ -30,6 +30,7 @@ const mem = std.mem;
 const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const makefile = @import("makefile.zig");
+const config = @import("config.zig");
 const shellwords = @import("shellwords.zig");
 const floors = @import("floors.zig");
 const rzig_target = @import("target.zig");
@@ -575,7 +576,7 @@ fn makeVariables(ctx: *Ctx, e: *makefile.Evaluator, src_dir: []const u8) !void {
         } else false;
         if (!keep) try e.setEnvironment("PWD", cwd);
     }
-    try e.seedMakeVariables(cwd, "");
+    try e.seedMakeVariables(cwd, "", if (ctx.os == .windows) try config.windowsShell(ctx) else "/bin/sh");
 }
 
 pub fn makeflagsAssignment(makeflags: []const u8) ?[]const u8 {
