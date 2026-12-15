@@ -413,7 +413,8 @@ build:
   # library or runs a program from the current directory; release-check
   # run 47839397728 green on six platforms. Record:
   # .github/devdocs/chore-release-15/PLAN.md.
-  # 15 → 16 (2026-12-07, build 16; not yet published): flang-zig 23.1.5
+  # 15 → 16 (2026-12-07, build 16; published 2026-12-11, build.yaml run
+  # 48969460326): flang-zig 23.1.5
   # build 1 on every platform, whose macOS build folds libm intrinsics
   # again, so a Fortran constant that needs one compiles (F-flang-fold;
   # b16 T1). libRblas (Rblas.dll) is a BLAS dispatcher written in Zig:
@@ -444,13 +445,11 @@ build:
   # need it on linux until libs ships their libraries; rzig names the
   # library when a link mixes C++ runtimes and R warns when one session
   # loads C++ packages of both (patch 0022; b16 T9, B16-D49, D51, D54,
-  # D56). R's downloads on unix trust a CA file and a directory
-  # together: SSL_CERT_FILE, else R's environment's bundle
-  # (R_ZIG_CA_BUNDLE; ca-certificates is a unix run dependency), else
-  # the system's bundle; and SSL_CERT_DIR, else the system's directory,
-  # so a certificate added with update-ca-certificates is trusted; they
-  # are upstream R's when CURL_CA_BUNDLE is set or R_ZIG_CA_BUNDLE is
-  # unset or empty (patch 0011; B16-D50, D55; w18 D8 c).
+  # D56). R's downloads take CURL_CA_BUNDLE, SSL_CERT_FILE and
+  # SSL_CERT_DIR, then R's environment's CA bundle (R_ZIG_CA_BUNDLE),
+  # then the system's, so a certificate added to the system store needs
+  # SSL_CERT_FILE or an empty R_ZIG_CA_BUNDLE; they are upstream R's
+  # when R_ZIG_CA_BUNDLE is unset or empty (patch 0011; B16-D50, D55).
   # Windows' R CMD finds the toolchain's gcc, g++ and ar by name,
   # R_HOME/bin/toolchain last on its PATH, as Rtools' compiler directory
   # gives them (B16-D57). `zig build fetch` stops with a clear error
@@ -474,14 +473,45 @@ build:
   # busybox's `uname -s` answers MINGW64_NT (busybox patch 0005), and
   # R CMD gives autoconf scripts etc/config.site and PATH_SEPARATOR `;`
   # (b17-winac, ND-8); Windows R's libraries stay conda-forge's.
-  # 16 → 17 (2026-12-12, build 17; not yet published): on Windows rzig
+  # 16 → 17 (2026-12-12, build 17; published 2026-12-12, build.yaml run
+  # 48990738855 on main be37986): on Windows rzig
   # links every package DLL and program with -Brepro, so its PE
   # timestamp is a hash of the image, not the time of the link (b18-shim
   # B18-D1, ZT-112); on x86_64 Windows its cfguard.o carries
   # zig-toolchain-core's setjmp shim, so packages link objects that
   # upstream zig compiled, libs-zig-pixi's win-64 archives among them
   # (B18-D2, M-3, ZT-070).
-  number: 17
+  # 17 → 18 (2026-12-15, build 18; not yet published): the recipe's
+  # script is one line on every OS, `zig build conda` (N15-1): R's
+  # build, the toolchain build and the recommended packages run as
+  # child zig builds, and the build list has no bash, coreutils, sed,
+  # grep, gawk, tar, zip or m2-* package (payload equal to build 17's
+  # build.sh path on linux-64, osx-arm64 and win-64). The epoch reaches
+  # R as R_ZIG_SOURCE_DATE_EPOCH (rattler-build sets its own
+  # SOURCE_DATE_EPOCH), and the 7 packages are byte-identical across
+  # build path, time and CPU count on linux-64, osx-arm64 and win-64
+  # (wave18 G9). Windows has one R, as unix: winCairo.dll draws with
+  # libs-zig-pixi's cairo, pango and fontconfig (patch 0025), iconv is
+  # zig-libiconv with Windows' code-page names (patch 0026), the run
+  # dependencies are the zig-* packages, and libomp is the only DLL R
+  # vendors (W18-U1, WIN1-4). make, busybox and zip on Windows take
+  # paths past 260 characters with LongPathsEnabled off or on (G6). On
+  # unix R CMD runs rzig's own `patch` (rcmd/patch; G7) and sets
+  # PKG_CONFIG_LIBDIR to zig-libs, R's own and the env's .pc files
+  # (W18-M3); the geos-config shim takes what sf and terra ask (W18-M1).
+  # rzig: a zig cache filled by a single-job run (ZT-173), COFF object
+  # names from -o (M-7), ZIG_LIBCXX unset for its children (M-16), -E
+  # with -c (zig-toolchain-core v0.3.1), prefix maps (M-8), OBJECTS
+  # split as make splits it, and macOS rpaths relative to the env, so
+  # the macOS packages are not relinked (M-13). R_ZIG_SYSTEM_LIBS is
+  # gone (a warning names it; W18-E3). R's downloads on unix trust a CA
+  # file and a directory together: SSL_CERT_FILE, else R's
+  # environment's bundle (R_ZIG_CA_BUNDLE; ca-certificates is a unix run
+  # dependency), else the system's bundle; and SSL_CERT_DIR, else the
+  # system's directory, so a certificate added with
+  # update-ca-certificates is trusted (patch 0011; W18-MS-D8). Record:
+  # .github/devdocs/wave18/PLAN.md.
+  number: 18
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
