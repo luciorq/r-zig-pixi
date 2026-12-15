@@ -994,14 +994,19 @@ RCODE
   else
     tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin:$(cd "$RHD" && pwd -P)/../../lib/R/bin/toolchain/usr/bin"
     in_r="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e 'cat(Sys.getenv("PATH"))')"
+    # under R CMD, R CMD's own tools come first (etc/Rcmd_environ,
+    # R_HOME/bin/toolchain/rcmd, wave 18 D2 b), in R_HOME's spelling
+    cmd_rh="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" CMD sh -c 'echo "$R_HOME"')"
     in_cmd="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" CMD sh -c 'echo "$PATH"')"
-    for p in "R:$in_r" "R CMD:$in_cmd"; do
-      case "${p#*:}" in
-        "$tools_dir:"*) ;;
-        *) echo "error: PATH in ${p%%:*} is ${p#*:}, which does not start with $tools_dir (etc/Renviron, B25)" >&2; exit 1 ;;
+    path_starts() {
+      case "$2" in
+        "$3:"*) ;;
+        *) echo "error: PATH in $1 is $2, which does not start with $3 (etc/Renviron, etc/Rcmd_environ, B25)" >&2; exit 1 ;;
       esac
-    done
-    echo "== PATH in R and under R CMD starts with R_HOME/bin/toolchain/usr/bin, then R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools"
+    }
+    path_starts R "$in_r" "$tools_dir"
+    path_starts "R CMD" "$in_cmd" "$cmd_rh/bin/toolchain/rcmd:$tools_dir"
+    echo "== PATH in R starts with R_HOME/bin/toolchain/usr/bin, then R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools; under R CMD the same after R_HOME/bin/toolchain/rcmd"
   fi
 
   # rzig's check mode with no group (B26, B35), the texts the install
@@ -2577,10 +2582,11 @@ FORTRAN
       so_rp="$(rpaths_of "$so" | tr '\n' ' ')"
       [ -z "$so_rp" ] || { echo "error: ${so##*/} built with CONDA_PREFIX=$cpfx records rpaths: $so_rp" >&2; exit 1; }
     done
-    # (zig itself, and its lib dir, may live in the build env)
+    # (zig itself, and its lib dir, may live in the build env: the zig
+    # word and rzig's prefix maps of zig's lib dir, `=zig-lib/`, wave 18)
     argv="$(cd "$pkg_dir" && for a in "-fopenmp -c a.c" "-shared -fopenmp -o x.so a.o -lz" "-o conftest conftest.c -lz"; do
         env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" CONDA_PREFIX="$cpfx" RZIG_PRINT_ARGV=1 "$cc" $a; done |
-        grep -vxF -- "$pass_zig")"
+        grep -vxF -- "$pass_zig" | grep -vE -- '^-ffile-prefix-map=.*=zig-lib/$')"
     if printf '%s\n' "$argv" | grep -F -- "$cpfx"; then
       echo "error: rzig's command lines name CONDA_PREFIX=$cpfx" >&2; exit 1
     fi

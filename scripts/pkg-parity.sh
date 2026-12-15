@@ -164,7 +164,23 @@ argv_of() {
     | sed -E "s/^(zig-(cc|cxx|fc): )(([A-Z_]+)=('[^']*'|[^ ]*) )+/\\1/" \
     | tr -d "'\"" \
     | sed -E 's#(^| )(-[ILF]|-Wl,([^ ,]*,)*(--?[A-Za-z-]+=)?|--?[A-Za-z-]+=)?[^ ]*[\\/]([^\\/ ]+)#\1\2\5#g; s/ -Xlinker -install_name -Xlinker [^ ]+//; s/[^ ]*\.def( |$)/X.def\1/' \
+    | prefix_maps_sorted \
     | LC_ALL=C sort
+}
+# rzig's -ffile-prefix-map words in a line, sorted among themselves in
+# place: rzig orders them by the length of each directory (longest last,
+# prefix_map.zig), and the package's temporary directory and rzig's zig
+# cache differ in length between the two installs (macOS: digest's
+# R.INSTALL<hex>/digest/ beside zig-cache/zig-<n>-<n>/), so their order
+# is not compared. Plain awk (macOS has BSD awk): an insertion sort.
+prefix_maps_sorted() {
+  awk '{
+    n = 0
+    for (i = 1; i <= NF; i++) if ($i ~ /^-ffile-prefix-map=/) { n++; pos[n] = i; w[n] = $i }
+    for (i = 2; i <= n; i++) { v = w[i]; j = i - 1; while (j > 0 && w[j] > v) { w[j + 1] = w[j]; j-- } w[j + 1] = v }
+    for (i = 1; i <= n; i++) $(pos[i]) = w[i]
+    print
+  }'
 }
 # trace_diag <zig log> <make log> <argv diff>: what an argv mismatch has
 # behind it (b15-release F75: round 4's windows-11-arm leg lost one of

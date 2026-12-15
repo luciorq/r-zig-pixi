@@ -6,9 +6,11 @@
 ## in. The tree ships ssl/cacert.pem (beside lib/R, conda's place) and
 ## sets R_ZIG_CA_BUNDLE in etc/Renviron (a conda env: ca-certificates'
 ## file there); R's libcurl.c (zigbuild/patches, 0011-libcurl-ca-bundle)
-## picks CURL_CA_BUNDLE, else SSL_CERT_FILE, else SSL_CERT_DIR, else that
-## file, else the system bundle (b16 T9, B16-D50: R's environment first),
-## and exports nothing: only R's module uses that libcurl (linux: private
+## takes CURL_CA_BUNDLE alone when set, else a file and a directory
+## together (wave 18 D8 c): the file SSL_CERT_FILE, else that bundle,
+## else the system bundle (b16 T9, B16-D50: R's environment first); the
+## directory SSL_CERT_DIR, else the system's hashed one. It exports
+## nothing: only R's module uses that libcurl (linux: private
 ## sonames; b15-release F77, F80, R-D63). Callers read the "TLS: " lines:
 ## "requests OK" is printed only when HTTPS requests really ran, so an
 ## offline machine is reported as a skip, never as a pass. Each step opens
@@ -71,32 +73,57 @@ if (!identical(res, "ok")) {
 sys_ca <- c("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem",
             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "/etc/ssl/cert.pem")
 sys_ca <- sys_ca[file.access(sys_ca, 4L) == 0L]
+sys_dir <- c("/etc/ssl/certs", "/etc/pki/ca-trust/extracted/pem/directory-hash")
+sys_dir <- sys_dir[dir.exists(sys_dir) & file.access(sys_dir, 5L) == 0L]
 mark("1b")
 Sys.setenv(R_ZIG_CA_BUNDLE = file.path(tempdir(), "no-such-bundle.pem"))
 res <- head_url()
 Sys.setenv(R_ZIG_CA_BUNDLE = ca)
-if (length(sys_ca)) {
-  if (!identical(res, "ok")) fail("HTTPS with R_ZIG_CA_BUNDLE missing (system bundle ", sys_ca[1L], ") failed: ", res)
+if (length(sys_ca) || length(sys_dir)) {
+  if (!identical(res, "ok"))
+    fail("HTTPS with R_ZIG_CA_BUNDLE missing (system bundle ", c(sys_ca, "none")[1L],
+         ", system directory ", c(sys_dir, "none")[1L], ") failed: ", res)
 } else if (identical(res, "ok") || !cert_error(res)) {
-  fail("R_ZIG_CA_BUNDLE missing and no system bundle, yet not a certificate error: ", res)
+  fail("R_ZIG_CA_BUNDLE missing and no system bundle or directory, yet not a certificate error: ", res)
 }
 
-## 1c. SSL_CERT_DIR (when SSL_CERT_FILE is unset): curl's CA directory and
-##     no CA file, so an empty directory must fail; a hashed system
-##     directory (Debian's /etc/ssl/certs) must verify.
+## 1c. SSL_CERT_DIR, curl's CA directory beside the CA file. The file is
+##     one root certificate from the bundle that does not issue the
+##     test host's chain (curl refuses a file with none, error 77, before
+##     it reads the directory): with an empty SSL_CERT_DIR, R has nothing
+##     else to trust (no bundle, no system directory), so the request
+##     must fail; with a hashed system directory (Debian's /etc/ssl/certs)
+##     as SSL_CERT_DIR and the same file, it must verify through the
+##     directory.
 mark("1c")
+pem <- readLines(ca, warn = FALSE)
+begin <- grep("-----BEGIN CERTIFICATE-----", pem, fixed = TRUE)
+end <- grep("-----END CERTIFICATE-----", pem, fixed = TRUE)
+## each certificate's name: the `# Label: "..."` line before it (conda's
+## and curl's bundle), else its position
+lab <- grep("^# Label: ", pem)
+names <- vapply(begin, function(b) {
+  l <- lab[lab < b]
+  if (length(l)) sub("^# Label: ", "", pem[max(l)]) else paste0("certificate at line ", b)
+}, "")
+pick <- grep("Certigna|Hongkong Post|TWCA|Atos|ANF", names)
+pick <- if (length(pick)) pick[1L] else 1L
+one <- tempfile(fileext = ".pem")
+writeLines(pem[begin[pick]:end[pick]], one)
 empty_dir <- file.path(tempdir(), "no-certs"); dir.create(empty_dir, showWarnings = FALSE)
-Sys.setenv(SSL_CERT_DIR = empty_dir)
+Sys.setenv(SSL_CERT_FILE = one, SSL_CERT_DIR = empty_dir)
 res <- head_url()
-if (identical(res, "ok")) fail("R ignored SSL_CERT_DIR (an empty directory verified)")
-if (!cert_error(res)) fail("unexpected error with an empty SSL_CERT_DIR: ", res)
+if (identical(res, "ok"))
+  fail("R trusted more than SSL_CERT_FILE and SSL_CERT_DIR (", names[pick], " and an empty directory verified)")
+if (!cert_error(res)) fail("unexpected error with SSL_CERT_FILE ", names[pick], " and an empty SSL_CERT_DIR: ", res)
 hashed <- "/etc/ssl/certs"
 if (length(list.files(hashed, "^[0-9a-f]{8}[.][0-9]$"))) {
   Sys.setenv(SSL_CERT_DIR = hashed)
   res <- head_url()
-  if (!identical(res, "ok")) fail("HTTPS with SSL_CERT_DIR=", hashed, " failed: ", res)
+  if (!identical(res, "ok"))
+    fail("R ignored SSL_CERT_DIR: HTTPS with SSL_CERT_DIR=", hashed, " and SSL_CERT_FILE ", names[pick], " failed: ", res)
 }
-Sys.unsetenv("SSL_CERT_DIR")
+Sys.unsetenv(c("SSL_CERT_FILE", "SSL_CERT_DIR"))
 
 ## 2. The shipped bundle itself, through SSL_CERT_FILE.
 mark("2")
@@ -105,16 +132,17 @@ res <- head_url()
 if (!identical(res, "ok")) fail("HTTPS with the shipped bundle failed: ", res)
 
 ## 3. The CA rule is compiled in: an SSL_CERT_FILE without certificates
-##    must make verification fail. An unpatched libcurl.c ignores it and
-##    silently uses the compiled-in (build machine's) path.
+##    (and an empty SSL_CERT_DIR, so the system's directory stays out)
+##    must make verification fail. An unpatched libcurl.c ignores both
+##    and silently uses the compiled-in (build machine's) path.
 empty <- tempfile(fileext = ".pem")
 invisible(file.create(empty))
-Sys.setenv(SSL_CERT_FILE = empty)
+Sys.setenv(SSL_CERT_FILE = empty, SSL_CERT_DIR = empty_dir)
 res <- head_url()
 if (identical(res, "ok"))
   fail("R ignored SSL_CERT_FILE: the libcurl.c CA patch is not in this build")
 if (!cert_error(res)) fail("unexpected error with an empty SSL_CERT_FILE: ", res)
-Sys.unsetenv("SSL_CERT_FILE")
+Sys.unsetenv(c("SSL_CERT_FILE", "SSL_CERT_DIR"))
 no_export("after the SSL_CERT_FILE requests")
 
 ## 4. A user's own CURL_CA_BUNDLE wins and stays: the empty file again,
