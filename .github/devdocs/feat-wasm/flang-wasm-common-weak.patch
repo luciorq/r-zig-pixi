@@ -1,0 +1,39 @@
+--- a/flang/lib/Lower/ConvertVariable.cpp
++++ b/flang/lib/Lower/ConvertVariable.cpp
+@@ -518,6 +518,18 @@
+   return kDefaultAllocator;
+ }
+ 
++/// Linkage of an uninitialized COMMON block or BIND(C) module variable:
++/// LLVM's "common", except on WebAssembly, whose object format has no common
++/// symbols ("common symbols are not yet implemented for Wasm"). There it is a
++/// zero-initialized weak definition: the linker keeps one copy, the first it
++/// sees rather than the largest, so every unit must declare the same size
++/// (the standard requires it for a named COMMON block).
++static mlir::StringAttr commonOrWeakLinkage(fir::FirOpBuilder &builder) {
++  if (fir::getTargetTriple(builder.getModule()).isWasm())
++    return builder.createWeakLinkage();
++  return builder.createCommonLinkage();
++}
++
+ /// Create the global op and its init if it has one
+ fir::GlobalOp Fortran::lower::defineGlobal(
+     Fortran::lower::AbstractConverter &converter,
+@@ -652,7 +664,7 @@
+       // with no other definitions, and to never link the resulting module
+       // object file.
+       if (sym.attrs().test(Fortran::semantics::Attr::BIND_C))
+-        global.setLinkName(builder.createCommonLinkage());
++        global.setLinkName(commonOrWeakLinkage(builder));
+       createGlobalInitialization(
+           builder, global, [&](fir::FirOpBuilder &builder) {
+             mlir::Value initValue;
+@@ -1672,7 +1684,7 @@
+   Fortran::semantics::MutableSymbolVector cmnBlkMems =
+       getCommonMembersWithInitAliases(common);
+   mlir::Location loc = converter.genLocation(common.name());
+-  mlir::StringAttr linkage = builder.createCommonLinkage();
++  mlir::StringAttr linkage = commonOrWeakLinkage(builder);
+   const auto *details =
+       common.detailsIf<Fortran::semantics::CommonBlockDetails>();
+   assert(details && "Expect CommonBlockDetails on the common symbol");
