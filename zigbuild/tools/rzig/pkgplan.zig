@@ -252,6 +252,11 @@ pub const Planner = struct {
         // [preflight-PF-1]
         if (class.tier != .zig) if (ctx.getenv("MAKEFLAGS")) |mf| if (makeflagsAssignment(mf)) |v| return p.needsMake("MAKEFLAGS sets {s}", .{v});
         var e = makefile.Evaluator.init(a, ctx.io, src_dir);
+        // make as install.R starts it: GNU make's built-in variables (MAKE
+        // is install.R's Sys.getenv("MAKE", "make"); the environment's
+        // MAKE, Renviron's, wins below), the environment, then the ones
+        // make sets itself (makeVariables: CURDIR and the rest)
+        try e.seedDefaults("make");
         try e.importEnvironment(ctx.env);
         try e.setEnvironment("R_HOME", opts.r_home);
         try e.setEnvironment("R_ARCH", r_arch);
@@ -261,6 +266,7 @@ pub const Planner = struct {
         // R CMD INSTALL sets it for the package; under R CMD SHLIB make has
         // only the environment's, which importEnvironment brought
         if (shlib == null) try e.setEnvironment("R_PACKAGE_NAME", opts.name);
+        try makeVariables(ctx, &e, src_dir);
         const clink: []const u8 = if (opts.linkingto) |dirs| blk: {
             var parts: std.ArrayList([]const u8) = .empty;
             for (dirs) |d| try parts.append(a, try ctx.fmt("-I'{s}/include'", .{d}));
@@ -543,6 +549,35 @@ pub const Planner = struct {
 /// after GNU make's ` -- ` (where it puts command-line assignments), or
 /// a NAME=value word anywhere (make takes those as assignments too).
 /// Options (`k`, `-j2`, `--jobserver-auth=fifo:...`) are not assignments.
+/// The variables make sets itself, as in the directory make runs in
+/// (`src_dir`: the package's src/, R CMD SHLIB's working directory):
+/// CURDIR, its physical path (GNU make's getcwd) with forward slashes on
+/// Windows, as make writes it there; MAKELEVEL; MAKECMDGOALS empty
+/// (install.R names no goal); SHELL. A package's Makevars reads CURDIR for
+/// paths into its own sources (`PKG_LIBS = $(CURDIR)/lib/libfoo.a`):
+/// unset, it was "" here and the compile or link failed. make's own state
+/// (MAKEFLAGS, MAKEFILE_LIST, ...) needs make when a value reads it
+/// (makefile.Evaluator.make_only).
+///
+/// PWD too, on unix: install.R starts make through system(), whose sh
+/// sets PWD to the working directory when the inherited one names another
+/// directory (POSIX sh), and make imports it. So `-I$(PWD)` (RapidFuzz)
+/// is the package's src/ under make; rzig build inherits R's PWD, the
+/// directory R was started in. An inherited PWD that names src/ stays, as
+/// sh keeps it. Windows' R runs make with no sh in between.
+fn makeVariables(ctx: *Ctx, e: *makefile.Evaluator, src_dir: []const u8) !void {
+    const cwd = Io.Dir.cwd().realPathFileAlloc(ctx.io, src_dir, ctx.arena) catch try ctx.arena.dupe(u8, src_dir);
+    if (ctx.os == .windows or builtin.os.tag == .windows) mem.replaceScalar(u8, cwd, '\\', '/');
+    if (ctx.os != .windows) {
+        const keep = if (ctx.getenv("PWD")) |pwd| blk: {
+            const real = Io.Dir.cwd().realPathFileAlloc(ctx.io, pwd, ctx.arena) catch break :blk false;
+            break :blk pwd.len > 0 and pwd[0] == '/' and mem.eql(u8, real, cwd);
+        } else false;
+        if (!keep) try e.setEnvironment("PWD", cwd);
+    }
+    try e.seedMakeVariables(cwd, "");
+}
+
 pub fn makeflagsAssignment(makeflags: []const u8) ?[]const u8 {
     var after_dashes = false;
     var it = mem.tokenizeAny(u8, makeflags, " \t");
@@ -821,6 +856,55 @@ test "tier 1 C package: cli's Makevars" {
     // a language not present leaves its flags, driver removed
     try expectWords(&.{ "-std=gnu++20", f.fmt("-I{s}/include", .{r}), "-DNDEBUG", "-I../inst/include", "-fpic", "-O2" }, plan.cxx);
     try expectWords(&.{ "-fpic", "-O2" }, plan.fc);
+}
+
+test "make's own variables in a Makevars: CURDIR the src/ directory, MAKE, MAKELEVEL, empty MAKECMDGOALS, sh's PWD; MAKEFLAGS needs make" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const r = try rHome(&f);
+    try f.write("cd/src/Makevars",
+        \\PKG_CPPFLAGS = -I$(CURDIR)/../inst/include -DGOALS=x$(MAKECMDGOALS)x -DLEVEL=$(MAKELEVEL)
+        \\PKG_LIBS = $(CURDIR)/lib/libfoo.a -L$(CURDIR)/lib
+        \\LIBDIR := $(CURDIR)/lib
+        \\PKG_CFLAGS = -DM=$(notdir $(MAKE)) -DLD=$(LIBDIR)
+        \\
+    , .default_file);
+    try f.touch("cd/src/a.c");
+    var p: Planner = .{ .ctx = &f.ctx };
+    const class = try p.classify(f.path("cd"), f.path("cd/src"));
+    try testing.expectEqual(Tier.makevars, class.tier);
+    // the physical path, as make's getcwd gives it
+    const src = f.path("cd/src");
+    const plan = try p.plan(.{ .r_home = r, .pkg_dir = f.path("cd"), .name = "cd", .linkingto = &.{} }, class);
+    try expectWords(&.{ "-std=gnu23", f.fmt("-I{s}/include", .{r}), "-DNDEBUG", f.fmt("-I{s}/../inst/include", .{src}), "-DGOALS=xx", "-DLEVEL=0", "-DM=make", f.fmt("-DLD={s}/lib", .{src}), "-fpic", "-O2" }, plan.cc);
+    try expectWords(&.{ f.fmt("{s}/lib/libfoo.a", .{src}), f.fmt("-L{s}/lib", .{src}), f.fmt("-L{s}/lib", .{r}), "-lR" }, plan.libs);
+    // Renviron's MAKE, from the environment, wins over make's default
+    try f.env.put("MAKE", "/usr/bin/gmake");
+    const gm = try p.plan(.{ .r_home = r, .pkg_dir = f.path("cd"), .name = "cd", .linkingto = &.{} }, class);
+    var found = false;
+    for (gm.cc) |w| found = found or mem.eql(u8, w, "-DM=gmake");
+    try testing.expect(found);
+    // PWD as make sees it under install.R's sh: src/, not the directory
+    // R was started in; an inherited PWD that names src/ (a symlinked
+    // spelling) stays
+    try f.write("pw/src/Makevars", "PKG_CPPFLAGS = -I$(PWD)\n", .default_file);
+    try f.touch("pw/src/a.c");
+    try f.env.put("PWD", f.path("elsewhere"));
+    const pc = try p.classify(f.path("pw"), f.path("pw/src"));
+    const pp = try p.plan(.{ .r_home = r, .pkg_dir = f.path("pw"), .name = "pw", .linkingto = &.{} }, pc);
+    try testing.expectEqualStrings(f.fmt("-I{s}", .{f.path("pw/src")}), pp.cc[3]);
+    if (builtin.os.tag != .windows) {
+        try f.tmp.dir.symLink(testing.io, "pw", "pwlink", .{ .is_directory = true });
+        try f.env.put("PWD", f.path("pwlink/src"));
+        const pl = try p.plan(.{ .r_home = r, .pkg_dir = f.path("pw"), .name = "pw", .linkingto = &.{} }, pc);
+        try testing.expectEqualStrings(f.fmt("-I{s}", .{f.path("pwlink/src")}), pl.cc[3]);
+    }
+    // make's own state: a value that reads it needs make, not ""
+    try f.write("mf2/src/Makevars", "PKG_CPPFLAGS = -DF='$(MAKEFLAGS)'\n", .default_file);
+    try f.touch("mf2/src/a.c");
+    const mc = try p.classify(f.path("mf2"), f.path("mf2/src"));
+    try testing.expectError(error.NeedsMake, p.plan(.{ .r_home = r, .pkg_dir = f.path("mf2"), .name = "mf2", .linkingto = &.{} }, mc));
 }
 
 test "C++ link, CXX_STD, LinkingTo, LTO and OBJECTS from Makevars" {

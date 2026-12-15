@@ -851,6 +851,7 @@ test {
     _ = @import("target.zig");
     _ = @import("windows.zig");
     _ = @import("environment.zig");
+    _ = @import("prefix_map.zig");
     _ = @import("flang_rt.zig");
     _ = @import("makefile.zig");
     _ = @import("shellwords.zig");
