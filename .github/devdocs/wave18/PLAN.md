@@ -59,6 +59,7 @@ inferred, **A** assumption.
 | W18-D2W | R CMD-only tools on Windows | **(a) busybox patch and pkgconf stay on the session's PATH**; (b) R CMD only, as on unix | user (a), 2026-12-15 |
 | W18-N158-D1 | mirror.zig's tries | **(a) each try a child process; https through a proxy refused**; (b) in-process | user (a), 2026-12-15 |
 | W18-L2 | libs-zig-pixi's #33 (zig-toolchain 0.3.0, 82 libraries, builds +1) | **(a) a relock PR after this wave, with flang's llvm-openmp 4 (W18-L1) and core v0.3.1 if out**; (b) in this wave; (c) wait for core v0.3.1 | user (a), 2026-12-15 |
+| W18-FE1 | a program linked with R CMD config's --ldflags (-fopenmp) cannot find libomp on macOS (F16) | **(a) rzig adds an rpath to libomp's lib/ on an executable link that gets its -lomp, outside conda envs**; (b) the check adds the rpath; (c) skip on macOS, wave 19 | user (a), 2026-12-15 |
 
 ## The list
 
@@ -110,6 +111,7 @@ inferred, **A** assumption.
 | F13 | V | PR #84's macos-latest leg: pkg-parity saw digest's `-ffile-prefix-map` words in another order on the two paths. rzig orders them by directory length (prefix_map.zig), and the package's temporary directory and rzig's zig cache differ in length between installs; pkg-parity now sorts those words before comparing. |
 | F14 | V | CRAN's R Core win-arm64 builds (R 4.5.3, R-devel r89353) print the same `%.17g` digits as r-zig on win-arm64 (1e-300 as 0.99999999999999947e-300): upstream R's (trio in a 64-bit long double). r-zig's win-arm64 R has bin/x64 and reports `aarch64-w64-mingw32/x64`; CRAN's has no sub-architecture. |
 | F15 | V | libomp looks up libarcher.so and libmemkind.so at the first parallel region, not at R's start; OMP_TOOL set inside the session removes the libarcher lookup only. flang's llvm-openmp 4 removes both (flang's trace); macOS has the libarcher lookup only, Windows neither (flang, from the binaries' strings). |
+| F16 | V | PR #84's second core CI run: macos-latest failed in verify-bundle's new front-end check (N15-9). R CMD config --ldflags has -fopenmp, rzig added -lomp, and macOS's linker kept libomp in a program that calls none of it; its only rpath was R_HOME/lib, libomp is in <top>/lib, so dyld aborted. linux passed only because zig's ELF link dropped the unused libomp. After W18-FE1 a program that calls OpenMP, linked by the tree's zig-cc, has a RUNPATH to <top>/lib and runs in an empty environment (omega). |
 
 ## Wave 19, planned
 
