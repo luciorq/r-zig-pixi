@@ -239,6 +239,29 @@ works on top of its branch. The main session adopts the target-
 `Rconfig.h` rule for its own cross builds (X2); that rule is W-F16 (the
 main session's note cites W-F23, the emscripten-forge finding).
 
+flang-pixi's answer (relayed by the user on 2026-12-15): its user decided
+28b, the wasm compilers as a release of their own on LLVM 23.1.5 after
+the llvm-openmp 4 / flang-rt-zig 4 release, and 29a, libflang-rt and
+Emscripten from emscripten-forge, flang-pixi building only the
+compilers. Branch `feat/flang-wasm` at `91e2c1f`:
+`packages/flang-zig/recipe/wasm.yaml` gives `flang-zig-wasm32` and
+`flang-zig-wasm64` (linux-64 host, build 0), each with one executable,
+`bin/wasm32-unknown-emscripten-flang` or
+`bin/wasm64-unknown-emscripten-flang`, whose name sets the target, so
+nothing clashes with `bin/flang` or `bin/wasm-ld` (W-F6); run dependency
+`__glibc >=2.17`; no driver config, so `-fintrinsic-modules-path` points
+at emscripten-forge's libflang-rt `finclude`; compile only, Emscripten
+links. Patches: emscripten-forge's 0001-0004 and
+`flang-wasm-common-weak.patch` as 0005, on llvmorg-23.1.5. llvm-zig and
+lld-zig gain the WebAssembly backend (`X86;AArch64;WebAssembly`), so
+that release rebuilds lld-zig 3, flang-zig 5, flang-rt-zig 5 and
+llvm-openmp 5. The linux-64 chain started on omega at 19:00Z
+(`~/rz/flang-wasm`, about 3 h). Asked of this lane: rerun the COMMON
+test, R's 43 Fortran sources and mvtnorm against the packages
+(`~/rz/flang-wasm/o/linux-64/`) and report differences from
+emscripten-forge's flang; the harness is `w1/fz/ftest.sh` in the
+evidence directory.
+
 ## Tests run (2026-12-15)
 
 Scratch under the job's temporary directory on gamma; the Fortran checks
