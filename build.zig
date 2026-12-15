@@ -6690,14 +6690,14 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // base DESCRIPTION refresh (src/library/Makefile: cd base && make mkdesc)
     try mkdesc(&boot, ctx, io, "base");
 
-    // metadata caches
-    {
-        const run = boot.r("descriptions as RDS", b.fmt(
-            "tools:::.vinstall_package_descriptions_as_RDS(\"{s}\", \"{s}\")",
-            .{ lib, joinSpace(b, &rspec.pkgs_base) },
-        ));
-        run.setEnvironmentVariable("R_DEFAULT_PACKAGES", "tools");
-    }
+    // metadata caches. src/library/Makefile's
+    // .vinstall_package_descriptions_as_RDS is not run: every base package's
+    // mkdesc above already wrote Meta/package.rds, and that function
+    // rewrites one only when package.rds is not newer than DESCRIPTION, so
+    // its effect followed the file clock. On linux the two writes are
+    // milliseconds apart and it kept mkdesc's file; on Windows, whose file
+    // times often tie, it rewrote methods' from the installed DESCRIPTION,
+    // whose References field wraps differently, in some builds only.
     _ = boot.cmd("rm nsInfo cache", &.{ "@rm-file", b.fmt("{s}/tools/Meta/nsInfo.rds", .{lib}) });
     {
         const run = boot.r("namespaces as RDS", b.fmt(
