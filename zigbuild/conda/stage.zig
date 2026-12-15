@@ -363,6 +363,10 @@ fn buildToolchain(s: *Stage) !void {
         try s.fmt("{s}/zigbuild/toolchain/build.zig", .{s.root}), "--prefix", s.prefix,
         try s.fmt("-Dprefix={s}", .{s.prefix}),
     });
+    // R's version, which Windows' usr/bin/dlltool.exe (rzig) names in its
+    // texts (scripts/zig-toolchain.sh passes it too); the build stops
+    // there without it
+    try argv.append(s.arena, try s.fmt("-Dr-version={s}", .{s.r_version}));
     for ([_][]const u8{ "pkgconf", "make", "busybox", "zip" }) |name| {
         const dir = try s.fmt("{s}/{s}-src", .{ s.root, name });
         const st = Dir.cwd().statFile(s.io, dir, .{}) catch continue;

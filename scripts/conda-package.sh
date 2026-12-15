@@ -64,9 +64,13 @@ SOURCE_DATE_EPOCH="$epoch" R_ZIG_SOURCE_DATE_EPOCH="$epoch" ZIG_BIN="$zig_bin" R
 # The finish step's map: rattler-build's --output-dir as it wrote it into
 # about.json and the rendered recipe (the local channel and the build dir
 # below it; its real path), the same name on every host. Windows: the
-# C:/... form, whose /, \ and \\ spellings canonicalize-conda maps.
+# map's OLD is the C:\... form, from which canonicalize-conda derives the
+# C:/... and C:\\... spellings (a C:/... OLD gives no \ form, and the
+# rendered recipe's host_prefix, build_prefix, work_dir and build_dir
+# are written with \); the conda dir is the C:/... form.
 out="$(cd dist/conda && pwd -P)"
-if [ "$OS" = windows ]; then out="$(cygpath -m "$out")"; fi
+map="$out"
+if [ "$OS" = windows ]; then map="$(cygpath -w "$out")" out="$(cygpath -m "$out")"; fi
 "$ZIG" build --build-file "$ROOT/zigbuild/conda/build.zig" finish \
   --cache-dir build/zig-cache/conda-finish \
-  "-Dconda-dir=$out" "-Depoch=$epoch" "-Dmap=$out=/output"
+  "-Dconda-dir=$out" "-Depoch=$epoch" "-Dmap=$map=/output"
