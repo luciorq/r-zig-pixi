@@ -1,8 +1,9 @@
 name: conda-zig
 
 # The conda-forge zig gate (b16 CI shape 2a, B16-D58, D60; P28): R built
-# with conda-forge's zig, the env's `zig`, which the conda packages are
-# built with (recipe/recipe.yaml) and conda users compile with. build.yaml
+# with conda-forge's zig, the env's `zig`, which conda users compile with
+# (r-zig-compilers; the conda packages' R is built with upstream zig
+# since register M-17, scripts/conda-package.sh). build.yaml
 # builds every leg with upstream zig, the ziglang.org release (PyPI's
 # ziglang, `pixi run fetch-zig`), the zig the standalone archives and the
 # wheels ship and are released with; these legs run build.yaml's steps

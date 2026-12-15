@@ -156,9 +156,10 @@ jobs:
   # the zig the toolchain archives and the wheels already ship. So the
   # standalone archives and wheels a dispatch on main makes, which
   # release.yaml releases, are built with the zig every push tested (their
-  # artifacts' names end in -upstream). conda-package keeps conda-forge's
-  # zig, the recipe's own, and conda-zig.yaml builds R with it once per
-  # wave (full-ci).
+  # artifacts' names end in -upstream). conda-package builds R with
+  # upstream zig too (scripts/conda-package.sh, register M-17); conda
+  # users compile with conda-forge's zig (r-zig-compilers), and
+  # conda-zig.yaml builds R with it once per wave (full-ci).
   build:
     name: ${{ matrix.os }}
     needs: [changes, toolchain]

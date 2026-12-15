@@ -503,7 +503,20 @@ build:
   # every subdir: delta, kappa and omicron measured no warning (linux-64,
   # win-64, osx-arm64, osx-64; b15-recipe SF8, D2); linux-aarch64 and
   # win-arm64 have their siblings' names.
+  # binary_relocation: no relinking on macOS (register M-13): rattler-build's
+  # relink re-signs every Mach-O file, and neither signer it can use is
+  # reproducible and valid on every host (flang-pixi docs/10, 2026-12-08).
+  # R's rpaths and install names are final when zig links them (build.zig
+  # relRPaths: @loader_path-relative; macShlib), and
+  # zigbuild/conda/build.zig's finish step fails a package whose Mach-O
+  # files name any other path (check-macho-relocatable). The recommended
+  # packages' .so files, which R CMD INSTALL links through rzig, get
+  # @loader_path/../../../.. as their rpath into the env (rzig's
+  # libraryRpath), not the absolute host prefix only the relink rewrote
+  # (omicron, 2026-12-14). linux keeps rattler-build's relocation
+  # (patchelf), Windows has none.
   dynamic_linking:
+    binary_relocation: ${{ not osx }}
     overlinking_behavior: error
     missing_dso_allowlist:
       # R's own libraries, r-zig-slim's, which every output with binaries
@@ -737,12 +750,23 @@ outputs:
       # info/ but not its value and leaves every build string as it was
       # (`env:` with env.get would record the runner's path). Unset,
       # rattler-build warns and the trap stays off.
+      # ZIG_BIN: the zig that builds R, upstream zig (scripts/conda-package.sh
+      # fetches the sha256-pinned ziglang.org release; register M-17), a
+      # secret for the same reason. Unset (a bare rattler-build build),
+      # the build env's conda-forge zig builds R; build.sh records which
+      # in info/licenses/licenses/zig/PROVENANCE.txt.
+      # SOURCE_DATE_EPOCH: the run's epoch (scripts/conda-package.sh), for
+      # the times R writes into its library (DESCRIPTION's Built:, patch
+      # 0024's two); rattler-build passes none, so R took the clock and
+      # two builds of one commit differed (register M-10).
       script:
         file: build.sh
         env:
           R_VERSION: ${{ version }}
         secrets:
           - R_ZIG_ERRTRAP_DIR
+          - ZIG_BIN
+          - SOURCE_DATE_EPOCH
 
   - package:
       name: r-zig-slim

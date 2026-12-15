@@ -114,6 +114,29 @@ zig_pkg="$(sed -n 's/.*"extracted_package_dir": *"\([^"]*\)".*/\1/p' "$bp"/conda
 [ -d "$zig_pkg/info/licenses" ] || { echo "build.sh: no zig licences in the package cache ('$zig_pkg')" >&2; exit 1; }
 mkdir -p licenses/zig licenses/recommended
 cp -R "$zig_pkg/info/licenses/." licenses/zig/
+# The zig that built R (register M-17), beside zig's licences in the info/
+# of each package with zig-built files: upstream zig with the wheel's url
+# and sha256 from fetch-zig.sh's marker (scripts/conda-package.sh passes
+# ZIG_BIN), else the build env's conda-forge zig. No path or time: the
+# same text on every host. The zig-toolchain-core release that rzig
+# vendors goes with it (its compile rules are in every package link).
+zig="${ZIG_BIN:-$(command -v zig)}"
+zig_sha="$(sha256sum "$zig" | cut -d' ' -f1)"
+marker="$(dirname "$(dirname "$zig")")/.complete"
+{
+  echo "zig-version: $("$zig" version)"
+  echo "zig-binary-sha256: ${zig_sha#\\}"
+  if [ -n "${ZIG_BIN:-}" ] && [ -s "$marker" ]; then
+    echo "zig-from: upstream (ziglang.org release, PyPI ziglang wheel)"
+    sed 's/^/zig-/' "$marker"
+  elif [ -n "${ZIG_BIN:-}" ]; then
+    echo "zig-from: ZIG_BIN, with no fetch-zig.sh marker beside it"
+  else
+    echo "zig-from: conda-forge $(basename "$zig_pkg")"
+  fi
+  sed -n 's/^\(tag\|tree-hash\): /zig-toolchain-core-\1: /p' zigbuild/vendor/zig-toolchain-core.txt
+} > licenses/zig/PROVENANCE.txt
+cat licenses/zig/PROVENANCE.txt
 for f in "$hp"/lib/R/library/*/LICEN[CS]E* "$hp"/Library/lib/R/library/*/LICEN[CS]E*; do
   [ -f "$f" ] || continue
   pkg="$(basename "$(dirname "$f")")"

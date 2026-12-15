@@ -581,7 +581,8 @@ const windows_headers_always = true;
 ///     headers come first, and the environment's still before the C
 ///     library's and the SDK's;
 ///   -L<dir>/lib, and -Wl,-rpath,<dir>/lib for a conda env (unless
-///     R_ZIG_ENV_RPATH is 0 or origin, `envRpath`), on links, after the caller's
+///     R_ZIG_ENV_RPATH is 0 or origin, `envRpath`; relative for a package
+///     installed into R's own library, `libraryRpath`), on links, after the caller's
 ///     arguments too: a package's own -L directories
 ///     are searched first, so a library it bundles wins over the
 ///     environment's of the same name, and its own rpath comes first.
@@ -621,7 +622,7 @@ fn envFlags(ctx: *Ctx, args: Args) !Args {
         const dir = try ctx.fmt("{s}/lib", .{e.dir});
         if (!link or !ctx.isDir(dir)) continue;
         try lib.append(a, try ctx.fmt("-L{s}", .{dir}));
-        if (e.conda and rpath == .env) try lib.append(a, try ctx.fmt("-Wl,-rpath,{s}", .{dir}));
+        if (e.conda and rpath == .env) try lib.append(a, try ctx.fmt("-Wl,-rpath,{s}", .{(try libraryRpath(ctx, args, e)) orelse dir}));
     }
     var omp: Args = &.{};
     if (link and cmdline.anyContains(args, "-fopenmp") and !linksLibomp(args) and try environment.openmp(ctx, envs) != null) {
@@ -775,6 +776,36 @@ fn envRpath(ctx: *const Ctx) EnvRpath {
     if (mem.eql(u8, v, "0")) return .none;
     if (mem.eql(u8, v, "origin")) return .origin;
     return .env;
+}
+
+/// The rpath into R's own conda environment's lib/ for a package's
+/// shared library that R CMD INSTALL installs into R_HOME/library of that
+/// environment (R_LIBRARY_DIR, which R CMD INSTALL sets, is
+/// <dir>/lib/R/library): relative to where the library lands,
+/// <library>/<pkg>/libs[R_ARCH], so `@loader_path/../../../..` on macOS
+/// and `$ORIGIN/../../../..` on linux, as R's own modules have it
+/// (build.zig relRPaths). An absolute one names the build machine's env:
+/// in the conda build that is rattler-build's host prefix, which only
+/// rattler-build's relink rewrote (register M-13). null, the absolute
+/// rpath, for any other link: another environment, another library (a
+/// user library), an executable (a configure test runs where it is
+/// linked), or no R CMD INSTALL.
+fn libraryRpath(ctx: *const Ctx, args: Args, e: environment.Env) !?[]const u8 {
+    if (ctx.os == .windows) return null;
+    if (!cmdline.anyWord(args, "-shared") and !cmdline.anyWord(args, "-dynamiclib") and !cmdline.anyWord(args, "-bundle")) return null;
+    const own = (try environment.own(ctx)) orelse return null;
+    if (!mem.eql(u8, own.dir, e.dir)) return null;
+    const lib_dir = ctx.getenv("R_LIBRARY_DIR") orelse return null;
+    const cwd = Io.Dir.cwd();
+    const want = cwd.realPathFileAlloc(ctx.io, try ctx.fmt("{s}/lib/R/library", .{e.dir}), ctx.arena) catch return null;
+    const have = cwd.realPathFileAlloc(ctx.io, lib_dir, ctx.arena) catch return null;
+    if (!mem.eql(u8, want, have)) return null;
+    // <library>/<pkg>/libs, plus one level per R_ARCH component ("" on unix)
+    var up: std.ArrayList(u8) = .empty;
+    try up.appendSlice(ctx.arena, if (ctx.os == .macos) "@loader_path/../../../.." else "$ORIGIN/../../../..");
+    var arch = mem.tokenizeScalar(u8, ctx.getenv("R_ARCH") orelse "", '/');
+    while (arch.next()) |_| try up.appendSlice(ctx.arena, "/..");
+    return up.items;
 }
 
 fn linksLibomp(args: Args) bool {
@@ -1208,6 +1239,65 @@ test "R_ZIG_ENV_RPATH: 0 drops a conda env's rpath, origin puts $ORIGIN in its p
         pre ++ &[_][]const u8{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o", "-Wl,--strip-debug", "-Wl,-rpath,$ORIGIN", l, inc, "-lc++" },
         try argv(c, .c, &.{ "-shared", "-Wl,-rpath,$ORIGIN/../lib", "-o", "p.so", "a.o" }),
     );
+}
+
+test "R CMD INSTALL into R's own library of its conda env: a relative rpath on shared links; absolute elsewhere (register M-13)" {
+    inline for (.{ Ctx.Os.linux, Ctx.Os.macos }) |os| {
+        var f: testutil.Fixture = undefined;
+        try f.init(os);
+        defer f.deinit();
+        try decoy(&f);
+        const c = &f.ctx;
+        c.self_exe = try tree(&f, "env", true, true);
+        try f.tmp.dir.createDirPath(testing.io, "env/lib/R/library");
+        try f.tmp.dir.createDirPath(testing.io, "user-lib");
+        const abs = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
+        const rel = if (os == .macos) "-Wl,-rpath,@loader_path/../../../.." else "-Wl,-rpath,$ORIGIN/../../../..";
+        const has = struct {
+            fn has(args: Args, w: []const u8) bool {
+                for (args) |x| if (mem.eql(u8, x, w)) return true;
+                return false;
+            }
+        }.has;
+        // no R CMD INSTALL: the absolute rpath, as before
+        var got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(has(got, abs) and !has(got, rel));
+        // into R's own library: relative, in the absolute one's place
+        try f.env.put("R_LIBRARY_DIR", f.path("env/lib/R/library"));
+        got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(has(got, rel) and !has(got, abs));
+        if (os == .macos) {
+            got = try argv(c, .c, &.{ "-dynamiclib", "-o", "p.so", "a.o" });
+            try testing.expect(has(got, rel) and !has(got, abs));
+        }
+        // the same library through another spelling of its path
+        try f.env.put("R_LIBRARY_DIR", f.path("env/lib/R/library/../library"));
+        got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(has(got, rel));
+        // an R_ARCH component: one more level
+        try f.env.put("R_ARCH", "/x64");
+        got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(has(got, f.fmt("{s}/..", .{rel})));
+        _ = f.env.swapRemove("R_ARCH");
+        // an executable (a configure test): absolute
+        got = try argv(c, .c, &.{ "-o", "conftest", "conftest.o" });
+        try testing.expect(has(got, abs) and !has(got, rel));
+        // a compile: no rpath at all
+        got = try argv(c, .c, &.{ "-c", "a.c" });
+        try testing.expect(!has(got, rel) and !has(got, abs));
+        // a user library: absolute
+        try f.env.put("R_LIBRARY_DIR", f.path("user-lib"));
+        got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(has(got, abs) and !has(got, rel));
+        // R_ZIG_ENV_RPATH keeps its meaning (E5): 0 none, origin its own
+        try f.env.put("R_LIBRARY_DIR", f.path("env/lib/R/library"));
+        try f.env.put("R_ZIG_ENV_RPATH", "0");
+        got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(!has(got, rel) and !has(got, abs));
+        try f.env.put("R_ZIG_ENV_RPATH", "origin");
+        got = try argv(c, .c, &.{ "-shared", "-o", "p.so", "a.o" });
+        try testing.expect(!has(got, rel) and !has(got, abs) and has(got, if (os == .macos) "-Wl,-rpath,@loader_path" else "-Wl,-rpath,$ORIGIN"));
+    }
 }
 
 test "linux C++ under R_ZIG_ENV_LIBS: libstdc++'s headers after the environments', its runtime on links, C links' -lstdc++, zig-cc -x c++, no input" {

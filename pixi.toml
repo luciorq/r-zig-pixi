@@ -737,6 +737,12 @@ rattler-build = ">=0.76"  # --error-overlapping-files, --error-unused-staging-fi
 curl = "*"
 python = ">=3.9"
 
+# Windows: zig-zstd's static, multithreaded libzstd for canonicalize-conda
+# (zigbuild/conda/build.zig's finish step), which unix has from r-libs'
+# zig-* set; Windows' r-libs are conda-forge's (register M-10, M10-W a).
+[feature.pkg.target.win.dependencies]
+zig-zstd = { version = "*", build = "zig_*" }
+
 [feature.pkg.tasks]
 # --no-build-id: drops the "_<timestamp>" suffix from rattler-build's own
 # bld/rattler-build_<pkg>_<id>/work directory name, a shorter path on
@@ -748,17 +754,9 @@ python = ">=3.9"
 # -c: rattler-build does not read the workspace channels; `universe`
 # first, as in [workspace] (strict priority), for flang-zig, flang-rt-zig,
 # lld-zig and the zig_* llvm-openmp on every platform.
-# rm: every build starts from an empty dist/conda, as CI's does. Two
-# leftovers made a local rebuild silently test or ship old bits:
-# rattler-build restores the staging output (the R build) from
-# dist/conda/build_cache under a key that does not hash the recipe's
-# `path:` sources (scripts/, zigbuild/, build.zig), so a rebuild after
-# editing them reused the old build (2026-09-30); and it indexes
-# dist/conda as it starts and lists a package only under a file name
-# the index lacks, so a rebuild with the same build string kept the old
-# package's sha256, and a package's test (and any env made from
-# dist/conda) installed the old r-zig-slim from the rattler cache
-# (kappa, 2026-10-11). The cost: every build downloads R's sources.
+# rm: every build starts from an empty dist/conda (scripts/conda-package.sh
+# says why; the staging cache's key ignores the recipe's `path:` sources,
+# register ZT-165, so this is the build-cache delete of register M-10).
 # No -m: rattler-build reads recipe/variants.yaml by itself, conda-forge's
 # global pins for R's host libraries (chore-release-11 finding 25).
 # --error-*: two outputs packaging the same file, or a staging file no
@@ -771,7 +769,10 @@ python = ">=3.9"
 # conda-consume.sh names the same directory. Emptied with dist/conda: the
 # next build may solve another zig of the same version, and zig's cache
 # cannot tell them apart (scripts/env.sh).
-conda-package = "rm -rf dist/conda build/conda-test-zig-cache && R_ZIG_TEST_ZIG_CACHE=$PIXI_PROJECT_ROOT/build/conda-test-zig-cache rattler-build build --recipe recipe/recipe.yaml --output-dir dist/conda --no-build-id --error-overlapping-files --error-unused-staging-files -c https://prefix.dev/universe -c conda-forge"
+# --exclude-newer (the run's epoch), upstream zig (ZIG_BIN), and the
+# finish step after the build (zigbuild/conda/build.zig: the Mach-O
+# tripwire, canonicalize-conda, repodata.json): scripts/conda-package.sh.
+conda-package = "bash scripts/conda-package.sh"
 # The packages conda-package made, as a user installs them: a fresh pixi
 # workspace from dist/conda, one environment per group, and the recipe's
 # tests through pixi's activation (scripts/conda-consume.sh). CI runs it
@@ -803,7 +804,10 @@ conda-channel-delete = "bash scripts/prefix-delete-package.sh"
 # phase).
 # Not run by hand either: hosted CI publishes, for a build-number bump
 # only (build.yaml's CONDA_PUBLISH says why).
-conda-publish = { cmd = "rattler-build upload prefix --channel universe --skip-existing dist/conda/{{ subdir }}/*.conda", args = ["subdir"] }
+# First the publish guard (register M-17, M17-2): a package with zig-built
+# files whose info/licenses/licenses/zig/PROVENANCE.txt does not name
+# upstream zig stops the upload (zigbuild/conda/build.zig's guard step).
+conda-publish = { cmd = "zig build --build-file zigbuild/conda/build.zig guard --cache-dir build/zig-cache/conda-finish -Dguard-dir=dist/conda/{{ subdir }} && rattler-build upload prefix --channel universe --skip-existing dist/conda/{{ subdir }}/*.conda", args = ["subdir"] }
 # The build tools' source packages (recipe-sources/, b17): built and
 # tested on any host (noarch), published by sources.yaml's dispatch.
 sources-package = "rm -rf dist/sources && rattler-build build --recipe recipe-sources/recipe.yaml --output-dir dist/sources --no-build-id"
