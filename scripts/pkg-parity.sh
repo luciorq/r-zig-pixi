@@ -151,7 +151,10 @@ exports_of() {
 }
 # rzig's command lines from a traced install log, normalised (see the
 # header) and sorted: the variables rzig set for zig before its line
-# (ZIG_GLOBAL_CACHE_DIR=, Windows' _LINK_=, quoted or not), its self, environment and cache lines and a
+# (ZIG_GLOBAL_CACHE_DIR=, Windows' _LINK_=, quoted or not), its self,
+# environment and cache lines, its `zig cache:` lines (zig_cache.zig's
+# one-time compiler_rt build, traced by whichever install needs it
+# first), and a
 # `--version` word (the make path's compiler probes; a
 # -Wl,--version-script= stays) left out; a path keeps its flag's prefix
 # (-I, -L, -Wl,<words>, and --<option>=, also after -Wl,) and its file
@@ -160,7 +163,7 @@ exports_of() {
 argv_of() {
   tr -d '\r' < "$1" \
     | grep -E '^(zig-cc|zig-cxx|zig-fc): ' \
-    | grep -v -E -- '^zig-(cc|cxx|fc): (self|environment|cache) |(^| )--version( |$)' \
+    | grep -v -E -- '^zig-(cc|cxx|fc): (self |environment |cache |zig cache: )|(^| )--version( |$)' \
     | sed -E "s/^(zig-(cc|cxx|fc): )(([A-Z_]+)=('[^']*'|[^ ]*) )+/\\1/" \
     | tr -d "'\"" \
     | sed -E 's#(^| )(-[ILF]|-Wl,([^ ,]*,)*(--?[A-Za-z-]+=)?|--?[A-Za-z-]+=)?[^ ]*[\\/]([^\\/ ]+)#\1\2\5#g; s/ -Xlinker -install_name -Xlinker [^ ]+//; s/[^ ]*\.def( |$)/X.def\1/' \
