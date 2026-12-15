@@ -407,7 +407,7 @@ pub const Planner = struct {
         // src_dir, or absolute (R CMD SHLIB's files from cpp11 and TMB),
         // and found in .SUFFIXES order, as make's suffix rules find it, so
         // an argv foo.cpp with a stray foo.c beside it compiles foo.c.
-        const objects = try p.wordsOf(&e, "$(OBJECTS)");
+        const objects = try p.makeWordsOf(&e, "$(OBJECTS)");
         var sources: std.ArrayList(Source) = .empty;
         for (objects) |o| {
             if (!mem.endsWith(u8, o, ".o")) return p.needsMake("OBJECTS names {s}, which no suffix rule makes", .{o});
@@ -496,6 +496,21 @@ pub const Planner = struct {
     }
 
     /// `text` expanded and split into the words a shell would pass.
+    /// The words of `text` as make splits a prerequisite list: at blanks
+    /// only. OBJECTS is a list make reads, not a shell line, so a
+    /// backslash in a Windows path (R CMD SHLIB's file from tempdir(),
+    /// as TMB::compile passes it) stays in the word.
+    fn makeWordsOf(p: *Planner, e: *makefile.Evaluator, text: []const u8) Error![]const []const u8 {
+        const expanded = e.expand(text) catch |err| switch (err) {
+            error.Unsupported => return p.needsMake("{s}", .{e.reason}),
+            error.OutOfMemory => return error.OutOfMemory,
+        };
+        var out: std.ArrayList([]const u8) = .empty;
+        var it = mem.tokenizeAny(u8, expanded, " \t\n");
+        while (it.next()) |w| try out.append(p.ctx.arena, w);
+        return out.items;
+    }
+
     fn wordsOf(p: *Planner, e: *makefile.Evaluator, text: []const u8) Error![]const []const u8 {
         const expanded = e.expand(text) catch |err| switch (err) {
             error.Unsupported => return p.needsMake("{s}", .{e.reason}),
@@ -1421,6 +1436,24 @@ test "shlib: no R_PACKAGE_NAME; empty env" {
     plan = try shlibPlan(&p, r, f.path("w"), s);
     try expectWords(&.{ "-std=gnu23", f.fmt("-I{s}/include", .{r}), "-DNDEBUG", "-DP=xyz", "-I/x y/include", "-fpic", "-O2" }, plan.cc);
     try testing.expectEqual(0, plan.env.len);
+}
+
+test "shlib: a backslash in an absolute source's directory stays in its OBJECTS word" {
+    // TMB::compile on Windows passes tempdir()'s path with backslashes;
+    // make keeps them in OBJECTS' words, so rzig does too
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const r = try rHome(&f);
+    try f.touchExe("R/bin/toolchain/zig-cxx");
+    try f.touch("w/keep");
+    try f.touch("a\\b/model.cpp");
+    var p: Planner = .{ .ctx = &f.ctx };
+    const src = f.path("a\\b/model.cpp");
+    const plan = try shlibPlan(&p, r, f.path("w"), .{ .files = &.{src}, .output = "model.so" });
+    try testing.expectEqual(1, plan.sources.len);
+    try testing.expectEqualStrings(src, plan.sources[0].path);
+    try testing.expectEqualStrings(f.path("a\\b/model.o"), plan.sources[0].obj);
 }
 
 test "shlib: Windows .def as winshlib.mk's BASE names it" {
