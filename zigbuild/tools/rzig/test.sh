@@ -2,7 +2,8 @@
 # rzig's tests (feat-no-host-paths F3): its unit tests on this machine
 # (and those of zigbuild/tools/fetch.zig, `zig build fetch`'s tool, with
 # rsource.zig's and the patch.zig it applies R's series with, and of
-# bootgate.zig with its file ops, fsops.zig, and of vendor.zig), then,
+# bootgate.zig with its file ops, fsops.zig, of vendor.zig, and of
+# runtime_manifest.zig and census.zig), then,
 # on linux, check-test.sh: its check mode, `rzig build` and
 # `rzig build --shlib` end to end, the real binary in a fake installed
 # tree. Needs no R build: `pixi run rzig-test`. The repo's build.zig runs
@@ -39,6 +40,10 @@ if [ "$got" != "$want" ]; then
 fi
 echo "rzig-test: zig-toolchain-core $(sed -n 's/^tag: //p' "$vendor/zig-toolchain-core.txt") tree hash ok"
 (cd "$here/.." && "$ZIG" test vendor.zig)
+# the tree's binary reader (runtime_manifest, verify-tree's closure
+# check) and the host census (w18 G1, G3)
+(cd "$here/.." && "$ZIG" test runtime_manifest.zig)
+(cd "$here/.." && "$ZIG" test census.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"

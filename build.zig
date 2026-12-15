@@ -4675,8 +4675,9 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// come after the bootstrap instead (vendorSteps), since which ones is a
 /// walk over what the built binaries need. The conda build
 /// (ctx.prefix_is_env) gets none of it:
-/// the env's own packages (ca-certificates, fontconfig, tk) provide it
-/// where conda-forge's libraries look for it. Windows' tcltk is the one
+/// the env's own packages (ca-certificates, a unix run dependency of
+/// r-zig-slim; fontconfig, tk) provide it where conda-forge's libraries
+/// look for it. Windows' tcltk is the one
 /// exception, below.
 ///   - every OS, every variant but minimal: the bundled Liberation fonts
 ///     as <prefix>/fonts/liberation (installBundledFonts; patch 0021).
@@ -4723,10 +4724,11 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         // 2026-09-28; the wheel, built from this tree, had the same). Ship
         // the env's Mozilla bundle and set R_ZIG_CA_BUNDLE: R's libcurl.c,
         // patched (zigbuild/patches/), then takes CURL_CA_BUNDLE if the
-        // user set one, else SSL_CERT_FILE (SSL_CERT_DIR), else this file,
-        // else the system's bundle (b16 T9, B16-D50: env first), and
-        // passes it to curl as CURLOPT_CAINFO, so the compiled-in path is
-        // never used. Not CURL_CA_BUNDLE itself:
+        // user set one, else SSL_CERT_FILE, else this file, else the
+        // system's bundle (b16 T9, B16-D50: env first), and passes it to
+        // curl as CURLOPT_CAINFO, so the compiled-in path is never used,
+        // with SSL_CERT_DIR or the system's certificate directory as
+        // CURLOPT_CAPATH beside it (w18 D8 c). Not CURL_CA_BUNDLE itself:
         // Renviron exports to every program R starts, and curl or Python's
         // requests would drop their own trust for this frozen copy.
         // Packages never bind this libcurl, so it is R's module's alone:
@@ -6013,9 +6015,10 @@ fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
     // under <prefix> (B27 a). Every unix build, the conda one too (b16
     // T9 H a, B16-D50): R's own env's bundle (ca-certificates' file in a
     // conda env) before the system's, as zig-openssl's default (libs
-    // D187); a missing file falls to the system's (patch 0011).
+    // D187); a missing file falls to the system's, and the system's
+    // certificate directory is trusted beside either (patch 0011; w18 D8 c).
     try out.appendSlice(b.allocator,
-        \\## r-zig: R's environment's trust anchors, before the system's (read by the patched libcurl.c).
+        \\## r-zig: R's environment's trust anchors, before the system's bundle; the system's certificate directory too (read by the patched libcurl.c).
         \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
         \\
     );

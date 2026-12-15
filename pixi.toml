@@ -456,6 +456,10 @@ zig-libcurl = { version = "*", build = "zig_*" }
 xz = "*"
 
 [feature.r-libs.target.unix.dependencies]
+# the Mozilla bundle a unix tree ships as ssl/cacert.pem (build.zig's
+# installEnvRuntime; patch 0011's R_ZIG_CA_BUNDLE): named, not left to
+# openssl's dependency (w18 D8 c; the recipe's run list has it too)
+ca-certificates = "*"
 zig-zlib = { version = "*", build = "zig_*" }
 zig-bzip2 = { version = "*", build = "zig_*" }
 zig-xz = { version = "*", build = "zig_*" }

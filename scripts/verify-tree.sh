@@ -132,8 +132,8 @@
 # installs into build/testlib-*, pkg-parity runs the base's R in place
 # for its no-make install, into its own library, writing nothing under
 # $PREFIX [phase3-P3-5, coverage-3], hermetic works on a copy.)
-# Shared helpers (rpaths_of, needed_of, cxx_deps, minos_over_floor,
-# win_system_dll): verify-helpers.sh; MACOS_MIN, macho_minos, version_gt:
+# Shared helpers (needed_of, cxx_deps, minos_over_floor):
+# verify-helpers.sh; MACOS_MIN, macho_minos, version_gt:
 # env.sh.
 . "$(dirname "$0")/env.sh"
 . "$(dirname "$0")/verify-helpers.sh"
@@ -145,19 +145,36 @@ test -d "$TREE/$rh" || { echo "error: no R tree at $TREE ($rh missing): run 'pix
 TREE="$(cd "$TREE" && pwd)"
 echo "== verifying the installed tree $TREE ($OS/$FLAVOR)"
 
-# The reader needed_of and rpaths_of use (verify-helpers.sh), as
-# verify-toolchain.sh checks it: without it they print nothing, and the
-# rpath, DT_NEEDED and load command closures below would pass unread
-# (b14-review B9); the libomp check would fail with the wrong cause.
+# The reader needed_of uses (verify-helpers.sh), as verify-toolchain.sh
+# checks it: without it it prints nothing, and the C++ runtime, libomp
+# and private TLS checks below would read no library (b14-review B9).
+# The closure itself is runtime_manifest's, which reads the files.
 case "$OS" in linux) tree_reader=patchelf ;; macos) tree_reader=otool ;; *) tree_reader=llvm-objdump ;; esac
-tree_unread=""
 if ! command -v "$tree_reader" > /dev/null 2>&1; then
-  cannot_check "$tree_reader unavailable; the tree's libraries and rpaths not checked"
-  tree_unread=" ($tree_reader unavailable: NOT read)"
+  cannot_check "$tree_reader unavailable; the tree's C++ runtime, libomp and TLS libraries not checked"
 fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+
+# runtime_manifest: the libraries every binary of the tree names, each
+# resolved as the loader does, checked against the OS's expect file
+# (zigbuild/tools/runtime_manifest.zig, zigbuild/tools/runtime-expect/;
+# w18 G3) and written as RUNTIME.json to $RUNTIME_JSON (default
+# build/runtime/<flavor>/RUNTIME.json). It reads the files itself, so it
+# needs no patchelf, otool or llvm-objdump. A conda env: R_HOME's
+# binaries only (the env's other packages are conda-forge's).
+runtime_manifest() {
+  local tree="$TREE" expect="$ROOT/zigbuild/tools/runtime-expect/$OS.txt"
+  local out="${RUNTIME_JSON:-$ROOT/build/runtime/$FLAVOR/RUNTIME.json}"
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+  if command -v cygpath > /dev/null 2>&1; then
+    tree="$(cygpath -m "$tree")"; expect="$(cygpath -m "$expect")"; out="$(cygpath -m "$out")"
+  fi
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- "$tree" --os "$OS" \
+    --expect "$expect" ${conda_tree:+--scan "$rh"} --out "$out") ||
+    { echo "error: the tree's libraries (runtime_manifest's errors above)" >&2; exit 1; }
+}
 
 # What a tree that is not a conda env carries from the env: the runtime
 # data build.zig installs (installEnvRuntime) and the shared libraries
@@ -1753,41 +1770,17 @@ if [ "$OS" = windows ]; then
     # R's libcurl is Schannel's, and nothing builds against it (private_tls)
     private_tls
 
-    # The DLL closure: every DLL a PE file in the tree imports is found in
-    # the tree, where the loader looks for it (the file's own directory;
-    # R_HOME/bin/x64, the directory of R's executables, where the build's
-    # vendor step copies conda's DLLs; R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is the
-    # system's (System32, or an API set). A conda DLL missing here would
-    # load from the build machine's PATH in every check that has the env
-    # on PATH, and fail only on a user's machine.
-    pe_list="$WORK/pe-list.txt"
-    find "$TREE" -type f \( -name '*.dll' -o -name '*.exe' \) > "$pe_list"
-    n_pe="$(wc -l < "$pe_list" | tr -d ' ')"
-    [ "$n_pe" -gt 0 ] || { echo "error: no DLL or EXE files found under $TREE" >&2; exit 1; }
-    bad=""
-    : > "$WORK/in-tree.txt"; : > "$WORK/system.txt"
-    while IFS= read -r f; do
-      pe_dir="${f%/*}"
-      for dep in $(needed_of "$f"); do
-        case "$dep" in
-          tcl86t.dll|tk86t.dll) where="$TREE/$rh/Tcl/bin" ;;
-          *) where="$TREE/$rh/bin/x64" ;;
-        esac
-        if [ -f "$pe_dir/$dep" ] || [ -f "$where/$dep" ]; then
-          echo "$dep" >> "$WORK/in-tree.txt"
-        elif win_system_dll "$dep"; then
-          echo "$dep" >> "$WORK/system.txt"
-        else
-          bad="$bad
-  ${f#$TREE/}: $dep"
-        fi
-      done
-    done < "$pe_list"
-    if [ -n "$bad" ]; then
-      echo "error: DLLs imported but not in the tree (the build's vendor step copies conda's into $rh/bin/x64) nor the system's:$bad" >&2
-      exit 1
-    fi
-    echo "== DLL closure verified: $n_pe PE files; $(sort -fu "$WORK/in-tree.txt" | wc -l | tr -d ' ') DLLs they import are in the tree, $(sort -fu "$WORK/system.txt" | wc -l | tr -d ' ') the system's"
+    # The DLL closure (runtime_manifest, above): every DLL a PE file in
+    # the tree imports is found in the tree, where the loader looks for it
+    # (the file's own directory; R_HOME/bin/x64, the directory of R's
+    # executables, where the build's vendor step copies conda's DLLs;
+    # R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is a system DLL the expect
+    # file names (System32's, or an API set; never the VC++ runtime, which
+    # Windows does not ship: a tree whose binary imports it must hold its
+    # own copy, b15-blas F32). A conda DLL missing here would load from
+    # the build machine's PATH in every check that has the env on PATH,
+    # and fail only on a user's machine.
+    runtime_manifest
   fi
   echo "== installed tree verified ($OS/$FLAVOR)"
   exit 0
@@ -2007,46 +2000,23 @@ elif [ "$OS" = linux ]; then
   fi
 fi
 
-# No build-machine rpaths. Every RUNPATH/LC_RPATH entry in the tree must be
+# The closure (runtime_manifest, above): every RUNPATH/LC_RPATH entry is
 # relative to the file ($ORIGIN, @loader_path): zig records the build
 # env's lib dir and zig-cache dirs unless told not to, which build.zig
-# does (relRPaths, linkSibling). (That a package compiled with the tree
-# records none, and loads, is verify-bundle.sh's: it compiles with the
-# relocated copy.) Without the reader ($tree_reader, checked at the top)
-# rpaths_of reads nothing, and the line below says so.
-bad=""
-while IFS= read -r f; do
-  for rp in $(rpaths_of "$f"); do
-    case "$rp" in '$ORIGIN'|'$ORIGIN/'*|@loader_path|@loader_path/*) ;; *) bad="$bad
-  ${f#$TREE/}: $rp" ;; esac
-  done
-done < "$bin_list"
-if [ -n "$bad" ]; then
-  echo "error: build-machine rpaths in the tree:$bad" >&2
-  exit 1
-fi
-echo "== rpaths verified: $n_bins binaries, all relative$tree_unread"
-
-# linux: every DT_NEEDED is a bare name, found through those rpaths. lld
-# records the path it was given for a library with no DT_SONAME (zig gives
-# it the env's absolute one): conda-forge's libtcl and libtk have none,
-# which build.zig works around for tcltk.so. Such an entry names the build
-# machine, and the build's vendor walk does not see it. (macOS: the load
-# command check below.)
-if [ "$OS" = linux ]; then
-  bad=""
-  while IFS= read -r f; do
-    for dep in $(needed_of "$f"); do
-      case "$dep" in */*) bad="$bad
-  ${f#$TREE/}: $dep" ;; esac
-    done
-  done < "$bin_list"
-  if [ -n "$bad" ]; then
-    echo "error: libraries named by path in DT_NEEDED:$bad" >&2
-    exit 1
-  fi
-  echo "== DT_NEEDED verified: $n_bins binaries, every entry a bare name$tree_unread"
-fi
+# does (relRPaths, linkSibling). linux: every DT_NEEDED is a bare name,
+# found through those rpaths or R_HOME/lib (etc/ldpaths), or one of
+# glibc's: lld records the path it was given for a library with no
+# DT_SONAME (zig gives it the env's absolute one): conda-forge's libtcl
+# and libtk have none, which build.zig works around for tcltk.so. Such an
+# entry names the build machine, and the build's vendor walk does not
+# see it. macOS: install names relative (packages copy libR's into their
+# own load commands), dependencies in the tree or the system's, and R's
+# own binaries take from the SDK's /usr/lib only libSystem, libresolv
+# and libobjc: build.zig adds the SDK's lib dir last, and ahead of
+# conda's it would bind -lz/-liconv/-lcurl to the SDK's older stubs.
+# (That a package compiled with the tree records no build path, and
+# loads, is verify-bundle.sh's: it compiles with the relocated copy.)
+runtime_manifest
 
 # R's TLS stack private to R (private_tls, above), a tree that is not a
 # conda env
@@ -2151,12 +2121,8 @@ fi
 
 # macOS deployment target: every Mach-O in the tree at or below
 # MACOS_MIN (build.zig's macos_min; conda's vendored libraries are
-# lower). A native target would stamp the build machine's version.
-# Then the load commands: install names relative (packages copy libR's
-# into their own load commands), dependencies relative or the system's,
-# and R's own binaries take from the SDK's /usr/lib only what conda has
-# no copy of: build.zig adds the SDK's lib dir last, and ahead of
-# conda's it would bind -lz/-liconv/-lcurl to the SDK's older stubs.
+# lower). A native target would stamp the build machine's version. (The
+# load commands: runtime_manifest, above.)
 if [ "$OS" = macos ]; then
   bad=""
   while IFS= read -r f; do
@@ -2167,24 +2133,6 @@ if [ "$OS" = macos ]; then
     exit 1
   fi
   echo "== macOS floor verified: $n_bins Mach-O files, minos <= $MACOS_MIN"
-  bad=""
-  while IFS= read -r f; do
-    id="$(otool -D "$f" 2>/dev/null | tail -n +2)" || true
-    case "$id" in ""|@rpath/*|@loader_path/*|@executable_path/*|[!/]*) ;; *) bad="$bad ${f#$TREE/}:id=$id" ;; esac
-    for dep in $(needed_of "$f"); do
-      [ "$dep" = "$id" ] && continue
-      case "$dep" in @rpath/*|@loader_path/*|@executable_path/*|/usr/lib/*|/System/Library/*) ;; *) bad="$bad ${f#$TREE/}:$dep" ;; esac
-      case "$f" in "$TREE"/lib/R/bin/toolchain/*) ;; "$TREE"/lib/R/*)
-        case "$dep" in /usr/lib/libSystem.B.dylib|/usr/lib/libresolv.9.dylib|/usr/lib/libobjc.A.dylib) ;; /usr/lib/*) bad="$bad ${f#$TREE/}:$dep(SDK)" ;; esac ;;
-      esac
-    done
-  done < "$bin_list"
-  [ "$(otool -D "$TREE/lib/R/lib/libR.dylib" | tail -n +2)" = "@rpath/libR.dylib" ] || bad="$bad lib/R/lib/libR.dylib:id"
-  if [ -n "$bad" ]; then
-    echo "error: install names or load commands:$bad" >&2
-    exit 1
-  fi
-  echo "== load commands verified: relative install names, no build-machine or SDK-stub dependencies"
 fi
 
 echo "== installed tree verified ($OS/$FLAVOR)"

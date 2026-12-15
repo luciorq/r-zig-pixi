@@ -1,0 +1,16 @@
+# runtime_manifest's expect file for macOS trees
+# (zigbuild/tools/runtime_manifest.zig; scripts/verify-tree.sh runs it).
+# R's own binaries (lib/R, rzig in lib/R/bin/toolchain excepted) take
+# from the SDK's /usr/lib only libSystem, libresolv and libobjc:
+# build.zig adds the SDK's lib dir last, and ahead of conda's it would
+# bind -lz/-liconv/-lcurl to the SDK's older stubs. The vendored
+# libraries in lib/ and rzig may name any of /usr/lib.
+host /usr/lib/libSystem.B.dylib
+host /usr/lib/libresolv.9.dylib
+host /usr/lib/libobjc.A.dylib
+host /System/Library/*
+host /usr/lib/* !lib/R/*
+host /usr/lib/* lib/R/bin/toolchain/*
+# packages copy libR's install name into their own load commands
+id lib/R/lib/libR.dylib @rpath/libR.dylib
+search lib/R/lib

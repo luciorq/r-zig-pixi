@@ -444,11 +444,13 @@ build:
   # need it on linux until libs ships their libraries; rzig names the
   # library when a link mixes C++ runtimes and R warns when one session
   # loads C++ packages of both (patch 0022; b16 T9, B16-D49, D51, D54,
-  # D56). R's downloads take CURL_CA_BUNDLE, SSL_CERT_FILE and
-  # SSL_CERT_DIR, then R's environment's CA bundle (R_ZIG_CA_BUNDLE),
-  # then the system's, so a certificate added to the system store needs
-  # SSL_CERT_FILE or an empty R_ZIG_CA_BUNDLE; they are upstream R's
-  # when R_ZIG_CA_BUNDLE is unset or empty (patch 0011; B16-D50, D55).
+  # D56). R's downloads on unix trust a CA file and a directory
+  # together: SSL_CERT_FILE, else R's environment's bundle
+  # (R_ZIG_CA_BUNDLE; ca-certificates is a unix run dependency), else
+  # the system's bundle; and SSL_CERT_DIR, else the system's directory,
+  # so a certificate added with update-ca-certificates is trusted; they
+  # are upstream R's when CURL_CA_BUNDLE is set or R_ZIG_CA_BUNDLE is
+  # unset or empty (patch 0011; B16-D50, D55; w18 D8 c).
   # Windows' R CMD finds the toolchain's gcc, g++ and ar by name,
   # R_HOME/bin/toolchain last on its PATH, as Rtools' compiler directory
   # gives them (B16-D57). `zig build fetch` stops with a clear error
@@ -810,6 +812,13 @@ outputs:
           then:
             - libstdcxx
             - libgcc
+        # unix: the Mozilla bundle etc/Renviron's R_ZIG_CA_BUNDLE names,
+        # <prefix>/ssl/cacert.pem (patch 0011; w18 D8 c). Without it R's
+        # HTTPS falls to the host's bundle and fails in an image with
+        # none. Windows uses its certificate store (Schannel).
+        - if: unix
+          then:
+            - ca-certificates
         - if: osx
           then:
             # build.zig's deployment target (macos_min): every Mach-O says

@@ -1112,15 +1112,28 @@ on `R CMD`'s paths), and on linux libstdc++ for C++. C++ packages of the two run
 session: R warns at load when they are, naming the packages to
 reinstall (a library built with build 15 or earlier is all libstdc++).
 
-R's own HTTPS (its libcurl) trusts, in order: `CURL_CA_BUNDLE`,
-`SSL_CERT_FILE`, `SSL_CERT_DIR`, R's environment's `ssl/cacert.pem`
-(`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`), then the system bundle; with
-`R_ZIG_CA_BUNDLE` emptied, upstream R's rule (`CURL_CA_BUNDLE`, else
-libcurl's own file). Through build 15 the system bundle came before R's
-environment's, so a certificate added with `update-ca-certificates` (a
-TLS-inspecting proxy's) is no longer trusted by default: set
-`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (or the
-distribution's bundle). `R_ZIG_ENV_LIBS` does not change this.
+R's own HTTPS (its libcurl) on linux and macOS trusts a CA file and a
+directory of certificates together:
+
+- the file: `SSL_CERT_FILE`, else R's environment's `ssl/cacert.pem`
+  (`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`; in a conda env the
+  `ca-certificates` package, a run dependency of r-zig-slim), else the
+  system bundle (`/etc/ssl/certs/ca-certificates.crt` and the other
+  distributions' names);
+- the directory: `SSL_CERT_DIR`, else the system's
+  (`/etc/ssl/certs`, or `/etc/pki/ca-trust/extracted/pem/directory-hash`
+  on Fedora and RHEL).
+
+So a certificate added with `update-ca-certificates` or `update-ca-trust`
+(a TLS-inspecting proxy's) is trusted through the system directory,
+and R's bundle still serves a host whose own store is old or missing.
+macOS has no such directory (its keychain is not read): there add the
+certificate to a file named by `SSL_CERT_FILE`. `CURL_CA_BUNDLE` set, or
+`R_ZIG_CA_BUNDLE` emptied: upstream R's rule (`CURL_CA_BUNDLE`, else
+libcurl's own file). Windows uses its certificate store, as CRAN's R.
+`R_ZIG_ENV_LIBS` does not change this. The standalone archive and the
+wheel ship the bundle of their build day: update the system store, or
+point `SSL_CERT_FILE` at a newer bundle.
 
 ### Environment variables
 
