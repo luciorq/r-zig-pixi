@@ -703,7 +703,7 @@ pub fn build(b: *std.Build) !void {
         .devcairo = false,
         .flangrt_dir = try findFlangRt(b, io, conda, os),
         .flang = flang_bin,
-        .cc_ver = versionLine(b, &.{ b.graph.zig_exe, "cc", "--version" }),
+        .cc_ver = versionLine(b, &.{ b.graph.zig_exe, "cc", "-target", version_probe_target, "--version" }),
         .fc_ver = versionLine(b, &.{ flang_bin, "--version" }),
         .path_flags = &.{},
         .subst = std.StringHashMap([]const u8).init(arena),
@@ -2306,8 +2306,14 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
 /// zig-<version>: no package looks for zig, and the code is clang's.
 /// `zig cc --version` starts "clang version 22.1.8 (...)" with zig 0.17,
 /// conda-forge's and upstream's.
+/// The target `zig cc --version` is asked about: any fixed one. Its
+/// first line ("clang version ...") does not depend on it, and without a
+/// -target zig cc looks for the host's C compiler (it ran /usr/bin/cc and
+/// gcc on linux: wave 18 census G1).
+const version_probe_target = "x86_64-linux-musl";
+
 fn compiledBy(b: *std.Build) ![]const u8 {
-    const out = b.run(&.{ b.graph.zig_exe, "cc", "--version" });
+    const out = b.run(&.{ b.graph.zig_exe, "cc", "-target", version_probe_target, "--version" });
     const tag = "clang version ";
     const i = std.mem.indexOf(u8, out, tag) orelse {
         std.debug.print("error: no '{s}' in `zig cc --version`:\n{s}\n", .{ tag, out });
