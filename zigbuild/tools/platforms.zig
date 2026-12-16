@@ -1,7 +1,8 @@
-//! The platform table, and the check that every place which writes the
-//! platform list out agrees with it (T11 of the feat-wasm review). One row
-//! per conda subdir; a place that names platforms by another column (a CI
-//! runner, a config directory, a wheel tag) is read through that column.
+//! The check that every place which writes the platform list out agrees
+//! with the platform table, targets.zig's (T11 and T1 of the feat-wasm
+//! review). One row per conda subdir; a place that names platforms by
+//! another column (a CI runner, a config directory, a wheel tag) is read
+//! through that column.
 //!
 //! The places, read as text from the repository's root:
 //!   pixi.toml                 each `platforms = [...]` line, by section
@@ -35,30 +36,13 @@ const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
 const testing = std.testing;
+const targets = @import("targets.zig");
 
-pub const Row = struct {
-    subdir: []const u8,
-    /// compat/channel.py's OS and arch
-    os: []const u8,
-    arch: []const u8,
-    /// zigbuild/config's platform part (Windows: one for both arches)
-    config: []const u8,
-    /// the GitHub-hosted runner CI builds it on
-    runner: []const u8,
-    /// release-assets.py's wheel tag
-    wheel: []const u8,
-    /// R_HOME is Library/lib/R
-    library: bool,
-};
-
-pub const table = [_]Row{
-    .{ .subdir = "linux-64", .os = "linux", .arch = "x86_64", .config = "linux-x86_64", .runner = "ubuntu-26.04", .wheel = "manylinux_2_17_x86_64.manylinux2014_x86_64", .library = false },
-    .{ .subdir = "linux-aarch64", .os = "linux", .arch = "aarch64", .config = "linux-arm64", .runner = "ubuntu-26.04-arm", .wheel = "manylinux_2_17_aarch64.manylinux2014_aarch64", .library = false },
-    .{ .subdir = "osx-64", .os = "osx", .arch = "x86_64", .config = "osx-x86_64", .runner = "macos-26-intel", .wheel = "macosx_13_0_x86_64", .library = false },
-    .{ .subdir = "osx-arm64", .os = "osx", .arch = "arm64", .config = "osx-arm64", .runner = "macos-26", .wheel = "macosx_13_0_arm64", .library = false },
-    .{ .subdir = "win-64", .os = "win", .arch = "x86_64", .config = "win", .runner = "windows-latest", .wheel = "win_amd64", .library = true },
-    .{ .subdir = "win-arm64", .os = "win", .arch = "arm64", .config = "win", .runner = "windows-11-arm", .wheel = "win_arm64", .library = true },
-};
+/// One row per conda subdir: targets.zig's table, which build.zig reads
+/// too. The columns this check reads: subdir, channel_os and
+/// channel_arch, config, runner, wheel, and library().
+pub const Row = targets.Target;
+pub const table = targets.table;
 
 /// A deliberate difference: `place` lacks `subdir`, for `why`.
 pub const Exception = struct { place: []const u8, subdir: []const u8, why: []const u8 };
@@ -290,7 +274,7 @@ fn readRecipe(r: *Reader) !void {
     }
     // an OS that is named at all is named once per arch
     for (table, 0..) |a, i| for (table, 0..) |b, j| {
-        if (i < j and mem.eql(u8, a.os, b.os) and count[i] != count[j])
+        if (i < j and mem.eql(u8, a.channel_os, b.channel_os) and count[i] != count[j])
             try badName(r, p, "{s} in {d} conditions, {s} in {d}", .{ a.subdir, count[i], b.subdir, count[j] });
     };
     // the check is on the OSes it names: rows it does not name are no lack
@@ -307,8 +291,8 @@ fn readChannel(r: *Reader) !void {
     var k: usize = 0;
     while (k + 2 < q.len) : (k += 3) {
         try addSubdir(r, arch, q[k]);
-        if (bySubdir(q[k])) |i| if (!mem.eql(u8, q[k + 1], table[i].os) or !mem.eql(u8, q[k + 2], table[i].arch))
-            try badName(r, arch, "{s}: (\"{s}\", \"{s}\"), the table's (\"{s}\", \"{s}\")", .{ q[k], q[k + 1], q[k + 2], table[i].os, table[i].arch });
+        if (bySubdir(q[k])) |i| if (!mem.eql(u8, q[k + 1], table[i].channel_os) or !mem.eql(u8, q[k + 2], table[i].channel_arch))
+            try badName(r, arch, "{s}: (\"{s}\", \"{s}\"), the table's (\"{s}\", \"{s}\")", .{ q[k], q[k + 1], q[k + 2], table[i].channel_os, table[i].channel_arch });
     }
     // PREFIX: the OSes whose R_HOME is Library/lib/R
     const prefix = try r.add("compat/channel.py PREFIX");
@@ -319,14 +303,14 @@ fn readChannel(r: *Reader) !void {
     k = 0;
     while (k < pq.len) : (k += 2) {
         var any = false;
-        for (table, 0..) |row, i| if (mem.eql(u8, row.os, pq[k])) {
+        for (table, 0..) |row, i| if (mem.eql(u8, row.channel_os, pq[k])) {
             any = true;
             named |= @as(Set, 1) << @intCast(i);
-            if (!row.library) try badName(r, prefix, "{s}: a prefix for {s}, whose R_HOME is lib/R", .{ pq[k], row.subdir });
+            if (!row.library()) try badName(r, prefix, "{s}: a prefix for {s}, whose R_HOME is lib/R", .{ pq[k], row.subdir });
         };
         if (!any) try badName(r, prefix, "names OS {s}, none of the table's", .{pq[k]});
     }
-    for (table, 0..) |row, i| if (row.library and named & (@as(Set, 1) << @intCast(i)) == 0)
+    for (table, 0..) |row, i| if (row.library() and named & (@as(Set, 1) << @intCast(i)) == 0)
         try badName(r, prefix, "no prefix for {s}, whose R_HOME is Library/lib/R", .{row.subdir});
     prefix.rows = all;
 }
@@ -346,7 +330,7 @@ fn readWheelTags(r: *Reader) !void {
     }
     // the Windows rows only: linux's and macOS's tags are computed from
     // the binaries
-    for (table, 0..) |row, i| if (!row.library) {
+    for (table, 0..) |row, i| if (!row.library()) {
         p.rows |= @as(Set, 1) << @intCast(i);
     };
 
@@ -428,6 +412,10 @@ test "every place that lists the platforms agrees with the table, but for its re
     const found = try check(arena.allocator(), testing.io, true);
     for (found) |p| std.debug.print("platforms: error: {s}\n", .{p});
     try testing.expectEqual(@as(usize, 0), found.len);
+}
+
+test "the table's own" {
+    _ = targets;
 }
 
 test "the table: one row per subdir, runner and wheel tag" {
