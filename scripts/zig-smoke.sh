@@ -6,11 +6,11 @@
 
 if [ "$OS" = windows ]; then
   # R_HOME is <prefix>/Library/lib/R on Windows (NTFS case-collision with
-  # Python's Lib — see env.sh); Rscript.exe lives at bin/x64/ under that,
+  # Python's Lib — see env.sh); Rscript.exe lives at bin$RARCH/ under that,
   # matching gnuwin32's own layout (no bin/R front script on Windows: the
   # front-ends are compiled programs, Rscript.exe, Rterm.exe, R.exe and
   # Rcmd.exe).
-  export R_TEST_R_BIN="$R_HOME_DIR/bin/x64/Rscript.exe"
+  export R_TEST_R_BIN="$R_HOME_DIR/bin$RARCH/Rscript.exe"
 else
   export R_TEST_R_BIN="$R_HOME_DIR/bin/R"
 fi

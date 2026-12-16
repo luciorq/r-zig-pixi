@@ -82,6 +82,7 @@ const cache = @import("cache.zig");
 const check = @import("check.zig");
 const shellwords = @import("shellwords.zig");
 const tier1 = @import("tier1.zig");
+const rzig_target = @import("target.zig");
 
 pub const exit_needs_make: u8 = 3;
 
@@ -292,7 +293,7 @@ pub const Inputs = struct {
 };
 
 pub fn decide(ctx: *Ctx, in: Inputs) error{OutOfMemory}!Decision {
-    const r_arch = ctx.getenv("R_ARCH") orelse if (ctx.os == .windows) "/x64" else "";
+    const r_arch = ctx.getenv("R_ARCH") orelse rzig_target.rArch(ctx.os, ctx.arch);
     var planner: pkgplan.Planner = .{ .ctx = ctx };
     const classified = if (in.shlib) |s| planner.classifyShlib(in.src_dir, s) else planner.classify(in.pkg_dir, in.src_dir);
     const class = classified catch |err| switch (err) {

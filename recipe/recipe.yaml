@@ -6,6 +6,11 @@ context:
   # list from R's source; test-recommended.R holds the package to R's own
   # list, so a name missing here fails there.
   recommended: "{MASS,lattice,Matrix,nlme,survival,boot,cluster,codetools,foreign,KernSmooth,rpart,class,nnet,spatial,mgcv}"
+  # R's R_ARCH on Windows, the sub-architecture directory under bin, etc,
+  # modules and each package's libs: /x64 on win-64 (gnuwin32's WIN=64),
+  # empty on win-arm64, as CRAN's aarch64 R (MkRules.rules' WIN=)
+  # (each Windows arch named, as zigbuild/tools/platforms.zig checks)
+  rarch: ${{ "/x64" if target_platform == "win-64" else "" if target_platform == "win-arm64" else "" }}
 
 recipe:
   name: r-zig
@@ -546,10 +551,10 @@ build:
       # before any package, and rattler-build cannot place them: the
       # recommended packages, built by R CMD INSTALL, name libR, libRblas
       # and libRlapack with no rpath into R_HOME/lib (unresolved names),
-      # and Windows' DLLs live in R_HOME/bin/x64, where its DLL search
-      # (the DLL's own directory, the host prefix's Library/bin, System32,
-      # PATH) does not look (unresolved, or resolved to a CRAN R on the
-      # build machine's PATH: the runners')
+      # and Windows' DLLs live in R_HOME/bin/x64 (win-arm64: R_HOME/bin),
+      # where its DLL search (the DLL's own directory, the host prefix's
+      # Library/bin, System32, PATH) does not look (unresolved, or
+      # resolved to a CRAN R on the build machine's PATH: the runners')
       - if: linux
         then:
           - "**/libR.so"
@@ -906,14 +911,13 @@ outputs:
                 # 'm <- matrix(...); ... %*% ...'`, verbatim from this
                 # recipe) and reproducing the corruption independently at
                 # cmd.exe's OWN runtime parsing stage, not YAML rendering.
-                # bin/x64: the same hardcoded R_ARCH="x64" convention
-                # build.zig's buildWindows() has throughout (bin/x64,
-                # libs/x64, modules/x64, etc/x64), on win-arm64 too: R's
-                # Windows build keeps R_ARCH /x64 on aarch64 (MkRules.rules:
-                # WIN = 64; build.zig's config_dir comment).
+                # bin plus the context's rarch, R's R_ARCH, which build.zig's
+                # buildWindows() uses throughout (bin, libs, modules, etc):
+                # /x64 on win-64; empty on win-arm64, as upstream's aarch64
+                # build (MkRules.rules: WIN=), so Rscript.exe is in bin.
                 - 'echo PATHDEBUG=%PATH%'
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-win.R'
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-preflight.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-win.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-preflight.R'
               else:
                 - $PREFIX/bin/Rscript -e 'set.seed(1); m <- matrix(rnorm(64),8,8); stopifnot(max(abs(solve(m) %*% m - diag(8))) < 1e-9); stopifnot(abs(det(qr.R(qr(m)))) > 0); stopifnot(max(Mod(fft(fft(1:8), inverse = TRUE) / 8 - 1:8)) < 1e-9); stopifnot(grepl("[0-9]+", "R 4", perl = TRUE), identical(memDecompress(memCompress("x")), charToRaw("x"))); caps <- capabilities(); stopifnot(caps[["cairo"]], caps[["png"]], caps[["ICU"]], caps[["iconv"]], caps[["libcurl"]], !caps[["X11"]], !caps[["aqua"]], caps[["tcltk"]], !nzchar(system.file(package = "tcltk")), !caps[["jpeg"]], !caps[["tiff"]], !caps[["NLS"]]); stopifnot(length(iconvlist()) > 100L, !nzchar(system.file("iconvlist", package = "utils"))); cat("conda R OK\n")'
                 - $PREFIX/bin/Rscript test-preflight.R
@@ -953,9 +957,9 @@ outputs:
                   - Library/lib/R/share/zig/rpkg/build_t2.zig
                   # cargo's linker for a Makevars.win that exports
                   # CARGO_LINKER (b15-langs Q2 A)
-                  - Library/lib/R/etc/x64/Makevars.site
+                  - Library/lib/R/etc${{ rarch }}/Makevars.site
                   # the cairo device (zig-cairo, zig-pango; wave 18)
-                  - Library/lib/R/library/grDevices/libs/x64/winCairo.dll
+                  - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
                 else:
                   - lib/R/bin/toolchain/rzig
                   - lib/R/bin/toolchain/zig-cc
@@ -1092,7 +1096,7 @@ outputs:
           content:
             - if: win
               then:
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-compilers.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-compilers.R'
               else:
                 - $PREFIX/bin/Rscript test-compilers.R
           # the tests' shared zig cache, as r-zig-slim's test
@@ -1248,7 +1252,7 @@ outputs:
           content:
             - if: win
               then:
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-build-tools.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-build-tools.R'
               else:
                 - $PREFIX/bin/Rscript test-build-tools.R
           # the tests' shared zig cache, as r-zig-slim's test
@@ -1310,7 +1314,7 @@ outputs:
           content:
             - if: win
               then:
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-extras.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-extras.R'
               else:
                 - $PREFIX/bin/Rscript test-extras.R
         files:
@@ -1347,7 +1351,7 @@ outputs:
           content:
             - if: win
               then:
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-toolchain.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-toolchain.R'
               else:
                 - $PREFIX/bin/Rscript test-toolchain.R
           # the tests' shared zig cache, as r-zig-slim's test
@@ -1400,7 +1404,7 @@ outputs:
             exists:
               - if: win
                 then:
-                  - Library/lib/R/library/tcltk/libs/x64/tcltk.dll
+                  - Library/lib/R/library/tcltk/libs${{ rarch }}/tcltk.dll
                   - Library/lib/R/library/tcltk/exec/hierarchy.tcl
                 else:
                   - lib/R/library/tcltk/libs/tcltk.so
@@ -1414,7 +1418,7 @@ outputs:
           content:
             - if: win
               then:
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-tcltk.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-tcltk.R'
               else:
                 - $PREFIX/bin/Rscript test-tcltk.R
         files:
@@ -1465,8 +1469,8 @@ outputs:
             exists:
               - if: win
                 then:
-                  - Library/lib/R/library/Matrix/libs/x64/Matrix.dll
-                  - Library/lib/R/library/mgcv/libs/x64/mgcv.dll
+                  - Library/lib/R/library/Matrix/libs${{ rarch }}/Matrix.dll
+                  - Library/lib/R/library/mgcv/libs${{ rarch }}/mgcv.dll
                 else:
                   - lib/R/library/Matrix/libs/Matrix.so
                   - lib/R/library/mgcv/libs/mgcv.so
@@ -1479,7 +1483,7 @@ outputs:
           content:
             - if: win
               then:
-                - '%PREFIX%/Library/lib/R/bin/x64/Rscript.exe test-recommended.R'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-recommended.R'
               else:
                 - $PREFIX/bin/Rscript test-recommended.R
         files:

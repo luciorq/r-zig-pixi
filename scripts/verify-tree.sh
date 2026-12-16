@@ -27,10 +27,11 @@
 #     make's $(TAR) is tar when R's TAR is internal (b15-langs M1);
 #   - Rust (every tree): R's lines make rzig cargo's linker and cc-rs's
 #     compilers (unix etc/Renviron, macOS also MACOSX_DEPLOYMENT_TARGET;
-#     Windows etc/Rcmd_environ and etc/x64/Makevars.site's CARGO_LINKER;
+#     Windows etc/Rcmd_environ and etc$RARCH/Makevars.site's CARGO_LINKER;
 #     b15-langs Q1 A, Q2 A, Q3 A);
-#   - Windows (every tree): CRAN's layout, Makeconf's R_ARCH is /x64 and
-#     its NM_FILTER CRAN's, R_HOME/bin has R.exe and Rscript.exe, and
+#   - Windows (every tree): CRAN's layout, Makeconf's R_ARCH is /x64 on
+#     win-64 and empty on win-arm64 (no bin/x64 there) and its NM_FILTER
+#     CRAN's, R_HOME/bin has R.exe and Rscript.exe, and
 #     every front-end carries R's UTF-8 manifest; gnuwin32's doc/html/
 #     index.html (and the CHANGES.html it links), etc/Rdevga, etc/rgb.txt;
 #   - the build tools (every tree): R puts the build-tools group's usr/bin
@@ -356,7 +357,7 @@ echo "== rzig build roots verified: $rh/share/zig/rpkg/{build_t2.zig,rpkg.zig}"
 # environment's -I and -L (and a conda env's rpath) themselves. FC is
 # rzig's zig-fc (F3c), which runs the flang rzig finds (the toolchain's
 # flang/, the environment's bin, PATH).
-if [ "$OS" = windows ]; then mk="$TREE/$rh/etc/x64/Makeconf"; else mk="$TREE/$rh/etc/Makeconf"; fi
+mk="$TREE/$rh/etc$RARCH/Makeconf"
 bad=""
 # Windows: ROOT and TREE are env.sh's /c/... form; PIXI_PROJECT_ROOT is the
 # native one, and a leak is written C:\... or C:/... (any drive-letter
@@ -404,10 +405,13 @@ echo "== Makeconf verified: no build path, no rpath, CPPFLAGS and LDFLAGS empty,
 has_line() { tr -d '\r' < "$1" | grep -xF -- "$2" > /dev/null; }
 
 # Windows: CRAN's layout, which packages build against (stress round 1).
-# Makeconf's R_ARCH is /x64, so $(R_HOME)/bin$(R_ARCH)/Rterm.exe and
-# lib$(R_ARCH) name the arch directories. R_HOME/bin has R.exe and
+# Makeconf's R_ARCH is /x64 on win-64, so $(R_HOME)/bin$(R_ARCH)/Rterm.exe
+# and lib$(R_ARCH) name the arch directories. R_HOME/bin has R.exe and
 # Rscript.exe (build.zig's winRfe: they start bin/x64's), which packages
-# run as ${R_HOME}/bin/R and ${R_HOME}/bin/Rscript. Makeconf's NM_FILTER
+# run as ${R_HOME}/bin/R and ${R_HOME}/bin/Rscript. On win-arm64 R_ARCH is
+# empty and WIN is empty, as upstream's aarch64 build (MkRules.rules'
+# WIN=): R.exe, Rscript.exe, Rcmd.exe and Rterm.exe are the programs
+# themselves in R_HOME/bin, and there is no bin/x64. Makeconf's NM_FILTER
 # is CRAN's, which gnuwin32's fixed/Makefile writes and build.zig
 # substitutes: winshlib.mk's .def then leaves out the compiler's
 # .refptr. and .weak. names, so a package DLL exports what CRAN's does
@@ -417,12 +421,20 @@ has_line() { tr -d '\r' < "$1" | grep -xF -- "$2" > /dev/null; }
 # its file's bytes, so a byte search finds it.
 if [ "$OS" = windows ]; then
   bad=""
-  grep -Eq '^R_ARCH = /x64 *'$'\r''?$' "$mk" || bad="$bad R_ARCH-not-/x64"
+  if [ -n "$RARCH" ]; then
+    grep -Eq '^R_ARCH = /x64 *'$'\r''?$' "$mk" || bad="$bad R_ARCH-not-/x64"
+  else
+    grep -Eq '^R_ARCH = *'$'\r''?$' "$mk" || bad="$bad R_ARCH-not-empty"
+    grep -Eq '^WIN = *'$'\r''?$' "$mk" || bad="$bad WIN-not-empty"
+    [ ! -e "$TREE/$rh/bin/x64" ] || bad="$bad bin/x64(present)"
+  fi
   has_line "$mk" "NM_FILTER = | \$(SED) -e '/[.]refptr[.]/d' -e '/[.]weak[.]/d'" || bad="$bad NM_FILTER-not-CRAN"
   for f in R.exe Rscript.exe; do
     [ "$(head -c2 "$TREE/$rh/bin/$f" 2>/dev/null)" = MZ ] || bad="$bad bin/$f(missing, or no PE file)"
   done
-  for f in bin/R.exe bin/Rscript.exe bin/x64/R.exe bin/x64/Rcmd.exe bin/x64/Rscript.exe bin/x64/Rterm.exe; do
+  fe="bin/R.exe bin/Rscript.exe"
+  for f in R Rcmd Rscript Rterm; do case " $fe " in *" bin$RARCH/$f.exe "*) ;; *) fe="$fe bin$RARCH/$f.exe" ;; esac; done
+  for f in $fe; do
     grep -aq '<activeCodePage [^>]*>UTF-8</activeCodePage>' "$TREE/$rh/$f" 2>/dev/null || bad="$bad $f(no UTF-8 manifest)"
   done
   # gnuwin32's fixed/Makefile: html/rwin.html as doc/html/index.html
@@ -436,7 +448,7 @@ if [ "$OS" = windows ]; then
     echo "error: $rh lacks CRAN's layout:$bad" >&2
     exit 1
   fi
-  echo "== CRAN's layout verified: Makeconf's R_ARCH = /x64 and NM_FILTER, $rh/bin/{R,Rscript}.exe, the front-ends' UTF-8 manifest, doc/html/{index,CHANGES}.html, etc/{Rdevga,rgb.txt}"
+  echo "== CRAN's layout verified: Makeconf's R_ARCH = ${RARCH:-(empty)} and NM_FILTER, $rh/bin/{R,Rscript}.exe, the front-ends' UTF-8 manifest, doc/html/{index,CHANGES}.html, etc/{Rdevga,rgb.txt}"
 fi
 
 # The build tools (feat-standalone-toolchain B24, B25, B43), every tree:
@@ -767,11 +779,11 @@ bad=$(rust_lines | while IFS= read -r l; do
   has_line "$file" "$l" || printf '\n  %s lacks: %s' "${file#"$TREE/"}" "$l"
 done)
 if [ "$OS" = windows ]; then
-  site="$TREE/$rh/etc/x64/Makevars.site"
+  site="$TREE/$rh/etc$RARCH/Makevars.site"
   site_line='CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)'
   has_line "$site" "$site_line" ||
     bad="$bad
-  $rh/etc/x64/Makevars.site lacks: $site_line"
+  $rh/etc$RARCH/Makevars.site lacks: $site_line"
   dlltool_note=""
   if [ -n "$conda_tree" ] && [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
     dt_want="$("$TREE/$tc_dir/dlltool.exe" --version 2> /dev/null | tr -d '\r')" || true
@@ -791,7 +803,7 @@ if [ -n "$bad" ]; then
   exit 1
 fi
 if [ "$OS" = windows ]; then
-  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER)$dlltool_note"
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc$RARCH/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER)$dlltool_note"
 else
   echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
 fi
@@ -933,7 +945,7 @@ if [ -z "$conda_tree" ]; then
   # under $WORK/serialized (uncompress-r-objects.R), and the same search
   # reads those. (Windows: R takes C:/... paths.)
   r_path() { if [ "$OS" = windows ]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
-  if [ "$OS" = windows ]; then rscript="$TREE/$rh/bin/x64/Rscript.exe"; else rscript="$TREE/$rh/bin/Rscript"; fi
+  if [ "$OS" = windows ]; then rscript="$TREE/$rh/bin$RARCH/Rscript.exe"; else rscript="$TREE/$rh/bin/Rscript"; fi
   ser="$WORK/serialized"
   R_DONT_USE_TK=1 "$rscript" --vanilla "$(r_path "$(cd "$(dirname "$0")" && pwd)/uncompress-r-objects.R")" "$(r_path "$TREE/$rh")" "$(r_path "$ser")" ||
     { echo "error: the tree's R could not read its lazy-load databases and .rds files" >&2; exit 1; }
@@ -957,7 +969,7 @@ if [ -z "$conda_tree" ]; then
         continue
       fi
       what=" (build.zig's copy of the env's $src, as it is)"
-    elif [ "$OS" = windows ] && [ "${f%/*}" = "$TREE/$rh/bin/x64" ]; then
+    elif [ "$OS" = windows ] && [ "${f%/*}" = "$TREE/$rh/bin$RARCH" ]; then
       what=" (R's own DLL, or one an earlier build vendored that the env no longer has: then remove it)"
     fi
     offenders="$offenders
@@ -1120,15 +1132,15 @@ if [ -z "$conda_tree" ]; then
       }
       {
         # shellcheck disable=SC2046
-        want_libs "$rh/bin/x64/R.dll" $(skey WIN_R_DLL_LIBS) $(skey ICU_LIBS) $(skey LIBDEFLATE_LIBS)
-        want_libs "$rh/bin/x64/Riconv.dll" -liconv
+        want_libs "$rh/bin$RARCH/R.dll" $(skey WIN_R_DLL_LIBS) $(skey ICU_LIBS) $(skey LIBDEFLATE_LIBS)
+        want_libs "$rh/bin$RARCH/Riconv.dll" -liconv
         # shellcheck disable=SC2046
-        want_libs "$rh/modules/x64/internet.dll" $(skey WIN_INTERNET_LIBS)
+        want_libs "$rh/modules$RARCH/internet.dll" $(skey WIN_INTERNET_LIBS)
         # shellcheck disable=SC2046
-        want_libs "$rh/library/grDevices/libs/x64/grDevices.dll" $(skey BITMAP_LIBS) -lz
-        want_libs "$rh/library/utils/libs/x64/utils.dll" -llzma
+        want_libs "$rh/library/grDevices/libs$RARCH/grDevices.dll" $(skey BITMAP_LIBS) -lz
+        want_libs "$rh/library/utils/libs$RARCH/utils.dll" -llzma
         # shellcheck disable=SC2046
-        want_libs "$rh/library/grDevices/libs/x64/winCairo.dll" $(skey CAIRO_LIBS)
+        want_libs "$rh/library/grDevices/libs$RARCH/winCairo.dll" $(skey CAIRO_LIBS)
       } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
     fi
   fi
@@ -1200,7 +1212,7 @@ fi
 # builds with the base and the group, and loads: verify-bundle.sh.)
 if [ -z "$conda_tree" ]; then
   case "$OS" in
-    windows) omp_runtime="$rh/bin/x64/libomp.dll" ;;
+    windows) omp_runtime="$rh/bin$RARCH/libomp.dll" ;;
     linux) omp_runtime="lib/libomp.so" ;;
     macos) omp_runtime="lib/libomp.dylib" ;;
   esac
@@ -1229,7 +1241,7 @@ fi
 # (2026-11-14, chore-release-11 PLAN.md finding 23). The variant follows
 # Makeconf's SHLIB_OPENMP_CFLAGS, which the table sets alike.
 case "$OS" in
-  windows) libr_file="$rh/bin/x64/R.dll"; omp_re='^libomp\.dll$' ;;
+  windows) libr_file="$rh/bin$RARCH/R.dll"; omp_re='^libomp\.dll$' ;;
   linux) libr_file="$rh/lib/libR.so"; omp_re='^libomp\.so' ;;
   macos) libr_file="$rh/lib/libR.dylib"; omp_re='(^|/)libomp\.dylib$' ;;
 esac
@@ -1525,13 +1537,13 @@ private_tls() {
     # one R (wave 18): zig-libcurl (Schannel, the Windows store) is
     # static inside internet.dll, which imports no curl or TLS DLL and
     # exports none of their names (hideZigLibs); no libcurl.dll
-    inet="$TREE/$rh/modules/x64/internet.dll"
+    inet="$TREE/$rh/modules$RARCH/internet.dll"
     n_inet_exp="$(exports_of "$inet" | wc -l | tr -d ' ')"
     dep="$(needed_of "$inet" | grep -iE '^(lib)?(curl|ssl|crypto|ssh2|nghttp2|psl|z|zlib|zstd)[-0-9a-z]*[.]dll$' | tr '\n' ' ' || true)"
-    [ -z "$dep" ] || bad="$bad $rh/modules/x64/internet.dll(imports $dep: not the static libcurl)"
+    [ -z "$dep" ] || bad="$bad $rh/modules$RARCH/internet.dll(imports $dep: not the static libcurl)"
     dep="$(exports_of "$inet" | grep -E '^(curl_|Curl_|SSL_|ssl_|OPENSSL_|CRYPTO_|EVP_|X509_|nghttp2_|libssh2_|ZSTD_|deflate|inflate)' | head -5 | tr '\n' ' ' || true)"
-    [ -z "$dep" ] || bad="$bad $rh/modules/x64/internet.dll(exports $dep)"
-    [ ! -e "$TREE/$rh/bin/x64/libcurl.dll" ] || bad="$bad $rh/bin/x64/libcurl.dll(vendored: R links libcurl statically)"
+    [ -z "$dep" ] || bad="$bad $rh/modules$RARCH/internet.dll(exports $dep)"
+    [ ! -e "$TREE/$rh/bin$RARCH/libcurl.dll" ] || bad="$bad $rh/bin$RARCH/libcurl.dll(vendored: R links libcurl statically)"
   fi
   if [ -n "$bad" ]; then
     echo "error: R's own TLS stack is not private to R (b15-release F77, F80):$bad" >&2
@@ -1597,7 +1609,7 @@ exports_of() {
   esac | sort -u
 }
 case "$OS" in
-  windows) blas_dir="$TREE/$rh/bin/x64"; lib_blas="$blas_dir/Rblas.dll"; lib_ref="$blas_dir/Rblas-ref.dll"; lib_lapack="$blas_dir/Rlapack.dll"; exp_tool=llvm-objdump ;;
+  windows) blas_dir="$TREE/$rh/bin$RARCH"; lib_blas="$blas_dir/Rblas.dll"; lib_ref="$blas_dir/Rblas-ref.dll"; lib_lapack="$blas_dir/Rlapack.dll"; exp_tool=llvm-objdump ;;
   macos) blas_dir="$TREE/$rh/lib"; lib_blas="$blas_dir/libRblas.dylib"; lib_ref="$blas_dir/libRblas-ref.dylib"; lib_lapack="$blas_dir/libRlapack.dylib"; exp_tool=nm ;;
   *) blas_dir="$TREE/$rh/lib"; lib_blas="$blas_dir/libRblas.so"; lib_ref="$blas_dir/libRblas-ref.so"; lib_lapack="$blas_dir/libRlapack.so"; exp_tool=nm ;;
 esac
@@ -1631,10 +1643,10 @@ if [ "$OS" = windows ]; then
   # it the Tcl/Tk runtime (below); elsewhere the stub, no DLL, no R_HOME/Tcl,
   # and Makeconf's TCLTK_* empty (build.zig; unix's slim does the same).
   win_tcltk=""
-  [ -f "$TREE/$rh/library/tcltk/libs/x64/tcltk.dll" ] && win_tcltk=1
+  [ -f "$TREE/$rh/library/tcltk/libs$RARCH/tcltk.dll" ] && win_tcltk=1
   tcltk_libs="$(sed -n 's/^TCLTK_LIBS = *//p' "$mk" | tr -d '\r')"
   if [ -n "$win_tcltk" ] && [ -z "$tcltk_libs" ]; then
-    echo "error: library/tcltk/libs/x64/tcltk.dll is there, but Makeconf's TCLTK_LIBS is empty" >&2
+    echo "error: library/tcltk/libs$RARCH/tcltk.dll is there, but Makeconf's TCLTK_LIBS is empty" >&2
     exit 1
   fi
   if [ -z "$win_tcltk" ]; then
@@ -1650,14 +1662,14 @@ if [ "$OS" = windows ]; then
   fi
 
   # R's own PE files, by name: the core DLLs, the front-ends, the modules
-  # and the base packages' DLLs. bin/x64 also holds the conda DLLs
+  # and the base packages' DLLs. bin$RARCH also holds the conda DLLs
   # the build's vendor step copies, which are not R's.
   r_pe="$WORK/r-pe.txt"
   {
-    for f in R Rblas Rblas-ref Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin/x64/$f.dll"; done
+    for f in R Rblas Rblas-ref Rlapack Rgraphapp Riconv; do echo "$TREE/$rh/bin$RARCH/$f.dll"; done
     find "$TREE/$rh/bin" -maxdepth 2 -type f -name '*.exe' ! -path "$TREE/$tc_dir/*"
-    find "$TREE/$rh/modules/x64" -type f -name '*.dll'
-    find "$TREE/$rh/library" -type f -path '*/libs/x64/*.dll'
+    find "$TREE/$rh/modules$RARCH" -type f -name '*.dll'
+    find "$TREE/$rh/library" -type f -path "*/libs$RARCH/*.dll"
   } > "$r_pe"
   while IFS= read -r f; do
     [ -f "$f" ] || { echo "error: ${f#$TREE/} is missing" >&2; exit 1; }
@@ -1666,17 +1678,17 @@ if [ "$OS" = windows ]; then
   # Rblas.dll (the dispatcher, b16 T7) has real exports: BLAS_LIBS'
   # -lRblas links it directly, with no import library (the openblas
   # flavor's libRblas.dll.a went with it, B16-D35).
-  if [ -e "$TREE/$rh/bin/x64/libRblas.dll.a" ]; then
-    echo "error: $rh/bin/x64/libRblas.dll.a: Rblas.dll has real exports and no import library (zig's install removes no file: build into a clean prefix)" >&2
+  if [ -e "$TREE/$rh/bin$RARCH/libRblas.dll.a" ]; then
+    echo "error: $rh/bin$RARCH/libRblas.dll.a: Rblas.dll has real exports and no import library (zig's install removes no file: build into a clean prefix)" >&2
     exit 1
   fi
-  [ -f "$TREE/$rh/bin/x64/Rblas-ref.dll" ] || { echo "error: $rh/bin/x64/Rblas-ref.dll is missing (R's reference BLAS, which Rblas.dll loads)" >&2; exit 1; }
+  [ -f "$TREE/$rh/bin$RARCH/Rblas-ref.dll" ] || { echo "error: $rh/bin$RARCH/Rblas-ref.dll is missing (R's reference BLAS, which Rblas.dll loads)" >&2; exit 1; }
 
   # The bitmap formats grDevices.dll links (the variant table: full png,
   # jpeg, tiff; slim png; minimal none), by the DLLs it imports: the -D
   # flags build.zig passes winbitmap.c follow the table, not only
   # config.h's capabilities().
-  gd="$rh/library/grDevices/libs/x64/grDevices.dll"
+  gd="$rh/library/grDevices/libs$RARCH/grDevices.dll"
   gd_deps="$(needed_of "$TREE/$gd")"
   [ -n "$gd_deps" ] || { echo "error: cannot read the imports of $gd (llvm-objdump -p)" >&2; exit 1; }
   case "$VARIANT" in
@@ -1715,7 +1727,7 @@ if [ "$OS" = windows ]; then
   if [ "$VARIANT" = minimal ]; then
     win_excluded_re='^(lib)?(cairo|pango|harfbuzz|fontconfig|freetype|glib|gobject|gio|pixman|png|jpeg|tiff|tcl|tk|icu|omp|iomp|gomp|deflate)'
     bad=""
-    for f in "$rh/library/grDevices/libs/x64/winCairo.dll" "$rh/library/tcltk/libs/x64/tcltk.dll"; do
+    for f in "$rh/library/grDevices/libs$RARCH/winCairo.dll" "$rh/library/tcltk/libs$RARCH/tcltk.dll"; do
       [ ! -e "$TREE/$f" ] || bad="$bad $f(built)"
     done
     while IFS= read -r f; do
@@ -1734,7 +1746,7 @@ if [ "$OS" = windows ]; then
       exit 1
     fi
     echo "== minimal profile verified: $(wc -l < "$r_pe" | tr -d ' ') PE files of R's own, none links graphics/ICU/OpenMP/libdeflate/Tcl; no winCairo.dll, no tcltk.dll"
-    transitive="$(ls "$TREE/$rh/bin/x64" | grep -iE "$win_excluded_re" | tr '\n' ' ' || true)"
+    transitive="$(ls "$TREE/$rh/bin$RARCH" | grep -iE "$win_excluded_re" | tr '\n' ' ' || true)"
     [ -z "$transitive" ] || echo "   note: vendored as dependencies of third-party libs (not of R): $transitive"
   fi
 
@@ -1750,7 +1762,7 @@ if [ "$OS" = windows ]; then
     done
     [ -n "$(find "$TREE/$rh/Tcl/lib/tcl8" -name 'msgcat-*.tm' 2>/dev/null)" ] || bad="$bad Tcl/lib/tcl8/*/msgcat-*.tm(missing)"
     for f in tcl86t.dll tk86t.dll; do
-      [ ! -e "$TREE/$rh/bin/x64/$f" ] || bad="$bad bin/x64/$f(misplaced)"
+      [ ! -e "$TREE/$rh/bin$RARCH/$f" ] || bad="$bad bin$RARCH/$f(misplaced)"
     done
     # Makeconf's TCL_VERSION names those DLLs: packages that link Tcl/Tk
     # (tkrplot) take TCLTK_LIBS, -L$(TCL_HOME)/bin -ltcl$(TCL_VERSION)
@@ -1770,7 +1782,7 @@ if [ "$OS" = windows ]; then
       echo "error: Tcl/Tk in $rh/Tcl:$bad" >&2
       exit 1
     fi
-    echo "== Tcl/Tk verified: $rh/Tcl/bin/{tcl86t,tk86t}.dll (none in bin/x64), Makeconf's TCL_VERSION = $tclv, $(find "$TREE/$rh/Tcl/lib" -type f | wc -l | tr -d ' ') files in Tcl/lib, $(find "$TREE/$rh/Tcl/include" -type f | wc -l | tr -d ' ') headers in Tcl/include"
+    echo "== Tcl/Tk verified: $rh/Tcl/bin/{tcl86t,tk86t}.dll (none in bin$RARCH), Makeconf's TCL_VERSION = $tclv, $(find "$TREE/$rh/Tcl/lib" -type f | wc -l | tr -d ' ') files in Tcl/lib, $(find "$TREE/$rh/Tcl/include" -type f | wc -l | tr -d ' ') headers in Tcl/include"
   fi
   if [ -z "$conda_tree" ]; then
 

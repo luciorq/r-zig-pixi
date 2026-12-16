@@ -200,7 +200,8 @@ pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
 
 /// <rzig dir>/openmp, when that directory exists and R's own environment
 /// `base` has the libomp runtime (B40): <dir>/lib/libomp.so or .dylib, or
-/// on Windows R_HOME/bin/x64/libomp.dll, beside R.dll. The groups hold
+/// on Windows R_HOME/bin$(R_ARCH)/libomp.dll, beside R.dll (bin/x64 on
+/// x86_64, bin on aarch64: target.rArch). The groups hold
 /// nothing per flavor, and minimal has no libomp: there a flagless omp.h
 /// probe finds no header, as its Makeconf's empty SHLIB_OPENMP_* says,
 /// instead of a header whose -lomp link would fail.
@@ -208,7 +209,7 @@ fn toolchainOpenmp(ctx: *const Ctx, base: Env) !?Env {
     const dir = try ctx.fmt("{s}/openmp", .{toolchain(ctx) orelse return null});
     if (!ctx.isDir(dir)) return null;
     const runtimes: []const []const u8 = switch (ctx.os) {
-        .windows => &.{"lib/R/bin/x64/libomp.dll"},
+        .windows => try ctx.arena.dupe([]const u8, &.{try ctx.fmt("lib/R/bin{s}/libomp.dll", .{target.rArch(ctx.os, ctx.arch)})}),
         else => &.{ "lib/libomp.so", "lib/libomp.dylib" },
     };
     for (runtimes) |r| {
@@ -598,6 +599,16 @@ test "Windows: the toolchain's openmp/ with libomp.dll beside R.dll" {
     // unix's runtime names do not count on Windows
     try f.touch("env/Library/lib/libomp.so");
     try expectEnvs(&f, &.{lib});
+    f.ctx.arch = .x86_64;
     try f.touch("env/Library/lib/R/bin/x64/libomp.dll");
     try expectEnvs(&f, &.{ lib, .{ .dir = f.path("env/Library/lib/R/bin/toolchain/openmp"), .conda = false } });
+    // aarch64: R_HOME/bin/libomp.dll (no sub-architecture); bin/x64's
+    // does not count there
+    f.ctx.arch = .aarch64;
+    try expectEnvs(&f, &.{lib});
+    try f.touch("env/Library/lib/R/bin/libomp.dll");
+    try expectEnvs(&f, &.{ lib, .{ .dir = f.path("env/Library/lib/R/bin/toolchain/openmp"), .conda = false } });
+    f.ctx.arch = .x86_64;
+    try f.tmp.dir.deleteFile(testing.io, "env/Library/lib/R/bin/x64/libomp.dll");
+    try expectEnvs(&f, &.{lib});
 }

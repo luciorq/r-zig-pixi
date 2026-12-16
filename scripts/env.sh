@@ -327,6 +327,11 @@ group_ext() { if [ "$1" = compilers ]; then echo tar.xz; else echo "$ARCHIVE_EXT
 # conda-forge convention for non-Python Windows packages and doesn't
 # collide with anything.
 if [ "$OS" = windows ]; then RH=Library/lib/R; else RH=lib/R; fi
+# RARCH: R's R_ARCH, the sub-architecture directory under bin, etc,
+# modules and each package's libs. gnuwin32's WIN=64 gives /x64 on
+# x86_64; R for aarch64 Windows has no sub-architecture (WIN=, CRAN's
+# layout), and unix has none.
+case "$PLAT" in win-64) RARCH=/x64 ;; *) RARCH= ;; esac
 
 BUILD_DIR="$ROOT/build"
 SRC_DIR="$BUILD_DIR/R-$R_VERSION"

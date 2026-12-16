@@ -524,6 +524,8 @@ jobs:
             [ -d "$tree" ] || { echo "::error::no compile tree build/compile-tree/$flavor/R-*-zig"; exit 1; }
             rscript="$tree/bin/Rscript"
             if [ "$RUNNER_OS" = Windows ]; then rscript="$tree/Library/lib/R/bin/x64/Rscript.exe"; fi
+            # win-arm64: R has no sub-architecture, Rscript.exe is in R_HOME/bin
+            if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = ARM64 ]; then rscript="$tree/Library/lib/R/bin/Rscript.exe"; fi
             # shellcheck disable=SC2086
             pixi run -e stress "$rscript" stress/stress.R "${args[@]}" $STRESS_TARGETS
           fi

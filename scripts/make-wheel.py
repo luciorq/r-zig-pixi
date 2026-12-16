@@ -96,8 +96,10 @@ win_amd64 or win_arm64, from the machine field of the PE files of the R
 tree and the build tools: one machine (since build 15 the build tools
 are busybox-w32, GNU make, zip and pkgconf built with zig for the
 platform, b15-native ND-10; MSYS2's x86_64 programs until then). The
-tree is recognised by its Library/lib/R/bin/x64/R.dll, not by the host,
-so a Windows tree (a CI artifact) can be wrapped on linux too.
+tree is recognised by its R.dll, Library/lib/R/bin/x64/R.dll on win-64
+and Library/lib/R/bin/R.dll on win-arm64 (R's R_ARCH: aarch64 R has no
+sub-architecture, as CRAN's), not by the host, so a Windows tree (a CI
+artifact) can be wrapped on linux too.
 r-zig-build-tools takes the build-tools group's usr/, on Windows with
 rzig as usr/bin/dlltool.exe (the toolchain build's installDlltool). The
 Windows tree has no ssl/cacert.pem to check (wheel-test-windows.py makes
@@ -361,7 +363,7 @@ def platform_tags(files: list[tuple[str, bytes]], elf_paths: list[str], tc_prefi
         if major >= 11 and minor > 0:
             major, minor = major + 1, 0
         return [f"macosx_{major}_{minor}_{arch}"]
-    die(f"no wheel platform tag for {system} (a Windows tree is recognised by its Library/lib/R/bin/x64/R.dll)")
+    die(f"no wheel platform tag for {system} (a Windows tree is recognised by its Library/lib/R/bin/x64/R.dll or Library/lib/R/bin/R.dll)")
     return []
 
 
@@ -800,7 +802,9 @@ def main() -> None:
     release = f"https://github.com/luciorq/r-zig-pixi/releases/tag/v{r_version}-{build_number}"
     # A Windows tree is conda's layout: its contents are under Library/,
     # which is what the wheel takes (the module docstring), in both trees.
-    windows = os.path.isfile(os.path.join(prefix, "Library", "lib", "R", "bin", "x64", "R.dll"))
+    # R's bin directory under R_HOME: bin/x64 on win-64, bin on win-arm64
+    rbin = next((d for d in (("bin", "x64"), ("bin",)) if os.path.isfile(os.path.join(prefix, "Library", "lib", "R", *d, "R.dll"))), None)
+    windows = rbin is not None
     target = "windows" if windows else ("linux" if platform.system() == "Linux" else "macos")
     global RUN_ENV
     RUN_ENV = "" if WHEEL_VARIANT[target] == "slim" else " -e minimal"
@@ -810,7 +814,7 @@ def main() -> None:
     if windows:
         prefix, tc_prefix, rec_prefix = (os.path.join(p, "Library") for p in (prefix, tc_prefix, rec_prefix))
     exe = ".exe" if windows else ""
-    if not os.path.isfile(os.path.join(prefix, "lib", "R", "bin", *(("x64", "R.dll") if windows else ("exec", "R")))):
+    if not os.path.isfile(os.path.join(prefix, "lib", "R", "bin", *((*rbin[1:], "R.dll") if windows else ("exec", "R")))):
         die(f"no R build at {prefix} — run `pixi run{RUN_ENV} build` first")
     # rzig, under CC's name and under the name install.R's hook runs it by
     # (patch 0013): the base's (B19)
@@ -823,7 +827,7 @@ def main() -> None:
     # zig-libs packages (share/licenses/SOURCES) instead
     # (one R on Windows, wave 18: the same, under Library/)
     if windows:
-        vendored = os.path.isfile(os.path.join(prefix, "lib", "R", "bin", "x64", "zlib.dll"))
+        vendored = os.path.isfile(os.path.join(prefix, "lib", "R", *rbin, "zlib.dll"))
     else:
         vendored = any(re.search(r"\.(so(\.\d+)*|dylib)$", f) for f in os.listdir(os.path.join(prefix, "lib")))
     sources = os.path.join(prefix, "share", "licenses", "SOURCES")

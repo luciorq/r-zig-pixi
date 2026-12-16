@@ -67,9 +67,11 @@ pub fn build(b: *std.Build) !void {
 
     const windows = b.graph.host.result.os.tag == .windows;
     const rhome = if (windows) "Library/lib/R" else "lib/R";
-    // R's front end: bin/R, on Windows bin/x64/R.exe (R_ARCH is x64 on
-    // both Windows arches), both of which run `CMD INSTALL`.
-    const r_exe = b.fmt("{s}/{s}/{s}", .{ r_tree, rhome, if (windows) "bin/x64/R.exe" else "bin/R" });
+    // R's front end: bin/R, on Windows bin$(R_ARCH)/R.exe (bin/x64 on
+    // x86_64; bin on aarch64, which has no sub-architecture), each of
+    // which runs `CMD INSTALL`.
+    const win_exe = if (b.graph.host.result.cpu.arch == .x86_64) "bin/x64/R.exe" else "bin/R.exe";
+    const r_exe = b.fmt("{s}/{s}/{s}", .{ r_tree, rhome, if (windows) win_exe else "bin/R" });
     if (!pathExists(io, r_exe))
         return fail("no R at {s}: -Dr names the tree whose R installs the packages (pixi run compile-tree makes the dev one)", .{r_exe});
 

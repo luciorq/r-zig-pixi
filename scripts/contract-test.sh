@@ -66,10 +66,10 @@
 
 # R_TEST_R_BIN: another tree's Rscript instead of the compile tree's
 # (compile-tree.sh), which is also what zig-contract.sh names. Package
-# builds read CC=$(BINPREF)gcc etc from Windows' etc/x64/Makeconf, and
+# builds read CC=$(BINPREF)gcc etc from Windows' etc$RARCH/Makeconf, and
 # BINPREF names R_HOME/bin/toolchain/ (rzig's gcc.exe and g++.exe).
 if [ "$OS" = windows ]; then
-  R_BIN="${R_TEST_R_BIN:-$COMPILE_TREE/$RH/bin/x64/Rscript.exe}"
+  R_BIN="${R_TEST_R_BIN:-$COMPILE_TREE/$RH/bin$RARCH/Rscript.exe}"
 else
   R_BIN="${R_TEST_R_BIN:-$COMPILE_TREE/$RH/bin/Rscript}"
 fi
@@ -295,7 +295,7 @@ grep -q '^contract program ran to the end$' "$LIB/contract.out" || { echo "error
 NM="$LIB/nomake"
 rm -rf "$NM"; mkdir -p "$NM/bin" "$NM/home" "$NM/tmp"
 if [ "$OS" = windows ]; then
-  base_rscript="$R_HOME_DIR/bin/x64/Rscript.exe"
+  base_rscript="$R_HOME_DIR/bin$RARCH/Rscript.exe"
   fl="$(command -v flang.exe || command -v flang || true)"
   if [ -n "$fl" ]; then
     for f in flang.exe flang-new.exe flang.cfg flang-compile.cfg; do

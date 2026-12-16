@@ -108,7 +108,8 @@ smoke = "bash scripts/zig-smoke.sh"
 # make, pak mixed: its embedded cli, lpSolve, pkgcache and yaml through
 # rzig build, keyring and zip through make [phase3-P3-4]; each asserted
 # from its log; Rcpp's evalCpp through R CMD SHLIB, rzig build; + OpenMP),
-# on every OS (Windows: etc/x64/Makeconf and R.exe's CMD dispatcher), with
+# on every OS (Windows: etc/x64/Makeconf, on win-arm64 etc/Makeconf, and
+# R.exe's CMD dispatcher), with
 # the compile tree (compile-tree below): the installed tree and the
 # toolchain tree's openmp/ and build tools; then, on the base with no make
 # on PATH, Rcpp, cpp11's R CMD SHLIB call and pak (feat-shlib-rzig-build).
@@ -153,7 +154,8 @@ package = { cmd = "bash scripts/package-standalone.sh", depends-on = ["install"]
 # compiled with them run
 # with nothing from the build env (unix: env -i, TLS with the shipped CA
 # bundle; Windows: rzig's dry runs, the binutils Makeconf names (rzig's), OpenMP C
-# and Fortran packages loaded with PATH = bin\x64 + System32), and the
+# and Fortran packages loaded with PATH = bin\x64 (win-arm64: bin) +
+# System32), and the
 # install preflight (patch 0009) stops a compiled package with the text
 # of the group it misses, before configure (B26). It needs
 # the group archives dist/R-<ver>-<platform>-{compilers,build-tools,extras}.<ext>
@@ -216,7 +218,8 @@ verify-recommended = "bash scripts/verify-recommended.sh"
 # (Windows .zip), extracted over the base archive. Only archives.
 package-recommended = "bash scripts/package-standalone.sh recommended"
 # Tier 0/1 with an empty environment and only the tree's own programs on
-# PATH (unix: <tree>/bin, strace on linux; Windows: bin\x64 plus
+# PATH (unix: <tree>/bin, strace on linux; Windows: bin\x64, on
+# win-arm64 bin, plus
 # System32): start R, install without compiling, and a compiled package
 # stops in the install preflight with rzig's compilers text (B26). Runs
 # on a copy of the installed tree, the tree that ships, so it needs no
@@ -1047,6 +1050,11 @@ stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript stress/st
 
 [feature.stress.target.win.tasks]
 stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/x64/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
+
+# win-arm64: R has no sub-architecture (R_ARCH empty, CRAN's aarch64
+# layout), so Rscript.exe is in R_HOME/bin.
+[feature.stress.target.win-arm64.tasks]
+stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
 
 # The R environments are one solve group, "r": pixi solves them together,
 # per platform, so a package they share is the same version and build in

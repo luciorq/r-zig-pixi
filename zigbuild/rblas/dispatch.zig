@@ -315,7 +315,8 @@ fn openOpenblas(value: []const u8, dir: []const u8) ?*anyopaque {
 }
 
 /// Where `openblas` looks, per OS: R_HOME's library directory (unix
-/// R_HOME/lib, Windows R_HOME\bin\x64), the prefix's (unix <prefix>/lib,
+/// R_HOME/lib, Windows R_HOME\bin\x64: x86_64 only, as openOpenblas
+/// offers none on Windows ARM64), the prefix's (unix <prefix>/lib,
 /// R_HOME = <prefix>/lib/R; Windows <prefix>\Library\bin, R_HOME =
 /// <prefix>\Library\lib\R, the tree's and conda's), $CONDA_PREFIX's,
 /// then:

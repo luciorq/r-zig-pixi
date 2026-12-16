@@ -1689,7 +1689,8 @@ test "Windows: the toolchain's openmp/: -idirafter, -L openmp/lib and libomp.lib
     const omp = f.path("env/Library/lib/R/bin/toolchain/openmp/lib/libomp.lib");
     // no libomp.dll beside R.dll: nothing from openmp/
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }), try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }));
-    try f.touch("env/Library/lib/R/bin/x64/libomp.dll");
+    // R_HOME/bin$(R_ARCH): bin/x64 on x86_64, bin on aarch64
+    try f.touch(f.fmt("env/Library/lib/R/bin{s}/libomp.dll", .{target.rArch(.windows, c.arch)}));
     try expectArgs(
         try mem.concat(c.arena, []const u8, &.{ head, implib, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, ol, "-idirafter", oinc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" } }),
         try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }),

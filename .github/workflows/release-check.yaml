@@ -141,7 +141,8 @@ jobs:
           root="$T/${names[0]}"
           mkdir -p "$root" && cd "$root"
           top="R-$V-zig"
-          if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
+          # (win-arm64: R_HOME/bin, R has no sub-architecture there)
+          if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; [ "$P" != win-arm64 ] || rbin="Library/lib/R/bin"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
           for f in "R-$V-slim-$P.$X" "R-$V-slim-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
             case "$RUNNER_OS:$f" in
               Windows:*.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$dl/$f")" ;;
@@ -203,6 +204,7 @@ jobs:
           pixi exec -c https://prefix.dev/universe -c conda-forge \
             -s "r-zig-slim==$V=*_$N" -s "r-zig-toolchain==$V=*_$N" -- \
             bash -c 'rs=Rscript
+              [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/Rscript.exe"
               [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe"
               "$rs" --vanilla "$1" "$CONDA_PREFIX" install' bash "$check"
 

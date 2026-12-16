@@ -943,6 +943,26 @@ fn envFileName(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
     return name;
 }
 
+/// The Windows tree's directories from the env (installBase). `bin` is
+/// R_HOME/bin$(R_ARCH), where the vendor step copies the env's DLLs:
+/// Library/lib/R/bin/x64 on x86_64, Library/lib/R/bin on aarch64 (no
+/// sub-architecture, as CRAN's aarch64 R).
+fn windowsBaseDirs(comptime bin: []const u8) []const BaseDir {
+    return &.{
+        .{ .to = bin, .from = "Library/bin", .vendored = true },
+        .{ .to = "Library/lib/R/Tcl/bin", .from = "Library/bin" },
+        .{ .to = "Library/lib/R/Tcl/lib", .from = "Library/lib" },
+        .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
+        // the bundled fonts (zig-font-ttf-liberation; b16 T8, review 1 #3)
+        .{ .to = "fonts", .from = "fonts" },
+        // winCairo.dll's fontconfig alias snippet (wave 18)
+        .{ .to = "etc/fonts", .from = "etc/fonts" },
+        // zig-libs for packages built with the tree (one R on Windows,
+        // wave 18, WIN-2 a)
+        .{ .to = "Library/zig-libs", .from = "Library/zig-libs" },
+    };
+}
+
 /// The R tree's records (PHASE8 open points A a, B a, C a, F a; B33 a):
 /// <top>/share/licenses/ (Windows: <top>/Library/share/licenses/) gets
 /// SOURCES, written by conda.zig's writer as the groups' is, with a
@@ -1033,18 +1053,10 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         .macos => "install_name_tool -change, codesign (build.zig's vendor step)",
         else => null,
     };
-    const dirs: []const BaseDir = if (os == .windows) &.{
-        .{ .to = "Library/lib/R/bin/x64", .from = "Library/bin", .vendored = true },
-        .{ .to = "Library/lib/R/Tcl/bin", .from = "Library/bin" },
-        .{ .to = "Library/lib/R/Tcl/lib", .from = "Library/lib" },
-        .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
-        // the bundled fonts (zig-font-ttf-liberation; b16 T8, review 1 #3)
-        .{ .to = "fonts", .from = "fonts" },
-        // winCairo.dll's fontconfig alias snippet (wave 18)
-        .{ .to = "etc/fonts", .from = "etc/fonts" },
-        // zig-libs for packages built with the tree (one R on Windows,
-        // wave 18, WIN-2 a)
-        .{ .to = "Library/zig-libs", .from = "Library/zig-libs" },
+    // R_HOME/bin$(R_ARCH): bin/x64 on x86_64, bin on aarch64
+    const dirs: []const BaseDir = if (os == .windows) switch (b.graph.host.result.cpu.arch) {
+        .aarch64 => windowsBaseDirs("Library/lib/R/bin"),
+        else => windowsBaseDirs("Library/lib/R/bin/x64"),
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
         // macOS full's libintl.h beside R's headers (build.zig, NLS): only

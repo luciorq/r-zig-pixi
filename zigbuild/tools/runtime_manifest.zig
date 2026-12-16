@@ -21,7 +21,8 @@
 //!   `@loader_path`-relative; `@loader_path/<name>`. PE: the binary's own
 //!   directory, without regard to case. Then each `search` directory of
 //!   the expect file (the directories R puts on the loader's path:
-//!   R_HOME/lib on unix through ldpaths, R_HOME/bin/x64 on Windows).
+//!   R_HOME/lib on unix through ldpaths, R_HOME/bin/x64 on Windows, and
+//!   R_HOME/bin on aarch64 Windows, which has no sub-architecture).
 //! - `host`: a `host` line of the expect file names it (PE: in any case).
 //! - else an error: the tree does not hold it and the OS does not either.
 //!   So is an ELF name with a `/` (lld records the path it was given for
@@ -1164,4 +1165,27 @@ test "glibcNeed: an ELF with no dynamic segment needs none; a 32-bit or big-endi
     try testing.expect(!loadedElf(&b));
     b[4] = 1;
     try testing.expectError(error.Unsupported, glibcNeed(&b));
+}
+
+test "Windows aarch64: R_HOME/bin, no sub-architecture, with the expect file's search lines" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try testTree(io, tmp.dir, &.{
+        .{ "Library/lib/R/bin/R.dll", try vendor.testPe(a, &.{ "Rblas.dll", "KERNEL32.dll" }, &.{"libomp.dll"}) },
+        .{ "Library/lib/R/bin/Rblas.dll", try vendor.testPe(a, &.{"KERNEL32.dll"}, &.{}) },
+        .{ "Library/lib/R/bin/libomp.dll", try vendor.testPe(a, &.{"KERNEL32.dll"}, &.{}) },
+        .{ "Library/lib/R/modules/internet.dll", try vendor.testPe(a, &.{ "R.dll", "WINHTTP.dll" }, &.{}) },
+        .{ "Library/lib/R/library/stats/libs/stats.dll", try vendor.testPe(a, &.{ "R.dll", "Rblas.dll" }, &.{}) },
+    });
+    const expect = try parseExpect(a, @embedFile("runtime-expect/windows.txt"));
+    const tree = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const m = try build(a, io, tree, "", .windows, expect);
+    try expectErrors(m, &.{});
+    try testing.expectEqual(5, m.files.items.len);
+    for (m.files.items) |f| for (f.deps) |d| if (d.class == .tree)
+        try testing.expect(mem.startsWith(u8, d.at.?, "Library/lib/R/bin/"));
 }

@@ -103,6 +103,15 @@ pub fn flang(os: Ctx.Os, arch: Arch) ?[]const u8 {
     };
 }
 
+/// R's R_ARCH for `os` on `arch` when the environment has none (R CMD
+/// sets it): "/x64" on x86_64 Windows (gnuwin32's WIN = 64), "" on
+/// aarch64 Windows, whose R has no sub-architecture (R builds it with
+/// WIN=, as CRAN's aarch64 R), and off Windows. etc$(R_ARCH)/Makeconf
+/// and libs$(R_ARCH) follow it.
+pub fn rArch(os: Ctx.Os, arch: Arch) []const u8 {
+    return if (os == .windows and arch == .x86_64) "/x64" else "";
+}
+
 const std = @import("std");
 const testing = std.testing;
 
@@ -145,4 +154,14 @@ test "flang's target: flang-zig's default triple, every OS, each arch" {
     try testing.expectEqualStrings("x86_64-w64-windows-gnu", flang(.windows, .x86_64).?);
     try testing.expectEqualStrings("aarch64-w64-windows-gnu", flang(.windows, .aarch64).?);
     try testing.expect(flang(.other, .own) == null);
+}
+
+test "R_ARCH: /x64 on x86_64 Windows only; aarch64 Windows has no sub-architecture" {
+    try testing.expectEqualStrings("/x64", rArch(.windows, .x86_64));
+    try testing.expectEqualStrings("", rArch(.windows, .aarch64));
+    try testing.expectEqualStrings("", rArch(.linux, .x86_64));
+    try testing.expectEqualStrings("", rArch(.linux, .aarch64));
+    try testing.expectEqualStrings("", rArch(.macos, .x86_64));
+    try testing.expectEqualStrings("", rArch(.macos, .aarch64));
+    try testing.expectEqualStrings("", rArch(.other, .own));
 }

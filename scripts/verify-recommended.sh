@@ -6,7 +6,7 @@
 #   - it holds R_HOME/library/<pkg>/ for R's 15 recommended packages and
 #     nothing else (no lock directory, no build root);
 #   - every library a package binary needs is the base's (R_HOME/lib or
-#     <prefix>/lib on unix, R_HOME/bin/x64 on Windows) or the system's;
+#     <prefix>/lib on unix, R_HOME/bin$RARCH on Windows) or the system's;
 #     linux: a bare name, no glibc above 2.17; macOS: install names and
 #     dependencies relative or the system's, minos at or below MACOS_MIN;
 #     no shared libc++ (linux: libstdc++.so.6 is allowed,
@@ -41,7 +41,7 @@ echo "== verifying the recommended packages in $TREE over $BASE ($OS/$FLAVOR)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 r_path() { if [ "$OS" = windows ]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
-if [ "$OS" = windows ]; then rscript="$BASE/$RH/bin/x64/Rscript.exe"; else rscript="$BASE/$RH/bin/Rscript"; fi
+if [ "$OS" = windows ]; then rscript="$BASE/$RH/bin$RARCH/Rscript.exe"; else rscript="$BASE/$RH/bin/Rscript"; fi
 
 # Layout: the 15 names, as R itself lists them, and nothing beside them.
 want="$("$rscript" --vanilla -e 'cat(tools:::.get_standard_package_names()$recommended, sep = "\n")' | tr -d '\r')"
@@ -69,8 +69,9 @@ n_bins="$(grep -c . "$bin_list" || true)"
 
 # Each library a binary needs, and where it comes from.
 base_has() {
-  local d
-  for d in "$BASE/$RH/lib" "$BASE/lib" "$BASE/$RH/bin/x64"; do
+  local d dirs=("$BASE/$RH/lib" "$BASE/lib")
+  [ "$OS" != windows ] || dirs+=("$BASE/$RH/bin$RARCH")
+  for d in "${dirs[@]}"; do
     [ -e "$d/$1" ] && return 0
   done
   return 1

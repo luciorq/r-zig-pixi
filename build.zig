@@ -77,12 +77,9 @@ const macos_min: std.SemanticVersion = floors.macos;
 /// Fortran compiler is flang on all three (fortranOne).
 const Os = enum { linux, macos, windows };
 
-/// CPU architecture, orthogonal to `Os`. Only used generically for
-/// `zigbuild/config/<platform>-<variant>/` directory-name construction —
-/// deliberately NOT threaded through Windows' MinGW-prefix/R_ARCH
-/// machinery, which has no arch dimension built in today at all (see
-/// .github/devdocs/feat-cross-platform-standardization/PLAN.md Phase 2's
-/// explicit non-goal).
+/// CPU architecture, orthogonal to `Os`: the
+/// `zigbuild/config/<platform>-<variant>/` directory names, and on
+/// Windows R_ARCH (Ctx.r_arch: x64 on x86_64, none on aarch64).
 const Arch = enum {
     x86_64,
     aarch64,
@@ -200,6 +197,13 @@ const Ctx = struct {
     prefix: []const u8, // absolute install prefix
     rhome: []const u8, // prefix ++ "/lib/R"
     config_dir: []const u8, // "zigbuild/config/<platform>-<variant>" (Windows: win-<variant>) — vendored config.h/Rconfig.h/subst.txt
+    // R's R_ARCH without its slash: "x64" on x86_64 Windows (gnuwin32's
+    // WIN = 64: bin/x64, etc/x64, modules/x64, library/<pkg>/libs/x64),
+    // "" on aarch64 Windows and off Windows. R's aarch64 Windows build
+    // runs with WIN= (MkRules.rules: no sub-architecture, Rgui.exe and
+    // the rest directly in bin/), so CRAN's aarch64 R has bin/Rscript.exe,
+    // etc/Makeconf and libs/<pkg>.dll (archDir, archSub).
+    r_arch: []const u8,
     // From the vendored S-table (applyVariantConfig, every OS): OpenMP
     // compile/link flags for R's own C only when configure found them
     // (R_OPENMP_CFLAGS non-empty), and grDevices' cairo.so (Windows:
@@ -369,6 +373,26 @@ const Ctx = struct {
             .windows => "Library/lib/R/" ++ sub,
             else => "lib/R/" ++ sub,
         } };
+    }
+
+    /// `base` with R_ARCH appended, as gnuwin32's `$(base)$(R_ARCH)`:
+    /// "bin/x64" on x86_64 Windows, "bin" on aarch64 Windows.
+    fn archSub(ctx: *const Ctx, base: []const u8) []const u8 {
+        if (ctx.r_arch.len == 0) return base;
+        return ctx.b.fmt("{s}/{s}", .{ base, ctx.r_arch });
+    }
+
+    /// R_HOME install-dir for `base` with R_ARCH appended (archSub):
+    /// Library/lib/R/bin/x64 on x86_64 Windows, Library/lib/R/bin on
+    /// aarch64 Windows.
+    fn archDir(ctx: *const Ctx, base: []const u8) std.Build.InstallDir {
+        return .{ .custom = ctx.b.fmt("{s}{s}", .{ if (ctx.os == .windows) "Library/lib/R/" else "lib/R/", ctx.archSub(base) }) };
+    }
+
+    /// -DR_ARCH="<r_arch>", gnuwin32's arch_DEFS (MkRules.rules): "x64"
+    /// on x86_64 Windows, "" on aarch64 Windows.
+    fn archDefine(ctx: *const Ctx) []const u8 {
+        return ctx.b.fmt("-DR_ARCH=\"{s}\"", .{ctx.r_arch});
     }
 };
 
@@ -642,10 +666,10 @@ pub fn build(b: *std.Build) !void {
     // Windows: one directory per variant for both arches,
     // zigbuild/config/win-{slim,full,minimal} (and win-common's
     // Makeconf.win, which all three share). gnuwin32's config.h is R's own
-    // fixed one, which picks R_CPU and R_PLATFORM by __aarch64__, and R's
-    // Windows build keeps R_ARCH /x64 on aarch64 too (MkRules.rules: WIN =
-    // 64), so nothing in it is the arch's. Each dir is that file with the
-    // variant table's flips (its PROVENANCE).
+    // fixed one, which picks R_CPU and R_PLATFORM by __aarch64__ and
+    // takes R_ARCH from the command line (ctx.r_arch), so nothing in it is
+    // the arch's. Each dir is that file with the variant table's flips
+    // (its PROVENANCE).
     const config_dir = if (os == .windows)
         b.fmt("zigbuild/config/win-{s}", .{@tagName(variant)})
     else
@@ -720,6 +744,7 @@ pub fn build(b: *std.Build) !void {
         .prefix = install_prefix,
         .rhome = rhome,
         .config_dir = config_dir,
+        .r_arch = if (os == .windows and arch == .x86_64) "x64" else "",
         .sdk = sdk,
         .prefix_is_env = samePhysicalDir(io, arena, install_prefix, conda),
         // From subst.txt, once it is loaded: applyVariantConfig.
@@ -1360,7 +1385,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // headers straight from gnuwin32's own dir (found via real compile
         // errors — file not found).
         //
-        // -DR_ARCH="x64": platform.c's do_Platform() populates R-level
+        // -DR_ARCH (archDefine: "x64" on x86_64, "" on aarch64, as
+        // gnuwin32's arch_DEFS): platform.c's do_Platform() populates R-level
         // `.Platform$r_arch` from this same macro (`#ifdef R_ARCH
         // SET_VECTOR_ELT(value, 7, mkString(R_ARCH))`) — without it,
         // `.Platform$r_arch` is empty, so `library.dynam()`'s own R-level
@@ -1372,7 +1398,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // compile group (found via a real bootstrap failure — the very
         // first R invocation, "tools sysdata", needs `tools:::` namespace
         // access, which triggers `library.dynam("tools", ...)`).
-        .extra = &.{ "-I%S/src/extra", "-I%S/src/extra/xdr", "-I%S/src/nmath", "-I%S/src/gnuwin32", "-DR_ARCH=\"x64\"", dll_build },
+        .extra = &.{ "-I%S/src/extra", "-I%S/src/extra/xdr", "-I%S/src/nmath", "-I%S/src/gnuwin32", ctx.archDefine(), dll_build },
     });
     // mkdtemp.c: Windows-only POSIX mkdtemp() substitute, not part of
     // unix's main_c list (found via a real undefined-symbol link error).
@@ -1405,7 +1431,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // grDevices/src` specifically for extra.c's `devWindows.h` include
         // (found via a real compile error).
         //
-        // -DR_ARCH="x64": system.c's cmdlineoptions() computes R_HOME by
+        // -DR_ARCH (archDefine): system.c's cmdlineoptions() computes R_HOME by
         // taking Rterm.exe's own module path (GetModuleFileName) and
         // stripping `dirstrip` trailing path components — `dirstrip = 2`
         // by default, `+1` only `if (strlen(R_ARCH) > 0)`. Real gnuwin32
@@ -1419,7 +1445,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // silently pointed one directory too high. Found via a real
         // bootstrap failure ("unable to open the base package") traced all
         // the way through main.c's R_OpenLibraryFile down to this exact
-        // strip-count computation in system.c.
+        // strip-count computation in system.c. On aarch64 R_ARCH is "" and
+        // the front-ends are in bin/ (2 levels), as in CRAN's aarch64 R.
         // -DloadRconsole=Rwin_loadRconsole: preferences.c's internal
         // `int loadRconsole(Gui, const char *)` (GUI-preferences loading,
         // called from rui.c/extra.c) collides by NAME ONLY with utils.dll's
@@ -1435,7 +1462,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // whole compile group; harmless for the 16 other files that never
         // reference the identifier at all) sidesteps it without patching
         // R's own source. Found via a real link error compiling utils.dll.
-        .extra = &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", "-I%S/src/library/grDevices/src", "-DR_ARCH=\"x64\"", "-DloadRconsole=Rwin_loadRconsole", dll_build },
+        .extra = &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", "-I%S/src/library/grDevices/src", ctx.archDefine(), "-DloadRconsole=Rwin_loadRconsole", dll_build },
     });
     // src/gnuwin32/getline/*.c (gl.a in the real build) — console.c calls
     // wgl_hist_next/prev/histadd from wc_history.c (found via a real
@@ -1586,7 +1613,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         \\
     ), .flags = &.{} });
     const riconv = addSharedLib(ctx, "Riconv", iconv_mod);
-    noteLinked(ctx, riconv, "Library/lib/R/bin/x64/Riconv.dll");
+    noteLinked(ctx, riconv, b.fmt("Library/lib/R/{s}/Riconv.dll", .{ctx.archSub("bin")}));
 
     // ------------------------------------------------------------------
     // The real R.dll: r_core_mod's sources, linked for real against
@@ -1639,7 +1666,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // one R on Windows: the archives' names stay out of R.dll's exports
     // (MinGW auto-export), as unix's libR (decision A); their records
     try hideZigLibs(ctx, io, libR, b.fmt("{s} {s} {s}", .{ ctx.subst.get("WIN_R_DLL_LIBS").?, ctx.subst.get("ICU_LIBS").?, ctx.subst.get("LIBDEFLATE_LIBS").? }));
-    noteLinked(ctx, libR, "Library/lib/R/bin/x64/R.dll");
+    noteLinked(ctx, libR, b.fmt("Library/lib/R/{s}/R.dll", .{ctx.archSub("bin")}));
     ctx.libR = libR;
     ctx.rblas = rblas;
     ctx.rlapack = rlapack;
@@ -1693,7 +1720,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     linkOmp(ctx, inetmod);
     const mod_internet = addSharedLib(ctx, "mod_internet", inetmod);
     try hideZigLibs(ctx, io, mod_internet, ctx.subst.get("WIN_INTERNET_LIBS").?);
-    noteLinked(ctx, mod_internet, "Library/lib/R/modules/x64/internet.dll");
+    noteLinked(ctx, mod_internet, b.fmt("Library/lib/R/{s}/internet.dll", .{ctx.archSub("modules")}));
 
     // (The package-compilation contract's gcc.exe and g++.exe are rzig,
     // installed from build() by installRzig.)
@@ -1817,25 +1844,28 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // Rfe.exe (front-ends/Makefile: `Rfe.exe: Rfe.o ../rhome.o ../shext.o
     // rcico.o rcmdfn.o Renviron.o`, copied to bin/R.exe and
     // bin/Rscript.exe), which runs bin/x64's R.exe or Rscript.exe, by the
-    // name it was started as, with the same arguments. See winRfe.
-    const win_rfe = winRfe(ctx);
+    // name it was started as, with the same arguments. See winRfe. Only
+    // with an R_ARCH (x86_64), as front-ends/Makefile's `ifneq
+    // "$(R_ARCH)" ""`: on aarch64 R.exe and Rscript.exe themselves are in
+    // bin/, CRAN's aarch64 layout.
+    const win_rfe: ?*std.Build.Step.Compile = if (ctx.r_arch.len > 0) winRfe(ctx) else null;
 
     // ------------------------------------------------------------------
-    // Install: bin/x64/ is gnuwin32's own arch-specific binary dir
-    // convention (matches smoke-test.sh's existing lookup path).
+    // Install: bin$(R_ARCH), gnuwin32's own arch-specific binary dir
+    // convention: bin/x64 on x86_64, bin on aarch64 (ctx.r_arch).
     // "Library/lib/R", not "lib/R" — must match ctx.rhome (NTFS is
     // case-insensitive and collides with Python's "Lib" otherwise), as
     // conda's Windows R layout has it.
     // ------------------------------------------------------------------
-    const bin_dir: std.Build.InstallDir = ctx.rhomeInstallDir("bin/x64");
-    // modules/x64/, not modules/ — R's module loader is just as
+    const bin_dir: std.Build.InstallDir = ctx.archDir("bin");
+    // modules$(R_ARCH) (modules/x64 on x86_64) — R's module loader is just as
     // R_ARCH-aware as library.dynam() (see the platform.c/.Platform$r_arch
     // fix above); once R_ARCH was actually set correctly, R started
     // looking for "modules/x64/lapack.dll" specifically and failed to find
     // it at the (correctly-built, but wrongly-located) "modules/lapack.dll"
     // — found via a real "LoadLibrary failure: module not found" error for
     // a file that verifiably existed.
-    const modules_dir: std.Build.InstallDir = ctx.rhomeInstallDir("modules/x64");
+    const modules_dir: std.Build.InstallDir = ctx.archDir("modules");
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(libR.getEmittedBin(), bin_dir, "R.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), bin_dir, "Rblas.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref.getEmittedBin(), bin_dir, "Rblas-ref.dll").step);
@@ -1848,9 +1878,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rterm.getEmittedBin(), bin_dir, "Rterm.exe").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(win_rcmd.getEmittedBin(), bin_dir, "R.exe").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(win_rcmd_cmd.getEmittedBin(), bin_dir, "Rcmd.exe").step);
-    // R_HOME/bin, not bin/x64: Rfe under both names (above).
-    for ([_][]const u8{ "R.exe", "Rscript.exe" }) |n| {
-        b.getInstallStep().dependOn(&b.addInstallFileWithDir(win_rfe.getEmittedBin(), ctx.rhomeInstallDir("bin"), n).step);
+    // R_HOME/bin, not bin/x64: Rfe under both names (above), x86_64 only.
+    if (win_rfe) |rfe| {
+        for ([_][]const u8{ "R.exe", "Rscript.exe" }) |n| {
+            b.getInstallStep().dependOn(&b.addInstallFileWithDir(rfe.getEmittedBin(), ctx.rhomeInstallDir("bin"), n).step);
+        }
     }
     // No bin/config.sh: rcmdfn.c runs R_HOME/bin/toolchain/rzig.exe for
     // `R CMD config` (patch 0010, feat-config-rzig PLAN.md), with no sh
@@ -1886,8 +1918,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
 
     // ------------------------------------------------------------------
     // Base-package shared libs (library/<pkg>/libs/x64/<pkg>.dll — R's
-    // Windows `library.dynam()` looks in an arch-specific `libs/x64/`
-    // subdir, unlike unix's flat `libs/<pkg>.so`). Bootstrap's per-package
+    // Windows `library.dynam()` looks in `libs$(R_ARCH)`, an arch-specific
+    // `libs/x64/` subdir on x86_64, unlike unix's flat `libs/<pkg>.so`;
+    // flat libs/ on aarch64). Bootstrap's per-package
     // `tools:::makeLazyLoading(pkg)`/mklazycomp steps need the compiled
     // library loadable already for any base package that has one — found
     // via a real bootstrap failure ("DLL 'tools' not found") once the
@@ -1908,7 +1941,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // and fails, as unix's rbitmap.c does: devWindows.c and cairoBM.c call
     // all three unconditionally.
     var win_grdevices_extra = std.ArrayList([]const u8).empty;
-    try win_grdevices_extra.appendSlice(b.allocator, &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", "-DR_ARCH=\"x64\"" });
+    try win_grdevices_extra.appendSlice(b.allocator, &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", ctx.archDefine() });
     if (ctx.feat.png) try win_grdevices_extra.append(b.allocator, "-DHAVE_PNG");
     if (ctx.feat.jpeg) try win_grdevices_extra.append(b.allocator, "-DHAVE_JPEG");
     if (ctx.feat.tiff) try win_grdevices_extra.append(b.allocator, "-DHAVE_TIFF");
@@ -1975,7 +2008,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // closure check (F1.7).
         grdevices_lib = addSharedLib(ctx, "grDevices", m);
         try hideZigLibs(ctx, io, grdevices_lib.?, b.fmt("{s} -lz", .{ctx.subst.get("BITMAP_LIBS").?}));
-        noteLinked(ctx, grdevices_lib.?, "Library/lib/R/library/grDevices/libs/x64/grDevices.dll");
+        noteLinked(ctx, grdevices_lib.?, b.fmt("Library/lib/R/{s}/grDevices.dll", .{ctx.archSub("library/grDevices/libs")}));
         try win_pkg_libs.append(b.allocator, .{ .pkg = "grDevices", .lib = grdevices_lib.? });
     }
 
@@ -2029,7 +2062,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
             \\
         ), .flags = &.{} });
         const wc = addSharedLib(ctx, "winCairo", m);
-        noteLinked(ctx, wc, "Library/lib/R/library/grDevices/libs/x64/winCairo.dll");
+        noteLinked(ctx, wc, b.fmt("Library/lib/R/{s}/winCairo.dll", .{ctx.archSub("library/grDevices/libs")}));
         break :blk wc;
     } else null;
     {
@@ -2051,7 +2084,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         applyLinkFlags(ctx, m, "-llzma");
         const ul = addSharedLib(ctx, "pkg_utils", m);
         try hideZigLibs(ctx, io, ul, "-llzma");
-        noteLinked(ctx, ul, "Library/lib/R/library/utils/libs/x64/utils.dll");
+        noteLinked(ctx, ul, b.fmt("Library/lib/R/{s}/utils.dll", .{ctx.archSub("library/utils/libs")}));
         try win_pkg_libs.append(b.allocator, .{ .pkg = "utils", .lib = ul });
     }
     {
@@ -2146,7 +2179,8 @@ fn winTcltkLib(ctx: *Ctx, libR: *std.Build.Step.Compile) *std.Build.Step.Compile
 
 const WinPkgLib = struct { pkg: []const u8, lib: *std.Build.Step.Compile };
 
-/// Package-compilation contract on Windows: installs etc/x64/Makeconf
+/// Package-compilation contract on Windows: installs etc$(R_ARCH)/Makeconf
+/// (etc/x64/Makeconf on x86_64, etc/Makeconf on aarch64)
 /// (subst of the vendored gnuwin32 Makeconf.win) with BINPREF pointed at
 /// Library/lib/R/bin/toolchain/, where installRzig puts rzig (gcc.exe,
 /// g++.exe, zig-ar.exe, ...) — so `$(BINPREF)$(CCBASE)` etc. resolve to
@@ -2184,21 +2218,23 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // (`mk`), not ctx.subst.
     var mk = std.StringHashMap([]const u8).init(b.allocator);
     try mk.put("BINPREF", "$(R_HOME)/bin/toolchain/");
-    // IMPDIR = bin/x64, not the vendored template's bare "bin" — real
+    // IMPDIR = bin$(R_ARCH): bin/x64 on x86_64, not the vendored
+    // template's bare "bin" — real
     // gnuwin32 value (`bin$(R_ARCH)`, confirmed against a real generated
     // Makeconf on kappa) — LIBR/BLAS_LIBS/LAPACK_LIBS all key off it to
     // find R.dll/Rblas.dll/Rlapack.dll, which live in the arch subdir,
     // not directly under bin/ (found via a real "unable to find dynamic
     // system library 'R'" link error).
-    try ctx.subst.put("IMPDIR", "bin/x64");
+    try ctx.subst.put("IMPDIR", ctx.archSub("bin"));
     // R_ARCH = /x64, as gnuwin32's fixed/Makefile writes it (CRAN R's
     // etc/x64/Makeconf). Packages and R's own make files name the arch
     // directories with it: winshlib.mk's symbols.rds step runs
     // $(R_HOME)/bin$(R_ARCH)/Rterm.exe (igraph, duckdb: "bin/Rterm.exe: No
     // such file or directory" while it was empty), and arrow links its
     // prebuilt -L.../lib$(R_ARCH)$(CRT), lib/x64-ucrt (stress round 1,
-    // kappa, 2026-10-08). IMPDIR above is its literal form, bin/x64.
-    try mk.put("R_ARCH", "/x64");
+    // kappa, 2026-10-08). IMPDIR above is its literal form, bin/x64. On
+    // aarch64 R_ARCH is empty, as MkRules.rules sets it for WIN=.
+    try mk.put("R_ARCH", if (ctx.r_arch.len > 0) b.fmt("/{s}", .{ctx.r_arch}) else "");
     // COMPILED_BY, gnuwin32's `$(CCBASE)-<version>` (MkRules.rules; on CRAN
     // gcc-<version>): clang-<version> of the zig that builds R (compiledBy).
     try mk.put("COMPILED_BY", try compiledBy(b));
@@ -2269,7 +2305,10 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // no variant content but the @MK_TCLTK_*@ tokens above), as unix
     // substitutes one etc/Makeconf.in.
     const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, "zigbuild/config/win-common/Makeconf.win"), b.allocator, .limited(1024 * 1024));
-    const mkc = try gnuwin32O3ToO2(b, try substituteWith(ctx, raw, &mk));
+    // WIN = 64 on x86_64, WIN = on aarch64: fixed/Makefile's own sed
+    // (`s/WIN = 64/WIN = $(WIN)/`), which MINGW_PREFIX follows
+    const mkc_win = if (ctx.r_arch.len > 0) raw else try std.mem.replaceOwned(u8, b.allocator, raw, "\nWIN = 64\n", "\nWIN = \n");
+    const mkc = try gnuwin32O3ToO2(b, try substituteWith(ctx, mkc_win, &mk));
     // The template's (upstream's) TCL_HOME = $(R_HOME)/Tcl is where the
     // standalone tree has Tcl/Tk's headers and libraries (installEnvRuntime
     // installs R_HOME/Tcl: include, bin, lib); inside a conda env it is
@@ -2277,11 +2316,11 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // conda-forge's threaded Tcl/Tk (tcl86t.dll, a conda env's
     // tcl86t.lib), which TCLTK_LIBS links (verify-tree.sh checks them
     // against R_HOME/Tcl/bin).
-    try assertNoBuildPath(ctx, "etc/x64/Makeconf", raw, mkc);
+    try assertNoBuildPath(ctx, b.fmt("{s}/Makeconf", .{ctx.archSub("etc")}), raw, mkc);
     const mkc_wf = b.addWriteFiles();
     const mkc_out = mkc_wf.add("Makeconf", mkc);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mkc_out, ctx.rhomeInstallDir("etc/x64"), "Makeconf").step);
-    // etc/x64/Makevars.site (b15-langs Q2 A, F17): cargo's linker for a
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mkc_out, ctx.archDir("etc"), "Makeconf").step);
+    // etc$(R_ARCH)/Makevars.site (b15-langs Q2 A, F17): cargo's linker for a
     // package whose Makevars.win exports its own CARGO_LINKER to cargo
     // (savvy's template and string2path: `CARGO_LINKER =
     // x86_64-w64-mingw32.static.posix-gcc.exe`, Rtools' name, which r-zig
@@ -2300,14 +2339,16 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
         \\CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)
         \\
     );
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc/x64"), "Makevars.site").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.archDir("etc"), "Makevars.site").step);
 
     // Library/bin/R.bat and Rscript.bat: a conda env's activation puts
     // Library/bin on PATH, never Library/lib/R/bin/x64, so without these
-    // `R`/`Rscript` are not found in an installed env.
+    // `R`/`Rscript` are not found in an installed env. They start
+    // bin$(R_ARCH)'s programs: bin\x64 on x86_64, bin on aarch64.
     const bat_wf = b.addWriteFiles();
+    const bat_bin = if (ctx.r_arch.len > 0) b.fmt("bin\\{s}", .{ctx.r_arch}) else "bin";
     for ([_][]const u8{ "R", "Rscript" }) |exe| {
-        _ = bat_wf.add(b.fmt("{s}.bat", .{exe}), b.fmt("@echo off\r\n\"%~dp0..\\lib\\R\\bin\\x64\\{s}.exe\" %*\r\n", .{exe}));
+        _ = bat_wf.add(b.fmt("{s}.bat", .{exe}), b.fmt("@echo off\r\n\"%~dp0..\\lib\\R\\{s}\\{s}.exe\" %*\r\n", .{ bat_bin, exe }));
     }
     b.getInstallStep().dependOn(&b.addInstallDirectory(.{
         .source_dir = bat_wf.getDirectory(),
@@ -2508,15 +2549,17 @@ fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win
     try stageLibraryPayload(ctx, io, libstage, "windows", "windows");
     // library/<pkg>/libs/x64/<pkg>.dll — gnuwin32's own arch-specific
     // `libs$(R_ARCH)` convention (found via a real "DLL not found: maybe
-    // not installed for this architecture?" error).
+    // not installed for this architecture?" error); libs/<pkg>.dll on
+    // aarch64, whose R_ARCH is empty.
+    const libs = ctx.archSub("libs");
     for (pkg_libs) |pl| {
-        _ = libstage.addCopyFile(pl.lib.getEmittedBin(), b.fmt("{s}/libs/x64/{s}.dll", .{ pl.pkg, pl.pkg }));
+        _ = libstage.addCopyFile(pl.lib.getEmittedBin(), b.fmt("{s}/{s}/{s}.dll", .{ pl.pkg, libs, pl.pkg }));
     }
     // winCairo.dll: NOT a package DLL (no R-level package named "winCairo"),
     // it's an extra file dropped into grDevices' own libs dir — ground
     // truth from gnuwin32's real installed tree
     // (library/grDevices/libs/x64/winCairo.dll). None without cairo.
-    if (win_cairo) |wc| _ = libstage.addCopyFile(wc.getEmittedBin(), "grDevices/libs/x64/winCairo.dll");
+    if (win_cairo) |wc| _ = libstage.addCopyFile(wc.getEmittedBin(), b.fmt("grDevices/{s}/winCairo.dll", .{libs}));
 
     // include/ (public headers), which packages compile against
     // (Makeconf's -I"$(R_INCLUDE_DIR)").
@@ -2711,12 +2754,12 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 /// Makefile.win expects to sit in R_HOME/tests, because R builds in
 /// place on Windows: it sets R_HOME = .., includes ../src/gnuwin32/
 /// MkRules and ../share/make/vars.mk, and runs $(R_HOME)/$(BINDIR)/Rterm
-/// (BINDIR = bin/x64); tests/Examples/Makefile.win includes $(R_HOME)/
+/// (BINDIR = bin/x64; with WIN= on aarch64, bin); tests/Examples/Makefile.win includes $(R_HOME)/
 /// src/gnuwin32/MkRules. So the check runs in a stand-in for that tree,
 /// as addCheckStep writes a top_builddir with a bin/R wrapper: R's
 /// tests directory, src/gnuwin32/MkRules (MkRules.rules alone, which is
 /// what src/gnuwin32/Makefile makes it from when there is no
-/// MkRules.local), share/make/vars.mk, and bin/x64/Rterm, R and Rcmd,
+/// MkRules.local), share/make/vars.mk, and bin$(R_ARCH)/Rterm, R and Rcmd,
 /// scripts that run the installed tree's .exe of that name (MSYS sh
 /// finds the script first and honours its #!). The Makefiles then run
 /// unmodified. Setting R_HOME on make's command line instead does not
@@ -2784,8 +2827,9 @@ fn addCheckStepWindows(ctx: *Ctx, r_top: *std.Build.Step) void {
     const wf = b.addWriteFiles();
     _ = wf.addCopyFile(ctx.path("src/gnuwin32/MkRules.rules"), "src/gnuwin32/MkRules");
     _ = wf.addCopyFile(ctx.path("share/make/vars.mk"), "share/make/vars.mk");
+    const bindir = ctx.archSub("bin");
     for ([_][]const u8{ "Rterm", "R", "Rcmd" }) |exe| {
-        _ = wf.add(b.fmt("bin/x64/{s}", .{exe}), b.fmt("#!/bin/sh\nexec \"{s}/bin/x64/{s}.exe\" \"$@\"\n", .{ ctx.rhome, exe }));
+        _ = wf.add(b.fmt("{s}/{s}", .{ bindir, exe }), b.fmt("#!/bin/sh\nexec \"{s}/{s}/{s}.exe\" \"$@\"\n", .{ ctx.rhome, bindir, exe }));
     }
 
     const fresh = fileOp(ctx, "check: fresh tests tree", &.{"@fresh-tree"});
@@ -2798,6 +2842,9 @@ fn addCheckStepWindows(ctx: *Ctx, r_top: *std.Build.Step) void {
     var last = &fresh.step;
     for ([_][]const u8{ "test-Examples", "test-Specific", "test-Reg" }) |target| {
         const run = b.addSystemCommand(&.{ "make", "-f", "Makefile.win", "test-src-sloppy-b=", "test-src-reg3=reg-plot-latin1.R" });
+        // WIN= on aarch64: MkRules' R_ARCH and BINDIR (bin), as R's own
+        // aarch64 build runs make
+        if (ctx.r_arch.len == 0) run.addArg("WIN=");
         if (std.mem.eql(u8, target, "test-Examples")) {
             run.addArg("TEST_DONTTEST=FALSE,srcdir=getwd()");
         }
@@ -2969,10 +3016,11 @@ fn winCmdFrontend(ctx: *Ctx, libR: *std.Build.Step.Compile, rgraphapp: *std.Buil
         .extra = &.{"-I%S/src/gnuwin32"},
     });
     addCGroup(ctx, mod, "src/gnuwin32/front-ends", &.{"rcmdfn.c"}, .{
-        // BINDIR="bin/x64"/R_ARCH="x64": see the caller's own comment
+        // BINDIR = bin$(R_ARCH) (bin/x64 on x86_64, bin on aarch64) and
+        // R_ARCH, as gnuwin32's front-ends: see the caller's own comment
         // (found via a real "system cannot find the path specified"
         // failure tracing rcmdfn.c's own Rterm.exe-launch path).
-        .extra = &.{ "-I%S/src/gnuwin32", "-DBINDIR=\"bin/x64\"", "-DR_ARCH=\"x64\"" },
+        .extra = &.{ "-I%S/src/gnuwin32", b.fmt("-DBINDIR=\"{s}\"", .{ctx.archSub("bin")}), ctx.archDefine() },
     });
     addCGroup(ctx, mod, "src/main", &.{"Renviron.c"}, .{
         .extra = &.{"-DRENVIRON_WIN32_STANDALONE"},
@@ -3008,10 +3056,11 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
     mod.addIncludePath(ctx.geninc);
     mod.addIncludePath(ctx.path("src/include"));
     mod.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
-    // R_ARCH="x64": Rfe.c's default arch directory, bin\x64. rcmdfn.c as
+    // R_ARCH="x64": Rfe.c's default arch directory, bin\x64 (Rfe is built
+    // on x86_64 only, as gnuwin32 builds it only with an R_ARCH). rcmdfn.c as
     // in winCmdFrontend; Rfe calls only its argument quoting.
     addCGroup(ctx, mod, "src/gnuwin32/front-ends", &.{ "Rfe.c", "rcmdfn.c" }, .{
-        .extra = &.{ "-I%S/src/gnuwin32", "-DBINDIR=\"bin/x64\"", "-DR_ARCH=\"x64\"" },
+        .extra = &.{ "-I%S/src/gnuwin32", b.fmt("-DBINDIR=\"{s}\"", .{ctx.archSub("bin")}), ctx.archDefine() },
     });
     addCGroup(ctx, mod, "src/gnuwin32", &.{ "rhome.c", "shext.c" }, .{});
     addCGroup(ctx, mod, "src/main", &.{"Renviron.c"}, .{
@@ -3040,7 +3089,7 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
 ///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: another
 ///     userland, such as Rtools45's or Git for Windows' usr\bin (r-zig
 ///     ships no MSYS2 path since build 15, b15 ND-D1 e). rcmdfn.c then puts
-///     R_HOME/bin/x64 before it. One line on every channel: a conda env's
+///     R_HOME/bin$(R_ARCH) before it. One line on every channel: a conda env's
 ///     r-zig-build-tools, the standalone build-tools archive and the
 ///     r-zig-build-tools wheel all put the tools in R_HOME/bin/toolchain/usr/bin.
 ///     A missing directory is harmless: a tree without the group keeps the
@@ -6350,7 +6399,7 @@ const Boot = struct {
     fn r(self: *Boot, name: []const u8, code: []const u8) *std.Build.Step.Run {
         const b = self.ctx.b;
         const rbin = switch (self.ctx.os) {
-            .windows => b.fmt("{s}/bin/x64/Rterm.exe", .{self.ctx.rhome}),
+            .windows => b.fmt("{s}/{s}/Rterm.exe", .{ self.ctx.rhome, self.ctx.archSub("bin") }),
             else => b.fmt("{s}/bin/R", .{self.ctx.rhome}),
         };
         const run = self.gate(b.fmt("R bootstrap: {s}", .{name}), &.{ rbin, "--vanilla", "--no-echo", "--args" });
@@ -6900,7 +6949,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // Rscript.exe directly instead.
     {
         const rscript_path = switch (ctx.os) {
-            .windows => b.fmt("{s}/bin/x64/Rscript.exe", .{rhome}),
+            .windows => b.fmt("{s}/{s}/Rscript.exe", .{ rhome, ctx.archSub("bin") }),
             else => b.fmt("{s}/bin/Rscript", .{ctx.prefix}),
         };
         const run = boot.always("verify Rscript", &.{
@@ -6957,6 +7006,8 @@ fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Buil
     copy.addArgs(&.{ "copy", ctx.prefix, ctx.conda });
     if (ctx.os == .linux) copy.addArgs(&.{ "--strip", b.fmt("{s}/bin/strip", .{ctx.conda}) });
     if (ctx.os == .windows and ctx.feat.openmp_pkgs) copy.addArg("--omp");
+    // aarch64 Windows: R_HOME/bin, no sub-architecture (ctx.r_arch)
+    if (ctx.os == .windows and ctx.r_arch.len == 0) for ([_]*std.Build.Step.Run{ remove, copy }) |r| r.addArgs(&.{ "--r-arch", "none" });
     copy.has_side_effects = true;
     return .{ .remove = remove, .copy = copy };
 }

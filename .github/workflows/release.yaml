@@ -336,7 +336,7 @@ jobs:
           tar -xJf R-$v-linux-64-compilers.tar.xz && tar -xzf R-$v-linux-64-build-tools.tar.gz
           \`\`\`
 
-          Windows (cmd; Windows on ARM: \`win-arm64\`):
+          Windows (cmd; Windows on ARM: \`win-arm64\`, and \`bin\\Rscript.exe\` in place of \`bin\\x64\\Rscript.exe\`: R has no sub-architecture there, as CRAN's aarch64 R):
 
           \`\`\`bat
           curl -LO $url/R-$v-slim-win-64.zip

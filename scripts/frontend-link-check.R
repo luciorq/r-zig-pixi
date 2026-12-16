@@ -6,8 +6,9 @@
 ## the arguments' words (a host compiler: `gcc`, `clang`), else
 ## `R CMD config CC` (rzig). On unix the link adds -Wl,-rpath,<R_HOME>/lib,
 ## as RInside's users do, and libR's own rpath finds the libraries it
-## names; on Windows R_HOME/bin/x64 (R.dll) goes first on PATH. No
-## LD_LIBRARY_PATH from R's launcher reaches the compiler or the program.
+## names; on Windows R.home("bin") (R.dll; bin/x64 on win-64, bin on
+## win-arm64) goes first on PATH. No LD_LIBRARY_PATH from R's launcher
+## reaches the compiler or the program.
 ## The program starts R (Rf_initEmbeddedR), evaluates sum(1:10) and prints
 ## it: anything but 55 fails.
 ##   Rscript frontend-link-check.R [--pkg-config=<program>] [compiler words]

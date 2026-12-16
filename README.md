@@ -266,7 +266,10 @@ the environment (`pixi shell`, `conda activate`) or start R with
   Without activation, start R as `<env>\Library\lib\R\bin\R.exe` or
   `Rscript.exe`, which put `Library\bin` on `PATH` first; `bin\x64\`'s
   programs (`R.exe`, `Rterm.exe`, `Rscript.exe`) and `Library\bin\R.bat`
-  need activation or `Library\bin` on `PATH`.
+  need activation or `Library\bin` on `PATH`. On Windows on ARM R has no
+  sub-architecture, as CRAN's aarch64 R: `bin\` holds the programs
+  themselves (no `bin\x64\`), and they need activation or `Library\bin`
+  on `PATH` too.
 - On Windows, a package DLL links Winsock (`ws2_32`) by default, after
   the package's own libraries: a package that calls `htons` without
   naming `-lws2_32` (ragg with a conda environment's libraries) links
@@ -427,7 +430,7 @@ crate's C and C++ are compiled and linked by zig for R's floor (glibc
 
 conda-forge's Windows `rust` is an MSVC host, whose build scripts need
 MSVC's `link.exe`: it builds no R package. On Windows R also ships
-`etc\x64\Makevars.site` with
+`etc\x64\Makevars.site` (Windows on ARM: `etc\Makevars.site`) with
 `CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)`
 (savvy's template exports `$(CARGO_LINKER)`, Rtools' linker name in its
 own Makevars.win, to cargo: R's site file sets it after the package's),
@@ -986,7 +989,8 @@ R-4.6.2-zig/bin/Rscript -e 'R.version.string'
 
 On macOS, `tar -xf` extracts all five, the `.tar.xz` too. On Windows,
 `tar -xf` extracts the `.zip` files the same way, and R is
-`R-4.6.2-zig\Library\lib\R\bin\x64\Rscript.exe`. Once the base is
+`R-4.6.2-zig\Library\lib\R\bin\x64\Rscript.exe` (Windows on ARM:
+`bin\Rscript.exe`, R has no sub-architecture there). Once the base is
 extracted, R's own reader extracts the compilers `.tar.xz`; run it where
 you extracted R:
 
