@@ -6966,6 +6966,10 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         v.copy.step.dependOn(boot.last);
         boot.last = &v.copy.step;
     }
+    if (condaOmpStep(ctx)) |r| {
+        r.step.dependOn(boot.last);
+        boot.last = &r.step;
+    }
 
     return boot.last;
 }
@@ -6988,15 +6992,12 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 /// packages linked to the system's libraries of those names never bind
 /// the tree's copies, which carry the build env's paths, nor R's module
 /// the system's (b15-release F77, F80, R-D62, R-D63). Null for the conda
-/// build, whose prefix is the env: its packages provide the libraries.
+/// build, whose prefix is the env: its packages provide the libraries
+/// (aarch64 Windows' libomp.dll aside: condaOmpStep).
 fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Build.Step.Run } {
     if (ctx.prefix_is_env) return null;
     const b = ctx.b;
-    const exe = b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
-        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
-        .target = b.graph.host,
-        .optimize = .ReleaseSafe,
-    }) });
+    const exe = vendorExe(ctx);
     const remove = b.addRunArtifact(exe);
     remove.setName("unvendor: the env libraries an earlier build copied");
     remove.addArgs(&.{ "remove", ctx.prefix, ctx.conda });
@@ -7010,6 +7011,32 @@ fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Buil
     if (ctx.os == .windows and ctx.r_arch.len == 0) for ([_]*std.Build.Step.Run{ remove, copy }) |r| r.addArgs(&.{ "--r-arch", "none" });
     copy.has_side_effects = true;
     return .{ .remove = remove, .copy = copy };
+}
+
+fn vendorExe(ctx: *Ctx) *std.Build.Step.Compile {
+    const b = ctx.b;
+    return b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+}
+
+/// The conda build on aarch64 Windows (W19-OMP b): libomp.dll copied
+/// from Library/bin into R_HOME/bin, beside R.dll, which imports it where
+/// R has OpenMP. CRAN's bin/R.exe adds nothing to PATH, so without the
+/// copy R does not start from an env that is not activated (0xC0000135),
+/// which works today through Rfe; the standalone tree has the copy from
+/// vendorSteps. win-64 keeps Rfe, which puts Library/bin on PATH. The
+/// file is then the package's (rattler-build packs new files in the
+/// prefix). Null elsewhere.
+fn condaOmpStep(ctx: *Ctx) ?*std.Build.Step.Run {
+    if (!ctx.prefix_is_env or ctx.os != .windows or ctx.r_arch.len != 0 or !ctx.openmp) return null;
+    const run = ctx.b.addRunArtifact(vendorExe(ctx));
+    run.setName("vendor omp: libomp.dll into R_HOME/bin (aarch64 Windows conda build)");
+    run.addArgs(&.{ "omp", ctx.prefix, ctx.conda, "--os", "windows", "--r-arch", "none" });
+    run.has_side_effects = true;
+    return run;
 }
 
 fn joinSpace(b: *std.Build, items: []const []const u8) []const u8 {

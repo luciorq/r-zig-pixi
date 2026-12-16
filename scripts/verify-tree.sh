@@ -1232,6 +1232,16 @@ if [ -z "$conda_tree" ]; then
     exit 1
   fi
   echo "== OpenMP for packages verified: $omp_ok; no omp.h or libomp.lib (the compilers group's openmp/)"
+elif [ "$OS" = windows ] && [ -z "$RARCH" ] && grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+  # The conda env on aarch64 Windows (W19-OMP b): build.zig's
+  # condaOmpStep copies the env's libomp.dll into R_HOME/bin beside
+  # R.dll, as CRAN's bin/R.exe adds nothing to PATH; the same bytes as
+  # Library/bin's, so one OpenMP runtime whichever the loader finds.
+  cmp -s "$TREE/$rh/bin/libomp.dll" "$TREE/Library/bin/libomp.dll" || {
+    echo "error: $rh/bin/libomp.dll is missing or differs from Library/bin/libomp.dll (W19-OMP b: R must start from an env that is not activated)" >&2
+    exit 1
+  }
+  echo "== OpenMP runtime verified: $rh/bin/libomp.dll, the env's Library/bin/libomp.dll (aarch64 conda env)"
 fi
 
 # OpenMP inside R (build.zig's variant table, openmp_r), every tree: on

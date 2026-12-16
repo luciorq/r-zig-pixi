@@ -6,6 +6,7 @@
 //!
 //!   vendor remove <prefix> <env> [--os <os>] [--r-arch <arch>]
 //!   vendor copy <prefix> <env> [--os <os>] [--r-arch <arch>] [--omp] [--strip <strip>]
+//!   vendor omp <prefix> <env> [--os <os>] [--r-arch <arch>]
 //!   vendor lapack-names [--expect <list>] <fortran file>...
 //!
 //! remove, before the bootstrap: what an earlier run copied, recognised
@@ -77,6 +78,15 @@
 //!
 //! Both are no-ops when the prefix is the env (the conda build, whose
 //! packages provide the libraries): build.zig does not run them then.
+//!
+//! omp, the conda build on aarch64 Windows only (W19-OMP b): libomp.dll
+//! from the env's Library/bin into R_HOME/bin, beside R.dll, which
+//! imports it. R.exe there is CRAN's launcher, which adds nothing to PATH,
+//! so R would not start from an env that is not activated
+//! (0xC0000135). win-64's conda build needs no copy: its bin/R.exe (Rfe)
+//! puts Library/bin on PATH. The copy is the llvm-openmp build the
+//! package pins exactly, and Windows loads one DLL per name per process,
+//! so the process still has one OpenMP runtime.
 //! --os names the tree's OS (default this machine's), so a tree of
 //! another OS can be checked here. --r-arch names Windows' R_ARCH without
 //! its slash: x64 (the default) or none (aarch64).
@@ -91,6 +101,7 @@ pub const Os = enum { linux, macos, windows };
 const usage =
     \\usage: vendor remove <prefix> <env> [--os linux|macos|windows] [--r-arch x64|none]
     \\       vendor copy <prefix> <env> [--os linux|macos|windows] [--r-arch x64|none] [--omp] [--strip <strip>]
+    \\       vendor omp <prefix> <env> [--os windows] [--r-arch x64|none]
     \\       vendor lapack-names [--expect <list>] <fortran file>...
     \\
 ;
@@ -136,6 +147,14 @@ pub fn main(init: std.process.Init) !u8 {
             return 1;
         };
         std.debug.print("== vendored {d} {s} into {s}\n", .{ copied.len, if (o.os == .windows) "conda DLLs" else "conda libraries", try destDir(arena, o) });
+        return 0;
+    }
+    if (mem.eql(u8, args[1], "omp")) {
+        const to = copyOmp(arena, io, o) catch |err| {
+            std.debug.print("error: vendor omp: {t}\n", .{err});
+            return 1;
+        };
+        std.debug.print("== copied libomp.dll to {s}\n", .{to});
         return 0;
     }
     std.debug.print("{s}", .{usage});
@@ -255,6 +274,23 @@ pub fn remove(arena: mem.Allocator, io: Io, o: Options) !usize {
     const files = try vendored(arena, io, o);
     for (files) |f| try Dir.cwd().deleteFile(io, f);
     return files.len;
+}
+
+/// `omp` (see the header): libomp.dll into R_HOME/bin$(R_ARCH),
+/// replacing a copy an earlier run made; the copy's path. An env without
+/// libomp.dll is an error: build.zig runs this only where R.dll imports it.
+pub fn copyOmp(arena: mem.Allocator, io: Io, o: Options) ![]const u8 {
+    if (o.os != .windows) return error.NotWindows;
+    const from = try std.fmt.allocPrint(arena, "{s}/libomp.dll", .{try envDir(arena, o)});
+    if (!isFile(io, from)) {
+        std.debug.print("error: {s} not found\n", .{from});
+        return error.NoLibomp;
+    }
+    const dest = try destDir(arena, o);
+    try Dir.cwd().createDirPath(io, dest);
+    const to = try std.fmt.allocPrint(arena, "{s}/libomp.dll", .{dest});
+    try copyOne(io, from, to, o);
+    return to;
 }
 
 /// Copies the closure (see the header); the copies' paths, in order.
@@ -1519,6 +1555,31 @@ test "Windows aarch64 (--r-arch none): the copies go into R_HOME/bin, which has 
     try testing.expectError(error.FileNotFound, t.access(io, bin ++ "/x64", .{}));
     try testing.expectEqual(@as(usize, 2), try remove(a, io, o));
     try t.access(io, bin ++ "/R.dll", .{});
+}
+
+test "omp (the conda build on aarch64 Windows): libomp.dll alone into R_HOME/bin, again on a rerun (W19-OMP b)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const t = tmp.dir;
+    const bin = "env/Library/lib/R/bin";
+    try testWrite(t, bin ++ "/R.dll", try testPe(a, &.{ "libomp.dll", "zlib1.dll", "KERNEL32.dll" }, &.{}));
+    try testWrite(t, "env/Library/bin/zlib1.dll", try testPe(a, &.{"KERNEL32.dll"}, &.{}));
+    try testWrite(t, "env/Library/bin/libomp.dll", try testPe(a, &.{"KERNEL32.dll"}, &.{}));
+    const root = try t.realPathFileAlloc(io, ".", a);
+    const env = try std.fmt.allocPrint(a, "{s}/env", .{root});
+    const o: Options = .{ .prefix = env, .env = env, .os = .windows, .r_arch = "" };
+    const want = try std.fmt.allocPrint(a, "{s}/{s}/libomp.dll", .{ root, bin });
+    try testing.expectEqualStrings(want, try copyOmp(a, io, o));
+    try testing.expectEqualStrings(want, try copyOmp(a, io, o));
+    try t.access(io, bin ++ "/libomp.dll", .{});
+    try testing.expectError(error.FileNotFound, t.access(io, bin ++ "/zlib1.dll", .{}));
+    try t.deleteFile(io, "env/Library/bin/libomp.dll");
+    try t.deleteFile(io, bin ++ "/libomp.dll");
+    try testing.expectError(error.NoLibomp, copyOmp(a, io, o));
 }
 
 test "macOS: @rpath and env-lib names the env has; the system's and @loader_path's not" {
