@@ -21,6 +21,7 @@ The zig version is 0.17.1.
 | `src/lib_words.zig` | rule group M-5: the two-word `-l <name>` as `-l<name>`, and on Windows `-lsynchronization` as `-lapi-ms-win-core-synch-l1-2-0` |
 | `src/link_rules.zig` | rule groups M-6 and D-10: `-Wl,--strip-debug` on linux and macOS links, `/OPT:NOICF` in `_LINK_` and `-Wl,-Brepro` on Windows image links |
 | `src/debug_info.zig` | whether a link's input objects have debug info, for `Facts.debug_inputs` |
+| `src/address_space.zig` | ASLR off (personality `ADDR_NO_RANDOMIZE`, linux hosts) before the wrapper execs zig, when SOURCE_DATE_EPOCH is set: zig 0.17.1's register choice depends on addresses for some inputs (libs-zig-pixi S8-F59) |
 | `tests/table/` | the shared wrapper test table, its format and its runner (`runner.zig`) |
 | `tests/shim/` | setjmp/longjmp across two objects, linked with the shim |
 | `tools/tree-hash.zig` | one sha256 for a directory tree, to check a vendored copy |

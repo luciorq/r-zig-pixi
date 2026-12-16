@@ -175,6 +175,7 @@ const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const stdio = @import("stdio.zig");
 const compiler = @import("compiler.zig");
+const core = @import("zig_toolchain_core");
 const fortran = @import("fortran.zig");
 const ar = @import("ar.zig");
 const find_zig = @import("find_zig.zig");
@@ -287,6 +288,14 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     const arg0 = args[0];
+    // A fixed address space for zig when the build asks for reproducible
+    // output, SOURCE_DATE_EPOCH set and not empty (release builds set it,
+    // everyday builds do not): zig-toolchain-core's address_space (libs
+    // S8-F59, W19-ASLR2). zig 0.17.1's register choice depends on
+    // addresses for some inputs. Linux only; the flag passes to every
+    // program rzig execs or spawns, zig and flang, in every mode
+    // (`rzig build` too). A refusal (seccomp) leaves ASLR on.
+    _ = core.address_space.apply(init.environ_map.get("SOURCE_DATE_EPOCH"));
     // patch: the applet by its name (patch_applet.zig)
     if (mem.eql(u8, toolName(arg0), "patch")) return patch_applet.run(io, arena, init.environ_map, arg0, args[1..]);
     // the name without directory or extension (gcc.exe is gcc)
