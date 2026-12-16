@@ -223,7 +223,7 @@ fn makevarsUser(ctx: *Ctx, r_arch: []const u8) !?[]const u8 {
     if (ctx.env.get("R_MAKEVARS_USER")) |f| return if (ctx.isFile(f)) f else null;
     const home = (try userHome(ctx)) orelse return null;
     var names: std.ArrayList([]const u8) = .empty;
-    if (ctx.os == .windows) {
+    if (ctx.target.os == .windows) {
         if (mem.eql(u8, r_arch, "/x64")) try names.appendSlice(ctx.arena, &.{ "Makevars.ucrt", "Makevars.win64" });
         try names.append(ctx.arena, "Makevars.win");
     } else if (ctx.getenv("R_PLATFORM")) |plat| {
@@ -245,7 +245,7 @@ fn makevarsUser(ctx: *Ctx, r_arch: []const u8) !?[]const u8 {
 /// under install.R the hook passes R's own choice, makevars_user(), as
 /// R_MAKEVARS_USER (patch 0013) [code-5]. Empty counts as unset.
 fn userHome(ctx: *Ctx) !?[]const u8 {
-    if (ctx.os != .windows) return ctx.getenv("HOME");
+    if (ctx.host != .windows) return ctx.getenv("HOME");
     if (ctx.getenv("R_USER") orelse ctx.getenv("HOME")) |h| return h;
     const drive = ctx.getenv("HOMEDRIVE") orelse return null;
     const path = ctx.getenv("HOMEPATH") orelse return null;
@@ -293,7 +293,7 @@ pub const Inputs = struct {
 };
 
 pub fn decide(ctx: *Ctx, in: Inputs) error{OutOfMemory}!Decision {
-    const r_arch = ctx.getenv("R_ARCH") orelse rzig_target.rArch(ctx.os, ctx.arch);
+    const r_arch = ctx.getenv("R_ARCH") orelse rzig_target.rArch(ctx.target.os, ctx.target.arch);
     var planner: pkgplan.Planner = .{ .ctx = ctx };
     const classified = if (in.shlib) |s| planner.classifyShlib(in.src_dir, s) else planner.classify(in.pkg_dir, in.src_dir);
     const class = classified catch |err| switch (err) {
@@ -910,7 +910,7 @@ test "site and user Makevars as R finds them; set but empty is none" {
     try testing.expect(try makevarsUser(c, "") == null);
     // Windows: ~ is R_USER (R sets it), else HOME, else HOMEDRIVE and
     // HOMEPATH; with R_ARCH /x64 Makevars.ucrt, then .win64, then .win
-    c.os = .windows;
+    c.native(.windows);
     try f.touch("ruser/.R/Makevars.win");
     try f.touch("home/.R/Makevars.win");
     try f.env.put("R_USER", f.path("ruser"));
@@ -929,7 +929,7 @@ test "site and user Makevars as R finds them; set but empty is none" {
     try testing.expectEqualStrings(f.path("ruser/.R/Makevars.ucrt"), (try makevarsUser(c, "/x64")).?);
     // the site file: R_MAKEVARS_SITE when set, set but empty none; else
     // etc<R_ARCH>/Makevars.site
-    c.os = .linux;
+    c.native(.linux);
     try f.touch("R/etc/Makevars.site");
     try testing.expectEqualStrings(f.path("R/etc/Makevars.site"), (try makevarsSite(c, f.path("R"), "")).?);
     try f.env.put("R_MAKEVARS_SITE", f.path("mine.mk"));
@@ -1214,7 +1214,7 @@ test "shlib: --dry-run prints make -n's commands" {
     try testing.expectEqualStrings("rzig-test: x.so needs make: a single quote in the linker words ('' --always-make IGNORED=''): it changes make's own command line\n", f.takeWarnings());
     // Windows: rzig def's .def, winshlib.mk's BASE
     _ = try pkgplan.winHome(&f);
-    c.os = .windows;
+    c.native(.windows);
     out.clearRetainingCapacity();
     try testing.expectEqual(0, try shlibTest(&f, r, f.path("w"), &.{ "--shlib", "--output", "x.dll", "--dry-run", "--", "a.c" }, &out));
     try testing.expect(mem.indexOf(u8, out.written(), "\n  rzig def -o x.def a.o; \\\n  echo ") != null);

@@ -467,7 +467,7 @@ fn importLib(ctx: *Ctx, dirs: Args, name: []const u8) !?[]const u8 {
 fn zigServes(ctx: *Ctx, name: []const u8) !bool {
     if (zig_runtimes.has(name)) return true;
     const lib = (try zigLibDir(ctx)) orelse return false;
-    const arch_dir = switch (ctx.arch) {
+    const arch_dir = switch (ctx.target.arch) {
         .x86_64 => "lib64",
         .aarch64 => "libarm64",
     };
@@ -628,10 +628,10 @@ test "RZIG_TRACE: (zig) for a name zig serves itself, whatever -L holds" {
     try testing.expectEqualStrings(f.fmt(want, .{ f.path("t/libws2_32.a"), f.path("t/libole32.a"), f.path("t/libaclui.a"), f.path("t/libgdal.a") }), f.takeWarnings());
     // the zig rzig runs: its .def names too, lib64's on x86_64 only
     f.ctx.zig = &.{f.path("up/zig")};
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     try expectArgs(in, try libs(&f.ctx, in));
     try testing.expectEqualStrings(f.fmt(want, .{ "(zig)", "(zig)", "(zig)", f.path("t/libgdal.a") }), f.takeWarnings());
-    f.ctx.arch = .aarch64;
+    f.ctx.target.arch = .aarch64;
     _ = try libs(&f.ctx, in);
     try testing.expectEqualStrings(f.fmt(want, .{ "(zig)", "(zig)", f.path("t/libaclui.a"), f.path("t/libgdal.a") }), f.takeWarnings());
     // conda's layout, <env>/bin/zig and <env>/lib/zig; ZIG_LIB_DIR first

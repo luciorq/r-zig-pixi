@@ -164,7 +164,7 @@ pub const Planner = struct {
     /// run_shlib's hook (Windows: Makefile.ucrt, else Makefile.win), as a
     /// file name in `src_dir`; null when there is none.
     pub fn srcMakefile(ctx: *Ctx, src_dir: []const u8) error{OutOfMemory}!?[]const u8 {
-        const makefiles: []const []const u8 = if (ctx.os == .windows) &.{ "Makefile.ucrt", "Makefile.win" } else &.{"Makefile"};
+        const makefiles: []const []const u8 = if (ctx.target.os == .windows) &.{ "Makefile.ucrt", "Makefile.win" } else &.{"Makefile"};
         for (makefiles) |m| if (ctx.isFile(try ctx.fmt("{s}/{s}", .{ src_dir, m }))) return m;
         return null;
     }
@@ -172,7 +172,7 @@ pub const Planner = struct {
     pub fn classify(p: *Planner, pkg_dir: []const u8, src_dir: []const u8) Error!Classification {
         const ctx = p.ctx;
         if (!ctx.isDir(src_dir)) return .{ .tier = .r_only };
-        const windows = ctx.os == .windows;
+        const windows = ctx.target.os == .windows;
         // install.R runs a src/Makefile (Windows: Makefile.ucrt, else
         // Makefile.win) with make itself, never run_shlib and its rzig
         // build hook, so a Makefile wins over src/build.zig [code-2].
@@ -192,7 +192,7 @@ pub const Planner = struct {
     /// on Windows Makevars.ucrt, then Makevars.win, then Makevars;
     /// elsewhere Makevars.
     pub fn makevarsIn(p: *Planner, dir: []const u8) Error!?[]const u8 {
-        const candidates: []const []const u8 = if (p.ctx.os == .windows) &.{ "Makevars.ucrt", "Makevars.win", "Makevars" } else &.{"Makevars"};
+        const candidates: []const []const u8 = if (p.ctx.target.os == .windows) &.{ "Makevars.ucrt", "Makevars.win", "Makevars" } else &.{"Makevars"};
         for (candidates) |m| if (p.ctx.isFile(try p.ctx.fmt("{s}/{s}", .{ dir, m }))) return m;
         return null;
     }
@@ -220,7 +220,7 @@ pub const Planner = struct {
     pub fn plan(p: *Planner, opts: Options, class: Classification) Error!Plan {
         const ctx = p.ctx;
         const a = ctx.arena;
-        const windows = ctx.os == .windows;
+        const windows = ctx.target.os == .windows;
         const src_dir = opts.src_dir orelse try ctx.fmt("{s}/src", .{opts.pkg_dir});
         const shlib = opts.shlib;
         // where the Makevars is, in messages: R CMD SHLIB's is in the
@@ -228,7 +228,7 @@ pub const Planner = struct {
         const mv_dir: []const u8 = if (shlib != null) "" else "src/";
         // R CMD sets R_ARCH; else R's own (rArch: /x64 on x86_64 Windows,
         // none on aarch64 Windows, as CRAN's aarch64 R)
-        const r_arch = ctx.getenv("R_ARCH") orelse rzig_target.rArch(ctx.os, ctx.arch);
+        const r_arch = ctx.getenv("R_ARCH") orelse rzig_target.rArch(ctx.target.os, ctx.target.arch);
         const etc = try ctx.fmt("{s}/etc{s}", .{ opts.r_home, r_arch });
         const makeconf_path = try ctx.fmt("{s}/Makeconf", .{etc});
         const makeconf_text = Io.Dir.cwd().readFileAlloc(ctx.io, makeconf_path, a, .limited(4 * 1024 * 1024)) catch |err|
@@ -476,7 +476,7 @@ pub const Planner = struct {
         // driver splits -Wl, at every comma, and R CMD SHLIB's output may
         // have one (TMB::compile("/Users/me/a,b/model.cpp")), where make
         // passes no install name [shlib-code-3]
-        if (ctx.os == .macos) try link_args.appendSlice(a, &.{ "-Xlinker", "-install_name", "-Xlinker", if (shlib) |s| s.output else output });
+        if (ctx.target.os == .macos) try link_args.appendSlice(a, &.{ "-Xlinker", "-install_name", "-Xlinker", if (shlib) |s| s.output else output });
         out.link = link_args.items;
         out.libs = try p.wordsOf(&e, "$(ALL_LIBS)");
         if (windows) {
@@ -553,7 +553,7 @@ pub const Planner = struct {
         if (words.len == 0) return p.needsMake("{s} is empty", .{what});
         const driver = try mem.replaceOwned(u8, p.ctx.arena, words[0], "\\", "/");
         const prefix = try p.ctx.fmt("{s}/", .{toolchain});
-        const windows = p.ctx.os == .windows;
+        const windows = p.ctx.host == .windows;
         const in_toolchain = if (windows) std.ascii.startsWithIgnoreCase(driver, prefix) else mem.startsWith(u8, driver, prefix);
         if (!in_toolchain or mem.findScalar(u8, driver[prefix.len..], '/') != null)
             return p.needsMake("{s} = {s} is not a compiler of R's toolchain ({s})", .{ what, words[0], toolchain });
@@ -585,15 +585,15 @@ pub const Planner = struct {
 /// sh keeps it. Windows' R runs make with no sh in between.
 fn makeVariables(ctx: *Ctx, e: *makefile.Evaluator, src_dir: []const u8) !void {
     const cwd = Io.Dir.cwd().realPathFileAlloc(ctx.io, src_dir, ctx.arena) catch try ctx.arena.dupe(u8, src_dir);
-    if (ctx.os == .windows or builtin.os.tag == .windows) mem.replaceScalar(u8, cwd, '\\', '/');
-    if (ctx.os != .windows) {
+    if (ctx.host == .windows or builtin.os.tag == .windows) mem.replaceScalar(u8, cwd, '\\', '/');
+    if (ctx.host != .windows) {
         const keep = if (ctx.getenv("PWD")) |pwd| blk: {
             const real = Io.Dir.cwd().realPathFileAlloc(ctx.io, pwd, ctx.arena) catch break :blk false;
             break :blk pwd.len > 0 and pwd[0] == '/' and mem.eql(u8, real, cwd);
         } else false;
         if (!keep) try e.setEnvironment("PWD", cwd);
     }
-    try e.seedMakeVariables(cwd, "", if (ctx.os == .windows) try config.windowsShell(ctx) else "/bin/sh");
+    try e.seedMakeVariables(cwd, "", if (ctx.host == .windows) try config.windowsShell(ctx) else "/bin/sh");
 }
 
 pub fn makeflagsAssignment(makeflags: []const u8) ?[]const u8 {
@@ -635,7 +635,7 @@ test makeflagsAssignment {
 /// root. Windows named it "native" before finding 29: the arch of the zig
 /// that runs, and zig's native ABI there, not R's MinGW one.
 pub fn packageTarget(ctx: *const Ctx) []const u8 {
-    return rzig_target.zig(ctx.os, ctx.arch) orelse "native";
+    return rzig_target.zig(ctx.target.os, ctx.target.arch) orelse "native";
 }
 
 /// plan.zon's text.
@@ -1085,7 +1085,7 @@ test "Windows: Makevars.win, .def, libs/x64, gcc.exe" {
     try f.init(.windows);
     defer f.deinit();
     // x86_64 Windows: R_ARCH /x64 when the environment has none
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     try f.write("R/etc/x64/Makeconf",
         \\DLLFLAGS=-s
         \\DLLFLAGS += -static-libgcc
@@ -1169,7 +1169,7 @@ test "Windows aarch64: R_ARCH empty, etc/Makeconf, libs/, R.dll in bin (CRAN's a
     var f: testutil.Fixture = undefined;
     try f.init(.windows);
     defer f.deinit();
-    f.ctx.arch = .aarch64;
+    f.ctx.target.arch = .aarch64;
     try f.write("R/etc/Makeconf",
         \\BINPREF = $(R_HOME)/bin/toolchain/
         \\IMPDIR = bin
@@ -1294,7 +1294,7 @@ test rawValue {
 /// etc$(R_ARCH)/Makeconf (etc/x64 on x86_64, etc on aarch64),
 /// winshlib.mk (pkgbuild's tests use it too).
 pub fn winHome(f: *testutil.Fixture) ![]const u8 {
-    try f.write(f.fmt("R/etc{s}/Makeconf", .{rzig_target.rArch(.windows, f.ctx.arch)}), test_makeconf, .default_file);
+    try f.write(f.fmt("R/etc{s}/Makeconf", .{rzig_target.rArch(.windows, f.ctx.target.arch)}), test_makeconf, .default_file);
     try f.write("R/share/make/vars.mk", "R_PKGS_BASE = base tools\n", .default_file);
     try f.write("R/share/make/winshlib.mk", "all: $(SHLIB)\n\nBASE = $(shell basename $(SHLIB) .dll)\n", .default_file);
     return f.path("R");
@@ -1404,9 +1404,9 @@ test "shlib: the working directory's Makevars" {
     _ = try shlibPlan(&p, r, f.path("u"), .{ .files = &.{"a.cpp"}, .output = "a.so" });
     try testing.expectEqualStrings("", f.takeWarnings());
     // Windows: Makevars.win wins over Makevars
-    try f.write(f.fmt("R/etc{s}/Makeconf", .{rzig_target.rArch(.windows, f.ctx.arch)}), test_makeconf, .default_file);
+    try f.write(f.fmt("R/etc{s}/Makeconf", .{rzig_target.rArch(.windows, f.ctx.target.arch)}), test_makeconf, .default_file);
     try f.write("R/share/make/winshlib.mk", "all: $(SHLIB)\n", .default_file);
-    f.ctx.os = .windows;
+    f.ctx.native(.windows);
     try f.write("w/Makevars", "PKG_CPPFLAGS = -Dunix\n", .default_file);
     try f.write("w/Makevars.win", "PKG_CPPFLAGS = -Dwin\n", .default_file);
     try f.touch("w/a.c");
@@ -1562,7 +1562,7 @@ test "P_FCFLAGS as R tests it" {
     plan = try p.plan(.{ .r_home = r, .pkg_dir = f.path("pf"), .name = "pf", .linkingto = &.{} }, try p.classify(f.path("pf"), f.path("pf/src")));
     try expectWords(&.{ "-fc", "-fpic", "-O2" }, plan.f9x);
     // an indented line counts, in SHLIB mode as well
-    f.ctx.os = .linux;
+    f.ctx.native(.linux);
     _ = try rHome(&f);
     try f.write("w/Makevars", "PKG_FFLAGS = -ff\n  PKG_FCFLAGS = -fc\n", .default_file);
     try f.touch("w/m.f90");

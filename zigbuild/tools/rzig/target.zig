@@ -25,6 +25,19 @@ pub const Arch = enum {
     };
 };
 
+/// What rzig compiles for, the OS and the arch: Ctx.target. Not where it
+/// runs (Ctx.host): the two are one on the six platforms, and every
+/// function below reads only this side.
+pub const Target = struct {
+    os: Ctx.Os,
+    arch: Arch,
+
+    /// rzig's own target, given at its build: the platform its binary is
+    /// built for, R's. Ctx.Os.host comes from the same platform, apart,
+    /// so a target named another way at the build changes this alone.
+    pub const own: Target = .{ .os = .fromTag(builtin.os.tag), .arch = .own };
+};
+
 const glibc = floors.majorMinor(floors.glibc);
 const macos = floors.majorMinor(floors.macos);
 
@@ -124,6 +137,11 @@ test "zig's target: R's, every OS, each arch" {
     try testing.expectEqualStrings("aarch64-windows-gnu", zig(.windows, .aarch64).?);
     try testing.expect(zig(.other, .own) == null);
     try testing.expectEqualStrings(@tagName(builtin.cpu.arch), @tagName(Arch.own));
+}
+
+test "rzig's own target: its build's platform, on the six the host's too" {
+    try testing.expectEqual(Arch.own, Target.own.arch);
+    try testing.expectEqual(Ctx.Os.host, Target.own.os);
 }
 
 test "R's platform in a message: readable, every OS, each arch (final review RZ-4)" {

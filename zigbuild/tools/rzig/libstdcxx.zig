@@ -73,7 +73,7 @@ pub const no_headers = "no libstdc++ headers for C++ on linux (lib/gcc/<triple>/
 
 /// The triple directory name conda-forge's gcc uses.
 pub fn triple(ctx: *const Ctx) []const u8 {
-    return switch (ctx.arch) {
+    return switch (ctx.target.arch) {
         .x86_64 => "x86_64-conda-linux-gnu",
         .aarch64 => "aarch64-conda-linux-gnu",
     };

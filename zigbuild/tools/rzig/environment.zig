@@ -103,7 +103,7 @@ pub fn own(ctx: *const Ctx) !?Env {
     const bin = toolchain(ctx) orelse return null;
     if (!endsWith(ctx, bin, toolchain_dir)) return null;
     const dir = bin[0 .. bin.len - toolchain_dir.len];
-    if (ctx.os == .windows) {
+    if (ctx.host == .windows) {
         if (!endsWith(ctx, dir, library)) return null;
         return .{ .dir = dir, .conda = false };
     }
@@ -132,7 +132,7 @@ fn named(ctx: *Ctx, comptime name: []const u8) !?Env {
         break :blk r;
     };
     const root = real orelse return null;
-    if (ctx.os == .windows) return .{ .dir = try ctx.fmt("{s}" ++ library, .{root}), .conda = false };
+    if (ctx.host == .windows) return .{ .dir = try ctx.fmt("{s}" ++ library, .{root}), .conda = false };
     return .{ .dir = root, .conda = try isConda(ctx, root) };
 }
 
@@ -164,7 +164,7 @@ pub fn list(ctx: *Ctx) ![]const Env {
         if (try toolchainOpenmp(ctx, e)) |t| try out.append(ctx.arena, t);
     }
     if (try extra(ctx)) |e| {
-        const same = if (o) |oe| (if (ctx.os == .windows) std.ascii.eqlIgnoreCase(oe.dir, e.dir) else mem.eql(u8, oe.dir, e.dir)) else false;
+        const same = if (o) |oe| (if (ctx.host == .windows) std.ascii.eqlIgnoreCase(oe.dir, e.dir) else mem.eql(u8, oe.dir, e.dir)) else false;
         if (!same) {
             if (try zigLibs(ctx, e)) |z| try out.append(ctx.arena, z);
             try out.append(ctx.arena, e);
@@ -177,7 +177,7 @@ pub fn list(ctx: *Ctx) ![]const Env {
 /// R_ZIG_ENV_LIBS is off (on unix; Windows ignores the switch); null
 /// otherwise.
 pub fn zigLibs(ctx: *Ctx, parent: Env) !?Env {
-    const triple = target.zigLibs(ctx.os, ctx.arch) orelse return null;
+    const triple = target.zigLibs(ctx.target.os, ctx.target.arch) orelse return null;
     if (envlibs.on(ctx)) return null;
     const dir = try ctx.fmt("{s}/zig-libs/{s}", .{ parent.dir, triple });
     if (!ctx.isDir(dir)) return null;
@@ -208,8 +208,8 @@ pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
 fn toolchainOpenmp(ctx: *const Ctx, base: Env) !?Env {
     const dir = try ctx.fmt("{s}/openmp", .{toolchain(ctx) orelse return null});
     if (!ctx.isDir(dir)) return null;
-    const runtimes: []const []const u8 = switch (ctx.os) {
-        .windows => try ctx.arena.dupe([]const u8, &.{try ctx.fmt("lib/R/bin{s}/libomp.dll", .{target.rArch(ctx.os, ctx.arch)})}),
+    const runtimes: []const []const u8 = switch (ctx.target.os) {
+        .windows => try ctx.arena.dupe([]const u8, &.{try ctx.fmt("lib/R/bin{s}/libomp.dll", .{target.rArch(ctx.target.os, ctx.target.arch)})}),
         else => &.{ "lib/libomp.so", "lib/libomp.dylib" },
     };
     for (runtimes) |r| {
@@ -231,12 +231,12 @@ pub fn openmp(ctx: *const Ctx, envs: []const Env) !?Env {
 }
 
 fn isConda(ctx: *const Ctx, root: []const u8) !bool {
-    if (ctx.os == .windows) return false;
+    if (ctx.host == .windows) return false;
     return ctx.isDir(try ctx.fmt("{s}/conda-meta", .{root}));
 }
 
 fn endsWith(ctx: *const Ctx, s: []const u8, suffix: []const u8) bool {
-    return if (ctx.os == .windows) std.ascii.endsWithIgnoreCase(s, suffix) else mem.endsWith(u8, s, suffix);
+    return if (ctx.host == .windows) std.ascii.endsWithIgnoreCase(s, suffix) else mem.endsWith(u8, s, suffix);
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +360,7 @@ test "R_ZIG_EXTRA_ENV: resolved, after R's own, dropped when the same" {
     try expectEnvs(&f, &.{.{ .dir = f.path("tree"), .conda = false }});
     try testing.expectEqualStrings("", f.takeWarnings());
     // Windows: <root>/Library, no rpath
-    f.ctx.os = .windows;
+    f.ctx.native(.windows);
     f.ctx.self_exe = null;
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("env"));
     try expectEnvs(&f, &.{.{ .dir = f.fmt("{s}/Library", .{f.path("env")}), .conda = false }});
@@ -382,7 +382,7 @@ test "zig-libs on Windows: <dir>/zig-libs/<triple> before its environment, never
     try expectEnvs(&f, &.{env});
     // a file of that name is no directory
     try f.touch("env/Library/zig-libs/x86_64-windows-gnu");
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     try expectEnvs(&f, &.{env});
     try f.tmp.dir.deleteFile(testing.io, "env/Library/zig-libs/x86_64-windows-gnu");
     // R's own: before it, for this R's arch only
@@ -392,11 +392,11 @@ test "zig-libs on Windows: <dir>/zig-libs/<triple> before its environment, never
     try expectEnvs(&f, &.{ own_x64, env });
     var got = try list(&f.ctx);
     try testing.expect(got[0].zig_libs and !got[1].zig_libs);
-    f.ctx.arch = .aarch64;
+    f.ctx.target.arch = .aarch64;
     try expectEnvs(&f, &.{env});
     try f.tmp.dir.createDirPath(testing.io, "env/Library/zig-libs/aarch64-windows-gnu");
     try expectEnvs(&f, &.{ .{ .dir = f.path("env/Library/zig-libs/aarch64-windows-gnu"), .conda = false }, env });
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     // the extra environment's: before it, after R's own and its zig-libs
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("extra"));
     try expectEnvs(&f, &.{ own_x64, env, ext });
@@ -445,7 +445,7 @@ test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS d
     try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-native.13.0/lib");
     try expectEnvs(&f, &.{ tree, env });
     for ([_]target.Arch{ .x86_64, .aarch64 }) |a| {
-        f.ctx.arch = a;
+        f.ctx.target.arch = a;
         const triple = target.zigLibs(.linux, a).?;
         try f.tmp.dir.createDirPath(testing.io, f.fmt("tree/zig-libs/{s}/lib", .{triple}));
         try f.tmp.dir.createDirPath(testing.io, f.fmt("env/zig-libs/{s}/include", .{triple}));
@@ -465,9 +465,9 @@ test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS d
         try expectEnvs(&f, &.{ tz, tree, ez, env });
         _ = f.env.swapRemove("R_ZIG_SYSTEM_LIBS");
     }
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     // macOS: <arch>-macos
-    f.ctx.os = .macos;
+    f.ctx.native(.macos);
     try expectEnvs(&f, &.{ tree, env });
     try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-macos/lib");
     const mz: Env = .{ .dir = f.path("tree/zig-libs/x86_64-macos"), .conda = false };
@@ -489,7 +489,7 @@ test "zig-libs before the extra environment, on Windows on ARM" {
     try f.init(.windows);
     defer f.deinit();
     try decoy(&f);
-    f.ctx.arch = .aarch64;
+    f.ctx.target.arch = .aarch64;
     try f.tmp.dir.createDirPath(testing.io, "env/Library/lib/R/bin/toolchain");
     try f.tmp.dir.createDirPath(testing.io, "env/Library/zig-libs/aarch64-windows-gnu/lib");
     try f.tmp.dir.createDirPath(testing.io, "extra/Library");
@@ -537,7 +537,7 @@ test toolchain {
     try testing.expect(toolchain(&f.ctx) == null);
     // the build tools' copy (Windows dlltool.exe): R_HOME/bin/toolchain's,
     // and R's environment as for gcc.exe; another usr/bin is its own
-    f.ctx.os = .windows;
+    f.ctx.native(.windows);
     f.ctx.self_exe = "C:/t/Library/lib/R/bin/toolchain/usr/bin/dlltool.exe";
     try testing.expectEqualStrings("C:/t/Library/lib/R/bin/toolchain", toolchain(&f.ctx).?);
     try testing.expectEqualStrings("C:/t/Library", (try own(&f.ctx)).?.dir);
@@ -599,16 +599,16 @@ test "Windows: the toolchain's openmp/ with libomp.dll beside R.dll" {
     // unix's runtime names do not count on Windows
     try f.touch("env/Library/lib/libomp.so");
     try expectEnvs(&f, &.{lib});
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     try f.touch("env/Library/lib/R/bin/x64/libomp.dll");
     try expectEnvs(&f, &.{ lib, .{ .dir = f.path("env/Library/lib/R/bin/toolchain/openmp"), .conda = false } });
     // aarch64: R_HOME/bin/libomp.dll (no sub-architecture); bin/x64's
     // does not count there
-    f.ctx.arch = .aarch64;
+    f.ctx.target.arch = .aarch64;
     try expectEnvs(&f, &.{lib});
     try f.touch("env/Library/lib/R/bin/libomp.dll");
     try expectEnvs(&f, &.{ lib, .{ .dir = f.path("env/Library/lib/R/bin/toolchain/openmp"), .conda = false } });
-    f.ctx.arch = .x86_64;
+    f.ctx.target.arch = .x86_64;
     try f.tmp.dir.deleteFile(testing.io, "env/Library/lib/R/bin/x64/libomp.dll");
     try expectEnvs(&f, &.{lib});
 }

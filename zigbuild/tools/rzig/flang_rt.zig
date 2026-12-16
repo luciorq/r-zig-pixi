@@ -162,7 +162,7 @@ pub fn modulesDir(ctx: *Ctx, fc: []const u8) !?[]const u8 {
 }
 
 /// The names a module directory for rzig's own CPU starts with (rzig's
-/// arch is R's: Ctx.arch's default, target.zig).
+/// arch is R's: Ctx.target's default, target.zig).
 const cpu_prefixes: []const []const u8 = switch (@import("builtin").cpu.arch) {
     .x86_64 => &.{"x86_64-"},
     .aarch64 => &.{ "aarch64-", "arm64-" },
@@ -291,7 +291,7 @@ test "-lgfortran and -lquadmath: the same runtime, once, in place of the first o
     try f.touch("llvm/lib/clang/23/lib/x86_64-unknown-linux-gnu/libflang_rt.runtime.a");
     const a = f.path("llvm/lib/clang/23/lib/x86_64-unknown-linux-gnu/libflang_rt.runtime.a");
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        f.ctx.os = os;
+        f.ctx.native(os);
         // a Makevars written for gcc: PKG_LIBS = -lgfortran -lquadmath
         try expectArgs(&.{ "a.o", a, "-lm" }, try resolve(&f.ctx, &.{ "a.o", "-lgfortran", "-lquadmath", "-lm" }));
         try expectArgs(&.{a}, try resolve(&f.ctx, &.{"-lquadmath"}));

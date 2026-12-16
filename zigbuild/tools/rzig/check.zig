@@ -174,7 +174,7 @@ fn compilersFound(ctx: *Ctx, fortran: bool, cxx: bool) !CompilersFound {
     const fc: ?[]const u8 = if (fortran) (try flang_rt.flang(ctx)) orelse return .{ .missing = groups.no_flang } else null;
     // not with zig's libc++ (R_ZIG_ENV_LIBS off, envlibs.zig; b16 T9):
     // zig has its headers
-    const cxx_headers: ?[]const u8 = if (cxx and ctx.os == .linux and !envlibs.libcxx(ctx)) (try libstdcxx.headersDir(ctx)) orelse return .{ .missing = libstdcxx.no_headers } else null;
+    const cxx_headers: ?[]const u8 = if (cxx and ctx.target.os == .linux and !envlibs.libcxx(ctx)) (try libstdcxx.headersDir(ctx)) orelse return .{ .missing = libstdcxx.no_headers } else null;
     // zig's command with the file found: python3's path for python3 -m ziglang
     const cmd = try mem.concat(ctx.arena, []const u8, &.{ &.{zig.file}, zig.argv[1..] });
     const shown = try display(ctx, try mem.join(ctx.arena, " ", cmd));
@@ -234,7 +234,7 @@ const Found = union(enum) { ok: []const u8, missing: []const u8 };
 /// The build tools: what was found (one line), or what is missing.
 fn buildToolsFound(ctx: *Ctx) !Found {
     // R on Windows runs make whatever MAKE says (install.R)
-    const make_var = if (ctx.os == .windows) null else ctx.getenv("MAKE");
+    const make_var = if (ctx.host == .windows) null else ctx.getenv("MAKE");
     var words = mem.tokenizeScalar(u8, make_var orelse "make", ' ');
     const word = words.next() orelse "make";
     const make = (try command(ctx, word)) orelse {
@@ -248,7 +248,7 @@ fn buildToolsFound(ctx: *Ctx) !Found {
     };
     const line = try ctx.fmt("build-tools ok: make at {s}", .{try display(ctx, make)});
     // R runs configure.win through sh (install.R)
-    if (ctx.os != .windows) return .{ .ok = line };
+    if (ctx.host != .windows) return .{ .ok = line };
     const sh = (try find_zig.onPath(ctx, "sh")) orelse return .{ .missing = try notOnPath(ctx, "no sh on PATH", "sh", usr_bin) };
     return .{ .ok = try ctx.fmt("{s}; sh at {s}", .{ line, try display(ctx, sh) }) };
 }
@@ -291,7 +291,7 @@ fn notOnPath(ctx: *Ctx, what: []const u8, name: []const u8, sub: Sub) ![]const u
         if (try find_zig.inDir(ctx, dir, name)) |p|
             return ctx.fmt("{s}; {s} is R's own, on PATH in R and under R CMD only: outside R, put {s} on PATH", .{ what, try display(ctx, p), dir });
     };
-    const rel = if (ctx.os == .windows) sub.windows else sub.unix;
+    const rel = if (ctx.host == .windows) sub.windows else sub.unix;
     if (try environment.own(ctx)) |e| {
         if (try find_zig.inDir(ctx, try ctx.fmt("{s}/{s}", .{ e.dir, rel }), name)) |p|
             return ctx.fmt("{s}; {s} is installed in R's environment, which is not on PATH: activate it (pixi shell, conda activate) or start R with pixi run", .{ what, try display(ctx, p) });
@@ -509,7 +509,7 @@ pub fn groupsFor(ctx: *Ctx, label: []const u8, why: ?[]const u8, fortran: bool, 
 
 /// A path as the check's lines show it: with `/` only on Windows.
 fn display(ctx: *Ctx, path: []const u8) ![]const u8 {
-    if (ctx.os != .windows) return path;
+    if (ctx.host != .windows) return path;
     return mem.replaceOwned(u8, ctx.arena, path, "\\", "/");
 }
 
@@ -693,7 +693,7 @@ test "build-tools: make as R runs it; on Windows also sh" {
     r = try run(c, .build_tools);
     try testing.expectEqualStrings(f.fmt("build-tools ok: make at {s}", .{make}), r.line);
     // Windows: make whatever MAKE says, and sh
-    c.os = .windows;
+    c.native(.windows);
     c.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
     try f.env.put("MAKE", "nosuchmake -j4");
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
@@ -743,7 +743,7 @@ test "Windows: one separator in the lines, `/` (display only)" {
     try testing.expectEqual(1, (try run(c, .compilers)).code);
     try testing.expect(mem.startsWith(u8, f.takeWarnings(), f.fmt("rzig-test: {s} is zig {s}, ", .{ slashed(&f, zig), other })));
     // other OSes keep the path as found
-    c.os = .linux;
+    c.native(.linux);
     _ = try fakeZig(&f, "w\\bin/zig", same_zig);
     r = try run(c, .compilers);
     try testing.expectEqualStrings(f.fmt("compilers ok: zig {s} at {s}", .{ same_zig, zig }), r.line);
@@ -910,7 +910,7 @@ test "build-tools: installed in R_ZIG_TOOLCHAIN_ENV, not on PATH, named as such 
     try testing.expectEqual(127, (try run(c, .build_tools)).code);
     try testing.expectEqualStrings(f.fmt("rzig-test: no make on PATH; {s} is installed in R_ZIG_TOOLCHAIN_ENV, which is not on PATH: put {s} on PATH\n{s}", .{ make, f.path("tc/lib/R/bin/toolchain/usr/bin"), text }), f.takeWarnings());
     // Windows: <root>/Library/lib/R/bin/toolchain/usr/bin, make and sh
-    c.os = .windows;
+    c.native(.windows);
     try f.tmp.dir.createDirPath(testing.io, "wenv/Library/lib/R/bin/toolchain");
     c.self_exe = f.path("wenv/Library/lib/R/bin/toolchain/gcc.exe");
     try f.env.put("R_ZIG_TOOLCHAIN_ENV", f.path("wtc"));
@@ -1017,7 +1017,7 @@ test "build-tools: in R's environment, not on PATH, named as R's own (ND-3)" {
     }
     // Windows: the group's make and sh in <root>/Library/lib/R/bin/toolchain/usr/bin;
     // m2's in <root>/Library/usr/bin (the build tools until build 14) are not named
-    c.os = .windows;
+    c.native(.windows);
     try f.tmp.dir.createDirPath(testing.io, "wenv/Library/lib/R/bin/toolchain");
     c.self_exe = f.path("wenv/Library/lib/R/bin/toolchain/gcc.exe");
     _ = try f.touchProgram("wenv/Library/usr/bin/make");
@@ -1076,7 +1076,7 @@ test "package: R_ZIG_PKG_BUILDER=zig refuses a src/Makefile package, 1 and why" 
     try testing.expectEqual(1, (try packageIn(c, r, f.path("m"))).code);
     try testing.expectEqualStrings("rzig-test: m needs make: src/Makefile, which R runs with make, and R_ZIG_PKG_BUILDER is 'zig'\n", f.takeWarnings());
     // Windows: Makefile.ucrt first, as R runs it; a plain Makefile is not R's there
-    c.os = .windows;
+    c.native(.windows);
     try f.touch("w/src/Makefile");
     try f.touch("w/src/Makefile.win");
     try f.touch("w/src/Makefile.ucrt");
@@ -1084,7 +1084,7 @@ test "package: R_ZIG_PKG_BUILDER=zig refuses a src/Makefile package, 1 and why" 
     try testing.expectEqualStrings("rzig-test: w needs make: src/Makefile.ucrt, which R runs with make, and R_ZIG_PKG_BUILDER is 'zig'\n", f.takeWarnings());
     // auto: no refusal; the build tools' check decides (no make: 127)
     if (builtin.os.tag == .windows) return; // shell-script stand-ins below
-    c.os = .linux;
+    c.native(.linux);
     try f.env.put("ZIG_BIN", try fakeZig(&f, "bin/zig", same_zig));
     try f.env.put("R_ZIG_PKG_BUILDER", "auto");
     try testing.expectEqual(127, (try packageIn(c, r, f.path("m"))).code);
@@ -1102,7 +1102,7 @@ test "package on Windows: a configure.win script needs make, its reason before t
     try f.env.put("ZIG_BIN", try fakeZig(&f, "bin/zig", same_zig));
     _ = try f.touchProgram("p/sh");
     try f.env.put("PATH", f.path("p"));
-    c.os = .windows;
+    c.native(.windows);
     c.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
     const text = try groups.text(c.arena, .build_tools, groups.this);
     try f.touch("w/configure.win");
@@ -1173,7 +1173,7 @@ test "extras: cmake on PATH; none, exit 127 and the extras group's text; the env
     try testing.expectEqual(0, r.code);
     try testing.expectEqualStrings(f.fmt("extras ok: cmake at {s}", .{cmake}), r.line);
     // Windows: conda-forge's cmake.exe is in Library/bin, not m2's usr/bin
-    c.os = .windows;
+    c.native(.windows);
     try f.env.put("PATH", f.path("nothing"));
     try f.tmp.dir.createDirPath(testing.io, "wenv/Library/lib/R/bin/toolchain");
     c.self_exe = f.path("wenv/Library/lib/R/bin/toolchain/gcc.exe");

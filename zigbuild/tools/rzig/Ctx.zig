@@ -1,6 +1,7 @@
 //! What the applets ask of the outside world: the environment, the file
-//! system, other programs, and which OS's quirks apply. One per run;
-//! everything it hands out lives in `arena` until rzig exits or execs.
+//! system, other programs, where rzig runs and what it compiles for. One
+//! per run; everything it hands out lives in `arena` until rzig exits or
+//! execs.
 const Ctx = @This();
 
 const std = @import("std");
@@ -9,7 +10,7 @@ const mem = std.mem;
 const Io = std.Io;
 const Allocator = mem.Allocator;
 const stdio = @import("stdio.zig");
-const target = @import("target.zig");
+const rzig_target = @import("target.zig");
 const onoff = @import("onoff.zig");
 
 pub const Os = enum {
@@ -18,24 +19,35 @@ pub const Os = enum {
     windows,
     other,
 
-    pub const host: Os = switch (builtin.os.tag) {
-        .linux => .linux,
-        .macos => .macos,
-        .windows => .windows,
-        else => .other,
-    };
+    /// The OS rzig runs on: the one its binary is built for.
+    pub const host: Os = .fromTag(builtin.os.tag);
+
+    pub fn fromTag(comptime tag: std.Target.Os.Tag) Os {
+        return switch (tag) {
+            .linux => .linux,
+            .macos => .macos,
+            .windows => .windows,
+            else => .other,
+        };
+    }
 };
 
 io: Io,
 arena: Allocator,
 env: *std.process.Environ.Map,
-/// Whose quirks apply: the bash shims' `uname -s` branches. The host's,
-/// except in dry-run, where RZIG_OS can choose (see main.zig). Host
-/// mechanics (PATH separator, `.exe`, exec or spawn) never follow it.
-os: Os,
-/// The architecture rzig compiles for (target.zig): its own, which is
-/// R's. Unit tests set the other one to check its command lines.
-arch: target.Arch = .own,
+/// Where rzig runs, for the conventions it reads at run time: TEMP or
+/// TMPDIR, HOME or R_USER, paths compared ignoring case, a conda
+/// environment's Library/, the shell and make R runs, the `.exe` of the
+/// tools it names. Os.host, except in dry-run, where RZIG_OS sets it
+/// with the target (`native`, main.zig). The mechanics fixed when rzig is
+/// compiled (PATH separator, `\` in the OS's paths, exec or spawn, file
+/// modes, signals) read builtin.os.tag and never follow it.
+host: Os = .host,
+/// What rzig compiles for (target.zig): flags, library suffixes, link
+/// rules, R_ARCH, import libraries. Target.own, given at rzig's build;
+/// RZIG_OS sets its OS in dry-run, and unit tests set either part to
+/// check another platform's command lines.
+target: rzig_target.Target = .own,
 /// The shim this run stands for, in messages ("zig-cc", ...).
 name: []const u8,
 /// This binary's own path (symlinks resolved, `/` separators), from which
@@ -85,6 +97,14 @@ switches_warned: std.ArrayList([]const u8) = .empty,
 /// failure (b15-langs F16, final review RZ-1). What stops the command is
 /// still said.
 quiet: bool = false,
+
+/// rzig as built on and for `os`, as on the six platforms R is built for,
+/// where the host and the target's OS are one: RZIG_OS's dry runs
+/// (main.zig) and unit tests that check another OS's rules.
+pub fn native(ctx: *Ctx, os: Os) void {
+    ctx.host = os;
+    ctx.target.os = os;
+}
 
 pub const EnvRoot = struct { name: []const u8, value: []const u8, root: ?[]const u8 };
 

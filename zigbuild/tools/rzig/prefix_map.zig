@@ -143,7 +143,7 @@ pub fn render(ctx: *const Ctx, ms: []const Map) !Args {
 /// An environment's root: its directory, without Windows' /Library
 /// (environment.Env).
 fn envRoot(ctx: *const Ctx, dir: []const u8) []const u8 {
-    if (ctx.os == .windows and std.ascii.endsWithIgnoreCase(dir, "/Library")) return dir[0 .. dir.len - "/Library".len];
+    if (ctx.host == .windows and std.ascii.endsWithIgnoreCase(dir, "/Library")) return dir[0 .. dir.len - "/Library".len];
     return dir;
 }
 
