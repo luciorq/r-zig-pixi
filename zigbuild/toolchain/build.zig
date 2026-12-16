@@ -65,6 +65,13 @@
 //!                           build 14 Windows' usr/ held conda-forge's m2
 //!                           packages' tools and an etc/fstab, and the
 //!                           native set sat in native/ (r-zig-native-tools)
+//!   rcmd/      build-tools  linux and macOS: pkgconf as rcmd/pkgconf and
+//!                           rcmd/pkg-config (pkgconf.zig,
+//!                           installPkgconf; wave 19, W18-MS-D5 a), R
+//!                           CMD's own tools, which etc/Rcmd_environ puts
+//!                           first on R CMD's PATH and no plain session
+//!                           has (W18-MS-D2 b); R's tree adds rcmd/patch
+//!                           (rzig, R's build.zig)
 //!   cmake/     extras       Kitware's cmake release archive for this
 //!                           machine, build.zig.zon's lazy cmake_<platform>
 //!                           (cmake.zig; feat-extras-group): bin/cmake and
@@ -106,8 +113,9 @@
 //! provide every file where it is looked for: only what this build
 //! compiles is installed, which no conda package provides: usr/bin's
 //! make and zip, from the recipe's make and zip sources (-Dmake=<dir>,
-//! -Dzip=<dir>), and on Windows also its pkgconf and busybox, from the
-//! pkgconf and busybox sources (-Dpkgconf=<dir>, -Dbusybox=<dir>; the
+//! -Dzip=<dir>), pkgconf (Windows usr/bin, unix rcmd/) from the pkgconf
+//! source (-Dpkgconf=<dir>), and on Windows also its busybox, from the
+//! busybox source (-Dbusybox=<dir>; the
 //! standalone build fetches the same tarballs as build.zig.zon's lazy
 //! `pkgconf`, `make`, `busybox` and `zip`), and rzig as dlltool.exe,
 //! from this repository's rzig sources. No zig/ or flang/ there:
@@ -208,6 +216,10 @@ const unix_dirs = [_]Dir{
     // zip.zig; installMake, installZip), on both channels (backlog L7,
     // WD11 a).
     .{ .name = "usr", .copies = &.{} },
+    // rcmd/'s pkgconf and pkg-config, R CMD's own tools, built from source
+    // too (pkgconf.zig, installPkgconf; W18-MS-D5 a): R's tree holds
+    // rcmd/patch (rzig), this group the rest of the directory.
+    .{ .name = "rcmd", .copies = &.{} },
 };
 
 /// linux: libstdc++'s C++ headers (the compilers group), from the
@@ -292,7 +304,7 @@ pub fn build(b: *std.Build) !void {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mod })).step);
     }
     const ziglang = b.option([]const u8, "ziglang", "PyPI's ziglang wheel, unpacked (scripts/fetch-zig.sh's directory): the compilers group's zig/");
-    const pkgconf_dir = b.option([]const u8, "pkgconf", "pkgconf's source tarball, unpacked (the conda build's; else build.zig.zon's pkgconf): Windows' usr/bin/pkgconf.exe");
+    const pkgconf_dir = b.option([]const u8, "pkgconf", "pkgconf's source tarball, unpacked (the conda build's; else build.zig.zon's pkgconf): Windows' usr/bin/pkgconf.exe, unix rcmd/pkgconf");
     const make_dir = b.option([]const u8, "make", "GNU make's source tarball, unpacked (the conda build's; else build.zig.zon's make): usr/bin/make (Windows make.exe)");
     const busybox_dir = b.option([]const u8, "busybox", "busybox-w32's source tarball, unpacked (the conda build's; else build.zig.zon's busybox): Windows usr/bin/busybox.exe");
     const zip_dir = b.option([]const u8, "zip", "Info-ZIP zip's source tarball, unpacked (the conda build's; else build.zig.zon's zip): usr/bin/zip (Windows zip.exe)");
@@ -333,7 +345,8 @@ pub fn build(b: *std.Build) !void {
     // usr/bin's make (installMake) and zip (installZip), and on Windows
     // its busybox (installBusybox), pkgconf (installPkgconf) and rzig as
     // dlltool.exe (installDlltool), built: on both channels, one directory
-    // on every OS (ND-D1 a).
+    // on every OS (ND-D1 a). linux and macOS: pkgconf in rcmd/, R CMD's
+    // own tools (W18-MS-D2 b, W18-MS-D5 a).
     // error.LazyDependencyNeeded, returned from here, makes zig fetch
     // build.zig.zon's make, zip, busybox or pkgconf and run this configure
     // step again.
@@ -349,7 +362,8 @@ pub fn build(b: *std.Build) !void {
             try installDlltool(b, io, tc, r_version, own),
         });
     } else try mem.concat(arena, BuiltFile, &.{ mk, zp });
-    const built = [_]BuiltDir{.{ .dir = "usr", .files = usr_files }};
+    const rcmd_files: []const BuiltFile = if (os == .windows) &.{} else try installPkgconf(b, io, tc, pkgconf_dir);
+    const built = [_]BuiltDir{ .{ .dir = "usr", .files = usr_files }, .{ .dir = "rcmd", .files = rcmd_files } };
     // SOURCES' writer, run when a directory's files are made
     // (sources_tool.zig).
     const tool = b.addExecutable(.{ .name = "sources_tool", .root_module = b.createModule(.{
@@ -486,10 +500,13 @@ const BuiltFile = struct {
     file: std.Build.LazyPath,
 };
 
-/// Windows' usr/bin/pkgconf.exe and pkg-config.exe, one exe (pkgconf.zig),
-/// for this machine's arch, on both channels; LICENSES/pkgconf/, its
-/// COPYING and the mingw-w64 CRT's (zig links its CRT startup into every
-/// exe); and the record SOURCES writes for it: the tarball's URL and
+/// pkgconf, one exe (pkgconf.zig) under two names, for this machine, on
+/// both channels: Windows' usr/bin/pkgconf.exe and pkg-config.exe, with
+/// LICENSES/pkgconf/, its COPYING and the mingw-w64 CRT's (zig links its
+/// CRT startup into every exe); linux's and macOS' rcmd/pkgconf and
+/// rcmd/pkg-config, R CMD's own tools (W18-MS-D2 b), with
+/// rcmd/LICENSES/pkgconf/COPYING; and the record SOURCES (usr/SOURCES,
+/// rcmd/SOURCES) writes for it: the tarball's URL and
 /// sha256 (pkgconf.zig's, which the recipe and build.zig.zon pin), the
 /// zig that built it in place of a conda build string, and this repository
 /// as its recipe. The source: `dir` (-Dpkgconf, the conda build's
@@ -504,23 +521,23 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
         break :blk dep.builder.root.root_dir.path orelse ".";
     };
     const abs = try realPath(b, io, src);
-    const arch = b.graph.host.result.cpu.arch;
-    const exe = pkgconf.add(b, arch, abs) catch return error.ToolchainBuild;
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
+    const host = b.graph.host.result;
+    const win = host.os.tag == .windows;
+    const exe = pkgconf.add(b, host.os.tag, host.cpu.arch, abs) catch return error.ToolchainBuild;
+    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/{s}", .{ tc, if (win) "usr" else "rcmd" }) };
     const bin = exe.getEmittedBin();
-    for ([_][]const u8{ "pkgconf.exe", "pkg-config.exe" }) |name|
-        b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, b.fmt("bin/{s}", .{name})).step);
+    const names: [2][]const u8 = if (win) .{ "bin/pkgconf.exe", "bin/pkg-config.exe" } else .{ "pkgconf", "pkg-config" };
+    for (names) |name|
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, name).step);
     const copying = b.fmt("{s}/COPYING", .{abs});
     if (!pathExists(io, copying)) return fail("pkgconf: {s} is missing (LICENSES/pkgconf/COPYING)", .{copying});
-    for ([_]struct { std.Build.LazyPath, []const u8 }{
-        .{ b.graph.cwdRelativePath(copying), "COPYING" },
-        .{ std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING"), "mingw-w64-crt-COPYING" },
-    }) |l| b.getInstallStep().dependOn(&b.addInstallFileWithDir(l[0], dest, b.fmt("LICENSES/pkgconf/{s}", .{l[1]})).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(copying), dest, "LICENSES/pkgconf/COPYING").step);
+    if (win) b.getInstallStep().dependOn(&b.addInstallFileWithDir(std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING"), dest, "LICENSES/pkgconf/mingw-w64-crt-COPYING").step);
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "pkgconf",
         .version = pkgconf.version,
-        .build = b.fmt("zig{s}_{t}-windows-gnu", .{ @import("builtin").zig_version_string, arch }),
+        .build = b.fmt("zig{s}_{t}-{t}{s}", .{ @import("builtin").zig_version_string, host.cpu.arch, host.os.tag, if (win) "-gnu" else "" }),
         .url = pkgconf.url,
         .sha256 = pkgconf.sha256,
         .license = pkgconf.license,
@@ -530,9 +547,10 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
             .commit = "zigbuild/toolchain/pkgconf.zig",
         },
     };
+    const from = if (win) "pkgconf.exe" else "pkgconf";
     const files = try arena.alloc(BuiltFile, 2);
-    files[0] = .{ .record = record, .from = "pkgconf.exe", .to = "bin/pkgconf.exe", .file = bin };
-    files[1] = .{ .record = record, .from = "pkgconf.exe", .to = "bin/pkg-config.exe", .file = bin };
+    files[0] = .{ .record = record, .from = from, .to = names[0], .file = bin };
+    files[1] = .{ .record = record, .from = from, .to = names[1], .file = bin };
     return files;
 }
 

@@ -45,17 +45,18 @@ source:
     target_directory: .
   - path: ../zigbuild
     target_directory: zigbuild
-  # Windows: pkgconf's source, which the toolchain build compiles into
-  # R_HOME/bin/toolchain/usr/bin as pkgconf.exe and pkg-config.exe
-  # (zigbuild/toolchain/pkgconf.zig; conda-stage passes the directory
-  # as -Dpkgconf). The url and sha256 are pkgconf.zig's, as its test
-  # checks (pixi run toolchain-test); the standalone build fetches the
-  # same tarball (zigbuild/toolchain/build.zig.zon).
-  - if: win
-    then:
-      - url: https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz
-        sha256: d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4
-        target_directory: pkgconf-src
+  # pkgconf's source, which the toolchain build compiles for
+  # r-zig-build-tools into R_HOME/bin/toolchain/usr/bin as pkgconf.exe
+  # and pkg-config.exe on Windows, and into R_HOME/bin/toolchain/rcmd as
+  # pkgconf and pkg-config, R CMD's own tools, on linux and macOS (wave
+  # 19 G12, W18-MS-D5 a) (zigbuild/toolchain/pkgconf.zig; conda-stage
+  # passes the directory as -Dpkgconf). The url and sha256 are
+  # pkgconf.zig's, as its test checks (pixi run toolchain-test); the
+  # standalone build fetches the same tarball
+  # (zigbuild/toolchain/build.zig.zon).
+  - url: https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz
+    sha256: d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4
+    target_directory: pkgconf-src
   # GNU make's source, which the toolchain build compiles into
   # R_HOME/bin/toolchain/usr/bin/make (Windows make.exe) for
   # r-zig-build-tools on every OS (zigbuild/make/build.zig,
@@ -759,10 +760,15 @@ outputs:
       # (feat-linux-libstdcxx).
       # The tcltk package is r-zig-tcltk's, on every subdir (win-arm64 since
       # build 15).
+      # rcmd/ is shared on unix: rzig as patch stays here, the toolchain
+      # build's pkgconf, its SOURCES and LICENSES/ are r-zig-build-tools'
+      # (wave 19 G12).
       files:
         exclude:
           - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
           - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
+          - lib/R/bin/toolchain/rcmd/{pkgconf,pkg-config,SOURCES}
+          - lib/R/bin/toolchain/rcmd/LICENSES/**
           - lib/R/library/${{ recommended }}/**
           - Library/lib/R/library/${{ recommended }}/**
           - lib/R/library/tcltk/**
@@ -973,6 +979,8 @@ outputs:
               - Library/share/licenses/zig-libs.linked
               - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
+              # r-zig-build-tools' pkgconf beside rcmd/patch (wave 19 G12)
+              - lib/R/bin/toolchain/rcmd/{pkgconf,pkg-config,SOURCES}
               - lib/R/library/${{ recommended }}/**
               - Library/lib/R/library/${{ recommended }}/**
               - lib/R/library/tcltk/**
@@ -1107,7 +1115,11 @@ outputs:
       # (zigbuild/busybox/build.zig; b15 ND-D6 a), r-zig's applet launcher
       # under every other name and gawk, and cygpath (zigbuild/busybox/applet.zig,
       # cygpath.zig; b15 ND-D3 a, ND-D5 a), and pkgconf as pkgconf.exe and
-      # pkg-config.exe (zigbuild/toolchain/pkgconf.zig). No MSYS2 file:
+      # pkg-config.exe (zigbuild/toolchain/pkgconf.zig). On linux and macOS
+      # pkgconf as pkgconf and pkg-config in rcmd/, R CMD's own tools, on R
+      # CMD's PATH only (etc/Rcmd_environ; wave 19 G12, W18-MS-D2 b,
+      # W18-MS-D5 a), with rcmd/SOURCES and rcmd/LICENSES/; rcmd/patch
+      # (rzig) is r-zig-slim's. No MSYS2 file:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
       # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and patch 0014), before the
@@ -1121,6 +1133,8 @@ outputs:
             - Library/lib/R/bin/toolchain/usr/**
           else:
             - lib/R/bin/toolchain/usr/**
+            - lib/R/bin/toolchain/rcmd/{pkgconf,pkg-config,SOURCES}
+            - lib/R/bin/toolchain/rcmd/LICENSES/**
       # The files go in as the toolchain build made them, as usr/SOURCES
       # records them (its sha256s): no relinking. These tools link the
       # system's libc alone and need no rpath, and patchelf's rewrite of
@@ -1203,10 +1217,16 @@ outputs:
                   - lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
                   - lib/R/bin/toolchain/usr/LICENSES/make/patches/0002-long-paths.patch
                   - lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
+                  # pkgconf, R CMD's own (wave 19 G12)
+                  - lib/R/bin/toolchain/rcmd/pkgconf
+                  - lib/R/bin/toolchain/rcmd/pkg-config
+                  - lib/R/bin/toolchain/rcmd/SOURCES
+                  - lib/R/bin/toolchain/rcmd/LICENSES/pkgconf/COPYING
             not_exists:
               # unix: only usr/ under lib/R (the base's files stay r-zig-slim's)
               - lib/R/{etc,lib,library,include,share,modules}/**
               - lib/R/bin/toolchain/{rzig,zig-cc}
+              - lib/R/bin/toolchain/rcmd/patch
               - Library/lib/R/bin/toolchain/{gcc,rzig}.exe
               - Library/lib/R/bin/toolchain/binutils/**
               - Library/lib/R/etc/**
@@ -1230,16 +1250,16 @@ outputs:
             - test-build-tools.R
             - test-env.R
     about:
-      summary: The r-zig build tools for r-zig-slim (GNU make and zip; on Windows also busybox-w32's sh and tools, cygpath, pkg-config and rzig's dlltool; all built from source with zig)
+      summary: The r-zig build tools for r-zig-slim (GNU make, zip and pkgconf; on Windows also busybox-w32's sh and tools, cygpath and rzig's dlltool; all built from source with zig)
       # unix: GNU make (GPL-3.0-or-later: its complete source is the
       # release tarball usr/LICENSES/make/SOURCE names, with r-zig's
-      # patches beside it) and Info-ZIP zip (Info-ZIP).
+      # patches beside it), Info-ZIP zip (Info-ZIP) and pkgconf (ISC).
       # Windows also busybox-w32 (GPL-2.0-only: its complete source is the
       # release tarball usr/LICENSES/busybox-w32/SOURCE names, with r-zig's
       # patches beside it), pkgconf (ISC), r-zig's applet launcher and
       # cygpath (MIT), and the mingw-w64 CRT startup zig links into each
       # exe (ZPL-2.1)
-      license: ${{ "GPL-2.0-only AND GPL-3.0-or-later AND Info-ZIP AND ISC AND MIT AND ZPL-2.1" if win else "GPL-3.0-or-later AND Info-ZIP" }}
+      license: ${{ "GPL-2.0-only AND GPL-3.0-or-later AND Info-ZIP AND ISC AND MIT AND ZPL-2.1" if win else "GPL-3.0-or-later AND Info-ZIP AND ISC" }}
       # the top level's, each tool's own, and zig's (compiler_rt and the
       # libc start files, the mingw-w64 CRT on Windows), as r-zig-slim
       license_file:
@@ -1248,10 +1268,10 @@ outputs:
         - licenses/r-zig/LICENSE
         - make-src/COPYING
         - zip-src/LICENSE
+        - pkgconf-src/COPYING
         - if: win
           then:
             - busybox-src/LICENSE
-            - pkgconf-src/COPYING
         - licenses/zig/**
 
   # The extras group (feat-extras-group): cmake, for packages that build

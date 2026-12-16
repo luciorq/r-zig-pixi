@@ -3431,7 +3431,10 @@ fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
 /// R CMD's own tools on linux and macOS, under R_HOME: reduced or
 /// r-zig-specific programs that R CMD's processes find first on PATH
 /// (etc/Rcmd_environ, unixRcmdEnvironText) and plain R sessions do not
-/// (wave 18 decision D2 b): rzig as patch.
+/// (wave 18 decision D2 b): rzig as patch, and the build-tools group's
+/// pkgconf as pkgconf and pkg-config, which the toolchain build compiles
+/// and installs beside it (zigbuild/toolchain/pkgconf.zig; wave 19 G12,
+/// W18-MS-D5 a).
 const rcmd_tools_dir = "bin/toolchain/rcmd";
 
 fn installRzig(ctx: *const Ctx) *std.Build.Step {
@@ -5878,8 +5881,15 @@ const makeconf_tar =
 /// Not etc/Renviron: every R session and every program R starts would get
 /// PKG_CONFIG_PATH (R-D62/R-D63), and R's reader cannot test the switch.
 /// R_ZIG_EXTRA_ENV's zig-libs are rzig's -I/-L only (stress.R adds its
-/// .pc files for its leg). Last, R CMD's own tools (rcmd_tools_dir, rzig
-/// as patch) go first on PATH (wave 18 G7, decision D2 b). Each directory only when it exists (review
+/// .pc files for its leg). Last, R CMD's own tools (rcmd_tools_dir: rzig
+/// as patch, pkgconf as pkgconf and pkg-config), then the same directory
+/// of the env R_ZIG_TOOLCHAIN_ENV names (a base-only env whose build tools
+/// are another env's, as etc/Renviron's usr/bin), go first on PATH (wave
+/// 18 G7, decision D2 b; wave 19 G12). pkgconf has no default search path
+/// of its own on unix (pkgconf.zig): PKG_CONFIG_PATH and PKG_CONFIG_LIBDIR
+/// here are its whole path, so a host's /usr/lib/pkgconfig is searched
+/// only when the user's PKG_CONFIG_LIBDIR or PKG_CONFIG_PATH names it.
+/// Each directory only when it exists (review
 /// finding 3): without zig-* packages R CMD's environment is build 15's
 /// plus R_ZIG_LIBS, exported always.
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
@@ -6001,8 +6011,8 @@ fn unixRcmdEnvironText(comptime triple: []const u8) []const u8 {
         \\  export PATH
         \\fi
         \\
-    ++ "## R CMD's own tools (rzig as patch), first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b).\n" ++
-        "_rz_x=\"${R_HOME}/" ++ rcmd_tools_dir ++ "\"\n" ++
+    ++ "## R CMD's own tools (rzig as patch, the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12).\n" ++
+        "_rz_x=\"${R_HOME}/" ++ rcmd_tools_dir ++ "${R_ZIG_TOOLCHAIN_ENV:+:${R_ZIG_TOOLCHAIN_ENV}/lib/R/" ++ rcmd_tools_dir ++ "}\"\n" ++
         \\case "${PATH}" in "${_rz_x}"|"${_rz_x}:"*) ;; *) PATH="${_rz_x}${PATH:+:${PATH}}"; export PATH ;; esac
         \\unset _rz_on _rz_v _rz_x _rz_b _rz_t
         \\export R_ZIG_LIBS

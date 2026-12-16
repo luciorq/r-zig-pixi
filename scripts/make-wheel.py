@@ -39,7 +39,8 @@ phase 4; b15-wheel W4, W6):
   the R tree's. On macOS and Windows no files. PyPI has no Fortran
   compiler.
 - `r-zig-build-tools`: the toolchain tree's usr/ (unix: GNU make and
-  Info-ZIP zip, b15-native WD11; its SOURCES and LICENSES/), under the
+  Info-ZIP zip, b15-native WD11; its SOURCES and LICENSES/) and on unix
+  its rcmd/ (pkgconf, R CMD's own tool; wave 19), under the
   licences its SOURCES names (PHASE4 open point E a; b15-wheel W3: one
   rule on every OS).
 - `r-zig-extras`: no files; it requires PyPI's `cmake` (b15-wheel W4,
@@ -141,6 +142,10 @@ TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in 
 # had it): r-zig's MIT text covers it, as it covers the launcher and
 # cygpath
 TOOLCHAIN_USR = TOOLCHAIN_PREFIX + "usr/"
+# and on linux and macOS the build-tools group's rcmd/ (pkgconf as
+# pkgconf and pkg-config, its SOURCES and LICENSES/; wave 19, W18-MS-D5
+# a): R CMD's own tools, beside the R tree's rcmd/patch (rzig, r-zig's)
+TOOLCHAIN_RCMD = TOOLCHAIN_PREFIX + "rcmd/"
 # rzig's names in the R tree's R_HOME/bin/toolchain on Windows
 # (verify-helpers.sh's rzig_names) and the link object beside them
 # (link_object: win-64's cfguard.o, win-arm64's clear_cache.o)
@@ -652,8 +657,8 @@ setup, also from a venv that is not activated. """ + TOOLCHAIN_LINE,
 Everything the [`r-zig`](https://pypi.org/project/r-zig/) wheel (R
 {r_version}) needs to compile packages: r-zig-compilers (the PyPI
 [`ziglang`](https://pypi.org/project/ziglang/) package as the C/C++
-compiler), r-zig-build-tools (GNU make and zip; on Windows also
-busybox-w32's sh and tools and pkgconf) and r-zig-extras (the PyPI
+compiler), r-zig-build-tools (GNU make, zip and pkgconf; on Windows
+also busybox-w32's sh and tools) and r-zig-extras (the PyPI
 [`cmake`](https://pypi.org/project/cmake/) package). It holds no files.
 
 ```sh
@@ -854,8 +859,8 @@ def main() -> None:
     base = f"{IMPORT_NAME}/R/"
     tree = collect_tree(prefix)
     print(f"make-wheel: {len(tree)} files from {prefix}")
-    # the build-tools group's usr/, on every OS
-    bt_dirs = (TOOLCHAIN_USR,)
+    # the build-tools group's usr/, on every OS, and on unix its rcmd/
+    bt_dirs = (TOOLCHAIN_USR,) if windows else (TOOLCHAIN_USR, TOOLCHAIN_RCMD)
     # OpenMP: the R tree's lib/libomp.* (vendored by zig build) is what
     # the variant decides; the compilers wheel then takes openmp/ too
     has_omp = not windows and any(f.startswith("libomp.") for f in os.listdir(os.path.join(prefix, "lib")))
@@ -873,6 +878,12 @@ def main() -> None:
     tc_tree = [(rel, path) for rel, path in collect_tree(tc_prefix)
                if rel.startswith(bt_dirs) or (cc_dirs and rel.startswith(cc_dirs))]
     print(f"make-wheel: {len(tc_tree)} files from {tc_prefix}/{' and '.join(bt_dirs + cc_dirs)}")
+    # rcmd/ is shared: the R tree's rzig as patch, the toolchain tree's
+    # pkgconf; a name in both is a leftover of an older build
+    tc_rcmd = {rel for rel, _ in tc_tree if rel.startswith(TOOLCHAIN_RCMD)}
+    both = sorted(tc_rcmd & {rel for rel, _ in tree})
+    if both:
+        die(f"{prefix}'s R_HOME/bin/toolchain has {both[0][len(TOOLCHAIN_PREFIX):]}, which is the toolchain tree's — remove {prefix} and run `pixi run{RUN_ENV} build` again")
     files: list[tuple[str, bytes]] = []  # (path inside the trees, content)
     modes: dict[str, int] = {}
     for rel, path in tree + tc_tree:
@@ -973,22 +984,26 @@ def main() -> None:
     modes.setdefault(rprof, 0o644)
 
     # r-zig-build-tools' files: the toolchain tree's usr/ (on Windows with
-    # rzig as dlltool.exe). Everything else, rzig under its names in
-    # R_HOME/bin/toolchain, is r-zig's (B19, B29 a).
-    bt_files = [(r, d) for r, d in files if r.startswith(bt_dirs)]
+    # rzig as dlltool.exe) and its rcmd/ (unix: pkgconf). Everything else,
+    # rzig under its names in R_HOME/bin/toolchain and as rcmd/patch, is
+    # r-zig's (B19, B29 a).
+    def is_bt(r: str) -> bool:
+        return r.startswith(TOOLCHAIN_USR) or r in tc_rcmd
+    bt_files = [(r, d) for r, d in files if is_bt(r)]
     cc_files = [(r, d) for r, d in files if cc_dirs and r.startswith(cc_dirs)]
-    files = [(r, d) for r, d in files if not r.startswith(bt_dirs) and not (cc_dirs and r.startswith(cc_dirs))]
+    files = [(r, d) for r, d in files if not is_bt(r) and not (cc_dirs and r.startswith(cc_dirs))]
     # r-zig-build-tools' licence, one rule on every OS (b15-wheel W3): every
     # package's that the group's SOURCES name (unix: GNU make's and
     # Info-ZIP zip's), and its dist-info licences the texts its
-    # usr/LICENSES/ holds, at their place there (make/COPYING)
+    # usr/LICENSES/ and rcmd/LICENSES/ hold, at their place there
+    # (make/COPYING, pkgconf/COPYING)
     bt_licenses = sorted({line[len("license: "):].strip() for r, d in bt_files if r.endswith("/SOURCES")
                           for line in d.decode("utf-8", "replace").splitlines() if line.startswith("license: ")})
     if not bt_licenses:
         die(f"no license lines in {tc_prefix}'s {TOOLCHAIN_USR}SOURCES — run `pixi run{RUN_ENV} toolchain` first")
     bt_license = " AND ".join(f"({x})" if " " in x else x for x in bt_licenses)
-    bt_dist_licenses = [(r[len(TOOLCHAIN_USR + "LICENSES/"):], d) for r, d in sorted(bt_files)
-                        if r.startswith(TOOLCHAIN_USR + "LICENSES/")]
+    bt_dist_licenses = [(r[len(top + "LICENSES/"):], d) for r, d in sorted(bt_files)
+                        for top in (TOOLCHAIN_USR, TOOLCHAIN_RCMD) if r.startswith(top + "LICENSES/")]
     if not bt_dist_licenses:
         die(f"no licence texts in {tc_prefix}'s {TOOLCHAIN_USR}LICENSES/ — run `pixi run{RUN_ENV} toolchain` first")
 

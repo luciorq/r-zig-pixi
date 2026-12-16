@@ -11,8 +11,8 @@
 //!      zig-libs records for r-zig-slim's info/licenses
 //!      (licenses/zig-libs, which must name every archive R links);
 //!   3. the toolchain build into PREFIX: usr/bin's make and zip from the
-//!      recipe's make-src and zip-src, on Windows also busybox-w32 and
-//!      pkgconf (busybox-src, pkgconf-src);
+//!      recipe's make-src and zip-src, pkgconf from pkgconf-src (Windows
+//!      usr/bin, unix rcmd/), on Windows also busybox-w32 (busybox-src);
 //!   4. R's recommended packages, into PREFIX with the R just built;
 //!   5. the licence texts the recipe's license_file globs read from the
 //!      work dir: zig's (licenses/zig, from the build env's zig package)

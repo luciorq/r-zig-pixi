@@ -63,6 +63,9 @@
 #   - unix's build tools (the build-tools group, L7; zip WD11 a):
 #     usr/bin/make and usr/bin/zip run with PATH=/usr/bin:/bin and say the
 #     versions SOURCES records; zip writes an archive it lists back;
+#     rcmd/pkgconf and rcmd/pkg-config (wave 19 G12) say the version
+#     rcmd/SOURCES records, have no default search path, and leave
+#     Libs.private out of --libs;
 #   - zig (the compilers group, B4): zig/zig runs and prints the version
 #     SOURCES records for ziglang;
 #   - flang (the compilers group, B9 a): flang/bin/flang runs and says the
@@ -245,7 +248,7 @@ bad=""
 for f in "$TREE/$tc/usr/bin/make" "$TREE/$tc/usr/bin/make.exe" "$TREE/$tc/usr/bin/zip" \
          "$TREE/$tc/usr/bin/zip.exe" "$TREE/$tc/usr/bin/busybox.exe" "$TREE/$tc/usr/bin/pkgconf.exe" \
          "$TREE/$tc/usr/bin/pkg-config.exe" "$TREE/$tc/usr/bin/cygpath.exe" "$TREE/$tc/usr/bin/gawk.exe" \
-         "$TREE/$tc/usr/bin/dlltool.exe"; do
+         "$TREE/$tc/usr/bin/dlltool.exe" "$TREE/$tc/rcmd/pkgconf" "$TREE/$tc/rcmd/pkg-config"; do
   [ -f "$f" ] || continue
   if LC_ALL=C grep -qaE "${icase[@]}" -e "$re" "$f"; then
     bad="$bad
@@ -573,6 +576,36 @@ if [ "$OS" != windows ] && [ -d "$TREE/$tc/usr" ]; then
     echo "error: ${zp#"$TREE"/} -r9Xq: its -sf lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" >&2; exit 1 ;;
   esac
   echo "== usr/ verified: ${mk#"$TREE"/} $got and ${zp#"$TREE"/} $zgot, the versions SOURCES records; zip writes an archive it lists"
+fi
+
+# unix's pkgconf (the build-tools group's rcmd/, R CMD's own tools; wave
+# 19 G12, W18-MS-D5 a): pkgconf and pkg-config, one exe, run with the
+# system's directories alone and say the version rcmd/SOURCES records; no
+# default search path (pc_path empty: a host's /usr/lib/pkgconfig is
+# never searched unless named); --libs leaves out Libs.private, which
+# --static adds.
+if [ "$OS" != windows ] && [ -d "$TREE/$tc/rcmd" ]; then
+  pc="$TREE/$tc/rcmd/pkgconf"
+  for f in "$pc" "$TREE/$tc/rcmd/pkg-config"; do
+    [ -x "$f" ] || { echo "error: ${f#"$TREE"/} is missing (the build-tools group's ${f##*/})" >&2; exit 1; }
+  done
+  cmp -s "$pc" "$TREE/$tc/rcmd/pkg-config" ||
+    { echo "error: $tc/rcmd/pkg-config is not $tc/rcmd/pkgconf (one exe under two names)" >&2; exit 1; }
+  want="$(awk '$1 == "package:" { p = $2 } p == "pkgconf" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/rcmd/SOURCES")"
+  for f in "$pc" "$TREE/$tc/rcmd/pkg-config"; do
+    got="$(env -i PATH=/usr/bin:/bin "$f" --version 2>&1)" || true
+    [ -n "$want" ] && [ "$got" = "$want" ] ||
+      { echo "error: ${f#"$TREE"/} --version says '$got', rcmd/SOURCES records pkgconf '${want:-(none)}'" >&2; exit 1; }
+  done
+  pp="$(env -i PATH=/usr/bin:/bin "$pc" --variable pc_path pkg-config 2>&1)" || true
+  [ -z "$pp" ] || { echo "error: $tc/rcmd/pkgconf has a default search path: '$pp'" >&2; exit 1; }
+  mkdir -p "$WORK/pc"
+  printf 'prefix=/p\nName: t\nDescription: t\nVersion: 1\nLibs: -L${prefix}/lib -lt\nLibs.private: -lm\nCflags: -I${prefix}/include\n' > "$WORK/pc/t.pc"
+  l="$(env -i PATH=/usr/bin:/bin PKG_CONFIG_LIBDIR="$WORK/pc" "$pc" --libs t 2>&1)" || true
+  ls_="$(env -i PATH=/usr/bin:/bin PKG_CONFIG_LIBDIR="$WORK/pc" "$pc" --static --libs t 2>&1)" || true
+  [ "$l" = "-L/p/lib -lt" ] && [ "$ls_" = "-L/p/lib -lt -lm" ] ||
+    { echo "error: $tc/rcmd/pkgconf --libs gives '$l', --static --libs '$ls_' (want '-L/p/lib -lt' and '-L/p/lib -lt -lm')" >&2; exit 1; }
+  echo "== rcmd/ verified: pkgconf and pkg-config $want, the version rcmd/SOURCES records; no default search path; --libs without Libs.private"
 fi
 
 # The compilers group's zig (B4, phase 5): upstream zig, PyPI's ziglang

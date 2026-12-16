@@ -5,7 +5,9 @@
 ## U4; linux and macOS since build 15, WD11 a); on Windows also
 ## busybox-w32 (sh, sed, awk, grep and coreutils, one exe with a copy per
 ## name; b14-l4) and pkgconf as pkgconf and pkg-config (B43), and no
-## MSYS2 file (b15 ND-D1 e).
+## MSYS2 file (b15 ND-D1 e); on linux and macOS pkgconf as pkgconf and
+## pkg-config in R_HOME/bin/toolchain/rcmd, R CMD's own tools (wave 19
+## G12).
 ## rzig's check finds make (Windows: also sh) there, names
 ## r-zig-compilers for what is missing, and says when the tools are R's
 ## own but not on PATH; R puts that directory first on PATH itself
@@ -396,4 +398,38 @@ if (windows) {
     Sys.unsetenv(c("LP_TOP", "LP_DEEP"))
     stopifnot(rm_st == 0L, r$status == 0L, identical(r$out, "2"))
     cat("build tools: busybox makes, copies, moves, archives and removes a tree of", nchar(deep) + 6L, "characters: OK\n")
+}
+
+if (!windows) {
+    ## pkgconf, R CMD's own tool on linux and macOS (wave 19 G12,
+    ## W18-MS-D2 b, W18-MS-D5 a): the package's rcmd/pkgconf and
+    ## rcmd/pkg-config, one exe as rcmd/SOURCES records it, its licence
+    ## beside; R CMD finds it first on PATH, a plain session does not; it
+    ## has no default search path, and --libs leaves out Libs.private
+    rb <- file.path(R.home(), "bin", "toolchain", "rcmd")
+    rs <- readLines(file.path(rb, "SOURCES"))
+    i <- match("package: pkgconf", rs)
+    stopifnot(!is.na(i))
+    rs <- rs[i:length(rs)]
+    rs <- rs[cumsum(rs == "") == 0L]
+    for (n in c("pkgconf", "pkg-config")) {
+        l <- rs[startsWith(rs, paste0("file: pkgconf -> ", n, " "))]
+        stopifnot(length(l) == 1L, unname(tools::sha256sum(file.path(rb, n))) == sub("^.* ", "", l))
+    }
+    stopifnot(file.exists(file.path(rb, "LICENSES", "pkgconf", "COPYING")))
+    r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "sh", "-c", shQuote("command -v pkg-config")))
+    stopifnot(r$status == 0L, length(r$out) == 1L,
+              normalizePath(r$out) == normalizePath(file.path(rb, "pkg-config")))
+    stopifnot(!startsWith(normalizePath(Sys.which("pkg-config"), mustWork = FALSE), normalizePath(rb)))
+    r <- run_to(file.path(rb, "pkgconf"), c("--variable", "pc_path", "pkg-config"))
+    stopifnot(r$status == 0L, all(r$out == ""))
+    pcd <- file.path(d, "pc"); dir.create(pcd)
+    writeLines(c("prefix=/p", "Name: t", "Description: t", "Version: 1", "Libs: -L${prefix}/lib -lt",
+                 "Libs.private: -lm", "Cflags: -I${prefix}/include"), file.path(pcd, "t.pc"))
+    Sys.setenv(PKG_CONFIG_LIBDIR = pcd)
+    r <- run_to(file.path(rb, "pkg-config"), c("--libs", "t"))
+    rst <- run_to(file.path(rb, "pkg-config"), c("--static", "--libs", "t"))
+    Sys.unsetenv("PKG_CONFIG_LIBDIR")
+    stopifnot(identical(trimws(r$out), "-L/p/lib -lt"), identical(trimws(rst$out), "-L/p/lib -lt -lm"))
+    cat("build tools: rcmd's pkgconf, R CMD's pkg-config only, no default path, --libs without Libs.private: OK\n")
 }

@@ -712,6 +712,11 @@ else
   rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
   [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/R/bin/toolchain/rcmd:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ without zig-libs changes R CMD's PKG_CONFIG_PATH or PATH: '$rz_got'"
+  # the env R_ZIG_TOOLCHAIN_ENV names: its rcmd/ (the build-tools group's
+  # pkgconf) after R's own, once (wave 19 G12)
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_TOOLCHAIN_ENV=/E "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "/R/bin/toolchain/rcmd:/E/lib/R/bin/toolchain/rcmd:/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_TOOLCHAIN_ENV gives R CMD PATH '$rz_got'"
   # r-zig.cmake: zig-libs on CMAKE_PREFIX_PATH, R's env's first, unless the switch
   has_line "$TREE/$rh/etc/r-zig.cmake" "  list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
     has_line "$TREE/$rh/etc/r-zig.cmake" "    list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
