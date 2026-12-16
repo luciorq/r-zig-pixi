@@ -1,0 +1,14 @@
+# runtime_manifest's expect file for linux trees
+# (zigbuild/tools/runtime_manifest.zig; scripts/verify-tree.sh runs it).
+# The host libraries a binary of the tree may name: glibc's, at the
+# floor zigbuild/tools/rzig/floors.zig names (2.17). Every other library
+# is the tree's (zig-libs are static in R; libomp is vendored).
+host libc.so.6
+host libm.so.6
+host libdl.so.2
+host libpthread.so.0
+host librt.so.1
+host ld-linux-x86-64.so.2
+host ld-linux-aarch64.so.1
+# R_HOME/lib, which bin/R puts on the loader's path (etc/ldpaths)
+search lib/R/lib

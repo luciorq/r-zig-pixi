@@ -36,11 +36,15 @@ What differs, and why:
 - readline is in the full flavor on linux and macOS only: Windows R has
   its own console line editing. Memory profiling (`Rprofmem()`) is on in
   every Windows variant and off on unix, as in CRAN's R (Variants).
-- No r-zig-tcltk wheel: the wheels wrap the minimal variant, which has
-  no Tcl/Tk.
+- No r-zig-tcltk wheel: the wheels wrap slim (linux) and minimal (macOS,
+  Windows), neither with Tcl/Tk.
+- OpenMP in the wheels: on in the linux wheels (slim; the pip
+  ecosystem's OpenMP there is libgomp, which runs beside R's libomp in
+  one Python process), off in the macOS ones for now (torch and
+  scikit-learn bundle their own LLVM libomp, and a second one in an
+  embedding Python process aborts with OMP Error #15 or crashes) and in
+  the Windows ones (minimal, unchanged).
 - The binary package repository serves linux only (`repo/README.md`).
-- `R_ZIG_SYSTEM_LIBS` (the distribution's libraries in `/usr`) is linux
-  only.
 - macOS: R and compiled packages run on macOS 13 or newer; compiling
   packages needs macOS 15 or newer, zig 0.17's floor for its own
   binary. Building R itself needs the macOS SDK.
@@ -268,6 +272,14 @@ the environment (`pixi shell`, `conda activate`) or start R with
   naming `-lws2_32` (ragg with a conda environment's libraries) links
   (whether Rtools' libraries bring it for CRAN is not verified). A DLL
   imports from it only what it calls.
+- On linux and macOS, `R CMD` (and so `install.packages()` of a source
+  package) finds r-zig's `patch` first on `PATH`
+  (`R_HOME/bin/toolchain/rcmd`): rzig, which applies unified diffs by
+  GNU patch 2.8's rules (offset, fuzz, `.orig` and `.rej` files, exit
+  status 1 and 2). It knows GNU patch's common options; any other option
+  (context or ed diffs, `-o`, `-D`, merging) stops with exit status 2
+  and names the option. A plain R session's `system("patch ...")` gets
+  the host's, as with CRAN's R. On Windows `patch` is busybox's.
 - On Windows, `pkg-config` and `pkgconf` are pkgconf 3.0.11, built from
   source with zig into `R_HOME/bin/toolchain/usr/bin` (the build tools,
   on both channels). Under `R CMD`, R's `etc\Rcmd_environ` puts
@@ -288,11 +300,12 @@ the environment (`pixi shell`, `conda activate`) or start R with
   `LIBRARY_PATH`. Neither R's install path nor that environment's path
   may contain spaces (pkg-config escapes them, and some packages'
   scripts then split), and keep R's install path and `TMPDIR` short:
-  busybox takes paths past Windows' 260 characters (r-zig's patch 0004,
-  build 15: a package's `rm -Rf` of a deep cargo target directory needs
-  it), but make stops reading a directory past them, zip leaves such
-  files out, and R itself takes them only with Windows' long-path
-  setting (`LongPathsEnabled`) on.
+  busybox, make and zip take paths past Windows' 260 characters with
+  Windows' long-path setting (`LongPathsEnabled`) off or on (r-zig's
+  patches; a package's deep cargo target directory needs them), but no
+  program starts in a current directory that long, so `cd` and
+  `make -C` into one fail, and R itself takes such paths only with that
+  setting on.
 - From Git Bash on Windows (`MSYSTEM=MINGW64`), `R CMD` still puts the
   build tools first on `PATH`, and configure scripts run busybox's sh,
   not Git's bash; packages build either way. Run builds from R
@@ -327,13 +340,11 @@ and the version comparison, as rzig's message says when the zig it
 finds is another version; a user Makevars (its own compiler) skips the
 preflight too.
 
-r-zig's on/off variables (`R_ZIG_NO_PREFLIGHT`, `R_ZIG_SYSTEM_LIBS`,
+r-zig's on/off variables (`R_ZIG_NO_PREFLIGHT`, `R_ZIG_ENV_LIBS`,
 `RZIG_TRACE`, `RZIG_KEEP_ROOT`, ...) share one rule from build 14 on: on when set to `1`, `true` or `yes` (any case);
 off when unset, empty, `0`, `false` or `no`; any other value is off,
 with a warning naming the variable. Before build 14 rzig took any value
 but `0` as on, and the preflight any value but an empty one.
-`R_ZIG_NATIVE_TOOLS` (build 14's opt-in) has no effect since build 15:
-the native tools are the build tools.
 
 `R_ZIG_EXTRA_ENV=<env root>` names one more environment to compile
 against, after R's own: rzig adds its `include/` and `lib/`
@@ -355,13 +366,6 @@ Windows sh and the rest) on `PATH` after R's own, in R sessions and
 under `R CMD`, on every OS; cmake stays `PATH`'s, so put that
 environment's `bin/` (`Library\bin`) on `PATH` for packages that need
 it.
-
-`R_ZIG_SYSTEM_LIBS=1` (build 13 on, linux only; ignored elsewhere)
-compiles and links against the distribution's libraries in `/usr`: the
-host's include directories come after R's environment ones
-(`-idirafter`), and its library directories are the last `-L`, so a
-package such as magick or terra builds against `apt`'s ImageMagick or
-GDAL (`libmagick++-dev`, `libgdal-dev`).
 
 From build 16 on, R's own devices draw the generic families `sans`,
 `serif` and `mono` (and `sans-serif`, `monospace`) in the bundled
@@ -385,10 +389,8 @@ text, explicit families, plotmath's symbols and the fallback for
 characters a font lacks (CJK, emoji) included, is found through
 fontconfig, not CoreText (patch 0021).
 
-`R_ZIG_FALLBACK_SOFT` (builds 12 and 13, Windows on ARM: an extracted
-Rtools45 aarch64 library tree after every environment) is gone from
-build 14: libs-zig-pixi's `zig-*` packages serve those libraries on both
-Windows platforms, `regex.h` and `-lregex` (Rhtslib, so also Rsamtools)
+On both Windows platforms libs-zig-pixi's `zig-*` packages serve the
+libraries that CRAN's Rtools45 tree holds, `regex.h` and `-lregex` (Rhtslib, so also Rsamtools)
 included: zig-libgnurx, and protobuf with its `protoc` (protolite,
 RProtoBuf): zig-protobuf (both from libs-zig-pixi slice 3, 2026-11-27).
 On Windows rzig drops an `-l` of Rtools45's static libcurl closure that
@@ -537,7 +539,10 @@ too: install the r-zig wheel (`pip install r-zig` once it is on PyPI;
 until then from `dist/wheel`, "Build R as Python wheels"), then `pip
 install rpy2` (the wheel's `r_zig.pth` makes rpy2's source build use its
 ABI mode, and points rpy2 at the wheel's R; with another R on `PATH`
-rpy2 uses that R as it does without r-zig; `repo/README.md`). This
+rpy2 uses that R as it does without r-zig; `repo/README.md`). uv
+builds rpy2-rinterface in an isolated environment, which `r_zig.pth`
+does not reach, so there say the mode yourself:
+`RPY2_CFFI_MODE=ABI uv pip install rpy2`. This
 works on linux (x86_64 and aarch64), macOS (both arches) and Windows
 x64. rpy2's API mode builds against the wheel's R too, on linux and
 macOS, with a C compiler: `R_HOME=$(python -c 'import r_zig;
@@ -685,8 +690,9 @@ in a variant without that format. The record is
 devices (`svg()`, `cairo_pdf()`, `cairo_ps()`, `type = "cairo"`) use a
 cairo that R's build compiles from source and links into winCairo.dll,
 the same on x86_64 and ARM; its licence texts are in
-`R_HOME/share/licenses/cairo`. `minimal` is the variant the Python
-wheel wraps (every OS; Windows since build 13). minimal has no OpenMP: a
+`R_HOME/share/licenses/cairo`. `minimal` is the variant the macOS and
+Windows Python wheels wrap (Windows since build 13); the linux wheels
+wrap slim, with OpenMP (WHEEL-1, `.github/devdocs/b18-wheel-blas/PLAN.md`). minimal has no OpenMP: a
 Fortran `use omp_lib` compiles but does not link.
 
 ### BLAS: R's own, OpenBLAS, Accelerate or any other
@@ -784,6 +790,10 @@ environment, without `ZIG_BIN`. `wheel-test` always compiles with the
 
 ### Build R as Python wheels
 
+The wheels wrap slim on linux (OpenMP on) and minimal on macOS and
+Windows (`[feature.wheel]` sets `R_BUILD_VARIANT`; make-wheel.py's
+`WHEEL_VARIANT`). On linux drop the `-e minimal` below:
+
 ```bash
 pixi run -e minimal build              # the installed tree, libraries vendored
 pixi run -e minimal verify-tree        # its static checks
@@ -795,9 +805,9 @@ pixi run -e wheel wheel-test           # pip-install them into fresh venvs, a gr
 ```
 
 `wheel` takes the build tools for `r-zig-build-tools` from the toolchain
-tree (`pixi run -e minimal toolchain`, which `package-toolchain` runs)
-and the recommended packages from `dist/recommended/minimal/R-<ver>-zig`
-(`pixi run -e minimal recommended`); it stops, naming the task, when
+tree (`pixi run toolchain`, which `package-toolchain` runs)
+and the recommended packages from `dist/recommended/<variant>/R-<ver>-zig`
+(`pixi run recommended`); it stops, naming the task, when
 either is missing.
 
 Six wheels split as the conda packages do, for Linux, macOS and Windows
@@ -806,14 +816,14 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 
 | wheel | holds | requires | conda package |
 |---|---|---|---|
-| `r-zig` | the relocatable `minimal` R tree, rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-slim (minimal profile) |
-| `r-zig-compilers` | linux: libstdc++'s C++ headers; else nothing | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
+| `r-zig` | the relocatable R tree (linux: `slim`, with libomp; macOS, Windows: `minimal`), rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-slim (linux: the same profile; elsewhere minimal) |
+| `r-zig-compilers` | linux: libstdc++'s C++ headers and llvm-openmp's headers (omp.h); else nothing | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
 | `r-zig-build-tools` | unix: GNU make and zip; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf) | `r-zig` | r-zig-build-tools |
 | `r-zig-extras` | nothing | `r-zig`, PyPI `cmake>=4.4,<4.5` | r-zig-extras |
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
-| `r-zig-recommended` | R's 15 recommended packages, built for minimal | `r-zig` | r-zig-recommended |
+| `r-zig-recommended` | R's 15 recommended packages, built for the wheel's variant | `r-zig` | r-zig-recommended |
 
-No wheel: r-zig-tcltk (the minimal profile has no Tcl/Tk).
+No wheel: r-zig-tcltk (neither wheel profile has Tcl/Tk).
 
 `r-zig` (import name `r_zig`) installs packages that need no compiling.
 r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)
@@ -873,8 +883,13 @@ it static). On linux C++ uses gcc's libstdc++: the headers come with
 r-zig-compilers, and packages need R's lib/libstdc++.so.6, which libR
 loads (`.github/devdocs/CXX-STDLIB.md`). On linux, r-zig with ziglang
 alone compiles C but not C++. Linux
-wheels are `manylinux2014` (glibc 2.17). PyPI has no Fortran compiler,
-and the wheels have no OpenMP: packages with Fortran sources need LLVM
+wheels are `manylinux2014` (glibc 2.17). OpenMP: the linux wheels
+have it (`$(SHLIB_OPENMP_CFLAGS)` packages such as data.table run
+threaded with the wheel's libomp); the macOS and Windows wheels have
+none, so such packages build single-threaded (macOS: a second LLVM
+libomp next to torch's or scikit-learn's aborts or crashes an embedding
+Python process; `.github/devdocs/b18-wheel-blas/PLAN.md`, WHEEL-1). PyPI has no Fortran compiler:
+packages with Fortran sources need LLVM
 `flang` on PATH, and R's FC, rzig's `zig-fc`, stops with a message when
 there is none. pip leaves ziglang installed when the groups are
 uninstalled, and rzig still finds it; uninstall ziglang too for R alone.
@@ -1101,20 +1116,97 @@ downloaded libv8). rzig warns at the link when a C++ package uses the
 C++ API of such a library (not its C API alone). For them set `R_ZIG_ENV_LIBS=1` (unix; in
 `etc/Renviron.site` or `~/.Renviron`, for the whole library) and
 reinstall the library's C++ packages: it compiles as build 15 did, no
-zig-libs, and on linux libstdc++ for C++ (`R_ZIG_SYSTEM_LIBS=1` implies
-it on linux). C++ packages of the two runtimes must not be loaded in one
+zig-libs (neither their `.pc` files nor their tools, such as `protoc`,
+on `R CMD`'s paths), and on linux libstdc++ for C++. C++ packages of the two runtimes must not be loaded in one
 session: R warns at load when they are, naming the packages to
 reinstall (a library built with build 15 or earlier is all libstdc++).
 
-R's own HTTPS (its libcurl) trusts, in order: `CURL_CA_BUNDLE`,
-`SSL_CERT_FILE`, `SSL_CERT_DIR`, R's environment's `ssl/cacert.pem`
-(`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`), then the system bundle; with
-`R_ZIG_CA_BUNDLE` emptied, upstream R's rule (`CURL_CA_BUNDLE`, else
-libcurl's own file). Through build 15 the system bundle came before R's
-environment's, so a certificate added with `update-ca-certificates` (a
-TLS-inspecting proxy's) is no longer trusted by default: set
-`SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt` (or the
-distribution's bundle). `R_ZIG_ENV_LIBS` does not change this.
+R's own HTTPS (its libcurl) on linux and macOS trusts a CA file and a
+directory of certificates together:
+
+- the file: `SSL_CERT_FILE`, else R's environment's `ssl/cacert.pem`
+  (`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`; in a conda env the
+  `ca-certificates` package, a run dependency of r-zig-slim), else the
+  system bundle (`/etc/ssl/certs/ca-certificates.crt` and the other
+  distributions' names);
+- the directory: `SSL_CERT_DIR`, else the system's
+  (`/etc/ssl/certs`, or `/etc/pki/ca-trust/extracted/pem/directory-hash`
+  on Fedora and RHEL).
+
+So a certificate added with `update-ca-certificates` or `update-ca-trust`
+(a TLS-inspecting proxy's) is trusted through the system directory,
+and R's bundle still serves a host whose own store is old or missing.
+macOS has no such directory (its keychain is not read): there add the
+certificate to a file named by `SSL_CERT_FILE`. `CURL_CA_BUNDLE` set, or
+`R_ZIG_CA_BUNDLE` emptied: upstream R's rule (`CURL_CA_BUNDLE`, else
+libcurl's own file). Windows uses its certificate store, as CRAN's R.
+`R_ZIG_ENV_LIBS` does not change this. The standalone archive and the
+wheel ship the bundle of their build day: update the system store, or
+point `SSL_CERT_FILE` at a newer bundle.
+
+### Environment variables
+
+The variables r-zig reads, from build 18 on. On/off switches take `1`,
+`true` or `yes` (any case) as on.
+
+For users:
+
+| variable | what it does |
+|---|---|
+| `R_ZIG_EXTRA_ENV=<env root>` | one more environment of headers and libraries (and its zig-libs), after R's own |
+| `R_ZIG_TOOLCHAIN_ENV=<env root>` | the environment that holds zig and flang (and on linux libstdc++'s headers), when it is not R's own |
+| `R_ZIG_ENV_LIBS=1` | unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above) |
+| `R_ZIG_PKG_BUILDER` | `auto` (unset), `make` or `zig`: who builds a package's compiled code |
+| `R_ZIG_JOBS=<n>` | `rzig build`'s parallel jobs |
+| `R_ZIG_NO_PREFLIGHT=1` | skip the install preflight and the zig version check |
+| `R_ZIG_BLAS` | the BLAS provider (BLAS section) |
+| `R_ZIG_CA_BUNDLE` | the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`) |
+| `R_ZIG_SYSTEM_FONTS=1` | upstream R's font families instead of the bundled Liberation fonts |
+| `R_ZIG_CARGO_LINKER`, `R_ZIG_CARGO_CC`, `R_ZIG_CARGO_CXX`, `R_ZIG_CARGO_AR` | cargo's and cc-rs's tools, when they are not R's |
+| `ZIG_BIN` | the zig to run |
+| `R_ZIG_ENV_RPATH` | `0` or `origin`: the rpath into a conda environment (experimental, for `repo/`) |
+| `PKG_CONFIG_LIBDIR` | your own replaces the list `R CMD` sets (below) |
+
+For debugging:
+
+| variable | what it does |
+|---|---|
+| `RZIG_TRACE=1` | print each command rzig runs, and where each `-l` resolves |
+| `RZIG_KEEP_ROOT=1` | `rzig build` keeps its build root |
+| `RZIG_PRINT_ARGV=1` (`RZIG_OS`, `RZIG_XCRUN`) | print what would run instead of running it (as that OS would) |
+| `R_ZIG_BLAS_VERBOSE=1` | say which BLAS was loaded |
+| `R_ZIG_MACHO_BINDCHECK=0` | macOS: skip the bind check after a link |
+
+On linux and macOS `R CMD` sets `PKG_CONFIG_LIBDIR` (from build 18):
+zig-libs' `.pc` files, those of R's own prefix (the environment R is
+installed in, or the standalone or wheel tree) and those of
+`R_ZIG_EXTRA_ENV`; under `R_ZIG_ENV_LIBS=1` the environments' alone. The
+host's own `.pc` files (`/usr/lib/.../pkgconfig`) are not searched, so a
+standalone or wheel R no longer links a distribution library by
+accident. To build against a library that neither R's environment nor
+a `zig-*` package has, install it from conda-forge into a conda
+environment and name that environment in `R_ZIG_EXTRA_ENV` (its
+`lib/pkgconfig` and `share/pkgconfig` are then searched, and rzig adds
+its headers and libraries). A `PKG_CONFIG_LIBDIR` of your own replaces
+R CMD's list, for example
+`PKG_CONFIG_LIBDIR=/usr/lib/x86_64-linux-gnu/pkgconfig` for the
+distribution's `.pc` files; that is unsupported: rzig compiles against
+zig's glibc headers and searches no host directory, so a distribution
+library works only where its `.pc` names include and library
+directories outside `/usr/include` and `/usr/lib`, and the result is
+bound to that host.
+
+R itself sets `R_ZIG_LIBS`, `R_ZIG_CONFIGURE`, `R_ZIG_C_STD` and the
+`R_ZIG_*` value holders in `etc/Renviron` for rzig; they are not
+switches.
+
+Removed in build 18: `R_ZIG_SYSTEM_LIBS` (the distribution's libraries
+in `/usr`, linux): set, rzig warns once per command that it has no
+effect; install the library from conda-forge in R's environment or in
+one named by `R_ZIG_EXTRA_ENV`, and on linux set `R_ZIG_ENV_LIBS=1` for
+a C++ library built with libstdc++. `R_ZIG_TOOLCHAIN_HINT` is no longer
+shown by the install preflight. rzig's build option `linux-libcxx` is
+gone: linux C++ is zig's libc++, libstdc++ only under `R_ZIG_ENV_LIBS`.
 
 ## CI
 

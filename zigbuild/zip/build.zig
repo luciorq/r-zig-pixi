@@ -21,13 +21,29 @@
 //! no bzip2 (zbz2err.c is empty without BZIP2_SUPPORT). zipnote, zipsplit
 //! and zipcloak are not built.
 //!
+//! r-zig's patches (patches/*.patch, `patches` below) are applied in Zig
+//! (zigbuild/patcher/patch.zig, the path dependency r_zig_patcher, as
+//! zigbuild/make's are) for Windows, whose code they change, to copies of
+//! the sources they change, which compile in their place; a hunk that does
+//! not apply exactly stops the build. They call zigbuild/winpath's
+//! longpath.zig (the path dependency r_zig_winpath), which the Windows
+//! exe links.
+//!
 //! The target's default is R's floors, as zigbuild/make's: linux glibc
 //! 2.17, macOS 13.0, the GNU ABI on Windows, at the baseline CPU. It links
 //! libc only: glibc on linux, libSystem on macOS, and kernel32, user32
 //! and advapi32 (makefile.gcc's LIBS) and the UCRT on Windows.
 const std = @import("std");
+const patch = @import("r_zig_patcher").patch;
 
 pub const version = "3.0";
+
+/// r-zig's patches, applied in this order for Windows (each file's header
+/// says what and why; zigbuild/toolchain/zip.zig ships them with zip's
+/// licence): paths past MAX_PATH (backlog N15-7).
+pub const patches = [_][]const u8{
+    "patches/0001-long-paths.patch",
+};
 
 /// unix/Makefile's OBJZ (less unix.o and zbz2err.o) and OBJI, which
 /// win32/makefile.gcc's OBJZ1 and OBJZ2 also list.
@@ -148,9 +164,32 @@ pub fn build(b: *std.Build) void {
         // start from its directory), as zigbuild/busybox's autoconf.h
         // wrappers.
         const src_fwd = std.mem.replaceOwned(u8, b.allocator, src_dir, "\\", "/") catch @panic("OOM");
+        // A patched source is its own wrapper: <windows.h>, then its text
+        // after `#line 1 "<path>"`, so __FILE__ is the tarball's path, as
+        // -ffile-prefix-map makes it for the others; its "..." includes
+        // start from its own directory in the tree (-iquote).
+        const patched = applyPatches(b, src_dir) orelse return;
         const gen = b.addWriteFiles();
-        for (common_srcs ++ windows_srcs) |f| _ = gen.add(f, b.fmt("#include <windows.h>\n#include \"{s}/{s}\"\n", .{ src_fwd, f }));
-        mod.addCSourceFiles(.{ .root = gen.getDirectory(), .files = &(common_srcs ++ windows_srcs), .flags = flags.items });
+        for (common_srcs ++ windows_srcs) |f| {
+            if (patched.get(f)) |text| {
+                _ = gen.add(f, b.fmt("#include <windows.h>\n#line 1 \"{s}\"\n{s}", .{ f, text }));
+                const dir = f[0 .. std.mem.lastIndexOfScalar(u8, f, '/') orelse 0];
+                const own = std.mem.concat(b.allocator, []const u8, &.{ flags.items, &.{ "-iquote", b.fmt("{s}/{s}", .{ src_dir, dir }) } }) catch @panic("OOM");
+                mod.addCSourceFiles(.{ .root = gen.getDirectory(), .files = &.{f}, .flags = own });
+            } else {
+                _ = gen.add(f, b.fmt("#include <windows.h>\n#include \"{s}/{s}\"\n", .{ src_fwd, f }));
+                mod.addCSourceFiles(.{ .root = gen.getDirectory(), .files = &.{f}, .flags = flags.items });
+            }
+        }
+        // longpath.zig's functions, which the patches call
+        const longpath = b.createModule(.{
+            .root_source_file = b.dependency("r_zig_winpath", .{}).path("longpath.zig"),
+            .target = target,
+            .optimize = .ReleaseSmall,
+            .link_libc = true,
+            .strip = true,
+        });
+        mod.addObject(b.addObject(.{ .name = "longpath", .root_module = longpath }));
         // ziprc.o: the version resource
         mod.addWin32ResourceFile(.{ .file = src.path(b, "win32/zip.rc"), .include_paths = &.{src.path(b, "win32")} });
         for ([_][]const u8{ "user32", "advapi32" }) |l| mod.linkSystemLibrary(l, .{});
@@ -191,4 +230,39 @@ pub fn build(b: *std.Build) void {
         list.addCheck(.{ .expect_stdout_match = "Total 1 entries" });
         t_step.dependOn(&list.step);
     }
+}
+
+/// `patches` applied to the sources they change: path -> patched text, or
+/// null (the build fails) when one does not apply.
+fn applyPatches(b: *std.Build, src_dir: []const u8) ?std.StringHashMapUnmanaged([]const u8) {
+    // The patches read the source tree, which zig's configure cache does
+    // not track.
+    b.graph.poisonCache();
+    var out: std.StringHashMapUnmanaged([]const u8) = .empty;
+    for (patches) |pp| {
+        const text = std.Io.Dir.cwd().readFileAlloc(b.graph.io, b.root.joinString(b.allocator, pp) catch @panic("OOM"), b.allocator, .limited(1 << 20)) catch |err|
+            return fail(b, "zip: cannot read {s} ({t})", .{ pp, err });
+        const files = patch.parse(b.allocator, text) catch |err| return fail(b, "zip: {s} ({t})", .{ pp, err });
+        for (files) |f| {
+            if (out.contains(f.path)) return fail(b, "zip: {s} changes {s} again", .{ pp, f.path });
+            if (!compiledOnWindows(f.path)) return fail(b, "zip: {s} changes {s}, which zip for Windows does not compile", .{ pp, f.path });
+            const original = std.Io.Dir.cwd().readFileAlloc(b.graph.io, b.fmt("{s}/{s}", .{ src_dir, f.path }), b.allocator, .limited(16 << 20)) catch |err|
+                return fail(b, "zip: cannot read {s}/{s} ({t})", .{ src_dir, f.path, err });
+            const patched = patch.apply(b.allocator, original, f) catch |err|
+                return fail(b, "zip: {s} does not apply to {s} ({t})", .{ pp, f.path, err });
+            out.put(b.allocator, f.path, patched) catch @panic("OOM");
+        }
+    }
+    return out;
+}
+
+fn compiledOnWindows(path: []const u8) bool {
+    for (common_srcs ++ windows_srcs) |f| if (std.mem.eql(u8, f, path)) return true;
+    return false;
+}
+
+fn fail(b: *std.Build, comptime fmt: []const u8, args: anytype) ?std.StringHashMapUnmanaged([]const u8) {
+    std.debug.print("error: " ++ fmt ++ "\n", args);
+    b.getInstallStep().dependOn(&b.addFail("zip's patches").step);
+    return null;
 }

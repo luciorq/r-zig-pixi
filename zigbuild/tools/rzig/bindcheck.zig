@@ -71,6 +71,11 @@ const LC_DYLD_INFO_ONLY: u32 = 0x80000022;
 const LC_DYLD_EXPORTS_TRIE: u32 = 0x80000033;
 const LC_DYLD_CHAINED_FIXUPS: u32 = 0x80000034;
 const LC_BUILD_VERSION: u32 = 0x32;
+const LC_LOAD_DYLIB: u32 = 0xC;
+const LC_LOAD_WEAK_DYLIB: u32 = 0x80000018;
+const LC_REEXPORT_DYLIB: u32 = 0x8000001F;
+const LC_LAZY_LOAD_DYLIB: u32 = 0x20;
+const LC_LOAD_UPWARD_DYLIB: u32 = 0x80000023;
 const S_NON_LAZY_SYMBOL_POINTERS: u8 = 0x6;
 const S_LAZY_SYMBOL_POINTERS: u8 = 0x7;
 const S_SYMBOL_STUBS: u8 = 0x8;
@@ -191,6 +196,9 @@ pub const Image = struct {
     symtab: ?[4]u32 = null,
     /// LC_BUILD_VERSION's tools, as `<tool>-<x.y.z>`
     tools: []const []const u8,
+    /// the libraries it loads (LC_LOAD_DYLIB and its weak, reexport,
+    /// lazy and upward forms), as named: libcxx_guard.zig's tripwire
+    dylibs: []const []const u8 = &.{},
     base_addr: u64 = 0,
     /// name -> address: the exports trie's regular and weak exports
     exports: std.StringHashMapUnmanaged(u64) = .empty,
@@ -266,6 +274,7 @@ pub fn parse(a: Allocator, d: []const u8) Error!Image {
     var segs: std.ArrayList(Seg) = .empty;
     var sects: std.ArrayList(Sect) = .empty;
     var tools: std.ArrayList([]const u8) = .empty;
+    var dylibs: std.ArrayList([]const u8) = .empty;
     var p: u64 = 32;
     for (0..ncmds) |_| {
         const cmd = try le(u32, d, p);
@@ -309,6 +318,15 @@ pub fn parse(a: Allocator, d: []const u8) Error!Image {
                     try tools.append(a, try std.fmt.allocPrint(a, "{s}-{d}.{d}.{d}", .{ toolName(a, tool) catch "tool", ver >> 16, (ver >> 8) & 0xFF, ver & 0xFF }));
                 }
             },
+            LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB => {
+                // dylib_command: the name's offset in the command, the
+                // name NUL-terminated within it
+                const off = try le(u32, d, p + 8);
+                if (off >= size or p + size > d.len) return error.Malformed;
+                const cmd_bytes = d[@intCast(p)..@intCast(p + size)];
+                const end = mem.findScalarPos(u8, cmd_bytes, off, 0) orelse return error.Malformed;
+                try dylibs.append(a, cmd_bytes[off..end]);
+            },
             else => {},
         }
         p += size;
@@ -317,6 +335,7 @@ pub fn parse(a: Allocator, d: []const u8) Error!Image {
     img.segs = segs.items;
     img.sects = sects.items;
     img.tools = tools.items;
+    img.dylibs = dylibs.items;
     for (img.segs) |s| if (s.fileoff == 0 and s.filesize > 0) {
         img.base_addr = s.vmaddr;
         break;

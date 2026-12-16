@@ -302,6 +302,49 @@ pub fn objSuffix(ctx: *Ctx, args: Args) !Args {
     return mem.concat(ctx.arena, []const u8, &.{ args, &.{ "-o", try ctx.fmt("{s}.o", .{stem}) } });
 }
 
+/// clang's CodeView S_OBJNAME record in a COFF object's .debug$S names
+/// the object zig compiled, zig's temporary <cache>/tmp/<16 hex>-a.obj,
+/// even with -g0, and prefix maps do not reach it (zig rejects
+/// -gno-codeview): two compiles of one source differ when zig's cache was
+/// emptied between them, or in two directories (register ZT-113, T83;
+/// feat-just-works F65, F67). A DLL drops the record; an object or a
+/// static library keeps it. So a compile names the object after its
+/// output's base name, `-Xclang -object-file-name=<base name of -o>`
+/// (register M-7 a, flang's FP-53): the same bytes from any directory and
+/// cache, and a name a debugger still shows. The words for after the
+/// caller's (compiler.argv), or none: not a compile to an object (no -c,
+/// or -S, -E, -M, -MM), no output named (several sources, after
+/// objSuffix), a plain assembler input (`.s`, `-x assembler`: clang warns
+/// that the option is unused, an error under -Werror; libs' LZ-30), or
+/// the caller's own -object-file-name.
+pub fn objectName(ctx: *Ctx, args: Args) !Args {
+    var compile = false;
+    for (args, 0..) |x, i| {
+        if (mem.eql(u8, x, "-c")) compile = true;
+        for ([_][]const u8{ "-S", "-E", "-M", "-MM" }) |f| if (mem.eql(u8, x, f)) return &.{};
+        if (mem.find(u8, x, "-object-file-name") != null) return &.{};
+        if (mem.eql(u8, x, "-xassembler") or (mem.eql(u8, x, "assembler") and i > 0 and mem.eql(u8, args[i - 1], "-x"))) return &.{};
+    }
+    if (!compile) return &.{};
+    var it = cmdline.inputs(args);
+    while (it.next()) |i| if (mem.endsWith(u8, args[i], ".s")) return &.{};
+    const out = outputName(args) orelse return &.{};
+    const base = cmdline.baseName(out);
+    if (base.len == 0) return &.{};
+    return ctx.arena.dupe([]const u8, &.{ "-Xclang", try ctx.fmt("-object-file-name={s}", .{base}) });
+}
+
+/// The output a command names: the first standalone `-o`'s value, else a
+/// joined `-o<file>`; null when it names none.
+fn outputName(args: Args) ?[]const u8 {
+    if (cmdline.outputIndex(args)) |i| return if (i + 1 < args.len) args[i + 1] else null;
+    for (args, 0..) |x, i| {
+        if (i > 0 and cmdline.takesValue(args[i - 1])) continue;
+        if (x.len > 2 and mem.startsWith(u8, x, "-o") and !mem.startsWith(u8, x, "-obj")) return x[2..];
+    }
+    return null;
+}
+
 /// The caller's -I<dir> and -I <dir> where <dir> is zig-libs or below it
 /// become -idirafter <dir>, in place: zig-libs' headers are searched after
 /// zig's own MinGW and libc++ headers, as environment.zig's flags put
@@ -446,7 +489,6 @@ const zig_runtimes = std.StaticStringMap(void).initComptime(.{
 /// Windows), the first that holds std/std.zig; null for `python3 -m
 /// ziglang` or a zig with neither beside it. The link trace's zigServes
 /// reads it, and windres' INCLUDE (binutils.zig's zigHeaders).
-/// libcxx_mirror.zig has its own (ZIG_LIB_DIR, else conda's layout).
 pub fn zigLibDir(ctx: *Ctx) !?[]const u8 {
     if (ctx.getenv("ZIG_LIB_DIR")) |d| return d;
     const argv = ctx.zig orelse return null;
@@ -734,6 +776,40 @@ test "objSuffix: gcc's .o for -c without -o" {
         &.{ "-c", "-" },
         &.{ "-c", "a.o" },
     }) |args| try expectArgs(args, try objSuffix(&f.ctx, args));
+}
+
+test "objectName: -object-file-name=<base name of -o> on a compile to an object (M-7 a, ZT-113)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    const c = &f.ctx;
+    try expectArgs(&.{ "-Xclang", "-object-file-name=a.o" }, try objectName(c, &.{ "-O2", "-c", "a.c", "-o", "a.o" }));
+    // the base name, either separator; a joined -o; -o before -c; C++, .S
+    try expectArgs(&.{ "-Xclang", "-object-file-name=b.o" }, try objectName(c, &.{ "-c", "src/a.c", "-o", "C:\\x y\\obj/b.o" }));
+    try expectArgs(&.{ "-Xclang", "-object-file-name=b.o" }, try objectName(c, &.{ "-c", "a.c", "-oobj\\b.o" }));
+    try expectArgs(&.{ "-Xclang", "-object-file-name=f.o" }, try objectName(c, &.{ "-o", "f.o", "-std=gnu++17", "-c", "f.cpp" }));
+    try expectArgs(&.{ "-Xclang", "-object-file-name=s.o" }, try objectName(c, &.{ "-c", "s.S", "-o", "s.o" }));
+    // -MF's and -Xlinker's values are no output; -MD and -MMD compile
+    try expectArgs(&.{ "-Xclang", "-object-file-name=a.o" }, try objectName(c, &.{ "-MMD", "-MF", "-o", "-c", "a.c", "-o", "a.o" }));
+    // after objSuffix: a -c without -o names <stem>.o
+    try expectArgs(&.{ "-Xclang", "-object-file-name=libquickjs.o" }, try objectName(c, try objSuffix(c, &.{ "-O2", "-c", "libquickjs.c" })));
+    // links, other modes, no output, plain assembler, the caller's own
+    for ([_]Args{
+        &.{ "-shared", "-o", "p.dll", "a.o" },
+        &.{ "-o", "prog.exe", "a.c" },
+        &.{ "-E", "-c", "a.c", "-o", "a.i" },
+        &.{ "-E", "-xc", "-DRC_INVOKED", "r.rc", "-o", "r.i" },
+        &.{ "-S", "-c", "a.c", "-o", "a.s" },
+        &.{ "-M", "-c", "a.c" },
+        &.{ "-MM", "-c", "a.c" },
+        &.{ "-c", "a.c", "b.c" },
+        &.{ "-c", "a.s", "-o", "a.o" },
+        &.{ "-x", "assembler", "-c", "a.asm", "-o", "a.o" },
+        &.{ "-xassembler", "-c", "a.asm", "-o", "a.o" },
+        &.{ "-Xclang", "-object-file-name=mine.obj", "-c", "a.c", "-o", "a.o" },
+        &.{ "-c", "a.c", "-o" },
+        &.{"--version"},
+    }) |args| try expectArgs(&.{}, try objectName(c, args));
 }
 
 test "exeSuffix: gcc's .exe for an executable named without an extension" {

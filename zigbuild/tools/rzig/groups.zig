@@ -37,18 +37,14 @@
 //!   flang-rt-zig, B9), the OpenMP files (C19) and on linux libstdc++'s
 //!   headers (feat-linux-libstdcxx: linux C++ compiles with
 //!   R_ZIG_ENV_LIBS on use them since b16 T9, B16-D54, libstdcxx.zig;
-//!   an rzig built with -Dlinux-libcxx=false, every one; conda's r-zig-compilers depends on
+//!   conda's r-zig-compilers depends on
 //!   libstdcxx-devel_linux-*, the pip wheel and the archive carry them
 //!   in libstdcxx/). extras holds cmake
 //!   (Kitware's release archive), R-<ver>-<plat>-extras.tar.gz (.zip on
 //!   Windows); conda's r-zig-extras depends on conda-forge's cmake, and
 //!   the r-zig-extras wheel, which holds no file, on PyPI's cmake
 //!   (b15-wheel W4).
-//!
-//! rzig does not read R_ZIG_TOOLCHAIN_HINT. Nothing writes it since phase
-//! 4, which ships rzig with R on every channel (B19, B35). The preflight
-//! (patch 0009) shows a user's own value after rzig's text when the check
-//! exits 127 (PHASE3 C8; PHASE4 open point B b).
+
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;

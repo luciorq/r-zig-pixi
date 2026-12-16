@@ -19,9 +19,8 @@
 //!    directory each compile runs in (R CMD INSTALL compiles in the
 //!    package's src/), not the one it was set in.
 //!
-//! 3. (Retired in build 14: R_ZIG_FALLBACK_SOFT, CRAN's Rtools45 aarch64
-//!    library tree after every environment on Windows on ARM. zig-*
-//!    packages serve those libraries now; b14-rhtslib.)
+//! 3. (Retired in build 14: a Windows on ARM library tree after every
+//!    environment. zig-* packages serve those libraries now; b14-rhtslib.)
 //!
 //! 4. zig-libs, every OS: an environment's (1, 2) static libraries
 //!    built with zig (C++ with libc++) by libs-zig-pixi (its zig-* conda
@@ -188,8 +187,8 @@ pub fn zigLibs(ctx: *Ctx, parent: Env) !?Env {
 /// rzig's own directory, where the toolchain's groups are (R_HOME/bin/
 /// toolchain when it is installed): zig/, flang/, openmp/. The copy in
 /// the build tools' R_HOME/bin/toolchain/usr/bin, Windows' dlltool.exe
-/// (build.zig's installRzig: rustc runs a windows-gnu crate's dlltool from
-/// PATH, b15-langs Q2 A), is rzig of R_HOME/bin/toolchain too, so it finds
+/// (the toolchain build's installDlltool: rustc runs a windows-gnu crate's
+/// dlltool from PATH, b15-langs Q2 A), is rzig of R_HOME/bin/toolchain too, so it finds
 /// the same zig and environment. null when the OS would not say where
 /// rzig is.
 pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
@@ -424,7 +423,7 @@ test "zig-libs on Windows: <dir>/zig-libs/<triple> before its environment, never
     try expectEnvs(&f, &.{ own_x64, env });
 }
 
-test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS (and R_ZIG_SYSTEM_LIBS on linux) drops them (b16 T9)" {
+test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS drops them (b16 T9)" {
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
     defer f.deinit();
@@ -457,25 +456,24 @@ test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS (
         // never conda (no rpath into it), even inside a conda env
         try testing.expect(!got[2].conda);
         // the switch: build 15's list, whatever is installed
-        for ([_][]const u8{ "R_ZIG_ENV_LIBS", "R_ZIG_SYSTEM_LIBS" }) |v| {
-            try f.env.put(v, "1");
-            try expectEnvs(&f, &.{ tree, env });
-            _ = f.env.swapRemove(v);
-        }
+        try f.env.put("R_ZIG_ENV_LIBS", "1");
+        try expectEnvs(&f, &.{ tree, env });
+        _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
+        // R_ZIG_SYSTEM_LIBS is gone (ENV-1 E3): zig-libs stay
+        try f.env.put("R_ZIG_SYSTEM_LIBS", "1");
+        try expectEnvs(&f, &.{ tz, tree, ez, env });
+        _ = f.env.swapRemove("R_ZIG_SYSTEM_LIBS");
     }
     f.ctx.arch = .x86_64;
-    // macOS: <arch>-macos; R_ZIG_SYSTEM_LIBS is linux's alone
+    // macOS: <arch>-macos
     f.ctx.os = .macos;
     try expectEnvs(&f, &.{ tree, env });
     try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-macos/lib");
     const mz: Env = .{ .dir = f.path("tree/zig-libs/x86_64-macos"), .conda = false };
     try expectEnvs(&f, &.{ mz, tree, env });
-    try f.env.put("R_ZIG_SYSTEM_LIBS", "1");
-    try expectEnvs(&f, &.{ mz, tree, env });
     try f.env.put("R_ZIG_ENV_LIBS", "1");
     try expectEnvs(&f, &.{ tree, env });
     _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
-    _ = f.env.swapRemove("R_ZIG_SYSTEM_LIBS");
     // the extra environment is R's own: its zig-libs once
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("tree"));
     try expectEnvs(&f, &.{ mz, tree });
@@ -485,7 +483,7 @@ test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS (
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 
-test "zig-libs before the extra environment, on Windows on ARM; R_ZIG_FALLBACK_SOFT no longer read" {
+test "zig-libs before the extra environment, on Windows on ARM" {
     var f: testutil.Fixture = undefined;
     try f.init(.windows);
     defer f.deinit();
@@ -494,11 +492,8 @@ test "zig-libs before the extra environment, on Windows on ARM; R_ZIG_FALLBACK_S
     try f.tmp.dir.createDirPath(testing.io, "env/Library/lib/R/bin/toolchain");
     try f.tmp.dir.createDirPath(testing.io, "env/Library/zig-libs/aarch64-windows-gnu/lib");
     try f.tmp.dir.createDirPath(testing.io, "extra/Library");
-    try f.tmp.dir.createDirPath(testing.io, "rtools/lib");
     f.ctx.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("extra"));
-    // retired in build 14 (b14-rhtslib): a tree it names is no environment
-    try f.env.put("R_ZIG_FALLBACK_SOFT", f.path("rtools"));
     try expectEnvs(&f, &.{
         .{ .dir = f.path("env/Library/zig-libs/aarch64-windows-gnu"), .conda = false },
         .{ .dir = f.path("env/Library"), .conda = false },

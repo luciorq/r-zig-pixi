@@ -147,4 +147,5 @@ off).
 | B17-U-BLAS | an OpenBLAS of our own | a zig-openblas after one R ships; b in wave 17; c keep conda-forge's | a | user, 2026-12-09 |
 | B17-U-BLAS-T | its threading | a measure pthreads and OpenMP first; b pthreads only; c OpenMP only | a | user, 2026-12-09 |
 | WHEEL-1 | the wheel and OpenMP | a prototype and measure (section 1); b switch to slim with OpenMP without the embedded tests; c keep minimal | a | user, 2026-12-09 |
+| WHEEL-1 result | OpenMP in the wheels, after the measurement (V, 2026-12-14: linux-64 rpy2 + torch/scikit-learn 10/10 ok, their OpenMP is libgomp; osx-arm64: py-first segfault 5/5, R-first OMP Error #15 abort, also with OMP_NUM_THREADS=1: torch and scikit-learn bundle LLVM libomps) | 1 linux slim with OpenMP, macOS (and Windows) minimal; 2 OpenMP everywhere + KMP_DUPLICATE_LIB_OK docs; 3 OpenMP off everywhere; 4 preload R's libomp at Python start | 1 | user, 2026-12-14 |
 | libs D241 | zig-openblas's form | six subdirs, shared, pthreads and OpenMP variants, Fortran Reference LAPACK (libs' user, 2026-12-04) | as listed | libs-zig-pixi's user, 2026-12-09 |

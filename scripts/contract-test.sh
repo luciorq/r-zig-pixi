@@ -85,8 +85,7 @@ mkdir -p "$LIB"
 # build (tier1.zig), each install's objects and library in its build
 # root, gone with it; zig cc keeps its objects in env.sh's global cache
 # (env.sh's ZIG_LOCAL_CACHE_DIR would be zig cc's cache instead)
-# [phase3-P3-6]. rzig's own cache (archive copies, the libc++ mirror;
-# the link objects are R_HOME/bin/toolchain's, feat-r-home-link-objects)
+# [phase3-P3-6]. rzig's own cache (archive copies; the link objects are R_HOME/bin/toolchain's, feat-r-home-link-objects)
 # stays in the workspace, as env.sh's zig caches do, not under $HOME
 # [code-contract-home-cache]: XDG_CACHE_HOME names it on every OS
 # (cache.zig's root reads it first). It also moves the XDG caches of the
@@ -282,8 +281,7 @@ grep -q '^contract program ran to the end$' "$LIB/contract.out" || { echo "error
 
 # Run-time compiles with no make (feat-shlib-rzig-build, patch 0013's one
 # hook in .shlib_internal; Cc1, Cc6): the base tree (env.sh's
-# R_HOME_DIR), which has no build tools (on Windows rzig as
-# usr/bin/dlltool.exe, base_extra_files), with the packages installed
+# R_HOME_DIR), which has no build tools, with the packages installed
 # above (R_LIBS), under env -i as pkg-parity's no-make install: zig
 # through ZIG_BIN, with env.sh's global cache and rzig's cache above
 # (XDG_CACHE_HOME), and on PATH only a directory holding sh, flang and,
@@ -338,13 +336,13 @@ else
 fi
 # R_ZIG_ENV_LIBS is a library-wide setting (rzig's envlibs.zig; b16 T9):
 # the run below uses $LIB's packages, so it compiles under the same one
-# (without it, an rzig built with linux-libcxx mixed libc++ code with
-# $LIB's libstdc++ Rcpp and the first exception aborted R)
+# (without it, rzig mixed libc++ code with $LIB's libstdc++ Rcpp and the
+# first exception aborted R)
 [ -z "${R_ZIG_ENV_LIBS:-}" ] || nm_env+=(R_ZIG_ENV_LIBS="$R_ZIG_ENV_LIBS")
 test -x "$base_rscript" || { echo "error: no base tree at $R_HOME_DIR: run 'pixi run build'" >&2; exit 1; }
-# the base alone: no build tools in bin/toolchain/usr, where Windows'
-# base has only rzig as usr/bin/dlltool.exe (base_extra_files; b15-langs
-# Q2 A) and the others nothing
+# the base alone: no build tools in bin/toolchain/usr (base_extra_files
+# names none there; Windows' rzig as usr/bin/dlltool.exe is the
+# build-tools group's since backlog N15-17)
 if [ -e "$R_HOME_DIR/bin/toolchain/usr" ]; then
   got="$(cd "$R_HOME_DIR/bin/toolchain" && find usr ! -type d | LC_ALL=C sort | tr '\n' ' ')"
   want="$(printf '%s\n' $(base_extra_files) | grep '^usr/' | LC_ALL=C sort | tr '\n' ' ')" || true
@@ -489,15 +487,17 @@ if [ -n "${R_ZIG_EXTRA_ENV:-}" ]; then
 fi
 # macOS: static libc++ (decided 2026-09-30): no compiled package may
 # depend on a shared C++ runtime. zig links its own libc++ statically, but
-# conda-forge's zig switches to a shared one whenever a libc++ sits beside
-# it (always in a macOS conda env); rzig (R_HOME/bin/toolchain's zig-cc
-# and zig-cxx) defeats that with a ZIG_LIB_DIR mirror.
-# linux: gcc's libstdc++ for all C++ (feat-linux-libstdcxx): no package
-# needs libc++ or leaves a std::__1 (libc++) symbol undefined, and the C++
-# ones (Rcpp, minqa) need libstdc++.so.6, R's runtime. An rzig built with
-# linux-libcxx (b16 T9, B16-X1; R_ZIG_ENV_LIBS off): zig's static libc++
-# instead, as on macOS, and no package needs libstdc++.so.6
-# (verify-helpers.sh's linux_cxx_mode, libcxx_static_wrong).
+# conda-forge's zig switches to a shared one when ZIG_LIBCXX=shared
+# reaches it (its activation sets that under CONDA_BUILD); rzig
+# (R_HOME/bin/toolchain's zig-cc and zig-cxx) removes the variable for
+# zig and fails a link whose image loads a shared libc++
+# (libcxx_guard.zig, M-16).
+# linux: zig's static libc++ (b16 T9, B16-X1), as on macOS: no package
+# needs libstdc++.so.6. Under R_ZIG_ENV_LIBS, gcc's libstdc++ for all C++
+# (feat-linux-libstdcxx): no package needs libc++ or leaves a std::__1
+# (libc++) symbol undefined, and the C++ ones (Rcpp, minqa) need
+# libstdc++.so.6, R's runtime (verify-helpers.sh's linux_cxx_mode,
+# libcxx_static_wrong).
 if [ "$OS" = linux ]; then
   LINUX_CXX="$(linux_cxx_mode "$(dirname "$R_BIN")/toolchain/zig-cc")"
   bad=""

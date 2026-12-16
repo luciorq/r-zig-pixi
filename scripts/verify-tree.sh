@@ -19,7 +19,8 @@
 #     feat-r-home-link-objects), nothing else:
 #     the groups' files are the toolchain tree's (feat-standalone-toolchain
 #     B19, B30; verify-toolchain.sh), a conda env's Windows usr/
-#     excepted; Windows also rzig as usr/bin/dlltool.exe (b15-langs Q2 A);
+#     excepted (r-zig-build-tools'), whose usr/bin/dlltool.exe is rzig
+#     (b15-langs Q2 A; the toolchain build's since backlog N15-17);
 #   - Makeconf names no build path and has no rpath; CPPFLAGS and LDFLAGS
 #     are empty; FLIBS is the bare -lflang_rt.runtime; FC is zig-fc;
 #     LIBS names only -lm, -ldl, -lrt and -lpthread (b15-wheel W1); unix:
@@ -131,8 +132,8 @@
 # installs into build/testlib-*, pkg-parity runs the base's R in place
 # for its no-make install, into its own library, writing nothing under
 # $PREFIX [phase3-P3-5, coverage-3], hermetic works on a copy.)
-# Shared helpers (rpaths_of, needed_of, cxx_deps, minos_over_floor,
-# win_system_dll): verify-helpers.sh; MACOS_MIN, macho_minos, version_gt:
+# Shared helpers (needed_of, cxx_deps, minos_over_floor):
+# verify-helpers.sh; MACOS_MIN, macho_minos, version_gt:
 # env.sh.
 . "$(dirname "$0")/env.sh"
 . "$(dirname "$0")/verify-helpers.sh"
@@ -144,19 +145,36 @@ test -d "$TREE/$rh" || { echo "error: no R tree at $TREE ($rh missing): run 'pix
 TREE="$(cd "$TREE" && pwd)"
 echo "== verifying the installed tree $TREE ($OS/$FLAVOR)"
 
-# The reader needed_of and rpaths_of use (verify-helpers.sh), as
-# verify-toolchain.sh checks it: without it they print nothing, and the
-# rpath, DT_NEEDED and load command closures below would pass unread
-# (b14-review B9); the libomp check would fail with the wrong cause.
+# The reader needed_of uses (verify-helpers.sh), as verify-toolchain.sh
+# checks it: without it it prints nothing, and the C++ runtime, libomp
+# and private TLS checks below would read no library (b14-review B9).
+# The closure itself is runtime_manifest's, which reads the files.
 case "$OS" in linux) tree_reader=patchelf ;; macos) tree_reader=otool ;; *) tree_reader=llvm-objdump ;; esac
-tree_unread=""
 if ! command -v "$tree_reader" > /dev/null 2>&1; then
-  cannot_check "$tree_reader unavailable; the tree's libraries and rpaths not checked"
-  tree_unread=" ($tree_reader unavailable: NOT read)"
+  cannot_check "$tree_reader unavailable; the tree's C++ runtime, libomp and TLS libraries not checked"
 fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+
+# runtime_manifest: the libraries every binary of the tree names, each
+# resolved as the loader does, checked against the OS's expect file
+# (zigbuild/tools/runtime_manifest.zig, zigbuild/tools/runtime-expect/;
+# w18 G3) and written as RUNTIME.json to $RUNTIME_JSON (default
+# build/runtime/<flavor>/RUNTIME.json). It reads the files itself, so it
+# needs no patchelf, otool or llvm-objdump. A conda env: R_HOME's
+# binaries only (the env's other packages are conda-forge's).
+runtime_manifest() {
+  local tree="$TREE" expect="$ROOT/zigbuild/tools/runtime-expect/$OS.txt"
+  local out="${RUNTIME_JSON:-$ROOT/build/runtime/$FLAVOR/RUNTIME.json}"
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+  if command -v cygpath > /dev/null 2>&1; then
+    tree="$(cygpath -m "$tree")"; expect="$(cygpath -m "$expect")"; out="$(cygpath -m "$out")"
+  fi
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- "$tree" --os "$OS" \
+    --expect "$expect" ${conda_tree:+--scan "$rh"} --out "$out") ||
+    { echo "error: the tree's libraries (runtime_manifest's errors above)" >&2; exit 1; }
+}
 
 # What a tree that is not a conda env carries from the env: the runtime
 # data build.zig installs (installEnvRuntime) and the shared libraries
@@ -203,6 +221,13 @@ for t in $tc_names; do
     exit 1
   fi
 done
+# rzig as R CMD's patch on linux and macOS (base_extra_files; build.zig's
+# rcmd_tools_dir; wave 18 G7): the same rzig
+case "$PLAT" in
+  linux-*|osx-*)
+    same_rzig "$TREE/$tc_dir/rcmd/patch" "$TREE/$tc_dir/${tc_names%% *}" ||
+      { echo "error: $tc_dir/rcmd/patch is missing or not the same rzig as the rest (wave 18 G7)" >&2; exit 1; } ;;
+esac
 
 # No utils/iconvlist on any OS: iconvlist() returns the linked converter's
 # own list (HAVE_ICONVLIST, which build.zig requires of every config), and
@@ -221,8 +246,7 @@ fi
 # removes a file, so a tree built before phase 3 still has the files that
 # left it (PHASE3 C25).
 # The base's own extra files (base_extra_files: linux's libstdc++ shims
-# in libstdcxx-shim/, feat-linux-libstdcxx; Windows' usr/bin/dlltool.exe,
-# rzig, b15-langs Q2 A) are checked by name below.
+# in libstdcxx-shim/, feat-linux-libstdcxx) are checked by name below.
 lo="$(link_object)"
 extra_dirs=" $(base_extra_dirs) "
 bad=""
@@ -246,9 +270,6 @@ fi
 # a missing directory fails find, and under set -e and pipefail the
 # assignment would end the script before the message below.
 for d in $(base_extra_dirs); do
-  # a conda env's usr/ is r-zig-build-tools' (its tools, and rzig's
-  # dlltool.exe, which it carries; the Rust check below looks at that)
-  if [ -n "$conda_tree" ] && [ "$OS" = windows ] && [ "$d" = usr ]; then continue; fi
   got="$(cd "$TREE/$tc_dir" && find "$d" -type f 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')" || true
   want="$(printf '%s\n' $(base_extra_files) | grep "^$d/" | LC_ALL=C sort | tr '\n' ' ')" || true
   if [ "$got" != "$want" ]; then
@@ -277,7 +298,6 @@ if [ -n "$lo" ]; then
 fi
 extra_files="$(base_extra_files)"
 extra_what="the libstdc++ shims"
-[ "$OS" != windows ] || extra_what="rzig, rustc's dlltool"
 echo "== compilers verified: $tc_dir/{${tc_names// /,}} are rzig${lo:+, $tc_dir/$lo is its link object}${extra_files:+, $tc_dir/{${extra_files// /,}\} $extra_what}, and nothing else is there"
 
 # R's target, named on every command rzig runs, every OS
@@ -299,8 +319,7 @@ case "$PLAT" in
   *) echo "error: no target known for platform $PLAT" >&2; exit 1 ;;
 esac
 # dry_argv <tool> <args...>: the command's words, one per line
-# (less the ZIG_LIB_DIR= line rzig prints before zig's on macOS)
-dry_argv() { (cd "$WORK" && RZIG_PRINT_ARGV=1 "$TREE/$tc_dir/$1" "${@:2}") | tr -d '\r' | grep -v '^ZIG_LIB_DIR='; }
+dry_argv() { (cd "$WORK" && RZIG_PRINT_ARGV=1 "$TREE/$tc_dir/$1" "${@:2}") | tr -d '\r'; }
 # has_target <words>: `-target` then $want_t, once, before any other -target
 has_target() { printf '%s\n' "$1" | awk -v t="$want_t" '$0 == "-target" { n++; if (n == 1) { getline v; ok = (v == t) } } END { exit !(ok && n == 1) }'; }
 if [ "$OS" = windows ]; then
@@ -525,12 +544,6 @@ if [ "$OS" = windows ]; then
   zl_own=$(tr -d '\r' < "$TREE/$rh/etc/r-zig.cmake" | grep -nF -- "/zig-libs/$zl_triple\")" | head -1)
   case "$zl_own" in *'${_r_zig_env}/zig-libs/'*) ;; *) bad="$bad
   $rh/etc/r-zig.cmake adds R_ZIG_EXTRA_ENV's zig-libs before R's own env's" ;; esac
-  # and no R_ZIG_FALLBACK_SOFT tree any more (retired in build 14,
-  # b14-rhtslib U3; a win-arm64 file had it until then)
-  if grep -q R_ZIG_FALLBACK_SOFT "$TREE/$rh/etc/r-zig.cmake" 2>/dev/null; then
-    bad="$bad
-  $rh/etc/r-zig.cmake still reads R_ZIG_FALLBACK_SOFT (retired in build 14)"
-  fi
   # and R's compilers for a build that names none (b15-stress F25)
   { has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_C_COMPILER "${_r_zig_tc}/gcc.exe")' &&
     has_line "$TREE/$rh/etc/r-zig.cmake" '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/g++.exe")' &&
@@ -546,8 +559,8 @@ else
   done
   # zig-libs (b16 T9, B16-D49, B16-D56): etc/Rcmd_environ, which bin/Rcmd
   # sources for every R CMD and plain R sessions never read, gives R CMD
-  # R_ZIG_LIBS, zig-libs' .pc files first, unless R_ZIG_ENV_LIBS (linux:
-  # or R_ZIG_SYSTEM_LIBS) is on, and its bin (tools: xz), then
+  # R_ZIG_LIBS, zig-libs' .pc files first, unless R_ZIG_ENV_LIBS is on,
+  # and its bin (tools: xz), then
   # R_ZIG_EXTRA_ENV's, after R's own tools (etc/Renviron's) and before the
   # rest of PATH, also under the switch (wave 17, M2 b, D2; as Windows'),
   # each only when the directory exists; the *-config shims last;
@@ -560,7 +573,6 @@ else
   esac
   rce="$TREE/$rh/etc/Rcmd_environ"
   rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}"; do'
-  [ "$OS" = linux ] && rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}" "${R_ZIG_SYSTEM_LIBS}"; do'
   for l in "R_ZIG_LIBS=\"\${R_HOME}/../../zig-libs/$zl_triple\"" '_rz_on=' "$rz_for" \
     '  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac' 'done' \
     'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then' \
@@ -597,11 +609,14 @@ else
   rz_d="$(mktemp -d)"
   mkdir -p "$rz_d/lib/R" "$rz_d/zig-libs/$zl_triple/lib/pkgconfig" "$rz_d/zig-libs/$zl_triple/bin"
   rz_z="$rz_d/lib/R/../../zig-libs/$zl_triple"
+  # R CMD's own tools (rzig as patch), first on every R CMD PATH below,
+  # once (wave 18 G7, decision D2 b)
+  rz_r="$rz_d/lib/R/bin/toolchain/rcmd"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_z/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_r:$rz_z/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z|unset|$rz_z/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_z|unset|$rz_r:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"
   # R_ZIG_EXTRA_ENV's zig-libs .pc files after R's own (wave 17: the
   # compile tree, whose R_HOME has no zig-libs beside it), once
@@ -615,34 +630,37 @@ else
   rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "${PKG_CONFIG_PATH-unset}"' sh "$rce")
   [ "$rz_got" = unset ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV and R_ZIG_ENV_LIBS=1 gives R CMD '$rz_got'"
-  # and its tools, once, before the rest of PATH, also under the switch
-  # (M2 b, D2)
+  # and its tools, once, before the rest of PATH (M2 b, D2); not under
+  # the switch, whose tools are the environments' (w18 M1 F3: protoc)
   mkdir -p "$rz_d/x/zig-libs/$zl_triple/bin"
-  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "/R/bin/toolchain/rcmd:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin gives R CMD PATH '$rz_got'"
+  rz_got=$(env -i R_HOME=/R PATH=/p R_ZIG_EXTRA_ENV="$rz_d/x" R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "/R/bin/toolchain/rcmd:/p" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV's zig-libs bin and R_ZIG_ENV_LIBS=1 gives R CMD PATH '$rz_got'"
   # after etc/Renviron's tools: R's own tools, R's env's zig-libs bin,
   # R_ZIG_EXTRA_ENV's, the rest (as Windows' Rcmd_environ)
   rz_t="$rz_d/lib/R/bin/toolchain/usr/bin:$rz_d/lib/R/bin/toolchain/cmake/bin:/T/lib/R/bin/toolchain/usr/bin"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" R_ZIG_TOOLCHAIN_ROOT=/T PATH="$rz_t:/p" R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ after etc/Renviron's tools gives R CMD PATH '$rz_got'"
   # PATH that is the tools alone, and an empty PATH: no empty element
   # (SEC-1)
   rz_got=$(env -i R_HOME="$rz_d/lib/R" R_ZIG_TOOLCHAIN_ROOT=/T PATH="$rz_t" R_ZIG_EXTRA_ENV="$rz_d/x" "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_t:$rz_z/bin:$rz_d/x/zig-libs/$zl_triple/bin" ] || bad="$bad
   $rh/etc/Rcmd_environ with PATH = etc/Renviron's tools alone gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH= "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z/bin" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_z/bin" ] || bad="$bad
   $rh/etc/Rcmd_environ with an empty PATH gives R CMD PATH '$rz_got'"
   rm -rf "$rz_d/x/zig-libs/$zl_triple/bin"
   # the *-config shims (B16-D69): last on R CMD's PATH, not under the switch
   mkdir -p "$rz_d/lib/R/share/zig-config"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_z/bin:/p" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config and R_ZIG_ENV_LIBS=yes gives R CMD PATH '$rz_got'"
   # the switch on: `rzig zlib-pc`'s directory (zig-zlib's zlib.pc alone)
   # first on PKG_CONFIG_PATH, once; nothing with the switch off (D10)
@@ -656,14 +674,43 @@ else
   case ":$rz_got:" in *":$rz_d/zpc:"*) bad="$bad
   $rh/etc/Rcmd_environ without the switch puts rzig zlib-pc's directory on PKG_CONFIG_PATH: '$rz_got'" ;; esac
   rm -rf "$rz_d/lib/R/bin/toolchain" "$rz_d/zpc"
+  # PKG_CONFIG_LIBDIR (w18 M3 a): zig-libs', R's prefix's and
+  # R_ZIG_EXTRA_ENV's .pc directories, never the host's; under the switch
+  # the environments' alone; a user's own value wins; once
+  rz_p="$rz_d/lib/R/../.."
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; . "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_z/lib/pkgconfig:$rz_p/lib/pkgconfig:$rz_p/share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_EXTRA_ENV=/x "$rz_sh" -c '. "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_z/lib/pkgconfig:/x/zig-libs/$zl_triple/lib/pkgconfig:$rz_p/lib/pkgconfig:$rz_p/share/pkgconfig:/x/lib/pkgconfig:/x/share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_EXTRA_ENV gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_EXTRA_ENV=/x R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_p/lib/pkgconfig:$rz_p/share/pkgconfig:/x/lib/pkgconfig:/x/share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=1 gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  for v_ in /usr/lib/x86_64-linux-gnu/pkgconfig ""; do
+    rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_LIBDIR="$v_" "$rz_sh" -c '. "$1"; echo "${PKG_CONFIG_LIBDIR-unset}"' sh "$rce")
+    [ "$rz_got" = "$v_" ] || bad="$bad
+  $rh/etc/Rcmd_environ replaces the user's PKG_CONFIG_LIBDIR '$v_' with '$rz_got'"
+  done
   for n_ in libpng gdal geos xml2 freetype; do
     f_="$TREE/$rh/share/zig-config/$n_-config"
     [ -x "$f_" ] && sh -n "$f_" || bad="$bad
   $rh/share/zig-config/$n_-config missing, not executable or not valid sh"
   done
+  # geos-config's GEOS options (w18 M1 F1: sf, terra and lwgeom link
+  # --clibs; --static-clibs, --includes) and gdal-config's --dep-libs,
+  # answered from pkg-config (a stand-in here)
+  printf '#!/bin/sh\ncase "$1" in --exists) exit 0 ;; --libs) echo "-lgeos_c -lgeos" ;; --variable=includedir) echo /inc ;; *) echo other ;; esac\n' > "$rz_d/pc"
+  chmod +x "$rz_d/pc"
+  rz_got=$(PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/geos-config" --clibs --static-clibs --includes 2>&1)
+  [ "$rz_got" = "-lgeos_c -lgeos -lgeos_c -lgeos /inc" ] || bad="$bad
+  $rh/share/zig-config/geos-config --clibs --static-clibs --includes gives '$rz_got'"
+  rz_got=$(PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/gdal-config" --dep-libs 2>&1)
+  [ "$rz_got" = "-lgeos_c -lgeos" ] || bad="$bad
+  $rh/share/zig-config/gdal-config --dep-libs gives '$rz_got'"
   rm -rf "$rz_d"
   rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
-  [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/p" ] || bad="$bad
+  [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/R/bin/toolchain/rcmd:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ without zig-libs changes R CMD's PKG_CONFIG_PATH or PATH: '$rz_got'"
   # r-zig.cmake: zig-libs on CMAKE_PREFIX_PATH, R's env's first, unless the switch
   has_line "$TREE/$rh/etc/r-zig.cmake" "  list(APPEND CMAKE_PREFIX_PATH \"\${_r_zig_env}/zig-libs/$zl_triple\")" &&
@@ -681,8 +728,13 @@ fi
 # A), each value R's tool unless R_ZIG_CARGO_LINKER, _CC, _CXX or _AR
 # names another: etc/Renviron's lines (Windows: etc/Rcmd_environ's,
 # quoted), on macOS R's floor as MACOSX_DEPLOYMENT_TARGET; Windows also
-# etc/x64/Makevars.site's CARGO_LINKER and rzig as usr/bin/dlltool.exe
-# (installRzig), which rustc runs from Rcmd_environ's PATH.
+# etc/x64/Makevars.site's CARGO_LINKER; and in a conda env with
+# r-zig-build-tools, its usr/bin/dlltool.exe, which rustc runs from
+# Rcmd_environ's PATH, is rzig: the toolchain build's (installDlltool;
+# backlog N15-17), compiled apart from R's rzig, so the check is its
+# --version text, the same as R_HOME/bin/toolchain/dlltool.exe's
+# (binutils.zig: rzig and the zig it was built with). A standalone tree
+# has none: it is the build-tools archive's (verify-toolchain.sh).
 case "$PLAT" in
   linux-64) rts=x86_64_unknown_linux_gnu ;;
   linux-aarch64) rts=aarch64_unknown_linux_gnu ;;
@@ -715,11 +767,18 @@ if [ "$OS" = windows ]; then
   has_line "$site" "$site_line" ||
     bad="$bad
   $rh/etc/x64/Makevars.site lacks: $site_line"
-  # (a conda env has it with r-zig-build-tools only)
-  if [ -z "$conda_tree" ] || [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
-    same_rzig "$TREE/$tc_dir/usr/bin/dlltool.exe" "$TREE/$tc_dir/gcc.exe" ||
-      bad="$bad
-  $tc_dir/usr/bin/dlltool.exe is missing or not rzig"
+  dlltool_note=""
+  if [ -n "$conda_tree" ] && [ -e "$TREE/$tc_dir/usr/bin/dlltool.exe" ]; then
+    dt_want="$("$TREE/$tc_dir/dlltool.exe" --version 2> /dev/null | tr -d '\r')" || true
+    dt_got="$("$TREE/$tc_dir/usr/bin/dlltool.exe" --version 2> /dev/null | tr -d '\r')" || true
+    case "$dt_got" in
+      "GNU-compatible dlltool (rzig, "*) [ "$dt_got" = "$dt_want" ] ||
+        bad="$bad
+  $tc_dir/usr/bin/dlltool.exe --version says '$dt_got', R's rzig '$dt_want'" ;;
+      *) bad="$bad
+  $tc_dir/usr/bin/dlltool.exe is not rzig: --version says '$dt_got'" ;;
+    esac
+    dlltool_note=", and $tc_dir/usr/bin/dlltool.exe is rzig ($dt_got)"
   fi
 fi
 if [ -n "$bad" ]; then
@@ -727,7 +786,7 @@ if [ -n "$bad" ]; then
   exit 1
 fi
 if [ "$OS" = windows ]; then
-  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER), and $tc_dir/usr/bin/dlltool.exe is rzig"
+  echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for ${rts// /, } (R_ZIG_CARGO_* name others), etc/x64/Makevars.site sets CARGO_LINKER to gcc.exe (or R_ZIG_CARGO_LINKER)$dlltool_note"
 else
   echo "== Rust verified: ${file#"$TREE/"} makes R's C compiler cargo's linker and R's compilers cc-rs's for $rts (R_ZIG_CARGO_* name others)$([ "$OS" = macos ] && echo ", MACOSX_DEPLOYMENT_TARGET=13.0")"
 fi
@@ -940,7 +999,9 @@ fi
 if [ -z "$conda_tree" ]; then
   if [ "$OS" = windows ]; then
     lic="Library/share/licenses"
-    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include" fonts)
+    # etc/fonts: winCairo.dll's alias snippet; Library/zig-libs: the
+    # env's zig-libs/<triple> for packages (one R on Windows, WIN-2 a)
+    env_dirs=("$rh/Tcl/bin" "$rh/Tcl/lib" "$rh/Tcl/include" fonts etc/fonts Library/zig-libs)
   else
     lic="share/licenses"
     env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8 fonts)
@@ -1032,6 +1093,39 @@ if [ -z "$conda_tree" ]; then
         want_libs "$rh/library/tcltk/libs/tcltk.so" $(skey TCLTK_LIBS)
       } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
     fi
+  else
+    # Windows (one R, wave 18): R.dll (WIN_R_DLL_LIBS, ICU_LIBS,
+    # LIBDEFLATE_LIBS), Riconv.dll (zig-libiconv), internet.dll
+    # (WIN_INTERNET_LIBS), grDevices.dll (BITMAP_LIBS, -lz), utils.dll
+    # (-llzma) and winCairo.dll (CAIRO_LIBS), from
+    # <env>/Library/zig-libs/<triple>
+    zl_t=x86_64-windows-gnu; [ "$PLAT" = win-arm64 ] && zl_t=aarch64-windows-gnu
+    subst="$ROOT/zigbuild/config/win-$VARIANT/subst.txt"
+    zl_lib="${CONDA_PREFIX:-}/Library/zig-libs/$zl_t/lib"
+    if [ -d "$zl_lib" ] && [ -f "$subst" ]; then
+      skey() { sed -n "s/^S\[\"$1\"\]=\"\(.*\)\"\$/\1/p" "$subst"; }
+      want_libs() { # <binary here> <link words...>
+        local to=$1 w a; shift
+        [ -f "$TREE/$to" ] || return 0
+        for w in "$@"; do
+          case "$w" in -l*) ;; *) continue ;; esac
+          a="lib${w#-l}.a"
+          if [ -f "$zl_lib/$a" ]; then echo "Library/zig-libs/$zl_t/lib/$a $to"; fi
+        done
+      }
+      {
+        # shellcheck disable=SC2046
+        want_libs "$rh/bin/x64/R.dll" $(skey WIN_R_DLL_LIBS) $(skey ICU_LIBS) $(skey LIBDEFLATE_LIBS)
+        want_libs "$rh/bin/x64/Riconv.dll" -liconv
+        # shellcheck disable=SC2046
+        want_libs "$rh/modules/x64/internet.dll" $(skey WIN_INTERNET_LIBS)
+        # shellcheck disable=SC2046
+        want_libs "$rh/library/grDevices/libs/x64/grDevices.dll" $(skey BITMAP_LIBS) -lz
+        want_libs "$rh/library/utils/libs/x64/utils.dll" -llzma
+        # shellcheck disable=SC2046
+        want_libs "$rh/library/grDevices/libs/x64/winCairo.dll" $(skey CAIRO_LIBS)
+      } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
+    fi
   fi
   cut -d' ' -f1,2 "$WORK/linked.txt" > "$WORK/linked-have.txt"
   while IFS= read -r l; do bad="$bad
@@ -1044,7 +1138,8 @@ if [ -z "$conda_tree" ]; then
     m="$(ls "${CONDA_PREFIX:-/nonexistent}/conda-meta/$pkg"-[0-9]*.json 2>/dev/null | head -n 1 || true)"
     if [ -z "$m" ] || ! grep -qF "\"$a\"" "$m"; then bad="$bad
   SOURCES: linked: $a -> $to: no $pkg in the env's conda-meta lists it"; continue; fi
-    got="$(sha256sum "$CONDA_PREFIX/$a" 2>/dev/null | cut -d' ' -f1)"
+    # stdin: sha256sum escapes a name with a backslash (Windows' CONDA_PREFIX)
+    got="$(sha256sum < "$CONDA_PREFIX/$a" 2>/dev/null | cut -d' ' -f1)"
     [ "$got" = "$sha" ] || bad="$bad
   SOURCES: linked: $a -> $to: the env's archive's sha256 is ${got:-<none>}, the line says $sha ($pkg)"
   done < "$WORK/linked.txt"
@@ -1271,18 +1366,48 @@ case "$PLAT" in
       if [ -s "$WORK/zl-names.txt" ]; then zl_names="$WORK/zl-names.txt"; fi
       return 0
     }
+    # Windows (wave 18): PE images are stripped, so no label says where an
+    # archive's code is. R.dll, Riconv, internet, grDevices, utils and
+    # winCairo link zig-libs archives (the records' linked: lines; one R
+    # on Windows), whose run-time dispatched code (OpenSSL's AVX-512,
+    # zstd's and xz's BMI2, pixman's SSSE3) is among them:
+    # each above-baseline instruction of the image counts apart (x) when
+    # the same instruction (its text; displacements dropped, addresses,
+    # immediates and symbol names masked: an object's RIP-relative operand
+    # is (%rip) before the link)
+    # is one of those archives' own, as many times as the archives have
+    # it; every other one is judged. img_pe_lib <image>: that list.
+    zl_pe=""
+    img_pe_lib() {
+      zl_pe=""
+      [ "$OS" = windows ] && [ -f "$TREE/${lic:-share/licenses}/SOURCES" ] || return 0
+      local rel="${1#"$TREE"/}" a
+      awk -v r="$rel" '/^linked: / && $4 == r {print $2}' "$TREE/${lic:-share/licenses}/SOURCES" |
+        while read -r a; do "$objdump_cmd" "${objdump_d[@]}" "${CONDA_PREFIX:-}/$a" 2> /dev/null; done |
+        awk -v L="$legacy_mnemonics" '
+          !sub(/^[[:space:]]*[0-9a-f]+:[[:space:]]+/, "") { next }
+          { sub(/^[{][a-z0-9]+[}][[:space:]]+/, ""); sub(/[[:space:]]*(#|<).*$/, ""); gsub(/-?(0x)?[0-9a-f]+\(/, "("); gsub(/\$?-?0x[0-9a-f]+/, "N") }
+          (/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L { print }' > "$WORK/zl-pe.txt"
+      if [ -s "$WORK/zl-pe.txt" ]; then zl_pe="$WORK/zl-pe.txt"; fi
+      return 0
+    }
     # the image's exports (macOS: never exempted)
     img_exports() { if [ -n "$zl_names" ]; then nm -gUj "$1" 2> /dev/null; fi > "$WORK/img-exports.txt"; }
     vex_counts() {
       img_names "$1"
       img_exports "$1"
-      "$objdump_cmd" "${objdump_d[@]}" "$1" | awk -v L="$legacy_mnemonics" -v N="$zl_names" -v E="$WORK/img-exports.txt" '
-        BEGIN { if (N != "") { while ((getline s < N) > 0) zn[s] = 1; while ((getline s < E) > 0) ex[s] = 1 } }
+      img_pe_lib "$1"
+      "$objdump_cmd" "${objdump_d[@]}" "$1" | awk -v L="$legacy_mnemonics" -v N="$zl_names" -v E="$WORK/img-exports.txt" -v P="$zl_pe" '
+        BEGIN { if (N != "") { while ((getline s < N) > 0) zn[s] = 1; while ((getline s < E) > 0) ex[s] = 1 }
+                if (P != "") while ((getline s < P) > 0) pe[s]++ }
         /^Disassembly of section / { zl = ($4 == ".text.zig_libs:"); next }
         N != "" && /^[^[:space:]]+:$/ { f = substr($0, 1, length($0) - 1); zl = (f in zn) && !(f in ex); next }
         !sub(/^[[:space:]]*[0-9a-f]+:[[:space:]]+/, "") { next }
         { sub(/^[{][a-z0-9]+[}][[:space:]]+/, "") }
         zl { if ((/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L) x++; next }
+        P != "" && ((/^v[a-z]/ && !/^ver[rw][[:space:]]/) || /%[yz]mm/ || $1 ~ L) {
+          k = $0; sub(/[[:space:]]*(#|<).*$/, "", k); gsub(/-?(0x)?[0-9a-f]+\(/, "(", k); gsub(/\$?-?0x[0-9a-f]+/, "N", k)
+          if (pe[k] > 0) { pe[k]--; x++; next } }
         /^v[a-z]/ && !/^ver[rw][[:space:]]/ { v++ }
         /%ymm/ { y++ }
         /%zmm/ { z++ }
@@ -1318,7 +1443,7 @@ case "$PLAT" in
       exit 1
     fi
     n_conda=$(($(wc -l < "$WORK/r-bins-all.txt") - n_rb))
-    echo "== baseline CPU verified: $n_rb binaries of R's own under R_HOME, $n_vex VEX/EVEX instructions (AVX, FMA, AVX-512), $n_ymm on %ymm, $n_zmm on %zmm, $n_leg of $legacy_set ($objdump_cmd ${objdump_d[*]}; $n_conda conda binaries there not counted; $n_zl such instructions of the zig-libs archives' run-time dispatched code $([ "$OS" = macos ] && echo "in functions they define" || echo "in .text.zig_libs") not judged${zl_bins:+:$zl_bins})"
+    echo "== baseline CPU verified: $n_rb binaries of R's own under R_HOME, $n_vex VEX/EVEX instructions (AVX, FMA, AVX-512), $n_ymm on %ymm, $n_zmm on %zmm, $n_leg of $legacy_set ($objdump_cmd ${objdump_d[*]}; $n_conda conda binaries there not counted; $n_zl such instructions of the zig-libs archives' run-time dispatched code $(case "$OS" in macos) echo "in functions they define" ;; windows) echo "the archives' own instructions" ;; *) echo "in .text.zig_libs" ;; esac) not judged${zl_bins:+:$zl_bins})"
     ;;
   *) echo "== baseline CPU: the VEX/EVEX check is x86_64's; on $PLAT it does not apply" ;;
 esac
@@ -1345,7 +1470,13 @@ private_tls() {
   local bad="" inv f n so priv="" dep ssl curl_dll inet n_inet_exp tls_how
   inv="$(find "$TREE" \( -path '*/include/curl' -o -path '*/include/openssl' -o -name libcurl.pc -o -name openssl.pc \
     -o -name libcurl.so -o -name libssl.so -o -name libcrypto.so -o -name libcurl.dylib -o -name libssl.dylib -o -name libcrypto.dylib \) -print 2>/dev/null || true)"
-  for f in $inv; do bad="$bad ${f#$TREE/}(would let a package build against R's own)"; done
+  for f in $inv; do
+    # Windows: the tree's zig-libs/<triple> is the env's, for packages
+    # (WIN-2 a): its libcurl is static, with Schannel and the Windows
+    # store, so a package that builds against it carries no CA file path
+    case "${f#$TREE/}" in Library/zig-libs/*) continue ;; esac
+    bad="$bad ${f#$TREE/}(would let a package build against R's own)"
+  done
   if [ "$OS" = linux ]; then
     priv=""
     for f in "$TREE"/lib/*.rz.* "$TREE"/lib/*.rz; do
@@ -1386,13 +1517,16 @@ private_tls() {
     fi
   fi
   if [ "$OS" = windows ]; then
-    curl_dll="$TREE/$rh/bin/x64/libcurl.dll"
-    if [ -f "$curl_dll" ]; then
-      ssl="$(needed_of "$curl_dll" | grep -iE '^lib(ssl|crypto)' || true)"
-      [ -z "$ssl" ] || bad="$bad $rh/bin/x64/libcurl.dll(imports $(echo $ssl): not Schannel)"
-    else
-      bad="$bad $rh/bin/x64/libcurl.dll(missing)"
-    fi
+    # one R (wave 18): zig-libcurl (Schannel, the Windows store) is
+    # static inside internet.dll, which imports no curl or TLS DLL and
+    # exports none of their names (hideZigLibs); no libcurl.dll
+    inet="$TREE/$rh/modules/x64/internet.dll"
+    n_inet_exp="$(exports_of "$inet" | wc -l | tr -d ' ')"
+    dep="$(needed_of "$inet" | grep -iE '^(lib)?(curl|ssl|crypto|ssh2|nghttp2|psl|z|zlib|zstd)[-0-9a-z]*[.]dll$' | tr '\n' ' ' || true)"
+    [ -z "$dep" ] || bad="$bad $rh/modules/x64/internet.dll(imports $dep: not the static libcurl)"
+    dep="$(exports_of "$inet" | grep -E '^(curl_|Curl_|SSL_|ssl_|OPENSSL_|CRYPTO_|EVP_|X509_|nghttp2_|libssh2_|ZSTD_|deflate|inflate)' | head -5 | tr '\n' ' ' || true)"
+    [ -z "$dep" ] || bad="$bad $rh/modules/x64/internet.dll(exports $dep)"
+    [ ! -e "$TREE/$rh/bin/x64/libcurl.dll" ] || bad="$bad $rh/bin/x64/libcurl.dll(vendored: R links libcurl statically)"
   fi
   if [ -n "$bad" ]; then
     echo "error: R's own TLS stack is not private to R (b15-release F77, F80):$bad" >&2
@@ -1400,7 +1534,7 @@ private_tls() {
   fi
   case "$OS" in
     linux) echo "== R's TLS stack verified private: $tls_how;${priv:+$priv given .rz. names (DT_SONAME each), no ELF needs one by its original name;} no curl or OpenSSL headers, .pc files or unversioned libraries" ;;
-    windows) echo "== R's libcurl verified private: libcurl.dll imports no libssl/libcrypto (Schannel); no curl or OpenSSL headers or .pc files in the tree" ;;
+    windows) echo "== R's libcurl verified private: internet.dll links zig-libcurl statically (Schannel; imports no curl or TLS DLL, exports $n_inet_exp names, none of theirs); no curl or OpenSSL headers or .pc files in the tree outside Library/zig-libs" ;;
     *) echo "== R's libcurl verified private: no curl or OpenSSL headers, .pc files or unversioned libraries in the tree (two-level namespace)" ;;
   esac
 }
@@ -1553,6 +1687,11 @@ if [ "$OS" = windows ]; then
       tiff) re='^(lib)?tiff[0-9]*\.dll$' ;;
     esac
     hit="$(printf '%s\n' "$gd_deps" | grep -iE "$re" || true)"
+    # one R on Windows (wave 18): libpng is zig-libpng's archive inside
+    # grDevices.dll, which the records' linked: line names
+    if [ -z "$hit" ] && [ "$fmt" = png ] && [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
+      hit="$(awk -v r="$gd" '/^linked: / && $4 == r && $2 ~ /\/libpng[0-9]*[.]a$/ {print "static " $2}' "$TREE/${lic:-Library/share/licenses}/SOURCES")"
+    fi
     case " $want_fmt " in
       *" $fmt "*) [ -n "$hit" ] || bad="$bad $fmt(not imported)" ;;
       *) [ -z "$hit" ] || bad="$bad $fmt($hit imported)" ;;
@@ -1562,7 +1701,7 @@ if [ "$OS" = windows ]; then
     echo "error: $gd for variant $VARIANT (wants:${want_fmt:+ }${want_fmt:-none}):$bad" >&2
     exit 1
   fi
-  echo "== grDevices.dll verified: imports the bitmap libraries of $VARIANT (${want_fmt:-none})"
+  echo "== grDevices.dll verified: imports or links the bitmap libraries of $VARIANT (${want_fmt:-none})"
 
   # minimal: none of R's own PE files imports a library the profile
   # excludes, and winCairo.dll and tcltk.dll are not built. The conda DLLs
@@ -1578,6 +1717,13 @@ if [ "$OS" = windows ]; then
       hit="$(needed_of "$f" | grep -iE "$win_excluded_re" || true)"
       [ -z "$hit" ] || bad="$bad ${f#$TREE/}->$(echo $hit | tr ' ' ',')"
     done < "$r_pe"
+    # and no such zig-libs archive linked statically (one R on Windows)
+    if [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
+      while read -r a to; do
+        case "${a##*/}" in lib*) n="${a##*/lib}" ;; *) n="${a##*/}" ;; esac
+        if printf '%s\n' "$n" | grep -qiE "$win_excluded_re"; then bad="$bad $to->${a##*/}(static)"; fi
+      done < <(awk '/^linked: / {print $2, $4}' "$TREE/${lic:-Library/share/licenses}/SOURCES")
+    fi
     if [ -n "$bad" ]; then
       echo "error: minimal R links libraries its profile excludes:$bad" >&2
       exit 1
@@ -1634,41 +1780,17 @@ if [ "$OS" = windows ]; then
     # R's libcurl is Schannel's, and nothing builds against it (private_tls)
     private_tls
 
-    # The DLL closure: every DLL a PE file in the tree imports is found in
-    # the tree, where the loader looks for it (the file's own directory;
-    # R_HOME/bin/x64, the directory of R's executables, where the build's
-    # vendor step copies conda's DLLs; R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is the
-    # system's (System32, or an API set). A conda DLL missing here would
-    # load from the build machine's PATH in every check that has the env
-    # on PATH, and fail only on a user's machine.
-    pe_list="$WORK/pe-list.txt"
-    find "$TREE" -type f \( -name '*.dll' -o -name '*.exe' \) > "$pe_list"
-    n_pe="$(wc -l < "$pe_list" | tr -d ' ')"
-    [ "$n_pe" -gt 0 ] || { echo "error: no DLL or EXE files found under $TREE" >&2; exit 1; }
-    bad=""
-    : > "$WORK/in-tree.txt"; : > "$WORK/system.txt"
-    while IFS= read -r f; do
-      pe_dir="${f%/*}"
-      for dep in $(needed_of "$f"); do
-        case "$dep" in
-          tcl86t.dll|tk86t.dll) where="$TREE/$rh/Tcl/bin" ;;
-          *) where="$TREE/$rh/bin/x64" ;;
-        esac
-        if [ -f "$pe_dir/$dep" ] || [ -f "$where/$dep" ]; then
-          echo "$dep" >> "$WORK/in-tree.txt"
-        elif win_system_dll "$dep"; then
-          echo "$dep" >> "$WORK/system.txt"
-        else
-          bad="$bad
-  ${f#$TREE/}: $dep"
-        fi
-      done
-    done < "$pe_list"
-    if [ -n "$bad" ]; then
-      echo "error: DLLs imported but not in the tree (the build's vendor step copies conda's into $rh/bin/x64) nor the system's:$bad" >&2
-      exit 1
-    fi
-    echo "== DLL closure verified: $n_pe PE files; $(sort -fu "$WORK/in-tree.txt" | wc -l | tr -d ' ') DLLs they import are in the tree, $(sort -fu "$WORK/system.txt" | wc -l | tr -d ' ') the system's"
+    # The DLL closure (runtime_manifest, above): every DLL a PE file in
+    # the tree imports is found in the tree, where the loader looks for it
+    # (the file's own directory; R_HOME/bin/x64, the directory of R's
+    # executables, where the build's vendor step copies conda's DLLs;
+    # R_HOME/Tcl/bin for the Tcl/Tk DLLs), or is a system DLL the expect
+    # file names (System32's, or an API set; never the VC++ runtime, which
+    # Windows does not ship: a tree whose binary imports it must hold its
+    # own copy, b15-blas F32). A conda DLL missing here would load from
+    # the build machine's PATH in every check that has the env on PATH,
+    # and fail only on a user's machine.
+    runtime_manifest
   fi
   echo "== installed tree verified ($OS/$FLAVOR)"
   exit 0
@@ -1888,46 +2010,23 @@ elif [ "$OS" = linux ]; then
   fi
 fi
 
-# No build-machine rpaths. Every RUNPATH/LC_RPATH entry in the tree must be
+# The closure (runtime_manifest, above): every RUNPATH/LC_RPATH entry is
 # relative to the file ($ORIGIN, @loader_path): zig records the build
 # env's lib dir and zig-cache dirs unless told not to, which build.zig
-# does (relRPaths, linkSibling). (That a package compiled with the tree
-# records none, and loads, is verify-bundle.sh's: it compiles with the
-# relocated copy.) Without the reader ($tree_reader, checked at the top)
-# rpaths_of reads nothing, and the line below says so.
-bad=""
-while IFS= read -r f; do
-  for rp in $(rpaths_of "$f"); do
-    case "$rp" in '$ORIGIN'|'$ORIGIN/'*|@loader_path|@loader_path/*) ;; *) bad="$bad
-  ${f#$TREE/}: $rp" ;; esac
-  done
-done < "$bin_list"
-if [ -n "$bad" ]; then
-  echo "error: build-machine rpaths in the tree:$bad" >&2
-  exit 1
-fi
-echo "== rpaths verified: $n_bins binaries, all relative$tree_unread"
-
-# linux: every DT_NEEDED is a bare name, found through those rpaths. lld
-# records the path it was given for a library with no DT_SONAME (zig gives
-# it the env's absolute one): conda-forge's libtcl and libtk have none,
-# which build.zig works around for tcltk.so. Such an entry names the build
-# machine, and the build's vendor walk does not see it. (macOS: the load
-# command check below.)
-if [ "$OS" = linux ]; then
-  bad=""
-  while IFS= read -r f; do
-    for dep in $(needed_of "$f"); do
-      case "$dep" in */*) bad="$bad
-  ${f#$TREE/}: $dep" ;; esac
-    done
-  done < "$bin_list"
-  if [ -n "$bad" ]; then
-    echo "error: libraries named by path in DT_NEEDED:$bad" >&2
-    exit 1
-  fi
-  echo "== DT_NEEDED verified: $n_bins binaries, every entry a bare name$tree_unread"
-fi
+# does (relRPaths, linkSibling). linux: every DT_NEEDED is a bare name,
+# found through those rpaths or R_HOME/lib (etc/ldpaths), or one of
+# glibc's: lld records the path it was given for a library with no
+# DT_SONAME (zig gives it the env's absolute one): conda-forge's libtcl
+# and libtk have none, which build.zig works around for tcltk.so. Such an
+# entry names the build machine, and the build's vendor walk does not
+# see it. macOS: install names relative (packages copy libR's into their
+# own load commands), dependencies in the tree or the system's, and R's
+# own binaries take from the SDK's /usr/lib only libSystem, libresolv
+# and libobjc: build.zig adds the SDK's lib dir last, and ahead of
+# conda's it would bind -lz/-liconv/-lcurl to the SDK's older stubs.
+# (That a package compiled with the tree records no build path, and
+# loads, is verify-bundle.sh's: it compiles with the relocated copy.)
+runtime_manifest
 
 # R's TLS stack private to R (private_tls, above), a tree that is not a
 # conda env
@@ -1984,7 +2083,7 @@ fi
 # libR's only C++ is ICU's, on zig's static libc++ and libc++abi, hidden;
 # libR needs neither libstdc++.so.6 nor libgcc_s.so.1, binds no
 # GLIBCXX_/CXXABI_ version and exports no C++ runtime name. Packages' C++
-# is zig's static libc++ too (rzig's linux-libcxx); gcc's libstdc++ only
+# is zig's static libc++ too (rzig's only linux build); gcc's libstdc++ only
 # under R_ZIG_ENV_LIBS, which links it into those packages itself.
 zl_cxx=""
 case "$PLAT" in
@@ -2032,12 +2131,8 @@ fi
 
 # macOS deployment target: every Mach-O in the tree at or below
 # MACOS_MIN (build.zig's macos_min; conda's vendored libraries are
-# lower). A native target would stamp the build machine's version.
-# Then the load commands: install names relative (packages copy libR's
-# into their own load commands), dependencies relative or the system's,
-# and R's own binaries take from the SDK's /usr/lib only what conda has
-# no copy of: build.zig adds the SDK's lib dir last, and ahead of
-# conda's it would bind -lz/-liconv/-lcurl to the SDK's older stubs.
+# lower). A native target would stamp the build machine's version. (The
+# load commands: runtime_manifest, above.)
 if [ "$OS" = macos ]; then
   bad=""
   while IFS= read -r f; do
@@ -2048,24 +2143,6 @@ if [ "$OS" = macos ]; then
     exit 1
   fi
   echo "== macOS floor verified: $n_bins Mach-O files, minos <= $MACOS_MIN"
-  bad=""
-  while IFS= read -r f; do
-    id="$(otool -D "$f" 2>/dev/null | tail -n +2)" || true
-    case "$id" in ""|@rpath/*|@loader_path/*|@executable_path/*|[!/]*) ;; *) bad="$bad ${f#$TREE/}:id=$id" ;; esac
-    for dep in $(needed_of "$f"); do
-      [ "$dep" = "$id" ] && continue
-      case "$dep" in @rpath/*|@loader_path/*|@executable_path/*|/usr/lib/*|/System/Library/*) ;; *) bad="$bad ${f#$TREE/}:$dep" ;; esac
-      case "$f" in "$TREE"/lib/R/bin/toolchain/*) ;; "$TREE"/lib/R/*)
-        case "$dep" in /usr/lib/libSystem.B.dylib|/usr/lib/libresolv.9.dylib|/usr/lib/libobjc.A.dylib) ;; /usr/lib/*) bad="$bad ${f#$TREE/}:$dep(SDK)" ;; esac ;;
-      esac
-    done
-  done < "$bin_list"
-  [ "$(otool -D "$TREE/lib/R/lib/libR.dylib" | tail -n +2)" = "@rpath/libR.dylib" ] || bad="$bad lib/R/lib/libR.dylib:id"
-  if [ -n "$bad" ]; then
-    echo "error: install names or load commands:$bad" >&2
-    exit 1
-  fi
-  echo "== load commands verified: relative install names, no build-machine or SDK-stub dependencies"
 fi
 
 echo "== installed tree verified ($OS/$FLAVOR)"

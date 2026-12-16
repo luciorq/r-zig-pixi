@@ -5,10 +5,9 @@
 //! time (Rcpp's callables), so one standard library for all C++ on linux.
 //! macOS and Windows keep zig's libc++.
 //! Since b16 T9 (B16-X1, B16-D54) only while envlibs.libcxx is false:
-//! rzig's default build (linux-libcxx) uses zig's libc++ on linux too, as
-//! macOS and Windows (`toLibcxx`), and this file applies under
-//! R_ZIG_ENV_LIBS (or R_ZIG_SYSTEM_LIBS), exactly as before, or in an rzig
-//! built with linux-libcxx=false.
+//! rzig uses zig's libc++ on linux too, as macOS and Windows
+//! (`toLibcxx`; the only linux build since build 18, ENV-1 E6), and this
+//! file applies under R_ZIG_ENV_LIBS, exactly as before.
 //!
 //! Compile: -nostdinc++ before the caller's arguments; after them (and
 //! after the environments' -I, as gcc searches -I before its own C++

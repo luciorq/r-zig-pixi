@@ -25,10 +25,10 @@ source:
     target_directory: R-src
   - path: ../scripts
     target_directory: scripts
-  # build.zig/zigbuild/: scripts/zig-build.sh's own build system (recipe/
-  # build.sh drives it since Milestone 5's default-path swap), and
-  # zigbuild/toolchain/, the toolchain build build.sh runs after it
-  # (scripts/zig-toolchain.sh; feat-standalone-toolchain B30). Without
+  # build.zig/zigbuild/: the build system the script runs (`zig build
+  # conda`, zigbuild/conda/stage.zig: R's build, then zigbuild/toolchain/,
+  # the toolchain build, and zigbuild/recommended/; feat-standalone-toolchain
+  # B30). Without
   # these explicitly listed, a local `rattler-build build` still
   # "succeeds" — `zig build` walks UP parent directories looking for
   # build.zig when it's missing from the sandbox's own work dir, and
@@ -37,8 +37,8 @@ source:
   # project's build.zig several levels up instead of the sandboxed copy
   # (found by inspecting the kept work dir directly via `rattler-build
   # build --keep-build` — it genuinely had no build.zig/zigbuild/ at all).
-  # That accidental behavior wouldn't survive the recipe/build.sh
-  # source being built anywhere other than nested inside this exact
+  # That accidental behavior wouldn't survive the recipe
+  # being built anywhere other than nested inside this exact
   # checkout (e.g. a standalone feedstock-style recipe repo) — vendor
   # them explicitly instead of relying on it.
   - path: ../build.zig
@@ -47,7 +47,7 @@ source:
     target_directory: zigbuild
   # Windows: pkgconf's source, which the toolchain build compiles into
   # R_HOME/bin/toolchain/usr/bin as pkgconf.exe and pkg-config.exe
-  # (zigbuild/toolchain/pkgconf.zig; recipe/build.sh passes the directory
+  # (zigbuild/toolchain/pkgconf.zig; conda-stage passes the directory
   # as -Dpkgconf). The url and sha256 are pkgconf.zig's, as its test
   # checks (pixi run toolchain-test); the standalone build fetches the
   # same tarball (zigbuild/toolchain/build.zig.zon).
@@ -59,7 +59,7 @@ source:
   # GNU make's source, which the toolchain build compiles into
   # R_HOME/bin/toolchain/usr/bin/make (Windows make.exe) for
   # r-zig-build-tools on every OS (zigbuild/make/build.zig,
-  # zigbuild/toolchain/make.zig; recipe/build.sh passes the directory as
+  # zigbuild/toolchain/make.zig; conda-stage passes the directory as
   # -Dmake). The url and sha256 are make.zig's, as its test checks; this
   # exact tarball with r-zig's patches (zigbuild/make/patches/, which
   # build.zig applies and the package ships beside the licence) is the
@@ -74,7 +74,7 @@ source:
   # Windows: busybox-w32's source, which the toolchain build compiles into
   # R_HOME/bin/toolchain/usr/bin/busybox.exe for r-zig-build-tools
   # (zigbuild/busybox/build.zig, zigbuild/toolchain/busybox.zig;
-  # recipe/build.sh passes the directory as -Dbusybox). The url and sha256
+  # conda-stage passes the directory as -Dbusybox). The url and sha256
   # are busybox.zig's, as its test checks; this exact tarball with r-zig's
   # patches (zigbuild/busybox/patches/, which build.zig applies and the
   # package ships beside the licence) is the GPL-2.0 complete source the
@@ -87,7 +87,7 @@ source:
   # Info-ZIP zip's source, which the toolchain build compiles into
   # R_HOME/bin/toolchain/usr/bin/zip (Windows zip.exe) for
   # r-zig-build-tools on every OS (zigbuild/zip/build.zig,
-  # zigbuild/toolchain/zip.zig; recipe/build.sh passes the directory as
+  # zigbuild/toolchain/zip.zig; conda-stage passes the directory as
   # -Dzip; linux and macOS since build 15, b15 decision WD11 a). The urls
   # and sha256 are zip.zig's, as its test checks.
   - url:
@@ -95,17 +95,6 @@ source:
       - https://deb.debian.org/debian/pool/main/z/zip/zip_3.0.orig.tar.gz
     sha256: f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369
     target_directory: zip-src
-  # Windows: cairo's source, which R's build compiles and links statically
-  # into winCairo.dll (zigbuild/cairo.zig; recipe/build.sh passes the
-  # directory as -Dcairo). conda-forge has no win-arm64 cairo; one build
-  # keeps both Windows arches alike. The url and sha256 are cairo.zig's,
-  # as its test checks (pixi run toolchain-test); the standalone build
-  # fetches the same tarball (build.zig.zon).
-  - if: win
-    then:
-      - url: https://cairographics.org/releases/cairo-1.18.6.tar.xz
-        sha256: 1c767308174337a74694da0f3ec069c271452163a1ef4540964c50c301f157d4
-        target_directory: cairo-src
   # r-zig's own licence (rzig, the build scripts), for every package's
   # info/licenses (about.license_file)
   - path: ../LICENSE
@@ -424,7 +413,8 @@ build:
   # library or runs a program from the current directory; release-check
   # run 47839397728 green on six platforms. Record:
   # .github/devdocs/chore-release-15/PLAN.md.
-  # 15 → 16 (2026-12-07, build 16; not yet published): flang-zig 23.1.5
+  # 15 → 16 (2026-12-07, build 16; published 2026-12-11, build.yaml run
+  # 48969460326): flang-zig 23.1.5
   # build 1 on every platform, whose macOS build folds libm intrinsics
   # again, so a Fortran constant that needs one compiles (F-flang-fold;
   # b16 T1). libRblas (Rblas.dll) is a BLAS dispatcher written in Zig:
@@ -483,14 +473,45 @@ build:
   # busybox's `uname -s` answers MINGW64_NT (busybox patch 0005), and
   # R CMD gives autoconf scripts etc/config.site and PATH_SEPARATOR `;`
   # (b17-winac, ND-8); Windows R's libraries stay conda-forge's.
-  # 16 → 17 (2026-12-12, build 17; not yet published): on Windows rzig
+  # 16 → 17 (2026-12-12, build 17; published 2026-12-12, build.yaml run
+  # 48990738855 on main be37986): on Windows rzig
   # links every package DLL and program with -Brepro, so its PE
   # timestamp is a hash of the image, not the time of the link (b18-shim
   # B18-D1, ZT-112); on x86_64 Windows its cfguard.o carries
   # zig-toolchain-core's setjmp shim, so packages link objects that
   # upstream zig compiled, libs-zig-pixi's win-64 archives among them
   # (B18-D2, M-3, ZT-070).
-  number: 17
+  # 17 → 18 (2026-12-15, build 18; not yet published): the recipe's
+  # script is one line on every OS, `zig build conda` (N15-1): R's
+  # build, the toolchain build and the recommended packages run as
+  # child zig builds, and the build list has no bash, coreutils, sed,
+  # grep, gawk, tar, zip or m2-* package (payload equal to build 17's
+  # build.sh path on linux-64, osx-arm64 and win-64). The epoch reaches
+  # R as R_ZIG_SOURCE_DATE_EPOCH (rattler-build sets its own
+  # SOURCE_DATE_EPOCH), and the 7 packages are byte-identical across
+  # build path, time and CPU count on linux-64, osx-arm64 and win-64
+  # (wave18 G9). Windows has one R, as unix: winCairo.dll draws with
+  # libs-zig-pixi's cairo, pango and fontconfig (patch 0025), iconv is
+  # zig-libiconv with Windows' code-page names (patch 0026), the run
+  # dependencies are the zig-* packages, and libomp is the only DLL R
+  # vendors (W18-U1, WIN1-4). make, busybox and zip on Windows take
+  # paths past 260 characters with LongPathsEnabled off or on (G6). On
+  # unix R CMD runs rzig's own `patch` (rcmd/patch; G7) and sets
+  # PKG_CONFIG_LIBDIR to zig-libs, R's own and the env's .pc files
+  # (W18-M3); the geos-config shim takes what sf and terra ask (W18-M1).
+  # rzig: a zig cache filled by a single-job run (ZT-173), COFF object
+  # names from -o (M-7), ZIG_LIBCXX unset for its children (M-16), -E
+  # with -c (zig-toolchain-core v0.3.1), prefix maps (M-8), OBJECTS
+  # split as make splits it, and macOS rpaths relative to the env, so
+  # the macOS packages are not relinked (M-13). R_ZIG_SYSTEM_LIBS is
+  # gone (a warning names it; W18-E3). R's downloads on unix trust a CA
+  # file and a directory together: SSL_CERT_FILE, else R's
+  # environment's bundle (R_ZIG_CA_BUNDLE; ca-certificates is a unix run
+  # dependency), else the system's bundle; and SSL_CERT_DIR, else the
+  # system's directory, so a certificate added with
+  # update-ca-certificates is trusted (patch 0011; W18-MS-D8). Record:
+  # .github/devdocs/wave18/PLAN.md.
+  number: 18
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
@@ -503,7 +524,20 @@ build:
   # every subdir: delta, kappa and omicron measured no warning (linux-64,
   # win-64, osx-arm64, osx-64; b15-recipe SF8, D2); linux-aarch64 and
   # win-arm64 have their siblings' names.
+  # binary_relocation: no relinking on macOS (register M-13): rattler-build's
+  # relink re-signs every Mach-O file, and neither signer it can use is
+  # reproducible and valid on every host (flang-pixi docs/10, 2026-12-08).
+  # R's rpaths and install names are final when zig links them (build.zig
+  # relRPaths: @loader_path-relative; macShlib), and
+  # zigbuild/conda/build.zig's finish step fails a package whose Mach-O
+  # files name any other path (check-macho-relocatable). The recommended
+  # packages' .so files, which R CMD INSTALL links through rzig, get
+  # @loader_path/../../../.. as their rpath into the env (rzig's
+  # libraryRpath), not the absolute host prefix only the relink rewrote
+  # (omicron, 2026-12-14). linux keeps rattler-build's relocation
+  # (patchelf), Windows has none.
   dynamic_linking:
+    binary_relocation: ${{ not osx }}
     overlinking_behavior: error
     missing_dso_allowlist:
       # R's own libraries, r-zig-slim's, which every output with binaries
@@ -547,7 +581,7 @@ build:
           - "**/ld-linux-aarch64.so.1"
 
 outputs:
-  # One build (scripts/zig-build.sh, then scripts/zig-toolchain.sh), seven
+  # One build (`zig build conda`: R, then the toolchain build), seven
   # packages (feat-standalone-toolchain B28 a; r-zig-extras and
   # r-zig-recommended since build 11, r-zig-tcltk since build 13;
   # Windows' r-zig-native-tools was build 14's, an empty transitional
@@ -594,83 +628,48 @@ outputs:
         - if: linux
           then:
             - patchelf
-        - if: unix
-          then:
-            - bash
-            - coreutils
-            - sed
-            - grep
-            - gawk
-            # tar/zip: not invoked by the R build itself but kept for
-            # parity with pixi.toml's own [target.unix.dependencies] set
-            # this recipe otherwise mirrors. No unzip, gzip or patch: R's
-            # build unpacks share/zoneinfo, compresses grDevices' afm files
-            # (bootgate's ops, zigbuild/tools/fsops.zig) and applies its
-            # source patches (zig build fetch) in Zig (b15-rzig RV5, RV6).
-            - tar
-            - zip
-        # Windows: MSYS2's userland at build time only, as pixi.toml's
-        # [feature.toolchain.target.win.dependencies]. m2-bash runs this
-        # build.sh (rattler-build has no bld.bat here) and the scripts it
-        # calls (zig-build.sh, zig-toolchain.sh), with the m2 tools they
-        # run. No package ships an m2 file or depends on an m2 package
-        # (the build-tools group's usr/ is built from source; b15 ND-D1,
-        # MSYS2 removed for users in build 15, option e).
-        # uutils-coreutils on win-64 only: its win-arm64 builds refuse
-        # m2-coreutils (pixi.toml's [target.win-64.dependencies])
-        - if: build_platform == "win-64"
-          then:
-            - uutils-coreutils
-        - if: win
-          then:
-            - m2-bash
-            - m2-make
-            - m2-coreutils
-            - m2-diffutils
-            - m2-findutils
-            - m2-which
-            - m2-tar
-            - m2-gzip
-            - m2-sed
-            - m2-grep
-            - m2-gawk
-            - m2-unzip
-            - m2-zip
-            - m2-patch  # packages' patch; R's own series is applied in Zig (zig build fetch)
+        # No shell and no userland in the build env, on any OS (wave 18,
+        # N15-1): the script is `zig build conda` (below), a Zig program
+        # that runs the builds as child processes. What starts it is
+        # rattler-build's own interpreter for a script line, the bash on
+        # the caller's PATH on unix and cmd.exe on Windows; R's build then
+        # runs with the two prefixes, /usr/bin and /bin on PATH (unix:
+        # /bin/sh for R's launchers and make's recipes, and the system's
+        # base tools under them). No MSYS2 package: Windows' recommended
+        # packages build with the make and busybox sh the toolchain build
+        # just installed (R_HOME/bin/toolchain/usr/bin, first on R's PATH).
       host:
         # Fortran runtime: linked into libR (statically for flang's
         # libflang_rt.runtime.a on every platform, see build.zig's
         # linkFortranRt), must be in host too; pinned as in build
         - flang-rt-zig ==23.1.5 *_3
-        # unix (wave 17, "one R"): libs-zig-pixi's static zig-* archives
-        # (universe), as pixi.toml's [feature.r-libs.target.unix] and
-        # [feature.slim.target.unix]; build.zig links them by path into
-        # libR, internet.so, grDevices.so, utils.so and cairo.so (zigLibs),
-        # and their licences go to r-zig-slim's info/licenses/zig-libs
-        # (build.sh, D4). Windows: conda-forge's shared libraries, as
-        # before.
-        - if: unix
-          then:
-            - zig-zlib * zig_*
-            - zig-bzip2 * zig_*
-            - zig-xz * zig_*
-            - zig-zstd * zig_*
-            - zig-pcre2 10.47.* zig_*
-            - zig-libiconv * zig_*
-            - zig-libcurl * zig_*
-            - zig-icu 78.3.* zig_*
-            - zig-libdeflate * zig_*
-            - zig-libpng * zig_*
-            - zig-cairo * zig_*
-            - zig-pango * zig_*
-            - zig-harfbuzz * zig_*
-            - zig-fontconfig * zig_*
-            - zig-freetype * zig_*
-            - zig-glib * zig_*
-            # R links neither: packages' (xml2, fs), so that the env
-            # has them as the dev env does
-            - zig-libxml2 * zig_*
-            - zig-libuv * zig_*
+        # one R (wave 17 unix, wave 18 Windows): libs-zig-pixi's static
+        # zig-* archives (universe), as pixi.toml's r-libs and slim
+        # features; build.zig links them by path into libR, internet,
+        # grDevices, utils and the cairo module (unix cairo.so, Windows
+        # winCairo.dll), on Windows also Riconv.dll (zig-libiconv, WIN-1
+        # b), and their licences go to r-zig-slim's info/licenses/zig-libs
+        # (conda-stage, D4)
+        - zig-zlib * zig_*
+        - zig-bzip2 * zig_*
+        - zig-xz * zig_*
+        - zig-zstd * zig_*
+        - zig-pcre2 10.47.* zig_*
+        - zig-libiconv * zig_*
+        - zig-libcurl * zig_*
+        - zig-icu 78.3.* zig_*
+        - zig-libdeflate * zig_*
+        - zig-libpng * zig_*
+        - zig-cairo * zig_*
+        - zig-pango * zig_*
+        - zig-harfbuzz * zig_*
+        - zig-fontconfig * zig_*
+        - zig-freetype * zig_*
+        - zig-glib * zig_*
+        # R links neither: packages' (xml2, fs), so that the env
+        # has them as the dev env does
+        - zig-libxml2 * zig_*
+        - zig-libuv * zig_*
         - tzdata
         # flang-pixi's libomp, as pixi.toml: the zig_* build of the same
         # LLVM release as flang, on every platform (conda-forge's
@@ -684,30 +683,7 @@ outputs:
           then:
             - libstdcxx
             - libgcc
-        - if: win
-          then:
-            - zlib
-            - bzip2
-            - xz
-            - liblzma-devel
-            # The libraries below without a version take conda-forge's
-            # global pin from recipe/variants.yaml (pcre2 10.47.*, icu
-            # 78.*, libdeflate 1.26.*, ...), as a conda-forge feedstock's
-            # do: their run exports then match the conda-forge packages
-            # r-zig-slim shares an env with.
-            - pcre2
-            - libcurl
-            - icu
-            - libdeflate
-            # Windows builds its cairo (zigbuild/cairo.zig) against the
-            # env's pixman, libpng and zlib; R's Windows device has no pango
-            - pixman
-            - libpng
-            # E2: R.dll links zstd in every variant
-            - zstd
-            # R links none: packages' (fs), as unix's zig-libuv (D8)
-            - zig-libuv * zig_*
-        # Tcl/Tk for r-zig-tcltk, the add-on (build.sh's -Dtcltk): 8.6,
+        # Tcl/Tk for r-zig-tcltk, the add-on (conda-stage's -Dtcltk): 8.6,
         # as pixi.toml's feature.tcltk (the vendored full configs link
         # -ltcl8.6 -ltk8.6, Windows tcl86t and tk86t). r-zig-slim ignores
         # its run export; r-zig-tcltk depends on it. Every subdir, win-arm64
@@ -715,7 +691,7 @@ outputs:
         # which the build-13 search missed (b15-recipe T1).
         - tk 8.6.*
         # linux: X11's headers, which tk.h includes (X11/Xlib.h) when
-        # build.sh's -Dtcltk compiles the tcltk package; conda-forge's
+        # the build's -Dtcltk compiles the tcltk package; conda-forge's
         # cairo brought them until wave 17 (zig-cairo has no X11).
         # Headers only for R: tcltk.so links no -lX11 (libtk needs it;
         # build.zig), and r-zig-slim ignores xorg-libx11's run export.
@@ -729,20 +705,38 @@ outputs:
         # Windows NLS is its own intl, and only full has it.
     build:
       # A staging output is not a package: rattler-build sets no PKG_NAME
-      # or PKG_VERSION for it, so pass what build.sh and zig-build.sh read.
-      # R_ZIG_ERRTRAP_DIR, scripts/env.sh's ERR trap (b15-release F72,
-      # R-D57; build.yaml's win-arm64 leg sets it since round 5, R4-N3):
-      # rattler-build gives the script a clean environment, so the caller's
-      # variable reaches it only as a secret, which records its name in
-      # info/ but not its value and leaves every build string as it was
-      # (`env:` with env.get would record the runner's path). Unset,
-      # rattler-build warns and the trap stays off.
+      # or PKG_VERSION for it, so pass the version (conda-stage checks it
+      # against build.zig's).
+      # The script: `zig build conda`, the root build.zig's step, which
+      # builds and runs conda-stage (zigbuild/conda/stage.zig): R's source
+      # patched, R, the toolchain build's make and zip (Windows: busybox
+      # and pkgconf too), the recommended packages and the licence texts,
+      # each a child `zig build`. One line for every subdir: the build
+      # env's zig starts it, with this step's cache in the work dir
+      # (conda-stage gives its children both of zig's caches there).
+      # ZIG_BIN: the zig that builds R, upstream zig (scripts/conda-package.sh
+      # fetches the sha256-pinned ziglang.org release; register M-17), a
+      # secret: rattler-build gives the script a clean environment, so the
+      # caller's variable reaches it only as a secret, which records its
+      # name in info/ but not its value and leaves every build string as
+      # it was (`env:` with env.get would record the runner's path). Unset
+      # (a bare rattler-build build), the build env's conda-forge zig
+      # builds R; conda-stage records which in
+      # info/licenses/licenses/zig/PROVENANCE.txt.
+      # R_ZIG_SOURCE_DATE_EPOCH: the run's epoch (scripts/conda-package.sh),
+      # for the times R writes into its library (DESCRIPTION's Built:,
+      # patch 0024's two), which conda-stage gives its builds as
+      # SOURCE_DATE_EPOCH. Not a secret named SOURCE_DATE_EPOCH:
+      # rattler-build 0.80.1 exports its own (the time it starts) after the
+      # secrets, so R took that and two builds of one commit differed
+      # (register M-10).
       script:
-        file: build.sh
+        content: zig build conda --cache-dir build/zig-cache/conda
         env:
           R_VERSION: ${{ version }}
         secrets:
-          - R_ZIG_ERRTRAP_DIR
+          - ZIG_BIN
+          - R_ZIG_SOURCE_DATE_EPOCH
 
   - package:
       name: r-zig-slim
@@ -781,48 +775,31 @@ outputs:
           - tk
           - xorg-libx11
       run:
-        # Windows: R's own shared libraries (R.dll, the base packages'
-        # DLLs, winCairo.dll) are runtime-loaded: every *runtime* lib from
-        # host repeated here (host: alone is build-time only). unix (wave
-        # 17): libR and R's modules carry the zig-* archives statically, so
-        # R needs none of them at run time; they are run dependencies for
-        # packages, which compile against <env>/zig-libs (rzig, the .pc
-        # files R CMD finds, etc/Rcmd_environ) as the dev env's do.
-        - if: win
-          then:
-            - zlib
-            - bzip2
-            - xz
-            - pcre2
-            - libcurl
-            - icu
-            - libdeflate
-            - pixman
-            - libpng
-            # E2: R.dll links it in every variant
-            - zstd
-            # packages' (fs), as unix's zig-libuv (D8)
-            - zig-libuv * zig_*
-        - if: unix
-          then:
-            - zig-zlib * zig_*
-            - zig-bzip2 * zig_*
-            - zig-xz * zig_*
-            - zig-zstd * zig_*
-            - zig-pcre2 10.47.* zig_*
-            - zig-libiconv * zig_*
-            - zig-libcurl * zig_*
-            - zig-icu 78.3.* zig_*
-            - zig-libdeflate * zig_*
-            - zig-libpng * zig_*
-            - zig-cairo * zig_*
-            - zig-pango * zig_*
-            - zig-harfbuzz * zig_*
-            - zig-fontconfig * zig_*
-            - zig-freetype * zig_*
-            - zig-glib * zig_*
-            - zig-libxml2 * zig_*
-            - zig-libuv * zig_*
+        # One R (wave 17 unix, wave 18 Windows): libR (R.dll), Riconv.dll
+        # and R's modules carry the zig-* archives statically, so R needs
+        # none of them at run time; they are run dependencies for
+        # packages, which compile against <env>/zig-libs (Windows
+        # <env>/Library/zig-libs; rzig, the .pc files R CMD finds,
+        # etc/Rcmd_environ) as the dev env's do (WIN-3 a). libomp stays a
+        # DLL (llvm-openmp below): one OpenMP runtime per process.
+        - zig-zlib * zig_*
+        - zig-bzip2 * zig_*
+        - zig-xz * zig_*
+        - zig-zstd * zig_*
+        - zig-pcre2 10.47.* zig_*
+        - zig-libiconv * zig_*
+        - zig-libcurl * zig_*
+        - zig-icu 78.3.* zig_*
+        - zig-libdeflate * zig_*
+        - zig-libpng * zig_*
+        - zig-cairo * zig_*
+        - zig-pango * zig_*
+        - zig-harfbuzz * zig_*
+        - zig-fontconfig * zig_*
+        - zig-freetype * zig_*
+        - zig-glib * zig_*
+        - zig-libxml2 * zig_*
+        - zig-libuv * zig_*
         - tzdata
         # The zig_* build (flang-pixi's, `universe`) on every platform:
         # the libomp R was built and tested with, and on win-arm64 the
@@ -839,6 +816,13 @@ outputs:
           then:
             - libstdcxx
             - libgcc
+        # unix: the Mozilla bundle etc/Renviron's R_ZIG_CA_BUNDLE names,
+        # <prefix>/ssl/cacert.pem (patch 0011; w18 D8 c). Without it R's
+        # HTTPS falls to the host's bundle and fails in an image with
+        # none. Windows uses its certificate store (Schannel).
+        - if: unix
+          then:
+            - ca-certificates
         - if: osx
           then:
             # build.zig's deployment target (macos_min): every Mach-O says
@@ -955,15 +939,14 @@ outputs:
                   # cargo's linker for a Makevars.win that exports
                   # CARGO_LINKER (b15-langs Q2 A)
                   - Library/lib/R/etc/x64/Makevars.site
-                  # cairo, r-zig's build, linked into winCairo.dll
+                  # the cairo device (zig-cairo, zig-pango; wave 18)
                   - Library/lib/R/library/grDevices/libs/x64/winCairo.dll
-                  - Library/lib/R/share/licenses/cairo/COPYING
-                  - Library/lib/R/share/licenses/cairo/COPYING-LGPL-2.1
-                  - Library/lib/R/share/licenses/cairo/COPYING-MPL-1.1
-                  - Library/lib/R/share/licenses/cairo/SOURCE
                 else:
                   - lib/R/bin/toolchain/rzig
                   - lib/R/bin/toolchain/zig-cc
+                  # rzig as patch, R CMD's only (build.zig's
+                  # rcmd_tools_dir; wave 18 G7, decision D2 b)
+                  - lib/R/bin/toolchain/rcmd/patch
                   - lib/R/share/zig/rpkg/build_t2.zig
               - if: linux
                 then:
@@ -985,8 +968,9 @@ outputs:
                   - Library/lib/R/bin/toolchain/clear_cache.o
             not_exists:
               # R's build's list of linked zig-libs archives: the records
-              # in info/licenses/zig-libs replace it (build.sh, D4)
+              # in info/licenses/zig-libs replace it (conda-stage, D4)
               - share/licenses/zig-libs.linked
+              - Library/share/licenses/zig-libs.linked
               - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - lib/R/library/${{ recommended }}/**
@@ -995,13 +979,14 @@ outputs:
               - Library/lib/R/library/tcltk/**
     about:
       summary: R built with the zig toolchain, with its compiler front rzig (headless slim profile)
-      # Windows: R's and, linked into winCairo.dll, cairo's (r-zig's
-      # build, zigbuild/cairo.zig; its texts in R_HOME/share/licenses/cairo)
-      license: ${{ "(GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR MPL-1.1)" if win else "GPL-2.0-only OR GPL-3.0-only" }}
+      # R's, on every OS: the zig-* archives linked into R's binaries
+      # (cairo and the rest; Windows: winCairo.dll's) keep their own
+      # licences, recorded in info/licenses/zig-libs (wave 17 D4, wave 18)
+      license: GPL-2.0-only OR GPL-3.0-only
       # info/licenses: R's texts (COPYING; doc/COPYRIGHTS and the files it
       # names), rzig's, zig's (compiler_rt and the libc start files zig
-      # links into every binary; build.sh copies them from the build env's
-      # zig package) and, on Windows, cairo's
+      # links into every binary; conda-stage copies them from the build env's
+      # zig package) and the linked zig-* archives' records
       license_file:
         - build/R-${{ version }}/COPYING
         - build/R-${{ version }}/doc/COPYRIGHTS
@@ -1012,16 +997,12 @@ outputs:
         - build/R-${{ version }}/src/library/grDevices/inst/afm/LICENSE.LPPL
         - licenses/r-zig/LICENSE
         - licenses/zig/**
-        - if: win
-          then:
-            - cairo-src/{COPYING,COPYING-LGPL-2.1,COPYING-MPL-1.1}
-        # unix (wave 17, D4): the zig-* archives linked into R's binaries:
-        # zig-libs/SOURCES (each package's record and a `linked: <archive>
-        # -> <binary> <sha256>` line per binary) and zig-libs/<package>/,
-        # its licence texts (build.sh, zig-build.sh -Dlinked-records)
-        - if: unix
-          then:
-            - licenses/zig-libs/**
+        # the zig-* archives linked into R's binaries (wave 17, D4;
+        # Windows: winCairo.dll's, wave 18): zig-libs/SOURCES (each
+        # package's record and a `linked: <archive> -> <binary> <sha256>`
+        # line per binary) and zig-libs/<package>/, its licence texts
+        # (conda-stage, the toolchain build's -Dlinked-records)
+        - licenses/zig-libs/**
       description: |
         R built from source with the zig toolchain, in the headless slim
         profile on every OS: cairo and PNG graphics, ICU, libcurl and
@@ -1104,6 +1085,9 @@ outputs:
           recipe:
             - test-compilers.R
             - test-env.R
+          # the front end check test-compilers.R runs (backlog N15-9)
+          source:
+            - scripts/frontend-link-check.R
     about:
       summary: The r-zig compilers for r-zig-slim (zig 0.17, LLVM flang from flang-pixi, OpenMP; on linux libstdc++'s headers)
 
@@ -1127,9 +1111,10 @@ outputs:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
       # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and patch 0014), before the
-      # env's. On Windows usr/bin also holds rzig as dlltool.exe, which R's
-      # build installs there for rustc's windows-gnu import libraries
-      # (build.zig's installRzig; b15-langs Q2 A).
+      # env's. On Windows usr/bin also holds rzig as dlltool.exe, for
+      # rustc's windows-gnu import libraries (b15-langs Q2 A), which the
+      # toolchain build compiles from rzig's sources and installs there
+      # (zigbuild/toolchain/build.zig's installDlltool; backlog N15-17).
       files:
         - if: win
           then:
@@ -1198,8 +1183,14 @@ outputs:
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/SOURCE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/mingw-w64-crt-COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/patches/0002-long-paths.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/zig/dirent.zig
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/make/zig/longpath.zig
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/zip/SOURCE
                   - Library/lib/R/bin/toolchain/usr/LICENSES/zip/mingw-w64-crt-COPYING
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/zip/patches/0001-long-paths.patch
+                  - Library/lib/R/bin/toolchain/usr/LICENSES/zip/zig/longpath.zig
                   - Library/lib/R/bin/toolchain/usr/LICENSES/pkgconf/COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/pkgconf/mingw-w64-crt-COPYING
                   - Library/lib/R/bin/toolchain/usr/LICENSES/r-zig/LICENSE
@@ -1210,6 +1201,7 @@ outputs:
                   - lib/R/bin/toolchain/usr/LICENSES/make/COPYING
                   - lib/R/bin/toolchain/usr/LICENSES/make/SOURCE
                   - lib/R/bin/toolchain/usr/LICENSES/make/patches/0001-unix-shell-lists.patch
+                  - lib/R/bin/toolchain/usr/LICENSES/make/patches/0002-long-paths.patch
                   - lib/R/bin/toolchain/usr/LICENSES/zip/LICENSE
             not_exists:
               # unix: only usr/ under lib/R (the base's files stay r-zig-slim's)
@@ -1342,7 +1334,7 @@ outputs:
   # The Tcl/Tk add-on (b13-recipe PLAN.md, L3; feat-standalone-toolchain
   # PLAN.md's "which full-only features can become add-on R components,
   # starting with tcltk"): R's tcltk package, built against conda-forge's
-  # tk 8.6 by the same build (build.sh's -Dtcltk: build.zig takes the
+  # tk 8.6 by the same build (conda-stage's -Dtcltk: build.zig takes the
   # full config's Tcl/Tk keys on top of slim). Opt-in, as
   # r-zig-recommended: without it the base has no tcltk package, and
   # capabilities("tcltk") is TRUE either way (libR's HAVE_TCLTK).
@@ -1413,7 +1405,7 @@ outputs:
         - licenses/zig/**
 
   # R's 15 recommended packages (MASS, lattice, Matrix, ..., mgcv), from
-  # the tarballs R's source carries, installed by build.sh's last step
+  # the tarballs R's source carries, installed by conda-stage's last build
   # (scripts/zig-recommended.sh, zigbuild/recommended/build.zig) with the
   # R and the compilers this build made (feat-recommended-packages
   # PLAN.md). Opt-in: no other package depends on it (the user,
@@ -1474,7 +1466,7 @@ outputs:
       # Apache-2.0. The texts are in each package's directory.
       license: GPL-2.0-or-later AND (GPL-2.0-only OR GPL-3.0-only) AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause AND Apache-2.0 AND LicenseRef-Unlimited
       # info/licenses: the texts of those licences R carries, Matrix's
-      # LICENCE (build.sh copies it), rzig's and zig's (compiler_rt and the
+      # LICENCE (conda-stage copies it), rzig's and zig's (compiler_rt and the
       # libc start files in each package's shared library)
       license_file:
         - build/R-${{ version }}/COPYING

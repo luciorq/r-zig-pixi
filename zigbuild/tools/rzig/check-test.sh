@@ -46,14 +46,12 @@ tree() {
 }
 tree tree
 
-# stub <path> [argv0]: stands in for zig (or python3), prints the child's
-# ZIG_LIB_DIR when it has one, then its argv, one per line: the format of
-# RZIG_PRINT_ARGV.
+# stub <path> [argv0]: stands in for zig (or python3), prints its argv,
+# one per line: the format of RZIG_PRINT_ARGV.
 stub() {
   mkdir -p "$(dirname "$1")"
   {
     echo '#!/bin/sh'
-    echo 'if [ -n "${ZIG_LIB_DIR+x}" ]; then printf "ZIG_LIB_DIR=%s\n" "$ZIG_LIB_DIR"; fi'
     if [ -n "${2:-}" ]; then echo "printf '%s\n' '$2' \"\$@\""; else echo 'printf "%s\n" "$0" "$@"'; fi
   } > "$1"
   chmod +x "$1"
@@ -334,7 +332,7 @@ if [ -n "$real_zig" ]; then
       ${rb_env:+"$rb_env"} PATH="$W/nothing" RZIG_KEEP_ROOT=1 RZIG_TRACE=1 "$RZIG" build --pkg "$W/rb/$1/pb" --out "$W/rb/$1/out" > "$W/check.out" 2> "$W/check.err"
   }
   # the files in rzig's cache (their names included), none when there is
-  # no cache (a zig with no libc++ beside it: no mirror)
+  # no cache
   cache_files() { if [ -d "$W/rbcache/r-zig" ]; then (cd "$W/rbcache/r-zig" && find . -type f | LC_ALL=C sort); fi; }
   pc="$pc rb='$rb'; real_zig='$real_zig'; $(declare -f rb_build cache_files);"
   # rzig's trace names its cache (main.zig), the one these checks read

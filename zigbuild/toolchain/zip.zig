@@ -25,6 +25,35 @@ pub const mirror = "https://deb.debian.org/debian/pool/main/z/zip/zip_3.0.orig.t
 pub const sha256 = "f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369";
 /// LICENSE is its text (the Info-ZIP license, version 2007-Mar-4).
 pub const license = "Info-ZIP";
+/// zigbuild/zip/build.zig's `patches`, the same files in the same order
+/// (the test checks), applied for Windows: paths past MAX_PATH (backlog
+/// N15-7). installZip ships them, and the Zig source they call, in
+/// LICENSES/zip/ on Windows (the license asks that an altered version be
+/// marked as one).
+pub const patches = [_][]const u8{
+    "patches/0001-long-paths.patch",
+};
+/// r-zig's Zig source zip's Windows build links, relative to zigbuild/zip.
+pub const windows_zig = [_][]const u8{"../winpath/longpath.zig"};
+
+test "zigbuild/zip applies these patches, which exist" {
+    const io = std.testing.io;
+    const a = std.testing.allocator;
+    const src = try std.Io.Dir.cwd().readFileAlloc(io, @import("paths").zip_build, a, .limited(1024 * 1024));
+    defer a.free(src);
+    var list: std.ArrayList(u8) = .empty;
+    defer list.deinit(a);
+    try list.appendSlice(a, "pub const patches = [_][]const u8{\n");
+    for (patches) |p| try list.print(a, "    \"{s}\",\n", .{p});
+    try list.appendSlice(a, "};\n");
+    try std.testing.expect(mem.indexOf(u8, src, list.items) != null);
+    const dir = std.fs.path.dirname(@import("paths").zip_build).?;
+    for (patches ++ windows_zig) |p| {
+        const path = try std.fs.path.join(a, &.{ dir, p });
+        defer a.free(path);
+        try std.Io.Dir.cwd().access(io, path, .{});
+    }
+}
 
 test "build.zig.zon fetches the mirror" {
     const zon = @embedFile("build.zig.zon");

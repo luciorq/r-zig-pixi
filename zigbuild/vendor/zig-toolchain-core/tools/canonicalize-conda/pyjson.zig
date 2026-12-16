@@ -39,10 +39,36 @@ pub fn rewriteIndex(a: Allocator, data: []const u8, timestamp: u64) Error![]u8 {
     }
     const ts = try std.fmt.allocPrint(a, "{d}", .{timestamp});
     v = .{ .object = try setMember(a, v.object, try toCps(a, "timestamp"), .{ .int = ts }) };
+    // dependency lists are sets, written by rattler-build in hash-map
+    // order: `depends` and `constrains` sorted (code point order, as
+    // Python's sorted), when every item is a string
+    v = .{ .object = try sortStringLists(a, v.object, &.{ "depends", "constrains" }) };
     var out: std.ArrayList(u8) = .empty;
     try dump(a, &out, v, 0);
     try out.append(a, '\n');
     return out.items;
+}
+
+fn lessCps(_: void, x: Value, y: Value) bool {
+    return mem.order(u21, x.string, y.string) == .lt;
+}
+
+fn sortStringLists(a: Allocator, ms: []const Member, keys: []const []const u8) ![]const Member {
+    const copy = try a.dupe(Member, ms);
+    for (copy) |*m| {
+        const listed = for (keys) |k| {
+            if (mem.eql(u21, m.key, try toCps(a, k))) break true;
+        } else false;
+        if (!listed or m.value != .array) continue;
+        const all_strings = for (m.value.array) |x| {
+            if (x != .string) break false;
+        } else true;
+        if (!all_strings) continue;
+        const items = try a.dupe(Value, m.value.array);
+        mem.sort(Value, items, {}, lessCps);
+        m.value = .{ .array = items };
+    }
+    return copy;
 }
 
 fn setMember(a: Allocator, ms: []const Member, key: []const u21, value: Value) ![]const Member {
@@ -421,10 +447,10 @@ fn reprOf(f: f64) ![]u8 {
 
 test floatRepr {
     const cases = [_]struct { f64, []const u8 }{
-        .{ 1.0, "1.0" },         .{ 0.1, "0.1" },             .{ 1e16, "1e+16" },
-        .{ 1e15, "1000000000000000.0" }, .{ 0.0001, "0.0001" }, .{ 1e-05, "1e-05" },
-        .{ -2.5, "-2.5" },       .{ 123.456, "123.456" },     .{ 1.5e300, "1.5e+300" },
-        .{ -0.0, "-0.0" },       .{ 0.0, "0.0" },             .{ 5e-324, "5e-324" },
+        .{ 1.0, "1.0" },                               .{ 0.1, "0.1" },         .{ 1e16, "1e+16" },
+        .{ 1e15, "1000000000000000.0" },               .{ 0.0001, "0.0001" },   .{ 1e-05, "1e-05" },
+        .{ -2.5, "-2.5" },                             .{ 123.456, "123.456" }, .{ 1.5e300, "1.5e+300" },
+        .{ -0.0, "-0.0" },                             .{ 0.0, "0.0" },         .{ 5e-324, "5e-324" },
         .{ 1234567890123456.7, "1234567890123456.8" },
     };
     for (cases) |c| {
@@ -454,6 +480,30 @@ test rewriteIndex {
     ,
         try rewriteIndex(a, "{\"z\": -0, \"name\": \"x\xc3\xa9\xf0\x9f\x98\x80\x7f\\\"\\\\\\n\", \"timestamp\": 5, \"depends\": [\"libc\"], \"a\": [], \"b\": {}, \"n\": -5e-1, \"z\": 0}", 1796688000000),
     );
+    // depends and constrains sorted (code points: uppercase first); a
+    // list with a non-string item and other keys' lists kept
+    try testing.expectEqualStrings(
+        \\{
+        \\  "constrains": [
+        \\    "B 1",
+        \\    "a 1"
+        \\  ],
+        \\  "depends": [
+        \\    "__glibc >=2.17",
+        \\    "libc",
+        \\    "zlib >=1.3"
+        \\  ],
+        \\  "other": [
+        \\    "z",
+        \\    "a"
+        \\  ],
+        \\  "timestamp": 0
+        \\}
+        \\
+    ,
+        try rewriteIndex(a, "{\"depends\": [\"zlib >=1.3\", \"libc\", \"__glibc >=2.17\"], \"constrains\": [\"a 1\", \"B 1\"], \"other\": [\"z\", \"a\"]}", 0),
+    );
+    try testing.expectEqualStrings("{\n  \"depends\": [\n    \"z\",\n    1\n  ],\n  \"timestamp\": 0\n}\n", try rewriteIndex(a, "{\"depends\": [\"z\", 1]}", 0));
     try testing.expectError(error.BadJson, rewriteIndex(a, "[1]", 0));
     try testing.expectError(error.BadJson, rewriteIndex(a, "{} x", 0));
 }

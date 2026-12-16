@@ -35,8 +35,7 @@
 #     the paths (the zig path's objects and output are in its build root,
 #     obj/<n>/ and <root>/<output>; Windows: rzig's
 #     `--out-implib=<output>.rzig.lib`, absolute there) [tests-3];
-#     the `ZIG_LIB_DIR=<mirror>` word rzig prints first where it gives
-#     conda-forge's zig the libc++ mirror (every macOS env) is stripped,
+#     the variables rzig sets for zig before its line are stripped,
 #     and the make path's `--version` probes are left out;
 #   - a smoke script loads and exercises the packages from each library
 #     and prints the same values;
@@ -152,7 +151,10 @@ exports_of() {
 }
 # rzig's command lines from a traced install log, normalised (see the
 # header) and sorted: the variables rzig set for zig before its line
-# (ZIG_LIB_DIR=, Windows' _LINK_=, quoted or not), its self, environment and cache lines and a
+# (ZIG_GLOBAL_CACHE_DIR=, Windows' _LINK_=, quoted or not), its self,
+# environment and cache lines, its `zig cache:` lines (zig_cache.zig's
+# one-time compiler_rt build, traced by whichever install needs it
+# first), and a
 # `--version` word (the make path's compiler probes; a
 # -Wl,--version-script= stays) left out; a path keeps its flag's prefix
 # (-I, -L, -Wl,<words>, and --<option>=, also after -Wl,) and its file
@@ -161,11 +163,27 @@ exports_of() {
 argv_of() {
   tr -d '\r' < "$1" \
     | grep -E '^(zig-cc|zig-cxx|zig-fc): ' \
-    | grep -v -E -- '^zig-(cc|cxx|fc): (self|environment|cache) |(^| )--version( |$)' \
+    | grep -v -E -- '^zig-(cc|cxx|fc): (self |environment |cache |zig cache: )|(^| )--version( |$)' \
     | sed -E "s/^(zig-(cc|cxx|fc): )(([A-Z_]+)=('[^']*'|[^ ]*) )+/\\1/" \
     | tr -d "'\"" \
     | sed -E 's#(^| )(-[ILF]|-Wl,([^ ,]*,)*(--?[A-Za-z-]+=)?|--?[A-Za-z-]+=)?[^ ]*[\\/]([^\\/ ]+)#\1\2\5#g; s/ -Xlinker -install_name -Xlinker [^ ]+//; s/[^ ]*\.def( |$)/X.def\1/' \
+    | prefix_maps_sorted \
     | LC_ALL=C sort
+}
+# rzig's -ffile-prefix-map words in a line, sorted among themselves in
+# place: rzig orders them by the length of each directory (longest last,
+# prefix_map.zig), and the package's temporary directory and rzig's zig
+# cache differ in length between the two installs (macOS: digest's
+# R.INSTALL<hex>/digest/ beside zig-cache/zig-<n>-<n>/), so their order
+# is not compared. Plain awk (macOS has BSD awk): an insertion sort.
+prefix_maps_sorted() {
+  awk '{
+    n = 0
+    for (i = 1; i <= NF; i++) if ($i ~ /^-ffile-prefix-map=/) { n++; pos[n] = i; w[n] = $i }
+    for (i = 2; i <= n; i++) { v = w[i]; j = i - 1; while (j > 0 && w[j] > v) { w[j + 1] = w[j]; j-- } w[j + 1] = v }
+    for (i = 1; i <= n; i++) $(pos[i]) = w[i]
+    print
+  }'
 }
 # trace_diag <zig log> <make log> <argv diff>: what an argv mismatch has
 # behind it (b15-release F75: round 4's windows-11-arm leg lost one of
@@ -202,8 +220,9 @@ lost_only() {
 abs_sources() {
   tr -d '\r' < "$1" | grep -E '^zig-(cc|cxx|fc): ' | grep -E -- " -c ['\"]?(/|[A-Za-z]:)" || true
 }
-# Entries in zig's global cache's o/ (the objects zig cc keeps), a count.
-global_entries() { ls "$ZIG_GLOBAL_CACHE_DIR/o" 2> /dev/null | wc -l | tr -d ' '; }
+# Entries in the o/ (the objects zig cc keeps) of the global cache rzig
+# gives zig, <zig's global cache>/rzig-j1 (zig_cache.zig, M-20), a count.
+global_entries() { ls "$ZIG_GLOBAL_CACHE_DIR/rzig-j1/o" 2> /dev/null | wc -l | tr -d ' '; }
 # no_runner <what> [<traced log>]: tier 1 runs no zig build (tier1.zig):
 # rzig's cache holds its own kinds of entry alone (rzig_cache_odd: no
 # build-runner-*, nothing of an install's, no link object; with the log,
@@ -565,7 +584,7 @@ R_ZIG_PKG_BUILDER=make install_pkg "$WORK/work/lib-again-make" "$(tarball_of cli
 m1=$(global_entries)
 R_ZIG_PKG_BUILDER=make install_pkg "$WORK/work/lib-again-make" "$(tarball_of cli)" "again-make-2" > /dev/null || { tail -20 "$WORK/logs/again-make-2.log" >&2; fail "cli (its tarball, make, again) failed to install"; }
 m2=$(global_entries)
-[ $((g2 - g1)) = $((m2 - m1)) ] || fail "a second install of the cli tarball added $((g2 - g1)) entries to zig's global cache through rzig build and $((m2 - m1)) through make ($ZIG_GLOBAL_CACHE_DIR/o): rzig build's compiles must be keyed as make's, by the source's path relative to src/"
+[ $((g2 - g1)) = $((m2 - m1)) ] || fail "a second install of the cli tarball added $((g2 - g1)) entries to zig's global cache through rzig build and $((m2 - m1)) through make ($ZIG_GLOBAL_CACHE_DIR/rzig-j1/o): rzig build's compiles must be keyed as make's, by the source's path relative to src/"
 no_runner "cli's tarball, twice" "$WORK/logs/again-2.log"
 # and why: each compile named its source relative to src/ (the count holds
 # only while R's temp dir has no build.zig above it, where zig cc would

@@ -32,9 +32,8 @@ make. rzig ships with R on every channel (the base archive,
 r-zig-slim, the r-zig wheel; feat-standalone-toolchain phase 4). A
 check that exits 127 (a group missing) stops with "this package needs
 the r-zig toolchain (compiled code or a configure script), which is
-incomplete (see above)", after a user's own R_ZIG_TOOLCHAIN_HINT as a
-"hint:" line when one is set: an R-only package with a configure
-script stops too [tests-T11]. Any other status (a package make cannot
+incomplete (see above)": an R-only package with a configure script
+stops too [tests-T11]. Any other status (a package make cannot
 build, a zig that is not R's, a path that does not resolve) stops with
 "this package cannot be built (see above)" (PHASE4 open point J a). The
 C standard (use_C, the hook's --c-std) goes through R_ZIG_C_STD;
@@ -53,7 +52,7 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 
 --- a/src/library/tools/R/install.R
 +++ b/src/library/tools/R/install.R
-@@ -1273,6 +1273,54 @@
+@@ -1273,6 +1273,51 @@
              }
  	}
  
@@ -89,16 +88,13 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 +                       R_ZIG_C_STD = if (is.na(use_C)) "" else as.character(use_C))
 +            status <- suppressWarnings(system2(rzig, "--rzig-check=package", stdout = FALSE))
 +            Sys.unsetenv(c("R_ZIG_CONFIGURE", "R_ZIG_C_STD"))
-+            ## 127: a group is missing, and rzig named it above; a user's
-+            ## own pointer follows (feat-standalone-toolchain B35, PHASE3
-+            ## C8). Its stop gives either reason the package needs the
-+            ## toolchain, since an R-only package with a configure script
-+            ## stops here too [tests-T11]. Any other status: the package
++            ## 127: a group is missing, and rzig named it above. Its stop
++            ## gives either reason the package needs the toolchain, since
++            ## an R-only package with a configure script stops here too
++            ## [tests-T11]. Any other status: the package
 +            ## cannot be built as it is, and no group would help (rzig's
 +            ## exit 1, with its own lines above; 2: a path)
 +            if (status == 127L) {
-+                hint <- Sys.getenv("R_ZIG_TOOLCHAIN_HINT")
-+                if (nzchar(hint)) message("hint: ", hint)
 +                pkgerrmsg("this package needs the r-zig toolchain (compiled code or a configure script), which is incomplete (see above)",
 +                          pkg_name)
 +            }
@@ -108,13 +104,13 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
          if (use_configure) {
              if (WINDOWS) {
                  if (file.exists(f <- "./configure.ucrt") ||
-@@ -2974,6 +3022,27 @@
+@@ -2974,6 +3019,27 @@
      res # probably a multiple of 256
  }
  
 +## r-zig (patch 0009; b14-review B17): the one rule for r-zig's on/off
-+## environment variables (R_ZIG_NO_PREFLIGHT here; R_ZIG_NATIVE_TOOLS in
-+## build 14's patch 0018), rzig's (onoff.zig): on when the value is 1, true
++## environment variables (R_ZIG_NO_PREFLIGHT here), rzig's (onoff.zig):
++## on when the value is 1, true
 +## or yes, in any case; off when it is unset, empty, 0, false or no. Any
 +## other value is off, with a warning naming the variable, once per
 +## process (R's own config_val_to_logical differs: it also takes T, F

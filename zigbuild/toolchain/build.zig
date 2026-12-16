@@ -59,7 +59,9 @@
 //!                           gawk) and cygpath.exe (zigbuild/busybox/; b15
 //!                           ND-D3 a, ND-D5 a), and pkgconf as
 //!                           pkgconf.exe and pkg-config.exe (pkgconf.zig,
-//!                           installPkgconf; B43). No MSYS2 file: until
+//!                           installPkgconf; B43), and rzig as
+//!                           dlltool.exe, for rustc (installDlltool;
+//!                           backlog N15-17). No MSYS2 file: until
 //!                           build 14 Windows' usr/ held conda-forge's m2
 //!                           packages' tools and an etc/fstab, and the
 //!                           native set sat in native/ (r-zig-native-tools)
@@ -107,7 +109,8 @@
 //! -Dzip=<dir>), and on Windows also its pkgconf and busybox, from the
 //! pkgconf and busybox sources (-Dpkgconf=<dir>, -Dbusybox=<dir>; the
 //! standalone build fetches the same tarballs as build.zig.zon's lazy
-//! `pkgconf`, `make`, `busybox` and `zip`). No zig/ or flang/ there:
+//! `pkgconf`, `make`, `busybox` and `zip`), and rzig as dlltool.exe,
+//! from this repository's rzig sources. No zig/ or flang/ there:
 //! conda keeps
 //! conda-forge's zig and flang-pixi's flang-zig, through r-zig-compilers
 //! (B30), and conda-forge's cmake, through r-zig-extras; the conda build
@@ -238,14 +241,11 @@ pub fn build(b: *std.Build) !void {
     const arena = b.allocator;
     const io = b.graph.io;
 
-    const test_step = b.step("test", "Run the conda-meta and wheel readers', SOURCES writer's and pkgconf's, cmake's and cairo's pins' unit tests");
-    // pkgconf.zig's and cairo.zig's pin tests read the recipe and R's
-    // build.zig.zon (paths). cairo.zig is R's build's (zigbuild/), tested
-    // here with the other pins.
+    const test_step = b.step("test", "Run the conda-meta and wheel readers', SOURCES writer's and pkgconf's and cmake's pins' unit tests");
+    // the pin tests read the recipe (paths)
     const root_abs = try buildRoot(b, io);
     const paths = b.addOptions();
     paths.addOption([]const u8, "recipe", b.fmt("{s}/../../recipe/recipe.yaml", .{root_abs}));
-    paths.addOption([]const u8, "zon", b.fmt("{s}/../../build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "busybox", b.fmt("{s}/../busybox/build.zig", .{root_abs}));
     paths.addOption([]const u8, "busybox_zon", b.fmt("{s}/../busybox/build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "zip_zon", b.fmt("{s}/../zip/build.zig.zon", .{root_abs}));
@@ -254,6 +254,9 @@ pub fn build(b: *std.Build) !void {
     // b17: the build tools' source packages and the script that unpacks them
     paths.addOption([]const u8, "recipe_sources", b.fmt("{s}/../../recipe-sources/recipe.yaml", .{root_abs}));
     paths.addOption([]const u8, "toolchain_sh", b.fmt("{s}/../../scripts/zig-toolchain.sh", .{root_abs}));
+    // the download code mirror.zig shares with zigbuild/tools/fetch.zig
+    const download_zig = b.graph.cwdRelativePath(b.fmt("{s}/../tools/download.zig", .{root_abs}));
+    const download_mod = b.createModule(.{ .root_source_file = download_zig });
     for ([_]std.Build.LazyPath{
         b.path("conda.zig"),
         b.path("wheel.zig"),
@@ -267,9 +270,10 @@ pub fn build(b: *std.Build) !void {
         b.path("busybox.zig"),
         b.path("zip.zig"),
         b.path("cmake.zig"),
-        // release.yaml's source mirror (b15-release SR4), run by `zig run`
+        // release.yaml's source mirror (b15-release SR4), run by `zig run`,
+        // and its downloads
         b.path("mirror.zig"),
-        b.graph.cwdRelativePath(b.fmt("{s}/../cairo.zig", .{root_abs})),
+        download_zig,
         // the patch applier zigbuild/busybox/build.zig and
         // zigbuild/make/build.zig use (zigbuild/patcher), busybox's usage
         // header writer, and r-zig's launcher and cygpath it builds (their
@@ -284,6 +288,7 @@ pub fn build(b: *std.Build) !void {
             .target = b.graph.host,
         });
         mod.addOptions("paths", paths);
+        mod.addImport("download", download_mod);
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mod })).step);
     }
     const ziglang = b.option([]const u8, "ziglang", "PyPI's ziglang wheel, unpacked (scripts/fetch-zig.sh's directory): the compilers group's zig/");
@@ -291,6 +296,7 @@ pub fn build(b: *std.Build) !void {
     const make_dir = b.option([]const u8, "make", "GNU make's source tarball, unpacked (the conda build's; else build.zig.zon's make): usr/bin/make (Windows make.exe)");
     const busybox_dir = b.option([]const u8, "busybox", "busybox-w32's source tarball, unpacked (the conda build's; else build.zig.zon's busybox): Windows usr/bin/busybox.exe");
     const zip_dir = b.option([]const u8, "zip", "Info-ZIP zip's source tarball, unpacked (the conda build's; else build.zig.zon's zip): usr/bin/zip (Windows zip.exe)");
+    const r_version = b.option([]const u8, "r-version", "R's version, which rzig names in the text for a missing toolchain group: Windows' usr/bin/dlltool.exe (scripts/zig-toolchain.sh passes R_VERSION)");
     const base = b.option(bool, "base", "Write the records of the R tree at --prefix (its files from the env) instead of the toolchain tree") orelse false;
     const linked_records = b.option(bool, "linked-records", "With -Dbase and -Dprefix the env (the conda build): write the records of the zig-libs archives R's binaries link (SOURCES, the packages' licence texts) into --prefix, the work dir recipe.yaml's license_file reads, and remove R's build's list from the env") orelse false;
     // zig 0.17's configure step does not see --prefix (the maker installs
@@ -325,19 +331,24 @@ pub fn build(b: *std.Build) !void {
     const records = try readRecords(b, io, env, try dirNeedles(b, dirs));
     var summary: std.ArrayList(u8) = .empty;
     // usr/bin's make (installMake) and zip (installZip), and on Windows
-    // its busybox (installBusybox) and pkgconf (installPkgconf), built: on
-    // both channels, one directory on every OS (ND-D1 a).
+    // its busybox (installBusybox), pkgconf (installPkgconf) and rzig as
+    // dlltool.exe (installDlltool), built: on both channels, one directory
+    // on every OS (ND-D1 a).
     // error.LazyDependencyNeeded, returned from here, makes zig fetch
     // build.zig.zon's make, zip, busybox or pkgconf and run this configure
     // step again.
     const mk = try installMake(b, io, tc, make_dir);
     const zp = try installZip(b, io, tc, zip_dir);
-    const usr_files = if (os == .windows) try mem.concat(arena, BuiltFile, &.{
-        try installBusybox(b, io, tc, busybox_dir),
-        mk,
-        zp,
-        try installPkgconf(b, io, tc, pkgconf_dir),
-    }) else try mem.concat(arena, BuiltFile, &.{ mk, zp });
+    const usr_files = if (os == .windows) blk: {
+        const own = try ownRecord(b, io, tc);
+        break :blk try mem.concat(arena, BuiltFile, &.{
+            try installBusybox(b, io, tc, busybox_dir, own),
+            mk,
+            zp,
+            try installPkgconf(b, io, tc, pkgconf_dir),
+            try installDlltool(b, io, tc, r_version, own),
+        });
+    } else try mem.concat(arena, BuiltFile, &.{ mk, zp });
     const built = [_]BuiltDir{.{ .dir = "usr", .files = usr_files }};
     // SOURCES' writer, run when a directory's files are made
     // (sources_tool.zig).
@@ -530,7 +541,8 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
 /// 2.17, macOS 13.0, baseline CPU; Windows: the GNU ABI), on both
 /// channels, as usr/bin/make (backlog L7; Windows make.exe, since build 15:
 /// m2-make until then, b13-build D12); LICENSES/make/: COPYING (Windows
-/// also the mingw-w64 CRT's, which zig links into every exe), r-zig's
+/// also the mingw-w64 CRT's, which zig links into every exe, and r-zig's
+/// Zig sources make.exe links, zig/), r-zig's
 /// patches (patches/, make.patches) and SOURCE, where its source is
 /// (GPL-3.0-or-later: the exact tarball, which SOURCES names with its
 /// sha256, and those patches are the complete source), as
@@ -563,10 +575,13 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
         \\  {s}
         \\  sha256 {s}
         \\with r-zig's patches in patches/ beside this file applied in name
-        \\order (make for Windows' shell lists as unix make's; each says
-        \\what it changes and why). The configuration (zigbuild/make/config/;
-        \\Windows: the tarball's src/config.h.W32) and the build script are
-        \\in r-zig's repository and its conda recipe's source:
+        \\order (make for Windows' shell lists as unix make's; paths past
+        \\MAX_PATH on Windows; each says what it changes and why), and on
+        \\Windows r-zig's Zig sources in zig/ beside it, which make.exe
+        \\links (opendir and readdir, and the \\?\ form of a long path).
+        \\The configuration (zigbuild/make/config/; Windows: the tarball's
+        \\src/config.h.W32) and the build script are in r-zig's repository
+        \\and its conda recipe's source:
         \\  {s}
         \\
     , .{ name, make.version, make.url, make.sha256, "https://github.com/luciorq/r-zig-pixi" }));
@@ -578,6 +593,12 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
         if (!pathExists(io, file)) return fail("make: {s} is missing (LICENSES/make/{s})", .{ file, p });
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/make/{s}", .{p})).step);
     }
+    // Windows: r-zig's Zig sources make.exe links, part of its source
+    if (host.os.tag == .windows) for (make.windows_zig) |z| {
+        const file = b.fmt("{s}/{s}", .{ patch_dir, z });
+        if (!pathExists(io, file)) return fail("make: {s} is missing (LICENSES/make/zig/)", .{file});
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/make/zig/{s}", .{std.fs.path.basename(z)})).step);
+    };
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "make",
@@ -601,8 +622,9 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
 /// r_zig_zip path dependency) for this machine at R's floors, as make's,
 /// on both channels, as usr/bin/zip (Windows zip.exe, b14-l4 U4; linux
 /// and macOS since build 15, WD11 a); LICENSES/zip/: its LICENSE (Windows
-/// also the mingw-w64 CRT's); and the record SOURCES writes for it, as
-/// installMake's. The source: `dir` (-Dzip, the conda build's unpacked
+/// also the mingw-w64 CRT's, r-zig's patches (patches/, zip.patches), the
+/// Zig source they call (zig/) and SOURCE, which says so); and the record
+/// SOURCES writes for it, as installMake's. The source: `dir` (-Dzip, the conda build's unpacked
 /// source), else build.zig.zon's lazy `zip`.
 fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
     const arena = b.allocator;
@@ -620,8 +642,35 @@ fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]co
     const license = b.fmt("{s}/LICENSE", .{abs});
     if (!pathExists(io, license)) return fail("zip: {s} is missing (LICENSES/zip/LICENSE)", .{license});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(license), dest, "LICENSES/zip/LICENSE").step);
-    if (host.os.tag == .windows)
+    if (host.os.tag == .windows) {
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING"), dest, "LICENSES/zip/mingw-w64-crt-COPYING").step);
+        // r-zig's patches to zip for Windows and the Zig source they call
+        // (zip.patches, zip.windows_zig), and SOURCE, which says so: the
+        // license asks that an altered version be marked as one
+        const zip_dir = b.fmt("{s}/../zip", .{try buildRoot(b, io)});
+        for (zip.patches ++ zip.windows_zig) |p| {
+            const file = b.fmt("{s}/{s}", .{ zip_dir, p });
+            if (!pathExists(io, file)) return fail("zip: {s} is missing (LICENSES/zip/)", .{file});
+            const to = if (mem.endsWith(u8, p, ".zig")) b.fmt("zig/{s}", .{std.fs.path.basename(p)}) else p;
+            b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/zip/{s}", .{to})).step);
+        }
+        const source_note = b.addWriteFiles().add("SOURCE", b.fmt(
+            \\{s} in bin/, which SOURCES (beside LICENSES/) lists under zip,
+            \\is Info-ZIP zip {s} (LICENSE), altered and built with zig by
+            \\r-zig's zigbuild/zip/build.zig: not the original from Info-ZIP.
+            \\Its source is this release tarball
+            \\  {s}
+            \\  sha256 {s}
+            \\with r-zig's patches in patches/ beside this file applied in name
+            \\order (paths past MAX_PATH; each says what it changes and why),
+            \\and r-zig's Zig source in zig/ beside it, which zip.exe links.
+            \\The build script is in r-zig's repository and its conda recipe's
+            \\source:
+            \\  {s}
+            \\
+        , .{ name, zip.version, zip.url, zip.sha256, "https://github.com/luciorq/r-zig-pixi" }));
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(source_note, dest, "LICENSES/zip/SOURCE").step);
+    }
     const record = try arena.create(conda.Record);
     record.* = .{
         .name = "zip",
@@ -655,9 +704,8 @@ fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]co
 /// lazy `busybox`. Beside them r-zig's own two programs from the same
 /// build (b15 ND-D3 a, ND-D5 a, ND-D6 a): the applet launcher under each
 /// name of busybox.applets, busybox.long_tail and busybox.aliases, and
-/// cygpath.exe, in a SOURCES
-/// block of their own (busybox.own_package, MIT, LICENSES/r-zig/).
-fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
+/// cygpath.exe, under r-zig's own record (`own`, ownRecord).
+fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, own: *const conda.Record) ![]const BuiltFile {
     const arena = b.allocator;
     const src = if (dir) |d| d else blk: {
         const dep = try b.dependencyLazy("busybox", .{});
@@ -726,26 +774,9 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
 
     // r-zig's launcher, under each name but sh and bash (b15 ND-D3 a,
     // ND-D6 a), and cygpath (ND-D5 a), built beside busybox by the same
-    // dependency;
-    // their record is this repository's, LICENSES/r-zig/ its MIT text
-    // (ownLicense).
+    // dependency; their record is r-zig's own (ownRecord)
     const launcher = dep.artifact("applet").getEmittedBin();
     const cygpath = dep.artifact("cygpath").getEmittedBin();
-    const own_license = try ownLicense(b, io, "LICENSES/r-zig/LICENSE");
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(own_license), dest, "LICENSES/r-zig/LICENSE").step);
-    const own = try arena.create(conda.Record);
-    own.* = .{
-        .name = busybox.own_package,
-        .version = busybox.own_version,
-        .build = b.fmt("zig{s}_{t}-windows-gnu", .{ @import("builtin").zig_version_string, arch }),
-        .url = "https://github.com/luciorq/r-zig-pixi",
-        .license = busybox.own_license,
-        .upstream = .{
-            .sources = try arena.dupe(conda.Source, &.{.{ .git = "https://github.com/luciorq/r-zig-pixi" }}),
-            .feedstock = "https://github.com/luciorq/r-zig-pixi",
-            .commit = "zigbuild/busybox/applet.zig zigbuild/busybox/cygpath.zig",
-        },
-    };
     var own_files: std.ArrayList(BuiltFile) = .empty;
     for (busybox.applets) |a| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{a}), .file = launcher });
     for (busybox.long_tail) |l| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{l.name}), .file = launcher });
@@ -754,6 +785,73 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
     for (own_files.items) |f| b.getInstallStep().dependOn(&b.addInstallFileWithDir(f.file, dest, f.to).step);
     try files.appendSlice(arena, own_files.items);
     return files.items;
+}
+
+/// The record of r-zig's own programs in Windows' usr/bin (busybox's
+/// launcher and cygpath, installBusybox; rzig as dlltool.exe,
+/// installDlltool): this repository's, MIT (busybox.own_package,
+/// own_version, own_license), with LICENSES/r-zig/ its MIT text
+/// (ownLicense).
+fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8) !*const conda.Record {
+    const arena = b.allocator;
+    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
+    const own_license = try ownLicense(b, io, "LICENSES/r-zig/LICENSE");
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(own_license), dest, "LICENSES/r-zig/LICENSE").step);
+    const own = try arena.create(conda.Record);
+    own.* = .{
+        .name = busybox.own_package,
+        .version = busybox.own_version,
+        .build = b.fmt("zig{s}_{t}-windows-gnu", .{ @import("builtin").zig_version_string, b.graph.host.result.cpu.arch }),
+        .url = "https://github.com/luciorq/r-zig-pixi",
+        .license = busybox.own_license,
+        .upstream = .{
+            .sources = try arena.dupe(conda.Source, &.{.{ .git = "https://github.com/luciorq/r-zig-pixi" }}),
+            .feedstock = "https://github.com/luciorq/r-zig-pixi",
+            .commit = "zigbuild/busybox/applet.zig zigbuild/busybox/cygpath.zig zigbuild/tools/rzig",
+        },
+    };
+    return own;
+}
+
+/// Windows' usr/bin/dlltool.exe (backlog N15-17): rzig, which rustc runs
+/// from Rcmd_environ's PATH for a windows-gnu crate's raw-dylib import
+/// libraries (windows-targets', string2path's; b15-langs Q2 A, F16, F17)
+/// and which runs `zig dlltool` when started as dlltool (binutils.zig).
+/// Built here from rzig's sources (zigbuild/tools/rzig) as R's build.zig
+/// builds the rzig in R_HOME/bin/toolchain (rzig's build.zig `add`, for
+/// build.zig's Windows target): the GNU ABI, the baseline CPU,
+/// ReleaseSafe, stripped, and R's version (`r_version`, -Dr-version) in
+/// its texts. So the build-tools group has it on every channel (the
+/// standalone archive, r-zig-build-tools, the wheel), from this build
+/// alone. rzig's build.zig is outside this build root, which cannot import
+/// it, so its module setup is repeated: main.zig with build_options'
+/// r_version and the macho_exports, zig_toolchain_core and patcher_gnu
+/// (zigbuild/patcher/gnu.zig, the patch applet's) modules. Its
+/// record is r-zig's own (`own`, ownRecord).
+fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record) ![]const BuiltFile {
+    const version = r_version orelse {
+        b.getInstallStep().dependOn(&b.addFail("pass -Dr-version=<R's version> (scripts/zig-toolchain.sh passes R_VERSION): usr/bin/dlltool.exe is rzig, whose texts name it").step);
+        return &.{};
+    };
+    const rzig_dir = b.fmt("{s}/../tools/rzig", .{try buildRoot(b, io)});
+    const options = b.addOptions();
+    options.addOption([]const u8, "r_version", version);
+    const mod = b.createModule(.{
+        .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/main.zig", .{rzig_dir})),
+        .target = b.resolveTargetQuery(.{ .abi = .gnu, .cpu_model = .baseline }),
+        .optimize = .safe,
+        .strip = true,
+    });
+    mod.addOptions("build_options", options);
+    mod.addAnonymousImport("macho_exports", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../macho_exports.zig", .{rzig_dir})) });
+    mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../vendor/zig-toolchain-core/src/root.zig", .{rzig_dir})) });
+    mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../patcher/gnu.zig", .{rzig_dir})) });
+    const bin = b.addExecutable(.{ .name = "rzig", .root_module = mod }).getEmittedBin();
+    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, "bin/dlltool.exe").step);
+    const files = try b.allocator.alloc(BuiltFile, 1);
+    files[0] = .{ .record = own, .from = "rzig.exe", .to = "bin/dlltool.exe", .file = bin };
+    return files;
 }
 
 /// A group directory's SOURCES: conda.zig's writer, run by sources_tool
@@ -861,8 +959,9 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     // R's build's list of the zig-libs archives in R's binaries (build.zig
     // installLinkedManifest; wave 17 F8): read, then removed with the
     // directory (the conda build: by the -Dlinked-records run)
-    const manifest = b.fmt("{s}/share/licenses/zig-libs.linked", .{prefix});
-    const linked_text: []const u8 = if (os == .windows) "" else std.Io.Dir.cwd().readFileAlloc(io, manifest, arena, .limited(1 << 20)) catch |err| switch (err) {
+    // (Windows: winCairo.dll's, under Library/ as the records; wave 18)
+    const manifest = b.fmt("{s}/{s}share/licenses/zig-libs.linked", .{ prefix, if (os == .windows) "Library/" else "" });
+    const linked_text: []const u8 = std.Io.Dir.cwd().readFileAlloc(io, manifest, arena, .limited(1 << 20)) catch |err| switch (err) {
         error.FileNotFound => "",
         else => return fail("cannot read {s} ({t})", .{ manifest, err }),
     };
@@ -923,6 +1022,11 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
         // the bundled fonts (zig-font-ttf-liberation; b16 T8, review 1 #3)
         .{ .to = "fonts", .from = "fonts" },
+        // winCairo.dll's fontconfig alias snippet (wave 18)
+        .{ .to = "etc/fonts", .from = "etc/fonts" },
+        // zig-libs for packages built with the tree (one R on Windows,
+        // wave 18, WIN-2 a)
+        .{ .to = "Library/zig-libs", .from = "Library/zig-libs" },
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
         // macOS full's libintl.h beside R's headers (build.zig, NLS): only

@@ -4,6 +4,10 @@
 # installs into env.sh's prefix, dist/<flavor>/R-<ver>-zig
 # (feat-standalone-toolchain B36).
 . "$(dirname "$0")/env.sh"
+# conda-forge's macOS zig links a shared libc++ when ZIG_LIBCXX=shared,
+# which its activation sets under CONDA_BUILD; R's links take zig's
+# static one (build.zig stops while it is set; register M-16 c)
+unset ZIG_LIBCXX
 
 # (macOS fd ulimit for zig's linker opening ~300 libR objects at once is
 # already raised unconditionally by env.sh, sourced above.)
@@ -35,11 +39,10 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # libc++ is linked statically wherever zig links it (decided 2026-09-30):
 # macOS, Windows, and zig's own builds. linux packages' C++ is gcc's
 # libstdc++ instead (rzig's libstdcxx.zig; feat-linux-libstdcxx), and
-# libR needs that runtime (build.zig's linkCxxRuntime). Also with
-# conda-forge's zig, which links a shared one when it finds one beside
-# its lib dir: build.zig gives R's links a mirror of that lib dir
-# (staticLibcxxLibDir), rzig does the same for packages, one
-# implementation for both (zigbuild/tools/rzig/libcxx_mirror.zig; F4).
+# libR needs that runtime (build.zig's linkCxxRuntime). conda-forge's
+# zig links a shared one only when ZIG_LIBCXX=shared reaches it: rzig
+# removes that variable for every zig it runs (libcxx_guard.zig, M-16),
+# and this script for R's own build (above; build.zig checks).
 
 # The installed tree runs on its own, and is the tree that ships (F1.3,
 # F1.7): the env's shared libraries it needs go into it, <prefix>/lib on
@@ -64,13 +67,14 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # packages keep their own.
 "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase || exit 1
 
-# The conda build (recipe/build.sh sets R_ZIG_LINKED_RECORDS_DIR, unix):
+# The conda build (recipe/build.sh sets R_ZIG_LINKED_RECORDS_DIR; Windows
+# too since wave 18, for winCairo.dll's archives):
 # the records of the zig-libs archives R's binaries link (build.zig's
 # share/licenses/zig-libs.linked, which this removes from the env): SOURCES'
 # linked: lines and each package's licence texts, into that directory of
 # the work dir, which recipe.yaml's license_file puts in r-zig-slim's
 # info/licenses (wave 17, D4). The standalone tree has them in
 # share/licenses already (the call above).
-if [ -n "${R_ZIG_LINKED_RECORDS_DIR:-}" ] && [ "$OS" != windows ]; then
+if [ -n "${R_ZIG_LINKED_RECORDS_DIR:-}" ]; then
   "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$R_ZIG_LINKED_RECORDS_DIR" "-Dprefix=$PREFIX" -Dbase -Dlinked-records
 fi

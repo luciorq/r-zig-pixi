@@ -14,9 +14,10 @@ d <- tempfile("rzig-"); dir.create(d)
 ## test env on win-64): one reset for every recipe test, test-env.R beside
 ## this file, which Rscript names as --file=<file> (an R before build 14:
 ## -f <file>; a space shows as ~+~) (b15-recipe SF2)
-source(file.path(dirname(local({a <- commandArgs(FALSE)
+here <- dirname(local({a <- commandArgs(FALSE)
     f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
-    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
+    gsub("~+~", " ", f, fixed = TRUE)}))
+source(file.path(here, "test-env.R"))
 ## a user Makevars switches the preflight off. Unset, R_MAKEVARS_USER lets
 ## R (install.R's makevars_user) and rzig (pkgbuild.zig) fall back to
 ## ~/.R/Makevars*; naming a file that does not exist means "none" to both
@@ -247,7 +248,7 @@ owd <- setwd(p)
 Sys.setenv(RZIG_PRINT_ARGV = "1")
 r <- run_to(fc, c("-o", "p", "m.f90", "u.f90"))
 Sys.unsetenv("RZIG_PRINT_ARGV")
-argv <- r$out[!startsWith(r$out, "ZIG_LIB_DIR=")]
+argv <- r$out
 blocks <- split(argv[argv != "&&"], cumsum(argv == "&&")[argv != "&&"])
 firsts <- vapply(blocks, `[`, "", 1L)
 if (r$status != 0L || length(blocks) != 3L) { cat(r$out, sep = "\n"); stop("zig-fc -o p m.f90 u.f90: not two compiles and a link") }
@@ -304,3 +305,17 @@ stopifnot(r$status == 0L, length(r$out) == 1L,
 r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "config", "FC")); cat(r$out, sep = "\n")
 stopifnot(r$status == 0L, length(r$out) == 1L, grepl("/bin/toolchain/zig-fc$", r$out))
 cat("compilers: R CMD config answers without make: OK\n")
+
+## a front end that embeds R (scripts/frontend-link-check.R, b15-wheel W1;
+## backlog N15-9): a C program linked with R CMD config's --cppflags and
+## --ldflags through R CMD config CC (rzig), with this env's programs
+## only, starts R and prints sum(1:10). The recipe test has the script
+## from the source (recipe.yaml's test files: scripts/ beside this file);
+## a checkout's recipe/ has it in ../scripts
+fe <- file.path(c(file.path(here, "scripts"), here, file.path(here, "..", "scripts")), "frontend-link-check.R")
+fe <- fe[file.exists(fe)][1L]
+if (is.na(fe)) stop("frontend-link-check.R is not in ", here, "/scripts, ", here, " or ", here, "/../scripts")
+narrow()
+r <- run_to(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(fe))); cat(r$out, sep = "\n")
+stopifnot(r$status == 0L, length(r$out) > 0L, startsWith(r$out[length(r$out)], "ok: a front end linked with"))
+cat("compilers: a front end linked with R CMD config's flags through rzig embeds R: OK\n")

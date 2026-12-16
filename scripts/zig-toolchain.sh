@@ -50,6 +50,10 @@ prefix=()
 if [ "${1:-}" != test ]; then
   prefix=("-Dprefix=$TOOLCHAIN_PREFIX")
 fi
+# -Dr-version: R's version, which Windows' usr/bin/dlltool.exe (rzig,
+# built by this build since backlog N15-17) names in its texts, as R's
+# own rzig does
+rversion=("-Dr-version=$R_VERSION")
 # The build tools' sources from the env's r-zig-source-* packages (b17,
 # B16-D76): each <env>/share/r-zig/sources/<archive> unpacked once into
 # build/sources/<name> (its sha256 checked) and passed as -D<name>, as
@@ -80,7 +84,7 @@ if [ "${1:-}" != test ] && [ -n "${CONDA_PREFIX:-}" ]; then
     echo "r-zig: $name's source from the env ($archive)"
   done
 fi
-build=("$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$TOOLCHAIN_PREFIX" "${prefix[@]}" "${ziglang[@]}" "${srcs[@]}" "$@")
+build=("$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$TOOLCHAIN_PREFIX" "${prefix[@]}" "${rversion[@]}" "${ziglang[@]}" "${srcs[@]}" "$@")
 
 # At a terminal, the build as it is: zig's progress display, and a
 # person who sees a failed download and runs it again. Not exec: env.sh's

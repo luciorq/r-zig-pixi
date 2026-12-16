@@ -36,10 +36,6 @@ os: Os,
 /// The architecture rzig compiles for (target.zig): its own, which is
 /// R's. Unit tests set the other one to check its command lines.
 arch: target.Arch = .own,
-/// linux C++ links zig's libc++, not gcc's libstdc++, unless
-/// R_ZIG_ENV_LIBS is on (envlibs.zig; b16 T9). main.zig sets it from the
-/// build option linux-libcxx; unit tests from the test.
-linux_libcxx: bool = false,
 /// The shim this run stands for, in messages ("zig-cc", ...).
 name: []const u8,
 /// This binary's own path (symlinks resolved, `/` separators), from which
@@ -173,8 +169,7 @@ pub fn echo(ctx: *const Ctx, line: []const u8) void {
 }
 
 /// What an applet runs: zig, with these arguments after its own path
-/// (main.zig finds zig, and for the compilers prepares the libc++ mirror),
-/// or another program, a whole command (zig-fc's flang), or several of
+/// (main.zig finds zig), or another program, a whole command (zig-fc's flang), or several of
 /// those in order.
 pub const Command = union(enum) {
     zig: []const []const u8,
@@ -246,4 +241,30 @@ pub fn capture(ctx: *const Ctx, argv: []const []const u8) Output {
         .stopped => |sig| .{ .ok = false, .stdout = out, .not_run = ctx.fmt("stopped by signal {d}", .{@backingInt(sig)}) catch "stopped by a signal" },
         .unknown => |status| .{ .ok = false, .stdout = out, .not_run = ctx.fmt("ended with status {d}", .{status}) catch "ended with an unknown status" },
     };
+}
+
+// ---------------------------------------------------------------------------
+
+const testing = std.testing;
+const testutil = @import("testutil.zig");
+
+test "on: the on/off rule; any other value is off with one warning naming the variable" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const name = "RZIG_TEST_SWITCH";
+    try testing.expect(!f.ctx.on(name));
+    for ([_][]const u8{ "1", "true", "TRUE", "yes", "YES" }) |v| {
+        try f.env.put(name, v);
+        try testing.expect(f.ctx.on(name));
+    }
+    for ([_][]const u8{ "", "0", "false", "False", "no" }) |v| {
+        try f.env.put(name, v);
+        try testing.expect(!f.ctx.on(name));
+    }
+    try testing.expectEqualStrings("", f.takeWarnings());
+    try f.env.put(name, "maybe");
+    try testing.expect(!f.ctx.on(name));
+    try testing.expect(!f.ctx.on(name));
+    try testing.expectEqualStrings("rzig-test: RZIG_TEST_SWITCH='maybe' is neither on (1, true, yes) nor off (0, false, no, empty): taken as off\n", f.takeWarnings());
 }

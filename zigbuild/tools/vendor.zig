@@ -582,12 +582,12 @@ pub fn needed(arena: mem.Allocator, bytes: []const u8) Error![]const []const u8 
     };
 }
 
-fn int(comptime T: type, bytes: []const u8, off: u64) Error!T {
+pub fn int(comptime T: type, bytes: []const u8, off: u64) Error!T {
     if (off + @sizeOf(T) > bytes.len) return error.Truncated;
     return mem.readInt(T, bytes[@intCast(off)..][0..@sizeOf(T)], .little);
 }
 
-fn cstr(bytes: []const u8, off: u64) Error![]const u8 {
+pub fn cstr(bytes: []const u8, off: u64) Error![]const u8 {
     if (off >= bytes.len) return error.Truncated;
     const s = bytes[@intCast(off)..];
     return s[0 .. mem.indexOfScalar(u8, s, 0) orelse return error.Truncated];
@@ -632,7 +632,7 @@ fn elfNeeded(arena: mem.Allocator, b: []const u8) Error![]const []const u8 {
 }
 
 /// The file offset of ELF address `addr`: through the PT_LOAD that maps it.
-fn elfFileOff(b: []const u8, addr: u64) Error!u64 {
+pub fn elfFileOff(b: []const u8, addr: u64) Error!u64 {
     const phoff = try int(u64, b, 0x20);
     const phentsize = try int(u16, b, 0x36);
     const phnum = try int(u16, b, 0x38);
@@ -935,7 +935,7 @@ fn peNeeded(arena: mem.Allocator, b: []const u8) Error![]const []const u8 {
 
 const testing = std.testing;
 
-fn put(l: *std.ArrayList(u8), a: mem.Allocator, comptime T: type, v: T) !void {
+pub fn put(l: *std.ArrayList(u8), a: mem.Allocator, comptime T: type, v: T) !void {
     var b: [@sizeOf(T)]u8 = undefined;
     mem.writeInt(T, &b, v, .little);
     try l.appendSlice(a, &b);
@@ -946,8 +946,10 @@ fn testElf(a: mem.Allocator, libs: []const []const u8) ![]u8 {
     return testElfDyn(a, .{ .needed = libs });
 }
 
-const TestDyn = struct {
+pub const TestDyn = struct {
     soname: ?[]const u8 = null,
+    /// DT_RUNPATH
+    runpath: ?[]const u8 = null,
     needed: []const []const u8 = &.{},
     /// Verneed entries: a file (a string of its own) and one version name
     verneed: []const [2][]const u8 = &.{},
@@ -966,11 +968,11 @@ const TestDyn = struct {
 };
 
 /// An ELF64 shared object as a linker writes one: a PT_LOAD at address
-/// 0x10000 mapping the whole file, PT_DYNAMIC (DT_NEEDED, DT_SONAME,
+/// 0x10000 mapping the whole file, PT_DYNAMIC (DT_NEEDED, DT_SONAME, DT_RUNPATH,
 /// DT_STRTAB, DT_STRSZ, DT_SYMTAB, DT_SYMENT, DT_VERNEED, DT_VERNEEDNUM),
 /// .dynstr, .dynsym and .gnu.version_r, and section headers for the
 /// first two.
-fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
+pub fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
     var strtab: std.ArrayList(u8) = .empty;
     try strtab.append(a, 0);
     const S = struct {
@@ -985,6 +987,7 @@ fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
     const into: ?u32 = if (t.merged_into) try S.add(&strtab, a, try mem.concat(a, u8, &.{ "x", t.needed[0] })) else null;
     for (t.needed, 0..) |l, i| try need_offs.append(a, if (i == 0 and into != null) into.? + 1 else try S.add(&strtab, a, l));
     const soname: ?u32 = if (t.soname) |n| try S.add(&strtab, a, n) else null;
+    const runpath: ?u32 = if (t.runpath) |n| try S.add(&strtab, a, n) else null;
     var vn: std.ArrayList([2]u32) = .empty;
     for (t.verneed) |v| try vn.append(a, .{ try S.add(&strtab, a, v[0]), try S.add(&strtab, a, v[1]) });
     var syms: std.ArrayList(u32) = .empty;
@@ -998,7 +1001,7 @@ fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
     const vn_off = mem.alignForward(u64, sym_off + syms.items.len * 24, 8);
     const vd_off = mem.alignForward(u64, vn_off + vn.items.len * 32, 8);
     const vd_size: u64 = if (t.verdef_base) 28 else 0;
-    const ndyn = need_offs.items.len + @intFromBool(soname != null) + 4 + @as(usize, if (vn.items.len > 0) 2 else 0) + @as(usize, if (t.verdef_base) 2 else 0) + 1;
+    const ndyn = need_offs.items.len + @intFromBool(soname != null) + @intFromBool(runpath != null) + 4 + @as(usize, if (vn.items.len > 0) 2 else 0) + @as(usize, if (t.verdef_base) 2 else 0) + 1;
     const dyn_off = mem.alignForward(u64, vd_off + vd_size, 8);
     const sh_off = dyn_off + ndyn * 16;
     const total = sh_off + @as(u64, if (t.no_shdrs) 0 else 3 * 64);
@@ -1069,6 +1072,10 @@ fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
         try put(&f, a, i64, 14);
         try put(&f, a, u64, o);
     }
+    if (runpath) |o| {
+        try put(&f, a, i64, 29);
+        try put(&f, a, u64, o);
+    }
     for ([_][2]u64{ .{ 5, base + str_off }, .{ 10, strtab.items.len }, .{ 6, base + sym_off }, .{ 11, 24 } }) |d| {
         try put(&f, a, i64, @intCast(d[0]));
         try put(&f, a, u64, d[1]);
@@ -1106,10 +1113,10 @@ fn testElfDyn(a: mem.Allocator, t: TestDyn) ![]u8 {
     return f.items;
 }
 
-const Cmd = struct { u32, []const u8 };
+pub const Cmd = struct { u32, []const u8 };
 
 /// A thin x86_64 Mach-O dylib: its own id, then `cmds` (command, name).
-fn testMacho(a: mem.Allocator, id: []const u8, cmds: []const Cmd) ![]u8 {
+pub fn testMacho(a: mem.Allocator, id: []const u8, cmds: []const Cmd) ![]u8 {
     var body: std.ArrayList(u8) = .empty;
     var n: u32 = 0;
     const all = try a.alloc(Cmd, cmds.len + 2);
@@ -1147,7 +1154,7 @@ fn testMacho(a: mem.Allocator, id: []const u8, cmds: []const Cmd) ![]u8 {
 
 /// A PE32+ image importing `imports` and delay-importing `delayed`, one
 /// section at RVA 0x2000, file offset 0x200.
-fn testPe(a: mem.Allocator, imports: []const []const u8, delayed: []const []const u8) ![]u8 {
+pub fn testPe(a: mem.Allocator, imports: []const []const u8, delayed: []const []const u8) ![]u8 {
     const va: u32 = 0x2000;
     const raw: u32 = 0x200;
     const imp_size: u32 = @intCast((imports.len + 1) * 20);

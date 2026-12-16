@@ -753,23 +753,23 @@ test "linux: a shared link of objects goes through zig cc, as zig-cc's, with the
     // R CMD SHLIB under USE_FC_TO_LINK: $(SHLIB_FCLD) $(SHLIB_FCLDFLAGS)
     // $(LIBR0) $(LDFLAGS) -o pkg.so <objects> $(PKG_LIBS) $(SHLIB_LIBADD)
     try expectZig(
-        pre ++ &[_][]const u8{ fini, "-shared", "-L/r/lib", "-o", "pkg.so", "a.o", "b.o", "-L/opt/lib", "-lfoo", a, "-lm", "-Wl,--strip-debug", l, rp },
+        pre ++ &[_][]const u8{ fini, "-shared", "-L/r/lib", "-o", "pkg.so", "a.o", "b.o", "-L/opt/lib", "-lfoo", a, "-lm", "-Wl,--strip-debug", l, rp, "-lc++" },
         try command(c, &.{ "-shared", "-L/r/lib", "-o", "pkg.so", "a.o", "b.o", "-L/opt/lib", "-lfoo" }),
     );
     // a package that also asks for $(FLIBS): the runtime once; a SONAME for lib*.so
     try expectZig(
-        pre ++ &[_][]const u8{ "-Wl,-soname,libfx.so", fini, "-shared", "-o", "libfx.so", "a.o", a, "-lm", "-lm", "-Wl,--strip-debug", l, rp },
+        pre ++ &[_][]const u8{ "-Wl,-soname,libfx.so", fini, "-shared", "-o", "libfx.so", "a.o", a, "-lm", "-lm", "-Wl,--strip-debug", l, rp, "-lc++" },
         try command(c, &.{ "-shared", "-o", "libfx.so", "a.o", "-lflang_rt.runtime", "-lm" }),
     );
     // a -mtune= on the link (zig cc's: dropped, compiler.zig dropTune)
     try expectZig(
-        pre ++ &[_][]const u8{ fini, "-shared", "-O2", "-o", "pkg.so", "a.o", a, "-lm", "-Wl,--strip-debug", l, rp },
+        pre ++ &[_][]const u8{ fini, "-shared", "-O2", "-o", "pkg.so", "a.o", a, "-lm", "-Wl,--strip-debug", l, rp, "-lc++" },
         try command(c, &.{ "-shared", "-O2", "-mtune=native", "-o", "pkg.so", "a.o" }),
     );
     // OpenMP, as zig-cc: -lomp when an environment has omp.h
     try f.touch("env/include/omp.h");
     try expectZig(
-        pre ++ &[_][]const u8{ fini, "-shared", "-fopenmp", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", l, rp, f.fmt("-I{s}", .{f.path("env/include")}), "-lomp" },
+        pre ++ &[_][]const u8{ fini, "-shared", "-fopenmp", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", l, rp, f.fmt("-I{s}", .{f.path("env/include")}), "-lomp", "-lc++" },
         try command(c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -816,7 +816,7 @@ test "Windows: the shared link resolves -l to import libraries, adds the runtime
     );
 }
 
-test "no flang: nothing runs, the compilers group's text; R_ZIG_TOOLCHAIN_HINT not read" {
+test "no flang: nothing runs, the compilers group's text, on every OS" {
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
     defer f.deinit();
@@ -829,18 +829,10 @@ test "no flang: nothing runs, the compilers group's text; R_ZIG_TOOLCHAIN_HINT n
         try testing.expectError(error.NoFlang, command(c, call));
         try testing.expectEqualStrings(msg, f.takeWarnings());
     }
-    // R_ZIG_TOOLCHAIN_HINT, a user's value since phase 4, changes nothing
-    // (the two values are what the channels wrote before it)
-    for ([_][]const u8{
-        "pip install r-zig-toolchain (same Python environment as r-zig)",
-        "add the r-zig-toolchain package to this environment",
-    }) |hint| {
-        try f.env.put("R_ZIG_TOOLCHAIN_HINT", hint);
-        for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-            c.os = os;
-            try testing.expectError(error.NoFlang, command(c, &.{ "-c", "a.f" }));
-            try testing.expectEqualStrings(msg, f.takeWarnings());
-        }
+    for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
+        c.os = os;
+        try testing.expectError(error.NoFlang, command(c, &.{ "-c", "a.f" }));
+        try testing.expectEqualStrings(msg, f.takeWarnings());
     }
     c.os = .macos;
     // a file named flang that is not executable is no flang

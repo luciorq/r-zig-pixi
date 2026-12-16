@@ -1,0 +1,218 @@
+cairo: Windows' cairo devices draw text with pango and fontconfig, as unix
+
+One cairo device on every OS (wave 18, W18-U1 a). build.zig compiles
+winCairo.dll with HAVE_PANGOCAIRO and USE_FC against libs-zig-pixi's
+static zig-cairo, zig-pango and zig-fontconfig: cairoBM.c's Win32 block
+leaves HAVE_PANGOCAIRO commented out, so R's own switch selects
+cairoFns.c's pango functions (PangoCairo_*) and the UTF-8 symbol font
+(wantSymbolUTF8 TRUE). What else differs from unix:
+
+  - grDevices loads winCairo.dll with LoadLibrary (devWindows.c), not
+    through R's AddDLL, so no R_init_ function of it runs: the module's
+    setup runs at the session's first cairo device (in_Cairo) instead.
+  - pango's default font map on Windows is its Win32 one (DirectWrite),
+    which sees no fontconfig font. The setup makes a fontconfig map
+    (cairo's FreeType fonts) this thread's default, as on linux, unless
+    the user set PANGOCAIRO_BACKEND.
+  - patch 0020's configuration: a standalone tree's
+    <prefix>/etc/fonts/fonts.conf (build.zig's fontsConf: R's bundled
+    fonts, %WINDIR%\Fonts and the user's fonts, the cache in
+    %LOCALAPPDATA%\fontconfig\cache), then patch 0021's alias snippet,
+    so R's symbol font and every other family fontconfig does not have
+    resolve as on linux. Without that file (the conda build) fontconfig
+    takes zig-fontconfig's compiled-in Windows configuration.
+  - patch 0021's bundled fonts: its unix code (fontconfig application
+    fonts), with R_HOME three levels below the prefix
+    (<prefix>/Library/lib/R).
+
+R_ZIG_GDI (Windows without USE_FC) keeps patch 0021's Windows code.
+
+--- a/src/library/grDevices/src/cairo/cairoBM.c
++++ b/src/library/grDevices/src/cairo/cairoBM.c
+@@ -586,8 +586,23 @@
+    cairo(filename, type, width, height, pointsize, bg, res, antialias, 
+          quality, family, dpi, symbolfamily)
+ */
++#if (defined(R_ZIG_FONTCONFIG) || defined(R_ZIG_FONTS)) && defined(Win32) && !defined(R_ZIG_GDI)
++/* r-zig (wincairo-pango): grDevices loads winCairo.dll with LoadLibrary
++   (devWindows.c), not AddDLL, so no R_init_ function runs: the module's
++   setup runs at the session's first cairo device instead */
++static void R_zig_wincairo_init(void);
++# define R_ZIG_WINCAIRO_INIT 1
++#endif
++
+ SEXP in_Cairo(SEXP args)
+ {
++#ifdef R_ZIG_WINCAIRO_INIT
++    static int R_zig_init_done;
++    if (!R_zig_init_done) {
++	R_zig_init_done = 1;
++	R_zig_wincairo_init();
++    }
++#endif
+     pGEDevDesc gdd;
+     SEXP sc;
+     const char *family, *symbolfamily;
+@@ -697,7 +712,14 @@
+ #endif
+ }
+ 
+-#if defined(R_ZIG_FONTCONFIG) && !defined(Win32)
++/* r-zig: R_HOME is <prefix>/lib/R, on Windows <prefix>/Library/lib/R */
++#ifdef Win32
++# define R_ZIG_PREFIX "/../../.."
++#else
++# define R_ZIG_PREFIX "/../.."
++#endif
++
++#if defined(R_ZIG_FONTCONFIG) && !defined(R_ZIG_GDI)
+ /* r-zig: fontconfig's configuration; see zigbuild/patches/
+    (cairo-fontconfig). */
+ #include <fontconfig/fontconfig.h>
+@@ -727,8 +749,8 @@
+     }
+     if (!home || !home[0]) return;
+     char conf[R_PATH_MAX], dir[R_PATH_MAX];
+-    if (snprintf(conf, sizeof conf, "%s/../../etc/fonts/fonts.conf", home) >= (int) sizeof conf ||
+-	snprintf(dir, sizeof dir, "%s/../../etc/fonts/conf.d", home) >= (int) sizeof dir ||
++    if (snprintf(conf, sizeof conf, "%s" R_ZIG_PREFIX "/etc/fonts/fonts.conf", home) >= (int) sizeof conf ||
++	snprintf(dir, sizeof dir, "%s" R_ZIG_PREFIX "/etc/fonts/conf.d", home) >= (int) sizeof dir ||
+ 	access(conf, R_OK) != 0)
+ 	return;
+     config = FcConfigCreate();
+@@ -740,7 +762,7 @@
+        conf.d's 60-latin.conf DejaVu would (libs S6-F2) */
+     char alias[R_PATH_MAX];
+     if (R_zig_system_fonts() ||
+-	snprintf(alias, sizeof alias, "%s/../../etc/fonts/conf.avail/30-zig-liberation-aliases.conf", home) >= (int) sizeof alias)
++	snprintf(alias, sizeof alias, "%s" R_ZIG_PREFIX "/etc/fonts/conf.avail/30-zig-liberation-aliases.conf", home) >= (int) sizeof alias)
+ 	alias[0] = '\0';
+ #endif
+     /* conf.d after fonts.conf: fonts.conf's relative <include> of it
+@@ -759,7 +781,7 @@
+ }
+ #endif
+ 
+-#if (defined(R_ZIG_FONTCONFIG) || defined(R_ZIG_FONTS)) && !defined(Win32)
++#if (defined(R_ZIG_FONTCONFIG) || defined(R_ZIG_FONTS)) && !defined(R_ZIG_GDI)
+ /* r-zig: the bundled fonts; see zigbuild/patches/ (bundled-fonts). */
+ #include <fontconfig/fontconfig.h>
+ #include <R_ext/Rdynload.h>
+@@ -783,6 +805,28 @@
+ static int R_zig_fc_backend; /* PANGOCAIRO_BACKEND=fc: the default map */
+ # endif
+ 
++# if defined(Win32) && defined(HAVE_PANGOCAIRO)
++/* pango's default font map on Windows is its Win32 one (DirectWrite),
++   which sees no fontconfig font: R's text takes a new fontconfig map
++   (cairo's FreeType fonts) as this thread's default, as on linux, at
++   the module's load and whenever the bundled set changes (a map made
++   before has the old font list). A PANGOCAIRO_BACKEND the user set is
++   pango's choice. wincairo-pango. */
++static void R_zig_win_fc_default(void)
++{
++    const char *backend = getenv("PANGOCAIRO_BACKEND");
++    PangoFontMap *map;
++    if (backend && backend[0]) {
++	pango_cairo_font_map_set_default(NULL);
++	return;
++    }
++    if (!(map = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT)))
++	return;
++    pango_cairo_font_map_set_default(PANGO_CAIRO_FONT_MAP(map));
++    g_object_unref(map); /* the default holds its own reference */
++}
++# endif
++
+ /* on: add the files to fontconfig's application fonts; else clear them
+    (R adds no other) */
+ static void R_zig_fonts_register(int on)
+@@ -812,7 +856,11 @@
+     } else
+ #  endif
+     /* a fontconfig font map made before has the old font list */
++#  ifdef Win32
++    R_zig_win_fc_default();
++#  else
+     pango_cairo_font_map_set_default(NULL);
++#  endif
+ # endif
+     R_zig_fonts_on = on ? 2 : 1;
+ }
+@@ -823,7 +871,7 @@
+     char file[R_PATH_MAX];
+     R_zig_fonts_on = 0;
+     if (!home || !home[0] ||
+-	snprintf(R_zig_fonts_dir, sizeof R_zig_fonts_dir, "%s/../../fonts/liberation", home) >= (int) sizeof R_zig_fonts_dir ||
++	snprintf(R_zig_fonts_dir, sizeof R_zig_fonts_dir, "%s" R_ZIG_PREFIX "/fonts/liberation", home) >= (int) sizeof R_zig_fonts_dir ||
+ 	snprintf(file, sizeof file, "%s/LiberationSans-Regular.ttf", R_zig_fonts_dir) >= (int) sizeof file ||
+ 	access(file, R_OK) != 0)
+ 	return;
+@@ -841,12 +889,22 @@
+ }
+ #endif
+ 
++/* Windows: at the first device (in_Cairo), see R_zig_wincairo_init */
++#ifdef R_ZIG_WINCAIRO_INIT
++static void R_zig_wincairo_init(void)
++#else
+ void attribute_visible R_init_cairo(DllInfo *dll)
++#endif
+ {
++#ifndef R_ZIG_WINCAIRO_INIT
+     (void) dll;
++#endif
+ #ifdef R_ZIG_FONTCONFIG
+     R_zig_fontconfig();
+ #endif
++#if defined(Win32) && defined(HAVE_PANGOCAIRO)
++    R_zig_win_fc_default();
++#endif
+ #ifdef R_ZIG_FONTS
+     R_zig_fonts();
+ #endif
+--- a/src/library/grDevices/src/cairo/cairoFns.c
++++ b/src/library/grDevices/src/cairo/cairoFns.c
+@@ -1520,11 +1520,15 @@
+    off and taken out while it is on, at each text (else fontconfig's
+    metric aliases would still give them for Helvetica, times, courier).
+    Windows (winCairo.dll): the files' presence, at the first text
+-   (grDevices.dll registered them with GDI at R's startup). */
++   (grDevices.dll registered them with GDI at R's startup); with pango
++   (USE_FC, wincairo-pango) as unix. */
++#if defined(Win32) && !defined(USE_FC)
++# define R_ZIG_GDI 1 /* r-zig: Windows' GDI text (no pango) */
++#endif
+ #ifdef R_ZIG_FONTS
+ #include <ctype.h>
+ static int R_zig_fonts_on = -1;
+-# ifndef Win32
++# ifndef R_ZIG_GDI
+ static void R_zig_fonts_register(int on); /* cairoBM.c */
+ #  if defined(__APPLE__) && defined(HAVE_PANGOCAIRO)
+ /* pango's fontconfig font map for the bundled set (cairoBM.c) */
+@@ -1548,7 +1552,7 @@
+     return 0;
+ }
+ 
+-# ifdef Win32
++# ifdef R_ZIG_GDI
+ #  include <windows.h>
+ /* R_HOME/../../../fonts/liberation (<prefix>/fonts/liberation; R_HOME is
+    <prefix>/Library/lib/R) has the regular sans face */
+@@ -1569,13 +1573,13 @@
+ static const char *R_zig_family(const char *fm)
+ {
+     int sys = R_zig_system_fonts();
+-# ifdef Win32
++# ifdef R_ZIG_GDI
+     if (R_zig_fonts_on < 0) R_zig_fonts_on = R_zig_fonts_present();
+ # else
+     if (R_zig_fonts_on == (sys ? 2 : 1)) R_zig_fonts_register(!sys);
+ # endif
+     if (R_zig_fonts_on <= 0 || sys) return NULL;
+-# ifndef Win32
++# ifndef R_ZIG_GDI
+     if (R_zig_fonts_on != 2) return NULL;
+ # endif
+     if (streql(fm, "sans") || streql(fm, "sans-serif")) return "Liberation Sans";

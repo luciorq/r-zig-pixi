@@ -1,0 +1,280 @@
+GNU make for Windows: paths past MAX_PATH
+
+make 4.4.1 for Windows32 handed each path to Windows as it came, and
+Windows' file calls take a path of MAX_PATH (260) characters or more
+only in its \\?\ form, unless the program is longPathAware (r-zig's
+make.exe is) and the system's LongPathsEnabled is set (Windows' default
+is not). It also kept such paths in MAX_PATH buffers. On a target in a
+279-character directory, with the setting on, make stopped with "make:
+*** readdir <dir>: Illegal byte sequence.  Stop." for a build, an
+up-to-date run and `$(wildcard)` (mingw-w64's opendir, which
+zigbuild/make/dirent.zig replaces), and `make -C` into it with
+"getcwd: Result too large" (b15-native F54); find_directory() and
+name_mtime() copied the name into a MAX_PATH+1 stack buffer unchecked.
+
+With this patch:
+- dir.c and remake.c stat() a path through w32_stat() (w32/pathstuff.c),
+  which passes one whose absolute form has MAX_PATH less 12 characters or
+  more in its \\?\ form (rz_long_path(), zigbuild/winpath/longpath.zig),
+  as busybox-w32's patch 0004 does, with the setting off or on; shorter
+  paths go as before;
+- find_directory(), name_mtime() and local_stat() copy a name to a
+  buffer of its own length;
+- w32ify() keeps a resolved name of any length (rz_full_path(): the
+  GetFullPathNameW() call of _fullpath(), at any length), so a directory's
+  key and its search are the whole name;
+- pattern_search() (implicit.c) takes a stem of up to 32767 characters,
+  where it skipped a rule for a stem past MAX_PATH ("Stem too long"):
+  R's .c.o rule for an object in a long directory under src/ stopped
+  make with "No rule to make target";
+- main()'s current directory has room for 32767 characters, and
+  getcwd_fs() turns its separators in place, so `make -C` into a long
+  directory works where Windows lets make change into it: with the
+  setting on. With it off Windows keeps a current directory of at most
+  MAX_PATH characters, and `make -C` there fails at chdir(), as busybox's
+  `cd` does (b15-native F49).
+Not changed: a makefile (`-f`, `include`) read from a long directory with
+the setting off, `$(abspath)`, `$(realpath)`, touch (-t) and the removal
+of a target on an error there. The code outside WINDOWS32 is unchanged,
+so make for linux and macOS is too.
+
+Applied by zigbuild/make/build.zig (zigbuild/patcher/patch.zig) to the
+release tarball on every OS. r-zig, 2026-12-14.
+
+--- a/src/dir.c
++++ b/src/dir.c
+@@ -20,6 +20,11 @@
+ #include "dep.h"
+ #include "debug.h"
+ 
++#ifdef WINDOWS32
++/* r-zig: stat() past MAX_PATH (w32/pathstuff.c) */
++int w32_stat (const char *name, struct stat *st);
++#endif
++
+ #ifdef  HAVE_DIRENT_H
+ # include <dirent.h>
+ # define NAMLEN(dirent) strlen((dirent)->d_name)
+@@ -522,11 +527,12 @@
+   /* See if the directory exists.  */
+ #if defined(WINDOWS32)
+   {
+-    char tem[MAX_PATH+1], *tstart, *tend;
++    char *tem, *tstart, *tend;
+     size_t len = strlen (name);
+ 
+     /* Remove any trailing slashes.  Windows32 stat fails even on
+        valid directories if they end in a slash. */
++    tem = alloca (len + 1);
+     memcpy (tem, name, len + 1);
+     tstart = tem;
+     if (tstart[1] == ':')
+@@ -534,7 +540,7 @@
+     for (tend = tem + (len - 1); tend > tstart && ISDIRSEP (*tend); tend--)
+       *tend = '\0';
+ 
+-    r = stat (tem, &st);
++    r = w32_stat (tem, &st);
+   }
+ #else
+   EINTRLOOP (r, stat (name, &st));
+@@ -701,7 +707,7 @@
+               dc->mtime = time (NULL);
+               rehash = 1;
+             }
+-          else if (stat (dc->path_key, &st) == 0 && st.st_mtime > dc->mtime)
++          else if (w32_stat (dc->path_key, &st) == 0 && st.st_mtime > dc->mtime)
+             {
+               /* reset date stamp to show most recent re-process.  */
+               dc->mtime = st.st_mtime;
+@@ -1315,16 +1321,17 @@
+      foo/. => foo without checking first that foo is a directory.  */
+   if (plen > 2 && path[plen - 1] == '.' && ISDIRSEP (path[plen - 2]))
+     {
+-      char parent[MAX_PATH+1];
++      char *parent = alloca (plen - 1);
+ 
+-      strncpy (parent, path, MAX_PATH);
+-      parent[MIN(plen - 2, MAX_PATH)] = '\0';
+-      if (stat (parent, buf) < 0 || !_S_ISDIR (buf->st_mode))
++      memcpy (parent, path, plen - 2);
++      parent[plen - 2] = '\0';
++      if (w32_stat (parent, buf) < 0 || !_S_ISDIR (buf->st_mode))
+         return -1;
+     }
+-#endif
+-
++  EINTRLOOP (e, w32_stat (path, buf));
++#else
+   EINTRLOOP (e, stat (path, buf));
++#endif
+   return e;
+ }
+ #endif
+--- a/src/implicit.c
++++ b/src/implicit.c
+@@ -270,7 +270,12 @@
+   char *pathdir = NULL;
+   size_t pathlen;
+ 
++#ifdef WINDOWS32
++  /* r-zig: a stem past MAX_PATH (a target in a long directory) */
++  char stem_str[32768];
++#else
+   PATH_VAR (stem_str); /* @@ Need to get rid of stem, stemlen, etc. */
++#endif
+ 
+   ++depth;
+ 
+@@ -503,7 +508,11 @@
+                (_("Trying pattern rule '%s' with stem '%.*s'.\n"),
+                 get_rule_defn (rule), (int) stemlen, stem));
+ 
++#ifdef WINDOWS32
++          if (stemlen + (check_lastslash ? pathlen : 0) >= sizeof (stem_str))
++#else
+           if (stemlen + (check_lastslash ? pathlen : 0) > GET_PATH_MAX)
++#endif
+             {
+               DBS (DB_IMPLICIT, (_("Stem too long: '%s%.*s'.\n"),
+                                  check_lastslash ? pathdir : "",
+--- a/src/main.c
++++ b/src/main.c
+@@ -1174,7 +1174,12 @@
+ {
+   int makefile_status = MAKE_SUCCESS;
+   struct goaldep *read_files;
++#ifdef WINDOWS32
++  /* r-zig: a current directory past MAX_PATH (make -C) */
++  char current_directory[32768];
++#else
+   PATH_VAR (current_directory);
++#endif
+   unsigned int restarts = 0;
+   unsigned int syncing = 0;
+   int argv_slots;  /* The jobslot info we got from our parent process.  */
+@@ -1407,7 +1412,7 @@
+   /* Figure out where we are.  */
+ 
+ #ifdef WINDOWS32
+-  if (getcwd_fs (current_directory, GET_PATH_MAX) == 0)
++  if (getcwd_fs (current_directory, sizeof (current_directory)) == 0)
+ #else
+   if (getcwd (current_directory, GET_PATH_MAX) == 0)
+ #endif
+@@ -1808,7 +1813,7 @@
+   if (directories)
+     {
+ #ifdef WINDOWS32
+-      if (getcwd_fs (current_directory, GET_PATH_MAX) == 0)
++      if (getcwd_fs (current_directory, sizeof (current_directory)) == 0)
+ #else
+       if (getcwd (current_directory, GET_PATH_MAX) == 0)
+ #endif
+--- a/src/remake.c
++++ b/src/remake.c
+@@ -43,6 +43,8 @@
+ #else
+ #define STAT stat
+ #endif
++/* r-zig: stat() past MAX_PATH (w32/pathstuff.c) */
++int w32_stat (const char *name, struct stat *st);
+ #endif
+ 
+ 
+@@ -1556,8 +1558,8 @@
+ 
+ #if defined(WINDOWS32)
+   {
+-    char tem[MAX_PATH+1], *tstart, *tend;
+     const char *p = name + strlen (name);
++    char *tem = alloca (p - name + 1), *tstart, *tend;
+ 
+     /* Remove any trailing slashes and "."/"..".  MS-Windows stat
+        fails on valid directories if NAME ends in a slash, and we need
+@@ -1584,7 +1586,7 @@
+       }
+ 
+ #if defined(WINDOWS32)
+-    e = STAT (tem, &st);
++    e = w32_stat (tem, &st);
+ #else
+     e = stat (tem, &st);
+ #endif
+--- a/src/w32/pathstuff.c
++++ b/src/w32/pathstuff.c
+@@ -17,8 +17,14 @@
+ #include "makeint.h"
+ #include <string.h>
+ #include <stdlib.h>
++#include <errno.h>
++#include <sys/stat.h>
+ #include "pathstuff.h"
+ 
++/* r-zig: zigbuild/winpath/longpath.zig */
++char *rz_long_path (const char *path);
++char *rz_full_path (const char *path);
++
+ /*
+  * Convert delimiter separated vpath to Canonical format.
+  */
+@@ -96,13 +102,15 @@
+ char *
+ w32ify(const char *filename, int resolve)
+ {
+-    static char w32_path[FILENAME_MAX];
++    /* r-zig: and past MAX_PATH (FILENAME_MAX); rz_full_path() is
++       _fullpath()'s GetFullPathNameW() at any length */
++    static char w32_path[32768];
+     char *p;
+ 
+     if (resolve)
+       {
+-        char *fp = _fullpath (NULL, filename, sizeof (w32_path));
+-        strncpy (w32_path, fp, sizeof (w32_path) - 1);
++        char *fp = rz_full_path (filename);
++        strncpy (w32_path, fp ? fp : filename, sizeof (w32_path) - 1);
+         free (fp);
+       }
+     else
+@@ -120,14 +128,38 @@
+ {
+         char *p = getcwd(buf, len);
+ 
++        /* r-zig: forward slashes in place, not through w32ify()'s
++           buffer, for a directory past MAX_PATH (make -C) */
+         if (p) {
+-                char *q = w32ify(buf, 0);
+-                strncpy(buf, q, len);
++                char *q;
++
++                for (q = buf; *q; q++)
++                        if (*q == '\\')
++                                *q = '/';
+         }
+ 
+         return p;
+ }
+ 
++/* r-zig: stat() of a path past MAX_PATH. Windows takes one only in its
++   \\?\ form, unless the program is long-path aware (make is) and the
++   system's LongPathsEnabled is set (Windows' default is not); dir.c and
++   remake.c call this in place of stat() */
++int
++w32_stat (const char *name, struct stat *st)
++{
++        char *lpath = rz_long_path (name);
++        int r = stat (lpath ? lpath : name, st);
++
++        if (lpath) {
++                int e = errno;
++
++                free (lpath);
++                errno = e;
++        }
++        return r;
++}
++
+ #ifdef unused
+ /*
+  * Convert delimiter separated pathnames (e.g. PATH) or single file pathname

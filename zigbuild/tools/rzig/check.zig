@@ -172,8 +172,8 @@ const CompilersFound = union(enum) { ok: []const u8, missing: []const u8, not_r_
 fn compilersFound(ctx: *Ctx, fortran: bool, cxx: bool) !CompilersFound {
     const zig = (try find_zig.find(ctx)) orelse return .{ .missing = groups.no_zig };
     const fc: ?[]const u8 = if (fortran) (try flang_rt.flang(ctx)) orelse return .{ .missing = groups.no_flang } else null;
-    // not with zig's libc++ (an rzig built with linux-libcxx and
-    // R_ZIG_ENV_LIBS off, envlibs.zig; b16 T9): zig has its headers
+    // not with zig's libc++ (R_ZIG_ENV_LIBS off, envlibs.zig; b16 T9):
+    // zig has its headers
     const cxx_headers: ?[]const u8 = if (cxx and ctx.os == .linux and !envlibs.libcxx(ctx)) (try libstdcxx.headersDir(ctx)) orelse return .{ .missing = libstdcxx.no_headers } else null;
     // zig's command with the file found: python3's path for python3 -m ziglang
     const cmd = try mem.concat(ctx.arena, []const u8, &.{ &.{zig.file}, zig.argv[1..] });
@@ -804,8 +804,8 @@ test "package: flang by tier, never for tier 2, by src/'s top level with a confi
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 
-test "package on linux: C++ needs libstdc++'s headers (the compilers group), C does not" {
-    // feat-linux-libstdcxx
+test "package on linux: C++ needs libstdc++'s headers (the compilers group) only under R_ZIG_ENV_LIBS; C and zig's libc++ do not" {
+    // feat-linux-libstdcxx; b16 T9; ENV-1 E6
     if (builtin.os.tag == .windows) return error.SkipZigTest; // shell-script stand-ins
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
@@ -821,28 +821,24 @@ test "package on linux: C++ needs libstdc++'s headers (the compilers group), C d
     var res = try packageIn(c, r, f.path("c"));
     try testing.expectEqual(0, res.code);
     try testing.expectEqualStrings(f.fmt("package ok: c tier 1 (rzig build); {s}", .{ok}), res.line);
-    // C++ (tier 1's plan, and tier 3's src/ top level): the compilers' text
+    // C++ (tier 1's plan, and tier 3's src/ top level) with zig's
+    // libc++: no headers needed
     try f.touch("x/src/a.cpp");
     try f.write("m/src/Makevars", "all: $(SHLIB)\n", .default_file);
     try f.touch("m/src/b.cc");
     _ = try f.touchProgram("mk/make");
     try f.env.put("PATH", f.path("mk"));
+    res = try packageIn(c, r, f.path("x"));
+    try testing.expectEqual(0, res.code);
+    try testing.expectEqualStrings(f.fmt("package ok: x tier 1 (rzig build); {s}", .{ok}), res.line);
+    // R_ZIG_ENV_LIBS on: libstdc++'s headers, the compilers' text when
+    // there are none
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
     const missing = f.fmt("rzig-test: " ++ libstdcxx.no_headers ++ "\n{s}", .{try groups.text(c.arena, .compilers, groups.this)});
     for ([_][]const u8{ "x", "m" }) |p| {
         try testing.expectEqual(127, (try packageIn(c, r, f.path(p))).code);
         try testing.expectEqualStrings(missing, f.takeWarnings());
     }
-    // an rzig built with linux-libcxx: zig's libc++ needs none (b16 T9);
-    // R_ZIG_ENV_LIBS on: libstdc++'s again
-    c.linux_libcxx = true;
-    res = try packageIn(c, r, f.path("x"));
-    try testing.expectEqual(0, res.code);
-    try testing.expectEqualStrings(f.fmt("package ok: x tier 1 (rzig build); {s}", .{ok}), res.line);
-    try f.env.put("R_ZIG_ENV_LIBS", "1");
-    try testing.expectEqual(127, (try packageIn(c, r, f.path("x"))).code);
-    try testing.expectEqualStrings(missing, f.takeWarnings());
-    _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
-    c.linux_libcxx = false;
     // with them (here R_ZIG_EXTRA_ENV's): where, in the line
     try testutil.libstdcxxEnv(&f, "cxx");
     try f.env.put("R_ZIG_EXTRA_ENV", f.path("cxx"));

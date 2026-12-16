@@ -15,6 +15,10 @@
             .hash = "N-V-__8AADgXPACFlXeM929CpTtAtRBWYqrIpNY5kQ_7DTS1",
             .lazy = true,
         },
+        // zigbuild/patcher: patch.zig, which applies `patches` (build.zig)
+        .r_zig_patcher = .{ .path = "../patcher" },
+        // zigbuild/winpath: longpath.zig, which the patches call
+        .r_zig_winpath = .{ .path = "../winpath" },
     },
-    .paths = .{ "build.zig", "build.zig.zon" },
+    .paths = .{ "build.zig", "build.zig.zon", "patches" },
 }

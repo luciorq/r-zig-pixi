@@ -58,7 +58,8 @@
 #     SOURCES records, busybox's sh says uname -s MINGW64_NT-* and -o
 #     MS/Windows (no MSYS: MSYS2's says Msys; patch 0005, b17 ND-8) and
 #     uname -m this arch (ND-19), cygpath (ND-D5 a) turns drive paths, zip
-#     writes an archive busybox's unzip lists; no MSYS DLL;
+#     writes an archive busybox's unzip lists, dlltool.exe is rzig
+#     (--version; backlog N15-17); no MSYS DLL;
 #   - unix's build tools (the build-tools group, L7; zip WD11 a):
 #     usr/bin/make and usr/bin/zip run with PATH=/usr/bin:/bin and say the
 #     versions SOURCES records; zip writes an archive it lists back;
@@ -233,16 +234,18 @@ while IFS= read -r f; do
      ${f#"$TREE"/}: $(first_match "$f")"
   n_named=$((n_named + 1))
 done < <([ -s "$WORK/copies.txt" ] && tr '\n' '\0' < "$WORK/copies.txt" | LC_ALL=C xargs -0 grep -laE "${icase[@]}" -e "$re" || true)
-# make, zip and Windows' busybox, pkgconf, cygpath and the applet launcher
-# are r-zig's builds, not third-party copies: one that names one fails
-# (pkgconf.zig and busybox's and zip's build.zig map the source directory
-# away; make's build passes no build path in; cygpath and the launcher are
-# std-only Zig). The launcher as gawk.exe: its other names are the same
-# file (the Windows usr/ check below compares them).
+# make, zip and Windows' busybox, pkgconf, cygpath, the applet launcher
+# and rzig as dlltool.exe are r-zig's builds, not third-party copies: one
+# that names one fails (pkgconf.zig and busybox's and zip's build.zig map
+# the source directory away; make's build passes no build path in;
+# cygpath and the launcher are std-only Zig, rzig stripped Zig). The
+# launcher as gawk.exe: its other names are the same file (the Windows
+# usr/ check below compares them).
 bad=""
 for f in "$TREE/$tc/usr/bin/make" "$TREE/$tc/usr/bin/make.exe" "$TREE/$tc/usr/bin/zip" \
          "$TREE/$tc/usr/bin/zip.exe" "$TREE/$tc/usr/bin/busybox.exe" "$TREE/$tc/usr/bin/pkgconf.exe" \
-         "$TREE/$tc/usr/bin/pkg-config.exe" "$TREE/$tc/usr/bin/cygpath.exe" "$TREE/$tc/usr/bin/gawk.exe"; do
+         "$TREE/$tc/usr/bin/pkg-config.exe" "$TREE/$tc/usr/bin/cygpath.exe" "$TREE/$tc/usr/bin/gawk.exe" \
+         "$TREE/$tc/usr/bin/dlltool.exe"; do
   [ -f "$f" ] || continue
   if LC_ALL=C grep -qaE "${icase[@]}" -e "$re" "$f"; then
     bad="$bad
@@ -250,7 +253,7 @@ for f in "$TREE/$tc/usr/bin/make" "$TREE/$tc/usr/bin/make.exe" "$TREE/$tc/usr/bi
   fi
 done
 if [ -n "$bad" ]; then
-  echo "error: make, zip, busybox, pkgconf, cygpath or the applet launcher, which the toolchain build compiles, names the build machine:$bad" >&2
+  echo "error: make, zip, busybox, pkgconf, cygpath, the applet launcher or dlltool.exe (rzig), which the toolchain build compiles, names the build machine:$bad" >&2
   exit 1
 fi
 echo "== build paths verified: SOURCES and LICENSES name none of the checkout, zig's caches, the env, the tree or \$HOME"
@@ -425,9 +428,10 @@ fi
 # MINGW64_NT-* and -o MS/Windows (no MSYS; patch 0005, b17 ND-8) and uname -m this machine's arch (win-arm64: aarch64,
 # where MSYS2's x64 tools said x86_64; ND-19), every exe there is a PE file
 # for this arch, cygpath turns drive paths as zigbuild/busybox/cygpath.zig
-# says, zip writes an archive busybox's unzip lists, and no MSYS DLL is
-# anywhere under the toolchain tree (etc/, MSYS's mount table, and native/,
-# build 14's, are not group directories any more: the layout check above).
+# says, zip writes an archive busybox's unzip lists, dlltool.exe is rzig
+# for rustc (installDlltool, backlog N15-17: its --version names rzig and
+# the zig that built it), and no MSYS DLL is anywhere under the toolchain
+# tree (etc/, MSYS's mount table, and native/, build 14's, are not group directories any more: the layout check above).
 # Every one runs from cmd.exe with PATH = System32 in a scratch directory,
 # as R starts them (a native parent), not as this script's child (its
 # MSYS2 bash: on windows-11-arm every MSYS2 program it started exited
@@ -455,7 +459,7 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
   }
   case "$PLAT" in win-arm64) arch=aarch64 machine=aa64 ;; *) arch=x86_64 machine=8664 ;; esac
   bad=""
-  for x in busybox.exe make.exe zip.exe pkgconf.exe pkg-config.exe cygpath.exe gawk.exe; do
+  for x in busybox.exe make.exe zip.exe pkgconf.exe pkg-config.exe cygpath.exe gawk.exe dlltool.exe; do
     [ -f "$ub/$x" ] || bad="$bad
   usr/bin/$x (missing)"
   done
@@ -529,12 +533,19 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
     zl="$(cd "$WORK/run" && PATH="$WIN_SYSTEM32" "$WIN_SYSTEM32/cmd.exe" //c zip.bat 2>&1 < /dev/null | tr -d '\r')" || true
     case "$zl" in *d/f.txt*) ;; *) bad="$bad
   usr/bin/zip.exe -r9Xq: busybox's unzip -l lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" ;; esac
+    # rzig as dlltool.exe, which SOURCES records under r-zig
+    # (`file: rzig.exe -> bin/dlltool.exe`)
+    dt="$(run_cmd "$ub/dlltool.exe" --version | tr -d '\r')" || true
+    case "$dt" in "GNU-compatible dlltool (rzig, zig dlltool, zig "*) ;; *) bad="$bad
+  usr/bin/dlltool.exe --version says '$dt', not rzig's 'GNU-compatible dlltool (rzig, zig dlltool, zig ...)'" ;; esac
+    [ "$(copies_of rzig.exe)" = dlltool.exe ] || bad="$bad
+  usr/SOURCES records no 'file: rzig.exe -> bin/dlltool.exe'"
   fi
   if [ -n "$bad" ]; then
     echo "error: the build-tools group's usr/ (Windows):$bad" >&2
     exit 1
   fi
-  echo "== usr/ verified: $n tools run with PATH = System32; busybox.exe and $n_copies copies, $n_launch launcher names; every exe $PLAT's; sh says MINGW64_NT, MS/Windows, $arch; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; no MSYS DLL"
+  echo "== usr/ verified: $n tools run with PATH = System32; busybox.exe and $n_copies copies, $n_launch launcher names; every exe $PLAT's; sh says MINGW64_NT, MS/Windows, $arch; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; dlltool.exe is rzig ($dt); no MSYS DLL"
 fi
 
 # unix's build tools (the build-tools group, backlog L7; zip since build

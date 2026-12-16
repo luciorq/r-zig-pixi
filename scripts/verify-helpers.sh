@@ -86,18 +86,19 @@ link_object() {
 # libstdcxx-shim/, which every C++ compile under R_ZIG_ENV_LIBS takes
 # (rzig's libstdcxx.zig; feat-linux-libstdcxx), and cxx_libcxx.o, the C++
 # runtime marker rzig adds to C++ links with zig's libc++ (rzig's
-# build.zig markerObject; b16 T9, B16-D54); on Windows rzig's copy
-# usr/bin/dlltool.exe, on Rcmd_environ's PATH for rustc (build.zig's
-# installRzig; b15-langs Q2 A), the R tree's and so the standalone base
-# archive's, while conda's r-zig-build-tools and the r-zig-build-tools
-# wheel carry it with the rest of usr/; none on macOS. The checks that
+# build.zig markerObject; b16 T9, B16-D54); none on Windows
+# (Windows' usr/bin/dlltool.exe, rzig for rustc, is the build-tools
+# group's since backlog N15-17: zigbuild/toolchain/build.zig's
+# installDlltool). On linux and macOS rzig's copy rcmd/patch, R CMD's
+# own tools, first on R CMD's PATH only (build.zig's rcmd_tools_dir; wave
+# 18 G7, decision D2 b). The checks that
 # the base holds nothing more (verify-tree.sh, verify-bundle.sh,
 # wheel-test.sh, the recipe's package_contents and test-preflight.R)
 # allow these and no other.
 base_extra_files() {
   case "$PLAT" in
-    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h" ;;
-    win-*) echo "usr/bin/dlltool.exe" ;;
+    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h rcmd/patch" ;;
+    osx-*) echo "rcmd/patch" ;;
   esac
 }
 
@@ -145,8 +146,7 @@ make_recipes() {
 }
 
 # The entries of rzig's cache $1 (cache.zig's root) that are not of its
-# own kinds, one per line: the archive copies (archive-*) and the libc++
-# mirror (zig-lib-*). Tier 1 runs no zig build (tier1.zig), so a
+# own kinds, one per line: the archive copies (archive-*). Tier 1 runs no zig build (tier1.zig), so a
 # build-runner-* or an install's object there is one
 # (feat-tier1-engine), and the link objects are R's, beside rzig, so a
 # dso-fini-* or cfguard-* is one too (feat-r-home-link-objects). A link
@@ -161,7 +161,7 @@ rzig_cache_odd() {
   for e in "$1"/*; do
     [ -e "$e" ] || continue
     case "${e##*/}" in
-      archive-*|zig-lib-*) ;;
+      archive-*) ;;
       *) printf '%s\n' "${e##*/}" ;;
     esac
   done
@@ -371,8 +371,8 @@ stdcxx_wrong() {
   return 0
 }
 
-# linux with zig's libc++ (an rzig built with linux-libcxx and
-# R_ZIG_ENV_LIBS off; b16 T9, B16-X1): what is wrong with $1, one line, or
+# linux with zig's libc++ (R_ZIG_ENV_LIBS off; b16 T9, B16-X1): what is
+# wrong with $1, one line, or
 # nothing: libc++ is static, as on macOS and Windows, so no shared libc++
 # or libstdc++.so.6 needed, and no std::__1 (libc++) or GLIBCXX_/CXXABI_
 # (libstdc++) symbol left undefined.
@@ -388,7 +388,8 @@ libcxx_static_wrong() {
 }
 
 # linux: the C++ runtime the rzig at $1 (a zig-cc) links packages with,
-# libstdc++ or libc++ (b16 T9), as its dry run of a C shared link shows:
+# libc++, or libstdc++ under R_ZIG_ENV_LIBS (b16 T9), as its dry run of
+# a C shared link shows:
 # with libc++ rzig adds -lc++ to it (libstdcxx.zig's toLibcxx), with
 # libstdc++ nothing. The rest, when given: a command that takes NAME=value
 # words and then a program, which runs it (`env -i NAME=value ...`,

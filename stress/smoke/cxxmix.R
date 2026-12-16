@@ -4,9 +4,10 @@
 # Windows each package's DLL carries zig's static libc++, next to
 # conda-forge's shared libc++ (macOS) and prebuilt libc++ code (V8, the
 # r-windows bundles); on linux all C++ is libstdc++ (CXX-STDLIB.md
-# decision 2). Those of the fixed list `pkgs` that the run installed are
-# loaded (the others are listed; a C++ package of the run that is not in
-# the list is not loaded here); then one error path per package that has
+# decision 2). Those of `pkgs`, packages.tsv's rows tagged cxx (stress.R
+# passes their names as STRESS_CXX_PKGS; backlog N15-12), that the run
+# installed are loaded (the others are listed; a C++ package of the run
+# without the tag is not loaded here); then one error path per package that has
 # one, each a C++ (or Rust) exception turned into an R error inside its
 # own library, and two
 # working calls (ragg's text through textshaping's C++ API, duckdb): an R
@@ -14,9 +15,8 @@
 # exception'). Last, the C++ runtimes in the process: linux, at most one
 # libstdc++ and no libc++; Windows, no libc++.dll, libstdc++-6.dll,
 # libgcc_s_seh-1.dll or libunwind.dll; macOS, the libc++ dylibs, printed.
-pkgs <- c("Rcpp", "RcppArmadillo", "RcppParallel", "sf", "terra", "gdalraster", "s2", "lwgeom", "arrow", "V8",
-          "protolite", "RProtoBuf", "duckdb", "stringi", "magick", "textshaping", "ragg", "qs2", "igraph", "lme4",
-          "mlpack", "rstan", "tok", "gifski", "cgo")
+pkgs <- strsplit(Sys.getenv("STRESS_CXX_PKGS"), " ", fixed = TRUE)[[1]]
+if (!length(pkgs)) stop("STRESS_CXX_PKGS is empty: no row of the list is tagged cxx (stress.R sets it from packages.tsv)")
 have <- pkgs[nzchar(vapply(pkgs, function(p) system.file(package = p), ""))]
 loaded <- have[vapply(have, function(p) isTRUE(tryCatch(requireNamespace(p, quietly = TRUE), error = function(e) FALSE)), NA)]
 cat("installed:", have, "\nloaded:", loaded, "\nnot loaded:", setdiff(have, loaded), "\nnot installed:", setdiff(pkgs, have), "\n")

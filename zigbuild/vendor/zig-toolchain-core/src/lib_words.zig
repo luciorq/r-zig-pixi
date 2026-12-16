@@ -53,8 +53,8 @@ pub const mingw_names = std.StaticStringMap([]const u8).initComptime(.{
 /// Options that read the next word as their value, so that word is no
 /// option of its own: clang's separate forms seen on compile and link
 /// lines, and flang's (r-zig-pixi's rzig cmdline.zig `takes_value`,
-/// plus -o).
-const takes_value = std.StaticStringMap(void).initComptime(.{
+/// plus -o). mode_words.zig reads it too.
+pub const takes_value = std.StaticStringMap(void).initComptime(.{
     .{"-o"},
     .{"-Xlinker"},
     .{"-Xclang"},

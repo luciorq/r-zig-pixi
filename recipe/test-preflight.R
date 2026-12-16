@@ -1,13 +1,11 @@
 ## r-zig-slim alone (the r-zig wheel alone too, wheel-test.sh): rzig is
-## in the base (feat-standalone-toolchain B19, phase 4), and nothing writes
-## R_ZIG_TOOLCHAIN_HINT (B35). An R-only package installs; one with
+## in the base (feat-standalone-toolchain B19, phase 4). An R-only package installs; one with
 ## compiled code stops in the preflight (patch 0009) with rzig's text,
 ## which names r-zig-compilers, and installs nothing; R CMD SHLIB stops
 ## with that text too, and of a Makevars rule with both groups' texts
 ## (feat-shlib-rzig-build); one with a configure
-## script gets both groups' texts in that stop; a user's own
-## R_ZIG_TOOLCHAIN_HINT follows rzig's text; a zig that is not R's stops
-## as a package that cannot be built, with no hint.
+## script gets both groups' texts in that stop; a zig that is not R's
+## stops as a package that cannot be built.
 windows <- .Platform$OS.type == "windows"
 d <- tempfile("rzig-"); dir.create(d)
 ## the caller's settings (pixi run, conda run, wheel-test; rattler-build's
@@ -80,11 +78,8 @@ stopifnot(is.null(lo) || file.exists(file.path(tc, lo)))
 if (linux)
     stopifnot(file.exists(file.path(tc, "libstdcxx-shim", c("bits/c++config.h", "sys/single_threaded.h"))),
               !dir.exists(file.path(tc, "libstdcxx")))
-## no writer of R_ZIG_TOOLCHAIN_HINT came back (B35) (PHASE4 Cc9)
-for (f in file.path(R.home("etc"), c("Renviron", "Renviron.site")))
-    if (file.exists(f)) stopifnot(!any(startsWith(readLines(f, warn = FALSE), "R_ZIG_TOOLCHAIN_HINT=")))
 cat("base: rzig, ", if (is.null(lo)) "no link object on this platform" else paste("its link object", lo),
-    ", rpkg, no group's directory, no R_ZIG_TOOLCHAIN_HINT written: OK\n", sep = "")
+    ", rpkg, no group's directory: OK\n", sep = "")
 
 lib <- file.path(d, "lib")
 dir.create(lib)
@@ -122,8 +117,6 @@ stopifnot(r$status != 0L,
           any(startsWith(r$out, "  conda, pixi: pixi add r-zig-compilers (or conda install r-zig-compilers); r-zig-toolchain installs every group")),
           any(startsWith(r$out, pip)),
           any(grepl("which is incomplete (see above)", r$out, fixed = TRUE)),
-          ## rzig is there: no hint after its text (PHASE4 Cc9)
-          !any(startsWith(r$out, "hint:")),
           !dir.exists(file.path(lib, "rzigsrc")))
 cat("base: a compiled package stops in the preflight, naming r-zig-compilers: OK\n")
 
@@ -223,36 +216,45 @@ stopifnot(r$status == 0L, any(startsWith(r$out, "CXX17STD = ")),
           "## The following variables are defunct" %in% r$out)
 cat("base: R CMD config answers without the build tools: OK\n")
 
-## a user's own R_ZIG_TOOLCHAIN_HINT: shown after rzig's text on a 127
-## (PHASE3 C8; PHASE4 open point B b, Cg4)
-Sys.setenv(R_ZIG_TOOLCHAIN_HINT = "r-zig-test-hint")
-r <- inst(file.path(d, "rzigsrc")); cat(r$out, sep = "\n")
-Sys.unsetenv("R_ZIG_TOOLCHAIN_HINT")
-hint <- which(r$out == "hint: r-zig-test-hint")
-stopifnot(r$status != 0L, length(hint) == 1L,
-          hint > which(startsWith(r$out, "Compiling needs the r-zig compilers for R "))[1L],
-          hint < which(grepl("which is incomplete (see above)", r$out, fixed = TRUE))[1L],
-          !dir.exists(file.path(lib, "rzigsrc")))
-cat("base: a user's R_ZIG_TOOLCHAIN_HINT follows rzig's text: OK\n")
-
 ## a zig that is not R's (a user's zig 0.17 in ZIG_BIN or on PATH): rzig's
 ## check exits 1, not 127, so 0009 says the package cannot be built, not
-## that the toolchain is incomplete, and shows no hint, which is for a 127
-## only (PHASE4 open points J a and B b). Unix: the stand-in zig is a
-## shell script
+## that the toolchain is incomplete (PHASE4 open point J a). Unix: the
+## stand-in zig is a shell script
 if (!windows) {
     fz <- file.path(d, "fakezig", "zig")
     dir.create(dirname(fz))
     writeLines(c("#!/bin/sh", "echo 0.99.0"), fz)
     Sys.chmod(fz, "755")
-    Sys.setenv(ZIG_BIN = fz, R_ZIG_TOOLCHAIN_HINT = "r-zig-test-hint")
+    Sys.setenv(ZIG_BIN = fz)
     r <- inst(file.path(d, "rzigsrc")); cat(r$out, sep = "\n")
-    Sys.unsetenv(c("ZIG_BIN", "R_ZIG_TOOLCHAIN_HINT"))
+    Sys.unsetenv("ZIG_BIN")
     stopifnot(r$status != 0L,
               any(startsWith(r$out, "zig-cc: ") & grepl("is zig 0.99.0, not R's zig", r$out, fixed = TRUE)),
               any(grepl("this package cannot be built (see above)", r$out, fixed = TRUE)),
               !any(grepl("which is incomplete (see above)", r$out, fixed = TRUE)),
-              !any(startsWith(r$out, "hint:")),
               !dir.exists(file.path(lib, "rzigsrc")))
-    cat("base: a zig that is not R's stops as a package that cannot be built, with no hint: OK\n")
+    cat("base: a zig that is not R's stops as a package that cannot be built: OK\n")
+}
+## rzig as patch (wave 18 G7, decision D2 b): R CMD finds it first on its
+## PATH (etc/Rcmd_environ), in R_HOME/bin/toolchain/rcmd, and it applies a
+## unified diff; an R session started from here has no such directory on
+## its PATH (etc/Renviron)
+if (!windows) {
+    rcmd <- normalizePath(file.path(tc, "rcmd"))
+    stopifnot(file.exists(file.path(rcmd, "patch")))
+    narrow(usr_bin = TRUE)
+    r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "patch", "--version"))
+    stopifnot(r$status == 0L, startsWith(r$out[1L], "patch (r-zig rzig)"))
+    pd <- file.path(d, "patchme"); dir.create(pd)
+    writeLines(c("one", "two", "three"), file.path(pd, "f.txt"))
+    writeLines(c("--- a/f.txt", "+++ b/f.txt", "@@ -1,3 +1,3 @@", " one", "-two", "+TWO", " three"),
+               file.path(d, "f.diff"))
+    r <- run_to(file.path(R.home("bin"), "R"),
+                c("CMD", "patch", "-p1", "-d", shQuote(pd), "-i", shQuote(file.path(d, "f.diff"))))
+    stopifnot(r$status == 0L, identical(readLines(file.path(pd, "f.txt")), c("one", "TWO", "three")))
+    r <- run_to(file.path(R.home("bin"), "Rscript"), c("-e", shQuote("cat(Sys.getenv('PATH'))")))
+    stopifnot(r$status == 0L,
+              !(rcmd %in% normalizePath(strsplit(paste(r$out, collapse = ""), ":", fixed = TRUE)[[1L]], mustWork = FALSE)))
+    narrow()
+    cat("base: rzig as patch, on R CMD's PATH only: OK\n")
 }
