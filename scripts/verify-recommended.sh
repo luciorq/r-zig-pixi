@@ -75,15 +75,6 @@ base_has() {
   done
   return 1
 }
-# the glibc ceiling below reads objdump -T (binutils, in the env on linux)
-have_objdump=""
-if [ "$OS" = linux ]; then
-  if command -v objdump > /dev/null 2>&1; then
-    have_objdump=1
-  else
-    cannot_check "no objdump: the recommended packages' glibc ceiling is not checked"
-  fi
-fi
 bad=""; seen=""
 while IFS= read -r f; do
   rel="${f#"$LIB"/}"
@@ -135,12 +126,14 @@ $dep"
   fi
   if [ "$OS" = macos ] && m="$(minos_over_floor "$f")"; then bad="$bad
   $rel: minos $m above $MACOS_MIN"; fi
-  if [ "$OS" = linux ] && [ -n "$have_objdump" ]; then
-    ceil=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -uV | tail -1 || true)
-    if [ -n "$ceil" ] && [ "$(printf '%s\n' "$ceil" 2.17 | sort -V | tail -1)" != 2.17 ]; then bad="$bad
-  $rel: needs GLIBC_$ceil"; fi
-  fi
 done < "$bin_list"
+# linux: the glibc floor, floors.zig's, each file's version needs read by
+# runtime_manifest --glibc-floor
+if [ "$OS" = linux ]; then
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$bin_list") || bad="$bad
+  the glibc floor: runtime_manifest's errors above"
+fi
 if [ -n "$bad" ]; then
   echo "error: package binaries:$bad" >&2
   exit 1

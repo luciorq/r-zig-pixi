@@ -74,3 +74,19 @@ if [ "$OS" = windows ]; then map="$(cygpath -w "$out")" out="$(cygpath -m "$out"
 "$ZIG" build --build-file "$ROOT/zigbuild/conda/build.zig" finish \
   --cache-dir build/zig-cache/conda-finish \
   "-Dconda-dir=$out" "-Depoch=$epoch" "-Dmap=$map=/output"
+
+# linux: the glibc floor (zigbuild/tools/rzig/floors.zig, which
+# recipe.yaml's __glibc must state), over every ELF executable and shared
+# library of the packages written: each package's pkg-*.tar.zst extracted
+# with the env's unzip, zstd and tar, read by runtime_manifest
+# --glibc-floor
+if [ "$OS" = linux ]; then
+  gf=build/glibc-floor
+  rm -rf "$gf"
+  for c in dist/conda/linux-*/*.conda; do
+    d="$gf/$(basename "$c" .conda)"
+    mkdir -p "$d"
+    unzip -p "$c" 'pkg-*.tar.zst' | zstd -dc | tar -x -C "$d"
+  done
+  "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --recipe recipe/recipe.yaml "$gf"/*
+fi

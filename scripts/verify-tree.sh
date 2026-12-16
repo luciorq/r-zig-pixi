@@ -1987,32 +1987,12 @@ n_bins="$(wc -l < "$bin_list" | tr -d ' ')"
 # so at the floor (feat-standalone-toolchain B19;
 # feat-r-home-link-objects); make is the toolchain tree's, and
 # verify-toolchain.sh keeps the 2.28 tier for it.
-# objdump: conda-forge's binutils (pixi.toml).
-if [ "$OS" = linux ] && ! command -v objdump > /dev/null 2>&1; then
-  cannot_check "objdump unavailable; glibc ceiling not checked"
-elif [ "$OS" = linux ]; then
-  GLIBC_FLOOR="2.17"
-  worst=""; worst_file=""; failed=0
-  while IFS= read -r f; do
-    # `|| true`: an ELF with no versioned glibc imports makes grep exit 1,
-    # and env.sh's pipefail + set -e would silently kill the whole script
-    # on that assignment (latent in the first version of this check too).
-    ceil=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -uV | tail -1 || true)
-    [ -z "$ceil" ] && continue
-    if [ "$(printf '%s\n' "$ceil" "$GLIBC_FLOOR" | sort -V | tail -1)" != "$GLIBC_FLOOR" ]; then
-      echo "error: $f requires GLIBC_$ceil > $GLIBC_FLOOR" >&2
-      failed=1
-    fi
-    if [ -z "$worst" ] || [ "$(printf '%s\n' "$ceil" "$worst" | sort -V | tail -1)" = "$ceil" ]; then
-      worst="$ceil"; worst_file="${f#$TREE/}"
-    fi
-  done < "$bin_list"
-  [ "$failed" = 0 ] || exit 1
-  if [ -z "$worst" ]; then
-    cannot_check "objdump -T read no glibc version from any ELF file; glibc ceiling not checked"
-  else
-    echo "== glibc ceiling verified: worst $worst ($worst_file) <= floor $GLIBC_FLOOR, every ELF file of $bin_where"
-  fi
+# runtime_manifest --glibc-floor reads each file's version needs
+# (DT_VERNEED) itself, against floors.zig's floor: no objdump.
+if [ "$OS" = linux ]; then
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$bin_list") ||
+    { echo "error: the glibc floor, every ELF file of $bin_where (runtime_manifest's errors above)" >&2; exit 1; }
 fi
 
 # The closure (runtime_manifest, above): every RUNPATH/LC_RPATH entry is

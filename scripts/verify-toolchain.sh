@@ -35,8 +35,9 @@
 #     $HOME on omicron and kappa, its build hosts (PHASE6 Cg10);
 #   - closures: a copy loads only the system's libraries or files beside
 #     it (B21; none of today's needs the base's runtime): linux, glibc's
-#     libraries, at most GLIBC 2.28 (conda-forge's baseline: these run
-#     only to compile; make needs 2.17), and rpaths relative to the file;
+#     libraries, at most R's own GLIBC floor, floors.zig's 2.17 (every
+#     copy meets it: build 17's zig, flang, make and cmake need 2.17 at
+#     most), and rpaths relative to the file;
 #     no exception (Kitware's cmake has its C++ runtime linked in);
 #     macOS, /usr/lib and /System, minos at most MACOS_MIN (zig/'s zig:
 #     ZIG_MACOS_MIN, zig 0.17's own floor), rpaths
@@ -293,14 +294,11 @@ if ! command -v "$reader" > /dev/null 2>&1; then
 fi
 case "$OS" in
   linux)
-    if ! command -v objdump > /dev/null 2>&1; then
-      cannot_check "objdump unavailable; the toolchain's glibc ceiling not checked"
-    fi
-    GLIBC_TOOLS_CEILING="2.28"
-    worst=""
+    : > "$WORK/elf.txt"
     while IFS= read -r f; do
       head -c4 "$f" | od -An -tx1 | grep -q "7f 45 4c 46" || continue
       n_bin=$((n_bin + 1))
+      printf '%s\n' "$f" >> "$WORK/elf.txt"
       [ "$f" != "$zig_exe" ] || zig_seen=1
       [ "$f" != "$flang_exe" ] || flang_seen=1
       [ "$f" != "$cmake_exe" ] || cmake_seen=1
@@ -316,18 +314,15 @@ case "$OS" in
         case "$rp" in '$ORIGIN'|'$ORIGIN/'*) ;; *) bad="$bad
   $rel: rpath $rp" ;; esac
       done
-      if command -v objdump > /dev/null 2>&1; then
-        ceil=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -uV | tail -1 || true)
-        if [ -n "$ceil" ]; then
-          if [ "$(printf '%s\n' "$ceil" "$GLIBC_TOOLS_CEILING" | sort -V | tail -1)" != "$GLIBC_TOOLS_CEILING" ]; then
-            bad="$bad
-  $rel: needs GLIBC_$ceil > $GLIBC_TOOLS_CEILING"
-          fi
-          if [ -z "$worst" ] || [ "$(printf '%s\n' "$ceil" "$worst" | sort -V | tail -1)" = "$ceil" ]; then worst="$ceil"; fi
-        fi
-      fi
     done < <(candidates $'^\x7fELF')
-    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most ${worst:-?} (ceiling $GLIBC_TOOLS_CEILING)"
+    # the glibc floor R's own binaries meet, floors.zig's: each file's
+    # version needs read by runtime_manifest --glibc-floor
+    if [ -s "$WORK/elf.txt" ]; then
+      [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+      (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$WORK/elf.txt") || bad="$bad
+  the glibc floor: runtime_manifest's errors above"
+    fi
+    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most floors.zig's floor (runtime_manifest --glibc-floor)"
     ;;
   macos)
     # thin 64-bit Mach-O (cf fa ed fe) and universal (ca fe ba be: Kitware's

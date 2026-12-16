@@ -836,6 +836,15 @@ outputs:
             # at load time. The group packages get it through their exact
             # pins.
             - __osx >=13.0
+        # linux: the glibc floor (floors.zig's 2.17, zig's target): no ELF
+        # executable or shared library of the packages needs a newer
+        # GLIBC symbol version. conda-package.sh checks the packages'
+        # files against floors.zig, and this line against it
+        # (runtime_manifest --glibc-floor); the group packages get it
+        # through their exact pins.
+        - if: linux
+          then:
+            - __glibc >=2.17
       run_constraints:
         # the zig that built R and rzig: rzig finds the env's zig first
         # (B34), and B32's check stops a compile with another

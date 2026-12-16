@@ -364,7 +364,7 @@ patch = "*"
 [feature.toolchain.target.linux-64.dependencies]
 uutils-coreutils = "*"
 patchelf = "*"  # rpath rewriting for relocatable installs
-# objdump (verify-tree.sh's glibc ceiling) and strip (the vendored
+# objdump (verify-tree.sh's baseline-CPU disassembly) and strip (the vendored
 # libraries' --strip-debug, build.zig's vendor step) from conda-forge, not
 # the host. Puts bare ld/as/ar/nm on PATH too; nothing calls them: zig
 # links in-process, flang with ld.lld (flang-zig's flang.cfg:

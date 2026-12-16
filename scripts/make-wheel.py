@@ -68,8 +68,11 @@ ziglang marks its repackagings. `--version` overrides it. This R's
 earlier wheels for the same platform are removed from the out dir first.
 
 The platform tag is computed from the binaries, not assumed: on Linux the
-highest GLIBC_x.y symbol version any ELF file references (manylinux_x_y;
-the zig build targets 2.17, which is also manylinux2014), on macOS the
+highest GLIBC_x.y symbol version any ELF file needs (manylinux_x_y; the
+zig build targets 2.17, which is also manylinux2014), read by
+runtime_manifest --glibc-max (zigbuild/tools/runtime_manifest.zig, the
+glibc floor checks' reader; zig from ZIG_BIN, the toolchain tree, PATH or
+PyPI's ziglang), on macOS the
 highest LC_BUILD_VERSION/LC_VERSION_MIN_MACOSX minimum any Mach-O file
 declares. One tag set, from r-zig's, r-zig-build-tools' and
 r-zig-recommended's files together, for all six wheels (B29): make alone
@@ -116,9 +119,12 @@ import io
 import os
 import platform
 import re
+import shutil
 import stat
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -229,52 +235,40 @@ def die(msg: str) -> None:
 # platform tag
 # --------------------------------------------------------------------------
 
-ELF_MAGIC = b"\x7fELF"
 MACHO_MAGIC_64 = b"\xcf\xfa\xed\xfe"  # MH_MAGIC_64, little-endian (arm64/x86_64)
-GLIBC_RE = re.compile(rb"GLIBC_(\d+)\.(\d+)(?:\.\d+)?")
 LC_VERSION_MIN_MACOSX = 0x24
 LC_BUILD_VERSION = 0x32
 
 
-SHT_GNU_VERNEED = 0x6FFFFFFE
-
-
-def glibc_requirement(data: bytes) -> tuple[int, int] | None:
-    """Highest GLIBC_x.y symbol version an ELF file needs.
-
-    Read from the version-needs section (.gnu.version_r) — what `objdump
-    -T` and auditwheel look at. Not a regex over the whole file: binutils'
-    own nm carries "GLIBC_2.36" as plain data (its DT_RELR handling), which
-    would claim a glibc 2.36 floor for a tool that needs 2.14. Only
-    little-endian ELF64 (x86_64, aarch64) is parsed; anything else, or a
-    file without section headers, falls back to that regex, which can only
-    over-state the requirement.
-    """
-    if data[4:6] == b"\x02\x01":  # ELFCLASS64, ELFDATA2LSB
-        shoff = struct.unpack_from("<Q", data, 0x28)[0]
-        shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
-        if shoff and shnum and shoff + shnum * shentsize <= len(data):
-            sections = [struct.unpack_from("<IIQQQQII", data, shoff + i * shentsize) for i in range(shnum)]
-            versions = []
-            for _name, sh_type, _flags, _addr, off, _size, link, count in sections:
-                if sh_type != SHT_GNU_VERNEED:
-                    continue
-                stroff = sections[link][4]
-                vn = off
-                for _ in range(count):  # sh_info = number of Verneed entries
-                    _ver, cnt, _file, aux, nxt = struct.unpack_from("<HHIII", data, vn)
-                    va = vn + aux
-                    for _ in range(cnt):
-                        _hash, _flg, _other, name, vnxt = struct.unpack_from("<IHHII", data, va)
-                        end = data.index(b"\0", stroff + name)
-                        m = GLIBC_RE.fullmatch(data[stroff + name:end])
-                        if m:
-                            versions.append((int(m.group(1)), int(m.group(2))))
-                        va += vnxt
-                    vn += nxt
-            return max(versions) if versions else None
-    versions = [(int(a), int(b)) for a, b in GLIBC_RE.findall(data)]
-    return max(versions) if versions else None
+def glibc_max(paths: list[str], tc_prefix: str) -> tuple[tuple[int, int] | None, str | None]:
+    """The highest GLIBC_x.y any of the ELF files `paths` needs, and that
+    file: runtime_manifest's reader (zigbuild/tools/runtime_manifest.zig
+    --glibc-max: each file's version needs, DT_VERNEED), the one the glibc
+    floor checks use. zig: ZIG_BIN, else the toolchain tree's, else PATH's,
+    else PyPI's ziglang."""
+    tc_zig = os.path.join(tc_prefix, "lib", "R", "bin", "toolchain", "zig", "zig")
+    if os.environ.get("ZIG_BIN"):
+        zig = [os.environ["ZIG_BIN"]]
+    elif os.path.isfile(tc_zig):
+        zig = [tc_zig]
+    elif shutil.which("zig"):
+        zig = [shutil.which("zig")]
+    else:
+        zig = [sys.executable, "-m", "ziglang"]
+    with tempfile.TemporaryDirectory() as tmp:
+        lst = os.path.join(tmp, "elf.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            f.write("".join(p + "\n" for p in paths))
+        r = subprocess.run(zig + ["run", os.path.join("zigbuild", "tools", "runtime_manifest.zig"), "--",
+                                  "--glibc-max", "--list", lst], cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"runtime_manifest --glibc-max failed ({r.returncode}):\n{r.stderr}")
+    m = re.search(r"^glibc max: (?:GLIBC_(\d+)\.(\d+) (.+)|none)$", r.stderr, re.M)
+    if not m:
+        die(f"no `glibc max:` line from runtime_manifest --glibc-max:\n{r.stderr}")
+    if m.group(1) is None:
+        return None, None
+    return (int(m.group(1)), int(m.group(2))), m.group(3)
 
 
 def macos_min_version(data: bytes) -> tuple[int, int] | None:
@@ -334,16 +328,16 @@ def windows_tags(files: list[tuple[str, bytes]]) -> list[str]:
     return [tag]
 
 
-def platform_tags(files: list[tuple[str, bytes]]) -> list[str]:
+def platform_tags(files: list[tuple[str, bytes]], elf_paths: list[str], tc_prefix: str) -> list[str]:
+    """`files` for macOS; on Linux `elf_paths`, the same files' paths on
+    disk, which runtime_manifest reads."""
     system, machine = platform.system(), platform.machine()
     if system == "Linux":
         arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
         need, worst = (2, 5), None
-        for rel, data in files:
-            if data[:4] == ELF_MAGIC:
-                v = glibc_requirement(data)
-                if v and v > need:
-                    need, worst = v, rel
+        v, f = glibc_max(elf_paths, tc_prefix)
+        if v and v > need:
+            need, worst = v, f
         print(f"make-wheel: highest glibc requirement GLIBC_{need[0]}.{need[1]} ({worst})")
         tags = [f"manylinux_{need[0]}_{need[1]}_{arch}"]
         # PEP 600 aliases for the legacy names pip < 20.3 still looks for
@@ -909,9 +903,8 @@ def main() -> None:
         die(f"the recommended tree {rec_prefix}'s R_HOME/library holds {' '.join(sorted(rec_have)) or 'nothing'}, "
             f"not R's {len(rec_names)} recommended packages — run `pixi run{RUN_ENV} recommended` first")
     rec_files: list[tuple[str, bytes]] = []
-    for rel, path in collect_tree(rec_prefix):
-        if not rel.startswith(rec_lib):
-            continue
+    rec_tree = [(rel, path) for rel, path in collect_tree(rec_prefix) if rel.startswith(rec_lib)]
+    for rel, path in rec_tree:
         with open(path, "rb") as f:
             rec_files.append((rel, f.read()))
         modes[rel] = stat.S_IMODE(os.stat(path).st_mode)
@@ -1019,7 +1012,18 @@ def main() -> None:
             zig_built.append((f"zig/{rel}", f.read()))
 
     # Windows: windows_tags' one machine, of the R tree and the build tools
-    tags = win_tags if windows else platform_tags(files + bt_files + rec_files)
+    # Linux: the paths of those files that are ELF files, which
+    # runtime_manifest reads (the tag set's files: the R tree, the build
+    # tools' usr/, the recommended packages)
+    elf_paths: list[str] = []
+    if not windows and platform.system() == "Linux":
+        tag_rels = {r for r, _ in files + bt_files + rec_files}
+        for rel, path in tree + tc_tree + rec_tree:
+            if rel in tag_rels:
+                with open(path, "rb") as f:
+                    if f.read(4) == b"\x7fELF":
+                        elf_paths.append(path)
+    tags = win_tags if windows else platform_tags(files + bt_files + rec_files, elf_paths, tc_prefix)
     build = f"-{args.build_tag}" if args.build_tag else ""
     remove_stale(args.out_dir, r_version, ".".join(tags))
 
