@@ -768,6 +768,11 @@ outputs:
       # rcmd/ is shared on unix: rzig as patch stays here, the toolchain
       # build's pkgconf, its SOURCES and LICENSES/ are r-zig-build-tools'
       # (wave 19 G12).
+      # These lists of R_HOME/bin/toolchain, the test's below and
+      # r-zig-build-tools' are the kit table's (zigbuild/toolchain/kit.tsv:
+      # each directory's group, the gone ones too), which rattler-build
+      # cannot read; kit.zig's test holds them to it (pixi run
+      # toolchain-test; wave 19 G15).
       files:
         exclude:
           - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
@@ -994,6 +999,7 @@ outputs:
               - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               # r-zig-build-tools' pkgconf beside rcmd/patch (wave 19 G12)
               - lib/R/bin/toolchain/rcmd/{pkgconf,pkg-config,SOURCES}
+              - lib/R/bin/toolchain/rcmd/LICENSES/**
               - lib/R/library/${{ recommended }}/**
               - Library/lib/R/library/${{ recommended }}/**
               - lib/R/library/tcltk/**
@@ -1262,6 +1268,10 @@ outputs:
           recipe:
             - test-build-tools.R
             - test-env.R
+          # the kit table, which test-build-tools.R reads: which tools this
+          # OS has, where, under which names (wave 19 G15)
+          source:
+            - zigbuild/toolchain/kit.tsv
     about:
       summary: The r-zig build tools for r-zig-slim (GNU make, zip and pkgconf; on Windows also busybox-w32's sh and tools, cygpath and rzig's dlltool; all built from source with zig)
       # unix: GNU make (GPL-3.0-or-later: its complete source is the

@@ -8,7 +8,7 @@
 //! needs no R source and runs no R configure. scripts/zig-toolchain.sh
 //! (pixi run toolchain) installs dist/toolchain/R-<ver>-zig with it, and
 //! package-standalone.sh's toolchain mode archives the groups from there
-//! (B17). `test` runs conda.zig's, wheel.zig's, pkgconf.zig's, make.zig's,
+//! (B17). `test` runs kit.zig's, conda.zig's, wheel.zig's, pkgconf.zig's, make.zig's,
 //! busybox.zig's, zip.zig's, cmake.zig's and mirror.zig's unit tests (pixi run toolchain-test). With -Dbase it writes the R tree's records instead
 //! (PHASE8 open points A a, F a; installBase, below):
 //!   zig build --build-file zigbuild/toolchain/build.zig --prefix <R tree> -Dprefix=<R tree> -Dbase
@@ -19,7 +19,11 @@
 //! built file's line needs its sha256).
 //!
 //! What it installs, today's third-party files (phase 3's table, zig/ from
-//! phase 5, flang/ from phase 6, usr/'s built tools since build 13-15):
+//! phase 5, flang/ from phase 6, usr/'s built tools since build 13-15).
+//! Which directories and names each OS has, and which group each is in,
+//! is the kit table's (kit.tsv, read by kit.zig; wave 19 G15): this build
+//! copies, unpacks and compiles its rows of the build machine's OS
+//! (kitDirs, and build()'s loop over the rows it compiles):
 //!   zig/       compilers    upstream zig, PyPI's ziglang wheel as
 //!                           fetch-zig pins it (B4, phase 5): zig and
 //!                           lib/, LICENSES/ziglang/ from the wheel's
@@ -52,7 +56,7 @@
 //!                           b14-l4 U4, linux and macOS since build 15,
 //!                           WD11 a); Windows also busybox-w32 (sh, sed,
 //!                           awk, grep, coreutils: busybox.exe and its
-//!                           copies sh.exe and bash.exe, busybox.copies;
+//!                           copies sh.exe and bash.exe, kit.tsv's row;
 //!                           busybox.zig, installBusybox; b14-l4, b15
 //!                           ND-D6 a), r-zig's applet launcher under every
 //!                           other name (busybox.applets, the long tail,
@@ -80,7 +84,8 @@
 //!                           with each file's sha256 as this build hashes it
 //! (Windows' binutils are rzig's own names beside it, R's base, since
 //! feat-win-zig-binutils: no binutils/ directory, B24's conda copies gone.)
-//! Which group holds which directory: scripts/env.sh's group_dirs.
+//! Which group holds which directory: kit.tsv's group column (and
+//! scripts/env.sh's group_dirs, which repeats it for the shell scripts).
 //!
 //! Each file's package is the conda-meta record whose `files` lists its
 //! path (conda.zig). SOURCES names the package, its URL and sha256, where
@@ -134,6 +139,7 @@ const make = @import("make.zig");
 const busybox = @import("busybox.zig");
 const zip = @import("zip.zig");
 const cmake = @import("cmake.zig");
+const kit = @import("kit.zig");
 const sources_tool = @import("sources_tool.zig");
 
 /// A file a directory copies from the env.
@@ -209,18 +215,21 @@ fn flangDir(comptime prefix: []const u8, comptime driver: []const u8) Dir {
     } };
 }
 
-const unix_dirs = [_]Dir{
-    flangDir("", "bin/flang-" ++ llvm_major),
-    .{ .name = "openmp", .copies = &ompHeaders("include/") },
-    // usr/bin's make and zip are not copies: built from source (make.zig,
-    // zip.zig; installMake, installZip), on both channels (backlog L7,
-    // WD11 a).
-    .{ .name = "usr", .copies = &.{} },
-    // rcmd/'s pkgconf and pkg-config, R CMD's own tools, built from source
-    // too (pkgconf.zig, installPkgconf; W18-MS-D5 a): R's tree holds
-    // rcmd/patch (rzig), this group the rest of the directory.
-    .{ .name = "rcmd", .copies = &.{} },
-};
+/// A copy directory of kit.tsv (source conda) on `os` and `arch`: what
+/// it copies from the env. flang/ and openmp/ on every OS, libstdcxx/ on
+/// linux; which directory each OS has is the kit's.
+fn copyDir(tool: []const u8, os: kit.Os, arch: std.Target.Cpu.Arch) ?Dir {
+    const win = os == .windows;
+    if (mem.eql(u8, tool, "flang"))
+        return if (win) comptime flangDir("Library/", "Library/bin/flang.exe") else comptime flangDir("", "bin/flang-" ++ llvm_major);
+    if (mem.eql(u8, tool, "openmp"))
+        return if (win) comptime .{ .name = "openmp", .copies = &(ompHeaders("Library/include/") ++ [_]Copy{
+            .{ .from = "Library/lib/libomp.lib", .to = "lib/libomp.lib" },
+        }) } else comptime .{ .name = "openmp", .copies = &ompHeaders("include/") };
+    if (mem.eql(u8, tool, "libstdcxx") and os == .linux)
+        return if (arch == .aarch64) comptime libstdcxxDir("aarch64") else comptime libstdcxxDir("x86_64");
+    return null;
+}
 
 /// linux: libstdc++'s C++ headers (the compilers group), from the
 /// libstdcxx-devel package of the build machine's arch: every file under
@@ -234,20 +243,39 @@ fn libstdcxxDir(comptime arch: []const u8) Dir {
     }} };
 }
 
-const linux_x86_64_dirs = unix_dirs ++ [_]Dir{libstdcxxDir("x86_64")};
-const linux_aarch64_dirs = unix_dirs ++ [_]Dir{libstdcxxDir("aarch64")};
+/// Whether kit.tsv has the tool on `os` (zig/, cmake/).
+fn kitHas(os: kit.Os, tool: []const u8) bool {
+    for (kit.rows) |*r| if (r.on(os) and mem.eql(u8, r.tool, tool)) return true;
+    return false;
+}
 
-const windows_dirs = [_]Dir{
-    flangDir("Library/", "Library/bin/flang.exe"),
-    .{ .name = "openmp", .copies = &(ompHeaders("Library/include/") ++ [_]Copy{
-        .{ .from = "Library/lib/libomp.lib", .to = "lib/libomp.lib" },
-    }) },
-    // The build tools, as on unix no copies: busybox-w32, GNU make, zip
-    // and pkgconf, all built from source (installBusybox, installMake,
-    // installZip, installPkgconf), on both channels (b15 decision ND-D1
-    // a; MSYS2's m2 packages' files until build 14, B39).
-    .{ .name = "usr", .copies = &.{} },
-};
+/// The group directories of this OS, in kit.tsv's order: its copy
+/// directories (copyDir) and the directories of what this build compiles
+/// (usr/ on every OS: make and zip; Windows also busybox-w32, its
+/// launcher, cygpath, pkgconf and rzig as dlltool; linux and macOS rcmd/:
+/// pkgconf, R CMD's own tools beside the base's rzig as patch), whose
+/// built files the build adds (BuiltDir). zig/ and cmake/ have their own
+/// steps (installZig, installCmake).
+fn kitDirs(b: *std.Build, os: kit.Os, arch: std.Target.Cpu.Arch) ![]const Dir {
+    var dirs: std.ArrayList(Dir) = .empty;
+    for (kit.rows) |*r| {
+        if (!r.on(os)) continue;
+        const d: Dir = switch (r.source) {
+            .conda => copyDir(r.tool, os, arch) orelse
+                return fail("kit.tsv: the toolchain build has no copy list for {s} on {t}", .{ r.tool, os }),
+            .built, .own, .rzig => if (r.toolchainBuilt()) .{ .name = r.top(), .copies = &.{} } else continue,
+            // installZig, installCmake
+            .wheel, .archive => if (mem.eql(u8, r.tool, "zig") or mem.eql(u8, r.tool, "cmake")) continue else return fail("kit.tsv: the toolchain build does not unpack {s} ({t})", .{ r.tool, r.source }),
+            .host, .gone => continue,
+        };
+        if (!mem.eql(u8, d.name, r.top()))
+            return fail("kit.tsv: {s} is in {s}/, its copy list in {s}/", .{ r.tool, r.top(), d.name });
+        for (dirs.items) |x| {
+            if (mem.eql(u8, x.name, d.name)) break;
+        } else try dirs.append(b.allocator, d);
+    }
+    return dirs.items;
+}
 
 pub fn build(b: *std.Build) !void {
     const arena = b.allocator;
@@ -258,6 +286,8 @@ pub fn build(b: *std.Build) !void {
     const root_abs = try buildRoot(b, io);
     const paths = b.addOptions();
     paths.addOption([]const u8, "recipe", b.fmt("{s}/../../recipe/recipe.yaml", .{root_abs}));
+    // kit.zig's test: the README's tool table (wave 19 G15)
+    paths.addOption([]const u8, "readme", b.fmt("{s}/../../README.md", .{root_abs}));
     paths.addOption([]const u8, "busybox", b.fmt("{s}/../busybox/build.zig", .{root_abs}));
     paths.addOption([]const u8, "busybox_zon", b.fmt("{s}/../busybox/build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "zip_zon", b.fmt("{s}/../zip/build.zig.zon", .{root_abs}));
@@ -272,6 +302,9 @@ pub fn build(b: *std.Build) !void {
     for ([_]std.Build.LazyPath{
         b.path("conda.zig"),
         b.path("wheel.zig"),
+        // the kit table, the recipe's lists and the README's table (wave
+        // 19 G15)
+        b.path("kit.zig"),
         // the openblas-zen-check task's tool (b15-blas OB-1), run by `zig run`
         b.graph.cwdRelativePath(b.fmt("{s}/../tools/openblas_zen_check.zig", .{root_abs})),
         // the Windows zips' DOS times (package-standalone.sh; b15
@@ -331,39 +364,50 @@ pub fn build(b: *std.Build) !void {
     const prefix_is_env = samePhysicalDir(io, arena, prefix, env);
     if (base) return installBase(b, io, env, prefix, prefix_is_env, os, linked_records);
     const tc = if (os == .windows) "Library/lib/R/bin/toolchain" else "lib/R/bin/toolchain";
-    const dirs: []const Dir = switch (os) {
-        .windows => &windows_dirs,
-        .linux => switch (b.graph.host.result.cpu.arch) {
-            .aarch64 => &linux_aarch64_dirs,
-            else => &linux_x86_64_dirs,
-        },
-        else => &unix_dirs,
-    };
+    const kit_os = kit.osOf(os) orelse return fail("the toolchain tree is built on linux, macOS or Windows, not {t} (kit.tsv)", .{os});
+    const dirs = try kitDirs(b, kit_os, b.graph.host.result.cpu.arch);
 
     const records = try readRecords(b, io, env, try dirNeedles(b, dirs));
     var summary: std.ArrayList(u8) = .empty;
-    // usr/bin's make (installMake) and zip (installZip), and on Windows
-    // its busybox (installBusybox), pkgconf (installPkgconf) and rzig as
-    // dlltool.exe (installDlltool), built: on both channels, one directory
-    // on every OS (ND-D1 a). linux and macOS: pkgconf in rcmd/, R CMD's
-    // own tools (W18-MS-D2 b, W18-MS-D5 a).
+    // What this build compiles, kit.tsv's rows of this OS that are a
+    // group's program (Row.toolchainBuilt), each into its directory under
+    // its names: usr/bin's make (installMake) and zip (installZip), and on
+    // Windows busybox-w32 (installBusybox), r-zig's launcher
+    // (installLauncher) and cygpath (installCygpath), pkgconf
+    // (installPkgconf) and rzig as dlltool.exe (installDlltool): on both
+    // channels, one directory on every OS (ND-D1 a); linux and macOS:
+    // pkgconf in rcmd/, R CMD's own tools (W18-MS-D2 b, W18-MS-D5 a).
     // error.LazyDependencyNeeded, returned from here, makes zig fetch
     // build.zig.zon's make, zip, busybox or pkgconf and run this configure
     // step again.
-    const mk = try installMake(b, io, tc, make_dir);
-    const zp = try installZip(b, io, tc, zip_dir);
-    const usr_files = if (os == .windows) blk: {
-        const own = try ownRecord(b, io, tc);
-        break :blk try mem.concat(arena, BuiltFile, &.{
-            try installBusybox(b, io, tc, busybox_dir, own),
-            mk,
-            zp,
-            try installPkgconf(b, io, tc, pkgconf_dir),
-            try installDlltool(b, io, tc, r_version, own),
-        });
-    } else try mem.concat(arena, BuiltFile, &.{ mk, zp });
-    const rcmd_files: []const BuiltFile = if (os == .windows) &.{} else try installPkgconf(b, io, tc, pkgconf_dir);
-    const built = [_]BuiltDir{ .{ .dir = "usr", .files = usr_files }, .{ .dir = "rcmd", .files = rcmd_files } };
+    var built: std.ArrayList(BuiltDir) = .empty;
+    var own: ?Own = null;
+    var busybox_dep: ?Busybox = null;
+    for (kit.rows) |*r| {
+        if (!r.on(kit_os) or !r.toolchainBuilt()) continue;
+        const files: []const BuiltFile = if (mem.eql(u8, r.tool, "make"))
+            try installMake(b, io, tc, make_dir, r)
+        else if (mem.eql(u8, r.tool, "zip"))
+            try installZip(b, io, tc, zip_dir, r)
+        else if (mem.eql(u8, r.tool, "pkgconf"))
+            try installPkgconf(b, io, tc, pkgconf_dir, r)
+        else if (mem.eql(u8, r.tool, "busybox-w32"))
+            try installBusybox(b, io, tc, try busyboxDep(b, io, busybox_dir, &busybox_dep), r)
+        else if (mem.eql(u8, r.tool, "applets"))
+            try installLauncher(b, tc, try busyboxDep(b, io, busybox_dir, &busybox_dep), try ownRecord(b, io, tc, r, &own), r)
+        else if (mem.eql(u8, r.tool, "cygpath"))
+            try installCygpath(b, tc, try busyboxDep(b, io, busybox_dir, &busybox_dep), try ownRecord(b, io, tc, r, &own), r)
+        else if (mem.eql(u8, r.tool, "dlltool"))
+            try installDlltool(b, io, tc, r_version, try ownRecord(b, io, tc, r, &own), r)
+        else
+            return fail("kit.tsv: the toolchain build does not build {s} ({t}, {s}/)", .{ r.tool, r.source, r.dir });
+        for (built.items) |*bd| {
+            if (mem.eql(u8, bd.dir, r.top())) {
+                bd.files = try mem.concat(arena, BuiltFile, &.{ bd.files, files });
+                break;
+            }
+        } else try built.append(arena, .{ .dir = r.top(), .files = files });
+    }
     // SOURCES' writer, run when a directory's files are made
     // (sources_tool.zig).
     const tool = b.addExecutable(.{ .name = "sources_tool", .root_module = b.createModule(.{
@@ -409,10 +453,10 @@ pub fn build(b: *std.Build) !void {
                 t.package, t.name orelse "file", t.from, env, d.name, if (t.name == null) "every file there" else "it",
             });
         }
-        const own: []const BuiltFile = for (built) |bd| {
+        const own_files: []const BuiltFile = for (built.items) |bd| {
             if (mem.eql(u8, d.name, bd.dir)) break bd.files;
         } else &.{};
-        if (copies.items.len == 0 and own.len == 0) continue;
+        if (copies.items.len == 0 and own_files.len == 0) continue;
         for (records) |*r| {
             if (r.upstream != null) continue;
             for (copies.items) |c| {
@@ -423,7 +467,7 @@ pub fn build(b: *std.Build) !void {
             }
         }
 
-        try installSources(b, tool, copies.items, own, dest);
+        try installSources(b, tool, copies.items, own_files, dest);
 
         try summary.print(arena, "{s}{s}/ (", .{ if (summary.items.len == 0) "" else ", ", d.name });
         var packages: std.ArrayList(*const conda.Record) = .empty;
@@ -435,7 +479,7 @@ pub fn build(b: *std.Build) !void {
             try packages.append(arena, c.record);
         }
         var built_names: std.ArrayList(*const conda.Record) = .empty;
-        for (own) |f| {
+        for (own_files) |f| {
             if (mem.indexOfScalar(*const conda.Record, built_names.items, f.record) != null) continue;
             try summary.print(arena, "{s}{s} (built)", .{ if (packages.items.len + built_names.items.len > 0) ", " else "", f.record.name });
             try built_names.append(arena, f.record);
@@ -445,7 +489,7 @@ pub fn build(b: *std.Build) !void {
     // The compilers group's zig/ (B4): never into the env (B30, open point
     // J). A failing step, not a configure error, when the wheel is not
     // given, so that `test` (toolchain-test) runs without it.
-    if (!prefix_is_env) {
+    if (!prefix_is_env and kitHas(kit_os, "zig")) {
         if (ziglang) |dir| {
             try installZig(b, io, try mem.replaceOwned(u8, arena, dir, "\\", "/"), tc, os);
             try summary.print(arena, "{s}zig/ (ziglang)", .{if (summary.items.len == 0) "" else ", "});
@@ -456,7 +500,7 @@ pub fn build(b: *std.Build) !void {
     // The extras group's cmake/ (feat-extras-group): Kitware's archive,
     // never into the env, as zig/: conda keeps conda-forge's cmake,
     // through r-zig-extras.
-    if (!prefix_is_env) {
+    if (!prefix_is_env and kitHas(kit_os, "cmake")) {
         try installCmake(b, io, tc, os);
         try summary.print(arena, "{s}cmake/ (cmake)", .{if (summary.items.len == 0) "" else ", "});
     }
@@ -512,7 +556,7 @@ const BuiltFile = struct {
 /// as its recipe. The source: `dir` (-Dpkgconf, the conda build's
 /// unpacked source), else build.zig.zon's lazy `pkgconf`, which zig
 /// fetches into zigbuild/toolchain/zig-pkg/.
-fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
+fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, row: *const kit.Row) ![]const BuiltFile {
     const arena = b.allocator;
     const src = if (dir) |d| d else blk: {
         // Not yet fetched: zig fetches it and runs this configure step
@@ -524,11 +568,8 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
     const host = b.graph.host.result;
     const win = host.os.tag == .windows;
     const exe = pkgconf.add(b, host.os.tag, host.cpu.arch, abs) catch return error.ToolchainBuild;
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/{s}", .{ tc, if (win) "usr" else "rcmd" }) };
+    const dest = groupDir(b, tc, row);
     const bin = exe.getEmittedBin();
-    const names: [2][]const u8 = if (win) .{ "bin/pkgconf.exe", "bin/pkg-config.exe" } else .{ "pkgconf", "pkg-config" };
-    for (names) |name|
-        b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, name).step);
     const copying = b.fmt("{s}/COPYING", .{abs});
     if (!pathExists(io, copying)) return fail("pkgconf: {s} is missing (LICENSES/pkgconf/COPYING)", .{copying});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(copying), dest, "LICENSES/pkgconf/COPYING").step);
@@ -547,11 +588,7 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
             .commit = "zigbuild/toolchain/pkgconf.zig",
         },
     };
-    const from = if (win) "pkgconf.exe" else "pkgconf";
-    const files = try arena.alloc(BuiltFile, 2);
-    files[0] = .{ .record = record, .from = from, .to = names[0], .file = bin };
-    files[1] = .{ .record = record, .from = from, .to = names[1], .file = bin };
-    return files;
+    return installNames(b, row, record, if (win) "pkgconf.exe" else "pkgconf", bin, dest);
 }
 
 /// GNU make (make.zig), compiled by zigbuild/make/build.zig (the
@@ -567,7 +604,7 @@ fn installPkgconf(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) !
 /// installBusybox's; and the record SOURCES writes for it, as
 /// installPkgconf's. The source: `dir` (-Dmake, the conda build's
 /// unpacked source), else build.zig.zon's lazy `make`.
-fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
+fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, row: *const kit.Row) ![]const BuiltFile {
     const arena = b.allocator;
     const src = if (dir) |d| d else blk: {
         const dep = try b.dependencyLazy("make", .{});
@@ -575,11 +612,10 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
     };
     const abs = try realPath(b, io, src);
     const exe = b.dependency("r_zig_make", .{ .source = abs }).artifact("make");
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
+    const dest = groupDir(b, tc, row);
     const bin = exe.getEmittedBin();
     const host = b.graph.host.result;
     const name = if (host.os.tag == .windows) "make.exe" else "make";
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, b.fmt("bin/{s}", .{name})).step);
     const copying = b.fmt("{s}/COPYING", .{abs});
     if (!pathExists(io, copying)) return fail("make: {s} is missing (LICENSES/make/COPYING)", .{copying});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(copying), dest, "LICENSES/make/COPYING").step);
@@ -631,9 +667,7 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
             .commit = "zigbuild/make/build.zig",
         },
     };
-    const files = try arena.alloc(BuiltFile, 1);
-    files[0] = .{ .record = record, .from = name, .to = b.fmt("bin/{s}", .{name}), .file = bin };
-    return files;
+    return installNames(b, row, record, name, bin, dest);
 }
 
 /// Info-ZIP zip (zip.zig), compiled by zigbuild/zip/build.zig (the
@@ -644,7 +678,7 @@ fn installMake(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]c
 /// Zig source they call (zig/) and SOURCE, which says so); and the record
 /// SOURCES writes for it, as installMake's. The source: `dir` (-Dzip, the conda build's unpacked
 /// source), else build.zig.zon's lazy `zip`.
-fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]const BuiltFile {
+fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, row: *const kit.Row) ![]const BuiltFile {
     const arena = b.allocator;
     const src = if (dir) |d| d else blk: {
         const dep = try b.dependencyLazy("zip", .{});
@@ -652,11 +686,10 @@ fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]co
     };
     const abs = try realPath(b, io, src);
     const exe = b.dependency("r_zig_zip", .{ .source = abs }).artifact("zip");
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
+    const dest = groupDir(b, tc, row);
     const bin = exe.getEmittedBin();
     const host = b.graph.host.result;
     const name = if (host.os.tag == .windows) "zip.exe" else "zip";
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, b.fmt("bin/{s}", .{name})).step);
     const license = b.fmt("{s}/LICENSE", .{abs});
     if (!pathExists(io, license)) return fail("zip: {s} is missing (LICENSES/zip/LICENSE)", .{license});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(license), dest, "LICENSES/zip/LICENSE").step);
@@ -703,37 +736,66 @@ fn installZip(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8) ![]co
             .commit = "zigbuild/zip/build.zig",
         },
     };
-    const files = try arena.alloc(BuiltFile, 1);
-    files[0] = .{ .record = record, .from = name, .to = b.fmt("bin/{s}", .{name}), .file = bin };
+    return installNames(b, row, record, name, bin, dest);
+}
+
+/// A row's group directory under R_HOME/bin/toolchain (usr/ for
+/// usr/bin), where its files, SOURCES and LICENSES/ go.
+fn groupDir(b: *std.Build, tc: []const u8, row: *const kit.Row) std.Build.InstallDir {
+    return .{ .custom = b.fmt("{s}/{s}", .{ tc, row.top() }) };
+}
+
+/// A name of a row as a path in its group directory: bin/make.exe in
+/// usr/ for usr/bin's make on Windows, pkgconf in rcmd/.
+fn namePath(b: *std.Build, row: *const kit.Row, name: []const u8) []const u8 {
+    const ext = kit.exe(kit.osOf(b.graph.host.result.os.tag).?);
+    const sub = row.sub();
+    return if (sub.len == 0) b.fmt("{s}{s}", .{ name, ext }) else b.fmt("{s}/{s}{s}", .{ sub, name, ext });
+}
+
+/// The built file `bin` installed under each of the row's names in
+/// `dest`, its group directory, as SOURCES lists them (`from`, the file's
+/// own name, under `record`).
+fn installNames(b: *std.Build, row: *const kit.Row, record: *const conda.Record, from: []const u8, bin: std.Build.LazyPath, dest: std.Build.InstallDir) ![]const BuiltFile {
+    const files = try b.allocator.alloc(BuiltFile, row.names.len);
+    for (row.names, files) |n, *f| {
+        f.* = .{ .record = record, .from = from, .to = namePath(b, row, n), .file = bin };
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, f.to).step);
+    }
     return files;
 }
 
-/// Windows' busybox-w32 in usr/ (b14-l4 PLAN.md; the build tools' sh,
-/// sed, awk, grep and coreutils since build 15, ND-D1 a; native/ of the
-/// opt-in r-zig-native-tools in build 14): busybox.zig, compiled by
-/// zigbuild/busybox/build.zig (the r_zig_busybox path dependency), as
-/// bin/busybox.exe and a copy under each name of busybox.copies (sh and
-/// bash, b15 ND-D6 a).
-/// LICENSES/busybox-w32/: its LICENSE, the mingw-w64 CRT's, r-zig's
-/// patches (patches/, busybox.patches), and SOURCE, where its source is
-/// (GPL-2.0-only: the exact tarball, which SOURCES names with its sha256,
-/// and those patches are the complete source). The source: `dir`
-/// (-Dbusybox, the conda build's unpacked source), else build.zig.zon's
-/// lazy `busybox`. Beside them r-zig's own two programs from the same
-/// build (b15 ND-D3 a, ND-D5 a, ND-D6 a): the applet launcher under each
-/// name of busybox.applets, busybox.long_tail and busybox.aliases, and
-/// cygpath.exe, under r-zig's own record (`own`, ownRecord).
-fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, own: *const conda.Record) ![]const BuiltFile {
-    const arena = b.allocator;
+/// zigbuild/busybox/build.zig (the r_zig_busybox path dependency) for
+/// busybox-w32's source: `dir` (-Dbusybox, the conda build's unpacked
+/// source), else build.zig.zon's lazy `busybox`. One for busybox, r-zig's
+/// launcher and cygpath, which it builds beside busybox.
+const Busybox = struct { dep: *std.Build.Dependency, abs: []const u8 };
+
+fn busyboxDep(b: *std.Build, io: std.Io, dir: ?[]const u8, memo: *?Busybox) !Busybox {
+    if (memo.*) |m| return m;
     const src = if (dir) |d| d else blk: {
         const dep = try b.dependencyLazy("busybox", .{});
         break :blk dep.builder.root.root_dir.path orelse ".";
     };
     const abs = try realPath(b, io, src);
-    const dep = b.dependency("r_zig_busybox", .{ .source = abs });
-    const exe = dep.artifact("busybox");
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
-    const bin = exe.getEmittedBin();
+    memo.* = .{ .dep = b.dependency("r_zig_busybox", .{ .source = abs }), .abs = abs };
+    return memo.*.?;
+}
+
+/// Windows' busybox-w32 in usr/ (b14-l4 PLAN.md; the build tools' sh,
+/// sed, awk, grep and coreutils since build 15, ND-D1 a; native/ of the
+/// opt-in r-zig-native-tools in build 14): busybox.zig, compiled by
+/// zigbuild/busybox/build.zig (busyboxDep), as bin/busybox.exe and a copy
+/// under each other name of kit.tsv's busybox-w32 row (sh and bash, b15
+/// ND-D6 a). LICENSES/busybox-w32/: its LICENSE, the mingw-w64 CRT's,
+/// r-zig's patches (patches/, busybox.patches), and SOURCE, where its
+/// source is (GPL-2.0-only: the exact tarball, which SOURCES names with
+/// its sha256, and those patches are the complete source).
+fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, bb: Busybox, row: *const kit.Row) ![]const BuiltFile {
+    const arena = b.allocator;
+    const abs = bb.abs;
+    const dest = groupDir(b, tc, row);
+    const bin = bb.dep.artifact("busybox").getEmittedBin();
     const arch = b.graph.host.result.cpu.arch;
     const record = try arena.create(conda.Record);
     record.* = .{
@@ -749,10 +811,7 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, o
             .commit = "zigbuild/busybox/build.zig",
         },
     };
-    var files: std.ArrayList(BuiltFile) = .empty;
-    try files.append(arena, .{ .record = record, .from = "busybox.exe", .to = "bin/busybox.exe", .file = bin });
-    for (busybox.copies) |a| try files.append(arena, .{ .record = record, .from = "busybox.exe", .to = b.fmt("bin/{s}.exe", .{a}), .file = bin });
-    for (files.items) |f| b.getInstallStep().dependOn(&b.addInstallFileWithDir(f.file, dest, f.to).step);
+    const files = try installNames(b, row, record, "busybox.exe", bin, dest);
     const license = b.fmt("{s}/LICENSE", .{abs});
     if (!pathExists(io, license)) return fail("busybox: {s} is missing (LICENSES/busybox-w32/LICENSE)", .{license});
     const crt = std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING");
@@ -789,30 +848,48 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, dir: ?[]const u8, o
         if (!pathExists(io, file)) return fail("busybox: {s} is missing (LICENSES/busybox-w32/{s})", .{ file, p });
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(file), dest, b.fmt("LICENSES/busybox-w32/{s}", .{p})).step);
     }
+    return files;
+}
 
-    // r-zig's launcher, under each name but sh and bash (b15 ND-D3 a,
-    // ND-D6 a), and cygpath (ND-D5 a), built beside busybox by the same
-    // dependency; their record is r-zig's own (ownRecord)
-    const launcher = dep.artifact("applet").getEmittedBin();
-    const cygpath = dep.artifact("cygpath").getEmittedBin();
-    var own_files: std.ArrayList(BuiltFile) = .empty;
-    for (busybox.applets) |a| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{a}), .file = launcher });
-    for (busybox.long_tail) |l| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{l.name}), .file = launcher });
-    for (busybox.aliases) |al| try own_files.append(arena, .{ .record = own, .from = "applet.exe", .to = b.fmt("bin/{s}.exe", .{al[0]}), .file = launcher });
-    try own_files.append(arena, .{ .record = own, .from = "cygpath.exe", .to = "bin/cygpath.exe", .file = cygpath });
-    for (own_files.items) |f| b.getInstallStep().dependOn(&b.addInstallFileWithDir(f.file, dest, f.to).step);
-    try files.appendSlice(arena, own_files.items);
-    return files.items;
+/// r-zig's launcher (zigbuild/busybox/applet.zig, built beside busybox by
+/// busyboxDep) under each name of kit.tsv's applets row, busybox.zig's
+/// applets, long tail and aliases (b15 ND-D3 a, ND-D6 a), as bin/<name>.exe;
+/// its record is r-zig's own (`own`, ownRecord).
+fn installLauncher(b: *std.Build, tc: []const u8, bb: Busybox, own: *const conda.Record, row: *const kit.Row) ![]const BuiltFile {
+    const launcher = bb.dep.artifact("applet").getEmittedBin();
+    const dest = groupDir(b, tc, row);
+    const names = if (row.busybox_names) try busybox.launcherNames(b.allocator) else row.names;
+    const files = try b.allocator.alloc(BuiltFile, names.len);
+    for (names, files) |n, *f| {
+        f.* = .{ .record = own, .from = "applet.exe", .to = namePath(b, row, n), .file = launcher };
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(launcher, dest, f.to).step);
+    }
+    return files;
+}
+
+/// r-zig's cygpath (zigbuild/busybox/cygpath.zig, built beside busybox
+/// by busyboxDep; b15 ND-D5 a) as bin/cygpath.exe, under r-zig's own
+/// record (`own`, ownRecord).
+fn installCygpath(b: *std.Build, tc: []const u8, bb: Busybox, own: *const conda.Record, row: *const kit.Row) ![]const BuiltFile {
+    return installNames(b, row, own, "cygpath.exe", bb.dep.artifact("cygpath").getEmittedBin(), groupDir(b, tc, row));
 }
 
 /// The record of r-zig's own programs in Windows' usr/bin (busybox's
-/// launcher and cygpath, installBusybox; rzig as dlltool.exe,
-/// installDlltool): this repository's, MIT (busybox.own_package,
-/// own_version, own_license), with LICENSES/r-zig/ its MIT text
-/// (ownLicense).
-fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8) !*const conda.Record {
+/// launcher and cygpath, rzig as dlltool.exe): this repository's, MIT
+/// (busybox.own_package, own_version, own_license), with LICENSES/r-zig/
+/// its MIT text (ownLicense) in the group directory of the first row that
+/// asks for it (`memo`); r-zig's programs in two directories would need
+/// the text in both, which this build refuses.
+const Own = struct { record: *const conda.Record, top: []const u8 };
+
+fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8, row: *const kit.Row, memo: *?Own) !*const conda.Record {
     const arena = b.allocator;
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
+    if (memo.*) |m| {
+        if (!mem.eql(u8, m.top, row.top()))
+            return fail("kit.tsv: r-zig's programs in {s}/ and {s}/ (LICENSES/r-zig/ is written in one)", .{ m.top, row.top() });
+        return m.record;
+    }
+    const dest = groupDir(b, tc, row);
     const own_license = try ownLicense(b, io, "LICENSES/r-zig/LICENSE");
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(own_license), dest, "LICENSES/r-zig/LICENSE").step);
     const own = try arena.create(conda.Record);
@@ -828,6 +905,7 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8) !*const conda.Record {
             .commit = "zigbuild/busybox/applet.zig zigbuild/busybox/cygpath.zig zigbuild/tools/rzig",
         },
     };
+    memo.* = .{ .record = own, .top = row.top() };
     return own;
 }
 
@@ -846,7 +924,7 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8) !*const conda.Record {
 /// r_version and the macho_exports, zig_toolchain_core and patcher_gnu
 /// (zigbuild/patcher/gnu.zig, the patch applet's) modules. Its
 /// record is r-zig's own (`own`, ownRecord).
-fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record) ![]const BuiltFile {
+fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record, row: *const kit.Row) ![]const BuiltFile {
     const version = r_version orelse {
         b.getInstallStep().dependOn(&b.addFail("pass -Dr-version=<R's version> (scripts/zig-toolchain.sh passes R_VERSION): usr/bin/dlltool.exe is rzig, whose texts name it").step);
         return &.{};
@@ -865,11 +943,7 @@ fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const
     mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../vendor/zig-toolchain-core/src/root.zig", .{rzig_dir})) });
     mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../patcher/gnu.zig", .{rzig_dir})) });
     const bin = b.addExecutable(.{ .name = "rzig", .root_module = mod }).getEmittedBin();
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/usr", .{tc}) };
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(bin, dest, "bin/dlltool.exe").step);
-    const files = try b.allocator.alloc(BuiltFile, 1);
-    files[0] = .{ .record = own, .from = "rzig.exe", .to = "bin/dlltool.exe", .file = bin };
-    return files;
+    return installNames(b, row, own, "rzig.exe", bin, groupDir(b, tc, row));
 }
 
 /// A group directory's SOURCES: conda.zig's writer, run by sources_tool

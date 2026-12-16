@@ -65,6 +65,8 @@ const targets = @import("zigbuild/tools/targets.zig");
 // The environment table: etc/Renviron, etc/Rcmd_environ, base's
 // Windows Rprofile block (session and R CMD emitters)
 const environ = @import("zigbuild/tools/environ.zig");
+// the kit table (wave 19 G15): rzig's names, the base's rzig rows
+const kit = @import("zigbuild/toolchain/kit.zig");
 
 pub const r_version = "4.6.2";
 
@@ -3140,21 +3142,28 @@ const rcmd_tools_dir = "bin/toolchain/rcmd";
 fn installRzig(ctx: *const Ctx) *std.Build.Step {
     const b = ctx.b;
     const step = b.step("install-rzig", "Install rzig into R_HOME/bin/toolchain");
-    const names: []const []const u8 = switch (ctx.t.os) {
-        // nm.exe ... as.exe: Windows' binutils, rzig's own names
-        // (binutils.zig; feat-win-zig-binutils), which Makeconf.win's
-        // $(BINPREF) names and CMake finds beside gcc.exe
-        .windows => &.{ "gcc.exe", "g++.exe", "zig-fc.exe", "zig-ar.exe", "zig-ranlib.exe", "gcc-ar.exe", "gcc-ranlib.exe", "ar.exe", "ranlib.exe", "nm.exe", "objdump.exe", "strip.exe", "dlltool.exe", "windres.exe", "as.exe", "rzig.exe" },
-        else => &.{ "zig-cc", "zig-cxx", "zig-fc", "zig-ar", "zig-ranlib", "rzig" },
+    // rzig under the names of the kit table's base rzig rows
+    // (zigbuild/toolchain/kit.tsv): the compiler front ends Makeconf names
+    // (Windows: also the binutils, rzig's own names, binutils.zig;
+    // feat-win-zig-binutils, which Makeconf.win's $(BINPREF) names and
+    // CMake finds beside gcc.exe), and on linux and macOS rzig as patch
+    // (patch_applet.zig, wave 18 G7) in rcmd_tools_dir, R CMD's own tools,
+    // which etc/Rcmd_environ puts first on its PATH and no plain session
+    // has (decision D2 b); Windows keeps busybox's patch
+    const os: kit.Os = switch (ctx.t.os) {
+        .linux => .linux,
+        .macos => .macos,
+        .windows => .windows,
     };
-    for (names) |n| {
-        step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain"), n).step);
+    inline for (kit.rows) |*r| {
+        if (comptime (r.source != .rzig or r.group != .base)) continue;
+        const sub = comptime if (std.mem.eql(u8, r.dir, ".")) "bin/toolchain" else "bin/toolchain/" ++ r.dir;
+        // R CMD's PATH (unixRcmdEnvironText) names rcmd_tools_dir
+        if (comptime !std.mem.eql(u8, sub, "bin/toolchain") and !std.mem.eql(u8, sub, rcmd_tools_dir))
+            @compileError("kit.tsv: rzig's " ++ r.tool ++ " is in " ++ sub ++ ", not in bin/toolchain or rcmd_tools_dir");
+        if (r.on(os)) for (r.names) |n|
+            step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir(sub), b.fmt("{s}{s}", .{ n, kit.exe(os) })).step);
     }
-    // linux and macOS: rzig as patch (patch_applet.zig, wave 18 G7) in
-    // bin/toolchain/rcmd, R CMD's own tools, which etc/Rcmd_environ puts
-    // first on its PATH and no plain session has (decision D2 b);
-    // Windows keeps busybox's patch
-    if (ctx.t.os != .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir(rcmd_tools_dir), "patch").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: the C++ runtime marker rzig adds to libc++ C++ links (rzig's
     // build.zig markerObject; b16 T9, B16-D54)

@@ -123,9 +123,11 @@ pixi add r-zig-toolchain
   Rcpp's `sourceCpp()`, inline, TMB, knitr's engines) with no make: R
   builds both with `rzig build`. Once pkgbuild or pak is installed,
   their compiler check passes too.
-- `r-zig-build-tools` (GNU make and Info-ZIP zip; on Windows also
-  busybox-w32's sh, sed, awk, grep and coreutils, and pkg-config; all
-  built from source with zig, no MSYS2 since build 15) is for configure
+- `r-zig-build-tools` (GNU make, Info-ZIP zip and pkgconf, on linux
+  and macOS for `R CMD` only; on Windows also busybox-w32's sh, sed, awk,
+  grep and coreutils, cygpath and rzig as rustc's dlltool; all built from
+  source with zig, no MSYS2 since build 15; "The toolchain's programs"
+  below lists them) is for configure
   scripts, Makevars rules and Objective-C. Installing pkgbuild, pak,
   devtools or the packages cpp11's `cpp_source()` requires from source
   needs it once: processx has Makevars rules, and ps and pak have
@@ -405,6 +407,45 @@ and a package that copies Rtools' link line, such as Rhtslib, still
 links. `RZIG_TRACE=1` prints each one as
 `lib -l<name> (dropped: Rtools curl closure)`.
 
+### The toolchain's programs
+
+Every program r-zig's R runs or ships to build R, run R and build a
+package is one row of the kit table, `zigbuild/toolchain/kit.tsv`,
+which the toolchain build, R's build, the conda recipe's file lists,
+`recipe/test-build-tools.R` and the allowed-host table
+(`zigbuild/tools/census.zig`) read; the table below is written from it.
+Where is under `R_HOME` (`Library\lib\R` in a conda environment on
+Windows), and a name has `.exe` on Windows. The phases: build-r (R's
+build and its recommended packages), run-r (an R session), build-pkg (a
+package build). A group is the conda package and standalone archive of
+that name (`r-zig-<group>`; base is `r-zig-slim`); a conda package, a
+PyPI wheel or an upstream archive is what the standalone tree copies or
+unpacks, where conda installs the package itself. The host rows are the
+host programs allowed on linux and macOS (W18-MS-D1 a).
+
+<!-- the kit table: zigbuild/toolchain/kit.tsv, written by `zig run zigbuild/toolchain/kit.zig -- readme`; not edited by hand -->
+| tool | names | where | OS | phases | from | group | what it is |
+|---|---|---|---|---|---|---|---|
+| rzig | `zig-cc`, `zig-cxx`, `zig-fc`, `zig-ar`, `zig-ranlib`, `rzig` | `bin/toolchain` | linux, macOS | build-r, build-pkg | rzig | base | rzig, r-zig's compiler front end, under the names Makeconf gives the compilers and archivers |
+| rzig | `gcc`, `g++`, `zig-fc`, `zig-ar`, `zig-ranlib`, `gcc-ar`, `gcc-ranlib`, `ar`, `ranlib`, `nm`, `objdump`, `strip`, `dlltool`, `windres`, `as`, `rzig` | `bin/toolchain` | Windows | build-r, build-pkg | rzig | base | rzig under Rtools' compiler and binutils names, which Makeconf.win and CMake find beside gcc.exe |
+| patch | `patch` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | rzig | base | rzig as patch (wave 18 G7), on R CMD's PATH only |
+| zig | `zig` | `bin/toolchain/zig` | all | build-pkg | a PyPI wheel | compilers | zig, PyPI's ziglang wheel; conda: conda-forge's zig, a dependency of r-zig-compilers |
+| flang | `flang` | `bin/toolchain/flang/bin` | all | build-pkg | a conda package | compilers | flang-zig's driver and flang-rt-zig's modules and runtime; conda: the packages, dependencies of r-zig-compilers |
+| openmp | - | `bin/toolchain/openmp` | all | build-pkg | a conda package | compilers | llvm-openmp's omp.h and the headers beside it (Windows also libomp.lib); conda: llvm-openmp |
+| libstdcxx | - | `bin/toolchain/libstdcxx` | linux | build-pkg | a conda package | compilers | libstdcxx-devel's C++ headers; conda: libstdcxx-devel, a dependency of r-zig-compilers |
+| make | `make` | `bin/toolchain/usr/bin` | all | build-r, build-pkg | built from its release source | build-tools | GNU make |
+| zip | `zip` | `bin/toolchain/usr/bin` | all | run-r, build-pkg | built from its release source | build-tools | Info-ZIP zip, for utils::zip() and R CMD INSTALL --build |
+| busybox-w32 | `busybox`, `sh`, `bash` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | built from its release source | build-tools | busybox-w32: sh, sed, awk, grep and coreutils in one exe, with copies as sh and bash |
+| applets | every other busybox name | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under every other busybox name (seq, stat, gawk, ...), which starts busybox |
+| cygpath | `cygpath` | `bin/toolchain/usr/bin` | Windows | build-pkg | r-zig's, built from source | build-tools | r-zig's cygpath, MSYS2's path converter |
+| pkgconf | `pkgconf`, `pkg-config` | `bin/toolchain/usr/bin` | Windows | build-pkg | built from its release source | build-tools | pkgconf, as pkgconf and pkg-config |
+| dlltool | `dlltool` | `bin/toolchain/usr/bin` | Windows | build-pkg | rzig | build-tools | rzig as the dlltool rustc runs for windows-gnu import libraries |
+| pkgconf | `pkgconf`, `pkg-config` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | built from its release source | build-tools | pkgconf, as pkgconf and pkg-config, on R CMD's PATH only |
+| cmake | `cmake` | `bin/toolchain/cmake/bin` | all | build-pkg | the upstream archive | extras | Kitware's cmake release; conda: conda-forge's cmake, a dependency of r-zig-extras |
+| sh | `sh` | `/bin` | linux, macOS | build-r, run-r, build-pkg | the host | host | the host's /bin/sh |
+| posix | `env`, `file`, `getconf`, `grep`, `ls`, `uname`, `wc`, `who` | `/usr/bin` | linux, macOS | build-pkg | the host | host | the host's POSIX utilities that configure scripts ran in census' traces (w18 G1) |
+<!-- end of the kit table -->
+
 ### Rust and Go packages
 
 R makes its own compilers those of a package's Rust and Go builds, so
@@ -610,7 +651,7 @@ pixi run build         # zig build, no autoconf/make/gnuwin32 (first zig build f
 pixi run verify-tree   # static checks of the installed tree (Makeconf, rpaths, floors)
 pixi run smoke         # quick sanity check
 pixi run check         # R's own regression suite
-pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, zip, cmake; Windows also busybox's sh and tools, cygpath, pkg-config)
+pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, zip, pkgconf, cmake; Windows also busybox's sh and tools, cygpath, rzig as dlltool)
 pixi run contract      # CRAN packages compiled with the tree and the groups (Rcpp, data.table, minqa)
 ```
 
@@ -626,8 +667,7 @@ and its libraries, with only rzig, the compiler front Makeconf names, and
 its link object (linux `dso_fini.o`, win-64 `cfguard.o`, win-arm64
 `clear_cache.o`) in
 `R_HOME/bin/toolchain`, and on linux `libstdcxx-shim/`, rzig's two
-shim headers for libstdc++ (`.github/devdocs/CXX-STDLIB.md`), on Windows
-rzig again as `usr/bin/dlltool.exe`, for rustc ("Rust and Go packages"). `toolchain` copies the toolchain groups' files
+shim headers for libstdc++ (`.github/devdocs/CXX-STDLIB.md`). `toolchain` copies the toolchain groups' files
 from the environment into `dist/toolchain/R-<ver>-zig/`, and upstream
 zig from PyPI's `ziglang` wheel into its `zig/`, each directory with its
 `SOURCES` (package, version, sha256, where its source is) and
@@ -821,7 +861,7 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 |---|---|---|---|
 | `r-zig` | the relocatable R tree (linux: `slim`, with libomp; macOS, Windows: `minimal`), rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-slim (linux: the same profile; elsewhere minimal) |
 | `r-zig-compilers` | linux: libstdc++'s C++ headers and llvm-openmp's headers (omp.h); else nothing | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
-| `r-zig-build-tools` | unix: GNU make and zip; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf) | `r-zig` | r-zig-build-tools |
+| `r-zig-build-tools` | unix: GNU make and zip, and pkgconf for `R CMD`; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf, rzig as dlltool) | `r-zig` | r-zig-build-tools |
 | `r-zig-extras` | nothing | `r-zig`, PyPI `cmake>=4.4,<4.5` | r-zig-extras |
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
 | `r-zig-recommended` | R's 15 recommended packages, built for the wheel's variant | `r-zig` | r-zig-recommended |
@@ -917,10 +957,7 @@ beside it:
   `R_HOME/bin/toolchain` holds only rzig, the compiler front R's
   Makeconf names, and the object rzig adds to links (linux
   `dso_fini.o`, win-64 `cfguard.o`, win-arm64 `clear_cache.o`), plus on
-  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig) and on
-  Windows rzig again as `usr/bin/dlltool.exe`, the dlltool rustc runs:
-  the base's own file in the build-tools group's directory, which no
-  `SOURCES` lists (conda and the wheel ship it with the build tools). Each
+  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig). Each
   flavor has the same features
   on every OS, except where the Variants table says otherwise
   (readline, memory profiling).
@@ -938,13 +975,16 @@ beside it:
   the same files).
 - **The build-tools group**, one per platform:
   `R-<ver>-<platform>-build-tools.tar.gz` (`.zip` on Windows, about
-  4.4 MB on win-64). GNU make and Info-ZIP's zip on every OS; on
-  Windows also sh and the tools R's makefiles and `configure.win`
-  scripts run: busybox-w32 (as `sh.exe` and `bash.exe`, and r-zig's
-  small applet launcher under every other tool's name, which starts
-  busybox), cygpath and pkg-config (pkgconf). All are built from source
-  with zig, in `usr/bin`; no MSYS2 program since build 15. R puts
-  `usr/bin` first on `PATH`, in R and under `R CMD`. The binutils R's Makeconf names on
+  4.4 MB on win-64). GNU make and Info-ZIP's zip in `usr/bin` on every
+  OS, and pkgconf, as `pkgconf` and `pkg-config`: in `rcmd/` on linux and
+  macOS, on `R CMD`'s `PATH` only; on Windows in `usr/bin`, with sh and
+  the tools R's makefiles and `configure.win` scripts run: busybox-w32
+  (as `sh.exe` and `bash.exe`, and r-zig's small applet launcher under
+  every other tool's name, which starts busybox), cygpath, and rzig as
+  `dlltool.exe`, the dlltool rustc runs ("Rust and Go packages"). All
+  are built from source with zig ("The toolchain's programs" lists
+  them); no MSYS2 program since build 15. R puts `usr/bin` first on
+  `PATH`, in R and under `R CMD`. The binutils R's Makeconf names on
   Windows (nm, objdump, strip, dlltool, windres, as) come with R itself,
   in `R_HOME/bin/toolchain` beside gcc.exe: they are rzig, which reads
   and writes COFF itself and runs `zig dlltool`, `zig rc` and `zig cc`,
