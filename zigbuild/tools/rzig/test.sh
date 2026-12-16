@@ -5,7 +5,8 @@
 # zigbuild/patcher/gnu.zig and the patch applet's fixtures, and of
 # bootgate.zig with its file ops, fsops.zig, of vendor.zig, and of
 # runtime_manifest.zig and census.zig, and zigbuild/config/contract.zig:
-# every config directory against its contract), then,
+# every config directory against its contract, and platforms.zig: the
+# platform lists against one table), then,
 # on linux, check-test.sh: its check mode, `rzig build` and
 # `rzig build --shlib` end to end, the real binary in a fake installed
 # tree. Needs no R build: `pixi run rzig-test`. The repo's build.zig runs
@@ -64,6 +65,9 @@ echo "rzig-test: zig-toolchain-core $(sed -n 's/^tag: //p' "$vendor/zig-toolchai
 # meets, with build.zig's variant table and R version
 # (zigbuild/config/contract.zig)
 (cd "$here/../../.." && "$ZIG" test --dep build -Mroot=zigbuild/config/contract.zig -Mbuild=build.zig)
+# every place that writes the platform list out against the platform
+# table, with its recorded exceptions (zigbuild/tools/platforms.zig)
+(cd "$here/../../.." && "$ZIG" test zigbuild/tools/platforms.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"
