@@ -677,7 +677,7 @@ test "Windows: flang's --target and zig's -target name R's arch, x86_64 and aarc
         const st = (try command(c, &.{ "-shared", "-o", "p.dll", "a.f90" })).steps;
         try expectArgs(&.{ fc, fl, "-shared", "-Qunused-arguments", "-c", "a.f90", "-o", "C:/t/rzig-fc-dryrun/0-a.o" }, st.steps[0].program);
         const link = st.steps[1].zig;
-        try expectArgs(&.{ "-target", f.fmt("{s}-windows-gnu", .{a}) }, link[5..7]);
+        try expectArgs(&.{ "-target", f.fmt("{s}-windows-gnu", .{a}) }, link[6..8]);
     }
     _ = f.takeWarnings();
 }
@@ -749,7 +749,7 @@ test "linux: a shared link of objects goes through zig cc, as zig-cc's, with the
     const fini = f.path("env/lib/R/bin/toolchain/dso_fini.o");
     const l = f.fmt("-L{s}", .{f.path("env/lib")});
     const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
-    const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+    const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
     // R CMD SHLIB under USE_FC_TO_LINK: $(SHLIB_FCLD) $(SHLIB_FCLDFLAGS)
     // $(LIBR0) $(LDFLAGS) -o pkg.so <objects> $(PKG_LIBS) $(SHLIB_LIBADD)
     try expectZig(
@@ -789,11 +789,11 @@ test "macOS: the shared link has the target, the SDK and the runtime; -dynamicli
     // second one dropped (darwin.dedupLibs), the SDK's -L last; no -g, no
     // object with debug info: --strip-debug (compiler.sharedRules)
     try expectZig(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm", a, "-Wl,--strip-debug", "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm", a, "-Wl,--strip-debug", "-L/SDK/usr/lib" },
         try command(c, &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm" }),
     );
     try expectZig(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", "-L/SDK/usr/lib" },
         try command(c, &.{ "-dynamiclib", "-o", "p.so", "a.o" }),
     );
 }
@@ -811,7 +811,7 @@ test "Windows: the shared link resolves -l to import libraries, adds the runtime
     // then a DLL's default system libraries (windows.defaultLibs) and a C
     // link's unwinder (windows.unwinder)
     try expectZig(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try command(c, &.{ "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, "-lz" }),
     );
 }

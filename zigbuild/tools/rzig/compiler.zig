@@ -83,7 +83,8 @@ fn sharedRules(ctx: *Ctx, lang: Lang, args: Args) !Args {
 }
 
 /// zig's arguments after its own path:
-///   cc|c++ -fno-sanitize=undefined -mcpu=baseline -Wno-error=date-time
+///   cc|c++ -fno-sanitize=undefined [-fvisibility=default: not for plain
+///          assembly] -mcpu=baseline -Wno-error=date-time
 ///          [-g0] [<target>] [-F<SDK frameworks>]
 ///          [C and C++ compiles: -ffile-prefix-map=<dir>/=<name>...
 ///          (prefix_map.zig)] [<soname>]
@@ -264,6 +265,14 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     // zig cc enables UBSan in trap mode by default; R's numeric code has
     // benign UB that would SIGILL at run time.
     try out.append(a, "-fno-sanitize=undefined");
+    // zig cc leaves symbol visibility to the target's default: default on
+    // ELF, Mach-O and COFF, hidden on wasm (feat-wasm W-F3, T5). R finds a
+    // package's routines by name, so default is stated on every target:
+    // the same objects on the six (wave 19 WP5: cli, digest and Rcpp,
+    // byte for byte). Before the caller's, so a package's
+    // -fvisibility=hidden (C_VISIBILITY) still wins. Not for plain
+    // assembly, where clang warns that the option is unused.
+    if (!cmdline.plainAssembly(args)) try out.append(a, "-fvisibility=default");
     try out.append(a, cpu_flag);
     // zig cc adds -Werror=date-time at -O1 and above (reproducible
     // builds), so a __DATE__ or __TIME__ stops the compile (stress round
@@ -861,11 +870,11 @@ fn linksLibomp(args: Args) bool {
 const testing = std.testing;
 const testutil = @import("testutil.zig");
 const expectArgs = testutil.expectArgs;
-const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
 /// Windows' target for rzig's own architecture (target.zig).
 const win_target = target.zig(.windows, .own).?;
 /// `pre` of a command with -S: zig's unused -c is no warning (argv)
-const pre_s: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-Wno-unused-command-line-argument", "-target", linux_target };
+const pre_s: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-Wno-unused-command-line-argument", "-target", linux_target };
 
 /// prefix_map.zig's flag for the environment at <root>/<sub>, on a C or
 /// C++ compile with no other directory to map.
@@ -902,7 +911,7 @@ test "linux: glibc floor pinned, UBSan off, the caller's arguments kept" {
     // C++: zig's libc++; under R_ZIG_ENV_LIBS libstdc++'s headers around
     // the caller's (libstdcxx.zig)
     const cxx = try cxxEnv(&f);
-    const cxx_head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+    const cxx_head: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
     // the environment's prefix map (prefix_map.zig) after the target
     const m: Args = &.{envMap(&f, "cxx")};
     try expectArgs(try mem.concat(f.ctx.arena, []const u8, &.{ cxx_head, m, &.{ "-c", "a.cpp" } }), try argv(&f.ctx, .cxx, &.{ "-c", "a.cpp" }));
@@ -934,7 +943,7 @@ test "every OS: the baseline CPU, once, before the target and the caller's own -
     for (targets) |t| {
         c.os = t.os;
         for ([_]Lang{ .c, .cxx }) |lang| {
-            const head: Args = &.{ if (lang == .c) "cc" else "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" };
+            const head: Args = &.{ if (lang == .c) "cc" else "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" };
             // Windows: the object's CodeView name last (windows.objectName)
             const objname: Args = if (t.os == .windows) &.{ "-Xclang", "-object-file-name=a.o" } else &.{};
             // the environment's prefix map (prefix_map.zig) after the target
@@ -946,7 +955,7 @@ test "every OS: the baseline CPU, once, before the target and the caller's own -
             try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-O2", "-march=haswell", "-mtune", "-c", "a.c", "-o", "a.o" }, objname }), try argv(c, lang, &.{ "-mtune=native", "-O2", "-march=haswell", "-mtune=haswell", "-mtune", "-c", "a.c", "-o", "a.o" }));
             // links too: a shared library carries the objects' code
             const link = try argv(c, lang, &.{ "-shared", "-mtune=native", "-o", "pkg.so", "a.o" });
-            try expectArgs(head, link[0..5]);
+            try expectArgs(head, link[0..6]);
             var n: usize = 0;
             for (link) |x| {
                 n += @intFromBool(mem.startsWith(u8, x, "-mcpu="));
@@ -1258,7 +1267,7 @@ test "linux C++ with zig's libc++ (b16 T9; the only linux build, ENV-1 E6): no l
     defer f.deinit();
     const c = &f.ctx;
     const cxx = try cxxEnv(&f);
-    const cxx_pre: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+    const cxx_pre: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
     const m: Args = &.{envMap(&f, "cxx")};
     const libstdcxx_compile = try mem.concat(c.arena, []const u8, &.{ cxx_pre, m, cxx.pre, &.{ "-c", "a.cpp" }, cxx.post });
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_pre, m, &.{ "-c", "a.cpp" } }), try argv(c, .cxx, &.{ "-c", "a.cpp" }));
@@ -1425,7 +1434,7 @@ test "linux C++ under R_ZIG_ENV_LIBS: libstdc++'s headers after the environments
     const l = f.fmt("-L{s}", .{f.path("tree/lib")});
     const so = f.path("tree/lib/libstdc++.so.6");
     const gcc_s = f.path("tree/lib/libgcc_s.so.1");
-    const cxx_head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+    const cxx_head: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
     // a compile: the environment's -I first, then libstdc++'s
     const m = envMap(&f, "tree");
     try expectArgs(try mem.concat(c.arena, []const u8, &.{ cxx_head, &.{ m, "-nostdinc++", "-c", "a.cpp", inc }, hdr }), try argv(c, .cxx, &.{ "-c", "a.cpp" }));
@@ -1507,14 +1516,14 @@ test "Windows: -idirafter, no rpath, -lz and -lomp through the environment's -L"
     const omp = f.path("env/Library/lib/libomp.lib");
     const z = f.path("env/Library/lib/libz.dll.a");
     // the environment's root, without /Library, as a prefix map (prefix_map.zig)
-    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, envMap(&f, "env"), "-c", "z.c", "-o", "z.o", "-idirafter", inc, "-Xclang", "-object-file-name=z.o" }, try argv(c, .c, &.{ "-c", "z.c", "-o", "z.o" }));
+    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, envMap(&f, "env"), "-c", "z.c", "-o", "z.o", "-idirafter", inc, "-Xclang", "-object-file-name=z.o" }, try argv(c, .c, &.{ "-c", "z.c", "-o", "z.o" }));
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", z, "-Wl,-Brepro", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
+        &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", z, "-Wl,-Brepro", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz" }),
     );
     // the caller's -lomp, resolved the same way; none added
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", omp, "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", omp, "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lomp" }),
     );
 }
@@ -1530,7 +1539,7 @@ test "Windows: a zig-libs -I (LOCAL_SOFT's, R_ZIG_LIBS spelled as Rcmd_environ d
     c.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
     const inc = f.path("env/Library/include");
     const zinc = f.path(f.fmt("env/Library/zig-libs/{s}/include", .{triple}));
-    const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
+    const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
     // R's environment's prefix map (prefix_map.zig)
     const m: Args = &.{envMap(&f, "env")};
     // Rcmd_environ's R_ZIG_LIBS: ${R_HOME}/../../zig-libs/<triple>, and
@@ -1597,12 +1606,12 @@ test "Windows on ARM: the environment's headers and libraries; Rtools' unresolve
     const l = f.fmt("-L{s}", .{f.path("env/Library/lib")});
     const omp = f.path("env/Library/lib/libomp.lib");
     const cc_o = f.path("env/Library/lib/R/bin/toolchain/clear_cache.o");
-    try expectArgs(&.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, envMap(&f, "env"), "-c", "a.cpp", "-o", "a.o", "-idirafter", inc, "-Xclang", "-object-file-name=a.o" }, try argv(c, .cxx, &.{ "-c", "a.cpp", "-o", "a.o" }));
+    try expectArgs(&.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, envMap(&f, "env"), "-c", "a.cpp", "-o", "a.o", "-idirafter", inc, "-Xclang", "-object-file-name=a.o" }, try argv(c, .cxx, &.{ "-c", "a.cpp", "-o", "a.o" }));
     // -lnlopt: in no -L directory, kept (zig then stops at it); -lidn2:
     // Rtools' curl closure, in no -L directory, dropped; -lz and -lomp:
     // the environment's (libz.dll.a and libomp.lib by path)
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", omp, f.path("env/Library/lib/libz.dll.a"), "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
+        &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", omp, f.path("env/Library/lib/libz.dll.a"), "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-o", "pkg.dll", "a.o", "-lnlopt", "-lidn2", "-lomp", "-lz" }),
     );
     // conda-forge's real names: z.lib and libomp.lib. -lz is left to zig,
@@ -1612,7 +1621,7 @@ test "Windows on ARM: the environment's headers and libraries; Rtools' unresolve
     try f.touch("env/Library/lib/z.lib");
     try f.touch("env/Library/include/omp.h");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz", "-Wl,-Brepro", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz", "-Wl,-Brepro", l, "-idirafter", inc, omp, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-lz" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -1620,13 +1629,13 @@ test "Windows on ARM: the environment's headers and libraries; Rtools' unresolve
     try f.tmp.dir.deleteFile(testing.io, "env/Library/include/omp.h");
     try f.tmp.dir.deleteFile(testing.io, "env/Library/lib/libomp.lib");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-fopenmp", "-o", "pkg.dll", "a.o", "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "pkg.dll", "a.o" }),
     );
     // an import library in the environment's lib/: by path
     try f.touch("env/Library/lib/libboost_thread-mt-a64.dll.a");
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", f.path("env/Library/lib/libboost_thread-mt-a64.dll.a"), "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", a64, windows.iec_60559_types, cc_o, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", f.path("env/Library/lib/libboost_thread-mt-a64.dll.a"), "-Wl,-Brepro", l, "-idirafter", inc, "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(c, .c, &.{ "-shared", "-o", "pkg.dll", "a.o", "-lboost_thread-mt-a64" }),
     );
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -1672,7 +1681,7 @@ test "Windows: the toolchain's openmp/: -idirafter, -L openmp/lib and libomp.lib
     try f.env.put("PATH", f.path("nothing"));
     for ([_][]const u8{ "env/Library/lib/R/bin/toolchain/gcc.exe", "env/Library/lib/R/bin/toolchain/openmp/include/omp.h", "env/Library/lib/R/bin/toolchain/openmp/lib/libomp.lib" }) |p| try f.touch(p);
     c.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
-    const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
+    const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
     const implib: Args = &.{ "-Xlinker", "--out-implib=pkg.dll.rzig.lib" };
     const l = f.fmt("-L{s}", .{f.path("env/Library/lib")});
     const ol = f.fmt("-L{s}", .{f.path("env/Library/lib/R/bin/toolchain/openmp/lib")});
@@ -1697,7 +1706,7 @@ test "Windows: R's target, the Fortran runtime before the -l lookup" {
     try f.touch("d/libz.dll.a");
     const l = f.fmt("-L{s}", .{f.path("d")});
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", l, f.path("d/libz.dll.a"), "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-o", "pkg.dll", "a.o", l, f.path("d/libz.dll.a"), "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try argv(&f.ctx, .c, &.{ "-shared", "-o", "pkg.dll", "a.o", l, "-lz", "-lflang_rt.runtime" }),
     );
 }
@@ -1725,7 +1734,7 @@ test "every OS: -lgfortran and -lquadmath link flang's runtime, once; no gfortra
     };
     for (targets) |t| {
         c.os = t.os;
-        const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" };
+        const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" };
         // R CMD SHLIB's link of a package whose Makevars was written for
         // gcc (PKG_LIBS = -lgfortran -lquadmath), then $(FLIBS)
         try expectArgs(
@@ -1760,29 +1769,51 @@ test "macOS: target, SONAME, -l de-duplicated with the environment's, SDK -L las
     const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
     const t: Args = &.{ "-target", (if (builtin.cpu.arch == .aarch64) "aarch64" else "x86_64") ++ "-native.13.0", "-F/SDK/System/Library/Frameworks" };
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-lR", "-lflang_rt.runtime", "-lomp" }),
     );
     // data.table: -lomp added once, then no second from the caller's; compiles get no SDK -L
     try expectArgs(
-        &[_][]const u8{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ envMap(&f, "env"), "-Xclang", "-fopenmp", "-c", "a.cpp", inc },
+        &[_][]const u8{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ envMap(&f, "env"), "-Xclang", "-fopenmp", "-c", "a.cpp", inc },
         try argv(c, .cxx, &.{ "-Xclang", "-fopenmp", "-c", "a.cpp" }),
     );
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", "-L/env/lib", "-lomp", "-fopenmp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", "-L/env/lib", "-lomp", "-fopenmp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-dynamiclib", "-o", "p.so", "a.o", "-L/env/lib", "-lomp", "-fopenmp", "-lomp" }),
     );
     // a version query: -c, so zig writes no a.o, and no link flags
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "--version", "-c", inc },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "--version", "-c", inc },
         try argv(c, .c, &.{"--version"}),
     );
     // a standalone tree: its -L before the SDK's, so its libz wins
     c.self_exe = try tree(&f, "tree", false, false);
     try expectArgs(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "z.so", "z.o", "-lz", "-Wl,--strip-debug", f.fmt("-L{s}", .{f.path("tree/lib")}), "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "z.so", "z.o", "-lz", "-Wl,--strip-debug", f.fmt("-L{s}", .{f.path("tree/lib")}), "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-dynamiclib", "-o", "z.so", "z.o", "-lz", "-lz" }),
     );
+}
+
+test "every OS: -fvisibility=default before the caller's, not for plain assembly" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
+        c.os = os;
+        const got = try argv(c, .c, &.{ "-fvisibility=hidden", "-c", "a.c", "-o", "a.o" });
+        try testing.expectEqualStrings("-fvisibility=default", got[2]);
+        var at: usize = 0;
+        for (got, 0..) |x, i| if (mem.eql(u8, x, "-fvisibility=hidden")) {
+            at = i;
+        };
+        try testing.expect(at > 2);
+        try testing.expectEqualStrings("-fvisibility=default", (try argv(c, .c, &.{ "-c", "a.S", "-o", "a.o" }))[2]);
+        for ([_]Args{ &.{ "-c", "a.s", "-o", "a.o" }, &.{ "-x", "assembler", "-c", "a.asm", "-o", "a.o" } }) |asm_args| {
+            for (try argv(c, .c, asm_args)) |x| try testing.expect(!mem.eql(u8, x, "-fvisibility=default"));
+        }
+    }
+    _ = f.takeWarnings();
 }
 
 test "every OS: -Wno-error=date-time always; -g0 unless the caller passes a -g option" {
@@ -1795,12 +1826,12 @@ test "every OS: -Wno-error=date-time always; -g0 unless the caller passes a -g o
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
         c.os = os;
         const plain = try argv(c, .c, &.{ "-O2", "-c", "a.c", "-o", "a.o" });
-        try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" }, plain[0..5]);
+        try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" }, plain[0..6]);
         // links too: the same flags (a link's output does not change)
-        try expectArgs(&.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" }, (try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }))[0..5]);
+        try expectArgs(&.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" }, (try argv(c, .cxx, &.{ "-shared", "-o", "p.so", "a.o" }))[0..6]);
         for ([_][]const u8{ "-g", "-g0", "-g1", "-g3", "-ggdb", "-ggdb3", "-gdwarf-4", "-gdwarf", "-gline-tables-only", "-gsplit-dwarf", "-gz" }) |g| {
             const got = try argv(c, .c, &.{ "-O2", g, "-c", "a.c", "-o", "a.o" });
-            try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time" }, got[0..4]);
+            try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time" }, got[0..5]);
             var n: usize = 0;
             for (got) |x| n += @intFromBool(mem.eql(u8, x, "-g0"));
             try testing.expectEqual(@as(usize, @intFromBool(mem.eql(u8, g, "-g0"))), n);
@@ -1838,7 +1869,7 @@ test "linux links without a -g option or an object with debug info: --strip-debu
     // any -g option on the link line keeps the debug info, -g0 included
     for ([_][]const u8{ "-g", "-g0", "-g3", "-ggdb", "-gdwarf-4", "-gline-tables-only", "-gsplit-dwarf" }) |g| {
         try expectArgs(
-            &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-target", linux_target, "-shared", g, "-o", "p.so", "a.o", "-lc++" },
+            &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-target", linux_target, "-shared", g, "-o", "p.so", "a.o", "-lc++" },
             try argv(c, .c, &.{ "-shared", g, "-o", "p.so", "a.o" }),
         );
     }
@@ -1891,7 +1922,7 @@ test "macOS links without a -g option or an object with debug info: --strip-debu
     defer f.deinit();
     const c = &f.ctx;
     // no SDK (the fixture's xcrun runs nothing): macOS's target alone
-    const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time" };
+    const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time" };
     const t: Args = &.{ "-target", (if (builtin.cpu.arch == .aarch64) "aarch64" else "x86_64") ++ "-native.13.0" };
     const g0 = head ++ &[_][]const u8{"-g0"} ++ t;
     const strip: Args = &.{"-Wl,--strip-debug"};
@@ -1970,19 +2001,19 @@ test "-march=armv<N>-a[+ext]: zig's -mcpu, after -mcpu=baseline; other -march va
     // clang's CPU names, -march and -mcpu, for R's arch: zig's spelling;
     // zig's own syntax, other arches' CPUs and unknown names kept
     c.arch = .x86_64;
-    const pre_x = &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", target.zig(.linux, .x86_64).? };
+    const pre_x = &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", target.zig(.linux, .x86_64).? };
     try expectArgs(pre_x ++ &[_][]const u8{ "-march=skylake_avx512", "-mcpu=x86_64_v3", "-march=x86_64", "-c", "a.c" }, try argv(c, .c, &.{ "-march=skylake-avx512", "-mcpu=x86-64-v3", "-march=x86-64", "-c", "a.c" }));
     const kept_x: Args = &.{ "-march=haswell-avx", "-mcpu=baseline-sse4_2", "-march=cortex-a76", "-march=x86_64_v4", "-mcpu=native", "-c", "a.c" };
     try expectArgs(pre_x ++ kept_x, try argv(c, .c, kept_x));
     c.arch = .aarch64;
-    const pre_a = &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", target.zig(.linux, .aarch64).? };
+    const pre_a = &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", target.zig(.linux, .aarch64).? };
     try expectArgs(pre_a ++ &[_][]const u8{ "-mcpu=cortex_a76+crypto-crc", "-mcpu=apple_m1", "-march=neoverse_n1", "-c", "a.c" }, try argv(c, .c, &.{ "-mcpu=cortex-a76+crypto+nocrc", "-mcpu=apple-m1", "-march=neoverse-n1", "-c", "a.c" }));
     try expectArgs(pre_a ++ &[_][]const u8{ "-march=skylake-avx512", "-c", "a.c" }, try argv(c, .c, &.{ "-march=skylake-avx512", "-c", "a.c" }));
     c.arch = .own;
     // macOS: after the baseline (apple-m1 on arm64), so the package's wins
     c.os = .macos;
     const got = try argv(c, .cxx, &.{ "-march=armv8-a+crc", "-c", "a.cpp", "-o", "a.o" });
-    try testing.expectEqualStrings("-mcpu=baseline", got[2]);
+    try testing.expectEqualStrings("-mcpu=baseline", got[3]);
     try expectArgs(&.{ "-mcpu=generic+v8a+crc", "-c", "a.cpp", "-o", "a.o" }, got[got.len - 5 ..]);
     // -Xarch_<arch>'s value is clang's: abseil's CMake on macOS, kept, and
     // so is a -mtune there
@@ -2008,7 +2039,7 @@ test "linker options zig cannot take, through the whole line" {
     // StanHeaders' Makevars.win
     c.os = .windows;
     try expectArgs(
-        &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=StanHeaders.dll.rzig.lib", "-shared", "-o", "StanHeaders.dll", "a.o", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
+        &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-Xlinker", "--out-implib=StanHeaders.dll.rzig.lib", "-shared", "-o", "StanHeaders.dll", "a.o", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" },
         try argv(c, .cxx, &.{ "-shared", "-Wl,--allow-multiple-definition", "-o", "StanHeaders.dll", "a.o" }),
     );
 }
@@ -2059,7 +2090,7 @@ test "Windows: -c without -o names <stem>.o, as MinGW gcc" {
     const c = &f.ctx;
     // QuickJSR
     try expectArgs(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-O2", "-c", "quickjs/libquickjs.c", "-o", "libquickjs.o", "-Xclang", "-object-file-name=libquickjs.o" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types, "-O2", "-c", "quickjs/libquickjs.c", "-o", "libquickjs.o", "-Xclang", "-object-file-name=libquickjs.o" },
         try argv(c, .c, &.{ "-O2", "-c", "quickjs/libquickjs.c" }),
     );
     // unix: zig's default is <stem>.o already
@@ -2222,7 +2253,7 @@ test "Windows: -target names R's arch, x86_64 and aarch64, on compiles and links
     // 43773932212), which compiled for x64 with no target
     for ([_]target.Arch{ .x86_64, .aarch64 }, [_][]const u8{ "x86_64-windows-gnu", "aarch64-windows-gnu" }) |arch, t| {
         c.arch = arch;
-        const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", t, windows.iec_60559_types };
+        const head: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", t, windows.iec_60559_types };
         try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, &.{ "-O2", "-c", "a.c", "-o", "a.o", "-Xclang", "-object-file-name=a.o" } }), try argv(c, .c, &.{ "-O2", "-c", "a.c", "-o", "a.o" }));
         const stub: Args = &.{f.path(if (arch == .x86_64) "tc/cfguard.o" else "tc/clear_cache.o")};
         try expectArgs(
@@ -2247,7 +2278,7 @@ test "Windows links: the CFG stub and the import library before the caller's arg
     // the object of R's architecture (rzig's own here): x86_64's CFG
     // stub, aarch64's cache flush; the rest is the same
     const stub: Args = &.{f.path(if (builtin.cpu.arch == .x86_64) "tc/cfguard.o" else "tc/clear_cache.o")};
-    const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
+    const head: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", win_target, windows.iec_60559_types };
     // magick's link, and an executable (CMake's): the default libraries
     // on the DLL only
     try expectArgs(
@@ -2361,7 +2392,7 @@ test "Windows: rustc's build-script and proc-macro links through the whole line,
     // -lws2_32 or second -lunwind (an executable, -nodefaultlibs)
     c.arch = .x86_64;
     const exe = "C:/p/target/release/build/x/build_script_build-1.exe";
-    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", "x86_64-windows-gnu", windows.iec_60559_types, f.path("tc/cfguard.o"), "-Xlinker", "--out-implib=" ++ exe ++ ".rzig.lib", "-fno-use-linker-plugin", "-Wl,--dynamicbase", "-m64", "C:/t/rustc1/symbols.o", "C:/p/target/release/build/x/build_script_build-1.build_script_build.0.rcgu.o", "-L", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib/libstd-1.rlib", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lntdll", "-lunwind", "-lmingwex", "-lmingw32", "-lgcc", "-lmingwex", "-luser32", "-lkernel32", "-nodefaultlibs", "-o", exe, "-Wl,--gc-sections", "-Wl,-Brepro" }, try argv(c, .c, &.{
+    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", "x86_64-windows-gnu", windows.iec_60559_types, f.path("tc/cfguard.o"), "-Xlinker", "--out-implib=" ++ exe ++ ".rzig.lib", "-fno-use-linker-plugin", "-Wl,--dynamicbase", "-m64", "C:/t/rustc1/symbols.o", "C:/p/target/release/build/x/build_script_build-1.build_script_build.0.rcgu.o", "-L", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib/libstd-1.rlib", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lntdll", "-lunwind", "-lmingwex", "-lmingw32", "-lgcc", "-lmingwex", "-luser32", "-lkernel32", "-nodefaultlibs", "-o", exe, "-Wl,--gc-sections", "-Wl,-Brepro" }, try argv(c, .c, &.{
         "-fno-use-linker-plugin",                                                       "-Wl,--dynamicbase", "-Wl,--disable-auto-image-base",                 "-m64",                                                        "C:/t/rustc1/symbols.o",
         "C:/p/target/release/build/x/build_script_build-1.build_script_build.0.rcgu.o", "-L",                "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib", "C:/rust/lib/rustlib/x86_64-pc-windows-gnu/lib/libstd-1.rlib", "-lkernel32",
         "-lsynchronization",                                                            "-lntdll",           "-lgcc_eh",                                      "-l:libpthread.a",                                             "-lmsvcrt",
@@ -2374,7 +2405,7 @@ test "Windows: rustc's build-script and proc-macro links through the whole line,
     // input, -lunwind for --unwindlib, no -nolibc, then the default
     // libraries of a DLL
     c.arch = .aarch64;
-    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", "aarch64-windows-gnu", windows.iec_60559_types, f.path("tc/clear_cache.o"), "-lunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" }, try argv(c, .c, &.{ "-nolibc", "--unwindlib=libunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "-Wl,C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-lmsvcrt", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll" }));
+    try expectArgs(&.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", "aarch64-windows-gnu", windows.iec_60559_types, f.path("tc/clear_cache.o"), "-lunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll", "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0" }, try argv(c, .c, &.{ "-nolibc", "--unwindlib=libunwind", "-static-libgcc", "C:/t/rustc2/symbols.o", "C:/p/deps/m-1.m.0.rcgu.o", "-Wl,C:/t/rustc2/list.def", "-lkernel32", "-lmingw32", "-lmingwex", "-lmsvcrt", "-luser32", "-shared", "-Wl,--out-implib=C:/p/deps/libm-1.dll.a", "-o", "C:/p/deps/m-1.dll" }));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 
@@ -2392,9 +2423,9 @@ test "rustc's response file through the whole line: zig gets rzig's, with every 
     try expectArgs(&.{ "cc", f.fmt("@{s}.rzig", .{rsp}) }, got);
     const response = @import("response.zig");
     try expectArgs(&.{
-        "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time",                 "-g0",                    "-target",                         "x86_64-windows-gnu", windows.iec_60559_types,
-        f.path("tc/cfguard.o"),    "-Xlinker",       "--out-implib=C:\\p\\b-1.exe.rzig.lib", "-fno-use-linker-plugin", "C:\\Users\\R user\\t\\symbols.o", "-lunwind",           "-nodefaultlibs",
-        "-o",                      "C:\\p\\b-1.exe", "-Wl,-Brepro",
+        "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline",                       "-Wno-error=date-time",   "-g0",                             "-target",  "x86_64-windows-gnu", windows.iec_60559_types,
+        f.path("tc/cfguard.o"),    "-Xlinker",             "--out-implib=C:\\p\\b-1.exe.rzig.lib", "-fno-use-linker-plugin", "C:\\Users\\R user\\t\\symbols.o", "-lunwind", "-nodefaultlibs",     "-o",
+        "C:\\p\\b-1.exe",          "-Wl,-Brepro",
     }, try response.expand(c, got[1..]));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
