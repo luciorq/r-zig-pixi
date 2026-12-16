@@ -11,7 +11,7 @@
 ## rzig's check finds make (Windows: also sh) there, names
 ## r-zig-compilers for what is missing, and says when the tools are R's
 ## own but not on PATH; R puts that directory first on PATH itself
-## (etc/Renviron; Windows etc/Rcmd_environ and patch 0014). R CMD config
+## (etc/Renviron; Windows etc/Rcmd_environ and base's Rprofile). R CMD config
 ## (rzig's, no make) reads Makeconf. No compilers here: a package built
 ## through these tools is test-toolchain.R's.
 windows <- .Platform$OS.type == "windows"
@@ -117,7 +117,7 @@ stopifnot(r$status == 127L, length(line) == 1L, grepl(own, line, fixed = TRUE),
 cat("build tools: make off PATH is named as R's own: OK\n")
 
 ## R's own sessions find the group's make with a PATH that lacks it
-## (etc/Renviron; Windows' base Rprofile, patch 0014)
+## (etc/Renviron; Windows' base Rprofile, zigbuild/tools/environ.zig)
 Sys.setenv(PATH = paste(c(env_bin, if (windows) sys32 else c("/usr/bin", "/bin")), collapse = .Platform$path.sep))
 ## (its own line: R's startup warnings share the output, as in
 ## rattler-build's Windows test env, whose LC_* = C.UTF-8 R cannot set)

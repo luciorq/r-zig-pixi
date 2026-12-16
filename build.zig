@@ -62,6 +62,9 @@ const rsource = @import("zigbuild/tools/rsource.zig");
 const fsops = @import("zigbuild/tools/fsops.zig");
 // The target records, one per conda subdir (Ctx.t)
 const targets = @import("zigbuild/tools/targets.zig");
+// The environment table: etc/Renviron, etc/Rcmd_environ, base's
+// Windows Rprofile block (session and R CMD emitters)
+const environ = @import("zigbuild/tools/environ.zig");
 
 pub const r_version = "4.6.2";
 
@@ -2262,7 +2265,7 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // (savvy's template and string2path: `CARGO_LINKER =
     // x86_64-w64-mingw32.static.posix-gcc.exe`, Rtools' name, which r-zig
     // has not): R_ZIG_CARGO_LINKER when set and not empty, as for
-    // Rcmd_environ's CARGO_TARGET_<T>_LINKER (rustEnv), else R's gcc.exe,
+    // Rcmd_environ's CARGO_TARGET_<T>_LINKER (environ.zig), else R's gcc.exe,
     // rzig. R CMD INSTALL runs make with `-f Makevars.win -f Makeconf -f
     // Makevars.site -f winshlib.mk` then the user's Makevars, so this
     // assignment wins over the package's and a user Makevars' over it;
@@ -3010,210 +3013,15 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
     });
 }
 
-/// etc/Rcmd_environ on Windows: gnuwin32's file, then r-zig's lines. R
+/// etc/Rcmd_environ on Windows: gnuwin32's file, then r-zig's lines, in
+/// its line ends (CRLF): the R CMD emitter of the environment table
+/// (zigbuild/tools/environ.zig), which says why each line is there. R
 /// CMD (rcmdfn.c) reads it before every subcommand, so what it sets is in
 /// the environment of package builds (R CMD INSTALL, install.packages())
-/// and nowhere else. Renviron expands a nested default only when it is a
-/// whole ${...} term, hence the R_ZIG_ helpers, as in etc/Renviron.
-///   - PATH: R's own installer line, which R's file ships commented out
-///     with Rtools' directories (R_RTOOLS45_PATH), with the build-tools
-///     group's usr/bin in Rtools' place (feat-standalone-toolchain B25):
-///     the sh, make and the rest R's makefiles run (busybox-w32, GNU make,
-///     zip and pkgconf, built with zig; b15 decision ND-D1 a) come first,
-///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: another
-///     userland, such as Rtools45's or Git for Windows' usr\bin (r-zig
-///     ships no MSYS2 path since build 15, b15 ND-D1 e). rcmdfn.c then puts
-///     R_HOME/bin$(R_ARCH) before it. One line on every channel: a conda env's
-///     r-zig-build-tools, the standalone build-tools archive and the
-///     r-zig-build-tools wheel all put the tools in R_HOME/bin/toolchain/usr/bin.
-///     A missing directory is harmless: a tree without the group keeps the
-///     tools already on PATH (Rtools). After it the extras group's
-///     cmake/bin (feat-extras-group): a package's configure or makefile
-///     runs plain `cmake`; absent in a conda env, whose own cmake
-///     (r-zig-extras' dependency, Library/bin) is on PATH already. Last the
-///     build tools of the env R_ZIG_TOOLCHAIN_ENV names (build 13; its
-///     r-zig-build-tools' since build 15, ND-D4 a, as etc/Renviron on
-///     unix and base's Rprofile in sessions, patch 0014), through
-///     R_ZIG_TOOLCHAIN_ROOT, whose default is R's own env,
-///     R_ZIG_ENV_ROOT (R_HOME/../../..): Renviron.c's subterm gives "" for
-///     an unset variable without a default, and the entry was then a
-///     directory at the root of the current drive
-///     (chore-review-consistency B2). Both are quoted, so a Windows path
-///     with backslashes in R_ZIG_TOOLCHAIN_ENV keeps them.
-///     Last R_HOME/bin/toolchain itself (b16, B16-D57), as Rtools puts
-///     its compiler dir on PATH: a package's bundled makefile that runs
-///     gcc or ar by name (rhdf5filters' streamvbyte: CC99:=gcc) finds
-///     rzig's. Its names (ar, as, dlltool, gcc, g++, nm, objdump, ranlib,
-///     strip, windres, rzig, zig-*) shadow nothing: only dlltool is also
-///     in usr/bin, which comes first.
-///     R_CUSTOM_TOOLS_PATH replaces all four. B25's line names R_HOME
-///     inside the default, which would stay unexpanded, hence
-///     R_ZIG_TOOLS_PATH. Until build 14 the MSYS2 tools were the default,
-///     and the line also named R's env's own MSYS dir, R_HOME/../../usr/bin
-///     (<env>/Library/usr/bin, the m2 packages'), right after the group's,
-///     so that Git for Windows' MSYS tools earlier on PATH could not
-///     shadow them (PHASE7 F2 b). The native tools need no such entry:
-///     GNU make for Windows starts a recipe's program from its own
-///     directory first, and busybox's sh runs its applets itself.
-///   - BB_OVERRIDE_APPLETS: busybox's sh runs an applet before a program
-///     of the same name on PATH, and its ar applet knows x, p, t and r
-///     only, so a makefile line through sh (`cd d && ar rcs x.a x.o`)
-///     failed on `rcs` with bin/toolchain on PATH too. busybox-w32 reads
-///     the variable as names before a ';' always overridden and names
-///     after it overridden when a program of that name is on PATH
-///     (libbb/appletlib.c, prefer_applet): ";ar" yields to
-///     bin/toolchain's ar.exe and keeps the applet where PATH has no ar
-///     (R_CUSTOM_TOOLS_PATH without it). ar is the only applet name among
-///     bin/toolchain's (b16, B16-D57b). A value in the environment is
-///     kept, ";ar" appended (an unset one expands to ""); a nested R CMD
-///     appends it again, which changes nothing. Only "-" and "+" alone
-///     lose their meaning (they must be the whole value).
-///   - CMAKE_GENERATOR: CMake builds of a package's bundled library
-///     (RcppParallel's TBB, Rhdf5lib's HDF5 through biocmake) pass no -G,
-///     and conda-forge's cmake then picks NMake Makefiles ("make: invalid
-///     option -- ?"). Unix Makefiles are makefiles for make and sh, which
-///     R runs packages' own makefiles with, with C:/ paths, which GNU make
-///     for Windows reads (b14-l4 D4, F17); MSYS Makefiles, the default
-///     until build 14, write /C/ paths for MSYS2's make (an MSYS2 userland
-///     in R_CUSTOM_TOOLS_PATH wants CMAKE_GENERATOR="MSYS Makefiles").
-///   - CONFIG_SHELL: sh, the build tools' (busybox's), for autoconf
-///     configure scripts that look for a better shell (b14-l4 D5, patch
-///     0018's opt-in in build 14).
-///   - RC: CMake compiles a .rc file (TBB's) with RC, else a windres on
-///     PATH, where there is none; R's is rzig's windres.exe beside gcc.exe
-///     (binutils.zig: zig rc, which preprocesses itself, so no RCFLAGS
-///     names a preprocessor any more; until feat-win-zig-binutils GNU
-///     windres, which looked for gcc by name, and RCFLAGS named rzig's).
-///   - UserNM: R CMD check reads compiled objects' symbol tables with
-///     UserNM, else an nm on PATH (tools' sotools.R), and PATH has none;
-///     rzig's nm.exe, as RC names its windres (feat-standalone-toolchain
-///     PHASE7 open point H a).
-///   - PKG_CONFIG_PATH: the build-tools group's pkg-config is pkgconf,
-///     built from source (zigbuild/toolchain/pkgconf.zig), whose own
-///     search path is beside it (usr/lib/pkgconfig, empty). The default
-///     is R's env's Library/lib/pkgconfig and Library/share/pkgconfig
-///     (R_HOME/../..), where a conda env's libraries put their .pc files:
-///     conda-forge's pkg-config, whose activation set PKG_CONFIG_PATH, is
-///     no longer a dependency (AMENDMENTS Am2, Am3 b). pkgconf derives
-///     each package's prefix from its .pc file's place. In the standalone
-///     tree it names <top>/Library/lib/pkgconfig, which does not exist.
-///   - CMAKE_TOOLCHAIN_FILE: etc/r-zig.cmake (cmakeToolchain), as
-///     etc/Renviron sets it on unix: CMake searches R's env (<env>/Library)
-///     and R_ZIG_EXTRA_ENV's <root>/Library first. The extras group's
-///     cmake.exe does not search them by itself (chore-release-11 finding
-///     28: Rhdf5lib found no OpenSSL).
-///   - zig-libs (libs-zig-pixi DESIGN 7, item 2): libs-zig-pixi's zig-*
-///     conda packages (zig-gdal, zig-proj, zig-abseil, ...) install static
-///     libraries into <env>/Library/zig-libs/<triple> (zigLibsTriple),
-///     R_ZIG_LIBS. Its lib/pkgconfig leads PKG_CONFIG_PATH whatever the
-///     environment set (stress.R sets one), so a package's pkg-config
-///     finds the zig-built gdal.pc before conda-forge's MSVC one; rzig's
-///     environment.zig puts its include/ and lib/ first too. It also leads
-///     the PKG_CONFIG_LIBDIR default, which is searched after
-///     PKG_CONFIG_PATH: s2's Makevars.win runs pkg-config with
-///     PKG_CONFIG_PATH set to its own tools/pkgconfig, whose absl_s2.pc
-///     then finds zig-abseil's absl_*.pc there. R_TOOLS_SOFT defaults to
-///     it: Makeconf.win has `R_TOOLS_SOFT ?= $(LOCAL_SOFT)` (empty), so
-///     the environment's value wins, and sf, terra and gdalraster copy
-///     $(R_TOOLS_SOFT)/share/gdal and share/proj, which zig-gdal and
-///     zig-proj ship. Without zig-* packages the directory does not exist:
-///     pkgconf skips a missing directory, and R_TOOLS_SOFT was empty
-///     before. LOCAL_SOFT defaults to it too, as on CRAN, where it
-///     names the library tree (Rtools45's x86_64-w64-mingw32.static.posix)
-///     and packages read it: jpeg 0.1-11's configure.win asks
-///     `make -f Makeconf print VAR=LOCAL_SOFT` for its include and lib
-///     directories and fails on the empty value (r-zig build 12, win-64;
-///     libs-zig-pixi's zig-libjpeg). Makeconf.win turns it into
-///     LOCAL_CPPFLAGS=-I"$(LOCAL_SOFT)/include" on every compile and
-///     LOCAL_LIBS=-L"$(LOCAL_SOFT)/lib": rzig turns an -I under zig-libs
-///     into -idirafter and drops LOCAL_LIBS' missing lib/x64
-///     (windows.demoteZigLibs), where its environment
-///     flags already put zig-libs' include/, and none of the published
-///     zig-* packages' headers has a name of zig's MinGW or libc++ headers
-///     (b13-fixes finding F7). It was empty only to keep CRAN's Rtools45
-///     sysroot out of the -I (feat-winarm-gaps W5, finding 22), a tree
-///     stress.R used until build 14 (b14-rhtslib). A nested R CMD reads the file again and prepends the
-///     directory once more, which only repeats a search. Renviron expands
-///     a nested default only when it is one whole ${...} term, hence
-///     R_ZIG_PKG_CONFIG_LIBDIR.
-/// CMAKE_GENERATOR, CONFIG_SHELL, RC, UserNM, PKG_CONFIG_PATH's tail,
-/// PKG_CONFIG_LIBDIR, R_TOOLS_SOFT, LOCAL_SOFT and CMAKE_TOOLCHAIN_FILE
-/// are defaults:
-/// one set in the environment wins (`${VAR-default}`), in double quotes:
-/// unquoted, R's environ reader (Renviron.c) takes each `\` of the
-/// expanded value as an escape, and a user's `C:\x\nm.exe` or
-/// PKG_CONFIG_PATH arrived as `C:xnm.exe` (kappa, 2026-11-09). The first three were tested in
-/// stress round 1 on kappa with these values in the environment
-/// (feat-stress-suite stress/results/2026-10-08.md, T3).
+/// and nowhere else.
 fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
-    const b = ctx.b;
     const src = try readSrcFile(ctx, io, "src/gnuwin32/fixed/etc/Rcmd_environ");
-    // R's file has CRLF line ends; ours follow it.
-    const eol = if (std.mem.indexOf(u8, src, "\r\n") != null) "\r\n" else "\n";
-    var out = std.ArrayList(u8).empty;
-    try out.appendSlice(b.allocator, src);
-    const zig_libs = zigLibsTriple(ctx.t);
-    for ([_][]const u8{
-        "## r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed.",
-        b.fmt("R_ZIG_LIBS=${{R_HOME}}/../../zig-libs/{s}", .{zig_libs}),
-        "## r-zig: the build tools first on PATH (feat-standalone-toolchain B25): R's",
-        "## installer line, with the build-tools group's usr/bin in Rtools' place",
-        "## (busybox-w32, GNU make, zip, pkgconf), then the extras group's cmake, then the",
-        "## build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's,",
-        "## R_ZIG_ENV_ROOT); R_CUSTOM_TOOLS_PATH replaces the three (an MSYS2 userland).",
-        "## Then zig-libs' bin (zig-protobuf's protoc, which protolite calls by name;",
-        "## b14 libs request).",
-        "R_ZIG_ENV_ROOT=${R_HOME}/../../..",
-        "R_ZIG_TOOLCHAIN_ROOT=\"${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}\"",
-        "## Last bin/toolchain itself (gcc, g++, ar, ...), as Rtools' compiler dir: a",
-        "## package's own makefile that runs gcc or ar by name finds them (b16, B16-D57).",
-        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain\"",
-        "PATH=\"${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/\"",
-        "## r-zig: busybox's sh runs its own ar applet (x, p, t, r only) before an ar.exe",
-        "## on PATH; after the ';' an applet yields to a program of its name on PATH",
-        "## (bin/toolchain's ar.exe), else stays. A value set in the environment is kept",
-        "## (b16, B16-D57b).",
-        "BB_OVERRIDE_APPLETS=\"${BB_OVERRIDE_APPLETS};ar\"",
-        "## r-zig: CMake for packages that build a bundled library with it: makefiles for",
-        "## the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles).",
-        "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-Unix Makefiles}\"",
-        "## r-zig: the build tools' sh for autoconf scripts that look for a better shell.",
-        "CONFIG_SHELL=\"${CONFIG_SHELL-sh}\"",
-        "R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe",
-        "RC=\"${RC-${R_ZIG_RC}}\"",
-        "## r-zig: R CMD check reads objects' symbols with UserNM, else nm on PATH.",
-        "R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe",
-        "UserNM=\"${UserNM-${R_ZIG_NM}}\"",
-        "## r-zig: pkgconf's search path: zig-libs' .pc files first, always; then the",
-        "## one set in the environment, else R's env's .pc files.",
-        "R_ZIG_PKG_CONFIG_PATH=${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig",
-        "PKG_CONFIG_PATH=\"${R_ZIG_LIBS}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}\"",
-        "## r-zig: pkgconf's default path, unless set: zig-libs', then R's env's (what a",
-        "## package that sets PKG_CONFIG_PATH itself still finds: s2's Makevars.win).",
-        "R_ZIG_PKG_CONFIG_LIBDIR=${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}",
-        "PKG_CONFIG_LIBDIR=\"${PKG_CONFIG_LIBDIR-${R_ZIG_PKG_CONFIG_LIBDIR}}\"",
-        "## r-zig: Makeconf's R_TOOLS_SOFT (?= LOCAL_SOFT), unless set: zig-libs",
-        "## (sf, terra and gdalraster copy its share/gdal and share/proj).",
-        "R_TOOLS_SOFT=\"${R_TOOLS_SOFT-${R_ZIG_LIBS}}\"",
-        "## r-zig: Makeconf's LOCAL_SOFT (?= empty), unless set: zig-libs, CRAN's meaning",
-        "## (the library tree; jpeg's configure.win reads it). rzig turns its -I into",
-        "## -idirafter, so its headers never shadow zig's MinGW and libc++ ones.",
-        "LOCAL_SOFT=\"${LOCAL_SOFT-${R_ZIG_LIBS}}\"",
-        "## r-zig: CMake's default toolchain file: it searches R's env and R_ZIG_EXTRA_ENV's first.",
-        "R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake",
-        "CMAKE_TOOLCHAIN_FILE=\"${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}\"",
-        "## r-zig: autoconf's site file, unless one is set: the build type, .exe programs,",
-        "## lld as a GNU ld and the toolchain's ar (etc/config.site; b17, ND-8). And the",
-        "## Windows PATH separator autoconf would otherwise take as ':'.",
-        "R_ZIG_CONFIG_SITE=${R_HOME}/etc/config.site",
-        "CONFIG_SITE=\"${CONFIG_SITE-${R_ZIG_CONFIG_SITE}}\"",
-        "PATH_SEPARATOR=\"${PATH_SEPARATOR-;}\"",
-    }) |line| {
-        try out.appendSlice(b.allocator, line);
-        try out.appendSlice(b.allocator, eol);
-    }
-    try rustEnv(ctx, &out, eol);
-    return out.items;
+    return environ.rcmd(ctx.b.allocator, envIn(ctx), src);
 }
 
 /// autoconf's site file for R CMD on Windows (etc/config.site, named by
@@ -3242,93 +3050,18 @@ fn configSiteFor(comptime build_triple: []const u8) []const u8 {
         "test -n \"$AR\" || AR=\"$R_HOME/bin/toolchain/ar.exe\"\n";
 }
 
-/// Rust under R CMD (b15-langs, decisions Q1 A, Q2 A, Q3 A; first form
-/// b15-stress ST4): etc/Renviron's (unix, finalRenviron) and
-/// etc/Rcmd_environ's (Windows, rcmdEnviron) lines that make rzig cargo's
-/// linker for R's platform (CARGO_TARGET_<TRIPLE>_LINKER: build scripts,
-/// proc-macros, a cdylib) and cc-rs's C and C++ compilers and archiver
-/// (CC_<triple>, CXX_<triple>, AR_<triple>, which cc-rs reads before CC,
-/// CXX and AR), so every link and every C and C++ compile of a package's
-/// cargo build is R's; rzig's rust.zig takes rustc's and cc-rs's words.
-/// Per Rust host triple of R's platform (the target record's rust):
-///   R_ZIG_CC, R_ZIG_CXX, R_ZIG_AR       R's tools (zig-cc, zig-cxx,
-///                                       zig-ar; Windows gcc.exe, g++.exe,
-///                                       ar.exe), helpers: R's reader
-///                                       expands a nested default only as
-///                                       one whole ${...} term
-///   CARGO_TARGET_<T>_LINKER=${R_ZIG_CARGO_LINKER-${R_ZIG_CC}}
-///   CC_<t>=${R_ZIG_CARGO_CC-${R_ZIG_CC}}, CXX_<t>, AR_<t> likewise
-///   MACOSX_DEPLOYMENT_TARGET=13.0       macOS: R's floor (floors.macos),
-///                                       which rzig's -target says for
-///                                       every object it makes already;
-///                                       rustc builds its own objects for
-///                                       it, cc-rs passes the same
-///                                       -mmacosx-version-min (its default
-///                                       is 11.0 on arm64, 10.7 on
-///                                       x86_64), and CMake takes it as
-///                                       its deployment target (F6)
-/// Unconditional: R's reader assigns every line (Renviron.c's setenv with
-/// overwrite), so a CARGO_TARGET_<T>_LINKER that conda-forge rust's
-/// activation set (x86_64-conda-linux-gnu-cc) or a user set before R
-/// started is replaced (R1, F1). The opt-out is R_ZIG_CARGO_LINKER,
-/// R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR, each naming the tool
-/// to use instead, one tool at a time (F8): unset, R's tool; set to a
-/// command, that command. Never empty, on any OS: unix's bin/Rcmd sources
-/// etc/Renviron with sh first (patch 0008), which exports the variable
-/// empty, and R's reader then skips the line, so cargo or cc-rs gets an
-/// empty name under R CMD (in a plain R session the line is skipped and the
-/// earlier value stays): cargo passes rustc `-C linker=` with no name and
-/// every link stops ("couldn't extract file stem from specified linker"),
-/// and cc-rs takes an empty name as unset and runs its own default (cc,
-/// c++, ar); Windows' Rcmd_environ line is quoted, so R's
-/// reader writes `""`, and Rcmd's putenv with an empty value removes the
-/// variable (R 4.6.1 src/main/Renviron.c's Putenv, under
-/// RENVIRON_WIN32_STANDALONE; src/gnuwin32/fixed/h/config.h's
-/// HAVE_PUTENV_UNSET2), so cargo or cc-rs falls back to its own default,
-/// not to the value set before R CMD started. R's reader has no
-/// conditional, so no 0/1 switch can choose between R's value and the
-/// environment's: a user who wants conda's linker names it
-/// (R_ZIG_CARGO_LINKER=$CARGO_TARGET_..._LINKER before R starts). cc-rs
-/// reads <TOOL>_<triple> before <TOOL>_<triple with _ for ->; only the
-/// second is set: GNU make (4.4.1, R CMD INSTALL's) does not pass a
-/// variable whose name has a `-` to its recipes, so the first never reaches
-/// a cargo a Makevars runs, whoever set it, and bin/Rcmd's sh takes such a
-/// line of etc/Renviron for a command ("not found" on every R CMD; F9).
-/// Rcmd_environ quotes a value with a default, as rcmdEnviron does; it
-/// reaches R CMD only, so a cargo an R session starts on Windows
-/// (rextendr's rust_source()) keeps cargo's own linker (b15-langs F23):
-/// under rustup's gnu host rust-mingw's gcc, whose images import
-/// msvcrt.dll, not R's UCRT (F18). etc/x64/Makevars.site's CARGO_LINKER
-/// takes R_ZIG_CARGO_LINKER too (installWindowsCompilerContract).
-fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
-    const b = ctx.b;
-    const t = ctx.target.result;
-    const win = t.os.tag == .windows;
-    const rust_targets = ctx.t.rust;
-    if (rust_targets.len == 0) return;
-    const q = if (win) "\"" else "";
-    const tools = [_]struct { env: []const u8, name: []const u8 }{
-        .{ .env = "CC", .name = if (win) "gcc.exe" else "zig-cc" },
-        .{ .env = "CXX", .name = if (win) "g++.exe" else "zig-cxx" },
-        .{ .env = "AR", .name = if (win) "ar.exe" else "zig-ar" },
+/// The environment table's input for this build (zigbuild/tools/
+/// environ.zig, whose two emitters write etc/Renviron, etc/Rcmd_environ,
+/// Windows' etc/Renviron.site and base's Rprofile block).
+fn envIn(ctx: *const Ctx) environ.In {
+    return .{
+        .t = ctx.t,
+        .zig_libs = zigLibsTriple(ctx.t),
+        .rcmd_tools = rcmd_tools_dir,
+        .macos_floor = floors.majorMinor(floors.macos),
+        .tcl_tree = !ctx.prefix_is_env and ctx.feat.tcltk,
+        .tcl_env = ctx.prefix_is_env and ctx.feat.tcltk,
     };
-    try out.appendSlice(b.allocator, b.fmt("## r-zig: Rust. cargo links build scripts, proc-macros and cdylibs with R's C compiler, and cc-rs compiles a crate's C and C++ with R's compilers and archiver; R_ZIG_CARGO_LINKER, R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR name other tools (unset: R's; not empty).{s}", .{eol}));
-    for (tools) |tool| {
-        try out.appendSlice(b.allocator, b.fmt("R_ZIG_{s}=${{R_HOME}}/bin/toolchain/{s}{s}", .{ tool.env, tool.name, eol }));
-    }
-    for (rust_targets) |name| {
-        const lower = try b.allocator.dupe(u8, name);
-        std.mem.replaceScalar(u8, lower, '-', '_');
-        const upper = try std.ascii.allocUpperString(b.allocator, lower);
-        try out.appendSlice(b.allocator, b.fmt("CARGO_TARGET_{s}_LINKER={s}${{R_ZIG_CARGO_LINKER-${{R_ZIG_CC}}}}{s}{s}", .{ upper, q, q, eol }));
-        for (tools) |tool| {
-            try out.appendSlice(b.allocator, b.fmt("{s}_{s}={s}${{R_ZIG_CARGO_{s}-${{R_ZIG_{s}}}}}{s}{s}", .{ tool.env, lower, q, tool.env, tool.env, q, eol }));
-        }
-    }
-    if (t.os.tag == .macos) {
-        try out.appendSlice(b.allocator, b.fmt("## r-zig: R's macOS floor for rustc's objects, cc-rs's flags and CMake's deployment target.{s}", .{eol}));
-        try out.appendSlice(b.allocator, b.fmt("MACOSX_DEPLOYMENT_TARGET={s}{s}", .{ floors.majorMinor(floors.macos), eol }));
-    }
 }
 
 /// The directory below <env>/zig-libs (Windows: <env>/Library/zig-libs)
@@ -3397,7 +3130,7 @@ fn zigLibsTriple(t: *const targets.Target) []const u8 {
 /// bash nor CONDA_PREFIX to compile.
 /// R CMD's own tools on linux and macOS, under R_HOME: reduced or
 /// r-zig-specific programs that R CMD's processes find first on PATH
-/// (etc/Rcmd_environ, unixRcmdEnvironText) and plain R sessions do not
+/// (etc/Rcmd_environ, environ.zig) and plain R sessions do not
 /// (wave 18 decision D2 b): rzig as patch, and the build-tools group's
 /// pkgconf as pkgconf and pkg-config, which the toolchain build compiles
 /// and installs beside it (zigbuild/toolchain/pkgconf.zig; wave 19 G12,
@@ -4789,16 +4522,12 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     // the env, which has them.
     if (!ctx.prefix_is_env) if (ctx.ziglibs) |z|
         try installEnvDir(ctx, io, z, .{ .custom = b.fmt("Library/zig-libs/{s}", .{zigLibsTriple(ctx.t)}) }, &.{});
-    var site = std.ArrayList(u8).empty;
     // Windows' other runtime data is all Tcl/Tk's: none without tcltk
-    // (slim, minimal), whose tcltk is the stub.
-    if (!ctx.feat.tcltk) {
+    // (slim, minimal), whose tcltk is the stub. The conda build (prefix
+    // is the env) gets etc/Renviron.site's MY_TCLTK from the session
+    // emitter (environ.zig), below.
+    if (!ctx.feat.tcltk or ctx.prefix_is_env) {
         // nothing
-    } else if (ctx.prefix_is_env) {
-        // R_HOME is <env>/Library/lib/R, so this is <env>/Library/bin.
-        // Renviron expands a nested default only when it is a whole ${...}
-        // term, hence the helper variable (as finalRenviron's R_ZIG_ ones).
-        try site.appendSlice(b.allocator, "R_ZIG_TCLTK=${R_HOME}/../../bin\nMY_TCLTK=${MY_TCLTK-${R_ZIG_TCLTK}}\n");
     } else {
         inline for (.{ "bin/tcl86t.dll", "bin/tk86t.dll", "lib/tcl8.6", "lib/tk8.6", "lib/tcl8" }) |sub| {
             if (!pathExists(io, ctx.condaDir(sub))) {
@@ -4844,9 +4573,10 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
             b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = ctx.condaDir("include/" ++ h) }, ctx.rhomeInstallDir("Tcl/include"), h).step);
         }
     }
-    if (site.items.len > 0) {
+    const site = (try environ.session(b.allocator, envIn(ctx), "")).renviron;
+    if (site.len > 0) {
         const site_wf = b.addWriteFiles();
-        const f = site_wf.add("Renviron.site", site.items);
+        const f = site_wf.add("Renviron.site", site);
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, ctx.rhomeInstallDir("etc"), "Renviron.site").step);
     }
 }
@@ -5329,7 +5059,11 @@ fn stageLibraryPayload(ctx: *const Ctx, io: std.Io, libstage: *std.Build.Step.Wr
     {
         const common = try readSrcFile(ctx, io, "src/library/profile/Common.R");
         const osp = try readSrcFile(ctx, io, b.fmt("src/library/profile/Rprofile.{s}", .{os_subdir}));
-        _ = libstage.add("base/R/Rprofile", b.fmt("{s}{s}", .{ common, osp }));
+        // Windows: then the session emitter's R block, the build tools on
+        // PATH in R sessions (zigbuild/tools/environ.zig; patch 0014
+        // until build 19)
+        const block = if (ctx.t.os == .windows) (try environ.session(b.allocator, envIn(ctx), "")).rprofile else "";
+        _ = libstage.add("base/R/Rprofile", b.fmt("{s}{s}{s}", .{ common, osp, block }));
     }
 
     const built_stamp = b.fmt("Built: R {s}; ; {s}; {s}\n", .{ r_version, stagedBuiltTime(b), os_stamp });
@@ -5453,7 +5187,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
 
     // --- etc/ ---
     _ = stage.add("etc/Renviron", try finalRenviron(ctx, try substFile(ctx, io, "etc/Renviron.in")));
-    _ = stage.add("etc/Rcmd_environ", unixRcmdEnviron(ctx.t));
+    _ = stage.add("etc/Rcmd_environ", try environ.rcmd(b.allocator, envIn(ctx), ""));
     // generic *-config shims over zig-libs' .pc files (B16-D69; wave 17),
     // on R CMD's PATH after everything else (Rcmd_environ)
     for (config_shims) |name| _ = stage.add(b.fmt("share/zig-config/{s}-config", .{name}), config_shim);
@@ -5830,40 +5564,6 @@ const makeconf_tar =
     \\
 ;
 
-/// etc/Rcmd_environ on unix (b16 T9, B16-D49, B16-D56; Windows':
-/// rcmdEnviron): R CMD's own settings, which bin/Rcmd sources with sh
-/// after etc/Renviron (patch 0008), for every R CMD subcommand and so
-/// every process an R CMD starts (BATCH, check's example and test runs),
-/// as Windows' Rcmd_environ; not plain R sessions (B16-D56, recorded
-/// against R-D62). libs-zig-pixi's zig-* static libraries
-/// (<env>/zig-libs/<triple>, zigLibsTriple) for package builds: R_ZIG_LIBS,
-/// their .pc files first on PKG_CONFIG_PATH (rzig puts their include/ and
-/// lib/ first, environment.zig item 4) and their bin/ after PATH (it may
-/// hold programs such as protoc; never before the build tools). Not with
-/// R_ZIG_ENV_LIBS on (rzig's envlibs.zig, the onoff rule), which keeps
-/// build 15's builds, its tools included (protolite's configure took
-/// zig-libs' protoc 29.5 against conda's libprotobuf 36 headers: w18 M1
-/// F3); R_ZIG_LIBS is set either way. PKG_CONFIG_LIBDIR (w18 M3 a): the
-/// .pc directories of zig-libs, R's own prefix (the env R is in, or a
-/// standalone tree) and R_ZIG_EXTRA_ENV's, never the host's (a standalone
-/// R on a host with pkg-config linked /usr's openblas, a binding no rpath
-/// names, M3); under the switch the environments' alone. A user's own
-/// PKG_CONFIG_LIBDIR wins: that is how a standalone or wheel R takes a
-/// distribution's libraries.
-/// Not etc/Renviron: every R session and every program R starts would get
-/// PKG_CONFIG_PATH (R-D62/R-D63), and R's reader cannot test the switch.
-/// R_ZIG_EXTRA_ENV's zig-libs are rzig's -I/-L only (stress.R adds its
-/// .pc files for its leg). Last, R CMD's own tools (rcmd_tools_dir: rzig
-/// as patch, pkgconf as pkgconf and pkg-config), then the same directory
-/// of the env R_ZIG_TOOLCHAIN_ENV names (a base-only env whose build tools
-/// are another env's, as etc/Renviron's usr/bin), go first on PATH (wave
-/// 18 G7, decision D2 b; wave 19 G12). pkgconf has no default search path
-/// of its own on unix (pkgconf.zig): PKG_CONFIG_PATH and PKG_CONFIG_LIBDIR
-/// here are its whole path, so a host's /usr/lib/pkgconfig is searched
-/// only when the user's PKG_CONFIG_LIBDIR or PKG_CONFIG_PATH names it.
-/// Each directory only when it exists (review
-/// finding 3): without zig-* packages R CMD's environment is build 15's
-/// plus R_ZIG_LIBS, exported always.
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
 /// wave 17 needs libpng-config: CRAN png's Makevars calls it, and
 /// zig-libpng ships none): R_HOME/share/zig-config/<name>-config, one
@@ -5910,183 +5610,15 @@ const config_shim =
     \\
 ;
 
-/// etc/Rcmd_environ of the unix target `t`, with its zig-libs triple
-/// (zigLibsTriple), made at compile time for each unix row.
-fn unixRcmdEnviron(t: *const targets.Target) []const u8 {
-    inline for (&targets.table) |*row| if (row.os != .windows and row == t) return comptime unixRcmdEnvironText(zigLibsTriple(row));
-    unreachable;
-}
-
-fn unixRcmdEnvironText(comptime triple: []const u8) []const u8 {
-    return
-    \\## r-zig: R CMD's settings, sourced by bin/Rcmd after etc/Renviron for every R CMD (as Windows' Rcmd_environ); not plain R sessions.
-    \\
-    ++ "## zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS is on (b16 T9, B16-D49).\n" ++
-        "R_ZIG_LIBS=\"${R_HOME}/../../zig-libs/" ++ triple ++ "\"\n" ++
-        "_rz_on=\n" ++
-        "for _rz_v in \"${R_ZIG_ENV_LIBS}\"; do\n" ++
-        \\  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac
-        \\done
-        \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then
-        \\  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
-        \\  export PKG_CONFIG_PATH
-        \\fi
-        \\
-    ++ "## and R_ZIG_EXTRA_ENV's zig-libs .pc files after R's own, as rzig searches that environment after R's (wave 17).\n" ++
-        "_rz_x=\"${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/" ++ triple ++ "/lib/pkgconfig}\"\n" ++
-        \\if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then
-        \\  case ":${PKG_CONFIG_PATH}:" in *":${_rz_x}:"*) ;; *) PKG_CONFIG_PATH="${PKG_CONFIG_PATH:+${PKG_CONFIG_PATH}:}${_rz_x}"; export PKG_CONFIG_PATH ;; esac
-        \\fi
-        \\
-    ++ "## the switch on: zlib stays zig-zlib's (D9), so pkg-config finds its zlib.pc first, alone (rzig zlib-pc; D10).\n" ++
-        \\if test -n "${_rz_on}" && test -x "${R_HOME}/bin/toolchain/rzig"; then
-        \\  _rz_x=$("${R_HOME}/bin/toolchain/rzig" zlib-pc 2>/dev/null)
-        \\  if test -n "${_rz_x}" && test -d "${_rz_x}"; then
-        \\    case ":${PKG_CONFIG_PATH}:" in *":${_rz_x}:"*) ;; *) PKG_CONFIG_PATH="${_rz_x}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"; export PKG_CONFIG_PATH ;; esac
-        \\  fi
-        \\fi
-        \\
-    ++ "## pkg-config's default path: zig-libs' .pc files, R's own prefix's and R_ZIG_EXTRA_ENV's, never the host's (w18 M3 a); the switch on: the environments' alone. A PKG_CONFIG_LIBDIR of the user's own wins (a distribution's libraries for a standalone R).\n" ++
-        "if test -z \"${PKG_CONFIG_LIBDIR+x}\"; then\n" ++
-        "  _rz_x=\"${R_HOME}/../../lib/pkgconfig:${R_HOME}/../../share/pkgconfig${R_ZIG_EXTRA_ENV:+:${R_ZIG_EXTRA_ENV}/lib/pkgconfig:${R_ZIG_EXTRA_ENV}/share/pkgconfig}\"\n" ++
-        "  test -n \"${_rz_on}\" || _rz_x=\"${R_ZIG_LIBS}/lib/pkgconfig${R_ZIG_EXTRA_ENV:+:${R_ZIG_EXTRA_ENV}/zig-libs/" ++ triple ++ "/lib/pkgconfig}:${_rz_x}\"\n" ++
-        "  PKG_CONFIG_LIBDIR=\"${_rz_x}\"\n" ++
-        \\  export PKG_CONFIG_LIBDIR
-        \\fi
-        \\
-    ++ "## zig-libs' tools (xz, which GNU tar runs for a .tar.xz; macOS has none; protoc), R's env's then R_ZIG_EXTRA_ENV's, each once, after R's own tools (etc/Renviron's) and before the rest of PATH; not under the switch, whose tools are the environments' (w18 M1 F3; as Windows' Rcmd_environ; wave 17, M2 b, D2).\n" ++
-        "_rz_b=\n" ++
-        "for _rz_x in \"${R_ZIG_LIBS}/bin\" \"${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/" ++ triple ++ "/bin}\"; do\n" ++
-        \\  if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then
-        \\    case ":${PATH}:${_rz_b}" in *":${_rz_x}:"*) ;; *) _rz_b="${_rz_b}${_rz_x}:" ;; esac
-        \\  fi
-        \\done
-        \\_rz_t="${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin"
-        \\if test -n "${_rz_b}"; then
-        \\  case "${PATH}" in
-        \\    "") PATH="${_rz_b%:}" ;;
-        \\    "${_rz_t}") PATH="${_rz_t}:${_rz_b%:}" ;;
-        \\    "${_rz_t}:"*) PATH="${_rz_t}:${_rz_b}${PATH#"${_rz_t}:"}" ;;
-        \\    *) PATH="${_rz_b}${PATH}" ;;
-        \\  esac
-        \\  export PATH
-        \\fi
-        \\if test -z "${_rz_on}" && test -d "${R_HOME}/share/zig-config"; then
-        \\  PATH="${PATH:+${PATH}:}${R_HOME}/share/zig-config"
-        \\  export PATH
-        \\fi
-        \\
-    ++ "## R CMD's own tools (rzig as patch, the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12).\n" ++
-        "_rz_x=\"${R_HOME}/" ++ rcmd_tools_dir ++ "${R_ZIG_TOOLCHAIN_ENV:+:${R_ZIG_TOOLCHAIN_ENV}/lib/R/" ++ rcmd_tools_dir ++ "}\"\n" ++
-        \\case "${PATH}" in "${_rz_x}"|"${_rz_x}:"*) ;; *) PATH="${_rz_x}${PATH:+:${PATH}}"; export PATH ;; esac
-        \\unset _rz_on _rz_v _rz_x _rz_b _rz_t
-        \\export R_ZIG_LIBS
-        \\
-    ;
-}
-
-/// etc/Renviron as it ships (phase A4, F1.4), unix only (Windows R reads
-/// etc/Rcmd_environ, rcmdEnviron, and etc/Renviron.site,
-/// installEnvRuntime): untar() and unzip() use R's internal code
-/// (installing a package without compiling runs no tar or unzip),
-/// printing goes to a bare `lpr`, MAKE is R's `make` in every flavor and
-/// the build-tools group's usr/bin leads PATH (feat-standalone-toolchain
-/// B25), CMake's default toolchain file is etc/r-zig.cmake
-/// (cmakeToolchain), every build names R's env's CA bundle (b16 T9), and
-/// a tree that is not the env, in full, Tcl's script library
-/// (installEnvRuntime).
-/// `${X-default}` keeps a value set in the environment, as upstream's
-/// Renviron does; Renviron expands a nested default only when it is a
-/// whole ${...} term, hence the R_ZIG_ helper variables below. The tool
-/// defaults PAGER/R_BROWSER/... come from the normalized configure table
-/// (zigbuild/tools/normalize-subst.sh).
-fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
-    const b = ctx.b;
-    var out = std.ArrayList(u8).empty;
-    var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, raw, "\n"), '\n');
-    while (lines.next()) |line| {
-        if (std.mem.startsWith(u8, line, "TAR=")) {
-            try out.appendSlice(b.allocator, "TAR=${TAR-'internal'}");
-        } else if (std.mem.startsWith(u8, line, "R_UNZIPCMD=")) {
-            try out.appendSlice(b.allocator, "R_UNZIPCMD=${R_UNZIPCMD-'internal'}");
-        } else if (std.mem.startsWith(u8, line, "R_PRINTCMD=")) {
-            try out.appendSlice(b.allocator, "R_PRINTCMD=${R_PRINTCMD-'lpr'}");
-        } else {
-            try out.appendSlice(b.allocator, line);
-        }
-        try out.append(b.allocator, '\n');
-    }
-    // CMake's default toolchain file (cmakeToolchain), in the conda build
-    // too. R reads this file at startup and R CMD sources it, so package
-    // builds get it either way.
-    try out.appendSlice(b.allocator,
-        \\## r-zig: CMake searches R's environment and R_ZIG_EXTRA_ENV's first (macOS: not Homebrew's, Fink's or MacPorts').
-        \\R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake
-        \\CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}
-        \\
-    );
-    // Rust's cc-rs and cargo with R's compilers (rustEnv)
-    try rustEnv(ctx, &out, "\n");
-    // etc/Renviron, not Renviron.site: `R --vanilla`/`Rscript --vanilla`
-    // imply --no-environ, which skips Renviron.site but still reads this
-    // file. Why R_ZIG_CA_BUNDLE and not CURL_CA_BUNDLE: installEnvRuntime.
-    // Both files are outside R_HOME (<prefix>/lib/R), in conda's places
-    // under <prefix> (B27 a). Every unix build, the conda one too (b16
-    // T9 H a, B16-D50): R's own env's bundle (ca-certificates' file in a
-    // conda env) before the system's, as zig-openssl's default (libs
-    // D187); a missing file falls to the system's, and the system's
-    // certificate directory is trusted beside either (patch 0011; w18 D8 c).
-    try out.appendSlice(b.allocator,
-        \\## r-zig: R's environment's trust anchors, before the system's bundle; the system's certificate directory too (read by the patched libcurl.c).
-        \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
-        \\
-    );
-    // No fontconfig variable: R's cairo module loads the tree's
-    // etc/fonts itself (patch 0020), so programs R starts keep their own
-    // fontconfig configuration (b15-release F76, R-D63; until build 15
-    // FONTCONFIG_PATH and FONTCONFIG_FILE were set here).
-    // full: Tcl's script library, which installEnvRuntime installs as
-    // <prefix>/lib/tcl8.6 (R_HOME is <prefix>/lib/R); the vendored libtcl
-    // names only the build env's. A Tcl that R starts gets this too, and
-    // skips it when its version differs (init.tcl requires its exact
-    // patchlevel, and Tcl moves on to its own).
-    if (!ctx.prefix_is_env and ctx.feat.tcltk) {
-        try out.appendSlice(b.allocator,
-            \\## r-zig: Tcl's script library, shipped in the tree (tcltk).
-            \\R_ZIG_TCL_LIBRARY=${R_HOME}/../tcl8.6
-            \\TCL_LIBRARY=${TCL_LIBRARY-${R_ZIG_TCL_LIBRARY}}
-            \\
-        );
-    }
-    // Every flavor, the conda build's too: GNU make and the build tools
-    // from the build-tools group's TC/usr/bin (feat-standalone-toolchain
-    // B23, B25), while MAKE stays R's `make`. R's reader expands both
-    // ${...} terms here, and bin/Rcmd sources this file with sh and
-    // exports PATH (patch 0008), so package builds and system("make") see
-    // it. A missing directory is harmless: a tree without the group, or a
-    // conda env, keeps the make already on PATH. Each nested R prepends it
-    // again, also harmless. After it the extras group's cmake/bin
-    // (feat-extras-group), by the same rule: a package's configure or
-    // makefile runs plain `cmake`; a conda env has its own cmake on PATH.
-    // Last the build tools of the env R_ZIG_TOOLCHAIN_ENV names (its
-    // r-zig-build-tools' lib/R/bin/toolchain/usr/bin; unset or empty: R's
-    // own env's, R_ZIG_ENV_ROOT = R_HOME/../.., which repeats the first
-    // entry), as Windows' Rcmd_environ (b15 decision ND-D4 a): a base-only
-    // env whose toolchain is another env's finds that env's make. Both
-    // readers take these lines: R's (Renviron.c, a nested default only
-    // as a whole ${...} term, hence the helpers) and bin/Rcmd's sh. An
-    // unset or empty PATH (env -i) gives the group's usr/bin once more,
-    // not an empty last element, which a command search reads as the
-    // current directory (SEC-1).
-    try out.appendSlice(b.allocator,
-        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's), first on PATH (feat-standalone-toolchain B25; b15 ND-D4 a); no empty element (SEC-1).
-        \\R_ZIG_ENV_ROOT=${R_HOME}/../..
-        \\R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}
-        \\R_ZIG_TOOLS_BIN=${R_HOME}/bin/toolchain/usr/bin
-        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH:-${R_ZIG_TOOLS_BIN}}
-        \\
-    );
-    return out.items;
+/// etc/Renviron as it ships, unix only: R's own lines (configure's
+/// values; the tool defaults PAGER/R_BROWSER/... from the normalized
+/// configure table, zigbuild/tools/normalize-subst.sh), then r-zig's:
+/// the session emitter of the environment table (zigbuild/tools/
+/// environ.zig), which says why each line is there. Windows R reads
+/// etc/Rcmd_environ (rcmdEnviron), etc/Renviron.site (installEnvRuntime)
+/// and base's Rprofile (stageLibraryPayload) instead.
+fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]const u8 {
+    return (try environ.session(ctx.b.allocator, envIn(ctx), raw)).renviron;
 }
 
 /// tools' wre.txt: grep -E '^@(api|eapi|emb|for)(fun|var|hdr)' R-exts.texi

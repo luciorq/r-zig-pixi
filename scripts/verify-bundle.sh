@@ -951,7 +951,7 @@ if (anyNA(got) || any(grepl("${", got, fixed = TRUE)) || any(slash(got) != slash
          paste(want, collapse = ";"), "'; PATH: ", Sys.getenv("PATH"))
 cat("the PATH entries after ", rbin, ":", got, if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
 RCODE
-    # In an R session, base's Rprofile (patch 0014; PHASE7 open point I,
+    # In an R session, base's Rprofile (zigbuild/tools/environ.zig; PHASE7 open point I,
     # amendment Am4): the first entries, R_HOME/bin/toolchain/usr/bin,
     # cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools, unset here: R's own
     # env's, R_HOME's great-grandparent's Library/lib/R/bin/toolchain/usr/bin
@@ -989,7 +989,7 @@ RCODE
         { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin$RARCH are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin and R_HOME/bin/toolchain, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$RSCRIPT" --vanilla session-path.R) ||
-        { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, patch 0014)" >&2; exit 1; }
+        { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, zigbuild/tools/environ.zig)" >&2; exit 1; }
     done
     echo "== R CMD's PATH: bin$RARCH, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools and R_HOME/bin/toolchain (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
   else
@@ -2689,7 +2689,7 @@ cat > "$bt/bt.R" <<'RCODE'
 ## verify-bundle.sh, scenario 3: the make R runs is the build-tools
 ## group's (Sys.which; on unix also its --version, the version its SOURCES
 ## records, the first argument; on Windows the session finds it through
-## base's Rprofile, patch 0014, and verify-toolchain.sh checks its
+## base's Rprofile (zigbuild/tools/environ.zig), and verify-toolchain.sh checks its
 ## version, PHASE7 amendment Am10); then the packages, two at a time.
 windows <- .Platform$OS.type == "windows"
 make <- Sys.which("make")
@@ -2785,7 +2785,7 @@ else
   # Windows. sh, make and the rest: the group's usr/bin (phase 7;
   # busybox-w32, GNU make, zip and pkgconf built with zig since build 15,
   # ND-D1 a), which R CMD (Rcmd_environ) and an R session (base's
-  # Rprofile, patch 0014) put first on PATH: PATH here is bin\x64 and
+  # Rprofile, environ.zig) put first on PATH: PATH here is bin\x64 and
   # System32 alone, so no tool of the env's (an MSYS, zig, pkg-config) can
   # stand in for the group's; zig is the pass's (TC/zig's, or ZIG_BIN's in the
   # build pass).

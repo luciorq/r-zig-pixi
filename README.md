@@ -1155,6 +1155,8 @@ The variables r-zig reads, from build 18 on. On/off switches take `1`,
 
 For users:
 
+<!-- the list below is zigbuild/tools/environ.zig's register: zig run zigbuild/tools/environ.zig -- README.md -->
+
 | variable | what it does |
 |---|---|
 | `R_ZIG_EXTRA_ENV=<env root>` | one more environment of headers and libraries (and its zig-libs), after R's own |
@@ -1180,6 +1182,8 @@ For debugging:
 | `RZIG_PRINT_ARGV=1` (`RZIG_OS`, `RZIG_XCRUN`) | print what would run instead of running it (as that OS would) |
 | `R_ZIG_BLAS_VERBOSE=1` | say which BLAS was loaded |
 | `R_ZIG_MACHO_BINDCHECK=0` | macOS: skip the bind check after a link |
+
+<!-- end of environ.zig's list -->
 
 On linux and macOS `R CMD` sets `PKG_CONFIG_LIBDIR` (from build 18):
 zig-libs' `.pc` files, those of R's own prefix (the environment R is
