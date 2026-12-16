@@ -4,7 +4,8 @@
 # rsource.zig's and the patch.zig it applies R's series with, of
 # zigbuild/patcher/gnu.zig and the patch applet's fixtures, and of
 # bootgate.zig with its file ops, fsops.zig, of vendor.zig, and of
-# runtime_manifest.zig and census.zig), then,
+# runtime_manifest.zig and census.zig, and zigbuild/config/contract.zig:
+# every config directory against its contract), then,
 # on linux, check-test.sh: its check mode, `rzig build` and
 # `rzig build --shlib` end to end, the real binary in a fake installed
 # tree. Needs no R build: `pixi run rzig-test`. The repo's build.zig runs
@@ -59,6 +60,10 @@ echo "rzig-test: zig-toolchain-core $(sed -n 's/^tag: //p' "$vendor/zig-toolchai
 # check) and the host census (w18 G1, G3)
 (cd "$here/.." && "$ZIG" test runtime_manifest.zig)
 (cd "$here/.." && "$ZIG" test census.zig)
+# every vendored config directory against the contract a config directory
+# meets, with build.zig's variant table and R version
+# (zigbuild/config/contract.zig)
+(cd "$here/../../.." && "$ZIG" test --dep build -Mroot=zigbuild/config/contract.zig -Mbuild=build.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"

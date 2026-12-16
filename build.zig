@@ -61,7 +61,7 @@ const rsource = @import("zigbuild/tools/rsource.zig");
 // The file ops bootgate runs for the bootstrap and the check (isOp).
 const fsops = @import("zigbuild/tools/fsops.zig");
 
-const r_version = "4.6.2";
+pub const r_version = "4.6.2";
 
 /// macOS deployment target of everything this build links, and of the
 /// packages compiled through rzig (which spells it "<arch>-native.13.0"):
@@ -139,7 +139,9 @@ const Features = struct {
     memory_profiling: bool, // R_MEMORY_PROFILING: upstream's default per OS (Windows on, unix off)
 };
 
-fn variantFeatures(variant: Variant, os: Os) Features {
+/// Public, with r_version, for zigbuild/config/contract.zig, which holds
+/// every vendored config directory to this table.
+pub fn variantFeatures(variant: Variant, os: Os) Features {
     const slim = Features{
         .nls = false,
         .tcltk = false,
