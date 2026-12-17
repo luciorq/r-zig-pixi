@@ -47,6 +47,12 @@ which are history.
 
 ## Branch records, newest first
 
+### Explorations (no build yet)
+
+| Directory | Topic |
+| --- | --- |
+| `runtime-capabilities/` | `HANDOFF.md`: the brief for a session that explores one R per target with its capabilities as add-ons found at run time (graphics devices, tcltk, translations, readline, ICU, and OpenMP through a dispatcher as libRblas is for BLAS), in place of the slim, full and minimal builds; hypotheses, experiments and the plan it should return |
+
 ### Build 18 (in progress)
 
 | Directory | Topic |
