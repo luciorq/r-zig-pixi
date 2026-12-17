@@ -939,7 +939,10 @@ RCODE
 p <- strsplit(Sys.getenv("PATH"), ";", fixed = TRUE)[[1L]]
 slash <- function(x) tolower(chartr("\\", "/", x))
 rbin <- paste0("/bin", if (nzchar(.Platform$r_arch)) paste0("/", .Platform$r_arch))
-i <- match(TRUE, endsWith(slash(p), rbin))
+# R's own bin by its whole path: without a sub-architecture (win-arm64)
+# "/bin" also ends bin/toolchain/usr/bin, which base's Rprofile put first
+full <- function(x) slash(normalizePath(x, winslash = "/", mustWork = FALSE))
+i <- match(full(paste0(R.home(), rbin)), full(p))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
 tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
 want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin")),
