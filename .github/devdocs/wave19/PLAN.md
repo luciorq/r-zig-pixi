@@ -30,6 +30,10 @@ and relocks (W18-P87, W18-L2).
 | W19-ZL-F | cxxmix's smoke crash on macOS arm64 (mimalloc suspected) | **(a) a separate item** | user (a), 2026-12-17 |
 | W19-ZL-G | R_ZIG_ENV_LIBS runs (zig-* left out) have no conda-forge libraries to fall back to | **(a) accepted** | user (a), 2026-12-17 |
 | W19-FL5 | flang-pixi's build 5 (no compiler change) | (a) wave 20; **(b) now, in commit 15's place** | user (b), 2026-12-17 |
+| W19-REL | release from this PR or after stages 5 to 11 | **(a) release from PR #86 (build 17 is universe's newest; stages 5 to 11 follow in later PRs)**; (b) stages 5 to 11 on this PR first | user (a), 2026-12-17 |
+| W19-NUM | the build number | **(a) 18, the number after universe's newest (17); build 18 was never published**; (b) 19, as the wave | user (a), 2026-12-17 |
+| W19-CRAN | the package tests' CRAN snapshot (RELEASE.md Before 7) | **2026-12-16, the last full day with a snapshot** (was 2026-12-10) | implementer default, 2026-12-17 |
+| W19-CM | verify-toolchain on linux-aarch64: Kitware's cmake 4.4.5 needs GLIBC_2.28, the floor is 2.17 since W19-T14R (PR #86's ubuntu-26.04-arm toolchain job failed) | **(a) cmake alone keeps the floor cmake.zig records for Kitware's archive (2.28 aarch64, 2.17 x86_64); every other file stays at 2.17**; (b) 2.28 for the whole linux-aarch64 toolchain; (c) 2.28 on all linux; (d) cmake built with zig first. libs is running a zig-cmake proof of concept (all 6 subdirs); its report reopens this | user (a), 2026-12-17 |
 
 ## Stages
 
@@ -78,6 +82,7 @@ outside universe, and the paper from G9, G20, G24 and G29's numbers.
 | W19-ZL | done 2026-12-17: the stress env takes every zig-* library libs publishes, on every OS (stress/zig-libs.sh); linux and macOS drop the conda-forge libraries they replace; arrow links zig-arrow by pkg-config everywhere (linux 13.45 -> 1.08 min, macOS arm64 19.16 -> 0.55, x86_64 49.93 -> 0.93); V linux-64 31/32 rows ok, magick as expected; osx-arm64 and osx-64 the changed rows ok |
 | W19-WC | done 2026-12-17: no conda-forge library in the Windows stress env but libboost-headers; relock 96 removals in the Windows stress env only; V stress g0 g3 g4 32/32 ok, 0 unexpected, on win-64 (delta VM) and win-arm64 (omicron VM); the moved rows link zig-* |
 | W19-S3, FL5 | done 2026-12-17: flang-zig, flang-rt-zig and llvm-openmp build 5, lld-zig 3 (build 4 first, tested on six platforms 2026-12-16); relock changes those four only; V build, toolchain, verify-tree, smoke and rzig-test on all six platforms (321/321 on linux and macOS, with both zigs and the 72 script checks on linux-64; 292/321 on Windows, 29 skipped: shell-script stand-ins, modes, symlinks); linux-64 stress g0 g3 g4 --strict 29 ok, magick fail-abi as expected, 0 unexpected |
+| release prep | 2026-12-17: CRAN snapshot 2026-12-16; V linux-64: contract, pkg-parity and hermetic pass against cran/2026-12-16; then full-ci and the stress gate on the release sha |
 
 ## Findings
 
@@ -92,3 +97,4 @@ outside universe, and the paper from G9, G20, G24 and G29's numbers.
 | W19-F7 | V | arrow:source with zig-re2 in the env compiled arrow against zig-re2's headers (rzig's zig-libs -I beats the bundled target's -isystem) and linked the bundled re2 that nixlibs.R asks for, so arrow failed to load. -Dre2_SOURCE=SYSTEM -Dabsl_SOURCE=SYSTEM take both from the env. |
 | W19-F8 | V | CRAN's gsl, hdf5r and ncdf4 configure only through gsl-config, h5cc and nc-config, which zig-gsl, zig-hdf5 and zig-netcdf do not ship (.pc files only): with zig-* alone each stops in configure. unix keeps conda-forge's three until libs ships the scripts (slice 10), and those rows link conda-forge's libraries meanwhile. |
 | W19-F9 | V | No Windows row needs a conda-forge library: with only libboost-headers left, g0 g3 g4 pass on both Windows arches and openssl, gert, qs2, xml2 and the font and image rows link zig-* (the report's zig-libs column). conda-forge's openssl, zstd and libxml2 stay in the env as cmake's, curl's and glib's dependencies, linked by no row. magick takes its own static bundle. |
+| W19-F10 | V | PR #86's ubuntu-26.04-arm toolchain job failed on Kitware's cmake (GLIBC_2.28 > 2.17), a known need (cmake.zig) that W19-T14R's floor change missed: the wave's local runs built the toolchain on every platform but ran verify-tree, not verify-toolchain, after it (vm-fl5.sh, omega-fl5.sh); on linux-64 Kitware's cmake needs only 2.17. Local checks for a change to a verify script run that script on every platform. With W19-CM a, verify-toolchain passes on omega (linux-64, cmake 2.17) and the linux-arm VM (linux-aarch64, cmake 2.28, the 6 other files 2.17); cmake's bound lowered on purpose (2.16, 2.27) fails, and 1415df2's script fails on the VM as CI did (lock cdfb4449). |
