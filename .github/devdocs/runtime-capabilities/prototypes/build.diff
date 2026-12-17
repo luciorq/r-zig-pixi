@@ -1,0 +1,279 @@
+diff --git a/build.zig b/build.zig
+index 2c32312..2197507 100644
+--- a/build.zig
++++ b/build.zig
+@@ -882,6 +882,8 @@ pub fn build(b: *std.Build) !void {
+         .extra = &.{"-I%S/src/extra/xdr"},
+     });
+     addCGroup(&ctx, libR_mod, "src/unix", &rspec.unix_c, .{ .openmp = true });
++    if (ctx.t.os == .macos and ctx.feat.nls)
++        addCGroup(&ctx, libR_mod, "src/extra/intl", &rspec.win_intl_c, .{ .extra = &.{ "-DIN_LIBINTL", "-DLOCALEDIR=\"\"", "-DLOCALEALIAS_PATH=\"\"" } });
+     for (appl_f) |o| libR_mod.addObjectFile(o);
+     for (xxxpr) |o| libR_mod.addObjectFile(o);
+     ctx.linkBlas(libR_mod);
+@@ -896,7 +898,7 @@ pub fn build(b: *std.Build) !void {
+     // exports only R's own objects' names (src/gnuwin32/Makefile's R.def).
+     // A base package that calls one of them links it itself (utils:
+     // -llzma, as its Makefile.win does; grDevices: -lz).
+-    try hideZigLibs(&ctx, io, ctx.libR, ctx.subst.get("LIBS").?);
++    try hideZigLibs(&ctx, io, ctx.libR, b.fmt("{s} {s}", .{ ctx.subst.get("LIBS").?, ctx.subst.get("READLINE_LIBS").? }));
+     // libRblas-ref needs libR (xerbla_): the dispatcher loads it
+     // RTLD_LOCAL, and a program that loaded libR RTLD_LOCAL itself
+     // (Python's ctypes, rpy2's ABI mode) has no libR in the global scope
+@@ -1138,7 +1140,7 @@ pub fn build(b: *std.Build) !void {
+         if (ctx.variant == .full) applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("BITMAP_LIBS").?);
+         linkOmp(&ctx, cairo_mod);
+         const cm = addSharedLib(&ctx, "pkg_cairo", cairo_mod);
+-        try hideZigLibs(&ctx, io, cm, ctx.subst.get("CAIRO_LIBS").?);
++        try hideZigLibs(&ctx, io, cm, b.fmt("{s} {s}", .{ ctx.subst.get("CAIRO_LIBS").?, if (ctx.variant == .full) ctx.subst.get("BITMAP_LIBS").? else "" }));
+         break :blk cm;
+     } else null;
+ 
+@@ -1934,6 +1936,12 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
+         // entirely: conda-forge's Windows env doesn't ship it at all here
+         // (no webp/libwebp lib file anywhere in Library/lib).
+         applyLinkFlags(ctx, m, ctx.subst.get("BITMAP_LIBS").?);
++        // prototype: the static libtiff and libpng call __imp__setjmp (register M-3)
++        if (ctx.t.cpu == .x86_64) m.addObject(b.addObject(.{ .name = "setjmp_shim", .root_module = b.createModule(.{
++            .root_source_file = b.path("zigbuild/vendor/zig-toolchain-core/src/shim/setjmp.zig"),
++            .target = m.resolved_target,
++            .optimize = .ReleaseSmall,
++        }) }));
+         // zlib on every variant: devPS.c calls compress() for PDF
+         // streams, and a PE DLL does not reach zlib through R.dll's imports
+         // (minimal's BITMAP_LIBS is empty).
+@@ -3593,14 +3601,12 @@ const win_zig_static_defs = [_][]const u8{ "-DLZMA_API_STATIC", "-DPCRE2_STATIC"
+ fn setNlsInclude(ctx: *Ctx, io: std.Io) !void {
+     if (ctx.t.os != .macos or !ctx.feat.nls or ctx.ziglibs == null) return;
+     const b = ctx.b;
+-    const src = ctx.condaDir("include/libintl.h");
+-    const data = std.Io.Dir.cwd().readFileAlloc(io, src, b.allocator, .limited(1 << 20)) catch |err| {
+-        std.log.err("NLS (full): cannot read gettext's {s} ({t})", .{ src, err });
+-        return error.MissingLibintl;
+-    };
++    const data = try substFile(ctx, io, "src/extra/intl/libgnuintl.h.in");
+     const dir = b.fmt("{s}/r-zig-nls-include/{x}", .{ try localCacheDir(b, io), std.hash.Wyhash.hash(0, data) });
+     try std.Io.Dir.cwd().createDirPath(io, dir);
+     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}/libintl.h", .{dir}), .data = data });
++    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}/libgnuintl.h", .{dir}), .data = data });
++    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}/charsetalias.h", .{dir}), .data = @embedFile("zigbuild/config/charsetalias-darwin.h") });
+     ctx.nls_include = dir;
+ }
+ 
+@@ -3640,7 +3646,7 @@ fn linkCoreLibs(ctx: *const Ctx, mod: *std.Build.Module) void {
+     // full only: src/unix/sys-std.c + sys-unix.c + src/main/platform.c
+     // already compile their HAVE_LIBREADLINE branch correctly (it comes
+     // from the per-variant vendored config.h); just needs -lreadline.
+-    if (ctx.feat.readline) mod.linkSystemLibrary("readline", .{ .use_pkg_config = .no });
++    if (ctx.feat.readline) applyLinkFlags(ctx, mod, ctx.subst.get("READLINE_LIBS").?);
+     // LIBINTL: empty on linux (glibc provides gettext() natively) but a
+     // REAL value on macOS full (`-lintl -framework CoreFoundation` —
+     // macOS's libc has no gettext at all, unlike glibc). Found the hard
+@@ -5227,7 +5233,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
+     // at load (-undefined dynamic_lookup); installBase records it. linux:
+     // glibc's own <libintl.h> (b15-release).
+     if (ctx.feat.nls and ctx.t.os == .macos)
+-        _ = stage.addCopyFile(.{ .cwd_relative = ctx.condaDir("include/libintl.h") }, "include/libintl.h");
++        _ = stage.addCopyFile(.{ .cwd_relative = b.fmt("{s}/libintl.h", .{ctx.nls_include.?}) }, "include/libintl.h");
+ 
+     // --- bin/ scripts ---
+     for (rspec.scripts_s) |s| {
+diff --git a/pixi.toml b/pixi.toml
+index 6f97470..29dc309 100644
+--- a/pixi.toml
++++ b/pixi.toml
+@@ -579,12 +579,12 @@ xorg-libx11 = "*"
+ xorg-xorgproto = "*"
+ 
+ [feature.img-formats.dependencies]
+-libjpeg-turbo = "*"
+-libtiff = "*"
++zig-libjpeg = { version = "*", build = "zig_*" }
++zig-libtiff = { version = "*", build = "zig_*" }
+ 
+ [feature.repl.target.unix.dependencies]
+-readline = "*"
+-ncurses = "*"
++zig-readline = { version = "*", build = "zig_*" }
++zig-ncurses = { version = "*", build = "zig_*" }
+ 
+ # unix only: Windows R's NLS is its own src/extra/intl, so Windows full
+ # needs no gettext (build.zig installs its libintl.h into R_HOME/include).
+diff --git a/scripts/verify-tree.sh b/scripts/verify-tree.sh
+index 7bc3049..a1ad4e3 100755
+--- a/scripts/verify-tree.sh
++++ b/scripts/verify-tree.sh
+@@ -1028,7 +1028,6 @@ if [ -z "$conda_tree" ]; then
+     if [ "$OS" = macos ] && grep -q '^#define ENABLE_NLS 1' "$TREE/$rh/include/Rconfig.h"; then
+       [ -f "$TREE/$rh/include/libintl.h" ] ||
+         { echo "error: $rh/include/Rconfig.h has ENABLE_NLS and $rh/include has no libintl.h: a package's #include <libintl.h> fails (build.zig)" >&2; exit 1; }
+-      env_dirs+=("$rh/include/libintl.h")
+     fi
+   fi
+   [ -f "$TREE/$lic/SOURCES" ] ||
+@@ -1099,7 +1098,7 @@ if [ -z "$conda_tree" ]; then
+       ext=so; [ "$OS" = macos ] && ext=dylib
+       {
+         # shellcheck disable=SC2046
+-        want_libs "$rh/lib/libR.$ext" $(skey LIBS)
++        want_libs "$rh/lib/libR.$ext" $(skey LIBS) $(skey READLINE_LIBS)
+         # shellcheck disable=SC2046
+         want_libs "$rh/modules/internet.so" $(skey CURL_LIBS)
+         want_libs "$rh/library/grDevices/libs/grDevices.so" -lz
+diff --git a/zigbuild/config/charsetalias-darwin.h b/zigbuild/config/charsetalias-darwin.h
+new file mode 100644
+index 0000000..b922a9c
+--- /dev/null
++++ b/zigbuild/config/charsetalias-darwin.h
+@@ -0,0 +1,3 @@
++cp =
++"*" "\0" "UTF-8" "\0"
++;
+diff --git a/zigbuild/config/linux-arm64-full/subst.txt b/zigbuild/config/linux-arm64-full/subst.txt
+index fbbbf23..9028e3c 100644
+--- a/zigbuild/config/linux-arm64-full/subst.txt
++++ b/zigbuild/config/linux-arm64-full/subst.txt
+@@ -76,8 +76,8 @@ S["PAPERCONF"]="false"
+ S["BUILD_TZONE_FALSE"]="#"
+ S["BUILD_TZONE_TRUE"]=""
+ S["R_PROFILING"]=""
+-S["BITMAP_LIBS"]="-L@ZR_CONDA@/lib -ltiff -L@ZR_CONDA@/lib -ljpeg -L@ZR_CONDA@/zig-libs/aarch64-linux-gnu/lib -lpng16 -lz -lm"
+-S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/aarch64-linux-gnu/include/libpng16 -I@ZR_CONDA@/zig-libs/aarch64-linux-gnu/include -I@ZR_CONDA@/include"
++S["BITMAP_LIBS"]=" -L@ZR_CONDA@/zig-libs/aarch64-linux-gnu/lib -ltiff -ljpeg -lwebp -lsharpyuv -lzstd -llzma -ldeflate -lpng16 -lz -lm"
++S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/aarch64-linux-gnu/include/libpng16 -I@ZR_CONDA@/zig-libs/aarch64-linux-gnu/include"
+ S["CURL_LIBS"]="-L@ZR_CONDA@/zig-libs/aarch64-linux-gnu/lib -lcurl -lssh2 -lssl -lcrypto -lidn2 -lunistring -liconv -lbrotlidec -lbrotlicommon -lzstd -lnghttp2 -lpsl -lz -lpthread -ldl -lm"
+ S["CURL_CPPFLAGS"]=" -DCURL_STATICLIB -I@ZR_CONDA@/zig-libs/aarch64-linux-gnu/include"
+ S["CURL_CONFIG"]="@ZR_CONDA@/bin/curl-config"
+@@ -195,7 +195,7 @@ S["FLIBS_IN_SO"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FLIBS"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FCLIBS"]=""
+ S["OPENMP_CFLAGS"]="-fopenmp"
+-S["READLINE_LIBS"]="-lreadline "
++S["READLINE_LIBS"]="-lreadline -lncursesw "
+ S["LIBM"]="-lm"
+ S["STRIP_STATIC_LIB"]="strip --strip-debug"
+ S["STRIP_SHARED_LIB"]="strip --strip-unneeded"
+diff --git a/zigbuild/config/linux-x86_64-full/subst.txt b/zigbuild/config/linux-x86_64-full/subst.txt
+index e2e8ea2..89558cf 100644
+--- a/zigbuild/config/linux-x86_64-full/subst.txt
++++ b/zigbuild/config/linux-x86_64-full/subst.txt
+@@ -76,8 +76,8 @@ S["PAPERCONF"]="false"
+ S["BUILD_TZONE_FALSE"]="#"
+ S["BUILD_TZONE_TRUE"]=""
+ S["R_PROFILING"]=""
+-S["BITMAP_LIBS"]="-L@ZR_CONDA@/lib -ltiff -L@ZR_CONDA@/lib -ljpeg -L@ZR_CONDA@/zig-libs/x86_64-linux-gnu/lib -lpng16 -lz -lm"
+-S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/x86_64-linux-gnu/include/libpng16 -I@ZR_CONDA@/zig-libs/x86_64-linux-gnu/include -I@ZR_CONDA@/include"
++S["BITMAP_LIBS"]=" -L@ZR_CONDA@/zig-libs/x86_64-linux-gnu/lib -ltiff -ljpeg -lwebp -lsharpyuv -lzstd -llzma -ldeflate -lpng16 -lz -lm"
++S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/x86_64-linux-gnu/include/libpng16 -I@ZR_CONDA@/zig-libs/x86_64-linux-gnu/include"
+ S["CURL_LIBS"]="-L@ZR_CONDA@/zig-libs/x86_64-linux-gnu/lib -lcurl -lssh2 -lssl -lcrypto -lidn2 -lunistring -liconv -lbrotlidec -lbrotlicommon -lzstd -lnghttp2 -lpsl -lz -lpthread -ldl -lm"
+ S["CURL_CPPFLAGS"]=" -DCURL_STATICLIB -I@ZR_CONDA@/zig-libs/x86_64-linux-gnu/include"
+ S["CURL_CONFIG"]="@ZR_CONDA@/bin/curl-config"
+@@ -195,7 +195,7 @@ S["FLIBS_IN_SO"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FLIBS"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FCLIBS"]=""
+ S["OPENMP_CFLAGS"]="-fopenmp"
+-S["READLINE_LIBS"]="-lreadline "
++S["READLINE_LIBS"]="-lreadline -lncursesw "
+ S["LIBM"]="-lm"
+ S["STRIP_STATIC_LIB"]="strip --strip-debug"
+ S["STRIP_SHARED_LIB"]="strip --strip-unneeded"
+diff --git a/zigbuild/config/osx-arm64-full/subst.txt b/zigbuild/config/osx-arm64-full/subst.txt
+index ffb6532..95503de 100644
+--- a/zigbuild/config/osx-arm64-full/subst.txt
++++ b/zigbuild/config/osx-arm64-full/subst.txt
+@@ -13,9 +13,9 @@ S["USE_NLS_FALSE"]="#"
+ S["USE_NLS_TRUE"]=""
+ S["LIBINTL_PKGS"]=""
+ S["POSUB"]="po"
+-S["LTLIBINTL"]="-L@ZR_CONDA@/lib -lintl -R@ZR_CONDA@/lib -Wl,-framework -Wl,CoreFoundation"
+-S["LIBINTL"]="-lintl -Wl,-framework -Wl,CoreFoundation"
+-S["INTLLIBS"]="-lintl -Wl,-framework -Wl,CoreFoundation"
++S["LTLIBINTL"]=""
++S["LIBINTL"]="-framework CoreFoundation"
++S["INTLLIBS"]=""
+ S["INTL_LIBTOOL_SUFFIX_PREFIX"]=""
+ S["INTLOBJS"]=""
+ S["GENCAT"]="gencat"
+@@ -76,8 +76,8 @@ S["PAPERCONF"]="false"
+ S["BUILD_TZONE_FALSE"]="#"
+ S["BUILD_TZONE_TRUE"]=""
+ S["R_PROFILING"]=""
+-S["BITMAP_LIBS"]="-L@ZR_CONDA@/lib -ltiff -L@ZR_CONDA@/lib -ljpeg -L@ZR_CONDA@/zig-libs/aarch64-macos/lib -lpng16 -lz -lm"
+-S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/aarch64-macos/include/libpng16 -I@ZR_CONDA@/zig-libs/aarch64-macos/include -I@ZR_CONDA@/include"
++S["BITMAP_LIBS"]=" -L@ZR_CONDA@/zig-libs/aarch64-macos/lib -ltiff -ljpeg -lwebp -lsharpyuv -lzstd -llzma -ldeflate -lpng16 -lz -lm"
++S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/aarch64-macos/include/libpng16 -I@ZR_CONDA@/zig-libs/aarch64-macos/include"
+ S["CURL_LIBS"]="-L@ZR_CONDA@/zig-libs/aarch64-macos/lib -lcurl -lssh2 -lssl -lcrypto -lidn2 -lunistring -liconv -lbrotlidec -lbrotlicommon -lzstd -lnghttp2 -lpsl -lz -lm"
+ S["CURL_CPPFLAGS"]=" -DCURL_STATICLIB -I@ZR_CONDA@/zig-libs/aarch64-macos/include"
+ S["CURL_CONFIG"]="@ZR_CONDA@/bin/curl-config"
+@@ -195,7 +195,7 @@ S["FLIBS_IN_SO"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FLIBS"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FCLIBS"]=""
+ S["OPENMP_CFLAGS"]="-fopenmp"
+-S["READLINE_LIBS"]="-lreadline "
++S["READLINE_LIBS"]="-lreadline -lncursesw "
+ S["LIBM"]=""
+ S["STRIP_STATIC_LIB"]="strip -S"
+ S["STRIP_SHARED_LIB"]="strip -x"
+diff --git a/zigbuild/config/osx-x86_64-full/subst.txt b/zigbuild/config/osx-x86_64-full/subst.txt
+index 8050d43..7220cad 100644
+--- a/zigbuild/config/osx-x86_64-full/subst.txt
++++ b/zigbuild/config/osx-x86_64-full/subst.txt
+@@ -13,9 +13,9 @@ S["USE_NLS_FALSE"]="#"
+ S["USE_NLS_TRUE"]=""
+ S["LIBINTL_PKGS"]=""
+ S["POSUB"]="po"
+-S["LTLIBINTL"]="-L@ZR_CONDA@/lib -lintl -R@ZR_CONDA@/lib -Wl,-framework -Wl,CoreFoundation"
+-S["LIBINTL"]="-lintl -Wl,-framework -Wl,CoreFoundation"
+-S["INTLLIBS"]="-lintl -Wl,-framework -Wl,CoreFoundation"
++S["LTLIBINTL"]=""
++S["LIBINTL"]="-framework CoreFoundation"
++S["INTLLIBS"]=""
+ S["INTL_LIBTOOL_SUFFIX_PREFIX"]=""
+ S["INTLOBJS"]=""
+ S["GENCAT"]="gencat"
+@@ -76,8 +76,8 @@ S["PAPERCONF"]="false"
+ S["BUILD_TZONE_FALSE"]="#"
+ S["BUILD_TZONE_TRUE"]=""
+ S["R_PROFILING"]=""
+-S["BITMAP_LIBS"]="-L@ZR_CONDA@/lib -ltiff -L@ZR_CONDA@/lib -ljpeg -L@ZR_CONDA@/zig-libs/x86_64-macos/lib -lpng16 -lz -lm"
+-S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/x86_64-macos/include/libpng16 -I@ZR_CONDA@/zig-libs/x86_64-macos/include -I@ZR_CONDA@/include"
++S["BITMAP_LIBS"]=" -L@ZR_CONDA@/zig-libs/x86_64-macos/lib -ltiff -ljpeg -lwebp -lsharpyuv -lzstd -llzma -ldeflate -lpng16 -lz -lm"
++S["BITMAP_CPPFLAGS"]=" -I@ZR_CONDA@/zig-libs/x86_64-macos/include/libpng16 -I@ZR_CONDA@/zig-libs/x86_64-macos/include"
+ S["CURL_LIBS"]="-L@ZR_CONDA@/zig-libs/x86_64-macos/lib -lcurl -lssh2 -lssl -lcrypto -lidn2 -lunistring -liconv -lbrotlidec -lbrotlicommon -lzstd -lnghttp2 -lpsl -lz -lm"
+ S["CURL_CPPFLAGS"]=" -DCURL_STATICLIB -I@ZR_CONDA@/zig-libs/x86_64-macos/include"
+ S["CURL_CONFIG"]="@ZR_CONDA@/bin/curl-config"
+@@ -195,7 +195,7 @@ S["FLIBS_IN_SO"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FLIBS"]="-L@ZR_FLANGRT_DIR@ -lflang_rt.runtime -lm"
+ S["FCLIBS"]=""
+ S["OPENMP_CFLAGS"]="-fopenmp"
+-S["READLINE_LIBS"]="-lreadline "
++S["READLINE_LIBS"]="-lreadline -lncursesw "
+ S["LIBM"]=""
+ S["STRIP_STATIC_LIB"]="strip -S"
+ S["STRIP_SHARED_LIB"]="strip -x"
+diff --git a/zigbuild/config/win-full/subst.txt b/zigbuild/config/win-full/subst.txt
+index 8e47226..95dc30d 100644
+--- a/zigbuild/config/win-full/subst.txt
++++ b/zigbuild/config/win-full/subst.txt
+@@ -1,6 +1,6 @@
+ S["CAIRO_LIBS"]="-lpangocairo-1.0 -lpangoft2-1.0 -lpangowin32-1.0 -lpango-1.0 -lgio-2.0 -lgmodule-2.0 -lgobject-2.0 -lffi -lglib-2.0 -lintl -lpcre2-8 -lfribidi -lharfbuzz -lcairo -lfontconfig -lexpat -lfreetype -lbz2 -lpng16 -lz -lbrotlidec -lbrotlicommon -lpixman-1 -ladvapi32 -lws2_32 -lwinmm -lshlwapi -luuid -ldnsapi -liphlpapi -lgdi32 -lmsimg32 -ldwrite -ld2d1 -lwindowscodecs -lole32 -luser32 -lc++"
+ S["BUILD_DEVCAIRO_TRUE"]=""
+-S["BITMAP_LIBS"]="-lpng16 -lz -ltiff -ljpeg -lzstd -llzma"
++S["BITMAP_LIBS"]="-ltiff -ljpeg -lwebp -lsharpyuv -lzstd -llzma -ldeflate -lpng16 -lz"
+ S["TCLTK_LIBS"]="-ltcl86t -ltk86t -luser32"
+ S["ICU_LIBS"]="-licuin -licuuc -licudt-coll -lc++ -ladvapi32"
+ S["LIBDEFLATE_LIBS"]="-ldeflate"
+diff --git a/zigbuild/toolchain/build.zig b/zigbuild/toolchain/build.zig
+index 15fff84..8e3aff2 100644
+--- a/zigbuild/toolchain/build.zig
++++ b/zigbuild/toolchain/build.zig
+@@ -1133,9 +1133,6 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
+         else => windowsBaseDirs("Library/lib/R/bin/x64"),
+     } else &.{
+         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
+-        // macOS full's libintl.h beside R's headers (build.zig, NLS): only
+-        // the files the env's include/ has too, so not R's own
+-        .{ .to = "lib/R/include", .from = "include", .vendored = true },
+         .{ .to = "ssl", .from = "ssl" },
+         .{ .to = "etc/fonts", .from = "etc/fonts", .how = "fonts.conf without the env's directories and its conf.d include (build.zig, installFontconfig)" },
+         .{ .to = "lib/tcl8.6", .from = "lib/tcl8.6" },
