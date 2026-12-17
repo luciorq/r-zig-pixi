@@ -96,6 +96,31 @@ mechanism on every OS, CPU and target, wasm included.
 | E8 | The BLAS dispatcher's shape (`zigbuild/rblas/dispatch.zig`, 875 lines, Zig, one source for six targets): every exported name is a typed wrapper that tail-calls a slot; the first call fills every slot once (not in a constructor or DllMain), from the provider `R_ZIG_BLAS` names, else the reference BLAS beside it; `r_zig_blas_provider()` reports the choice to `sessionInfo()` (patch 0019). |
 | E9 | ICU reaches even the minimal wheel through libcurl → libpsl → ICU (14 of the wheel's ~49 MiB; pixi.toml `[feature.minimal]`), so dropping ICU from R does not drop it from the product while libcurl is conda-forge's. |
 
+## What we can build ourselves
+
+No dependency is a fixed constraint. The project controls the two
+repositories that build its libraries and compilers, so any package a
+design needs can be built, rebuilt with other options, split, or made
+new, and published on universe:
+
+- **libs-zig-pixi** builds the `zig-*` libraries R and its packages link
+  (static libraries cross-built from one target table; its interface is
+  its `CONTRACT.md`): for example zig-cairo, zig-pango, zig-libiconv,
+  zig-openblas, and whatever ICU, readline, gettext/libintl or libcurl
+  build a design asks for (E9: a libcurl without libpsl, so without ICU;
+  a static ICU, or ICU's data as a file of its own).
+- **flang-pixi** builds the LLVM side: flang-zig, flang-rt-zig, lld-zig,
+  `llvm-openmp` (its `zig_*` builds, which r-zig's libomp comes from) and
+  the wasm Fortran compilers (`flang-zig-wasm32`, `flang-zig-wasm64`). An
+  OpenMP runtime built another way (a stubs build, a runtime without its
+  own copy of a symbol, a build for a dispatcher to bind to) is a recipe
+  change there, not a workaround here.
+
+So a hypothesis that fails only because a dependency is built the wrong
+way is not a dead end: record what the dependency would have to be, and
+the plan can ask the owning session for it. Each repository has its own
+session; requests go to it through the user, and its files are its own.
+
 ## How this relates to upstream R and CRAN
 
 It deviates from how R and CRAN ship: upstream decides capabilities at
@@ -152,7 +177,8 @@ result could differ.
   initialisation state (the binding must happen before any parallel
   region and never change); Windows (libomp vs vcomp names); macOS
   (finding an already-loaded runtime through dyld's image list or
-  `dlopen(RTLD_NOLOAD)`).
+  `dlopen(RTLD_NOLOAD)`). The runtimes it binds to can be built to fit: flang-pixi builds
+  `llvm-openmp`.
 - **C. Keep libomp linked** (today), with documented exceptions for
   embedding (wheels) and the wasm target.
 
@@ -188,7 +214,9 @@ and why it is unsafe.
    wheels and the archives; what is a patch to R.
 3. An implementation outline for the wave that would carry it (the main
    r-zig session owns build.zig, the recipe and the workflows; this
-   session hands over, it does not change them).
+   session hands over, it does not change them), and the list of
+   packages it asks libs-zig-pixi and flang-pixi to build or change,
+   each with the reason and the experiment that showed the need.
 4. Prototypes only in scratch directories or a branch of its own; no
    change to the build files until the user approves the plan.
 
