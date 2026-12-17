@@ -23,7 +23,7 @@ from <env>/Library/zig-libs/<triple>/lib, then their Windows libraries
 archive of <env>/Library/zig-libs/<triple>/lib (libs-zig-pixi's static
 zig-* packages) is linked by its path, as unix's; the lists are the
 static .pc closures (libcurl.pc, icu-coll.pc, libpng16.pc, ...), the
-rest are Windows' own libraries. etc/x64/Makeconf comes from
-../win-common/Makeconf.win.
+rest are Windows' own libraries. etc/x64/Makeconf (etc/Makeconf on aarch64)
+comes from ../win-common/Makeconf.win.
 build.zig checks every file here against the variant table on each
 build, and stops on a mismatch.

@@ -25,7 +25,7 @@ pub const Fixture = struct {
         f.tmp = testing.tmpDir(.{});
         f.warnings = .empty;
         f.echoed = .empty;
-        f.ctx = .{ .io = testing.io, .arena = f.arena.allocator(), .env = &f.env, .os = os, .name = "rzig-test", .warnings = &f.warnings, .echoed = &f.echoed };
+        f.ctx = .{ .io = testing.io, .arena = f.arena.allocator(), .env = &f.env, .host = os, .target = .{ .os = os, .arch = .own }, .name = "rzig-test", .warnings = &f.warnings, .echoed = &f.echoed };
         f.root = try f.tmp.dir.realPathFileAlloc(testing.io, ".", f.arena.allocator());
         if (@import("builtin").os.tag == .windows) f.root = try std.mem.replaceOwned(u8, f.arena.allocator(), f.root, "\\", "/");
         // hermetic: no SDK unless a test provides an xcrun
@@ -94,7 +94,7 @@ pub const Fixture = struct {
 /// <root>/<sub>: lib/gcc/<triple>/<version>/include/c++/<triple>/
 /// (libstdcxx.zig, linux's C++).
 pub fn libstdcxx(f: *Fixture, sub: []const u8, version: []const u8) !void {
-    const triple: []const u8 = switch (f.ctx.arch) {
+    const triple: []const u8 = switch (f.ctx.target.arch) {
         .x86_64 => "x86_64-conda-linux-gnu",
         .aarch64 => "aarch64-conda-linux-gnu",
     };

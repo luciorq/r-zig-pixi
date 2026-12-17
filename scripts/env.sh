@@ -327,6 +327,11 @@ group_ext() { if [ "$1" = compilers ]; then echo tar.xz; else echo "$ARCHIVE_EXT
 # conda-forge convention for non-Python Windows packages and doesn't
 # collide with anything.
 if [ "$OS" = windows ]; then RH=Library/lib/R; else RH=lib/R; fi
+# RARCH: R's R_ARCH, the sub-architecture directory under bin, etc,
+# modules and each package's libs. gnuwin32's WIN=64 gives /x64 on
+# x86_64; R for aarch64 Windows has no sub-architecture (WIN=, CRAN's
+# layout), and unix has none.
+case "$PLAT" in win-64) RARCH=/x64 ;; *) RARCH= ;; esac
 
 BUILD_DIR="$ROOT/build"
 SRC_DIR="$BUILD_DIR/R-$R_VERSION"
@@ -352,7 +357,8 @@ R_HOME_DIR="$PREFIX/$RH"
 # usr/ (make and zip, Windows also busybox-w32 and pkgconf, all built from
 # source; b15 decision ND-D1 a: until build 14 Windows' usr/ was MSYS2's
 # tools, with etc/, MSYS's mount table, and native/, the opt-in native
-# set); Windows'
+# set) and on linux and macOS rcmd/'s pkgconf (R CMD's own tools, beside
+# the base's rcmd/patch; wave 19, W18-MS-D5 a); Windows'
 # binutils are rzig's own names since feat-win-zig-binutils, the base's;
 # extras, cmake/ (Kitware's cmake release archive: bin/cmake and
 # share/cmake-<v>/, feat-extras-group). Only those that exist count: a group's
@@ -362,7 +368,7 @@ TOOLCHAIN_GROUPS="compilers build-tools extras"
 group_dirs() {
   case "$1" in
     compilers) echo "zig flang openmp libstdcxx" ;;
-    build-tools) echo "usr" ;;
+    build-tools) echo "usr rcmd" ;;
     extras) echo "cmake" ;;
     *) echo "error: no toolchain group named '$1'" >&2; return 1 ;;
   esac
@@ -505,7 +511,7 @@ njobs() {
 # (https://cloud.r-project.org: today's CRAN). The stress suite does not
 # read it: today's CRAN by default, as it measures what users meet;
 # stress.R --cran (stress.yaml's cran input) takes a date (b16 T5).
-export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-10}"
+export R_ZIG_CRAN="${R_ZIG_CRAN:-https://packagemanager.posit.co/cran/2026-12-16}"
 
 # macOS deployment target: build.zig's macos_min, rzig's
 # "<arch>-native.13.0". The checks assert every Mach-O is at or below it.

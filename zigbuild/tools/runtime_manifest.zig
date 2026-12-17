@@ -21,7 +21,8 @@
 //!   `@loader_path`-relative; `@loader_path/<name>`. PE: the binary's own
 //!   directory, without regard to case. Then each `search` directory of
 //!   the expect file (the directories R puts on the loader's path:
-//!   R_HOME/lib on unix through ldpaths, R_HOME/bin/x64 on Windows).
+//!   R_HOME/lib on unix through ldpaths, R_HOME/bin/x64 on Windows, and
+//!   R_HOME/bin on aarch64 Windows, which has no sub-architecture).
 //! - `host`: a `host` line of the expect file names it (PE: in any case).
 //! - else an error: the tree does not hold it and the OS does not either.
 //!   So is an ELF name with a `/` (lld records the path it was given for
@@ -38,6 +39,25 @@
 //!   search <dir>                 a directory the loader searches
 //!   id <file> <install name>     a Mach-O binary's install name, exactly
 //!
+//! The glibc floor (`--glibc-floor`): no ELF executable or shared library
+//! (e_type ET_EXEC or ET_DYN) needs a GLIBC symbol version above the
+//! floor R is built for, rzig/floors.zig's glibc:
+//!
+//!   runtime_manifest --glibc-floor [--recipe <recipe.yaml>] [--each]
+//!                    [--list <file>] <path>...
+//!
+//! Each path is a file or a directory (walked; links not followed);
+//! --list adds the paths of a file, one per line. A file's need is the
+//! highest GLIBC_x.y its version needs name (DT_VERNEED, the loader's
+//! table, read from the dynamic segment: a stripped file has it too).
+//! One line per path (--each: per file too), then the highest of all.
+//! With --recipe, its `__glibc >=x.y` run requirement must be the floor
+//! (every such line names the same one). Exit 1 naming each file above
+//! the floor, a file that cannot be read, or a recipe that disagrees.
+//! `--glibc-max` (same arguments) checks no floor and ends with one line,
+//! `glibc max: GLIBC_x.y <file>` (or `glibc max: none`): make-wheel.py's
+//! manylinux tag.
+//!
 //! RUNTIME.json: the OS, the count of binaries, the host libraries and
 //! the tree libraries with the number of binaries naming each, then each
 //! binary with its format, id, rpaths and libraries (class, and the
@@ -46,6 +66,7 @@
 //! Exit 1 on any error (each printed), 2 on usage.
 const std = @import("std");
 const vendor = @import("vendor.zig");
+const floors = @import("rzig/floors.zig");
 const Io = std.Io;
 const Dir = Io.Dir;
 const mem = std.mem;
@@ -55,6 +76,8 @@ pub const Os = vendor.Os;
 const usage =
     \\usage: runtime_manifest <tree> --os linux|macos|windows --expect <file>
     \\                        [--scan <dir>] [--out <RUNTIME.json>]
+    \\       runtime_manifest --glibc-floor|--glibc-max [--recipe <recipe.yaml>]
+    \\                        [--each] [--list <file>] <path>...
     \\
 ;
 
@@ -62,6 +85,8 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(arena);
+    if (args.len > 1 and mem.eql(u8, args[1], "--glibc-floor")) return glibcFloorMain(arena, io, args[2..], false);
+    if (args.len > 1 and mem.eql(u8, args[1], "--glibc-max")) return glibcFloorMain(arena, io, args[2..], true);
     var tree: ?[]const u8 = null;
     var os: ?Os = null;
     var expect_path: ?[]const u8 = null;
@@ -118,6 +143,251 @@ pub fn main(init: std.process.Init) !u8 {
     }
     std.debug.print("{s}", .{usage});
     return 2;
+}
+
+// ---------------------------------------------------------------------------
+// The glibc floor
+
+pub const GlibcVersion = struct {
+    major: u32,
+    minor: u32,
+
+    pub fn order(a: GlibcVersion, b: GlibcVersion) std.math.Order {
+        if (a.major != b.major) return std.math.order(a.major, b.major);
+        return std.math.order(a.minor, b.minor);
+    }
+};
+
+/// floors.zig's glibc
+pub const glibc_floor: GlibcVersion = .{ .major = floors.glibc.major, .minor = floors.glibc.minor };
+
+/// `GLIBC_x.y` or `GLIBC_x.y.z` as x.y; null for any other name
+/// (GLIBC_PRIVATE, GLIBCXX_3.4, ...).
+pub fn parseGlibc(name: []const u8) ?GlibcVersion {
+    const rest = if (mem.startsWith(u8, name, "GLIBC_")) name["GLIBC_".len..] else return null;
+    var it = mem.splitScalar(u8, rest, '.');
+    const major = std.fmt.parseInt(u32, it.next() orelse return null, 10) catch return null;
+    const minor = std.fmt.parseInt(u32, it.next() orelse return null, 10) catch return null;
+    if (it.next()) |patch| _ = std.fmt.parseInt(u32, patch, 10) catch return null;
+    if (it.next() != null) return null;
+    return .{ .major = major, .minor = minor };
+}
+
+/// An ELF executable or shared library (ET_EXEC, ET_DYN): what a loader
+/// loads. Objects and static archives are linked into one of those.
+pub fn loadedElf(b: []const u8) bool {
+    if (vendor.format(b) != .elf or b.len < 18) return false;
+    const t = vendor.int(u16, b, 16) catch return false;
+    return t == 2 or t == 3;
+}
+
+/// The highest GLIBC_x.y an ELF file's version needs name: DT_VERNEED's
+/// Verneed entries (DT_VERNEEDNUM of them) and each one's Vernaux names,
+/// in DT_STRTAB; null when it names none. 64-bit little-endian ELF
+/// (x86_64, aarch64), as elfInfo.
+pub fn glibcNeed(b: []const u8) vendor.Error!?GlibcVersion {
+    const int = vendor.int;
+    if (b.len < 64 or b[4] != 2 or b[5] != 1) return error.Unsupported;
+    const phoff = try int(u64, b, 0x20);
+    const phentsize = try int(u16, b, 0x36);
+    const phnum = try int(u16, b, 0x38);
+    var dyn_off: ?u64 = null;
+    var dyn_size: u64 = 0;
+    var k: u64 = 0;
+    while (k < phnum) : (k += 1) {
+        const ph = phoff + k * phentsize;
+        if (try int(u32, b, ph) == 2) { // PT_DYNAMIC
+            dyn_off = try int(u64, b, ph + 8);
+            dyn_size = try int(u64, b, ph + 32);
+        }
+    }
+    const doff = dyn_off orelse return null;
+    var strtab: ?u64 = null;
+    var verneed: ?u64 = null;
+    var verneednum: u64 = 0;
+    var e: u64 = 0;
+    while (e + 16 <= dyn_size) : (e += 16) {
+        const tag = try int(i64, b, doff + e);
+        const val = try int(u64, b, doff + e + 8);
+        switch (tag) {
+            0 => break, // DT_NULL
+            5 => strtab = val, // DT_STRTAB
+            0x6ffffffe => verneed = val, // DT_VERNEED
+            0x6fffffff => verneednum = val, // DT_VERNEEDNUM
+            else => {},
+        }
+    }
+    const vn_addr = verneed orelse return null;
+    const str_off = try vendor.elfFileOff(b, strtab orelse return error.Truncated);
+    var best: ?GlibcVersion = null;
+    var vn = try vendor.elfFileOff(b, vn_addr);
+    var n: u64 = 0;
+    while (n < verneednum) : (n += 1) {
+        // Elf64_Verneed: vn_version u16, vn_cnt u16, vn_file u32,
+        // vn_aux u32, vn_next u32
+        const cnt = try int(u16, b, vn + 2);
+        var va = vn + try int(u32, b, vn + 8);
+        var j: u64 = 0;
+        while (j < cnt) : (j += 1) {
+            // Elf64_Vernaux: vna_hash u32, vna_flags u16, vna_other u16,
+            // vna_name u32, vna_next u32
+            if (parseGlibc(try vendor.cstr(b, str_off + try int(u32, b, va + 8)))) |v| {
+                if (best == null or v.order(best.?) == .gt) best = v;
+            }
+            const next = try int(u32, b, va + 12);
+            if (next == 0) break;
+            va += next;
+        }
+        const next = try int(u32, b, vn + 12);
+        if (next == 0) break;
+        vn += next;
+    }
+    return best;
+}
+
+/// One loaded ELF file under a path and its need.
+pub const GlibcFile = struct { path: []const u8, need: ?GlibcVersion };
+
+/// The loaded ELF files of a path (a file, or a directory walked without
+/// following links), sorted, each with its need. A file that cannot be
+/// parsed goes to `errors`.
+pub fn glibcScan(arena: mem.Allocator, io: Io, path: []const u8, errors: *std.ArrayList([]const u8)) ![]GlibcFile {
+    var paths: std.ArrayList([]const u8) = .empty;
+    if (Dir.cwd().openDir(io, path, .{ .iterate = true })) |d| {
+        var dir = d;
+        defer dir.close(io);
+        var w = try dir.walk(arena);
+        defer w.deinit();
+        while (try w.next(io)) |e| {
+            if (e.kind != .file) continue;
+            try paths.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ path, try slashes(arena, e.path) }));
+        }
+        mem.sort([]const u8, paths.items, {}, lessThan);
+    } else |_| try paths.append(arena, path);
+    var out: std.ArrayList(GlibcFile) = .empty;
+    for (paths.items) |p| {
+        if (!try hasFormat(io, p, .linux)) continue;
+        const gpa = std.heap.page_allocator;
+        const bytes = Dir.cwd().readFileAlloc(io, p, gpa, .limited(1 << 31)) catch |err| {
+            try errors.append(arena, try std.fmt.allocPrint(arena, "{s}: cannot read: {t}", .{ p, err }));
+            continue;
+        };
+        defer gpa.free(bytes);
+        if (!loadedElf(bytes)) continue;
+        const need = glibcNeed(bytes) catch |err| {
+            try errors.append(arena, try std.fmt.allocPrint(arena, "{s}: cannot read its version needs: {t}", .{ p, err }));
+            continue;
+        };
+        try out.append(arena, .{ .path = p, .need = need });
+    }
+    return out.items;
+}
+
+/// The recipe's one `__glibc >=x.y` (null and a line in `errors` when it
+/// has none, or two different ones).
+pub fn recipeGlibc(arena: mem.Allocator, text: []const u8, errors: *std.ArrayList([]const u8)) !?GlibcVersion {
+    var found: ?GlibcVersion = null;
+    var lines = mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |raw| {
+        const line = mem.trim(u8, raw, " \t\r");
+        const rest = if (mem.startsWith(u8, line, "- __glibc >=")) mem.trim(u8, line["- __glibc >=".len..], " ") else continue;
+        const end = mem.indexOfAny(u8, rest, " ,#") orelse rest.len;
+        const v = parseGlibc(try std.fmt.allocPrint(arena, "GLIBC_{s}", .{rest[0..end]})) orelse {
+            try errors.append(arena, try std.fmt.allocPrint(arena, "the recipe's `{s}`: not __glibc >=x.y", .{line}));
+            return null;
+        };
+        if (found) |f| if (f.order(v) != .eq) {
+            try errors.append(arena, try std.fmt.allocPrint(arena, "the recipe names two glibc floors, {d}.{d} and {d}.{d}", .{ f.major, f.minor, v.major, v.minor }));
+            return null;
+        };
+        found = v;
+    }
+    if (found == null) try errors.append(arena, try arena.dupe(u8, "the recipe has no `- __glibc >=x.y` run requirement"));
+    return found;
+}
+
+fn glibcFloorMain(arena: mem.Allocator, io: Io, args: []const []const u8, max_only: bool) !u8 {
+    var paths: std.ArrayList([]const u8) = .empty;
+    var recipe: ?[]const u8 = null;
+    var each = false;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a = args[i];
+        if (mem.eql(u8, a, "--each")) {
+            each = true;
+        } else if (mem.eql(u8, a, "--recipe") or mem.eql(u8, a, "--list")) {
+            if (i + 1 >= args.len) break;
+            i += 1;
+            if (mem.eql(u8, a, "--recipe")) {
+                recipe = args[i];
+                continue;
+            }
+            const text = Dir.cwd().readFileAlloc(io, args[i], arena, .limited(1 << 24)) catch |err| {
+                std.debug.print("error: cannot read {s}: {t}\n", .{ args[i], err });
+                return 1;
+            };
+            var lines = mem.splitScalar(u8, text, '\n');
+            while (lines.next()) |l| {
+                const t = mem.trimEnd(u8, l, "\r");
+                if (t.len > 0) try paths.append(arena, t);
+            }
+        } else if (a.len > 0 and a[0] != '-') {
+            try paths.append(arena, a);
+        } else {
+            std.debug.print("{s}", .{usage});
+            return 2;
+        }
+    }
+    if (i < args.len or paths.items.len == 0) {
+        std.debug.print("{s}", .{usage});
+        return 2;
+    }
+    const floor = glibc_floor;
+    var errors: std.ArrayList([]const u8) = .empty;
+    if (recipe) |r| {
+        const text = Dir.cwd().readFileAlloc(io, r, arena, .limited(1 << 24)) catch |err| {
+            std.debug.print("error: cannot read {s}: {t}\n", .{ r, err });
+            return 1;
+        };
+        if (try recipeGlibc(arena, text, &errors)) |v| if (v.order(floor) != .eq)
+            try errors.append(arena, try std.fmt.allocPrint(arena, "{s} declares __glibc >={d}.{d}, floors.zig builds for {d}.{d}", .{ r, v.major, v.minor, floor.major, floor.minor }));
+    }
+    std.debug.print("glibc floor: GLIBC_{d}.{d} (floors.zig){s}{s}\n", .{ floor.major, floor.minor, if (recipe != null) ", the recipe's __glibc checked against it: " else "", recipe orelse "" });
+    var n_all: usize = 0;
+    var worst: ?GlibcFile = null;
+    for (paths.items) |p| {
+        const files = try glibcScan(arena, io, p, &errors);
+        var top: ?GlibcFile = null;
+        for (files) |f| {
+            const v = f.need orelse continue;
+            if (top == null or v.order(top.?.need.?) == .gt) top = f;
+            if (!max_only and v.order(floor) == .gt)
+                try errors.append(arena, try std.fmt.allocPrint(arena, "{s} needs GLIBC_{d}.{d} > {d}.{d}", .{ f.path, v.major, v.minor, floor.major, floor.minor }));
+            if (each) std.debug.print("  {s}: GLIBC_{d}.{d}\n", .{ f.path, v.major, v.minor });
+        }
+        n_all += files.len;
+        if (files.len == 1 and mem.eql(u8, files[0].path, p)) {
+            if (files[0].need) |v| {
+                if (worst == null or v.order(worst.?.need.?) == .gt) worst = files[0];
+                std.debug.print("glibc floor: {s}: GLIBC_{d}.{d}\n", .{ p, v.major, v.minor });
+            } else std.debug.print("glibc floor: {s}: no GLIBC version\n", .{p});
+        } else if (top) |t| {
+            if (worst == null or t.need.?.order(worst.?.need.?) == .gt) worst = t;
+            std.debug.print("glibc floor: {s}: {d} ELF executables and shared libraries, highest GLIBC_{d}.{d} ({s})\n", .{ p, files.len, t.need.?.major, t.need.?.minor, t.path });
+        } else std.debug.print("glibc floor: {s}: {d} ELF executables and shared libraries, no GLIBC version\n", .{ p, files.len });
+    }
+    for (errors.items) |e| std.debug.print("error: {s}\n", .{e});
+    if (max_only) {
+        // one line for a caller to read (make-wheel.py's wheel tag)
+        if (worst) |w|
+            std.debug.print("glibc max: GLIBC_{d}.{d} {s}\n", .{ w.need.?.major, w.need.?.minor, w.path })
+        else
+            std.debug.print("glibc max: none\n", .{});
+    } else if (worst) |w|
+        std.debug.print("== glibc floor: {d} files, highest GLIBC_{d}.{d} ({s}), floor {d}.{d}{s}\n", .{ n_all, w.need.?.major, w.need.?.minor, w.path, floor.major, floor.minor, if (errors.items.len == 0) ": ok" else "" })
+    else
+        std.debug.print("== glibc floor: {d} files, none names a GLIBC version\n", .{n_all});
+    return if (errors.items.len == 0) 0 else 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -828,4 +1098,94 @@ test "Windows: the binary's directory and R_HOME/bin/x64 in any case, system DLL
     });
     const bad = try build(a, io, tree, "", .windows, expect);
     try expectErrors(bad, &.{"VCRUNTIME140.dll is neither"});
+}
+
+test "parseGlibc: GLIBC_x.y and x.y.z; other version names are none" {
+    try testing.expectEqual(GlibcVersion{ .major = 2, .minor = 17 }, parseGlibc("GLIBC_2.17").?);
+    try testing.expectEqual(GlibcVersion{ .major = 2, .minor = 2 }, parseGlibc("GLIBC_2.2.5").?);
+    try testing.expectEqual(null, parseGlibc("GLIBC_PRIVATE"));
+    try testing.expectEqual(null, parseGlibc("GLIBCXX_3.4.21"));
+    try testing.expectEqual(null, parseGlibc("GLIBC_2"));
+    try testing.expect((GlibcVersion{ .major = 2, .minor = 28 }).order(.{ .major = 2, .minor = 17 }) == .gt);
+    try testing.expect((GlibcVersion{ .major = 3, .minor = 0 }).order(.{ .major = 2, .minor = 40 }) == .gt);
+}
+
+test "recipeGlibc: one __glibc >=x.y, the same on every line" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var errors: std.ArrayList([]const u8) = .empty;
+    try testing.expectEqual(GlibcVersion{ .major = 2, .minor = 17 }, (try recipeGlibc(a, "run:\r\n  - if: linux\n    then:\n      - __glibc >=2.17\n", &errors)).?);
+    try testing.expectEqual(null, try recipeGlibc(a, "  - __glibc >=2.17\n  - __glibc >=2.28\n", &errors));
+    try testing.expectEqual(null, try recipeGlibc(a, "  - __osx >=13.0\n", &errors));
+    try testing.expectEqual(@as(usize, 2), errors.items.len);
+}
+
+test "glibcNeed: zig-built fixtures (rzig/test.sh builds them into RUNTIME_MANIFEST_GLIBC_FIXTURES)" {
+    // x86_64-2.17.so: clock_gettime and memcpy (GLIBC_2.17, GLIBC_2.14);
+    // x86_64-2.17.exe: the same, an executable; x86_64-2.28.so: statx
+    // (GLIBC_2.28); aarch64-2.17.so: clock_gettime (aarch64's first
+    // version, 2.17); x86_64.o: an object, not loaded, so not counted
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = testing.io;
+    const dir = std.process.Environ.getAlloc(testing.environ, a, "RUNTIME_MANIFEST_GLIBC_FIXTURES") catch return error.SkipZigTest;
+    var errors: std.ArrayList([]const u8) = .empty;
+    const files = try glibcScan(a, io, dir, &errors);
+    try testing.expectEqual(@as(usize, 0), errors.items.len);
+    const want = [_]struct { []const u8, GlibcVersion }{
+        .{ "aarch64-2.17.so", .{ .major = 2, .minor = 17 } },
+        .{ "x86_64-2.17.exe", .{ .major = 2, .minor = 17 } },
+        .{ "x86_64-2.17.so", .{ .major = 2, .minor = 17 } },
+        .{ "x86_64-2.28.so", .{ .major = 2, .minor = 28 } },
+    };
+    try testing.expectEqual(want.len, files.len);
+    for (want, files) |w, f| {
+        try testing.expectEqualStrings(w[0], std.fs.path.basename(f.path));
+        try testing.expectEqual(w[1], f.need.?);
+    }
+    // a file named directly is scanned as itself
+    const one = try glibcScan(a, io, try std.fmt.allocPrint(a, "{s}/x86_64-2.28.so", .{dir}), &errors);
+    try testing.expectEqual(@as(usize, 1), one.len);
+    try testing.expectEqual(GlibcVersion{ .major = 2, .minor = 28 }, one[0].need.?);
+}
+
+test "glibcNeed: an ELF with no dynamic segment needs none; a 32-bit or big-endian one is unsupported" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var b: [64]u8 = @splat(0);
+    @memcpy(b[0..4], "\x7fELF");
+    b[4] = 2;
+    b[5] = 1;
+    b[16] = 3; // ET_DYN
+    try testing.expect(loadedElf(&b));
+    try testing.expectEqual(null, try glibcNeed(&b));
+    b[16] = 1; // ET_REL
+    try testing.expect(!loadedElf(&b));
+    b[4] = 1;
+    try testing.expectError(error.Unsupported, glibcNeed(&b));
+}
+
+test "Windows aarch64: R_HOME/bin, no sub-architecture, with the expect file's search lines" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try testTree(io, tmp.dir, &.{
+        .{ "Library/lib/R/bin/R.dll", try vendor.testPe(a, &.{ "Rblas.dll", "KERNEL32.dll" }, &.{"libomp.dll"}) },
+        .{ "Library/lib/R/bin/Rblas.dll", try vendor.testPe(a, &.{"KERNEL32.dll"}, &.{}) },
+        .{ "Library/lib/R/bin/libomp.dll", try vendor.testPe(a, &.{"KERNEL32.dll"}, &.{}) },
+        .{ "Library/lib/R/modules/internet.dll", try vendor.testPe(a, &.{ "R.dll", "WINHTTP.dll" }, &.{}) },
+        .{ "Library/lib/R/library/stats/libs/stats.dll", try vendor.testPe(a, &.{ "R.dll", "Rblas.dll" }, &.{}) },
+    });
+    const expect = try parseExpect(a, @embedFile("runtime-expect/windows.txt"));
+    const tree = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const m = try build(a, io, tree, "", .windows, expect);
+    try expectErrors(m, &.{});
+    try testing.expectEqual(5, m.files.items.len);
+    for (m.files.items) |f| for (f.deps) |d| if (d.class == .tree)
+        try testing.expect(mem.startsWith(u8, d.at.?, "Library/lib/R/bin/"));
 }

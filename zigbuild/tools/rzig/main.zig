@@ -165,7 +165,8 @@
 //!   RZIG_OS=linux|macos|windows  with RZIG_PRINT_ARGV only: apply that
 //!                      OS's rewriting (what the shims' `uname -s` chose),
 //!                      so every OS's branches can be checked from one
-//!                      machine. Ignored otherwise.
+//!                      machine: the target's OS and the host's run-time
+//!                      conventions (Ctx.native). Ignored otherwise.
 //!   RZIG_XCRUN=<path>  with RZIG_PRINT_ARGV only: what to run in place of
 //!                      /usr/bin/xcrun for the macOS SDK.
 const std = @import("std");
@@ -175,6 +176,7 @@ const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const stdio = @import("stdio.zig");
 const compiler = @import("compiler.zig");
+const core = @import("zig_toolchain_core");
 const fortran = @import("fortran.zig");
 const ar = @import("ar.zig");
 const find_zig = @import("find_zig.zig");
@@ -287,6 +289,14 @@ pub fn main(init: std.process.Init) !u8 {
     }
 
     const arg0 = args[0];
+    // A fixed address space for zig when the build asks for reproducible
+    // output, SOURCE_DATE_EPOCH set and not empty (release builds set it,
+    // everyday builds do not): zig-toolchain-core's address_space (libs
+    // S8-F59, W19-ASLR2). zig 0.17.1's register choice depends on
+    // addresses for some inputs. Linux only; the flag passes to every
+    // program rzig execs or spawns, zig and flang, in every mode
+    // (`rzig build` too). A refusal (seccomp) leaves ASLR on.
+    _ = core.address_space.apply(init.environ_map.get("SOURCE_DATE_EPOCH"));
     // patch: the applet by its name (patch_applet.zig)
     if (mem.eql(u8, toolName(arg0), "patch")) return patch_applet.run(io, arena, init.environ_map, arg0, args[1..]);
     // the name without directory or extension (gcc.exe is gcc)
@@ -306,7 +316,6 @@ pub fn main(init: std.process.Init) !u8 {
                 .io = io,
                 .arena = arena,
                 .env = init.environ_map,
-                .os = Ctx.Os.host,
                 .name = "rzig",
                 .self_exe = selfExe(io, arena, arg0),
             };
@@ -333,7 +342,6 @@ pub fn main(init: std.process.Init) !u8 {
         .io = io,
         .arena = arena,
         .env = env,
-        .os = Ctx.Os.host,
         .name = t.shimName(),
         .self_exe = selfExe(io, arena, arg0),
         .quiet = quiet(t),
@@ -341,10 +349,12 @@ pub fn main(init: std.process.Init) !u8 {
     const dry_run = ctx.on("RZIG_PRINT_ARGV");
     ctx.dry_run = dry_run;
     if (dry_run) {
-        if (env.get("RZIG_OS")) |v| ctx.os = std.meta.stringToEnum(Ctx.Os, v) orelse {
+        // the target's OS, and the host's with it: rzig built on and for
+        // that OS, as on the six platforms (Ctx.native)
+        if (env.get("RZIG_OS")) |v| ctx.native(std.meta.stringToEnum(Ctx.Os, v) orelse {
             std.debug.print("rzig: RZIG_OS must be linux, macos or windows, not '{s}'\n", .{v});
             return 2;
-        };
+        });
         if (env.get("RZIG_XCRUN")) |v| ctx.xcrun = v;
     }
     // a variable rzig no longer reads, set: what replaces it, once
@@ -466,8 +476,8 @@ pub fn main(init: std.process.Init) !u8 {
         ctx.warn("self {s}", .{ctx.self_exe orelse "(unknown)"});
         for (try environment.list(&ctx)) |e| ctx.warn("environment {s}{s}", .{ e.dir, if (e.conda) " (conda)" else if (e.zig_libs) " (zig-libs)" else "" });
         // the switch (envlibs.zig), when it changes anything (b16 T9)
-        if (envlibs.on(&ctx)) ctx.warn("note: {s} on: no zig-libs{s}", .{ envlibs.variable, if (ctx.os == .linux) ", C++ with libstdc++" else "" });
-        if (ctx.os == .windows and ctx.on(envlibs.variable)) ctx.warn("note: {s} is ignored on Windows", .{envlibs.variable});
+        if (envlibs.on(&ctx)) ctx.warn("note: {s} on: no zig-libs{s}", .{ envlibs.variable, if (ctx.target.os == .linux) ", C++ with libstdc++" else "" });
+        if (ctx.target.os == .windows and ctx.on(envlibs.variable)) ctx.warn("note: {s} is ignored on Windows", .{envlibs.variable});
         // and its cache: an empty cache where a harness looks says
         // nothing unless this is the directory (verify-helpers.sh's
         // rzig_cache_odd)
@@ -510,7 +520,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
     // macOS: a link spawned and waited for, then its output's binds
     // checked (bindcheck.zig, b16 T2): exec would leave no one to check
-    if (ctx.os == .macos and (t == .cc or t == .cxx or t == .fc)) {
+    if (ctx.target.os == .macos and (t == .cc or t == .cxx or t == .fc)) {
         const words: ?[]const []const u8 = switch (cmd) {
             .zig => |z| z,
             .steps => |st| lastZig(st.steps),

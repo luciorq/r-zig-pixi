@@ -95,8 +95,8 @@ pub fn command(ctx: *Ctx, caller: Args) !Ctx.Command {
 /// -mmacosx-version-min wins (flang takes the last).
 fn flangPre(ctx: *Ctx) !Args {
     var out: std.ArrayList([]const u8) = .empty;
-    if (rzig_target.flang(ctx.os, ctx.arch)) |t| try out.append(ctx.arena, try ctx.fmt("--target={s}", .{t}));
-    if (ctx.os == .macos) try out.append(ctx.arena, floors.macos_min_flag);
+    if (rzig_target.flang(ctx.target.os, ctx.target.arch)) |t| try out.append(ctx.arena, try ctx.fmt("--target={s}", .{t}));
+    if (ctx.target.os == .macos) try out.append(ctx.arena, floors.macos_min_flag);
     return out.items;
 }
 
@@ -166,7 +166,7 @@ fn modulesFlag(ctx: *Ctx, flang: []const u8) !Args {
 /// The zig link of `args`: as zig-cc links, less what zig cc refuses
 /// (`link_refused`), with the runtime.
 fn zigLink(ctx: *Ctx, args: Args) !Args {
-    return compiler.argv(ctx, .c, try mem.concat(ctx.arena, []const u8, &.{ try drop(ctx, args, &link_refused), flibs(ctx.os) }));
+    return compiler.argv(ctx, .c, try mem.concat(ctx.arena, []const u8, &.{ try drop(ctx, args, &link_refused), flibs(ctx.target.os) }));
 }
 
 /// Fortran's options that zig cc refuses on a link, measured (phase 6's
@@ -270,8 +270,8 @@ fn drop(ctx: *Ctx, args: Args, list: []const Refused) !Args {
 /// autoconf's AC_FC_LIBRARY_LDFLAGS reads the line zig links with (ld.lld;
 /// macOS: `zig ld`).
 fn split(ctx: *Ctx, flang: []const u8, pre: Args, caller: Args) !Ctx.Command {
-    var root = tmpRoot(ctx.os, ctx.env, caller);
-    if (ctx.os == .windows) root = try mem.replaceOwned(u8, ctx.arena, root, "\\", "/");
+    var root = tmpRoot(ctx.host, ctx.env, caller);
+    if (ctx.host == .windows) root = try mem.replaceOwned(u8, ctx.arena, root, "\\", "/");
     const tmp = if (ctx.dry_run) try ctx.fmt("{s}/rzig-fc-dryrun", .{root}) else blk: {
         var r: [8]u8 = undefined;
         ctx.io.random(&r);
@@ -481,13 +481,13 @@ test "compiles, -E, -fsyntax-only and probes: flang with the caller's arguments,
     };
     const m = try modulesFlang(&f);
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        c.os = os;
+        c.native(os);
         for (reads) |call| try expectProgram(cat(&f, &.{ &.{m.fc}, fpre(os), call, m.flag }), try command(c, call));
         for (others) |call| try expectProgram(cat(&f, &.{ &.{m.fc}, fpre(os), call }), try command(c, call));
     }
     // the runtime's -l words never reach flang, which links nothing here
     // (Q9): a gcc Makevars' PKG_LIBS on a compile line
-    c.os = .linux;
+    c.native(.linux);
     try expectProgram(cat(&f, &.{ &.{ m.fc, fl_linux, "-c", "a.f", "-o", "a.o", "-lm" }, m.flag }), try command(c, &.{ "-c", "a.f", "-o", "a.o", "-lgfortran", "-lm", "-lquadmath", "-lflang_rt.runtime" }));
     // a flang with no modules directory beside it: no flag
     const fc = try plainFlang(&f);
@@ -502,7 +502,7 @@ test "every link of objects goes through zig, executables too, less what zig cc 
     const c = &f.ctx;
     _ = try plainFlang(&f);
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        c.os = os;
+        c.native(os);
         const fl = flibs(os);
         const links = [_][2]Args{
             // an executable of objects: was flang's own driver's link
@@ -523,7 +523,7 @@ test "every link of objects goes through zig, executables too, less what zig cc 
         for (links) |l| try expectZig(try zigCc(&f, cat(&f, &.{ l[1], fl })), try command(c, l[0]));
     }
     // Windows: gcc's .exe on the executable (compiler.zig, windows.exeSuffix)
-    c.os = .windows;
+    c.native(.windows);
     const z = (try command(c, &.{ "-o", "prog", "a.o" })).zig;
     try testing.expect(for (z) |x| {
         if (mem.eql(u8, x, "prog.exe")) break true;
@@ -650,7 +650,7 @@ test "a split on macOS and Windows: R's target and the floor on each compile; li
         try command(c, cat(&f, &.{ refused, &.{ "-o", "x", "a.f90" } })),
     );
     // Windows' SHLIB line: TEMP's directory, `/` only
-    c.os = .windows;
+    c.native(.windows);
     const w0 = "C:/Users/u/Temp/rzig-fc-dryrun/0-a.o";
     const win: Args = &.{ "-shared", "-s", "-static-libgcc", "-static-libstdc++", "-shared-libgcc", "-static-pie", "-mwindows", "-mconsole", "-municode", "-mthreads" };
     try expectSplit(
@@ -670,14 +670,14 @@ test "Windows: flang's --target and zig's -target name R's arch, x86_64 and aarc
     try f.env.put("TEMP", "C:/t");
     const fc = try plainFlang(&f);
     for ([_]rzig_target.Arch{ .x86_64, .aarch64 }, [_][]const u8{ "x86_64", "aarch64" }) |arch, a| {
-        c.arch = arch;
+        c.target.arch = arch;
         const fl = f.fmt("--target={s}-w64-windows-gnu", .{a});
         try expectProgram(&.{ fc, fl, "-O2", "-c", "a.f90", "-o", "a.o" }, try command(c, &.{ "-O2", "-c", "a.f90", "-o", "a.o" }));
         // a split: the compile and zig's link, each for R's arch
         const st = (try command(c, &.{ "-shared", "-o", "p.dll", "a.f90" })).steps;
         try expectArgs(&.{ fc, fl, "-shared", "-Qunused-arguments", "-c", "a.f90", "-o", "C:/t/rzig-fc-dryrun/0-a.o" }, st.steps[0].program);
         const link = st.steps[1].zig;
-        try expectArgs(&.{ "-target", f.fmt("{s}-windows-gnu", .{a}) }, link[5..7]);
+        try expectArgs(&.{ "-target", f.fmt("{s}-windows-gnu", .{a}) }, link[6..8]);
     }
     _ = f.takeWarnings();
 }
@@ -749,7 +749,7 @@ test "linux: a shared link of objects goes through zig cc, as zig-cc's, with the
     const fini = f.path("env/lib/R/bin/toolchain/dso_fini.o");
     const l = f.fmt("-L{s}", .{f.path("env/lib")});
     const rp = f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")});
-    const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
+    const pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target };
     // R CMD SHLIB under USE_FC_TO_LINK: $(SHLIB_FCLD) $(SHLIB_FCLDFLAGS)
     // $(LIBR0) $(LDFLAGS) -o pkg.so <objects> $(PKG_LIBS) $(SHLIB_LIBADD)
     try expectZig(
@@ -789,11 +789,11 @@ test "macOS: the shared link has the target, the SDK and the runtime; -dynamicli
     // second one dropped (darwin.dedupLibs), the SDK's -L last; no -g, no
     // object with debug info: --strip-debug (compiler.sharedRules)
     try expectZig(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm", a, "-Wl,--strip-debug", "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm", a, "-Wl,--strip-debug", "-L/SDK/usr/lib" },
         try command(c, &.{ "-dynamiclib", "-Wl,-headerpad_max_install_names", "-undefined", "dynamic_lookup", "-L/r/lib", "-o", "p.so", "a.o", "-lflangish", "-lm" }),
     );
     try expectZig(
-        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", "-L/SDK/usr/lib" },
+        &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-dynamiclib", "-o", "p.so", "a.o", a, "-lm", "-Wl,--strip-debug", "-L/SDK/usr/lib" },
         try command(c, &.{ "-dynamiclib", "-o", "p.so", "a.o" }),
     );
 }
@@ -811,7 +811,7 @@ test "Windows: the shared link resolves -l to import libraries, adds the runtime
     // then a DLL's default system libraries (windows.defaultLibs) and a C
     // link's unwinder (windows.unwinder)
     try expectZig(
-        &.{ "cc", "-fno-sanitize=undefined", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
+        &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", rzig_target.zig(.windows, .own).?, windows.iec_60559_types, "-Xlinker", "--out-implib=pkg.dll.rzig.lib", "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, f.path("d/libz.dll.a"), a, "-Wl,-Brepro", "-lws2_32", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0", "-lunwind" },
         try command(c, &.{ "-shared", "-O2", "-s", "-static-libgcc", "-o", "pkg.dll", "tmp.def", "a.o", l, "-lz" }),
     );
 }
@@ -830,11 +830,11 @@ test "no flang: nothing runs, the compilers group's text, on every OS" {
         try testing.expectEqualStrings(msg, f.takeWarnings());
     }
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        c.os = os;
+        c.native(os);
         try testing.expectError(error.NoFlang, command(c, &.{ "-c", "a.f" }));
         try testing.expectEqualStrings(msg, f.takeWarnings());
     }
-    c.os = .macos;
+    c.native(.macos);
     // a file named flang that is not executable is no flang
     if (builtin.os.tag != .windows) {
         try f.touch("bin/flang");

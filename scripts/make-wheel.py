@@ -39,7 +39,8 @@ phase 4; b15-wheel W4, W6):
   the R tree's. On macOS and Windows no files. PyPI has no Fortran
   compiler.
 - `r-zig-build-tools`: the toolchain tree's usr/ (unix: GNU make and
-  Info-ZIP zip, b15-native WD11; its SOURCES and LICENSES/), under the
+  Info-ZIP zip, b15-native WD11; its SOURCES and LICENSES/) and on unix
+  its rcmd/ (pkgconf, R CMD's own tool; wave 19), under the
   licences its SOURCES names (PHASE4 open point E a; b15-wheel W3: one
   rule on every OS).
 - `r-zig-extras`: no files; it requires PyPI's `cmake` (b15-wheel W4,
@@ -67,8 +68,11 @@ ziglang marks its repackagings. `--version` overrides it. This R's
 earlier wheels for the same platform are removed from the out dir first.
 
 The platform tag is computed from the binaries, not assumed: on Linux the
-highest GLIBC_x.y symbol version any ELF file references (manylinux_x_y;
-the zig build targets 2.17, which is also manylinux2014), on macOS the
+highest GLIBC_x.y symbol version any ELF file needs (manylinux_x_y; the
+zig build targets 2.17, which is also manylinux2014), read by
+runtime_manifest --glibc-max (zigbuild/tools/runtime_manifest.zig, the
+glibc floor checks' reader; zig from ZIG_BIN, the toolchain tree, PATH or
+PyPI's ziglang), on macOS the
 highest LC_BUILD_VERSION/LC_VERSION_MIN_MACOSX minimum any Mach-O file
 declares. One tag set, from r-zig's, r-zig-build-tools' and
 r-zig-recommended's files together, for all six wheels (B29): make alone
@@ -92,8 +96,10 @@ win_amd64 or win_arm64, from the machine field of the PE files of the R
 tree and the build tools: one machine (since build 15 the build tools
 are busybox-w32, GNU make, zip and pkgconf built with zig for the
 platform, b15-native ND-10; MSYS2's x86_64 programs until then). The
-tree is recognised by its Library/lib/R/bin/x64/R.dll, not by the host,
-so a Windows tree (a CI artifact) can be wrapped on linux too.
+tree is recognised by its R.dll, Library/lib/R/bin/x64/R.dll on win-64
+and Library/lib/R/bin/R.dll on win-arm64 (R's R_ARCH: aarch64 R has no
+sub-architecture, as CRAN's), not by the host, so a Windows tree (a CI
+artifact) can be wrapped on linux too.
 r-zig-build-tools takes the build-tools group's usr/, on Windows with
 rzig as usr/bin/dlltool.exe (the toolchain build's installDlltool). The
 Windows tree has no ssl/cacert.pem to check (wheel-test-windows.py makes
@@ -115,9 +121,12 @@ import io
 import os
 import platform
 import re
+import shutil
 import stat
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -141,6 +150,10 @@ TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in 
 # had it): r-zig's MIT text covers it, as it covers the launcher and
 # cygpath
 TOOLCHAIN_USR = TOOLCHAIN_PREFIX + "usr/"
+# and on linux and macOS the build-tools group's rcmd/ (pkgconf as
+# pkgconf and pkg-config, its SOURCES and LICENSES/; wave 19, W18-MS-D5
+# a): R CMD's own tools, beside the R tree's rcmd/patch (rzig, r-zig's)
+TOOLCHAIN_RCMD = TOOLCHAIN_PREFIX + "rcmd/"
 # rzig's names in the R tree's R_HOME/bin/toolchain on Windows
 # (verify-helpers.sh's rzig_names) and the link object beside them
 # (link_object: win-64's cfguard.o, win-arm64's clear_cache.o)
@@ -224,52 +237,40 @@ def die(msg: str) -> None:
 # platform tag
 # --------------------------------------------------------------------------
 
-ELF_MAGIC = b"\x7fELF"
 MACHO_MAGIC_64 = b"\xcf\xfa\xed\xfe"  # MH_MAGIC_64, little-endian (arm64/x86_64)
-GLIBC_RE = re.compile(rb"GLIBC_(\d+)\.(\d+)(?:\.\d+)?")
 LC_VERSION_MIN_MACOSX = 0x24
 LC_BUILD_VERSION = 0x32
 
 
-SHT_GNU_VERNEED = 0x6FFFFFFE
-
-
-def glibc_requirement(data: bytes) -> tuple[int, int] | None:
-    """Highest GLIBC_x.y symbol version an ELF file needs.
-
-    Read from the version-needs section (.gnu.version_r) — what `objdump
-    -T` and auditwheel look at. Not a regex over the whole file: binutils'
-    own nm carries "GLIBC_2.36" as plain data (its DT_RELR handling), which
-    would claim a glibc 2.36 floor for a tool that needs 2.14. Only
-    little-endian ELF64 (x86_64, aarch64) is parsed; anything else, or a
-    file without section headers, falls back to that regex, which can only
-    over-state the requirement.
-    """
-    if data[4:6] == b"\x02\x01":  # ELFCLASS64, ELFDATA2LSB
-        shoff = struct.unpack_from("<Q", data, 0x28)[0]
-        shentsize, shnum = struct.unpack_from("<HH", data, 0x3A)
-        if shoff and shnum and shoff + shnum * shentsize <= len(data):
-            sections = [struct.unpack_from("<IIQQQQII", data, shoff + i * shentsize) for i in range(shnum)]
-            versions = []
-            for _name, sh_type, _flags, _addr, off, _size, link, count in sections:
-                if sh_type != SHT_GNU_VERNEED:
-                    continue
-                stroff = sections[link][4]
-                vn = off
-                for _ in range(count):  # sh_info = number of Verneed entries
-                    _ver, cnt, _file, aux, nxt = struct.unpack_from("<HHIII", data, vn)
-                    va = vn + aux
-                    for _ in range(cnt):
-                        _hash, _flg, _other, name, vnxt = struct.unpack_from("<IHHII", data, va)
-                        end = data.index(b"\0", stroff + name)
-                        m = GLIBC_RE.fullmatch(data[stroff + name:end])
-                        if m:
-                            versions.append((int(m.group(1)), int(m.group(2))))
-                        va += vnxt
-                    vn += nxt
-            return max(versions) if versions else None
-    versions = [(int(a), int(b)) for a, b in GLIBC_RE.findall(data)]
-    return max(versions) if versions else None
+def glibc_max(paths: list[str], tc_prefix: str) -> tuple[tuple[int, int] | None, str | None]:
+    """The highest GLIBC_x.y any of the ELF files `paths` needs, and that
+    file: runtime_manifest's reader (zigbuild/tools/runtime_manifest.zig
+    --glibc-max: each file's version needs, DT_VERNEED), the one the glibc
+    floor checks use. zig: ZIG_BIN, else the toolchain tree's, else PATH's,
+    else PyPI's ziglang."""
+    tc_zig = os.path.join(tc_prefix, "lib", "R", "bin", "toolchain", "zig", "zig")
+    if os.environ.get("ZIG_BIN"):
+        zig = [os.environ["ZIG_BIN"]]
+    elif os.path.isfile(tc_zig):
+        zig = [tc_zig]
+    elif shutil.which("zig"):
+        zig = [shutil.which("zig")]
+    else:
+        zig = [sys.executable, "-m", "ziglang"]
+    with tempfile.TemporaryDirectory() as tmp:
+        lst = os.path.join(tmp, "elf.txt")
+        with open(lst, "w", encoding="utf-8") as f:
+            f.write("".join(p + "\n" for p in paths))
+        r = subprocess.run(zig + ["run", os.path.join("zigbuild", "tools", "runtime_manifest.zig"), "--",
+                                  "--glibc-max", "--list", lst], cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"runtime_manifest --glibc-max failed ({r.returncode}):\n{r.stderr}")
+    m = re.search(r"^glibc max: (?:GLIBC_(\d+)\.(\d+) (.+)|none)$", r.stderr, re.M)
+    if not m:
+        die(f"no `glibc max:` line from runtime_manifest --glibc-max:\n{r.stderr}")
+    if m.group(1) is None:
+        return None, None
+    return (int(m.group(1)), int(m.group(2))), m.group(3)
 
 
 def macos_min_version(data: bytes) -> tuple[int, int] | None:
@@ -329,16 +330,16 @@ def windows_tags(files: list[tuple[str, bytes]]) -> list[str]:
     return [tag]
 
 
-def platform_tags(files: list[tuple[str, bytes]]) -> list[str]:
+def platform_tags(files: list[tuple[str, bytes]], elf_paths: list[str], tc_prefix: str) -> list[str]:
+    """`files` for macOS; on Linux `elf_paths`, the same files' paths on
+    disk, which runtime_manifest reads."""
     system, machine = platform.system(), platform.machine()
     if system == "Linux":
         arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(machine, machine)
         need, worst = (2, 5), None
-        for rel, data in files:
-            if data[:4] == ELF_MAGIC:
-                v = glibc_requirement(data)
-                if v and v > need:
-                    need, worst = v, rel
+        v, f = glibc_max(elf_paths, tc_prefix)
+        if v and v > need:
+            need, worst = v, f
         print(f"make-wheel: highest glibc requirement GLIBC_{need[0]}.{need[1]} ({worst})")
         tags = [f"manylinux_{need[0]}_{need[1]}_{arch}"]
         # PEP 600 aliases for the legacy names pip < 20.3 still looks for
@@ -362,7 +363,7 @@ def platform_tags(files: list[tuple[str, bytes]]) -> list[str]:
         if major >= 11 and minor > 0:
             major, minor = major + 1, 0
         return [f"macosx_{major}_{minor}_{arch}"]
-    die(f"no wheel platform tag for {system} (a Windows tree is recognised by its Library/lib/R/bin/x64/R.dll)")
+    die(f"no wheel platform tag for {system} (a Windows tree is recognised by its Library/lib/R/bin/x64/R.dll or Library/lib/R/bin/R.dll)")
     return []
 
 
@@ -652,8 +653,8 @@ setup, also from a venv that is not activated. """ + TOOLCHAIN_LINE,
 Everything the [`r-zig`](https://pypi.org/project/r-zig/) wheel (R
 {r_version}) needs to compile packages: r-zig-compilers (the PyPI
 [`ziglang`](https://pypi.org/project/ziglang/) package as the C/C++
-compiler), r-zig-build-tools (GNU make and zip; on Windows also
-busybox-w32's sh and tools and pkgconf) and r-zig-extras (the PyPI
+compiler), r-zig-build-tools (GNU make, zip and pkgconf; on Windows
+also busybox-w32's sh and tools) and r-zig-extras (the PyPI
 [`cmake`](https://pypi.org/project/cmake/) package). It holds no files.
 
 ```sh
@@ -801,7 +802,9 @@ def main() -> None:
     release = f"https://github.com/luciorq/r-zig-pixi/releases/tag/v{r_version}-{build_number}"
     # A Windows tree is conda's layout: its contents are under Library/,
     # which is what the wheel takes (the module docstring), in both trees.
-    windows = os.path.isfile(os.path.join(prefix, "Library", "lib", "R", "bin", "x64", "R.dll"))
+    # R's bin directory under R_HOME: bin/x64 on win-64, bin on win-arm64
+    rbin = next((d for d in (("bin", "x64"), ("bin",)) if os.path.isfile(os.path.join(prefix, "Library", "lib", "R", *d, "R.dll"))), None)
+    windows = rbin is not None
     target = "windows" if windows else ("linux" if platform.system() == "Linux" else "macos")
     global RUN_ENV
     RUN_ENV = "" if WHEEL_VARIANT[target] == "slim" else " -e minimal"
@@ -811,7 +814,7 @@ def main() -> None:
     if windows:
         prefix, tc_prefix, rec_prefix = (os.path.join(p, "Library") for p in (prefix, tc_prefix, rec_prefix))
     exe = ".exe" if windows else ""
-    if not os.path.isfile(os.path.join(prefix, "lib", "R", "bin", *(("x64", "R.dll") if windows else ("exec", "R")))):
+    if not os.path.isfile(os.path.join(prefix, "lib", "R", "bin", *((*rbin[1:], "R.dll") if windows else ("exec", "R")))):
         die(f"no R build at {prefix} — run `pixi run{RUN_ENV} build` first")
     # rzig, under CC's name and under the name install.R's hook runs it by
     # (patch 0013): the base's (B19)
@@ -824,7 +827,7 @@ def main() -> None:
     # zig-libs packages (share/licenses/SOURCES) instead
     # (one R on Windows, wave 18: the same, under Library/)
     if windows:
-        vendored = os.path.isfile(os.path.join(prefix, "lib", "R", "bin", "x64", "zlib.dll"))
+        vendored = os.path.isfile(os.path.join(prefix, "lib", "R", *rbin, "zlib.dll"))
     else:
         vendored = any(re.search(r"\.(so(\.\d+)*|dylib)$", f) for f in os.listdir(os.path.join(prefix, "lib")))
     sources = os.path.join(prefix, "share", "licenses", "SOURCES")
@@ -854,8 +857,8 @@ def main() -> None:
     base = f"{IMPORT_NAME}/R/"
     tree = collect_tree(prefix)
     print(f"make-wheel: {len(tree)} files from {prefix}")
-    # the build-tools group's usr/, on every OS
-    bt_dirs = (TOOLCHAIN_USR,)
+    # the build-tools group's usr/, on every OS, and on unix its rcmd/
+    bt_dirs = (TOOLCHAIN_USR,) if windows else (TOOLCHAIN_USR, TOOLCHAIN_RCMD)
     # OpenMP: the R tree's lib/libomp.* (vendored by zig build) is what
     # the variant decides; the compilers wheel then takes openmp/ too
     has_omp = not windows and any(f.startswith("libomp.") for f in os.listdir(os.path.join(prefix, "lib")))
@@ -873,6 +876,12 @@ def main() -> None:
     tc_tree = [(rel, path) for rel, path in collect_tree(tc_prefix)
                if rel.startswith(bt_dirs) or (cc_dirs and rel.startswith(cc_dirs))]
     print(f"make-wheel: {len(tc_tree)} files from {tc_prefix}/{' and '.join(bt_dirs + cc_dirs)}")
+    # rcmd/ is shared: the R tree's rzig as patch, the toolchain tree's
+    # pkgconf; a name in both is a leftover of an older build
+    tc_rcmd = {rel for rel, _ in tc_tree if rel.startswith(TOOLCHAIN_RCMD)}
+    both = sorted(tc_rcmd & {rel for rel, _ in tree})
+    if both:
+        die(f"{prefix}'s R_HOME/bin/toolchain has {both[0][len(TOOLCHAIN_PREFIX):]}, which is the toolchain tree's — remove {prefix} and run `pixi run{RUN_ENV} build` again")
     files: list[tuple[str, bytes]] = []  # (path inside the trees, content)
     modes: dict[str, int] = {}
     for rel, path in tree + tc_tree:
@@ -898,9 +907,8 @@ def main() -> None:
         die(f"the recommended tree {rec_prefix}'s R_HOME/library holds {' '.join(sorted(rec_have)) or 'nothing'}, "
             f"not R's {len(rec_names)} recommended packages — run `pixi run{RUN_ENV} recommended` first")
     rec_files: list[tuple[str, bytes]] = []
-    for rel, path in collect_tree(rec_prefix):
-        if not rel.startswith(rec_lib):
-            continue
+    rec_tree = [(rel, path) for rel, path in collect_tree(rec_prefix) if rel.startswith(rec_lib)]
+    for rel, path in rec_tree:
         with open(path, "rb") as f:
             rec_files.append((rel, f.read()))
         modes[rel] = stat.S_IMODE(os.stat(path).st_mode)
@@ -973,22 +981,26 @@ def main() -> None:
     modes.setdefault(rprof, 0o644)
 
     # r-zig-build-tools' files: the toolchain tree's usr/ (on Windows with
-    # rzig as dlltool.exe). Everything else, rzig under its names in
-    # R_HOME/bin/toolchain, is r-zig's (B19, B29 a).
-    bt_files = [(r, d) for r, d in files if r.startswith(bt_dirs)]
+    # rzig as dlltool.exe) and its rcmd/ (unix: pkgconf). Everything else,
+    # rzig under its names in R_HOME/bin/toolchain and as rcmd/patch, is
+    # r-zig's (B19, B29 a).
+    def is_bt(r: str) -> bool:
+        return r.startswith(TOOLCHAIN_USR) or r in tc_rcmd
+    bt_files = [(r, d) for r, d in files if is_bt(r)]
     cc_files = [(r, d) for r, d in files if cc_dirs and r.startswith(cc_dirs)]
-    files = [(r, d) for r, d in files if not r.startswith(bt_dirs) and not (cc_dirs and r.startswith(cc_dirs))]
+    files = [(r, d) for r, d in files if not is_bt(r) and not (cc_dirs and r.startswith(cc_dirs))]
     # r-zig-build-tools' licence, one rule on every OS (b15-wheel W3): every
     # package's that the group's SOURCES name (unix: GNU make's and
     # Info-ZIP zip's), and its dist-info licences the texts its
-    # usr/LICENSES/ holds, at their place there (make/COPYING)
+    # usr/LICENSES/ and rcmd/LICENSES/ hold, at their place there
+    # (make/COPYING, pkgconf/COPYING)
     bt_licenses = sorted({line[len("license: "):].strip() for r, d in bt_files if r.endswith("/SOURCES")
                           for line in d.decode("utf-8", "replace").splitlines() if line.startswith("license: ")})
     if not bt_licenses:
         die(f"no license lines in {tc_prefix}'s {TOOLCHAIN_USR}SOURCES — run `pixi run{RUN_ENV} toolchain` first")
     bt_license = " AND ".join(f"({x})" if " " in x else x for x in bt_licenses)
-    bt_dist_licenses = [(r[len(TOOLCHAIN_USR + "LICENSES/"):], d) for r, d in sorted(bt_files)
-                        if r.startswith(TOOLCHAIN_USR + "LICENSES/")]
+    bt_dist_licenses = [(r[len(top + "LICENSES/"):], d) for r, d in sorted(bt_files)
+                        for top in (TOOLCHAIN_USR, TOOLCHAIN_RCMD) if r.startswith(top + "LICENSES/")]
     if not bt_dist_licenses:
         die(f"no licence texts in {tc_prefix}'s {TOOLCHAIN_USR}LICENSES/ — run `pixi run{RUN_ENV} toolchain` first")
 
@@ -1004,7 +1016,18 @@ def main() -> None:
             zig_built.append((f"zig/{rel}", f.read()))
 
     # Windows: windows_tags' one machine, of the R tree and the build tools
-    tags = win_tags if windows else platform_tags(files + bt_files + rec_files)
+    # Linux: the paths of those files that are ELF files, which
+    # runtime_manifest reads (the tag set's files: the R tree, the build
+    # tools' usr/, the recommended packages)
+    elf_paths: list[str] = []
+    if not windows and platform.system() == "Linux":
+        tag_rels = {r for r, _ in files + bt_files + rec_files}
+        for rel, path in tree + tc_tree + rec_tree:
+            if rel in tag_rels:
+                with open(path, "rb") as f:
+                    if f.read(4) == b"\x7fELF":
+                        elf_paths.append(path)
+    tags = win_tags if windows else platform_tags(files + bt_files + rec_files, elf_paths, tc_prefix)
     build = f"-{args.build_tag}" if args.build_tag else ""
     remove_stale(args.out_dir, r_version, ".".join(tags))
 

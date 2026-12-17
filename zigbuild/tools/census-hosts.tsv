@@ -2,7 +2,7 @@
 # package build may use of the host, per OS. zigbuild/tools/census.zig's
 # report classifies each traced program and file by the first rule here
 # whose phase, os and kind match and whose pattern matches the path (a
-# glob: * any run of characters; {posix} one name of census-posix.txt;
+# glob: * any run of characters; {posix} one host program kit.tsv allows;
 # {name} a --root directory). Tab-separated; * in phase, os or kind
 # matches any; phases: build-r (R's build, the recommended packages'),
 # run-r (an R session), build-pkg (a package build). Classes:
@@ -11,9 +11,9 @@
 #   launcher   pixi, which starts a task, and its files
 #   temp       the temporary directory
 #   sh         /bin/sh (decision D1 a: allowed on unix)
-#   posix      a host POSIX utility of census-posix.txt, a generated list
+#   posix      a host POSIX utility of the kit table's host rows, which
 #              census checks against POSIX.1-2024 (D1 a: allowed in
-#              build-pkg)
+#              build-pkg; census-posix.txt until wave 19 G15)
 #   libc       the host's C library: loader, libc, its locale and gconv
 #              data, NSS
 #   host-data  host configuration and data read on purpose: users,

@@ -514,6 +514,16 @@ if [ -n "$real_zig" ]; then
         od -An -tx1 -v $f.res | tr -d ' \n' | grep -q 3412ff00ffff7856"
   done
 fi
+# A fixed address space for zig with SOURCE_DATE_EPOCH set (main.zig,
+# zig-toolchain-core's address_space; W19-ASLR2): zig's stand-in prints
+# its persona; ADDR_NO_RANDOMIZE (0x0040000) set with a value, not
+# without one or with an empty one.
+prog "$W/zig-persona/zig" 'cat /proc/self/personality'
+persona_bit() { local p; p=$(env -i ZIG_BIN="$W/zig-persona/zig" "$@" "$tc/zig-cc" -c a.c) || return 2; [ $((0x$p & 0x40000)) != 0 ]; }
+check "SOURCE_DATE_EPOCH set: zig runs with ASLR off (ADDR_NO_RANDOMIZE)" \
+  persona_bit SOURCE_DATE_EPOCH=1796822005
+check "SOURCE_DATE_EPOCH unset or empty: zig's ASLR as rzig's" \
+  bash -c "$(declare -f persona_bit); W='$W' tc='$tc'; persona_bit; a=\$?; persona_bit SOURCE_DATE_EPOCH=; b=\$?; [ \$a = 1 ] && [ \$b = 1 ]"
 check "--rzig-check=other: usage, 2" \
   bash -c "env -i '$tc/zig-cc' --rzig-check=other 2> /dev/null; [ \$? = 2 ]"
 check "a compile with no zig: 127, the compilers group" \

@@ -30,6 +30,9 @@ pub const link_rules = @import("link_rules.zig");
 /// `Facts.debug_inputs`.
 pub const debug_info = @import("debug_info.zig");
 
+/// A fixed address space for zig when SOURCE_DATE_EPOCH is set (S8-F59).
+pub const address_space = @import("address_space.zig");
+
 test {
     std.testing.refAllDecls(@This());
     _ = entry;

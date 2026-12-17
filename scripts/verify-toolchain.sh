@@ -35,9 +35,12 @@
 #     $HOME on omicron and kappa, its build hosts (PHASE6 Cg10);
 #   - closures: a copy loads only the system's libraries or files beside
 #     it (B21; none of today's needs the base's runtime): linux, glibc's
-#     libraries, at most GLIBC 2.28 (conda-forge's baseline: these run
-#     only to compile; make needs 2.17), and rpaths relative to the file;
-#     no exception (Kitware's cmake has its C++ runtime linked in);
+#     libraries, at most R's own GLIBC floor, floors.zig's 2.17 (zig,
+#     flang, make, zip, busybox and pkgconf meet it), and rpaths relative
+#     to the file; one exception, Kitware's cmake (W19-F1 a): it has its
+#     C++ runtime linked in, but Kitware's aarch64 build needs GLIBC 2.28
+#     (x86_64 2.17), the floors zigbuild/toolchain/cmake.zig records, and
+#     cmake runs only to compile;
 #     macOS, /usr/lib and /System, minos at most MACOS_MIN (zig/'s zig:
 #     ZIG_MACOS_MIN, zig 0.17's own floor), rpaths
 #     relative, thin or universal (Kitware's cmake is universal); Windows,
@@ -63,6 +66,9 @@
 #   - unix's build tools (the build-tools group, L7; zip WD11 a):
 #     usr/bin/make and usr/bin/zip run with PATH=/usr/bin:/bin and say the
 #     versions SOURCES records; zip writes an archive it lists back;
+#     rcmd/pkgconf and rcmd/pkg-config (wave 19 G12) say the version
+#     rcmd/SOURCES records, have no default search path, and leave
+#     Libs.private out of --libs;
 #   - zig (the compilers group, B4): zig/zig runs and prints the version
 #     SOURCES records for ziglang;
 #   - flang (the compilers group, B9 a): flang/bin/flang runs and says the
@@ -245,7 +251,7 @@ bad=""
 for f in "$TREE/$tc/usr/bin/make" "$TREE/$tc/usr/bin/make.exe" "$TREE/$tc/usr/bin/zip" \
          "$TREE/$tc/usr/bin/zip.exe" "$TREE/$tc/usr/bin/busybox.exe" "$TREE/$tc/usr/bin/pkgconf.exe" \
          "$TREE/$tc/usr/bin/pkg-config.exe" "$TREE/$tc/usr/bin/cygpath.exe" "$TREE/$tc/usr/bin/gawk.exe" \
-         "$TREE/$tc/usr/bin/dlltool.exe"; do
+         "$TREE/$tc/usr/bin/dlltool.exe" "$TREE/$tc/rcmd/pkgconf" "$TREE/$tc/rcmd/pkg-config"; do
   [ -f "$f" ] || continue
   if LC_ALL=C grep -qaE "${icase[@]}" -e "$re" "$f"; then
     bad="$bad
@@ -290,14 +296,12 @@ if ! command -v "$reader" > /dev/null 2>&1; then
 fi
 case "$OS" in
   linux)
-    if ! command -v objdump > /dev/null 2>&1; then
-      cannot_check "objdump unavailable; the toolchain's glibc ceiling not checked"
-    fi
-    GLIBC_TOOLS_CEILING="2.28"
-    worst=""
+    : > "$WORK/elf.txt"
     while IFS= read -r f; do
       head -c4 "$f" | od -An -tx1 | grep -q "7f 45 4c 46" || continue
       n_bin=$((n_bin + 1))
+      # Kitware's cmake: its own floor, checked below
+      [ "$f" = "$cmake_exe" ] || printf '%s\n' "$f" >> "$WORK/elf.txt"
       [ "$f" != "$zig_exe" ] || zig_seen=1
       [ "$f" != "$flang_exe" ] || flang_seen=1
       [ "$f" != "$cmake_exe" ] || cmake_seen=1
@@ -313,18 +317,30 @@ case "$OS" in
         case "$rp" in '$ORIGIN'|'$ORIGIN/'*) ;; *) bad="$bad
   $rel: rpath $rp" ;; esac
       done
-      if command -v objdump > /dev/null 2>&1; then
-        ceil=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -uV | tail -1 || true)
-        if [ -n "$ceil" ]; then
-          if [ "$(printf '%s\n' "$ceil" "$GLIBC_TOOLS_CEILING" | sort -V | tail -1)" != "$GLIBC_TOOLS_CEILING" ]; then
-            bad="$bad
-  $rel: needs GLIBC_$ceil > $GLIBC_TOOLS_CEILING"
-          fi
-          if [ -z "$worst" ] || [ "$(printf '%s\n' "$ceil" "$worst" | sort -V | tail -1)" = "$ceil" ]; then worst="$ceil"; fi
-        fi
-      fi
     done < <(candidates $'^\x7fELF')
-    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most ${worst:-?} (ceiling $GLIBC_TOOLS_CEILING)"
+    # the glibc floor R's own binaries meet, floors.zig's: each file's
+    # version needs read by runtime_manifest --glibc-floor
+    if [ -s "$WORK/elf.txt" ]; then
+      [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+      (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$WORK/elf.txt") || bad="$bad
+  the glibc floor: runtime_manifest's errors above"
+    fi
+    # Kitware's cmake: at most the floor cmake.zig records for its
+    # archive (W19-F1 a), read by runtime_manifest --glibc-max
+    case "$(uname -m)" in aarch64|arm64) cmake_glibc=2.28 ;; *) cmake_glibc=2.17 ;; esac
+    cmake_max=""
+    if [ -f "$cmake_exe" ]; then
+      [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+      cmake_max="$(cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-max "$cmake_exe" 2>&1 | sed -n 's/^glibc max: GLIBC_\([0-9][0-9.]*\) .*/\1/p; s/^glibc max: none$/none/p')" || true
+      case "$cmake_max" in
+        none) ;;
+        '') bad="$bad
+  ${cmake_exe#"$TREE"/}: runtime_manifest --glibc-max gave no glibc max line" ;;
+        *) if [ "$(printf '%s\n' "$cmake_max" "$cmake_glibc" | sort -V | tail -1)" != "$cmake_glibc" ]; then bad="$bad
+  ${cmake_exe#"$TREE"/}: needs GLIBC_$cmake_max > $cmake_glibc (cmake.zig's floor for Kitware's archive)"; fi ;;
+      esac
+    fi
+    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most floors.zig's floor (runtime_manifest --glibc-floor); Kitware's cmake GLIBC ${cmake_max:-?}, at most $cmake_glibc (cmake.zig)"
     ;;
   macos)
     # thin 64-bit Mach-O (cf fa ed fe) and universal (ca fe ba be: Kitware's
@@ -573,6 +589,36 @@ if [ "$OS" != windows ] && [ -d "$TREE/$tc/usr" ]; then
     echo "error: ${zp#"$TREE"/} -r9Xq: its -sf lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" >&2; exit 1 ;;
   esac
   echo "== usr/ verified: ${mk#"$TREE"/} $got and ${zp#"$TREE"/} $zgot, the versions SOURCES records; zip writes an archive it lists"
+fi
+
+# unix's pkgconf (the build-tools group's rcmd/, R CMD's own tools; wave
+# 19 G12, W18-MS-D5 a): pkgconf and pkg-config, one exe, run with the
+# system's directories alone and say the version rcmd/SOURCES records; no
+# default search path (pc_path empty: a host's /usr/lib/pkgconfig is
+# never searched unless named); --libs leaves out Libs.private, which
+# --static adds.
+if [ "$OS" != windows ] && [ -d "$TREE/$tc/rcmd" ]; then
+  pc="$TREE/$tc/rcmd/pkgconf"
+  for f in "$pc" "$TREE/$tc/rcmd/pkg-config"; do
+    [ -x "$f" ] || { echo "error: ${f#"$TREE"/} is missing (the build-tools group's ${f##*/})" >&2; exit 1; }
+  done
+  cmp -s "$pc" "$TREE/$tc/rcmd/pkg-config" ||
+    { echo "error: $tc/rcmd/pkg-config is not $tc/rcmd/pkgconf (one exe under two names)" >&2; exit 1; }
+  want="$(awk '$1 == "package:" { p = $2 } p == "pkgconf" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/rcmd/SOURCES")"
+  for f in "$pc" "$TREE/$tc/rcmd/pkg-config"; do
+    got="$(env -i PATH=/usr/bin:/bin "$f" --version 2>&1)" || true
+    [ -n "$want" ] && [ "$got" = "$want" ] ||
+      { echo "error: ${f#"$TREE"/} --version says '$got', rcmd/SOURCES records pkgconf '${want:-(none)}'" >&2; exit 1; }
+  done
+  pp="$(env -i PATH=/usr/bin:/bin "$pc" --variable pc_path pkg-config 2>&1)" || true
+  [ -z "$pp" ] || { echo "error: $tc/rcmd/pkgconf has a default search path: '$pp'" >&2; exit 1; }
+  mkdir -p "$WORK/pc"
+  printf 'prefix=/p\nName: t\nDescription: t\nVersion: 1\nLibs: -L${prefix}/lib -lt\nLibs.private: -lm\nCflags: -I${prefix}/include\n' > "$WORK/pc/t.pc"
+  l="$(env -i PATH=/usr/bin:/bin PKG_CONFIG_LIBDIR="$WORK/pc" "$pc" --libs t 2>&1)" || true
+  ls_="$(env -i PATH=/usr/bin:/bin PKG_CONFIG_LIBDIR="$WORK/pc" "$pc" --static --libs t 2>&1)" || true
+  [ "$l" = "-L/p/lib -lt" ] && [ "$ls_" = "-L/p/lib -lt -lm" ] ||
+    { echo "error: $tc/rcmd/pkgconf --libs gives '$l', --static --libs '$ls_' (want '-L/p/lib -lt' and '-L/p/lib -lt -lm')" >&2; exit 1; }
+  echo "== rcmd/ verified: pkgconf and pkg-config $want, the version rcmd/SOURCES records; no default search path; --libs without Libs.private"
 fi
 
 # The compilers group's zig (B4, phase 5): upstream zig, PyPI's ziglang

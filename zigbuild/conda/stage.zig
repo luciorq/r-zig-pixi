@@ -11,8 +11,8 @@
 //!      zig-libs records for r-zig-slim's info/licenses
 //!      (licenses/zig-libs, which must name every archive R links);
 //!   3. the toolchain build into PREFIX: usr/bin's make and zip from the
-//!      recipe's make-src and zip-src, on Windows also busybox-w32 and
-//!      pkgconf (busybox-src, pkgconf-src);
+//!      recipe's make-src and zip-src, pkgconf from pkgconf-src (Windows
+//!      usr/bin, unix rcmd/), on Windows also busybox-w32 (busybox-src);
 //!   4. R's recommended packages, into PREFIX with the R just built;
 //!   5. the licence texts the recipe's license_file globs read from the
 //!      work dir: zig's (licenses/zig, from the build env's zig package)
@@ -208,7 +208,7 @@ fn setEnvironment(s: *Stage) !void {
         _ = std.fmt.parseInt(u64, epoch, 10) catch return fail("R_ZIG_SOURCE_DATE_EPOCH={s} is not a number of seconds", .{epoch});
         try env.put("SOURCE_DATE_EPOCH", epoch);
     }
-    if (nonEmpty(env, "R_ZIG_CRAN") == null) try env.put("R_ZIG_CRAN", "https://packagemanager.posit.co/cran/2026-12-10");
+    if (nonEmpty(env, "R_ZIG_CRAN") == null) try env.put("R_ZIG_CRAN", "https://packagemanager.posit.co/cran/2026-12-16");
 
     if (!is_windows) {
         // Not the caller's PATH: the two prefixes and the system's base

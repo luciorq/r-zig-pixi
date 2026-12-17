@@ -91,7 +91,7 @@ TREE="$COMPILE_TREE"
 BASE="$PREFIX"
 if command -v cygpath > /dev/null 2>&1; then TREE="$(cygpath -u "$TREE")"; BASE="$(cygpath -u "$BASE")"; fi
 if [ "$OS" = windows ]; then
-  RH_SUB=Library/lib/R; R_SUB=bin/x64/R.exe; RSCRIPT_SUB=bin/x64/Rscript.exe; SO=dll; LIBSUB=libs/x64
+  RH_SUB=Library/lib/R; R_SUB=bin$RARCH/R.exe; RSCRIPT_SUB=bin$RARCH/Rscript.exe; SO=dll; LIBSUB=libs$RARCH
 else
   RH_SUB=lib/R; R_SUB=bin/R; RSCRIPT_SUB=bin/Rscript; SO=so; LIBSUB=libs
 fi
@@ -454,7 +454,7 @@ plfiles=(); for f in $(cd "$pls" && ls *.c *.cpp 2> /dev/null); do plfiles+=("$(
 lt="-I\"$(mpath "$pl/inc")\""
 printf '%s\n' 'print-compilers:' '	@echo $(CC)' '	@echo $(CXX)' '	@echo $(CXX14)' '	@echo $(CXX17)' '	@echo $(CXX20)' '	@echo $(CXX23)' '	@echo $(FC)' '	@echo $(OBJC)' > "$pl/print-var.mk"
 mk="$RH/bin/toolchain/usr/bin/make"; [ -x "$mk" ] || mk="$(command -v make)"
-if [ "$OS" = windows ]; then mconf="$RH/etc/x64/Makeconf"; else mconf="$RH/etc/Makeconf"; fi
+if [ "$OS" = windows ]; then mconf="$RH/etc$RARCH/Makeconf"; else mconf="$RH/etc/Makeconf"; fi
 # with the variables pkgload sets "just in case": Makeconf includes
 # $(R_SHARE_DIR)/make/vars.mk. Its R.home() has forward slashes on
 # Windows, R RHOME backslashes, which no make -n line starts with

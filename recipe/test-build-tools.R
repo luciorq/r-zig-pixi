@@ -5,11 +5,16 @@
 ## U4; linux and macOS since build 15, WD11 a); on Windows also
 ## busybox-w32 (sh, sed, awk, grep and coreutils, one exe with a copy per
 ## name; b14-l4) and pkgconf as pkgconf and pkg-config (B43), and no
-## MSYS2 file (b15 ND-D1 e).
+## MSYS2 file (b15 ND-D1 e); on linux and macOS pkgconf as pkgconf and
+## pkg-config in R_HOME/bin/toolchain/rcmd, R CMD's own tools (wave 19
+## G12).
+## Which tools, in which directory under which names, on which OS: the
+## kit table's (zigbuild/toolchain/kit.tsv; wave 19 G15), which this test
+## reads, so it holds no list of its own per OS.
 ## rzig's check finds make (Windows: also sh) there, names
 ## r-zig-compilers for what is missing, and says when the tools are R's
 ## own but not on PATH; R puts that directory first on PATH itself
-## (etc/Renviron; Windows etc/Rcmd_environ and patch 0014). R CMD config
+## (etc/Renviron; Windows etc/Rcmd_environ and base's Rprofile). R CMD config
 ## (rzig's, no make) reads Makeconf. No compilers here: a package built
 ## through these tools is test-toolchain.R's.
 windows <- .Platform$OS.type == "windows"
@@ -19,9 +24,27 @@ d <- tempfile("rzig-"); dir.create(d)
 ## test env on win-64): one reset for every recipe test, test-env.R beside
 ## this file, which Rscript names as --file=<file> (an R before build 14:
 ## -f <file>; a space shows as ~+~) (b15-recipe SF2)
-source(file.path(dirname(local({a <- commandArgs(FALSE)
+here <- dirname(local({a <- commandArgs(FALSE)
     f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
-    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
+    gsub("~+~", " ", f, fixed = TRUE)}))
+source(file.path(here, "test-env.R"))
+## the kit table: in rattler-build's test dir at the source's path
+## (recipe.yaml's test files), else the repository's (pixi run,
+## conda-consume). Its rows of this OS: tool, source, os, scope, group,
+## dir (under R_HOME/bin/toolchain), names (comma list; @busybox.zig is
+## busybox.zig's, read here from SOURCES), note
+kit_file <- file.path(c(file.path(here, "zigbuild", "toolchain"), file.path(here, "..", "zigbuild", "toolchain")), "kit.tsv")
+kit_file <- kit_file[file.exists(kit_file)][1L]
+if (is.na(kit_file)) stop("kit.tsv is not in ", here, "/zigbuild/toolchain or ", here, "/../zigbuild/toolchain")
+kit <- read.delim(kit_file, comment.char = "#", quote = "", colClasses = "character", na.strings = character())
+this_os <- switch(Sys.info()[["sysname"]], Windows = "windows", Darwin = "macos", "linux")
+kit <- kit[kit$os == "*" | vapply(strsplit(kit$os, ",", fixed = TRUE), function(x) this_os %in% x, NA), ]
+stopifnot(nrow(kit) > 0L, all(c("tool", "source", "group", "dir", "names") %in% names(kit)))
+## a row of this OS by tool; its group directory (usr for usr/bin) and the
+## rest of its dir
+kit_row <- function(tool) { r <- kit[kit$tool == tool, ]; if (nrow(r) != 1L) stop("kit.tsv has ", nrow(r), " rows ", tool, " on ", this_os); r }
+kit_top <- function(r) sub("/.*$", "", r$dir)
+kit_sub <- function(r) if (grepl("/", r$dir, fixed = TRUE)) sub("^[^/]*/", "", r$dir) else ""
 ## a user Makevars switches the preflight off. Unset, R_MAKEVARS_USER lets
 ## R (install.R's makevars_user) and rzig (pkgbuild.zig) fall back to
 ## ~/.R/Makevars*; naming a file that does not exist means "none" to both
@@ -30,7 +53,7 @@ Sys.setenv(R_MAKEVARS_USER = file.path(d, "no-Makevars"))
 ## (R_ZIG_TEST_ZIG_CACHE), else this test's own; rzig's cache in d
 Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d, "zig-cache")),
            XDG_CACHE_HOME = file.path(d, "cache"))
-## only this env's programs (Windows: also R's bin\x64 and System32);
+## only this env's programs (Windows: also R.home("bin") and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
 ## the group's R_HOME/bin/toolchain/usr/bin (make_dir) first, as R puts it;
 ## on unix also the host's /usr/bin and /bin, after the env (B25), since
@@ -57,22 +80,24 @@ run_to <- function(cmd, args) {
     f <- tempfile(tmpdir = d); st <- suppressWarnings(system2(cmd, args, stdout = f, stderr = f))
     list(status = st, out = readLines(f, warn = FALSE))
 }
-## usr/SOURCES' block of a package
-ub <- file.path(R.home(), "bin", "toolchain", "usr")
-sources <- readLines(file.path(ub, "SOURCES"))
-block <- function(pkg) {
+## a group directory's SOURCES block of a package (usr/ by default)
+tc_dir <- file.path(R.home(), "bin", "toolchain")
+ub <- file.path(tc_dir, "usr")
+block <- function(pkg, top = "usr") {
+    sources <- readLines(file.path(tc_dir, top, "SOURCES"))
     i <- match(paste("package:", pkg), sources)
-    if (is.na(i)) stop("usr/SOURCES has no block for ", pkg)
+    if (is.na(i)) stop(top, "/SOURCES has no block for ", pkg)
     b <- sources[i:length(sources)]
     b[cumsum(b == "") == 0L]
 }
-## a built file is the one usr/SOURCES records (the package does not
+## a built file is the one its SOURCES records (the package does not
 ## relink it: patchelf's rewrite crashed make on linux-aarch64,
-## b13-make-aarch64 F1)
-recorded <- function(pkg, from, to) {
-    fl <- block(pkg)
-    fl <- fl[startsWith(fl, paste0("file: ", from, " -> ", to, " "))]
-    length(fl) == 1L && unname(tools::sha256sum(file.path(ub, to))) == sub("^.* ", "", fl)
+## b13-make-aarch64 F1); `from` NULL: any file of the package
+recorded <- function(pkg, from, to, top = "usr") {
+    fl <- block(pkg, top)
+    fl <- fl[startsWith(fl, "file: ") & grepl(paste0(" -> ", to, " "), fl, fixed = TRUE)]
+    if (!is.null(from)) fl <- fl[startsWith(fl, paste0("file: ", from, " -> "))]
+    length(fl) == 1L && unname(tools::sha256sum(file.path(tc_dir, top, to))) == sub("^.* ", "", fl)
 }
 
 narrow(usr_bin = TRUE)
@@ -87,6 +112,78 @@ stopifnot(r$status == 0L, startsWith(ok, "zig-cc: build-tools ok: make at "),
 if (windows)
     stopifnot(grepl("; sh at ", ok, fixed = TRUE), same_path(shown(dirname(field("sh"))), shown(make_dir)))
 cat("build tools: the check finds the group's make", if (windows) "and sh", ": OK\n")
+
+## the kit table's programs of this OS (wave 19 G15): each name of a
+## build-tools row is a file in its directory, the one its group
+## directory's SOURCES records under the row's package (a release
+## source's own, else r-zig's), with LICENSES/<package>/ beside; the
+## launcher's names (@busybox.zig) are the files SOURCES records for r-zig
+## in that directory that no other row names. A base row's names in a
+## directory it shares with the group (rcmd/patch) are r-zig-slim's
+## files; a gone row's directory is absent
+bt <- kit[kit$group == "build-tools" & kit$source != "gone", ]
+shared <- unique(kit_top(kit[kit$group == "base", ]))
+shared <- shared[shared %in% kit_top(bt)]
+kit_names <- list()
+for (i in seq_len(nrow(bt))) {
+    r <- bt[i, ]; top <- kit_top(r); sd <- kit_sub(r)
+    pkg <- if (r$source == "built") r$tool else "r-zig"
+    if (r$names == "@busybox.zig") {
+        fl <- block(pkg, top)
+        to <- sub("^file: [^ ]+ -> ([^ ]+) .*$", "\\1", fl[startsWith(fl, "file: ")])
+        to <- to[dirname(to) == if (nzchar(sd)) sd else "."]
+        n <- if (windows) sub("[.]exe$", "", basename(to)) else basename(to)
+        other <- unlist(strsplit(bt$names[bt$dir == r$dir & bt$names != "@busybox.zig"], ",", fixed = TRUE))
+        n <- setdiff(n, other)
+    } else n <- strsplit(r$names, ",", fixed = TRUE)[[1L]]
+    to <- paste0(if (nzchar(sd)) paste0(sd, "/"), n, exe)
+    ok_rec <- vapply(to, function(t) recorded(pkg, NULL, t, top), NA)
+    if (length(n) == 0L || !all(ok_rec))
+        stop("kit.tsv's ", r$tool, ": ", top, "/SOURCES does not record ", pkg, "'s ", paste(to[!ok_rec], collapse = " "), if (length(n) == 0L) "(no names)")
+    if (length(list.files(file.path(tc_dir, top, "LICENSES", pkg), recursive = TRUE)) == 0L)
+        stop("kit.tsv's ", r$tool, ": ", top, "/LICENSES/", pkg, "/ is empty or missing")
+    kit_names[[r$tool]] <- n
+}
+for (i in which(kit$group == "base" & kit_top(kit) %in% shared)) {
+    r <- kit[i, ]
+    f <- file.path(tc_dir, r$dir, paste0(strsplit(r$names, ",", fixed = TRUE)[[1L]], exe))
+    if (!all(file.exists(f))) stop("kit.tsv's ", r$tool, ": no ", paste(f[!file.exists(f)], collapse = " "))
+}
+for (i in which(kit$source == "gone"))
+    if (dir.exists(file.path(tc_dir, kit$dir[i]))) stop("kit.tsv's gone ", kit$tool[i], "/ is in ", tc_dir)
+cat("build tools: the kit table's", nrow(bt), "build-tools rows,", length(unlist(kit_names)),
+    "names, each SOURCES' file with its LICENSES:", paste(names(kit_names), collapse = " "), ": OK\n")
+
+## each usr/bin name of the kit's build-tools rows is found on R's PATH in
+## usr/bin (make_dir). R's Sys.which looks in System32 before PATH on
+## Windows, so a name System32 has too (find, sort, ...: PHASE7 amendment
+## Am6) is checked by its file, as is one that starts with no letter or
+## digit (busybox's [); the paths compared normalised (8.3 names). gawk, a
+## name packages' makefiles use, is busybox's awk (b15 ND-4)
+on_path <- unlist(kit_names[bt$tool[bt$dir == "usr/bin"]])
+by_file <- (windows & file.exists(file.path(sys32, paste0(on_path, ".exe")))) | !grepl("^[A-Za-z0-9]", on_path)
+for (n in on_path[by_file])
+    if (!file.exists(file.path(make_dir, paste0(n, exe)))) stop(n, exe, " is not in ", make_dir)
+for (n in on_path[!by_file]) {
+    w <- Sys.which(n)
+    if (!nzchar(w) || !same_path(shown(dirname(w)), shown(make_dir))) stop("Sys.which(\"", n, "\") is '", w, "', not in ", make_dir)
+}
+cat("build tools: the kit's", length(on_path), "usr/bin names are the group's on R's PATH (", sum(by_file), "by file:",
+    paste(on_path[by_file], collapse = " "), "): OK\n")
+
+## a name of a row in rcmd/ (R CMD's own tools: the group's pkgconf, the
+## base's rzig as patch; W18-MS-D2 b) is first on R CMD's PATH and on no
+## plain session's
+rc <- kit[kit$dir == "rcmd" & kit$source != "gone", ]
+if (nrow(rc) > 0L) {
+    rb <- file.path(tc_dir, "rcmd")
+    rn <- unlist(strsplit(rc$names, ",", fixed = TRUE))
+    r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "sh", "-c", shQuote(paste0("for n in ", paste(rn, collapse = " "), "; do command -v $n; done"))))
+    stopifnot(r$status == 0L, length(r$out) == length(rn),
+              normalizePath(r$out) == normalizePath(file.path(rb, rn)))
+    for (n in rn) stopifnot(!startsWith(normalizePath(Sys.which(n), mustWork = FALSE), normalizePath(rb)))
+    cat("build tools: rcmd's", paste(rn, collapse = " "), "first on R CMD's PATH only: OK\n")
+}
 
 ## no compilers: the check names r-zig-compilers (127, through a file),
 ## with this env's programs alone, so no host zig is reached
@@ -115,7 +212,7 @@ stopifnot(r$status == 127L, length(line) == 1L, grepl(own, line, fixed = TRUE),
 cat("build tools: make off PATH is named as R's own: OK\n")
 
 ## R's own sessions find the group's make with a PATH that lacks it
-## (etc/Renviron; Windows' base Rprofile, patch 0014)
+## (etc/Renviron; Windows' base Rprofile, zigbuild/tools/environ.zig)
 Sys.setenv(PATH = paste(c(env_bin, if (windows) sys32 else c("/usr/bin", "/bin")), collapse = .Platform$path.sep))
 ## (its own line: R's startup warnings share the output, as in
 ## rattler-build's Windows test env, whose LC_* = C.UTF-8 R cannot set)
@@ -180,34 +277,13 @@ stopifnot(r$status == 0L, basename(dirname(cfg_cc)) == "toolchain",
 cat("build tools: R CMD config CC is", cfg_cc, ": OK\n")
 
 if (windows) {
-    ## no binutils/ any more: the binutils are rzig's names, r-zig-slim's
-    ## (feat-win-zig-binutils); no etc/ (MSYS's mount table) or native/
-    ## (build 14's opt-in) either, and no MSYS DLL in usr/bin
-    tcdir <- file.path(R.home(), "bin", "toolchain")
-    stopifnot(!dir.exists(file.path(tcdir, "binutils")), !dir.exists(file.path(tcdir, "etc")),
-              !dir.exists(file.path(tcdir, "native")),
-              length(list.files(make_dir, pattern = "^msys-.*[.]dll$", ignore.case = TRUE)) == 0L)
+    ## no MSYS DLL in usr/bin (binutils/, etc/ and native/ are the kit
+    ## table's gone rows, checked above)
+    stopifnot(length(list.files(make_dir, pattern = "^msys-.*[.]dll$", ignore.case = TRUE)) == 0L)
 
-    ## Makeconf.win names a bare pkg-config (B43): the package's pkgconf,
-    ## which the toolchain build compiles from source
-    ## (zigbuild/toolchain/pkgconf.zig) into usr/bin as pkgconf.exe and
-    ## pkg-config.exe; usr/SOURCES has its block, with each name's sha256,
-    ## LICENSES/pkgconf/ its texts, and it runs with System32 alone
-    stopifnot(any(grepl("^sha256: [0-9a-f]{64}$", block("pkgconf"))),
-              recorded("pkgconf", "pkgconf.exe", "bin/pkgconf.exe"),
-              recorded("pkgconf", "pkgconf.exe", "bin/pkg-config.exe"),
-              length(list.files(file.path(ub, "LICENSES", "pkgconf"))) >= 2L)
-    Sys.setenv(PATH = sys32)
-    for (n in c("pkgconf", "pkg-config")) {
-        r <- run_to(file.path(ub, "bin", paste0(n, ".exe")), "--version")
-        stopifnot(r$status == 0L, length(r$out) > 0L)
-    }
-    narrow(usr_bin = TRUE)
-    cat("build tools: usr/bin's pkgconf", r$out[1L], "under both names, with its SOURCES and LICENSES: OK\n")
-
-    ## busybox-w32 (b14-l4): busybox.exe and its copies sh.exe and bash.exe
-    ## (b15 ND-D6 a), as usr/SOURCES records them, its licence, r-zig's
-    ## patches and the
+    ## busybox-w32 (b14-l4): busybox.exe and its copies (b15 ND-D6 a), the
+    ## kit row's names (busybox, sh, bash), and no other name, as usr/SOURCES
+    ## records them, its licence, r-zig's patches and the
     ## SOURCE note in LICENSES/busybox-w32/ (GPL-2.0-only: the complete
     ## source); sh runs with System32 alone and says MINGW64_NT-* as
     ## MSYS2's MINGW64 shell (r-zig's patch 0005; b17 ND-8) and MS/Windows
@@ -215,8 +291,7 @@ if (windows) {
     bb <- block("busybox-w32")
     names_bb <- sub("^file: busybox[.]exe -> bin/([^ ]+) .*$", "\\1", bb[startsWith(bb, "file: busybox.exe -> bin/")])
     lic <- file.path(ub, "LICENSES", "busybox-w32")
-    stopifnot(setequal(names_bb, c("busybox.exe", "sh.exe", "bash.exe")),
-              all(vapply(names_bb, function(n) recorded("busybox-w32", "busybox.exe", paste0("bin/", n)), NA)),
+    stopifnot(setequal(names_bb, paste0(kit_names[["busybox-w32"]], exe)),
               file.exists(file.path(lic, c("LICENSE", "SOURCE"))),
               length(list.files(file.path(lic, "patches"), pattern = "[.]patch$")) >= 4L)
     Sys.setenv(PATH = sys32)
@@ -248,17 +323,13 @@ if (windows) {
 
     ## r-zig's applet launcher under every other busybox name (b15 ND-D3
     ## a, ND-D6 a: the hot names, the long tail and gawk), and cygpath
-    ## (ND-D5 a): usr/SOURCES' r-zig block, its MIT
-    ## text; each started by R without sh (system2: CreateProcess), the
+    ## (ND-D5 a): usr/SOURCES' r-zig block (checked against the kit
+    ## above), its MIT text; each started by R without sh (system2: CreateProcess), the
     ## launcher passing its arguments on unchanged (a separator with a
     ## space, quoted by shQuote) and by its 8.3 short name too (as R's
     ## Sys.which gives it, F-C11)
-    rz <- block("r-zig")
-    names_l <- sub("^file: applet[.]exe -> bin/([^ ]+) .*$", "\\1", rz[startsWith(rz, "file: applet.exe -> bin/")])
-    stopifnot(c("gawk.exe", "seq.exe", "nproc.exe", "stat.exe", "sha384sum.exe", "sha512sum.exe", "sed.exe", "rm.exe") %in% names_l,
-              all(vapply(names_l, function(n) recorded("r-zig", "applet.exe", paste0("bin/", n)), NA)),
-              recorded("r-zig", "cygpath.exe", "bin/cygpath.exe"),
-              file.exists(file.path(ub, "LICENSES", "r-zig", "LICENSE")))
+    names_l <- kit_names[["applets"]]
+    stopifnot(file.exists(file.path(ub, "LICENSES", "r-zig", "LICENSE")))
     owd <- setwd(d)
     writeBin(charToRaw("r-zig\n"), "ltail.txt")
     seq3 <- system2("seq", c("-s", shQuote(", "), "1", "3"), stdout = TRUE)
@@ -332,24 +403,6 @@ if (windows) {
         if (is.na(pc)) "(this env has no .pc file to look up)" else paste0("and pkg-config finds ", pc),
         ": OK\n")
 
-    ## B39's names, the group's: R's Sys.which looks in System32 before
-    ## PATH, so a name System32 has too (find, sort, ...: PHASE7 amendment
-    ## Am6) is checked by its file, the rest through Sys.which, the paths
-    ## compared normalised (8.3 names). gawk, a name packages' makefiles
-    ## use, is busybox's awk (b15 ND-4)
-    names <- c("sh", "bash", "make", "sed", "grep", "awk", "which", "find", "xargs", "patch", "tar",
-               "basename", "rm", "cp", "mv", "mkdir", "cat", "tr", "sort", "uname", "chmod", "ln",
-               "ls", "expr", "touch", "head", "tail", "wc", "env", "printf", "mktemp", "test")
-    shadow <- file.exists(file.path(sys32, paste0(names, ".exe")))
-    for (n in names[shadow])
-        if (!file.exists(file.path(make_dir, paste0(n, ".exe")))) stop(n, ".exe is not in ", make_dir)
-    for (n in names[!shadow]) {
-        w <- Sys.which(n)
-        if (!nzchar(w) || !same_path(shown(dirname(w)), shown(make_dir))) stop("Sys.which(\"", n, "\") is '", w, "', not in ", make_dir)
-    }
-    cat("build tools: B39's names are the group's (", sum(shadow), "by file, System32 has them:",
-        paste(names[shadow], collapse = " "), "): OK\n")
-
     ## a checksum check as packages run it from R, without sh: arrow's
     ## tools/nixlibs.R runs `sha512sum --status -c FILE` (b14-review F-C9:
     ## busybox's long options, patch 0002), R starting it by its 8.3 name
@@ -365,8 +418,7 @@ if (windows) {
     bad <- suppressWarnings(system2("sha512sum", c("--status", "-c", "bad.sha512"), stdout = FALSE, stderr = FALSE))
     good256 <- suppressWarnings(system2("sha256sum", c("--check", "--status", "good.sha256")))
     setwd(owd)
-    stopifnot(length(sums) == 1L, grepl("^[0-9a-f]{128}  sum.txt$", sums), good == 0L, bad == 1L, good256 == 0L,
-              file.exists(file.path(make_dir, paste0(c("md5sum", "sha1sum", "sha256sum", "sha512sum"), ".exe"))))
+    stopifnot(length(sums) == 1L, grepl("^[0-9a-f]{128}  sum.txt$", sums), good == 0L, bad == 1L, good256 == 0L)
     cat("build tools: sha512sum --status -c from R (as arrow's nixlibs.R): OK\n")
 
     ## a tree past MAX_PATH (busybox patch 0004, b15-native ND-LP1): a
@@ -397,3 +449,36 @@ if (windows) {
     stopifnot(rm_st == 0L, r$status == 0L, identical(r$out, "2"))
     cat("build tools: busybox makes, copies, moves, archives and removes a tree of", nchar(deep) + 6L, "characters: OK\n")
 }
+
+## pkgconf, built from source (zigbuild/toolchain/pkgconf.zig) under the
+## kit row's names in its directory: Windows' usr/bin, where Makeconf.win
+## names a bare pkg-config (B43); linux's and macOS' rcmd/, R CMD's own
+## tools (wave 19 G12, W18-MS-D2 b, W18-MS-D5 a). Its SOURCES block has the
+## tarball's sha256, and each name runs with no PATH but System32 on
+## Windows. In rcmd/ it has no default search path, and --libs leaves out
+## Libs.private (on Windows pkgconf's default is beside the exe,
+## personality.c)
+pc <- kit_row("pkgconf")
+pcd <- file.path(tc_dir, pc$dir)
+stopifnot(any(grepl("^sha256: [0-9a-f]{64}$", block("pkgconf", kit_top(pc)))))
+old_path <- Sys.getenv("PATH")
+if (windows) Sys.setenv(PATH = sys32)
+for (n in kit_names[["pkgconf"]]) {
+    r <- run_to(file.path(pcd, paste0(n, exe)), "--version")
+    stopifnot(r$status == 0L, length(r$out) > 0L)
+}
+Sys.setenv(PATH = old_path)
+if (pc$dir == "rcmd") {
+    r <- run_to(file.path(pcd, paste0("pkgconf", exe)), c("--variable", "pc_path", "pkg-config"))
+    stopifnot(r$status == 0L, all(r$out == ""))
+    pcdir <- file.path(d, "pc"); dir.create(pcdir)
+    writeLines(c("prefix=/p", "Name: t", "Description: t", "Version: 1", "Libs: -L${prefix}/lib -lt",
+                 "Libs.private: -lm", "Cflags: -I${prefix}/include"), file.path(pcdir, "t.pc"))
+    Sys.setenv(PKG_CONFIG_LIBDIR = pcdir)
+    r <- run_to(file.path(pcd, paste0("pkg-config", exe)), c("--libs", "t"))
+    rst <- run_to(file.path(pcd, paste0("pkg-config", exe)), c("--static", "--libs", "t"))
+    Sys.unsetenv("PKG_CONFIG_LIBDIR")
+    stopifnot(identical(trimws(r$out), "-L/p/lib -lt"), identical(trimws(rst$out), "-L/p/lib -lt -lm"))
+}
+cat("build tools: pkgconf in", pc$dir, "as", paste(kit_names[["pkgconf"]], collapse = " "),
+    if (pc$dir == "rcmd") "(R CMD's own, no default path, --libs without Libs.private)", ": OK\n")

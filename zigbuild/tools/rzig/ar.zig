@@ -29,7 +29,7 @@ const Ctx = @import("Ctx.zig");
 /// zig's arguments after its own path.
 pub fn argv(ctx: *Ctx, caller: []const []const u8) ![]const []const u8 {
     const plain = try mem.concat(ctx.arena, []const u8, &.{ &.{"ar"}, caller });
-    if (ctx.os != .macos) return plain;
+    if (ctx.host != .macos) return plain;
 
     // the operation letters, then the archive; long options skipped; after
     // a dash operation, more dash words of letters are its modifiers
@@ -113,7 +113,7 @@ test "macOS: a missing archive is seeded and pinned to the darwin format" {
     try testing.expect(mem.find(u8, f.takeWarnings(), "cannot create") != null);
 
     // elsewhere: passthrough
-    ctx.os = .linux;
+    ctx.native(.linux);
     try expectArgs(&.{ "ar", "rcs", f.path("c.a"), "x.o" }, try argv(ctx, &.{ "rcs", f.path("c.a"), "x.o" }));
     try testing.expect(!ctx.exists(f.path("c.a")));
 }

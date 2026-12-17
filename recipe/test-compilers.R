@@ -26,7 +26,7 @@ Sys.setenv(R_MAKEVARS_USER = file.path(d, "no-Makevars"))
 ## (R_ZIG_TEST_ZIG_CACHE), else this test's own; rzig's cache in d
 Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d, "zig-cache")),
            XDG_CACHE_HOME = file.path(d, "cache"))
-## only this env's programs (Windows: also R's bin\x64 and System32);
+## only this env's programs (Windows: also R.home("bin") and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
 ## also the userland R's makefiles run besides make: on Windows the build
 ## tools' R_HOME/bin/toolchain/usr/bin, before the env (m2's
@@ -228,7 +228,8 @@ cat("compilers: R CMD SHLIB of a Fortran file, no make: OK\n")
 ## a fresh TMPDIR (Windows: TEMP and TMP), which the split's temporary
 ## directory must leave empty
 ## (Makeconf.win's line is indented, in USE_LLVM's else branch)
-mkconf <- if (windows) file.path(R.home("etc"), "x64", "Makeconf") else file.path(R.home("etc"), "Makeconf")
+## etc/x64/Makeconf on win-64 (R_ARCH /x64), etc/Makeconf on win-arm64 and unix
+mkconf <- file.path(paste0(R.home("etc"), if (nzchar(.Platform$r_arch)) paste0("/", .Platform$r_arch)), "Makeconf")
 stopifnot(any(trimws(readLines(mkconf)) == "FC = $(R_HOME)/bin/toolchain/zig-fc"))
 fc <- file.path(R.home(), "bin", "toolchain", if (windows) "zig-fc.exe" else "zig-fc")
 p <- fresh("fc-probe"); tmp <- fresh("fc-tmp")

@@ -84,8 +84,9 @@ def _exec(name: str, args: list[str]) -> None:
     # disagrees, e.g. a system R's R_HOME left in the shell. Let it derive.
     del env["R_HOME"]
     if os.name == "nt":
-        # Windows: R_HOME/bin's front ends (R.exe, Rscript.exe), which
-        # start R_HOME/bin/x64's. No exec there: os.execve starts a new
+        # Windows: R_HOME/bin's R.exe and Rscript.exe, on win-64 front
+        # ends that start R_HOME/bin/x64's, on win-arm64 the programs
+        # themselves (no sub-architecture). No exec there: os.execve starts a new
         # process and returns to the console at once, so wait for it.
         import subprocess
 

@@ -239,8 +239,8 @@ path_re() {
 # from the env $2 into the tree at prefix $1, one path per line,
 # recognised by name, the rule vendor.zig's `vendored` has: unix, every file or link directly in <prefix>/lib (the
 # build installs only directories there) whose name the env's lib/ has;
-# Windows, every DLL in R_HOME/bin/x64 (<prefix>/Library/lib/R/bin/x64,
-# beside R's own DLLs, none of which has a namesake in the env) whose name
+# Windows, every DLL in R_HOME/bin$RARCH (<prefix>/Library/lib/R/bin/x64
+# on win-64, bin on win-arm64, beside R's own DLLs, none of which has a namesake in the env) whose name
 # the env's Library/bin has. A library the env no longer has (a soname
 # bump, after a `pixi update`) is not recognised, and stays in the tree
 # until the tree is removed. linux: a copy with a private name
@@ -249,7 +249,7 @@ path_re() {
 vendored_files() {
   local f n
   if [ "$OS" = windows ]; then
-    for f in "$1"/Library/lib/R/bin/x64/*.dll; do
+    for f in "$1"/Library/lib/R/bin"$RARCH"/*.dll; do
       [ -f "$f" ] && [ -f "$2/Library/bin/${f##*/}" ] && printf '%s\n' "$f"
     done
   else

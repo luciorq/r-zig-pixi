@@ -50,6 +50,7 @@ const builtin = @import("builtin");
 const mem = std.mem;
 const Ctx = @import("Ctx.zig");
 const floors = @import("floors.zig");
+const rzig_target = @import("target.zig");
 
 pub const Group = enum {
     compilers,
@@ -72,19 +73,22 @@ pub const Platform = struct {
     r: []const u8,
     /// conda's name for the platform, as the archives use it (B17).
     name: []const u8,
+    /// A Windows host: the archives are zip files.
     windows: bool,
-    /// linux: the compilers group has libstdc++'s headers too.
+    /// A linux target: the compilers group has libstdc++'s headers too.
     linux: bool,
     /// R's zig, major.minor: the zig that built rzig built R.
     zig: []const u8,
 };
 
-/// The platform rzig is built for, R's.
+/// The platform rzig is built for, R's. The groups hold programs for the
+/// host (zig, flang, make, cmake), so the name and the archive kind are
+/// the host's; libstdc++'s headers follow the target.
 pub const this: Platform = .{
     .r = @import("build_options").r_version,
     .name = platformName(builtin.cpu.arch, builtin.os.tag),
     .windows = builtin.os.tag == .windows,
-    .linux = builtin.os.tag == .linux,
+    .linux = rzig_target.Target.own.os == .linux,
     .zig = floors.majorMinor(builtin.zig_version),
 };
 

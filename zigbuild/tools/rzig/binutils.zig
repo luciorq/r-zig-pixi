@@ -74,12 +74,12 @@ pub const Machine = enum {
     aarch64,
     i386,
 
-    /// rzig's own arch, which is Ctx.arch's default (.own) and R's
-    /// (target.zig); tests that set ctx.arch do not move it.
-    pub const own: Machine = switch (builtin.cpu.arch) {
+    /// rzig's own target's arch (target.zig's Target.own), which is
+    /// Ctx.target's default and R's; tests that set ctx.target.arch do not
+    /// move it.
+    pub const own: Machine = switch (rzig_target.Target.own.arch) {
         .aarch64 => .aarch64,
-        .x86 => .i386,
-        else => .x86_64,
+        .x86_64 => .x86_64,
     };
 
     fn fromCoff(m: u16) ?Machine {
@@ -1573,7 +1573,7 @@ pub fn asArgv(ctx: *Ctx, args: []const []const u8) ![]const []const u8 {
     if (inputs.items.len != 1) return usage(ctx, "rzig's as assembles one .s file");
     var argv: std.ArrayList([]const u8) = .empty;
     // R's target (target.zig, finding 29), not the running zig's native one
-    try argv.appendSlice(a, &.{ "cc", "-target", rzig_target.zig(.windows, ctx.arch).?, "-c", "-x", "assembler" });
+    try argv.appendSlice(a, &.{ "cc", "-target", rzig_target.zig(.windows, ctx.target.arch).?, "-c", "-x", "assembler" });
     try argv.appendSlice(a, incs.items);
     try argv.appendSlice(a, &.{ inputs.items[0], "-o", out_file });
     return argv.items;
@@ -1993,10 +1993,10 @@ test "as: zig cc -target <R's> -c -x assembler" {
     try expectArgs(&.{ "cc", "-target", rzig_target.zig(.windows, .own).?, "-c", "-x", "assembler", "-I", "inc", "a.s", "-o", "a.o" }, try asArgv(&f.ctx, &.{ "--64", "-Iinc", "-o", "a.o", "a.s" }));
     // R's arch, whatever the zig that runs: rzig's own (finding 29)
     for ([_]rzig_target.Arch{ .x86_64, .aarch64 }, [_][]const u8{ "x86_64-windows-gnu", "aarch64-windows-gnu" }) |arch, t| {
-        f.ctx.arch = arch;
+        f.ctx.target.arch = arch;
         try expectArgs(&.{ "cc", "-target", t, "-c", "-x", "assembler", "a.s", "-o", "a.o" }, try asArgv(&f.ctx, &.{ "-o", "a.o", "a.s" }));
     }
-    f.ctx.arch = .own;
+    f.ctx.target.arch = .own;
     try testing.expectError(error.Usage, asArgv(&f.ctx, &.{ "a.s", "b.s" }));
     _ = f.takeWarnings();
 }

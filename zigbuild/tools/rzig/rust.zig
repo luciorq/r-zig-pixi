@@ -159,19 +159,19 @@ fn ownTriple(ctx: *const Ctx, triple: []const u8) ?bool {
         .windows
     else
         return false;
-    return o == ctx.os and a == ctx.arch;
+    return o == ctx.target.os and a == ctx.target.arch;
 }
 
 /// Whether macOS' `-arch <name>` names R's arch.
 fn ownArch(ctx: *const Ctx, name: []const u8) bool {
-    return switch (ctx.arch) {
+    return switch (ctx.target.arch) {
         .aarch64 => mem.eql(u8, name, "arm64") or mem.eql(u8, name, "aarch64"),
         .x86_64 => mem.eql(u8, name, "x86_64") or mem.eql(u8, name, "x86_64h"),
     };
 }
 
 fn otherPlatform(ctx: *Ctx, what: []const u8) error{OtherPlatform} {
-    ctx.warn("cannot compile for {s}: R's packages are built for R's platform ({s})", .{ what, target.name(ctx.os, ctx.arch) orelse "unknown" });
+    ctx.warn("cannot compile for {s}: R's packages are built for R's platform ({s})", .{ what, target.name(ctx.target.os, ctx.target.arch) orelse "unknown" });
     return error.OtherPlatform;
 }
 
@@ -194,7 +194,7 @@ pub fn ownPlatform(ctx: *Ctx, caller: Args) !Args {
             continue;
         }
         if (mem.eql(u8, x, "-Wl,--fix-cortex-a53-843419")) continue;
-        if (ctx.os == .macos and mem.eql(u8, x, "-arch") and i + 1 < caller.len) {
+        if (ctx.target.os == .macos and mem.eql(u8, x, "-arch") and i + 1 < caller.len) {
             if (!ownArch(ctx, caller[i + 1])) return otherPlatform(ctx, try ctx.fmt("-arch {s}", .{caller[i + 1]}));
             i += 1;
             continue;
@@ -251,7 +251,7 @@ pub fn linkWords(ctx: *Ctx, args: Args) !Args {
     var unwind = false;
     for (args) |x| {
         if (wlOptLevel(x)) continue;
-        if (ctx.os == .windows) {
+        if (ctx.target.os == .windows) {
             if (windows_dropped.has(x)) continue;
             if (unwinders.has(x)) {
                 if (!unwind) try out.append(ctx.arena, "-lunwind");
@@ -397,8 +397,8 @@ test "cc-rs's --target=<LLVM triple> of R's platform dropped, every OS and arch"
         .{ .os = .windows, .arch = .aarch64, .triples = &.{ "aarch64-pc-windows-gnu", "aarch64-pc-windows-gnullvm", "aarch64-w64-mingw32", "aarch64-w64-windows-gnu" } },
     };
     for (cases) |k| for (k.triples) |t| {
-        c.os = k.os;
-        c.arch = k.arch;
+        c.native(k.os);
+        c.target.arch = k.arch;
         // cc-rs's compile (esaxx's, tok), and the split forms
         try expectArgs(
             &.{ "-O3", "-ffunction-sections", "-fPIC", "-std=c++11", "-c", "esaxx.cpp", "-o", "esaxx.o" },
@@ -415,7 +415,7 @@ test "a triple of another platform stops, with a message" {
     try f.init(.linux);
     defer f.deinit();
     const c = &f.ctx;
-    c.arch = .x86_64;
+    c.target.arch = .x86_64;
     for ([_][]const u8{ "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-gnu", "wasm32-unknown-unknown", "i686-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-conda-linux-gnu", "x86_64-conda-linux-musl" }) |t| {
         try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ f.fmt("--target={s}", .{t}), "-c", "a.c" }));
         const w = f.takeWarnings();
@@ -424,8 +424,8 @@ test "a triple of another platform stops, with a message" {
     // Windows on ARM: an x86_64 triple from a package that derives it from
     // WIN or R_ARCH (tok, string2path: x86_64-pc-windows-gnu; survey-rust
     // SR-49)
-    c.os = .windows;
-    c.arch = .aarch64;
+    c.native(.windows);
+    c.target.arch = .aarch64;
     try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "--target=x86_64-pc-windows-gnu", "-c", "a.c" }));
     try testing.expect(mem.find(u8, f.takeWarnings(), "(aarch64-windows-gnu)") != null);
 }
@@ -435,7 +435,7 @@ test "rustc's linux-aarch64 link word -Wl,--fix-cortex-a53-843419 dropped" {
     try f.init(.linux);
     defer f.deinit();
     const c = &f.ctx;
-    c.arch = .aarch64;
+    c.target.arch = .aarch64;
     // rustc's link of a build script (gifski's rayon-core, docker linux/arm64)
     try expectArgs(
         &.{ "/t/symbols.o", "-Wl,--as-needed", "-lgcc_s", "-o", "build_script_build", "-Wl,--gc-sections", "-pie", "-nodefaultlibs" },
@@ -453,7 +453,7 @@ test "macOS: -arch of R's arch dropped, compile and link; another arch stops" {
         .{ .arch = .aarch64, .own = &.{ "arm64", "aarch64" }, .other = "x86_64" },
         .{ .arch = .x86_64, .own = &.{ "x86_64", "x86_64h" }, .other = "arm64" },
     }) |k| {
-        c.arch = k.arch;
+        c.target.arch = k.arch;
         for (k.own) |a| {
             // rustc's link of a build script (omicron, b15-stress F3)
             try expectArgs(
@@ -482,9 +482,9 @@ test "macOS: -arch of R's arch dropped, compile and link; another arch stops" {
     }
     // linux and Windows: -arch is the caller's (clang ignores it there);
     // a dangling -arch too
-    c.os = .linux;
+    c.native(.linux);
     try expectArgs(&.{ "-arch", "x86_64", "-c", "a.c" }, try ownPlatform(c, &.{ "-arch", "x86_64", "-c", "a.c" }));
-    c.os = .macos;
+    c.native(.macos);
     try expectArgs(&.{ "-c", "a.c", "-arch" }, try ownPlatform(c, &.{ "-c", "a.c", "-arch" }));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
@@ -539,7 +539,7 @@ test "linkWords: rustc's gnullvm proc-macro link, both arches" {
     defer f.deinit();
     const c = &f.ctx;
     for ([_]target.Arch{ .x86_64, .aarch64 }) |arch| {
-        c.arch = arch;
+        c.target.arch = arch;
         // base/windows_gnullvm.rs: -nolibc --unwindlib=libunwind
         // -static-libgcc, the export list, the import library
         try expectArgs(
@@ -558,7 +558,7 @@ test "linkWords: compiles, other words and other OSes unchanged; -Wl,-O<n> dropp
     defer f.deinit();
     const c = &f.ctx;
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        c.os = os;
+        c.native(os);
         // a compile keeps every word
         const compile: Args = &.{ "-c", "a.c", "-o", "a.o", "-lmsvcrt", "-nolibc", "-Wl,-O1" };
         try expectArgs(compile, try linkWords(c, compile));
@@ -566,12 +566,12 @@ test "linkWords: compiles, other words and other OSes unchanged; -Wl,-O<n> dropp
     }
     // linux and macOS: rustc's other words, and the Windows names, kept
     for ([_]Ctx.Os{ .linux, .macos }) |os| {
-        c.os = os;
+        c.native(os);
         const l: Args = &.{ "-m64", "-fuse-ld=lld", "-B/rust/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld", "a.o", "-lgcc_s", "-lgcc_eh", "-lmsvcrt", "-nolibc", "-l:libpthread.a", "-Wl,x.def", "-o", "p" };
         try expectArgs(l, try linkWords(c, l));
     }
     // Windows: a .def that is no single -Wl, item, and options, kept
-    c.os = .windows;
+    c.native(.windows);
     const w: Args = &.{ "-Wl,--output-def,x.def", "-Wl,-s", "-Wl,", "tmp.def", "-lgcc", "-o", "p.dll", "-shared" };
     try expectArgs(w, try linkWords(c, w));
     try testing.expectEqualStrings("", f.takeWarnings());

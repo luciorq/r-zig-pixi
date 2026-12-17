@@ -534,7 +534,7 @@ TC="$RHD/bin/toolchain"         # rzig, and the groups' directories once extract
 home="$VERIFY_DIR/home"
 mkdir -p "$home/tmp"
 if [ "$OS" = windows ]; then
-  R_BINDIR="$RHD/bin/x64"
+  R_BINDIR="$RHD/bin$RARCH"
   R_BIN="$R_BINDIR/Rscript.exe"
   R_EXE="$R_BINDIR/R.exe"
   RSCRIPT="$R_BIN"
@@ -938,7 +938,11 @@ RCODE
     cat > "$VERIFY_DIR/path.R" <<'RCODE'
 p <- strsplit(Sys.getenv("PATH"), ";", fixed = TRUE)[[1L]]
 slash <- function(x) tolower(chartr("\\", "/", x))
-i <- match(TRUE, endsWith(slash(p), "/bin/x64"))
+rbin <- paste0("/bin", if (nzchar(.Platform$r_arch)) paste0("/", .Platform$r_arch))
+# R's own bin by its whole path: without a sub-architecture (win-arm64)
+# "/bin" also ends bin/toolchain/usr/bin, which base's Rprofile put first
+full <- function(x) slash(normalizePath(x, winslash = "/", mustWork = FALSE))
+i <- match(full(paste0(R.home(), rbin)), full(p))
 custom <- Sys.getenv("R_CUSTOM_TOOLS_PATH")
 tc <- Sys.getenv("R_ZIG_TOOLCHAIN_ENV")
 want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr/bin", "/bin/toolchain/cmake/bin")),
@@ -946,11 +950,11 @@ want <- if (nzchar(custom)) custom else c(paste0(R.home(), c("/bin/toolchain/usr
     paste0(R.home(), "/bin/toolchain"))
 got <- if (is.na(i)) "" else p[i + seq_along(want)]
 if (anyNA(got) || any(grepl("${", got, fixed = TRUE)) || any(slash(got) != slash(want)))
-    stop("the PATH entries after bin/x64 are '", paste(got, collapse = ";"), "', not '",
+    stop("the PATH entries after ", rbin, " are '", paste(got, collapse = ";"), "', not '",
          paste(want, collapse = ";"), "'; PATH: ", Sys.getenv("PATH"))
-cat("the PATH entries after bin/x64:", got, if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
+cat("the PATH entries after ", rbin, ":", got, if (nzchar(tc)) paste0("(R_ZIG_TOOLCHAIN_ENV='", tc, "')"), "\n")
 RCODE
-    # In an R session, base's Rprofile (patch 0014; PHASE7 open point I,
+    # In an R session, base's Rprofile (zigbuild/tools/environ.zig; PHASE7 open point I,
     # amendment Am4): the first entries, R_HOME/bin/toolchain/usr/bin,
     # cmake/bin and R_ZIG_TOOLCHAIN_ENV's build tools, unset here: R's own
     # env's, R_HOME's great-grandparent's Library/lib/R/bin/toolchain/usr/bin
@@ -985,12 +989,12 @@ RCODE
       esac
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$R_EXE" CMD Rscript.exe --vanilla path.R) ||
-        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin\\x64 are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin and R_HOME/bin/toolchain, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
+        { echo "error: under R CMD (${custom_env[*]:-no variable}), the PATH entries after bin$RARCH are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (unset: R_HOME/../../..'s) Library/lib/R/bin/toolchain/usr/bin and R_HOME/bin/toolchain, expanded (etc/Rcmd_environ, B25)" >&2; exit 1; }
       (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${custom_env[@]}" PATH="$R_BINDIR:$sys32" \
         "$RSCRIPT" --vanilla session-path.R) ||
-        { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, patch 0014)" >&2; exit 1; }
+        { echo "error: in an R session (${custom_env[*]:-no variable}), the first PATH entries are not R_CUSTOM_TOOLS_PATH's value, or R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin and R_ZIG_TOOLCHAIN_ENV's (unset: R's own env's) Library/lib/R/bin/toolchain/usr/bin (base's Rprofile, zigbuild/tools/environ.zig)" >&2; exit 1; }
     done
-    echo "== R CMD's PATH: bin\\x64, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools and R_HOME/bin/toolchain (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
+    echo "== R CMD's PATH: bin$RARCH, then R_HOME/bin/toolchain/usr/bin, R_HOME/bin/toolchain/cmake/bin, R_ZIG_TOOLCHAIN_ENV's (here R's own env's) build tools and R_HOME/bin/toolchain (or R_CUSTOM_TOOLS_PATH; empty is unset; R_ZIG_TOOLCHAIN_ENV set: its build tools third); an R session's starts with the same three"
   else
     tools_dir="$(cd "$RHD" && pwd -P)/bin/toolchain/usr/bin:$(cd "$RHD" && pwd -P)/bin/toolchain/cmake/bin:$(cd "$RHD" && pwd -P)/../../lib/R/bin/toolchain/usr/bin"
     in_r="$(env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e 'cat(Sys.getenv("PATH"))')"
@@ -1212,7 +1216,7 @@ fi
 extract "${archives[1]}" "$lists/compilers"
 echo "== scenario 2: base + compilers"
 mk="$RHD/etc/Makeconf"
-[ "$OS" != windows ] || mk="$RHD/etc/x64/Makeconf"
+[ "$OS" != windows ] || mk="$RHD/etc$RARCH/Makeconf"
 # The PATH of the check mode and of the compiles below that need nothing
 # but the compilers: unix /usr/bin:/bin, Windows bin\x64 and System32.
 if [ "$OS" = windows ]; then chk_path="$R_BINDIR:$sys32"; else chk_path=/usr/bin:/bin; fi
@@ -1579,7 +1583,7 @@ test ! -e "$pf/pk/pfC/src/.rzig" ||
   "${pf_load[@]}" -e 'stopifnot(getExportedValue(loadNamespace("pfC", lib.loc = "lib"), "f")() == 1L)') ||
   { echo "error: pfC, built through rzig build, did not load" >&2; exit 1; }
 if [ "$OS" = windows ]; then
-  echo "== the install preflight with zig and no build tools (PATH = bin\\x64 + System32): a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text"
+  echo "== the install preflight with zig and no build tools (PATH = bin$RARCH + System32): a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text"
 else
   echo "== the install preflight with zig and no build tools: a C package builds through rzig build (no zig build, no build root left) and loads; a Makevars-rule package stops with rzig's reason and the build tools' text, an R-only package with a configure script with 'a configure script R runs' and that text (its configure not run), a Fortran one with no flang (TC/flang's driver moved aside) and the compilers' text"
 fi
@@ -2003,7 +2007,7 @@ if [ "$OS" = windows ]; then
     if ! printf '%s\n' "$argv" | grep -A1 -xF -- -idirafter | grep -qi -- "/$TOP/Library/lib/R/bin/toolchain/openmp/include\$" ||
        ! printf '%s\n' "$argv" | grep -qi -- "^-L.*/$TOP/Library/lib/R/bin/toolchain/openmp/lib\$"; then
       printf '%s\n' "$argv" >&2
-      echo "error: a -fopenmp link through gcc.exe lacks the compilers group's openmp/ (-idirafter .../toolchain/openmp/include, -L .../toolchain/openmp/lib), which rzig counts where the base has bin/x64/libomp.dll (B40)" >&2
+      echo "error: a -fopenmp link through gcc.exe lacks the compilers group's openmp/ (-idirafter .../toolchain/openmp/include, -L .../toolchain/openmp/lib), which rzig counts where the base has bin$RARCH/libomp.dll (B40)" >&2
       exit 1
     fi
     echo "== OpenMP from the compilers group (dry run): -idirafter and -L into R_HOME/bin/toolchain/openmp"
@@ -2034,8 +2038,8 @@ if [ "$OS" = windows ]; then
     env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" ./conftest.exe > out &&
     env -i "${base_env[@]}" "${zig_env[@]}" PATH="$R_BINDIR:$sys32" "$fc" -v -o conftest.exe conftest.f) > "$fw/log" 2>&1 &&
     [ "$(tr -d '\r' < "$fw/out")" = ok ] ||
-    { cat "$fw/log" >&2; echo "error: zig-fc.exe -o conftest.exe conftest.f, the program's run (it must print ok), or the link with -v failed with PATH = bin\\x64 + System32" >&2; exit 1; }
-  echo "== a program with \$FC alone: zig-fc.exe compiles (TC/flang), links (zig) and the program runs, with PATH = bin\\x64 + System32; -v links too"
+    { cat "$fw/log" >&2; echo "error: zig-fc.exe -o conftest.exe conftest.f, the program's run (it must print ok), or the link with -v failed with PATH = bin$RARCH + System32" >&2; exit 1; }
+  echo "== a program with \$FC alone: zig-fc.exe compiles (TC/flang), links (zig) and the program runs, with PATH = bin$RARCH + System32; -v links too"
 
   # An OpenMP DLL from gcc.exe alone, no make (a build tool): omp.h from
   # the group's openmp/include, the link against its openmp/lib/libomp.lib
@@ -2056,8 +2060,8 @@ if [ "$OS" = windows ]; then
       { cat "$od/log" >&2; echo "error: gcc.exe could not compile and link an OpenMP DLL with the base and the compilers group" >&2; exit 1; }
     needed_of "$od/ompd.dll" | grep -qix 'libomp\.dll' || { needed_of "$od/ompd.dll" >&2; echo "error: ompd.dll does not import libomp.dll" >&2; exit 1; }
     (cd "$od" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla load.R) ||
-      { echo "error: ompd.dll did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    echo "== an OpenMP DLL from gcc.exe alone: omp.h and libomp.lib from the compilers group, libomp.dll from bin\\x64 at load"
+      { echo "error: ompd.dll did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
+    echo "== an OpenMP DLL from gcc.exe alone: omp.h and libomp.lib from the compilers group, libomp.dll from bin$RARCH at load"
   fi
 
   # lld's ICF off (chore-release-11 finding 35, feat-winarm-gaps): rzig
@@ -2108,8 +2112,8 @@ if [ "$OS" = windows ]; then
     { needed_of "$sy_dll" >&2; echo "error: syncw.dll does not import api-ms-win-core-synch-l1-2-0.dll (-lsynchronization)" >&2; exit 1; }
   (cd "$sy" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
     -e 'stopifnot(getExportedValue(loadNamespace("syncw", lib.loc = "lib"), "f")() == 8L)') ||
-    { echo "error: syncw (-lsynchronization) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-  echo "== -lsynchronization: syncw builds through rzig build (tier 1, zig from $pass_what), imports the API set and loads with PATH = bin\\x64 + System32"
+    { echo "error: syncw (-lsynchronization) did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
+  echo "== -lsynchronization: syncw builds through rzig build (tier 1, zig from $pass_what), imports the API set and loads with PATH = bin$RARCH + System32"
 fi
 
 # Packages compiled with the relocated tree (unix). A package compiled
@@ -2688,7 +2692,7 @@ cat > "$bt/bt.R" <<'RCODE'
 ## verify-bundle.sh, scenario 3: the make R runs is the build-tools
 ## group's (Sys.which; on unix also its --version, the version its SOURCES
 ## records, the first argument; on Windows the session finds it through
-## base's Rprofile, patch 0014, and verify-toolchain.sh checks its
+## base's Rprofile (zigbuild/tools/environ.zig), and verify-toolchain.sh checks its
 ## version, PHASE7 amendment Am10); then the packages, two at a time.
 windows <- .Platform$OS.type == "windows"
 make <- Sys.which("make")
@@ -2784,7 +2788,7 @@ else
   # Windows. sh, make and the rest: the group's usr/bin (phase 7;
   # busybox-w32, GNU make, zip and pkgconf built with zig since build 15,
   # ND-D1 a), which R CMD (Rcmd_environ) and an R session (base's
-  # Rprofile, patch 0014) put first on PATH: PATH here is bin\x64 and
+  # Rprofile, environ.zig) put first on PATH: PATH here is bin\x64 and
   # System32 alone, so no tool of the env's (an MSYS, zig, pkg-config) can
   # stand in for the group's; zig is the pass's (TC/zig's, or ZIG_BIN's in the
   # build pass).
@@ -2936,7 +2940,7 @@ RCODE
     printf 'libt.a: t.o\n'
     printf 'lib.ok: libt.a\n\t$(RANLIB) libt.a\n\t$(STRIP_STATIC_LIB) libt.a\n\t$(NM) libt.a > lib.out\n\tgrep -q " T tools_sym" lib.out\n\ttouch $@\n'
     printf 'rc.ok: r.o\n\t$(OBJDUMP) -h r.o > rc.out\n\tgrep -q "rsrc" rc.out\n\ttouch $@\n'
-    printf 'objdump.ok:\n\t$(OBJDUMP) -p "$(R_HOME)/bin/x64/R.dll" > objdump.out\n\tgrep -q "DLL Name:" objdump.out\n\ttouch $@\n'
+    printf 'objdump.ok:\n\t$(OBJDUMP) -p "$(R_HOME)/bin$(R_ARCH)/R.dll" > objdump.out\n\tgrep -q "DLL Name:" objdump.out\n\ttouch $@\n'
   } > "$tw/tools.mk"
   (cd "$tw" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$bt_path" \
     "$R_EXE" CMD make -f "$mk_m" -f tools.mk all) > "$tw/log" 2>&1 ||
@@ -3007,8 +3011,8 @@ RCODE
     left="$(cd "$ow" && ls -- */*.lib 2> /dev/null || :)"
     [ -z "$left" ] || { echo "error: the links left import libraries beside the DLLs: $left" >&2; exit 1; }
     (cd "$ow" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla load.R) ||
-      { echo "error: the OpenMP packages ($pkgs) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    echo "== compiled packages verified: OpenMP with the groups (probe $pkgs: omp.h, libomp.lib from openmp/; libomp.dll from bin\\x64 at load; no import library left beside a DLL; R CMD SHLIB, make)"
+      { echo "error: the OpenMP packages ($pkgs) did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
+    echo "== compiled packages verified: OpenMP with the groups (probe $pkgs: omp.h, libomp.lib from openmp/; libomp.dll from bin$RARCH at load; no import library left beside a DLL; R CMD SHLIB, make)"
 
     # The same shapes as packages, which R CMD INSTALL builds through rzig
     # build (tier 1, a Makevars of assignments; patch 0013, the default
@@ -3064,19 +3068,19 @@ RCODE
     # $pkgs: one argument per package
     # shellcheck disable=SC2086
     (cd "$owp" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla load.R $pkgs) ||
-      { echo "error: the OpenMP packages ($pkgs) built through rzig build did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-    echo "== compiled packages verified: OpenMP with the groups ($pkgs: tier 1, each DLL imports libomp.dll, no import library or build root left, loads with PATH = bin\\x64 + System32; R CMD INSTALL, rzig build)"
+      { echo "error: the OpenMP packages ($pkgs) built through rzig build did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
+    echo "== compiled packages verified: OpenMP with the groups ($pkgs: tier 1, each DLL imports libomp.dll, no import library or build root left, loads with PATH = bin$RARCH + System32; R CMD INSTALL, rzig build)"
   fi
 
   (cd "$bt" && env -i "${base_env[@]}" "${zig_env[@]}" CONDA_PREFIX="$(cygpath -w "$decoy")" PATH="$bt_path" RZIG_TRACE=1 \
     "$RSCRIPT" --vanilla bt.R) > "$bt/bt.log" 2>&1 ||
     { cat "$bt/bt.log" >&2; echo "error: the packages ($bt_pkgs) did not build with the base and the groups (btA through rzig build, btLib and btRc through make)" >&2; exit 1; }
   (cd "$bt" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla bt-load.R) ||
-    { echo "error: the packages ($bt_pkgs) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
+    { echo "error: the packages ($bt_pkgs) did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
   rc_dll="$(find "$bt/lib/btRc/libs" -name btRc.dll | head -1)"
   "$TC/objdump.exe" -h "$rc_dll" | grep -q 'rsrc' ||
     { echo "error: btRc.dll has no .rsrc section: its .rc file did not reach the link" >&2; exit 1; }
-  echo "== packages built under the default builder, install.packages with Ncpus = 2: btA through rzig build, btLib and btRc through make (a static library through rzig's zig-ar.exe and zig-ranlib.exe; a .rc file through \$(RESCOMP), its resources in btRc.dll), each from its log; load with PATH = bin\\x64 + System32"
+  echo "== packages built under the default builder, install.packages with Ncpus = 2: btA through rzig build, btLib and btRc through make (a static library through rzig's zig-ar.exe and zig-ranlib.exe; a .rc file through \$(RESCOMP), its resources in btRc.dll), each from its log; load with PATH = bin$RARCH + System32"
 
   # fcconf (fcconf_pkg): a configure.win that compiles, links and runs a
   # program with $FC (zig-fc.exe: TC/flang, zig) and links with -v,
@@ -3093,8 +3097,8 @@ RCODE
     { cat "$fcw/install.log" >&2; echo "error: fcconf's configure.win did not say that \$FC compiles, links and runs a program" >&2; exit 1; }
   (cd "$fcw" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
     -e 'stopifnot(getExportedValue(loadNamespace("fcconf", lib.loc = "lib"), "f")() == 5L)') ||
-    { echo "error: fcconf did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
-  echo "== a configure.win with \$FC: fcconf's compiles, links and runs a program with zig-fc.exe (TC/flang, zig), links with -v; the package installs and loads with PATH = bin\\x64 + System32"
+    { echo "error: fcconf did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
+  echo "== a configure.win with \$FC: fcconf's compiles, links and runs a program with zig-fc.exe (TC/flang, zig), links with -v; the package installs and loads with PATH = bin$RARCH + System32"
 
   # LTO, recorded, not checked (B43-2, C9). Makeconf.win's LTO block
   # (AR, NM and RANLIB as gcc-ar, gcc-nm and gcc-ranlib) is read only
@@ -3272,7 +3276,7 @@ CONFIGURE
       { cat "$wd/btPc.log" >&2; echo "error: pkg-config --cflags did not escape the space in '$pc_dir'" >&2; exit 1; }
     (cd "$wd" && env -i "${base_env[@]}" PATH="$R_BINDIR:$sys32" "$RSCRIPT" --vanilla \
       -e "stopifnot(getExportedValue(loadNamespace('btTools', lib.loc = 'lib'), 'f')() == $n, getExportedValue(loadNamespace('btPc', lib.loc = 'lib'), 'f')() == 7L)") ||
-      { echo "error: btTools (f() == $n) or btPc (f() == 7) did not load with PATH = bin\\x64 + System32" >&2; exit 1; }
+      { echo "error: btTools (f() == $n) or btPc (f() == 7) did not load with PATH = bin$RARCH + System32" >&2; exit 1; }
   }
   tools_pc_install "$bt_path" "$VERIFY_DIR/tools-pc"
   echo "== B39's tools: btTools' configure.win ran $n steps through the group's sh (awk, gawk, sed, grep, expr, tr, sort, uniq, cut, head, tail, basename, dirname, uname -s MINGW64_NT and -o MS/Windows, mktemp, mkdir, cat, cp, mv, ln, chmod, touch, ls, find | xargs, which, printf, env, patch -p0), its cleanup.win under --preclean, its Makevars rule through make; loads, f() = $n"
@@ -3588,7 +3592,7 @@ if [ "$pass" = toolchain ]; then
   # translate ... to UTF-8", R's own, b15-release PLAN.md)
   relocate_r() {
     if [ "$OS" = windows ]; then
-      local bin="$1/$TOP/$RH/bin/x64"
+      local bin="$1/$TOP/$RH/bin$RARCH"
       env -i "${base_env[@]}" PATH="$bin:$sys32" "$bin/Rscript.exe" --vanilla \
         "$(cygpath -m "$ROOT/scripts/relocate-check.R")" "$(cygpath -m "$1")" "$2"
     else
@@ -3602,7 +3606,7 @@ if [ "$pass" = toolchain ]; then
     case "$OS:$a" in
       windows:*.zip) (cd "$rl_root" && "$sys32/tar.exe" -xf "$(w "$a")") ;;
       windows:*.tar.xz)
-        (cd "$rl_root" && env -i "${base_env[@]}" PATH="$rl_root/$TOP/$RH/bin/x64:$sys32" "$TOP/$RH/bin/x64/Rscript.exe" --vanilla \
+        (cd "$rl_root" && env -i "${base_env[@]}" PATH="$rl_root/$TOP/$RH/bin$RARCH:$sys32" "$TOP/$RH/bin$RARCH/Rscript.exe" --vanilla \
           -e "untar('$(cygpath -m "$a")', exdir = '.', tar = 'internal')") ;;
       *) (cd "$rl_root" && env -i PATH=/usr/bin:/bin /usr/bin/tar -xf "$a") ;;
     esac || { echo "error: the OS's extractor could not extract ${a##*/} into ${rl_root#"$VERIFY_DIR"/}" >&2; exit 1; }

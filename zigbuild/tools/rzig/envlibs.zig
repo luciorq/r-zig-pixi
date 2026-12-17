@@ -24,7 +24,7 @@ pub const variable = "R_ZIG_ENV_LIBS";
 
 /// The switch is on, on unix.
 pub fn on(ctx: *Ctx) bool {
-    return switch (ctx.os) {
+    return switch (ctx.target.os) {
         .linux, .macos => ctx.on(variable),
         .windows, .other => false,
     };
@@ -33,7 +33,7 @@ pub fn on(ctx: *Ctx) bool {
 /// linux C++ links zig's libc++ (statically, as on macOS and Windows),
 /// not gcc's libstdc++: the switch is off.
 pub fn libcxx(ctx: *Ctx) bool {
-    return ctx.os == .linux and !on(ctx);
+    return ctx.target.os == .linux and !on(ctx);
 }
 
 /// The variables rzig no longer reads, with what replaces each.
@@ -56,7 +56,7 @@ test "on: unix only; libcxx: linux with the switch off" {
     try f.init(.linux);
     defer f.deinit();
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        f.ctx.os = os;
+        f.ctx.native(os);
         _ = f.env.swapRemove(variable);
         try testing.expect(!on(&f.ctx));
         try testing.expectEqual(os == .linux, libcxx(&f.ctx));
@@ -67,7 +67,7 @@ test "on: unix only; libcxx: linux with the switch off" {
         try testing.expect(!on(&f.ctx));
     }
     // R_ZIG_SYSTEM_LIBS implies nothing any more (ENV-1 E3)
-    f.ctx.os = .linux;
+    f.ctx.native(.linux);
     _ = f.env.swapRemove(variable);
     try f.env.put("R_ZIG_SYSTEM_LIBS", "1");
     try testing.expect(!on(&f.ctx));
@@ -88,7 +88,7 @@ test "removedSwitches: R_ZIG_SYSTEM_LIBS set warns once, naming R_ZIG_ENV_LIBS a
     removedSwitches(&f.ctx);
     try testing.expectEqualStrings("", f.takeWarnings());
     for ([_]Ctx.Os{ .linux, .macos, .windows }) |os| {
-        f.ctx.os = os;
+        f.ctx.native(os);
         try f.env.put("R_ZIG_SYSTEM_LIBS", "1");
         removedSwitches(&f.ctx);
         const w = f.takeWarnings();

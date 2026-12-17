@@ -4,8 +4,8 @@
 //!
 //!   census trace -o <log> -- <program> [<arg>...]
 //!   census report --table <tsv> --phase <phase> --os <os>
-//!                 [--posix <list>] [--root <name>=<dir>]... <log>...
-//!   census posix <list>
+//!                 [--kit <kit.tsv>] [--root <name>=<dir>]... <log>...
+//!   census posix <kit.tsv>
 //!   <program> [<arg>...]   (a copy or link of census named <program>)
 //!
 //! trace (linux): runs the program under ptrace, following every fork,
@@ -31,7 +31,8 @@
 //! example and the program that opened most of them), and every line no
 //! rule matches (unclassified). A rule's
 //! pattern is a glob (`*` matches any run of characters) where
-//! `{posix}` matches one path component that the --posix list names.
+//! `{posix}` matches one path component that the --kit table names as a
+//! host program of the OS and phase.
 //!
 //! census-hosts.tsv: phase, os, kind, pattern, class, note; tab-separated;
 //! `*` in phase, os or kind matches any. Phases: build-r (R's build and
@@ -46,9 +47,14 @@
 //! directory (CENSUS_SHIM_DIR) and exiting with its status. It sees what
 //! is started by name through PATH, not by absolute path.
 //!
-//! posix: checks a list of program names (one per line, `#` comments)
-//! against POSIX.1-2024's utilities, so the generated list
-//! (census-posix.txt) holds no other program (w18 decision D1 a).
+//! --kit: the kit table (zigbuild/toolchain/kit.tsv; wave 19 G15), whose
+//! host rows (source host) are the host programs r-zig allows, each with
+//! its OSes and phases: /bin/sh, and in a package build the POSIX
+//! utilities configure scripts ran in w18 G1's traces (until wave 19
+//! census-posix.txt, which census generated from those traces).
+//!
+//! posix: checks the kit table's host programs against POSIX.1-2024's
+//! utilities, so it allows no other program (w18 decision D1 a).
 const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
@@ -58,8 +64,8 @@ const mem = std.mem;
 const usage =
     \\usage: census trace -o <log> -- <program> [<arg>...]
     \\       census report --table <tsv> --phase <phase> --os <os>
-    \\                     [--posix <list>] [--root <name>=<dir>]... <log>...
-    \\       census posix <list>
+    \\                     [--kit <kit.tsv>] [--root <name>=<dir>]... <log>...
+    \\       census posix <kit.tsv>
     \\
 ;
 
@@ -81,7 +87,7 @@ pub fn main(init: std.process.Init) !u8 {
         return reportMain(arena, io, args[2..]);
     } else if (args.len == 3 and mem.eql(u8, args[1], "posix")) {
         const text = try Dir.cwd().readFileAlloc(io, args[2], arena, .limited(1 << 20));
-        const bad = try notPosix(arena, text);
+        const bad = try notPosix(arena, try kitHostNames(arena, text, null, null));
         for (bad) |n| std.debug.print("error: {s}: {s} is not a POSIX.1-2024 utility\n", .{ args[2], n });
         return if (bad.len == 0) 0 else 1;
     }
@@ -514,14 +520,14 @@ fn reportMain(a: mem.Allocator, io: Io, args: []const []const u8) !u8 {
     var table: ?[]const u8 = null;
     var phase: ?[]const u8 = null;
     var os: ?[]const u8 = null;
-    var posix_path: ?[]const u8 = null;
+    var kit_path: ?[]const u8 = null;
     var roots: std.ArrayList(Root) = .empty;
     var logs: std.ArrayList([]const u8) = .empty;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const x = args[i];
         const takes = mem.eql(u8, x, "--table") or mem.eql(u8, x, "--phase") or mem.eql(u8, x, "--os") or
-            mem.eql(u8, x, "--posix") or mem.eql(u8, x, "--root");
+            mem.eql(u8, x, "--kit") or mem.eql(u8, x, "--root");
         if (!takes) {
             try logs.append(a, x);
             continue;
@@ -529,21 +535,21 @@ fn reportMain(a: mem.Allocator, io: Io, args: []const []const u8) !u8 {
         if (i + 1 >= args.len) break;
         i += 1;
         const v = args[i];
-        if (mem.eql(u8, x, "--table")) table = v else if (mem.eql(u8, x, "--phase")) phase = v else if (mem.eql(u8, x, "--os")) os = v else if (mem.eql(u8, x, "--posix")) posix_path = v else {
+        if (mem.eql(u8, x, "--table")) table = v else if (mem.eql(u8, x, "--phase")) phase = v else if (mem.eql(u8, x, "--os")) os = v else if (mem.eql(u8, x, "--kit")) kit_path = v else {
             const eq = mem.indexOfScalar(u8, v, '=') orelse break;
             try roots.append(a, .{ .name = v[0..eq], .dir = mem.trimEnd(u8, v[eq + 1 ..], "/") });
         }
     } else if (table != null and phase != null and os != null and logs.items.len > 0) {
         const rules = try parseTable(a, try Dir.cwd().readFileAlloc(io, table.?, a, .limited(1 << 20)));
-        var posix: std.ArrayList([]const u8) = .empty;
-        if (posix_path) |p| {
+        var posix: []const []const u8 = &.{};
+        if (kit_path) |p| {
             const text = try Dir.cwd().readFileAlloc(io, p, a, .limited(1 << 20));
-            const bad = try notPosix(a, text);
+            const bad = try notPosix(a, try kitHostNames(a, text, null, null));
             for (bad) |n| std.debug.print("error: {s}: {s} is not a POSIX.1-2024 utility\n", .{ p, n });
             if (bad.len > 0) return 1;
-            try names(a, text, &posix);
+            posix = try kitHostNames(a, text, os.?, phase.?);
         }
-        var r: Report = .{ .a = a, .rules = rules, .phase = phase.?, .os = os.?, .posix = posix.items, .roots = roots.items };
+        var r: Report = .{ .a = a, .rules = rules, .phase = phase.?, .os = os.?, .posix = posix, .roots = roots.items };
         for (logs.items) |l| {
             const text = Dir.cwd().readFileAlloc(io, l, std.heap.page_allocator, .unlimited) catch |err| {
                 std.debug.print("error: cannot read {s}: {t}\n", .{ l, err });
@@ -695,20 +701,49 @@ fn isPosix(name: []const u8) bool {
     return false;
 }
 
-fn names(a: mem.Allocator, text: []const u8, out: *std.ArrayList([]const u8)) !void {
-    var it = mem.splitScalar(u8, text, '\n');
-    while (it.next()) |raw| {
-        const line = mem.trim(u8, raw[0 .. mem.indexOfScalar(u8, raw, '#') orelse raw.len], " \t\r");
-        if (line.len > 0) try out.append(a, line);
-    }
+/// Whether a kit table field (`*`, `-` or a comma list) holds `x`.
+fn fieldHas(field: []const u8, x: []const u8) bool {
+    if (mem.eql(u8, field, "*")) return true;
+    var it = mem.splitScalar(u8, field, ',');
+    while (it.next()) |y| if (mem.eql(u8, y, x)) return true;
+    return false;
 }
 
-/// The names in a list (one per line) that are not POSIX utilities.
-pub fn notPosix(a: mem.Allocator, text: []const u8) ![]const []const u8 {
-    var all: std.ArrayList([]const u8) = .empty;
-    try names(a, text, &all);
+/// The names of the kit table's host rows (zigbuild/toolchain/kit.tsv:
+/// tool, source, os, scope, group, dir, names, note; tab-separated,
+/// `#` comments, a header line) on `os` in `phase`, or on any when null.
+pub fn kitHostNames(a: mem.Allocator, text: []const u8, os: ?[]const u8, phase: ?[]const u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    var header = true;
+    var it = mem.splitScalar(u8, text, '\n');
+    while (it.next()) |raw| {
+        const line = mem.trimEnd(u8, raw, "\r");
+        if (line.len == 0 or line[0] == '#') continue;
+        if (header) {
+            header = false;
+            continue;
+        }
+        var f: [8][]const u8 = undefined;
+        var k: usize = 0;
+        var cols = mem.splitScalar(u8, line, '\t');
+        while (cols.next()) |c| : (k += 1) {
+            if (k == f.len) return error.KitLine;
+            f[k] = c;
+        }
+        if (k != f.len) return error.KitLine;
+        if (!mem.eql(u8, f[1], "host")) continue;
+        if (os) |o| if (!fieldHas(f[2], o)) continue;
+        if (phase) |p| if (!fieldHas(f[3], p)) continue;
+        var ns = mem.splitScalar(u8, f[6], ',');
+        while (ns.next()) |n| try out.append(a, n);
+    }
+    return out.items;
+}
+
+/// The names that are not POSIX utilities.
+pub fn notPosix(a: mem.Allocator, list: []const []const u8) ![]const []const u8 {
     var bad: std.ArrayList([]const u8) = .empty;
-    for (all.items) |n| if (!isPosix(n)) try bad.append(a, n);
+    for (list) |n| if (!isPosix(n)) try bad.append(a, n);
     return bad.items;
 }
 
@@ -781,12 +816,36 @@ test "report: programs by path, opens by rule with distinct files, unclassified 
     try testing.expect(mem.indexOf(u8, out.items, "- `open /etc/passwd` ok 1 failed 0 (by `/bin/sh`)") != null);
 }
 
-test "posix: the list's names are POSIX utilities" {
+test "posix: the kit table's host names by OS and phase, POSIX utilities or not" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try testing.expectEqual(0, (try notPosix(a, "sed\nawk # comment\n\nuname\n")).len);
-    const bad = try notPosix(a, "sed\ngawk\nnproc\n");
-    try testing.expectEqual(2, bad.len);
+    const kit = "# comment\ntool\tsource\tos\tscope\tgroup\tdir\tnames\tnote\n" ++
+        "make\tbuilt\t*\tbuild-pkg\tbuild-tools\tusr/bin\tmake\tx\n" ++
+        "sh\thost\tlinux,macos\tbuild-r,run-r,build-pkg\thost\t/bin\tsh\tx\n" ++
+        "posix\thost\tlinux,macos\tbuild-pkg\thost\t/usr/bin\tsed,awk,gawk\tx\n";
+    try testing.expectEqual(4, (try kitHostNames(a, kit, null, null)).len);
+    try testing.expectEqual(4, (try kitHostNames(a, kit, "linux", "build-pkg")).len);
+    try testing.expectEqual(1, (try kitHostNames(a, kit, "macos", "run-r")).len);
+    try testing.expectEqual(0, (try kitHostNames(a, kit, "windows", null)).len);
+    const bad = try notPosix(a, try kitHostNames(a, kit, null, null));
+    try testing.expectEqual(1, bad.len);
     try testing.expectEqualStrings("gawk", bad[0]);
+}
+
+test "posix: the kit table allows /bin/sh and POSIX utilities only (D1 a)" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // run from zigbuild/tools (rzig's test.sh)
+    const text = try Dir.cwd().readFileAlloc(testing.io, "../toolchain/kit.tsv", a, .limited(1 << 20));
+    const all = try kitHostNames(a, text, null, null);
+    try testing.expectEqual(0, (try notPosix(a, all)).len);
+    for ([_][]const u8{ "build-r", "run-r", "build-pkg" }) |p| {
+        const sh = try kitHostNames(a, text, "linux", p);
+        for (sh) |n| {
+            if (mem.eql(u8, n, "sh")) break;
+        } else return error.KitHasNoHostSh;
+    }
+    try testing.expectEqual(0, (try kitHostNames(a, text, "windows", null)).len);
 }

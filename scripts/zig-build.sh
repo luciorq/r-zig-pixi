@@ -46,7 +46,7 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 
 # The installed tree runs on its own, and is the tree that ships (F1.3,
 # F1.7): the env's shared libraries it needs go into it, <prefix>/lib on
-# unix (R's rpaths are relative, build.zig relRPaths), R_HOME/bin/x64 on
+# unix (R's rpaths are relative, build.zig relRPaths), R_HOME/bin$RARCH on
 # Windows. zig build does that itself (build.zig vendorSteps,
 # zigbuild/tools/vendor.zig; b15-rzig RV7): what an earlier build copied
 # comes out before the bootstrap runs R from the tree, what the tree needs

@@ -54,14 +54,15 @@ on:
       - "LICENSE"
   workflow_dispatch:
     inputs:
-      # A runner image before ubuntu-latest moves to it, e.g. ubuntu-26.04
-      # (ubuntu-latest from 2026-10-19): `gh workflow run build.yaml
-      # --ref <branch> -f linux_runner=ubuntu-26.04`. Only main publishes
-      # (and only with CONDA_PUBLISH set).
+      # A runner image before the legs move to it (the labels are
+      # explicit since wave 18's P87: ubuntu-26.04, macos-26):
+      # `gh workflow run build.yaml --ref <branch> -f
+      # linux_runner=<label>`. Only main publishes (and only with
+      # CONDA_PUBLISH set).
       linux_runner:
         description: Runner for the linux-64 legs
         type: string
-        default: ubuntu-latest
+        default: ubuntu-26.04
       # b16 CI shape 7a: once per wave, on main at the wave's merge commit
       # (`gh workflow run build.yaml --ref main -f repro=true`), after main's
       # push run of that commit finished. A pull request's run builds its
@@ -132,7 +133,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["${{ inputs.linux_runner || 'ubuntu-latest' }}", ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+        os: ["${{ inputs.linux_runner || 'ubuntu-26.04' }}", ubuntu-26.04-arm, macos-26, macos-26-intel, windows-latest, windows-11-arm]
     uses: ./.github/workflows/toolchain.yaml
     with:
       os: ${{ matrix.os }}
@@ -189,7 +190,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["${{ inputs.linux_runner || 'ubuntu-latest' }}", ubuntu-24.04-arm, macos-latest, macos-15-intel]
+        os: ["${{ inputs.linux_runner || 'ubuntu-26.04' }}", ubuntu-26.04-arm, macos-26, macos-26-intel]
         env: [default]
         include:
           # minimal: the macOS and Windows r-zig wheels' variant (pixi.toml
@@ -203,7 +204,7 @@ jobs:
           # three unix ones by gen-config's minimal legs (run
           # 36151245208, 2026-09-25); win-minimal is vendored from
           # gnuwin32's fixed/h (.github/devdocs/feat-win-variants/).
-          - os: ${{ inputs.linux_runner || 'ubuntu-latest' }}
+          - os: ${{ inputs.linux_runner || 'ubuntu-26.04' }}
             env: minimal
           # Windows: default (slim) here. full and minimal are in
           # build-full, as on unix (one variant table for every OS since
@@ -242,7 +243,7 @@ jobs:
       # env): macos-latest 40 min -> 70, macos-15-intel 112.5 (minimal;
       # full 97.5) -> 150. A hang there held a macos-15-intel runner for
       # the old 180 (run 47509685817). linux: 180.
-      timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}
+      timeout: ${{ matrix.timeout || (matrix.os == 'macos-26' && 70) || (matrix.os == 'macos-26-intel' && 150) || 180 }}
       # R's recommended packages (pixi run recommended, verify-recommended)
       # in the full tier on the default (slim) leg of each of the six
       # runners: slim is the flavor conda's r-zig-recommended is built for
@@ -284,14 +285,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["${{ inputs.linux_runner || 'ubuntu-latest' }}", ubuntu-24.04-arm, macos-latest, macos-15-intel]
+        os: ["${{ inputs.linux_runner || 'ubuntu-26.04' }}", ubuntu-26.04-arm, macos-26, macos-26-intel]
         env: [full, openblas]
         include:
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-26.04-arm
             env: minimal
-          - os: macos-latest
+          - os: macos-26
             env: minimal
-          - os: macos-15-intel
+          - os: macos-26-intel
             env: minimal
           - os: windows-latest
             env: full
@@ -319,7 +320,7 @@ jobs:
       env: ${{ matrix.env }}
       build_args: ${{ matrix.build_args }}
       zig: upstream  # as build's
-      timeout: ${{ matrix.timeout || (matrix.os == 'macos-latest' && 70) || (matrix.os == 'macos-15-intel' && 150) || 180 }}  # as build's
+      timeout: ${{ matrix.timeout || (matrix.os == 'macos-26' && 70) || (matrix.os == 'macos-26-intel' && 150) || 180 }}  # as build's
       # The recommended packages and their archive on the full and minimal
       # legs (this job runs in the full tier only): the release ships each
       # flavor's recommended archive beside its base (b15-release SR2, the
@@ -343,7 +344,7 @@ jobs:
       vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
       github.event_name == 'workflow_dispatch' && inputs.repro &&
       needs.build.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     permissions:
       actions: read
@@ -418,13 +419,13 @@ jobs:
       matrix:
         include:
           - name: linux-64
-            runner: ${{ inputs.linux_runner || 'ubuntu-latest' }}
+            runner: ${{ inputs.linux_runner || 'ubuntu-26.04' }}
           - name: linux-aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
           - name: osx-arm64
-            runner: macos-latest
+            runner: macos-26
           - name: osx-64
-            runner: macos-15-intel
+            runner: macos-26-intel
           - name: win-64
             runner: windows-latest
           - name: win-arm64
@@ -455,7 +456,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.85.0  # as build-r.yaml, which says why
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
           environments: pkg
           cache: true
       - name: Build + test conda package
@@ -521,7 +522,7 @@ jobs:
       needs.conda-package.result == 'success' &&
       github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
       vars.CONDA_PUBLISH == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -530,7 +531,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.85.0  # as build-r.yaml, which says why
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
           environments: pkg
           cache: true
       # each artifact in a directory of its name: conda-<subdir>/

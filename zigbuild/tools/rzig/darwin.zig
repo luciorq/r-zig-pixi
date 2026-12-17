@@ -34,7 +34,7 @@ pub const Target = struct {
 /// The arch is R's, rzig's own (target.zig), not the machine's: under
 /// Rosetta an x86_64 rzig compiles for x86_64, as `uname -m` said there.
 pub fn target(ctx: *Ctx) !Target {
-    const triple = rzig_target.zig(.macos, ctx.arch).?;
+    const triple = rzig_target.zig(.macos, ctx.target.arch).?;
     const found = sdkPath(ctx);
     const sdk = switch (found) {
         .path => |p| p,
