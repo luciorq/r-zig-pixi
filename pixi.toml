@@ -313,7 +313,7 @@ make = ">=4.4"
 # ==N, not >=N,<N+1: pixi 0.81
 # takes one comparison per build-number (a range is a parse error), and
 # for an integer it is the same. lld-zig is not listed: flang-zig pins
-# its own (`lld-zig ==23.1.5 *_2` in flang-zig 3).
+# its own (`lld-zig ==23.1.5 *_2` in flang-zig 3 and 4, not on macOS in 4).
 # Build 3 (flang-pixi 4302f08, with flang-rt-zig 3, llvm-openmp 3 and
 # lld-zig 2): reproducible outputs on every platform; win-64
 # flang-rt-zig's MinGW CRT objects built in one job with a private
@@ -322,13 +322,21 @@ make = ">=4.4"
 # dev lock on linux-64, osx-arm64, osx-64, win-64 and win-arm64: the
 # toolchain job, rzig-test, build, verify-tree, smoke and pkg-parity
 # (2026-12-13, fl23).
-flang-zig = { version = "==23.1.5", build-number = "==3" }
+# Build 4 (flang-pixi 19ed516, CI 49560880108, with flang-rt-zig 4 and
+# llvm-openmp 4): libomp without host-library probes, flang-zig without
+# lld-zig on macOS (its driver links with Apple's ld), packages
+# canonicalized with zig-toolchain-core v0.3.1 (W19-S3 a).
+# Build 5 (flang-pixi 0a35a50, CI 49848253776, 2026-12-17, with
+# flang-rt-zig 5, llvm-openmp 5 and lld-zig 3): reproducible packages
+# (no .pyc, linux builds without ASLR), the newest CI runners; no
+# compiler change (W19-FL5, the user's 2026-12-17 decision).
+flang-zig = { version = "==23.1.5", build-number = "==5" }
 # flang-rt-zig (since 23.1.1 build 10, so 23.1.5 build 1): static-only (no .so/.dylib) and built with hidden
 # visibility on every platform, so a Fortran package exports only its own
 # symbols instead of re-exporting the whole runtime (~830 on macOS, ~1,240
 # on linux) and -lflang_rt.runtime can only mean the archive. Also ships
 # omp_lib.mod (`use omp_lib`); it requires llvm-openmp 23.1.5 (slim).
-flang-rt-zig = { version = "==23.1.5", build-number = "==3" }
+flang-rt-zig = { version = "==23.1.5", build-number = "==5" }
 # --- portable userland (fetch/extract tools; coreutils are per-target below) ---
 curl = "*"
 # The build tools' sources as noarch packages on universe (b17, B16-D76;
@@ -485,9 +493,9 @@ tzdata = "*"
 # variables only (the C fallback of __kmp_invoke_microtask, where zig's
 # build has the assembly one): data.table's sort crashed
 # (feat-win-arm64/PLAN.md). The build string selects ours (universe is
-# also the first channel, see [workspace]), and its `_3` the build
+# also the first channel, see [workspace]), and its `_4` the build
 # number, as flang-rt-zig's pin. recipe/recipe.yaml pins the same.
-llvm-openmp = { version = "==23.1.5", build = "zig_*_3" }
+llvm-openmp = { version = "==23.1.5", build = "zig_*_5" }
 # The fonts R's own devices draw sans, serif and mono in, on every OS
 # (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
 # (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
