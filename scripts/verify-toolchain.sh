@@ -35,10 +35,12 @@
 #     $HOME on omicron and kappa, its build hosts (PHASE6 Cg10);
 #   - closures: a copy loads only the system's libraries or files beside
 #     it (B21; none of today's needs the base's runtime): linux, glibc's
-#     libraries, at most R's own GLIBC floor, floors.zig's 2.17 (every
-#     copy meets it: build 17's zig, flang, make and cmake need 2.17 at
-#     most), and rpaths relative to the file;
-#     no exception (Kitware's cmake has its C++ runtime linked in);
+#     libraries, at most R's own GLIBC floor, floors.zig's 2.17 (zig,
+#     flang, make, zip, busybox and pkgconf meet it), and rpaths relative
+#     to the file; one exception, Kitware's cmake (W19-F1 a): it has its
+#     C++ runtime linked in, but Kitware's aarch64 build needs GLIBC 2.28
+#     (x86_64 2.17), the floors zigbuild/toolchain/cmake.zig records, and
+#     cmake runs only to compile;
 #     macOS, /usr/lib and /System, minos at most MACOS_MIN (zig/'s zig:
 #     ZIG_MACOS_MIN, zig 0.17's own floor), rpaths
 #     relative, thin or universal (Kitware's cmake is universal); Windows,
@@ -298,7 +300,8 @@ case "$OS" in
     while IFS= read -r f; do
       head -c4 "$f" | od -An -tx1 | grep -q "7f 45 4c 46" || continue
       n_bin=$((n_bin + 1))
-      printf '%s\n' "$f" >> "$WORK/elf.txt"
+      # Kitware's cmake: its own floor, checked below
+      [ "$f" = "$cmake_exe" ] || printf '%s\n' "$f" >> "$WORK/elf.txt"
       [ "$f" != "$zig_exe" ] || zig_seen=1
       [ "$f" != "$flang_exe" ] || flang_seen=1
       [ "$f" != "$cmake_exe" ] || cmake_seen=1
@@ -322,7 +325,22 @@ case "$OS" in
       (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$WORK/elf.txt") || bad="$bad
   the glibc floor: runtime_manifest's errors above"
     fi
-    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most floors.zig's floor (runtime_manifest --glibc-floor)"
+    # Kitware's cmake: at most the floor cmake.zig records for its
+    # archive (W19-F1 a), read by runtime_manifest --glibc-max
+    case "$(uname -m)" in aarch64|arm64) cmake_glibc=2.28 ;; *) cmake_glibc=2.17 ;; esac
+    cmake_max=""
+    if [ -f "$cmake_exe" ]; then
+      [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+      cmake_max="$(cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-max "$cmake_exe" 2>&1 | sed -n 's/^glibc max: GLIBC_\([0-9][0-9.]*\) .*/\1/p; s/^glibc max: none$/none/p')" || true
+      case "$cmake_max" in
+        none) ;;
+        '') bad="$bad
+  ${cmake_exe#"$TREE"/}: runtime_manifest --glibc-max gave no glibc max line" ;;
+        *) if [ "$(printf '%s\n' "$cmake_max" "$cmake_glibc" | sort -V | tail -1)" != "$cmake_glibc" ]; then bad="$bad
+  ${cmake_exe#"$TREE"/}: needs GLIBC_$cmake_max > $cmake_glibc (cmake.zig's floor for Kitware's archive)"; fi ;;
+      esac
+    fi
+    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most floors.zig's floor (runtime_manifest --glibc-floor); Kitware's cmake GLIBC ${cmake_max:-?}, at most $cmake_glibc (cmake.zig)"
     ;;
   macos)
     # thin 64-bit Mach-O (cf fa ed fe) and universal (ca fe ba be: Kitware's
