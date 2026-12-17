@@ -208,7 +208,7 @@ fn setEnvironment(s: *Stage) !void {
         _ = std.fmt.parseInt(u64, epoch, 10) catch return fail("R_ZIG_SOURCE_DATE_EPOCH={s} is not a number of seconds", .{epoch});
         try env.put("SOURCE_DATE_EPOCH", epoch);
     }
-    if (nonEmpty(env, "R_ZIG_CRAN") == null) try env.put("R_ZIG_CRAN", "https://packagemanager.posit.co/cran/2026-12-10");
+    if (nonEmpty(env, "R_ZIG_CRAN") == null) try env.put("R_ZIG_CRAN", "https://packagemanager.posit.co/cran/2026-12-16");
 
     if (!is_windows) {
         // Not the caller's PATH: the two prefixes and the system's base
