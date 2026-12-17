@@ -15,12 +15,12 @@ gate" below).
 
 | file | what it is |
 |---|---|
-| `zig-libs.sh` | writes pixi.toml's Windows zig-* lines for the stress env from what libs-zig-pixi publishes (B16-D62; "Windows: zig-libs"). |
+| `zig-libs.sh` | writes pixi.toml's zig-* lines for the stress env from what libs-zig-pixi publishes, every OS (B16-D62, W19-ZL; "Windows: zig-libs"). |
 | `packages.tsv` | the data: one row per target, with its group, OSes, system libraries, env vars, timeout, expected result, smoke call and a note. The header explains each column. |
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
 | `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
-| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need (GDAL, GEOS, PROJ, cmake, ...), plus the default feature's zig and flang. All six platforms. On Windows the rows' C libraries are libs-zig-pixi's `zig-*` packages (sysdeps `zig-<name>@windows`; slice 2, 2026-11-25: udunits2, harfbuzz, hdf5, netcdf, gsl, mpfr, gmp, libpq, glpk, nlopt, libxml2 and the image libraries; slice 3, 2026-11-27: libgnurx, protobuf and libcurl build 2), so win-64 keeps only conda-forge's imagemagick and win-arm64 has none (conda-forge has no build there; magick takes its own bundle), which the report lists as a sysdep missing from the env. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on both Windows arches (b14-rhtslib). On linux sf, terra, gdalraster, lwgeom, protolite and RProtoBuf name zig-gdal, zig-geos, zig-proj, zig-onetbb and zig-protobuf instead of conda-forge's libraries (w18 M1, 2026-12-14: all six ok with them and no switch); `--conda` puts them in its env from universe. The stress environment itself still has conda-forge's libgdal-core, geos, proj and libprotobuf on linux (a pixi.toml and lock change, not made yet), so a tree run there builds those rows against conda's libraries, which fail at load under zig's libc++ (abi). |
+| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need, plus the default feature's zig and flang. All six platforms. Since wave 19 the rows' C libraries are libs-zig-pixi's `zig-*` packages on every OS (W19-ZL; "Windows: zig-libs"). On Windows the env has no conda-forge library (W19-WC, 2026-12-17): only libboost-headers (RPostgres) and the tools; magick takes its own static bundle. On linux and macOS it keeps conda-forge's imagemagick (Magick++), gsl, hdf5 and libnetcdf (their gsl-config, h5cc and nc-config, which the zig-* packages do not ship yet), tbb-devel (RcppParallel:system-tbb) and rust. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on every OS (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 | `../compat/lists/<date>/` | the just-works lane's lists in this file's format (`core.tsv`: CRAN's 500 most-downloaded compiled packages and 50 Bioconductor ones; `rest-NN.tsv`: the other compiled packages in 16 lists; groups `t0500`, `t1000`, `t2000`, `t9999`, `bioc`), for `--tsv` and the workflow's `tsv` input. Copied from that lane (feat-just-works at 6db481e, 2026-12-04) for build 16 (b16 T5, B16-D24); the lists only, not the lane's scripts: each list's `INPUTS` file says how it was written and from what. |
 
@@ -37,12 +37,12 @@ The groups follow the brief:
 
 The runner installs the rows in file order (cheap groups first), each after
 its dependencies, and the `name:variant` rows last. The tag `heavy` marks
-the longest builds (duckdb, mlpack, arrow:source, and arrow on linux, where
-it builds libarrow from source in about 15 min), so `--skip=heavy` leaves
-them out. arrow's timeout is 60 min; on macos-x86_64 its expect is `?`,
+the longest builds (duckdb, mlpack, arrow:source), so `--skip=heavy`
+leaves them out. arrow is not heavy since wave 19: it links zig-arrow by
+pkg-config on every OS, about 1 min (W19-ZL). arrow's timeout is 60 min; on macos-x86_64 its expect is `?`,
 since hosted macos-15-intel runners differ about 2x in speed (b14-review
 F-C12, D-S2); arrow:source runs on linux and macOS arm64 only (a row's
-`oses` takes an os-arch, D-S1). A tag written `name@os` (arrow's `heavy@linux`) counts on that OS
+`oses` takes an os-arch, D-S1). A tag written `name@os` (for example `heavy@linux`) counts on that OS
 only. A `name:variant` row installs the same package again with other
 env vars, into a library of its own (for example `stringi:bundled` builds
 stringi's own ICU). A row tagged `local` is no CRAN package: `stress.R`
@@ -780,8 +780,8 @@ package cannot link (the abi rows: s2, terra, gdalraster). With zig-libs:
   exists, and for the tree (whose `Rcmd_environ` knows only R's own env)
   puts that env's zig-libs `.pc` files first itself.
 
-The rows name them as `zig-gdal@windows` and the like (unix keeps
-conda-forge's libgdal-core, geos, proj, openssl). They are on universe
+The rows name them as `zig-gdal@windows` and the like (since wave 19
+`zig-gdal` on every OS, below). They are on universe
 since 2026-11-23 (libs-zig-pixi M5; slice 2 since 2026-11-25, b13-slice2;
 slice 3 since 2026-11-27, libs run 46079530353, b14-rhtslib), so the stress env has them on both
 Windows platforms (pixi.toml), a tree run takes them from there and a
@@ -791,8 +791,31 @@ publishes for win-64 and win-arm64, not a hand-kept subset (core-02's
 Cairo failed with zig-cairo published but not in the env):
 `sh stress/zig-libs.sh` reads universe's repodata and rewrites pixi.toml's
 zig-* lines (`--check` only compares, `--list` prints the names); run it
-after each libs publish, then `pixi lock`. linux and macOS have no
-published zig-* library yet and keep conda-forge's.
+after each libs publish, then `pixi lock`.
+Since wave 19 (W19-ZL) libs publishes the same libraries for all six
+subdirs, and the stress env has all of them on every OS: a name
+published everywhere goes into `[feature.stress.dependencies]`, one
+published for some subdirs into their table (zig-libgnurx: Windows).
+On linux and macOS the env no longer lists the conda-forge library a
+zig-* package replaces (GDAL, GEOS, PROJ, protobuf, libxml2, OpenSSL,
+libgit2, FreeType, FriBidi, HarfBuzz, fontconfig, the image libraries,
+zstd, udunits2, MPFR, GMP, libpq, GLPK); conda-forge's
+can still come in as another package's dependency (imagemagick's,
+cmake's) and sit in `<env>/lib`, after zig-libs. The rows name the zig-*
+package as their sysdep there too, and `arrow` takes zig-arrow by
+pkg-config on every OS (no libarrow build: `LIBARROW_BINARY` and
+`LIBARROW_BUILD` false on linux and macOS; `arrow:source` still builds
+it). Still conda-forge's on linux and macOS: imagemagick (magick),
+gsl, hdf5 and libnetcdf (gsl, hdf5r and ncdf4 configure with gsl-config,
+h5cc and nc-config only, which the zig-* packages do not ship yet; those
+three rows then link conda-forge's), tbb-devel (RcppParallel:system-tbb,
+the boundary row) and rust.
+On Windows the env has no conda-forge library since W19-WC
+(2026-12-17): the old all-platform list (libxml2-devel, openssl,
+libgit2, freetype, fribidi, libpng, libtiff, libjpeg-turbo, libwebp-base,
+fontconfig, zstd) and win-64's imagemagick left after a win-64 and
+win-arm64 run of g0 g3 g4 without them (magick takes its own static
+bundle there). Only libboost-headers (RPostgres) stays.
 
 A target whose `zig-*` sysdeps (its own or its dependencies' rows', such
 as s2's for sf) are missing gets the expect `?`:

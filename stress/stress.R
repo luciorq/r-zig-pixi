@@ -559,8 +559,8 @@ if (!is.null(conda) && !in_ws) {
   # Only when the libraries env is the stress env: another env does not
   # say what conda-forge has for the platform, so all sysdeps stay.
   # zig-* packages stay whatever the stress env has: they come from
-  # universe, which this env lists, and the stress env has them on Windows
-  # only (pixi.toml); linux rows name them since w18 (M1)
+  # universe, which this env lists, and the stress env has them on every
+  # OS (pixi.toml; linux and macOS since wave 19, W19-ZL)
   absent <- if (nzchar(libs) && dir.exists(libs) && basename(libs) == "stress") setdiff(needed, env_pkgs(libs)) else character()
   absent <- absent[!startsWith(absent, "zig-")]
   if (length(absent)) message("stress: not in the stress env (", libs, ") for ", subdir, ", so not in the conda env: ",

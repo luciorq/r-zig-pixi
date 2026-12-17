@@ -846,131 +846,52 @@ sources-publish = "rattler-build upload prefix --channel universe --skip-existin
 # win-64"), and its x64 zig then compiled every package for x64 against
 # the arm64 tree (stress run 43773932212, chore-release-11 PLAN.md finding 26).
 # A library conda-forge lacks for a platform is left out there instead,
-# and stress.R reports it as missing from the env. On Windows the zig-*
-# packages below serve them (the Rtools45 aarch64 tree stress.R used
-# until build 13 is retired: stress/README.md, b14-rhtslib U3).
+# and stress.R reports it as missing from the env. The zig-* packages
+# below serve them, on every OS since wave 19 (the Rtools45 aarch64 tree
+# stress.R used on Windows until build 13 is retired: stress/README.md,
+# b14-rhtslib U3).
 [feature.stress]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
 # on all six platforms (libboost-headers below is noarch)
 [feature.stress.dependencies]
 cmake = "<4.5"          # nloptr, s2 (linux), RcppParallel, Rhdf5lib, arrow:source; <4.5: finding 33
-libxml2-devel = "*"     # xml2, igraph (xml2-config, libxml-2.0.pc)
-openssl = "*"           # openssl, s2
-libgit2 = "*"           # gert
-freetype = "*"          # systemfonts, textshaping, ragg
-fribidi = "*"           # textshaping
-libpng = "*"            # ragg
-libtiff = "*"           # ragg
-libjpeg-turbo = "*"     # ragg
-libwebp-base = "*"      # ragg
-fontconfig = "*"        # systemfonts
-zstd = "*"              # qs2
 # cgo (stress/local/cgo, b15-stress ST5): Go's toolchain, whose cgo runs
 # rzig as its C compiler. The nocgo builds: no dependencies (the cgo
 # builds bring conda's gcc runtime libraries, on win-64 a shared
 # libstdc++), and on all six platforms (win-arm64 has only nocgo).
 # cgo itself is in every build; the row's Makevars sets CGO_ENABLED=1.
 go = { version = "*", build = "nocgo*" }
-
-# Not on win-arm64, where conda-forge has none of these (win-arm64
-# repodata, 2026-11-15); pixi has no "all but one platform" target, so
-# the list is in unix's table and in win-64's. win-64 keeps only
-# imagemagick: on Windows zig-* (below) serve the rest (libgdal-core
-# since slice 1; udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
-# libpq and glpk since slice 2; libprotobuf since slice 3, build 14),
-# tbb-devel is unix only (its comment), and win-64's nlopt became
-# zig-nlopt.
-# libprotobuf is unix only since build 14 (b14-rhtslib): on Windows
-# zig-protobuf 29.5 gives protoc (Library/zig-libs/<triple>/bin, on R
-# CMD's PATH through Rcmd_environ) and protobuf.pc from one build, so
-# protolite's Makevars.win takes both from there. conda-forge's win-64
-# libprotobuf is an MSVC build, and its protoc 7.36 next to another
-# protobuf's headers broke protolite on win-arm64 before (chore-env-ci
-# M-3, stress 45219870330: "Protobuf C++ gencode is built with an
-# incompatible version of").
-[feature.stress.target.unix.dependencies]
-udunits2 = "*"          # units
-imagemagick = "*"       # magick (Magick++.pc)
-harfbuzz = "*"          # textshaping
-hdf5 = "*"              # hdf5r (h5cc)
-libnetcdf = "*"         # ncdf4 (nc-config)
-gsl = "*"               # gsl (gsl-config)
-mpfr = "*"              # Rmpfr
-gmp = "*"               # Rmpfr, gmp, igraph
-libpq = "*"             # RPostgres
-glpk = "*"              # igraph
-# RcppParallel:system-tbb. Not on win-64, where conda-forge's TBB is an
-# MSVC build that MinGW cannot link, and where it put -ltbb ahead of
-# RcppParallel's bundled TBB (round 1's R2, decision 18).
-tbb-devel = "*"
-# gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
-# Windows: conda-forge's Windows rustc is an MSVC host (it links build
-# scripts with MSVC's link.exe; conda-forge has the gnu std,
-# rust-std-x86_64-pc-windows-gnu, but no gnullvm one: b15-langs F15,
-# F26), so the Windows gifski row takes its prebuilt Rust library
-# (FORCE_STATIC_GIFSKI=1) and tok is left out there. On linux it brings
-# conda's gcc (gcc_impl, no g++), which its activation makes cargo's
-# linker (CARGO_TARGET_<T>_LINKER); R's etc/Renviron replaces that with
-# zig-cc (b15-langs Q1 A), so stress.R unsets nothing and the rows test
-# R's own.
-rust = "*"
-
-# GDAL, GEOS, PROJ, protobuf: on linux libs-zig-pixi's zig-* (wave 18,
-# W18-M1: sf, terra, lwgeom, gdalraster, protolite and RProtoBuf build
-# and load with these alone, no libstdc++; omega 2026-12-14), never
-# together with conda-forge's (gdal-config and -L<env>/lib would win:
-# gdalraster then links conda's libgdal and fails to load). macOS keeps
-# conda-forge's (not measured there). geos and proj are not on Windows
-# since b13-slice2 F11: zig-geos and zig-proj serve there, and
-# conda-forge proj's activation sets PROJ_DATA to its own data and
-# PROJ_NETWORK=ON (no proj-data), so zig-proj (no curl) chose a CDN grid.
-[feature.stress.target.linux.dependencies]
-zig-gdal = "*"          # sf, terra, gdalraster
-zig-geos = "*"          # sf, terra, gdalraster, lwgeom
-zig-proj = "*"          # sf, terra, gdalraster, lwgeom
-zig-onetbb = "*"        # terra
-zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
-
-[feature.stress.target.osx.dependencies]
-libgdal-core = "*"      # sf, terra, gdalraster (gdal-config, gdal.pc)
-geos = "*"              # sf, terra, lwgeom
-proj = "*"              # sf, terra, lwgeom
-libprotobuf = "*"       # protolite (protoc, protobuf.pc; brings libabseil)
-
-[feature.stress.target.win-64.dependencies]
-imagemagick = "*"
-
-# RPostgres includes Rtools' boost headers (round 1's S1, decision 18).
-# zig-*: libs-zig-pixi's zig-built static libraries (universe: slice 1
-# published 2026-11-23, slice 2 on 2026-11-25, libs run 45603825536,
-# slice 3 on 2026-11-27, libs run 46079530353), the
-# packages.tsv rows' `zig-*@windows` sysdeps. conda-forge's Windows
-# libraries are MSVC builds that a zig-built package cannot link (GDAL,
-# abseil, oneTBB; gsl's MKL gslcblas.lib; libpq.a), and conda-forge has
-# none of slice 2's for win-arm64; these install into
-# Library/zig-libs/<triple>, which rzig searches first (stress/README.md,
-# "Windows: zig-libs"). Their own zig-* dependencies (zig-zlib,
-# zig-sqlite, zig-expat, zig-libaec, zig-libcurl, zig-brotli, ...) come
-# with them. Since slice 2 the win-64 table above no longer lists
-# conda-forge's udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
-# libpq, glpk and nlopt (b13-slice2 PLAN.md D1).
-# Since b16 (B16-D62) the list is every zig-* library libs publishes for
-# win-64 and win-arm64 (universe), written by stress/zig-libs.sh: the
-# names above its marker comment are kept as written (pins, the rows
-# that use them), the rest below it; run it after each libs publish, then
-# relock. A name published for one of the two goes into that subdir's
-# table. linux and macOS: none published yet, conda-forge's libraries.
-[feature.stress.target.win.dependencies]
-libboost-headers = "*"
+# zig-*: libs-zig-pixi's zig-built static libraries (universe), the
+# packages.tsv rows' zig-* sysdeps, on every OS since wave 19 (W19-ZL:
+# libs publishes the same libraries for all six subdirs since its slice
+# 7; Windows since slice 1, 2026-11-23). They install into
+# <env>/zig-libs/<triple> (Windows: Library/zig-libs/<triple>), which
+# rzig searches first and whose .pc files R CMD and stress.R put first
+# (stress/README.md, "zig-libs"). Their own zig-* dependencies come
+# with them. On linux and macOS the env has no conda-forge library that
+# one of these replaces (W19-ZL; conda-forge's may still come in as
+# another package's dependency, imagemagick's or cmake's, in <env>/lib
+# after zig-libs): GDAL's and conda-forge's must never be in one env
+# (gdal-config and -L<env>/lib would win: gdalraster then links conda's
+# libgdal and fails to load, w18 M1). conda-forge's Windows libraries
+# are MSVC builds that a zig-built package cannot link (GDAL, abseil,
+# oneTBB; gsl's MKL gslcblas.lib; libpq.a).
+# The list is every zig-* library libs publishes for all six subdirs,
+# written by stress/zig-libs.sh (B16-D62, W19-ZL): the names above its
+# marker comment are kept as written (pins, the rows that use them), the
+# rest below it; run it after each libs publish, then relock. A name
+# published for some subdirs only goes into their table (win, unix,
+# linux, osx or the subdir's).
 zig-abseil = "*"        # s2
 zig-gdal = "*"          # sf, terra, gdalraster
 zig-geos = "*"          # sf, terra, gdalraster, lwgeom
 zig-onetbb = "*"        # terra
-zig-openssl = "*"       # s2
+zig-openssl = "*"       # openssl, s2
 zig-proj = "*"          # sf, terra, gdalraster, lwgeom
 zig-udunits2 = "*"      # units (sf, lwgeom)
 zig-freetype = "*"      # systemfonts, textshaping, ragg
+zig-fontconfig = "*"    # systemfonts
 zig-fribidi = "*"       # textshaping
 zig-harfbuzz = "*"      # textshaping
 zig-libpng = "*"        # ragg
@@ -985,49 +906,60 @@ zig-gmp = "*"           # Rmpfr, igraph
 zig-libpq = "*"         # RPostgres
 zig-glpk = "*"          # igraph
 zig-libxml2 = "*"       # xml2, igraph
+zig-libgit2 = "*"       # gert
+zig-zstd = "*"          # qs2
+zig-icu = "*"           # stringi
 zig-nlopt = "*"         # nloptr (lme4)
-zig-libgnurx = "*"      # Rhtslib (regex.h, -lregex; Rsamtools)
 zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
 # Build 2 and later: IDN, PSL, HTTP/2 and SFTP/SCP as Rtools45's libcurl
 # (libidn2, libpsl, nghttp2, libssh2), so Rhtslib's Rtools link list
 # resolves all but -lgcrypt -lgpg-error. Rhtslib and curl through zig-gdal.
 zig-libcurl = { version = ">=8.18.0", build-number = ">=2" }
-zig-arrow = "*"         # arrow (libarrow by pkg-config on Windows, B16-D62)
-zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32; was the env's shared cairo)
+zig-arrow = "*"         # arrow (libarrow by pkg-config: Windows since B16-D62, linux and macOS since W19-ZL)
+zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32 on Windows; was the env's shared cairo)
 # published by libs-zig-pixi, no row's note yet (stress/zig-libs.sh, B16-D62)
 zig-brotli = "*"
 zig-bzip2 = "*"
 zig-expat = "*"
 zig-fftw = "*"
-zig-fontconfig = "*"
+zig-glib = "*"
+zig-gpgme = "*"
 zig-hdf4 = "*"
 zig-hiredis = "*"
 zig-jq = "*"
 zig-lcms2 = "*"
 zig-libaec = "*"
 zig-libarchive = "*"
+zig-libassuan = "*"
 zig-libdeflate = "*"
-zig-libgit2 = "*"
+zig-libffi = "*"
+zig-libgcrypt = "*"
+zig-libgpg-error = "*"
 zig-libiconv = "*"
 zig-libidn2 = "*"
+zig-libltdl = "*"
 zig-libpsl = "*"
 zig-libsodium = "*"
 zig-libssh = "*"
 zig-libssh2 = "*"
 zig-libunistring = "*"
+zig-libuv = "*"
 zig-libxslt = "*"
 zig-libzmq = "*"
 zig-lz4 = "*"
 zig-mariadb-connector-c = "*"
 zig-mimalloc = "*"
+zig-ncurses = "*"
 zig-nghttp2 = "*"
 zig-oniguruma = "*"
 zig-openjpeg = "*"
+zig-pango = "*"
 zig-pcre2 = "*"
 zig-pixman = "*"
 zig-poppler = "*"
 zig-poppler-data = "*"
 zig-re2 = "*"
+zig-readline = "*"
 zig-simdjson = "*"
 zig-snappy = "*"
 zig-sqlite = "*"
@@ -1036,7 +968,68 @@ zig-uriparser = "*"
 zig-utf8proc = "*"
 zig-xz = "*"
 zig-zlib = "*"
-zig-zstd = "*"
+
+# linux and macOS only. On Windows zig-* serve these (libgdal-core
+# since slice 1; udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
+# libpq and glpk since slice 2; libprotobuf since slice 3, build 14;
+# the rest since wave 19, W19-WC), tbb-devel is unix only (its comment)
+# and magick takes its own bundle.
+# linux and macOS since wave 19 (W19-ZL): zig-* serve udunits2, harfbuzz,
+# mpfr, gmp, libpq and glpk too (and the all-platform list's
+# libxml2-devel, openssl, libgit2, freetype, fribidi, libpng, libtiff,
+# libjpeg-turbo, libwebp-base, fontconfig and zstd), so unix keeps
+# imagemagick (no zig-* until libs' next release), gsl, hdf5 and
+# libnetcdf (their config scripts), tbb-devel and rust.
+# protobuf: zig-protobuf 29.5 gives protoc (zig-libs/<triple>/bin, on R
+# CMD's PATH) and protobuf.pc from one build on every OS. conda-forge's
+# win-64 libprotobuf is an MSVC build, and its protoc 7.36 next to
+# another protobuf's headers broke protolite on win-arm64 before
+# (chore-env-ci M-3, stress 45219870330: "Protobuf C++ gencode is built
+# with an incompatible version of").
+[feature.stress.target.unix.dependencies]
+imagemagick = "*"       # magick (Magick++.pc)
+# gsl, hdf5r and ncdf4 configure with gsl-config, h5cc and nc-config
+# only, which zig-gsl, zig-hdf5 and zig-netcdf do not ship (lib/pkgconfig
+# .pc files only): without conda-forge's, "gsl-config not found", "Unable
+# to locate HDF5 compilation helper scripts 'h5cc'" and "nc-config not
+# found" (W19-ZL, omega linux-64 2026-12-16). conda-forge's stay on unix
+# for their scripts until libs ships them; the three rows then compile
+# and link conda-forge's (the scripts' -I<env>/include and shared
+# libraries: HDF5 2.2.0, netCDF 4.10.1, GSL 2.9), not the zig-* ones.
+gsl = "*"               # gsl (gsl-config)
+hdf5 = "*"              # hdf5r (h5cc)
+libnetcdf = "*"         # ncdf4 (nc-config)
+# RcppParallel:system-tbb, the boundary row: conda-forge's oneTBB, kept
+# next to zig-onetbb (TBB_ROOT={env} names the env's own). Not on win-64,
+# where conda-forge's TBB is an MSVC build that MinGW cannot link, and
+# where it put -ltbb ahead of RcppParallel's bundled TBB (round 1's R2,
+# decision 18).
+tbb-devel = "*"
+# gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
+# Windows: conda-forge's Windows rustc is an MSVC host (it links build
+# scripts with MSVC's link.exe; conda-forge has the gnu std,
+# rust-std-x86_64-pc-windows-gnu, but no gnullvm one: b15-langs F15,
+# F26), so the Windows gifski row takes its prebuilt Rust library
+# (FORCE_STATIC_GIFSKI=1) and tok is left out there. On linux it brings
+# conda's gcc (gcc_impl, no g++), which its activation makes cargo's
+# linker (CARGO_TARGET_<T>_LINKER); R's etc/Renviron replaces that with
+# zig-cc (b15-langs Q1 A), so stress.R unsets nothing and the rows test
+# R's own.
+rust = "*"
+
+# RPostgres includes Rtools' boost headers (round 1's S1, decision 18).
+# No conda-forge library on Windows since wave 19 (W19-WC, the user's
+# 2026-12-17 decision C b): the rows take the zig-* packages above
+# (rzig's zig-libs first), and conda-forge's Windows libraries are MSVC
+# builds. win-64's imagemagick and the eleven libraries of the old
+# all-platform list (libxml2-devel, openssl, libgit2, freetype, fribidi,
+# libpng, libtiff, libjpeg-turbo, libwebp-base, fontconfig, zstd) left
+# after a win-64 and win-arm64 run without them (g0 g3 g4); magick takes
+# its own static bundle on Windows, as on win-arm64 before.
+# zig-libgnurx is published for Windows only.
+[feature.stress.target.win.dependencies]
+libboost-headers = "*"
+zig-libgnurx = "*"      # Rhtslib (regex.h, -lregex; Rsamtools)
 
 # conda-forge's libheif 1.23.4 to 1.23.6 for osx-arm64 link a Homebrew
 # path (/opt/homebrew/.../libsharpyuv), so magick could not load (round
