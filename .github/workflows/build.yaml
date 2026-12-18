@@ -4,14 +4,18 @@ name: build-r
 # legs run once per wave (.github/devdocs/b16-ci/PLAN.md, which
 # supersedes chore-ci-tiers' CI1; b16 CI shape 1a, 3b, B16-D60):
 # - push, on every pull request push and every push to main: the
-#   toolchain job (6) and the default leg on all 6 platforms plus minimal
-#   on linux-64, the wheel's: 13 jobs, all with upstream zig;
+#   toolchain job (6) and the default leg on all 6 platforms: 12 jobs,
+#   all with upstream zig;
 # - full, on a pull request labelled `full-ci` (its `labeled` event, then
-#   every push while the label stays) and on a manual dispatch: all 23
-#   legs (full, openblas and minimal too, Windows included) and
+#   every push while the label stays) and on a manual dispatch: all 11
+#   legs (openblas too, on the five platforms that have it), the
+#   recommended packages and the wheels on the default legs, and
 #   conda-package (6 jobs); on the same label conda-zig.yaml runs the
 #   conda-forge zig gate (12) and gen-config.yaml its capture when the
 #   pull request touches its paths. `full-ci` is the only label.
+# One R per platform since build 19 (.github/devdocs/runtime-capabilities/):
+# until then the push tier had a minimal leg on linux-64 too (13 jobs)
+# and the full tier 23 legs, with full and minimal on every platform.
 # The merge rule (PLAN.md): a pull request merges to main only with a
 # green `full-ci` run on its head, a wave's top pull request (stacked
 # pull requests merge through it, B16-D45) or a lone hotfix alike, with
@@ -69,7 +73,7 @@ on:
       # test merge commit, never the same commit as a dispatch, so main's
       # push run is the run to compare with.
       repro:
-        description: 'The push tier only (13 jobs), then compare its archives and wheels with main''s push run of the same commit (the compare job); no full legs, no conda-package'
+        description: 'The push tier only (12 jobs), then compare its archives and wheels with main''s push run of the same commit (the compare job); no full legs, no conda-package'
         type: boolean
         default: false
 
@@ -150,8 +154,8 @@ jobs:
   # The steps themselves are in build-r.yaml, which conda-zig.yaml
   # calls too (the default legs with conda-forge's zig): one step list.
   # A leg reads "<os> / <env>": this job is named after the runner, the
-  # called one after the env. This job runs the push tier's 7 legs,
-  # build-full the full tier's other 16.
+  # called one after the env. This job runs the push tier's 6 legs,
+  # build-full the full tier's other 5.
   # Every leg builds with upstream zig (b16 CI shape 2a, B16-D58; P28):
   # the ziglang.org release, PyPI's ziglang (`pixi run fetch-zig`, ZIG_BIN),
   # the zig the toolchain archives and the wheels already ship. So the
@@ -193,24 +197,11 @@ jobs:
         os: ["${{ inputs.linux_runner || 'ubuntu-26.04' }}", ubuntu-26.04-arm, macos-26, macos-26-intel]
         env: [default]
         include:
-          # minimal: the macOS and Windows r-zig wheels' variant (pixi.toml
-          # [feature.minimal], [feature.wheel]; linux's wheels are built
-          # on the default legs, slim with OpenMP: WHEEL-1, user
-          # 2026-12-14, full tier only). In the push tier on linux-64 as
-          # a standalone flavor; the other five platforms are in
-          # build-full, with the macOS and Windows wheels (Windows since
-          # b13-env-ci L2). linux-
-          # x86_64's vendored config was captured locally, the other
-          # three unix ones by gen-config's minimal legs (run
-          # 36151245208, 2026-09-25); win-minimal is vendored from
-          # gnuwin32's fixed/h (.github/devdocs/feat-win-variants/).
-          - os: ${{ inputs.linux_runner || 'ubuntu-26.04' }}
-            env: minimal
-          # Windows: default (slim) here. full and minimal are in
-          # build-full, as on unix (one variant table for every OS since
-          # 2026-11-14: .github/devdocs/feat-win-variants/PLAN.md).
-          # openblas on windows-latest is in build-full too (windows-11-arm
-          # has no openblas leg: see build-full).
+          # Windows: default here, as on unix: the one R of the platform,
+          # built with everything (until build 19 a slim tree here, with
+          # full and minimal legs in build-full). openblas on
+          # windows-latest is in build-full (windows-11-arm has no
+          # openblas leg: see build-full).
           # build_args: zig build prints nothing until it finishes, so a
           # hung step leaves an empty log; with --verbose the last command
           # started is the last line, which is the diagnosis.
@@ -240,35 +231,34 @@ jobs:
       # The job's limit: the Windows legs' own (above); macOS from the
       # measured maxima of successful legs, about 1.5 times them (b16 CI
       # shape 6a; build-r and upstream-zig runs 2026-11-21 to 12-06, any
-      # env): macos-latest 40 min -> 70, macos-15-intel 112.5 (minimal;
-      # full 97.5) -> 150. A hang there held a macos-15-intel runner for
+      # env): macos-latest 40 min -> 70, macos-15-intel 112.5 (the
+      # minimal leg of that time, with its wheel; the full leg 97.5)
+      # -> 150. A hang there held a macos-15-intel runner for
       # the old 180 (run 47509685817). linux: 180.
       timeout: ${{ matrix.timeout || (matrix.os == 'macos-26' && 70) || (matrix.os == 'macos-26-intel' && 150) || 180 }}
       # R's recommended packages (pixi run recommended, verify-recommended)
-      # in the full tier on the default (slim) leg of each of the six
-      # runners: slim is the flavor conda's r-zig-recommended is built for
-      # (recipe/build.sh). The full tier is build-full's condition
-      # (chore-env-ci M-5). And on every minimal leg, every tier: the
-      # macOS and Windows r-zig-recommended wheels are built from them
-      # (make-wheel.py needs them; b15-wheel W6, decision WD3 a; about 3
-      # min on linux-64). The linux wheels come from the default legs
-      # where they build these (full tier, dispatch; WHEEL-1), so the
-      # push tier builds no linux wheel.
-      # A repro dispatch is the push tier: none on default (as the push
-      # run it is compared with).
-      recommended: ${{ matrix.env == 'minimal' || (matrix.env == 'default' && ((github.event_name == 'workflow_dispatch' && !inputs.repro) || contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+      # in the full tier, on each of the six runners (every leg of this
+      # job is a default leg): the release ships their archive beside the
+      # base (b15-release SR1), and the leg's wheels are built there too,
+      # r-zig-recommended from them (build-r.yaml; make-wheel.py needs
+      # them; b15-wheel W6, decision WD3 a). The full tier is build-full's
+      # condition (chore-env-ci M-5). So the push tier builds no
+      # recommended packages and no wheel, on any platform: its job list
+      # stays the core's (user, 2026-12-13: no more CI time per push).
+      # A repro dispatch is the push tier: none (as the push run it is
+      # compared with).
+      recommended: ${{ (github.event_name == 'workflow_dispatch' && !inputs.repro) || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
 
-  # The full tier's other 16 legs, on the same runners: full on all six,
-  # openblas on all but windows-11-arm, and minimal on the five build
-  # doesn't run. openblas is a provider check since build 16 (b16 T7,
-  # B16-D35): the slim tree, built in the openblas env, with every check
-  # run under R_ZIG_BLAS=openblas, so libRblas (the dispatcher) serves
+  # The full tier's other 5 legs, on the same runners: openblas on all
+  # but windows-11-arm. openblas is a provider check since build 16 (b16
+  # T7, B16-D35): the same tree, built in the openblas env, with every
+  # check run under R_ZIG_BLAS=openblas, so libRblas (the dispatcher) serves
   # conda-forge's OpenBLAS. No openblas on windows-11-arm (menu 38 a):
   # conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the CPU on
   # Windows, and with its generic ARMV8 kernels R's make check fails
   # (reg-tests-1e.R; pixi.toml's openblas feature has no win-arm64;
-  # b15-blas OB5-R2 c, backlog N15-21). The Windows legs
-  # take build's Windows build_args and timeouts (see there). Only on
+  # b15-blas OB5-R2 c, backlog N15-21). The Windows leg
+  # takes build's windows-latest build_args and timeout (see there). Only on
   # a pull request labelled `full-ci` (its `labeled` event, then every
   # push while the label stays) and on a manual dispatch, but a repro
   # one (the push tier). It needs the toolchain job as build does, with
@@ -286,34 +276,12 @@ jobs:
       fail-fast: false
       matrix:
         os: ["${{ inputs.linux_runner || 'ubuntu-26.04' }}", ubuntu-26.04-arm, macos-26, macos-26-intel]
-        env: [full, openblas]
+        env: [openblas]
         include:
-          - os: ubuntu-26.04-arm
-            env: minimal
-          - os: macos-26
-            env: minimal
-          - os: macos-26-intel
-            env: minimal
-          - os: windows-latest
-            env: full
-            build_args: "-- --verbose"
-            timeout: 90
-          - os: windows-latest
-            env: minimal
-            build_args: "-- --verbose"
-            timeout: 90
           - os: windows-latest
             env: openblas
             build_args: "-- --verbose"
             timeout: 90
-          - os: windows-11-arm
-            env: full
-            build_args: "-- --verbose"
-            timeout: 150
-          - os: windows-11-arm
-            env: minimal
-            build_args: "-- --verbose"
-            timeout: 150
     uses: ./.github/workflows/build-r.yaml
     with:
       os: ${{ matrix.os }}
@@ -321,12 +289,9 @@ jobs:
       build_args: ${{ matrix.build_args }}
       zig: upstream  # as build's
       timeout: ${{ matrix.timeout || (matrix.os == 'macos-26' && 70) || (matrix.os == 'macos-26-intel' && 150) || 180 }}  # as build's
-      # The recommended packages and their archive on the full and minimal
-      # legs (this job runs in the full tier only): the release ships each
-      # flavor's recommended archive beside its base (b15-release SR2, the
-      # user's decision UD6 a, for full), and the minimal legs' wheels
-      # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
-      recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
+      # No recommended packages here (the input's default): the default
+      # legs build them, their archive and the wheels (build's comment);
+      # an openblas leg packages nothing.
 
   # Archive reproducibility (b16 CI shape 7a): a repro dispatch's
   # archives and wheels against main's push run of the same commit, both
@@ -380,9 +345,13 @@ jobs:
       - name: Compare (scripts/repro-compare.py)
         run: python3 scripts/repro-compare.py repro/push repro/dispatch --summary "$GITHUB_STEP_SUMMARY"
 
-  # conda-forge-style package (rattler-build) — always the slim variant
-  # regardless of matrix.env above, since recipe/build.sh never sets
-  # R_BUILD_VARIANT. A from-scratch build in its own isolated sandbox, so
+  # conda-forge-style packages (rattler-build): the one R, in one build,
+  # as eleven packages per platform (recipe/recipe.yaml): r-zig-base, its
+  # add-ons r-zig-graphics, r-zig-translations and r-zig-tcltk, r-zig
+  # (the base and the three add-ons), r-zig-slim (an empty compatibility
+  # package: the base and graphics), the groups r-zig-compilers,
+  # r-zig-build-tools, r-zig-extras and r-zig-toolchain, and
+  # r-zig-recommended. A from-scratch build in its own isolated sandbox, so
   # it can't reuse the `build` job's prefixes; that
   # roughly doubles per-platform CI time, which is the tradeoff for
   # catching a recipe regression before a real release. All 6 platforms
@@ -459,6 +428,15 @@ jobs:
           pixi-version: v0.87.0  # as build-r.yaml, which says why
           environments: pkg
           cache: true
+      # The translation checks ask R for a German message, and glibc's
+      # gettext ignores LANGUAGE in the C and C.UTF-8 locales (.github/
+      # devdocs/runtime-capabilities/IMPLEMENTATION.md RC-I6): they need
+      # a UTF-8 locale of another name. en_US.UTF-8, made here when the
+      # runner's image has not got it.
+      - name: A UTF-8 locale for the translation checks (linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: locale -a | grep -qix 'en_US\.utf-\?8' || sudo locale-gen en_US.UTF-8
       - name: Build + test conda package
         run: pixi run -e pkg conda-package
       # A fresh pixi workspace from this run's packages, one environment
@@ -505,7 +483,7 @@ jobs:
   # between releases, so a dispatch without a build-number bump uploads
   # nothing: with --skip-existing it would put a package whose build
   # string changed beside universe's others at the same number (a
-  # new-hash r-zig-toolchain beside an old r-zig-slim, the coupling
+  # new-hash r-zig-toolchain beside an old r-zig-base, the coupling
   # feat-zig-pkg-build's N5 records). For a release: merge the bump, `gh
   # variable set CONDA_PUBLISH --body true`, dispatch this workflow on
   # main, check universe and a fresh env, then `gh variable delete

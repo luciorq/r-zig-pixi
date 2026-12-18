@@ -44,7 +44,7 @@ body:
     id: build
     attributes:
       label: r-zig build
-      description: "`R.version.string`, and for conda the build of r-zig-slim (`pixi list r-zig-slim`)"
+      description: "`R.version.string`, and for conda the build of r-zig-base (`pixi list r-zig-base`)"
     validations:
       required: true
   - type: textarea

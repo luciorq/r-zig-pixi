@@ -14,11 +14,17 @@
 # feat-zig-build/PLAN.md — this is that exact procedure, just on runners
 # instead of dev machines).
 #
-# Windows has no configure, so nothing here covers it. The win-slim,
-# win-full and win-minimal dirs are R's src/gnuwin32/fixed/h files with
-# the edits their PROVENANCE files list (the variant table's flips), and
-# build.zig's checkVariantConfig checks them against that table on every
-# build (.github/devdocs/feat-win-variants/PLAN.md).
+# One capture per unix platform, with the default pixi env, into
+# zigbuild/config/<plat> (linux-x86_64, linux-arm64, osx-x86_64,
+# osx-arm64): one R per platform since build 19, so one config directory
+# each (until then one per platform and variant, <plat>-slim, -full and
+# -minimal, seven legs here; .github/devdocs/runtime-capabilities/).
+#
+# Windows has no configure, so nothing here covers it. zigbuild/config/win
+# is R's src/gnuwin32/fixed/h files with the edits its PROVENANCE file
+# lists (the feature table's flips), and build.zig's checkConfigFeatures
+# checks it against that table on every build
+# (.github/devdocs/feat-win-variants/PLAN.md).
 name: gen-config
 
 on:
@@ -70,7 +76,7 @@ jobs:
       workflow: gen-config.yaml
 
   gen-config:
-    name: ${{ matrix.platform }} / ${{ matrix.env }}
+    name: ${{ matrix.platform }}
     needs: changes
     # build.yaml's kill switch (README, CI); a pull request only with
     # `full-ci`, a `labeled` event only for it; !cancelled(), as changes
@@ -86,56 +92,37 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-26.04-arm
-            platform: linux-arm64 # build.zig/gen-subst.sh dir naming ("arm64", not conda's "aarch64")
-            env: default
-            variant: slim
-          - runner: ubuntu-26.04-arm
-            platform: linux-arm64
-            env: full
-            variant: full
-          - runner: macos-26-intel
-            platform: osx-x86_64
-            env: default
-            variant: slim
-          - runner: macos-26-intel
-            platform: osx-x86_64
-            env: full
-            variant: full
-          # minimal (the r-zig wheel's variant): linux-x86_64 was captured
-          # locally; these are the other three. osx-arm64 has no leg above
-          # (its slim/full dirs came from omicron), hence macos-latest here.
+          # platform: build.zig's and gen-subst.sh's directory name
+          # ("arm64", not conda's "aarch64"). All four unix platforms:
+          # until build 19 linux-x86_64's directories were captured
+          # locally and osx-arm64's slim and full ones on omicron.
+          - runner: ubuntu-26.04
+            platform: linux-x86_64
           - runner: ubuntu-26.04-arm
             platform: linux-arm64
-            env: minimal
-            variant: minimal
           - runner: macos-26-intel
             platform: osx-x86_64
-            env: minimal
-            variant: minimal
           - runner: macos-26
             platform: osx-arm64
-            env: minimal
-            variant: minimal
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.87.0  # as build-r.yaml, which says why
-          environments: ${{ matrix.env }}
+          environments: default
           cache: true
       - name: Run real configure (autoconf, configure-only)
-        run: pixi run -e ${{ matrix.env }} configure
+        run: pixi run configure
       # gen-subst.sh writes the complete vendored config dir (subst.txt +
       # config.h + Rconfig.h + GENERATED_FROM) — R version/objdir paths
       # all come from env.sh, nothing platform- or version-specific here.
       - name: Generate vendored config dir from config.status
-        run: pixi run -e ${{ matrix.env }} bash zigbuild/tools/gen-subst.sh
+        run: pixi run bash zigbuild/tools/gen-subst.sh
       - name: Show generated config dir
-        run: ls -la zigbuild/config/${{ matrix.platform }}-${{ matrix.variant }}/
+        run: ls -la zigbuild/config/${{ matrix.platform }}/
       - uses: actions/upload-artifact@v7
         with:
-          name: config-${{ matrix.platform }}-${{ matrix.variant }}
-          path: zigbuild/config/${{ matrix.platform }}-${{ matrix.variant }}/
+          name: config-${{ matrix.platform }}
+          path: zigbuild/config/${{ matrix.platform }}/
           if-no-files-found: error

@@ -11,7 +11,8 @@ name: win-binary
 # takes CRAN's binary where one exists. options(pkgType = "both") in an
 # Rprofile is not enough: install.packages() refuses "both" while
 # .Platform$pkgType is "source". Nothing in R_HOME changes.
-# This job installs the published r-zig-slim and r-zig-toolchain
+# This job installs the published r-zig (R as a user installs it: the
+# base and every add-on) and r-zig-toolchain
 # (universe) on windows-latest and runs one R session with the opt-in
 # (and once without, the baseline): CRAN binaries with DLLs (jsonlite,
 # data.table with OpenMP, Rcpp, quadprog with Fortran and BLAS) next to
@@ -54,7 +55,7 @@ jobs:
           platforms = ["win-64"]
 
           [dependencies]
-          r-zig-slim = "*"
+          r-zig = "*"
           r-zig-toolchain = "*"
           EOF
           cd "$RUNNER_TEMP/wb" && pixi install && pixi list r-zig

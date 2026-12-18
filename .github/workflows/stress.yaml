@@ -42,14 +42,15 @@ on:
         description: 'rows, groups or tags to leave out, comma-separated (heavy: the longest builds)'
         type: string
         default: ''
-      # b13-leftovers (CI5): the R the tree legs build and run
-      variant:
-        description: 'tree legs: the R variant built and run: slim (pixi env default), full (its pixi env; compile tree build/compile-tree/<flavor>) or openblas (the slim tree with R_ZIG_BLAS naming the openblas env''s OpenBLAS; not on windows-11-arm); conda legs are slim only'
-        type: choice
-        options: [slim, full, openblas]
-        default: slim
+      # b13-leftovers (CI5), b16 T7: the BLAS the tree legs' R runs with.
+      # Until build 19 this was the variant input (slim, full, openblas):
+      # there is one R now, so only the BLAS choice is left
+      openblas:
+        description: 'tree legs: the tree built in the openblas pixi env and run with R_ZIG_BLAS naming that env''s OpenBLAS (the provider check; not on windows-11-arm). Off: R''s own BLAS. Not for conda legs'
+        type: boolean
+        default: false
       distribution:
-        description: 'tree: the dev tree + the stress env; conda: r-zig-slim + r-zig-toolchain + the rows'' sysdeps; both'
+        description: 'tree: the dev tree + the stress env; conda: r-zig (the base and every add-on) + r-zig-toolchain + the rows'' sysdeps; both'
         type: choice
         options: [tree, conda, both]
         default: tree
@@ -314,7 +315,7 @@ jobs:
           echo "::warning::the sources job failed (see its steps): no source cache, the legs download from the network"
 
   stress:
-    name: ${{ matrix.os }} / ${{ matrix.dist }}${{ inputs.variant != 'slim' && format(' / {0}', inputs.variant) || '' }}${{ matrix.tsv != 'stress/packages.tsv' && format(' / {0}', matrix.tsv) || '' }}${{ matrix.zig == 'conda' && ' / conda-forge zig' || '' }}
+    name: ${{ matrix.os }} / ${{ matrix.dist }}${{ inputs.openblas && ' / openblas' || '' }}${{ matrix.tsv != 'stress/packages.tsv' && format(' / {0}', matrix.tsv) || '' }}${{ matrix.zig == 'conda' && ' / conda-forge zig' || '' }}
     needs: [legs, toolchain, fetch]
     # build.yaml's kill switch; !cancelled(), as build.yaml's: one
     # runner's failed toolchain leg fails only that runner's legs (C4);
@@ -335,9 +336,9 @@ jobs:
         include: ${{ fromJSON(needs.legs.outputs.legs) }}
     env:
       STRESS_OUT: build/stress/run
-      # the variant's pixi env, which builds its R (build-r.yaml's env
-      # input): slim is default's
-      STRESS_R_ENV: ${{ inputs.variant == 'slim' && 'default' || inputs.variant }}
+      # the pixi env that builds R (build-r.yaml's env input): default,
+      # or openblas with the openblas input
+      STRESS_R_ENV: ${{ inputs.openblas && 'openblas' || 'default' }}
       # stress.R --deadline (backlog N15-26): no row starts later than this
       # many minutes after the job's start, the rest are reported as "not
       # run". 60 minutes under the job's 360 leave room for a row started
@@ -372,22 +373,22 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "R_ZIG_ERRTRAP_DIR=$d"
           foreach ($v in 'C:', 'D:') { "== fsutil fsinfo volumeinfo $v"; fsutil fsinfo volumeinfo $v }
           exit 0
-      # full and openblas are dev-tree variants: the conda legs install
-      # r-zig-slim (stress.R --conda). pixi.toml's openblas feature has no
+      # openblas is for the dev tree: the conda legs install the conda
+      # packages, r-zig and r-zig-toolchain (stress.R --conda), and run
+      # R's own BLAS. pixi.toml's openblas feature has no
       # win-arm64 (menu 38 a): conda-forge's win-arm64 OpenBLAS cannot
       # detect the CPU on Windows, and its generic ARMV8 kernels fail R's
       # make check (b15-blas OB5-R2 c, backlog N15-21).
       - name: Check the inputs
-        if: inputs.variant != 'slim' && (matrix.dist == 'conda' || (inputs.variant == 'openblas' && runner.os == 'Windows' && runner.arch == 'ARM64'))
+        if: inputs.openblas && (matrix.dist == 'conda' || (runner.os == 'Windows' && runner.arch == 'ARM64'))
         shell: bash
         env:
           DIST: ${{ matrix.dist }}
-          VARIANT: ${{ inputs.variant }}
         run: |
           if [ "$DIST" = conda ]; then
-            echo "::error::variant=$VARIANT is for the tree legs; the conda legs test r-zig-slim (distribution=tree)"
+            echo "::error::openblas=true is for the tree legs; the conda legs test the conda packages (distribution=tree)"
           else
-            echo "::error::variant=openblas: pixi.toml's openblas env has no win-arm64 (b16 menu 38 a; b15-blas OB5-R2 c, backlog N15-21)"
+            echo "::error::openblas=true: pixi.toml's openblas env has no win-arm64 (b16 menu 38 a; b15-blas OB5-R2 c, backlog N15-21)"
           fi
           exit 1
       # b16 T5 (B16-D23 a): a list other than stress/packages.tsv runs on
@@ -414,7 +415,7 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.87.0  # as build-r.yaml, which says why
-          environments: ${{ matrix.dist == 'conda' && inputs.channel == 'local' && 'default stress pkg' || (inputs.variant == 'slim' && 'default stress' || format('default stress {0}', inputs.variant)) }}
+          environments: ${{ matrix.dist == 'conda' && inputs.channel == 'local' && 'default stress pkg' || (inputs.openblas && 'default stress openblas' || 'default stress') }}
           cache: false  # as build-r.yaml, which says why
       # This runner's toolchain groups, as the toolchain job archived
       # them, into dist/ and from there the toolchain tree (as
@@ -502,26 +503,23 @@ jobs:
             # shellcheck disable=SC2086
             pixi run -e stress stress "${args[@]}" $STRESS_TARGETS
           else
-            # the variant's compile tree (its env's flavor, scripts/env.sh:
-            # full; openblas builds slim's tree since b16 T7), then stress.R
-            # with that tree's R in the stress env, as the stress task runs
-            # slim's. openblas: R_ZIG_BLAS names the openblas env's library,
-            # so libRblas (the dispatcher) serves OpenBLAS to R and to every
-            # package (the provider check, b16 T7).
+            # openblas: the compile tree, made in the openblas env (the
+            # same tree as default's since b16 T7), then stress.R with that
+            # tree's R in the stress env, as the stress task runs it.
+            # R_ZIG_BLAS names the openblas env's library, so libRblas (the
+            # dispatcher) serves OpenBLAS to R and to every package (the
+            # provider check, b16 T7).
             pixi run -e "$STRESS_R_ENV" compile-tree
-            flavor=$([ "$STRESS_R_ENV" = openblas ] && echo slim || echo "$STRESS_R_ENV")
-            if [ "$STRESS_R_ENV" = openblas ]; then
-              case "$RUNNER_OS" in
-                Windows) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/Library/bin/openblas.dll" ;;
-                macOS) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/lib/libopenblas.0.dylib" ;;
-                *) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/lib/libopenblas.so.0" ;;
-              esac
-              [ -f "$R_ZIG_BLAS" ] || { echo "::error::no OpenBLAS at $R_ZIG_BLAS"; exit 1; }
-              if [ "$RUNNER_OS" = Windows ]; then R_ZIG_BLAS="$(cygpath -w "$R_ZIG_BLAS")"; fi
-              export R_ZIG_BLAS
-            fi
-            tree=$(echo "build/compile-tree/$flavor"/R-*-zig)
-            [ -d "$tree" ] || { echo "::error::no compile tree build/compile-tree/$flavor/R-*-zig"; exit 1; }
+            case "$RUNNER_OS" in
+              Windows) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/Library/bin/openblas.dll" ;;
+              macOS) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/lib/libopenblas.0.dylib" ;;
+              *) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/lib/libopenblas.so.0" ;;
+            esac
+            [ -f "$R_ZIG_BLAS" ] || { echo "::error::no OpenBLAS at $R_ZIG_BLAS"; exit 1; }
+            if [ "$RUNNER_OS" = Windows ]; then R_ZIG_BLAS="$(cygpath -w "$R_ZIG_BLAS")"; fi
+            export R_ZIG_BLAS
+            tree=$(echo build/compile-tree/R-*-zig)
+            [ -d "$tree" ] || { echo "::error::no compile tree build/compile-tree/R-*-zig"; exit 1; }
             rscript="$tree/bin/Rscript"
             if [ "$RUNNER_OS" = Windows ]; then rscript="$tree/Library/lib/R/bin/x64/Rscript.exe"; fi
             # win-arm64: R has no sub-architecture, Rscript.exe is in R_HOME/bin
@@ -554,7 +552,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
+          name: stress-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.openblas && '-openblas' || '' }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: |
             ${{ env.STRESS_OUT }}/report.*
             ${{ env.STRESS_OUT }}/logs/
@@ -567,7 +565,7 @@ jobs:
         if: always() && inputs.binaries
         uses: actions/upload-artifact@v7
         with:
-          name: stress-bin-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.variant != 'slim' && format('-{0}', inputs.variant) || '' }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
+          name: stress-bin-${{ matrix.os }}-${{ matrix.dist }}${{ inputs.openblas && '-openblas' || '' }}${{ matrix.zig == 'upstream' && '-upstream' || '' }}${{ env.STRESS_LIST }}
           path: ${{ env.STRESS_OUT }}/bin/
           retention-days: 14
           if-no-files-found: warn
