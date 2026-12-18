@@ -1,7 +1,7 @@
 context:
   version: "4.6.2"
   # R's recommended packages (share/make/vars.mk's R_PKGS_RECOMMENDED),
-  # as one glob: r-zig-recommended's files, which r-zig-slim leaves out
+  # as one glob: r-zig-recommended's files, which r-zig-base leaves out
   # (feat-recommended-packages PLAN.md). zigbuild/recommended/ reads the
   # list from R's source; test-recommended.R holds the package to R's own
   # list, so a name missing here fails there.
@@ -487,7 +487,7 @@ build:
   # zig-toolchain-core's setjmp shim, so packages link objects that
   # upstream zig compiled, libs-zig-pixi's win-64 archives among them
   # (B18-D2, M-3, ZT-070).
-  # 17 → 18 (2026-12-15, build 18; not yet published): the recipe's
+  # 17 → 18 (2026-12-15, build 18; on universe 2026-12-17): the recipe's
   # script is one line on every OS, `zig build conda` (N15-1): R's
   # build, the toolchain build and the recommended packages run as
   # child zig builds, and the build list has no bash, coreutils, sed,
@@ -517,7 +517,26 @@ build:
   # system's directory, so a certificate added with
   # update-ca-certificates is trusted (patch 0011; W18-MS-D8). Record:
   # .github/devdocs/wave18/PLAN.md.
-  number: 18
+  # 18 → 19 (2026-12-17, build 19; not yet published): one R per
+  # platform (runtime-capabilities RC-D4..D13). The build has no
+  # variant: every subdir's R has the cairo devices with PNG, JPEG and
+  # TIFF, Tcl/Tk, NLS, ICU, libdeflate, OpenMP and (unix) readline, and
+  # the packages are cut from that one tree. r-zig-base is the base
+  # (r-zig-slim's place); r-zig-graphics (the cairo module; the fonts),
+  # r-zig-translations (R's message catalogs) and r-zig-tcltk are files
+  # R finds when they are installed, and capabilities() answers from
+  # them (patch 0028), also in a session that is already running; r-zig
+  # brings the base and the three; r-zig-slim stays as a package with no
+  # files that brings the base and graphics. JPEG and TIFF are
+  # zig-libjpeg's and zig-libtiff's, readline zig-readline's, static in
+  # libR; macOS's gettext is R's own src/extra/intl in libR. libomp
+  # registers no runtime (flang-pixi's llvm-openmp zig_*_6), so R runs
+  # beside torch's, scikit-learn's or MKL's OpenMP in one process. The
+  # BLAS dispatcher takes an OpenBLAS beside libRblas when R_ZIG_BLAS is
+  # unset (the file r-zig-openblas will bring). Record:
+  # .github/devdocs/runtime-capabilities/.
+  number: 19
+  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_19`)
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
@@ -546,7 +565,7 @@ build:
     binary_relocation: ${{ not osx }}
     overlinking_behavior: error
     missing_dso_allowlist:
-      # R's own libraries, r-zig-slim's, which every output with binaries
+      # R's own libraries, r-zig-base's, which every output with binaries
       # pins exactly (D-O1 a on every OS: b15-recipe D1, F1). R loads them
       # before any package, and rattler-build cannot place them: the
       # recommended packages, built by R CMD INSTALL, name libR, libRblas
@@ -572,6 +591,9 @@ build:
           - "**/Rlapack.dll"
           - "**/Rgraphapp.dll"
           - "**/Riconv.dll"
+          # r-zig-graphics' winCairo.dll imports grDevices.dll, the base's,
+          # which R has loaded before the module (build 19)
+          - "**/grDevices.dll"
       # linux: glibc is the system's (zig links its stubs; floors.zig sets
       # the version floor, verify-tree.sh checks the ceiling). rattler-build
       # takes a system library only from a sysroot_<subdir> package in the
@@ -587,23 +609,35 @@ build:
           - "**/ld-linux-aarch64.so.1"
 
 outputs:
-  # One build (`zig build conda`: R, then the toolchain build), seven
+  # One build (`zig build conda`: R, then the toolchain build), eleven
   # packages (feat-standalone-toolchain B28 a; r-zig-extras and
   # r-zig-recommended since build 11, r-zig-tcltk since build 13;
-  # Windows' r-zig-native-tools was build 14's, an empty transitional
-  # package in build 15, dropped in build 16: ND-D2, B16-D78). The
-  # base, r-zig-slim, owns R and its compiler front rzig
-  # (R_HOME/bin/toolchain's compiler names, which Makeconf points at, and
-  # share/zig/rpkg), as the standalone base
-  # archive does (B19). Each group package owns, or depends on,
-  # third-party software only: r-zig-compilers depends on zig, flang and
-  # llvm-openmp; r-zig-build-tools owns R_HOME/bin/toolchain/usr/, built
-  # from source on every OS (GNU make and zip; on Windows also busybox-w32
-  # and pkgconf: b15 decision ND-D1, no MSYS2 file). No package depends
-  # on an m2 package (ND-D1 e: no MSYS2 opt-in; R's own
-  # R_CUSTOM_TOOLS_PATH names another userland, such as Rtools45's or Git
-  # for Windows' usr\bin).
-  # Windows' binutils are rzig's own names, r-zig-slim's
+  # r-zig-base, r-zig-graphics, r-zig-translations and r-zig since build
+  # 19, when r-zig-slim became a package with no files:
+  # runtime-capabilities RC-D6). One R is built, with everything the
+  # subdir can have, and its tree is cut by file lists
+  # (zigbuild/addons.tsv is the table; scripts/conda-package.sh holds
+  # the packages to it):
+  #   r-zig-base          R and its compiler front rzig
+  #                       (R_HOME/bin/toolchain's compiler names, which
+  #                       Makeconf points at, and share/zig/rpkg), as the
+  #                       standalone base archive (B19)
+  #   r-zig-graphics      the cairo devices' module
+  #   r-zig-translations  R's message catalogs
+  #   r-zig-tcltk         R's tcltk package
+  #   r-zig               no file: the base and the three add-ons
+  #   r-zig-slim          no file: the base and graphics, for the envs
+  #                       that named the base of builds 4 to 18
+  # R finds an add-on's files when they are installed, and
+  # capabilities() answers from them (patch 0028). Each group package
+  # owns, or depends on, third-party software only: r-zig-compilers
+  # depends on zig, flang and llvm-openmp; r-zig-build-tools owns
+  # R_HOME/bin/toolchain/usr/, built from source on every OS (GNU make
+  # and zip; on Windows also busybox-w32 and pkgconf: b15 decision ND-D1,
+  # no MSYS2 file). No package depends on an m2 package (ND-D1 e: no
+  # MSYS2 opt-in; R's own R_CUSTOM_TOOLS_PATH names another userland,
+  # such as Rtools45's or Git for Windows' usr\bin).
+  # Windows' binutils are rzig's own names, r-zig-base's
   # (feat-win-zig-binutils). r-zig-toolchain is the
   # metapackage of the groups (with r-zig-extras, cmake). Without a
   # group, an install that needs it stops with rzig's text naming that
@@ -653,11 +687,11 @@ outputs:
         # linkFortranRt), must be in host too; pinned as in build
         - flang-rt-zig ==23.1.5 *_5
         # one R (wave 17 unix, wave 18 Windows): libs-zig-pixi's static
-        # zig-* archives (universe), as pixi.toml's r-libs and slim
-        # features; build.zig links them by path into libR, internet,
-        # grDevices, utils and the cairo module (unix cairo.so, Windows
+        # zig-* archives (universe), as pixi.toml's r-libs feature;
+        # build.zig links them by path into libR, internet, grDevices,
+        # utils and the cairo module (unix cairo.so, Windows
         # winCairo.dll), on Windows also Riconv.dll (zig-libiconv, WIN-1
-        # b), and their licences go to r-zig-slim's info/licenses/zig-libs
+        # b), and their licences go to the packages' info/licenses/zig-libs
         # (conda-stage, D4)
         - zig-zlib * zig_*
         - zig-bzip2 * zig_*
@@ -669,12 +703,21 @@ outputs:
         - zig-icu 78.3.* zig_*
         - zig-libdeflate * zig_*
         - zig-libpng * zig_*
+        # JPEG (IJG's, RC-D10) and TIFF: unix cairo.so, Windows
+        # grDevices.dll
+        - zig-libjpeg * zig_*
+        - zig-libtiff * zig_*
         - zig-cairo * zig_*
         - zig-pango * zig_*
         - zig-harfbuzz * zig_*
         - zig-fontconfig * zig_*
         - zig-freetype * zig_*
         - zig-glib * zig_*
+        # readline, static in libR (unix; RC-D7)
+        - if: unix
+          then:
+            - zig-readline * zig_*
+            - zig-ncurses * zig_*
         # R links neither: packages' (xml2, fs), so that the env
         # has them as the dev env does
         - zig-libxml2 * zig_*
@@ -692,26 +735,25 @@ outputs:
           then:
             - libstdcxx
             - libgcc
-        # Tcl/Tk for r-zig-tcltk, the add-on (conda-stage's -Dtcltk): 8.6,
-        # as pixi.toml's feature.tcltk (the vendored full configs link
-        # -ltcl8.6 -ltk8.6, Windows tcl86t and tk86t). r-zig-slim ignores
-        # its run export; r-zig-tcltk depends on it. Every subdir, win-arm64
+        # Tcl/Tk for the tcltk package (r-zig-tcltk's files): 8.6, as
+        # pixi.toml's (the vendored configs link -ltcl8.6 -ltk8.6, Windows
+        # tcl86t and tk86t). The packages with R's other files ignore its
+        # run export; r-zig-tcltk depends on it. Every subdir, win-arm64
         # too since build 15: conda-forge's win-arm64 tk 8.6.13 (pixi.lock),
         # which the build-13 search missed (b15-recipe T1).
         - tk 8.6.*
         # linux: X11's headers, which tk.h includes (X11/Xlib.h) when
-        # the build's -Dtcltk compiles the tcltk package; conda-forge's
+        # the build compiles the tcltk package; conda-forge's
         # cairo brought them until wave 17 (zig-cairo has no X11).
         # Headers only for R: tcltk.so links no -lX11 (libtk needs it;
-        # build.zig), and r-zig-slim ignores xorg-libx11's run export.
+        # build.zig), and the other packages ignore xorg-libx11's run
+        # export.
         - if: linux
           then:
             - xorg-libx11
             - xorg-xorgproto
-        # No libjpeg-turbo, libtiff or gettext, on Windows too
-        # (2026-11-14): r-zig-slim is the slim variant on every OS
-        # (build.zig's variant table, zigbuild/config/win-slim). R's
-        # Windows NLS is its own intl, and only full has it.
+        # No gettext on any OS: Windows' and macOS's NLS is R's own
+        # src/extra/intl, linux's is glibc's.
     build:
       # A staging output is not a package: rattler-build sets no PKG_NAME
       # or PKG_VERSION for it, so pass the version (conda-stage checks it
@@ -748,7 +790,7 @@ outputs:
           - R_ZIG_SOURCE_DATE_EPOCH
 
   - package:
-      name: r-zig-slim
+      name: r-zig-base
     inherit: r-zig-build
     build:
       # everything but the groups' directories under R_HOME/bin/toolchain
@@ -766,8 +808,10 @@ outputs:
       # come from libstdcxx-devel_linux-*, r-zig-compilers' run deps), so
       # it is excluded too; libstdcxx-shim/, rzig's two shims, stays here
       # (feat-linux-libstdcxx).
-      # The tcltk package is r-zig-tcltk's, on every subdir (win-arm64 since
-      # build 15).
+      # The add-ons' files (zigbuild/addons.tsv's `all` rows) are their
+      # packages': the cairo module r-zig-graphics', library/translations
+      # r-zig-translations', the tcltk package r-zig-tcltk's (every subdir;
+      # win-arm64 since build 15).
       # rcmd/ is shared on unix: rzig as patch stays here, the toolchain
       # build's pkgconf, its SOURCES and LICENSES/ are r-zig-build-tools'
       # (wave 19 G12).
@@ -786,8 +830,12 @@ outputs:
           - Library/lib/R/library/${{ recommended }}/**
           - lib/R/library/tcltk/**
           - Library/lib/R/library/tcltk/**
+          - lib/R/library/translations/**
+          - Library/lib/R/library/translations/**
+          - lib/R/library/grDevices/libs/cairo.so
+          - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
     requirements:
-      # tk is r-zig-tcltk's (the staging host has it for that build), and
+      # tk is r-zig-tcltk's (the staging host has it for that package), and
       # so is X11 (the host's xorg-libx11, for tk.h; linux)
       ignore_run_exports:
         by_name:
@@ -799,8 +847,10 @@ outputs:
         # none of them at run time; they are run dependencies for
         # packages, which compile against <env>/zig-libs (Windows
         # <env>/Library/zig-libs; rzig, the .pc files R CMD finds,
-        # etc/Rcmd_environ) as the dev env's do (WIN-3 a). libomp stays a
-        # DLL (llvm-openmp below): one OpenMP runtime per process.
+        # etc/Rcmd_environ) as the dev env's do (WIN-3 a). The cairo
+        # stack's archives, JPEG's and TIFF's are r-zig-graphics' (the
+        # packages that draw: ragg, Cairo, jpeg, tiff, systemfonts).
+        # libomp stays a shared library (llvm-openmp below).
         - zig-zlib * zig_*
         - zig-bzip2 * zig_*
         - zig-xz * zig_*
@@ -811,12 +861,6 @@ outputs:
         - zig-icu 78.3.* zig_*
         - zig-libdeflate * zig_*
         - zig-libpng * zig_*
-        - zig-cairo * zig_*
-        - zig-pango * zig_*
-        - zig-harfbuzz * zig_*
-        - zig-fontconfig * zig_*
-        - zig-freetype * zig_*
-        - zig-glib * zig_*
         - zig-libxml2 * zig_*
         - zig-libuv * zig_*
         - tzdata
@@ -825,10 +869,6 @@ outputs:
         # only one that runs R's packages. A floor and no ceiling: a newer
         # libomp runs code built against an older omp.h.
         - llvm-openmp >=23.1.5 zig_*
-        # the fonts R's devices draw sans, serif and mono in (patch 0021;
-        # b16 T8): libs-zig-pixi's noarch package, <prefix>/fonts/liberation
-        # on every OS, where R finds them from R_HOME
-        - zig-font-ttf-liberation >=2.1.5 zig_*
         # linux: gcc's runtime for R_ZIG_ENV_LIBS=1 packages (rzig links it
         # by path; D3); libR needs none with zig-libs
         - if: linux
@@ -868,23 +908,36 @@ outputs:
         # open point K a; feat-zig-017)
         - zig 0.17.*
         # conda-forge's r-* packages depend on r-base; without this, adding
-        # one to an env with r-zig-slim silently installs conda-forge's R
+        # one to an env with r-zig-base silently installs conda-forge's R
         # over r-zig's; with it the solve fails and names the conflict
         # (chore-release-11 finding 31). The other outputs that hold R's
-        # files (r-zig-recommended) or run it pin r-zig-slim exactly, so
-        # they get it through that pin.
+        # files (the add-ons, r-zig-recommended) or run it pin r-zig-base
+        # exactly, so they get it through that pin.
         - r-base <0a0
+        # r-zig-slim held R's files up to build 18, at the paths that are
+        # r-zig-base's now, and nothing else keeps such a build out of an
+        # env that gets r-zig-base through an add-on (`pixi add
+        # r-zig-tcltk` beside a locked r-zig-slim _18): two R's laid over
+        # each other. With this the solve moves r-zig-slim to this
+        # build's, which has no file, or names the conflict. The number
+        # is build.number above and moves with it: r-zig-slim's own test
+        # env does not solve when it is forgotten (code review
+        # 2026-12-18, runtime-capabilities RC-I27). A written spec and no
+        # pin_subpackage: r-zig-slim pins r-zig-base, and two exact pins
+        # each way are a cycle.
+        - r-zig-slim ==${{ version }} *_19
     tests:
-      # Mirrors scripts/smoke-test.sh's actual assertions (numerics: LAPACK
-      # solve/qr, BLAS matmul, fft round-trip; pcre2 regex; zlib compression;
-      # the slim capability profile) rather than a stripped-down subset — a
-      # conda package is a distribution artifact, and this is the one check
-      # that runs in a truly isolated env (no dev pixi env masking a gap).
-      # Windows asserts the same slim profile (2026-11-14), and test-win.R
-      # also checks it by what R does: png draws, jpeg() and tiff() fail
-      # cleanly. tcltk (build 13): capabilities("tcltk") is TRUE (libR is
-      # built with HAVE_TCLTK for r-zig-tcltk) and the package is
-      # r-zig-tcltk's, so the base has none (win-arm64 too since build 15).
+      # The base alone, in a truly isolated env (no dev pixi env masking a
+      # gap): test-base.R, on every OS. Numerics (LAPACK solve and qr, BLAS
+      # matmul, fft round-trip), pcre2, zlib, and the base's capabilities:
+      # ICU, iconv, libcurl and NLS TRUE; cairo and tcltk FALSE, since
+      # their files are r-zig-graphics' and r-zig-tcltk's (patch 0028
+      # answers from the files); png, jpeg and tiff FALSE on unix, whose
+      # bitmap devices are the cairo module's, and TRUE on Windows, whose
+      # are grDevices.dll's (RC-D9). pdf() draws; a cairo device stops and
+      # names r-zig-graphics; no tcltk and no translations package.
+      # test-win.R adds Windows' own checks: OpenMP regions in R.dll,
+      # iconv's names, the bitmap devices by what they draw.
       - script:
           content:
             - if: win
@@ -902,8 +955,8 @@ outputs:
                 # genuinely expanded, against a real installed env). So: a
                 # relative path back to the test env root instead of any
                 # PREFIX substitution at all. The test's own cwd is always
-                # <test_run_env>/etc/conda/test-files/r-zig-slim/0 (fixed —
-                # PKG_NAME is a constant "r-zig-slim", "0" is the single
+                # <test_run_env>/etc/conda/test-files/r-zig-base/0 (fixed —
+                # PKG_NAME is a constant "r-zig-base", "0" is the single
                 # test-script index rattler-build assigns), 5 levels below
                 # <test_run_env>, so 5 `..` reaches Library/lib/R directly,
                 # dialect-agnostic since it's plain relative path syntax.
@@ -924,10 +977,11 @@ outputs:
                 # /x64 on win-64; empty on win-arm64, as upstream's aarch64
                 # build (MkRules.rules: WIN=), so Rscript.exe is in bin.
                 - 'echo PATHDEBUG=%PATH%'
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-base.R'
                 - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-win.R'
                 - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-preflight.R'
               else:
-                - $PREFIX/bin/Rscript -e 'set.seed(1); m <- matrix(rnorm(64),8,8); stopifnot(max(abs(solve(m) %*% m - diag(8))) < 1e-9); stopifnot(abs(det(qr.R(qr(m)))) > 0); stopifnot(max(Mod(fft(fft(1:8), inverse = TRUE) / 8 - 1:8)) < 1e-9); stopifnot(grepl("[0-9]+", "R 4", perl = TRUE), identical(memDecompress(memCompress("x")), charToRaw("x"))); caps <- capabilities(); stopifnot(caps[["cairo"]], caps[["png"]], caps[["ICU"]], caps[["iconv"]], caps[["libcurl"]], !caps[["X11"]], !caps[["aqua"]], caps[["tcltk"]], !nzchar(system.file(package = "tcltk")), !caps[["jpeg"]], !caps[["tiff"]], !caps[["NLS"]]); stopifnot(length(iconvlist()) > 100L, !nzchar(system.file("iconvlist", package = "utils"))); cat("conda R OK\n")'
+                - $PREFIX/bin/Rscript test-base.R
                 - $PREFIX/bin/Rscript test-preflight.R
           # conda-package's shared zig cache for the recipe tests
           # (pixi.toml): on unix rattler-build gives a test script a clean
@@ -940,6 +994,7 @@ outputs:
             - R_ZIG_TEST_ZIG_CACHE
         files:
           recipe:
+            - test-base.R
             - test-win.R
             - test-preflight.R
             - test-env.R
@@ -966,8 +1021,6 @@ outputs:
                   # cargo's linker for a Makevars.win that exports
                   # CARGO_LINKER (b15-langs Q2 A)
                   - Library/lib/R/etc${{ rarch }}/Makevars.site
-                  # the cairo device (zig-cairo, zig-pango; wave 18)
-                  - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
                 else:
                   - lib/R/bin/toolchain/rzig
                   - lib/R/bin/toolchain/zig-cc
@@ -1007,12 +1060,18 @@ outputs:
               - Library/lib/R/library/${{ recommended }}/**
               - lib/R/library/tcltk/**
               - Library/lib/R/library/tcltk/**
+              # the other add-ons' files (zigbuild/addons.tsv)
+              - lib/R/library/translations/**
+              - Library/lib/R/library/translations/**
+              - lib/R/library/grDevices/libs/cairo.so
+              - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
     about:
-      summary: R built with the zig toolchain, with its compiler front rzig (headless slim profile)
-      # R's, on every OS: the zig-* archives linked into R's binaries
-      # (cairo and the rest; Windows: winCairo.dll's) keep their own
+      summary: "R built with the zig toolchain, with its compiler front rzig: the base (add r-zig-graphics, r-zig-translations, r-zig-tcltk, or r-zig for all)"
+      # R's, GPL-2 or GPL-3; on unix libR has GNU readline inside
+      # (zig-readline, GPL-3), so the package is GPL-3 only there (RC-D7).
+      # The zig-* archives linked into R's binaries keep their own
       # licences, recorded in info/licenses/zig-libs (wave 17 D4, wave 18)
-      license: GPL-2.0-only OR GPL-3.0-only
+      license: ${{ "GPL-3.0-only" if unix else "GPL-2.0-only OR GPL-3.0-only" }}
       # info/licenses: R's texts (COPYING; doc/COPYRIGHTS and the files it
       # names), rzig's, zig's (compiler_rt and the libc start files zig
       # links into every binary; conda-stage copies them from the build env's
@@ -1034,19 +1093,233 @@ outputs:
         # (conda-stage, the toolchain build's -Dlinked-records)
         - licenses/zig-libs/**
       description: |
-        R built from source with the zig toolchain, in the headless slim
-        profile on every OS: cairo and PNG graphics, ICU, libcurl and
-        OpenMP; no X11, JPEG, TIFF or NLS. Tcl/Tk (the tcltk package) is
-        the add-on r-zig-tcltk.
+        R built from source with the zig toolchain: the base. It has ICU,
+        libcurl, OpenMP, the translation code and (linux, macOS) readline;
+        pdf() and postscript() draw. The parts that not every install
+        needs are packages of their own, files R finds when they are
+        installed, in a running session too: r-zig-graphics (png(),
+        jpeg(), tiff(), svg(), cairo_pdf(); on Windows the first three
+        are in the base), r-zig-translations (R's messages in other
+        languages) and r-zig-tcltk (the tcltk package).
+        capabilities() says what is installed. r-zig brings the base and
+        all three. No X11.
 
         To compile packages, add r-zig-toolchain (r-zig-compilers,
         r-zig-build-tools and r-zig-extras). r-zig-compilers alone installs
         packages that have no configure script and no make rules.
 
+  # The graphics add-on (runtime-capabilities RC-D4, RC-D9): the cairo
+  # devices' module, grDevices/libs/cairo.so (Windows winCairo.dll), which
+  # the one build links with libs-zig-pixi's static cairo, pango,
+  # fontconfig, freetype, harfbuzz, glib, libpng, libjpeg and libtiff.
+  # With it png(), jpeg(), tiff(), bmp(), svg(), cairo_pdf() and
+  # cairo_ps() draw and capabilities() says so (unix: png, jpeg, tiff and
+  # cairo; Windows: cairo, since its png, jpeg and tiff are
+  # grDevices.dll's, the base's), in a session that is already running
+  # too. The fonts R's devices draw sans, serif and mono in are its
+  # dependency (patch 0021; without them Windows' own devices draw with
+  # the system's font, RC-D9).
+  - package:
+      name: r-zig-graphics
+    inherit:
+      from: r-zig-build
+      run_exports: false
+    build:
+      files:
+        - lib/R/library/grDevices/libs/cairo.so
+        - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
+    requirements:
+      run:
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
+        # the fonts R's devices draw sans, serif and mono in (patch 0021;
+        # b16 T8): libs-zig-pixi's noarch package, <prefix>/fonts/liberation
+        # on every OS, where R finds them from R_HOME
+        - zig-font-ttf-liberation >=2.1.5 zig_*
+        # The module carries the archives statically and needs none of
+        # them at run time; they are run dependencies for the packages
+        # that draw (ragg, Cairo, systemfonts, textshaping, jpeg, tiff),
+        # which compile against <env>/zig-libs as the dev env's do
+        # (WIN-3 a), as r-zig-base's are for the others.
+        - zig-cairo * zig_*
+        - zig-pango * zig_*
+        - zig-harfbuzz * zig_*
+        - zig-fontconfig * zig_*
+        - zig-freetype * zig_*
+        - zig-glib * zig_*
+        - zig-libjpeg * zig_*
+        - zig-libtiff * zig_*
+    tests:
+      - package_contents:
+          files:
+            exists:
+              - if: win
+                then:
+                  - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
+                else:
+                  - lib/R/library/grDevices/libs/cairo.so
+            not_exists:
+              - lib/R/bin/**
+              - Library/lib/R/bin/**
+              - lib/R/library/{base,stats,utils,tools}/**
+              - Library/lib/R/library/{base,stats,utils,tools}/**
+              # grDevices itself is the base's
+              - lib/R/library/grDevices/R/**
+              - Library/lib/R/library/grDevices/R/**
+              - lib/R/library/grDevices/libs/grDevices.so
+              - Library/lib/R/library/grDevices/libs${{ rarch }}/grDevices.dll
+      - script:
+          content:
+            - if: win
+              then:
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-graphics.R'
+              else:
+                - $PREFIX/bin/Rscript test-graphics.R
+        files:
+          recipe:
+            - test-graphics.R
+    about:
+      summary: "R's cairo graphics devices for r-zig-base: png(), jpeg(), tiff(), svg(), cairo_pdf(), with the fonts they draw in"
+      # the module is R's code (GPL-2 or GPL-3) with the zig-* archives
+      # linked in, which keep their own licences (cairo LGPL-2.1 or
+      # MPL-1.1, pango, glib and fribidi LGPL-2.1-or-later, and the
+      # rest), recorded in info/licenses/zig-libs
+      license: GPL-2.0-only OR GPL-3.0-only
+      license_file:
+        - build/R-${{ version }}/COPYING
+        - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3,LGPL-2.1}
+        - licenses/r-zig/LICENSE
+        - licenses/zig/**
+        - licenses/zig-libs/**
+
+  # The translations add-on (runtime-capabilities RC-D4, RC-F14): R's
+  # message catalogs, library/translations (the translations package:
+  # <lang>/LC_MESSAGES/*.mo for R and its base packages). The base has
+  # the translation code (capabilities("NLS") is TRUE, RC-D11) and speaks
+  # English without them; a package's own catalogs (its po/ directory)
+  # work either way (RC-F22). A session that is already running keeps
+  # the language it started with.
+  - package:
+      name: r-zig-translations
+    inherit:
+      from: r-zig-build
+      run_exports: false
+    build:
+      files:
+        - lib/R/library/translations/**
+        - Library/lib/R/library/translations/**
+    requirements:
+      run:
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
+    tests:
+      - package_contents:
+          files:
+            exists:
+              - if: win
+                then:
+                  - Library/lib/R/library/translations/DESCRIPTION
+                  - Library/lib/R/library/translations/de/LC_MESSAGES/R.mo
+                else:
+                  - lib/R/library/translations/DESCRIPTION
+                  - lib/R/library/translations/de/LC_MESSAGES/R.mo
+            not_exists:
+              - lib/R/bin/**
+              - Library/lib/R/bin/**
+              - lib/R/library/{base,stats,utils,tools}/**
+              - Library/lib/R/library/{base,stats,utils,tools}/**
+      - script:
+          content:
+            - if: win
+              then:
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-translations.R'
+              else:
+                - $PREFIX/bin/Rscript test-translations.R
+        files:
+          recipe:
+            - test-translations.R
+    about:
+      summary: R's messages in other languages for r-zig-base (the translations package)
+      # R's (the catalogs are part of R)
+      license: GPL-2.0-only OR GPL-3.0-only
+      license_file:
+        - build/R-${{ version }}/COPYING
+        - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
+        - licenses/r-zig/LICENSE
+
+  # R as people expect it (runtime-capabilities RC-D6 a): no file, the
+  # base and every add-on, each pinned to this build. `pixi add r-zig`
+  # gives png(), translated messages and tcltk; the base alone is asked
+  # for by name. R's recommended packages stay opt-in
+  # (r-zig-recommended), and so does the toolchain (r-zig-toolchain).
+  - package:
+      name: r-zig
+    inherit:
+      from: r-zig-build
+      run_exports: false
+    build:
+      files: []
+    requirements:
+      run:
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
+        - ${{ pin_subpackage("r-zig-graphics", exact=True) }}
+        - ${{ pin_subpackage("r-zig-translations", exact=True) }}
+        - ${{ pin_subpackage("r-zig-tcltk", exact=True) }}
+    tests:
+      - package_contents:
+          files:
+            not_exists:
+              - lib/R/**
+              - Library/lib/R/**
+      - script:
+          content:
+            - if: win
+              then:
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-all.R'
+              else:
+                - $PREFIX/bin/Rscript test-all.R
+        files:
+          recipe:
+            - test-all.R
+    about:
+      summary: "R built with the zig toolchain: r-zig-base with its graphics, translations and Tcl/Tk add-ons"
+
+  # The name the base had from build 4 to build 18 (RC-D6): no file, the
+  # base and graphics, which is what r-zig-slim was (R with the cairo
+  # devices), so an env that names r-zig-slim keeps its png() when it
+  # updates. New envs name r-zig or r-zig-base.
+  - package:
+      name: r-zig-slim
+    inherit:
+      from: r-zig-build
+      run_exports: false
+    build:
+      files: []
+    requirements:
+      run:
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
+        - ${{ pin_subpackage("r-zig-graphics", exact=True) }}
+    tests:
+      - package_contents:
+          files:
+            not_exists:
+              - lib/R/**
+              - Library/lib/R/**
+      - script:
+          content:
+            - if: win
+              then:
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-graphics.R'
+              else:
+                - $PREFIX/bin/Rscript test-graphics.R
+        files:
+          recipe:
+            - test-graphics.R
+    about:
+      summary: "Compatibility name: r-zig-base and r-zig-graphics (use r-zig, or r-zig-base)"
+
   # The groups (feat-standalone-toolchain B28 a, B38). Each pins exactly
   # the R build whose Makeconf and rzig it serves, and comes without the
   # staging host's run exports (cairo, icu, libcurl, ...): R's libraries
-  # come with r-zig-slim. `inherit` with `files: []` (or a conditional
+  # come with r-zig-base. `inherit` with `files: []` (or a conditional
   # list no branch of which matches) makes a package with no payload
   # (rattler-build >= 0.76, pixi.toml), the form rattler-build's own
   # tests cover with both --error-* flags; it holds only its test file,
@@ -1060,7 +1333,7 @@ outputs:
       files: []
     requirements:
       run:
-        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
         # The compilers rzig runs. The Fortran compiler must be the one R
         # itself was built with (CRAN's own rule — module files and
         # runtime ABI differ between Fortran compilers), so this mirrors
@@ -1070,7 +1343,7 @@ outputs:
         # -O2; flang-pixi docs/11). Pinned as in build, so a user gets the
         # zig 0.17 flang this was built and tested with, not a later
         # build. zig: the one that built R and rzig, B32's check fails on
-        # another major.minor (r-zig-slim also constrains it, PHASE4 open
+        # another major.minor (r-zig-base also constrains it, PHASE4 open
         # point K).
         - zig 0.17.*
         # zig links every Fortran program and library since phase 6, so
@@ -1078,7 +1351,7 @@ outputs:
         # of it (PHASE6 open point Q), so it is not named here.
         - flang-zig ==23.1.5 *_5
         - flang-rt-zig ==23.1.5 *_5
-        # omp.h and libomp: r-zig-slim already has them (B41's
+        # omp.h and libomp: r-zig-base already has them (B41's
         # exception); named here as B28 lists the group
         - llvm-openmp >=23.1.5 zig_*
         # linux: gcc's libstdc++ headers, which every C++ compile uses
@@ -1108,7 +1381,7 @@ outputs:
                 - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-compilers.R'
               else:
                 - $PREFIX/bin/Rscript test-compilers.R
-          # the tests' shared zig cache, as r-zig-slim's test
+          # the tests' shared zig cache, as r-zig-base's test
           secrets:
             - R_ZIG_TEST_ZIG_CACHE
         files:
@@ -1119,7 +1392,7 @@ outputs:
           source:
             - scripts/frontend-link-check.R
     about:
-      summary: The r-zig compilers for r-zig-slim (zig 0.17, LLVM flang from flang-pixi, OpenMP; on linux libstdc++'s headers)
+      summary: The r-zig compilers for r-zig-base (zig 0.17, LLVM flang from flang-pixi, OpenMP; on linux libstdc++'s headers)
 
   - package:
       name: r-zig-build-tools
@@ -1141,7 +1414,7 @@ outputs:
       # pkgconf as pkgconf and pkg-config in rcmd/, R CMD's own tools, on R
       # CMD's PATH only (etc/Rcmd_environ; wave 19 G12, W18-MS-D2 b,
       # W18-MS-D5 a), with rcmd/SOURCES and rcmd/LICENSES/; rcmd/patch
-      # (rzig) is r-zig-slim's. No MSYS2 file:
+      # (rzig) is r-zig-base's. No MSYS2 file:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
       # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and base's Rprofile), before the
@@ -1182,7 +1455,7 @@ outputs:
               - "**/ld-linux-aarch64.so.1"
     requirements:
       run:
-        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
         # nothing else: every tool is the package's own (files, above).
         # conda-forge's make on unix until build 13; MSYS2's m2 packages on
         # Windows until build 14
@@ -1245,7 +1518,7 @@ outputs:
                   - lib/R/bin/toolchain/rcmd/SOURCES
                   - lib/R/bin/toolchain/rcmd/LICENSES/pkgconf/COPYING
             not_exists:
-              # unix: only usr/ under lib/R (the base's files stay r-zig-slim's)
+              # unix: only usr/ under lib/R (the base's files stay r-zig-base's)
               - lib/R/{etc,lib,library,include,share,modules}/**
               - lib/R/bin/toolchain/{rzig,zig-cc}
               - lib/R/bin/toolchain/rcmd/patch
@@ -1264,7 +1537,7 @@ outputs:
                 - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-build-tools.R'
               else:
                 - $PREFIX/bin/Rscript test-build-tools.R
-          # the tests' shared zig cache, as r-zig-slim's test
+          # the tests' shared zig cache, as r-zig-base's test
           secrets:
             - R_ZIG_TEST_ZIG_CACHE
         files:
@@ -1276,7 +1549,7 @@ outputs:
           source:
             - zigbuild/toolchain/kit.tsv
     about:
-      summary: The r-zig build tools for r-zig-slim (GNU make, zip and pkgconf; on Windows also busybox-w32's sh and tools, cygpath and rzig's dlltool; all built from source with zig)
+      summary: The r-zig build tools for r-zig-base (GNU make, zip and pkgconf; on Windows also busybox-w32's sh and tools, cygpath and rzig's dlltool; all built from source with zig)
       # unix: GNU make (GPL-3.0-or-later: its complete source is the
       # release tarball usr/LICENSES/make/SOURCE names, with r-zig's
       # patches beside it), Info-ZIP zip (Info-ZIP) and pkgconf (ISC).
@@ -1287,7 +1560,7 @@ outputs:
       # exe (ZPL-2.1)
       license: ${{ "GPL-2.0-only AND GPL-3.0-or-later AND Info-ZIP AND ISC AND MIT AND ZPL-2.1" if win else "GPL-3.0-or-later AND Info-ZIP AND ISC" }}
       # the top level's, each tool's own, and zig's (compiler_rt and the
-      # libc start files, the mingw-w64 CRT on Windows), as r-zig-slim
+      # libc start files, the mingw-w64 CRT on Windows), as r-zig-base
       license_file:
         - build/R-${{ version }}/COPYING
         - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
@@ -1314,7 +1587,7 @@ outputs:
       files: []
     requirements:
       run:
-        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
         # <4.5: Boost <= 1.92's locale CMakeLists (chore-release-11 finding 33)
         - cmake <4.5
     tests:
@@ -1335,7 +1608,7 @@ outputs:
             - test-extras.R
             - test-env.R
     about:
-      summary: The r-zig extras for r-zig-slim (cmake, from conda-forge)
+      summary: The r-zig extras for r-zig-base (cmake, from conda-forge)
 
   - package:
       name: r-zig-toolchain
@@ -1350,7 +1623,7 @@ outputs:
       files: []
     requirements:
       run:
-        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
         - ${{ pin_subpackage("r-zig-compilers", exact=True) }}
         - ${{ pin_subpackage("r-zig-build-tools", exact=True) }}
         - ${{ pin_subpackage("r-zig-extras", exact=True) }}
@@ -1367,7 +1640,7 @@ outputs:
                 - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-toolchain.R'
               else:
                 - $PREFIX/bin/Rscript test-toolchain.R
-          # the tests' shared zig cache, as r-zig-slim's test
+          # the tests' shared zig cache, as r-zig-base's test
           secrets:
             - R_ZIG_TEST_ZIG_CACHE
         files:
@@ -1375,20 +1648,19 @@ outputs:
             - test-toolchain.R
             - test-env.R
     about:
-      summary: "The r-zig toolchain for r-zig-slim: r-zig-compilers, r-zig-build-tools and r-zig-extras"
+      summary: "The r-zig toolchain for r-zig-base: r-zig-compilers, r-zig-build-tools and r-zig-extras"
 
-  # The Tcl/Tk add-on (b13-recipe PLAN.md, L3; feat-standalone-toolchain
-  # PLAN.md's "which full-only features can become add-on R components,
-  # starting with tcltk"): R's tcltk package, built against conda-forge's
-  # tk 8.6 by the same build (conda-stage's -Dtcltk: build.zig takes the
-  # full config's Tcl/Tk keys on top of slim). Opt-in, as
-  # r-zig-recommended: without it the base has no tcltk package, and
-  # capabilities("tcltk") is TRUE either way (libR's HAVE_TCLTK).
-  # tcltk.so (Windows tcltk.dll) links libR and conda-forge's libtcl and
-  # libtk; Windows' etc/Renviron.site (the base's) points MY_TCLTK at
-  # the env's Library/bin. On every subdir: win-arm64 since build 15,
-  # against conda-forge's win-arm64 tk 8.6.13 (build 13 skipped it on the
-  # premise that only tk 9.0 existed there; b15-recipe T1).
+  # The Tcl/Tk add-on (b13-recipe PLAN.md, L3; runtime-capabilities
+  # RC-D4): R's tcltk package, built against conda-forge's tk 8.6 by the
+  # one build. Without it the base has no tcltk package and
+  # capabilities("tcltk") is FALSE (patch 0028 looks for tcltk.so; libR
+  # has HAVE_TCLTK either way); installed, it is TRUE, in a running
+  # session too. tcltk.so (Windows tcltk.dll) links libR and
+  # conda-forge's libtcl and libtk; Windows' etc/Renviron.site (the
+  # base's) points MY_TCLTK at the env's Library/bin. On every subdir:
+  # win-arm64 since build 15, against conda-forge's win-arm64 tk 8.6.13
+  # (build 13 skipped it on the premise that only tk 9.0 existed there;
+  # b15-recipe T1).
   - package:
       name: r-zig-tcltk
     inherit:
@@ -1400,7 +1672,7 @@ outputs:
         - Library/lib/R/library/tcltk/**
     requirements:
       run:
-        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
         # tcltk.so needs libtcl8.6 and libtk8.6 (linux: not libX11, which
         # libtk needs, through tk's own dependencies)
         - tk 8.6.*
@@ -1438,7 +1710,7 @@ outputs:
           recipe:
             - test-tcltk.R
     about:
-      summary: R's tcltk package for r-zig-slim, linked against conda-forge's Tcl/Tk 8.6
+      summary: R's tcltk package for r-zig-base, linked against conda-forge's Tcl/Tk 8.6
       # R's (tcltk is part of R); Tcl/Tk is the tk dependency, not
       # bundled
       license: GPL-2.0-only OR GPL-3.0-only
@@ -1456,8 +1728,8 @@ outputs:
   # R and the compilers this build made (feat-recommended-packages
   # PLAN.md). Opt-in: no other package depends on it (the user,
   # 2026-11-12: "Recommended packages need to ship on their own conda
-  # package"). Its binaries need libR, Rblas and Rlapack, r-zig-slim's
-  # (the Fortran runtime is static), so it pins the exact r-zig-slim
+  # package"). Its binaries need libR, Rblas and Rlapack, r-zig-base's
+  # (the Fortran runtime is static), so it pins the exact r-zig-base
   # build, and (mgcv) libomp, llvm-openmp's, which it names itself; no
   # run export of the staging host.
   - package:
@@ -1471,10 +1743,10 @@ outputs:
         - Library/lib/R/library/${{ recommended }}/**
     requirements:
       run:
-        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
         # mgcv links libomp itself (rattler-build's linking check takes it
         # as llvm-openmp's, by file name, only from a run dependency;
-        # b15-recipe SF3); named as r-zig-slim's and r-zig-compilers'
+        # b15-recipe SF3); named as r-zig-base's and r-zig-compilers'
         - llvm-openmp >=23.1.5 zig_*
     tests:
       - package_contents:
@@ -1503,7 +1775,7 @@ outputs:
           recipe:
             - test-recommended.R
     about:
-      summary: R's 15 recommended packages (MASS, lattice, Matrix, nlme, survival, mgcv, ...) for r-zig-slim
+      summary: R's 15 recommended packages (MASS, lattice, Matrix, nlme, survival, mgcv, ...) for r-zig-base
       # each package's DESCRIPTION: GPL (>= 2) cluster, foreign, lattice,
       # mgcv, nlme, Matrix; GPL-2 | GPL-3 class, MASS, nnet, rpart,
       # spatial; GPL codetools; LGPL (>= 2) survival; Unlimited boot,
@@ -1528,12 +1800,13 @@ about:
   license: GPL-2.0-only OR GPL-3.0-only
   # info/licenses (rattler-build reads the work dir, then recipe/): R's
   # texts and r-zig's own MIT text (recipe sources); the payload-less
-  # packages (r-zig-compilers, r-zig-extras, r-zig-toolchain) take these,
-  # their dependencies (zig, flang-zig, cmake...) ship their own.
-  # r-zig-slim, r-zig-build-tools, r-zig-tcltk and r-zig-recommended
-  # list theirs.
+  # packages (r-zig, r-zig-slim, r-zig-compilers, r-zig-extras,
+  # r-zig-toolchain) take these, their dependencies (zig, flang-zig,
+  # cmake...) ship their own. r-zig-base, r-zig-graphics,
+  # r-zig-translations, r-zig-build-tools, r-zig-tcltk and
+  # r-zig-recommended list theirs.
   license_file:
     - build/R-${{ version }}/COPYING
     - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
     - licenses/r-zig/LICENSE
-  summary: R built with the zig toolchain (headless slim profile)
+  summary: R built with the zig toolchain

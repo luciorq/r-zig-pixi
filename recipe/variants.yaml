@@ -1,5 +1,5 @@
 # conda-forge's global pins for the host libraries R links, so
-# r-zig-slim's run exports match the conda-forge packages it has to share
+# r-zig-base's run exports match the conda-forge packages it has to share
 # an env with (sf, terra, gdalraster, ...). rattler-build reads this file
 # (it sits next to recipe.yaml) and applies a key only to a host or build
 # dependency listed without a version: `- pcre2` becomes `pcre2 10.47.*`.

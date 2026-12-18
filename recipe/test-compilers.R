@@ -1,4 +1,4 @@
-## r-zig-slim + r-zig-compilers (verify-bundle's scenario 2 on conda;
+## r-zig-base + r-zig-compilers (verify-bundle's scenario 2 on conda;
 ## feat-standalone-toolchain B28, phase 4): no make, and none needed for a
 ## package that has no configure script and no make rules, which rzig
 ## build compiles with zig and flang alone (feat-zig-pkg-build, patch

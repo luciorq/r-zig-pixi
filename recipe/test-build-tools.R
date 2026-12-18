@@ -1,4 +1,4 @@
-## r-zig-slim + r-zig-build-tools (feat-standalone-toolchain B28, phase
+## r-zig-base + r-zig-build-tools (feat-standalone-toolchain B28, phase
 ## 4; b15 decision ND-D1 a): the package's own tools, built from their
 ## release sources with zig into R_HOME/bin/toolchain/usr/bin on every OS:
 ## GNU make (backlog L7; Windows since build 15) and Info-ZIP zip (b14-l4
@@ -119,7 +119,7 @@ cat("build tools: the check finds the group's make", if (windows) "and sh", ": O
 ## source's own, else r-zig's), with LICENSES/<package>/ beside; the
 ## launcher's names (@busybox.zig) are the files SOURCES records for r-zig
 ## in that directory that no other row names. A base row's names in a
-## directory it shares with the group (rcmd/patch) are r-zig-slim's
+## directory it shares with the group (rcmd/patch) are r-zig-base's
 ## files; a gone row's directory is absent
 bt <- kit[kit$group == "build-tools" & kit$source != "gone", ]
 shared <- unique(kit_top(kit[kit$group == "base", ]))
