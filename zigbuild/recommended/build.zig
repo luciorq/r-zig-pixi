@@ -10,8 +10,8 @@
 //! <tree>/Library/lib/R/library/<pkg>/). scripts/zig-recommended.sh
 //! (pixi run recommended) runs it with the compile tree's R (the built
 //! tree plus the toolchain groups, scripts/compile-tree.sh) into a tree of
-//! its own, dist/recommended/<flavor>/R-<ver>-zig: the R tree, the base,
-//! is only read. The conda build (recipe/build.sh) runs it with R's own
+//! its own, dist/recommended/R-<ver>-zig: the R tree is only read. The
+//! conda build (conda-stage, zigbuild/conda/stage.zig) runs it with R's own
 //! tree, the env, as both: there the recipe's outputs divide the files
 //! (r-zig-recommended). `test` runs order.zig's unit tests and installs
 //! nothing.
@@ -27,8 +27,9 @@
 //! INSTALL, a step that depends on the steps of the packages the makefile
 //! installs first. The steps pass R's output through, so zig runs one at
 //! a time (a Run step that inherits stdio holds zig's global lock); a
-//! package's own files compile in parallel, -Djobs at a time (rzig build's
-//! tier 1, and make for a package with makefile rules: Matrix).
+//! package's own files compile in parallel, -Djobs at a time, through rzig
+//! build's tier 1. A package with makefile rules (Matrix) goes to make,
+//! which runs serially (below).
 const std = @import("std");
 const mem = std.mem;
 const order = @import("order.zig");
@@ -134,10 +135,15 @@ pub fn build(b: *std.Build) !void {
         // the pixi env in dev runs (pixi.toml): not for files that ship.
         // The packages need R's own headers and libraries only.
         run.removeEnvironmentVariable("R_ZIG_EXTRA_ENV");
-        // rzig build reads -j from MAKEFLAGS (R_ZIG_JOBS comes first), and
-        // make runs Matrix's sub-makes with it.
-        run.removeEnvironmentVariable("R_ZIG_JOBS");
-        run.setEnvironmentVariable("MAKEFLAGS", b.fmt("-j{d}", .{jobs}));
+        // rzig build compiles a package's files -Djobs at a time
+        // (R_ZIG_JOBS). make gets no -j, as under a plain R CMD INSTALL:
+        // Matrix's Makevars runs `$(MAKE) clean all` in each SuiteSparse
+        // directory, and under -j GNU make updates the two goals at once,
+        // so a `clean` that starts late deletes objects `all` has made
+        // ("ar: Source/ccolamd.o: No such file", the win-arm64 conda
+        // build of 2026-12-18; runtime-capabilities RC-I25).
+        run.removeEnvironmentVariable("MAKEFLAGS");
+        run.setEnvironmentVariable("R_ZIG_JOBS", b.fmt("{d}", .{jobs}));
         run.stdio = .inherit;
         all.dependOn(&run.step);
         try steps.put(arena, pkg, run);
