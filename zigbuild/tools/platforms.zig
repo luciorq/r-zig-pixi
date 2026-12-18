@@ -11,7 +11,9 @@
 //!                             or one from fromJSON, names none and is not a
 //!                             platform list); an item's `name:` or
 //!                             `platform:` must be its runner's row; each
-//!                             `for s in <subdirs>` loop
+//!                             `for s in <subdirs>` loop, where a cross
+//!                             target's subdir (targets.cross) may stand
+//!                             beside the table's
 //!   recipe/recipe.yaml        each `target_platform == "<subdir>"`: a
 //!                             subdir of the table, and an OS's subdirs as
 //!                             often as each other (one condition per arch)
@@ -60,7 +62,14 @@ pub const exceptions = [_]Exception{
     .{ .place = ".github/workflows/repo.yaml job verify", .subdir = "osx-arm64", .why = "the binary package repository holds linux binaries only (repo.yaml, b14-l5)" },
     .{ .place = ".github/workflows/repo.yaml job verify", .subdir = "win-64", .why = "the binary package repository holds linux binaries only (repo.yaml, b14-l5)" },
     .{ .place = ".github/workflows/repo.yaml job verify", .subdir = "win-arm64", .why = "the binary package repository holds linux binaries only (repo.yaml, b14-l5)" },
+    .{ .place = "pixi.toml [feature.wasm]", .subdir = "linux-aarch64", .why = wasm_why },
+    .{ .place = "pixi.toml [feature.wasm]", .subdir = "osx-64", .why = wasm_why },
+    .{ .place = "pixi.toml [feature.wasm]", .subdir = "osx-arm64", .why = wasm_why },
+    .{ .place = "pixi.toml [feature.wasm]", .subdir = "win-64", .why = wasm_why },
+    .{ .place = "pixi.toml [feature.wasm]", .subdir = "win-arm64", .why = wasm_why },
 };
+
+const wasm_why = "the cross targets (targets.cross: emscripten-wasm32) are built on " ++ targets.cross_host ++ " only (wave 19 S11-D2, S11-D7)";
 
 /// The rows a name selects in one column; none when it is not that
 /// column's.
@@ -216,7 +225,8 @@ fn readWorkflow(r: *Reader, file: []const u8) !void {
             const end = mem.indexOfScalar(u8, rest, ';') orelse rest.len;
             const p = try r.add(try std.fmt.allocPrint(r.arena, "{s}:{d} for s in", .{ path, i + 1 }));
             var it = mem.tokenizeScalar(u8, rest[0..end], ' ');
-            while (it.next()) |w| try addSubdir(r, p, w);
+            // a cross target's subdir: not a platform of the table
+            while (it.next()) |w| if (targets.findCross(w) == null) try addSubdir(r, p, w);
         }
         if (!in_jobs or !mem.eql(u8, mem.trim(u8, line, " "), "matrix:")) continue;
         const m = indentOf(line);
