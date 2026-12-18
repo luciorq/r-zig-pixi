@@ -18,7 +18,7 @@
 #   - installs R6 from CRAN when it is reachable (download, TLS, R's
 #     internal untar): env.sh's R_ZIG_CRAN, a dated snapshot, as the
 #     Windows binary package's,
-#   - Windows, where the variant has tcltk (full): loads tcltk, whose
+#   - Windows: loads tcltk, whose
 #     Tcl/Tk must then come from the tree's own R_HOME/Tcl,
 #   - requires R to have removed its session temp directories.
 # On linux, where strace can trace, every program started must be
@@ -185,8 +185,7 @@ if (online) {
     remove.packages("R6", lib = lib)
     cat("CRAN: R6 installed from source and removed\n")
 } else cat("CRAN: offline, skipped\n")
-if (windows && capabilities("tcltk")) {
-    ## (full only: slim and minimal have the stub, and no R_HOME/Tcl)
+if (windows) {
     ## tcltk as the shipped tree loads it: MY_TCLTK is unset here, so
     ## .onLoad takes the Tcl/Tk DLLs from R_HOME/Tcl/bin, and Tcl finds its
     ## scripts beside them; with nothing on PATH but bin\x64 and System32,
@@ -247,4 +246,4 @@ if [ -n "$left" ]; then
   echo "error: R left temp directories behind: $left" >&2
   exit 1
 fi
-echo "== hermetic tier 0/1 verified ($OS/$FLAVOR): PATH=${R_BINDIR#$T/}${sysdir:+ + System32}, empty environment"
+echo "== hermetic tier 0/1 verified ($OS): PATH=${R_BINDIR#$T/}${sysdir:+ + System32}, empty environment"

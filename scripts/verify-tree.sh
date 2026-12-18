@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Static checks of the installed R tree, the tree that ships
 # (feat-no-host-paths PLAN.md, F1, F1.6 and F1.7). `zig build` installs
-# it into dist/<flavor>/R-<ver>-zig (Windows: its Library/ layout) with
+# it into dist/r/R-<ver>-zig (Windows: its Library/ layout) with
 # the runtime data it needs from the env (build.zig's installEnvRuntime)
 # and the env's shared libraries (zigbuild/tools/vendor.zig), and
 # package-standalone.sh only archives it. CI runs
@@ -47,19 +47,22 @@
 #     uncompressed; the vendored conda libraries that name one are
 #     listed, and so are build.zig's verbatim copies of env files that
 #     name only $HOME's path (conda-forge's build path);
-#   - OpenMP (a tree that is not a conda env): no compile-time file
-#     (omp.h, libomp.lib), which is the compilers group's (B22); where
-#     Makeconf offers OpenMP, the runtime where the loader finds it (unix
-#     lib/libomp; Windows R_HOME/bin/x64/libomp.dll), which makes rzig
-#     count the group's openmp/ (B40); where it does not (minimal), no
-#     runtime, so rzig leaves openmp/ alone;
+#   - the add-ons (a tree that is not a conda env): this is the whole
+#     tree, the base and every add-on, so every row of the add-on table
+#     (zigbuild/addons.tsv) names a file here and no file is two
+#     add-ons' (env.sh's addon_check);
+#   - OpenMP (every tree): Makeconf offers it; a tree that is not a
+#     conda env has no compile-time file (omp.h, libomp.lib), which is
+#     the compilers group's (B22), and has the runtime where the loader
+#     finds it (unix lib/libomp; Windows R_HOME/bin/x64/libomp.dll),
+#     which makes rzig count the group's openmp/ (B40);
 #   - OpenMP inside R (every tree): libR (Windows: R.dll) links libomp
-#     in slim and full, and not in minimal (build.zig's variant table);
-#   - Windows (every tree): grDevices.dll imports the bitmap libraries of
-#     its variant (full png, jpeg, tiff; slim png; minimal none); without
-#     tcltk (slim, minimal) there is no tcltk.dll, no R_HOME/Tcl and
-#     Makeconf's TCLTK_LIBS is empty; Rblas.dll has real exports and no
-#     import library (bin/x64/libRblas.dll.a);
+#     (build.zig's targetFeatures);
+#   - Windows (every tree): grDevices.dll links png, jpeg and tiff (a
+#     DLL it imports, or a zig-libs archive the records' linked: lines
+#     name); tcltk.dll is there and Makeconf's TCLTK_LIBS is set;
+#     Rblas.dll has real exports and no import library
+#     (bin/x64/libRblas.dll.a);
 #   - every OS (every tree): BLAS and LAPACK export their routines only
 #     (b16 T3, T7): libRblas (Rblas.dll, the dispatcher) Rblas.def's
 #     names, dsdot_ and r_zig_blas_provider; libRblas-ref (Rblas-ref.dll)
@@ -67,7 +70,7 @@
 #     zigbuild/rspec.zig's rlapack_names; exactly, on macOS too (there
 #     zigbuild/tools/macho_exports.zig cuts what zig's link exports,
 #     B16-D64, the linker's __mh_dylib_header and ___dso_handle with it);
-#   - Windows (a tree that is not a conda env): with tcltk (full), the
+#   - Windows (a tree that is not a conda env): tcltk's
 #     Tcl/Tk runtime is in R_HOME/Tcl (with Tcl's modules), Makeconf's
 #     TCL_VERSION names its DLLs (tcl86t, tk86t), Tcl/Tk's headers (tcl.h,
 #     tk.h) are in R_HOME/Tcl/include; and every DLL a PE file in the tree imports is
@@ -86,23 +89,19 @@
 #     so are r-zig's and zig's, what built the binaries (b15 W11);
 #   - unix (a tree that is not a conda env): <prefix>/ssl/cacert.pem
 #     holds certificates and etc/Renviron names it in R_ZIG_CA_BUNDLE;
-#     with fonts (slim, full), <prefix>/etc/fonts holds fonts.conf (no
-#     include of conf.d: R's cairo module loads it, patch 0020) and
-#     conf.d, and etc/Renviron sets no fontconfig variable; with tcltk
-#     (full), Tcl/Tk's script libraries
-#     and Tcl's modules are in <prefix>/lib and etc/Renviron points
-#     TCL_LIBRARY there; Windows: no fontconfig configuration;
-#   - every OS, every variant but minimal: the bundled fonts in
+#     <prefix>/etc/fonts holds fonts.conf (no include of conf.d: R's
+#     cairo module loads it, patch 0020) and conf.d, and etc/Renviron
+#     sets no fontconfig variable; Tcl/Tk's script libraries and Tcl's
+#     modules are in <prefix>/lib and etc/Renviron points TCL_LIBRARY
+#     there; Windows: no fontconfig configuration;
+#   - every OS (every tree): the bundled fonts in
 #     <prefix>/fonts/liberation (patch 0021), and in a tree that is not a
-#     conda env their licence and (unix) the alias snippet; minimal none;
+#     conda env their licence and (unix) the alias snippet;
 #   - x86_64 (every OS): no binary of R's own has a VEX or EVEX
 #     instruction (AVX, AVX2, FMA, AVX-512, on any register width) or one
 #     of SSE3 to SSE4.2, POPCNT, LZCNT, MOVBE, BMI1/2 (macOS: its
 #     baseline core2 has SSE3 and SSSE3): R is compiled for the baseline
 #     CPU, not the build machine's;
-#   - minimal: no binary of R's own links a library the profile excludes
-#     (Windows: R's own PE files by name, as bin/x64 also holds conda's
-#     DLLs; no winCairo.dll and no tcltk.dll);
 #   - linux: no ELF needs a glibc above the floor, 2.17;
 #   - unix: etc/ldpaths' LD_LIBRARY_PATH (macOS DYLD_FALLBACK_LIBRARY_PATH)
 #     and etc/Renviron's PATH have no empty element, the current
@@ -130,7 +129,7 @@
 # this tree as it is, so the checks here run once, here. (What runs in
 # between leaves the tree as it was: smoke and check only run it,
 # contract compiles with a copy, the compile tree (compile-tree.sh), and
-# installs into build/testlib-*, pkg-parity runs the base's R in place
+# installs into build/testlib, pkg-parity runs the base's R in place
 # for its no-make install, into its own library, writing nothing under
 # $PREFIX [phase3-P3-5, coverage-3], hermetic works on a copy.)
 # Shared helpers (needed_of, cxx_deps, minos_over_floor):
@@ -144,7 +143,7 @@ command -v cygpath > /dev/null 2>&1 && TREE="$(cygpath -u "$TREE")"
 rh="$RH"
 test -d "$TREE/$rh" || { echo "error: no R tree at $TREE ($rh missing): run 'pixi run build' first" >&2; exit 1; }
 TREE="$(cd "$TREE" && pwd)"
-echo "== verifying the installed tree $TREE ($OS/$FLAVOR)"
+echo "== verifying the installed tree $TREE ($OS)"
 
 # The reader needed_of uses (verify-helpers.sh), as verify-toolchain.sh
 # checks it: without it it prints nothing, and the C++ runtime, libomp
@@ -162,12 +161,12 @@ trap 'rm -rf "$WORK"' EXIT
 # resolved as the loader does, checked against the OS's expect file
 # (zigbuild/tools/runtime_manifest.zig, zigbuild/tools/runtime-expect/;
 # w18 G3) and written as RUNTIME.json to $RUNTIME_JSON (default
-# build/runtime/<flavor>/RUNTIME.json). It reads the files itself, so it
+# build/runtime/RUNTIME.json). It reads the files itself, so it
 # needs no patchelf, otool or llvm-objdump. A conda env: R_HOME's
 # binaries only (the env's other packages are conda-forge's).
 runtime_manifest() {
   local tree="$TREE" expect="$ROOT/zigbuild/tools/runtime-expect/$OS.txt"
-  local out="${RUNTIME_JSON:-$ROOT/build/runtime/$FLAVOR/RUNTIME.json}"
+  local out="${RUNTIME_JSON:-$ROOT/build/runtime/RUNTIME.json}"
   [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
   if command -v cygpath > /dev/null 2>&1; then
     tree="$(cygpath -m "$tree")"; expect="$(cygpath -m "$expect")"; out="$(cygpath -m "$out")"
@@ -186,6 +185,16 @@ runtime_manifest() {
 # (zigbuild/toolchain/pkgconf.zig).
 conda_tree=""
 if [ -d "$TREE/conda-meta" ]; then conda_tree=1; fi
+
+# The add-on table against the tree (env.sh's addon_check;
+# zigbuild/addons.tsv, runtime-capabilities RC-D4, RC-D6). This is the
+# whole tree, the base and every add-on: every row of this OS names a
+# file here, and no file is two add-ons'. A conda env is held to the
+# `all` rows: what the `tree` rows name (the fonts, Tcl/Tk) is there
+# other packages', placed as they place it.
+addon_check ${conda_tree:+--conda} "$TREE" ||
+  { echo "error: the add-on table (zigbuild/addons.tsv) and the tree do not agree (the addons: lines above)" >&2; exit 1; }
+echo "== add-ons verified: every row of the table names a file of the tree, and no file is two add-ons' ($ADDONS)"
 
 # The compilers Makeconf names are rzig (feat-no-host-paths F3), one
 # binary under every name: compiling runs no shell script of ours. FC is
@@ -456,7 +465,7 @@ fi
 # group's usr/bin first on PATH, where a missing directory is harmless
 # (B25 a): unix etc/Renviron prepends it (R reads the file at startup,
 # and bin/Rcmd sources it and exports what it sets, patch 0008), and MAKE
-# is make for every flavor; Windows etc/Rcmd_environ through R's own
+# is make; Windows etc/Rcmd_environ through R's own
 # installer line, with that directory in Rtools' place by a helper
 # variable (Renviron.c expands a default only when it is a whole ${...}
 # term), bin/toolchain last (gcc and ar by name, as Rtools' compiler dir;
@@ -888,7 +897,8 @@ fi
 #     copy that names the checkout, zig's caches or the env fails: the
 #     tree uses these files as they are, so the path would leave the
 #     machine with them (fonts.conf's did, before installFontconfig
-#     rewrote it). minimal's make and the OpenMP headers left the R tree
+#     rewrote it). GNU make, which the minimal variant (until build 19)
+#     had here, and the OpenMP headers left the R tree
 #     in phase 3: they are the toolchain tree's (feat-standalone-toolchain
 #     B22, B23), and verify-toolchain.sh
 #     lists its copies that name a build path the same way (C18).
@@ -1004,7 +1014,7 @@ fi
 # files, as installBase lists them: the vendored ones (vendored_files,
 # links left out: they name a copy), and what build.zig's
 # installEnvRuntime installs, unix ssl/ (the CA bundle), etc/fonts/ and
-# full's lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/,
+# lib/{tcl8.6,tk8.6,tcl8}/, Windows R_HOME/Tcl/{bin,lib,include}/,
 # and the bundled fonts' fonts/ (b16 T8, review 1 #3).
 # Besides them, what built the tree's binaries and is no file of it (b15
 # W11, decision 4 a): SOURCES' blocks with no file: line are r-zig's and
@@ -1022,13 +1032,13 @@ if [ -z "$conda_tree" ]; then
   else
     lic="share/licenses"
     env_dirs=(ssl etc/fonts lib/tcl8.6 lib/tk8.6 lib/tcl8 fonts)
-    # macOS with NLS (full): the env's libintl.h beside R's headers
-    # (build.zig), which packages' `#ifdef ENABLE_NLS #include <libintl.h>`
-    # need; linux has glibc's
+    # macOS (NLS): R's own libintl.h beside R's headers (build.zig:
+    # src/extra/intl's, which libR compiles there; no file of the env),
+    # which packages' `#ifdef ENABLE_NLS #include <libintl.h>` need;
+    # linux has glibc's
     if [ "$OS" = macos ] && grep -q '^#define ENABLE_NLS 1' "$TREE/$rh/include/Rconfig.h"; then
       [ -f "$TREE/$rh/include/libintl.h" ] ||
         { echo "error: $rh/include/Rconfig.h has ENABLE_NLS and $rh/include has no libintl.h: a package's #include <libintl.h> fails (build.zig)" >&2; exit 1; }
-      env_dirs+=("$rh/include/libintl.h")
     fi
   fi
   [ -f "$TREE/$lic/SOURCES" ] ||
@@ -1066,10 +1076,11 @@ if [ -z "$conda_tree" ]; then
   # "<archive> <binary here> <sha256> <package>" per linked: line
   awk '/^package: / {p = $2}
        /^linked: / {print $2, $4, $5, p}' "$TREE/$lic/SOURCES" | LC_ALL=C sort > "$WORK/linked.txt"
-  # what R's build links (build.zig: libR LIBS (LIBINTL is the env's
-  # gettext, never a zig-libs archive), internet.so
+  # what R's build links (build.zig: libR LIBS and READLINE_LIBS
+  # (LIBINTL names no zig-libs archive: macOS compiles R's own
+  # src/extra/intl into libR, linux has glibc's gettext), internet.so
   # CURL_LIBS, grDevices.so -lz, utils.so -llzma, cairo.so CAIRO_LIBS,
-  # -lfontconfig and full's BITMAP_LIBS, tcltk.so TCLTK_LIBS), each -l
+  # -lfontconfig and BITMAP_LIBS, tcltk.so TCLTK_LIBS), each -l
   # that names an archive of the env's zig-libs (-licudata: its
   # collation-only libicudata-coll.a when there), from the tree's
   # vendored configuration: every such archive must have its linked:
@@ -1082,7 +1093,7 @@ if [ -z "$conda_tree" ]; then
       osx-64) zl_t=x86_64-macos; cfg=osx-x86_64 ;;
       *) zl_t=aarch64-macos; cfg=osx-arm64 ;;
     esac
-    subst="$ROOT/zigbuild/config/$cfg-$VARIANT/subst.txt"
+    subst="$ROOT/zigbuild/config/$cfg/subst.txt"
     zl_lib="${CONDA_PREFIX:-}/zig-libs/$zl_t/lib"
     if [ -d "$zl_lib" ] && [ -f "$subst" ]; then
       skey() { sed -n "s/^S\[\"$1\"\]=\"\(.*\)\"\$/\1/p" "$subst"; }
@@ -1099,13 +1110,13 @@ if [ -z "$conda_tree" ]; then
       ext=so; [ "$OS" = macos ] && ext=dylib
       {
         # shellcheck disable=SC2046
-        want_libs "$rh/lib/libR.$ext" $(skey LIBS)
+        want_libs "$rh/lib/libR.$ext" $(skey LIBS) $(skey READLINE_LIBS)
         # shellcheck disable=SC2046
         want_libs "$rh/modules/internet.so" $(skey CURL_LIBS)
         want_libs "$rh/library/grDevices/libs/grDevices.so" -lz
         want_libs "$rh/library/utils/libs/utils.so" -llzma
         # shellcheck disable=SC2046
-        want_libs "$rh/library/grDevices/libs/cairo.so" $(skey CAIRO_LIBS) -lfontconfig $([ "$VARIANT" = full ] && skey BITMAP_LIBS)
+        want_libs "$rh/library/grDevices/libs/cairo.so" $(skey CAIRO_LIBS) -lfontconfig $(skey BITMAP_LIBS)
         # shellcheck disable=SC2046
         want_libs "$rh/library/tcltk/libs/tcltk.so" $(skey TCLTK_LIBS)
       } | LC_ALL=C sort -u > "$WORK/linked-want.txt"
@@ -1117,7 +1128,7 @@ if [ -z "$conda_tree" ]; then
     # (-llzma) and winCairo.dll (CAIRO_LIBS), from
     # <env>/Library/zig-libs/<triple>
     zl_t=x86_64-windows-gnu; [ "$PLAT" = win-arm64 ] && zl_t=aarch64-windows-gnu
-    subst="$ROOT/zigbuild/config/win-$VARIANT/subst.txt"
+    subst="$ROOT/zigbuild/config/win/subst.txt"
     zl_lib="${CONDA_PREFIX:-}/Library/zig-libs/$zl_t/lib"
     if [ -d "$zl_lib" ] && [ -f "$subst" ]; then
       skey() { sed -n "s/^S\[\"$1\"\]=\"\(.*\)\"\$/\1/p" "$subst"; }
@@ -1195,21 +1206,23 @@ if [ -z "$conda_tree" ]; then
   echo "== records verified: $lic/SOURCES, $(wc -l < "$WORK/records.txt" | tr -d ' ') files from the env ($(grep -c '^changed: ' "$TREE/$lic/SOURCES" || true) changed, each with its sha256), $(wc -l < "$WORK/linked.txt" | tr -d ' ') zig-libs archives linked into R's binaries ($(cut -d' ' -f1 "$WORK/linked.txt" | LC_ALL=C sort -u | wc -l | tr -d ' ') archives of $(wc -l < "$WORK/linked-pkgs.txt" | tr -d ' ') packages, as R's build links them), $(wc -l < "$WORK/record-pkgs.txt" | tr -d ' ') packages, each with its licence texts; r-zig's and zig's texts ($(find "$TREE/$lic/zig" -type f | wc -l | tr -d ' ') of zig $(awk '/^package: zig$/ {z = 1} z && /^url: / {print $2; exit}' "$TREE/$lic/SOURCES"))"
 fi
 
-# OpenMP for packages (feat-standalone-toolchain B22, B40), in a tree that
-# is not a conda env (there conda-forge's llvm-openmp brings headers and
-# runtime in one package, B41). The compile-time files, llvm-openmp's
+# OpenMP for packages (feat-standalone-toolchain B22, B40). Makeconf
+# offers it (SHLIB_OPENMP_CFLAGS non-empty) in every tree, on every OS
+# (build.zig's targetFeatures, openmp_pkgs; until build 19 the minimal
+# variant offered none). The rest in a tree that is not a conda env
+# (there conda-forge's llvm-openmp brings headers and runtime in one
+# package, B41). The compile-time files, llvm-openmp's
 # omp.h (Windows: and libomp.lib), are the compilers group's openmp/, and
 # none is in the base: rzig looks for omp.h in its environment's include/
-# and would turn OpenMP on without the group. Where Makeconf offers OpenMP
-# (SHLIB_OPENMP_CFLAGS non-empty: every variant but minimal), the base has
+# and would turn OpenMP on without the group. The base has
 # the libomp runtime where the loader finds it, which is also what makes
 # rzig count the group's openmp/ (B40): unix, libR links libomp, which
 # the build's vendor step copies into lib/; Windows, libomp.dll in
 # R_HOME/bin/x64 beside R's executables, which it copies there because
-# Makeconf offers OpenMP (and R.dll imports it: below). Where Makeconf offers none
-# (minimal), the base has no runtime, so rzig leaves openmp/ alone and a
-# configure script's flagless omp.h probe finds no header. (That a package
+# Makeconf offers OpenMP (and R.dll imports it: below). (That a package
 # builds with the base and the group, and loads: verify-bundle.sh.)
+grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk" ||
+  { echo "error: Makeconf's SHLIB_OPENMP_CFLAGS offers no OpenMP: R has it for packages on every OS (build.zig's targetFeatures, openmp_pkgs)" >&2; exit 1; }
 if [ -z "$conda_tree" ]; then
   case "$OS" in
     windows) omp_runtime="$rh/bin$RARCH/libomp.dll" ;;
@@ -1220,19 +1233,13 @@ if [ -z "$conda_tree" ]; then
   for f in "$TREE"/include/omp*.h "$TREE"/Library/include/omp*.h "$TREE"/Library/lib/libomp.lib; do
     if [ -e "$f" ]; then bad="$bad ${f#"$TREE"/}(the compilers group's)"; fi
   done
-  if grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
-    [ -s "$TREE/$omp_runtime" ] || bad="$bad $omp_runtime(missing, and Makeconf offers OpenMP)"
-    omp_ok="$omp_runtime, as Makeconf offers OpenMP"
-  else
-    [ ! -e "$TREE/$omp_runtime" ] || bad="$bad $omp_runtime(Makeconf offers no OpenMP, and rzig would count openmp/)"
-    omp_ok="no runtime, as Makeconf offers no OpenMP"
-  fi
+  [ -s "$TREE/$omp_runtime" ] || bad="$bad $omp_runtime(missing, and Makeconf offers OpenMP)"
   if [ -n "$bad" ]; then
     echo "error: OpenMP in the base:$bad" >&2
     exit 1
   fi
-  echo "== OpenMP for packages verified: $omp_ok; no omp.h or libomp.lib (the compilers group's openmp/)"
-elif [ "$OS" = windows ] && [ -z "$RARCH" ] && grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
+  echo "== OpenMP for packages verified: $omp_runtime, as Makeconf offers OpenMP; no omp.h or libomp.lib (the compilers group's openmp/)"
+elif [ "$OS" = windows ] && [ -z "$RARCH" ]; then
   # The conda env on aarch64 Windows (W19-OMP b): build.zig's
   # condaOmpStep copies the env's libomp.dll into R_HOME/bin beside
   # R.dll, as CRAN's bin/R.exe adds nothing to PATH; the same bytes as
@@ -1244,12 +1251,11 @@ elif [ "$OS" = windows ] && [ -z "$RARCH" ] && grep -Eq '^SHLIB_OPENMP_CFLAGS = 
   echo "== OpenMP runtime verified: $rh/bin/libomp.dll, the env's Library/bin/libomp.dll (aarch64 conda env)"
 fi
 
-# OpenMP inside R (build.zig's variant table, openmp_r), every tree: on
-# every OS, slim and full compile R's own C with -fopenmp and libR links
-# libomp, so libR (Windows: R.dll) names it; minimal compiles none and
-# names none. On Windows this differs from upstream R, which leaves it off
-# (2026-11-14, chore-release-11 PLAN.md finding 23). The variant follows
-# Makeconf's SHLIB_OPENMP_CFLAGS, which the table sets alike.
+# OpenMP inside R (build.zig's targetFeatures, openmp_r), every tree: on
+# every OS R's own C is compiled with -fopenmp and libR links
+# libomp, so libR (Windows: R.dll) names it. On Windows this differs from
+# upstream R, which leaves it off
+# (2026-11-14, chore-release-11 PLAN.md finding 23).
 case "$OS" in
   windows) libr_file="$rh/bin$RARCH/R.dll"; omp_re='^libomp\.dll$' ;;
   linux) libr_file="$rh/lib/libR.so"; omp_re='^libomp\.so' ;;
@@ -1257,13 +1263,8 @@ case "$OS" in
 esac
 [ -f "$TREE/$libr_file" ] || { echo "error: $libr_file is missing" >&2; exit 1; }
 libr_omp="$(needed_of "$TREE/$libr_file" | grep -iE "$omp_re" || true)"
-if grep -Eq '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
-  [ -n "$libr_omp" ] || { echo "error: $libr_file does not link libomp, but this variant has OpenMP inside R (build.zig's Features.openmp_r)" >&2; exit 1; }
-  echo "== OpenMP inside R verified: $libr_file links $(echo $libr_omp)"
-else
-  [ -z "$libr_omp" ] || { echo "error: $libr_file links $libr_omp, but this variant has no OpenMP (minimal)" >&2; exit 1; }
-  echo "== OpenMP inside R verified: $libr_file links no libomp (no OpenMP in this variant)"
-fi
+[ -n "$libr_omp" ] || { echo "error: $libr_file does not link libomp, but R has OpenMP inside on every OS (build.zig's Features.openmp_r)" >&2; exit 1; }
+echo "== OpenMP inside R verified: $libr_file links $(echo $libr_omp)"
 
 # The baseline CPU (x86_64): R's own binaries are compiled for their
 # arch's baseline (build.zig's cpu_model = .baseline), so they run on any
@@ -1566,41 +1567,34 @@ private_tls() {
   esac
 }
 
-# The bundled fonts (patch 0021; b16 T8, N15-33): every variant but
-# minimal (B16-D43) has zig-font-ttf-liberation's twelve files in
+# The bundled fonts (patch 0021; b16 T8, N15-33): every tree has
+# zig-font-ttf-liberation's twelve files in
 # <prefix>/fonts/liberation, on every OS (Windows too, not under
 # Library/), where R's devices find them from R_HOME. A tree that is not
 # a conda env has build.zig's copy (installBundledFonts), the licence in
 # R_HOME/share/licenses/zig-font-ttf-liberation and, unix, the package's
 # alias snippet in etc/fonts/conf.avail, which R's cairo module loads
-# before conf.d (libs S6-F2); a conda env has the package. minimal has
-# none. (Which fonts R draws with: verify-bundle.sh.)
+# before conf.d (libs S6-F2); a conda env has the package. (Until build
+# 19 the minimal variant had none, B16-D43. Which fonts R draws with:
+# verify-bundle.sh.)
 fonts_dir="fonts/liberation"
-if [ "$VARIANT" = minimal ]; then
-  if [ -z "$conda_tree" ] && [ -e "$TREE/$fonts_dir" ]; then
-    echo "error: $fonts_dir in a minimal tree (B16-D43: minimal ships no fonts)" >&2
-    exit 1
-  fi
-  echo "== bundled fonts: none (minimal)"
-else
-  bad=""
-  for fam in Sans Serif Mono; do
-    for face in Regular Bold Italic BoldItalic; do
-      [ -s "$TREE/$fonts_dir/Liberation$fam-$face.ttf" ] || bad="$bad $fonts_dir/Liberation$fam-$face.ttf(missing)"
-    done
+bad=""
+for fam in Sans Serif Mono; do
+  for face in Regular Bold Italic BoldItalic; do
+    [ -s "$TREE/$fonts_dir/Liberation$fam-$face.ttf" ] || bad="$bad $fonts_dir/Liberation$fam-$face.ttf(missing)"
   done
-  if [ -z "$conda_tree" ]; then
-    [ -s "$TREE/$rh/share/licenses/zig-font-ttf-liberation/LICENSE" ] ||
-      bad="$bad $rh/share/licenses/zig-font-ttf-liberation/LICENSE(missing)"
-    [ "$OS" = windows ] || [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] ||
-      bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
-  fi
-  if [ -n "$bad" ]; then
-    echo "error: the bundled fonts (zig-font-ttf-liberation):$bad" >&2
-    exit 1
-  fi
-  echo "== bundled fonts verified: $fonts_dir has Liberation Sans, Serif and Mono, four faces each$([ -n "$conda_tree" ] || echo ", with the licence in $rh/share/licenses/zig-font-ttf-liberation")"
+done
+if [ -z "$conda_tree" ]; then
+  [ -s "$TREE/$rh/share/licenses/zig-font-ttf-liberation/LICENSE" ] ||
+    bad="$bad $rh/share/licenses/zig-font-ttf-liberation/LICENSE(missing)"
+  [ "$OS" = windows ] || [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] ||
+    bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
 fi
+if [ -n "$bad" ]; then
+  echo "error: the bundled fonts (zig-font-ttf-liberation):$bad" >&2
+  exit 1
+fi
+echo "== bundled fonts verified: $fonts_dir has Liberation Sans, Serif and Mono, four faces each$([ -n "$conda_tree" ] || echo ", with the licence in $rh/share/licenses/zig-font-ttf-liberation")"
 
 # BLAS and LAPACK exports (b16 T3, T7; menu 10 a, 11 a): one list per
 # library, read from the sources build.zig writes the export lists from
@@ -1649,26 +1643,17 @@ fi
 # Windows has no rpaths, glibc or Mach-O: the binary checks further down
 # are unix. Its own: the Tcl/Tk runtime and the DLL closure.
 if [ "$OS" = windows ]; then
-  # tcltk: the package's DLL where the variant has tcltk (full), and with
-  # it the Tcl/Tk runtime (below); elsewhere the stub, no DLL, no R_HOME/Tcl,
-  # and Makeconf's TCLTK_* empty (build.zig; unix's slim does the same).
-  win_tcltk=""
-  [ -f "$TREE/$rh/library/tcltk/libs$RARCH/tcltk.dll" ] && win_tcltk=1
+  # tcltk: the package's DLL and Makeconf's TCLTK_LIBS, in every tree
+  # (build.zig's targetFeatures), and with them the Tcl/Tk runtime
+  # (below). Until build 19 only the full variant had them: the others
+  # had the stub, no DLL, no R_HOME/Tcl and Makeconf's TCLTK_* empty.
   tcltk_libs="$(sed -n 's/^TCLTK_LIBS = *//p' "$mk" | tr -d '\r')"
-  if [ -n "$win_tcltk" ] && [ -z "$tcltk_libs" ]; then
-    echo "error: library/tcltk/libs$RARCH/tcltk.dll is there, but Makeconf's TCLTK_LIBS is empty" >&2
+  bad=""
+  [ -f "$TREE/$rh/library/tcltk/libs$RARCH/tcltk.dll" ] || bad="$bad library/tcltk/libs$RARCH/tcltk.dll(missing)"
+  [ -n "$tcltk_libs" ] || bad="$bad Makeconf's TCLTK_LIBS(empty)"
+  if [ -n "$bad" ]; then
+    echo "error: tcltk, which R has on every OS (build.zig's targetFeatures):$bad" >&2
     exit 1
-  fi
-  if [ -z "$win_tcltk" ]; then
-    bad=""
-    [ -z "$tcltk_libs" ] || bad="$bad Makeconf's TCLTK_LIBS=$tcltk_libs"
-    [ ! -e "$TREE/$rh/Tcl" ] || bad="$bad $rh/Tcl"
-    grep -qs MY_TCLTK "$TREE/$rh/etc/Renviron.site" && bad="$bad etc/Renviron.site's MY_TCLTK"
-    if [ -n "$bad" ]; then
-      echo "error: no tcltk.dll (a variant without tcltk), yet:$bad (zig's install removes no file: build into a clean prefix)" >&2
-      exit 1
-    fi
-    echo "== tcltk verified: none in this variant (no tcltk.dll, no R_HOME/Tcl, TCLTK_LIBS empty)"
   fi
 
   # R's own PE files, by name: the core DLLs, the front-ends, the modules
@@ -1694,73 +1679,37 @@ if [ "$OS" = windows ]; then
   fi
   [ -f "$TREE/$rh/bin$RARCH/Rblas-ref.dll" ] || { echo "error: $rh/bin$RARCH/Rblas-ref.dll is missing (R's reference BLAS, which Rblas.dll loads)" >&2; exit 1; }
 
-  # The bitmap formats grDevices.dll links (the variant table: full png,
-  # jpeg, tiff; slim png; minimal none), by the DLLs it imports: the -D
-  # flags build.zig passes winbitmap.c follow the table, not only
-  # config.h's capabilities().
+  # The bitmap formats grDevices.dll links, png, jpeg and tiff (RC-D9:
+  # on Windows they are grDevices.dll's, not the cairo module's), by the
+  # DLLs it imports or the zig-libs archives the records say it links:
+  # the -D flags build.zig passes winbitmap.c follow the feature table
+  # (targetFeatures), not only config.h's capabilities().
   gd="$rh/library/grDevices/libs$RARCH/grDevices.dll"
   gd_deps="$(needed_of "$TREE/$gd")"
   [ -n "$gd_deps" ] || { echo "error: cannot read the imports of $gd (llvm-objdump -p)" >&2; exit 1; }
-  case "$VARIANT" in
-    full) want_fmt="png jpeg tiff" ;;
-    slim) want_fmt="png" ;;
-    *) want_fmt="" ;;
-  esac
   bad=""
   for fmt in png jpeg tiff; do
     case "$fmt" in
-      png) re='^libpng[0-9]*\.dll$' ;;
-      jpeg) re='^(lib)?jpeg[0-9]*\.dll$' ;;
-      tiff) re='^(lib)?tiff[0-9]*\.dll$' ;;
+      png) re='^libpng[0-9]*\.dll$'; a_re='libpng[0-9]*' ;;
+      jpeg) re='^(lib)?jpeg[0-9]*\.dll$'; a_re='libjpeg[0-9]*' ;;
+      tiff) re='^(lib)?tiff[0-9]*\.dll$'; a_re='libtiff[0-9]*' ;;
     esac
     hit="$(printf '%s\n' "$gd_deps" | grep -iE "$re" || true)"
-    # one R on Windows (wave 18): libpng is zig-libpng's archive inside
-    # grDevices.dll, which the records' linked: line names
-    if [ -z "$hit" ] && [ "$fmt" = png ] && [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
-      hit="$(awk -v r="$gd" '/^linked: / && $4 == r && $2 ~ /\/libpng[0-9]*[.]a$/ {print "static " $2}' "$TREE/${lic:-Library/share/licenses}/SOURCES")"
+    # one R on Windows (wave 18): the library is zig-libs' archive
+    # (zig-libpng's, zig-libjpeg's, zig-libtiff's) inside grDevices.dll,
+    # which the records' linked: line names
+    if [ -z "$hit" ] && [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
+      hit="$(awk -v r="$gd" -v a="$a_re" '/^linked: / && $4 == r && $2 ~ ("/" a "[.]a$") {print "static " $2}' "$TREE/${lic:-Library/share/licenses}/SOURCES")"
     fi
-    case " $want_fmt " in
-      *" $fmt "*) [ -n "$hit" ] || bad="$bad $fmt(not imported)" ;;
-      *) [ -z "$hit" ] || bad="$bad $fmt($hit imported)" ;;
-    esac
+    [ -n "$hit" ] || bad="$bad $fmt(no DLL imported, no archive linked)"
   done
   if [ -n "$bad" ]; then
-    echo "error: $gd for variant $VARIANT (wants:${want_fmt:+ }${want_fmt:-none}):$bad" >&2
+    echo "error: $gd (wants png, jpeg and tiff):$bad" >&2
     exit 1
   fi
-  echo "== grDevices.dll verified: imports or links the bitmap libraries of $VARIANT (${want_fmt:-none})"
+  echo "== grDevices.dll verified: imports or links the bitmap libraries (png, jpeg, tiff)"
 
-  # minimal: none of R's own PE files imports a library the profile
-  # excludes, and winCairo.dll and tcltk.dll are not built. The conda DLLs
-  # in bin/x64 are reported, not failed: libcurl -> libpsl -> ICU brings
-  # ICU in (as on unix).
-  if [ "$VARIANT" = minimal ]; then
-    win_excluded_re='^(lib)?(cairo|pango|harfbuzz|fontconfig|freetype|glib|gobject|gio|pixman|png|jpeg|tiff|tcl|tk|icu|omp|iomp|gomp|deflate)'
-    bad=""
-    for f in "$rh/library/grDevices/libs$RARCH/winCairo.dll" "$rh/library/tcltk/libs$RARCH/tcltk.dll"; do
-      [ ! -e "$TREE/$f" ] || bad="$bad $f(built)"
-    done
-    while IFS= read -r f; do
-      hit="$(needed_of "$f" | grep -iE "$win_excluded_re" || true)"
-      [ -z "$hit" ] || bad="$bad ${f#$TREE/}->$(echo $hit | tr ' ' ',')"
-    done < "$r_pe"
-    # and no such zig-libs archive linked statically (one R on Windows)
-    if [ -f "$TREE/${lic:-Library/share/licenses}/SOURCES" ]; then
-      while read -r a to; do
-        case "${a##*/}" in lib*) n="${a##*/lib}" ;; *) n="${a##*/}" ;; esac
-        if printf '%s\n' "$n" | grep -qiE "$win_excluded_re"; then bad="$bad $to->${a##*/}(static)"; fi
-      done < <(awk '/^linked: / {print $2, $4}' "$TREE/${lic:-Library/share/licenses}/SOURCES")
-    fi
-    if [ -n "$bad" ]; then
-      echo "error: minimal R links libraries its profile excludes:$bad" >&2
-      exit 1
-    fi
-    echo "== minimal profile verified: $(wc -l < "$r_pe" | tr -d ' ') PE files of R's own, none links graphics/ICU/OpenMP/libdeflate/Tcl; no winCairo.dll, no tcltk.dll"
-    transitive="$(ls "$TREE/$rh/bin$RARCH" | grep -iE "$win_excluded_re" | tr '\n' ' ' || true)"
-    [ -z "$transitive" ] || echo "   note: vendored as dependencies of third-party libs (not of R): $transitive"
-  fi
-
-  if [ -z "$conda_tree" ] && [ -n "$win_tcltk" ]; then
+  if [ -z "$conda_tree" ]; then
     # Tcl/Tk where tcltk's .onLoad loads it (CRAN's layout): the DLLs in
     # Tcl/bin, through library.dynam's DLLpath, and only there (a copy in
     # bin/x64 wins the search order, then looks for init.tcl relative to
@@ -1819,7 +1768,7 @@ if [ "$OS" = windows ]; then
     # and fail only on a user's machine.
     runtime_manifest
   fi
-  echo "== installed tree verified ($OS/$FLAVOR)"
+  echo "== installed tree verified ($OS)"
   exit 0
 fi
 
@@ -1878,7 +1827,7 @@ if [ -z "$conda_tree" ]; then
   fi
   echo "== CA bundle verified: $ca ($n_ca certificates), named by R_ZIG_CA_BUNDLE in etc/Renviron"
 
-  # fontconfig (slim, full): the vendored libfontconfig names only the
+  # fontconfig: the vendored libfontconfig names only the
   # build env's etc/fonts, so R's cairo module makes the tree's
   # etc/fonts/fonts.conf, then etc/fonts/conf.d, fontconfig's current
   # configuration when it loads (patch 0020): fonts.conf has no include
@@ -1886,88 +1835,56 @@ if [ -z "$conda_tree" ]; then
   # build.zig's fontsConfWithoutEnv), and etc/Renviron sets no fontconfig
   # variable, which every program R starts would inherit (b15-release
   # F76, R-D63; verify-bundle.sh checks which files fontconfig loads).
-  if [ -d "$TREE/etc/fonts" ]; then
-    bad=""
-    [ -s "$TREE/etc/fonts/fonts.conf" ] || bad="$bad etc/fonts/fonts.conf(missing)"
-    ! grep -q '<include[^>]*>conf\.d</include>' "$TREE/etc/fonts/fonts.conf" 2>/dev/null ||
-      bad="$bad etc/fonts/fonts.conf(includes conf.d, which fontconfig looks up in the build env)"
-    ! grep -q 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" || bad="$bad etc/Renviron($(grep 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" | tr '\n' ' '))"
-    # zig-fontconfig (wave 17, decision D: no vendored libfontconfig in
-    # lib/): build.zig's own fonts.conf (installWrittenFontconfig): the
-    # bundled fonts relative to it, the system's font directories, the
-    # alias rules in conf.d, no absolute path but the system's and ~
-    if [ -z "$(find "$TREE/lib" -maxdepth 1 -name 'libfontconfig*' 2>/dev/null)" ]; then
-      grep -qF '<dir prefix="relative">../../fonts/liberation</dir>' "$TREE/etc/fonts/fonts.conf" ||
-        bad="$bad etc/fonts/fonts.conf(no <dir prefix=\"relative\">../../fonts/liberation</dir>)"
-      case "$OS" in linux) fc_sys=/usr/share/fonts ;; *) fc_sys=/System/Library/Fonts ;; esac
-      grep -qxF "  <dir>$fc_sys</dir>" "$TREE/etc/fonts/fonts.conf" || bad="$bad etc/fonts/fonts.conf(no <dir>$fc_sys</dir>)"
-      [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] || bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
-      [ ! -e "$TREE/etc/fonts/conf.d" ] || bad="$bad etc/fonts/conf.d(there: conda-forge's rules, not with zig-fontconfig)"
-      fc_abs="$(grep -oE '<(dir|cachedir)>/[^<]*' "$TREE/etc/fonts/fonts.conf" | sed 's/^<[a-z]*>//' | grep -vE '^/(usr|System|Library|Network)/' || true)"
-      [ -z "$fc_abs" ] || bad="$bad etc/fonts/fonts.conf(names $(echo $fc_abs))"
-      if command -v xmllint > /dev/null 2>&1; then
-        xmllint --noout "$TREE/etc/fonts/fonts.conf" 2> /dev/null || bad="$bad etc/fonts/fonts.conf(not well-formed XML)"
-      fi
-      fc_kind="build.zig's fonts.conf (zig-fontconfig: bundled fonts relative, $fc_sys; the aliases in conf.avail, loaded by patch 0021)"
-    else
-      [ -n "$(find "$TREE/etc/fonts/conf.d" -name '*.conf' 2>/dev/null)" ] || bad="$bad etc/fonts/conf.d(no .conf files)"
-      fc_kind="etc/fonts/fonts.conf and conf.d"
+  bad=""
+  [ -s "$TREE/etc/fonts/fonts.conf" ] || bad="$bad etc/fonts/fonts.conf(missing)"
+  ! grep -q '<include[^>]*>conf\.d</include>' "$TREE/etc/fonts/fonts.conf" 2>/dev/null ||
+    bad="$bad etc/fonts/fonts.conf(includes conf.d, which fontconfig looks up in the build env)"
+  ! grep -q 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" || bad="$bad etc/Renviron($(grep 'FONTCONFIG' "$TREE/lib/R/etc/Renviron" | tr '\n' ' '))"
+  # zig-fontconfig (wave 17, decision D: no vendored libfontconfig in
+  # lib/): build.zig's own fonts.conf (installWrittenFontconfig): the
+  # bundled fonts relative to it, the system's font directories, the
+  # alias rules in conf.d, no absolute path but the system's and ~
+  if [ -z "$(find "$TREE/lib" -maxdepth 1 -name 'libfontconfig*' 2>/dev/null)" ]; then
+    grep -qF '<dir prefix="relative">../../fonts/liberation</dir>' "$TREE/etc/fonts/fonts.conf" ||
+      bad="$bad etc/fonts/fonts.conf(no <dir prefix=\"relative\">../../fonts/liberation</dir>)"
+    case "$OS" in linux) fc_sys=/usr/share/fonts ;; *) fc_sys=/System/Library/Fonts ;; esac
+    grep -qxF "  <dir>$fc_sys</dir>" "$TREE/etc/fonts/fonts.conf" || bad="$bad etc/fonts/fonts.conf(no <dir>$fc_sys</dir>)"
+    [ -s "$TREE/etc/fonts/conf.avail/30-zig-liberation-aliases.conf" ] || bad="$bad etc/fonts/conf.avail/30-zig-liberation-aliases.conf(missing)"
+    [ ! -e "$TREE/etc/fonts/conf.d" ] || bad="$bad etc/fonts/conf.d(there: conda-forge's rules, not with zig-fontconfig)"
+    fc_abs="$(grep -oE '<(dir|cachedir)>/[^<]*' "$TREE/etc/fonts/fonts.conf" | sed 's/^<[a-z]*>//' | grep -vE '^/(usr|System|Library|Network)/' || true)"
+    [ -z "$fc_abs" ] || bad="$bad etc/fonts/fonts.conf(names $(echo $fc_abs))"
+    if command -v xmllint > /dev/null 2>&1; then
+      xmllint --noout "$TREE/etc/fonts/fonts.conf" 2> /dev/null || bad="$bad etc/fonts/fonts.conf(not well-formed XML)"
     fi
-    if [ -n "$bad" ]; then
-      echo "error: fontconfig's configuration:$bad" >&2
-      exit 1
-    fi
-    echo "== fontconfig verified: $fc_kind (for R's cairo module), no fontconfig variable in etc/Renviron"
+    fc_kind="build.zig's fonts.conf (zig-fontconfig: bundled fonts relative, $fc_sys; the aliases in conf.avail, loaded by patch 0021)"
+  else
+    [ -n "$(find "$TREE/etc/fonts/conf.d" -name '*.conf' 2>/dev/null)" ] || bad="$bad etc/fonts/conf.d(no .conf files)"
+    fc_kind="etc/fonts/fonts.conf and conf.d"
   fi
+  if [ -n "$bad" ]; then
+    echo "error: fontconfig's configuration:$bad" >&2
+    exit 1
+  fi
+  echo "== fontconfig verified: $fc_kind (for R's cairo module), no fontconfig variable in etc/Renviron"
 
-  # tcltk (full): the vendored libtcl names only the build env's script
+  # tcltk: the vendored libtcl names only the build env's script
   # library, so the tree carries Tcl's and Tk's, and Tcl's modules, in
   # lib/ (Tk's and the modules are found beside Tcl's), and etc/Renviron
   # points TCL_LIBRARY at it (build.zig's installEnvRuntime).
-  if [ -n "$(find "$TREE/lib/R/library/tcltk/libs" -name 'tcltk.*' 2>/dev/null)" ]; then
-    bad=""
-    for f in lib/tcl8.6/init.tcl lib/tk8.6/tk.tcl; do
-      [ -s "$TREE/$f" ] || bad="$bad $f(missing)"
-    done
-    [ -n "$(find "$TREE/lib/tcl8" -name 'msgcat-*.tm' 2>/dev/null)" ] || bad="$bad lib/tcl8/*/msgcat-*.tm(missing)"
-    grep -qxF 'R_ZIG_TCL_LIBRARY=${R_HOME}/../tcl8.6' "$TREE/lib/R/etc/Renviron" &&
-      grep -qxF 'TCL_LIBRARY=${TCL_LIBRARY-${R_ZIG_TCL_LIBRARY}}' "$TREE/lib/R/etc/Renviron" ||
-      bad="$bad etc/Renviron(no TCL_LIBRARY)"
-    if [ -n "$bad" ]; then
-      echo "error: tcltk's Tcl/Tk scripts:$bad" >&2
-      exit 1
-    fi
-    echo "== Tcl/Tk scripts verified: lib/{tcl8.6,tk8.6,tcl8}, TCL_LIBRARY in etc/Renviron"
-  fi
-fi
-
-# minimal: the point of the profile is what R does NOT link. No binary
-# of R's own (libR, modules, base-package .so, bin/exec/R) may name a
-# library from the graphics/ICU/OpenMP/libdeflate stacks. That is the
-# part the configure profile controls; what third-party libraries drag
-# in is reported, not failed: conda-forge's libcurl >= 8.21 links
-# libpsl, which links ICU (and so libstdc++), on every platform — see
-# pixi.toml's [feature.minimal] for the size cost and the pin that would
-# avoid it. libstdc++ itself is R's own dependency on linux in every
-# variant, minimal included (libR needs it, feat-linux-libstdcxx), so
-# the list does not name it.
-if [ "$VARIANT" = minimal ]; then
-  excluded_re='lib(cairo|pango|harfbuzz|fontconfig|freetype|glib|gobject|gio|pixman|png|jpeg|tiff|X11|xcb|icu|omp|iomp|gomp|deflate)'
-  r_bins="$WORK/r-bins.txt"
-  find "$TREE/lib/R" -path "$TREE/lib/R/bin/toolchain" -prune -o \
-    -type f \( -name '*.so' -o -name '*.dylib' -o -path '*/bin/exec/R' \) -print > "$r_bins"
   bad=""
-  while IFS= read -r f; do
-    hit="$(needed_of "$f" | grep -E "(^|/)$excluded_re" || true)"
-    [ -z "$hit" ] || bad="$bad ${f#$TREE/}->$(echo $hit | tr ' ' ',')"
-  done < "$r_bins"
+  [ -f "$TREE/lib/R/library/tcltk/libs/tcltk.so" ] || bad="$bad lib/R/library/tcltk/libs/tcltk.so(missing)"
+  for f in lib/tcl8.6/init.tcl lib/tk8.6/tk.tcl; do
+    [ -s "$TREE/$f" ] || bad="$bad $f(missing)"
+  done
+  [ -n "$(find "$TREE/lib/tcl8" -name 'msgcat-*.tm' 2>/dev/null)" ] || bad="$bad lib/tcl8/*/msgcat-*.tm(missing)"
+  grep -qxF 'R_ZIG_TCL_LIBRARY=${R_HOME}/../tcl8.6' "$TREE/lib/R/etc/Renviron" &&
+    grep -qxF 'TCL_LIBRARY=${TCL_LIBRARY-${R_ZIG_TCL_LIBRARY}}' "$TREE/lib/R/etc/Renviron" ||
+    bad="$bad etc/Renviron(no TCL_LIBRARY)"
   if [ -n "$bad" ]; then
-    echo "error: minimal R links libraries its profile excludes:$bad" >&2
+    echo "error: tcltk and its Tcl/Tk scripts:$bad" >&2
     exit 1
   fi
-  echo "== minimal profile verified: $(wc -l < "$r_bins" | tr -d ' ') R binaries, none links graphics/ICU/OpenMP/libdeflate"
-  transitive="$(ls "$TREE/lib" | grep -E "^$excluded_re" | tr '\n' ' ' || true)"
-  [ -z "$transitive" ] || echo "   note: vendored as dependencies of third-party libs (not of R): $transitive"
+  echo "== Tcl/Tk scripts verified: lib/{tcl8.6,tk8.6,tcl8}, TCL_LIBRARY in etc/Renviron"
 fi
 
 # Every ELF (linux) or 64-bit Mach-O (macOS) file in the tree, by magic
@@ -1976,7 +1893,8 @@ fi
 # `exit 1` inside a `while read < <(find ...)` loop fires the EXIT trap's
 # rm -rf while find is still walking (the first CI failure of the glibc
 # check was a screenful of that noise after the real error line).
-# In a conda env, R_HOME's only: r-zig-slim has no binary outside it
+# In a conda env, R_HOME's only: r-zig-base and the add-on packages
+# have no binary outside it
 # (bin/R and bin/Rscript are scripts), and the env's other packages are
 # conda-forge's, with their own floors (their __glibc dependency) and
 # install names: in phase 4's upgrade test conda-forge's zig wrappers
@@ -2003,8 +1921,9 @@ n_bins="$(wc -l < "$bin_list" | tr -d ' ')"
 #
 # Until phase 3, lib/R/bin/toolchain had a tier of its own, conda-forge's
 # linux baseline 2.28, for the env's tools build.zig copied there, which
-# run only to compile (minimal's GNU make, which needs 2.17; until phase
-# A5, 5f23127, coreutils' `realpath` too, which needed 2.28). It holds
+# run only to compile (the minimal variant's GNU make, which needs
+# 2.17; until phase A5, 5f23127, coreutils' `realpath` too, which
+# needed 2.28). It holds
 # rzig and its link object alone now, both built for R's own target and
 # so at the floor (feat-standalone-toolchain B19;
 # feat-r-home-link-objects); make is the toolchain tree's, and
@@ -2045,7 +1964,7 @@ runtime_manifest
 # lib/ may (ICU links libc++ on macOS); they are not ours to build.
 # linux: C++ is gcc's libstdc++ (feat-linux-libstdcxx): libR needs
 # libstdc++.so.6 and libgcc_s.so.1 (build.zig's linkCxxRuntime), so its
-# RUNPATH loads the tree's runtime first in every variant, the tree's
+# RUNPATH loads the tree's runtime first, the tree's
 # lib/ has both (the build's vendor step), its libstdc++ offers at least the
 # newest GLIBCXX version of the libstdc++ headers packages compile with
 # (a safe bound: what the 15 headers compile needs at most
@@ -2152,4 +2071,4 @@ if [ "$OS" = macos ]; then
   echo "== macOS floor verified: $n_bins Mach-O files, minos <= $MACOS_MIN"
 fi
 
-echo "== installed tree verified ($OS/$FLAVOR)"
+echo "== installed tree verified ($OS)"

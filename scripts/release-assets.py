@@ -14,13 +14,18 @@ the wheel lane's W8 checks):
 Every failure is listed before the exit status 1:
 - the tag is v<R version>-<build number>, and both equal the checkout's
   (pixi.toml's R_VERSION, recipe/recipe.yaml's one `number:` line);
+- the add-ons here (ADDONS) are the checkout's (zigbuild/addons.tsv);
 - <files> holds exactly the expected archives and their .sha256 files
   (one line: the archive's sha256 and its name, `*name` on Windows,
-  sha256sum's binary mode), for each
+  sha256sum's binary mode), eight for each
   platform P with its archive type X (tar.gz; Windows zip):
-    R-<v>-<flavor>-P.X              each flavor of --flavors
-    R-<v>-<flavor>-P-recommended.X  each flavor of --recommended
+    R-<v>-P.X                       the base
+    R-<v>-P-graphics.X, R-<v>-P-translations.X, R-<v>-P-tcltk.X
+                                    the add-ons, extracted over the base
+    R-<v>-P-recommended.X           R's recommended packages
     R-<v>-P-compilers.tar.xz, R-<v>-P-build-tools.X, R-<v>-P-extras.X
+  (one R per platform, runtime-capabilities RC-D4; until build 19 a base
+  and a recommended archive per flavor, R-<v>-<flavor>-P...);
 - <wheels> holds exactly one wheel of each name of --names per platform
   tag (PLATFORMS), each version <R version>.post<build number> (WD1),
   with no build tag and at most 100 MiB (PyPI's default limit per file);
@@ -54,6 +59,9 @@ PLATFORMS = {
     "win-arm64": ("zip", "win_arm64"),
 }
 GROUPS = ("compilers", "build-tools", "extras")
+# The add-ons, each an archive of its own per platform: the names of
+# zigbuild/addons.tsv, in its order (checkout_addons holds them to it).
+ADDONS = ("graphics", "translations", "tcltk")
 # PyPI's default upload limit per file.
 MAX_WHEEL = 100 * 1024 * 1024
 WHEEL_RE = re.compile(
@@ -97,21 +105,42 @@ def checkout_versions(root):
     return r_version, (numbers[0] if len(numbers) == 1 else None)
 
 
-def expected_archives(v, flavors, recommended):
+def checkout_addons(root):
+    """The add-ons of zigbuild/addons.tsv (its first column, in its order) must be ADDONS."""
+    path = os.path.join(root, "zigbuild", "addons.tsv")
+    names = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                fields = line.rstrip("\r\n").split("\t")
+                if line.startswith("#") or len(fields) != 4 or fields[0] == "addon":
+                    continue
+                if fields[0] not in names:
+                    names.append(fields[0])
+    except OSError as e:
+        error(f"cannot read {path}: {e}")
+        return
+    if tuple(names) != ADDONS:
+        error(f"zigbuild/addons.tsv names the add-ons {' '.join(names) or '(none)'}, "
+              f"this script expects {' '.join(ADDONS)} (ADDONS)")
+
+
+def expected_archives(v):
     names = set()
     for p, (ext, _) in PLATFORMS.items():
-        names.update(f"R-{v}-{fl}-{p}.{ext}" for fl in flavors)
-        names.update(f"R-{v}-{fl}-{p}-recommended.{ext}" for fl in recommended)
+        names.add(f"R-{v}-{p}.{ext}")
+        names.update(f"R-{v}-{p}-{a}.{ext}" for a in ADDONS)
+        names.add(f"R-{v}-{p}-recommended.{ext}")
         for g in GROUPS:
             names.add(f"R-{v}-{p}-{g}.{'tar.xz' if g == 'compilers' else ext}")
     return names
 
 
-def check_archives(files, v, flavors, recommended):
+def check_archives(files, v):
     present = sorted(n for n in os.listdir(files) if os.path.isfile(os.path.join(files, n)))
     archives = {n for n in present if not n.endswith(".sha256")}
     sums = {n[:-len(".sha256")] for n in present if n.endswith(".sha256")}
-    want = expected_archives(v, flavors, recommended)
+    want = expected_archives(v)
     for n in sorted(want - archives):
         error(f"missing archive {n}")
     for n in sorted(archives - want):
@@ -207,10 +236,6 @@ def main():
     ap.add_argument("--root", default=".", help="the checkout (pixi.toml, recipe/recipe.yaml)")
     ap.add_argument("--files", required=True, help="the archives and their .sha256")
     ap.add_argument("--wheels", required=True, help="the wheels")
-    ap.add_argument("--flavors", default="slim minimal full", help="the base archives' flavors")
-    # minimal's: the wheel lane's WD3 a builds the recommended packages on
-    # every minimal leg through build-r's step, which archives them
-    ap.add_argument("--recommended", default="slim minimal full", help="the flavors with a recommended packages' archive")
     ap.add_argument("--names", default="r-zig r-zig-compilers r-zig-build-tools r-zig-extras r-zig-recommended r-zig-toolchain",
                     help="the PyPI names, one wheel each per platform")
     ap.add_argument("--require-trove", action="store_true", help="fail without trove-classifiers")
@@ -228,8 +253,9 @@ def main():
     if recipe_number is not None and recipe_number != number:
         error(f"tag {args.tag}: build {number}, the checkout's recipe number is {recipe_number}")
     version = f"{v}.post{number}"
+    checkout_addons(args.root)
 
-    archives = check_archives(args.files, v, args.flavors.split(), args.recommended.split())
+    archives = check_archives(args.files, v)
     wheels = check_wheels(args.wheels, version, args.names.split(), args.require_trove)
     print(f"{len(archives)} archives, {len(wheels)} wheels (version {version}) for {len(PLATFORMS)} platforms")
     if errors:

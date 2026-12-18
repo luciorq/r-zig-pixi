@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run contract-test.sh against the compile tree, env.sh's COMPILE_TREE
-# (build/compile-tree/<flavor>/R-<ver>-zig), so that callers (CI, `pixi
-# run contract`) need not know $FLAVOR to find it. It is the flavor's
+# (build/compile-tree/R-<ver>-zig), so that callers (CI, `pixi
+# run contract`) need not know where it is. It is the
 # installed tree with the toolchain tree's openmp/ and build tools beside
 # rzig (compile-tree.sh, PHASE3 open point B); `pixi run contract` makes
 # it first.

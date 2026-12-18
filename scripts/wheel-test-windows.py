@@ -12,12 +12,17 @@ make, sh or zig is reachable. The scenarios follow wheel-test.sh's, one
 wheel at a time, and the checks both tests share are
 scripts/wheel_checks.py's (b15-wheel W2):
   - r-zig alone (no ziglang): the R/Rscript console scripts and
-    `python -m r_zig` run R; R_HOME is r_zig/R/lib/R; the minimal
-    profile (no ICU; libcurl, iconv); rzig under its Windows names in
+    `python -m r_zig` run R; R_HOME is r_zig/R/lib/R; the one profile
+    of every OS (the base and graphics, RC-D8: png, jpeg, tiff, cairo,
+    NLS, ICU, libcurl and iconv, and png(), jpeg(), tiff() and svg()
+    each draw a file; no tcltk, no library/translations and no
+    R_HOME/Tcl; OpenMP: libomp.dll beside R.dll, and R's own regions
+    right on four threads; until build 19 the Windows wheel had no
+    cairo, ICU or OpenMP); rzig under its Windows names in
     R_HOME/bin/toolchain, no usr/; the per-user library and the 15
     checks of r_zig.pth's finder (wheel_checks.py; a registry R named);
     an HTTPS request through R's libcurl (a certificate error fails, an
-    offline host skips); then recipe/test-preflight.R, r-zig-slim's own
+    offline host skips); then recipe/test-preflight.R, r-zig-base's own
     test, with this R;
   - r-zig-recommended: recipe/test-recommended.R, then uninstalled
     (R_HOME/library holds the base packages alone again; W6);
@@ -27,7 +32,10 @@ scripts/wheel_checks.py's (b15-wheel W2):
     compilers group's text; rzig ignores CONDA_PREFIX (its argv); R CMD
     INSTALL of a C and C++ package that calls BLAS goes through `rzig
     build` (RZIG_TRACE=1: `rzig build: tier 1`), loads, and a C++
-    exception reaches R as an error; the same with ZIG_BIN pointing
+    exception reaches R as an error; a package built with
+    $(SHLIB_OPENMP_CFLAGS) runs 4 OpenMP threads (r-zig-compilers'
+    omp.h and libomp.lib, r-zig's libomp.dll; RC-D5); the same C and
+    C++ package with ZIG_BIN pointing
     nowhere and no zig on PATH (`python -m ziglang`, the venv's python;
     W12); a package with a Makevars rule stops in the preflight naming
     r-zig-build-tools and installs nothing; R CMD SHLIB with no make
@@ -42,9 +50,11 @@ scripts/wheel_checks.py's (b15-wheel W2):
   - + r-zig-toolchain, which brings r-zig-extras and PyPI's cmake: R with
     PATH = System32 finds that cmake through Rprofile.site, rzig's extras
     check passes and a configure.win that runs cmake installs (W4);
-    r-zig-compilers, r-zig-extras and r-zig-toolchain hold their
-    .dist-info alone; a second venv gets the other four from dist/wheel
-    with no index (ziglang and cmake first, from PyPI);
+    r-zig-extras and r-zig-toolchain hold their .dist-info alone, and
+    r-zig-compilers llvm-openmp's headers and libomp.lib
+    (R_HOME/bin/toolchain/openmp/) too; a second venv gets the other
+    four from dist/wheel with no index (ziglang and cmake first, from
+    PyPI);
   - rpy2 from PyPI beside a fresh r-zig, venv not activated (W5);
   - uninstalling the four groups leaves R_HOME/bin/toolchain with
     rzig's names and its link object alone, and the C package still
@@ -259,6 +269,43 @@ def main() -> None:
           "static SEXP twice(SEXP x) { return ScalarReal(2 * REAL(x)[0]); }\n"
           'static const R_CallMethodDef calls[] = {{"C_twice", (DL_FUNC) &twice, 1}, {NULL, NULL, 0}};\n'
           "void R_init_rzigwheelc(DllInfo *dll) { R_registerRoutines(dll, NULL, calls, NULL, NULL); R_useDynamicSymbols(dll, FALSE); }\n")
+    # OpenMP through R's own flags (wheel-test.sh's rzigwheelomp): the
+    # threads of a 4-thread team, and a sum
+    PO = os.path.join(T, "src", "rzigwheelomp")
+    write(os.path.join(PO, "DESCRIPTION"), "Package: rzigwheelomp\nVersion: 0.1\nTitle: r-zig Wheel OpenMP Test\n"
+          "Description: OpenMP smoke test for the r-zig wheel.\nLicense: GPL-2\n"
+          'Authors@R: person("r-zig-pixi", role = c("aut", "cre"), email = "noreply@example.com")\n')
+    write(os.path.join(PO, "NAMESPACE"), "useDynLib(rzigwheelomp, .registration = TRUE)\n")
+    write(os.path.join(PO, "src", "omp.c"), textwrap.dedent("""\
+        /* omp.h first: Rinternals.h's `match` macro breaks its declare variant */
+        #ifdef _OPENMP
+        #include <omp.h>
+        #endif
+        #include <R.h>
+        #include <Rinternals.h>
+        #include <R_ext/Rdynload.h>
+        /* c(threads in a 4-thread team (0: no OpenMP), sum of 0..n-1) */
+        static SEXP omp_probe(SEXP n) {
+            int N = asInteger(n), threads = 0;
+            double s = 0;
+        #ifdef _OPENMP
+        #pragma omp parallel num_threads(4)
+            {
+        #pragma omp single
+                threads = omp_get_num_threads();
+            }
+        #pragma omp parallel for num_threads(4) reduction(+:s)
+        #endif
+            for (int i = 0; i < N; i++) s += i;
+            SEXP r = PROTECT(allocVector(REALSXP, 2));
+            REAL(r)[0] = threads; REAL(r)[1] = s;
+            UNPROTECT(1);
+            return r;
+        }
+        static const R_CallMethodDef calls[] = {{"omp_probe", (DL_FUNC) &omp_probe, 1}, {NULL, NULL, 0}};
+        void R_init_rzigwheelomp(DllInfo *dll) { R_registerRoutines(dll, NULL, calls, NULL, NULL); R_useDynamicSymbols(dll, FALSE); }
+        """))
+    write(os.path.join(PO, "src", "Makevars.win"), "PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)\nPKG_LIBS = $(SHLIB_OPENMP_CFLAGS)\n")
     libs = {n: os.path.join(T, n) for n in ("lib1", "lib2", "lib3", "lib6", "lib7", "libx", "libz")}
     for d in libs.values():
         os.makedirs(d)
@@ -270,10 +317,19 @@ def main() -> None:
     tc = os.path.join(r_home, "bin", "toolchain")
     print("r_home:", r_home)
 
+    # One profile on every OS (wheel-test.sh's): the wheel is the base and
+    # the graphics add-on (RC-D8), without the translations and tcltk
+    # add-ons' files. Until build 19 the Windows wheel wrapped the minimal
+    # variant (no cairo, no ICU, no OpenMP). png, jpeg and tiff are
+    # grDevices.dll's on Windows (RC-D9), cairo winCairo.dll's.
     step("capability profile, and rzig in the base")
     rscript(venv, f"""
         caps <- capabilities()
-        stopifnot(!caps[["cairo"]], !caps[["ICU"]], caps[["libcurl"]], caps[["iconv"]])
+        want <- c("png", "jpeg", "tiff", "cairo", "NLS", "ICU", "libcurl", "iconv")
+        if (!all(caps[want])) stop("capabilities() FALSE: ", paste(want[!caps[want]], collapse = " "))
+        stopifnot(!caps[["tcltk"]], inherits(try(suppressWarnings(library(tcltk)), silent = TRUE), "try-error"))
+        stopifnot(!dir.exists(file.path(R.home(), "library", "tcltk")), !dir.exists(file.path(R.home(), "library", "translations")),
+                  !dir.exists(file.path(R.home(), "Tcl")))
         stopifnot(grepl("/r_zig/R/lib/R$", R.home()))
         tc <- file.path(R.home(), "bin", "toolchain")
         stopifnot(file.exists(file.path(tc, c({", ".join(repr(n) for n in RZIG_NAMES)}))), !dir.exists(file.path(tc, "usr")))
@@ -283,6 +339,37 @@ def main() -> None:
         set.seed(1); m <- matrix(rnorm(64), 8)
         stopifnot(max(abs(solve(m) %*% m - diag(8))) < 1e-9)
         cat("profile OK\\n")
+    """)
+
+    # Each bitmap device and svg() (cairo) draws a file that starts as its
+    # format does; and OpenMP: libomp.dll is beside R.dll, which imports
+    # it, and R's own regions (colSums(), dist()), one thread unless R is
+    # told (R_num_math_threads, RC-F1), are right on four, against the
+    # same numbers from BLAS
+    step("the devices draw; OpenMP in R (libomp.dll beside R.dll)")
+    rscript(venv, """
+        d <- tempfile("dev"); dir.create(d)
+        starts <- list(png = as.raw(c(0x89, 0x50, 0x4e, 0x47)), jpeg = as.raw(c(0xff, 0xd8, 0xff)),
+                       tiff = list(as.raw(c(0x49, 0x49, 0x2a, 0x00)), as.raw(c(0x4d, 0x4d, 0x00, 0x2a))), svg = charToRaw("<?xml"))
+        for (dev in names(starts)) {
+          f <- file.path(d, paste0("plot.", dev))
+          get(dev)(f); plot(1:10, main = "r-zig"); invisible(dev.off())
+          if (!file.exists(f) || file.size(f) < 1000) stop(dev, "() drew no file")
+          b <- readBin(f, "raw", 8L)
+          if (!any(vapply(if (is.list(starts[[dev]])) starts[[dev]] else list(starts[[dev]]),
+                          function(s) identical(b[seq_along(s)], s), NA)))
+            stop(dev, "() wrote a file that does not start as its format does")
+          cat(dev, "() drew ", file.size(f), " bytes\\n", sep = "")
+        }
+        omp <- file.path(R.home("bin"), "libomp.dll")
+        if (!file.exists(omp)) stop("no ", omp, " (OpenMP on every OS, RC-D5)")
+        invisible(.Internal(setMaxNumMathThreads(4L))); invisible(.Internal(setNumMathThreads(4L)))
+        stopifnot(.Internal(setNumMathThreads(4L)) == 4L)
+        set.seed(2); x <- matrix(runif(600 * 40), 600)
+        g <- tcrossprod(x); s <- diag(g)
+        ref <- sqrt(outer(s, s, "+") - 2 * g)[lower.tri(g)]
+        stopifnot(max(abs(as.vector(dist(x)) - ref)) < 1e-8, max(abs(colSums(x) - as.vector(rep(1, 600) %*% x))) < 1e-8)
+        cat("ok: OpenMP on,", normalizePath(omp), "; the OpenMP regions of R itself right on 4 threads\\n")
     """)
 
     step("the per-user library: created at the first start, used by install.packages() (b14-l5 U5; wheel_checks.py)")
@@ -298,7 +385,7 @@ def main() -> None:
           if (grepl("certificate|SSL|schannel", r, ignore.case = TRUE)) stop("TLS: ", r) else cat("TLS: skipped (offline?):", r, "\\n")
     """)
 
-    step("r-zig alone: r-zig-slim's own test (recipe/test-preflight.R)")
+    step("r-zig alone: r-zig-base's own test (recipe/test-preflight.R)")
     print(run(venv, ["Rscript", os.path.join(ROOT, "recipe", "test-preflight.R")])[1].rstrip())
 
     step(f"+ {os.path.basename(rec_wheel)}: r-zig-recommended's own test (recipe/test-recommended.R), then uninstalled (b15-wheel W6)")
@@ -362,6 +449,19 @@ def main() -> None:
         e <- tryCatch(cxx_throw('boom'), error = conditionMessage)
         stopifnot(identical(e, 'cxx: boom'))
         cat('compiled package OK (console script; a C++ exception caught)\\n')
+    """)
+
+    # wheel-test.sh's: $(SHLIB_OPENMP_CFLAGS), a Makevars.win that only
+    # sets variables (rzig build, no make): 4 threads in the wheel's
+    # libomp.dll, with r-zig-compilers' omp.h and libomp.lib (RC-D5)
+    step("a package built with $(SHLIB_OPENMP_CFLAGS): 4 OpenMP threads")
+    run(venv, ["R", "CMD", "INSTALL", "--preclean", "-l", libs["lib1"], PO])
+    rscript(venv, f"""
+        invisible(loadNamespace('rzigwheelomp', lib.loc = '{rpath(libs["lib1"])}'))
+        r <- .Call(getNativeSymbolInfo('omp_probe', 'rzigwheelomp'), 100000L)
+        stopifnot(r[2] == 4999950000)
+        if (r[1] != 4) stop('OpenMP threads: ', r[1], ', want 4')
+        cat('ok: OpenMP package', r[1], 'threads\\n')
     """)
 
     # rzig's last resort, a python with ziglang on PATH: a Windows venv
@@ -561,13 +661,25 @@ def main() -> None:
     rscript(venv, f"library(rzigwheelcmake, lib.loc = '{rpath(libs['libx'])}'); stopifnot(grepl('^cmake version 4[.]4[.]', v())); "
                   "cat('ok: its configure.win ran', v(), '\\n')")
 
+    # The wheels of requirements alone hold their .dist-info and nothing
+    # else; r-zig-compilers also llvm-openmp's headers and import library
+    # (make-wheel.py; every OS since build 19, RC-D5), with its licence
+    # in the dist-info
+    omp_dir = "r_zig/R/lib/R/bin/toolchain/openmp/"
     for d in ("r-zig-compilers", "r-zig-extras", "r-zig-toolchain"):
         di = f"{d.replace('-', '_')}-{ver}.dist-info/"
-        files = pip(venv, "show", "-f", d).split("Files:", 1)[1].split()
-        other = [f for f in files if not f.replace("\\", "/").startswith(di)]
-        if f"{di}METADATA" not in [f.replace("\\", "/") for f in files] or other:
-            die(f"{d}'s files are not its {di} alone: {other}")
-    print("ok: r-zig-compilers, r-zig-extras and r-zig-toolchain hold their .dist-info alone")
+        files = [f.replace("\\", "/") for f in pip(venv, "show", "-f", d).split("Files:", 1)[1].split()]
+        own = (di, omp_dir) if d == "r-zig-compilers" else (di,)
+        other = [f for f in files if not f.startswith(own)]
+        if f"{di}METADATA" not in files or other:
+            die(f"{d}'s files are not its {' and '.join(own)} alone: {other}")
+        if d == "r-zig-compilers":
+            for f in (omp_dir + "include/omp.h", omp_dir + "lib/libomp.lib"):
+                if f not in files:
+                    die(f"{d} holds no {f}")
+            if not any(f.startswith(di + "licenses/openmp/") for f in files):
+                die(f"{d}'s dist-info holds no llvm-openmp licence (licenses/openmp/)")
+    print("ok: r-zig-extras and r-zig-toolchain hold their .dist-info alone, and r-zig-compilers llvm-openmp's headers and libomp.lib too")
 
     step("a second venv: r-zig-toolchain from dist/wheel, no index, brings the other four")
     venv2 = os.path.join(T, "venv2")

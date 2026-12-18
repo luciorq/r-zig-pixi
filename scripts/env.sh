@@ -256,15 +256,11 @@ if command -v cygpath >/dev/null 2>&1; then
   ROOT="$(cygpath -u "$ROOT")"
 fi
 
-# Build variant: "slim" (default env), "full" (pixi run -e full ...) or
-# "minimal" (pixi run -e minimal ..., the r-zig wheel's profile). Set
-# through the features' activation.env in pixi.toml.
-VARIANT="${R_BUILD_VARIANT:-slim}"
-
-# One tree per variant: the BLAS is chosen when R runs, by R_ZIG_BLAS
-# (libRblas is a dispatcher, b16 T7; the openblas build flavor and its
-# R_BLAS are gone, B16-D35).
-FLAVOR="$VARIANT"
+# One R per platform (runtime-capabilities RC-D4): no variant and no
+# flavor. Every target builds what it can (build.zig's targetFeatures),
+# and what a user has is what is installed: the base, and the add-ons
+# below (ADDONS). The BLAS is chosen when R runs (libRblas is a
+# dispatcher, b16 T7).
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) OS=windows ;;
@@ -335,20 +331,20 @@ case "$PLAT" in win-64) RARCH=/x64 ;; *) RARCH= ;; esac
 
 BUILD_DIR="$ROOT/build"
 SRC_DIR="$BUILD_DIR/R-$R_VERSION"
-OBJ_DIR="$BUILD_DIR/obj-$R_VERSION-$FLAVOR"
+OBJ_DIR="$BUILD_DIR/obj-$R_VERSION"
 # Every tree and every archive has one top directory, R-<ver>-zig
-# (feat-standalone-toolchain B1, B36): each flavor's R tree is
-# dist/<flavor>/R-<ver>-zig, the toolchain tree (the groups' directories,
-# B30) dist/toolchain/R-<ver>-zig. So no flavor may be named toolchain,
-# conda, wheel or recommended, dist/'s other directories.
+# (feat-standalone-toolchain B1, B36): the R tree is dist/r/R-<ver>-zig,
+# the toolchain tree (the groups' directories, B30)
+# dist/toolchain/R-<ver>-zig, the recommended packages' tree
+# dist/recommended/R-<ver>-zig.
 TOP="R-$R_VERSION-zig"
 # R_INSTALL_PREFIX override: the conda recipe installs into rattler's $PREFIX
-PREFIX="${R_INSTALL_PREFIX:-$ROOT/dist/$FLAVOR/$TOP}"
+PREFIX="${R_INSTALL_PREFIX:-$ROOT/dist/r/$TOP}"
 TOOLCHAIN_PREFIX="${R_TOOLCHAIN_PREFIX:-$ROOT/dist/toolchain/$TOP}"
-# R's recommended packages (zig-recommended.sh): their own tree per
-# flavor, since mgcv links OpenMP, which minimal has not. The conda build
-# sets R_RECOMMENDED_PREFIX to its prefix, the env.
-RECOMMENDED_PREFIX="${R_RECOMMENDED_PREFIX:-$ROOT/dist/recommended/$FLAVOR/$TOP}"
+# R's recommended packages (zig-recommended.sh): a tree of their own.
+# The conda build (zigbuild/conda/stage.zig) passes its prefix, the env,
+# to that build itself.
+RECOMMENDED_PREFIX="${R_RECOMMENDED_PREFIX:-$ROOT/dist/recommended/$TOP}"
 R_HOME_DIR="$PREFIX/$RH"
 # The toolchain groups (feat-standalone-toolchain B38) and the directories
 # under R_HOME/bin/toolchain each one holds (B20, B23, B24): compilers,
@@ -373,6 +369,43 @@ group_dirs() {
     *) echo "error: no toolchain group named '$1'" >&2; return 1 ;;
   esac
 }
+# The add-ons (runtime-capabilities RC-D4, RC-D6): the files of the one
+# R tree that are not the base's, by the add-on table
+# (zigbuild/addons.tsv): graphics (the cairo module, the fonts and their
+# configuration), translations and tcltk. Each is a standalone archive of
+# its own, unpacked over the base (package-standalone.sh), and a conda
+# package (recipe/recipe.yaml); the names here are the table's, in its
+# order.
+ADDONS_TSV="$ROOT/zigbuild/addons.tsv"
+# R's sub-architecture for zigbuild/tools/addons.zig, without the slash
+# $RARCH starts with: MSYS turns an argument like /x64 into a Windows
+# path before a Windows program (zig) gets it
+ADDONS_RARCH="${RARCH#/}"; ADDONS_RARCH="${ADDONS_RARCH:-none}"
+ADDONS="$(awk -F'\t' '!/^#/ && NF == 4 && $1 != "addon" && !seen[$1]++ { printf "%s%s", sep, $1; sep = " " }' "$ADDONS_TSV")"
+# addon_files [--dirs] <tree> <name>: the files of an add-on, or of
+# `base` (every file no add-on has), in the R tree <tree>, relative to
+# it, sorted; with --dirs the directories above them too, an archive's
+# members (zigbuild/tools/addons.zig, which reads the table).
+addon_files() {
+  local dirs=() tree
+  if [ "$1" = --dirs ]; then dirs=(--dirs); shift; fi
+  tree="$1"
+  if command -v cygpath > /dev/null 2>&1; then tree="$(cygpath -m "$tree")"; fi
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/addons.zig, which lists an add-on's files" >&2; return 1; }
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/addons.zig -- list zigbuild/addons.tsv "$tree" --os "$OS" --r-arch "$ADDONS_RARCH" ${dirs[@]+"${dirs[@]}"} "$2")
+}
+# addon_check [--conda] <tree>: the table against the tree; fails, with
+# a line per fault, when a row of this OS names no file or two add-ons
+# name one. --conda: a conda env, held to the table's `all` rows only
+# (the `tree` rows name what a standalone tree has copies of).
+addon_check() {
+  local conda=() tree
+  if [ "$1" = --conda ]; then conda=(--conda); shift; fi
+  tree="$1"
+  if command -v cygpath > /dev/null 2>&1; then tree="$(cygpath -m "$tree")"; fi
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/addons.zig" >&2; return 1; }
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/addons.zig -- check zigbuild/addons.tsv "$tree" --os "$OS" --r-arch "$ADDONS_RARCH" ${conda[@]+"${conda[@]}"})
+}
 # Whether two directories are one, by real path: samePhysicalDir, which
 # sets prefix_is_env in R's build.zig and zigbuild/toolchain/build.zig,
 # for the scripts that must agree with them (zig-toolchain.sh; PHASE5
@@ -392,13 +425,13 @@ same_dir() {
   [ "${r[0]}" = "${r[1]}" ]
 }
 # The compile tree (PHASE3 open point B (a); scripts/compile-tree.sh): a
-# copy of the flavor's R tree with the toolchain tree's group directories,
+# copy of the R tree with the toolchain tree's group directories,
 # but zig/ and flang/, in its R_HOME/bin/toolchain. contract, pkg-parity
 # and stress compile packages with it [phase3-P3-5], since the R tree is
 # the base alone (B19) and a package's configure and makefiles run the
 # build-tools group's usr/bin (B25). Under build/, not dist/: it
 # never ships.
-COMPILE_TREE="$BUILD_DIR/compile-tree/$FLAVOR/$TOP"
+COMPILE_TREE="$BUILD_DIR/compile-tree/$TOP"
 # The compilers configure-only.sh's capture runs: rzig, built there on its
 # own, as zig-cc, zig-cxx, zig-ar and zig-ranlib (backlog M-17). gen-subst.sh
 # turns this path into @ZR_TOOLCHAIN@; it must not be below OBJ_DIR,

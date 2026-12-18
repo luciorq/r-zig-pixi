@@ -34,7 +34,7 @@
 # indexes dist/conda as it starts and lists a package only under a file
 # name the index lacks, so a rebuild with the same build string kept the
 # old package's sha256, and a package's test (and any env made from
-# dist/conda) installed the old r-zig-slim from the rattler cache
+# dist/conda) installed the old base package from the rattler cache
 # (kappa, 2026-10-11). The cost: every build downloads R's sources.
 # rattler-build's options: pixi.toml's conda-package task says why each.
 # Arguments go to rattler-build (`pixi run -e pkg conda-package --
@@ -53,6 +53,13 @@ when="$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null || date -u -r "$ep
 echo "conda-package: epoch $epoch ($when): the solve's --exclude-newer and the packages' times"
 
 zig_bin="$(bash scripts/fetch-zig.sh)"
+
+# r-zig-base's run_constraints hold r-zig-slim to this build by its number
+# (recipe.yaml, RC-I27): it is build.number's, checked before the build
+# and not by a test env that does not solve at its end.
+number="$(sed -n 's/^  number: \([0-9][0-9]*\)[[:space:]]*$/\1/p' recipe/recipe.yaml)"
+grep -q "^ *- r-zig-slim ==\${{ version }} \*_$number\$" recipe/recipe.yaml ||
+  { echo "error: recipe/recipe.yaml: r-zig-base's run_constraints do not name r-zig-slim's build $number (build.number): '- r-zig-slim ==\${{ version }} *_$number'" >&2; exit 1; }
 
 rm -rf dist/conda build/conda-test-zig-cache
 SOURCE_DATE_EPOCH="$epoch" R_ZIG_SOURCE_DATE_EPOCH="$epoch" ZIG_BIN="$zig_bin" R_ZIG_TEST_ZIG_CACHE="$PIXI_PROJECT_ROOT/build/conda-test-zig-cache" \
@@ -75,18 +82,55 @@ if [ "$OS" = windows ]; then map="$(cygpath -w "$out")" out="$(cygpath -m "$out"
   --cache-dir build/zig-cache/conda-finish \
   "-Dconda-dir=$out" "-Depoch=$epoch" "-Dmap=$map=/output"
 
+# Each package's pkg-*.tar.zst (its files, without info/) extracted with
+# the env's unzip, zstd and tar, for the two checks below
+px=build/conda-payload
+rm -rf "$px"
+for c in dist/conda/"$PLAT"/*.conda; do
+  d="$px/$(basename "$c" .conda)"
+  mkdir -p "$d"
+  unzip -p "$c" 'pkg-*.tar.zst' | zstd -dc | tar -x -C "$d"
+done
+
+# The add-ons (runtime-capabilities RC-D6): the recipe's file lists
+# cannot read zigbuild/addons.tsv, so the packages are held to it. Every
+# file of r-zig-<addon> is that add-on's by the table's `all` rows, the
+# package has one, and r-zig-base has no add-on's file; r-zig and
+# r-zig-slim have no file at all.
+addons() { "$ZIG" run zigbuild/tools/addons.zig -- "$@" --os "$OS" --r-arch "$ADDONS_RARCH" --conda; }
+payload() { # <package name>: its extracted directory
+  local d
+  d="$(ls -d "$px/$1"-[0-9]*-*_* 2> /dev/null | head -n 1 || true)"
+  [ -n "$d" ] || { echo "error: dist/conda/$PLAT has no $1 package" >&2; exit 1; }
+  printf '%s\n' "$d"
+}
+# payload_files <directory>: the files a package installs for its user,
+# without conda's own (info/, and the recipe's test files, which
+# rattler-build packs under etc/conda/test-files)
+payload_files() {
+  (cd "$1" && find . \( -type f -o -type l \) ! -path './info/*' ! -path './etc/conda/test-files/*' | sed 's|^\./||' | LC_ALL=C sort)
+}
+bad=""
+base="$(payload r-zig-base)"
+for a in $ADDONS; do
+  d="$(payload "r-zig-$a")"
+  has="$(payload_files "$d")"
+  own="$(addons list zigbuild/addons.tsv "$d" "$a" | tr -d '\r')"
+  [ -n "$has" ] || bad="$bad r-zig-$a(no file)"
+  [ "$has" = "$own" ] || bad="$bad r-zig-$a(files that are not $a's by zigbuild/addons.tsv: $(LC_ALL=C comm -23 <(printf '%s\n' "$has") <(printf '%s\n' "$own") | head -n 3 | tr '\n' ' '))"
+  in_base="$(addons list zigbuild/addons.tsv "$base" "$a" | tr -d '\r')"
+  [ -z "$in_base" ] || bad="$bad r-zig-base(has $a's: $(printf '%s\n' "$in_base" | head -n 3 | tr '\n' ' '))"
+done
+for m in r-zig r-zig-slim; do
+  d="$(payload "$m")"
+  [ -z "$(payload_files "$d")" ] || bad="$bad $m(has files; it is a package of dependencies only)"
+done
+[ -z "$bad" ] || { echo "error: the packages are not zigbuild/addons.tsv's split:$bad" >&2; exit 1; }
+echo "conda-package: r-zig-base and the add-ons ($ADDONS) hold the files zigbuild/addons.tsv gives each"
+
 # linux: the glibc floor (zigbuild/tools/rzig/floors.zig, which
 # recipe.yaml's __glibc must state), over every ELF executable and shared
-# library of the packages written: each package's pkg-*.tar.zst extracted
-# with the env's unzip, zstd and tar, read by runtime_manifest
-# --glibc-floor
+# library of the packages written, read by runtime_manifest --glibc-floor
 if [ "$OS" = linux ]; then
-  gf=build/glibc-floor
-  rm -rf "$gf"
-  for c in dist/conda/linux-*/*.conda; do
-    d="$gf/$(basename "$c" .conda)"
-    mkdir -p "$d"
-    unzip -p "$c" 'pkg-*.tar.zst' | zstd -dc | tar -x -C "$d"
-  done
-  "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --recipe recipe/recipe.yaml "$gf"/*
+  "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --recipe recipe/recipe.yaml "$px"/*
 fi

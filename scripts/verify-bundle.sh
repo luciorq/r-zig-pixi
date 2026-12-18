@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # The standalone archives as a user gets them, from a fresh directory and
-# with the pixi/conda env off PATH: the flavor's base archive and the
-# platform's three group archives (feat-standalone-toolchain B17, B36),
-# extracted one after the other into one directory, with a scenario run
-# after each extraction (PLAN.md's Verification; PHASE3 section 8, C2).
+# with the pixi/conda env off PATH: the base archive and the platform's
+# three group archives (feat-standalone-toolchain B17, B36), extracted
+# one after the other into one directory, with a scenario run after each
+# extraction (PLAN.md's Verification; PHASE3 section 8, C2), and each
+# add-on's archive (graphics, translations, tcltk: env.sh's $ADDONS;
+# runtime-capabilities RC-D4, RC-D6) over a copy of the base of its own.
 # The same adversarial check done by hand on omicron and kappa for every
 # relocation fix this project has shipped, automated so CI catches a
 # regression instead of relying on a human to re-run it. unix runs under
@@ -13,15 +15,21 @@
 #
 # Before extracting, the archives' file lists (files and links: zip and
 # tar store the directories every archive of a tree repeats, C6): the
-# base holds the R tree as it is ($PREFIX; feat-no-host-paths F1.7), no
+# base and the add-on archives together hold the R tree as it is
+# ($PREFIX; feat-no-host-paths F1.7), each file in one of them, no
 # compile-time OpenMP file (B22) and nothing in R_HOME/bin/toolchain but
 # rzig and its link object (B19, B30; feat-r-home-link-objects; Windows'
-# Tcl/Tk headers stay in R_HOME/Tcl/include, T1);
+# Tcl/Tk headers stay in R_HOME/Tcl/include, T1, the tcltk add-on's);
 # each group archive holds only its own directories; no file is in two
 # archives, so tar and `unzip -n` (which never stops to ask, C6) fill one
 # directory without one archive overwriting another.
-#   1. The base alone: R runs from the new place (unix: env -i) with the
-#      flavor's capabilities, the vendored libraries loading from there;
+#   1. The base alone: R runs from the new place (unix: env -i), the
+#      vendored libraries loading from there, with what the base has and
+#      no more (patch 0028): capabilities() says no cairo and no tcltk,
+#      on unix no png, jpeg or tiff either (Windows draws those without
+#      cairo), and NLS, ICU and libcurl; pdf() draws; a cairo device
+#      stops with an error that names r-zig-graphics; library(tcltk)
+#      fails; R's messages are English under LANGUAGE=de;
 #      unix: no empty element in its loader variable or PATH (SEC-1);
 #      R puts the build-tools group's usr/bin first on PATH (B25, C27);
 #      rzig's check mode exits 127 for each group with what is missing
@@ -30,14 +38,26 @@
 #      extracted here (groups.zig and env.sh agree on its extension, B17),
 #      and of a Makevars rule with both groups' texts, the compilers'
 #      first (feat-shlib-rzig-build); hermetic-check.sh's tier 0/1 on the
-#      extracted tree, where the install preflight stops a compiled
+#      extracted tree (unix; Windows in 1b, on the tcltk tree), where
+#      the install preflight stops a compiled
 #      package with the compilers' text; TLS trust with the shipped CA
 #      bundle and nothing from the build env (unix). Then, when dist/
-#      has the flavor's recommended packages' archive (package-
-#      recommended; b15-release SR1), it extracted over the base:
+#      has the recommended packages' archive (package-recommended;
+#      b15-release SR1), it extracted over the base:
 #      recipe/test-recommended.R under the same clean environment, with
-#      no group (README: they need none); its files are removed again
-#      after, so the scenarios below see the base as before.
+#      no group and no add-on (README: they need none); its files are
+#      removed again after, so the scenarios below see the base as
+#      before.
+#   1b. Each add-on over the base: the base archive and that add-on's
+#      alone, in a directory of their own, so scenarios 2 to 4 keep the
+#      base alone. What the add-on brings appears in capabilities() and
+#      works, and nothing else appears. graphics: png(), jpeg(), tiff(),
+#      svg() and cairo_pdf() each draw a file, and the fonts (the
+#      bundled Liberation fonts, R_ZIG_SYSTEM_FONTS, fontconfig's
+#      configuration from the tree alone). translations: a warning's
+#      message under LANGUAGE=de is not the English one. tcltk: Tcl 8.6
+#      runs, with the script library the tree ships. Windows:
+#      hermetic-check.sh on the tcltk tree, since it loads tcltk there.
 #   2. + compilers: the group holds flang, TC/flang (phase 6, B9), and
 #      nothing else reaches it: no .cfg anywhere in the extracted tree and
 #      no flang on the check mode's PATH; rzig's check mode finds the
@@ -75,10 +95,9 @@
 #      program with $FC and Fortran OpenMP; $(FLIBS) without flang (or
 #      make), zig-fc with no flang (TC/flang's driver moved aside for
 #      both), OpenMP (C, and Fortran with `use omp_lib`) with the
-#      group's openmp/ where the base has libomp and openmp/ left alone
-#      on minimal (B40; there `use omp_lib` compiles and its link
-#      fails, B40's Fortran limit), decoy CONDA_PREFIX runs (the C++
-#      and, where offered, the OpenMP shape):
+#      group's openmp/ and the base's libomp (B40; every R offers
+#      OpenMP: until build 19 the minimal variant had none), decoy
+#      CONDA_PREFIX runs (the C++ and the OpenMP shape):
 #      each shape through R CMD SHLIB, make by R_ZIG_PKG_BUILDER=make (R
 #      CMD SHLIB's default is rzig build since patch 0013's one hook,
 #      feat-shlib-rzig-build), and as a package through R CMD INSTALL
@@ -133,11 +152,12 @@
 #      name cmake gets the preflight's note and stops in its configure;
 #      after it, rzig's check under R CMD finds TC/cmake/bin/cmake, and
 #      that package installs and loads.
-#   5. (the toolchain pass) every archive extracted again by the OS's own
-#      tools (unix /usr/bin/tar; Windows System32's tar.exe, and R's
-#      untar for the .tar.xz) into a non-ASCII root, where
-#      scripts/relocate-check.R builds and loads packages; the root
-#      renamed, they load again and one more builds (b15-release SR5);
+#   5. (the toolchain pass) every archive extracted again, the add-ons'
+#      too, by the OS's own tools (unix /usr/bin/tar; Windows System32's
+#      tar.exe, and R's untar for the .tar.xz) into a non-ASCII root,
+#      where scripts/relocate-check.R builds and loads packages; the
+#      root renamed, they load again and one more builds (b15-release
+#      SR5), and capabilities() has every add-on's answer;
 #      Windows: each archive's longest member path within 150
 #      characters (MAX_PATH).
 # Two passes (feat-standalone-toolchain phase 5; PHASE5 open points F, G,
@@ -149,9 +169,10 @@
 # legs: fetch-zig's zig, the same wheel), the script runs itself again as
 # the build pass: ZIG_BIN=$ZIG with env.sh's global cache, so that
 # conda-forge's zig keeps its coverage on the default legs (the mixed
-# case, then conda-forge's zig). The build pass skips the base alone and
-# the no-zig check, which pass no zig and would test the same thing again
-# (S). pass_zig is the zig the pass's assertions name. Both passes take
+# case, then conda-forge's zig). The build pass skips the base alone, the
+# add-ons and the no-zig check, which pass no zig and would test the same
+# thing again (S). pass_zig is the zig the pass's assertions name. Both
+# passes take
 # flang from TC/flang (PHASE6 open point O): rzig has no flang override,
 # and TC/flang holds the env's flang bytes (B9), so the build pass varies
 # the zig only; the env's flang with its cfg keeps its coverage in
@@ -159,8 +180,8 @@
 # driver as rzig names it.
 # The static checks of the trees (Makeconf, the compilers are rzig, the CA
 # bundle, rpaths, the glibc ceiling, the C++ runtime of R's binaries, the
-# macOS floor and load commands, minimal's excluded libraries, Windows'
-# Tcl/Tk and DLL closure; the groups' records and closures) read files,
+# macOS floor and load commands, Windows' Tcl/Tk and DLL closure; the
+# groups' records and closures) read files,
 # headers and load commands, which moving a tree does not change:
 # verify-tree.sh and verify-toolchain.sh run them where the trees are
 # built. Shared helpers: verify-helpers.sh (archive_files, tree_files,
@@ -190,9 +211,21 @@ exe=""
 # The archives, in the order they are extracted: the base
 # (package-standalone.sh, `pixi run package`), then the groups (`pixi run
 # package-toolchain`; in CI the toolchain job's artifact, B31), each with
-# the .sha256 written beside it.
-base="$ROOT/dist/R-$R_VERSION-$FLAVOR-$PLAT.$ARCHIVE_EXT"
+# the .sha256 written beside it. And the add-ons' (`pixi run package`
+# writes them with the base), one for each name of env.sh's $ADDONS:
+# addon_archive <name> is its file.
+base="$ROOT/dist/R-$R_VERSION-$PLAT.$ARCHIVE_EXT"
 test -f "$base" || { echo "error: $base not found — run 'pixi run package' first" >&2; exit 1; }
+addon_archive() { printf '%s\n' "$ROOT/dist/R-$R_VERSION-$PLAT-$1.$ARCHIVE_EXT"; }
+addon_archives=()
+for addon in $ADDONS; do
+  a="$(addon_archive "$addon")"
+  test -f "$a" ||
+    { echo "error: $a not found: 'pixi run package' writes the $addon add-on's archive with the base" >&2; exit 1; }
+  addon_archives+=("$a")
+done
+[ "${#addon_archives[@]}" -gt 0 ] ||
+  { echo "error: env.sh's \$ADDONS is empty: zigbuild/addons.tsv names no add-on" >&2; exit 1; }
 archives=("$base")
 for group in $TOOLCHAIN_GROUPS; do
   a="$ROOT/dist/R-$R_VERSION-$PLAT-$group.$(group_ext "$group")"
@@ -200,7 +233,7 @@ for group in $TOOLCHAIN_GROUPS; do
     { echo "error: $a not found: run 'pixi run package-toolchain' (or download the toolchain job's artifact into dist/)" >&2; exit 1; }
   archives+=("$a")
 done
-for a in "${archives[@]}"; do
+for a in "${archives[@]}" "${addon_archives[@]}"; do
   (cd "$ROOT/dist" && sha256sum -c --quiet "${a##*/}.sha256") ||
     { echo "error: ${a##*/} does not match ${a##*/}.sha256" >&2; exit 1; }
 done
@@ -221,29 +254,49 @@ BUNDLE_DIR="$VERIFY_DIR/$TOP"
 lists="$VERIFY_DIR/lists"
 mkdir -p "$lists"
 
-# The file lists (C6), sorted alike for comm and uniq. The base is the R
-# tree the build installed and the checks before packaging saw (F1.7):
-# the same files and links, nothing added or left out.
+# The file lists (C6), sorted alike for comm and uniq. The base and the
+# add-ons together are the R tree the build installed and the checks
+# before packaging saw (F1.7): the same files and links, nothing added
+# or left out, and each in one archive: an add-on holds no file the base
+# or another add-on holds ($lists/r-archives is the lists of all of
+# them, the tree's when the checks below pass; an add-on's list is
+# $lists/addon-<name>).
 tree="$PREFIX"
 # Windows: an override may be C:\...; find wants /c/....
 command -v cygpath > /dev/null 2>&1 && tree="$(cygpath -u "$tree")"
 test -d "$tree/$RH" || { echo "error: no R tree at $tree; run 'pixi run build' first" >&2; exit 1; }
 archive_files "$base" | LC_ALL=C sort > "$lists/base"
+[ -s "$lists/base" ] || { echo "error: ${base##*/} holds no file" >&2; exit 1; }
+addon_lists=()
+for addon in $ADDONS; do
+  a="$(addon_archive "$addon")"
+  archive_files "$a" | LC_ALL=C sort > "$lists/addon-$addon"
+  [ -s "$lists/addon-$addon" ] || { echo "error: ${a##*/} holds no file" >&2; exit 1; }
+  addon_lists+=("$lists/addon-$addon")
+done
 tree_files "$tree" | LC_ALL=C sort > "$lists/tree"
-only_archive="$(LC_ALL=C comm -23 "$lists/base" "$lists/tree")"
-only_tree="$(LC_ALL=C comm -13 "$lists/base" "$lists/tree")"
+cat "$lists/base" "${addon_lists[@]}" | LC_ALL=C sort > "$lists/r-archives"
+both="$(uniq -d "$lists/r-archives")"
+if [ -n "$both" ]; then
+  echo "error: files in more than one of ${base##*/} and the add-on archives ($ADDONS): an add-on holds only what the base does not (run 'pixi run package' again)" >&2
+  printf '%s\n' "$both" | sed 's/^/  /' >&2
+  exit 1
+fi
+only_archive="$(LC_ALL=C comm -23 "$lists/r-archives" "$lists/tree")"
+only_tree="$(LC_ALL=C comm -13 "$lists/r-archives" "$lists/tree")"
 if [ -n "$only_archive$only_tree" ]; then
-  echo "error: ${base##*/} does not hold the R tree $tree as it is (run 'pixi run package' again)" >&2
-  [ -z "$only_archive" ] || { echo " only in the archive:"; printf '%s\n' "$only_archive" | sed 's/^/  /'; } >&2
+  echo "error: ${base##*/} and the add-on archives ($ADDONS) together do not hold the R tree $tree as it is (run 'pixi run package' again)" >&2
+  [ -z "$only_archive" ] || { echo " only in the archives:"; printf '%s\n' "$only_archive" | sed 's/^/  /'; } >&2
   [ -z "$only_tree" ] || { echo " only in the tree:"; printf '%s\n' "$only_tree" | sed 's/^/  /'; } >&2
   exit 1
 fi
-# The base has no compile-time OpenMP file: omp.h and its siblings and
-# Windows' libomp.lib are the compilers group's openmp/ (B22), and
-# nothing else goes into the environment directories (unix <prefix>/include;
-# Windows Library/include and Library/lib's import libraries). Tcl/Tk's
-# headers in R_HOME/Tcl/include stay in the Windows base (T1). Its
-# R_HOME/bin/toolchain holds rzig under its names, rzig's link object
+# Neither the base nor an add-on has a compile-time OpenMP file: omp.h
+# and its siblings and Windows' libomp.lib are the compilers group's
+# openmp/ (B22), and nothing else goes into the environment directories
+# (unix <prefix>/include; Windows Library/include and Library/lib's
+# import libraries). Tcl/Tk's headers in R_HOME/Tcl/include stay in the
+# Windows tree (T1), the tcltk add-on's. R_HOME/bin/toolchain is the
+# base's alone and holds rzig under its names, rzig's link object
 # (linux, Windows; feat-r-home-link-objects) and no directory: the
 # groups' directories are the toolchain tree's (B19, B30).
 tc="$TOP/$RH/bin/toolchain"
@@ -253,9 +306,9 @@ if [ "$OS" = windows ]; then
 else
   env_re="^${TOP//./\\.}/include/"
 fi
-compile_time="$(grep -E "$env_re|/omp[^/]*\.h\$|/libomp\.lib\$" "$lists/base" || true)"
+compile_time="$(grep -E "$env_re|/omp[^/]*\.h\$|/libomp\.lib\$" "$lists/r-archives" || true)"
 if [ -n "$compile_time" ]; then
-  echo "error: ${base##*/} holds compile-time OpenMP or environment files, which are the compilers group's (feat-standalone-toolchain B22):" >&2
+  echo "error: ${base##*/} or an add-on archive holds compile-time OpenMP or environment files, which are the compilers group's (feat-standalone-toolchain B22):" >&2
   printf '%s\n' "$compile_time" | sed 's/^/  /' >&2
   exit 1
 fi
@@ -266,7 +319,13 @@ names=" $(rzig_names) $(link_object) $(base_extra_files) "
 not_rzig=""
 while IFS= read -r m; do
   case "$names" in *" ${m#"$tc/"} "*) ;; *) not_rzig="$not_rzig ${m#"$tc/"}" ;; esac
-done < <(grep -E "$tc_re" "$lists/base" | grep -v '/$' || true)
+done < <(grep -E "$tc_re" "$lists/r-archives" | grep -v '/$' || true)
+in_addon="$(cat "${addon_lists[@]}" | grep -E "$tc_re" || true)"
+if [ -n "$in_addon" ]; then
+  echo "error: an add-on archive holds files in $tc, which is the base's alone (zigbuild/addons.tsv):" >&2
+  printf '%s\n' "$in_addon" | sed 's/^/  /' >&2
+  exit 1
+fi
 if [ -n "$not_rzig" ]; then
   echo "error: ${base##*/} has more than rzig ($(rzig_names)), its link object ($(link_object)) and $(base_extra_files) in $tc:$not_rzig (B19, B30: the groups' files are the toolchain tree's)" >&2
   exit 1
@@ -285,7 +344,8 @@ extra_word=""
 [ -z "$(base_extra_files)" ] || extra_word=" and $(base_extra_files)"
 # Each group archive holds only its group's directories (env.sh's
 # group_dirs), as unpack-toolchain.sh requires, and no file is in two of
-# the three archives.
+# the archives (the last check below: the base, the add-ons, the groups
+# and the recommended packages).
 group_lists=()
 for group in $TOOLCHAIN_GROUPS; do
   a="$ROOT/dist/R-$R_VERSION-$PLAT-$group.$(group_ext "$group")"
@@ -296,12 +356,12 @@ for group in $TOOLCHAIN_GROUPS; do
   [ -z "$bad" ] ||
     { echo "error: ${a##*/} has members outside $tc/{${dirs_re//|/,}}/ (the $group group's directories):" >&2; printf '%s\n' "$bad" | sed 's/^/  /' >&2; exit 1; }
 done
-# The recommended packages' archive, when dist/ has one for this flavor
+# The recommended packages' archive, when dist/ has one
 # (package-recommended; CI's recommended legs, b15-release SR1): its
 # .sha256, files under R_HOME/library/<package>/ only (which 15, R
 # itself checks after extracting it, in scenario 1), and in the check
 # below.
-recommended="$ROOT/dist/R-$R_VERSION-$FLAVOR-$PLAT-recommended.$ARCHIVE_EXT"
+recommended="$ROOT/dist/R-$R_VERSION-$PLAT-recommended.$ARCHIVE_EXT"
 if [ -f "$recommended" ]; then
   (cd "$ROOT/dist" && sha256sum -c --quiet "${recommended##*/}.sha256") ||
     { echo "error: ${recommended##*/} does not match ${recommended##*/}.sha256" >&2; exit 1; }
@@ -314,21 +374,23 @@ if [ -f "$recommended" ]; then
 else
   recommended=""
 fi
-both="$(cat "$lists/base" "${group_lists[@]}" | LC_ALL=C sort | uniq -d)"
+both="$(cat "$lists/r-archives" "${group_lists[@]}" | LC_ALL=C sort | uniq -d)"
 if [ -n "$both" ]; then
   echo "error: files in more than one archive (extracted into one directory, one archive would overwrite the other's):" >&2
   printf '%s\n' "$both" | sed 's/^/  /' >&2
   exit 1
 fi
-echo "== file lists: ${base##*/} is the R tree ($(wc -l < "$lists/base" | tr -d ' ') files and links), nothing compile-time in it and only rzig${lo_word}${extra_word} in $tc; $(for g in $TOOLCHAIN_GROUPS ${recommended:+recommended}; do printf '%s %s, ' "$g" "$(wc -l < "$lists/$g" | tr -d ' ')"; done)each under its own directories; no file in two archives"
+echo "== file lists: ${base##*/} ($(wc -l < "$lists/base" | tr -d ' ') files and links) and the add-ons ($(for g in $ADDONS; do printf '%s %s, ' "$g" "$(wc -l < "$lists/addon-$g" | tr -d ' ')"; done | sed 's/, $//')) are the R tree ($(wc -l < "$lists/tree" | tr -d ' ')), nothing compile-time in them and only rzig${lo_word}${extra_word} in $tc, the base's; $(for g in $TOOLCHAIN_GROUPS ${recommended:+recommended}; do printf '%s %s, ' "$g" "$(wc -l < "$lists/$g" | tr -d ' ')"; done)each under its own directories; no file in two archives"
 
-# extract <archive> <list>: into the one directory, then every member of
-# the list is there (unzip -n skips a file that exists; the lists being
-# disjoint, none should).
+# extract <archive> <list> [<dir>]: into the one directory (<dir>:
+# scenario 1b's, a copy of the base for one add-on), then every member
+# of the list is there (unzip -n skips a file that exists; the lists
+# being disjoint, none should).
 extract() {
-  echo "== extracting ${1##*/} into $VERIFY_DIR"
-  extract_archive "$1" "$VERIFY_DIR"
-  tree_files "$BUNDLE_DIR" | LC_ALL=C sort > "$lists/extracted"
+  local dir="${3:-$VERIFY_DIR}"
+  echo "== extracting ${1##*/} into $dir"
+  extract_archive "$1" "$dir"
+  tree_files "$dir/$TOP" | LC_ALL=C sort > "$lists/extracted"
   local missing
   missing="$(LC_ALL=C comm -23 "$2" "$lists/extracted")"
   [ -z "$missing" ] ||
@@ -586,34 +648,8 @@ fi
 test -x "$R_BIN" || { echo "error: $R_BIN missing from the extracted base" >&2; exit 1; }
 
 if [ "$pass" = toolchain ]; then
-  # minimal (the wheel profile) has no cairo/png by design — assert that
-  # instead, so a graphics stack creeping back in fails here too.
-  if [ "$VARIANT" = minimal ]; then
-    CHECK_CAPS='stopifnot(!capabilities("cairo"), !capabilities("png"), !capabilities("ICU"))'
-  else
-    CHECK_CAPS='stopifnot(capabilities("cairo"), capabilities("png"))'
-  fi
-  # tcltk (unix full): Tcl starts with the script library the tree ships,
-  # not the build env's that the vendored libtcl names, and `clock`, which
-  # needs the msgcat module, works. Under env -i there is no DISPLAY, so Tk
-  # stays down (a warning) and only Tcl is tested. (Windows full:
-  # verify-tree.sh checks R_HOME/Tcl's files, hermetic-check.sh loads tcltk
-  # from it with an empty environment, and check's tcltk examples use it.)
-  CHECK_TCLTK=""
-  if [ "$OS" != windows ]; then
-    CHECK_TCLTK="
-if (capabilities('tcltk')) {
-  suppressWarnings(library(tcltk))
-  lib <- normalizePath(tcltk::tclvalue(tcltk::.Tcl('info library')))
-  stopifnot(startsWith(lib, normalizePath(file.path(R.home(), '..'))),
-            tcltk::tclvalue(tcltk::.Tcl('clock format 0 -gmt 1 -format %Y')) == '1970')
-  cat('tcltk OK:', lib, '\n')
-}"
-  fi
   CHECK_R="
 stopifnot(max(abs(solve(matrix(c(2,0,0,2),2,2)) - matrix(c(.5,0,0,.5),2,2))) < 1e-9)
-$CHECK_CAPS
-$CHECK_TCLTK
 cat('bundle OK\n')
 "
   if [ "$OS" = windows ]; then
@@ -621,7 +657,170 @@ cat('bundle OK\n')
   else
     env -i "${base_env[@]}" PATH=/usr/bin:/bin "$R_BIN" --vanilla --no-echo -e "$CHECK_R"
   fi
-  echo "== standalone base verified relocatable ($OS/$FLAVOR)"
+  echo "== standalone base verified relocatable ($OS)"
+
+  # What an R has by the archives extracted (runtime-capabilities RC-D4,
+  # RC-D6; patch 0028): addon.R, for the base alone here, for each add-on
+  # over the base in scenario 1b and, capabilities() alone, for all of
+  # them in scenario 5. capabilities() answers from the files: the base
+  # alone has no cairo and no tcltk, on unix no png, jpeg or tiff either
+  # (they are the cairo module's there; Windows draws them in
+  # grDevices.dll, RC-D9), and NLS, ICU and libcurl everywhere (RC-D11:
+  # NLS stays TRUE without the translations). And what each answer means:
+  # pdf() draws a file in every case; a cairo device draws one with the
+  # graphics add-on, and without it stops with an error that names
+  # r-zig-graphics (unix png() and svg(); Windows svg() and
+  # png(type = "cairo"), while its png(), jpeg() and tiff() draw); tcltk
+  # loads and runs Tcl 8.6 with the tcltk add-on, and library(tcltk)
+  # fails without it. With it, as before build 19 on the one tree: Tcl
+  # starts with the script library the tree ships (unix: not the build
+  # env's that the vendored libtcl names; Windows: R_HOME/Tcl's, as
+  # hermetic-check.sh requires), and on unix `clock`, which needs the
+  # msgcat module, works. Under env -i unix has no DISPLAY, so Tk stays
+  # down there (a warning) and only Tcl is tested; on no OS does the
+  # check make a Tk widget.
+  cat > "$VERIFY_DIR/addon.R" <<'RCODE'
+## verify-bundle.sh, scenarios 1, 1b and 5. The argument says which
+## archives this R is: "base" (the base alone), an add-on's name (that
+## add-on alone over the base) or "all" (every add-on: capabilities()
+## only).
+have <- commandArgs(trailingOnly = TRUE)[1L]
+stopifnot(have %in% c("base", "graphics", "translations", "tcltk", "all"))
+win <- .Platform$OS.type == "windows"
+has_cairo <- have %in% c("graphics", "all")
+has_tcl <- have %in% c("tcltk", "all")
+want <- c(png = win || has_cairo, jpeg = win || has_cairo, tiff = win || has_cairo,
+          cairo = has_cairo, tcltk = has_tcl, NLS = TRUE, ICU = TRUE, libcurl = TRUE)
+got <- capabilities(names(want))[names(want)]
+show <- function(x) paste(names(want), x, sep = " = ", collapse = ", ")
+if (!identical(unname(got), unname(want)))
+    stop("capabilities() with ", have, ": ", show(got), "; wanted ", show(want))
+cat(have, ": capabilities(): ", show(got), "\n", sep = "")
+if (have == "all") quit(save = "no", status = 0L)
+
+## a device draws a plot into a file
+draws <- function(name, ext, ...) {
+    f <- tempfile(fileext = ext)
+    get(name, mode = "function")(f, ...)
+    plot(1:10, main = "r-zig")
+    invisible(dev.off())
+    size <- if (file.exists(f)) file.size(f) else 0
+    if (size < 500) stop(name, "() with ", have, " drew no file (", size, " bytes)")
+    cat(have, ": ", name, "(", if (...length()) "type = \"cairo\"", ") drew ", size, " bytes\n", sep = "")
+}
+## a cairo device without the module: an error that names the add-on
+no_cairo <- function(name, ...) {
+    m <- tryCatch({
+        get(name, mode = "function")(tempfile(), ...)
+        invisible(dev.off())
+        ""
+    }, error = conditionMessage)
+    if (!grepl("r-zig-graphics", m, fixed = TRUE))
+        stop(name, "() with ", have, ", which has no cairo module: ",
+             if (nzchar(m)) paste0("its error is '", m, "'") else "a device opened",
+             "; wanted an error that names r-zig-graphics (patch 0028)")
+    cat(have, ": ", name, "(", if (...length()) "type = \"cairo\"", "): ", m, "\n", sep = "")
+}
+draws("pdf", ".pdf")
+if (has_cairo) {
+    for (d in c("png", "jpeg", "tiff", "svg")) draws(d, paste0(".", d))
+    draws("cairo_pdf", ".pdf")
+    if (win) draws("png", ".png", type = "cairo")
+} else if (win) {
+    for (d in c("png", "jpeg", "tiff")) draws(d, paste0(".", d))
+    no_cairo("svg")
+    no_cairo("png", type = "cairo")
+} else {
+    no_cairo("png")
+    no_cairo("svg")
+}
+
+if (has_tcl) {
+    suppressWarnings(library(tcltk))
+    v <- as.character(tcl("info", "patchlevel"))
+    if (!startsWith(v, "8.6")) stop("Tcl's patchlevel is ", v, ", not 8.6")
+    lib <- normalizePath(tclvalue(.Tcl("info library")), winslash = "/")
+    home <- normalizePath(if (win) R.home("Tcl") else file.path(R.home(), ".."), winslash = "/")
+    if (win) { lib <- tolower(lib); home <- tolower(home) }
+    if (!startsWith(lib, home)) stop("Tcl's script library is ", lib, ", not under ", home)
+    if (!win && tclvalue(.Tcl("clock format 0 -gmt 1 -format %Y")) != "1970")
+        stop("Tcl's clock format 0 does not say 1970 (the msgcat module)")
+    cat(have, ": library(tcltk): Tcl ", v, ", script library ", lib, "\n", sep = "")
+} else {
+    ok <- tryCatch({ suppressWarnings(library(tcltk)); TRUE }, error = function(e) FALSE)
+    if (ok) stop("library(tcltk) loads with ", have, ", which has no tcltk add-on")
+    cat(have, ": library(tcltk) fails\n", sep = "")
+}
+RCODE
+  # R's messages (msg.R): the translations add-on holds R's catalogs, so
+  # without it a warning's message under LANGUAGE=de is R's English text,
+  # and with it another. In a process of its own, with LANGUAGE in its
+  # environment from the start. gettext ignores LANGUAGE in the C locale,
+  # and glibc under C.UTF-8 too (runtime-capabilities NOTES.md), so unix
+  # runs it in a UTF-8 locale of another name that this machine has
+  # (locale -a): en_US's, else the first there is; msg.R stops when R did
+  # not get it. No such locale: the messages cannot be checked
+  # (cannot_check). Windows needs none: LANGUAGE alone decides there.
+  cat > "$VERIFY_DIR/msg.R" <<'RCODE'
+## verify-bundle.sh, scenarios 1 and 1b: "english" or "translated", what
+## log(-1)'s warning must be under the caller's LANGUAGE
+want <- commandArgs(trailingOnly = TRUE)[1L]
+stopifnot(want %in% c("english", "translated"), nzchar(Sys.getenv("LANGUAGE")))
+loc <- Sys.getlocale("LC_CTYPE")
+if (.Platform$OS.type != "windows" && loc %in% c("C", "POSIX"))
+    stop("the locale is ", loc, ", where LANGUAGE is ignored (LANG=", Sys.getenv("LANG"), " is not installed?)")
+m <- tryCatch(log(-1), warning = conditionMessage)
+if (!is.character(m)) stop("log(-1) gave no warning")
+if (identical(m, "NaNs produced") != (want == "english"))
+    stop("with LANGUAGE=", Sys.getenv("LANGUAGE"), " (locale ", loc, ") log(-1) warns '", m, "': wanted ",
+         if (want == "english") "R's English text, 'NaNs produced'" else "a translation of it")
+cat("LANGUAGE=", Sys.getenv("LANGUAGE"), " (locale ", loc, "): log(-1) warns '", m, "'\n", sep = "")
+RCODE
+  msg_env=(LANGUAGE=de)
+  if [ "$OS" != windows ]; then
+    all_locales="$(locale -a 2> /dev/null || true)"
+    msg_locale="$(printf '%s\n' "$all_locales" | grep -E -i '^en_US\.utf-?8$' | sed -n 1p || true)"
+    [ -n "$msg_locale" ] ||
+      msg_locale="$(printf '%s\n' "$all_locales" | grep -E -i '^[a-z]{2,3}_[a-z]{2}\.utf-?8$' | sed -n 1p || true)"
+    if [ -n "$msg_locale" ]; then
+      msg_env+=(LANG="$msg_locale")
+    else
+      msg_env=()
+      cannot_check "this machine has no UTF-8 locale but C's (locale -a), and gettext ignores LANGUAGE in the C locale: R's messages with and without the translations add-on are not checked"
+    fi
+  fi
+  # tree_r <dir> [VAR=value...] -- <Rscript's arguments>: the Rscript of
+  # the tree extracted into <dir> (<dir>/R-<ver>-zig), run in $VERIFY_DIR
+  # under the clean environment of the checks here (unix env -i and
+  # PATH=/usr/bin:/bin; Windows its bin\x64 and System32), with the
+  # variables added.
+  tree_r() {
+    local d="$1" vars=() bin
+    shift
+    while [ "$1" != -- ]; do vars+=("$1"); shift; done
+    shift
+    if [ "$OS" = windows ]; then
+      bin="$d/$TOP/$RH/bin$RARCH"
+      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${vars[@]}" PATH="$bin:$sys32" "$bin/Rscript.exe" --vanilla "$@")
+    else
+      (cd "$VERIFY_DIR" && env -i "${base_env[@]}" "${vars[@]}" PATH=/usr/bin:/bin "$d/$TOP/bin/Rscript" --vanilla "$@")
+    fi
+  }
+  # msg_check <dir> english|translated: msg.R with that tree's R; nothing
+  # where no locale lets it check (above)
+  msg_check() {
+    [ "${#msg_env[@]}" -gt 0 ] || return 0
+    tree_r "$1" "${msg_env[@]}" -- msg.R "$2"
+  }
+  tree_r "$VERIFY_DIR" -- addon.R base ||
+    { echo "error: ${base##*/} alone is not R without its add-ons: capabilities(), pdf(), a cairo device's error naming r-zig-graphics, or library(tcltk) (above; patch 0028)" >&2; exit 1; }
+  msg_check "$VERIFY_DIR" english ||
+    { echo "error: ${base##*/} alone has no translations, but a warning's message under LANGUAGE=de is not R's English text" >&2; exit 1; }
+  if [ "$OS" = windows ]; then
+    echo "== the base alone: capabilities() cairo and tcltk FALSE, png, jpeg, tiff, NLS, ICU and libcurl TRUE; pdf(), png(), jpeg() and tiff() draw; svg() and png(type = \"cairo\") stop naming r-zig-graphics; library(tcltk) fails; messages English under LANGUAGE=de"
+  else
+    echo "== the base alone: capabilities() png, jpeg, tiff, cairo and tcltk FALSE, NLS, ICU and libcurl TRUE; pdf() draws; png() and svg() stop naming r-zig-graphics; library(tcltk) fails${msg_locale:+; messages English under LANGUAGE=de ($msg_locale)}"
+  fi
 
   # No empty element, the current directory, in the search paths of the
   # moved R (SEC-1): the loader's (linux LD_LIBRARY_PATH, macOS
@@ -657,7 +856,10 @@ RCODE
     echo "== no empty element in the moved R's $ldv and PATH, each unset or set (SEC-1)"
   fi
 
-  # Fonts (every variant but minimal, which has no cairo; PHASE8 open
+  # Fonts, with the graphics add-on: fonts_check <dir>, which scenario 1b
+  # runs on the tree extracted into <dir>, the base and that add-on (the
+  # base alone has no cairo device, no font and no configuration; until
+  # build 19 this ran here, on every variant but minimal; PHASE8 open
   # points D a, G a): svg() draws text in the generic families with no
   # fontconfig error. unix: R's cairo module makes the tree's
   # etc/fonts/fonts.conf, then its conf.d, fontconfig's configuration when
@@ -674,8 +876,9 @@ RCODE
   # which it only scans, does not count (round 5's omega run). macOS
   # too, with no PANGOCAIRO_BACKEND: R's cairo module draws the bundled
   # fonts with pango's fontconfig font map there (patch 0021, B16-D40),
-  # where pango drew through CoreText and never loaded fontconfig. Windows: R
-  # picks its fonts through Win32 and the tree ships no configuration.
+  # where pango drew through CoreText and never loaded fontconfig. Windows
+  # (winCairo.dll's pango text reads the tree's etc/fonts too since wave
+  # 18, patch 0025): no trace is read here, the fonts' names are checked.
   # The bundled fonts (patch 0021; b16 T8, N15-33): cairo_pdf() embeds
   # sans, serif and mono (and sans-serif, monospace) as Liberation Sans,
   # Serif and Mono, the font names in the PDF's font dictionaries, on
@@ -706,7 +909,13 @@ RCODE
   # then; Windows' GDI png() draws "" and "sans" on each page alike, in
   # the state of the last device open, also after a flip with no device
   # opened since.
-  if [ "$VARIANT" != minimal ]; then
+  fonts_check() {
+    local rhd="$1/$TOP/$RH" bindir rscript
+    if [ "$OS" = windows ]; then
+      bindir="$rhd/bin$RARCH"; rscript="$bindir/Rscript.exe"
+    else
+      bindir="$1/$TOP/bin"; rscript="$bindir/Rscript"
+    fi
     cat > "$VERIFY_DIR/fonts.R" <<'RCODE'
 mode <- commandArgs(TRUE)[1L] # "bundled" or "system"
 sysf <- commandArgs(TRUE)[2L] # the system run's svg() sans glyphs
@@ -884,14 +1093,14 @@ for (v in c("FONTCONFIG_PATH", "FONTCONFIG_FILE"))
 cat("fonts OK (", mode, "): no fontconfig variable in R's environment\n", sep = "")
 RCODE
     if [ "$OS" = windows ]; then
-      runs=("$RSCRIPT")
+      runs=("$rscript")
       fonts_how="Rscript.exe"
-      fonts_env=(PATH="$R_BINDIR:$sys32")
+      fonts_env=(PATH="$bindir:$sys32")
     else
-      runs=("$RSCRIPT" "$RHD/bin/Rscript")
+      runs=("$rscript" "$rhd/bin/Rscript")
       fonts_how="<top>/bin/Rscript and lib/R/bin/Rscript, the tree's fonts.conf loaded by R's cairo module"
       fonts_env=(PATH=/usr/bin:/bin)
-      fc_want="$(cd "$RHD/../../etc/fonts" && pwd -P)"
+      fc_want="$(cd "$rhd/../../etc/fonts" && pwd -P)"
     fi
     # the system run first: its svg() sans glyphs are the bundled run's
     # reference with the switch on (both runs of each Rscript compare)
@@ -916,7 +1125,7 @@ RCODE
       done
     done
     echo "== fonts verified: svg() text in sans, serif and mono, no fontconfig error; cairo_pdf() embeds Liberation Sans, Serif and Mono for the generic families$([ "$OS" != windows ] || echo ", the GDI devices draw them"), and with R_ZIG_SYSTEM_FONTS=true upstream's fonts; the switch live in a session both ways, svg() with it on drawing the glyphs of a session that never had the bundled fonts, and on devices already open ($fonts_how)"
-  fi
+  }
 
   # The build tools first on PATH at run time (B25, C27), with the base
   # alone, where the directory does not exist yet (harmless: the host's make,
@@ -1181,17 +1390,19 @@ RCODE
   # makes it env.sh's prefix): R-only packages one at a time and with
   # Ncpus = 2, a binary package, the install preflight stopping a compiled
   # package with rzig's compilers text, R CMD config CC answered with no
-  # make and no sh (rzig, patch 0010), Windows tcltk from R_HOME/Tcl, no temp leftovers,
+  # make and no sh (rzig, patch 0010), no temp leftovers,
   # linux under strace. It works on a copy of the base as extracted, rzig
-  # included (B26).
-  R_INSTALL_PREFIX="$BUNDLE_DIR" bash "$(dirname "$0")/hermetic-check.sh"
+  # included (B26). unix here, on the base alone. Windows in scenario 1b,
+  # on the base with the tcltk add-on: hermetic-check.sh loads tcltk from
+  # R_HOME/Tcl there, which the base alone has not.
+  [ "$OS" = windows ] || R_INSTALL_PREFIX="$BUNDLE_DIR" bash "$(dirname "$0")/hermetic-check.sh"
 
   # The recommended packages' archive over the base (b15-release SR1):
   # recipe/test-recommended.R (R's 15, each loaded, one computation per
   # family of compiled code) with the extracted R, under the clean
   # environment of the checks above (Windows: bin\x64 and System32 on
-  # PATH) and no group. Their files go again after, so scenarios 2-4 see
-  # the base alone as before.
+  # PATH), no group and no add-on. Their files go again after, so
+  # scenarios 2-4 see the base alone as before.
   if [ -n "$recommended" ]; then
     extract "$recommended" "$lists/recommended"
     rec_test="$ROOT/recipe/test-recommended.R"
@@ -1208,8 +1419,60 @@ RCODE
     done
     echo "== recommended packages verified over the base alone: ${recommended##*/}"
   fi
+
+  # --- Scenario 1b: each add-on over the base -------------------------------
+  # One add-on at a time (runtime-capabilities RC-D4, RC-D6): the base
+  # archive again and that add-on's alone, extracted by the same tools
+  # into a directory of their own, so the directory of scenarios 1 to 4
+  # stays the base alone. addon.R (above): exactly what the add-on brings
+  # appears in capabilities() and works, the rest stays as the base has
+  # it. graphics: png(), jpeg(), tiff(), svg() and cairo_pdf() each draw
+  # a file (Windows also png(type = "cairo")), then the fonts
+  # (fonts_check), and R's messages stay English. translations: under
+  # LANGUAGE=de a warning's message is no longer the English one, and no
+  # device or Tcl came with it. tcltk: Tcl 8.6 runs from the tree's
+  # script library; Windows then runs hermetic-check.sh on this tree
+  # (scenario 1 runs it on unix's base). An add-on this loop does not
+  # know is an error: a new row of zigbuild/addons.tsv needs its check.
+  # Each tree goes after its checks, to keep TMPDIR's use low.
+  echo "== scenario 1b: each add-on over the base"
+  for addon in $ADDONS; do
+    case "$addon" in
+      graphics | translations | tcltk) ;;
+      *) echo "error: no check here for the add-on '$addon' of zigbuild/addons.tsv (scenario 1b, addon.R)" >&2; exit 1 ;;
+    esac
+    ad="$VERIFY_DIR/addon-$addon"
+    aa="$(addon_archive "$addon")"
+    mkdir -p "$ad"
+    extract "$base" "$lists/base" "$ad"
+    extract "$aa" "$lists/addon-$addon" "$ad"
+    tree_r "$ad" -- addon.R "$addon" ||
+      { echo "error: ${aa##*/} over the base does not bring the $addon add-on and nothing else: capabilities(), the devices or Tcl (above; patch 0028)" >&2; exit 1; }
+    case "$addon" in
+      graphics)
+        msg_check "$ad" english ||
+          { echo "error: ${aa##*/} over the base: a warning's message under LANGUAGE=de is not R's English text, with no translations add-on" >&2; exit 1; }
+        fonts_check "$ad"
+        echo "== the graphics add-on over the base: capabilities() png, jpeg, tiff and cairo TRUE, tcltk FALSE; png(), jpeg(), tiff(), svg() and cairo_pdf() each draw a file; the fonts (above)"
+        ;;
+      translations)
+        msg_check "$ad" translated ||
+          { echo "error: ${aa##*/} over the base: a warning's message under LANGUAGE=de is still R's English text" >&2; exit 1; }
+        echo "== the translations add-on over the base: capabilities() as the base's${msg_env[0]:+; under LANGUAGE=de the message of a warning is translated}"
+        ;;
+      tcltk)
+        msg_check "$ad" english ||
+          { echo "error: ${aa##*/} over the base: a warning's message under LANGUAGE=de is not R's English text, with no translations add-on" >&2; exit 1; }
+        [ "$OS" != windows ] || R_INSTALL_PREFIX="$ad/$TOP" bash "$(dirname "$0")/hermetic-check.sh"
+        echo "== the tcltk add-on over the base: capabilities() tcltk TRUE, cairo FALSE; library(tcltk) loads and Tcl 8.6 runs from the tree's script library$([ "$OS" != windows ] || echo "; hermetic-check.sh on this tree")"
+        ;;
+    esac
+    # (Windows may refuse the removal for a moment after R ran there,
+    # b15-release F73: the tree then goes with $VERIFY_DIR)
+    rm -rf "$ad" 2> /dev/null || echo "   note: ${ad##*/} not removed now; it goes with $VERIFY_DIR"
+  done
 else
-  echo "   note: scenario 1 (the base alone) runs in the toolchain pass only: it passes no zig (PHASE5 open point S)"
+  echo "   note: scenarios 1 and 1b (the base alone, each add-on over it) run in the toolchain pass only: they pass no zig (PHASE5 open point S)"
 fi
 
 # --- Scenario 2: base + compilers -------------------------------------------
@@ -1217,6 +1480,16 @@ extract "${archives[1]}" "$lists/compilers"
 echo "== scenario 2: base + compilers"
 mk="$RHD/etc/Makeconf"
 [ "$OS" != windows ] || mk="$RHD/etc$RARCH/Makeconf"
+# Makeconf offers OpenMP to packages, C and Fortran, on every platform:
+# there is one R, built with it (runtime-capabilities RC-D4; until build
+# 19 the minimal variant offered none, and its checks, that openmp/ is
+# then left alone, went with it). The OpenMP checks below run where
+# Makeconf offers it, so a Makeconf that offers none stops here and
+# none of them is skipped.
+for v in SHLIB_OPENMP_CFLAGS SHLIB_OPENMP_FFLAGS; do
+  grep -Eq "^$v = *-" "$mk" ||
+    { echo "error: $mk offers no OpenMP ($v names no flag): every r-zig R offers it to packages, in C and in Fortran" >&2; exit 1; }
+done
 # The PATH of the check mode and of the compiles below that need nothing
 # but the compilers: unix /usr/bin:/bin, Windows bin\x64 and System32.
 if [ "$OS" = windows ]; then chk_path="$R_BINDIR:$sys32"; else chk_path=/usr/bin:/bin; fi
@@ -1454,8 +1727,8 @@ echo "== zig-fc's commands: TC/flang compiles with -fintrinsic-modules-path ${mo
 # expanded by $FC -E from TC/flang's module directory, the one the flag
 # names (on macOS the bare driver's default has none, CP2); a Fortran
 # INCLUDE 'omp_lib.h', which flang's -E leaves in place for the
-# compile (phase 6 step 3's measurement), compiles. Every flavor:
-# omp_lib.h is in the one module directory (B40's Fortran limit, U).
+# compile (phase 6 step 3's measurement), compiles: omp_lib.h is in
+# TC/flang's one module directory (B40, open point U).
 printf '%s\n' '      subroutine ic(n)' '      implicit none' '#include "omp_lib.h"' '      integer n' '      n = omp_get_max_threads()' '      end' > "$fx/inc_cpp.F"
 printf '%s\n' 'subroutine io(n)' '  implicit none' "  include 'omp_lib.h'" '  integer, intent(out) :: n' '  n = omp_get_max_threads()' 'end subroutine io' > "$fx/inc_omp.f90"
 (cd "$fx" && env -i "${base_env[@]}" "${zig_env[@]}" PATH="$chk_path" "$fc" -E inc_cpp.F > inc_cpp.i 2> inc.log &&
@@ -1804,7 +2077,7 @@ sn_loads sourceCpp "$sn/cxx" "{dyn.load('sourceCpp_1.$SO'); .Call('rp') == 6L}"
 sn_shapes="$sn_shapes, sourceCpp"
 
 # inline's and knitr's Fortran, where FLIBS names the static flang
-# runtime (every flavor's Makeconf), with TC/flang and no flang on PATH
+# runtime (every platform's Makeconf), with TC/flang and no flang on PATH
 if grep -q '^FLIBS = .*flang_rt' "$mk"; then
   mkdir -p "$sn/fortran"
   cat > "$sn/fortran/fs.f" <<'FORTRAN'
@@ -2406,37 +2679,18 @@ FORTRAN
 
   # OpenMP's compile-time files are the compilers group's openmp/
   # (feat-standalone-toolchain B22), which rzig counts as one more
-  # environment where the base has the libomp runtime it is for (B40):
-  # where Makeconf offers OpenMP (slim, full), every compile gets
-  # -I<R_HOME>/bin/toolchain/openmp/include, at rzig's own resolved
-  # path. minimal has no libomp, so openmp/ is there but never used: no
-  # -I into it, and a flagless #include <omp.h> (data.table's probe)
-  # finds no header, as minimal's empty SHLIB_OPENMP_* say, rather than
-  # one whose -lomp link would fail.
+  # environment where the base has the libomp runtime it is for (B40),
+  # as every base has (Makeconf offers OpenMP: checked at scenario 2's
+  # start): every compile gets -I<R_HOME>/bin/toolchain/openmp/include,
+  # at rzig's own resolved path.
   omp_inc="$(cd "$TC" && pwd -P)/openmp/include"
   [ -f "$omp_inc/omp.h" ] || { echo "error: no omp.h in $omp_inc: the compilers archive holds openmp/ (B22)" >&2; exit 1; }
   argv="$(cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" RZIG_PRINT_ARGV=1 "$cc" -fopenmp -c a.c)"
-  if grep -q '^SHLIB_OPENMP_CFLAGS = *-' "$mk"; then
-    printf '%s\n' "$argv" | grep -qxF -- "-I$omp_inc" ||
-      { printf '%s\n' "$argv" >&2; echo "error: a -fopenmp compile lacks -I$omp_inc, the compilers group's OpenMP headers (B40: the base has libomp)" >&2; exit 1; }
-    echo "== OpenMP headers from the compilers group: -I<R_HOME>/bin/toolchain/openmp/include"
-  else
-    if printf '%s\n' "$argv" | grep -q 'toolchain/openmp'; then
-      printf '%s\n' "$argv" >&2
-      echo "error: $FLAVOR offers no OpenMP, but a -fopenmp compile gets the compilers group's openmp/ (B40: only with the base's libomp)" >&2
-      exit 1
-    fi
-    printf '%s\n' '#include <omp.h>' 'int ompprobe(void) { return 0; }' > "$pkg_dir/nomp.c"
-    if (cd "$pkg_dir" && env -i "${base_env[@]}" PATH="$pkg_path" "${zig_env[@]}" "$cc" -c nomp.c -o nomp.o) > "$pkg_dir/nomp.log" 2>&1; then
-      echo "error: $FLAVOR offers no OpenMP, but a flagless #include <omp.h> compiled (B40)" >&2
-      exit 1
-    fi
-    grep -q 'omp\.h' "$pkg_dir/nomp.log" ||
-      { cat "$pkg_dir/nomp.log" >&2; echo "error: the flagless #include <omp.h> failed, but not for want of omp.h" >&2; exit 1; }
-    echo "== $FLAVOR: the compilers group's openmp/ is there and unused (B40): no -I into it, a flagless #include <omp.h> finds no header"
-  fi
+  printf '%s\n' "$argv" | grep -qxF -- "-I$omp_inc" ||
+    { printf '%s\n' "$argv" >&2; echo "error: a -fopenmp compile lacks -I$omp_inc, the compilers group's OpenMP headers (B40: the base has libomp)" >&2; exit 1; }
+  echo "== OpenMP headers from the compilers group: -I<R_HOME>/bin/toolchain/openmp/include"
 
-  # OpenMP (slim, full): omp.h from the compilers group's openmp/ and the
+  # OpenMP: omp.h from the compilers group's openmp/ and the
   # base's vendored libomp, no rpath, nothing from the build env.
   # Makeconf's CPPFLAGS and LDFLAGS are empty (F3b), so these build only
   # through the -I and -L rzig adds. Three ways packages ask: R's
@@ -2484,7 +2738,7 @@ FORTRAN
     echo "== compiled package verified: OpenMP (SHLIB_OPENMP_CFLAGS, PKG_LIBS = -lomp) links libomp, no rpath, loads (R CMD INSTALL, rzig build)"
   fi
 
-  # Fortran OpenMP, wherever Makeconf offers it (slim, full): `use
+  # Fortran OpenMP, which Makeconf offers on every platform: `use
   # omp_lib` compiles against TC/flang's omp_lib.mod (flang-rt-zig's,
   # LLVM 23, the release of the llvm-openmp pixi.toml pins; zig-fc's
   # modules flag), and the package links the tree's libomp through rzig, as the C
@@ -2493,13 +2747,10 @@ FORTRAN
   # the link, which the C compiler does (fomp); and USE_FC_TO_LINK with
   # $(SHLIB_OPENMP_FFLAGS) on both, zig-fc linking (fompfc). FOMP_R
   # checks that a parallel region ran on two of libomp's threads; the
-  # load runs with /usr/bin:/bin.
-  # Where Makeconf offers none (minimal, B40), B40's Fortran limit
-  # instead (PHASE6 open point U, Cg1): omp_lib.mod is in TC/flang's one
-  # module directory, so `use omp_lib` compiles, and a program's link
-  # with -fopenmp fails on an undefined omp_ or __kmpc_ symbol, there
-  # being no libomp in the base (no new rzig message: the link's own
-  # error is the record).
+  # load runs with /usr/bin:/bin. (Until build 19 the minimal variant,
+  # whose Makeconf offered none, was held to B40's Fortran limit here,
+  # PHASE6 open point U: `use omp_lib` compiled and the link failed for
+  # want of libomp. No base is without libomp now.)
   if grep -q '^SHLIB_OPENMP_FFLAGS = *-' "$mk"; then
     fomp_src "$pkg_dir"
     for d in fomp fompfc; do
@@ -2536,25 +2787,13 @@ FORTRAN
     done
     shape_load fomp 'loadNamespace("fompfc", lib.loc = "lib"); for (d in c("fomp", "fompfc")) { r <- .Fortran("fompn", n = 0L, t = 0L, s = 0L, PACKAGE = d); stopifnot(r$n >= 1L, r$t == 2L, r$s == 5050L); cat(d, ": omp_get_max_threads() =", r$n, "; a num_threads(2) region ran on", r$t, "threads\n") }'
     echo "== compiled package verified: Fortran OpenMP, linked by the C compiler and by zig-fc, links the tree's libomp, no rpath, loads (R CMD INSTALL, rzig build)"
-  else
-    printf '%s\n' 'program ompf' '  use omp_lib' '  implicit none' '  print *, omp_get_max_threads()' 'end program ompf' > "$pkg_dir/ompf.f90"
-    (cd "$pkg_dir" && env -i "${base_env[@]}" "${zig_env[@]}" PATH=/usr/bin:/bin "$fc" -fopenmp -c ompf.f90 -o ompf.o) > "$pkg_dir/ompf.log" 2>&1 ||
-      { cat "$pkg_dir/ompf.log" >&2; echo "error: $FLAVOR: \$FC -fopenmp -c of a 'use omp_lib' program failed: omp_lib.mod is in TC/flang's module directory on every flavor (B40, open point U)" >&2; exit 1; }
-    rc=0
-    (cd "$pkg_dir" && env -i "${base_env[@]}" "${zig_env[@]}" PATH=/usr/bin:/bin "$fc" -fopenmp -o ompf ompf.f90) > "$pkg_dir/ompf.log" 2>&1 || rc=$?
-    if [ "$rc" = 0 ] || ! grep -Eq 'undefined.*(omp_|__kmpc_)' "$pkg_dir/ompf.log"; then
-      cat "$pkg_dir/ompf.log" >&2
-      echo "error: $FLAVOR offers no OpenMP, but \$FC -fopenmp -o ompf ompf.f90 (use omp_lib) exited $rc without naming an undefined omp_ or __kmpc_ symbol (B40's Fortran limit, open point U)" >&2
-      exit 1
-    fi
-    echo "== B40's Fortran limit: use omp_lib compiles, the link fails without libomp (as decided): $(grep -Em1 'undefined.*(omp_|__kmpc_)' "$pkg_dir/ompf.log")"
   fi
 
   # rzig never reads CONDA_PREFIX (F3b): an activated env R is not
   # installed in adds nothing. Two decoys: the env this check runs in
   # (real headers and libraries, a conda-meta) and a poisoned one
-  # (#error in omp.h and zlib.h, junk libraries). The C++ package, and the
-  # OpenMP one where the tree has OpenMP, rebuild with each as
+  # (#error in omp.h and zlib.h, junk libraries). The C++ package and the
+  # OpenMP one rebuild with each as
   # CONDA_PREFIX, through make and through rzig build (the OpenMP one
   # includes omp.h, so an -I into the decoy fails its compile)
   # [tests-T8]: no rpath, and rzig's command lines name neither.
@@ -2596,7 +2835,7 @@ FORTRAN
     fi
     printf '%s\n' "$argv" | grep -qxF -- "-L$(cd "$BUNDLE_DIR" && pwd -P)/lib" || { printf '%s\n' "$argv" >&2; echo "error: rzig's link lines lack the tree's -L" >&2; exit 1; }
   done
-  echo "== CONDA_PREFIX ignored: the C++ package and, where offered, the OpenMP one (each through make and through rzig build) build with a poisoned and with the build env as CONDA_PREFIX, no rpath, and rzig's command lines name neither"
+  echo "== CONDA_PREFIX ignored: the C++ package and the OpenMP one (each through make and through rzig build) build with a poisoned and with the build env as CONDA_PREFIX, no rpath, and rzig's command lines name neither"
 fi
 
 # btMany (feat-win-link-fixes item 1): a package of 300 C sources with
@@ -2960,8 +3199,8 @@ RCODE
     { cat "$tw/cmake-ar.log" >&2; echo "error: CMake's archiver: rzig's ar.exe and ranlib.exe beside gcc.exe did not make a static library with PATH = System32" >&2; exit 1; }
   echo "== CMake's archiver beside CC: ar.exe and ranlib.exe are rzig, and make a static library with PATH = System32"
 
-  # OpenMP for packages, with the groups: where etc/x64/Makeconf offers
-  # SHLIB_OPENMP_*FLAGS (slim and full, which also have OpenMP inside R
+  # OpenMP for packages, with the groups: etc/x64/Makeconf offers
+  # SHLIB_OPENMP_*FLAGS (every R does, and has OpenMP inside R too,
   # since 2026-11-14), the compilers group carries llvm-openmp's
   # omp.h and libomp.lib (TC/openmp/, B22) and the base libomp.dll
   # (R_HOME/bin/x64, the build's vendor step's), which makes rzig count openmp/
@@ -3564,7 +3803,9 @@ fi
 echo "== extras verified: under R CMD rzig's check finds TC/cmake/bin/cmake; cmkpkg's configure builds its static library with it, and the package installs and loads"
 
 # --- Scenario 5: extracted by the OS's own tools, into a non-ASCII path, moved
-# (b15-release SR5; the toolchain pass only): every archive again, with
+# (b15-release SR5; the toolchain pass only): every archive again, the
+# add-ons' too (the whole R: the one place where all of them are in one
+# directory, and where the OS's extractors read them), with
 # the extractors the README names, the OS's /usr/bin/tar on linux and
 # macOS, on Windows System32's tar.exe for the .zip files and R's own
 # untar(tar = "internal") for the compilers' .tar.xz, into a root whose
@@ -3572,7 +3813,10 @@ echo "== extras verified: under R CMD rzig's check finds TC/cmake/bin/cmake; cmk
 # scripts/relocate-check.R, run by the R extracted there, builds and
 # loads packages (rzig build, a Makevars rule through make, a Fortran R
 # CMD SHLIB), the root is renamed, and the R there loads them again and
-# builds one more. A space in the path is R's own documented limit
+# builds one more; then its capabilities() has every add-on's answer
+# (addon.R all: jpeg, png, tiff, tcltk, cairo, NLS, ICU and libcurl
+# TRUE, as the tree the build installed).
+# A space in the path is R's own documented limit
 # (R-admin, "Installing R under Unix-alikes" and "Installing R under
 # Windows"), measured by hand, not here (b15-release PLAN.md, UD9).
 # Windows: each archive's longest member path under the top directory
@@ -3585,20 +3829,20 @@ if [ "$pass" = toolchain ]; then
   rl_root="$VERIFY_DIR/${rl_names[0]}"
   rl_moved="$VERIFY_DIR/${rl_names[1]}"
   mkdir -p "$rl_root"
-  rl_archives=("$base" ${recommended:+"$recommended"} "${archives[@]:1}")
+  rl_archives=("$base" "${addon_archives[@]}" ${recommended:+"$recommended"} "${archives[@]:1}")
   # relocate_r <root> <phase>: relocate-check.R with the R under <root>;
-  # unix with a UTF-8 locale, as a shell that shows such a path has: in
-  # the C locale R's system2() stops on a non-ASCII command ("unable to
-  # translate ... to UTF-8", R's own, b15-release PLAN.md)
+  # unix with a UTF-8 locale ($rl_utf8), as a shell that shows such a
+  # path has: in the C locale R's system2() stops on a non-ASCII command
+  # ("unable to translate ... to UTF-8", R's own, b15-release PLAN.md)
+  rl_utf8=C.UTF-8
+  [ "$OS" != macos ] || rl_utf8=en_US.UTF-8
   relocate_r() {
     if [ "$OS" = windows ]; then
       local bin="$1/$TOP/$RH/bin$RARCH"
       env -i "${base_env[@]}" PATH="$bin:$sys32" "$bin/Rscript.exe" --vanilla \
         "$(cygpath -m "$ROOT/scripts/relocate-check.R")" "$(cygpath -m "$1")" "$2"
     else
-      local utf8=C.UTF-8
-      [ "$OS" != macos ] || utf8=en_US.UTF-8
-      env -i "${base_env[@]}" LANG="$utf8" PATH=/usr/bin:/bin "$1/$TOP/bin/Rscript" --vanilla \
+      env -i "${base_env[@]}" LANG="$rl_utf8" PATH=/usr/bin:/bin "$1/$TOP/bin/Rscript" --vanilla \
         "$ROOT/scripts/relocate-check.R" "$1" "$2"
     fi
   }
@@ -3669,8 +3913,11 @@ if [ "$pass" = toolchain ]; then
   tree_retry "$rl_root" mv "$rl_root" "$rl_moved"
   relocate_r "$rl_moved" moved ||
     { echo "error: relocate-check.R failed after ${rl_names[0]} was renamed ${rl_names[1]}" >&2; exit 1; }
+  if [ "$OS" = windows ]; then rl_env=(); else rl_env=(LANG="$rl_utf8"); fi
+  tree_r "$rl_moved" "${rl_env[@]}" -- addon.R all ||
+    { echo "error: with every add-on's archive extracted (in ${rl_names[1]}), capabilities() does not have every add-on's answer (above)" >&2; exit 1; }
   tree_retry "$rl_moved" rm -rf "$rl_moved"
-  echo "== scenario 5 verified: the OS's extractors, a non-ASCII root (${rl_names[0]}), packages built there (rzig build, make, Fortran R CMD SHLIB) load after a move (${rl_names[1]}), where one more builds"
+  echo "== scenario 5 verified: the OS's extractors, a non-ASCII root (${rl_names[0]}), packages built there (rzig build, make, Fortran R CMD SHLIB) load after a move (${rl_names[1]}), where one more builds; capabilities() with every add-on extracted"
 fi
 
 # The build pass (feat-standalone-toolchain phase 5, PHASE5 open point F):
@@ -3679,9 +3926,9 @@ fi
 # pass's directory goes first, so the two never take TMPDIR's space at
 # once, and the build pass's result is the script's: the log's last
 # "verified" line is the last pass that ran (Cc4).
-scenarios="the base alone, + compilers, + build-tools, + extras, moved"
-[ "$pass" = toolchain ] || scenarios="+ compilers, + build-tools, + extras (the base alone in the toolchain pass)"
-echo "== standalone archives verified ($OS/$FLAVOR, the $pass pass: zig from $pass_what, $SECONDS s): $scenarios"
+scenarios="the base alone, each add-on over the base ($ADDONS), + compilers, + build-tools, + extras, moved"
+[ "$pass" = toolchain ] || scenarios="+ compilers, + build-tools, + extras (the base alone and the add-ons in the toolchain pass)"
+echo "== standalone archives verified ($OS, the $pass pass: zig from $pass_what, $SECONDS s): $scenarios"
 if [ -n "$build_pass" ]; then
   rm -rf "$VERIFY_DIR"; trap - EXIT
   exec bash "$0" build

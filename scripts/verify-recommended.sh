@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks of the recommended packages' tree (zig-recommended.sh; env.sh's
 # RECOMMENDED_PREFIX), what r-zig-recommended and the standalone
-# recommended archive ship, against the flavor's R tree, the base it is
+# recommended archive ship, against the R tree, the base it is
 # installed over (feat-recommended-packages PLAN.md):
 #   - it holds R_HOME/library/<pkg>/ for R's 15 recommended packages and
 #     nothing else (no lock directory, no build root);
@@ -36,7 +36,7 @@ LIB="$TREE/$RH/library"
 test -d "$LIB" || { echo "error: no library at $LIB: run 'pixi run recommended' first" >&2; exit 1; }
 test -d "$BASE/$RH" || { echo "error: no R tree at $BASE: run 'pixi run build' first" >&2; exit 1; }
 TREE="$(cd "$TREE" && pwd)"; LIB="$TREE/$RH/library"
-echo "== verifying the recommended packages in $TREE over $BASE ($OS/$FLAVOR)"
+echo "== verifying the recommended packages in $TREE over $BASE ($OS)"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -179,4 +179,4 @@ echo "== no build path: $(find "$LIB" -type f | wc -l | tr -d ' ') files, $(find
 (cd "$WORK" && R_LIBS="$(r_path "$LIB")" R_LIBS_USER=NULL R_LIBS_SITE=NULL R_ENVIRON_USER="$(r_path "$WORK/none")" R_PROFILE_USER="$(r_path "$WORK/none")" \
   "$rscript" "$(r_path "$ROOT/recipe/test-recommended.R")") ||
   { echo "error: recipe/test-recommended.R failed against $LIB" >&2; exit 1; }
-echo "== recommended packages verified ($OS/$FLAVOR)"
+echo "== recommended packages verified ($OS)"
