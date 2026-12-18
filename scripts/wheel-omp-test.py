@@ -321,13 +321,17 @@ def torch_runtime():
 
 def sklearn_runtime():
     """scikit-learn, whose macOS wheel bundles an LLVM libomp: KMeans'
-    OpenMP loops split two well separated clouds exactly."""
+    OpenMP loops split two well separated clouds exactly. The clouds'
+    centres are 6 apart in each of 8 dimensions, 17 standard deviations:
+    no point of 60000 is nearer the other centre. At 3 apart (8.5) one
+    was, with numpy 2.5.5's stream, and KMeans rightly gave 29999 and
+    30001 with no R loaded (osx-64 and osx-arm64, 2026-12-18)."""
     import numpy
     import sklearn
     from sklearn.cluster import KMeans
     rng = numpy.random.default_rng(0)
     x = rng.normal(size=(60000, 8))
-    x[:30000] += 3
+    x[:30000] += 6
 
     def run() -> bool:
         labels = KMeans(n_clusters=2, n_init=2, random_state=0).fit(x).labels_
