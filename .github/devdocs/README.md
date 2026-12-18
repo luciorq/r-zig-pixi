@@ -47,6 +47,12 @@ which are history.
 
 ## Branch records, newest first
 
+### Reviews (no build)
+
+| Directory | Topic |
+| --- | --- |
+| `feat-wasm/` | R on WebAssembly: what webR and emscripten-forge's R do, what r-zig would need (Emscripten stays the linker; our flang has no wasm target), where the three could share one patch set, one ABI and one package build path; toolchain checks of 2026-12-15; what the most restrictive target teaches the six (T1 to T14: abilities instead of OS names, each change proved by an unchanged tree); six decisions (all (a), 2026-12-15); spike W1 and W1.5 (R 4.6.2 built for emscripten-wasm32 from our source lists, run in node and Firefox with 22 CRAN packages and R's regression tests, next to emscripten-forge's packages; W-F10 on). Also `ZIG_URGENT_MILESTONE.md` and `ZIG_0_18_MILESTONE.md`: what Zig's "Urgent" (32349) and "0.18.0" (75630) milestones, read 2026-12-15, could change in r-zig |
+
 ### Build 18 (in progress)
 
 | Directory | Topic |
