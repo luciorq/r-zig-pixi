@@ -26,6 +26,7 @@
 //! each one's dependencies come before it, or are in the native library
 //! already.
 const std = @import("std");
+const builtin = @import("builtin");
 const mem = std.mem;
 const Io = std.Io;
 const Ctx = @import("Ctx.zig");
@@ -400,16 +401,21 @@ test "checkLibs: wasm libraries only, and at least one" {
 }
 
 test "copyTree: files with their mode, directories, links" {
+    // a Windows host: no unix mode, and a link needs a privilege (a cross
+    // rzig runs on linux-64, targets.cross_host; S11-F44)
+    const posix = builtin.os.tag != .windows;
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
     defer f.deinit();
     try f.tmp.dir.createDirPath(testing.io, "a/R/sub");
     try f.tmp.dir.writeFile(testing.io, .{ .sub_path = "a/DESCRIPTION", .data = "Package: a\n" });
     try f.tmp.dir.writeFile(testing.io, .{ .sub_path = "a/R/sub/x", .data = "x", .flags = .{ .permissions = .executable_file } });
-    try f.tmp.dir.symLink(testing.io, "DESCRIPTION", "a/link", .{});
+    if (posix) try f.tmp.dir.symLink(testing.io, "DESCRIPTION", "a/link", .{});
     try copyTree(&f.ctx, f.path("a"), f.path("b"));
     var buf: [64]u8 = undefined;
     try testing.expectEqualStrings("Package: a\n", try f.tmp.dir.readFile(testing.io, "b/DESCRIPTION", &buf));
+    try testing.expectEqualStrings("x", try f.tmp.dir.readFile(testing.io, "b/R/sub/x", &buf));
+    if (!posix) return;
     const st = try f.tmp.dir.statFile(testing.io, "b/R/sub/x", .{});
     try testing.expect(st.permissions.toMode() & 0o100 != 0);
     const n = try f.tmp.dir.readLink(testing.io, "b/link", &buf);

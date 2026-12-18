@@ -34,6 +34,7 @@
 //! in a zig-libs/<triple> (zig-libs/wasm32-emscripten) that
 //! environment.list gives for this target.
 const std = @import("std");
+const builtin = @import("builtin");
 const mem = std.mem;
 const Ctx = @import("Ctx.zig");
 const cmdline = @import("cmdline.zig");
@@ -160,6 +161,11 @@ pub fn modulesDir(ctx: *Ctx) !?[]const u8 {
 const testing = std.testing;
 const testutil = @import("testutil.zig");
 
+/// The tests' PATH lookups (find_zig.onPath) as on the cross rzig's host,
+/// linux-64 (targets.cross_host): `:`-separated and a program without
+/// .exe; a Windows host's rzig is never a cross one (S11-F44)
+const posix_path = builtin.os.tag != .windows;
+
 /// A cross R's environment in the fixture: rzig in
 /// env/lib/R-emscripten-wasm32/bin/toolchain (S11-D21), Emscripten and
 /// flang-zig-wasm32 in env, the target's libraries in
@@ -205,6 +211,7 @@ test "a wasm link: em++ with R's error flags, -shared a side module, the target'
     // Emscripten found is PATH's (the link above put env/bin first), with
     // the core's -m64
     f.ctx.target.arch = .wasm64;
+    if (!posix_path) return;
     try testutil.expectArgs(&.{ f.path("env/bin/emcc"), "-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm", "-m64", "a.o" }, try linkArgv(&f.ctx, .c, &.{"a.o"}, false));
     // and none without it
     try f.env.put("PATH", "/nonexistent");
@@ -226,13 +233,16 @@ test "Emscripten and the target's flang: R_ZIG_TOOLCHAIN_ENV's first, R's enviro
     }
     try testing.expect(try find(&f.ctx) == null);
     try testing.expect(try flang(&f.ctx) == null);
-    try f.env.put("PATH", f.fmt("/nowhere:{s}", .{f.path("onpath/bin")}));
-    try testing.expectEqualStrings(f.path("onpath"), (try find(&f.ctx)).?);
-    try testing.expectEqualStrings(f.path("onpath/bin/wasm32-unknown-emscripten-flang"), (try flang(&f.ctx)).?);
+    if (posix_path) {
+        try f.env.put("PATH", f.fmt("/nowhere:{s}", .{f.path("onpath/bin")}));
+        try testing.expectEqualStrings(f.path("onpath"), (try find(&f.ctx)).?);
+        try testing.expectEqualStrings(f.path("onpath/bin/wasm32-unknown-emscripten-flang"), (try flang(&f.ctx)).?);
+    }
     try f.env.put("R_ZIG_TOOLCHAIN_ENV", f.path("tc"));
     try testing.expectEqualStrings(f.path("tc"), (try find(&f.ctx)).?);
     try testing.expectEqualStrings(f.path("tc/bin/wasm32-unknown-emscripten-flang"), (try flang(&f.ctx)).?);
     // emcc on PATH without opt/emsdk beside it is not Emscripten's
+    if (!posix_path) return;
     _ = f.env.swapRemove("R_ZIG_TOOLCHAIN_ENV");
     try f.touchExe("bare/bin/emcc");
     try f.env.put("PATH", f.path("bare/bin"));
