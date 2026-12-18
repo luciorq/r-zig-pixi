@@ -3,7 +3,7 @@
 ## feat-extras-group): a package with C and C++ code compiles, installs
 ## and loads. rzig, r-zig-slim's, is under CC's name, which the install
 ## preflight runs (gcc.exe on Windows, B26), in R_HOME/bin/toolchain
-## (R.home("bin") is bin/x64 on Windows).
+## (R.home("bin") is bin/x64 on win-64, bin on win-arm64).
 windows <- .Platform$OS.type == "windows"
 d <- tempfile("rzig-"); dir.create(d)
 ## the caller's settings (pixi run, conda run, wheel-test; rattler-build's
@@ -21,7 +21,7 @@ Sys.setenv(R_MAKEVARS_USER = file.path(d, "no-Makevars"))
 ## (R_ZIG_TEST_ZIG_CACHE), else this test's own; rzig's cache in d
 Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d, "zig-cache")),
            XDG_CACHE_HOME = file.path(d, "cache"))
-## only this env's programs (Windows: also R's bin\x64 and System32);
+## only this env's programs (Windows: also R.home("bin") and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
 ## also the userland R's makefiles run besides make: on Windows the build
 ## tools' R_HOME/bin/toolchain/usr/bin (busybox-w32's names, before the
@@ -179,7 +179,7 @@ want <- if (windows) "^rzigc_0[.]1[.]zip$" else if (Sys.info()[["sysname"]] == "
 if (length(arch) != 1L || !grepl(want, arch)) stop("R CMD INSTALL --build made ", paste(arch, collapse = ", "), ", not ", want)
 a <- file.path(bin_dir, arch)
 listed <- if (windows) utils::unzip(a, list = TRUE)$Name else utils::untar(a, list = TRUE, tar = "internal")
-so <- if (windows) "rzigc/libs/x64/rzigc.dll" else "rzigc/libs/rzigc.so"
+so <- paste0("rzigc/libs", if (nzchar(.Platform$r_arch)) paste0("/", .Platform$r_arch), if (windows) "/rzigc.dll" else "/rzigc.so")
 stopifnot(c("rzigc/DESCRIPTION", so) %in% listed)
 log <- install_log(a, "rzigc-binary", lib_bin)
 stopifnot(any(grepl("successfully unpacked and (MD5|SHA256) sums checked", log)),

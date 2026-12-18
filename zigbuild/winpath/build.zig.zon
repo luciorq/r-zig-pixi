@@ -1,0 +1,7 @@
+.{
+    .name = .r_zig_winpath,
+    .version = "0.0.0",
+    .fingerprint = 0x146e4ff2f98a9262,
+    .minimum_zig_version = "0.17.0",
+    .paths = .{ "build.zig", "build.zig.zon", "longpath.zig" },
+}

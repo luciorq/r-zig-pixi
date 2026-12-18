@@ -23,13 +23,13 @@ on:
   workflow_dispatch:
     inputs:
       oses:
-        description: 'JSON list of runners, one per OS/arch (the toolchain artifact is named by runner.os and runner.arch): ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm. Not read when legs is set'
+        description: 'JSON list of runners, one per OS/arch (the toolchain artifact is named by runner.os and runner.arch): ubuntu-26.04, ubuntu-26.04-arm, macos-26, macos-26-intel, windows-latest, windows-11-arm. Not read when legs is set'
         type: string
-        default: '["ubuntu-latest"]'
+        default: '["ubuntu-26.04"]'
       # b16 CI shape 4.3 c: lists per OS (5 core shards on linux-64, 10 on
       # win-64 when it runs), instead of every list on every OS
       legs:
-        description: 'JSON object, runner -> list of data files (one leg per file and distribution), e.g. {"ubuntu-latest":["compat/lists/<date>/core-01.tsv","compat/lists/<date>/core-02.tsv"]}. Empty: every file of tsv on every runner of oses'
+        description: 'JSON object, runner -> list of data files (one leg per file and distribution), e.g. {"ubuntu-26.04":["compat/lists/<date>/core-01.tsv","compat/lists/<date>/core-02.tsv"]}. Empty: every file of tsv on every runner of oses'
         type: string
         default: ''
       # b16 T5 (B16-D20): empty is g0 g3 g4 for stress/packages.tsv, all
@@ -70,7 +70,7 @@ on:
         default: upstream
       # b16 CI shape 2.3 a: both zigs compile packages until cut 3
       conda_zig:
-        description: 'one more tree leg on ubuntu-latest with conda-forge''s zig, for this data file (e.g. a core shard); empty: none. Only with zig=upstream'
+        description: 'one more tree leg on ubuntu-26.04 with conda-forge''s zig, for this data file (e.g. a core shard); empty: none. Only with zig=upstream'
         type: string
         default: ''
       trace:
@@ -119,7 +119,7 @@ on:
         default: false
       # b16 T6 (B16-D26 to D29)
       cache:
-        description: 'the source cache: the fetch job downloads every leg''s CRAN and Bioconductor sources (and arrow''s third-party sources) once on ubuntu-latest into actions/cache, keyed by their list; legs read it first (stress.R --cache) and fall back to the network. Off: every leg downloads (the path before build 16)'
+        description: 'the source cache: the fetch job downloads every leg''s CRAN and Bioconductor sources (and arrow''s third-party sources) once on ubuntu-26.04 into actions/cache, keyed by their list; legs read it first (stress.R --cache) and fall back to the network. Off: every leg downloads (the path before build 16)'
         type: boolean
         default: true
 
@@ -137,7 +137,7 @@ jobs:
   legs:
     name: legs
     if: vars.ENABLE_HOSTED_JOBS == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       legs: ${{ steps.legs.outputs.legs }}
@@ -171,7 +171,7 @@ jobs:
             if [ "$ZIG" = conda ]; then
               echo "::notice::conda_zig: zig=conda gives every leg conda-forge's zig already; no extra leg"
             else
-              legs="$(jq -c --arg t "$CONDA_ZIG" '. + [{os: "ubuntu-latest", tsv: $t, dist: "tree", zig: "conda"}]' <<< "$legs")"
+              legs="$(jq -c --arg t "$CONDA_ZIG" '. + [{os: "ubuntu-26.04", tsv: $t, dist: "tree", zig: "conda"}]' <<< "$legs")"
             fi
           fi
           {
@@ -231,7 +231,7 @@ jobs:
     needs: legs
     if: vars.ENABLE_HOSTED_JOBS == 'true' && inputs.cache
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 35
     outputs:
       key: ${{ steps.plan.outputs.key }}
@@ -241,7 +241,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
           run-install: false
           cache: false
       - name: The sources the legs install (stress.R --fetch=plan)
@@ -322,7 +322,8 @@ jobs:
     if: vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() && needs.legs.result == 'success'
     runs-on: ${{ matrix.os }}
     # Hosted jobs stop at 360 minutes. Each package has its own timeout
-    # (packages.tsv), so a hang costs one row, not the job. The Stress
+    # (packages.tsv), so a hang costs one row, not the job, and stress.R
+    # starts no row after STRESS_BUDGET_MIN (below). The Stress
     # step has no limit of its own: a job at its limit is cancelled, and
     # the runner still runs the `if: always()` steps after a cancel (the
     # report of an unfinished run, the upload; b15-stress F35, D22).
@@ -337,7 +338,16 @@ jobs:
       # the variant's pixi env, which builds its R (build-r.yaml's env
       # input): slim is default's
       STRESS_R_ENV: ${{ inputs.variant == 'slim' && 'default' || inputs.variant }}
+      # stress.R --deadline (backlog N15-26): no row starts later than this
+      # many minutes after the job's start, the rest are reported as "not
+      # run". 60 minutes under the job's 360 leave room for a row started
+      # just before it (all but five rows' timeouts are 45 minutes or less,
+      # packages.tsv) and for the report and upload steps
+      STRESS_BUDGET_MIN: 300
     steps:
+      - name: The job's start (stress.R's deadline)
+        shell: bash
+        run: echo "STRESS_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       # b16 T5: a list other than stress/packages.tsv names its leg's
       # artifacts (compat/lists/2026-12-04/core.tsv: -compat-lists-2026-12-04-core);
       # the default list's names stay as they were
@@ -403,7 +413,7 @@ jobs:
           enableCrossOsArchive: true
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
           environments: ${{ matrix.dist == 'conda' && inputs.channel == 'local' && 'default stress pkg' || (inputs.variant == 'slim' && 'default stress' || format('default stress {0}', inputs.variant)) }}
           cache: false  # as build-r.yaml, which says why
       # This runner's toolchain groups, as the toolchain job archived
@@ -486,6 +496,7 @@ jobs:
           if [ -n "$STRESS_LIBS_SMOKE" ] && [ "$RUNNER_OS" = Windows ]; then args+=("--libs-smoke=$STRESS_LIBS_SMOKE"); fi
           if [ "$STRESS_STRICT" = true ]; then args+=("--strict"); fi
           if [ -n "${STRESS_RUST:-}" ]; then args+=("--rust=$STRESS_RUST"); fi
+          args+=("--deadline=$((STRESS_JOB_START + STRESS_BUDGET_MIN * 60))")
           if [ "$STRESS_R_ENV" = default ]; then
             # one target per word
             # shellcheck disable=SC2086
@@ -513,6 +524,8 @@ jobs:
             [ -d "$tree" ] || { echo "::error::no compile tree build/compile-tree/$flavor/R-*-zig"; exit 1; }
             rscript="$tree/bin/Rscript"
             if [ "$RUNNER_OS" = Windows ]; then rscript="$tree/Library/lib/R/bin/x64/Rscript.exe"; fi
+            # win-arm64: R has no sub-architecture, Rscript.exe is in R_HOME/bin
+            if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = ARM64 ]; then rscript="$tree/Library/lib/R/bin/Rscript.exe"; fi
             # shellcheck disable=SC2086
             pixi run -e stress "$rscript" stress/stress.R "${args[@]}" $STRESS_TARGETS
           fi

@@ -210,26 +210,33 @@ mk_case 'HOME = /x
 override R_HOME = /y
 CFLAGS = $$HOME $$R_HOME $$VAR'
 mk_case 'CFLAGS = $(MAKE) $(MAKELEVEL) $$MAKELEVEL $(CURDIR) $(origin MAKELEVEL) $(origin CURDIR) $(flavor CURDIR)'
-# $$SHELL and $(SHELL) on Windows: left out (feat-config-rzig PLAN.md,
-# b15-native F40, below)
+# $(SHELL): make's default shell, /bin/sh on unix; GNU make for Windows
+# (the build tools' since build 15) names the sh.exe it finds on PATH,
+# C:/.../usr/bin/sh.exe, as rzig does (config.zig windowsShell; backlog
+# N15-10). An unexported $$SHELL on Windows is left out: it is what R's
+# caller exported, and busybox's sh sets /bin/sh when R's caller is a
+# Windows environment without one (b15-native F40)
 if [ "$OS" != windows ]; then
   mk_case 'CFLAGS = $(SHELL) $$SHELL $(.SHELLFLAGS) $(MAKECMDGOALS)'
-  mk_case 'export SHELL
-CFLAGS = $$SHELL'
 else
-  # $(SHELL): GNU make for Windows (the build tools' since build 15)
-  # names the sh.exe it finds on PATH, C:/.../usr/bin/sh.exe; rzig says
-  # make's default /bin/sh, as MSYS2's make did: a known difference
-  # (b15-native F40). $$SHELL is what R's caller exported, and busybox's
-  # sh exports /bin/sh when R's caller is a Windows environment
-  mk_case 'CFLAGS = $(.SHELLFLAGS) $(MAKECMDGOALS)'
-  skipped=3
+  mk_case 'CFLAGS = $(SHELL) $(.SHELLFLAGS) $(MAKECMDGOALS)'
+  skipped=1
 fi
+mk_case 'export SHELL
+CFLAGS = $$SHELL'
 mk_case 'vpath %.c src
 CFLAGS = ok "*" '"'"'?'"'"' \['
 printf 'CC = $(MAKECMDGOALS)\n' > "$work/user.mk"
 compare "make: MAKECMDGOALS" --all
 MAKELEVEL=3 mk_case 'CFLAGS = $(MAKELEVEL) $$MAKELEVEL'
+# LOCAL_SOFT and R_TOOLS_SOFT written with backslashes (backlog N15-20):
+# Makeconf.win's lines give make and rzig the value with `/`, and a
+# recipe the exported one
+if [ "$OS" = windows ]; then
+  LOCAL_SOFT='C:\zl\x86_64-windows-gnu' compare "LOCAL_SOFT written with backslashes" LOCAL_SOFT
+  LOCAL_SOFT='C:\zl\a' R_TOOLS_SOFT='D:\t\b' compare "R_TOOLS_SOFT written with backslashes" R_TOOLS_SOFT
+  LOCAL_SOFT='C:\zl\a' R_TOOLS_SOFT='D:\t\b' mk_case 'CFLAGS = $$LOCAL_SOFT $$R_TOOLS_SOFT'
+fi
 
 # Backslash paths (b15-native CX-J1): JAVA_HOME, which make takes from
 # the environment (GitHub's Windows runners set it; Makeconf.win does not),
@@ -362,4 +369,4 @@ if [ "$fail" != 0 ]; then
   echo "error: R CMD config differs from R's script in $fail of $n cases" >&2
   exit 1
 fi
-echo "== R CMD config (rzig) matches R's script with make in all $n cases, and exits 2 where only make can answer${skipped:+ ($skipped SHELL cases left out on Windows)}"
+echo "== R CMD config (rzig) matches R's script with make in all $n cases, and exits 2 where only make can answer${skipped:+ (the unexported \$\$SHELL case left out on Windows)}"

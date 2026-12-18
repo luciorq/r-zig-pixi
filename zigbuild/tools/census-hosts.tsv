@@ -1,0 +1,191 @@
+# The allowed-host table (w18 G1): what a build of R, an R session and a
+# package build may use of the host, per OS. zigbuild/tools/census.zig's
+# report classifies each traced program and file by the first rule here
+# whose phase, os and kind match and whose pattern matches the path (a
+# glob: * any run of characters; {posix} one host program kit.tsv allows;
+# {name} a --root directory). Tab-separated; * in phase, os or kind
+# matches any; phases: build-r (R's build, the recommended packages'),
+# run-r (an R session), build-pkg (a package build). Classes:
+#   own        r-zig's own files: the checkout, its envs, build/, dist/,
+#              the build's caches; an installed tree and its library
+#   launcher   pixi, which starts a task, and its files
+#   temp       the temporary directory
+#   sh         /bin/sh (decision D1 a: allowed on unix)
+#   posix      a host POSIX utility of the kit table's host rows, which
+#              census checks against POSIX.1-2024 (D1 a: allowed in
+#              build-pkg; census-posix.txt until wave 19 G15)
+#   libc       the host's C library: loader, libc, its locale and gconv
+#              data, NSS
+#   host-data  host configuration and data read on purpose: users,
+#              names, time zone, CA certificates, fonts
+#   os         kernel interfaces: /proc, /sys, /dev
+#   user       the user's own files R reads by design (~/.Rprofile,
+#              ~/.R/Makevars, the user library)
+#   finding    a host use the phase does not allow: recorded, report-only
+#              in wave 18 (the note says what uses it)
+phase	os	kind	pattern	class	note
+# r-zig's own files
+*	*	*	{src}/*	own	the checkout: sources, .pixi envs, build/, dist/
+*	*	*	{src}	own	the checkout itself
+*	*	*	{cache}/*	own	the build's caches (XDG_CACHE_HOME, ZIG_GLOBAL_CACHE_DIR)
+*	*	*	{out}/*	own	the run's output: stress library and logs
+*	*	*	{out}	own	the run's output directory
+*	*	*	{tmp}/*	temp	TMPDIR
+*	linux,macos	*	/tmp/*	temp	the system's temporary directory
+*	linux,macos	*	/tmp	temp	the system's temporary directory
+*	*	*	{tmp}	temp	TMPDIR itself
+# the launcher (pixi) and its configuration
+*	*	exec	{home}/.pixi/bin/pixi	launcher	pixi starts the task
+*	*	open	{home}/.pixi/*	launcher	pixi's own files
+*	*	open	{home}/.rattler/*	launcher	pixi's credentials and cache
+*	*	open	{home}/.netrc	launcher	pixi reads it for credentials
+*	*	open	{home}/.config/pixi/*	launcher	pixi's user configuration
+*	*	open	{home}/.config/rattler/*	launcher	pixi's user configuration
+*	*	open	{home}/.config/pixi	launcher	pixi's user configuration
+*	*	open	{home}/.config/rattler	launcher	pixi's user configuration
+build-r	*	open	{rattler}/pkgs/*	finding	build.zig reads packages' licences through conda-meta's extracted_package_dir: the package cache, outside the env
+*	*	open	{rattler}/*	launcher	RATTLER_CACHE_DIR
+*	*	open	/etc/pixi/*	launcher	pixi's system configuration
+*	*	open	/etc/rattler/*	launcher	pixi's system configuration
+*	linux	exec	/usr/bin/ldd	launcher	pixi asks the glibc version for its __glibc virtual package
+*	linux	open	/usr/bin/ldd	launcher	pixi asks the glibc version for its __glibc virtual package
+*	linux	exec	*/nvidia-smi	launcher	pixi's __cuda virtual package probe (PATH lookups)
+*	linux	exec	*/ldd	launcher	pixi's __glibc probe (PATH lookups)
+*	linux	exec	/usr/bin/bash	finding	pixi runs its activation script (activation.sh) with the host's bash
+*	linux	exec	/usr/bin/env	finding	the activation script's `env` (pixi's host bash)
+# zig cc without -target: zig detects the native libc with the host's cc
+# (build.zig:706 and :2310 run `zig cc --version`; both zigs; with
+# -target <R's target> neither starts cc)
+*	linux	exec	/usr/bin/cc	finding	zig cc without -target: native libc detection (build.zig:706, :2310)
+*	linux	exec	/usr/libexec/gcc/*	finding	the host's gcc, through /usr/bin/cc (zig's native libc detection)
+*	linux	open	/usr/lib/gcc/*	finding	the host's gcc, through /usr/bin/cc (zig's native libc detection)
+*	linux	open	/usr/include/*	finding	the host's headers: gcc's search, or zig's native include paths
+*	linux	open	/usr/include	finding	zig's native include paths (a native target)
+*	linux	open	/usr/local/include/*	finding	the host's gcc's search (zig's native libc detection)
+*	linux	open	/usr/local/include	finding	zig's native include paths (a native target)
+*	linux	open	/usr/local/lib*	finding	zig's native library paths (a native target)
+*	linux	open	/usr/lib64	finding	zig's native library paths (a native target)
+*	linux	open	/usr/lib	finding	zig's native library paths (a native target)
+*	linux	open	/lib64	finding	zig's native library paths (a native target)
+*	linux	open	/lib	finding	zig's native library paths (a native target)
+*	linux	open	/lib/x86_64-linux-gnu	finding	zig's native library paths (a native target)
+# the shell (D1 a)
+*	linux,macos	exec	/bin/sh	sh	D1 a
+*	linux	exec	/usr/bin/sh	sh	D1 a (merged /usr)
+*	linux	open	/bin/sh	sh	D1 a
+*	linux	open	/usr/bin/sh	sh	D1 a (merged /usr)
+# host POSIX utilities: allowed in package builds (D1 a), findings elsewhere
+build-pkg	linux,macos	exec	/usr/bin/{posix}	posix	D1 a
+build-pkg	linux,macos	exec	/bin/{posix}	posix	D1 a
+# R's own host programs in a session (G21 would replace each in-process)
+run-r	linux	exec	/usr/bin/timedatectl	finding	Sys.timezone() runs timedatectl (G21: read /etc/localtime's link)
+run-r	linux	exec	/usr/bin/grep	finding	parallel::detectCores(): grep ^processor /proc/cpuinfo | wc -l (G21: sysconf)
+run-r	linux	exec	/usr/bin/wc	finding	parallel::detectCores(): grep ^processor /proc/cpuinfo | wc -l (G21: sysconf)
+run-r	linux,macos	exec	/usr/bin/less	finding	R's pager (etc/Renviron's PAGER), as CRAN's R
+run-r	linux,macos	exec	/usr/bin/who	finding	a base example's system("who")
+run-r	linux,macos	exec	/usr/bin/ls	finding	a base example's system("ls ...")
+run-r	linux,macos	exec	/usr/local/bin/less	finding	R's pager: PATH lookup
+run-r	linux	exec	/usr/sbin/less	finding	R's pager: PATH lookup
+# libraries R's runtime looks up on the host by name
+*	linux	open	*/libarcher.so	finding	libomp (llvm-openmp zig_*) dlopens its OMPT tool libarcher.so by name: a host copy would load
+*	linux	open	*/libmemkind.so	finding	libomp dlopens libmemkind.so by name: a host copy would load
+*	linux	open	/zig-libs/*	finding	zig-openssl's OPENSSLDIR is the absolute /zig-libs/<triple>/ssl: a file there configures R's TLS (libs)
+# seen in package builds
+*	linux	open	/opt	finding	clang's ROCm/HIP installation search, zig cc on linux
+*	linux	open	*/hip/version	finding	clang's ROCm/HIP installation search, zig cc on linux
+*	linux	open	*/.hipVersion	finding	clang's ROCm/HIP installation search, zig cc on linux
+*	linux	open	*/feedstock_root/build_artifacts/*	finding	conda-forge's patchelf: its RUNPATH names its build machine (the loader looks there)
+build-pkg	linux,macos	exec	/usr/convex/*	finding	config.guess probes (PATH-free absolute names)
+build-pkg	linux,macos	exec	/bin/bash	finding	a #!/bin/bash script (bash is not POSIX's sh; D1 a)
+build-pkg	linux,macos	exec	*/arch	finding	config.guess's arch (not POSIX)
+build-pkg	linux	exec	/usr/bin/timedatectl	finding	Sys.timezone() in R CMD INSTALL's R (G21)
+build-pkg	*	exec	{home}/.pixi/*	finding	a program from the user's global pixi tools (git), found on PATH
+build-pkg	*	open	{home}/.pixi/*	finding	the user's global pixi tools (git), found on PATH
+build-pkg	linux	open	*/libtcm.so.1	finding	oneTBB (RcppParallel, rstan) dlopens libtcm.so.1 by name: a host copy would load
+build-pkg	linux	open	*/libirml.so.1	finding	oneTBB dlopens libirml.so.1 by name: a host copy would load
+build-pkg	linux	open	/usr/X11R6*	finding	cmake's default search prefixes
+build-pkg	linux	open	/usr/pkg*	finding	cmake's default search prefixes
+build-pkg	linux	open	/opt/lib	finding	cmake's default search prefixes
+build-pkg	linux	open	/usr/lib/X11	finding	cmake's default search prefixes
+build-pkg	linux	open	/usr/bin	finding	cmake's default program search
+build-pkg	linux	open	/bin	finding	cmake's default program search
+build-pkg	linux	open	/usr/local	finding	cmake's search prefixes; the env's tar
+build-pkg	linux	open	/usr	finding	cmake's search prefixes; the env's tar
+build-pkg	linux	open	/etc	finding	the env's tar (directory scan)
+build-pkg	linux	open	/run	finding	the env's tar: NSS user lookup (systemd userdb)
+*	linux	open	/usr/lib/userdb*	libc	NSS: systemd userdb
+*	linux	open	/var/lib/sss/*	libc	NSS: sssd cache
+# the C library
+*	linux	open	/etc/ld.so.cache	libc	the loader
+*	linux	open	/etc/ld.so.preload	libc	the loader
+*	linux	open	/usr/lib/x86_64-linux-gnu/libc.so.6	libc	glibc
+*	linux	open	/usr/lib/x86_64-linux-gnu/libm.so.6	libc	glibc
+*	linux	open	/usr/lib/x86_64-linux-gnu/libdl.so.2	libc	glibc
+*	linux	open	/usr/lib/x86_64-linux-gnu/libpthread.so.0	libc	glibc
+*	linux	open	/usr/lib/x86_64-linux-gnu/librt.so.1	libc	glibc
+*	linux	open	/usr/lib/x86_64-linux-gnu/libresolv.so.2	libc	glibc
+*	linux	open	/usr/lib/x86_64-linux-gnu/libnss_*	libc	glibc's NSS modules
+*	linux	open	/usr/lib/x86_64-linux-gnu/gconv/*	libc	glibc's iconv modules
+*	linux	open	/usr/lib/x86_64-linux-gnu/glibc-hwcaps/*	libc	the loader's search
+*	linux	open	/usr/lib/x86_64-linux-gnu/tls/*	libc	the loader's search
+*	linux	open	/usr/lib/x86_64-linux-gnu	libc	the loader's search
+*	linux	open	/lib/x86_64-linux-gnu/libc.so.6	libc	glibc
+*	linux	open	/lib/x86_64-linux-gnu/libm.so.6	libc	glibc
+*	linux	open	/lib64/ld-linux-x86-64.so.2	libc	the loader
+*	linux	open	/usr/lib64/libc.so.6	libc	glibc (zig's native glibc detection)
+*	linux	open	/lib64/libc.so.6	libc	glibc (zig's native glibc detection)
+*	linux	open	/lib/x86_64-linux-gnu/*	libc	the loader's search
+*	linux	open	/usr/lib/locale/*	libc	locale archive
+*	linux	open	/usr/share/locale/*	libc	message catalogs
+*	linux	open	/usr/share/locale-langpack/*	libc	message catalogs (Ubuntu)
+*	linux	open	/usr/share/i18n/*	libc	locale sources
+*	linux	open	/etc/nsswitch.conf	libc	NSS
+*	linux	open	/etc/passwd	libc	NSS: user names
+*	linux	open	/etc/group	libc	NSS: group names
+*	linux	open	/etc/host.conf	libc	resolver
+*	linux	open	/etc/hosts	libc	resolver
+*	linux	open	/etc/resolv.conf	libc	resolver
+*	linux	open	/etc/gai.conf	libc	resolver
+*	linux	open	/etc/services	libc	resolver
+*	linux	open	/etc/protocols	libc	resolver
+*	linux	open	/usr/bin/env	libc	zig reads its ELF header for the native glibc (std.zig.system)
+# host data
+*	linux,macos	open	/etc/localtime	host-data	time zone
+*	linux	open	/etc/timezone	host-data	time zone (Sys.timezone)
+*	linux,macos	open	/usr/share/zoneinfo/*	host-data	time zone database
+*	linux,macos	open	/usr/share/zoneinfo	host-data	time zone database
+*	linux	open	/etc/ssl/certs/*	host-data	CA certificates (D8 c: the system directory)
+*	linux	open	/etc/ssl/certs	host-data	CA certificates (D8 c: the system directory)
+*	linux	open	/etc/ssl/openssl.cnf	host-data	OpenSSL configuration
+*	linux	open	/etc/fonts/*	host-data	fontconfig: the host's configuration
+*	linux	open	/usr/share/fonts/*	host-data	fonts (build.zig's fonts.conf names /usr/share/fonts)
+*	linux	open	/usr/share/fonts	host-data	fonts
+*	linux	open	/usr/local/share/fonts*	host-data	fonts (fontconfig's default directories)
+*	linux	open	/etc/os-release	host-data	OS name: clang's distribution detection, every zig cc (both zigs, any -target)
+*	linux	open	/etc/lsb-release	host-data	OS name: clang's distribution detection, every zig cc (both zigs, any -target)
+*	linux	open	/etc/machine-id	host-data	machine id
+*	linux	open	/etc/mime.types	host-data	MIME types
+# kernel interfaces
+*	linux	open	/proc/*	os	kernel
+*	linux	open	/sys/*	os	kernel
+*	linux	open	/dev/*	os	devices (null, tty, urandom)
+*	linux	open	/	os	the root directory
+*	linux	open	/dev	os	devices
+# the user's own files R reads by design
+run-r,build-pkg	*	open	{home}/.Renviron	user	R's user environment file
+run-r,build-pkg	*	open	{home}/.Rprofile	user	R's user profile
+run-r,build-pkg	*	open	{home}/.R/*	user	~/.R/Makevars and friends
+run-r,build-pkg	*	open	{home}/.local/share/R/*	user	the user library (patch 0001)
+run-r,build-pkg	*	open	{home}/.cache/R/*	user	R's user cache (tools::R_user_dir)
+run-r,build-pkg	*	open	{home}/.config/R/*	user	R's user configuration (tools::R_user_dir)
+# everything else of the host: a finding
+*	linux,macos	exec	/usr/bin/*	finding	a host program
+*	linux,macos	exec	/bin/*	finding	a host program
+*	linux,macos	exec	/usr/sbin/*	finding	a host program
+*	linux,macos	exec	/usr/local/*	finding	a host program outside the OS
+*	linux	open	/usr/lib/x86_64-linux-gnu/*	finding	a host library (a host program's)
+*	linux	open	/usr/share/*	finding	host data
+*	linux	open	/usr/bin/*	finding	a host program read
+*	linux	open	/etc/*	finding	host configuration
+*	linux	open	/run/*	finding	host state (a host program's)
+*	*	*	{home}/*	finding	the user's home outside r-zig's and R's files

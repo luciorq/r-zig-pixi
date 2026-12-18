@@ -25,7 +25,7 @@
 . "$(dirname "$0")/env.sh"
 
 # R_TEST_R_BIN: another tree's R (unix bin/R; Windows
-# R_HOME/bin/x64/Rscript.exe) instead of the installed tree's, which is
+# R_HOME/bin$RARCH/Rscript.exe) instead of the installed tree's, which is
 # also what zig-smoke.sh names. The program goes through a file, as in
 # contract-test.sh: R's front end omits a `-e` expression over 10000
 # bytes once bin/R has encoded it (spaces as `~+~`), with a warning and
@@ -34,7 +34,7 @@
 smoke_r="$BUILD_DIR/smoke-$FLAVOR.R"
 mkdir -p "$BUILD_DIR"
 if [ "$OS" = windows ]; then
-  R_BIN="${R_TEST_R_BIN:-$R_HOME_DIR/bin/x64/Rscript.exe}"
+  R_BIN="${R_TEST_R_BIN:-$R_HOME_DIR/bin$RARCH/Rscript.exe}"
   run_r() { printf '%s\n' "$1" > "$smoke_r" && "$R_BIN" --vanilla "$smoke_r"; }
 else
   R_BIN="${R_TEST_R_BIN:-$R_HOME_DIR/bin/R}"

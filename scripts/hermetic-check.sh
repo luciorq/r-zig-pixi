@@ -31,7 +31,8 @@
 #
 # Windows: R starts programs without a shell (CreateProcess), so there is
 # no /bin/sh to allow. The environment keeps only what Windows itself
-# needs (SYSTEMROOT, WINDIR) and PATH is R's bin\x64 plus System32. The
+# needs (SYSTEMROOT, WINDIR) and PATH is R's bin\x64 (win-arm64: bin, R
+# has no sub-architecture there) plus System32. The
 # binary package comes from CRAN (win.binary), since --build needs an
 # external zip there; CRAN has no aarch64 Windows binaries (R-admin, "At
 # present binary packages are not distributed for aarch64 Windows"), so
@@ -69,11 +70,11 @@ TREE="$(cd "$TREE" && pwd -P)"
 # whole closure is verify-tree.sh's.)
 if [ "$OS" = windows ]; then
   missing=""
-  for d in $(needed_of "$TREE/$rh/bin/x64/R.dll"); do
-    [ -f "$TREE/$rh/bin/x64/$d" ] || win_system_dll "$d" || missing="$missing $d"
+  for d in $(needed_of "$TREE/$rh/bin$RARCH/R.dll"); do
+    [ -f "$TREE/$rh/bin$RARCH/$d" ] || win_system_dll "$d" || missing="$missing $d"
   done
   if [ -n "$missing" ]; then
-    echo "error: R.dll's DLLs are not in $rh/bin/x64:$missing; run 'pixi run build' (zig build copies them, zigbuild/tools/vendor.zig)" >&2
+    echo "error: R.dll's DLLs are not in $rh/bin$RARCH:$missing; run 'pixi run build' (zig build copies them, zigbuild/tools/vendor.zig)" >&2
     exit 1
   fi
 fi
@@ -83,14 +84,13 @@ trap 'rm -rf "$WORK"' EXIT
 # A copy: R must not rely on the place it was built in. It is the base
 # as it ships, R_HOME/bin/toolchain holding rzig and its link object
 # alone (B19, B30; feat-r-home-link-objects), with verify-helpers.sh's
-# base_extra_files (linux libstdc++'s shims, Windows rzig as
-# usr/bin/dlltool.exe, b15-langs Q2 A):
+# base_extra_files (linux libstdc++'s shims):
 # nothing is removed from it (B26: the preflight asks rzig what is
 # missing).
 cp -a "$TREE" "$WORK/"
 T="$WORK/$(basename "$TREE")"
 if [ "$OS" = windows ]; then
-  R_BINDIR="$T/Library/lib/R/bin/x64"
+  R_BINDIR="$T/Library/lib/R/bin$RARCH"
   R_START=("$R_BINDIR/Rscript.exe" --vanilla check.R)
   sysdir="$(cygpath -u "${SYSTEMROOT:-C:\Windows}")"
   w() { cygpath -w "$1"; }

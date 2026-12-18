@@ -46,14 +46,12 @@ tree() {
 }
 tree tree
 
-# stub <path> [argv0]: stands in for zig (or python3), prints the child's
-# ZIG_LIB_DIR when it has one, then its argv, one per line: the format of
-# RZIG_PRINT_ARGV.
+# stub <path> [argv0]: stands in for zig (or python3), prints its argv,
+# one per line: the format of RZIG_PRINT_ARGV.
 stub() {
   mkdir -p "$(dirname "$1")"
   {
     echo '#!/bin/sh'
-    echo 'if [ -n "${ZIG_LIB_DIR+x}" ]; then printf "ZIG_LIB_DIR=%s\n" "$ZIG_LIB_DIR"; fi'
     if [ -n "${2:-}" ]; then echo "printf '%s\n' '$2' \"\$@\""; else echo 'printf "%s\n" "$0" "$@"'; fi
   } > "$1"
   chmod +x "$1"
@@ -334,7 +332,7 @@ if [ -n "$real_zig" ]; then
       ${rb_env:+"$rb_env"} PATH="$W/nothing" RZIG_KEEP_ROOT=1 RZIG_TRACE=1 "$RZIG" build --pkg "$W/rb/$1/pb" --out "$W/rb/$1/out" > "$W/check.out" 2> "$W/check.err"
   }
   # the files in rzig's cache (their names included), none when there is
-  # no cache (a zig with no libc++ beside it: no mirror)
+  # no cache
   cache_files() { if [ -d "$W/rbcache/r-zig" ]; then (cd "$W/rbcache/r-zig" && find . -type f | LC_ALL=C sort); fi; }
   pc="$pc rb='$rb'; real_zig='$real_zig'; $(declare -f rb_build cache_files);"
   # rzig's trace names its cache (main.zig), the one these checks read
@@ -516,6 +514,16 @@ if [ -n "$real_zig" ]; then
         od -An -tx1 -v $f.res | tr -d ' \n' | grep -q 3412ff00ffff7856"
   done
 fi
+# A fixed address space for zig with SOURCE_DATE_EPOCH set (main.zig,
+# zig-toolchain-core's address_space; W19-ASLR2): zig's stand-in prints
+# its persona; ADDR_NO_RANDOMIZE (0x0040000) set with a value, not
+# without one or with an empty one.
+prog "$W/zig-persona/zig" 'cat /proc/self/personality'
+persona_bit() { local p; p=$(env -i ZIG_BIN="$W/zig-persona/zig" "$@" "$tc/zig-cc" -c a.c) || return 2; [ $((0x$p & 0x40000)) != 0 ]; }
+check "SOURCE_DATE_EPOCH set: zig runs with ASLR off (ADDR_NO_RANDOMIZE)" \
+  persona_bit SOURCE_DATE_EPOCH=1796822005
+check "SOURCE_DATE_EPOCH unset or empty: zig's ASLR as rzig's" \
+  bash -c "$(declare -f persona_bit); W='$W' tc='$tc'; persona_bit; a=\$?; persona_bit SOURCE_DATE_EPOCH=; b=\$?; [ \$a = 1 ] && [ \$b = 1 ]"
 check "--rzig-check=other: usage, 2" \
   bash -c "env -i '$tc/zig-cc' --rzig-check=other 2> /dev/null; [ \$? = 2 ]"
 check "a compile with no zig: 127, the compilers group" \

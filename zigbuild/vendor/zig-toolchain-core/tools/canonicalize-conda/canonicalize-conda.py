@@ -42,6 +42,12 @@ def rewrite_text(name, data, epoch, maps):
     if name == "info/index.json":
         d = json.loads(data)
         d["timestamp"] = epoch * 1000
+        # dependency lists are sets; rattler-build writes the run exports
+        # in hash-map order, which differs per build (r-zig-slim's
+        # `depends`, r-zig 2026-12-14): sort them
+        for k in ("depends", "constrains"):
+            if isinstance(d.get(k), list) and all(isinstance(x, str) for x in d[k]):
+                d[k] = sorted(d[k])
         return (json.dumps(d, indent=2, sort_keys=True) + "\n").encode()
     if name in ("info/about.json", "info/recipe/rendered_recipe.yaml"):
         t = data.decode()
@@ -56,6 +62,7 @@ def rewrite_text(name, data, epoch, maps):
         if name.endswith(".yaml"):
             t = sort_unordered_maps(t)
             t = sort_resolved_lists(t)
+            t = sort_run_lists(t)
             # build-host facts (glibc version, CPU microarchitecture, kernel,
             # macOS / Windows versions) listed as virtual packages: omega and
             # a GitHub runner differed only by these (2026-12-08)
@@ -121,6 +128,48 @@ def sort_resolved_lists(t):
             return "\n".join(it)
         for it in sorted(items, key=key):
             out.extend(reduce_record(it, item_ind))
+    return "\n".join(out)
+
+
+RUN_PARENTS = ("finalized_dependencies", "finalized_cache_dependencies")
+
+
+def sort_run_lists(t):
+    """The finalized run requirements (`run:` under finalized_dependencies
+    and finalized_cache_dependencies: its `depends:` and `constraints:`
+    lists) hold the run exports in rattler-build's hash-map order, which
+    differs per build (every r-zig output, two builds of one commit,
+    2026-12-14). They are sets: sort each list's items (a `- ` line and
+    its deeper lines) by their text."""
+    lines = t.split("\n"); out = []; i = 0; top = None; in_run = False
+    while i < len(lines):
+        ln = lines[i]; out.append(ln); i += 1
+        lead = len(ln) - len(ln.lstrip())
+        if ln.strip() and lead == 0:
+            top = ln.split(":", 1)[0] if re.match(r"^[A-Za-z0-9_]+:\s*$", ln) else None
+            in_run = False; continue
+        if top not in RUN_PARENTS:
+            continue
+        if lead == 2 and ln.strip():
+            in_run = re.match(r"^\s*run:\s*$", ln) is not None; continue
+        m = re.match(r"^(\s*)(depends|constraints):\s*$", ln)
+        if not in_run or not m:
+            continue
+        ind = len(m.group(1)); items = []; item_ind = None
+        while i < len(lines):
+            nx = lines[i]; nl = len(nx) - len(nx.lstrip())
+            if not nx.strip():
+                break
+            dash = nx.lstrip().startswith("- ")
+            if item_ind is None and dash and ind <= nl <= ind + 2:
+                item_ind = nl
+            if item_ind is not None and nl == item_ind and dash:
+                items.append([nx]); i += 1; continue
+            if items and nl > item_ind:
+                items[-1].append(nx); i += 1; continue
+            break
+        for it in sorted(items, key=lambda it: "\n".join(it)):
+            out.extend(it)
     return "\n".join(out)
 
 

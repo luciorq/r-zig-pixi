@@ -1,0 +1,8 @@
+# actionlint 1.7.12's list of GitHub-hosted labels predates the ubuntu
+# 26.04 images; these are GitHub's own labels, named here so the
+# runner-label check knows them (wave 18 P87). Drop an entry once
+# actionlint lists it.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

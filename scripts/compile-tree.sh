@@ -45,12 +45,12 @@ done
 [ -n "$tools" ] ||
   { echo "error: no build-tools directory ($(group_dirs build-tools | tr ' ' ,)) in $groups: run 'pixi run toolchain' (or 'pixi run unpack-toolchain')" >&2; exit 1; }
 # openmp/ too, where the R tree has the libomp runtime (unix
-# lib/libomp.so or .dylib, Windows R_HOME/bin/x64/libomp.dll: slim and
+# lib/libomp.so or .dylib, Windows R_HOME/bin$RARCH/libomp.dll: slim and
 # full): there rzig counts openmp/ (B40), and without it a contract
 # compile would quietly take omp.h from R_ZIG_EXTRA_ENV, the pixi env,
 # not from the compilers group a user extracts (the user's answer of
 # 2026-10-11 to step 3's review).
-for f in lib/libomp.so lib/libomp.dylib "$RH/bin/x64/libomp.dll"; do
+for f in lib/libomp.so lib/libomp.dylib "$RH/bin$RARCH/libomp.dll"; do
   if [ -e "$PREFIX/$f" ] && [ ! -d "$groups/openmp" ]; then
     echo "error: the R tree has the libomp runtime ($f), and $groups has no openmp/ (the compilers group's OpenMP files, B40): run 'pixi run toolchain' (or 'pixi run unpack-toolchain')" >&2
     exit 1

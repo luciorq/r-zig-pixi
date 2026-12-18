@@ -67,9 +67,11 @@ pub fn build(b: *std.Build) !void {
 
     const windows = b.graph.host.result.os.tag == .windows;
     const rhome = if (windows) "Library/lib/R" else "lib/R";
-    // R's front end: bin/R, on Windows bin/x64/R.exe (R_ARCH is x64 on
-    // both Windows arches), both of which run `CMD INSTALL`.
-    const r_exe = b.fmt("{s}/{s}/{s}", .{ r_tree, rhome, if (windows) "bin/x64/R.exe" else "bin/R" });
+    // R's front end: bin/R, on Windows bin$(R_ARCH)/R.exe (bin/x64 on
+    // x86_64; bin on aarch64, which has no sub-architecture), each of
+    // which runs `CMD INSTALL`.
+    const win_exe = if (b.graph.host.result.cpu.arch == .x86_64) "bin/x64/R.exe" else "bin/R.exe";
+    const r_exe = b.fmt("{s}/{s}/{s}", .{ r_tree, rhome, if (windows) win_exe else "bin/R" });
     if (!pathExists(io, r_exe))
         return fail("no R at {s}: -Dr names the tree whose R installs the packages (pixi run compile-tree makes the dev one)", .{r_exe});
 
@@ -95,6 +97,13 @@ pub fn build(b: *std.Build) !void {
     // the same way, bin/R's --vanilla; Windows cannot hold one.)
     const no_file = b.fmt("{s}/.no-user-file", .{lib});
 
+    // DESCRIPTION's and Meta/package.rds' Built: time: SOURCE_DATE_EPOCH's
+    // when set (the conda build and build-r set it), as R's own base
+    // packages take it (build.zig's mkdesc), else R's clock. Without it two
+    // builds of one commit differ in those two files of every package
+    // (register M-10).
+    const built_ts = try builtTimestamp(b);
+
     const all = b.getInstallStep();
     var steps: std.StringArrayHashMapUnmanaged(*std.Build.Step.Run) = .empty;
     for (pkgs) |pkg| {
@@ -105,6 +114,7 @@ pub fn build(b: *std.Build) !void {
         const run = b.addSystemCommand(&.{ r_exe, "CMD", "INSTALL" });
         run.setName(b.fmt("R CMD INSTALL {s}", .{tgz}));
         run.addArgs(opts);
+        if (built_ts) |ts| run.addArg(ts);
         // the makefile rule's own words: --byte-compile (every config of
         // this build byte-compiles packages) and the library
         run.addArgs(&.{ "--byte-compile", "-l", lib, try realPath(b, io, b.fmt("{s}/{s}", .{ rec, tgz })) });
@@ -143,6 +153,22 @@ pub fn build(b: *std.Build) !void {
 
 /// Prints a configure error of this build and returns the error that
 /// stops it.
+/// R CMD INSTALL's --built-timestamp="<YYYY-MM-DD HH:MM:SS> UTC" from
+/// SOURCE_DATE_EPOCH, null when it is unset.
+fn builtTimestamp(b: *std.Build) !?[]const u8 {
+    const sde = b.graph.environ_map.get("SOURCE_DATE_EPOCH") orelse return null;
+    const secs = std.fmt.parseInt(u64, mem.trim(u8, sde, " \n\r\t"), 10) catch
+        return fail("SOURCE_DATE_EPOCH is not an integer unix time: {s}", .{sde});
+    const es = std.time.epoch.EpochSeconds{ .secs = secs };
+    const yd = es.getEpochDay().calculateYearDay();
+    const md = yd.calculateMonthDay();
+    const ds = es.getDaySeconds();
+    return b.fmt("--built-timestamp={d:0>4}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}:{d:0>2} UTC", .{
+        yd.year,              md.month.numeric(),      md.day_index + 1,
+        ds.getHoursIntoDay(), ds.getMinutesIntoHour(), ds.getSecondsIntoMinute(),
+    });
+}
+
 fn fail(comptime fmt: []const u8, args: anytype) error{RecommendedBuild} {
     std.debug.print("error: " ++ fmt ++ "\n", args);
     return error.RecommendedBuild;

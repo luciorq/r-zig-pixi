@@ -1,0 +1,59 @@
+# The kit table (wave 19 G15): every program r-zig's R ships or runs to
+# build R, run R and build a package, one row per tool and OS set. Read
+# by the toolchain build (zigbuild/toolchain/build.zig, through kit.zig:
+# what it builds and copies, where, under which names), R's build
+# (build.zig's installRzig: rzig's names), the recipe's file lists (which
+# kit.zig's test holds to the table), recipe/test-build-tools.R (what the
+# installed group must have), the allowed-host table (zigbuild/tools/
+# census.zig --kit: the host rows are census' {posix} names) and the
+# README's tool table (generated: zig run zigbuild/toolchain/kit.zig --
+# readme; kit.zig's test checks it). Tab-separated; `-` is empty.
+#
+#   tool    the row's name: a program, or a set of them
+#   source  built    compiled by the toolchain build from the release
+#                    source of the package of this name (SOURCES' block)
+#           own      r-zig's own program, compiled by the toolchain build
+#                    (SOURCES' r-zig block)
+#           rzig     rzig under these names (R's build for the base, the
+#                    toolchain build for a group; SOURCES' r-zig block)
+#           conda    the standalone tree copies the conda package's files;
+#                    conda installs the package itself
+#           wheel    the standalone tree unpacks PyPI's wheel
+#           archive  the standalone tree unpacks the upstream archive
+#           host     the host's own program, allowed (W18-MS-D1 a)
+#           gone     a directory no build makes any more, kept out of
+#                    every package so that no old tree's copy rides along
+#   os      linux, macos, windows, a comma list, or * (all three)
+#   scope   the phases that run it: build-r (R's build and its
+#           recommended packages), run-r (an R session), build-pkg (a
+#           package build), a comma list, or -
+#   group   base (r-zig-slim), compilers, build-tools, extras (the
+#           r-zig-<group> package and standalone archive), or host
+#   dir     where: under R_HOME/bin/toolchain (. is that directory), or
+#           the host's directory
+#   names   the program names in dir (Windows: each with .exe), a comma
+#           list; @busybox.zig is busybox.zig's applets, long_tail and
+#           aliases
+#   note    what it is, for the README
+tool	source	os	scope	group	dir	names	note
+rzig	rzig	linux,macos	build-r,build-pkg	base	.	zig-cc,zig-cxx,zig-fc,zig-ar,zig-ranlib,rzig	rzig, r-zig's compiler front end, under the names Makeconf gives the compilers and archivers
+rzig	rzig	windows	build-r,build-pkg	base	.	gcc,g++,zig-fc,zig-ar,zig-ranlib,gcc-ar,gcc-ranlib,ar,ranlib,nm,objdump,strip,dlltool,windres,as,rzig	rzig under Rtools' compiler and binutils names, which Makeconf.win and CMake find beside gcc.exe
+patch	rzig	linux,macos	build-pkg	base	rcmd	patch	rzig as patch (wave 18 G7), on R CMD's PATH only
+zig	wheel	*	build-pkg	compilers	zig	zig	zig, PyPI's ziglang wheel; conda: conda-forge's zig, a dependency of r-zig-compilers
+flang	conda	*	build-pkg	compilers	flang/bin	flang	flang-zig's driver and flang-rt-zig's modules and runtime; conda: the packages, dependencies of r-zig-compilers
+openmp	conda	*	build-pkg	compilers	openmp	-	llvm-openmp's omp.h and the headers beside it (Windows also libomp.lib); conda: llvm-openmp
+libstdcxx	conda	linux	build-pkg	compilers	libstdcxx	-	libstdcxx-devel's C++ headers; conda: libstdcxx-devel, a dependency of r-zig-compilers
+make	built	*	build-r,build-pkg	build-tools	usr/bin	make	GNU make
+zip	built	*	run-r,build-pkg	build-tools	usr/bin	zip	Info-ZIP zip, for utils::zip() and R CMD INSTALL --build
+busybox-w32	built	windows	build-r,build-pkg	build-tools	usr/bin	busybox,sh,bash	busybox-w32: sh, sed, awk, grep and coreutils in one exe, with copies as sh and bash
+applets	own	windows	build-r,build-pkg	build-tools	usr/bin	@busybox.zig	r-zig's launcher under every other busybox name (seq, stat, gawk, ...), which starts busybox
+cygpath	own	windows	build-pkg	build-tools	usr/bin	cygpath	r-zig's cygpath, MSYS2's path converter
+pkgconf	built	windows	build-pkg	build-tools	usr/bin	pkgconf,pkg-config	pkgconf, as pkgconf and pkg-config
+dlltool	rzig	windows	build-pkg	build-tools	usr/bin	dlltool	rzig as the dlltool rustc runs for windows-gnu import libraries
+pkgconf	built	linux,macos	build-pkg	build-tools	rcmd	pkgconf,pkg-config	pkgconf, as pkgconf and pkg-config, on R CMD's PATH only
+cmake	archive	*	build-pkg	extras	cmake/bin	cmake	Kitware's cmake release; conda: conda-forge's cmake, a dependency of r-zig-extras
+sh	host	linux,macos	build-r,run-r,build-pkg	host	/bin	sh	the host's /bin/sh
+posix	host	linux,macos	build-pkg	host	/usr/bin	env,file,getconf,grep,ls,uname,wc,who	the host's POSIX utilities that configure scripts ran in census' traces (w18 G1)
+etc	gone	windows	-	build-tools	etc	-	build 14's MSYS2 mount table
+binutils	gone	windows	-	compilers	binutils	-	conda's MinGW binutils, until rzig's names (feat-win-zig-binutils)
+native	gone	windows	-	build-tools	native	-	build 14's r-zig-native-tools

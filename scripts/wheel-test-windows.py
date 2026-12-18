@@ -431,22 +431,30 @@ def main() -> None:
     """)
 
     # Rust on Windows (b15-langs Q2 A, L4): rzig as rustc's dlltool, which
-    # the wheels ship with the build tools, the r-zig wheel's rzig byte
-    # for byte; and R's etc/x64/Makevars.site, CARGO_LINKER for packages
-    # whose Makevars.win exports it to cargo, in the r-zig wheel
-    step("Rust: r-zig-build-tools' usr/bin/dlltool.exe is rzig; r-zig has etc/x64/Makevars.site")
-    dlltool = "r_zig/R/lib/R/bin/toolchain/usr/bin/dlltool.exe"
-    site = "r_zig/R/lib/R/etc/x64/Makevars.site"
+    # the wheels ship with the build tools (the toolchain build's, backlog
+    # N15-17): installed, its --version is rzig's, the same as the r-zig
+    # wheel's R_HOME/bin/toolchain/dlltool.exe (rzig and the zig that built
+    # it); and R's etc/x64/Makevars.site (win-arm64: etc/Makevars.site, R
+    # has no sub-architecture there), CARGO_LINKER for packages whose
+    # Makevars.win exports it to cargo, in the r-zig wheel. The arch is the
+    # wheel's tag, not the host Python's (an x64 Python runs on arm64).
+    rarch = "" if wheel.endswith("win_arm64.whl") else "/x64"
+    step(f"Rust: r-zig-build-tools' usr/bin/dlltool.exe is rzig; r-zig has etc{rarch}/Makevars.site")
+    site = f"r_zig/R/lib/R/etc{rarch}/Makevars.site"
     with zipfile.ZipFile(wheel) as z:
-        rzig = z.read("r_zig/R/lib/R/bin/toolchain/gcc.exe")
         site_lines = z.read(site).decode().splitlines() if site in z.namelist() else []
-    with zipfile.ZipFile(bt_wheel) as z:
-        dt = z.read(dlltool) if dlltool in z.namelist() else b""
-    if dt != rzig:
-        die(f"r-zig-build-tools has no {dlltool}, or it is not r-zig's rzig (gcc.exe)")
+    dt = rscript(venv, """
+        tc <- file.path(R.home(), "bin", "toolchain")
+        v <- function(f) if (file.exists(f)) system2(f, "--version", stdout = TRUE) else "(missing)"
+        got <- v(file.path(tc, "usr", "bin", "dlltool.exe"))
+        want <- v(file.path(tc, "dlltool.exe"))
+        if (!startsWith(got[1], "GNU-compatible dlltool (rzig, ") || !identical(got, want))
+            stop("usr/bin/dlltool.exe --version says '", got[1], "', R's rzig '", want[1], "'")
+        cat(got[1], "\n")
+    """).strip()
     if "CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)" not in site_lines:
         die(f"r-zig has no {site} with R's CARGO_LINKER line: {site_lines}")
-    print("ok: dlltool.exe is rzig, Makevars.site sets CARGO_LINKER")
+    print(f"ok: dlltool.exe is rzig ({dt}), Makevars.site sets CARGO_LINKER")
 
     # zip (Info-ZIP, built with zig) is the build-tools group's on Windows
     # (b14-l4 U4): in the wheel's RECORD, under its licence, and what R CMD
@@ -464,8 +472,8 @@ def main() -> None:
     run(venv, ["R", "CMD", "INSTALL", "--build", "-l", libs["libz"], PC], cwd=build_dir)
     with zipfile.ZipFile(os.path.join(build_dir, "rzigwheelc_0.1.zip")) as z:
         built = z.namelist()
-    if "rzigwheelc/DESCRIPTION" not in built or "rzigwheelc/libs/x64/rzigwheelc.dll" not in built:
-        die(f"rzigwheelc_0.1.zip lacks rzigwheelc/DESCRIPTION or rzigwheelc/libs/x64/rzigwheelc.dll: {built}")
+    if "rzigwheelc/DESCRIPTION" not in built or f"rzigwheelc/libs{rarch}/rzigwheelc.dll" not in built:
+        die(f"rzigwheelc_0.1.zip lacks rzigwheelc/DESCRIPTION or rzigwheelc/libs{rarch}/rzigwheelc.dll: {built}")
     rscript(venv, f"""
         setwd('{rpath(build_dir)}'); dir.create('zd'); writeLines('x', 'zd/a.txt')
         stopifnot(utils::zip('z.zip', 'zd', flags = '-r9Xq') == 0L, 'zd/a.txt' %in% utils::unzip('z.zip', list = TRUE)$Name)

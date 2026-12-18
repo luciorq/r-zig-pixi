@@ -25,6 +25,19 @@ pub const Arch = enum {
     };
 };
 
+/// What rzig compiles for, the OS and the arch: Ctx.target. Not where it
+/// runs (Ctx.host): the two are one on the six platforms, and every
+/// function below reads only this side.
+pub const Target = struct {
+    os: Ctx.Os,
+    arch: Arch,
+
+    /// rzig's own target, given at its build: the platform its binary is
+    /// built for, R's. Ctx.Os.host comes from the same platform, apart,
+    /// so a target named another way at the build changes this alone.
+    pub const own: Target = .{ .os = .fromTag(builtin.os.tag), .arch = .own };
+};
+
 const glibc = floors.majorMinor(floors.glibc);
 const macos = floors.majorMinor(floors.macos);
 
@@ -103,6 +116,15 @@ pub fn flang(os: Ctx.Os, arch: Arch) ?[]const u8 {
     };
 }
 
+/// R's R_ARCH for `os` on `arch` when the environment has none (R CMD
+/// sets it): "/x64" on x86_64 Windows (gnuwin32's WIN = 64), "" on
+/// aarch64 Windows, whose R has no sub-architecture (R builds it with
+/// WIN=, as CRAN's aarch64 R), and off Windows. etc$(R_ARCH)/Makeconf
+/// and libs$(R_ARCH) follow it.
+pub fn rArch(os: Ctx.Os, arch: Arch) []const u8 {
+    return if (os == .windows and arch == .x86_64) "/x64" else "";
+}
+
 const std = @import("std");
 const testing = std.testing;
 
@@ -115,6 +137,11 @@ test "zig's target: R's, every OS, each arch" {
     try testing.expectEqualStrings("aarch64-windows-gnu", zig(.windows, .aarch64).?);
     try testing.expect(zig(.other, .own) == null);
     try testing.expectEqualStrings(@tagName(builtin.cpu.arch), @tagName(Arch.own));
+}
+
+test "rzig's own target: its build's platform, on the six the host's too" {
+    try testing.expectEqual(Arch.own, Target.own.arch);
+    try testing.expectEqual(Ctx.Os.host, Target.own.os);
 }
 
 test "R's platform in a message: readable, every OS, each arch (final review RZ-4)" {
@@ -145,4 +172,14 @@ test "flang's target: flang-zig's default triple, every OS, each arch" {
     try testing.expectEqualStrings("x86_64-w64-windows-gnu", flang(.windows, .x86_64).?);
     try testing.expectEqualStrings("aarch64-w64-windows-gnu", flang(.windows, .aarch64).?);
     try testing.expect(flang(.other, .own) == null);
+}
+
+test "R_ARCH: /x64 on x86_64 Windows only; aarch64 Windows has no sub-architecture" {
+    try testing.expectEqualStrings("/x64", rArch(.windows, .x86_64));
+    try testing.expectEqualStrings("", rArch(.windows, .aarch64));
+    try testing.expectEqualStrings("", rArch(.linux, .x86_64));
+    try testing.expectEqualStrings("", rArch(.linux, .aarch64));
+    try testing.expectEqualStrings("", rArch(.macos, .x86_64));
+    try testing.expectEqualStrings("", rArch(.macos, .aarch64));
+    try testing.expectEqualStrings("", rArch(.other, .own));
 }

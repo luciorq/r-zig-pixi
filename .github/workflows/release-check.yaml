@@ -55,10 +55,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, platform: linux-64, ext: tar.gz }
-          - { os: ubuntu-24.04-arm, platform: linux-aarch64, ext: tar.gz }
-          - { os: macos-latest, platform: osx-arm64, ext: tar.gz }
-          - { os: macos-15-intel, platform: osx-64, ext: tar.gz }
+          - { os: ubuntu-26.04, platform: linux-64, ext: tar.gz }
+          - { os: ubuntu-26.04-arm, platform: linux-aarch64, ext: tar.gz }
+          - { os: macos-26, platform: osx-arm64, ext: tar.gz }
+          - { os: macos-26-intel, platform: osx-64, ext: tar.gz }
           - { os: windows-latest, platform: win-64, ext: zip }
           - { os: windows-11-arm, platform: win-arm64, ext: zip }
     defaults:
@@ -141,7 +141,8 @@ jobs:
           root="$T/${names[0]}"
           mkdir -p "$root" && cd "$root"
           top="R-$V-zig"
-          if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
+          # (win-arm64: R_HOME/bin, R has no sub-architecture there)
+          if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; [ "$P" != win-arm64 ] || rbin="Library/lib/R/bin"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
           for f in "R-$V-slim-$P.$X" "R-$V-slim-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
             case "$RUNNER_OS:$f" in
               Windows:*.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$dl/$f")" ;;
@@ -188,7 +189,7 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.11.3
         if: inputs.conda
         with:
-          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
           run-install: false
       # Through the env's activation, as a conda user runs R; Windows'
       # Rscript there is a .bat (Library/bin), which bash cannot start by
@@ -203,5 +204,78 @@ jobs:
           pixi exec -c https://prefix.dev/universe -c conda-forge \
             -s "r-zig-slim==$V=*_$N" -s "r-zig-toolchain==$V=*_$N" -- \
             bash -c 'rs=Rscript
+              [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/Rscript.exe"
               [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe"
               "$rs" --vanilla "$1" "$CONDA_PREFIX" install' bash "$check"
+
+  # The index's files are the release's (final review REL-3): every
+  # wheel SHA256SUMS lists is on the index (testpypi or pypi) at
+  # <R>.post<N> with that sha256, and the index holds no other file of
+  # those names at that version. The check job installs whatever the
+  # index serves; this catches a file that is not the release's, such as
+  # a first rehearsal's wheel that a second rehearsal at the same build
+  # number could not replace (RELEASE.md, "Rehearsal"). SHA256SUMS from
+  # the release, a draft during the rehearsal: a draft is visible only
+  # to a token with push access, hence contents: write, though nothing is
+  # written. One runner: the index and the sums are the same for all.
+  pypi-sums:
+    name: ${{ inputs.pypi }} vs SHA256SUMS
+    if: vars.ENABLE_HOSTED_JOBS == 'true' && inputs.pypi != 'none'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: SHA256SUMS and the index's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          INDEX: ${{ inputs.pypi }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+$ ]] || { echo "::error::tag is not v<R version>-<build number>: $TAG"; exit 1; }
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -O "$RUNNER_TEMP/SHA256SUMS"
+          python3 - "$RUNNER_TEMP/SHA256SUMS" "$TAG" "$INDEX" << 'PY'
+          import json, sys, time, urllib.error, urllib.request
+          sums, tag, index = sys.argv[1:]
+          v = tag[1:]
+          version = v.rsplit("-", 1)[0] + ".post" + v.rsplit("-", 1)[1]
+          host = "https://test.pypi.org" if index == "testpypi" else "https://pypi.org"
+          want = {}
+          for line in open(sums):
+              sha, name = line.split()
+              name = name.lstrip("*")
+              if name.endswith(".whl"):
+                  want[name] = sha
+          if not want:
+              sys.exit("::error::SHA256SUMS lists no wheel")
+          names = sorted({f.split("-", 1)[0] for f in want})
+          have = {}
+          for n in names:
+              url = f"{host}/pypi/{n}/{version}/json"
+              for attempt in range(5):
+                  try:
+                      with urllib.request.urlopen(url, timeout=60) as r:
+                          data = json.load(r)
+                      break
+                  except urllib.error.HTTPError as e:
+                      if attempt == 4:
+                          sys.exit(f"::error::{url}: HTTP {e.code}")
+                      time.sleep(30)
+              for u in data["urls"]:
+                  have[u["filename"]] = u["digests"]["sha256"]
+          bad = []
+          for f, sha in sorted(want.items()):
+              if f not in have:
+                  bad.append(f"{f}: not on {index}")
+              elif have[f] != sha:
+                  bad.append(f"{f}: {index} has sha256 {have[f]}, SHA256SUMS {sha}")
+          bad += [f"{f}: on {index}, not in SHA256SUMS" for f in sorted(set(have) - set(want))]
+          for f in sorted(set(want) & set(have)):
+              print(f"{'ok ' if have[f] == want[f] else 'BAD'} {f}")
+          if bad:
+              for b in bad:
+                  print(f"::error::{b}")
+              sys.exit(1)
+          print(f"{index}: {len(want)} wheels of {len(names)} names at {version}, each as SHA256SUMS says")
+          PY

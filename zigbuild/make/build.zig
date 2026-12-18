@@ -33,9 +33,12 @@ const make_version = "4.4.1";
 /// and why; zigbuild/toolchain/make.zig ships them with make's licence as
 /// part of its source): Windows32's shell lists as unix make's, so make
 /// for Windows gives sh the lines MSYS2's make gives it (b15-native
-/// CX-J1).
+/// CX-J1); paths past MAX_PATH on Windows (backlog N15-7), with
+/// dirent.zig and zigbuild/winpath's longpath.zig, which make's Windows
+/// build links.
 pub const patches = [_][]const u8{
     "patches/0001-unix-shell-lists.patch",
+    "patches/0002-long-paths.patch",
 };
 
 /// Windows: the UTF-8 code page and long paths (b15-native ND-5),
@@ -74,7 +77,8 @@ const common_srcs = [_][]const u8{
 const unix_srcs = [_][]const u8{ "src/posixos.c", "lib/concat-filename.c", "lib/findprog-in.c" };
 /// macOS: configure's make_cv_sys_gnu_glob=no adds gnulib's glob.
 const macos_srcs = [_][]const u8{ "lib/fnmatch.c", "lib/glob.c" };
-/// build_w32.bat's list (gcc: no compat/dirent.c, MinGW has dirent).
+/// build_w32.bat's list (gcc: no compat/dirent.c, MinGW has dirent; r-zig
+/// links dirent.zig's in place of mingw-w64's, below).
 const windows_srcs = [_][]const u8{
     "src/w32/pathstuff.c",    "src/w32/w32os.c",            "src/w32/compat/posixfcn.c",
     "src/w32/subproc/misc.c", "src/w32/subproc/sub_proc.c", "src/w32/subproc/w32err.c",
@@ -217,6 +221,17 @@ pub fn build(b: *std.Build) void {
         .windows => {
             sources.add(b, mod, &windows_srcs, flags.items);
             for ([_][]const u8{ "kernel32", "user32", "advapi32" }) |l| mod.linkSystemLibrary(l, .{});
+            // opendir, readdir and closedir past MAX_PATH (dirent.zig), and
+            // longpath.zig's functions, which patch 0002 calls
+            const dirent = b.createModule(.{
+                .root_source_file = b.path("dirent.zig"),
+                .target = target,
+                .optimize = optimize,
+                .link_libc = true,
+                .strip = true,
+            });
+            dirent.addImport("longpath", b.dependency("r_zig_winpath", .{}).module("longpath"));
+            mod.addObject(b.addObject(.{ .name = "dirent", .root_module = dirent }));
         },
         else => unreachable,
     }

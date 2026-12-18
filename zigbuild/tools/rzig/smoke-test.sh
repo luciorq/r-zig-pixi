@@ -12,7 +12,7 @@
 #    glibc 2.17 at most; the C++ one links zig's libc++ statically and
 #    exports rzig's C++ runtime marker (the linux default since b16 T9,
 #    B16-D54; objects/cxx_libcxx.zig), the C one has no marker; under
-#    R_ZIG_ENV_LIBS (or an rzig built with linux-libcxx=false) it needs
+#    R_ZIG_ENV_LIBS it needs
 #    gcc's libstdc++.so.6 and no libc++ (libstdcxx.zig).
 #    The shared libraries carry rzig's finalization object (dso_fini.zig,
 #    beside the copies as R's build installs it beside rzig), which a C++
@@ -178,8 +178,8 @@ for n in zig-cc zig-cxx zig-ar zig-ranlib; do
 done
 echo "== $tc: zig-cc zig-cxx zig-ar zig-ranlib are rzig"
 R=$1/bin/R
-# the tree's linux C++ runtime: libstdc++, or zig's static libc++ from an
-# rzig built with linux-libcxx (b16 T9; verify-helpers.sh's linux_cxx_mode)
+# the tree's linux C++ runtime: zig's static libc++, or libstdc++ under
+# R_ZIG_ENV_LIBS (b16 T9; verify-helpers.sh's linux_cxx_mode)
 LINUX_CXX="$(linux_cxx_mode "$tc/zig-cc")"
 echo "== linux C++ runtime: $LINUX_CXX"
 
@@ -254,7 +254,7 @@ grep -q '^FLIBS = .*flang_rt' "$1/lib/R/etc/Makeconf" && command -v flang > /dev
 # R CMD INSTALL builds these through rzig build (tier 1, patch 0013), so
 # the compilers' lines appear only under RZIG_TRACE, which also names the
 # tier: shown, not asserted (a zig line may start with the variables
-# rzig set for it, ZIG_LIB_DIR= or Windows' _LINK_=). The first 8 lines
+# rzig set for it, ZIG_GLOBAL_CACHE_DIR= or Windows' _LINK_=). The first 8 lines
 # by sed itself, which reads to the end: `| head -8` closed the pipe
 # early and sed's SIGPIPE (141) stopped the script under pipefail, now
 # and then (b16 T9 round 3: 2 of 4 runs on omega)

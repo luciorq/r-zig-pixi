@@ -1,0 +1,3606 @@
+# The patch applet's fixtures (patch_fixtures.zig has the format). The
+# expected sections come from GNU patch 2.8 on linux (--update).
+
+== case p1-stdin
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case p1-input-file
+args -p1 -i ../patch
+input file
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case strip-long
+args --strip=1 --input=../patch
+input file
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case p-separate
+args -p 1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case p0
+args -p0
+input stdin
+-- before sub/f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- susub/f.txt
++++ sub/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after sub/f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file sub/f.txt
+-- stderr
+
+== case p2-deep
+args -p2
+input stdin
+-- before src/f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- pkg/src/f.txt
++++ pkg/src/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after src/f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+can't find file to patch at input line 5
+Perhaps you used the wrong -p or --strip option?
+The text leading up to this was:
+--------------------------
+|A description line, as R's patches have.
+|
+|--- pkg/src/f.txt
+|+++ pkg/src/f.txt
+--------------------------
+File to patch: 
+Skip this patch? [y] 
+Skipping patch.
+2 out of 2 hunks ignored
+-- stderr
+
+== case no-p-basename
+args
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- x/y/f.txt
++++ x/y/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case p-too-many
+args -p3
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+can't find file to patch at input line 5
+Perhaps you used the wrong -p or --strip option?
+The text leading up to this was:
+--------------------------
+|A description line, as R's patches have.
+|
+|--- a/f.txt
+|+++ b/f.txt
+--------------------------
+File to patch: 
+Skip this patch? [y] 
+Skipping patch.
+2 out of 2 hunks ignored
+-- stderr
+
+== case bundled-short
+args -sNp1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+-- stderr
+
+== case directory
+args -d sub -p1
+input stdin
+-- before sub/f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after sub/f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case explicit-file
+args target.txt
+input stdin
+-- before target.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after target.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file target.txt
+-- stderr
+
+== case crlf-both
+args -p1
+input stdin
+-- before w.txt crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- patch crlf
+--- a/w.txt
++++ b/w.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- status 1
+-- after w.txt crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- after w.txt.orig crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- after w.txt.rej
+--- w.txt
++++ w.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- stdout
+(Stripping trailing CRs from patch; use --binary to disable.)
+patching file w.txt
+Hunk #1 FAILED at 1 (different line endings).
+1 out of 1 hunk FAILED -- saving rejects to file w.txt.rej
+-- stderr
+
+== case crlf-both-binary
+args -p1 --binary
+input stdin
+-- before w.txt crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- patch crlf
+--- a/w.txt
++++ b/w.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- status 0
+-- after w.txt crlf
+alpha
+BETA
+gamma
+delta
+epsilon
+-- stdout
+patching file w.txt
+-- stderr
+
+== case crlf-target-lf-patch
+args -p1
+input stdin
+-- before w.txt crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- patch
+--- a/w.txt
++++ b/w.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- status 1
+-- after w.txt crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- after w.txt.orig crlf
+alpha
+beta
+gamma
+delta
+epsilon
+-- after w.txt.rej
+--- w.txt
++++ w.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- stdout
+patching file w.txt
+Hunk #1 FAILED at 1 (different line endings).
+1 out of 1 hunk FAILED -- saving rejects to file w.txt.rej
+-- stderr
+
+== case crlf-patch-lf-target
+args -p1
+input stdin
+-- before w.txt
+alpha
+beta
+gamma
+delta
+epsilon
+-- patch crlf
+--- a/w.txt
++++ b/w.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- status 0
+-- after w.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+-- stdout
+(Stripping trailing CRs from patch; use --binary to disable.)
+patching file w.txt
+-- stderr
+
+== case create-dev-null
+args -p1
+input stdin
+-- before keep.txt
+kept
+-- patch
+--- /dev/null
++++ b/new/dir/n.txt
+@@ -0,0 +1,3 @@
++one
++two
++three
+-- status 0
+-- after keep.txt
+kept
+-- after new/dir/n.txt
+one
+two
+three
+-- stdout
+patching file new/dir/n.txt
+-- stderr
+
+== case create-exists
+args -p1
+input stdin
+-- before new/dir/n.txt
+already
+here
+-- patch
+--- /dev/null
++++ b/new/dir/n.txt
+@@ -0,0 +1,3 @@
++one
++two
++three
+-- status 1
+-- after new/dir/n.txt
+already
+here
+-- stdout
+The next patch would create the file new/dir/n.txt,
+which already exists!  Assume -R? [n] 
+Apply anyway? [n] 
+Skipping patch.
+1 out of 1 hunk ignored
+-- stderr
+
+== case delete-dev-null
+args -p1
+input stdin
+-- before old/o.txt
+first
+second
+-- before keep.txt
+kept
+-- patch
+--- a/old/o.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-first
+-second
+-- status 0
+-- after keep.txt
+kept
+-- stdout
+patching file old/o.txt
+-- stderr
+
+== case delete-missing
+args -p1
+input stdin
+-- before keep.txt
+kept
+-- patch
+--- a/old/o.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-first
+-second
+-- status 1
+-- after keep.txt
+kept
+-- stdout
+The next patch would delete the file old/o.txt,
+which does not exist!  Assume -R? [n] 
+Apply anyway? [n] 
+Skipping patch.
+1 out of 1 hunk ignored
+-- stderr
+
+== case delete-differs
+args -p1
+input stdin
+-- before old/o.txt
+first
+second
+third
+-- patch
+--- a/old/o.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+-first
+-second
+-- status 1
+-- after old/o.txt
+third
+-- stdout
+patching file old/o.txt
+Not deleting file old/o.txt as content differs from patch
+-- stderr
+
+== case multi-stdin
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- before sub/g.txt
+one
+two
+-- before gone.txt
+bye
+-- patch
+Several files in one patch, on stdin.
+
+diff -ru a/f.txt b/f.txt
+--- a/f.txt	2024-01-02 03:04:05.000000000 +0000
++++ b/f.txt	2024-01-02 03:04:06.000000000 +0000
+@@ -2,3 +2,3 @@
+ beta
+-gamma
++GAMMA
+ delta
+diff -ru a/sub/g.txt b/sub/g.txt
+--- a/sub/g.txt	2024-01-02 03:04:05.000000000 +0000
++++ b/sub/g.txt	2024-01-02 03:04:06.000000000 +0000
+@@ -1,2 +1,3 @@
+ one
++one and a half
+ two
+--- /dev/null
++++ b/sub/h.txt
+@@ -0,0 +1 @@
++h
+--- a/gone.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-bye
+-- status 0
+-- after f.txt
+alpha
+beta
+GAMMA
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after sub/g.txt
+one
+one and a half
+two
+-- after sub/h.txt
+h
+-- stdout
+patching file f.txt
+patching file sub/g.txt
+patching file sub/h.txt
+patching file gone.txt
+-- stderr
+
+== case offset
+args -p1
+input stdin
+-- before f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 4 with fuzz 1 (offset 3 lines).
+Hunk #2 succeeded at 14 (offset 3 lines).
+-- stderr
+
+== case offset-no-backup
+args -p1 --no-backup-if-mismatch
+input stdin
+-- before f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 4 with fuzz 1 (offset 3 lines).
+Hunk #2 succeeded at 14 (offset 3 lines).
+-- stderr
+
+== case fuzz1
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,5 +2,5 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+-- status 0
+-- after f.txt
+alpha
+beta
+gamma-changed
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 2 with fuzz 2.
+-- stderr
+
+== case fuzz0-fails
+args -p1 -F0
+input stdin
+-- before f.txt
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,5 +2,5 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -2,5 +2,5 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+-- stdout
+patching file f.txt
+Hunk #1 FAILED at 2.
+1 out of 1 hunk FAILED -- saving rejects to file f.txt.rej
+-- stderr
+
+== case fuzz-long
+args -p1 --fuzz=0
+input stdin
+-- before f.txt
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,5 +2,5 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma-changed
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -2,5 +2,5 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+-- stdout
+patching file f.txt
+Hunk #1 FAILED at 2.
+1 out of 1 hunk FAILED -- saving rejects to file f.txt.rej
+-- stderr
+
+== case reject-one
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+mu and a half
+NU
+XI
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #2 succeeded at 11 with fuzz 2.
+-- stderr
+
+== case reject-file-option
+args -p1 -r out.rej
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+mu and a half
+NU
+XI
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #2 succeeded at 11 with fuzz 2.
+-- stderr
+
+== case reject-dry-run
+args -p1 --dry-run
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- stdout
+checking file f.txt
+Hunk #2 succeeded at 11 with fuzz 2.
+-- stderr
+
+== case reversed-default
+args -p1
+input stdin
+-- before f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- stdout
+patching file f.txt
+Reversed (or previously applied) patch detected!  Assume -R? [n] 
+Apply anyway? [n] 
+Skipping patch.
+2 out of 2 hunks ignored -- saving rejects to file f.txt.rej
+-- stderr
+
+== case reversed-forward
+args -p1 -N
+input stdin
+-- before f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- stdout
+patching file f.txt
+Reversed (or previously applied) patch detected!  Skipping patch.
+2 out of 2 hunks ignored -- saving rejects to file f.txt.rej
+-- stderr
+
+== case reversed-force
+args -p1 -f
+input stdin
+-- before f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+-- stdout
+patching file f.txt
+Hunk #1 FAILED at 1.
+Hunk #2 succeeded at 11 with fuzz 2.
+1 out of 2 hunks FAILED -- saving rejects to file f.txt.rej
+-- stderr
+
+== case reversed-batch
+args -p1 -t
+input stdin
+-- before f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Reversed (or previously applied) patch detected!  Assuming -R.
+-- stderr
+
+== case reverse-R
+args -p1 -R
+input stdin
+-- before f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case backup-b
+args -p1 -b
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case backup-suffix
+args -p1 -b -z .bak
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+mu and a half
+nu
+xi
+omicron
+pi
+-- after f.txt.bak
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+
+== case silent-reject
+args -p1 -s
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+mu and a half
+NU
+XI
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+LAMBDA
+MU
+NU
+XI
+omicron
+pi
+-- stdout
+-- stderr
+
+== case missing-file
+args -p1
+input stdin
+-- before other.txt
+x
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after other.txt
+x
+-- stdout
+can't find file to patch at input line 5
+Perhaps you used the wrong -p or --strip option?
+The text leading up to this was:
+--------------------------
+|A description line, as R's patches have.
+|
+|--- a/f.txt
+|+++ b/f.txt
+--------------------------
+File to patch: 
+Skip this patch? [y] 
+Skipping patch.
+2 out of 2 hunks ignored
+-- stderr
+
+== case missing-file-force
+args -p1 -f
+input stdin
+-- before other.txt
+x
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 1
+-- after other.txt
+x
+-- stdout
+can't find file to patch at input line 5
+Perhaps you used the wrong -p or --strip option?
+The text leading up to this was:
+--------------------------
+|A description line, as R's patches have.
+|
+|--- a/f.txt
+|+++ b/f.txt
+--------------------------
+No file to patch.  Skipping patch.
+2 out of 2 hunks ignored
+-- stderr
+
+== case garbage-only
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+This is not a patch.
+Neither is this line.
+-- status 2
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+-- stderr
+patch: **** Only garbage was found in the patch input.
+
+== case empty-patch
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+-- status 0
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+-- stderr
+
+== case malformed
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -1,3 +1,3 @@
+ alpha
+?beta
+ gamma
+-- status 2
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+-- stderr
+patch: **** malformed patch at line 5: ?beta
+
+
+== case unknown-option
+args -p1 --frobnicate
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+A description line, as R's patches have.
+
+--- a/f.txt
++++ b/f.txt
+@@ -1,4 +1,4 @@
+ alpha
+-beta
++BETA
+ gamma
+ delta
+@@ -11,4 +11,5 @@
+ lambda
+ mu
++mu and a half
+ nu
+ xi
+-- status 2
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+-- stderr ignore
+
+== case noeol-add-newline
+args -p1
+input stdin
+-- before e.txt noeol
+one
+two
+-- patch
+--- a/e.txt
++++ b/e.txt
+@@ -1,2 +1,2 @@
+ one
+-two
+\\ No newline at end of file
++two
+-- status 0
+-- after e.txt
+one
+two
+-- stdout
+patching file e.txt
+-- stderr
+
+== case noeol-remove-newline
+args -p1
+input stdin
+-- before e.txt
+one
+two
+-- patch
+--- a/e.txt
++++ b/e.txt
+@@ -1,2 +1,2 @@
+ one
+-two
++two
+\\ No newline at end of file
+-- status 0
+-- after e.txt noeol
+one
+two
+-- stdout
+patching file e.txt
+-- stderr
+
+== case git-diff
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+diff --git a/f.txt b/f.txt
+index 1111111..2222222 100644
+--- a/f.txt
++++ b/f.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+diff --git a/tools/run.sh b/tools/run.sh
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/tools/run.sh
+@@ -0,0 +1,2 @@
++#!/bin/sh
++echo run
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after tools/run.sh
+#!/bin/sh
+echo run
+-- stdout
+patching file f.txt
+patching file tools/run.sh
+-- stderr
+
+== case same-file-twice-offset
+args -p1
+input stdin
+-- before f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+--- a/f.txt
++++ b/f.txt
+@@ -12,3 +12,3 @@
+ mu
+-nu
++NU
+ xi
+-- status 0
+-- after f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+BETA
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+NU
+xi
+omicron
+pi
+-- after f.txt.orig
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 4 (offset 3 lines).
+patching file f.txt
+Hunk #1 succeeded at 15 (offset 3 lines).
+-- stderr
+
+== case remove-empty
+args -p1 -E
+input stdin
+-- before e.txt
+only
+-- patch
+--- a/e.txt
++++ b/e.txt
+@@ -1 +0,0 @@
+-only
+-- status 0
+-- stdout
+patching file e.txt
+-- stderr
+
+== case ignore-whitespace
+args -p1 -l
+input stdin
+-- before f.txt
+alpha
+beta  
+gamma
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++BETA
+ gamma
+-- status 0
+-- after f.txt
+alpha
+BETA
+gamma
+-- stdout
+patching file f.txt
+-- stderr
+
+== case hunk-at-start-anchored
+args -p1
+input stdin
+-- before f.txt
+new top
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -1,3 +1,3 @@
+-alpha
++ALPHA
+ beta
+ gamma
+-- status 0
+-- after f.txt
+new top
+ALPHA
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+new top
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 2 with fuzz 2 (offset 1 line).
+-- stderr
+
+== case ambiguous-offset-nearest
+args -p1
+input stdin
+-- before f.txt
+x
+a
+b
+c
+x
+x
+x
+a
+b
+c
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -4,3 +4,3 @@
+ a
+-b
++B
+ c
+-- status 0
+-- after f.txt
+x
+a
+B
+c
+x
+x
+x
+a
+b
+c
+-- after f.txt.orig
+x
+a
+b
+c
+x
+x
+x
+a
+b
+c
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 2 (offset -2 lines).
+-- stderr
+
+== case reject-real
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- stdout
+patching file f.txt
+Hunk #2 FAILED at 9.
+1 out of 2 hunks FAILED -- saving rejects to file f.txt.rej
+-- stderr
+
+== case reject-real-file-option
+args -p1 -r out.rej
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after out.rej
+--- f.txt
++++ f.txt
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- stdout
+patching file f.txt
+Hunk #2 FAILED at 9.
+1 out of 2 hunks FAILED -- saving rejects to file out.rej
+-- stderr
+
+== case reject-real-dry-run
+args -p1 --dry-run
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- stdout
+checking file f.txt
+Hunk #2 FAILED at 9.
+1 out of 2 hunks FAILED
+-- stderr
+
+== case reject-real-silent
+args -p1 -s
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- stdout
+1 out of 2 hunks FAILED -- saving rejects to file f.txt.rej
+-- stderr
+
+== case reject-all
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon-changed
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+epsilon-changed
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon-changed
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- stdout
+patching file f.txt
+Hunk #1 FAILED at 2.
+Hunk #2 FAILED at 9.
+2 out of 2 hunks FAILED -- saving rejects to file f.txt.rej
+-- stderr
+
+== case offset-pure
+args -p1
+input stdin
+-- before f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 0
+-- after f.txt
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+MU
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+prologue 1
+prologue 2
+prologue 3
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 5 (offset 3 lines).
+Hunk #2 succeeded at 12 (offset 3 lines).
+-- stderr
+
+== case offset-negative
+args -p1
+input stdin
+-- before f.txt
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- status 0
+-- after f.txt
+beta
+gamma
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+MU
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu
+nu
+xi
+omicron
+pi
+-- stdout
+patching file f.txt
+Hunk #1 succeeded at 1 (offset -1 lines).
+Hunk #2 succeeded at 8 (offset -1 lines).
+-- stderr
+
+== case multi-one-rejects
+args -p1
+input stdin
+-- before f.txt
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- before g.txt
+one
+two
+-- patch
+--- a/f.txt
++++ b/f.txt
+@@ -2,7 +2,7 @@
+ beta
+ gamma
+ delta
+-epsilon
++EPSILON
+ zeta
+ eta
+ theta
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+--- a/g.txt
++++ b/g.txt
+@@ -1,2 +1,2 @@
+ one
+-two
++TWO
+-- status 1
+-- after f.txt
+alpha
+beta
+gamma
+delta
+EPSILON
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.orig
+alpha
+beta
+gamma
+delta
+epsilon
+zeta
+eta
+theta
+iota
+kappa
+lambda
+mu-changed
+nu
+xi
+omicron
+pi
+-- after f.txt.rej
+--- f.txt
++++ f.txt
+@@ -9,7 +9,7 @@
+ iota
+ kappa
+ lambda
+-mu
++MU
+ nu
+ xi
+ omicron
+-- after g.txt
+one
+TWO
+-- stdout
+patching file f.txt
+Hunk #2 FAILED at 9.
+1 out of 2 hunks FAILED -- saving rejects to file f.txt.rej
+patching file g.txt
+-- stderr
+

@@ -6,7 +6,7 @@
 #   - it holds R_HOME/library/<pkg>/ for R's 15 recommended packages and
 #     nothing else (no lock directory, no build root);
 #   - every library a package binary needs is the base's (R_HOME/lib or
-#     <prefix>/lib on unix, R_HOME/bin/x64 on Windows) or the system's;
+#     <prefix>/lib on unix, R_HOME/bin$RARCH on Windows) or the system's;
 #     linux: a bare name, no glibc above 2.17; macOS: install names and
 #     dependencies relative or the system's, minos at or below MACOS_MIN;
 #     no shared libc++ (linux: libstdc++.so.6 is allowed,
@@ -41,7 +41,7 @@ echo "== verifying the recommended packages in $TREE over $BASE ($OS/$FLAVOR)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 r_path() { if [ "$OS" = windows ]; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
-if [ "$OS" = windows ]; then rscript="$BASE/$RH/bin/x64/Rscript.exe"; else rscript="$BASE/$RH/bin/Rscript"; fi
+if [ "$OS" = windows ]; then rscript="$BASE/$RH/bin$RARCH/Rscript.exe"; else rscript="$BASE/$RH/bin/Rscript"; fi
 
 # Layout: the 15 names, as R itself lists them, and nothing beside them.
 want="$("$rscript" --vanilla -e 'cat(tools:::.get_standard_package_names()$recommended, sep = "\n")' | tr -d '\r')"
@@ -69,21 +69,13 @@ n_bins="$(grep -c . "$bin_list" || true)"
 
 # Each library a binary needs, and where it comes from.
 base_has() {
-  local d
-  for d in "$BASE/$RH/lib" "$BASE/lib" "$BASE/$RH/bin/x64"; do
+  local d dirs=("$BASE/$RH/lib" "$BASE/lib")
+  [ "$OS" != windows ] || dirs+=("$BASE/$RH/bin$RARCH")
+  for d in "${dirs[@]}"; do
     [ -e "$d/$1" ] && return 0
   done
   return 1
 }
-# the glibc ceiling below reads objdump -T (binutils, in the env on linux)
-have_objdump=""
-if [ "$OS" = linux ]; then
-  if command -v objdump > /dev/null 2>&1; then
-    have_objdump=1
-  else
-    cannot_check "no objdump: the recommended packages' glibc ceiling is not checked"
-  fi
-fi
 bad=""; seen=""
 while IFS= read -r f; do
   rel="${f#"$LIB"/}"
@@ -135,12 +127,14 @@ $dep"
   fi
   if [ "$OS" = macos ] && m="$(minos_over_floor "$f")"; then bad="$bad
   $rel: minos $m above $MACOS_MIN"; fi
-  if [ "$OS" = linux ] && [ -n "$have_objdump" ]; then
-    ceil=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/^GLIBC_//' | sort -uV | tail -1 || true)
-    if [ -n "$ceil" ] && [ "$(printf '%s\n' "$ceil" 2.17 | sort -V | tail -1)" != 2.17 ]; then bad="$bad
-  $rel: needs GLIBC_$ceil"; fi
-  fi
 done < "$bin_list"
+# linux: the glibc floor, floors.zig's, each file's version needs read by
+# runtime_manifest --glibc-floor
+if [ "$OS" = linux ]; then
+  [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
+  (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$bin_list") || bad="$bad
+  the glibc floor: runtime_manifest's errors above"
+fi
 if [ -n "$bad" ]; then
   echo "error: package binaries:$bad" >&2
   exit 1

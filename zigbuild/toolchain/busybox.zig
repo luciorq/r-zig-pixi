@@ -47,15 +47,14 @@ pub const patches = [_][]const u8{
     "patches/0005-uname-mingw64.patch",
 };
 
-/// The names usr/bin has busybox.exe under, each a copy (b15 decision
-/// ND-D6 a): the shell, which GNU make runs every recipe line with a
-/// metacharacter through (SHELL, sh.exe on PATH), autoconf's CONFIG_SHELL
-/// and R CMD sh start, and which runs its applets in its own process or
-/// as its own exe (FEATURE_PREFER_APPLETS, FEATURE_SH_STANDALONE in
-/// config/<arch>.config), so no launcher comes between. Its 8.3 name works
-/// too (patch 0003). Until ND-D6 every name of `applets` was a copy too
-/// (0.74 MB each).
-pub const copies = [_][]const u8{ "sh", "bash" };
+// The names usr/bin has busybox.exe under are kit.tsv's busybox-w32 row:
+// busybox and its copies (b15 decision ND-D6 a) sh and bash, the shell,
+// which GNU make runs every recipe line with a metacharacter through
+// (SHELL, sh.exe on PATH), autoconf's CONFIG_SHELL and R CMD sh start, and
+// which runs its applets in its own process or as its own exe
+// (FEATURE_PREFER_APPLETS, FEATURE_SH_STANDALONE in config/<arch>.config),
+// so no launcher comes between. Its 8.3 name works too (patch 0003). Until
+// ND-D6 every name of `applets` was a copy too (0.74 MB each).
 
 /// The names a program outside busybox's sh starts by name: GNU make on
 /// Windows starts a recipe line without a metacharacter itself
@@ -88,7 +87,7 @@ pub const applets = [_][]const u8{
 /// The long tail (b15 decision ND-D3 a): the names MSYS2's set had as
 /// programs (its 11 m2 packages' usr/bin until build 14, less what no
 /// build ran: build 14's m2_exclude) that busybox implements and that are
-/// not in `copies` or `applets`. Each is a copy of r-zig's launcher
+/// not busybox-w32's (kit.tsv) or in `applets`. Each is a copy of r-zig's launcher
 /// (zigbuild/busybox/applet.zig, a few KB), which starts busybox.exe
 /// beside it as that applet: a file for make's, R's and cmake's direct
 /// starts, at no busybox copy's 0.74 MB. Inside busybox's sh they ran as
@@ -179,34 +178,48 @@ test "zigbuild/busybox applies these patches, which exist" {
     }
 }
 
-/// Every name usr/bin has on Windows: busybox's copies, the launcher's,
-/// cygpath, and the other tools'.
-fn allNames(a: mem.Allocator) ![]const []const u8 {
+/// The names usr/bin has r-zig's launcher under (kit.tsv's applets row,
+/// `@busybox.zig`): `applets`, the long tail and the aliases.
+pub fn launcherNames(a: mem.Allocator) ![]const []const u8 {
     var names: std.ArrayList([]const u8) = .empty;
-    try names.appendSlice(a, &copies);
     try names.appendSlice(a, &applets);
     for (long_tail) |l| try names.append(a, l.name);
     for (aliases) |al| try names.append(a, al[0]);
-    try names.appendSlice(a, &.{ "busybox", "cygpath", "make", "zip", "pkgconf", "pkg-config" });
     return names.toOwnedSlice(a);
 }
 
 test "each name once, none of rzig's" {
     const a = std.testing.allocator;
-    const names = try allNames(a);
-    defer a.free(names);
-    for (names, 0..) |x, i| for (names[i + 1 ..]) |y| {
+    const kit = @import("kit.zig");
+    // every name Windows' usr/bin has but rzig's own (dlltool.exe there
+    // is rzig, on purpose): the kit's rows there, the launcher's names
+    // expanded
+    var names: std.ArrayList([]const u8) = .empty;
+    defer names.deinit(a);
+    const launcher = try launcherNames(a);
+    defer a.free(launcher);
+    for (kit.rows) |*r| {
+        if (!r.on(.windows) or !mem.eql(u8, r.dir, "usr/bin") or r.source == .rzig) continue;
+        try names.appendSlice(a, if (r.busybox_names) launcher else r.names);
+    }
+    try std.testing.expect(names.items.len > launcher.len);
+    for (names.items, 0..) |x, i| for (names.items[i + 1 ..]) |y| {
         if (mem.eql(u8, x, y)) {
             std.debug.print("usr/bin/{s}.exe twice\n", .{x});
             return error.NameTwice;
         }
     };
-    // rzig's own names in R_HOME/bin/toolchain (zigbuild/tools/rzig/
-    // main.zig's Tool), which R's Makeconf names by path, and busybox's
-    // strings (b13-design L4-F12): never shadowed by a copy here
-    for (names) |x| for ([_][]const u8{ "ar", "ranlib", "nm", "objdump", "strip", "dlltool", "windres", "as", "gcc", "g++", "strings" }) |r| {
-        try std.testing.expect(!mem.eql(u8, x, r));
-    };
+    // rzig's own names in R_HOME/bin/toolchain (kit.tsv's rzig rows;
+    // zigbuild/tools/rzig/main.zig's Tool), which R's Makeconf names by
+    // path, and busybox's strings (b13-design L4-F12): never shadowed by
+    // a copy here
+    for (names.items) |x| {
+        try std.testing.expect(!mem.eql(u8, x, "strings"));
+        for (kit.rows) |*r| {
+            if (r.source != .rzig or !r.on(.windows)) continue;
+            for (r.names) |n| try std.testing.expect(!mem.eql(u8, x, n));
+        }
+    }
 }
 
 /// Whether config/<arch>.config builds the applet `sym` (CONFIG_<sym>=y).

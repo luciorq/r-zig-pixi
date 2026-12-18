@@ -14,9 +14,10 @@ d <- tempfile("rzig-"); dir.create(d)
 ## test env on win-64): one reset for every recipe test, test-env.R beside
 ## this file, which Rscript names as --file=<file> (an R before build 14:
 ## -f <file>; a space shows as ~+~) (b15-recipe SF2)
-source(file.path(dirname(local({a <- commandArgs(FALSE)
+here <- dirname(local({a <- commandArgs(FALSE)
     f <- c(sub("^--file=", "", grep("^--file=", a, value = TRUE)), a[which(a == "-f") + 1L])[1L]
-    gsub("~+~", " ", f, fixed = TRUE)})), "test-env.R"))
+    gsub("~+~", " ", f, fixed = TRUE)}))
+source(file.path(here, "test-env.R"))
 ## a user Makevars switches the preflight off. Unset, R_MAKEVARS_USER lets
 ## R (install.R's makevars_user) and rzig (pkgbuild.zig) fall back to
 ## ~/.R/Makevars*; naming a file that does not exist means "none" to both
@@ -25,7 +26,7 @@ Sys.setenv(R_MAKEVARS_USER = file.path(d, "no-Makevars"))
 ## (R_ZIG_TEST_ZIG_CACHE), else this test's own; rzig's cache in d
 Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d, "zig-cache")),
            XDG_CACHE_HOME = file.path(d, "cache"))
-## only this env's programs (Windows: also R's bin\x64 and System32);
+## only this env's programs (Windows: also R.home("bin") and System32);
 ## env_bin is <prefix>/bin, on Windows <prefix>/Library/bin. With usr_bin
 ## also the userland R's makefiles run besides make: on Windows the build
 ## tools' R_HOME/bin/toolchain/usr/bin, before the env (m2's
@@ -227,7 +228,8 @@ cat("compilers: R CMD SHLIB of a Fortran file, no make: OK\n")
 ## a fresh TMPDIR (Windows: TEMP and TMP), which the split's temporary
 ## directory must leave empty
 ## (Makeconf.win's line is indented, in USE_LLVM's else branch)
-mkconf <- if (windows) file.path(R.home("etc"), "x64", "Makeconf") else file.path(R.home("etc"), "Makeconf")
+## etc/x64/Makeconf on win-64 (R_ARCH /x64), etc/Makeconf on win-arm64 and unix
+mkconf <- file.path(paste0(R.home("etc"), if (nzchar(.Platform$r_arch)) paste0("/", .Platform$r_arch)), "Makeconf")
 stopifnot(any(trimws(readLines(mkconf)) == "FC = $(R_HOME)/bin/toolchain/zig-fc"))
 fc <- file.path(R.home(), "bin", "toolchain", if (windows) "zig-fc.exe" else "zig-fc")
 p <- fresh("fc-probe"); tmp <- fresh("fc-tmp")
@@ -247,7 +249,7 @@ owd <- setwd(p)
 Sys.setenv(RZIG_PRINT_ARGV = "1")
 r <- run_to(fc, c("-o", "p", "m.f90", "u.f90"))
 Sys.unsetenv("RZIG_PRINT_ARGV")
-argv <- r$out[!startsWith(r$out, "ZIG_LIB_DIR=")]
+argv <- r$out
 blocks <- split(argv[argv != "&&"], cumsum(argv == "&&")[argv != "&&"])
 firsts <- vapply(blocks, `[`, "", 1L)
 if (r$status != 0L || length(blocks) != 3L) { cat(r$out, sep = "\n"); stop("zig-fc -o p m.f90 u.f90: not two compiles and a link") }
@@ -304,3 +306,17 @@ stopifnot(r$status == 0L, length(r$out) == 1L,
 r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "config", "FC")); cat(r$out, sep = "\n")
 stopifnot(r$status == 0L, length(r$out) == 1L, grepl("/bin/toolchain/zig-fc$", r$out))
 cat("compilers: R CMD config answers without make: OK\n")
+
+## a front end that embeds R (scripts/frontend-link-check.R, b15-wheel W1;
+## backlog N15-9): a C program linked with R CMD config's --cppflags and
+## --ldflags through R CMD config CC (rzig), with this env's programs
+## only, starts R and prints sum(1:10). The recipe test has the script
+## from the source (recipe.yaml's test files: scripts/ beside this file);
+## a checkout's recipe/ has it in ../scripts
+fe <- file.path(c(file.path(here, "scripts"), here, file.path(here, "..", "scripts")), "frontend-link-check.R")
+fe <- fe[file.exists(fe)][1L]
+if (is.na(fe)) stop("frontend-link-check.R is not in ", here, "/scripts, ", here, " or ", here, "/../scripts")
+narrow()
+r <- run_to(file.path(R.home("bin"), "Rscript"), c("--vanilla", shQuote(fe))); cat(r$out, sep = "\n")
+stopifnot(r$status == 0L, length(r$out) > 0L, startsWith(r$out[length(r$out)], "ok: a front end linked with"))
+cat("compilers: a front end linked with R CMD config's flags through rzig embeds R: OK\n")

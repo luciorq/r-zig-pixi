@@ -186,6 +186,19 @@ pub fn xLang(args: Args, i: usize) ?[]const u8 {
     return lang;
 }
 
+/// An input clang assembles without its preprocessor: a `.s` file, or any
+/// input under `-x assembler`. clang takes no C option there and warns of
+/// each one as unused (an error under -Werror).
+pub fn plainAssembly(args: Args) bool {
+    var it = inputs(args);
+    while (it.next()) |i| {
+        if (xLang(args, i)) |lang| {
+            if (mem.eql(u8, lang, "assembler")) return true;
+        } else if (mem.endsWith(u8, args[i], ".s")) return true;
+    }
+    return false;
+}
+
 /// A Fortran language for `-x`: flang's `f95` and `f95-cpp-input`, and
 /// gfortran's `f77` and `f77-cpp-input` (which flang refuses, loudly).
 pub fn isFortranLang(lang: []const u8) bool {
@@ -287,4 +300,15 @@ test xLang {
     // -Xlinker's value is no -x
     try testing.expectEqualStrings("c", xLang(b, 9).?);
     try testing.expect(isFortranLang("f95-cpp-input") and isFortranLang("f77") and !isFortranLang("c") and !isFortranLang("fortran"));
+}
+
+test plainAssembly {
+    try std.testing.expect(plainAssembly(&.{ "-c", "a.s", "-o", "a.o" }));
+    try std.testing.expect(plainAssembly(&.{ "-x", "assembler", "-c", "a.asm", "-o", "a.o" }));
+    try std.testing.expect(plainAssembly(&.{ "-xassembler", "-c", "a.asm" }));
+    try std.testing.expect(!plainAssembly(&.{ "-c", "a.S", "-o", "a.o" }));
+    try std.testing.expect(!plainAssembly(&.{ "-x", "assembler-with-cpp", "-c", "a.s" }));
+    try std.testing.expect(!plainAssembly(&.{ "-x", "assembler", "-x", "none", "-c", "a.c" }));
+    try std.testing.expect(!plainAssembly(&.{ "-S", "a.c", "-o", "a.s" }));
+    try std.testing.expect(!plainAssembly(&.{ "-shared", "-o", "a.so", "a.o" }));
 }

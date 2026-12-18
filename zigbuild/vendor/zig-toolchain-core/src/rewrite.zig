@@ -6,15 +6,18 @@
 //! Each rule group is its own file under src/ and one step here, in a
 //! fixed order. The groups so far:
 //!
-//! 1. linker_args.zig (register M-2): linker options zig cc cannot
+//! 1. mode_words.zig (register D-23, ZT-015): `-E` with `-c`, every
+//!    `-c` dropped, as gcc and clang let -E win; for `cc` and `cxx`, on
+//!    every target.
+//! 2. linker_args.zig (register M-2): linker options zig cc cannot
 //!    take, out of -Wl, and -Xlinker; for `cc` and `cxx`, on every
 //!    target.
-//! 2. lib_words.zig (M-5): the two-word `-l <name>` as `-l<name>`, on
+//! 3. lib_words.zig (M-5): the two-word `-l <name>` as `-l<name>`, on
 //!    every target, then on Windows targets the MinGW library names
 //!    upstream zig has no import library for (-lsynchronization) under
 //!    the name it has one under. For `cc` and `cxx`. After linker_args,
 //!    whose -Wl, and -Xlinker -l items it sees as driver -l words.
-//! 3. link_rules.zig (M-6, D-10): on linux and macOS links,
+//! 4. link_rules.zig (M-6, D-10): on linux and macOS links,
 //!    -Wl,--strip-debug when nothing asks for debug info (it reads
 //!    `facts.debug_inputs`); on Windows image links, /OPT:NOICF in
 //!    _LINK_ (the one variable a rule sets so far; it reads the caller's
@@ -23,6 +26,7 @@
 //!    go at the end.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const mode_words = @import("mode_words.zig");
 const linker_args = @import("linker_args.zig");
 const lib_words = @import("lib_words.zig");
 const link_rules = @import("link_rules.zig");
@@ -92,7 +96,8 @@ pub fn rewrite(
 ) Allocator.Error!Result {
     switch (tool) {
         .cc, .cxx => {
-            const words = try linker_args.rewrite(allocator, in);
+            const mode = try mode_words.rewrite(allocator, in);
+            const words = try linker_args.rewrite(allocator, mode);
             const libs = try lib_words.rewrite(allocator, target, words);
             return .{ .out = try link_rules.rewrite(allocator, target, env, facts, libs) };
         },
@@ -146,6 +151,24 @@ test "lib words: after linker_args, for cc and c++, not for the linker" {
         for (want, r.out.words) |w, x| try std.testing.expectEqualStrings(w, x);
     }
     const r = try rewrite(a, .ld, "aarch64-windows-gnu", &.{}, .{}, in);
+    try std.testing.expectEqual(in.ptr, r.out.words.ptr);
+}
+
+test "mode words: first, for cc and c++, not for the linker; -E keeps the link rules off" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const in: []const []const u8 = &.{ "-E", "-P", "-xc", "a.c", "-c", "-o", "a.i" };
+    for ([_][]const u8{ "x86_64-linux-gnu", "x86_64-windows-gnu" }) |target| {
+        for ([_]Tool{ .cc, .cxx }) |t| {
+            const r = try rewrite(a, t, target, &.{}, .{}, in);
+            const want: []const []const u8 = &.{ "-E", "-P", "-xc", "a.c", "-o", "a.i" };
+            try std.testing.expectEqual(want.len, r.out.words.len);
+            for (want, r.out.words) |w, x| try std.testing.expectEqualStrings(w, x);
+            try std.testing.expectEqual(@as(usize, 0), r.out.env.len);
+        }
+    }
+    const r = try rewrite(a, .ld, "x86_64-linux-gnu", &.{}, .{}, in);
     try std.testing.expectEqual(in.ptr, r.out.words.ptr);
 }
 

@@ -9,7 +9,9 @@
 # (feat-standalone-toolchain B29 a; phase 4; b15-wheel W4, W6). The checks
 # both wheel tests share are scripts/wheel_checks.py's (b15-wheel W2):
 #   - r-zig alone (no ziglang, no make): the R/Rscript console scripts and
-#     `python -m r_zig` run R, the minimal capability profile, rzig in
+#     `python -m r_zig` run R, the platform's capability profile (linux:
+#     slim, cairo/ICU and OpenMP, libomp in r_zig/R/lib; macOS: minimal,
+#     none of them; WHEEL-1), rzig in
 #     R_HOME/bin/toolchain with no group's files (B19), TLS; then
 #     recipe/test-preflight.R, r-zig-slim's own test, with this R (PHASE4
 #     Cg10): an R-only package installs, and a compiled one stops in the
@@ -32,7 +34,10 @@
 #     0013; RZIG_TRACE=1, and the log must say `rzig build: tier 1`),
 #     through the console script (ZIG_BIN from `import ziglang`) with no
 #     make on PATH, and with ZIG_BIN pointing nowhere (python3 -m
-#     ziglang); its C++ runtime is static (macOS) or libstdc++.so.6, R's
+#     ziglang); a package built with $(SHLIB_OPENMP_CFLAGS) runs 4
+#     OpenMP threads on linux (r-zig-compilers' omp.h, r-zig's libomp)
+#     and compiles without OpenMP on macOS (WHEEL-1);
+#     its C++ runtime is static (macOS) or libstdc++.so.6, R's
 #     (linux, feat-linux-libstdcxx: the headers are r-zig-compilers',
 #     the runtime r-zig's), and a C++ exception thrown in it is caught
 #     and reaches R as an error; the compilers (rzig) ignore
@@ -212,9 +217,12 @@ r_home="$(run python -c 'import r_zig; print(r_zig.r_home())')"
 tc="$r_home/bin/toolchain"
 
 echo "== capability profile, and rzig in the base (inside the installed wheel)"
+# linux wraps slim (cairo, ICU, OpenMP), macOS minimal (none of them):
+# make-wheel.py's WHEEL_VARIANT (WHEEL-1, user 2026-12-14)
 run Rscript -e '
   caps <- capabilities()
-  stopifnot(!caps[["cairo"]], !caps[["png"]], !caps[["ICU"]], caps[["libcurl"]], caps[["iconv"]])
+  slim <- Sys.info()[["sysname"]] == "Linux"
+  stopifnot(caps[["cairo"]] == slim, caps[["png"]] == slim, caps[["ICU"]] == slim, caps[["libcurl"]], caps[["iconv"]])
   stopifnot(grepl("/r_zig/R/lib/R$", R.home()))
   tc <- file.path(R.home(), "bin", "toolchain")
   stopifnot(file.exists(file.path(tc, c("zig-cc", "rzig"))), !dir.exists(file.path(tc, "usr")))
@@ -222,6 +230,20 @@ run Rscript -e '
   stopifnot(max(abs(solve(m) %*% m - diag(8))) < 1e-9)
   cat("profile OK\n")
 '
+
+# OpenMP's runtime: r-zig's own lib/libomp.so on linux, which libR
+# needs (and finds through its $ORIGIN/../.. rpath); none on macOS
+omp_rt=("$r_home"/../libomp.*)
+if [ "$OS" = linux ]; then
+  [ "${#omp_rt[@]}" = 1 ] || { echo "error: the linux wheel has no r_zig/R/lib/libomp.so (OpenMP on: WHEEL-1)" >&2; exit 1; }
+  if command -v readelf > /dev/null 2>&1; then
+    readelf -d "$r_home/lib/libR.so" | grep -q 'NEEDED.*\[libomp\.so\]' || { echo "error: libR.so does not need libomp.so" >&2; exit 1; }
+  fi
+  echo "ok: OpenMP on, $(cd "$r_home/.." && pwd)/$(basename "${omp_rt[0]}")"
+else
+  [ "${#omp_rt[@]}" = 0 ] || { echo "error: the $OS wheel carries ${omp_rt[*]} (OpenMP off: WHEEL-1)" >&2; exit 1; }
+  echo "ok: OpenMP off (no libomp in r_zig/R/lib)"
+fi
 
 echo "== lib/pkgconfig/libR.pc: in the wheel, relative to itself (b15-wheel W10)"
 pc="$r_home/../../lib/pkgconfig/libR.pc"
@@ -296,7 +318,7 @@ run_venv RZIG_TRACE=1 R CMD INSTALL --preclean -l "$T/lib1" "$P" > "$T/install1.
 grep -q 'rzig build: tier 1' "$T/install1.log" || { cat "$T/install1.log" >&2; echo "error: the console-script install did not build through rzig build (no 'rzig build: tier 1' in its log)" >&2; exit 1; }
 # rzig's commands (the two compiles and the link), not its self and
 # environment lines [tests-T10]
-echo "ok: rzig build: tier 1 ($(grep -E '^zig-(cc|cxx|fc): ' "$T/install1.log" | grep -c -v -E '^zig-(cc|cxx|fc): (self|environment|cache) ') rzig commands under PyPI ziglang)"
+echo "ok: rzig build: tier 1 ($(grep -E '^zig-(cc|cxx|fc): ' "$T/install1.log" | grep -c -v -E '^zig-(cc|cxx|fc): (self |environment |cache |zig cache: )') rzig commands under PyPI ziglang)"
 run Rscript -e "
   library(rzigwheeltest, lib.loc = '$T/lib1')
   stopifnot(dot(1:3, 4:6) == 32, cxx_sum(1:10) == 55)
@@ -314,6 +336,56 @@ run Rscript -e "
 # headers and R's runtime, r_zig/R/lib/libstdc++.so.6, which libR loads.
 # (since b16 T9, B16-D54: zig's static libc++ there, libstdc++ only under
 # R_ZIG_ENV_LIBS; verify-helpers.sh's linux_cxx_mode, in run's environment)
+# OpenMP through R's own flags ($(SHLIB_OPENMP_CFLAGS), a Makevars that
+# only sets variables: rzig build, no make): on linux 4 threads in the
+# wheel's libomp, with r-zig-compilers' omp.h; on macOS the flags are
+# empty and the package builds without OpenMP (WHEEL-1)
+PO="$T/src/rzigwheelomp"
+mkdir -p "$PO/src"
+printf '%s\n' 'Package: rzigwheelomp' 'Version: 0.1' 'Title: r-zig Wheel OpenMP Test' \
+  'Description: OpenMP smoke test for the r-zig wheel.' 'License: GPL-2' \
+  'Authors@R: person("r-zig-pixi", role = c("aut", "cre"), email = "noreply@example.com")' > "$PO/DESCRIPTION"
+printf '%s\n' 'useDynLib(rzigwheelomp, .registration = TRUE)' > "$PO/NAMESPACE"
+cat > "$PO/src/omp.c" << 'EOF'
+/* omp.h first: Rinternals.h's `match` macro breaks its declare variant */
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+#include <R.h>
+#include <Rinternals.h>
+#include <R_ext/Rdynload.h>
+/* c(threads in a 4-thread team (0: no OpenMP), sum of 0..n-1) */
+static SEXP omp_probe(SEXP n) {
+    int N = asInteger(n), threads = 0;
+    double s = 0;
+#ifdef _OPENMP
+#pragma omp parallel num_threads(4)
+    {
+#pragma omp single
+        threads = omp_get_num_threads();
+    }
+#pragma omp parallel for num_threads(4) reduction(+:s)
+#endif
+    for (int i = 0; i < N; i++) s += i;
+    SEXP r = PROTECT(allocVector(REALSXP, 2));
+    REAL(r)[0] = threads; REAL(r)[1] = s;
+    UNPROTECT(1);
+    return r;
+}
+static const R_CallMethodDef calls[] = {{"omp_probe", (DL_FUNC) &omp_probe, 1}, {NULL, NULL, 0}};
+void R_init_rzigwheelomp(DllInfo *dll) { R_registerRoutines(dll, NULL, calls, NULL, NULL); R_useDynamicSymbols(dll, FALSE); }
+EOF
+printf '%s\n' 'PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)' 'PKG_LIBS = $(SHLIB_OPENMP_CFLAGS)' > "$PO/src/Makevars"
+run_venv R CMD INSTALL --preclean -l "$T/lib1" "$PO" > "$T/installomp.log" 2>&1 || { cat "$T/installomp.log" >&2; echo "error: the OpenMP package did not install" >&2; exit 1; }
+want_threads=0; [ "$OS" = linux ] && want_threads=4
+run Rscript -e "
+  invisible(loadNamespace('rzigwheelomp', lib.loc = '$T/lib1'))
+  r <- .Call(getNativeSymbolInfo('omp_probe', 'rzigwheelomp'), 100000L)
+  stopifnot(r[2] == 4999950000)
+  if (r[1] != $want_threads) stop('OpenMP threads: ', r[1], ', want $want_threads')
+  cat('ok: OpenMP package', if (r[1] > 0) paste(r[1], 'threads') else 'built without OpenMP', '\n')
+"
+
 so="$T/lib1/rzigwheeltest/libs/rzigwheeltest.so"
 [ "$OS" != linux ] || LINUX_CXX="$(linux_cxx_mode "$r_home/bin/toolchain/zig-cc" run)"
 cxx_wrong="$(cxx_runtime_wrong "$so")"
@@ -545,21 +617,28 @@ run Rscript -e "library(rzigwheelcmake, lib.loc = '$T/libx'); stopifnot(grepl('^
 # INSTALLER, ...) under Files:, so "no file" cannot be the test (PHASE4
 # Cc6). linux: r-zig-compilers also holds libstdc++'s headers, under
 # r_zig/R/lib/R/bin/toolchain/libstdcxx/ (make-wheel.py), and rzig finds
-# them there (the C++ compiles above).
+# them there (the C++ compiles above), and llvm-openmp's under
+# .../toolchain/openmp/ (the OpenMP package above; WHEEL-1).
 for d in r-zig-compilers r-zig-extras r-zig-toolchain; do
   di="$(printf '%s' "$d" | tr - _)-$ver.dist-info/"
-  own="$di"
-  [ "$OS" = linux ] && [ "$d" = r-zig-compilers ] && own="r_zig/R/lib/R/bin/toolchain/libstdcxx/"
+  own="$di" omp="$di"
+  [ "$OS" = linux ] && [ "$d" = r-zig-compilers ] && own="r_zig/R/lib/R/bin/toolchain/libstdcxx/" omp="r_zig/R/lib/R/bin/toolchain/openmp/"
   files="$(pip_ show -f "$d" | sed -n '/^Files:/,$p' | sed -e 1d -e 's/^ *//')"
-  other="$(printf '%s\n' "$files" | awk -v p="$di" -v q="$own" 'index($0, p) != 1 && index($0, q) != 1')"
+  other="$(printf '%s\n' "$files" | awk -v p="$di" -v q="$own" -v o="$omp" 'index($0, p) != 1 && index($0, q) != 1 && index($0, o) != 1')"
   if ! printf '%s\n' "$files" | grep -qxF "${di}METADATA" || [ -n "$other" ]; then
     printf '%s\n' "$files" >&2; echo "error: $d's files are not its $di alone${own:+ (and $own)}" >&2; exit 1
   fi
   if [ "$own" != "$di" ] && ! printf '%s\n' "$files" | grep -q "^${own}lib/gcc/.*/include/c++/vector\$"; then
     echo "error: $d holds no libstdc++ headers under $own" >&2; exit 1
   fi
+  if [ "$omp" != "$di" ] && ! printf '%s\n' "$files" | grep -qxF "${omp}include/omp.h"; then
+    echo "error: $d holds no ${omp}include/omp.h" >&2; exit 1
+  fi
+  if [ "$omp" != "$di" ] && ! printf '%s\n' "$files" | grep -q "^${di}licenses/openmp/"; then
+    echo "error: $d's dist-info holds no llvm-openmp licence (licenses/openmp/)" >&2; exit 1
+  fi
 done
-echo "ok: r-zig-compilers, r-zig-extras and r-zig-toolchain hold their .dist-info alone$([ "$OS" = linux ] && echo ", and r-zig-compilers libstdc++'s headers")"
+echo "ok: r-zig-compilers, r-zig-extras and r-zig-toolchain hold their .dist-info alone$([ "$OS" = linux ] && echo ", and r-zig-compilers libstdc++'s and llvm-openmp's headers")"
 
 echo "== a second venv: r-zig-toolchain from dist/wheel, no index, brings the other four"
 python -m venv "$T/venv2"

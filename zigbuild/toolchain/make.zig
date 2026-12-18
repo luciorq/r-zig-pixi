@@ -30,10 +30,17 @@ pub const sha256 = "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb7865
 pub const license = "GPL-3.0-or-later";
 /// zigbuild/make/build.zig's `patches`, the same files in the same order
 /// (the test checks): make for Windows' shell metacharacters and builtins
-/// as unix make's (b15-native CX-J1).
+/// as unix make's (b15-native CX-J1); paths past MAX_PATH on Windows
+/// (backlog N15-7).
 pub const patches = [_][]const u8{
     "patches/0001-unix-shell-lists.patch",
+    "patches/0002-long-paths.patch",
 };
+
+/// r-zig's Zig sources make's Windows build links (zigbuild/make/build.zig;
+/// part of make.exe's source, installMake ships them): relative to
+/// zigbuild/make.
+pub const windows_zig = [_][]const u8{ "dirent.zig", "../winpath/longpath.zig" };
 
 test "build.zig.zon fetches fetch_url, a mirror recipe.yaml lists" {
     const zon = @embedFile("build.zig.zon");
@@ -78,7 +85,7 @@ test "zigbuild/make applies these patches, which exist" {
     try list.appendSlice(a, "};\n");
     try std.testing.expect(mem.indexOf(u8, src, list.items) != null);
     const dir = std.fs.path.dirname(@import("paths").make_build).?;
-    for (patches) |p| {
+    for (patches ++ windows_zig) |p| {
         const path = try std.fs.path.join(a, &.{ dir, p });
         defer a.free(path);
         try std.Io.Dir.cwd().access(io, path, .{});

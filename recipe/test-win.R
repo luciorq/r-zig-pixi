@@ -37,9 +37,20 @@ stopifnot(
   caps[["libcurl"]],
   caps[["tcltk"]], !caps[["jpeg"]], !caps[["tiff"]], !caps[["NLS"]]
 )
-## iconvlist(): Riconv.dll's own list; no utils/iconvlist file on any OS
-## (build.zig's installStaticTree)
-stopifnot(length(iconvlist()) > 100L, !nzchar(system.file("iconvlist", package = "utils")))
+## iconvlist(): Riconv.dll's own list, GNU libiconv 1.18 with the extra
+## encodings (zig-libiconv; one R on Windows, WIN-1 b), as unix's; no
+## utils/iconvlist file on any OS (build.zig's installStaticTree)
+stopifnot(length(iconvlist()) >= 600L, c("CP1252", "UTF-16LE") %in% iconvlist(),
+          !nzchar(system.file("iconvlist", package = "utils")))
+## "utf8", "CP65001" (patch 0026) and R's native encoding ("", CP65001 in
+## R's UTF-8 locale). CP65001's result compared as bytes: R marks a
+## result UTF-8 only for the names it knows ("utf8"), and outside a UTF-8
+## locale (rattler-build's test sets LANG=C.UTF-8, which Windows' C
+## runtime refuses, so R runs in "C") an unmarked string is not the
+## UTF-8 literal; "" is ASCII in "C", so it is checked in a UTF-8 locale only
+stopifnot(identical(iconv("caf\u00e9", "UTF-8", "utf8"), "caf\u00e9"),
+          identical(iconv("caf\u00e9", "UTF-8", "CP65001", toRaw = TRUE)[[1L]], charToRaw(enc2utf8("caf\u00e9"))),
+          !l10n_info()[["UTF-8"]] || !is.na(iconv("caf\u00e9", "UTF-8", "")))
 ## the cairo devices draw: winCairo.dll loads on first use, and
 ## capabilities("cairo") is TRUE even when it cannot load
 f <- tempfile(fileext = ".svg"); svg(f); plot(1:10); invisible(dev.off())

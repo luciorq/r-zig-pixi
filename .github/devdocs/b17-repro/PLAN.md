@@ -80,3 +80,9 @@ known (the once-per-wave repro compare will catch it again).
   library_to_package's order).
 - **Packages' own causes** (cli, vctrs, nloptr, RcppParallel): the
   lane's record, no change here (P57: nothing reported upstream now).
+
+## Note, 2026-12-14: the user's menu
+
+The user confirmed the implementer defaults B17-1 to B17-5 as recorded
+above (wave18 W18-U5; B17-5 with the other mixed-runtime checks,
+W18-E4).

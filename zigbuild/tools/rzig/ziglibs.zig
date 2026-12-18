@@ -37,7 +37,7 @@ pub fn resolvedUnix(ctx: *Ctx, dirs: Args, name: []const u8) !?[]const u8 {
             if (ctx.isFile(p)) return p;
             continue;
         }
-        const exts: []const []const u8 = if (ctx.os == .macos) &.{ "tbd", "dylib", "a" } else &.{ "so", "a" };
+        const exts: []const []const u8 = if (ctx.target.os == .macos) &.{ "tbd", "dylib", "a" } else &.{ "so", "a" };
         for (exts) |ext| {
             const p = try ctx.fmt("{s}/lib{s}.{s}", .{ d, name, ext });
             if (ctx.isFile(p)) return p;
@@ -49,7 +49,7 @@ pub fn resolvedUnix(ctx: *Ctx, dirs: Args, name: []const u8) !?[]const u8 {
 /// `/zig-libs/<triple>` for rzig's target, which every zig-libs path
 /// holds (target.zigLibs); null for another OS.
 pub fn needle(ctx: *Ctx) !?[]const u8 {
-    const triple = target.zigLibs(ctx.os, ctx.arch) orelse return null;
+    const triple = target.zigLibs(ctx.target.os, ctx.target.arch) orelse return null;
     return try ctx.fmt("/zig-libs/{s}", .{triple});
 }
 
@@ -110,7 +110,7 @@ fn linked(ctx: *Ctx, given: Args) ![]const []const u8 {
 /// None on a compile, a -r or -nostdlib link, or when no -l binds a
 /// zig-libs archive; the caller skips it under R_ZIG_ENV_LIBS.
 pub fn closure(ctx: *Ctx, given: Args) !Args {
-    if (ctx.os != .linux and ctx.os != .macos) return given;
+    if (ctx.target.os != .linux and ctx.target.os != .macos) return given;
     if (cmdline.compileOnly(given)) return given;
     for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(given, w)) return given;
     const n = (try needle(ctx)) orelse return given;
@@ -193,7 +193,7 @@ const hidden_by_libR = [_][]const u8{ "z", "bz2", "lzma", "zstd", "deflate", "pc
 /// a compile, an executable, a -r or -nostdlib link, or when no
 /// environment has zig-libs; the caller skips it under R_ZIG_ENV_LIBS.
 pub fn missingArchives(ctx: *Ctx, given: Args) !Args {
-    if (ctx.os != .linux and ctx.os != .macos) return given;
+    if (ctx.target.os != .linux and ctx.target.os != .macos) return given;
     if (cmdline.compileOnly(given) or !sharedLink(ctx, given)) return given;
     for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(given, w)) return given;
     const n = (try needle(ctx)) orelse return given;
@@ -269,7 +269,7 @@ pub fn missingArchives(ctx: *Ctx, given: Args) !Args {
 /// warning names it), on a compile, an executable, a -r or -nostdlib
 /// link.
 pub fn missingEnvLibs(ctx: *Ctx, given: Args) !Args {
-    if (ctx.os != .linux and ctx.os != .macos) return given;
+    if (ctx.target.os != .linux and ctx.target.os != .macos) return given;
     if (cmdline.compileOnly(given) or !sharedLink(ctx, given)) return given;
     for ([_][]const u8{ "-r", "-nostdlib", "-nodefaultlibs" }) |w| if (cmdline.anyWord(given, w)) return given;
     const a = ctx.arena;
@@ -340,8 +340,8 @@ pub fn missingEnvLibs(ctx: *Ctx, given: Args) !Args {
 /// R_ZIG_EXTRA_ENV's) when it has include/zlib.h, zconf.h and lib/libz.a, else
 /// null (then zlib follows the switch: the environments').
 pub fn zigZlib(ctx: *Ctx) !?[]const u8 {
-    const triple = target.zigLibs(ctx.os, ctx.arch) orelse return null;
-    if (ctx.os != .linux and ctx.os != .macos) return null;
+    const triple = target.zigLibs(ctx.target.os, ctx.target.arch) orelse return null;
+    if (ctx.target.os != .linux and ctx.target.os != .macos) return null;
     const envs = [_]?environment.Env{ try environment.own(ctx), try environment.extra(ctx) };
     for (envs) |e| {
         const env = e orelse continue;
@@ -477,7 +477,7 @@ fn zlibInclude(ctx: *Ctx, zl: []const u8) !?[]const u8 {
 fn envSharedLib(ctx: *Ctx, dirs: Args, zl: ?[]const u8, name: []const u8) !?struct { path: []const u8, versioned: bool } {
     for (dirs) |d| {
         if (zl) |z| if (underDir(d, z)) continue;
-        const plain = try ctx.fmt("{s}/lib{s}.{s}", .{ d, name, if (ctx.os == .macos) "dylib" else "so" });
+        const plain = try ctx.fmt("{s}/lib{s}.{s}", .{ d, name, if (ctx.target.os == .macos) "dylib" else "so" });
         if (ctx.isFile(plain)) return .{ .path = plain, .versioned = false };
         var dir = Io.Dir.cwd().openDir(ctx.io, d, .{ .iterate = true }) catch continue;
         defer dir.close(ctx.io);
@@ -486,7 +486,7 @@ fn envSharedLib(ctx: *Ctx, dirs: Args, zl: ?[]const u8, name: []const u8) !?stru
         while (dit.next(ctx.io) catch null) |e| {
             if (!mem.startsWith(u8, e.name, pre)) continue;
             const rest = e.name[pre.len..];
-            const ok = if (ctx.os == .macos)
+            const ok = if (ctx.target.os == .macos)
                 mem.endsWith(u8, rest, ".dylib") and rest.len > 6 and std.ascii.isDigit(rest[0])
             else
                 mem.startsWith(u8, rest, "so.") and rest.len > 3 and std.ascii.isDigit(rest[3]);
@@ -501,7 +501,7 @@ fn envSharedLib(ctx: *Ctx, dirs: Args, zl: ?[]const u8, name: []const u8) !?stru
 /// A shared link: -shared (linux), -dynamiclib or -bundle (macOS too).
 fn sharedLink(ctx: *Ctx, args: Args) bool {
     if (cmdline.anyWord(args, "-shared")) return true;
-    return ctx.os == .macos and (cmdline.anyWord(args, "-dynamiclib") or cmdline.anyWord(args, "-bundle"));
+    return ctx.target.os == .macos and (cmdline.anyWord(args, "-dynamiclib") or cmdline.anyWord(args, "-bundle"));
 }
 
 /// An object's, an archive's members' (any name: magic decides) or a
@@ -974,7 +974,7 @@ fn search(ctx: *Ctx, file: Io.File, off: u64, len: u64, what: []const u8) bool {
 /// decides the exports, R packages' with `local: *`), on a compile or a
 /// -r link, or when the cache cannot be written (a warning).
 pub fn hideScript(ctx: *Ctx, args: Args, extra: ?[]const u8) !?[]const u8 {
-    if (ctx.os != .linux) return null;
+    if (ctx.target.os != .linux) return null;
     if (cmdline.compileOnly(args) or !cmdline.anyWord(args, "-shared") or cmdline.anyWord(args, "-r")) return null;
     // the caller's, in a response file too (rustc's cdylib links)
     if (cmdline.anyContains(response_file.expand(ctx, args) catch args, "-version-script")) return null;
@@ -1039,7 +1039,7 @@ pub fn hideScript(ctx: *Ctx, args: Args, extra: ?[]const u8) !?[]const u8 {
 /// no shared link (-dynamiclib, -bundle, -shared), another OS. The caller
 /// skips it under R_ZIG_ENV_LIBS.
 pub fn machoDropList(ctx: *Ctx, words: Args) !?[]const []const u8 {
-    if (ctx.os != .macos) return null;
+    if (ctx.target.os != .macos) return null;
     const args = response_file.expand(ctx, words) catch words;
     if (cmdline.compileOnly(args) or !sharedLink(ctx, args)) return null;
     const n = (try needle(ctx)) orelse return null;
@@ -1486,7 +1486,7 @@ test "hideScript: zig-libs archives' defined names local, once, sorted, in the c
     const c = &f.ctx;
     const a = c.arena;
     try f.env.put("XDG_CACHE_HOME", f.path("cache"));
-    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.arch).?});
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.target.arch).?});
     const zl = f.path(zrel);
     const z = try testObject(a, "\x00deflate\x00");
     try f.write(f.fmt("{s}/libz.a", .{zrel}), try testArchive(a, &.{ "inflate", "deflate", "_ZNSt3__14cout" }, &.{z}), .default_file);
@@ -1520,7 +1520,7 @@ test "hideScript: zig-libs archives' defined names local, once, sorted, in the c
         &.{ "-o", "prog", "p.o", f.fmt("-L{s}", .{zl}), "-lz" },
         &.{ "-r", "-shared", "-o", "x.o", "p.o", f.fmt("-L{s}", .{zl}), "-lz" },
     }) |x| try testing.expect((try hideScript(c, x, null)) == null);
-    c.os = .macos;
+    c.native(.macos);
     try testing.expect((try hideScript(c, link, null)) == null);
 }
 
@@ -1548,7 +1548,7 @@ test "libstdcxxLibrary: a libstdc++ library (version needs; an archive with std:
     try f.write("env/lib/libcurl.so", try testShared(a, false), .default_file);
     try f.write("env/lib/libR.so", try testElf(a, 3, dyn, &.{.{ .name = "_ZN6icu_784Rtest", .defined = true }}, true), .default_file);
     try f.write("v8/libv8_monolith.a", try testArchive(a, &.{ "_ZN2v86String4NameB5cxx11Ev", "_ZN2v87Isolate3NewERKNS0_12CreateParamsE" }, &.{}), .default_file);
-    const zl = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.arch).?});
+    const zl = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.target.arch).?});
     try f.write(f.fmt("{s}/libicuuc.a", .{zl}), try testArchive(a, &.{"_ZN6icu_787UnicodeB5cxx11Ev"}, &.{}), .default_file);
     const obj = struct {
         fn of(fx: *testutil.Fixture, name: []const u8, used: []const []const u8) ![]const u8 {
@@ -1619,7 +1619,7 @@ test "closure: a bare -l of a zig-libs archive gets its .pc closure (Requires fo
     try f.init(.linux);
     defer f.deinit();
     const c = &f.ctx;
-    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.arch).?});
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.target.arch).?});
     const zl = f.path(zrel);
     for ([_][]const u8{ "curl", "ssl", "crypto", "nghttp2", "z", "zstd" }) |l| try f.touch(f.fmt("{s}/lib{s}.a", .{ zrel, l }));
     try f.write(f.fmt("{s}/pkgconfig/libcurl.pc", .{zrel}),
@@ -1662,7 +1662,7 @@ test "closure: a bare -l of a zig-libs archive gets its .pc closure (Requires fo
     try f.write(f.fmt("{s}/pkgconfig/icu-uc.pc", .{zrel}), "Libs: -L${libdir} -licuuc -licudata -lc++\n", .default_file);
     const icu: Args = &.{ "-shared", "-o", "s.so", "a.o", f.fmt("-L{s}", .{zl}), "-licui18n" };
     try testutil.expectArgs(&.{ "-shared", "-o", "s.so", "a.o", f.fmt("-L{s}", .{zl}), "-licui18n", f.fmt("{s}/libicuuc.a", .{zl}), f.fmt("{s}/libicudata.a", .{zl}), "-lc++" }, try closure(c, icu));
-    c.os = .windows;
+    c.native(.windows);
     try testutil.expectArgs(link, try closure(c, link));
 }
 
@@ -1696,7 +1696,7 @@ test "missingArchives: a shared link whose objects (or an archive of any name) u
     defer f.deinit();
     const c = &f.ctx;
     const a = c.arena;
-    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.arch).?});
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.linux, c.target.arch).?});
     const zl = f.path(zrel);
     const obj = try testElf(a, 1, sht_symtab, &.{ .{ .name = "deflateInit2_", .defined = false }, .{ .name = "own_fn", .defined = true }, .{ .name = "memcpy", .defined = false } }, null);
     try f.write("p.o", obj, .default_file);
@@ -1725,7 +1725,7 @@ test "missingArchives: a shared link whose objects (or an archive of any name) u
         &.{ "-c", "p.c", L },
         &.{ "-shared", "-o", "p.so", f.path("p.o") },
     }) |x| try testutil.expectArgs(x, try missingArchives(c, x));
-    c.os = .macos;
+    c.native(.macos);
     try testutil.expectArgs(&.{ "-shared", "-o", "p.so", f.path("p.o"), L }, try missingArchives(c, &.{ "-shared", "-o", "p.so", f.path("p.o"), L }));
 }
 
@@ -1811,7 +1811,7 @@ test "missingArchives, macOS: Mach-O objects and BSD archives read; libR's priva
     defer f.deinit();
     const c = &f.ctx;
     const a = c.arena;
-    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.macos, c.arch).?});
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.macos, c.target.arch).?});
     const zl = f.path(zrel);
     try f.write("p.o", try testMacho(a, 1, &.{ .{ .name = "_deflateInit2_", .defined = false }, .{ .name = "_own_fn", .defined = true } }, &.{}), .default_file);
     try f.write(f.fmt("{s}/libz.a", .{zrel}), try testBsdArchive(a, &.{ "_deflateInit2_", "_inflate" }, &.{try testMacho(a, 1, &.{.{ .name = "_deflateInit2_", .defined = true }}, &.{})}), .default_file);
@@ -1843,7 +1843,7 @@ test "machoDropList and hideMachoExports: a macOS package link with a zig-libs a
     defer f.deinit();
     const c = &f.ctx;
     const a = c.arena;
-    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.macos, c.arch).?});
+    const zrel = f.fmt("env/zig-libs/{s}/lib", .{target.zigLibs(.macos, c.target.arch).?});
     const zl = f.path(zrel);
     // a zig-linked bundle-like dylib exporting _bindcheck_sum and _bw_f
     // (macho_exports' fixture); the archive defines _bindcheck_sum
@@ -1871,7 +1871,7 @@ test "machoDropList and hideMachoExports: a macOS package link with a zig-libs a
     try testing.expect((try machoDropList(c, &.{ "-dynamiclib", "-o", "p.so", "a.o" })) == null);
     try testing.expect((try machoDropList(c, &.{ "-c", "a.c", f.fmt("-L{s}", .{zl}), "-lz" })) == null);
     try testing.expect((try machoDropList(c, &.{ "-o", "prog", "a.o", f.fmt("-L{s}", .{zl}), "-lz" })) == null);
-    c.os = .linux;
+    c.native(.linux);
     try testing.expect((try machoDropList(c, link)) == null);
 }
 

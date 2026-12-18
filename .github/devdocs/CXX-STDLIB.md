@@ -193,7 +193,12 @@ Known differences from gcc:
   the host's include roots as `-idirafter`, turns such `-I` into
   `-idirafter` and puts its library directories last, and magick, terra
   and sf build and run against Ubuntu 22.04's and 24.04's packages
-  (b13-rzig M-29, F6).
+  (b13-rzig M-29, F6). Build 18 removed `R_ZIG_SYSTEM_LIBS` and
+  system_libs.zig (ENV-1 E3, user, 2026-12-14): rzig searches no host
+  directory again, and warns once per command when the variable is set;
+  a library comes from zig-libs, R's environment or R_ZIG_EXTRA_ENV.
+  linux C++ is zig's libc++ in every rzig build (the `linux-libcxx`
+  build option is gone, E6); R_ZIG_ENV_LIBS stays the libstdc++ opt-in.
 
 ## Ruled out, and why
 

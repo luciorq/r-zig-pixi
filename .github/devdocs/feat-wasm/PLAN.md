@@ -290,9 +290,8 @@ bzip2, xz, libiconv, pcre2 and `libflang-rt-static`; host r-zig-slim
 4.6.2 `h81b34b9_17` and r-zig-compilers from universe. Scripts and
 outputs (configure log, config directory, build driver `wbuild.py`,
 R_HOME assembly, Makeconf rewrite `xconf.py`, install logs, load tests)
-are kept outside the repository at
-`/data/gamma/luciorq/workspaces/temp/r-zig-pixi/wasm/w1/`. No build file
-of the repository was changed. Results are in W-F10 to W-F16.
+are kept on the build host, outside the repository. No build file of
+the repository was changed. Results are in W-F10 to W-F16.
 
 W1.5 (2026-12-15, same place, about 2 hours): R's `tests/*.R` under the
 wasm R and native r-zig, every process under a `systemd-run --user

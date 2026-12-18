@@ -100,16 +100,24 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           # A pixi that reads pixi.lock unchanged (`pixi lock --check`
-          # passes; the lock of build 15 was written by 0.85.0, and 0.84.2
-          # reads it as it is), bumped when the lock needs a newer one
+          # passes, and `pixi install --locked` installs the same packages:
+          # 0.87.0, 0.85.0, 0.86.0 and 0.84.2 on wave 18's lock, backlog
+          # PKG-10; 0.87.0 since wave 18's P87, as the build machines),
+          # bumped when the lock needs a newer one
           # (pixi.lock's format 7 needs 0.68 or newer). Unset, setup-pixi installs
           # the newest pixi on every run, and its cache key hashes the pixi
           # binary, so each pixi release would also drop every cached env.
           # The other workflows pin the same version.
-          pixi-version: v0.84.2
-          # minimal also needs the python-only `wheel` env for its last
-          # steps (Windows too since b13-env-ci L2)
-          environments: ${{ inputs.env == 'minimal' && 'minimal wheel' || inputs.env }}
+          pixi-version: v0.87.0
+          # The wheel legs also need the python-only `wheel` env for their
+          # last steps (Windows too since b13-env-ci L2): linux's default
+          # (slim, OpenMP on) where it builds the recommended packages,
+          # i.e. the full tier and dispatches (build.yaml), and the other
+          # OSes' minimal, upstream zig only (make-wheel.py's
+          # WHEEL_VARIANT; WHEEL-1, user 2026-12-14). The push tier
+          # builds no linux wheel: its job list stays the core's (user,
+          # 2026-12-13: no more CI time per push)
+          environments: ${{ (inputs.zig == 'upstream' && ((inputs.env == 'default' && runner.os == 'Linux' && inputs.recommended) || (inputs.env == 'minimal' && runner.os != 'Linux'))) && format('{0} wheel', inputs.env) || inputs.env }}
           # No cache, as toolchain.yaml: the build's last step (-Dbase)
           # copies the licence files of the packages the tree takes files
           # from, out of pixi's package cache. An env restored from
@@ -483,7 +491,12 @@ jobs:
           if-no-files-found: error
           # .tar.gz/.zip (and a .sha256): compressing again only costs time
           compression-level: 0
-      # The r-zig wheels: the minimal tree verify-package just packaged,
+      # The r-zig wheels: the tree verify-package just packaged (linux:
+      # default, i.e. slim with OpenMP, on the default legs that build
+      # the recommended packages, the full tier's and a dispatch's, not
+      # the push tier's; macOS and Windows: minimal; with upstream zig,
+      # which the wheels ship: make-wheel.py's WHEEL_VARIANT, WHEEL-1,
+      # user 2026-12-14),
       # zipped with the r_zig Python package, the toolchain groups and the
       # recommended packages above (six wheels, <R>.post<build>; b15-wheel
       # W4, W6, W9), then pip-installed into fresh venvs (ziglang, cmake
@@ -495,7 +508,7 @@ jobs:
       # scripts/wheel-test-windows.py, the same scenarios in Python. The
       # Windows minimal legs are in build-full (the full tier).
       - name: Build + test the r-zig wheel
-        if: inputs.env == 'minimal'
+        if: inputs.zig == 'upstream' && ((inputs.env == 'default' && runner.os == 'Linux' && inputs.recommended) || (inputs.env == 'minimal' && runner.os != 'Linux'))
         # bash on Windows too: pwsh would run the second line after a
         # failed first one
         shell: bash
@@ -503,7 +516,7 @@ jobs:
           pixi run -e wheel wheel
           pixi run -e wheel wheel-test
       - name: Upload the r-zig wheel
-        if: inputs.env == 'minimal'
+        if: inputs.zig == 'upstream' && ((inputs.env == 'default' && runner.os == 'Linux' && inputs.recommended) || (inputs.env == 'minimal' && runner.os != 'Linux'))
         uses: actions/upload-artifact@v7
         with:
           name: r-zig-wheel-${{ inputs.os }}

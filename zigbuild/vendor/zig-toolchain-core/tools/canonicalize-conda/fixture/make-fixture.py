@@ -10,7 +10,8 @@ build-time mtimes and owners, index.json timestamp, about.json channels,
 and a rendered recipe with build dirs, padded host prefix, an unordered
 library_to_package map, an unsorted resolved list whose records carry\nrepodata fields (depends, license, run_exports, url, ...), host virtual packages
 (with and without a version, plus __cuda), timestamps and
-indexed_timestamp. Payload files (one text, one binary) must come out
+indexed_timestamp, unsorted finalized run lists and an unsorted
+index.json depends and constrains. Payload files (one text, one binary) must come out
 byte-identical. Canonicalize with:
   --epoch 1796688000 --map /home/runner/work/x/o=/o
   --map /home/runner/work/x/channel=/channel
@@ -22,7 +23,9 @@ T0 = 1797000000  # "build time"
 B = "/home/runner/work/x"
 
 INDEX = {"name": "fixture", "version": "1.0", "build": "h0_0", "build_number": 0,
-         "subdir": "linux-64", "depends": ["libc"], "timestamp": T0 * 1000 + 123}
+         "subdir": "linux-64", "depends": ["zlib >=1.3", "libc", "__glibc >=2.17"],
+         "constrains": ["libc-devel 2.17.*", "fixture-extra 1.0.*"],
+         "timestamp": T0 * 1000 + 123}
 ABOUT = {"channels": [f"file://{B}/channel", "https://prefix.dev/conda-forge"],
          "summary": "fixture"}
 RECIPE = f"""recipe:
@@ -89,6 +92,18 @@ finalized_dependencies:
       fn: libc-2.17-h2.conda
       url: https://prefix.dev/conda-forge/linux-64/libc-2.17-h2.conda
       channel: https://prefix.dev/conda-forge/
+  run:
+    depends:
+    - spec: zlib >=1.3
+      from: host
+      run_export: zlib
+    - source: libc
+    - spec: libc >=2.17
+      from: host
+      run_export: libc
+    constraints:
+    - spec: libc-devel 2.17.*
+    - spec: fixture-extra 1.0.*
 """
 PAYLOAD = {"share/fixture/hello.txt": b"hello from /home/runner/work/x (payload, untouched)\n",
            "lib/libfixture.bin": bytes(range(256)) * 4}

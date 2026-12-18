@@ -54,54 +54,31 @@ const macho_exports = @import("zigbuild/tools/macho_exports.zig");
 const rzig_target = @import("zigbuild/tools/rzig/target.zig");
 const rzig_ctx_os = @import("zigbuild/tools/rzig/Ctx.zig").Os;
 const floors = @import("zigbuild/tools/rzig/floors.zig");
-// The static-libc++ mirror against conda-forge zig's shared one, rzig's
-// for packages and R's own build's (staticLibcxxLibDir).
-const libcxx_mirror = @import("zigbuild/tools/rzig/libcxx_mirror.zig");
 // The on/off rule for R_ZIG_* switches (R_ZIG_BOOTGATE_LIST here).
 const onoff = @import("zigbuild/tools/rzig/onoff.zig");
 // R's source tree against its patch series (the fetch step's stamp).
 const rsource = @import("zigbuild/tools/rsource.zig");
 // The file ops bootgate runs for the bootstrap and the check (isOp).
 const fsops = @import("zigbuild/tools/fsops.zig");
-const cairo = @import("zigbuild/cairo.zig");
+// The target records, one per conda subdir (Ctx.t)
+const targets = @import("zigbuild/tools/targets.zig");
+// The environment table: etc/Renviron, etc/Rcmd_environ, base's
+// Windows Rprofile block (session and R CMD emitters)
+const environ = @import("zigbuild/tools/environ.zig");
+// the kit table (wave 19 G15): rzig's names, the base's rzig rows
+const kit = @import("zigbuild/toolchain/kit.zig");
 
-const r_version = "4.6.2";
-
-/// macOS deployment target of everything this build links, and of the
-/// packages compiled through rzig (which spells it "<arch>-native.13.0"):
-/// one definition, zigbuild/tools/rzig/floors.zig. See the target comment
-/// in build().
-const macos_min: std.SemanticVersion = floors.macos;
+pub const r_version = "4.6.2";
 
 /// F5/F6: linux is ELF (.so/DT_NEEDED/RUNPATH); macOS is Mach-O
 /// (.dylib/install_name/@rpath); windows is MinGW PE/COFF (.dll, no "lib"
 /// prefix on R's own core libs — see FINALIZATION.md F6.0/F6.1a for the
 /// CLI-only scoping decision: no Rgui.exe, just R.dll+Rblas.dll+
 /// Rlapack.dll+Rgraphapp.dll+Riconv.dll and the console front-ends). The
-/// Fortran compiler is flang on all three (fortranOne).
-const Os = enum { linux, macos, windows };
-
-/// CPU architecture, orthogonal to `Os`. Only used generically for
-/// `zigbuild/config/<platform>-<variant>/` directory-name construction —
-/// deliberately NOT threaded through Windows' MinGW-prefix/R_ARCH
-/// machinery, which has no arch dimension built in today at all (see
-/// .github/devdocs/feat-cross-platform-standardization/PLAN.md Phase 2's
-/// explicit non-goal).
-const Arch = enum {
-    x86_64,
-    aarch64,
-
-    /// The exact strings already baked into every existing
-    /// zigbuild/config/ directory name — "arm64", not "aarch64", even on
-    /// Linux (pre-existing convention, unchanged by introducing this
-    /// enum).
-    fn condaForgeSuffix(arch: Arch) []const u8 {
-        return switch (arch) {
-            .x86_64 => "x86_64",
-            .aarch64 => "arm64",
-        };
-    }
-};
+/// Fortran compiler is flang on all three (fortranOne). The system of a
+/// target record (targets.zig), for logic that is a system's own; the
+/// facts that differ between targets are fields of the record (Ctx.t).
+const Os = targets.Os;
 
 /// Capabilities (tcltk/readline/NLS/jpeg/tiff) are compile-time in R, so
 /// slim vs full is a genuine second configure profile — its own vendored
@@ -143,7 +120,9 @@ const Features = struct {
     memory_profiling: bool, // R_MEMORY_PROFILING: upstream's default per OS (Windows on, unix off)
 };
 
-fn variantFeatures(variant: Variant, os: Os) Features {
+/// Public, with r_version, for zigbuild/config/contract.zig, which holds
+/// every vendored config directory to this table.
+pub fn variantFeatures(variant: Variant, os: Os) Features {
     const slim = Features{
         .nls = false,
         .tcltk = false,
@@ -189,10 +168,11 @@ const rblas_names = @import("zigbuild/rblas/names.zig");
 const Ctx = struct {
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    os: Os,
-    dylib_ext: []const u8, // ".so" (linux) or ".dylib" (macOS) — R_DYLIB_EXT;
-    // only libR/libRblas/libRlapack use this. Packages/modules always use
-    // SHLIB_EXT, which is ".so" on every platform R supports.
+    // The target record of R's platform (zigbuild/tools/targets.zig): its
+    // system (t.os), R_DYLIB_EXT (t.dylib_ext: libR, libRblas and
+    // libRlapack only; packages and modules use SHLIB_EXT, ".so" on every
+    // platform R supports), R_HOME's place, R_ARCH and the rest.
+    t: *const targets.Target,
     variant: Variant,
     feat: Features, // variantFeatures(variant, os); tcltk also with -Dtcltk (addTcltk)
     tcltk_addon: bool, // -Dtcltk: Tcl/Tk on top of the variant (addTcltk)
@@ -201,7 +181,14 @@ const Ctx = struct {
     src: std.Build.LazyPath,
     prefix: []const u8, // absolute install prefix
     rhome: []const u8, // prefix ++ "/lib/R"
-    config_dir: []const u8, // "zigbuild/config/<platform>-<variant>" (Windows: win-<variant>) — vendored config.h/Rconfig.h/subst.txt
+    config_dir: []const u8, // "zigbuild/config/<t.config>-<variant>" (Windows: win-<variant>) — vendored config.h/Rconfig.h/subst.txt
+    // t.r_arch is R's R_ARCH without its slash: "x64" on x86_64 Windows
+    // (gnuwin32's WIN = 64: bin/x64, etc/x64, modules/x64,
+    // library/<pkg>/libs/x64), "" on aarch64 Windows and off Windows. R's
+    // aarch64 Windows build runs with WIN= (MkRules.rules: no
+    // sub-architecture, Rgui.exe and the rest directly in bin/), so
+    // CRAN's aarch64 R has bin/Rscript.exe, etc/Makeconf and
+    // libs/<pkg>.dll (archDir, archSub).
     // From the vendored S-table (applyVariantConfig, every OS): OpenMP
     // compile/link flags for R's own C only when configure found them
     // (R_OPENMP_CFLAGS non-empty), and grDevices' cairo.so (Windows:
@@ -220,14 +207,6 @@ const Ctx = struct {
     cc_ver: []const u8,
     fc_ver: []const u8,
     sdk: []const u8, // macOS: the installed SDK's root (xcrun); "" elsewhere
-    // The zig lib dir of R's links, null for zig's own: a mirror of it
-    // where conda-forge's zig would link a shared libc++
-    // (staticLibcxxLibDir). Set on every unix link (addSharedLib, R.bin);
-    // always null on Windows, whose links leave it alone.
-    zig_lib_dir: ?std.Build.LazyPath,
-    // Windows: cairo's unpacked source (-Dcairo), else null for
-    // build.zig.zon's lazy `cairo` (zigbuild/cairo.zig; winCairo.dll).
-    cairo_dir: ?[]const u8,
     prefix_is_env: bool, // the install prefix is the env R is built in (the conda build): samePhysicalDir
     // linux and macOS: <env>/zig-libs/<triple> when the env has it
     // (libs-zig-pixi's static zig-* packages; wave 17, "one R, no
@@ -279,7 +258,7 @@ const Ctx = struct {
     /// (grDevices) takes its own archive's copy, not libR's hidden one,
     /// which the linked file still exports (wave 17, decision A).
     fn linkSibling(ctx: *const Ctx, mod: *std.Build.Module, lib: *std.Build.Step.Compile) void {
-        if (ctx.os == .windows) mod.linkLibrary(lib) else mod.addObjectFile(installedBin(lib));
+        if (ctx.t.import_libs) mod.linkLibrary(lib) else mod.addObjectFile(installedBin(lib));
     }
 
     /// Where an artifact is installed, for its rpaths.
@@ -293,11 +272,7 @@ const Ctx = struct {
     /// added anywhere; the R this build runs finds the env's libraries
     /// through buildLdPath. No-op on Windows.
     fn relRPaths(ctx: *const Ctx, mod: *std.Build.Module, where: RDir) void {
-        const origin = switch (ctx.os) {
-            .linux => "$ORIGIN",
-            .macos => "@loader_path",
-            .windows => return,
-        };
+        const origin = ctx.t.origin orelse return;
         const rel: [2][]const u8 = switch (where) {
             .rlib => .{ "", "/../.." },
             .modules => .{ "/../lib", "/../.." },
@@ -326,10 +301,7 @@ const Ctx = struct {
     /// helper existed. `sub` is a comptime path fragment, e.g. "lib" or
     /// "include".
     fn condaDir(ctx: *const Ctx, comptime sub: []const u8) []const u8 {
-        return switch (ctx.os) {
-            .windows => ctx.absSub("{s}/Library/" ++ sub, .{ctx.conda}),
-            else => ctx.absSub("{s}/" ++ sub, .{ctx.conda}),
-        };
+        return ctx.absSub("{s}/{s}" ++ sub, .{ ctx.conda, ctx.t.lib_prefix });
     }
 
     /// Library search path for the R this build runs (bootstrap, `verify
@@ -341,7 +313,7 @@ const Ctx = struct {
     /// records it (feat-no-host-paths PLAN.md, F1.1). Null on Windows,
     /// which finds DLLs through PATH and the exe's directory.
     fn buildLdPath(ctx: *const Ctx) ?[]const u8 {
-        if (ctx.os == .windows) return null;
+        if (ctx.t.os == .windows) return null;
         return ctx.absSub("{s}/lib:{s}", .{ ctx.rhome, ctx.condaDir("lib") });
     }
 
@@ -370,15 +342,32 @@ const Ctx = struct {
         mod.addLibraryPath(.{ .cwd_relative = ctx.absSub("{s}/usr/lib", .{ctx.sdk}) });
     }
 
-    /// R_HOME install-dir for `sub` — "Library/lib/R/<sub>" on Windows
-    /// (must match ctx.rhome; see the NTFS Lib/ case-fold note at this
-    /// struct's rhome-computation call site), "lib/R/<sub>" elsewhere.
+    /// R_HOME install-dir for `sub`: "<t.rhome>/<sub>", "Library/lib/R/<sub>"
+    /// on Windows (as ctx.rhome; see the NTFS Lib/ case-fold note at
+    /// ctx.rhome's computation in build()), "lib/R/<sub>" elsewhere.
     /// `sub` is a comptime path fragment; pass "" for R_HOME itself.
     fn rhomeInstallDir(ctx: *const Ctx, comptime sub: []const u8) std.Build.InstallDir {
-        return .{ .custom = switch (ctx.os) {
-            .windows => "Library/lib/R/" ++ sub,
-            else => "lib/R/" ++ sub,
-        } };
+        return .{ .custom = ctx.b.fmt("{s}/" ++ sub, .{ctx.t.rhome}) };
+    }
+
+    /// `base` with R_ARCH appended, as gnuwin32's `$(base)$(R_ARCH)`:
+    /// "bin/x64" on x86_64 Windows, "bin" on aarch64 Windows.
+    fn archSub(ctx: *const Ctx, base: []const u8) []const u8 {
+        if (ctx.t.r_arch.len == 0) return base;
+        return ctx.b.fmt("{s}/{s}", .{ base, ctx.t.r_arch });
+    }
+
+    /// R_HOME install-dir for `base` with R_ARCH appended (archSub):
+    /// Library/lib/R/bin/x64 on x86_64 Windows, Library/lib/R/bin on
+    /// aarch64 Windows.
+    fn archDir(ctx: *const Ctx, base: []const u8) std.Build.InstallDir {
+        return .{ .custom = ctx.b.fmt("{s}/{s}", .{ ctx.t.rhome, ctx.archSub(base) }) };
+    }
+
+    /// -DR_ARCH="<r_arch>", gnuwin32's arch_DEFS (MkRules.rules): "x64"
+    /// on x86_64 Windows, "" on aarch64 Windows.
+    fn archDefine(ctx: *const Ctx) []const u8 {
+        return ctx.b.fmt("-DR_ARCH=\"{s}\"", .{ctx.t.r_arch});
     }
 };
 
@@ -426,6 +415,28 @@ pub fn build(b: *std.Build) !void {
         });
         fetch_step.dependOn(&run.step);
     }
+    // `zig build conda`: the conda recipe's one script line
+    // (recipe/recipe.yaml). It runs conda-stage
+    // (zigbuild/conda/stage.zig), which starts with the recipe's pristine
+    // R-src and runs the fetch above, this build, the toolchain build and
+    // the recommended packages' as child `zig build`s. Defined here, with
+    // fetch, before the configure step reads R's tree: the recipe's work
+    // dir has none yet. Its children take ZIG_BIN's zig when set, else
+    // the zig that runs this step.
+    {
+        const conda_step = b.step("conda", "The conda recipe's build: R, the toolchain's build tools and the recommended packages into $PREFIX (rattler-build runs it)");
+        const stage_exe = b.addExecutable(.{ .name = "conda-stage", .root_module = b.createModule(.{
+            .root_source_file = b.path("zigbuild/conda/stage.zig"),
+            .target = b.graph.host,
+            .optimize = .ReleaseSafe,
+        }) });
+        const run = b.addRunArtifact(stage_exe);
+        run.setName("conda stage");
+        run.has_side_effects = true;
+        run.stdio = .inherit;
+        run.addArgs(&.{ b.graph.zig_exe, try buildRoot(b, io), r_version });
+        conda_step.dependOn(&run.step);
+    }
     // The BLAS dispatcher's unit tests (zigbuild/rblas/dispatch.zig: its
     // names, the setting, the per-name fallback, 32 threads on the first
     // call) and macho-exports' (exportList's macOS half), on the build
@@ -472,7 +483,6 @@ pub fn build(b: *std.Build) !void {
         }
         _ = b.option([]const u8, "prefix", "The same directory as --prefix (zig 0.17's configure step does not see --prefix): R's install tree");
         _ = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal");
-        _ = b.option(bool, "rzig-linux-libcxx", "rzig: linux C++ with zig's libc++, libstdc++ only under R_ZIG_ENV_LIBS (default: rzig's build.zig linux_libcxx_default)");
         return;
     }
 
@@ -480,6 +490,18 @@ pub fn build(b: *std.Build) !void {
         std.debug.print("error: CONDA_PREFIX not set — run through pixi (`pixi run build`)\n", .{});
         return error.MissingCondaPrefix;
     };
+    // conda-forge's macOS zig links a shared libc++ in place of its own
+    // static one when ZIG_LIBCXX=shared (its activation sets it under
+    // CONDA_BUILD; register ZT-060, M-16 c), and libR links zig's libc++
+    // through ICU (zig-libs): with it set, libR loaded @rpath/libc++.1.dylib
+    // (omicron, 2026-12-14). zig build's compiles inherit this environment
+    // and the configure step cannot change theirs, so scripts/zig-build.sh
+    // unsets it and a build that still has it stops here. It replaces the
+    // libc++ mirror R's links got as their zig lib dir until wave 18.
+    if (b.graph.environ_map.get("ZIG_LIBCXX")) |v| {
+        std.debug.print("error: ZIG_LIBCXX={s} is set: conda-forge's zig would link a shared libc++ into R; unset it (scripts/zig-build.sh does)\n", .{v});
+        return error.ZigLibcxxSet;
+    }
 
     // zig 0.17's configure step does not see --prefix, and reads nothing it
     // can track: R's sources, the vendored config, the env. -Dprefix repeats
@@ -513,7 +535,6 @@ pub fn build(b: *std.Build) !void {
     // and its real R code), from the full config's Tcl/Tk keys
     // (addTcltk). The full variant has it already.
     const tcltk = b.option(bool, "tcltk", "Tcl/Tk on top of the variant (the conda build's r-zig-tcltk add-on)") orelse false;
-    const cairo_dir = b.option([]const u8, "cairo", "cairo's source tarball, unpacked (the conda build's; else build.zig.zon's cairo): Windows' winCairo.dll");
 
     // R's platform is the native one of the zig that runs this build,
     // which is the platform pixi installed the environment for (env.sh
@@ -525,14 +546,12 @@ pub fn build(b: *std.Build) !void {
     // for R's platform by rzig, which is built for it and names it on
     // every command (zigbuild/tools/rzig/target.zig).
     const native = b.resolveTargetQuery(.{});
-    const os: Os = switch (native.result.os.tag) {
-        .linux => .linux,
-        .macos => .macos,
-        .windows => .windows,
-        else => {
-            std.debug.print("error: unsupported target OS '{s}' (only linux, macos, and windows are supported so far)\n", .{@tagName(native.result.os.tag)});
-            return error.UnsupportedOS;
-        },
+    // The target record of that platform (zigbuild/tools/targets.zig):
+    // the query below, the config directory, R_HOME's place, R_ARCH, the
+    // library suffix and the rest come from its fields.
+    const t = targets.find(native.result.os.tag, native.result.cpu.arch) orelse {
+        std.debug.print("error: no target record for {s} on {s} (zigbuild/tools/targets.zig has linux-64, linux-aarch64, osx-64, osx-arm64, win-64 and win-arm64)\n", .{ @tagName(native.result.os.tag), @tagName(native.result.cpu.arch) });
+        return error.UnsupportedTarget;
     };
     // On real Windows hardware, native target resolution defaults to the
     // MSVC ABI — this whole toolchain (flang-zig's MinGW target,
@@ -570,7 +589,7 @@ pub fn build(b: *std.Build) !void {
     // Baseline stays on its own merits.)
     //
     // macOS: the same floor idea as glibc 2.17, as a deployment target
-    // (macos_min, 13.0). A native macOS query makes zig stamp every
+    // (floors.macos, 13.0). A native macOS query makes zig stamp every
     // binary's LC_BUILD_VERSION minos with the *build host's* version, so
     // a tree built on macOS 26 claims to need 26 (and make-wheel.py derives
     // the wheel tag from exactly that). 13.0 was zig 0.16's own supported
@@ -586,50 +605,27 @@ pub fn build(b: *std.Build) !void {
     // back. "<arch>-macos.13.0" (an explicit OS tag) would lose the SDK
     // altogether. Verified on omicron 2026-10-01 for every Mach-O under
     // lib/R (feat-no-host-paths PLAN.md, "macOS deployment target").
-    const target = if (os == .windows)
-        b.resolveTargetQuery(.{ .abi = .gnu, .cpu_model = .baseline })
-    else if (os == .linux)
-        b.resolveTargetQuery(.{ .abi = .gnu, .glibc_version = floors.glibc, .cpu_model = .baseline })
-    else
-        b.resolveTargetQuery(.{ .cpu_model = .baseline, .os_version_min = .{ .semver = macos_min } });
+    // The record's query (t.query) is that target, per system.
+    const target = b.resolveTargetQuery(t.query);
     // The installed SDK, asked the way zig itself asks
-    // (std.zig.system.darwin.getSdk); "" off macOS.
-    const sdk: []const u8 = if (os == .macos)
+    // (std.zig.system.darwin.getSdk); "" where the record has no SDK
+    // (off macOS).
+    const sdk: []const u8 = if (t.sdk)
         std.mem.trim(u8, b.run(&.{ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path" }), " \t\r\n")
     else
         "";
-    const arch: Arch = switch (target.result.cpu.arch) {
-        .x86_64 => .x86_64,
-        .aarch64 => .aarch64,
-        else => {
-            std.debug.print("error: unsupported target arch '{s}'\n", .{@tagName(target.result.cpu.arch)});
-            return error.UnsupportedArch;
-        },
-    };
-    const arch_str = arch.condaForgeSuffix();
-    const platform = switch (os) {
-        .linux => b.fmt("linux-{s}", .{arch_str}),
-        .macos => b.fmt("osx-{s}", .{arch_str}),
-        .windows => b.fmt("win-{s}", .{arch_str}),
-    };
-    const dylib_ext = switch (os) {
-        .linux => ".so",
-        .macos => ".dylib",
-        .windows => ".dll",
-    };
-    // Windows: one directory per variant for both arches,
+    // zigbuild/config/<t.config>-<variant>. Windows: one directory per
+    // variant for both arches (t.config is "win"),
     // zigbuild/config/win-{slim,full,minimal} (and win-common's
     // Makeconf.win, which all three share). gnuwin32's config.h is R's own
-    // fixed one, which picks R_CPU and R_PLATFORM by __aarch64__, and R's
-    // Windows build keeps R_ARCH /x64 on aarch64 too (MkRules.rules: WIN =
-    // 64), so nothing in it is the arch's. Each dir is that file with the
-    // variant table's flips (its PROVENANCE).
-    const config_dir = if (os == .windows)
-        b.fmt("zigbuild/config/win-{s}", .{@tagName(variant)})
-    else
-        b.fmt("zigbuild/config/{s}-{s}", .{ platform, @tagName(variant) });
+    // fixed one, which picks R_CPU and R_PLATFORM by __aarch64__ and
+    // takes R_ARCH from the command line (t.r_arch), so nothing in it is
+    // the arch's. Each dir is that file with the variant table's flips
+    // (its PROVENANCE).
+    const config_dir = b.fmt("zigbuild/config/{s}-{s}", .{ t.config, @tagName(variant) });
 
-    // R_HOME: <prefix>/lib/R on unix. On Windows this MUST NOT be "lib/R"
+    // R_HOME: <prefix>/<t.rhome>, <prefix>/lib/R on unix. On Windows
+    // (Library/lib/R) this MUST NOT be "lib/R"
     // — NTFS case-folds it into a conda/pixi env's own "Lib" (Python's
     // stdlib), silently dumping R's tree inside site-packages and off
     // PATH entirely (same bug class scripts/env.sh already works around
@@ -650,10 +646,7 @@ pub fn build(b: *std.Build) !void {
         std.debug.print("error: pass -Dprefix=<dir>, the same directory as --prefix (scripts/zig-build.sh does)\n", .{});
         return error.MissingPrefix;
     }, "\\", "/") catch @panic("OOM");
-    const rhome = switch (os) {
-        .windows => b.fmt("{s}/Library/lib/R", .{install_prefix}),
-        else => b.fmt("{s}/lib/R", .{install_prefix}),
-    };
+    const rhome = b.fmt("{s}/{s}", .{ install_prefix, t.rhome });
 
     // R's Fortran compiler is flang, flang-pixi's zig-built flang-zig, on
     // every platform (pixi.toml, recipe.yaml; consolidation/PLAN.md Phase
@@ -669,10 +662,7 @@ pub fn build(b: *std.Build) !void {
         const prefixes = [_]?[]const u8{ b.graph.environ_map.get("BUILD_PREFIX"), conda };
         for (prefixes) |maybe| {
             const pfx = maybe orelse continue;
-            const cand = switch (os) {
-                .windows => b.fmt("{s}/Library/bin/flang.exe", .{pfx}),
-                else => b.fmt("{s}/bin/flang", .{pfx}),
-            };
+            const cand = b.fmt("{s}/{s}bin/flang{s}", .{ pfx, t.lib_prefix, target.result.exeFileExt() });
             std.Io.Dir.cwd().access(io, cand, .{}) catch {
                 try probed.appendSlice(arena, b.fmt(" {s}", .{cand}));
                 continue;
@@ -682,15 +672,14 @@ pub fn build(b: *std.Build) !void {
         std.debug.print("error: no flang in this environment (looked for{s}): R's Fortran needs flang-pixi's flang-zig, a dependency in pixi.toml and recipe/recipe.yaml\n", .{probed.items});
         return error.MissingFlang;
     };
-    std.debug.print("r-zig: Fortran compiler = flang ({s}; {s})\n", .{ flang_bin, platform });
+    std.debug.print("r-zig: Fortran compiler = flang ({s}; {s})\n", .{ flang_bin, t.subdir });
 
     var ctx = Ctx{
         .b = b,
         .target = target,
-        .os = os,
-        .dylib_ext = dylib_ext,
+        .t = t,
         .variant = variant,
-        .feat = variantFeatures(variant, os),
+        .feat = variantFeatures(variant, t.os),
         .tcltk_addon = tcltk,
         .conda = conda,
         .src_abs = src_abs,
@@ -699,15 +688,13 @@ pub fn build(b: *std.Build) !void {
         .rhome = rhome,
         .config_dir = config_dir,
         .sdk = sdk,
-        .zig_lib_dir = try staticLibcxxLibDir(b, io, os),
-        .cairo_dir = cairo_dir,
         .prefix_is_env = samePhysicalDir(io, arena, install_prefix, conda),
         // From subst.txt, once it is loaded: applyVariantConfig.
         .openmp = false,
         .devcairo = false,
-        .flangrt_dir = try findFlangRt(b, io, conda, os),
+        .flangrt_dir = try findFlangRt(b, io, conda, t),
         .flang = flang_bin,
-        .cc_ver = versionLine(b, &.{ b.graph.zig_exe, "cc", "--version" }),
+        .cc_ver = versionLine(b, &.{ b.graph.zig_exe, "cc", "-target", version_probe_target, "--version" }),
         .fc_ver = versionLine(b, &.{ flang_bin, "--version" }),
         .path_flags = &.{},
         .subst = std.StringHashMap([]const u8).init(arena),
@@ -722,8 +709,10 @@ pub fn build(b: *std.Build) !void {
         .rzig_shim = null,
     };
     ctx.path_flags = try filePathFlags(&ctx, io);
-    if (os != .windows) {
-        const d = b.fmt("{s}/zig-libs/{s}", .{ conda, zigLibsTriple(os, target.result.cpu.arch) });
+    {
+        // Windows: <env>/Library/zig-libs/<triple> (libs CONTRACT §6; one R
+        // on Windows, wave 18)
+        const d = b.fmt("{s}/{s}zig-libs/{s}", .{ conda, t.lib_prefix, zigLibsTriple(t) });
         if (pathExists(io, d)) ctx.ziglibs = d;
     }
 
@@ -734,10 +723,7 @@ pub fn build(b: *std.Build) !void {
     // group (groups.zig); the platform there is this target's.
     // `zig build rzig-test` runs its unit tests on the build machine.
     {
-        // linux packages' C++ runtime (rzig's envlibs.zig; b16 T9,
-        // B16-D54): rzig's own default (zig's libc++) unless named
-        const linux_libcxx = b.option(bool, "rzig-linux-libcxx", "rzig: linux C++ with zig's libc++, libstdc++ only under R_ZIG_ENV_LIBS (default: rzig's build.zig linux_libcxx_default)") orelse rzig_build.linux_libcxx_default;
-        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version, linux_libcxx);
+        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version);
         ctx.addSdkPaths(rz.exe.root_module);
         ctx.rzig = rz.bin;
         ctx.rzig_object = rz.object;
@@ -762,7 +748,7 @@ pub fn build(b: *std.Build) !void {
     // Rlapack.dll, Rgraphapp.dll, Riconv.dll and the console front-ends
     // (Rscript.exe, Rterm.exe, R.exe, Rcmd.exe; bin/'s R.exe and
     // Rscript.exe), no Rgui.exe (F6.0's CLI-only scope).
-    if (os == .windows) return buildWindows(&ctx, io);
+    if (t.gnuwin32) return buildWindows(&ctx, io);
 
     try loadSubstTable(&ctx, io, config_dir);
     // Makeconf's CPPFLAGS and LDFLAGS are empty in every distribution
@@ -933,7 +919,6 @@ pub fn build(b: *std.Build) !void {
     const rbin = b.addExecutable(.{ .name = "R.bin", .root_module = rbin_mod });
     rbin.rdynamic = true; // MAIN_LDFLAGS = -Wl,--export-dynamic
     rbin.each_lib_rpath = false; // see addSharedLib
-    rbin.zig_lib_dir = ctx.zig_lib_dir; // see addSharedLib
     macHeaderpad(&ctx, rbin);
     macBindCheck(&ctx, rbin);
 
@@ -1081,11 +1066,11 @@ pub fn build(b: *std.Build) !void {
         var libs = std.ArrayList(u8).empty;
         var lt = std.mem.tokenizeScalar(u8, ctx.subst.get("TCLTK_LIBS").?, ' ');
         while (lt.next()) |tok| {
-            if (ctx.os == .linux and std.mem.eql(u8, tok, "-ltcl8.6")) {
+            if (ctx.t.os == .linux and std.mem.eql(u8, tok, "-ltcl8.6")) {
                 m.addObjectFile(soStub(&ctx, "tcl8.6", "Tcl_CreateInterp"));
-            } else if (ctx.os == .linux and std.mem.eql(u8, tok, "-ltk8.6")) {
+            } else if (ctx.t.os == .linux and std.mem.eql(u8, tok, "-ltk8.6")) {
                 m.addObjectFile(soStub(&ctx, "tk8.6", "Tk_Init"));
-            } else if (ctx.os == .linux and std.mem.eql(u8, tok, "-lX11")) {
+            } else if (ctx.t.os == .linux and std.mem.eql(u8, tok, "-lX11")) {
                 // libtk's own dependency (tk's package brings it), which
                 // the loader finds through libtk: tcltk.so needs no
                 // libX11.so of its own at link time. With zig-libs the
@@ -1165,13 +1150,13 @@ pub fn build(b: *std.Build) !void {
     // libR/libRblas/libRlapack use R_DYLIB_EXT (.dylib on macOS, .so on
     // linux); packages and modules (lapack.so/internet.so below) always
     // use SHLIB_EXT, which is ".so" on every platform R supports.
-    const libR_name = ctx.absSub("libR{s}", .{ctx.dylib_ext});
-    const libRblas_name = ctx.absSub("libRblas{s}", .{ctx.dylib_ext});
-    const libRlapack_name = ctx.absSub("libRlapack{s}", .{ctx.dylib_ext});
+    const libR_name = ctx.absSub("libR{s}", .{ctx.t.dylib_ext});
+    const libRblas_name = ctx.absSub("libRblas{s}", .{ctx.t.dylib_ext});
+    const libRlapack_name = ctx.absSub("libRlapack{s}", .{ctx.t.dylib_ext});
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(installedBin(ctx.libR), lib_dir, libR_name).step);
     // (macOS: the copies exportList cut to their lists)
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(dispatcher.bin, lib_dir, libRblas_name).step);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref_bin, lib_dir, ctx.absSub("libRblas-ref{s}", .{ctx.dylib_ext})).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref_bin, lib_dir, ctx.absSub("libRblas-ref{s}", .{ctx.t.dylib_ext})).step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack_bin, lib_dir, libRlapack_name).step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_lapack, "lapack.so").getEmittedBin(), modules_dir, "lapack.so").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(installedBin(macShlib(&ctx, mod_internet, "internet.so")), modules_dir, "internet.so").step);
@@ -1342,7 +1327,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // headers straight from gnuwin32's own dir (found via real compile
         // errors — file not found).
         //
-        // -DR_ARCH="x64": platform.c's do_Platform() populates R-level
+        // -DR_ARCH (archDefine: "x64" on x86_64, "" on aarch64, as
+        // gnuwin32's arch_DEFS): platform.c's do_Platform() populates R-level
         // `.Platform$r_arch` from this same macro (`#ifdef R_ARCH
         // SET_VECTOR_ELT(value, 7, mkString(R_ARCH))`) — without it,
         // `.Platform$r_arch` is empty, so `library.dynam()`'s own R-level
@@ -1354,7 +1340,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // compile group (found via a real bootstrap failure — the very
         // first R invocation, "tools sysdata", needs `tools:::` namespace
         // access, which triggers `library.dynam("tools", ...)`).
-        .extra = &.{ "-I%S/src/extra", "-I%S/src/extra/xdr", "-I%S/src/nmath", "-I%S/src/gnuwin32", "-DR_ARCH=\"x64\"", dll_build },
+        .extra = &.{ "-I%S/src/extra", "-I%S/src/extra/xdr", "-I%S/src/nmath", "-I%S/src/gnuwin32", ctx.archDefine(), dll_build },
     });
     // mkdtemp.c: Windows-only POSIX mkdtemp() substitute, not part of
     // unix's main_c list (found via a real undefined-symbol link error).
@@ -1387,7 +1373,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // grDevices/src` specifically for extra.c's `devWindows.h` include
         // (found via a real compile error).
         //
-        // -DR_ARCH="x64": system.c's cmdlineoptions() computes R_HOME by
+        // -DR_ARCH (archDefine): system.c's cmdlineoptions() computes R_HOME by
         // taking Rterm.exe's own module path (GetModuleFileName) and
         // stripping `dirstrip` trailing path components — `dirstrip = 2`
         // by default, `+1` only `if (strlen(R_ARCH) > 0)`. Real gnuwin32
@@ -1401,7 +1387,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // silently pointed one directory too high. Found via a real
         // bootstrap failure ("unable to open the base package") traced all
         // the way through main.c's R_OpenLibraryFile down to this exact
-        // strip-count computation in system.c.
+        // strip-count computation in system.c. On aarch64 R_ARCH is "" and
+        // the front-ends are in bin/ (2 levels), as in CRAN's aarch64 R.
         // -DloadRconsole=Rwin_loadRconsole: preferences.c's internal
         // `int loadRconsole(Gui, const char *)` (GUI-preferences loading,
         // called from rui.c/extra.c) collides by NAME ONLY with utils.dll's
@@ -1417,7 +1404,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // whole compile group; harmless for the 16 other files that never
         // reference the identifier at all) sidesteps it without patching
         // R's own source. Found via a real link error compiling utils.dll.
-        .extra = &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", "-I%S/src/library/grDevices/src", "-DR_ARCH=\"x64\"", "-DloadRconsole=Rwin_loadRconsole", dll_build },
+        .extra = &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", "-I%S/src/library/grDevices/src", ctx.archDefine(), "-DloadRconsole=Rwin_loadRconsole", dll_build },
     });
     // src/gnuwin32/getline/*.c (gl.a in the real build) — console.c calls
     // wgl_hist_next/prev/histadd from wc_history.c (found via a real
@@ -1544,22 +1531,31 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const rgraphapp = addSharedLib(ctx, "Rgraphapp", graphapp_mod);
 
     // ------------------------------------------------------------------
-    // Riconv.dll — R's own bundled iconv (independent, no R.dll
-    // dependency at all).
+    // Riconv.dll — R's iconv (independent, no R.dll dependency at all).
+    // One R on Windows (wave 18, WIN-1 b): GNU libiconv 1.18, libs-zig-pixi's
+    // zig-libiconv (the same build as unix's: 672 names, CP1250-1258,
+    // CP932/936/949/950, CP65001, UTF-16*, ...), in place of R's
+    // src/extra/win_iconv. R.dll imports the same five names from it as
+    // from win_iconv (src/gnuwin32/fixed/h/iconv.h: libiconv_open,
+    // libiconv, libiconv_close, libiconvlist; libiconvctl too), so R's
+    // C code is unchanged but for patch 0026 (sysutils.c: "utf8"). The
+    // DLL is the archive and an -export directive for those names, which
+    // also keeps libiconv's other names unexported.
     // ------------------------------------------------------------------
     const iconv_mod = newCMod(ctx);
-    // win_iconv.c does `#define BUILDING_LIBICONV` then `#include <iconv.h>`,
-    // expecting R's OWN bundled fixed/h/iconv.h (which declares the matching
-    // prototypes for BUILDING_LIBICONV) — not conda-forge's libiconv header,
-    // which conflicts (`#if 0 && BUILDING_LIBICONV` parse error, clashing
-    // `iconv`/`libiconv` macro). Same include-shadowing class of bug as
-    // graphapp's internal.h: R's own dir must win, so list it before the
-    // conda include path (found via a real compile error).
-    iconv_mod.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
-    iconv_mod.addIncludePath(ctx.geninc);
-    iconv_mod.addIncludePath(ctx.path("src/include"));
-    addCGroup(ctx, iconv_mod, "src/extra/win_iconv", &rspec.win_iconv_c, .{});
+    const libiconv_a = b.fmt("{s}/lib/libiconv.a", .{winZigLibs(ctx)});
+    if (!pathExists(io, libiconv_a)) {
+        std.debug.print("error: {s} is missing: Riconv.dll is zig-libiconv's (pixi.toml)\n", .{libiconv_a});
+        return error.MissingZigLibs;
+    }
+    iconv_mod.addObjectFile(.{ .cwd_relative = libiconv_a });
+    noteZigArchive(ctx, iconv_mod, libiconv_a);
+    iconv_mod.addCSourceFile(.{ .file = b.addWriteFiles().add("riconv_exports.c",
+        \\__asm__(".section .drectve,\"yni\"\n\t.ascii \" -export:libiconv_open -export:libiconv -export:libiconv_close -export:libiconvlist -export:libiconvctl -export:_libiconv_version,DATA\"\n\t.text");
+        \\
+    ), .flags = &.{} });
     const riconv = addSharedLib(ctx, "Riconv", iconv_mod);
+    noteLinked(ctx, riconv, b.fmt("Library/lib/R/{s}/Riconv.dll", .{ctx.archSub("bin")}));
 
     // ------------------------------------------------------------------
     // The real R.dll: r_core_mod's sources, linked for real against
@@ -1609,6 +1605,10 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // TC/openmp/ (zigbuild/toolchain/build.zig). minimal: none of it.
     linkOmp(ctx, r_final_mod);
     const libR = addSharedLib(ctx, "R", r_final_mod);
+    // one R on Windows: the archives' names stay out of R.dll's exports
+    // (MinGW auto-export), as unix's libR (decision A); their records
+    try hideZigLibs(ctx, io, libR, b.fmt("{s} {s} {s}", .{ ctx.subst.get("WIN_R_DLL_LIBS").?, ctx.subst.get("ICU_LIBS").?, ctx.subst.get("LIBDEFLATE_LIBS").? }));
+    noteLinked(ctx, libR, b.fmt("Library/lib/R/{s}/R.dll", .{ctx.archSub("bin")}));
     ctx.libR = libR;
     ctx.rblas = rblas;
     ctx.rlapack = rlapack;
@@ -1661,6 +1661,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     applyLinkFlags(ctx, inetmod, ctx.subst.get("WIN_INTERNET_LIBS").?);
     linkOmp(ctx, inetmod);
     const mod_internet = addSharedLib(ctx, "mod_internet", inetmod);
+    try hideZigLibs(ctx, io, mod_internet, ctx.subst.get("WIN_INTERNET_LIBS").?);
+    noteLinked(ctx, mod_internet, b.fmt("Library/lib/R/{s}/internet.dll", .{ctx.archSub("modules")}));
 
     // (The package-compilation contract's gcc.exe and g++.exe are rzig,
     // installed from build() by installRzig.)
@@ -1784,25 +1786,28 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // Rfe.exe (front-ends/Makefile: `Rfe.exe: Rfe.o ../rhome.o ../shext.o
     // rcico.o rcmdfn.o Renviron.o`, copied to bin/R.exe and
     // bin/Rscript.exe), which runs bin/x64's R.exe or Rscript.exe, by the
-    // name it was started as, with the same arguments. See winRfe.
-    const win_rfe = winRfe(ctx);
+    // name it was started as, with the same arguments. See winRfe. Only
+    // with an R_ARCH (x86_64), as front-ends/Makefile's `ifneq
+    // "$(R_ARCH)" ""`: on aarch64 R.exe and Rscript.exe themselves are in
+    // bin/, CRAN's aarch64 layout.
+    const win_rfe: ?*std.Build.Step.Compile = if (ctx.t.r_arch.len > 0) winRfe(ctx) else null;
 
     // ------------------------------------------------------------------
-    // Install: bin/x64/ is gnuwin32's own arch-specific binary dir
-    // convention (matches smoke-test.sh's existing lookup path).
+    // Install: bin$(R_ARCH), gnuwin32's own arch-specific binary dir
+    // convention: bin/x64 on x86_64, bin on aarch64 (ctx.t.r_arch).
     // "Library/lib/R", not "lib/R" — must match ctx.rhome (NTFS is
     // case-insensitive and collides with Python's "Lib" otherwise), as
     // conda's Windows R layout has it.
     // ------------------------------------------------------------------
-    const bin_dir: std.Build.InstallDir = ctx.rhomeInstallDir("bin/x64");
-    // modules/x64/, not modules/ — R's module loader is just as
+    const bin_dir: std.Build.InstallDir = ctx.archDir("bin");
+    // modules$(R_ARCH) (modules/x64 on x86_64) — R's module loader is just as
     // R_ARCH-aware as library.dynam() (see the platform.c/.Platform$r_arch
     // fix above); once R_ARCH was actually set correctly, R started
     // looking for "modules/x64/lapack.dll" specifically and failed to find
     // it at the (correctly-built, but wrongly-located) "modules/lapack.dll"
     // — found via a real "LoadLibrary failure: module not found" error for
     // a file that verifiably existed.
-    const modules_dir: std.Build.InstallDir = ctx.rhomeInstallDir("modules/x64");
+    const modules_dir: std.Build.InstallDir = ctx.archDir("modules");
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(libR.getEmittedBin(), bin_dir, "R.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), bin_dir, "Rblas.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref.getEmittedBin(), bin_dir, "Rblas-ref.dll").step);
@@ -1815,9 +1820,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rterm.getEmittedBin(), bin_dir, "Rterm.exe").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(win_rcmd.getEmittedBin(), bin_dir, "R.exe").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(win_rcmd_cmd.getEmittedBin(), bin_dir, "Rcmd.exe").step);
-    // R_HOME/bin, not bin/x64: Rfe under both names (above).
-    for ([_][]const u8{ "R.exe", "Rscript.exe" }) |n| {
-        b.getInstallStep().dependOn(&b.addInstallFileWithDir(win_rfe.getEmittedBin(), ctx.rhomeInstallDir("bin"), n).step);
+    // R_HOME/bin, not bin/x64: Rfe under both names (above), x86_64 only.
+    if (win_rfe) |rfe| {
+        for ([_][]const u8{ "R.exe", "Rscript.exe" }) |n| {
+            b.getInstallStep().dependOn(&b.addInstallFileWithDir(rfe.getEmittedBin(), ctx.rhomeInstallDir("bin"), n).step);
+        }
     }
     // No bin/config.sh: rcmdfn.c runs R_HOME/bin/toolchain/rzig.exe for
     // `R CMD config` (patch 0010, feat-config-rzig PLAN.md), with no sh
@@ -1838,7 +1845,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rcmd_env, ctx.rhomeInstallDir("etc"), "Rcmd_environ").step);
     // etc/r-zig.cmake: CMake's default toolchain file, as on unix
     // (cmakeToolchain); etc/Rcmd_environ names it.
-    const cmake_tc = rcmd_env_wf.add("r-zig.cmake", cmakeToolchain(.windows, ctx.target.result.cpu.arch));
+    const cmake_tc = rcmd_env_wf.add("r-zig.cmake", cmakeToolchain(ctx.t));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(cmake_tc, ctx.rhomeInstallDir("etc"), "r-zig.cmake").step);
     // etc/config.site: autoconf's site file, which etc/Rcmd_environ names
     // as CONFIG_SITE (configSite; b17, ND-8).
@@ -1853,8 +1860,9 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
 
     // ------------------------------------------------------------------
     // Base-package shared libs (library/<pkg>/libs/x64/<pkg>.dll — R's
-    // Windows `library.dynam()` looks in an arch-specific `libs/x64/`
-    // subdir, unlike unix's flat `libs/<pkg>.so`). Bootstrap's per-package
+    // Windows `library.dynam()` looks in `libs$(R_ARCH)`, an arch-specific
+    // `libs/x64/` subdir on x86_64, unlike unix's flat `libs/<pkg>.so`;
+    // flat libs/ on aarch64). Bootstrap's per-package
     // `tools:::makeLazyLoading(pkg)`/mklazycomp steps need the compiled
     // library loadable already for any base package that has one — found
     // via a real bootstrap failure ("DLL 'tools' not found") once the
@@ -1875,7 +1883,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // and fails, as unix's rbitmap.c does: devWindows.c and cairoBM.c call
     // all three unconditionally.
     var win_grdevices_extra = std.ArrayList([]const u8).empty;
-    try win_grdevices_extra.appendSlice(b.allocator, &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", "-DR_ARCH=\"x64\"" });
+    try win_grdevices_extra.appendSlice(b.allocator, &.{ "-I%S/src/gnuwin32", "-I%S/src/extra", ctx.archDefine() });
     if (ctx.feat.png) try win_grdevices_extra.append(b.allocator, "-DHAVE_PNG");
     if (ctx.feat.jpeg) try win_grdevices_extra.append(b.allocator, "-DHAVE_JPEG");
     if (ctx.feat.tiff) try win_grdevices_extra.append(b.allocator, "-DHAVE_TIFF");
@@ -1929,7 +1937,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // zlib on every variant: devPS.c calls compress() for PDF
         // streams, and a PE DLL does not reach zlib through R.dll's imports
         // (minimal's BITMAP_LIBS is empty).
-        m.linkSystemLibrary("z", .{ .use_pkg_config = .no });
+        applyLinkFlags(ctx, m, "-lz");
         // AddFontResourceExW, the bundled fonts (patch 0021)
         if (bundlesFonts(ctx)) m.linkSystemLibrary("gdi32", .{});
         // Named grDevices, not pkg_grDevices as the other package DLLs
@@ -1941,6 +1949,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // capabilities("cairo") said TRUE); found by verify-tree.sh's DLL
         // closure check (F1.7).
         grdevices_lib = addSharedLib(ctx, "grDevices", m);
+        try hideZigLibs(ctx, io, grdevices_lib.?, b.fmt("{s} -lz", .{ctx.subst.get("BITMAP_LIBS").?}));
+        noteLinked(ctx, grdevices_lib.?, b.fmt("Library/lib/R/{s}/grDevices.dll", .{ctx.archSub("library/grDevices/libs")}));
         try win_pkg_libs.append(b.allocator, .{ .pkg = "grDevices", .lib = grdevices_lib.? });
     }
 
@@ -1951,34 +1961,30 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // documented "still deferred" note). Ground truth from gnuwin32's real
     // src/library/grDevices/src/cairo/Makefile.win: one source (cairoBM.c),
     // linked against grDevices.dll itself (-lgrDevices) plus cairo
-    // (CAIRO_LIBS/CAIRO_CPPFLAGS). cairo itself is r-zig's build
-    // (zigbuild/cairo.zig), linked in statically, as CRAN's Rtools links
-    // it: conda-forge has no cairo for win-arm64, and one cairo keeps both
-    // Windows arches alike. CAIRO_LIBS, from this config dir's vendored
-    // subst.txt (hand-populated: gnuwin32 has no config.status), names the
-    // env's libraries cairo needs (pixman, libpng, zlib); cairo.zig names
-    // the Windows ones. Not built without cairo (minimal, ctx.devcairo
+    // (CAIRO_LIBS/CAIRO_CPPFLAGS). One cairo device on every OS (wave 18,
+    // W18-U1 a): cairoFns.c's pango branch, text through pango and
+    // fontconfig as on unix (patch 0025), against libs-zig-pixi's static
+    // zig-cairo, zig-pango and their closure (linkWinZigCairo), on both
+    // Windows arches. Not built without cairo (minimal, ctx.devcairo
     // false): capabilities("cairo") then reads FALSE, as it stats this file
     // (platform.c), and grDevices' cairo devices say so.
     const win_cairo: ?*std.Build.Step.Compile = if (ctx.devcairo) blk: {
-        const built = try buildCairo(ctx, io);
         const m = newCMod(ctx);
         m.addIncludePath(ctx.geninc);
         m.addIncludePath(ctx.path("src/include"));
-        m.addIncludePath(built.generated);
-        m.addIncludePath(built.include);
-        addCGroup(ctx, m, "src/library/grDevices/src/cairo", &.{"cairoBM.c"}, .{
-            .extra = &.{
-                "-I%S/src/library/grDevices/src/cairo",
-                "-I%S/src/library/grDevices/src",
-                cairo.user_define,
-                // the bundled Liberation fonts (patch 0021; b16 T8): every
-                // variant with cairo bundles them (bundlesFonts)
-                "-DR_ZIG_FONTS",
-            },
+        var extra = std.ArrayList([]const u8).empty;
+        try extra.appendSlice(b.allocator, &.{
+            "-I%S/src/library/grDevices/src/cairo",
+            "-I%S/src/library/grDevices/src",
+            // the bundled Liberation fonts (patch 0021; b16 T8): every
+            // variant with cairo bundles them (bundlesFonts)
+            "-DR_ZIG_FONTS",
         });
-        m.linkLibrary(built.lib);
-        for (cairo.system_libs) |l| m.linkSystemLibrary(l, .{});
+        // the tree's fontconfig configuration, loaded by the module
+        // itself (patches 0020, 0025), as unix's cairo.so
+        if (shipsFonts(ctx, io)) try extra.append(b.allocator, "-DR_ZIG_FONTCONFIG");
+        try linkWinZigCairo(ctx, io, m, &extra);
+        addCGroup(ctx, m, "src/library/grDevices/src/cairo", &.{"cairoBM.c"}, .{ .extra = extra.items });
         // cairoBM.c/cairoFns.c call R API + graphics-engine functions
         // (Rf_cons, R_GlobalEnv, GEcurrentDevice, ...) directly, not just
         // through grDevices.dll — gnuwin32's real Makefile.win link line
@@ -1987,8 +1993,19 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // (found via a real ~80-symbol undefined-symbol link error).
         m.linkLibrary(libR);
         m.linkLibrary(grdevices_lib.?);
-        applyLinkFlags(ctx, m, ctx.subst.get("CAIRO_LIBS").?);
-        break :blk addSharedLib(ctx, "winCairo", m);
+        // The DLL exports the four functions devWindows.c looks up
+        // (GetProcAddress in Load_Rcairo_Dll) and nothing else: an
+        // -export directive turns LLD's MinGW auto-export off, which would
+        // otherwise export every global symbol of the archives (cairo,
+        // pango, glib, harfbuzz, FreeType, ...: 5543 names; wave 18).
+        // zig 0.17 takes no --exclude-libs.
+        m.addCSourceFile(.{ .file = b.addWriteFiles().add("wincairo_exports.c",
+            \\__asm__(".section .drectve,\"yni\"\n\t.ascii \" -export:in_Cairo -export:in_CairoVersion -export:in_PangoVersion -export:in_CairoFT\"\n\t.text");
+            \\
+        ), .flags = &.{} });
+        const wc = addSharedLib(ctx, "winCairo", m);
+        noteLinked(ctx, wc, b.fmt("Library/lib/R/{s}/winCairo.dll", .{ctx.archSub("library/grDevices/libs")}));
+        break :blk wc;
     } else null;
     {
         // grDevices' own bootstrap step (`tools:::makeLazyLoading
@@ -2006,8 +2023,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         m.linkLibrary(libR);
         m.linkLibrary(rgraphapp);
         m.linkSystemLibrary("version", .{ .use_pkg_config = .no });
-        m.linkSystemLibrary("lzma", .{ .use_pkg_config = .no });
-        try win_pkg_libs.append(b.allocator, .{ .pkg = "utils", .lib = addSharedLib(ctx, "pkg_utils", m) });
+        applyLinkFlags(ctx, m, "-llzma");
+        const ul = addSharedLib(ctx, "pkg_utils", m);
+        try hideZigLibs(ctx, io, ul, "-llzma");
+        noteLinked(ctx, ul, b.fmt("Library/lib/R/{s}/utils.dll", .{ctx.archSub("library/utils/libs")}));
+        try win_pkg_libs.append(b.allocator, .{ .pkg = "utils", .lib = ul });
     }
     {
         // stats' bootstrap step namespace-imports graphics — found via a
@@ -2073,6 +2093,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // find) — `Rscript.exe --version` works either way (doesn't touch
     // R_HOME's tree at all), but `-e` needs the full bootstrap below.
     // ------------------------------------------------------------------
+    // the records of every zig-libs archive in R's binaries (F8)
+    installLinkedManifest(ctx);
     const libstage_dir = try installLibraryWindows(ctx, io, win_pkg_libs.items, win_cairo);
     const boot_step = try bootstrap(ctx, io, libstage_dir.getDirectory());
 
@@ -2099,7 +2121,8 @@ fn winTcltkLib(ctx: *Ctx, libR: *std.Build.Step.Compile) *std.Build.Step.Compile
 
 const WinPkgLib = struct { pkg: []const u8, lib: *std.Build.Step.Compile };
 
-/// Package-compilation contract on Windows: installs etc/x64/Makeconf
+/// Package-compilation contract on Windows: installs etc$(R_ARCH)/Makeconf
+/// (etc/x64/Makeconf on x86_64, etc/Makeconf on aarch64)
 /// (subst of the vendored gnuwin32 Makeconf.win) with BINPREF pointed at
 /// Library/lib/R/bin/toolchain/, where installRzig puts rzig (gcc.exe,
 /// g++.exe, zig-ar.exe, ...) — so `$(BINPREF)$(CCBASE)` etc. resolve to
@@ -2137,21 +2160,23 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // (`mk`), not ctx.subst.
     var mk = std.StringHashMap([]const u8).init(b.allocator);
     try mk.put("BINPREF", "$(R_HOME)/bin/toolchain/");
-    // IMPDIR = bin/x64, not the vendored template's bare "bin" — real
+    // IMPDIR = bin$(R_ARCH): bin/x64 on x86_64, not the vendored
+    // template's bare "bin" — real
     // gnuwin32 value (`bin$(R_ARCH)`, confirmed against a real generated
     // Makeconf on kappa) — LIBR/BLAS_LIBS/LAPACK_LIBS all key off it to
     // find R.dll/Rblas.dll/Rlapack.dll, which live in the arch subdir,
     // not directly under bin/ (found via a real "unable to find dynamic
     // system library 'R'" link error).
-    try ctx.subst.put("IMPDIR", "bin/x64");
+    try ctx.subst.put("IMPDIR", ctx.archSub("bin"));
     // R_ARCH = /x64, as gnuwin32's fixed/Makefile writes it (CRAN R's
     // etc/x64/Makeconf). Packages and R's own make files name the arch
     // directories with it: winshlib.mk's symbols.rds step runs
     // $(R_HOME)/bin$(R_ARCH)/Rterm.exe (igraph, duckdb: "bin/Rterm.exe: No
     // such file or directory" while it was empty), and arrow links its
     // prebuilt -L.../lib$(R_ARCH)$(CRT), lib/x64-ucrt (stress round 1,
-    // kappa, 2026-10-08). IMPDIR above is its literal form, bin/x64.
-    try mk.put("R_ARCH", "/x64");
+    // kappa, 2026-10-08). IMPDIR above is its literal form, bin/x64. On
+    // aarch64 R_ARCH is empty, as MkRules.rules sets it for WIN=.
+    try mk.put("R_ARCH", if (ctx.t.r_arch.len > 0) b.fmt("/{s}", .{ctx.t.r_arch}) else "");
     // COMPILED_BY, gnuwin32's `$(CCBASE)-<version>` (MkRules.rules; on CRAN
     // gcc-<version>): clang-<version> of the zig that builds R (compiledBy).
     try mk.put("COMPILED_BY", try compiledBy(b));
@@ -2222,7 +2247,10 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // no variant content but the @MK_TCLTK_*@ tokens above), as unix
     // substitutes one etc/Makeconf.in.
     const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, "zigbuild/config/win-common/Makeconf.win"), b.allocator, .limited(1024 * 1024));
-    const mkc = try gnuwin32O3ToO2(b, try substituteWith(ctx, raw, &mk));
+    // WIN = 64 on x86_64, WIN = on aarch64: fixed/Makefile's own sed
+    // (`s/WIN = 64/WIN = $(WIN)/`), which MINGW_PREFIX follows
+    const mkc_win = if (ctx.t.r_arch.len > 0) raw else try std.mem.replaceOwned(u8, b.allocator, raw, "\nWIN = 64\n", "\nWIN = \n");
+    const mkc = try gnuwin32O3ToO2(b, try substituteWith(ctx, mkc_win, &mk));
     // The template's (upstream's) TCL_HOME = $(R_HOME)/Tcl is where the
     // standalone tree has Tcl/Tk's headers and libraries (installEnvRuntime
     // installs R_HOME/Tcl: include, bin, lib); inside a conda env it is
@@ -2230,16 +2258,16 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // conda-forge's threaded Tcl/Tk (tcl86t.dll, a conda env's
     // tcl86t.lib), which TCLTK_LIBS links (verify-tree.sh checks them
     // against R_HOME/Tcl/bin).
-    try assertNoBuildPath(ctx, "etc/x64/Makeconf", raw, mkc);
+    try assertNoBuildPath(ctx, b.fmt("{s}/Makeconf", .{ctx.archSub("etc")}), raw, mkc);
     const mkc_wf = b.addWriteFiles();
     const mkc_out = mkc_wf.add("Makeconf", mkc);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mkc_out, ctx.rhomeInstallDir("etc/x64"), "Makeconf").step);
-    // etc/x64/Makevars.site (b15-langs Q2 A, F17): cargo's linker for a
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(mkc_out, ctx.archDir("etc"), "Makeconf").step);
+    // etc$(R_ARCH)/Makevars.site (b15-langs Q2 A, F17): cargo's linker for a
     // package whose Makevars.win exports its own CARGO_LINKER to cargo
     // (savvy's template and string2path: `CARGO_LINKER =
     // x86_64-w64-mingw32.static.posix-gcc.exe`, Rtools' name, which r-zig
     // has not): R_ZIG_CARGO_LINKER when set and not empty, as for
-    // Rcmd_environ's CARGO_TARGET_<T>_LINKER (rustEnv), else R's gcc.exe,
+    // Rcmd_environ's CARGO_TARGET_<T>_LINKER (environ.zig), else R's gcc.exe,
     // rzig. R CMD INSTALL runs make with `-f Makevars.win -f Makeconf -f
     // Makevars.site -f winshlib.mk` then the user's Makevars, so this
     // assignment wins over the package's and a user Makevars' over it;
@@ -2253,14 +2281,16 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
         \\CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)
         \\
     );
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc/x64"), "Makevars.site").step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.archDir("etc"), "Makevars.site").step);
 
     // Library/bin/R.bat and Rscript.bat: a conda env's activation puts
     // Library/bin on PATH, never Library/lib/R/bin/x64, so without these
-    // `R`/`Rscript` are not found in an installed env.
+    // `R`/`Rscript` are not found in an installed env. They start
+    // bin$(R_ARCH)'s programs: bin\x64 on x86_64, bin on aarch64.
     const bat_wf = b.addWriteFiles();
+    const bat_bin = if (ctx.t.r_arch.len > 0) b.fmt("bin\\{s}", .{ctx.t.r_arch}) else "bin";
     for ([_][]const u8{ "R", "Rscript" }) |exe| {
-        _ = bat_wf.add(b.fmt("{s}.bat", .{exe}), b.fmt("@echo off\r\n\"%~dp0..\\lib\\R\\bin\\x64\\{s}.exe\" %*\r\n", .{exe}));
+        _ = bat_wf.add(b.fmt("{s}.bat", .{exe}), b.fmt("@echo off\r\n\"%~dp0..\\lib\\R\\{s}\\{s}.exe\" %*\r\n", .{ bat_bin, exe }));
     }
     b.getInstallStep().dependOn(&b.addInstallDirectory(.{
         .source_dir = bat_wf.getDirectory(),
@@ -2283,8 +2313,14 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
 /// zig-<version>: no package looks for zig, and the code is clang's.
 /// `zig cc --version` starts "clang version 22.1.8 (...)" with zig 0.17,
 /// conda-forge's and upstream's.
+/// The target `zig cc --version` is asked about: any fixed one. Its
+/// first line ("clang version ...") does not depend on it, and without a
+/// -target zig cc looks for the host's C compiler (it ran /usr/bin/cc and
+/// gcc on linux: wave 18 census G1).
+const version_probe_target = "x86_64-linux-musl";
+
 fn compiledBy(b: *std.Build) ![]const u8 {
-    const out = b.run(&.{ b.graph.zig_exe, "cc", "--version" });
+    const out = b.run(&.{ b.graph.zig_exe, "cc", "-target", version_probe_target, "--version" });
     const tag = "clang version ";
     const i = std.mem.indexOf(u8, out, tag) orelse {
         std.debug.print("error: no '{s}' in `zig cc --version`:\n{s}\n", .{ tag, out });
@@ -2389,31 +2425,62 @@ fn installCommonPayload(ctx: *Ctx) void {
     }).step);
 }
 
-/// libcairo.a for winCairo.dll (zigbuild/cairo.zig), from -Dcairo's
-/// directory (the conda build's unpacked source), else build.zig.zon's lazy
-/// `cairo`, which zig fetches (and then runs this configure step again).
-/// pixman's, libpng's and zlib's headers are the env's.
-fn buildCairo(ctx: *Ctx, io: std.Io) !cairo.Built {
+/// winCairo.dll's link list is the vendored subst.txt's CAIRO_LIBS: the
+/// closure of libs-zig-pixi's pangocairo.pc, pangoft2.pc and
+/// fontconfig.pc (`pkg-config --static --libs`), as unix's cairo.so has
+/// it; each -l of an archive in <env>/Library/zig-libs/<triple>/lib is
+/// linked by its path (no conda-forge import library can bind instead)
+/// and recorded for the tree's licences (noteZigArchive, noteLinked;
+/// wave 17 F8), -lc++ (cairo's DirectWrite backend is C++) is zig's
+/// static libc++, the rest are Windows' libraries. zig-cairo's font
+/// backends are FreeType, fontconfig, Win32 and DirectWrite (libs
+/// CONTRACT.md): pango draws through FreeType and fontconfig (patch
+/// 0025).
+/// The .pc files' include directories (under zig-libs/<triple>).
+const win_zig_cairo_inc = [_][]const u8{
+    "include/pango-1.0", "include/glib-2.0",  "lib/glib-2.0/include", "include/harfbuzz", "include/fribidi",
+    "include/cairo",     "include/freetype2", "include/pixman-1",     "include",
+};
+/// The .pc files' defines (static archives: no dllimport), and R's own
+/// switches: cairoBM.c's Win32 block leaves HAVE_PANGOCAIRO commented
+/// out, so it takes cairoFns.c's pango text functions (PangoCairo_*)
+/// from here, and USE_FC its UTF-8 symbol font (wantSymbolUTF8 TRUE, as
+/// unix); patch 0025 does the rest.
+const win_zig_cairo_def = [_][]const u8{
+    "-DG_INTL_STATIC_COMPILATION", "-DPCRE2_STATIC", "-DFRIBIDI_LIB_STATIC", "-mms-bitfields",
+    "-DCAIRO_WIN32_STATIC_BUILD",  "-DXML_STATIC",   "-DHAVE_PANGOCAIRO",    "-DUSE_FC",
+};
+
+/// <env>/Library/zig-libs/<triple>, libs-zig-pixi's static archives on
+/// Windows (R's own links take the env's conda-forge libraries; only
+/// winCairo.dll links these).
+fn winZigLibs(ctx: *const Ctx) []const u8 {
+    return ctx.ziglibs orelse ctx.absSub("{s}/Library/zig-libs/{s}", .{ ctx.conda, zigLibsTriple(ctx.t) });
+}
+
+fn linkWinZigCairo(ctx: *const Ctx, io: std.Io, m: *std.Build.Module, extra: *std.ArrayList([]const u8)) !void {
     const b = ctx.b;
-    const src = if (ctx.cairo_dir) |d| d else blk: {
-        const dep = try b.dependencyLazy("cairo", .{});
-        break :blk dep.builder.root.root_dir.path orelse ".";
-    };
-    const real = std.Io.Dir.cwd().realPathFileAlloc(io, src, b.allocator) catch |err| {
-        std.debug.print("error: cairo: cannot resolve {s} ({t})\n", .{ src, err });
-        return error.CairoBuild;
-    };
-    const abs = std.mem.replaceOwned(u8, b.allocator, real, "\\", "/") catch @panic("OOM");
-    const built = try cairo.add(b, ctx.target, abs, &.{ ctx.condaDir("include/pixman-1"), ctx.condaDir("include") });
-    // cairo's licence texts and where it came from, in R_HOME (both
-    // channels: the conda package and the standalone tree ship the same
-    // R_HOME); winCairo.dll holds it, no file of the env
-    const dest = ctx.rhomeInstallDir("share/licenses/cairo");
-    for (cairo.license_files) |f|
-        b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(b.fmt("{s}/{s}", .{ abs, f })), dest, f).step);
-    const record = b.addWriteFiles().add("SOURCE", cairo.record(b, ctx.target.result.cpu.arch));
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(record, dest, "SOURCE").step);
-    return built;
+    const z = winZigLibs(ctx);
+    if (!pathExists(io, b.fmt("{s}/lib/libcairo.a", .{z}))) {
+        std.debug.print("error: {s}/lib/libcairo.a is missing: winCairo.dll needs zig-cairo, zig-pango and their dependencies in the env (pixi.toml)\n", .{z});
+        return error.MissingZigLibs;
+    }
+    var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_LIBS").?, ' ');
+    while (it.next()) |tok| {
+        if (!std.mem.startsWith(u8, tok, "-l")) continue;
+        const name = tok[2..];
+        const a = b.fmt("{s}/lib/lib{s}.a", .{ z, name });
+        if (pathExists(io, a)) {
+            m.addObjectFile(.{ .cwd_relative = a });
+            noteZigArchive(ctx, m, a);
+        } else if (std.mem.eql(u8, name, "c++")) {
+            m.link_libcpp = true;
+        } else {
+            m.linkSystemLibrary(b.dupe(name), .{ .use_pkg_config = .no });
+        }
+    }
+    for (win_zig_cairo_inc) |d| try extra.append(b.allocator, b.fmt("-I{s}/{s}", .{ z, d }));
+    try extra.appendSlice(b.allocator, &win_zig_cairo_def);
 }
 
 fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win_cairo: ?*std.Build.Step.Compile) !*std.Build.Step.WriteFile {
@@ -2424,15 +2491,17 @@ fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win
     try stageLibraryPayload(ctx, io, libstage, "windows", "windows");
     // library/<pkg>/libs/x64/<pkg>.dll — gnuwin32's own arch-specific
     // `libs$(R_ARCH)` convention (found via a real "DLL not found: maybe
-    // not installed for this architecture?" error).
+    // not installed for this architecture?" error); libs/<pkg>.dll on
+    // aarch64, whose R_ARCH is empty.
+    const libs = ctx.archSub("libs");
     for (pkg_libs) |pl| {
-        _ = libstage.addCopyFile(pl.lib.getEmittedBin(), b.fmt("{s}/libs/x64/{s}.dll", .{ pl.pkg, pl.pkg }));
+        _ = libstage.addCopyFile(pl.lib.getEmittedBin(), b.fmt("{s}/{s}/{s}.dll", .{ pl.pkg, libs, pl.pkg }));
     }
     // winCairo.dll: NOT a package DLL (no R-level package named "winCairo"),
     // it's an extra file dropped into grDevices' own libs dir — ground
     // truth from gnuwin32's real installed tree
     // (library/grDevices/libs/x64/winCairo.dll). None without cairo.
-    if (win_cairo) |wc| _ = libstage.addCopyFile(wc.getEmittedBin(), "grDevices/libs/x64/winCairo.dll");
+    if (win_cairo) |wc| _ = libstage.addCopyFile(wc.getEmittedBin(), b.fmt("grDevices/{s}/winCairo.dll", .{libs}));
 
     // include/ (public headers), which packages compile against
     // (Makeconf's -I"$(R_INCLUDE_DIR)").
@@ -2627,12 +2696,12 @@ fn addCheckStep(ctx: *Ctx, io: std.Io, r_top: *std.Build.Step) !void {
 /// Makefile.win expects to sit in R_HOME/tests, because R builds in
 /// place on Windows: it sets R_HOME = .., includes ../src/gnuwin32/
 /// MkRules and ../share/make/vars.mk, and runs $(R_HOME)/$(BINDIR)/Rterm
-/// (BINDIR = bin/x64); tests/Examples/Makefile.win includes $(R_HOME)/
+/// (BINDIR = bin/x64; with WIN= on aarch64, bin); tests/Examples/Makefile.win includes $(R_HOME)/
 /// src/gnuwin32/MkRules. So the check runs in a stand-in for that tree,
 /// as addCheckStep writes a top_builddir with a bin/R wrapper: R's
 /// tests directory, src/gnuwin32/MkRules (MkRules.rules alone, which is
 /// what src/gnuwin32/Makefile makes it from when there is no
-/// MkRules.local), share/make/vars.mk, and bin/x64/Rterm, R and Rcmd,
+/// MkRules.local), share/make/vars.mk, and bin$(R_ARCH)/Rterm, R and Rcmd,
 /// scripts that run the installed tree's .exe of that name (MSYS sh
 /// finds the script first and honours its #!). The Makefiles then run
 /// unmodified. Setting R_HOME on make's command line instead does not
@@ -2700,8 +2769,9 @@ fn addCheckStepWindows(ctx: *Ctx, r_top: *std.Build.Step) void {
     const wf = b.addWriteFiles();
     _ = wf.addCopyFile(ctx.path("src/gnuwin32/MkRules.rules"), "src/gnuwin32/MkRules");
     _ = wf.addCopyFile(ctx.path("share/make/vars.mk"), "share/make/vars.mk");
+    const bindir = ctx.archSub("bin");
     for ([_][]const u8{ "Rterm", "R", "Rcmd" }) |exe| {
-        _ = wf.add(b.fmt("bin/x64/{s}", .{exe}), b.fmt("#!/bin/sh\nexec \"{s}/bin/x64/{s}.exe\" \"$@\"\n", .{ ctx.rhome, exe }));
+        _ = wf.add(b.fmt("{s}/{s}", .{ bindir, exe }), b.fmt("#!/bin/sh\nexec \"{s}/{s}/{s}.exe\" \"$@\"\n", .{ ctx.rhome, bindir, exe }));
     }
 
     const fresh = fileOp(ctx, "check: fresh tests tree", &.{"@fresh-tree"});
@@ -2714,6 +2784,9 @@ fn addCheckStepWindows(ctx: *Ctx, r_top: *std.Build.Step) void {
     var last = &fresh.step;
     for ([_][]const u8{ "test-Examples", "test-Specific", "test-Reg" }) |target| {
         const run = b.addSystemCommand(&.{ "make", "-f", "Makefile.win", "test-src-sloppy-b=", "test-src-reg3=reg-plot-latin1.R" });
+        // WIN= on aarch64: MkRules' R_ARCH and BINDIR (bin), as R's own
+        // aarch64 build runs make
+        if (ctx.t.r_arch.len == 0) run.addArg("WIN=");
         if (std.mem.eql(u8, target, "test-Examples")) {
             run.addArg("TEST_DONTTEST=FALSE,srcdir=getwd()");
         }
@@ -2745,42 +2818,6 @@ fn substFileTests(ctx: *Ctx, io: std.Io, rel: []const u8, srcdir_val: []const u8
 // helpers
 // ----------------------------------------------------------------------
 
-/// The zig lib dir R's links get (Ctx.zig_lib_dir; std.Build passes it as
-/// --zig-lib-dir, Step/Compile.zig). libc++ is static everywhere (decided
-/// 2026-09-30); R's own links ask for none since flang-rt-zig 10
-/// (linkFortranRt), so this guards any link that would. Upstream zig
-/// always links its own; conda-forge's zig links a shared one whenever
-/// one sits in <lib dir>/../../lib (every macOS env, any env with
-/// `libcxx`), unless its lib dir is a mirror with nothing beside it:
-/// zigbuild/tools/rzig/libcxx_mirror.zig, which rzig
-/// uses for packages, made here in zig build's local cache (which env.sh
-/// keeps one of per zig). Where the probe would fire the mirror is always
-/// used, so no shared-libc++ link ever enters that cache. Null otherwise,
-/// so upstream zig builds with its own lib dir. On Windows symlink
-/// mirrors cannot be made (no win-64 env has libc++.dll.a): stop instead.
-fn staticLibcxxLibDir(b: *std.Build, io: std.Io, os: Os) !?std.Build.LazyPath {
-    const lib_dir = try zigLibDir(b, io);
-    if (os == .windows) {
-        if (try libcxx_mirror.sharedLibcxx(io, b.allocator, lib_dir, .windows)) |p| {
-            std.debug.print("error: {s} would make zig link a shared libc++; remove the libcxx package from this env\n", .{p});
-            return error.SharedLibcxx;
-        }
-        return null;
-    }
-    const cache = try localCacheDir(b, io);
-    switch (try libcxx_mirror.prepare(io, b.allocator, lib_dir, b.fmt("{s}/r-zig", .{cache}))) {
-        .none => return null,
-        .failed => |m| {
-            std.debug.print("error: could not make {s}, the zig lib dir mirror for a static libc++ (remove it if an interrupted build left it)\n", .{m});
-            return error.LibcxxMirror;
-        },
-        .ready => |mirror| {
-            std.debug.print("r-zig: static libc++ (zig lib dir {s} mirrored to {s})\n", .{ lib_dir, mirror });
-            return b.graph.cwdRelativePath(mirror);
-        },
-    }
-}
-
 /// Locate the directory holding libflang_rt.runtime.a: the clang resource
 /// dir, `$CONDA/lib/clang/<major>/lib/<subdir>/` (`$CONDA/Library/lib/
 /// clang/...` on Windows). `<subdir>` is an LLVM triple on linux
@@ -2791,11 +2828,8 @@ fn staticLibcxxLibDir(b: *std.Build, io: std.Io, os: Os) !?std.Build.LazyPath {
 /// deriving a triple per platform. flang-pixi's docs/11 contract #2: the
 /// runtime stays in the resource dir on every platform (its `$CONDA/lib`
 /// copy is a convenience only), so this is the one place to look.
-fn findFlangRt(b: *std.Build, io: std.Io, conda: []const u8, os: Os) ![]const u8 {
-    const clang_root = switch (os) {
-        .windows => b.fmt("{s}/Library/lib/clang", .{conda}),
-        else => b.fmt("{s}/lib/clang", .{conda}),
-    };
+fn findFlangRt(b: *std.Build, io: std.Io, conda: []const u8, t: *const targets.Target) ![]const u8 {
+    const clang_root = b.fmt("{s}/{s}lib/clang", .{ conda, t.lib_prefix });
     var dir = std.Io.Dir.cwd().openDir(io, clang_root, .{ .iterate = true }) catch {
         return error.FlangRtNotFound;
     };
@@ -2848,7 +2882,7 @@ fn newCMod(ctx: *const Ctx) *std.Build.Module {
         // target. Linux/macOS keep .ReleaseFast — this crash was never
         // observed there, and there's no reason to pay ReleaseSafe's
         // (bounds-checking, etc.) runtime cost where nothing is broken.
-        .optimize = if (ctx.os == .windows) .ReleaseSafe else .ReleaseFast,
+        .optimize = if (ctx.t.os == .windows) .ReleaseSafe else .ReleaseFast,
         .link_libc = true,
         .pic = true,
         .sanitize_c = .off,
@@ -2921,10 +2955,11 @@ fn winCmdFrontend(ctx: *Ctx, libR: *std.Build.Step.Compile, rgraphapp: *std.Buil
         .extra = &.{"-I%S/src/gnuwin32"},
     });
     addCGroup(ctx, mod, "src/gnuwin32/front-ends", &.{"rcmdfn.c"}, .{
-        // BINDIR="bin/x64"/R_ARCH="x64": see the caller's own comment
+        // BINDIR = bin$(R_ARCH) (bin/x64 on x86_64, bin on aarch64) and
+        // R_ARCH, as gnuwin32's front-ends: see the caller's own comment
         // (found via a real "system cannot find the path specified"
         // failure tracing rcmdfn.c's own Rterm.exe-launch path).
-        .extra = &.{ "-I%S/src/gnuwin32", "-DBINDIR=\"bin/x64\"", "-DR_ARCH=\"x64\"" },
+        .extra = &.{ "-I%S/src/gnuwin32", b.fmt("-DBINDIR=\"{s}\"", .{ctx.archSub("bin")}), ctx.archDefine() },
     });
     addCGroup(ctx, mod, "src/main", &.{"Renviron.c"}, .{
         .extra = &.{"-DRENVIRON_WIN32_STANDALONE"},
@@ -2960,10 +2995,11 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
     mod.addIncludePath(ctx.geninc);
     mod.addIncludePath(ctx.path("src/include"));
     mod.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
-    // R_ARCH="x64": Rfe.c's default arch directory, bin\x64. rcmdfn.c as
+    // R_ARCH="x64": Rfe.c's default arch directory, bin\x64 (Rfe is built
+    // on x86_64 only, as gnuwin32 builds it only with an R_ARCH). rcmdfn.c as
     // in winCmdFrontend; Rfe calls only its argument quoting.
     addCGroup(ctx, mod, "src/gnuwin32/front-ends", &.{ "Rfe.c", "rcmdfn.c" }, .{
-        .extra = &.{ "-I%S/src/gnuwin32", "-DBINDIR=\"bin/x64\"", "-DR_ARCH=\"x64\"" },
+        .extra = &.{ "-I%S/src/gnuwin32", b.fmt("-DBINDIR=\"{s}\"", .{ctx.archSub("bin")}), ctx.archDefine() },
     });
     addCGroup(ctx, mod, "src/gnuwin32", &.{ "rhome.c", "shext.c" }, .{});
     addCGroup(ctx, mod, "src/main", &.{"Renviron.c"}, .{
@@ -2979,210 +3015,15 @@ fn winRfe(ctx: *Ctx) *std.Build.Step.Compile {
     });
 }
 
-/// etc/Rcmd_environ on Windows: gnuwin32's file, then r-zig's lines. R
+/// etc/Rcmd_environ on Windows: gnuwin32's file, then r-zig's lines, in
+/// its line ends (CRLF): the R CMD emitter of the environment table
+/// (zigbuild/tools/environ.zig), which says why each line is there. R
 /// CMD (rcmdfn.c) reads it before every subcommand, so what it sets is in
 /// the environment of package builds (R CMD INSTALL, install.packages())
-/// and nowhere else. Renviron expands a nested default only when it is a
-/// whole ${...} term, hence the R_ZIG_ helpers, as in etc/Renviron.
-///   - PATH: R's own installer line, which R's file ships commented out
-///     with Rtools' directories (R_RTOOLS45_PATH), with the build-tools
-///     group's usr/bin in Rtools' place (feat-standalone-toolchain B25):
-///     the sh, make and the rest R's makefiles run (busybox-w32, GNU make,
-///     zip and pkgconf, built with zig; b15 decision ND-D1 a) come first,
-///     unless R_CUSTOM_TOOLS_PATH names others, as R intends: another
-///     userland, such as Rtools45's or Git for Windows' usr\bin (r-zig
-///     ships no MSYS2 path since build 15, b15 ND-D1 e). rcmdfn.c then puts
-///     R_HOME/bin/x64 before it. One line on every channel: a conda env's
-///     r-zig-build-tools, the standalone build-tools archive and the
-///     r-zig-build-tools wheel all put the tools in R_HOME/bin/toolchain/usr/bin.
-///     A missing directory is harmless: a tree without the group keeps the
-///     tools already on PATH (Rtools). After it the extras group's
-///     cmake/bin (feat-extras-group): a package's configure or makefile
-///     runs plain `cmake`; absent in a conda env, whose own cmake
-///     (r-zig-extras' dependency, Library/bin) is on PATH already. Last the
-///     build tools of the env R_ZIG_TOOLCHAIN_ENV names (build 13; its
-///     r-zig-build-tools' since build 15, ND-D4 a, as etc/Renviron on
-///     unix and base's Rprofile in sessions, patch 0014), through
-///     R_ZIG_TOOLCHAIN_ROOT, whose default is R's own env,
-///     R_ZIG_ENV_ROOT (R_HOME/../../..): Renviron.c's subterm gives "" for
-///     an unset variable without a default, and the entry was then a
-///     directory at the root of the current drive
-///     (chore-review-consistency B2). Both are quoted, so a Windows path
-///     with backslashes in R_ZIG_TOOLCHAIN_ENV keeps them.
-///     Last R_HOME/bin/toolchain itself (b16, B16-D57), as Rtools puts
-///     its compiler dir on PATH: a package's bundled makefile that runs
-///     gcc or ar by name (rhdf5filters' streamvbyte: CC99:=gcc) finds
-///     rzig's. Its names (ar, as, dlltool, gcc, g++, nm, objdump, ranlib,
-///     strip, windres, rzig, zig-*) shadow nothing: only dlltool is also
-///     in usr/bin, which comes first.
-///     R_CUSTOM_TOOLS_PATH replaces all four. B25's line names R_HOME
-///     inside the default, which would stay unexpanded, hence
-///     R_ZIG_TOOLS_PATH. Until build 14 the MSYS2 tools were the default,
-///     and the line also named R's env's own MSYS dir, R_HOME/../../usr/bin
-///     (<env>/Library/usr/bin, the m2 packages'), right after the group's,
-///     so that Git for Windows' MSYS tools earlier on PATH could not
-///     shadow them (PHASE7 F2 b). The native tools need no such entry:
-///     GNU make for Windows starts a recipe's program from its own
-///     directory first, and busybox's sh runs its applets itself.
-///   - BB_OVERRIDE_APPLETS: busybox's sh runs an applet before a program
-///     of the same name on PATH, and its ar applet knows x, p, t and r
-///     only, so a makefile line through sh (`cd d && ar rcs x.a x.o`)
-///     failed on `rcs` with bin/toolchain on PATH too. busybox-w32 reads
-///     the variable as names before a ';' always overridden and names
-///     after it overridden when a program of that name is on PATH
-///     (libbb/appletlib.c, prefer_applet): ";ar" yields to
-///     bin/toolchain's ar.exe and keeps the applet where PATH has no ar
-///     (R_CUSTOM_TOOLS_PATH without it). ar is the only applet name among
-///     bin/toolchain's (b16, B16-D57b). A value in the environment is
-///     kept, ";ar" appended (an unset one expands to ""); a nested R CMD
-///     appends it again, which changes nothing. Only "-" and "+" alone
-///     lose their meaning (they must be the whole value).
-///   - CMAKE_GENERATOR: CMake builds of a package's bundled library
-///     (RcppParallel's TBB, Rhdf5lib's HDF5 through biocmake) pass no -G,
-///     and conda-forge's cmake then picks NMake Makefiles ("make: invalid
-///     option -- ?"). Unix Makefiles are makefiles for make and sh, which
-///     R runs packages' own makefiles with, with C:/ paths, which GNU make
-///     for Windows reads (b14-l4 D4, F17); MSYS Makefiles, the default
-///     until build 14, write /C/ paths for MSYS2's make (an MSYS2 userland
-///     in R_CUSTOM_TOOLS_PATH wants CMAKE_GENERATOR="MSYS Makefiles").
-///   - CONFIG_SHELL: sh, the build tools' (busybox's), for autoconf
-///     configure scripts that look for a better shell (b14-l4 D5, patch
-///     0018's opt-in in build 14).
-///   - RC: CMake compiles a .rc file (TBB's) with RC, else a windres on
-///     PATH, where there is none; R's is rzig's windres.exe beside gcc.exe
-///     (binutils.zig: zig rc, which preprocesses itself, so no RCFLAGS
-///     names a preprocessor any more; until feat-win-zig-binutils GNU
-///     windres, which looked for gcc by name, and RCFLAGS named rzig's).
-///   - UserNM: R CMD check reads compiled objects' symbol tables with
-///     UserNM, else an nm on PATH (tools' sotools.R), and PATH has none;
-///     rzig's nm.exe, as RC names its windres (feat-standalone-toolchain
-///     PHASE7 open point H a).
-///   - PKG_CONFIG_PATH: the build-tools group's pkg-config is pkgconf,
-///     built from source (zigbuild/toolchain/pkgconf.zig), whose own
-///     search path is beside it (usr/lib/pkgconfig, empty). The default
-///     is R's env's Library/lib/pkgconfig and Library/share/pkgconfig
-///     (R_HOME/../..), where a conda env's libraries put their .pc files:
-///     conda-forge's pkg-config, whose activation set PKG_CONFIG_PATH, is
-///     no longer a dependency (AMENDMENTS Am2, Am3 b). pkgconf derives
-///     each package's prefix from its .pc file's place. In the standalone
-///     tree it names <top>/Library/lib/pkgconfig, which does not exist.
-///   - CMAKE_TOOLCHAIN_FILE: etc/r-zig.cmake (cmakeToolchain), as
-///     etc/Renviron sets it on unix: CMake searches R's env (<env>/Library)
-///     and R_ZIG_EXTRA_ENV's <root>/Library first. The extras group's
-///     cmake.exe does not search them by itself (chore-release-11 finding
-///     28: Rhdf5lib found no OpenSSL).
-///   - zig-libs (libs-zig-pixi DESIGN 7, item 2): libs-zig-pixi's zig-*
-///     conda packages (zig-gdal, zig-proj, zig-abseil, ...) install static
-///     libraries into <env>/Library/zig-libs/<triple> (zigLibsTriple),
-///     R_ZIG_LIBS. Its lib/pkgconfig leads PKG_CONFIG_PATH whatever the
-///     environment set (stress.R sets one), so a package's pkg-config
-///     finds the zig-built gdal.pc before conda-forge's MSVC one; rzig's
-///     environment.zig puts its include/ and lib/ first too. It also leads
-///     the PKG_CONFIG_LIBDIR default, which is searched after
-///     PKG_CONFIG_PATH: s2's Makevars.win runs pkg-config with
-///     PKG_CONFIG_PATH set to its own tools/pkgconfig, whose absl_s2.pc
-///     then finds zig-abseil's absl_*.pc there. R_TOOLS_SOFT defaults to
-///     it: Makeconf.win has `R_TOOLS_SOFT ?= $(LOCAL_SOFT)` (empty), so
-///     the environment's value wins, and sf, terra and gdalraster copy
-///     $(R_TOOLS_SOFT)/share/gdal and share/proj, which zig-gdal and
-///     zig-proj ship. Without zig-* packages the directory does not exist:
-///     pkgconf skips a missing directory, and R_TOOLS_SOFT was empty
-///     before. LOCAL_SOFT defaults to it too, as on CRAN, where it
-///     names the library tree (Rtools45's x86_64-w64-mingw32.static.posix)
-///     and packages read it: jpeg 0.1-11's configure.win asks
-///     `make -f Makeconf print VAR=LOCAL_SOFT` for its include and lib
-///     directories and fails on the empty value (r-zig build 12, win-64;
-///     libs-zig-pixi's zig-libjpeg). Makeconf.win turns it into
-///     LOCAL_CPPFLAGS=-I"$(LOCAL_SOFT)/include" on every compile and
-///     LOCAL_LIBS=-L"$(LOCAL_SOFT)/lib": rzig turns an -I under zig-libs
-///     into -idirafter and drops LOCAL_LIBS' missing lib/x64
-///     (windows.demoteZigLibs), where its environment
-///     flags already put zig-libs' include/, and none of the published
-///     zig-* packages' headers has a name of zig's MinGW or libc++ headers
-///     (b13-fixes finding F7). It was empty only to keep CRAN's Rtools45
-///     sysroot out of the -I (feat-winarm-gaps W5, finding 22), a tree
-///     stress.R used until build 14 (b14-rhtslib). A nested R CMD reads the file again and prepends the
-///     directory once more, which only repeats a search. Renviron expands
-///     a nested default only when it is one whole ${...} term, hence
-///     R_ZIG_PKG_CONFIG_LIBDIR.
-/// CMAKE_GENERATOR, CONFIG_SHELL, RC, UserNM, PKG_CONFIG_PATH's tail,
-/// PKG_CONFIG_LIBDIR, R_TOOLS_SOFT, LOCAL_SOFT and CMAKE_TOOLCHAIN_FILE
-/// are defaults:
-/// one set in the environment wins (`${VAR-default}`), in double quotes:
-/// unquoted, R's environ reader (Renviron.c) takes each `\` of the
-/// expanded value as an escape, and a user's `C:\x\nm.exe` or
-/// PKG_CONFIG_PATH arrived as `C:xnm.exe` (kappa, 2026-11-09). The first three were tested in
-/// stress round 1 on kappa with these values in the environment
-/// (feat-stress-suite stress/results/2026-10-08.md, T3).
+/// and nowhere else.
 fn rcmdEnviron(ctx: *const Ctx, io: std.Io) ![]u8 {
-    const b = ctx.b;
     const src = try readSrcFile(ctx, io, "src/gnuwin32/fixed/etc/Rcmd_environ");
-    // R's file has CRLF line ends; ours follow it.
-    const eol = if (std.mem.indexOf(u8, src, "\r\n") != null) "\r\n" else "\n";
-    var out = std.ArrayList(u8).empty;
-    try out.appendSlice(b.allocator, src);
-    const zig_libs = zigLibsTriple(.windows, ctx.target.result.cpu.arch);
-    for ([_][]const u8{
-        "## r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed.",
-        b.fmt("R_ZIG_LIBS=${{R_HOME}}/../../zig-libs/{s}", .{zig_libs}),
-        "## r-zig: the build tools first on PATH (feat-standalone-toolchain B25): R's",
-        "## installer line, with the build-tools group's usr/bin in Rtools' place",
-        "## (busybox-w32, GNU make, zip, pkgconf), then the extras group's cmake, then the",
-        "## build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's,",
-        "## R_ZIG_ENV_ROOT); R_CUSTOM_TOOLS_PATH replaces the three (an MSYS2 userland).",
-        "## Then zig-libs' bin (zig-protobuf's protoc, which protolite calls by name;",
-        "## b14 libs request).",
-        "R_ZIG_ENV_ROOT=${R_HOME}/../../..",
-        "R_ZIG_TOOLCHAIN_ROOT=\"${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}\"",
-        "## Last bin/toolchain itself (gcc, g++, ar, ...), as Rtools' compiler dir: a",
-        "## package's own makefile that runs gcc or ar by name finds them (b16, B16-D57).",
-        "R_ZIG_TOOLS_PATH=\"${R_HOME}/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain/cmake/bin;${R_ZIG_TOOLCHAIN_ROOT}/Library/lib/R/bin/toolchain/usr/bin;${R_HOME}/bin/toolchain\"",
-        "PATH=\"${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/\"",
-        "## r-zig: busybox's sh runs its own ar applet (x, p, t, r only) before an ar.exe",
-        "## on PATH; after the ';' an applet yields to a program of its name on PATH",
-        "## (bin/toolchain's ar.exe), else stays. A value set in the environment is kept",
-        "## (b16, B16-D57b).",
-        "BB_OVERRIDE_APPLETS=\"${BB_OVERRIDE_APPLETS};ar\"",
-        "## r-zig: CMake for packages that build a bundled library with it: makefiles for",
-        "## the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles).",
-        "CMAKE_GENERATOR=\"${CMAKE_GENERATOR-Unix Makefiles}\"",
-        "## r-zig: the build tools' sh for autoconf scripts that look for a better shell.",
-        "CONFIG_SHELL=\"${CONFIG_SHELL-sh}\"",
-        "R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe",
-        "RC=\"${RC-${R_ZIG_RC}}\"",
-        "## r-zig: R CMD check reads objects' symbols with UserNM, else nm on PATH.",
-        "R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe",
-        "UserNM=\"${UserNM-${R_ZIG_NM}}\"",
-        "## r-zig: pkgconf's search path: zig-libs' .pc files first, always; then the",
-        "## one set in the environment, else R's env's .pc files.",
-        "R_ZIG_PKG_CONFIG_PATH=${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig",
-        "PKG_CONFIG_PATH=\"${R_ZIG_LIBS}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}\"",
-        "## r-zig: pkgconf's default path, unless set: zig-libs', then R's env's (what a",
-        "## package that sets PKG_CONFIG_PATH itself still finds: s2's Makevars.win).",
-        "R_ZIG_PKG_CONFIG_LIBDIR=${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}",
-        "PKG_CONFIG_LIBDIR=\"${PKG_CONFIG_LIBDIR-${R_ZIG_PKG_CONFIG_LIBDIR}}\"",
-        "## r-zig: Makeconf's R_TOOLS_SOFT (?= LOCAL_SOFT), unless set: zig-libs",
-        "## (sf, terra and gdalraster copy its share/gdal and share/proj).",
-        "R_TOOLS_SOFT=\"${R_TOOLS_SOFT-${R_ZIG_LIBS}}\"",
-        "## r-zig: Makeconf's LOCAL_SOFT (?= empty), unless set: zig-libs, CRAN's meaning",
-        "## (the library tree; jpeg's configure.win reads it). rzig turns its -I into",
-        "## -idirafter, so its headers never shadow zig's MinGW and libc++ ones.",
-        "LOCAL_SOFT=\"${LOCAL_SOFT-${R_ZIG_LIBS}}\"",
-        "## r-zig: CMake's default toolchain file: it searches R's env and R_ZIG_EXTRA_ENV's first.",
-        "R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake",
-        "CMAKE_TOOLCHAIN_FILE=\"${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}\"",
-        "## r-zig: autoconf's site file, unless one is set: the build type, .exe programs,",
-        "## lld as a GNU ld and the toolchain's ar (etc/config.site; b17, ND-8). And the",
-        "## Windows PATH separator autoconf would otherwise take as ':'.",
-        "R_ZIG_CONFIG_SITE=${R_HOME}/etc/config.site",
-        "CONFIG_SITE=\"${CONFIG_SITE-${R_ZIG_CONFIG_SITE}}\"",
-        "PATH_SEPARATOR=\"${PATH_SEPARATOR-;}\"",
-    }) |line| {
-        try out.appendSlice(b.allocator, line);
-        try out.appendSlice(b.allocator, eol);
-    }
-    try rustEnv(ctx, &out, eol);
-    return out.items;
+    return environ.rcmd(ctx.b.allocator, envIn(ctx), src);
 }
 
 /// autoconf's site file for R CMD on Windows (etc/config.site, named by
@@ -3211,124 +3052,31 @@ fn configSiteFor(comptime build_triple: []const u8) []const u8 {
         "test -n \"$AR\" || AR=\"$R_HOME/bin/toolchain/ar.exe\"\n";
 }
 
-/// Rust's names for R's platform, the host triples of a rustc that builds
-/// R's packages (rustEnv). Windows: x86_64-pc-windows-gnu and
-/// x86_64-pc-windows-gnullvm, rustup's two MinGW hosts and the two a
-/// package asks for with --target (rextendr's template and gifski: gnullvm
-/// when R_COMPILED_BY says clang, as r-zig's does; savvy's template, tok
-/// and string2path: gnu; b15-langs F21); aarch64-pc-windows-gnullvm,
-/// Rust's only MinGW target on ARM64 (F26). Never *-pc-windows-msvc,
-/// conda-forge's Windows rustc: rzig is no MSVC-flavor linker and zig ships
-/// no MSVC libraries, so an MSVC host keeps its own linker (F15).
-fn rustTargets(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) []const []const u8 {
-    const a64 = arch == .aarch64;
-    return switch (os) {
-        .linux => if (a64) &.{"aarch64-unknown-linux-gnu"} else &.{"x86_64-unknown-linux-gnu"},
-        .macos => if (a64) &.{"aarch64-apple-darwin"} else &.{"x86_64-apple-darwin"},
-        .windows => if (a64) &.{"aarch64-pc-windows-gnullvm"} else &.{ "x86_64-pc-windows-gnu", "x86_64-pc-windows-gnullvm" },
-        else => &.{},
+/// The environment table's input for this build (zigbuild/tools/
+/// environ.zig, whose two emitters write etc/Renviron, etc/Rcmd_environ,
+/// Windows' etc/Renviron.site and base's Rprofile block).
+fn envIn(ctx: *const Ctx) environ.In {
+    return .{
+        .t = ctx.t,
+        .zig_libs = zigLibsTriple(ctx.t),
+        .rcmd_tools = rcmd_tools_dir,
+        .macos_floor = floors.majorMinor(floors.macos),
+        .tcl_tree = !ctx.prefix_is_env and ctx.feat.tcltk,
+        .tcl_env = ctx.prefix_is_env and ctx.feat.tcltk,
     };
-}
-
-/// Rust under R CMD (b15-langs, decisions Q1 A, Q2 A, Q3 A; first form
-/// b15-stress ST4): etc/Renviron's (unix, finalRenviron) and
-/// etc/Rcmd_environ's (Windows, rcmdEnviron) lines that make rzig cargo's
-/// linker for R's platform (CARGO_TARGET_<TRIPLE>_LINKER: build scripts,
-/// proc-macros, a cdylib) and cc-rs's C and C++ compilers and archiver
-/// (CC_<triple>, CXX_<triple>, AR_<triple>, which cc-rs reads before CC,
-/// CXX and AR), so every link and every C and C++ compile of a package's
-/// cargo build is R's; rzig's rust.zig takes rustc's and cc-rs's words.
-/// Per Rust host triple of R's platform (rustTargets):
-///   R_ZIG_CC, R_ZIG_CXX, R_ZIG_AR       R's tools (zig-cc, zig-cxx,
-///                                       zig-ar; Windows gcc.exe, g++.exe,
-///                                       ar.exe), helpers: R's reader
-///                                       expands a nested default only as
-///                                       one whole ${...} term
-///   CARGO_TARGET_<T>_LINKER=${R_ZIG_CARGO_LINKER-${R_ZIG_CC}}
-///   CC_<t>=${R_ZIG_CARGO_CC-${R_ZIG_CC}}, CXX_<t>, AR_<t> likewise
-///   MACOSX_DEPLOYMENT_TARGET=13.0       macOS: R's floor (floors.macos),
-///                                       which rzig's -target says for
-///                                       every object it makes already;
-///                                       rustc builds its own objects for
-///                                       it, cc-rs passes the same
-///                                       -mmacosx-version-min (its default
-///                                       is 11.0 on arm64, 10.7 on
-///                                       x86_64), and CMake takes it as
-///                                       its deployment target (F6)
-/// Unconditional: R's reader assigns every line (Renviron.c's setenv with
-/// overwrite), so a CARGO_TARGET_<T>_LINKER that conda-forge rust's
-/// activation set (x86_64-conda-linux-gnu-cc) or a user set before R
-/// started is replaced (R1, F1). The opt-out is R_ZIG_CARGO_LINKER,
-/// R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR, each naming the tool
-/// to use instead, one tool at a time (F8): unset, R's tool; set to a
-/// command, that command. Never empty, on any OS: unix's bin/Rcmd sources
-/// etc/Renviron with sh first (patch 0008), which exports the variable
-/// empty, and R's reader then skips the line, so cargo or cc-rs gets an
-/// empty name under R CMD (in a plain R session the line is skipped and the
-/// earlier value stays): cargo passes rustc `-C linker=` with no name and
-/// every link stops ("couldn't extract file stem from specified linker"),
-/// and cc-rs takes an empty name as unset and runs its own default (cc,
-/// c++, ar); Windows' Rcmd_environ line is quoted, so R's
-/// reader writes `""`, and Rcmd's putenv with an empty value removes the
-/// variable (R 4.6.1 src/main/Renviron.c's Putenv, under
-/// RENVIRON_WIN32_STANDALONE; src/gnuwin32/fixed/h/config.h's
-/// HAVE_PUTENV_UNSET2), so cargo or cc-rs falls back to its own default,
-/// not to the value set before R CMD started. R's reader has no
-/// conditional, so no 0/1 switch can choose between R's value and the
-/// environment's: a user who wants conda's linker names it
-/// (R_ZIG_CARGO_LINKER=$CARGO_TARGET_..._LINKER before R starts). cc-rs
-/// reads <TOOL>_<triple> before <TOOL>_<triple with _ for ->; only the
-/// second is set: GNU make (4.4.1, R CMD INSTALL's) does not pass a
-/// variable whose name has a `-` to its recipes, so the first never reaches
-/// a cargo a Makevars runs, whoever set it, and bin/Rcmd's sh takes such a
-/// line of etc/Renviron for a command ("not found" on every R CMD; F9).
-/// Rcmd_environ quotes a value with a default, as rcmdEnviron does; it
-/// reaches R CMD only, so a cargo an R session starts on Windows
-/// (rextendr's rust_source()) keeps cargo's own linker (b15-langs F23):
-/// under rustup's gnu host rust-mingw's gcc, whose images import
-/// msvcrt.dll, not R's UCRT (F18). etc/x64/Makevars.site's CARGO_LINKER
-/// takes R_ZIG_CARGO_LINKER too (installWindowsCompilerContract).
-fn rustEnv(ctx: *const Ctx, out: *std.ArrayList(u8), eol: []const u8) !void {
-    const b = ctx.b;
-    const t = ctx.target.result;
-    const win = t.os.tag == .windows;
-    const targets = rustTargets(t.os.tag, t.cpu.arch);
-    if (targets.len == 0) return;
-    const q = if (win) "\"" else "";
-    const tools = [_]struct { env: []const u8, name: []const u8 }{
-        .{ .env = "CC", .name = if (win) "gcc.exe" else "zig-cc" },
-        .{ .env = "CXX", .name = if (win) "g++.exe" else "zig-cxx" },
-        .{ .env = "AR", .name = if (win) "ar.exe" else "zig-ar" },
-    };
-    try out.appendSlice(b.allocator, b.fmt("## r-zig: Rust. cargo links build scripts, proc-macros and cdylibs with R's C compiler, and cc-rs compiles a crate's C and C++ with R's compilers and archiver; R_ZIG_CARGO_LINKER, R_ZIG_CARGO_CC, R_ZIG_CARGO_CXX and R_ZIG_CARGO_AR name other tools (unset: R's; not empty).{s}", .{eol}));
-    for (tools) |tool| {
-        try out.appendSlice(b.allocator, b.fmt("R_ZIG_{s}=${{R_HOME}}/bin/toolchain/{s}{s}", .{ tool.env, tool.name, eol }));
-    }
-    for (targets) |name| {
-        const lower = try b.allocator.dupe(u8, name);
-        std.mem.replaceScalar(u8, lower, '-', '_');
-        const upper = try std.ascii.allocUpperString(b.allocator, lower);
-        try out.appendSlice(b.allocator, b.fmt("CARGO_TARGET_{s}_LINKER={s}${{R_ZIG_CARGO_LINKER-${{R_ZIG_CC}}}}{s}{s}", .{ upper, q, q, eol }));
-        for (tools) |tool| {
-            try out.appendSlice(b.allocator, b.fmt("{s}_{s}={s}${{R_ZIG_CARGO_{s}-${{R_ZIG_{s}}}}}{s}{s}", .{ tool.env, lower, q, tool.env, tool.env, q, eol }));
-        }
-    }
-    if (t.os.tag == .macos) {
-        try out.appendSlice(b.allocator, b.fmt("## r-zig: R's macOS floor for rustc's objects, cc-rs's flags and CMake's deployment target.{s}", .{eol}));
-        try out.appendSlice(b.allocator, b.fmt("MACOSX_DEPLOYMENT_TARGET={s}{s}", .{ floors.majorMinor(floors.macos), eol }));
-    }
 }
 
 /// The directory below <env>/zig-libs (Windows: <env>/Library/zig-libs)
-/// that libs-zig-pixi's zig-* packages install into for `os` on `arch`:
-/// rzig's target.zigLibs, the one table (b16 T9; libs D181-D190).
-fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
-    const o: rzig_ctx_os = switch (os) {
+/// that libs-zig-pixi's zig-* packages install into for the target `t`:
+/// rzig's target.zigLibs, the one table (b16 T9; libs D181-D190), read
+/// with the record's system and CPU (comptime for a row of the table).
+fn zigLibsTriple(t: *const targets.Target) []const u8 {
+    const o: rzig_ctx_os = switch (t.os) {
         .linux => .linux,
         .macos => .macos,
         .windows => .windows,
     };
-    return rzig_target.zigLibs(o, if (arch == .aarch64) .aarch64 else .x86_64).?;
+    return rzig_target.zigLibs(o, if (t.cpu == .aarch64) .aarch64 else .x86_64).?;
 }
 
 /// rzig into R_HOME/bin/toolchain under the names Makeconf uses
@@ -3375,33 +3123,47 @@ fn zigLibsTriple(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
 ///            CMake finds beside gcc.exe, rzig's own (binutils.zig; until
 ///            feat-win-zig-binutils conda-forge's MinGW binutils in the
 ///            build-tools group's bin/toolchain/binutils/, B24).
-/// Windows also has rzig as usr/bin/dlltool.exe, the build-tools group's
-/// directory (Rcmd_environ's PATH), for rustc (b15-langs Q2 A): the R
-/// tree's only file there, so the standalone base archive carries it;
-/// conda's r-zig-build-tools and the r-zig-build-tools wheel take it with
-/// the rest of usr/ (verify-helpers.sh's base_extra_files).
+/// rustc's dlltool.exe in the build-tools group's usr/bin (Rcmd_environ's
+/// PATH; b15-langs Q2 A) is rzig too, which the toolchain build compiles
+/// and installs (zigbuild/toolchain/build.zig's installDlltool; backlog
+/// N15-17): the R tree has no usr/.
 /// Before rzig these were bash scripts (toolchain/), and on Windows a C
 /// forwarder that ran them through the env's bash; rzig needs neither
 /// bash nor CONDA_PREFIX to compile.
+/// R CMD's own tools on linux and macOS, under R_HOME: reduced or
+/// r-zig-specific programs that R CMD's processes find first on PATH
+/// (etc/Rcmd_environ, environ.zig) and plain R sessions do not
+/// (wave 18 decision D2 b): rzig as patch, and the build-tools group's
+/// pkgconf as pkgconf and pkg-config, which the toolchain build compiles
+/// and installs beside it (zigbuild/toolchain/pkgconf.zig; wave 19 G12,
+/// W18-MS-D5 a).
+const rcmd_tools_dir = "bin/toolchain/rcmd";
+
 fn installRzig(ctx: *const Ctx) *std.Build.Step {
     const b = ctx.b;
     const step = b.step("install-rzig", "Install rzig into R_HOME/bin/toolchain");
-    const names: []const []const u8 = switch (ctx.os) {
-        // nm.exe ... as.exe: Windows' binutils, rzig's own names
-        // (binutils.zig; feat-win-zig-binutils), which Makeconf.win's
-        // $(BINPREF) names and CMake finds beside gcc.exe
-        .windows => &.{ "gcc.exe", "g++.exe", "zig-fc.exe", "zig-ar.exe", "zig-ranlib.exe", "gcc-ar.exe", "gcc-ranlib.exe", "ar.exe", "ranlib.exe", "nm.exe", "objdump.exe", "strip.exe", "dlltool.exe", "windres.exe", "as.exe", "rzig.exe" },
-        else => &.{ "zig-cc", "zig-cxx", "zig-fc", "zig-ar", "zig-ranlib", "rzig" },
+    // rzig under the names of the kit table's base rzig rows
+    // (zigbuild/toolchain/kit.tsv): the compiler front ends Makeconf names
+    // (Windows: also the binutils, rzig's own names, binutils.zig;
+    // feat-win-zig-binutils, which Makeconf.win's $(BINPREF) names and
+    // CMake finds beside gcc.exe), and on linux and macOS rzig as patch
+    // (patch_applet.zig, wave 18 G7) in rcmd_tools_dir, R CMD's own tools,
+    // which etc/Rcmd_environ puts first on its PATH and no plain session
+    // has (decision D2 b); Windows keeps busybox's patch
+    const os: kit.Os = switch (ctx.t.os) {
+        .linux => .linux,
+        .macos => .macos,
+        .windows => .windows,
     };
-    for (names) |n| {
-        step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain"), n).step);
+    inline for (kit.rows) |*r| {
+        if (comptime (r.source != .rzig or r.group != .base)) continue;
+        const sub = comptime if (std.mem.eql(u8, r.dir, ".")) "bin/toolchain" else "bin/toolchain/" ++ r.dir;
+        // R CMD's PATH (unixRcmdEnvironText) names rcmd_tools_dir
+        if (comptime !std.mem.eql(u8, sub, "bin/toolchain") and !std.mem.eql(u8, sub, rcmd_tools_dir))
+            @compileError("kit.tsv: rzig's " ++ r.tool ++ " is in " ++ sub ++ ", not in bin/toolchain or rcmd_tools_dir");
+        if (r.on(os)) for (r.names) |n|
+            step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir(sub), b.fmt("{s}{s}", .{ n, kit.exe(os) })).step);
     }
-    // Windows: one more copy as the build tools' usr/bin/dlltool.exe, on
-    // Rcmd_environ's PATH: rustc runs `dlltool.exe` from PATH for a
-    // windows-gnu crate's raw-dylib import libraries (windows-targets',
-    // string2path's), where it found none (b15-langs Q2 A, F16, F17).
-    // rzig there is R_HOME/bin/toolchain's (environment.toolchain).
-    if (ctx.os == .windows) step.dependOn(&b.addInstallFileWithDir(ctx.rzig, ctx.rhomeInstallDir("bin/toolchain/usr/bin"), "dlltool.exe").step);
     if (ctx.rzig_object) |o| step.dependOn(&b.addInstallFileWithDir(o.file, ctx.rhomeInstallDir("bin/toolchain"), o.name).step);
     // linux: the C++ runtime marker rzig adds to libc++ C++ links (rzig's
     // build.zig markerObject; b16 T9, B16-D54)
@@ -3443,7 +3205,7 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
     // feedstock's patches; its 0.17.0 exports it too). Packages
     // are not affected: R links them with a .def file of their own.
     // (feat-no-host-paths PLAN.md, F4: the upstream report's draft.)
-    if (ctx.os == .windows) {
+    if (ctx.t.os == .windows) {
         const wf = ctx.b.addWriteFiles();
         mod.addCSourceFile(.{ .file = wf.add("no_crt_exports.c",
             \\__asm__(".section .drectve,\"yni\"\n\t.ascii \" -exclude-symbols:atexit\"\n\t.text");
@@ -3451,10 +3213,7 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
         ), .flags = &.{} });
     }
     const lib = ctx.b.addLibrary(.{ .linkage = .dynamic, .name = name, .root_module = mod });
-    // conda-forge's zig: a lib dir it finds no shared libc++ beside
-    // (staticLibcxxLibDir)
-    lib.zig_lib_dir = ctx.zig_lib_dir;
-    if (ctx.os == .macos) lib.linker_allow_shlib_undefined = true;
+    if (ctx.t.os == .macos) lib.linker_allow_shlib_undefined = true;
     // A native target would otherwise turn every -L directory (the env's
     // lib dir, flang's) into an absolute rpath; relRPaths sets the ones
     // that ship. Redundant with macOS's deployment-target query (a
@@ -3478,7 +3237,7 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
 /// SF7). libR, libRblas and libRlapack keep @rpath/lib*.dylib: packages
 /// link them (verify-tree.sh checks libR's).
 fn macShlib(ctx: *const Ctx, lib: *std.Build.Step.Compile, file: []const u8) *std.Build.Step.Compile {
-    if (ctx.os == .macos) {
+    if (ctx.t.os == .macos) {
         lib.install_name = file;
         lib.dead_strip_dylibs = true;
     }
@@ -3534,7 +3293,7 @@ fn rblasDispatcher(ctx: *const Ctx, io: std.Io) !struct { lib: *std.Build.Step.C
         .pic = true,
         .strip = true,
     });
-    if (ctx.os == .linux) mod.linkSystemLibrary("dl", .{ .use_pkg_config = .no });
+    if (ctx.t.os == .linux) mod.linkSystemLibrary("dl", .{ .use_pkg_config = .no });
     const lib = addSharedLib(ctx, "Rblas", mod);
     lib.use_llvm = true;
     return .{ .lib = lib, .bin = try exportList(ctx, lib, "Rblas.dll", &rblasNames(true)) };
@@ -3593,7 +3352,7 @@ fn checkRblasDef(ctx: *const Ctx, io: std.Io) !void {
 fn exportList(ctx: *const Ctx, lib: *std.Build.Step.Compile, dll: []const u8, syms: []const []const u8) !std.Build.LazyPath {
     const b = ctx.b;
     var text: std.ArrayList(u8) = .empty;
-    switch (ctx.os) {
+    switch (ctx.t.os) {
         .linux => {
             try text.appendSlice(b.allocator, "{\n  global:\n");
             for (syms) |n| try text.print(b.allocator, "    {s};\n", .{n});
@@ -3681,7 +3440,7 @@ fn joinLines(b: *std.Build, items: []const []const u8) []const u8 {
 /// install_name_tool running rattler's exact delete/add/id/change
 /// sequence. No-op on the other OSes.
 fn macHeaderpad(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
-    if (ctx.os == .macos) c.headerpad_max_install_names = true;
+    if (ctx.t.os == .macos) c.headerpad_max_install_names = true;
 }
 
 /// macOS: whether R's own images get `rzig bindcheck` (macBindCheck): a
@@ -3690,7 +3449,7 @@ fn macHeaderpad(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
 /// on when unset, as rzig's own link check reads it).
 fn macBindCheckWanted(ctx: *const Ctx) bool {
     const b = ctx.b;
-    if (ctx.os != .macos) return false;
+    if (ctx.t.os != .macos) return false;
     const host = b.graph.host.result;
     if (host.os.tag != .macos or host.cpu.arch != ctx.target.result.cpu.arch) return false;
     const v = b.graph.environ_map.get("R_ZIG_MACHO_BINDCHECK") orelse return true;
@@ -3737,8 +3496,7 @@ fn macBindCheck(ctx: *const Ctx, c: *std.Build.Step.Compile) void {
 ///   the env (CONDA_PREFIX; the
 ///   conda build's host prefix)      -> conda-env/   (its include/)
 ///   zig's local cache               -> zig-cache/   (config.h, Rconfig.h, ...)
-///   zig's lib dir, and the mirror
-///   staticLibcxxLibDir gives links  -> zig-lib/     (libc and clang headers)
+///   zig's lib dir                   -> zig-lib/     (libc and clang headers)
 /// The R source tree, the cache and conda's env are inside the checkout
 /// in a pixi build, while rattler-build's host and build envs (where its
 /// zig lives) are not. Each directory is mapped as it is given (std.Build
@@ -3761,17 +3519,12 @@ fn filePathFlags(ctx: *const Ctx, io: std.Io) ![]const []const u8 {
         }
     };
     var maps = std.ArrayList(Map).empty;
-    const mirror: ?[]const u8 = if (ctx.zig_lib_dir) |lp| switch (lp) {
-        .cwd_relative => |p| p,
-        else => null,
-    } else null;
     const dirs = [_]struct { ?[]const u8, []const u8 }{
         .{ try buildRoot(b, io), "" },
         .{ ctx.src_abs, "" },
         .{ ctx.conda, "conda-env/" },
         .{ try localCacheDir(b, io), "zig-cache/" },
         .{ try zigLibDir(b, io), "zig-lib/" },
-        .{ mirror, "zig-lib/" },
     };
     for (dirs) |d| {
         const dir = d[0] orelse continue;
@@ -3814,10 +3567,20 @@ fn addCGroup(ctx: *const Ctx, mod: *std.Build.Module, dir: []const u8, files: []
         flags.append(b.allocator, f1) catch @panic("OOM");
     }
     if (ctx.nls_include) |d| flags.append(b.allocator, b.fmt("-I{s}", .{d})) catch @panic("OOM");
-    if (ctx.ziglibs) |z| flags.append(b.allocator, b.fmt("-I{s}/include", .{z})) catch @panic("OOM");
+    if (ctx.ziglibs) |z| {
+        flags.append(b.allocator, b.fmt("-I{s}/include", .{z})) catch @panic("OOM");
+        // Windows: the archives are static, so their headers must not
+        // declare dllimport (the .pc files' Cflags; one R on Windows)
+        if (ctx.t.os == .windows) flags.appendSlice(b.allocator, &win_zig_static_defs) catch @panic("OOM");
+    }
     flags.append(b.allocator, b.fmt("-I{s}", .{ctx.condaDir("include")})) catch @panic("OOM");
     mod.addCSourceFiles(.{ .root = ctx.path(dir), .files = files, .flags = flags.items });
 }
+
+/// The static-library defines of the zig-libs .pc files R's own code
+/// includes on Windows (liblzma.pc, libpcre2-8.pc, libcurl.pc, icu-uc.pc;
+/// libxml-2.0.pc and the cairo stack's are winCairo.dll's alone).
+const win_zig_static_defs = [_][]const u8{ "-DLZMA_API_STATIC", "-DPCRE2_STATIC", "-DCURL_STATICLIB", "-DU_STATIC_IMPLEMENTATION" };
 
 /// ctx.nls_include: macOS, NLS (full) and zig-libs, whose include/ has
 /// zig-glib's proxy-libintl libintl.h (it renames gettext's API to
@@ -3828,7 +3591,7 @@ fn addCGroup(ctx: *const Ctx, mod: *std.Build.Module, dir: []const u8, files: []
 /// links (LIBINTL), defines. Without it libR's bindtextdomain was a
 /// flat lookup that found nothing: R crashed at startup (Rf_BindDomain).
 fn setNlsInclude(ctx: *Ctx, io: std.Io) !void {
-    if (ctx.os != .macos or !ctx.feat.nls or ctx.ziglibs == null) return;
+    if (ctx.t.os != .macos or !ctx.feat.nls or ctx.ziglibs == null) return;
     const b = ctx.b;
     const src = ctx.condaDir("include/libintl.h");
     const data = std.Io.Dir.cwd().readFileAlloc(io, src, b.allocator, .limited(1 << 20)) catch |err| {
@@ -3850,14 +3613,14 @@ fn newPkgMod(ctx: *const Ctx, dir: []const u8, files: []const []const u8, opts: 
     // embedder (rpy2) loads libR without RTLD_GLOBAL, and methods.so then
     // failed with "undefined symbol: R_NilValue" (wave2-compat M-14).
     // Windows links its package DLLs to R.dll itself (buildWindows).
-    if (ctx.os != .windows) ctx.linkSibling(m, ctx.libR);
+    if (ctx.t.os != .windows) ctx.linkSibling(m, ctx.libR);
     m.addIncludePath(ctx.geninc);
     m.addIncludePath(ctx.path("src/include"));
     // Same psignal.h/trioremap.h need as r_core_mod/rscript_mod — any base
     // package's C source including <Defn.h> hits this too (found via a
     // real compile error compiling pkg_tools, the first package DLL built
     // for Windows).
-    if (ctx.os == .windows) m.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
+    if (ctx.t.os == .windows) m.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
     var extra = std.ArrayList([]const u8).empty;
     extra.append(b.allocator, "-DNDEBUG") catch @panic("OOM");
     extra.appendSlice(b.allocator, opts.extra) catch @panic("OOM");
@@ -3907,11 +3670,11 @@ fn linkCoreLibs(ctx: *const Ctx, mod: *std.Build.Module) void {
 /// zig's libc++ and libc++abi, statically and hidden (hideZigLibs); with
 /// libstdc++.so.6 on the link, lld bound ICU's C++ ABI (__cxa_*,
 /// operator new/delete, _Unwind_*) to it instead of libc++abi's members
-/// (F5). Packages' C++ is zig's static libc++ there too (rzig's
-/// linux-libcxx); gcc's libstdc++ is only R_ZIG_ENV_LIBS's (rzig links
+/// (F5). Packages' C++ is zig's static libc++ there too (rzig's only
+/// linux build since build 18); gcc's libstdc++ is only R_ZIG_ENV_LIBS's (rzig links
 /// it into those packages by path, libstdcxx.zig).
 fn linkCxxRuntime(ctx: *const Ctx, mod: *std.Build.Module) void {
-    if (ctx.os != .linux or ctx.ziglibs != null) return;
+    if (ctx.t.os != .linux or ctx.ziglibs != null) return;
     const b = ctx.b;
     mod.addObject(b.addObject(.{ .name = "cxx_runtime", .root_module = b.createModule(.{
         .root_source_file = b.path("zigbuild/cxx_runtime.zig"),
@@ -3934,7 +3697,7 @@ fn linkOmp(ctx: *const Ctx, mod: *std.Build.Module) void {
     // which zig's -l lookup finds only by its whole name (as libpng,
     // libbz2 and libcurl in the subst.txt link lists); win-64's and
     // win-arm64's zig_* builds both ship it (and libomp.dll).
-    mod.linkSystemLibrary(if (ctx.os == .windows) "libomp" else "omp", .{ .use_pkg_config = .no });
+    mod.linkSystemLibrary(if (ctx.t.os == .windows) "libomp" else "omp", .{ .use_pkg_config = .no });
 }
 
 /// Link the Fortran runtime: flang's, one runtime archive on every
@@ -4043,6 +3806,7 @@ fn noteLinked(ctx: *const Ctx, lib: *std.Build.Step.Compile, to: []const u8) voi
 /// zigbuild/toolchain/build.zig's installBase (zig-build.sh runs it right
 /// after this build), which records each archive's package, its licence
 /// texts and the binaries that link it in SOURCES (`linked:` lines).
+/// Windows: under Library/, as the tree's records (installBase).
 const linked_manifest = "share/licenses/zig-libs.linked";
 
 /// Install noteLinked's list (sorted, one line each), when R links any
@@ -4059,7 +3823,7 @@ fn installLinkedManifest(ctx: *const Ctx) void {
         last = l;
     }
     const f = b.addWriteFiles().add("zig-libs.linked", text.items);
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, .prefix, linked_manifest).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, .prefix, b.fmt("{s}{s}", .{ ctx.t.lib_prefix, linked_manifest })).step);
 }
 
 /// The symbols of the zig-libs archives a link list names stay local to
@@ -4078,7 +3842,6 @@ fn installLinkedManifest(ctx: *const Ctx) void {
 /// zig-libs.
 fn hideZigLibs(ctx: *const Ctx, io: std.Io, lib: *std.Build.Step.Compile, flags: []const u8) !void {
     if (ctx.ziglibs == null) return;
-    if (ctx.os == .windows) return;
     const b = ctx.b;
     const a = b.allocator;
     var seen = std.StringHashMap(void).init(a);
@@ -4097,7 +3860,27 @@ fn hideZigLibs(ctx: *const Ctx, io: std.Io, lib: *std.Build.Step.Compile, flags:
     }
     if (names.items.len == 0 and !cxx) return;
     std.mem.sort([]const u8, names.items, {}, strLessThan);
-    if (ctx.os == .macos) {
+    if (ctx.t.os == .windows) {
+        // one R on Windows (wave 18): a DLL without a .def exports every
+        // global name (LLD's MinGW auto-export); -exclude-symbols in a
+        // .drectve section takes the archives' names out (what gcc and
+        // clang emit for a hidden symbol; zig 0.17 takes no
+        // --exclude-libs). zig's static libc++ is in LLD's own
+        // auto-export exclusions (libc++.a, libc++abi.a, libunwind.a).
+        var text: std.ArrayList(u8) = .empty;
+        try text.appendSlice(a, "/* zig-libs archives' names, not exported (build.zig hideZigLibs) */\n__asm__(\".section .drectve,\\\"yni\\\"\\n\"\n");
+        var i: usize = 0;
+        while (i < names.items.len) : (i += 64) {
+            const chunk = names.items[i..@min(i + 64, names.items.len)];
+            try text.appendSlice(a, "        \"\\t.ascii \\\" -exclude-symbols:");
+            for (chunk, 0..) |n, j| try text.print(a, "{s}{s}", .{ if (j == 0) "" else ",", n });
+            try text.appendSlice(a, "\\\"\\n\"\n");
+        }
+        try text.appendSlice(a, "        \"\\t.text\");\n");
+        lib.root_module.addCSourceFile(.{ .file = b.addWriteFiles().add(b.fmt("{s}_hidden.c", .{lib.name}), text.items), .flags = &.{} });
+        return;
+    }
+    if (ctx.t.os == .macos) {
         var list: std.ArrayList(u8) = .empty;
         for (names.items) |s| try list.print(a, "{s}\n", .{s});
         if (cxx) for (cxx_hidden) |p| try list.print(a, "{s}\n", .{p});
@@ -4226,12 +4009,12 @@ fn fortranOne(ctx: *const Ctx, dir: []const u8, file: []const u8, mod_deps: []co
     // -fpic is meaningless on Windows (PE has no PIC distinction; flang
     // reports it as an unused argument on every file) — omit it there.
     const run = b.addSystemCommand(&.{ ctx.flang, "-O2", "-c" });
-    if (ctx.os != .windows) run.addArg("-fpic");
+    if (ctx.t.os != .windows) run.addArg("-fpic");
     // macOS: flang stamps its objects with the host SDK's version (minos
     // 26.0 on a macOS 26 machine) unless given the floor, and zig's link
     // relabels them 13.0 without a word. The flag rather than
     // MACOSX_DEPLOYMENT_TARGET: flang lets the flag win over the variable.
-    if (ctx.os == .macos) run.addArg(floors.macos_min_flag);
+    if (ctx.t.os == .macos) run.addArg(floors.macos_min_flag);
     run.setName(b.fmt("flang {s}/{s}", .{ dir, file }));
     run.addFileArg(ctx.path(b.fmt("{s}/{s}", .{ dir, file })));
     run.addArg("-o");
@@ -4461,7 +4244,7 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
     // unix configure defines HAVE_OPENMP whenever the compiler has it,
     // --disable-openmp (minimal) included; Windows' fixed config.h is the
     // switch itself
-    if (ctx.os == .windows) try rows.append(b.allocator, .{ .file = "config.h", .what = "HAVE_OPENMP", .want = f.openmp_r, .have = hasDefine(config_h, "HAVE_OPENMP") });
+    if (ctx.t.os == .windows) try rows.append(b.allocator, .{ .file = "config.h", .what = "HAVE_OPENMP", .want = f.openmp_r, .have = hasDefine(config_h, "HAVE_OPENMP") });
     try rows.append(b.allocator, .{ .file = "Rconfig.h", .what = "ENABLE_NLS", .want = f.nls, .have = hasDefine(rconfig_h, "ENABLE_NLS") });
     const bitmap = try substKey(ctx, "BITMAP_LIBS");
     const keys = [_]struct { []const u8, bool, bool }{
@@ -4474,7 +4257,7 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
         .{ "-ltiff in BITMAP_LIBS", f.tiff, hasToken(bitmap, "-ltiff") },
     };
     for (keys) |k| try rows.append(b.allocator, .{ .file = "subst.txt", .what = k[0], .want = k[1], .have = k[2] });
-    if (ctx.os == .windows) {
+    if (ctx.t.os == .windows) {
         // Windows-only keys (MkRules.rules' names): unix carries ICU and
         // libdeflate inside LIBS, which config.h's USE_* already cover
         try rows.append(b.allocator, .{ .file = "subst.txt", .what = "ICU_LIBS non-empty", .want = f.icu, .have = (try substKey(ctx, "ICU_LIBS")).len > 0 });
@@ -4488,7 +4271,7 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
         bad += 1;
         std.debug.print("error: {s}/{s}: {s} is {s}, but the variant table (variantFeatures, {s} on {s}) says {s}\n", .{
             ctx.config_dir,                  r.file,                r.what,
-            if (r.have) "true" else "false", @tagName(ctx.variant), @tagName(ctx.os),
+            if (r.have) "true" else "false", @tagName(ctx.variant), @tagName(ctx.t.os),
             if (r.want) "true" else "false",
         });
     }
@@ -4643,8 +4426,9 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// come after the bootstrap instead (vendorSteps), since which ones is a
 /// walk over what the built binaries need. The conda build
 /// (ctx.prefix_is_env) gets none of it:
-/// the env's own packages (ca-certificates, fontconfig, tk) provide it
-/// where conda-forge's libraries look for it. Windows' tcltk is the one
+/// the env's own packages (ca-certificates, a unix run dependency of
+/// r-zig-slim; fontconfig, tk) provide it where conda-forge's libraries
+/// look for it. Windows' tcltk is the one
 /// exception, below.
 ///   - every OS, every variant but minimal: the bundled Liberation fonts
 ///     as <prefix>/fonts/liberation (installBundledFonts; patch 0021).
@@ -4664,11 +4448,9 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 ///     TCLLIBPATH); the build fails without it. Also Tcl/Tk's headers in R_HOME/Tcl/include, for packages
 ///     that compile against Tcl/Tk (tkrplot): compile-time files, kept
 ///     in the base by T1 (feat-standalone-toolchain PLAN.md; below).
-///     No fontconfig configuration: R on Windows picks its fonts through
-///     Win32 and never loads one (PHASE8 open point D a: cairoFns.c's
-///     fontconfig branch is not compiled there, and fontconfig's own
-///     fallback lists Windows' font folders), so the tree ships the DLLs
-///     cairo imports and nothing else of fontconfig's. etc/Renviron.site
+///     fontconfig's configuration as <prefix>/etc/fonts, written
+///     (installWrittenFontconfig), for winCairo.dll's pango text (wave
+///     18; patch 0025), which links zig-fontconfig. etc/Renviron.site
 ///     is written here for the conda build (Windows R reads Renviron.site,
 ///     not etc/Renviron, which finalRenviron writes for unix): it carries
 ///     MY_TCLTK: tcltk's .onLoad
@@ -4683,7 +4465,7 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
     try installBundledFonts(ctx, io);
-    if (ctx.os != .windows) {
+    if (ctx.t.os != .windows) {
         if (ctx.prefix_is_env) return;
         // TLS trust. The vendored libcurl and OpenSSL are conda-forge's,
         // built with this env's paths compiled in (libcurl's default CA
@@ -4693,10 +4475,11 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         // 2026-09-28; the wheel, built from this tree, had the same). Ship
         // the env's Mozilla bundle and set R_ZIG_CA_BUNDLE: R's libcurl.c,
         // patched (zigbuild/patches/), then takes CURL_CA_BUNDLE if the
-        // user set one, else SSL_CERT_FILE (SSL_CERT_DIR), else this file,
-        // else the system's bundle (b16 T9, B16-D50: env first), and
-        // passes it to curl as CURLOPT_CAINFO, so the compiled-in path is
-        // never used. Not CURL_CA_BUNDLE itself:
+        // user set one, else SSL_CERT_FILE, else this file, else the
+        // system's bundle (b16 T9, B16-D50: env first), and passes it to
+        // curl as CURLOPT_CAINFO, so the compiled-in path is never used,
+        // with SSL_CERT_DIR or the system's certificate directory as
+        // CURLOPT_CAPATH beside it (w18 D8 c). Not CURL_CA_BUNDLE itself:
         // Renviron exports to every program R starts, and curl or Python's
         // requests would drop their own trust for this frozen copy.
         // Packages never bind this libcurl, so it is R's module's alone:
@@ -4737,16 +4520,23 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         }
         return;
     }
-    var site = std.ArrayList(u8).empty;
-    // Windows' runtime data is all Tcl/Tk's: none without tcltk (slim,
-    // minimal), whose tcltk is the stub.
-    if (!ctx.feat.tcltk) {
+    // fontconfig's configuration for winCairo.dll's pango text, as unix's
+    // (wave 18; patches 0020, 0025)
+    if (writesFonts(ctx, io)) try installWrittenFontconfig(ctx, io);
+    // the env's zig-libs/<triple> (headers, archives, .pc files, tools) as
+    // <prefix>/Library/zig-libs/<triple>, where etc/Rcmd_environ's
+    // R_ZIG_LIBS (R_HOME/../../zig-libs) and rzig look: packages built
+    // from source with the tree link the same static libraries as R
+    // (one R on Windows, wave 18, WIN-2 a). The conda build's prefix is
+    // the env, which has them.
+    if (!ctx.prefix_is_env) if (ctx.ziglibs) |z|
+        try installEnvDir(ctx, io, z, .{ .custom = b.fmt("Library/zig-libs/{s}", .{zigLibsTriple(ctx.t)}) }, &.{});
+    // Windows' other runtime data is all Tcl/Tk's: none without tcltk
+    // (slim, minimal), whose tcltk is the stub. The conda build (prefix
+    // is the env) gets etc/Renviron.site's MY_TCLTK from the session
+    // emitter (environ.zig), below.
+    if (!ctx.feat.tcltk or ctx.prefix_is_env) {
         // nothing
-    } else if (ctx.prefix_is_env) {
-        // R_HOME is <env>/Library/lib/R, so this is <env>/Library/bin.
-        // Renviron expands a nested default only when it is a whole ${...}
-        // term, hence the helper variable (as finalRenviron's R_ZIG_ ones).
-        try site.appendSlice(b.allocator, "R_ZIG_TCLTK=${R_HOME}/../../bin\nMY_TCLTK=${MY_TCLTK-${R_ZIG_TCLTK}}\n");
     } else {
         inline for (.{ "bin/tcl86t.dll", "bin/tk86t.dll", "lib/tcl8.6", "lib/tk8.6", "lib/tcl8" }) |sub| {
             if (!pathExists(io, ctx.condaDir(sub))) {
@@ -4792,9 +4582,10 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
             b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = ctx.condaDir("include/" ++ h) }, ctx.rhomeInstallDir("Tcl/include"), h).step);
         }
     }
-    if (site.items.len > 0) {
+    const site = (try environ.session(b.allocator, envIn(ctx), "")).renviron;
+    if (site.len > 0) {
         const site_wf = b.addWriteFiles();
-        const f = site_wf.add("Renviron.site", site.items);
+        const f = site_wf.add("Renviron.site", site);
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, ctx.rhomeInstallDir("etc"), "Renviron.site").step);
     }
 }
@@ -4877,7 +4668,8 @@ fn installBundledFonts(ctx: *const Ctx, io: std.Io) !void {
 /// that is not the env, from an env that has one (installFontconfig), or
 /// whose fontconfig is zig-fontconfig's archive (writesFonts).
 fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
-    if (ctx.os == .windows or ctx.prefix_is_env) return false;
+    if (ctx.prefix_is_env) return false;
+    if (ctx.t.os == .windows) return writesFonts(ctx, io);
     return pathExists(io, ctx.condaDir("etc/fonts/fonts.conf")) or writesFonts(ctx, io);
 }
 
@@ -4888,7 +4680,9 @@ fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
 /// configuration is compiled in: libs CONTRACT.md, D185/D197), with the
 /// bundled fonts (bundlesFonts).
 fn writesFonts(ctx: *const Ctx, io: std.Io) bool {
-    if (ctx.os == .windows or ctx.prefix_is_env or !bundlesFonts(ctx)) return false;
+    if (ctx.prefix_is_env or !bundlesFonts(ctx)) return false;
+    // Windows: winCairo.dll links zig-fontconfig (linkWinZigCairo; wave 18)
+    if (ctx.t.os == .windows) return pathExists(io, ctx.b.fmt("{s}/lib/libfontconfig.a", .{winZigLibs(ctx)}));
     const z = ctx.ziglibs orelse return false;
     if (pathExists(io, ctx.condaDir("etc/fonts/fonts.conf"))) return false;
     return pathExists(io, ctx.b.fmt("{s}/lib/libfontconfig.a", .{z}));
@@ -4906,13 +4700,14 @@ fn writesFonts(ctx: *const Ctx, io: std.Io) bool {
 /// the snippet itself. No file names a build path.
 fn installWrittenFontconfig(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
-    const alias = ctx.condaDir("etc/fonts/conf.avail/30-zig-liberation-aliases.conf");
+    // the package's place on every OS (Windows too: not Library/)
+    const alias = ctx.absSub("{s}/etc/fonts/conf.avail/30-zig-liberation-aliases.conf", .{ctx.conda});
     if (!pathExists(io, alias)) {
         std.debug.print("error: {s} is missing (zig-font-ttf-liberation): the tree's fontconfig configuration needs its alias rules\n", .{alias});
         return error.MissingFonts;
     }
     const wf = b.addWriteFiles();
-    const conf = wf.add("fonts.conf", fontsConf(ctx.os));
+    const conf = wf.add("fonts.conf", fontsConf(ctx.t.os));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(conf, .{ .custom = "etc/fonts" }, "fonts.conf").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = alias }, .{ .custom = "etc/fonts/conf.avail" }, "30-zig-liberation-aliases.conf").step);
 }
@@ -4926,7 +4721,11 @@ fn installWrittenFontconfig(ctx: *const Ctx, io: std.Io) !void {
 /// /usr/share/fonts, /usr/local/share/fonts, the XDG data fonts and
 /// ~/.fonts, the cache in the XDG cache directory; macOS the system's,
 /// the local and the user's Library/Fonts and Apple's downloadable
-/// font assets, the cache in ~/Library/Caches/fontconfig.
+/// font assets, the cache in ~/Library/Caches/fontconfig; Windows
+/// %WINDIR%\Fonts and the user's fonts, the cache in
+/// %LOCALAPPDATA%\fontconfig\cache (fontconfig's own names for them,
+/// as zig-fontconfig's compiled-in Windows configuration; wave 18),
+/// and R's symbol font in Liberation Sans first, as on linux.
 fn fontsConf(os: Os) []const u8 {
     const head =
         \\<?xml version="1.0"?>
@@ -4953,6 +4752,17 @@ fn fontsConf(os: Os) []const u8 {
             \\  <dir>/System/Library/Assets/com_apple_MobileAsset_Font4</dir>
             \\  <dir>/System/Library/AssetsV2/com_apple_MobileAsset_Font7</dir>
             \\  <cachedir>~/Library/Caches/fontconfig</cachedir>
+            \\
+        ++ tail,
+        .windows => head ++
+            \\  <dir>WINDOWSFONTDIR</dir>
+            \\  <dir>WINDOWSUSERFONTDIR</dir>
+            \\  <cachedir>LOCAL_APPDATA_FONTCONFIG_CACHE</cachedir>
+            \\  <!-- R's symbol font ("Symbol", cairoSymbolFont's default) in Liberation Sans first, as on linux, which has no Symbol: Windows' symbol.ttf is symbol-encoded, and pango falls back from it per glyph -->
+            \\  <alias binding="same">
+            \\    <family>Symbol</family>
+            \\    <prefer><family>Liberation Sans</family></prefer>
+            \\  </alias>
             \\
         ++ tail,
         else => head ++
@@ -5258,7 +5068,11 @@ fn stageLibraryPayload(ctx: *const Ctx, io: std.Io, libstage: *std.Build.Step.Wr
     {
         const common = try readSrcFile(ctx, io, "src/library/profile/Common.R");
         const osp = try readSrcFile(ctx, io, b.fmt("src/library/profile/Rprofile.{s}", .{os_subdir}));
-        _ = libstage.add("base/R/Rprofile", b.fmt("{s}{s}", .{ common, osp }));
+        // Windows: then the session emitter's R block, the build tools on
+        // PATH in R sessions (zigbuild/tools/environ.zig; patch 0014
+        // until build 19)
+        const block = if (ctx.t.os == .windows) (try environ.session(b.allocator, envIn(ctx), "")).rprofile else "";
+        _ = libstage.add("base/R/Rprofile", b.fmt("{s}{s}{s}", .{ common, osp, block }));
     }
 
     const built_stamp = b.fmt("Built: R {s}; ; {s}; {s}\n", .{ r_version, stagedBuiltTime(b), os_stamp });
@@ -5382,7 +5196,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
 
     // --- etc/ ---
     _ = stage.add("etc/Renviron", try finalRenviron(ctx, try substFile(ctx, io, "etc/Renviron.in")));
-    _ = stage.add("etc/Rcmd_environ", unixRcmdEnviron(ctx.os, ctx.target.result.cpu.arch));
+    _ = stage.add("etc/Rcmd_environ", try environ.rcmd(b.allocator, envIn(ctx), ""));
     // generic *-config shims over zig-libs' .pc files (B16-D69; wave 17),
     // on R CMD's PATH after everything else (Rcmd_environ)
     for (config_shims) |name| _ = stage.add(b.fmt("share/zig-config/{s}-config", .{name}), config_shim);
@@ -5393,7 +5207,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.add("etc/Makeconf", try std.mem.concat(b.allocator, u8, &.{ makeconf, makeconf_tar }));
     _ = stage.add("etc/javaconf", try substFile(ctx, io, "etc/javaconf.in"));
     _ = stage.addCopyFile(ctx.path("etc/repositories"), "etc/repositories");
-    _ = stage.add("etc/r-zig.cmake", cmakeToolchain(ctx.os, ctx.target.result.cpu.arch));
+    _ = stage.add("etc/r-zig.cmake", cmakeToolchain(ctx.t));
 
     // --- include/ (public headers) ---
     for (rspec.public_headers) |h| {
@@ -5412,7 +5226,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // zigbuild/tools/vendor.zig), whose libintl_* names packages resolve
     // at load (-undefined dynamic_lookup); installBase records it. linux:
     // glibc's own <libintl.h> (b15-release).
-    if (ctx.feat.nls and ctx.os == .macos)
+    if (ctx.feat.nls and ctx.t.os == .macos)
         _ = stage.addCopyFile(.{ .cwd_relative = ctx.condaDir("include/libintl.h") }, "include/libintl.h");
 
     // --- bin/ scripts ---
@@ -5525,7 +5339,7 @@ fn makeRFrontScript(ctx: *const Ctx, io: std.Io) ![]u8 {
 /// (RUNPATH) in place of the prefix's own, in a conda env (DT_RPATH
 /// first) one the env lacks (SEC-1; linux since 182d313: "R_HOME/lib:").
 fn ldpaths(ctx: *const Ctx) []const u8 {
-    return switch (ctx.os) {
+    return switch (ctx.t.os) {
         .macos =>
         \\: "${R_LD_LIBRARY_PATH:=${R_HOME}/lib}"
         \\if [ -z "${DYLD_FALLBACK_LIBRARY_PATH}" ]; then
@@ -5622,9 +5436,9 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     comes before PATH; list(APPEND) keeps a package's -DCMAKE_PREFIX_PATH
 ///     first. R's own env's zig-libs before R_ZIG_EXTRA_ENV's. unix (b16
 ///     T9, B16-D49): the same <dir>/zig-libs/<triple> (zigLibsTriple),
-///     unless R_ZIG_ENV_LIBS (linux: or R_ZIG_SYSTEM_LIBS) is on at
-///     configure time, as rzig and etc/Rcmd_environ.
-fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
+///     unless R_ZIG_ENV_LIBS is on at configure time, as rzig and
+///     etc/Rcmd_environ.
+fn cmakeToolchain(t: *const targets.Target) []const u8 {
     const head =
         \\# r-zig: CMake's default toolchain file for package builds.
         \\# etc/Renviron (Windows: etc/Rcmd_environ) sets CMAKE_TOOLCHAIN_FILE to
@@ -5693,19 +5507,12 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
                 "unset(_r_zig_tc)\n";
         }
     }.f;
-    // unix (b16 T9, B16-D49): the same, unless R_ZIG_ENV_LIBS (linux: or
-    // R_ZIG_SYSTEM_LIBS) is on, the onoff rule (rzig's envlibs.zig)
-    const unix_switch = struct {
-        fn f(comptime is_linux: bool) []const u8 {
-            const on = "MATCHES \"^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss])$\"";
-            return "# libs-zig-pixi's zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS" ++
-                (if (is_linux) " or R_ZIG_SYSTEM_LIBS" else "") ++ " is on.\n" ++
-                "if(NOT \"$ENV{R_ZIG_ENV_LIBS}\" " ++ on ++
-                (if (is_linux) " AND NOT \"$ENV{R_ZIG_SYSTEM_LIBS}\" " ++ on else "") ++ ")\n" ++
-                "  set(_r_zig_libs ON)\n" ++
-                "endif()\n";
-        }
-    }.f;
+    // unix (b16 T9, B16-D49): the same, unless R_ZIG_ENV_LIBS is on, the
+    // onoff rule (rzig's envlibs.zig)
+    const unix_switch = "# libs-zig-pixi's zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS is on.\n" ++
+        "if(NOT \"$ENV{R_ZIG_ENV_LIBS}\" MATCHES \"^(1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss])$\")\n" ++
+        "  set(_r_zig_libs ON)\n" ++
+        "endif()\n";
     const unix_own = struct {
         fn f(comptime triple: []const u8) []const u8 {
             return "if(_r_zig_libs AND EXISTS \"${_r_zig_env}/zig-libs/" ++ triple ++ "\")\n" ++
@@ -5721,23 +5528,28 @@ fn cmakeToolchain(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
         }
     }.f;
     const unix_tail = "unset(_r_zig_libs)\n";
-    const windows_x64 = comptime head ++ zig_libs_own("x86_64-windows-gnu") ++ own_env ++ zig_libs_extra("x86_64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
-    const windows_a64 = comptime head ++ zig_libs_own("aarch64-windows-gnu") ++ own_env ++ zig_libs_extra("aarch64-windows-gnu") ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
+    const windows_file = struct {
+        fn f(comptime triple: []const u8) []const u8 {
+            return head ++ zig_libs_own(triple) ++ own_env ++ zig_libs_extra(triple) ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
+        }
+    }.f;
     const macos_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
-            return head ++ unix_switch(false) ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
         }
     }.f;
     const linux_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
-            return head ++ unix_switch(true) ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx");
+            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx");
         }
     }.f;
-    return switch (os) {
-        .windows => if (arch == .aarch64) windows_a64 else windows_x64,
-        .macos => if (arch == .aarch64) comptime macos_file("aarch64-macos") else comptime macos_file("x86_64-macos"),
-        .linux => if (arch == .aarch64) comptime linux_file("aarch64-linux-gnu") else comptime linux_file("x86_64-linux-gnu"),
+    // Each row's file, with its zig-libs triple, made at compile time.
+    inline for (&targets.table) |*row| if (row == t) return comptime switch (row.os) {
+        .windows => windows_file(zigLibsTriple(row)),
+        .macos => macos_file(zigLibsTriple(row)),
+        .linux => linux_file(zigLibsTriple(row)),
     };
+    unreachable;
 }
 
 /// etc/Makeconf's last lines, unix (b15-langs M1, F12): make's $(TAR) is
@@ -5761,26 +5573,6 @@ const makeconf_tar =
     \\
 ;
 
-/// etc/Rcmd_environ on unix (b16 T9, B16-D49, B16-D56; Windows':
-/// rcmdEnviron): R CMD's own settings, which bin/Rcmd sources with sh
-/// after etc/Renviron (patch 0008), for every R CMD subcommand and so
-/// every process an R CMD starts (BATCH, check's example and test runs),
-/// as Windows' Rcmd_environ; not plain R sessions (B16-D56, recorded
-/// against R-D62). libs-zig-pixi's zig-* static libraries
-/// (<env>/zig-libs/<triple>, zigLibsTriple) for package builds: R_ZIG_LIBS,
-/// their .pc files first on PKG_CONFIG_PATH (rzig puts their include/ and
-/// lib/ first, environment.zig item 4) and their bin/ after PATH (it may
-/// hold programs such as protoc; never before the build tools). Not with
-/// R_ZIG_ENV_LIBS on (linux: or R_ZIG_SYSTEM_LIBS; rzig's envlibs.zig, the
-/// onoff rule), which keeps build 15's builds; R_ZIG_LIBS is set either
-/// way. No PKG_CONFIG_LIBDIR: on unix it would replace the system
-/// pkg-config's own default path (a standalone R, R_ZIG_SYSTEM_LIBS).
-/// Not etc/Renviron: every R session and every program R starts would get
-/// PKG_CONFIG_PATH (R-D62/R-D63), and R's reader cannot test the switch.
-/// R_ZIG_EXTRA_ENV's zig-libs are rzig's -I/-L only (stress.R adds its
-/// .pc files for its leg). Each directory only when it exists (review
-/// finding 3): without zig-* packages R CMD's environment is build 15's
-/// plus R_ZIG_LIBS, exported always.
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
 /// wave 17 needs libpng-config: CRAN png's Makevars calls it, and
 /// zig-libpng ships none): R_HOME/share/zig-config/<name>-config, one
@@ -5795,6 +5587,13 @@ const config_shims = [_][]const u8{ "libpng", "gdal", "geos", "xml2", "freetype"
 /// --version/--modversion, --prefix/--exec-prefix/--libdir/--includedir/
 /// --datadir (the .pc variables), several at once, one line, as
 /// libpng-config and gdal-config print; anything else: usage, 1.
+/// geos-config's and gdal-config's other link options answer as --libs:
+/// --clibs, --cclibs and --static-clibs (GEOS's C API, which sf's, terra's
+/// and lwgeom's configure link: w18 M1 F1, they failed on initGEOS_r while
+/// the shim refused --clibs), --static-libs and --dep-libs (sf's and
+/// terra's gdal-config calls). zig-libs' .pc files are closed static link
+/// lines (zig-geos: -lgeos_c -lgeos -lc++ -lm), so one answer fits all of
+/// them. --includes (geos-config: the include directory) is includedir.
 const config_shim =
     \\#!/bin/sh
     \\# r-zig: <name>-config from pkg-config over zig-libs' .pc files (B16-D69); see R_HOME/etc/Rcmd_environ
@@ -5807,11 +5606,12 @@ const config_shim =
     \\for a in "$@"; do
     \\  case "$a" in
     \\    --cflags|--cppflags|--I_opts) v=$($pc --cflags "$m") ;;
-    \\    --libs|--ldflags|--static|--L_opts|--libs-only-l) v=$($pc --libs "$m") ;;
+    \\    --libs|--ldflags|--static|--L_opts|--libs-only-l|--clibs|--cclibs|--static-clibs|--static-cclibs|--static-libs|--dep-libs) v=$($pc --libs "$m") ;;
     \\    --version|--modversion) v=$($pc --modversion "$m") ;;
     \\    --prefix|--exec-prefix|--exec_prefix) v=$($pc --variable=prefix "$m") ;;
     \\    --libdir|--includedir|--datadir) v=$($pc --variable="${a#--}" "$m") ;;
-    \\    *) echo "usage: $n-config [--cflags] [--libs] [--ldflags] [--version] [--prefix] [--libdir] [--includedir] [--datadir] (r-zig: from pkg-config's $m)" >&2; exit 1 ;;
+    \\    --includes) v=$($pc --variable=includedir "$m") ;;
+    \\    *) echo "usage: $n-config [--cflags] [--libs] [--clibs] [--static-clibs] [--dep-libs] [--ldflags] [--version] [--prefix] [--libdir] [--includedir] [--includes] [--datadir] (r-zig: from pkg-config's $m)" >&2; exit 1 ;;
     \\  esac || exit 1
     \\  out="${out:+$out }$v"
     \\done
@@ -5819,177 +5619,15 @@ const config_shim =
     \\
 ;
 
-fn unixRcmdEnviron(os: Os, arch: std.Target.Cpu.Arch) []const u8 {
-    return switch (os) {
-        .linux => switch (arch) {
-            .aarch64 => comptime unixRcmdEnvironText("aarch64-linux-gnu", true),
-            else => comptime unixRcmdEnvironText("x86_64-linux-gnu", true),
-        },
-        .macos => switch (arch) {
-            .aarch64 => comptime unixRcmdEnvironText("aarch64-macos", false),
-            else => comptime unixRcmdEnvironText("x86_64-macos", false),
-        },
-        .windows => unreachable,
-    };
-}
-
-fn unixRcmdEnvironText(comptime triple: []const u8, comptime is_linux: bool) []const u8 {
-    return
-    \\## r-zig: R CMD's settings, sourced by bin/Rcmd after etc/Renviron for every R CMD (as Windows' Rcmd_environ); not plain R sessions.
-    \\
-    ++ "## zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS" ++ (if (is_linux) " (or R_ZIG_SYSTEM_LIBS)" else "") ++ " is on (b16 T9, B16-D49).\n" ++
-        "R_ZIG_LIBS=\"${R_HOME}/../../zig-libs/" ++ triple ++ "\"\n" ++
-        "_rz_on=\n" ++
-        "for _rz_v in \"${R_ZIG_ENV_LIBS}\"" ++ (if (is_linux) " \"${R_ZIG_SYSTEM_LIBS}\"" else "") ++ "; do\n" ++
-        \\  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac
-        \\done
-        \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then
-        \\  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
-        \\  export PKG_CONFIG_PATH
-        \\fi
-        \\
-    ++ "## and R_ZIG_EXTRA_ENV's zig-libs .pc files after R's own, as rzig searches that environment after R's (wave 17).\n" ++
-        "_rz_x=\"${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/" ++ triple ++ "/lib/pkgconfig}\"\n" ++
-        \\if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then
-        \\  case ":${PKG_CONFIG_PATH}:" in *":${_rz_x}:"*) ;; *) PKG_CONFIG_PATH="${PKG_CONFIG_PATH:+${PKG_CONFIG_PATH}:}${_rz_x}"; export PKG_CONFIG_PATH ;; esac
-        \\fi
-        \\
-    ++ "## the switch on: zlib stays zig-zlib's (D9), so pkg-config finds its zlib.pc first, alone (rzig zlib-pc; D10).\n" ++
-        \\if test -n "${_rz_on}" && test -x "${R_HOME}/bin/toolchain/rzig"; then
-        \\  _rz_x=$("${R_HOME}/bin/toolchain/rzig" zlib-pc 2>/dev/null)
-        \\  if test -n "${_rz_x}" && test -d "${_rz_x}"; then
-        \\    case ":${PKG_CONFIG_PATH}:" in *":${_rz_x}:"*) ;; *) PKG_CONFIG_PATH="${_rz_x}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"; export PKG_CONFIG_PATH ;; esac
-        \\  fi
-        \\fi
-        \\
-    ++ "## zig-libs' tools (xz, which GNU tar runs for a .tar.xz; macOS has none), R's env's then R_ZIG_EXTRA_ENV's, each once, after R's own tools (etc/Renviron's) and before the rest of PATH, also under the switch: no library (as Windows' Rcmd_environ; wave 17, M2 b, D2).\n" ++
-        "_rz_b=\n" ++
-        "for _rz_x in \"${R_ZIG_LIBS}/bin\" \"${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/" ++ triple ++ "/bin}\"; do\n" ++
-        \\  if test -n "${_rz_x}" && test -d "${_rz_x}"; then
-        \\    case ":${PATH}:${_rz_b}" in *":${_rz_x}:"*) ;; *) _rz_b="${_rz_b}${_rz_x}:" ;; esac
-        \\  fi
-        \\done
-        \\_rz_t="${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin"
-        \\if test -n "${_rz_b}"; then
-        \\  case "${PATH}" in
-        \\    "") PATH="${_rz_b%:}" ;;
-        \\    "${_rz_t}") PATH="${_rz_t}:${_rz_b%:}" ;;
-        \\    "${_rz_t}:"*) PATH="${_rz_t}:${_rz_b}${PATH#"${_rz_t}:"}" ;;
-        \\    *) PATH="${_rz_b}${PATH}" ;;
-        \\  esac
-        \\  export PATH
-        \\fi
-        \\if test -z "${_rz_on}" && test -d "${R_HOME}/share/zig-config"; then
-        \\  PATH="${PATH:+${PATH}:}${R_HOME}/share/zig-config"
-        \\  export PATH
-        \\fi
-        \\unset _rz_on _rz_v _rz_x _rz_b _rz_t
-        \\export R_ZIG_LIBS
-        \\
-    ;
-}
-
-/// etc/Renviron as it ships (phase A4, F1.4), unix only (Windows R reads
-/// etc/Rcmd_environ, rcmdEnviron, and etc/Renviron.site,
-/// installEnvRuntime): untar() and unzip() use R's internal code
-/// (installing a package without compiling runs no tar or unzip),
-/// printing goes to a bare `lpr`, MAKE is R's `make` in every flavor and
-/// the build-tools group's usr/bin leads PATH (feat-standalone-toolchain
-/// B25), CMake's default toolchain file is etc/r-zig.cmake
-/// (cmakeToolchain), every build names R's env's CA bundle (b16 T9), and
-/// a tree that is not the env, in full, Tcl's script library
-/// (installEnvRuntime).
-/// `${X-default}` keeps a value set in the environment, as upstream's
-/// Renviron does; Renviron expands a nested default only when it is a
-/// whole ${...} term, hence the R_ZIG_ helper variables below. The tool
-/// defaults PAGER/R_BROWSER/... come from the normalized configure table
-/// (zigbuild/tools/normalize-subst.sh).
-fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]u8 {
-    const b = ctx.b;
-    var out = std.ArrayList(u8).empty;
-    var lines = std.mem.splitScalar(u8, std.mem.trimEnd(u8, raw, "\n"), '\n');
-    while (lines.next()) |line| {
-        if (std.mem.startsWith(u8, line, "TAR=")) {
-            try out.appendSlice(b.allocator, "TAR=${TAR-'internal'}");
-        } else if (std.mem.startsWith(u8, line, "R_UNZIPCMD=")) {
-            try out.appendSlice(b.allocator, "R_UNZIPCMD=${R_UNZIPCMD-'internal'}");
-        } else if (std.mem.startsWith(u8, line, "R_PRINTCMD=")) {
-            try out.appendSlice(b.allocator, "R_PRINTCMD=${R_PRINTCMD-'lpr'}");
-        } else {
-            try out.appendSlice(b.allocator, line);
-        }
-        try out.append(b.allocator, '\n');
-    }
-    // CMake's default toolchain file (cmakeToolchain), in the conda build
-    // too. R reads this file at startup and R CMD sources it, so package
-    // builds get it either way.
-    try out.appendSlice(b.allocator,
-        \\## r-zig: CMake searches R's environment and R_ZIG_EXTRA_ENV's first (macOS: not Homebrew's, Fink's or MacPorts').
-        \\R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake
-        \\CMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}
-        \\
-    );
-    // Rust's cc-rs and cargo with R's compilers (rustEnv)
-    try rustEnv(ctx, &out, "\n");
-    // etc/Renviron, not Renviron.site: `R --vanilla`/`Rscript --vanilla`
-    // imply --no-environ, which skips Renviron.site but still reads this
-    // file. Why R_ZIG_CA_BUNDLE and not CURL_CA_BUNDLE: installEnvRuntime.
-    // Both files are outside R_HOME (<prefix>/lib/R), in conda's places
-    // under <prefix> (B27 a). Every unix build, the conda one too (b16
-    // T9 H a, B16-D50): R's own env's bundle (ca-certificates' file in a
-    // conda env) before the system's, as zig-openssl's default (libs
-    // D187); a missing file falls to the system's (patch 0011).
-    try out.appendSlice(b.allocator,
-        \\## r-zig: R's environment's trust anchors, before the system's (read by the patched libcurl.c).
-        \\R_ZIG_CA_BUNDLE=${R_HOME}/../../ssl/cacert.pem
-        \\
-    );
-    // No fontconfig variable: R's cairo module loads the tree's
-    // etc/fonts itself (patch 0020), so programs R starts keep their own
-    // fontconfig configuration (b15-release F76, R-D63; until build 15
-    // FONTCONFIG_PATH and FONTCONFIG_FILE were set here).
-    // full: Tcl's script library, which installEnvRuntime installs as
-    // <prefix>/lib/tcl8.6 (R_HOME is <prefix>/lib/R); the vendored libtcl
-    // names only the build env's. A Tcl that R starts gets this too, and
-    // skips it when its version differs (init.tcl requires its exact
-    // patchlevel, and Tcl moves on to its own).
-    if (!ctx.prefix_is_env and ctx.feat.tcltk) {
-        try out.appendSlice(b.allocator,
-            \\## r-zig: Tcl's script library, shipped in the tree (tcltk).
-            \\R_ZIG_TCL_LIBRARY=${R_HOME}/../tcl8.6
-            \\TCL_LIBRARY=${TCL_LIBRARY-${R_ZIG_TCL_LIBRARY}}
-            \\
-        );
-    }
-    // Every flavor, the conda build's too: GNU make and the build tools
-    // from the build-tools group's TC/usr/bin (feat-standalone-toolchain
-    // B23, B25), while MAKE stays R's `make`. R's reader expands both
-    // ${...} terms here, and bin/Rcmd sources this file with sh and
-    // exports PATH (patch 0008), so package builds and system("make") see
-    // it. A missing directory is harmless: a tree without the group, or a
-    // conda env, keeps the make already on PATH. Each nested R prepends it
-    // again, also harmless. After it the extras group's cmake/bin
-    // (feat-extras-group), by the same rule: a package's configure or
-    // makefile runs plain `cmake`; a conda env has its own cmake on PATH.
-    // Last the build tools of the env R_ZIG_TOOLCHAIN_ENV names (its
-    // r-zig-build-tools' lib/R/bin/toolchain/usr/bin; unset or empty: R's
-    // own env's, R_ZIG_ENV_ROOT = R_HOME/../.., which repeats the first
-    // entry), as Windows' Rcmd_environ (b15 decision ND-D4 a): a base-only
-    // env whose toolchain is another env's finds that env's make. Both
-    // readers take these lines: R's (Renviron.c, a nested default only
-    // as a whole ${...} term, hence the helpers) and bin/Rcmd's sh. An
-    // unset or empty PATH (env -i) gives the group's usr/bin once more,
-    // not an empty last element, which a command search reads as the
-    // current directory (SEC-1).
-    try out.appendSlice(b.allocator,
-        \\## r-zig: the build-tools group's usr/bin, then the extras group's cmake/bin, then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's), first on PATH (feat-standalone-toolchain B25; b15 ND-D4 a); no empty element (SEC-1).
-        \\R_ZIG_ENV_ROOT=${R_HOME}/../..
-        \\R_ZIG_TOOLCHAIN_ROOT=${R_ZIG_TOOLCHAIN_ENV:-${R_ZIG_ENV_ROOT}}
-        \\R_ZIG_TOOLS_BIN=${R_HOME}/bin/toolchain/usr/bin
-        \\PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH:-${R_ZIG_TOOLS_BIN}}
-        \\
-    );
-    return out.items;
+/// etc/Renviron as it ships, unix only: R's own lines (configure's
+/// values; the tool defaults PAGER/R_BROWSER/... from the normalized
+/// configure table, zigbuild/tools/normalize-subst.sh), then r-zig's:
+/// the session emitter of the environment table (zigbuild/tools/
+/// environ.zig), which says why each line is there. Windows R reads
+/// etc/Rcmd_environ (rcmdEnviron), etc/Renviron.site (installEnvRuntime)
+/// and base's Rprofile (stageLibraryPayload) instead.
+fn finalRenviron(ctx: *const Ctx, raw: []const u8) ![]const u8 {
+    return (try environ.session(ctx.b.allocator, envIn(ctx), raw)).renviron;
 }
 
 /// tools' wre.txt: grep -E '^@(api|eapi|emb|for)(fun|var|hdr)' R-exts.texi
@@ -6215,8 +5853,8 @@ const Boot = struct {
     /// `Built:` time, the decision's second line (commandArgs(TRUE)[1]).
     fn r(self: *Boot, name: []const u8, code: []const u8) *std.Build.Step.Run {
         const b = self.ctx.b;
-        const rbin = switch (self.ctx.os) {
-            .windows => b.fmt("{s}/bin/x64/Rterm.exe", .{self.ctx.rhome}),
+        const rbin = switch (self.ctx.t.os) {
+            .windows => b.fmt("{s}/{s}/Rterm.exe", .{ self.ctx.rhome, self.ctx.archSub("bin") }),
             else => b.fmt("{s}/bin/R", .{self.ctx.rhome}),
         };
         const run = self.gate(b.fmt("R bootstrap: {s}", .{name}), &.{ rbin, "--vanilla", "--no-echo", "--args" });
@@ -6396,7 +6034,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // scripts (Rscript.exe *is* the front end, and .exe files need no
     // execute bit on NTFS) — skip entirely there. On every build, gated or
     // not: the install step gives these files their 0644 back each time.
-    if (ctx.os != .windows) {
+    if (ctx.t.os != .windows) {
         var argv = std.ArrayList([]const u8).empty;
         try argv.append(b.allocator, "@executable");
         try argv.append(b.allocator, b.fmt("{s}/bin/R", .{ctx.prefix}));
@@ -6568,14 +6206,14 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // base DESCRIPTION refresh (src/library/Makefile: cd base && make mkdesc)
     try mkdesc(&boot, ctx, io, "base");
 
-    // metadata caches
-    {
-        const run = boot.r("descriptions as RDS", b.fmt(
-            "tools:::.vinstall_package_descriptions_as_RDS(\"{s}\", \"{s}\")",
-            .{ lib, joinSpace(b, &rspec.pkgs_base) },
-        ));
-        run.setEnvironmentVariable("R_DEFAULT_PACKAGES", "tools");
-    }
+    // metadata caches. src/library/Makefile's
+    // .vinstall_package_descriptions_as_RDS is not run: every base package's
+    // mkdesc above already wrote Meta/package.rds, and that function
+    // rewrites one only when package.rds is not newer than DESCRIPTION, so
+    // its effect followed the file clock. On linux the two writes are
+    // milliseconds apart and it kept mkdesc's file; on Windows, whose file
+    // times often tie, it rewrote methods' from the installed DESCRIPTION,
+    // whose References field wraps differently, in some builds only.
     _ = boot.cmd("rm nsInfo cache", &.{ "@rm-file", b.fmt("{s}/tools/Meta/nsInfo.rds", .{lib}) });
     {
         const run = boot.r("namespaces as RDS", b.fmt(
@@ -6647,7 +6285,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     {
         // Windows: the port's CHANGES too (doc/Makefile.win), whose
         // html/CHANGES.html rwin.html (doc/html/index.html) links.
-        const changes = if (ctx.os == .windows)
+        const changes = if (ctx.t.os == .windows)
             \\saveRDS(news("../src/gnuwin32/CHANGES.Rd"), file.path(doc, "CHANGES.rds"))
             \\tools:::Rd2txt_NEWS_in_Rd(file.path(doc, "CHANGES.rds"), file.path(doc, "CHANGES"), outputEncoding = "ASCII//TRANSLIT")
             \\tools:::Rd2HTML_NEWS_in_Rd(file.path(doc, "CHANGES.rds"), file.path(doc, "html/CHANGES.html"))
@@ -6765,8 +6403,8 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     // bin/ front-end layer at all) — verify against the real installed
     // Rscript.exe directly instead.
     {
-        const rscript_path = switch (ctx.os) {
-            .windows => b.fmt("{s}/bin/x64/Rscript.exe", .{rhome}),
+        const rscript_path = switch (ctx.t.os) {
+            .windows => b.fmt("{s}/{s}/Rscript.exe", .{ rhome, ctx.archSub("bin") }),
             else => b.fmt("{s}/bin/Rscript", .{ctx.prefix}),
         };
         const run = boot.always("verify Rscript", &.{
@@ -6782,6 +6420,10 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
     if (vendor) |v| {
         v.copy.step.dependOn(boot.last);
         boot.last = &v.copy.step;
+    }
+    if (condaOmpStep(ctx)) |r| {
+        r.step.dependOn(boot.last);
+        boot.last = &r.step;
     }
 
     return boot.last;
@@ -6805,15 +6447,12 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 /// packages linked to the system's libraries of those names never bind
 /// the tree's copies, which carry the build env's paths, nor R's module
 /// the system's (b15-release F77, F80, R-D62, R-D63). Null for the conda
-/// build, whose prefix is the env: its packages provide the libraries.
+/// build, whose prefix is the env: its packages provide the libraries
+/// (aarch64 Windows' libomp.dll aside: condaOmpStep).
 fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Build.Step.Run } {
     if (ctx.prefix_is_env) return null;
     const b = ctx.b;
-    const exe = b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
-        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
-        .target = b.graph.host,
-        .optimize = .ReleaseSafe,
-    }) });
+    const exe = vendorExe(ctx);
     const remove = b.addRunArtifact(exe);
     remove.setName("unvendor: the env libraries an earlier build copied");
     remove.addArgs(&.{ "remove", ctx.prefix, ctx.conda });
@@ -6821,10 +6460,38 @@ fn vendorSteps(ctx: *Ctx) ?struct { remove: *std.Build.Step.Run, copy: *std.Buil
     const copy = b.addRunArtifact(exe);
     copy.setName("vendor: the env libraries the tree needs");
     copy.addArgs(&.{ "copy", ctx.prefix, ctx.conda });
-    if (ctx.os == .linux) copy.addArgs(&.{ "--strip", b.fmt("{s}/bin/strip", .{ctx.conda}) });
-    if (ctx.os == .windows and ctx.feat.openmp_pkgs) copy.addArg("--omp");
+    if (ctx.t.os == .linux) copy.addArgs(&.{ "--strip", b.fmt("{s}/bin/strip", .{ctx.conda}) });
+    if (ctx.t.os == .windows and ctx.feat.openmp_pkgs) copy.addArg("--omp");
+    // aarch64 Windows: R_HOME/bin, no sub-architecture (ctx.t.r_arch)
+    if (ctx.t.os == .windows and ctx.t.r_arch.len == 0) for ([_]*std.Build.Step.Run{ remove, copy }) |r| r.addArgs(&.{ "--r-arch", "none" });
     copy.has_side_effects = true;
     return .{ .remove = remove, .copy = copy };
+}
+
+fn vendorExe(ctx: *Ctx) *std.Build.Step.Compile {
+    const b = ctx.b;
+    return b.addExecutable(.{ .name = "vendor", .root_module = b.createModule(.{
+        .root_source_file = b.path("zigbuild/tools/vendor.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+}
+
+/// The conda build on aarch64 Windows (W19-OMP b): libomp.dll copied
+/// from Library/bin into R_HOME/bin, beside R.dll, which imports it where
+/// R has OpenMP. CRAN's bin/R.exe adds nothing to PATH, so without the
+/// copy R does not start from an env that is not activated (0xC0000135),
+/// which works today through Rfe; the standalone tree has the copy from
+/// vendorSteps. win-64 keeps Rfe, which puts Library/bin on PATH. The
+/// file is then the package's (rattler-build packs new files in the
+/// prefix). Null elsewhere.
+fn condaOmpStep(ctx: *Ctx) ?*std.Build.Step.Run {
+    if (!ctx.prefix_is_env or ctx.t.os != .windows or ctx.t.r_arch.len != 0 or !ctx.openmp) return null;
+    const run = ctx.b.addRunArtifact(vendorExe(ctx));
+    run.setName("vendor omp: libomp.dll into R_HOME/bin (aarch64 Windows conda build)");
+    run.addArgs(&.{ "omp", ctx.prefix, ctx.conda, "--os", "windows", "--r-arch", "none" });
+    run.has_side_effects = true;
+    return run;
 }
 
 fn joinSpace(b: *std.Build, items: []const []const u8) []const u8 {
@@ -6885,7 +6552,7 @@ fn zigLibDir(b: *std.Build, io: std.Io) ![]const u8 {
 
 /// zig's local cache, absolute: ZIG_LOCAL_CACHE_DIR, which scripts/env.sh
 /// always sets (zig 0.17's maker reads it too), else <build root>/.zig-cache.
-/// Created if missing (the libc++ mirror goes in it at configure time).
+/// Created if missing.
 fn localCacheDir(b: *std.Build, io: std.Io) ![]const u8 {
     const p = b.graph.environ_map.get("ZIG_LOCAL_CACHE_DIR") orelse rootPath(b, ".zig-cache");
     std.Io.Dir.cwd().createDirPath(io, p) catch {};

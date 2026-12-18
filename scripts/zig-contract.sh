@@ -8,7 +8,7 @@
 . "$(dirname "$0")/env.sh"
 
 if [ "$OS" = windows ]; then
-  export R_TEST_R_BIN="$COMPILE_TREE/$RH/bin/x64/Rscript.exe"
+  export R_TEST_R_BIN="$COMPILE_TREE/$RH/bin$RARCH/Rscript.exe"
 else
   export R_TEST_R_BIN="$COMPILE_TREE/$RH/bin/Rscript"
 fi

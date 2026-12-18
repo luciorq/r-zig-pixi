@@ -80,9 +80,16 @@
 #                 download failed (b16 T6). Its downloads: 2 tries 30 s
 #                 apart, and none after 3 sources in a row failed
 #                 (B16-D29)
+#   --deadline=T  start no row after T, a Unix time in seconds: the rows
+#                 left are reported as "not run" (class deadline), so a
+#                 leg near its job's time limit ends with a report of what
+#                 ran (stress.yaml passes the job's start + its budget;
+#                 backlog N15-26). A row started before T keeps its own
+#                 timeout
 #   --help        print this
 # Environment: STRESS_JOBS (as --jobs), STRESS_TSV (as --tsv), STRESS_CRAN
-# (as --cran), STRESS_CACHE (as --cache), R_ZIG_PKG_BUILDER (auto or make;
+# (as --cran), STRESS_CACHE (as --cache), STRESS_DEADLINE (as --deadline),
+# R_ZIG_PKG_BUILDER (auto or make;
 # the report records it). An option wins over its variable.
 # Downloads of sources: 5 tries, 15, 60, 180 and 300 s apart (B16-D28);
 # --fetch's: 2 tries 30 s apart (B16-D29).
@@ -96,7 +103,8 @@ opt <- function(name, default = NULL) {
 }
 flag <- function(name) isTRUE(opt(name))
 known <- c("skip", "tree", "conda", "out", "jobs", "resume", "keep-path", "trace", "list",
-           "sysdeps", "strict", "help", "libs-smoke", "rust", "tsv", "cran", "build", "cache", "fetch")
+           "sysdeps", "strict", "help", "libs-smoke", "rust", "tsv", "cran", "build", "cache", "fetch",
+           "deadline")
 bad <- setdiff(sub("=.*", "", sub("^--", "", grep("^--", argv, value = TRUE))), known)
 if (length(bad)) stop("unknown option: --", paste(bad, collapse = " --"), " (see --help)", call. = FALSE)
 ca <- commandArgs()                                             # Rscript passes --file=FILE (r-zig before build 14: -f FILE)
@@ -111,6 +119,12 @@ if (flag("help")) {
   quit(status = 0)
 }
 t_start <- Sys.time()
+# --deadline (N15-26): no row starts after it
+deadline <- opt("deadline", Sys.getenv("STRESS_DEADLINE"))
+deadline <- if (isTRUE(deadline) || !nzchar(deadline)) NULL else {
+  if (!grepl("^[0-9]+$", deadline)) stop("--deadline takes a Unix time in seconds, not ", deadline, call. = FALSE)
+  as.POSIXct(as.numeric(deadline), origin = "1970-01-01", tz = "UTC")
+}
 words <- function(x) { x <- unlist(strsplit(x, "[[:space:],]+")); x[nzchar(x) & x != "-"] }
 # JSON and Markdown table cells, for the reports
 js <- function(x) {
@@ -136,11 +150,11 @@ if (flag("tree") && !is.null(conda)) stop("--tree and --conda: choose one", call
 # Library/zig-libs) that the zig-* packages install into (rzig's
 # target.zigLibs; b16 T9: every OS)
 zig_triple <- paste0(arch, switch(os, linux = "-linux-gnu", macos = "-macos", "-windows-gnu"))
-# R_ZIG_ENV_LIBS (rzig's envlibs.zig, the onoff rule; linux: or
-# R_ZIG_SYSTEM_LIBS): unix compiles as through build 15, no zig-libs, and
-# linux C++ with libstdc++; expect keys with +envlibs apply (b16 T9)
+# R_ZIG_ENV_LIBS (rzig's envlibs.zig, the onoff rule): unix compiles as
+# through build 15, no zig-libs, and linux C++ with libstdc++; expect keys
+# with +envlibs apply (b16 T9)
 on_switch <- function(v) tolower(Sys.getenv(v)) %in% c("1", "true", "yes")
-envlibs <- !win && (on_switch("R_ZIG_ENV_LIBS") || (os == "linux" && on_switch("R_ZIG_SYSTEM_LIBS")))
+envlibs <- !win && on_switch("R_ZIG_ENV_LIBS")
 # conda's name for this R's platform: the --conda env's, and the one the
 # libraries env must have
 subdir <- switch(paste(os, arch), "linux x86_64" = "linux-64", "linux aarch64" = "linux-aarch64",
@@ -185,6 +199,9 @@ if (length(unknown)) stop("not in ", tsv, ": ", paste(unknown, collapse = " "), 
 rows <- tab[!is.null(fetch) | vapply(tab$oses, on_this, NA), ]
 if (length(targets_arg) && !"all" %in% targets_arg) rows <- rows[named(rows, targets_arg), ]
 rows <- rows[!named(rows, skip), ]
+# the list's rows tagged cxx (every row, selected or not): the packages
+# cxxmix's smoke loads into one R process (smoke/cxxmix.R; backlog N15-12)
+Sys.setenv(STRESS_CXX_PKGS = paste(unique(tab$name[vapply(tab$tags, function(t) "cxx" %in% on_os(t), NA)]), collapse = " "))
 # rows tagged rustup build Rust from source with a Rust from outside the
 # libraries env (conda-forge's Windows rustc is an MSVC host, b15-langs
 # F15): only with --rust
@@ -541,7 +558,11 @@ if (!is.null(conda) && !in_ws) {
   # reports them as sysdeps missing from the env, as the tree's run does.
   # Only when the libraries env is the stress env: another env does not
   # say what conda-forge has for the platform, so all sysdeps stay.
+  # zig-* packages stay whatever the stress env has: they come from
+  # universe, which this env lists, and the stress env has them on every
+  # OS (pixi.toml; linux and macOS since wave 19, W19-ZL)
   absent <- if (nzchar(libs) && dir.exists(libs) && basename(libs) == "stress") setdiff(needed, env_pkgs(libs)) else character()
+  absent <- absent[!startsWith(absent, "zig-")]
   if (length(absent)) message("stress: not in the stress env (", libs, ") for ", subdir, ", so not in the conda env: ",
                               paste(absent, collapse = " "))
   deps <- unique(c("r-zig-slim", "r-zig-toolchain", "pkg-config",
@@ -672,7 +693,7 @@ Sys.setenv(CARGO_HOME = file.path(out, "cargo-home"))
 # rzig's own cache is outside the run directory, where cache.zig puts it
 # (an empty variable counts as unset; with no cache home, zig's global
 # cache). The run removes at its end what it added there (V8's archive
-# copy on macOS, a libc++ mirror per zig), never an older entry.
+# copy on macOS), never an older entry.
 cache_home <- c(Sys.getenv("XDG_CACHE_HOME"), if (win) Sys.getenv("LOCALAPPDATA"),
                 if (nzchar(Sys.getenv("HOME"))) file.path(Sys.getenv("HOME"), ".cache"), Sys.getenv("ZIG_GLOBAL_CACHE_DIR"))
 rzig_cache <- file.path(chartr("\\", "/", cache_home[nzchar(cache_home)][1]), "r-zig")
@@ -700,7 +721,8 @@ if (win && nzchar(envdir)) Sys.setenv(R_TOOLS_SOFT = if (nzchar(zig_libs)) zig_l
 if (nzchar(zig_libs) && win) Sys.setenv(LOCAL_SOFT = zig_libs)
 if (nzchar(zig_libs) && dist == "tree" && !win) {
   # unix: R CMD's etc/Rcmd_environ puts R's own zig-libs' .pc files first
-  # and keeps this order after them (":"); never PKG_CONFIG_LIBDIR
+  # and keeps this order after them (":"); PKG_CONFIG_LIBDIR is
+  # Rcmd_environ's (R's prefix and R_ZIG_EXTRA_ENV's, w18 M3), not set here
   pcp <- Sys.getenv("PKG_CONFIG_PATH")
   Sys.setenv(PKG_CONFIG_PATH = paste(c(file.path(zig_libs, "lib/pkgconfig"), if (nzchar(pcp)) pcp), collapse = ":"))
 }
@@ -767,7 +789,6 @@ zig <- local({
   Sys.setenv(RZIG_PRINT_ARGV = "1")
   x <- tryCatch(suppressWarnings(system2(prog, "--version", stdout = TRUE, stderr = FALSE)), error = function(e) character())
   if (is.na(old)) Sys.unsetenv("RZIG_PRINT_ARGV") else Sys.setenv(RZIG_PRINT_ARGV = old)
-  x <- x[!startsWith(x, "ZIG_LIB_DIR=")]
   if (length(x) >= 3 && identical(x[2:3], c("-m", "ziglang"))) x[1:3] else
     if (length(x) && !is.na(x[1]) && nzchar(x[1])) x[1] else Sys.getenv("ZIG_BIN", Sys.which("zig"))
 })
@@ -812,6 +833,7 @@ info <- list(
   sysdeps_missing = paste(sysdeps_missing, collapse = " "), tsv = tsv, out = out, rzig_cache = rzig_cache,
   rzig_cache_removed = "", libs_smoke = "", args = paste(argv, collapse = " "), minutes = 0, finished = FALSE,
   not_run = "", error = "",
+  deadline = if (is.null(deadline)) "" else format(deadline, "%Y-%m-%d %H:%M:%S %Z", tz = "UTC"),
   # where the sources came from (b16 T5/T6): CRAN (--cran), this R's
   # Bioconductor, the cache (--cache) and the index's source; --build's
   # directory
@@ -893,7 +915,10 @@ write_report <- function(final = FALSE) {
           if (nzchar(info$libs_smoke)) sprintf("libs smoke (`logs/libs-smoke.log`): %s.", info$libs_smoke),
           if (nzchar(info$error)) c("", sprintf("**The harness stopped: %s**", cell(info$error))), "",
           sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)),
-          if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)))
+          if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)),
+          if (any(res$class == "deadline")) c("", sprintf("Not run (the deadline %s passed, --deadline): %d of %d items: %s.", info$deadline,
+                                                         sum(res$class == "deadline"), nrow(items),
+                                                         paste(res$package[res$class == "deadline"], collapse = " "))))
   # the zig-libs column on every OS (b16 T9: unix zig-libs)
   if (nrow(tg)) md <- c(md, "", "| package | group | status | class | expect | min | MB | zig-libs | first error |",
     "|---|---|---|---|---|---|---|---|---|",
@@ -1080,6 +1105,14 @@ for (i in seq_len(nrow(items))) {
   serial <- FALSE                                             # B16-D53: set when only the serial retry installed it
   if (!is.null(cache)) rec$source <- ""                       # b16 T6: cache, download, reused or local
   if (!is.null(bin)) rec$binary <- ""                         # b16 T5: the file, or why there is none
+  if (!is.null(deadline) && Sys.time() >= deadline) {           # N15-26: the rest is reported, not started
+    rec$status <- "not run"; rec$class <- "deadline"
+    rec$first_error <- sprintf("not started: the run's deadline (--deadline) %s passed", info$deadline)
+    message(sprintf("[%d/%d] %s: not run (deadline)", i, nrow(items), it$package))
+    results[[i]] <- rec
+    write_report()
+    next
+  }
   rz <- if (it$target && !envlibs) row_zig(it$name) else character()
   if (length(intersect(rz, sysdeps_missing))) rec$expect <- "?"
   rec <- tryCatch({
@@ -1250,6 +1283,7 @@ for (i in seq_len(nrow(items))) {
 ls_ref <- opt("libs-smoke")
 if (!is.null(ls_ref)) info$libs_smoke <- tryCatch({
   if (isTRUE(ls_ref)) ls_ref <- "main"
+  if (!is.null(deadline) && Sys.time() >= deadline) stop("the run's deadline (--deadline) passed")
   ok <- vapply(results, function(r) if (r$status %in% oks) r$package else "", "")
   pk <- intersect(c("sf", "terra", "gdalraster", "s2"), ok)
   if (!length(pk)) stop("none of sf, terra, gdalraster, s2 installed and passed in this run")
@@ -1266,7 +1300,7 @@ if (!is.null(ls_ref)) info$libs_smoke <- tryCatch({
 }, error = function(e) paste("not run:", conditionMessage(e)))
 
 # what the run added to rzig's cache, and the cache itself if the run made
-# it; unlink() removes a symlink (the libc++ mirror's), not what it points to
+# it
 added <- setdiff(list.files(rzig_cache, all.files = TRUE, no.. = TRUE), rzig_cache_old)
 unlink(c(file.path(rzig_cache, added), if (!rzig_cache_had) rzig_cache), recursive = TRUE)
 info$rzig_cache_removed <- paste(added, collapse = " ")

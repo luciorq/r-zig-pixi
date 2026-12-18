@@ -1,0 +1,49 @@
+# runtime_manifest's expect file for Windows trees
+# (zigbuild/tools/runtime_manifest.zig; scripts/verify-tree.sh runs it).
+# The system DLLs a PE file of the tree may import: API sets, and
+# System32's. Never the VC++ runtime (vcruntime140*, msvcp140*,
+# vcomp140, concrt140): Windows does not ship it, so a tree whose binary
+# imports it must hold its own copy (b15-blas F32).
+host api-ms-win-*
+host ext-ms-*
+host KERNEL32.dll
+host ntdll.dll
+host ADVAPI32.dll
+host USER32.dll
+host GDI32.dll
+host SHELL32.dll
+host ole32.dll
+host OLEAUT32.dll
+host comdlg32.dll
+host COMCTL32.dll
+host MSIMG32.dll
+host VERSION.dll
+host WINMM.dll
+host IMM32.dll
+host WS2_32.dll
+host WININET.dll
+host WINHTTP.dll
+host CRYPT32.dll
+host bcrypt.dll
+host Secur32.dll
+host IPHLPAPI.dll
+host Normaliz.dll
+host WLDAP32.dll
+host USERENV.dll
+host SHLWAPI.dll
+host dwrite.dll
+host gdiplus.dll
+host msvcrt.dll
+host DNSAPI.dll
+host RPCRT4.dll
+host PSAPI.DLL
+# conda-forge tk 8.6's tcl86t.dll (the full variant's R_HOME/Tcl/bin)
+host NETAPI32.dll */Tcl/bin/tcl86t.dll
+# R_HOME/bin/x64 (x86_64) and R_HOME/bin (aarch64, no sub-architecture):
+# the directory of R's executables, where the build's vendor step copies
+# conda's DLLs; R_HOME/Tcl/bin: the Tcl/Tk DLLs
+search Library/lib/R/bin/x64
+search Library/lib/R/bin
+search Library/lib/R/Tcl/bin
+# a conda env: conda's DLLs, on PATH in an activated env
+search Library/bin

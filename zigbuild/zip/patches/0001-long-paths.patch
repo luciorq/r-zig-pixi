@@ -1,0 +1,328 @@
+Info-ZIP zip 3.0 for Windows: paths past MAX_PATH
+
+zip for Windows handed each name to Windows as it came, and Windows'
+file calls take a path of MAX_PATH (260) characters or more only in its
+\\?\ form, unless the program is longPathAware (r-zig's zip.exe is) and
+the system's LongPathsEnabled is set (Windows' default is not). `zip -r
+-q t.zip target` exited 0 without the file in a 279-character directory
+of target, with the setting on (b15-native F55); FSusesLocalTime[W]()
+took a relative name's root from GetFullPathName()'s MAX_PATH buffer,
+which such a name leaves unset.
+
+With this patch a name whose absolute form has MAX_PATH less 12
+characters or more goes to Windows in its \\?\ form (rz_long_path[w](),
+zigbuild/winpath/longpath.zig), as busybox-w32's patch 0004 does, with
+the setting off or on, in the calls `zip -r` makes on a tree: the
+directory search (OpenDirScan[W]()), the existence check of a name
+(wild_recurse[w]()), stat, its times and attributes
+(zstat_zipwin32[w](), GetFileMode[W]()) and the open of a file to read
+(zipup()); FSusesLocalTime[W]() takes the root of such a name from its
+whole absolute form. Shorter names go as before, so an archive of a
+tree of short paths has the same bytes as without the patch. The names
+zip stores are the ones it was given and found, as before. Not changed:
+the archive and its temporary file at a long path, the NTFS security
+descriptor (without -X: ZipGetVolumeCaps() keeps a MAX_PATH root), the
+archive bit (-o, -AS, -AC) and the 8.3 lookups of the UTF-8 name
+conversion, at a long path.
+
+Applied by zigbuild/zip/build.zig (zigbuild/patcher/patch.zig) to the
+release tarball for Windows. r-zig, 2026-12-14.
+
+--- a/win32/win32.c
++++ b/win32/win32.c
+@@ -35,6 +35,13 @@
+ #endif
+ #include "../win32/win32zip.h"
+ 
++/* r-zig: the \\?\ form of a path past MAX_PATH, from malloc, else NULL
++   (zigbuild/winpath/longpath.zig) */
++char *rz_long_path(const char *path);
++wchar_t *rz_long_pathw(const wchar_t *path);
++char *rz_full_path(const char *path);
++wchar_t *rz_full_pathw(const wchar_t *path);
++
+ #define A_RONLY    0x01
+ #define A_HIDDEN   0x02
+ #define A_SYSTEM   0x04
+@@ -166,7 +173,12 @@
+   name = ansi_name;
+ #endif
+ 
+-  dwAttr = GetFileAttributes(name);
++  /* r-zig: and past MAX_PATH */
++  {
++    char *lpath = rz_long_path(name);
++    dwAttr = GetFileAttributes(lpath ? lpath : name);
++    free(lpath);
++  }
+   if ( dwAttr == 0xFFFFFFFF ) {
+     zipwarn("reading file attributes failed: ", name);
+     /*
+@@ -194,7 +206,12 @@
+   namew = ansi_namew;
+ #endif
+ 
+-  dwAttr = GetFileAttributesW(namew);
++  /* r-zig: and past MAX_PATH */
++  {
++    wchar_t *lpathw = rz_long_pathw(namew);
++    dwAttr = GetFileAttributesW(lpathw ? lpathw : namew);
++    free(lpathw);
++  }
+   if ( dwAttr == 0xFFFFFFFF ) {
+     char *name = wchar_to_local_string(namew);
+     zipwarn("reading file attributes failed: ", name);
+@@ -269,9 +286,19 @@
+ 
+     if (isalpha((uch)path[0]) && (path[1] == ':'))
+         tmp0 = (char *)path;
++    else if (GetFullPathName(path, MAX_PATH, tmp1, &tmp0) < MAX_PATH)
++        tmp0 = &tmp1[0];
+     else
+     {
+-        GetFullPathName(path, MAX_PATH, tmp1, &tmp0);
++        /* r-zig: the root of an absolute path past MAX_PATH, which
++           tmp1 has no room for */
++        char *full = rz_full_path(path);
++        tmp1[0] = '\0';
++        if (full) {
++            strncpy(tmp1, full, 3);
++            tmp1[3] = '\0';
++            free(full);
++        }
+         tmp0 = &tmp1[0];
+     }
+     strncpy(rootPathName, tmp0, 3);   /* Build the root path name, */
+@@ -306,9 +333,19 @@
+ 
+     if (iswalpha(path[0]) && (path[1] == (wchar_t)':'))
+         tmp0 = (wchar_t *)path;
++    else if (GetFullPathNameW(path, MAX_PATH, tmp1, &tmp0) < MAX_PATH)
++        tmp0 = &tmp1[0];
+     else
+     {
+-        GetFullPathNameW(path, MAX_PATH, tmp1, &tmp0);
++        /* r-zig: the root of an absolute path past MAX_PATH, which
++           tmp1 has no room for */
++        wchar_t *full = rz_full_pathw(path);
++        tmp1[0] = (wchar_t)'\0';
++        if (full) {
++            wcsncpy(tmp1, full, 3);
++            tmp1[3] = (wchar_t)'\0';
++            free(full);
++        }
+         tmp0 = &tmp1[0];
+     }
+     wcsncpy(rootPathName, tmp0, 3);   /* Build the root path name, */
+@@ -787,16 +824,19 @@
+  * detects the case and fills in reasonable values.  Otherwise we get    *
+  * effects like failure to extract to a root dir because it's not found. */
+ 
++/* r-zig: zstat_zipwin32()'s stat, times and attributes past MAX_PATH
++   too: stat_path() gets path's \\?\ form as lpath (zstat_zipwin32(),
++   below; FSusesLocalTime() keeps path) */
+ #ifdef LARGE_FILE_SUPPORT         /* E. Gordon 9/12/03 */
+- int zstat_zipwin32(const char *path, z_stat *buf)
++ local int stat_path(const char *path, const char *lpath, z_stat *buf)
+ #else
+- int zstat_zipwin32(const char *path, struct stat *buf)
++ local int stat_path(const char *path, const char *lpath, struct stat *buf)
+ #endif
+ {
+ # ifdef LARGE_FILE_SUPPORT         /* E. Gordon 9/12/03 */
+-    if (!zstat(path, buf))
++    if (!zstat(lpath, buf))
+ # else
+-    if (!stat(path, buf))
++    if (!stat(lpath, buf))
+ # endif
+     {
+ #ifdef NT_TZBUG_WORKAROUND
+@@ -810,7 +850,7 @@
+         OemToAnsi(path, ansi_path);
+ #       define Ansi_Path  ansi_path
+ #else
+-#       define Ansi_Path  path
++#       define Ansi_Path  lpath
+ #endif
+ 
+         Trace((stdout, "stat(%s) finds modtime %08lx\n", path, buf->st_mtime));
+@@ -871,7 +911,7 @@
+         OemToAnsi(path, ansi_path);
+ #       define Ansi_Path  ansi_path
+ #else
+-#       define Ansi_Path  path
++#       define Ansi_Path  lpath
+ #endif
+ 
+         flags = GetFileAttributes(Ansi_Path);
+@@ -900,12 +940,26 @@
+     return -1;
+ }
+ 
++#ifdef LARGE_FILE_SUPPORT         /* E. Gordon 9/12/03 */
++ int zstat_zipwin32(const char *path, z_stat *buf)
++#else
++ int zstat_zipwin32(const char *path, struct stat *buf)
++#endif
++{
++    char *lpath = rz_long_path(path);
++    int r = stat_path(path, lpath ? lpath : path, buf);
++
++    free(lpath);
++    return r;
++}
++
+ 
+ # ifdef UNICODE_SUPPORT
+ 
+-int zstat_zipwin32w(const wchar_t *pathw, zw_stat *buf)
++/* r-zig: as stat_path() */
++local int stat_pathw(const wchar_t *pathw, const wchar_t *lpathw, zw_stat *buf)
+ {
+-    if (!zwstat(pathw, buf))
++    if (!zwstat(lpathw, buf))
+     {
+ #ifdef NT_TZBUG_WORKAROUND
+         /* stat was successful, now redo the time-stamp fetches */
+@@ -918,7 +972,7 @@
+         OemToAnsi(path, ansi_path);
+ #       define Ansi_Path  ansi_path
+ #else
+-#       define Ansi_Path  pathw
++#       define Ansi_Path  lpathw
+ #endif
+ 
+         Trace((stdout, "stat(%s) finds modtime %08lx\n", pathw, buf->st_mtime));
+@@ -979,7 +1033,7 @@
+         OemToAnsi(path, ansi_path);
+ #       define Ansi_Path  ansi_path
+ #else
+-#       define Ansi_Path  pathw
++#       define Ansi_Path  lpathw
+ #endif
+ 
+         flags = GetFileAttributesW(Ansi_Path);
+@@ -1008,6 +1062,15 @@
+     return -1;
+ }
+ 
++int zstat_zipwin32w(const wchar_t *pathw, zw_stat *buf)
++{
++    wchar_t *lpathw = rz_long_pathw(pathw);
++    int r = stat_pathw(pathw, lpathw ? lpathw : pathw, buf);
++
++    free(lpathw);
++    return r;
++}
++
+ # endif
+ 
+ 
+--- a/win32/win32zip.c
++++ b/win32/win32zip.c
+@@ -59,6 +59,11 @@
+ #include "../win32/win32zip.h"
+ #include "../win32/nt.h"
+ 
++/* r-zig: the \\?\ form of a path past MAX_PATH, from malloc, else NULL
++   (zigbuild/winpath/longpath.zig) */
++char *rz_long_path(const char *path);
++wchar_t *rz_long_pathw(const wchar_t *path);
++
+ /* Local functions */
+ local zDIRSCAN        * OpenDirScan      OF((ZCONST char *n));
+ local struct zdirscan * GetNextDirEntry  OF((zDIRSCAN *d));
+@@ -135,7 +140,10 @@
+   }
+   qw[i] = (wchar_t)'\0';
+ 
+-  dw->d_hFindFile = FindFirstFileW(pw, &dw->d_fdw);
++  /* r-zig: and past MAX_PATH */
++  qw = rz_long_pathw(pw);
++  dw->d_hFindFile = FindFirstFileW(qw ? qw : pw, &dw->d_fdw);
++  free((zvoid *)qw);
+   free((zvoid *)pw);
+ 
+   if (dw->d_hFindFile == INVALID_HANDLE_VALUE)
+@@ -174,7 +182,10 @@
+ #if defined(__RSXNT__)  /* RSXNT/EMX C rtl uses OEM charset */
+   OemToAnsi(p, p);
+ #endif
+-  d->d_hFindFile = FindFirstFile(p, &d->d_fd);
++  /* r-zig: and past MAX_PATH */
++  q = rz_long_path(p);
++  d->d_hFindFile = FindFirstFile(q ? q : p, &d->d_fd);
++  free((zvoid *)q);
+   free((zvoid *)p);
+ 
+   if (d->d_hFindFile == INVALID_HANDLE_VALUE)
+@@ -773,7 +784,12 @@
+     int amatch = 0, e = ZE_MISS;
+ 
+     if (!isshexpw(wildtail)) {
+-        if (GetFileAttributesW(whole) != 0xFFFFFFFF) {    /* file exists? */
++        /* r-zig: and past MAX_PATH */
++        wchar_t *lwhole = rz_long_pathw(whole);
++        DWORD attrs = GetFileAttributesW(lwhole ? lwhole : whole);
++
++        free(lwhole);
++        if (attrs != 0xFFFFFFFF) {    /* file exists? */
+ #if defined(__RSXNT__)  /* RSXNT/EMX C rtl uses OEM charset */
+             CharToOemW(whole, whole);
+ #endif
+@@ -863,7 +879,12 @@
+     int amatch = 0, e = ZE_MISS;
+ 
+     if (!isshexp(wildtail)) {
+-        if (GetFileAttributes(whole) != 0xFFFFFFFF) {    /* file exists? */
++        /* r-zig: and past MAX_PATH */
++        char *lwhole = rz_long_path(whole);
++        DWORD attrs = GetFileAttributes(lwhole ? lwhole : whole);
++
++        free(lwhole);
++        if (attrs != 0xFFFFFFFF) {    /* file exists? */
+ #if defined(__RSXNT__)  /* RSXNT/EMX C rtl uses OEM charset */
+             AnsiToOem(whole, whole);
+ #endif
+--- a/zipup.c
++++ b/zipup.c
+@@ -22,6 +22,15 @@
+ #include <ctype.h>
+ #include <errno.h>
+ 
++#ifdef WIN32
++/* r-zig: the \\?\ form of a path past MAX_PATH, from malloc, else NULL
++   (zigbuild/winpath/longpath.zig) */
++char *rz_long_path(const char *path);
++# ifdef UNICODE_SUPPORT
++wchar_t *rz_long_pathw(const wchar_t *path);
++# endif
++#endif
++
+ #ifndef UTIL            /* This module contains no code for Zip Utilities */
+ 
+ #include "revision.h"
+@@ -598,11 +607,20 @@
+       else
+ #endif /* CMS_MVS */
+ #if defined(UNICODE_SUPPORT) && defined(WIN32)
++      /* r-zig: and past MAX_PATH */
+       if (!no_win32_wide) {
+-        if ((ifile = zwopen(z->namew, fhow)) == fbad)
++        wchar_t *lnamew = rz_long_pathw(z->namew);
++
++        ifile = zwopen(lnamew ? lnamew : z->namew, fhow);
++        free(lnamew);
++        if (ifile == fbad)
+           return ZE_OPEN;
+       } else {
+-        if ((ifile = zopen(z->name, fhow)) == fbad)
++        char *lname = rz_long_path(z->name);
++
++        ifile = zopen(lname ? lname : z->name, fhow);
++        free(lname);
++        if (ifile == fbad)
+           return ZE_OPEN;
+       }
+ #else

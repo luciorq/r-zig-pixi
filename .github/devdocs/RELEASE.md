@@ -46,7 +46,20 @@ excepted), and that every wheel says the same version.
   both pass on the release code: build-r builds every leg with upstream
   zig, the zig of the standalone archives and wheels (B16-D58), and the
   `full-ci` label also runs conda-zig.yaml, conda-forge zig's gate, which
-  is not optional (b16-ci/PLAN.md).
+  is not optional (b16-ci/PLAN.md). conda-package builds R with upstream
+  zig as well (register M-17): each package with zig-built files names
+  it in `info/licenses/licenses/zig/PROVENANCE.txt` (version, wheel url and
+  sha256, zig-toolchain-core tag).
+- **One epoch per conda build.** scripts/conda-package.sh takes
+  SOURCE_DATE_EPOCH, else the commit's time: rattler-build solves with
+  `--exclude-newer` at that time, so the release dispatch solves as its
+  commit did, and canonicalize-conda (zigbuild/conda/build.zig's finish
+  step) writes it as every time in the packages, which are then the same
+  bytes for the same payload on any host (register M-10). The same step
+  fails a package whose Mach-O files name an absolute path (register
+  M-13; macOS has no rattler-build relink). conda-publish refuses a
+  package with zig-built files whose PROVENANCE.txt does not name
+  upstream zig (M17-2).
 - **The other channels take the run that published conda.** The GitHub
   Release and PyPI are made from that run's artifacts (nothing is
   rebuilt), and PyPI only from a published GitHub Release, whose
@@ -154,7 +167,12 @@ between. R is the dispatch's run id, N the build number.
    with `gh attestation verify <file> -R luciorq/r-zig-pixi
    --signer-workflow luciorq/r-zig-pixi/.github/workflows/release.yaml`,
    not with `--source-ref` or the tag's `--source-digest`; the notes name
-   run R and its commit (final review REL-2).
+   run R and its commit (final review REL-2). The sources tar
+   is written with fixed name order, owners, modes and mtimes (R's
+   commit time), so the same sources give the same bytes (final review
+   N15-29). Attestations made at build time (build.yaml, where the files
+   are made) are to be revisited once stable releases have outside
+   dependents (user, 2026-12-14; REL2-1).
 6. Read the draft: `gh release view v4.6.2-N --json assets --jq '.assets | length'`
    is 6 platforms x (the bases, the recommended archives and the three
    groups, each with its `.sha256`) + 6 x the wheels + 3 (147 with 3

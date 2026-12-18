@@ -108,7 +108,8 @@ smoke = "bash scripts/zig-smoke.sh"
 # make, pak mixed: its embedded cli, lpSolve, pkgcache and yaml through
 # rzig build, keyring and zip through make [phase3-P3-4]; each asserted
 # from its log; Rcpp's evalCpp through R CMD SHLIB, rzig build; + OpenMP),
-# on every OS (Windows: etc/x64/Makeconf and R.exe's CMD dispatcher), with
+# on every OS (Windows: etc/x64/Makeconf, on win-arm64 etc/Makeconf, and
+# R.exe's CMD dispatcher), with
 # the compile tree (compile-tree below): the installed tree and the
 # toolchain tree's openmp/ and build tools; then, on the base with no make
 # on PATH, Rcpp, cpp11's R CMD SHLIB call and pak (feat-shlib-rzig-build).
@@ -153,7 +154,8 @@ package = { cmd = "bash scripts/package-standalone.sh", depends-on = ["install"]
 # compiled with them run
 # with nothing from the build env (unix: env -i, TLS with the shipped CA
 # bundle; Windows: rzig's dry runs, the binutils Makeconf names (rzig's), OpenMP C
-# and Fortran packages loaded with PATH = bin\x64 + System32), and the
+# and Fortran packages loaded with PATH = bin\x64 (win-arm64: bin) +
+# System32), and the
 # install preflight (patch 0009) stops a compiled package with the text
 # of the group it misses, before configure (B26). It needs
 # the group archives dist/R-<ver>-<platform>-{compilers,build-tools,extras}.<ext>
@@ -216,7 +218,8 @@ verify-recommended = "bash scripts/verify-recommended.sh"
 # (Windows .zip), extracted over the base archive. Only archives.
 package-recommended = "bash scripts/package-standalone.sh recommended"
 # Tier 0/1 with an empty environment and only the tree's own programs on
-# PATH (unix: <tree>/bin, strace on linux; Windows: bin\x64 plus
+# PATH (unix: <tree>/bin, strace on linux; Windows: bin\x64, on
+# win-arm64 bin, plus
 # System32): start R, install without compiling, and a compiled package
 # stops in the install preflight with rzig's compilers text (B26). Runs
 # on a copy of the installed tree, the tree that ships, so it needs no
@@ -310,7 +313,7 @@ make = ">=4.4"
 # ==N, not >=N,<N+1: pixi 0.81
 # takes one comparison per build-number (a range is a parse error), and
 # for an integer it is the same. lld-zig is not listed: flang-zig pins
-# its own (`lld-zig ==23.1.5 *_2` in flang-zig 3).
+# its own (`lld-zig ==23.1.5 *_2` in flang-zig 3 and 4, not on macOS in 4).
 # Build 3 (flang-pixi 4302f08, with flang-rt-zig 3, llvm-openmp 3 and
 # lld-zig 2): reproducible outputs on every platform; win-64
 # flang-rt-zig's MinGW CRT objects built in one job with a private
@@ -319,13 +322,21 @@ make = ">=4.4"
 # dev lock on linux-64, osx-arm64, osx-64, win-64 and win-arm64: the
 # toolchain job, rzig-test, build, verify-tree, smoke and pkg-parity
 # (2026-12-13, fl23).
-flang-zig = { version = "==23.1.5", build-number = "==3" }
+# Build 4 (flang-pixi 19ed516, CI 49560880108, with flang-rt-zig 4 and
+# llvm-openmp 4): libomp without host-library probes, flang-zig without
+# lld-zig on macOS (its driver links with Apple's ld), packages
+# canonicalized with zig-toolchain-core v0.3.1 (W19-S3 a).
+# Build 5 (flang-pixi 0a35a50, CI 49848253776, 2026-12-17, with
+# flang-rt-zig 5, llvm-openmp 5 and lld-zig 3): reproducible packages
+# (no .pyc, linux builds without ASLR), the newest CI runners; no
+# compiler change (W19-FL5, the user's 2026-12-17 decision).
+flang-zig = { version = "==23.1.5", build-number = "==5" }
 # flang-rt-zig (since 23.1.1 build 10, so 23.1.5 build 1): static-only (no .so/.dylib) and built with hidden
 # visibility on every platform, so a Fortran package exports only its own
 # symbols instead of re-exporting the whole runtime (~830 on macOS, ~1,240
 # on linux) and -lflang_rt.runtime can only mean the archive. Also ships
 # omp_lib.mod (`use omp_lib`); it requires llvm-openmp 23.1.5 (slim).
-flang-rt-zig = { version = "==23.1.5", build-number = "==3" }
+flang-rt-zig = { version = "==23.1.5", build-number = "==5" }
 # --- portable userland (fetch/extract tools; coreutils are per-target below) ---
 curl = "*"
 # The build tools' sources as noarch packages on universe (b17, B16-D76;
@@ -364,7 +375,7 @@ patch = "*"
 [feature.toolchain.target.linux-64.dependencies]
 uutils-coreutils = "*"
 patchelf = "*"  # rpath rewriting for relocatable installs
-# objdump (verify-tree.sh's glibc ceiling) and strip (the vendored
+# objdump (verify-tree.sh's baseline-CPU disassembly) and strip (the vendored
 # libraries' --strip-debug, build.zig's vendor step) from conda-forge, not
 # the host. Puts bare ld/as/ar/nm on PATH too; nothing calls them: zig
 # links in-process, flang with ld.lld (flang-zig's flang.cfg:
@@ -439,23 +450,27 @@ m2-patch = "*"  # no script here runs patch now (R's series is applied in Zig, b
 uutils-coreutils = "*"
 
 # --- core libraries R links against in every variant ---
-# Windows: conda-forge's shared libraries. linux and macOS (wave 17
-# prototype, "one R, no conda-forge library"): libs-zig-pixi's static
-# zig-* archives (universe), in <env>/zig-libs/<triple>; build.zig links
-# them by path (zigLibs).
+# One R on every OS (wave 17 unix, wave 18 Windows): libs-zig-pixi's
+# static zig-* archives (universe), in <env>/zig-libs/<triple> (Windows
+# <env>/Library/zig-libs/<triple>); build.zig links them by path
+# (zigLibs). Windows: zig-libiconv is Riconv.dll's (WIN-1 b), R.dll
+# links zstd in every variant (E2); xz stays for its xz.exe (scripts),
+# R links none of conda-forge's.
 [feature.r-libs.target.win.dependencies]
-zlib = "*"
-bzip2 = "*"
+zig-zlib = { version = "*", build = "zig_*" }
+zig-bzip2 = { version = "*", build = "zig_*" }
+zig-xz = { version = "*", build = "zig_*" }
+zig-zstd = { version = "*", build = "zig_*" }
+zig-pcre2 = { version = "10.47.*", build = "zig_*" }
+zig-libiconv = { version = "*", build = "zig_*" }
+zig-libcurl = { version = "*", build = "zig_*" }
 xz = "*"
-liblzma-devel = "*"
-pcre2 = "10.47.*"  # mirrors recipe/variants.yaml (conda-forge's global pin)
-libcurl = "*"
-# zstd: R.dll links -lzstd (WIN_R_DLL_LIBS) in every variant. Listed so
-# R's own link inputs do not depend on the toolchain's closure (on
-# Windows libcurl does not bring it).
-zstd = "*"
 
 [feature.r-libs.target.unix.dependencies]
+# the Mozilla bundle a unix tree ships as ssl/cacert.pem (build.zig's
+# installEnvRuntime; patch 0011's R_ZIG_CA_BUNDLE): named, not left to
+# openssl's dependency (w18 D8 c; the recipe's run list has it too)
+ca-certificates = "*"
 zig-zlib = { version = "*", build = "zig_*" }
 zig-bzip2 = { version = "*", build = "zig_*" }
 zig-xz = { version = "*", build = "zig_*" }
@@ -478,9 +493,9 @@ tzdata = "*"
 # variables only (the C fallback of __kmp_invoke_microtask, where zig's
 # build has the assembly one): data.table's sort crashed
 # (feat-win-arm64/PLAN.md). The build string selects ours (universe is
-# also the first channel, see [workspace]), and its `_3` the build
+# also the first channel, see [workspace]), and its `_4` the build
 # number, as flang-rt-zig's pin. recipe/recipe.yaml pins the same.
-llvm-openmp = { version = "==23.1.5", build = "zig_*_3" }
+llvm-openmp = { version = "==23.1.5", build = "zig_*_5" }
 # The fonts R's own devices draw sans, serif and mono in, on every OS
 # (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
 # (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
@@ -489,12 +504,10 @@ llvm-openmp = { version = "==23.1.5", build = "zig_*_3" }
 # in minimal (B16-D43).
 zig-font-ttf-liberation = { version = "==2.1.5", build = "zig_*" }
 # --- headless graphics: cairo + png only in slim ---
-# cairo, pango and harfbuzz: unix only ([feature.slim.target.unix]).
-# Windows builds its cairo (zigbuild/cairo.zig) against pixman
-# ([feature.slim.target.win]): conda-forge has none of the three for
-# win-arm64, and R's Windows device has no pango.
-# glib, expat, fontconfig and freetype: unix only
-# ([feature.slim.target.unix]).
+# One cairo device on every OS: libs-zig-pixi's static zig-cairo,
+# zig-pango and their closure (harfbuzz, fontconfig, freetype, glib, ...),
+# on unix for R's cairo.so ([feature.slim.target.unix]), on Windows for
+# winCairo.dll ([feature.slim.target.win]; wave 18, patch 0025).
 
 [feature.slim.target.unix.dependencies]
 # wave 17 prototype: libs-zig-pixi's static archives (universe) for ICU,
@@ -520,8 +533,6 @@ zig-libxml2 = { version = "*", build = "zig_*" }
 # configure takes it when present), as libxml2 above.
 zig-libuv = { version = "*", build = "zig_*" }
 
-# pixman: cairo's, which R's build compiles for winCairo.dll
-# (zigbuild/cairo.zig) with the env's libpng and zlib.
 # Windows slim has slim's libraries only (2026-11-14): tk comes with
 # feature.tcltk and libjpeg-turbo/libtiff with feature.img-formats, in
 # the full envs, as on unix. No gettext on Windows in any variant: R's
@@ -531,14 +542,24 @@ zig-libuv = { version = "*", build = "zig_*" }
 # (minimal-deny.txt), and packages get the toolchain group's pkgconf
 # (build.zig's Rcmd_environ).
 [feature.slim.target.win.dependencies]
-icu = "*"
-libdeflate = "*"  # faster lazyload compression; was only transitive via libtiff
-libpng = "*"
-pixman = "*"
+# one R (wave 18): ICU (collation-only data in R.dll), libdeflate, libpng
+# as unix's
+zig-icu = { version = "78.3.*", build = "zig_*" }
+zig-libdeflate = { version = "*", build = "zig_*" }
+zig-libpng = { version = "*", build = "zig_*" }
+# libxml2 for packages (CRAN xml2), as unix's; R links none
+zig-libxml2 = { version = "*", build = "zig_*" }
 pkg-config = "*"
 # libuv for packages (CRAN fs's configure.win asks pkg-config for it), as
 # unix's zig-libuv above; R links none (D8)
 zig-libuv = { version = "*", build = "zig_*" }
+# winCairo.dll (wave 18, W18-U1 a): libs-zig-pixi's static zig-cairo and
+# zig-pango, text through pango and fontconfig as on unix (patch 0025);
+# their closure (harfbuzz, fontconfig, freetype, glib, fribidi, pixman,
+# libpng, zlib, expat, brotli, bzip2, pcre2, libffi) comes as their
+# dependencies. build.zig links them by path (linkWinZigCairo).
+zig-cairo = { version = "*", build = "zig_*" }
+zig-pango = { version = "*", build = "zig_*" }
 
 # --- optional capabilities (compile-time: only via the 'full' environment) ---
 
@@ -612,11 +633,13 @@ openblas = "0.3.33.*"
 [feature.openblas.activation.env]
 R_ZIG_BLAS = "openblas"
 
-# --- "minimal": the Python-wheel variant ------------------------------------
+# --- "minimal": the macOS and Windows Python-wheel variant -------------------
 # Smaller than slim: no cairo/png (so no pango/harfbuzz/fontconfig/freetype/
 # glib/X11 closure) and no ICU (collation falls back to the C library). It
-# also drops OpenMP, because libomp inside a Python process conflicts with
-# the libgomp/libomp that numpy/scipy/torch wheels bring. libdeflate is
+# also drops OpenMP, because R's libomp inside a Python process conflicts
+# with the LLVM libomp that macOS torch/scikit-learn wheels bundle (measured,
+# .github/devdocs/b18-wheel-blas/PLAN.md WHEEL-1; linux wheels bring libgomp, which coexists, so the linux
+# wheels wrap slim with OpenMP: [feature.wheel]). libdeflate is
 # dropped too (lazy-load compression falls back to zlib). What remains is
 # only what R's configure requires: pcre2, libcurl, zlib/bzip2/xz (plus
 # libiconv, see below). pdf()/postscript() still work;
@@ -645,7 +668,7 @@ R_ZIG_BLAS = "openblas"
 # slim (the toolchain feature), and zstd for R.dll's -lzstd (r-libs). The
 # wheel ([feature.wheel]) is on Windows too since b13-env-ci (L2).
 #
-# The wheels (`pixi run -e wheel wheel`) wrap this variant's standalone
+# The macOS and Windows wheels (`pixi run -e wheel wheel`) wrap this variant's standalone
 # tree: r-zig is the tree. The runtime compiler for install.packages() is
 # the PyPI `ziglang` package (the same zig 0.17 as this env's: 0.17.1 on conda-forge and PyPI),
 # which the r-zig-compilers wheel requires (feat-standalone-toolchain
@@ -666,14 +689,15 @@ minimal-check = "bash scripts/check-minimal.sh"
 # Wheel assembly + test: only Python (stdlib zipfile/hashlib, venv, pip).
 # Not the build env: python's own closure (readline, tk, sqlite, ...)
 # has no business being visible to R's configure. Six wheels, as the
-# conda packages (B29 a; b15-wheel W4, W6): r-zig from the minimal
-# build's installed, vendored tree (`pixi run -e minimal build`),
-# dist/minimal/R-<ver>-zig, with rzig; r-zig-build-tools from the
+# conda packages (B29 a; b15-wheel W4, W6): r-zig from the wheel
+# variant's installed, vendored tree (R_BUILD_VARIANT: slim on linux,
+# `pixi run build`, dist/slim/R-<ver>-zig; minimal on macOS and Windows,
+# `pixi run -e minimal build`, dist/minimal/R-<ver>-zig), with rzig; r-zig-build-tools from the
 # toolchain tree's usr/, GNU make and zip (Windows: also busybox-w32,
 # r-zig's applet launcher and cygpath, pkgconf; b15-native WD11, ND-10)
 # (`pixi run -e minimal toolchain`), dist/toolchain/R-<ver>-zig;
 # r-zig-recommended from
-# dist/recommended/minimal/R-<ver>-zig (`pixi run -e minimal
+# dist/recommended/<variant>/R-<ver>-zig (`pixi run [-e minimal]
 # recommended`); r-zig-compilers (it requires ziglang; linux: libstdc++'s
 # headers), r-zig-extras (it requires PyPI's cmake) and r-zig-toolchain
 # (the three groups) hold no file. Version <R>.post<build> (the recipe's
@@ -688,6 +712,15 @@ platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-
 [feature.wheel.activation.env]
 R_VERSION = "4.6.2"
 R_BUILD_VARIANT = "minimal"
+
+# linux wheels wrap slim, OpenMP on (WHEEL-1, user 2026-12-14): the pip
+# ecosystem's OpenMP on linux is libgomp (torch, scikit-learn), which
+# coexists with R's libomp in one Python process. macOS and Windows stay
+# minimal: on macOS torch and scikit-learn each bundle an LLVM libomp, and
+# a second LLVM runtime in the process aborts (OMP Error #15) or crashes
+# (.github/devdocs/b18-wheel-blas/PLAN.md, WHEEL-1 result).
+[feature.wheel.target.linux.activation.env]
+R_BUILD_VARIANT = "slim"
 
 [feature.wheel.dependencies]
 python = ">=3.9"
@@ -736,17 +769,9 @@ python = ">=3.9"
 # -c: rattler-build does not read the workspace channels; `universe`
 # first, as in [workspace] (strict priority), for flang-zig, flang-rt-zig,
 # lld-zig and the zig_* llvm-openmp on every platform.
-# rm: every build starts from an empty dist/conda, as CI's does. Two
-# leftovers made a local rebuild silently test or ship old bits:
-# rattler-build restores the staging output (the R build) from
-# dist/conda/build_cache under a key that does not hash the recipe's
-# `path:` sources (scripts/, zigbuild/, build.zig), so a rebuild after
-# editing them reused the old build (2026-09-30); and it indexes
-# dist/conda as it starts and lists a package only under a file name
-# the index lacks, so a rebuild with the same build string kept the old
-# package's sha256, and a package's test (and any env made from
-# dist/conda) installed the old r-zig-slim from the rattler cache
-# (kappa, 2026-10-11). The cost: every build downloads R's sources.
+# rm: every build starts from an empty dist/conda (scripts/conda-package.sh
+# says why; the staging cache's key ignores the recipe's `path:` sources,
+# register ZT-165, so this is the build-cache delete of register M-10).
 # No -m: rattler-build reads recipe/variants.yaml by itself, conda-forge's
 # global pins for R's host libraries (chore-release-11 finding 25).
 # --error-*: two outputs packaging the same file, or a staging file no
@@ -759,7 +784,10 @@ python = ">=3.9"
 # conda-consume.sh names the same directory. Emptied with dist/conda: the
 # next build may solve another zig of the same version, and zig's cache
 # cannot tell them apart (scripts/env.sh).
-conda-package = "rm -rf dist/conda build/conda-test-zig-cache && R_ZIG_TEST_ZIG_CACHE=$PIXI_PROJECT_ROOT/build/conda-test-zig-cache rattler-build build --recipe recipe/recipe.yaml --output-dir dist/conda --no-build-id --error-overlapping-files --error-unused-staging-files -c https://prefix.dev/universe -c conda-forge"
+# --exclude-newer (the run's epoch), upstream zig (ZIG_BIN), and the
+# finish step after the build (zigbuild/conda/build.zig: the Mach-O
+# tripwire, canonicalize-conda, repodata.json): scripts/conda-package.sh.
+conda-package = "bash scripts/conda-package.sh"
 # The packages conda-package made, as a user installs them: a fresh pixi
 # workspace from dist/conda, one environment per group, and the recipe's
 # tests through pixi's activation (scripts/conda-consume.sh). CI runs it
@@ -791,7 +819,10 @@ conda-channel-delete = "bash scripts/prefix-delete-package.sh"
 # phase).
 # Not run by hand either: hosted CI publishes, for a build-number bump
 # only (build.yaml's CONDA_PUBLISH says why).
-conda-publish = { cmd = "rattler-build upload prefix --channel universe --skip-existing dist/conda/{{ subdir }}/*.conda", args = ["subdir"] }
+# First the publish guard (register M-17, M17-2): a package with zig-built
+# files whose info/licenses/licenses/zig/PROVENANCE.txt does not name
+# upstream zig stops the upload (zigbuild/conda/build.zig's guard step).
+conda-publish = { cmd = "zig build --build-file zigbuild/conda/build.zig guard --cache-dir build/zig-cache/conda-finish -Dguard-dir=dist/conda/{{ subdir }} && rattler-build upload prefix --channel universe --skip-existing dist/conda/{{ subdir }}/*.conda", args = ["subdir"] }
 # The build tools' source packages (recipe-sources/, b17): built and
 # tested on any host (noarch), published by sources.yaml's dispatch.
 sources-package = "rm -rf dist/sources && rattler-build build --recipe recipe-sources/recipe.yaml --output-dir dist/sources --no-build-id"
@@ -815,117 +846,52 @@ sources-publish = "rattler-build upload prefix --channel universe --skip-existin
 # win-64"), and its x64 zig then compiled every package for x64 against
 # the arm64 tree (stress run 43773932212, chore-release-11 PLAN.md finding 26).
 # A library conda-forge lacks for a platform is left out there instead,
-# and stress.R reports it as missing from the env. On Windows the zig-*
-# packages below serve them (the Rtools45 aarch64 tree stress.R used
-# until build 13 is retired: stress/README.md, b14-rhtslib U3).
+# and stress.R reports it as missing from the env. The zig-* packages
+# below serve them, on every OS since wave 19 (the Rtools45 aarch64 tree
+# stress.R used on Windows until build 13 is retired: stress/README.md,
+# b14-rhtslib U3).
 [feature.stress]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
 # on all six platforms (libboost-headers below is noarch)
 [feature.stress.dependencies]
 cmake = "<4.5"          # nloptr, s2 (linux), RcppParallel, Rhdf5lib, arrow:source; <4.5: finding 33
-libxml2-devel = "*"     # xml2, igraph (xml2-config, libxml-2.0.pc)
-openssl = "*"           # openssl, s2
-libgit2 = "*"           # gert
-freetype = "*"          # systemfonts, textshaping, ragg
-fribidi = "*"           # textshaping
-libpng = "*"            # ragg
-libtiff = "*"           # ragg
-libjpeg-turbo = "*"     # ragg
-libwebp-base = "*"      # ragg
-fontconfig = "*"        # systemfonts
-zstd = "*"              # qs2
 # cgo (stress/local/cgo, b15-stress ST5): Go's toolchain, whose cgo runs
 # rzig as its C compiler. The nocgo builds: no dependencies (the cgo
 # builds bring conda's gcc runtime libraries, on win-64 a shared
 # libstdc++), and on all six platforms (win-arm64 has only nocgo).
 # cgo itself is in every build; the row's Makevars sets CGO_ENABLED=1.
 go = { version = "*", build = "nocgo*" }
-
-# Not on win-arm64, where conda-forge has none of these (win-arm64
-# repodata, 2026-11-15); pixi has no "all but one platform" target, so
-# the list is in unix's table and in win-64's. win-64 keeps only
-# imagemagick: on Windows zig-* (below) serve the rest (libgdal-core
-# since slice 1; udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
-# libpq and glpk since slice 2; libprotobuf since slice 3, build 14),
-# tbb-devel is unix only (its comment), and win-64's nlopt became
-# zig-nlopt.
-# libprotobuf is unix only since build 14 (b14-rhtslib): on Windows
-# zig-protobuf 29.5 gives protoc (Library/zig-libs/<triple>/bin, on R
-# CMD's PATH through Rcmd_environ) and protobuf.pc from one build, so
-# protolite's Makevars.win takes both from there. conda-forge's win-64
-# libprotobuf is an MSVC build, and its protoc 7.36 next to another
-# protobuf's headers broke protolite on win-arm64 before (chore-env-ci
-# M-3, stress 45219870330: "Protobuf C++ gencode is built with an
-# incompatible version of").
-[feature.stress.target.unix.dependencies]
-libgdal-core = "*"      # sf, terra, gdalraster (gdal-config, gdal.pc)
-# geos and proj: unix only since b13-slice2 F11. On Windows zig-geos and
-# zig-proj serve sf, terra, gdalraster and lwgeom, and conda-forge proj's
-# activation sets PROJ_DATA to its own data and PROJ_NETWORK=ON (no
-# proj-data), so zig-proj (no curl) chose a CDN grid and failed.
-geos = "*"              # sf, terra, lwgeom
-proj = "*"              # sf, terra, lwgeom
-libprotobuf = "*"       # protolite (protoc, protobuf.pc; brings libabseil)
-udunits2 = "*"          # units
-imagemagick = "*"       # magick (Magick++.pc)
-harfbuzz = "*"          # textshaping
-hdf5 = "*"              # hdf5r (h5cc)
-libnetcdf = "*"         # ncdf4 (nc-config)
-gsl = "*"               # gsl (gsl-config)
-mpfr = "*"              # Rmpfr
-gmp = "*"               # Rmpfr, gmp, igraph
-libpq = "*"             # RPostgres
-glpk = "*"              # igraph
-# RcppParallel:system-tbb. Not on win-64, where conda-forge's TBB is an
-# MSVC build that MinGW cannot link, and where it put -ltbb ahead of
-# RcppParallel's bundled TBB (round 1's R2, decision 18).
-tbb-devel = "*"
-# gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
-# Windows: conda-forge's Windows rustc is an MSVC host (it links build
-# scripts with MSVC's link.exe; conda-forge has the gnu std,
-# rust-std-x86_64-pc-windows-gnu, but no gnullvm one: b15-langs F15,
-# F26), so the Windows gifski row takes its prebuilt Rust library
-# (FORCE_STATIC_GIFSKI=1) and tok is left out there. On linux it brings
-# conda's gcc (gcc_impl, no g++), which its activation makes cargo's
-# linker (CARGO_TARGET_<T>_LINKER); R's etc/Renviron replaces that with
-# zig-cc (b15-langs Q1 A), so stress.R unsets nothing and the rows test
-# R's own.
-rust = "*"
-
-[feature.stress.target.win-64.dependencies]
-imagemagick = "*"
-
-# RPostgres includes Rtools' boost headers (round 1's S1, decision 18).
-# zig-*: libs-zig-pixi's zig-built static libraries (universe: slice 1
-# published 2026-11-23, slice 2 on 2026-11-25, libs run 45603825536,
-# slice 3 on 2026-11-27, libs run 46079530353), the
-# packages.tsv rows' `zig-*@windows` sysdeps. conda-forge's Windows
-# libraries are MSVC builds that a zig-built package cannot link (GDAL,
-# abseil, oneTBB; gsl's MKL gslcblas.lib; libpq.a), and conda-forge has
-# none of slice 2's for win-arm64; these install into
-# Library/zig-libs/<triple>, which rzig searches first (stress/README.md,
-# "Windows: zig-libs"). Their own zig-* dependencies (zig-zlib,
-# zig-sqlite, zig-expat, zig-libaec, zig-libcurl, zig-brotli, ...) come
-# with them. Since slice 2 the win-64 table above no longer lists
-# conda-forge's udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
-# libpq, glpk and nlopt (b13-slice2 PLAN.md D1).
-# Since b16 (B16-D62) the list is every zig-* library libs publishes for
-# win-64 and win-arm64 (universe), written by stress/zig-libs.sh: the
-# names above its marker comment are kept as written (pins, the rows
-# that use them), the rest below it; run it after each libs publish, then
-# relock. A name published for one of the two goes into that subdir's
-# table. linux and macOS: none published yet, conda-forge's libraries.
-[feature.stress.target.win.dependencies]
-libboost-headers = "*"
+# zig-*: libs-zig-pixi's zig-built static libraries (universe), the
+# packages.tsv rows' zig-* sysdeps, on every OS since wave 19 (W19-ZL:
+# libs publishes the same libraries for all six subdirs since its slice
+# 7; Windows since slice 1, 2026-11-23). They install into
+# <env>/zig-libs/<triple> (Windows: Library/zig-libs/<triple>), which
+# rzig searches first and whose .pc files R CMD and stress.R put first
+# (stress/README.md, "zig-libs"). Their own zig-* dependencies come
+# with them. On linux and macOS the env has no conda-forge library that
+# one of these replaces (W19-ZL; conda-forge's may still come in as
+# another package's dependency, imagemagick's or cmake's, in <env>/lib
+# after zig-libs): GDAL's and conda-forge's must never be in one env
+# (gdal-config and -L<env>/lib would win: gdalraster then links conda's
+# libgdal and fails to load, w18 M1). conda-forge's Windows libraries
+# are MSVC builds that a zig-built package cannot link (GDAL, abseil,
+# oneTBB; gsl's MKL gslcblas.lib; libpq.a).
+# The list is every zig-* library libs publishes for all six subdirs,
+# written by stress/zig-libs.sh (B16-D62, W19-ZL): the names above its
+# marker comment are kept as written (pins, the rows that use them), the
+# rest below it; run it after each libs publish, then relock. A name
+# published for some subdirs only goes into their table (win, unix,
+# linux, osx or the subdir's).
 zig-abseil = "*"        # s2
 zig-gdal = "*"          # sf, terra, gdalraster
 zig-geos = "*"          # sf, terra, gdalraster, lwgeom
 zig-onetbb = "*"        # terra
-zig-openssl = "*"       # s2
+zig-openssl = "*"       # openssl, s2
 zig-proj = "*"          # sf, terra, gdalraster, lwgeom
 zig-udunits2 = "*"      # units (sf, lwgeom)
 zig-freetype = "*"      # systemfonts, textshaping, ragg
+zig-fontconfig = "*"    # systemfonts
 zig-fribidi = "*"       # textshaping
 zig-harfbuzz = "*"      # textshaping
 zig-libpng = "*"        # ragg
@@ -940,49 +906,60 @@ zig-gmp = "*"           # Rmpfr, igraph
 zig-libpq = "*"         # RPostgres
 zig-glpk = "*"          # igraph
 zig-libxml2 = "*"       # xml2, igraph
+zig-libgit2 = "*"       # gert
+zig-zstd = "*"          # qs2
+zig-icu = "*"           # stringi
 zig-nlopt = "*"         # nloptr (lme4)
-zig-libgnurx = "*"      # Rhtslib (regex.h, -lregex; Rsamtools)
 zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
 # Build 2 and later: IDN, PSL, HTTP/2 and SFTP/SCP as Rtools45's libcurl
 # (libidn2, libpsl, nghttp2, libssh2), so Rhtslib's Rtools link list
 # resolves all but -lgcrypt -lgpg-error. Rhtslib and curl through zig-gdal.
 zig-libcurl = { version = ">=8.18.0", build-number = ">=2" }
-zig-arrow = "*"         # arrow (libarrow by pkg-config on Windows, B16-D62)
-zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32; was the env's shared cairo)
+zig-arrow = "*"         # arrow (libarrow by pkg-config: Windows since B16-D62, linux and macOS since W19-ZL)
+zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32 on Windows; was the env's shared cairo)
 # published by libs-zig-pixi, no row's note yet (stress/zig-libs.sh, B16-D62)
 zig-brotli = "*"
 zig-bzip2 = "*"
 zig-expat = "*"
 zig-fftw = "*"
-zig-fontconfig = "*"
+zig-glib = "*"
+zig-gpgme = "*"
 zig-hdf4 = "*"
 zig-hiredis = "*"
 zig-jq = "*"
 zig-lcms2 = "*"
 zig-libaec = "*"
 zig-libarchive = "*"
+zig-libassuan = "*"
 zig-libdeflate = "*"
-zig-libgit2 = "*"
+zig-libffi = "*"
+zig-libgcrypt = "*"
+zig-libgpg-error = "*"
 zig-libiconv = "*"
 zig-libidn2 = "*"
+zig-libltdl = "*"
 zig-libpsl = "*"
 zig-libsodium = "*"
 zig-libssh = "*"
 zig-libssh2 = "*"
 zig-libunistring = "*"
+zig-libuv = "*"
 zig-libxslt = "*"
 zig-libzmq = "*"
 zig-lz4 = "*"
 zig-mariadb-connector-c = "*"
 zig-mimalloc = "*"
+zig-ncurses = "*"
 zig-nghttp2 = "*"
 zig-oniguruma = "*"
 zig-openjpeg = "*"
+zig-pango = "*"
 zig-pcre2 = "*"
 zig-pixman = "*"
 zig-poppler = "*"
 zig-poppler-data = "*"
 zig-re2 = "*"
+zig-readline = "*"
 zig-simdjson = "*"
 zig-snappy = "*"
 zig-sqlite = "*"
@@ -991,7 +968,68 @@ zig-uriparser = "*"
 zig-utf8proc = "*"
 zig-xz = "*"
 zig-zlib = "*"
-zig-zstd = "*"
+
+# linux and macOS only. On Windows zig-* serve these (libgdal-core
+# since slice 1; udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
+# libpq and glpk since slice 2; libprotobuf since slice 3, build 14;
+# the rest since wave 19, W19-WC), tbb-devel is unix only (its comment)
+# and magick takes its own bundle.
+# linux and macOS since wave 19 (W19-ZL): zig-* serve udunits2, harfbuzz,
+# mpfr, gmp, libpq and glpk too (and the all-platform list's
+# libxml2-devel, openssl, libgit2, freetype, fribidi, libpng, libtiff,
+# libjpeg-turbo, libwebp-base, fontconfig and zstd), so unix keeps
+# imagemagick (no zig-* until libs' next release), gsl, hdf5 and
+# libnetcdf (their config scripts), tbb-devel and rust.
+# protobuf: zig-protobuf 29.5 gives protoc (zig-libs/<triple>/bin, on R
+# CMD's PATH) and protobuf.pc from one build on every OS. conda-forge's
+# win-64 libprotobuf is an MSVC build, and its protoc 7.36 next to
+# another protobuf's headers broke protolite on win-arm64 before
+# (chore-env-ci M-3, stress 45219870330: "Protobuf C++ gencode is built
+# with an incompatible version of").
+[feature.stress.target.unix.dependencies]
+imagemagick = "*"       # magick (Magick++.pc)
+# gsl, hdf5r and ncdf4 configure with gsl-config, h5cc and nc-config
+# only, which zig-gsl, zig-hdf5 and zig-netcdf do not ship (lib/pkgconfig
+# .pc files only): without conda-forge's, "gsl-config not found", "Unable
+# to locate HDF5 compilation helper scripts 'h5cc'" and "nc-config not
+# found" (W19-ZL, omega linux-64 2026-12-16). conda-forge's stay on unix
+# for their scripts until libs ships them; the three rows then compile
+# and link conda-forge's (the scripts' -I<env>/include and shared
+# libraries: HDF5 2.2.0, netCDF 4.10.1, GSL 2.9), not the zig-* ones.
+gsl = "*"               # gsl (gsl-config)
+hdf5 = "*"              # hdf5r (h5cc)
+libnetcdf = "*"         # ncdf4 (nc-config)
+# RcppParallel:system-tbb, the boundary row: conda-forge's oneTBB, kept
+# next to zig-onetbb (TBB_ROOT={env} names the env's own). Not on win-64,
+# where conda-forge's TBB is an MSVC build that MinGW cannot link, and
+# where it put -ltbb ahead of RcppParallel's bundled TBB (round 1's R2,
+# decision 18).
+tbb-devel = "*"
+# gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
+# Windows: conda-forge's Windows rustc is an MSVC host (it links build
+# scripts with MSVC's link.exe; conda-forge has the gnu std,
+# rust-std-x86_64-pc-windows-gnu, but no gnullvm one: b15-langs F15,
+# F26), so the Windows gifski row takes its prebuilt Rust library
+# (FORCE_STATIC_GIFSKI=1) and tok is left out there. On linux it brings
+# conda's gcc (gcc_impl, no g++), which its activation makes cargo's
+# linker (CARGO_TARGET_<T>_LINKER); R's etc/Renviron replaces that with
+# zig-cc (b15-langs Q1 A), so stress.R unsets nothing and the rows test
+# R's own.
+rust = "*"
+
+# RPostgres includes Rtools' boost headers (round 1's S1, decision 18).
+# No conda-forge library on Windows since wave 19 (W19-WC, the user's
+# 2026-12-17 decision C b): the rows take the zig-* packages above
+# (rzig's zig-libs first), and conda-forge's Windows libraries are MSVC
+# builds. win-64's imagemagick and the eleven libraries of the old
+# all-platform list (libxml2-devel, openssl, libgit2, freetype, fribidi,
+# libpng, libtiff, libjpeg-turbo, libwebp-base, fontconfig, zstd) left
+# after a win-64 and win-arm64 run without them (g0 g3 g4); magick takes
+# its own static bundle on Windows, as on win-arm64 before.
+# zig-libgnurx is published for Windows only.
+[feature.stress.target.win.dependencies]
+libboost-headers = "*"
+zig-libgnurx = "*"      # Rhtslib (regex.h, -lregex; Rsamtools)
 
 # conda-forge's libheif 1.23.4 to 1.23.6 for osx-arm64 link a Homebrew
 # path (/opt/homebrew/.../libsharpyuv), so magick could not load (round
@@ -1013,6 +1051,11 @@ stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript stress/st
 
 [feature.stress.target.win.tasks]
 stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/x64/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
+
+# win-arm64: R has no sub-architecture (R_ARCH empty, CRAN's aarch64
+# layout), so Rscript.exe is in R_HOME/bin.
+[feature.stress.target.win-arm64.tasks]
+stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
 
 # The R environments are one solve group, "r": pixi solves them together,
 # per platform, so a package they share is the same version and build in

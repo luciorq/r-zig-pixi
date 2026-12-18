@@ -35,6 +35,8 @@ which are history.
 
 | Build | Published | Record |
 | --- | --- | --- |
+| 17 | 2026-12-12 | `chore-release-16/` (#78 merged as main be37986, published by dispatch run 48990738855, conda only) |
+| 16 | 2026-12-11 | `chore-release-16/` (publish run 48969460326, release-check 48980376263, conda only) |
 | 15 | 2026-12-07 | `chore-release-15/` (conda only; the GitHub Release and PyPI wait for the one-time setup, B16-D75) |
 | 14 | 2026-11-30 | `chore-release-14/` |
 | 13 | 2026-11-26 | `chore-release-13/` |
@@ -51,13 +53,14 @@ which are history.
 | --- | --- |
 | `feat-wasm/` | R on WebAssembly: what webR and emscripten-forge's R do, what r-zig would need (Emscripten stays the linker; our flang has no wasm target), where the three could share one patch set, one ABI and one package build path; toolchain checks of 2026-12-15; what the most restrictive target teaches the six (T1 to T14: abilities instead of OS names, each change proved by an unchanged tree); six decisions (all (a), 2026-12-15); spike W1 and W1.5 (R 4.6.2 built for emscripten-wasm32 from our source lists, run in node and Firefox with 22 CRAN packages and R's regression tests, next to emscripten-forge's packages; W-F10 on). Also `ZIG_URGENT_MILESTONE.md` and `ZIG_0_18_MILESTONE.md`: what Zig's "Urgent" (32349) and "0.18.0" (75630) milestones, read 2026-12-15, could change in r-zig |
 
-### Build 18 (planned)
+### Build 18 (in progress)
 
 | Directory | Topic |
 | --- | --- |
+| `wave18/` | Build 18 and the whole open backlog in one chain: `zig build conda` replaces build.sh (payload equal on linux-64, osx-arm64 and win-64), `.conda` files identical across path, time and CPU count on those three, one R on Windows (zig-cairo and zig-pango, zig-libiconv, no vendored DLL but libomp), long paths in make, busybox and zip, rzig's `patch` on unix, the census and run-time manifest tools, the libc++ mirror and R_ZIG_SYSTEM_LIBS removed; `MILESTONES.md` splits the tool work into building R, its run time and the package toolchain, with goals for waves 18 and 19 |
 | `b18-wheel-blas/` | After one R: can the wheel be the same R as the standalone tree and conda (what one R removes from minimal's reasons, OpenMP in a Python process, the console scripts), and zig-openblas (shared, pthreads and OpenMP variants, Fortran LAPACK) with the benchmarks that choose its threading |
 
-### Build 17 (in progress)
+### Build 17 (published 2026-12-12)
 
 | Directory | Topic |
 | --- | --- |
@@ -68,16 +71,16 @@ which are history.
 | `b18-shim/` | Build 17's first wave: rzig gives every Windows image link `-Wl,-Brepro` (a hash for the PE timestamp, ZT-112) and x86_64 links zig-toolchain-core's setjmp shim in cfguard.o (M-3, ZT-070), from the vendored v0.1.0 checked by its tree hash (S-2) |
 | `b17-oner/` | Build 17, "one R": on linux and macOS R links libs-zig-pixi's static zig-* archives (no conda-forge library in R's binaries but libomp), libR exports R's API only, rzig gives a bare -l its archive's closure and the libraries libR no longer exports, macOS package images drop the archives' names, collation-only ICU data in libR and no libstdc++, r-zig's fonts.conf for zig-fontconfig, the static libraries' licence records in the tree and the conda packages, zig-libs' tools on R CMD's PATH |
 | `b17-winac/` | Build 17, ND-8: autoconf configure scripts on Windows with no settings: busybox's uname answers MINGW64_NT (patch 0005), an R-shipped etc/config.site and PATH_SEPARATOR in Rcmd_environ; Rgraphviz, Rmpfr and Rduckhts install |
-| `b17-repro/` | Build 17: R's code and help databases without the build directory (patch 0023) or build times (patch 0024, fetch.zig), two builds at one path byte-identical on linux-64, osx-arm64 and win-64; rzig's mixed-runtime warning naming every libstdc++ library; the build tools' sources as noarch packages (recipe-sources/, B16-D76); the implementer defaults pending the user's menu |
+| `b17-repro/` | Build 17: R's code and help databases without the build directory (patch 0023) or build times (patch 0024, fetch.zig), two builds at one path byte-identical on linux-64, osx-arm64 and win-64; rzig's mixed-runtime warning naming every libstdc++ library; the build tools' sources as noarch packages (recipe-sources/, B16-D76); the implementer defaults, answered in wave 18 (dated note) |
 
-### Build 16 (in progress)
+### Build 16 (published 2026-12-11)
 
 | Directory | Topic |
 | --- | --- |
 | `chore-release-16/` | Build 16's release, conda only (R16-D2): `_16` carries build 16's waves and build 17's changes (no bump, R16-D1); the Before checks, the CRAN snapshot moved to 2026-12-10 with contract, pkg-parity and hermetic, the publish commands; the stress gate and the Windows on ARM probe after the release (R16-D3) |
-| `b16-blas/` | Build 16 wave C: `libRblas` as a BLAS dispatcher written in Zig (`R_ZIG_BLAS`: R's own, `openblas`, `accelerate` or a path; the `-Dblas=openblas` flavor removed, B16-D35), export lists for libRblas, libRblas-ref and libRlapack on every OS (macOS by a post-link cut, B16-D64), rzig's Mach-O bind check on R's own images (B16-D6 to D9, D65); the implementer defaults pending the user's menu |
-| `b16-ci/` | Build 16's CI tiers (supersedes chore-ci-tiers' CI1): a push tier of 13 jobs on upstream zig, `full-ci` the only label (full legs, the conda-forge zig gate conda-zig.yaml, conda-package), docs-only pushes skipped after a green run, the merge rule, the wave's stress and repro dispatches, macOS limits, the toolchain fetch retry; the measured baseline; B16-D58 to D60 and the implementer defaults pending the user's menu |
-| `b16-t9/` | Build 16 T9: libs-zig-pixi's zig-* libraries first on linux and macOS too (`<env>/zig-libs/<triple>`, `R_ZIG_ENV_LIBS` to opt out, unix `etc/Rcmd_environ`, libiconv.a; B16-D49, D51, D56), linux C++ with zig's libc++ and the libstdc++ opt-in with the mixed-runtime warning (patch 0022, B16-D54), patch 0011's CA order with R's environment's bundle first (B16-D50, D55); the implementer defaults pending the user's menu |
+| `b16-blas/` | Build 16 wave C: `libRblas` as a BLAS dispatcher written in Zig (`R_ZIG_BLAS`: R's own, `openblas`, `accelerate` or a path; the `-Dblas=openblas` flavor removed, B16-D35), export lists for libRblas, libRblas-ref and libRlapack on every OS (macOS by a post-link cut, B16-D64), rzig's Mach-O bind check on R's own images (B16-D6 to D9, D65); the implementer defaults, answered in wave 18 (dated note) |
+| `b16-ci/` | Build 16's CI tiers (supersedes chore-ci-tiers' CI1): a push tier of 13 jobs on upstream zig, `full-ci` the only label (full legs, the conda-forge zig gate conda-zig.yaml, conda-package), docs-only pushes skipped after a green run, the merge rule, the wave's stress and repro dispatches, macOS limits, the toolchain fetch retry; the measured baseline; B16-D58 to D60 and the implementer defaults, answered in wave 18 (dated note) |
+| `b16-t9/` | Build 16 T9: libs-zig-pixi's zig-* libraries first on linux and macOS too (`<env>/zig-libs/<triple>`, `R_ZIG_ENV_LIBS` to opt out, unix `etc/Rcmd_environ`, libiconv.a; B16-D49, D51, D56), linux C++ with zig's libc++ and the libstdc++ opt-in with the mixed-runtime warning (patch 0022, B16-D54), patch 0011's CA order with R's environment's bundle first (B16-D50, D55); the implementer defaults, answered in wave 18 (dated note) |
 
 ### Build 15 (2026-11-30 to 2026-12-06, PRs #61 and #63; published 2026-12-07)
 

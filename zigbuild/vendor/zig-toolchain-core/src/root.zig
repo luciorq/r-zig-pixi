@@ -14,6 +14,9 @@ pub const Facts = entry.Facts;
 pub const Out = entry.Out;
 pub const Result = entry.Result;
 
+/// Rule group D-23: `-E` with `-c` (see rewrite.zig).
+pub const mode_words = @import("mode_words.zig");
+
 /// Rule group M-2: linker options zig cc cannot take.
 pub const linker_args = @import("linker_args.zig");
 
@@ -26,6 +29,9 @@ pub const link_rules = @import("link_rules.zig");
 /// Whether a link's input objects have debug info, for
 /// `Facts.debug_inputs`.
 pub const debug_info = @import("debug_info.zig");
+
+/// A fixed address space for zig when SOURCE_DATE_EPOCH is set (S8-F59).
+pub const address_space = @import("address_space.zig");
 
 test {
     std.testing.refAllDecls(@This());

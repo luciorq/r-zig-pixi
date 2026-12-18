@@ -37,23 +37,20 @@
 //!   flang-rt-zig, B9), the OpenMP files (C19) and on linux libstdc++'s
 //!   headers (feat-linux-libstdcxx: linux C++ compiles with
 //!   R_ZIG_ENV_LIBS on use them since b16 T9, B16-D54, libstdcxx.zig;
-//!   an rzig built with -Dlinux-libcxx=false, every one; conda's r-zig-compilers depends on
+//!   conda's r-zig-compilers depends on
 //!   libstdcxx-devel_linux-*, the pip wheel and the archive carry them
 //!   in libstdcxx/). extras holds cmake
 //!   (Kitware's release archive), R-<ver>-<plat>-extras.tar.gz (.zip on
 //!   Windows); conda's r-zig-extras depends on conda-forge's cmake, and
 //!   the r-zig-extras wheel, which holds no file, on PyPI's cmake
 //!   (b15-wheel W4).
-//!
-//! rzig does not read R_ZIG_TOOLCHAIN_HINT. Nothing writes it since phase
-//! 4, which ships rzig with R on every channel (B19, B35). The preflight
-//! (patch 0009) shows a user's own value after rzig's text when the check
-//! exits 127 (PHASE3 C8; PHASE4 open point B b).
+
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
 const Ctx = @import("Ctx.zig");
 const floors = @import("floors.zig");
+const rzig_target = @import("target.zig");
 
 pub const Group = enum {
     compilers,
@@ -76,19 +73,22 @@ pub const Platform = struct {
     r: []const u8,
     /// conda's name for the platform, as the archives use it (B17).
     name: []const u8,
+    /// A Windows host: the archives are zip files.
     windows: bool,
-    /// linux: the compilers group has libstdc++'s headers too.
+    /// A linux target: the compilers group has libstdc++'s headers too.
     linux: bool,
     /// R's zig, major.minor: the zig that built rzig built R.
     zig: []const u8,
 };
 
-/// The platform rzig is built for, R's.
+/// The platform rzig is built for, R's. The groups hold programs for the
+/// host (zig, flang, make, cmake), so the name and the archive kind are
+/// the host's; libstdc++'s headers follow the target.
 pub const this: Platform = .{
     .r = @import("build_options").r_version,
     .name = platformName(builtin.cpu.arch, builtin.os.tag),
     .windows = builtin.os.tag == .windows,
-    .linux = builtin.os.tag == .linux,
+    .linux = rzig_target.Target.own.os == .linux,
     .zig = floors.majorMinor(builtin.zig_version),
 };
 

@@ -55,6 +55,19 @@ ifeq ($(R_INSTALLER_BUILD), yes)
   endif
 endif
 R_TOOLS_SOFT ?= $(LOCAL_SOFT)
+## r-zig: the two library trees with `/`, whichever separator the value
+## was written with (C:\x or C:/x), as the installer build writes LOCAL_SOFT
+## above: a configure.win that asks make for one uses it unquoted as a
+## pattern, where sh reads a `\` as an escape (jpeg's `ls $local/lib/libjpeg.*`;
+## backlog N15-20). Exported again, as the environment's value was.
+ifneq ($(findstring \,$(LOCAL_SOFT)),)
+  override LOCAL_SOFT := $(subst \,/,$(LOCAL_SOFT))
+  export LOCAL_SOFT
+endif
+ifneq ($(findstring \,$(R_TOOLS_SOFT)),)
+  override R_TOOLS_SOFT := $(subst \,/,$(R_TOOLS_SOFT))
+  export R_TOOLS_SOFT
+endif
 
 NM_FILTER = @NM_FILTER@
 

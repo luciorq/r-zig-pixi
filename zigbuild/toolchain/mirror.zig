@@ -2,7 +2,8 @@
 //! SR4, the user's decision UD5 a; GPL-2 section 3: the source offered
 //! from the same place as the binaries, the release's own assets):
 //!
-//!   zig run -OReleaseSafe zigbuild/toolchain/mirror.zig -- [-n] <trees> <out>
+//!   zig run -OReleaseSafe --dep download -Mroot=zigbuild/toolchain/mirror.zig \
+//!     -Mdownload=zigbuild/tools/download.zig -- [-n] <trees> <out>
 //!
 //! release.yaml's sources job extracts every SOURCES file of the release's
 //! archives into <trees>/<platform>/<archive>/... and writes R's own
@@ -26,18 +27,18 @@
 //! URL that names no file, a file name two other URLs took) or does not
 //! match its checksum, and a copyleft record with no source to fetch, are
 //! listed and the exit status is 1, with no manifest. A file already in <out> with the recorded checksum is kept
-//! (a re-run). -n prints the plan and fetches nothing. Downloads as
-//! zigbuild/tools/fetch.zig's (three tries per URL, a 4xx not retried;
-//! the system's roots plus SSL_CERT_FILE; proxies from the environment),
-//! and a checksummed https URL that fails is tried again over http, six
-//! times (`download`).
+//! (a re-run). -n prints the plan and fetches nothing. Downloads by
+//! zigbuild/tools/download.zig, the code zigbuild/tools/fetch.zig shares
+//! (three tries per URL, each in a child process, a 4xx not retried; the
+//! system's roots plus SSL_CERT_FILE; proxies from the environment), and
+//! a checksummed https URL that fails is tried again over http, six times
+//! (`fetchOne`).
 //! Unit tests: `pixi run toolchain-test` (zigbuild/toolchain/build.zig).
 const std = @import("std");
 const conda = @import("conda.zig");
+const download = @import("download");
 const Io = std.Io;
 const mem = std.mem;
-const Sha256 = std.crypto.hash.sha2.Sha256;
-const Md5 = std.crypto.hash.Md5;
 
 const usage = "usage: mirror [-n] <trees> <out>\n";
 
@@ -205,100 +206,32 @@ pub fn plan(arena: mem.Allocator, inputs: []const Input) !Plan {
     return .{ .fetches = fetches.items, .problems = problems.items };
 }
 
-const Digests = struct {
-    sha256: []const u8,
-    md5: []const u8,
-    size: u64,
-};
-
-/// A file's sha256 and md5, hex, and its size.
-fn digests(arena: mem.Allocator, io: Io, dir: Io.Dir, name: []const u8) !Digests {
-    const file = try dir.openFile(io, name, .{});
-    defer file.close(io);
-    var buf: [64 * 1024]u8 = undefined;
-    var r = file.reader(io, &buf);
-    var s = Sha256.init(.{});
-    var m = Md5.init(.{});
-    var size: u64 = 0;
-    var chunk: [64 * 1024]u8 = undefined;
-    while (true) {
-        const n = try r.interface.readSliceShort(&chunk);
-        if (n == 0) break;
-        s.update(chunk[0..n]);
-        m.update(chunk[0..n]);
-        size += n;
-    }
-    var sd: [Sha256.digest_length]u8 = undefined;
-    var md: [Md5.digest_length]u8 = undefined;
-    s.final(&sd);
-    m.final(&md);
-    return .{
-        .sha256 = try arena.dupe(u8, &std.fmt.bytesToHex(sd, .lower)),
-        .md5 = try arena.dupe(u8, &std.fmt.bytesToHex(md, .lower)),
-        .size = size,
-    };
-}
-
 /// The file's digests when they are the recorded ones (any, when none is
 /// recorded); null otherwise.
-fn matches(arena: mem.Allocator, io: Io, dir: Io.Dir, f: Fetch) !?Digests {
-    const d = try digests(arena, io, dir, f.file);
-    if (f.sha256.len > 0 and !std.ascii.eqlIgnoreCase(f.sha256, d.sha256)) return null;
-    if (f.sha256.len == 0 and f.md5.len > 0 and !std.ascii.eqlIgnoreCase(f.md5, d.md5)) return null;
-    return d;
+fn matches(io: Io, dir: Io.Dir, f: Fetch) !?download.Digests {
+    const d = try download.digests(io, dir, f.file);
+    return if (download.matches(&d, f.sha256, f.md5)) d else null;
 }
 
 /// Three tries, until the whole file arrives with 200; a 4xx is not
-/// retried (fetch.zig's download, for one URL), nor a TLS handshake that
-/// failed (it fails the same way again). Then, for an https URL with a
-/// recorded checksum, six tries over http: zig 0.17.1's TLS client cannot
-/// talk to every server (download.savannah.gnu.org's TLS 1.2 with
-/// ECDHE-ECDSA and P-384 fails with TlsInitializationFailed, where curl
-/// succeeds; b15-release PLAN.md), and the checksum, not the transport,
-/// is what proves the file. Over http savannah's redirector sends each
-/// request to a mirror of its choice, and some time out (three timeouts
-/// in a row stopped one Test stage run), hence the six.
-fn download(arena: mem.Allocator, client: *std.http.Client, io: Io, dir: Io.Dir, f: Fetch) !bool {
-    var part_buf: [Io.Dir.max_path_bytes]u8 = undefined;
-    const part = try std.fmt.bufPrint(&part_buf, "{s}.part", .{f.file});
-    var urls: [2][]const u8 = .{ f.url, "" };
+/// retried, nor a TLS handshake that failed (it fails the same way
+/// again). Then, for an https URL with a recorded checksum, six tries
+/// over http: zig 0.17.1's TLS client cannot talk to every server
+/// (download.savannah.gnu.org's TLS 1.2 with ECDHE-ECDSA and P-384 fails
+/// with TlsInitializationFailed, where curl succeeds; b15-release
+/// PLAN.md), and the checksum, not the transport, is what proves the
+/// file. Over http savannah's redirector sends each request to a mirror
+/// of its choice, and some time out (three timeouts in a row stopped one
+/// Test stage run), hence the six.
+fn fetchOne(arena: mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, out: []const u8, f: Fetch) !bool {
+    var sources: [2]download.Source = .{ .{ .url = f.url }, undefined };
     var n: usize = 1;
-    if (mem.startsWith(u8, f.url, "https://") and (f.sha256.len > 0 or f.md5.len > 0)) {
-        urls[1] = try std.fmt.allocPrint(arena, "http://{s}", .{f.url["https://".len..]});
+    if (f.sha256.len > 0 or f.md5.len > 0) if (try download.httpFallback(arena, f.url)) |http| {
+        sources[1] = .{ .url = http, .tries = 6 };
         n = 2;
-    }
-    for (urls[0..n], 0..) |url, i| {
-        const tries: usize = if (i == 0) 3 else 6;
-        var attempt: usize = 1;
-        while (attempt <= tries) : (attempt += 1) {
-            std.debug.print("Downloading {s} (try {d})\n", .{ url, attempt });
-            if (get(client, io, dir, url, part)) |status| {
-                if (status == .ok) {
-                    try dir.rename(part, dir, f.file, io);
-                    return true;
-                }
-                std.debug.print("  {d} {s}\n", .{ @backingInt(status), status.phrase() orelse "" });
-                if (@backingInt(status) >= 400 and @backingInt(status) < 500) break;
-            } else |err| {
-                std.debug.print("  failed: {t}\n", .{err});
-                if (err == error.TlsInitializationFailed) break;
-            }
-            dir.deleteFile(io, part) catch {};
-            if (attempt < tries) io.sleep(.fromSeconds(@intCast(2 * @min(attempt, 3))), .awake) catch {};
-        }
-    }
-    dir.deleteFile(io, part) catch {};
-    return false;
-}
-
-fn get(client: *std.http.Client, io: Io, dir: Io.Dir, url: []const u8, part: []const u8) !std.http.Status {
-    const file = try dir.createFile(io, part, .{});
-    defer file.close(io);
-    var buf: [64 * 1024]u8 = undefined;
-    var fw = file.writer(io, &buf);
-    const res = try client.fetch(.{ .location = .{ .url = url }, .response_writer = &fw.interface });
-    try fw.interface.flush();
-    return res.status;
+    };
+    const dest = try std.fs.path.join(arena, &.{ out, f.file });
+    return download.download(arena, io, environ_map, dest, sources[0..n], .{ .command = "mirror.zig", .tls_final = true });
 }
 
 fn join(arena: mem.Allocator, list: []const []const u8, sep: []const u8) ![]const u8 {
@@ -309,6 +242,8 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     var args = try init.minimal.args.toSlice(arena);
+    // one download try, in a child of download.download
+    if (download.child(arena, io, init.environ_map, args)) |rc| return rc;
     var dry = false;
     if (args.len > 1 and mem.eql(u8, args[1], "-n")) {
         dry = true;
@@ -367,38 +302,22 @@ pub fn main(init: std.process.Init) !u8 {
     try cwd.createDirPath(io, args[2]);
     var out = try cwd.openDir(io, args[2], .{});
     defer out.close(io);
-    var client: std.http.Client = .{ .allocator = arena, .io = io };
-    defer client.deinit();
-    try client.initDefaultProxies(arena, init.environ_map);
-    // The system's roots, plus SSL_CERT_FILE's, loaded now: the client
-    // loads them itself only for a request that starts on https, and an
-    // http URL redirected to https would find none (zig 0.17.1 panics on
-    // client.now there).
-    {
-        const now = Io.Clock.real.now(io);
-        try client.ca_bundle.rescan(arena, io, now);
-        if (init.environ_map.get("SSL_CERT_FILE")) |extra| if (extra.len > 0) {
-            client.ca_bundle.addCertsFromFilePath(arena, io, now, cwd, extra) catch |err|
-                std.debug.print("warning: SSL_CERT_FILE={s}: {t}\n", .{ extra, err });
-        };
-        client.now = now;
-    }
 
     var manifest: std.Io.Writer.Allocating = .init(arena);
     try manifest.writer.writeAll("file\turl\tsha256\tlicenses\tpackages\tplatforms\n");
     var total: u64 = 0;
     for (p.fetches) |f| {
         // a re-run keeps a file that is already right
-        var d: ?Digests = null;
+        var d: ?download.Digests = null;
         if (out.access(io, f.file, .{})) |_| {
-            d = try matches(arena, io, out, f);
+            d = try matches(io, out, f);
         } else |_| {}
         if (d == null) {
-            if (!try download(arena, &client, io, out, f)) {
+            if (!try fetchOne(arena, io, init.environ_map, args[2], f)) {
                 try failed.append(arena, try std.fmt.allocPrint(arena, "{s}: could not download", .{f.url}));
                 continue;
             }
-            d = try matches(arena, io, out, f);
+            d = try matches(io, out, f);
             if (d == null) {
                 try failed.append(arena, try std.fmt.allocPrint(arena, "{s}: not the recorded {s}", .{ f.url, if (f.sha256.len > 0) f.sha256 else f.md5 }));
                 out.deleteFile(io, f.file) catch {};
@@ -409,7 +328,7 @@ pub fn main(init: std.process.Init) !u8 {
         try manifest.writer.print("{s}\t{s}\t{s}\t{s}\t{s}\t{s}\n", .{
             f.file,
             f.url,
-            d.?.sha256,
+            &d.?.sha256,
             try join(arena, f.licenses.items, " | "),
             try join(arena, f.packages.items, ","),
             try join(arena, f.platforms.items, ","),

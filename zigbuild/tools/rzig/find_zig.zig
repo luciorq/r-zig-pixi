@@ -240,7 +240,7 @@ test "the environment's bin: zig, then the mingw name, before PATH; R's own only
     const zig = try f.touchProgram("env/Library/bin/zig");
     try expectZig(zig, try find(ctx));
     // R_ZIG_EXTRA_ENV's bin is not looked in (B34: R's own environment)
-    ctx.os = .linux;
+    ctx.native(.linux);
     try f.tmp.dir.createDirPath(testing.io, "tree/lib/R/bin/toolchain");
     ctx.self_exe = f.path("tree/lib/R/bin/toolchain/zig-cc");
     _ = try f.touchProgram("extra/bin/zig");

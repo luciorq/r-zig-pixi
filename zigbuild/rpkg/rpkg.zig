@@ -24,7 +24,8 @@ pub const Plan = struct {
     name: []const u8,
     srcdir: []const u8,
     output: []const u8,
-    /// "libs", or "libs/x64" on Windows (R_ARCH); "" = the prefix itself
+    /// "libs", or "libs/x64" on x86_64 Windows (R_ARCH; aarch64 Windows has
+    /// none, so "libs"); "" = the prefix itself
     libs_dir: []const u8 = "libs",
     /// rzig itself, which compiles the C and C++ sources and links
     rzig: []const u8 = "",

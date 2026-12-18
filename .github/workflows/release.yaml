@@ -93,7 +93,7 @@ jobs:
   # on as one artifact for the publishing jobs.
   assemble:
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     permissions:
       actions: read
@@ -244,7 +244,7 @@ jobs:
   github-release:
     needs: assemble
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: write
@@ -336,7 +336,7 @@ jobs:
           tar -xJf R-$v-linux-64-compilers.tar.xz && tar -xzf R-$v-linux-64-build-tools.tar.gz
           \`\`\`
 
-          Windows (cmd; Windows on ARM: \`win-arm64\`):
+          Windows (cmd; Windows on ARM: \`win-arm64\`, and \`bin\\Rscript.exe\` in place of \`bin\\x64\\Rscript.exe\`: R has no sub-architecture there, as CRAN's aarch64 R):
 
           \`\`\`bat
           curl -LO $url/R-$v-slim-win-64.zip
@@ -383,7 +383,7 @@ jobs:
   sources:
     needs: [assemble, github-release]
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: write
@@ -395,7 +395,7 @@ jobs:
           persist-credentials: false
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.84.2  # as build-r.yaml, which says why
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
           run-install: false
       - uses: actions/download-artifact@v8
         with:
@@ -433,15 +433,25 @@ jobs:
             echo "source: https://cran.r-project.org/src/base/R-${v%%.*}/R-$v.tar.gz sha256:$(cut -d' ' -f1 "scripts/checksums/R-$v.sha256")"
           } > trees/source/R/SOURCES
           find trees -name SOURCES | sort
+      # The tar as package-standalone.sh's tar_repro writes the archives:
+      # names sorted, owner and group 0, one mode rule, every mtime the
+      # run's commit time (build-r.yaml's SOURCE_DATE_EPOCH for that
+      # commit), so the same sources give the same bytes on any runner
+      # (final review N15-29).
       - name: Fetch the copyleft sources (mirror.zig)
         env:
           TAG: ${{ inputs.tag }}
+          RUN_SHA: ${{ needs.assemble.outputs.run_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pixi exec --spec zig==0.17.1 -- zig run -OReleaseSafe zigbuild/toolchain/mirror.zig -- trees sources
+          pixi exec --spec zig==0.17.1 -- zig run -OReleaseSafe --dep download -Mroot=zigbuild/toolchain/mirror.zig \
+            -Mdownload=zigbuild/tools/download.zig -- trees sources
           v="${TAG#v}"; n="${v##*-}"; v="${v%-*}"
+          epoch="$(date -u -d "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RUN_SHA" --jq .commit.committer.date)" +%s)"
           mkdir out
-          tar -cf "out/R-$v-$n-sources.tar" -C sources --exclude SOURCES-MANIFEST.tsv .
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" --mode=u=rwX,go=rX,a-s --format=gnu \
+            -cf "out/R-$v-$n-sources.tar" -C sources --exclude SOURCES-MANIFEST.tsv .
           cp sources/SOURCES-MANIFEST.tsv out/
           ls -l out
       - uses: actions/attest-build-provenance@v4
@@ -460,7 +470,7 @@ jobs:
   publish-release:
     needs: [github-release, sources]
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.github && !inputs.draft
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
@@ -483,7 +493,7 @@ jobs:
   pypi:
     needs: assemble
     if: vars.R_ZIG_RELEASE == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.pypi != 'none'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment:
       name: ${{ inputs.pypi }}
