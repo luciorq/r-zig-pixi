@@ -661,9 +661,9 @@ fn envFlags(ctx: *Ctx, args: Args) !Args {
 /// directory of the libomp it binds, when no rpath above names it (a
 /// standalone tree or the wheel: no conda env, so no environment rpath).
 /// A package's shared library needs none, as R has loaded libomp before
-/// it; an executable runs on its own: a program that embeds R, linked
-/// with R CMD config's --ldflags (-fopenmp, as Debian's R), or a
-/// configure test. macOS's linker keeps libomp even when the program
+/// it; an executable runs on its own: a program that embeds R and adds
+/// -fopenmp itself (R CMD config's --ldflags held it until build 19, as
+/// Debian's R does), or a configure test. macOS's linker keeps libomp even when the program
 /// calls none of it, so dyld must find @rpath/libomp.dylib at start
 /// (wave 18 FE1).
 fn ompFlags(ctx: *Ctx, args: Args, envs: []const environment.Env, rpath: EnvRpath) !Args {
@@ -1652,11 +1652,11 @@ test "the toolchain's openmp/: headers on every call, -lomp on -fopenmp links, o
     try f.touch("tree/lib/R/bin/toolchain/openmp/include/omp.h");
     const l = f.fmt("-L{s}", .{f.path("tree/lib")});
     const oinc = f.fmt("-I{s}", .{f.path("tree/lib/R/bin/toolchain/openmp/include")});
-    // minimal: no libomp in the base, so nothing from openmp/
+    // a tree without libomp (none is built today): nothing from openmp/
     try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, "-lc++" }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
     const m = envMap(&f, "tree");
     try expectArgs(pre ++ &[_][]const u8{ m, "-fopenmp", "-c", "a.c" }, try argv(c, .c, &.{ "-fopenmp", "-c", "a.c" }));
-    // slim and full: libomp.so in <top>/lib, where -lomp then finds it
+    // R's tree: libomp.so in <top>/lib, where -lomp then finds it
     try f.touch("tree/lib/libomp.so");
     try expectArgs(pre ++ &[_][]const u8{ "-shared", "-fopenmp", "-o", "p.so", "a.o", "-Wl,--strip-debug", l, oinc, "-lomp", "-lc++" }, try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "p.so", "a.o" }));
     try expectArgs(pre ++ &[_][]const u8{ m, "-c", "a.c", oinc }, try argv(c, .c, &.{ "-c", "a.c" }));

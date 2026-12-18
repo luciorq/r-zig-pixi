@@ -26,7 +26,7 @@
 #    conda-meta, so its only flag on a C command is -L<root>/lib on links
 #    (no rpath), and R_ZIG_EXTRA_ENV is unset for this part: an extra
 #    environment would add an rpath.
-# 2. With an R prefix (an installed tree such as dist/slim/R-4.6.2-zig,
+# 2. With an R prefix (an installed tree such as dist/r/R-4.6.2-zig,
 #    whose bin/toolchain is rzig since F3a): small C, C++, Fortran and
 #    OpenMP packages install from source and load, and with
 #    RZIG_SMOKE_CRAN=1 (verify-helpers.sh's switch_on: 1, true or yes)
