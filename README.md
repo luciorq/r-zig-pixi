@@ -852,15 +852,19 @@ Python process that also loads torch, scikit-learn or MKL runs its
 OpenMP code, and packages such as data.table run threaded there; each
 runtime keeps its own thread pool. What was tested (the prototype:
 RC-F11, RC-F13, RC-F21; flang-pixi's `zig_*_6` packages: RC-I24,
-RC-I26, RC-I28 in `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`):
+RC-I26, RC-I28, RC-I30 in `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`;
+"the wheel test" is `pixi run -e wheel wheel-omp-test`, R through rpy2
+and the other runtime in one Python process, both load orders):
 
 - osx-arm64: torch, scikit-learn and threaded data.table in one process,
-  six load orders, and with `mclapply()` forks (the prototype).
+  six load orders, and with `mclapply()` forks (the prototype); the
+  wheel test beside torch.
+- osx-64: the wheel test beside scikit-learn (PyPI has no torch there).
 - linux-64: torch (which brings libgomp), MKL's libiomp5 and libgomp
-  (the prototype); the r-zig wheel built with `zig_*_6` beside MKL, both
-  load orders (`pixi run -e wheel wheel-omp-test`).
+  (the prototype); the wheel test beside MKL.
 - win-64: MKL's libiomp5md.dll and conda-forge's libomp.dll beside the
-  `zig_*_6` libomp.dll, both load orders, 20 of 20 runs.
+  `zig_*_6` libomp.dll, both load orders, 20 of 20 runs; the wheel test
+  beside MKL.
 - win-arm64: conda-forge's libomp.dll beside the `zig_*_6` libomp.dll,
   both load orders, 10 of 10 runs (MKL has no build there).
 
@@ -870,8 +874,9 @@ is already in the process's global symbol scope as R loads (MKL through
 to it, and R's regions run on that runtime's threads. That is ELF's
 lookup order, and it ran correctly before `zig_*_6` too.
 
-Not tested: two runtimes in one process on osx-64 and linux-aarch64, and
-torch itself on Windows.
+Not tested: two runtimes in one process on linux-aarch64 (pip installs
+no second LLVM or Intel runtime there, and the wheel test skips, as on
+win-arm64), and torch itself on Windows.
 
 ### BLAS: R's own, OpenBLAS, Accelerate or any other
 
