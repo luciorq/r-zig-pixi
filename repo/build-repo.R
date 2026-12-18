@@ -82,12 +82,13 @@ rxy <- sub("^([0-9]+\\.[0-9]+).*", "\\1", getRversion())
 key <- sprintf("linux-%s-rzig%d", R.version$arch, abi)
 prefix <- normalizePath(file.path(R.home(), "../.."))
 
-## The r-zig build: r-zig-slim's conda-meta record, e.g.
-## `r-zig-slim 4.6.2 h3e03716_12`
+## The r-zig build: the conda-meta record of r-zig-base, the package
+## that holds R (until build 19 r-zig-slim), e.g.
+## `r-zig-base 4.6.2 h3e03716_19`
 meta <- list.files(file.path(prefix, "conda-meta"), "\\.json$")
-slim <- grep("^r-zig-slim-[^-]+-[^-]+\\.json$", meta, value = TRUE)
-if (length(slim) != 1L) stop("not a conda env with r-zig-slim: ", prefix)
-rzig_build <- sub("^(r-zig-slim)-([^-]+)-([^-]+)\\.json$", "\\1 \\2 \\3", slim)
+rz_base <- grep("^r-zig-base-[^-]+-[^-]+\\.json$", meta, value = TRUE)
+if (length(rz_base) != 1L) stop("not a conda env with r-zig-base: ", prefix)
+rzig_build <- sub("^(r-zig-base)-([^-]+)-([^-]+)\\.json$", "\\1 \\2 \\3", rz_base)
 
 rows <- read.delim(list_file, comment.char = "#", quote = "", colClasses = "character")
 targets <- rows$package
@@ -155,10 +156,12 @@ elf_dynamic <- function(f) {
 
 ## What a binary does not carry: the C runtime (glibc), R's own
 ## libraries, and what libR itself needs, so every R has loaded it before
-## a package: the intersection of libR's DT_NEEDED closures in r-zig-slim
-## and in the wheel's minimal tree (b14-l5 F19; libomp, ICU and
-## libdeflate only slim's libR loads). libRlapack is R's, found as R's
-## modules find it.
+## a package. The list is the intersection of libR's DT_NEEDED closures
+## in r-zig-slim and in the wheel's minimal tree, the two R builds there
+## were until build 19 (b14-l5 F19; libomp, ICU and libdeflate only
+## slim's libR loaded). It is not computed again for the one R of build
+## 19, whose libR loads libomp everywhere: a binary still carries the
+## libomp it links. libRlapack is R's, found as R's modules find it.
 r_libs <- paste0("^(", paste(c(
   "ld-linux.*", "libc\\.so\\.6", "libm\\.so\\.6", "libdl\\.so\\.2", "libpthread\\.so\\.0", "librt\\.so\\.1",
   "libutil\\.so\\.1", "libresolv\\.so\\.2", "libmvec\\.so\\.1",

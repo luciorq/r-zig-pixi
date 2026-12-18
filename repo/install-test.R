@@ -7,7 +7,7 @@
 ## directory (`file://` is added), e.g.
 ## <out>/repo/linux-x86_64-rzig1/4.6 from build-repo.R. Only that
 ## repository is used, so every dependency must be in it. Run it with an
-## R that has no toolchain and nothing else (r-zig-slim alone, or the
+## R that has no toolchain and nothing else (r-zig-base alone, or the
 ## r-zig wheel): a package that would need compiling fails, and so does
 ## one whose libraries are not all in it or in R. After the smokes, each
 ## bundled library (PACKAGES' RZig-Bundled) that the process mapped must
