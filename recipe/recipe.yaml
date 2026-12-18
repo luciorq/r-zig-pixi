@@ -658,14 +658,16 @@ outputs:
         # plus reproducible outputs, flang-pixi 4302f08; flang-rt-zig 3;
         # build 4, flang-pixi 19ed516: libomp without host probes, no
         # lld-zig on macOS; build 5, flang-pixi 0a35a50: reproducible
-        # packages, no compiler change; flang-zig pins its lld-zig
+        # packages, no compiler change; flang-rt-zig 6 with llvm-openmp
+        # 6, the libomp that runs beside another OpenMP runtime, and
+        # flang-zig still 5; flang-zig pins its lld-zig
         # elsewhere). The build string's `_N` suffix
         # pins it: a `[build_number="==N"]` bracket would be copied into
         # r-zig-compilers' depends (r-zig-toolchain only pins the other
         # three outputs, B28), which conda's default (libmamba) solver and
         # micromamba cannot parse.
         - flang-zig ==23.1.5 *_5
-        - flang-rt-zig ==23.1.5 *_5
+        - flang-rt-zig ==23.1.5 *_6
         - make >=4.4
         - pkg-config
         - if: linux
@@ -685,7 +687,7 @@ outputs:
         # Fortran runtime: linked into libR (statically for flang's
         # libflang_rt.runtime.a on every platform, see build.zig's
         # linkFortranRt), must be in host too; pinned as in build
-        - flang-rt-zig ==23.1.5 *_5
+        - flang-rt-zig ==23.1.5 *_6
         # one R (wave 17 unix, wave 18 Windows): libs-zig-pixi's static
         # zig-* archives (universe), as pixi.toml's r-libs feature;
         # build.zig links them by path into libR, internet, grDevices,
@@ -726,8 +728,9 @@ outputs:
         # flang-pixi's libomp, as pixi.toml: the zig_* build of the same
         # LLVM release as flang, on every platform (conda-forge's
         # win-arm64 libomp.dll breaks parallel regions with more than six
-        # shared variables).
-        - llvm-openmp ==23.1.5 zig_*_5
+        # shared variables). Build 6: the first that runs beside another
+        # OpenMP runtime in one process (runtime-capabilities RC-D11).
+        - llvm-openmp ==23.1.5 zig_*_6
         # libR on linux needs no C++ runtime with zig-libs (ICU on zig's
         # static libc++; build.zig linkCxxRuntime); libstdcxx and libgcc
         # stay for R_ZIG_ENV_LIBS=1 packages (rzig's libstdcxx.zig)
@@ -866,9 +869,12 @@ outputs:
         - tzdata
         # The zig_* build (flang-pixi's, `universe`) on every platform:
         # the libomp R was built and tested with, and on win-arm64 the
-        # only one that runs R's packages. A floor and no ceiling: a newer
-        # libomp runs code built against an older omp.h.
-        - llvm-openmp >=23.1.5 zig_*
+        # only one that runs R's packages. The host pin's build and no
+        # other: build 5 aborts beside another OpenMP runtime (MKL's,
+        # a second libomp), and in a conda env on unix R runs the env's
+        # libomp, so the env must hold this one (runtime-capabilities
+        # RC-D27; r-zig-compilers pins flang-rt-zig the same way).
+        - llvm-openmp ==23.1.5 zig_*_6
         # linux: gcc's runtime for R_ZIG_ENV_LIBS=1 packages (rzig links it
         # by path; D3); libR needs none with zig-libs
         - if: linux
@@ -1350,10 +1356,10 @@ outputs:
         # nothing of ours runs lld-zig; flang-zig depends on its own build
         # of it (PHASE6 open point Q), so it is not named here.
         - flang-zig ==23.1.5 *_5
-        - flang-rt-zig ==23.1.5 *_5
+        - flang-rt-zig ==23.1.5 *_6
         # omp.h and libomp: r-zig-base already has them (B41's
         # exception); named here as B28 lists the group
-        - llvm-openmp >=23.1.5 zig_*
+        - llvm-openmp ==23.1.5 zig_*_6
         # linux: gcc's libstdc++ headers, which every C++ compile uses
         # (rzig's libstdcxx.zig finds lib/gcc/<triple>/<version>/include/
         # c++ in R's env; feat-linux-libstdcxx), and a runtime at least as
@@ -1747,7 +1753,7 @@ outputs:
         # mgcv links libomp itself (rattler-build's linking check takes it
         # as llvm-openmp's, by file name, only from a run dependency;
         # b15-recipe SF3); named as r-zig-base's and r-zig-compilers'
-        - llvm-openmp >=23.1.5 zig_*
+        - llvm-openmp ==23.1.5 zig_*_6
     tests:
       - package_contents:
           files:
