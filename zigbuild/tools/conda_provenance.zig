@@ -3,7 +3,7 @@
 //!   conda-provenance PKG.conda...
 //!
 //! A package whose info/licenses holds zig's licence texts
-//! (licenses/zig/, recipe/build.sh copies them into every package with
+//! (licenses/zig/, conda-stage copies them into every package with
 //! zig-built files) must also hold licenses/zig/PROVENANCE.txt with the
 //! line `zig-from: upstream ...`: R in it was built with upstream zig,
 //! the sha256-pinned ziglang.org release (scripts/conda-package.sh). A

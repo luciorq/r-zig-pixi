@@ -28,7 +28,7 @@ if [ -f "$OBJ_DIR/Makeconf" ]; then
   echo "Already configured at $OBJ_DIR (run 'pixi run clean' to reconfigure)"
   exit 0
 fi
-echo "Configuring R $R_VERSION, variant: $VARIANT (configure-only, for gen-subst.sh)"
+echo "Configuring R $R_VERSION (configure-only, for gen-subst.sh)"
 
 # Autoconf "precious" variables: configure reads each one from the
 # environment, records it in config_opts/R_CONFIG_ARGS and uses it, so
@@ -83,60 +83,31 @@ if [ "$OS" = macos ] && [ -z "${SDKROOT:-}" ] && command -v xcrun >/dev/null 2>&
   [ -n "$SDKROOT" ] && export SDKROOT && echo "SDKROOT=$SDKROOT (for flang's configure-time links)"
 fi
 
-# Per-variant configure flags. Capabilities are compile-time, so slim,
-# full and minimal are distinct configure runs in distinct objdirs.
-# GRAPHICS_ARGS sits where --with-cairo/--with-libpng always sat in the
-# configure line below, so slim/full captures stay byte-identical.
+# The configure flags of the one R (runtime-capabilities RC-D4): one
+# configure run, with everything on, as build.zig's targetFeatures says.
+# Until build 19 there were three variants (slim, full, minimal), each a
+# configure run of its own in its own objdir; these are full's flags, in
+# full's order. GRAPHICS_ARGS sits where --with-cairo/--with-libpng
+# always sat in the configure line below, so a capture's R_CONFIG_ARGS
+# stays what full's was.
+# What the env has for them: Tcl/Tk is conda-forge's tk 8.6; readline is
+# libs-zig-pixi's static zig-readline, with zig-ncurses; jpeg and tiff
+# are zig-libjpeg and zig-libtiff. It has no gettext package: linux uses
+# glibc's gettext, and on macOS build.zig compiles R's own
+# src/extra/intl into libR.
 GRAPHICS_ARGS=(--with-cairo --with-libpng)
-VARIANT_ARGS=()
-case "$VARIANT" in
-  minimal)
-    # The Python-wheel profile (pixi.toml's [feature.minimal]): everything
-    # optional is switched off explicitly, not left to "not found" —
-    # the toolchain's closure puts icu (conda-forge zig's LLVM, through
-    # libxml2) and llvm-openmp (flang-rt-zig) in the env, and configure
-    # would happily use them. OpenMP is off because an embedded R shares
-    # its process with whatever libgomp/libomp the Python side has loaded.
-    GRAPHICS_ARGS=(--without-cairo --without-libpng)
-    VARIANT_ARGS+=(
-      --without-tcltk
-      --without-readline
-      --disable-nls
-      --without-jpeglib
-      --without-libtiff
-      --without-ICU
-      --disable-openmp
-      --without-libdeflate-compression
-    )
-    ;;
-  slim)
-    VARIANT_ARGS+=(
-      --without-tcltk
-      --without-readline
-      --disable-nls
-      --without-jpeglib
-      --without-libtiff
-    )
-    ;;
-  full)
-    if [ ! -f "$CONDA/lib/tclConfig.sh" ] || [ ! -f "$CONDA/lib/tkConfig.sh" ]; then
-      echo "error: full variant needs tk in the environment — run with 'pixi run -e full ...'" >&2
-      exit 1
-    fi
-    VARIANT_ARGS+=(
-      "--with-tcl-config=$CONDA/lib/tclConfig.sh"
-      "--with-tk-config=$CONDA/lib/tkConfig.sh"
-      --with-readline
-      --enable-nls
-      --with-jpeglib
-      --with-libtiff
-    )
-    ;;
-  *)
-    echo "error: unknown R_BUILD_VARIANT '$VARIANT' (expected slim, full or minimal)" >&2
-    exit 1
-    ;;
-esac
+if [ ! -f "$CONDA/lib/tclConfig.sh" ] || [ ! -f "$CONDA/lib/tkConfig.sh" ]; then
+  echo "error: no tclConfig.sh and tkConfig.sh in $CONDA/lib: tk is not in the environment (pixi.toml's r-libs feature)" >&2
+  exit 1
+fi
+FEATURE_ARGS=(
+  "--with-tcl-config=$CONDA/lib/tclConfig.sh"
+  "--with-tk-config=$CONDA/lib/tkConfig.sh"
+  --with-readline
+  --enable-nls
+  --with-jpeglib
+  --with-libtiff
+)
 
 # BLAS/LAPACK: R's reference implementation, the only configure profile:
 # the BLAS is chosen when R runs (libRblas is a dispatcher, b16 T7), so a
@@ -163,8 +134,9 @@ cd "$OBJ_DIR"
 # macOS: always pass --build, without a Darwin version. config.guess
 # appends the capturing machine's kernel release (`uname -r`), which then
 # lands in R_PLATFORM/R_OS: R.version$platform, and every package's
-# `Built:` field, said aarch64-apple-darwin25.6.0 for minimal and
-# darwin25.4.0 for slim/full on the same platform, depending on which
+# `Built:` field, said aarch64-apple-darwin25.6.0 in one capture and
+# darwin25.4.0 in another of the same platform (the minimal variant's,
+# and slim's and full's, until build 19), depending on which
 # runner captured them. Every Darwin-version case in R's configure.ac and
 # libtool.m4 matches only macOS 10.x (darwin1*, darwin5-9, darwin1[0-8]),
 # so a version-less darwin takes the same branches as darwin24/25 did.
@@ -197,7 +169,7 @@ fi
   --with-internal-tzcode \
   --without-recommended-packages \
   --disable-java \
-  "${VARIANT_ARGS[@]}" \
+  "${FEATURE_ARGS[@]}" \
   CC="$TOOLCHAIN/zig-cc" \
   CXX="$TOOLCHAIN/zig-cxx" \
   OBJC="$TOOLCHAIN/zig-cc" \

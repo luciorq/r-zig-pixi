@@ -615,7 +615,7 @@
 #define HAVE_OFF_T 1
 
 /* Define if you have C OpenMP support. */
-/* r-zig: on in slim and full, as on unix (build.zig's variant table, which
+/* r-zig: on, as on unix (build.zig's feature table, targetFeatures, which
    checks it). Upstream leaves it off here ("has it, but it is too slow to
    be usable", said of MinGW's libgomp). r-zig compiles R's own C with
    -fopenmp, as on unix, and R.dll links LLVM's libomp (llvm-openmp). */
@@ -1242,7 +1242,7 @@
 #define STDC_HEADERS 1
 
 /* Define if you have C/C++/Fortran OpenMP support for package code. */
-/* r-zig: on in slim and full, as on unix (see HAVE_OPENMP) */
+/* r-zig: on, as on unix (see HAVE_OPENMP) */
 #define SUPPORT_OPENMP 1
 
 /* Define to enable provoking compile errors on write barrier violation. */
@@ -1256,9 +1256,9 @@
 /* gnuwin32's own static fixed/h/config.h ships this commented out, but its
    build links ICU by default (MkRules defaults USE_ICU to YES and passes
    -DUSE_ICU on the relevant compile lines): capabilities()$ICU is TRUE on
-   upstream's Windows R (verified on kappa). r-zig defines it here for slim
-   and full (minimal has no ICU, as on unix: build.zig's variant table);
-   R.dll then links ICU_LIBS (subst.txt). */
+   upstream's Windows R (verified on kappa). r-zig defines it here, as on
+   unix (build.zig's feature table, targetFeatures); R.dll then links
+   ICU_LIBS (subst.txt). */
 #define USE_ICU 1
 
 /* Define to use Apple's ICU. */

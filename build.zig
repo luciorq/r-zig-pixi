@@ -3,10 +3,9 @@
 //! The build graph replicates what R 4.6.2's configure+make pipeline does
 //! (Windows: gnuwin32's make), on linux, macOS and Windows, x86_64 and
 //! arm64 (history: .github/devdocs/feat-zig-build/FINALIZATION.md):
-//!   1. configure results are replayed from a vendored per-(platform,variant)
-//!      config (zigbuild/config/<plat>-<variant>/: config.h, Rconfig.h,
-//!      subst.txt — the S-table dumped from a known-good config.status run;
-//!      slim and full are separate dirs since capabilities are compile-time),
+//!   1. configure results are replayed from a vendored per-platform
+//!      config (zigbuild/config/<plat>/: config.h, Rconfig.h,
+//!      subst.txt — the S-table dumped from a known-good config.status run),
 //!   2. C compiles natively through zig's Compile steps (zig cc semantics:
 //!      -fno-sanitize=undefined, -std=gnu23), Fortran through Run steps
 //!      (flang, flang-pixi's flang-zig on every platform — zig has no
@@ -17,21 +16,20 @@
 //! `platform`/`os`/`dylib_ext` are resolved at build-script-execution time
 //! from the target (see `Os` below) — nothing here is hardcoded to linux.
 //!
-//! One build option selects the profile:
-//!   -Dvariant=slim|full|minimal  (default slim) — tcltk/readline/NLS/
-//!      jpeg/tiff for full; minimal (the Python-wheel profile)
-//!      additionally drops cairo/png, ICU, OpenMP and libdeflate. One
-//!      table (variantFeatures) holds for every OS, Windows included
-//!      (readline is unix's only). Each is a real configure profile (own
-//!      vendored config dir, checked against the table by
-//!      checkVariantConfig), not a flag toggle, since these are
-//!      compile-time capabilities in R.
+//! One R per platform (runtime-capabilities RC-D4): no build option
+//! selects a profile. Every target builds what it can (targetFeatures:
+//! Tcl/Tk, the cairo devices with PNG, JPEG and TIFF, NLS, ICU,
+//! libdeflate, OpenMP; readline on unix), and its vendored config says
+//! the same (checkConfigFeatures). What a user has is what is installed:
+//! the cairo module, the tcltk package and the translations are files
+//! R finds when they are there, and capabilities() answers from them
+//! (patch 0028). The packages are cut from this one tree
+//! (recipe/recipe.yaml).
 //! The BLAS is chosen when R runs, not when it is built: libRblas
 //! (Rblas.dll) is a dispatcher, R_ZIG_BLAS its setting (rblasDispatcher;
 //! b16 T7, B16-D35 removed the -Dblas=openblas flavor).
 //!
-//! Prerequisites: run inside the pixi env (`pixi run build`, or
-//! `pixi run -e full build` for the other profiles) with the R
+//! Prerequisites: run inside the pixi env (`pixi run build`) with the R
 //! source tree fetched at build/R-<version> with r-zig's patch series
 //! applied (`zig build fetch`, which scripts/zig-build.sh runs: CRAN's
 //! tarball, sha256-checked against scripts/checksums/, and
@@ -80,22 +78,12 @@ pub const r_version = "4.6.2";
 /// facts that differ between targets are fields of the record (Ctx.t).
 const Os = targets.Os;
 
-/// Capabilities (tcltk/readline/NLS/jpeg/tiff) are compile-time in R, so
-/// slim vs full is a genuine second configure profile — its own vendored
-/// config.h/Rconfig.h/subst.txt under zigbuild/config/<plat>-<variant>/,
-/// not a flag toggle (see FINALIZATION.md F3.1). `minimal` is smaller than
-/// slim (no cairo/png, ICU, OpenMP or libdeflate; pixi.toml's
-/// [feature.minimal] has the rationale) and is what the r-zig Python wheel
-/// wraps. Which pieces of the compile graph it drops is not decided here
-/// but read from its vendored config (Ctx.openmp/Ctx.devcairo), the same
-/// way configure's own Makefiles decide; checkVariantConfig stops the build
-/// when that config disagrees with variantFeatures.
-const Variant = enum { slim, full, minimal };
-
-/// What a variant has: one table for every OS (the user, 2026-11-14:
-/// Windows stops being "always full"; chore-release-11 PLAN.md finding 23).
-/// The vendored config dir says the same, define by define and key by key,
-/// and checkVariantConfig compares the two on every build.
+/// What R has on a target: one table for every OS (one R,
+/// runtime-capabilities RC-D4; before it, three variants slim, full and
+/// minimal had a row each). The vendored config dir says the same, define
+/// by define and key by key, and checkConfigFeatures compares the two on
+/// every build. A target that cannot do one of these (a new platform)
+/// says so here, not in a variant of its own.
 const Features = struct {
     nls: bool, // ENABLE_NLS: translated messages
     tcltk: bool, // HAVE_TCLTK, TCLTK_LIBS: the tcltk package's DLL
@@ -115,49 +103,27 @@ const Features = struct {
     // (gnuwin32/fixed/h/config.h, main/Makefile.win's array-CPPFLAGS);
     // r-zig links LLVM's libomp there, as on unix.
     openmp_r: bool,
-    // OS-inherent, not the variant's choice:
-    readline: bool, // HAVE_LIBREADLINE: unix full only (Windows has getline)
+    // OS-inherent:
+    readline: bool, // HAVE_LIBREADLINE: unix (Windows has getline)
     memory_profiling: bool, // R_MEMORY_PROFILING: upstream's default per OS (Windows on, unix off)
 };
 
 /// Public, with r_version, for zigbuild/config/contract.zig, which holds
 /// every vendored config directory to this table.
-pub fn variantFeatures(variant: Variant, os: Os) Features {
-    const slim = Features{
-        .nls = false,
-        .tcltk = false,
-        .jpeg = false,
-        .tiff = false,
+pub fn targetFeatures(os: Os) Features {
+    return .{
+        .nls = true,
+        .tcltk = true,
+        .jpeg = true,
+        .tiff = true,
         .png = true,
         .cairo = true,
         .icu = true,
         .libdeflate = true,
         .openmp_pkgs = true,
         .openmp_r = true,
-        .readline = false,
+        .readline = os != .windows,
         .memory_profiling = os == .windows,
-    };
-    return switch (variant) {
-        .slim => slim,
-        .full => blk: {
-            var f = slim;
-            f.nls = true;
-            f.tcltk = true;
-            f.jpeg = true;
-            f.tiff = true;
-            f.readline = os != .windows;
-            break :blk f;
-        },
-        .minimal => blk: {
-            var f = slim;
-            f.png = false;
-            f.cairo = false;
-            f.icu = false;
-            f.libdeflate = false;
-            f.openmp_pkgs = false;
-            f.openmp_r = false;
-            break :blk f;
-        },
     };
 }
 
@@ -173,15 +139,13 @@ const Ctx = struct {
     // libRlapack only; packages and modules use SHLIB_EXT, ".so" on every
     // platform R supports), R_HOME's place, R_ARCH and the rest.
     t: *const targets.Target,
-    variant: Variant,
-    feat: Features, // variantFeatures(variant, os); tcltk also with -Dtcltk (addTcltk)
-    tcltk_addon: bool, // -Dtcltk: Tcl/Tk on top of the variant (addTcltk)
+    feat: Features, // targetFeatures(os)
     conda: []const u8,
     src_abs: []const u8, // absolute path of R source tree
     src: std.Build.LazyPath,
     prefix: []const u8, // absolute install prefix
     rhome: []const u8, // prefix ++ "/lib/R"
-    config_dir: []const u8, // "zigbuild/config/<t.config>-<variant>" (Windows: win-<variant>) — vendored config.h/Rconfig.h/subst.txt
+    config_dir: []const u8, // "zigbuild/config/<t.config>" (Windows: win) — vendored config.h/Rconfig.h/subst.txt
     // t.r_arch is R's R_ARCH without its slash: "x64" on x86_64 Windows
     // (gnuwin32's WIN = 64: bin/x64, etc/x64, modules/x64,
     // library/<pkg>/libs/x64), "" on aarch64 Windows and off Windows. R's
@@ -189,15 +153,15 @@ const Ctx = struct {
     // sub-architecture, Rgui.exe and the rest directly in bin/), so
     // CRAN's aarch64 R has bin/Rscript.exe, etc/Makeconf and
     // libs/<pkg>.dll (archDir, archSub).
-    // From the vendored S-table (applyVariantConfig, every OS): OpenMP
+    // From the vendored S-table (applyConfigSwitches, every OS): OpenMP
     // compile/link flags for R's own C only when configure found them
     // (R_OPENMP_CFLAGS non-empty), and grDevices' cairo.so (Windows:
     // winCairo.dll) only when configure would have built it
     // (BUILD_DEVCAIRO_TRUE is "" — src/library/grDevices/src/
-    // Makefile.in's `@BUILD_DEVCAIRO_TRUE@ cairodevice`). Both false for
-    // minimal only. Packages' OpenMP (SHLIB_OPENMP_CFLAGS; Windows'
+    // Makefile.in's `@BUILD_DEVCAIRO_TRUE@ cairodevice`). Both true
+    // wherever targetFeatures says so. Packages' OpenMP (SHLIB_OPENMP_CFLAGS; Windows'
     // etc/x64/Makeconf @OPENMP@) is the S-table's alone, checked against
-    // the variant table (checkVariantConfig).
+    // the feature table (checkConfigFeatures).
     openmp: bool,
     devcairo: bool,
     flangrt_dir: []const u8, // conda clang resource dir holding libflang_rt.runtime.a (findFlangRt)
@@ -216,10 +180,10 @@ const Ctx = struct {
     // binaries need no conda-forge shared library for it. null on
     // Windows and without the directory.
     ziglibs: ?[]const u8 = null,
-    /// macOS with NLS (full) and zig-libs: a directory holding only the
-    /// env's gettext libintl.h, searched before zig-libs' include, where
-    /// zig-glib's proxy-libintl header would make R call g_libintl_*
-    /// names that gettext's libintl.8.dylib does not define (setNlsInclude)
+    /// macOS with NLS and zig-libs: a directory holding only R's own
+    /// libintl.h (src/extra/intl, which libR compiles there), searched
+    /// before zig-libs' include, where zig-glib's proxy-libintl header
+    /// would make R call g_libintl_* names (setNlsInclude)
     nls_include: ?[]const u8 = null,
     // Every C compile of R's own starts with these (addCGroup, the cairo
     // module): no directory of the build machine in __FILE__, the debug
@@ -482,7 +446,6 @@ pub fn build(b: *std.Build) !void {
             b.getInstallStep().dependOn(&fail.step);
         }
         _ = b.option([]const u8, "prefix", "The same directory as --prefix (zig 0.17's configure step does not see --prefix): R's install tree");
-        _ = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal");
         return;
     }
 
@@ -528,13 +491,6 @@ pub fn build(b: *std.Build) !void {
     // argument is passed that way); a no-op on unix, which has no
     // backslashes to replace.
     const src_abs = std.mem.replaceOwned(u8, b.allocator, b.fmt("{s}/{s}", .{ root_abs, src_rel }), "\\", "/") catch @panic("OOM");
-
-    const variant = b.option(Variant, "variant", "R build variant: slim (default), full, or minimal") orelse .slim;
-    // The conda build's add-on r-zig-tcltk (recipe/recipe.yaml): the
-    // variant's R with Tcl/Tk on top (HAVE_TCLTK, the tcltk package's DLL
-    // and its real R code), from the full config's Tcl/Tk keys
-    // (addTcltk). The full variant has it already.
-    const tcltk = b.option(bool, "tcltk", "Tcl/Tk on top of the variant (the conda build's r-zig-tcltk add-on)") orelse false;
 
     // R's platform is the native one of the zig that runs this build,
     // which is the platform pixi installed the environment for (env.sh
@@ -614,15 +570,13 @@ pub fn build(b: *std.Build) !void {
         std.mem.trim(u8, b.run(&.{ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path" }), " \t\r\n")
     else
         "";
-    // zigbuild/config/<t.config>-<variant>. Windows: one directory per
-    // variant for both arches (t.config is "win"),
-    // zigbuild/config/win-{slim,full,minimal} (and win-common's
-    // Makeconf.win, which all three share). gnuwin32's config.h is R's own
-    // fixed one, which picks R_CPU and R_PLATFORM by __aarch64__ and
-    // takes R_ARCH from the command line (t.r_arch), so nothing in it is
-    // the arch's. Each dir is that file with the variant table's flips
-    // (its PROVENANCE).
-    const config_dir = b.fmt("zigbuild/config/{s}-{s}", .{ t.config, @tagName(variant) });
+    // zigbuild/config/<t.config>. Windows: one directory for both arches
+    // (t.config is "win"), zigbuild/config/win (and win-common's
+    // Makeconf.win). gnuwin32's config.h is R's own fixed one, which
+    // picks R_CPU and R_PLATFORM by __aarch64__ and takes R_ARCH from the
+    // command line (t.r_arch), so nothing in it is the arch's. The dir
+    // is that file with the feature table's flips (its PROVENANCE).
+    const config_dir = b.fmt("zigbuild/config/{s}", .{t.config});
 
     // R_HOME: <prefix>/<t.rhome>, <prefix>/lib/R on unix. On Windows
     // (Library/lib/R) this MUST NOT be "lib/R"
@@ -678,9 +632,7 @@ pub fn build(b: *std.Build) !void {
         .b = b,
         .target = target,
         .t = t,
-        .variant = variant,
-        .feat = variantFeatures(variant, t.os),
-        .tcltk_addon = tcltk,
+        .feat = targetFeatures(t.os),
         .conda = conda,
         .src_abs = src_abs,
         .src = b.path(src_rel),
@@ -689,7 +641,7 @@ pub fn build(b: *std.Build) !void {
         .config_dir = config_dir,
         .sdk = sdk,
         .prefix_is_env = samePhysicalDir(io, arena, install_prefix, conda),
-        // From subst.txt, once it is loaded: applyVariantConfig.
+        // From subst.txt, once it is loaded: applyConfigSwitches.
         .openmp = false,
         .devcairo = false,
         .flangrt_dir = try findFlangRt(b, io, conda, t),
@@ -773,7 +725,7 @@ pub fn build(b: *std.Build) !void {
     // Makeconf's BLAS_LIBS `-lRblas` and LAPACK_LIBS `-lRlapack` from the
     // S-table: libRblas is the dispatcher in every tree (b16 T7), so a
     // package links the same two names whichever BLAS serves at run time.
-    try applyVariantConfig(&ctx, io);
+    try applyConfigSwitches(&ctx, io);
     try setNlsInclude(&ctx, io);
     // FC is the toolchain's Fortran front, rzig's zig-fc (feat-no-host-
     // paths F3c, zigbuild/tools/rzig/fortran.zig), as CC and CXX are its
@@ -794,7 +746,7 @@ pub fn build(b: *std.Build) !void {
         // The vendored config.h, with its two compiler lines (CC_VER and
         // FC_VER, placeholders there) naming this build's (setDefine).
         const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{config_dir})), b.allocator, .limited(4 * 1024 * 1024));
-        _ = geninc.add("config.h", try setDefine(b, try setDefine(b, try tcltkConfigH(&ctx, raw), "CC_VER", ctx.cc_ver), "FC_VER", ctx.fc_ver));
+        _ = geninc.add("config.h", try setDefine(b, try setDefine(b, raw, "CC_VER", ctx.cc_ver), "FC_VER", ctx.fc_ver));
     }
     _ = geninc.addCopyFile(b.path(b.fmt("{s}/Rconfig.h", .{config_dir})), "Rconfig.h");
     _ = geninc.add("Rversion.h", try genRversionH(&ctx, io));
@@ -882,6 +834,10 @@ pub fn build(b: *std.Build) !void {
         .extra = &.{"-I%S/src/extra/xdr"},
     });
     addCGroup(&ctx, libR_mod, "src/unix", &rspec.unix_c, .{ .openmp = true });
+    // macOS: R's own gettext, src/extra/intl, in libR, as Windows' R.dll
+    // has it (RC-F15); linux has glibc's
+    if (ctx.t.os == .macos and ctx.feat.nls)
+        addCGroup(&ctx, libR_mod, "src/extra/intl", &rspec.win_intl_c, .{ .extra = &.{ "-DIN_LIBINTL", "-DLOCALEDIR=\"\"", "-DLOCALEALIAS_PATH=\"\"" } });
     for (appl_f) |o| libR_mod.addObjectFile(o);
     for (xxxpr) |o| libR_mod.addObjectFile(o);
     ctx.linkBlas(libR_mod);
@@ -896,7 +852,7 @@ pub fn build(b: *std.Build) !void {
     // exports only R's own objects' names (src/gnuwin32/Makefile's R.def).
     // A base package that calls one of them links it itself (utils:
     // -llzma, as its Makefile.win does; grDevices: -lz).
-    try hideZigLibs(&ctx, io, ctx.libR, ctx.subst.get("LIBS").?);
+    try hideZigLibs(&ctx, io, ctx.libR, b.fmt("{s} {s}", .{ ctx.subst.get("LIBS").?, ctx.subst.get("READLINE_LIBS").? }));
     // libRblas-ref needs libR (xerbla_): the dispatcher loads it
     // RTLD_LOCAL, and a program that loaded libR RTLD_LOCAL itself
     // (Python's ctypes, rpy2's ABI mode) has no libR in the global scope
@@ -1030,9 +986,10 @@ pub fn build(b: *std.Build) !void {
         try pkg_libs.append(arena, .{ .pkg = "utils", .lib = ut });
     }
     if (ctx.feat.tcltk) {
-        // tcltk (library/tcltk/libs/tcltk.so): real Tk bindings, only
-        // built for full — slim ships a stub .onLoad that errors out and
-        // no compiled code at all (see the R-code side in
+        // tcltk (library/tcltk/libs/tcltk.so): real Tk bindings, built
+        // where the target has tcltk (every target today) — a target
+        // without it ships a stub .onLoad that errors out and no
+        // compiled code at all (see the R-code side in
         // installStaticTree). PKG_CPPFLAGS/PKG_LIBS from
         // src/library/tcltk/src/Makefile.in: `-I../../../include
         // -I$(top_srcdir)/src/include -DHAVE_CONFIG_H @TCLTK_CPPFLAGS@`
@@ -1089,9 +1046,9 @@ pub fn build(b: *std.Build) !void {
 
     // grDevices cairo module (library/grDevices/libs/cairo.so): cairoBM.c +
     // rbitmap.o from src/modules/X11 (built there even with --with-x=no).
-    // Not built at all without cairo (minimal): devCairo.c, always in
-    // grDevices.so, then reports cairo as unavailable instead of trying
-    // to load it.
+    // Not built at all on a target without cairo (none today):
+    // devCairo.c, always in grDevices.so, then reports cairo as
+    // unavailable instead of trying to load it.
     const mod_cairo: ?*std.Build.Step.Compile = if (ctx.devcairo) blk: {
         const cairo_mod = newCMod(&ctx);
         cairo_mod.addIncludePath(ctx.geninc);
@@ -1106,7 +1063,7 @@ pub fn build(b: *std.Build) !void {
             if (shipsFonts(&ctx, io)) try flags.append(arena, "-DR_ZIG_FONTCONFIG");
             // R's generic families in the bundled Liberation fonts
             // (patch 0021; b16 T8)
-            if (bundlesFonts(&ctx)) try flags.append(arena, "-DR_ZIG_FONTS");
+            try flags.append(arena, "-DR_ZIG_FONTS");
             var it = std.mem.tokenizeScalar(u8, ctx.subst.get("CAIRO_CPPFLAGS").?, ' ');
             while (it.next()) |tok| try flags.append(arena, tok);
             try flags.append(arena, ctx.absSub("-I{s}/include/libpng16", .{conda}));
@@ -1129,16 +1086,14 @@ pub fn build(b: *std.Build) !void {
         applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("CAIRO_LIBS").?);
         // patches 0020 and 0021 call fontconfig themselves (linux's
         // CAIRO_LIBS names it not, macOS's does)
-        if (shipsFonts(&ctx, io) or bundlesFonts(&ctx)) applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
-        // full only: rbitmap.c's HAVE_JPEG/HAVE_TIFF branches (from the
-        // per-variant config.h) need libjpeg/libtiff — CAIRO_LIBS doesn't
-        // carry them (only -lpng16), BITMAP_LIBS does (slim's BITMAP_LIBS is
-        // just -lpng16 too, already covered via CAIRO_LIBS, so apply it only
-        // for full to avoid a harmless but pointless double -lpng16 on slim).
-        if (ctx.variant == .full) applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("BITMAP_LIBS").?);
+        applyLinkFlags(&ctx, cairo_mod, "-lfontconfig");
+        // rbitmap.c's HAVE_JPEG/HAVE_TIFF branches (config.h) need libjpeg
+        // and libtiff: CAIRO_LIBS does not carry them (only -lpng16),
+        // BITMAP_LIBS does.
+        applyLinkFlags(&ctx, cairo_mod, ctx.subst.get("BITMAP_LIBS").?);
         linkOmp(&ctx, cairo_mod);
         const cm = addSharedLib(&ctx, "pkg_cairo", cairo_mod);
-        try hideZigLibs(&ctx, io, cm, ctx.subst.get("CAIRO_LIBS").?);
+        try hideZigLibs(&ctx, io, cm, b.fmt("{s} {s}", .{ ctx.subst.get("CAIRO_LIBS").?, ctx.subst.get("BITMAP_LIBS").? }));
         break :blk cm;
     } else null;
 
@@ -1177,7 +1132,7 @@ pub fn build(b: *std.Build) !void {
     // into <prefix>/lib.
     // The env's runtime data, for a tree that is not the env: the CA
     // bundle (etc/Renviron names it, finalRenviron), fontconfig's
-    // configuration, the bundled fonts, and in full Tcl/Tk's script
+    // configuration, the bundled fonts, and with tcltk Tcl/Tk's script
     // libraries.
     try installEnvRuntime(&ctx, io);
     // ------------------------------------------------------------------
@@ -1238,13 +1193,13 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // .github/devdocs/feat-cross-platform-standardization/PLAN.md
     // Phase 4.
     try loadSubstFile(ctx, io, ctx.config_dir);
-    // The variant's switches (ctx.openmp, ctx.devcairo),
-    // and the config dir checked against the variant table, as on unix.
-    try applyVariantConfig(ctx, io);
+    // The config's switches (ctx.openmp, ctx.devcairo),
+    // and the config dir checked against the feature table, as on unix.
+    try applyConfigSwitches(ctx, io);
     // Only a handful of @VAR@ tokens exist at all (found by grepping the
     // vendored file directly, not assumed): CC_VER/FC_VER/VERSION in
     // config.h, PACKAGE_VERSION/RMATH_HAVE_WORKING_LOG1P in Rmath.h0.in.
-    // CC_VER and FC_VER: applyVariantConfig, as on unix.
+    // CC_VER and FC_VER: applyConfigSwitches, as on unix.
     try ctx.subst.put("VERSION", r_version);
     try ctx.subst.put("PACKAGE_VERSION", r_version);
     try ctx.subst.put("RMATH_HAVE_WORKING_LOG1P", "# define HAVE_WORKING_LOG1P 1");
@@ -1259,7 +1214,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const geninc = b.addWriteFiles();
     {
         const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{ctx.config_dir})), b.allocator, .limited(4 * 1024 * 1024));
-        _ = geninc.add("config.h", try substitute(ctx, try tcltkConfigH(ctx, raw)));
+        _ = geninc.add("config.h", try substitute(ctx, raw));
     }
     _ = geninc.addCopyFile(b.path(b.fmt("{s}/Rconfig.h", .{ctx.config_dir})), "Rconfig.h");
     _ = geninc.add("Rversion.h", try genRversionH(ctx, io));
@@ -1318,8 +1273,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // ('psignal.h' / 'trioremap.h' file not found).
     r_core_mod.addIncludePath(ctx.path("src/gnuwin32/fixed/h"));
     const dll_build = "-DR_DLL_BUILD";
-    // OpenMP (ctx.openmp, slim and full) on the groups unix compiles with
-    // it: main, appl, nmath, tre, xdr, and gnuwin32 in unix's place.
+    // OpenMP (ctx.openmp) on the groups unix compiles with it: main,
+    // appl, nmath, tre, xdr, and gnuwin32 in unix's place.
     addCGroup(ctx, r_core_mod, "src/main", &rspec.main_c, .{
         .openmp = true,
         // -I%S/src/gnuwin32: builtin.c/printutils.c (`rgui_UTF8.h`),
@@ -1577,20 +1532,20 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // so zig's dynamic-lookup naming (which tries {name}.lib, not
     // lib{name}.lib) misses it under the plain "bz2" name — found via a real
     // link error.
-    // ICU_LIBS (icuin/icuuc/icudt) where the variant has ICU (USE_ICU in
+    // ICU_LIBS (icuin/icuuc/icudt) where the target has ICU (USE_ICU in
     // the vendored config.h, see its own comment): platform.c/util.c/
     // registryTZ.c's ICU collation code needs them at link time.
     // conda-forge's Windows ICU import libs use ICU4C's short Windows
     // component names (icuin = i18n, not icui18n like unix) with no
     // lib-prefix quirk this time (plain icuin.lib/icuuc.lib/icudt.lib,
     // verified present in the pixi env's Library/lib). LIBDEFLATE_LIBS
-    // (-ldeflate) where it has libdeflate (USE_LIBDEFLATE). Both empty for
-    // minimal.
+    // (-ldeflate) where it has libdeflate (USE_LIBDEFLATE). Each is empty
+    // on a target without it.
     applyLinkFlags(ctx, r_final_mod, ctx.subst.get("WIN_R_DLL_LIBS").?);
     applyLinkFlags(ctx, r_final_mod, ctx.subst.get("ICU_LIBS").?);
     applyLinkFlags(ctx, r_final_mod, ctx.subst.get("LIBDEFLATE_LIBS").?);
     linkFortranRt(ctx, r_final_mod);
-    // OpenMP inside R, as on unix (Features.openmp_r; slim and full): the
+    // OpenMP inside R, as on unix (Features.openmp_r): the
     // groups above compile with -fopenmp and R.dll links libomp
     // (linkOmp). Upstream's Windows R does not: its config.h leaves
     // HAVE_OPENMP off ("has it, but it is too slow to be usable", said of
@@ -1602,7 +1557,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // offers SHLIB_OPENMP_*FLAGS = -fopenmp (the S-table's), and rzig
     // links them against the same libomp: libomp.dll in the base
     // (vendorSteps), omp.h and libomp.lib in the compilers group's
-    // TC/openmp/ (zigbuild/toolchain/build.zig). minimal: none of it.
+    // TC/openmp/ (zigbuild/toolchain/build.zig). A target without
+    // OpenMP: none of it.
     linkOmp(ctx, r_final_mod);
     const libR = addSharedLib(ctx, "R", r_final_mod);
     // one R on Windows: the archives' names stay out of R.dll's exports
@@ -1874,11 +1830,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // Set inside the grDevices block below; winCairo.dll links against it
     // (gnuwin32's own cairo/Makefile.win: `PKG_LIBS = $(CAIRO_LIBS) -L.. -lgrDevices`).
     var grdevices_lib: ?*std.Build.Step.Compile = null;
-    // The bitmap formats winbitmap.c compiles, from the variant table:
+    // The bitmap formats winbitmap.c compiles, from the feature table:
     // upstream's grDevices/src/Makefile.win passes all three always
     // (winbitmap-CPPFLAGS); winbitmap.c does not include config.h, so these
     // flags are its only switch, and they follow the same table config.h's
-    // HAVE_PNG/HAVE_JPEG/HAVE_TIFF do (checkVariantConfig). For a format
+    // HAVE_PNG/HAVE_JPEG/HAVE_TIFF do (checkConfigFeatures). For a format
     // that is off, patch 0015 (zigbuild/patches) gives a stub that warns
     // and fails, as unix's rbitmap.c does: devWindows.c and cairoBM.c call
     // all three unconditionally.
@@ -1888,7 +1844,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     if (ctx.feat.jpeg) try win_grdevices_extra.append(b.allocator, "-DHAVE_JPEG");
     if (ctx.feat.tiff) try win_grdevices_extra.append(b.allocator, "-DHAVE_TIFF");
     // the bundled Liberation fonts for the GDI devices (patch 0021; b16 T8)
-    if (bundlesFonts(ctx)) try win_grdevices_extra.append(b.allocator, "-DR_ZIG_FONTS");
+    try win_grdevices_extra.append(b.allocator, "-DR_ZIG_FONTS");
     {
         const m = newPkgMod(ctx, "src/library/tools/src", &rspec.tools_c, .{
             .extra = &.{"-I%S/src/main"},
@@ -1925,21 +1881,24 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         m.linkLibrary(libR);
         m.linkLibrary(rgraphapp);
         // BITMAP_LIBS: grDevices/src/Makefile.win's own PKG_LIBS (-lpng
-        // -ltiff -ljpeg -lzstd -lz -lwebp -llzma), per variant: full all,
-        // slim libpng only, minimal none (skipping the optional LIBLERC/
-        // LIBDEFLATE/LIBSHARPYUV extras unless a real link error needs one).
-        // "libpng" not "png": conda-forge's Windows import lib is named
-        // libpng.lib, not png.lib (same lib{name}.lib naming quirk as
-        // libbz2 earlier — found via a real link error). webp dropped
-        // entirely: conda-forge's Windows env doesn't ship it at all here
-        // (no webp/libwebp lib file anywhere in Library/lib).
+        // -ltiff -ljpeg -lzstd -lz -lwebp -llzma), as zig-libs' static
+        // closure of libtiff-4.pc and libpng16.pc (zigbuild/config/win's
+        // subst.txt; linked by path, applyLinkFlags).
         applyLinkFlags(ctx, m, ctx.subst.get("BITMAP_LIBS").?);
-        // zlib on every variant: devPS.c calls compress() for PDF
+        // zig-libs' libtiff and libpng call __imp__setjmp, which
+        // conda-forge zig's MinGW does not give an x86_64 link: the
+        // shim rzig gives packages' links (register M-3, b18-shim)
+        if (ctx.t.cpu == .x86_64) m.addObject(b.addObject(.{ .name = "setjmp_shim", .root_module = b.createModule(.{
+            .root_source_file = b.path("zigbuild/vendor/zig-toolchain-core/src/shim/setjmp.zig"),
+            .target = m.resolved_target,
+            .optimize = .ReleaseSmall,
+        }) }));
+        // zlib on every target: devPS.c calls compress() for PDF
         // streams, and a PE DLL does not reach zlib through R.dll's imports
-        // (minimal's BITMAP_LIBS is empty).
+        // (BITMAP_LIBS is empty on a target without a bitmap format).
         applyLinkFlags(ctx, m, "-lz");
         // AddFontResourceExW, the bundled fonts (patch 0021)
-        if (bundlesFonts(ctx)) m.linkSystemLibrary("gdi32", .{});
+        m.linkSystemLibrary("gdi32", .{});
         // Named grDevices, not pkg_grDevices as the other package DLLs
         // are: winCairo.dll imports it, and a PE import names the DLL by
         // the file name it was linked as; the loader then matches it
@@ -1965,7 +1924,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     // W18-U1 a): cairoFns.c's pango branch, text through pango and
     // fontconfig as on unix (patch 0025), against libs-zig-pixi's static
     // zig-cairo, zig-pango and their closure (linkWinZigCairo), on both
-    // Windows arches. Not built without cairo (minimal, ctx.devcairo
+    // Windows arches. Not built on a target without cairo (ctx.devcairo
     // false): capabilities("cairo") then reads FALSE, as it stats this file
     // (platform.c), and grDevices' cairo devices say so.
     const win_cairo: ?*std.Build.Step.Compile = if (ctx.devcairo) blk: {
@@ -1976,8 +1935,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         try extra.appendSlice(b.allocator, &.{
             "-I%S/src/library/grDevices/src/cairo",
             "-I%S/src/library/grDevices/src",
-            // the bundled Liberation fonts (patch 0021; b16 T8): every
-            // variant with cairo bundles them (bundlesFonts)
+            // the bundled Liberation fonts (patch 0021; b16 T8)
             "-DR_ZIG_FONTS",
         });
         // the tree's fontconfig configuration, loaded by the module
@@ -2083,8 +2041,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         m.linkLibrary(libR);
         try win_pkg_libs.append(b.allocator, .{ .pkg = "parallel", .lib = addSharedLib(ctx, "pkg_parallel", m) });
     }
-    // tcltk.dll only where the variant has tcltk (full); elsewhere the
-    // package is the stub (stageLibraryPayload), as on unix.
+    // tcltk.dll only where the target has tcltk (every target today);
+    // elsewhere the package is the stub (stageLibraryPayload), as on unix.
     if (ctx.feat.tcltk) try win_pkg_libs.append(b.allocator, .{ .pkg = "tcltk", .lib = winTcltkLib(ctx, libR) });
 
     // ------------------------------------------------------------------
@@ -2108,8 +2066,8 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
 /// Makefile.win: its three sources, -DWin32, Tcl/Tk 8.6 from the env
 /// (conda-forge's is the threaded build, tcl86t/tk86t: TCLTK_LIBS,
 /// which also names user32 for tcltk_win.c's foreground-window calls).
-/// Built where the variant has tcltk (full: capabilities("tcltk") is
-/// TRUE and the package's R code is installed), so without the DLL
+/// Built where the target has tcltk (every target today): the
+/// package's R code is installed there, so without the DLL
 /// library(tcltk) failed with "DLL 'tcltk' not found"; make check's
 /// tcltk examples found it (addCheckStepWindows).
 fn winTcltkLib(ctx: *Ctx, libR: *std.Build.Step.Compile) *std.Build.Step.Compile {
@@ -2218,8 +2176,8 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     try ctx.subst.put("CSTD", "-std=gnu2x");
     try ctx.subst.put("EOPTS", "");
     try ctx.subst.put("SANOPTS", "");
-    // SHLIB_OPENMP_*FLAGS. Where it offers OpenMP (the variant table's
-    // openmp_pkgs, which checkVariantConfig holds it to), the base gets
+    // SHLIB_OPENMP_*FLAGS. Where it offers OpenMP (the feature table's
+    // openmp_pkgs, which checkConfigFeatures holds it to), the base gets
     // libomp.dll (vendorSteps), and rzig then counts the
     // compilers group's TC/openmp/ (feat-standalone-toolchain B40).
     try ctx.subst.put("OPENMP", ctx.subst.get("SHLIB_OPENMP_CFLAGS").?);
@@ -2236,16 +2194,15 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // them too, so both paths match CRAN (PR #25 review records-REC-3,
     // the user's menu 4 a).
     try mk.put("NM_FILTER", "| $(SED) -e '/[.]refptr[.]/d' -e '/[.]weak[.]/d'");
-    // TCLTK_CPPFLAGS and TCLTK_LIBS: upstream's values where the variant
-    // has tcltk (full), else empty, as unix's slim Makeconf writes them.
+    // TCLTK_CPPFLAGS and TCLTK_LIBS: upstream's values where the target
+    // has tcltk, else empty, as a unix Makeconf without tcltk has them.
     // Upstream keeps them fixed with BUILD_TCLTK=no too; the template
     // records this deviation.
     try mk.put("MK_TCLTK_CPPFLAGS", if (ctx.feat.tcltk) "-I \"$(TCL_HOME)/include\" -DWin32" else "");
     try mk.put("MK_TCLTK_LIBS", if (ctx.feat.tcltk) "-L\"$(TCL_HOME)/bin\" -ltcl$(TCL_VERSION) -ltk$(TCL_VERSION)" else "");
 
-    // One template for every variant, zigbuild/config/win-common (it has
-    // no variant content but the @MK_TCLTK_*@ tokens above), as unix
-    // substitutes one etc/Makeconf.in.
+    // One template, zigbuild/config/win-common (its @MK_TCLTK_*@ tokens
+    // take the values above), as unix substitutes one etc/Makeconf.in.
     const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, "zigbuild/config/win-common/Makeconf.win"), b.allocator, .limited(1024 * 1024));
     // WIN = 64 on x86_64, WIN = on aarch64: fixed/Makefile's own sed
     // (`s/WIN = 64/WIN = $(WIN)/`), which MINGW_PREFIX follows
@@ -2519,7 +2476,7 @@ fn installLibraryWindows(ctx: *Ctx, io: std.Io, pkg_libs: []const WinPkgLib, win
     _ = inc_wf.addCopyFile(ctx.geninc.path(b, "Rconfig.h"), "Rconfig.h");
     _ = inc_wf.addCopyFile(ctx.geninc.path(b, "Rversion.h"), "Rversion.h");
     _ = inc_wf.addCopyFile(ctx.geninc.path(b, "Rmath.h"), "Rmath.h");
-    // libintl.h with NLS (full), as upstream's src/extra/intl/Makefile.win
+    // libintl.h with NLS, as upstream's src/extra/intl/Makefile.win
     // copies it to R_HOME/include: with ENABLE_NLS in Rconfig.h, packages'
     // `#ifdef ENABLE_NLS #include <libintl.h>` (Matrix, nlme, cluster,
     // foreign, rpart) need it. It is R's libgnuintl.h (geninc above), whose
@@ -2886,8 +2843,8 @@ fn newCMod(ctx: *const Ctx) *std.Build.Module {
         .link_libc = true,
         .pic = true,
         .sanitize_c = .off,
-        // No debug info in R's binaries, on every OS and in every
-        // variant (the user, 2026-10-08: "D1: Strip Linux debug info";
+        // No debug info in R's binaries, on every OS
+        // (the user, 2026-10-08: "D1: Strip Linux debug info";
         // fix-no-build-leftovers PLAN.md). R's own DWARF names no build
         // path (filePathFlags), but zig builds its runtime libraries
         // (compiler_rt, libc_nonshared, libc++) with the root module's
@@ -3090,7 +3047,7 @@ fn zigLibsTriple(t: *const targets.Target) []const u8 {
 /// libstdcxx-shim/, the two headers libstdc++ needs with zig's glibc
 /// headers (rzig's libstdcxx.zig; feat-linux-libstdcxx) and cxx_libcxx.o, the
 /// C++ runtime marker (rzig's build.zig markerObject; b16 T9). The base carries them on every
-/// channel: the base archive, r-zig-slim and the r-zig wheel (B19). The
+/// channel: the base archive, r-zig-base and the r-zig wheel (B19). The
 /// groups' packages hold only subdirectories (B28, B29). The compile
 /// preflight (patch 0009, install.R) runs its check mode by the name of
 /// CC, zig-cc on unix and gcc.exe on Windows (B26 a). R CMD runs rzig
@@ -3232,10 +3189,10 @@ fn addSharedLib(ctx: *const Ctx, name: []const u8, mod: *std.Build.Module) *std.
 /// in place of zig's default, @rpath/lib<name>.dylib, a file no package
 /// has; and it names only the dylibs it uses (-dead_strip_dylibs):
 /// cairo.so named the dylibs of cairo's and pango's own link lines too
-/// (libffi, fribidi, graphite2, libintl, pixman), which r-zig-slim does not
-/// depend on. rattler-build's linking check warned on both (b15-recipe SF6,
-/// SF7). libR, libRblas and libRlapack keep @rpath/lib*.dylib: packages
-/// link them (verify-tree.sh checks libR's).
+/// (libffi, fribidi, graphite2, libintl, pixman), which its conda package
+/// does not depend on. rattler-build's linking check warned on both
+/// (b15-recipe SF6, SF7). libR, libRblas and libRlapack keep
+/// @rpath/lib*.dylib: packages link them (verify-tree.sh checks libR's).
 fn macShlib(ctx: *const Ctx, lib: *std.Build.Step.Compile, file: []const u8) *std.Build.Step.Compile {
     if (ctx.t.os == .macos) {
         lib.install_name = file;
@@ -3582,25 +3539,36 @@ fn addCGroup(ctx: *const Ctx, mod: *std.Build.Module, dir: []const u8, files: []
 /// libxml-2.0.pc and the cairo stack's are winCairo.dll's alone).
 const win_zig_static_defs = [_][]const u8{ "-DLZMA_API_STATIC", "-DPCRE2_STATIC", "-DCURL_STATICLIB", "-DU_STATIC_IMPLEMENTATION" };
 
-/// ctx.nls_include: macOS, NLS (full) and zig-libs, whose include/ has
+/// src/extra/intl's charsetalias.h for Darwin: every code set is UTF-8.
+const charsetalias_darwin =
+    \\cp =
+    \\"*" "\0" "UTF-8" "\0"
+    \\;
+    \\
+;
+
+/// ctx.nls_include: macOS, NLS and zig-libs, whose include/ has
 /// zig-glib's proxy-libintl libintl.h (it renames gettext's API to
 /// g_libintl_*, and its libintl.a translates nothing; cairo.so's glib
-/// takes those): a directory in the local cache with only the env's
-/// gettext libintl.h, which R's C code (addCGroup) then sees first, so
-/// that it calls libintl_* as gettext's libintl.8.dylib, which libR
-/// links (LIBINTL), defines. Without it libR's bindtextdomain was a
-/// flat lookup that found nothing: R crashed at startup (Rf_BindDomain).
+/// takes those): a directory in the local cache with only R's own
+/// libintl.h (src/extra/intl/libgnuintl.h.in, as Windows'), which R's C
+/// code (addCGroup) then sees first, so that it calls the libintl_*
+/// names libR itself defines (the intl group in libR, RC-F15: macOS's
+/// libc has no gettext, and no libintl library is linked or shipped).
+/// charsetalias.h is what intl's localcharset.c includes, written for
+/// Darwin as upstream's configure would (charsetalias_darwin). With
+/// gettext's header and no gettext library
+/// libR's bindtextdomain was a flat lookup that found nothing: R crashed
+/// at startup (Rf_BindDomain).
 fn setNlsInclude(ctx: *Ctx, io: std.Io) !void {
     if (ctx.t.os != .macos or !ctx.feat.nls or ctx.ziglibs == null) return;
     const b = ctx.b;
-    const src = ctx.condaDir("include/libintl.h");
-    const data = std.Io.Dir.cwd().readFileAlloc(io, src, b.allocator, .limited(1 << 20)) catch |err| {
-        std.log.err("NLS (full): cannot read gettext's {s} ({t})", .{ src, err });
-        return error.MissingLibintl;
-    };
+    const data = try substFile(ctx, io, "src/extra/intl/libgnuintl.h.in");
     const dir = b.fmt("{s}/r-zig-nls-include/{x}", .{ try localCacheDir(b, io), std.hash.Wyhash.hash(0, data) });
     try std.Io.Dir.cwd().createDirPath(io, dir);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}/libintl.h", .{dir}), .data = data });
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}/libgnuintl.h", .{dir}), .data = data });
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = b.fmt("{s}/charsetalias.h", .{dir}), .data = charsetalias_darwin });
     ctx.nls_include = dir;
 }
 
@@ -3637,21 +3605,17 @@ fn linkCoreLibs(ctx: *const Ctx, mod: *std.Build.Module) void {
     // hardcoded list that would silently omit the macOS port's needs.
     ctx.addCondaLibPath(mod);
     applyLinkFlags(ctx, mod, ctx.subst.get("LIBS").?);
-    // full only: src/unix/sys-std.c + sys-unix.c + src/main/platform.c
-    // already compile their HAVE_LIBREADLINE branch correctly (it comes
-    // from the per-variant vendored config.h); just needs -lreadline.
-    if (ctx.feat.readline) mod.linkSystemLibrary("readline", .{ .use_pkg_config = .no });
-    // LIBINTL: empty on linux (glibc provides gettext() natively) but a
-    // REAL value on macOS full (`-lintl -framework CoreFoundation` —
-    // macOS's libc has no gettext at all, unlike glibc). Found the hard
-    // way: omitting this let `-undefined dynamic_lookup` (needed for the
-    // base-package link, addSharedLib) mask the missing gettext symbols at
-    // link time, then crash with SIGSEGV at a null function pointer the
-    // instant R's startup code called _() (gettext) for the first time —
-    // slim never hit it (NLS off, LIBINTL empty there too).
-    // gettext's libintl from the env, never a zig-libs archive of that
-    // name (macOS: zig-glib's proxy-libintl stub, which cairo.so takes
-    // for glib and which translates nothing)
+    // readline (unix): src/unix/sys-std.c, sys-unix.c and
+    // src/main/platform.c compile their HAVE_LIBREADLINE branch from the
+    // vendored config.h; READLINE_LIBS names zig-libs' static readline
+    // and ncursesw (RC-F16), so libR needs no shared library for it.
+    if (ctx.feat.readline) applyLinkFlags(ctx, mod, ctx.subst.get("READLINE_LIBS").?);
+    // LIBINTL: empty on linux (glibc provides gettext() natively); on
+    // macOS `-framework CoreFoundation` alone, which R's own intl in libR
+    // needs (the group above; no -lintl since RC-F15). Never a zig-libs
+    // archive of that name (macOS: zig-glib's proxy-libintl stub, which
+    // cairo.so takes for glib and which translates nothing), so the
+    // flags are applied without the zig-libs directory.
     var env_ctx = ctx.*;
     env_ctx.ziglibs = null;
     applyLinkFlags(&env_ctx, mod, ctx.subst.get("LIBINTL").?);
@@ -3662,8 +3626,8 @@ fn linkCoreLibs(ctx: *const Ctx, mod: *std.Build.Module) void {
 /// libgcc_s.so.1, linked by path (DT_NEEDED is the soname), with one
 /// reference each from zigbuild/cxx_runtime.zig, without which zig's
 /// --as-needed drops them. libR's RUNPATH then loads the tree's (or the
-/// env's) runtime before any package, in every variant: packages' C++
-/// is libstdc++ on linux and links against this runtime (rzig's
+/// env's) runtime before any package: packages' C++ is libstdc++ on
+/// linux and links against this runtime (rzig's
 /// libstdcxx.zig; feat-linux-libstdcxx). vendorSteps copies both into
 /// the tree's lib/ with libR's closure. macOS and Windows: none.
 /// With zig-libs (wave 17, decision C): none either. libR's ICU is
@@ -3688,8 +3652,9 @@ fn linkCxxRuntime(ctx: *const Ctx, mod: *std.Build.Module) void {
 }
 
 fn linkOmp(ctx: *const Ctx, mod: *std.Build.Module) void {
-    // No OpenMP in this configure profile (minimal): nothing was compiled
-    // with -fopenmp (addCGroup), so there is nothing for libomp to satisfy.
+    // A target without OpenMP inside R (ctx.openmp false): nothing was
+    // compiled with -fopenmp (addCGroup), so there is nothing for libomp
+    // to satisfy.
     if (!ctx.openmp) return;
     // zig cc does -fopenmp codegen but ships no libomp — conda-forge's.
     ctx.addCondaLibPath(mod);
@@ -4048,11 +4013,11 @@ fn fortranGroup(ctx: *const Ctx, dir: []const u8, files: []const []const u8, mod
 fn checkConfigFreshness(b: *std.Build, io: std.Io, config_dir: []const u8) !void {
     const path = rootPath(b, b.fmt("{s}/GENERATED_FROM", .{config_dir}));
     const raw = std.Io.Dir.cwd().readFileAlloc(io, path, b.allocator, .limited(256)) catch {
-        // No dir at all is the normal state of a (platform, variant) pair
-        // nobody has captured yet — e.g. minimal before its first
-        // gen-config.yaml run on that platform — not a corrupted checkout.
+        // No dir at all is the normal state of a platform nobody has
+        // captured yet — e.g. a new target before its first
+        // gen-config.yaml run — not a corrupted checkout.
         std.Io.Dir.cwd().access(io, rootPath(b, config_dir), .{}) catch {
-            std.debug.print("error: no vendored config for this platform/variant yet ({s}) — capture one with `pixi run -e <env> configure` + `pixi run -e <env> bash zigbuild/tools/gen-subst.sh` on that platform (or the gen-config workflow), see .github/devdocs/feat-zig-build/PLAN.md's \"Regenerating the vendored config\"\n", .{config_dir});
+            std.debug.print("error: no vendored config for this platform yet ({s}) — capture one with `pixi run configure` + `pixi run bash zigbuild/tools/gen-subst.sh` on that platform (or the gen-config workflow), see .github/devdocs/feat-zig-build/PLAN.md's \"Regenerating the vendored config\"\n", .{config_dir});
             return error.MissingVendoredConfig;
         };
         std.debug.print("error: {s} not found — the vendored config dir is missing its GENERATED_FROM marker\n", .{path});
@@ -4063,15 +4028,14 @@ fn checkConfigFreshness(b: *std.Build, io: std.Io, config_dir: []const u8) !void
         std.debug.print(
             \\error: {s} was generated from R {s}, but build.zig
             \\targets R {s}. The vendored config.h/Rconfig.h/subst.txt are a pure
-            \\function of (platform, variant, pixi.lock, R version) and must be
+            \\function of (platform, pixi.lock, R version) and must be
             \\regenerated, on that platform (or by the gen-config workflow):
-            \\  1. pixi run configure   (writes build/obj-{s}-<variant>/config.status;
-            \\     use `pixi run -e full configure` / `-e minimal` for those variants)
+            \\  1. pixi run configure   (writes config.status in R {s}'s
+            \\     object directory under build/)
             \\  2. pixi run bash zigbuild/tools/gen-subst.sh   (writes subst.txt,
-            \\     config.h, Rconfig.h and GENERATED_FROM into {s}/;
-            \\     `pixi run -e full|minimal bash zigbuild/tools/gen-subst.sh` for those)
-            \\Windows has no configure: the win-* dirs are R's src/gnuwin32/fixed/h
-            \\files with the edits their PROVENANCE lists.
+            \\     config.h, Rconfig.h and GENERATED_FROM into {s}/)
+            \\Windows has no configure: zigbuild/config/win is R's
+            \\src/gnuwin32/fixed/h files with the edits its PROVENANCE lists.
             \\See .github/devdocs/feat-zig-build/PLAN.md's "Regenerating the vendored
             \\config" section.
             \\
@@ -4081,14 +4045,14 @@ fn checkConfigFreshness(b: *std.Build, io: std.Io, config_dir: []const u8) !void
 }
 
 /// The S-table's feature switches into ctx (every OS, once subst.txt is
-/// loaded), then checkVariantConfig. ctx.openmp: R's own C compiles with
+/// loaded), then checkConfigFeatures. ctx.openmp: R's own C compiles with
 /// -fopenmp and links libomp; ctx.devcairo: grDevices' cairo device is
 /// built. (Packages' OpenMP is Makeconf's, from the S-table, which
-/// checkVariantConfig holds to the variant table.)
-fn applyVariantConfig(ctx: *Ctx, io: std.Io) !void {
+/// checkConfigFeatures holds to the feature table.)
+fn applyConfigSwitches(ctx: *Ctx, io: std.Io) !void {
     ctx.openmp = (try substKey(ctx, "R_OPENMP_CFLAGS")).len > 0;
     ctx.devcairo = (try substKey(ctx, "BUILD_DEVCAIRO_TRUE")).len == 0;
-    try checkVariantConfig(ctx, io);
+    try checkConfigFeatures(ctx, io);
     try checkCompilerPlaceholders(ctx, io);
     // CC_VER and FC_VER, R_compiled_by()'s two strings: this build's
     // compilers (versionLine), on every OS. Windows' config.h takes them
@@ -4097,14 +4061,13 @@ fn applyVariantConfig(ctx: *Ctx, io: std.Io) !void {
     // config.h and src/include/Makefile.win), one rule all the same.
     try ctx.subst.put("CC_VER", ctx.cc_ver);
     try ctx.subst.put("FC_VER", ctx.fc_ver);
-    if (ctx.tcltk_addon and !ctx.feat.tcltk) try addTcltk(ctx, io);
 }
 
 /// The vendored config names no compiler (b15-rzig RV3, chore-review-
 /// consistency N9): config.h's CC_VER and FC_VER are "@CC_VER@" and
 /// "@FC_VER@" on every OS, as gnuwin32's config.h has them, and so are a
 /// unix subst.txt's (Windows' has neither key). build.zig writes this
-/// build's compilers there (applyVariantConfig), so a capture's names
+/// build's compilers there (applyConfigSwitches), so a capture's names
 /// would change no output, but they would mislead a reader and make every
 /// new capture differ from the vendored dir. A capture (gen-subst.sh)
 /// records configure's compilers: these four lines are put back by hand
@@ -4129,51 +4092,6 @@ fn checkCompilerPlaceholders(ctx: *const Ctx, io: std.Io) !void {
         std.debug.print("error: {s} names a compiler in CC_VER/FC_VER: write the placeholders there (config.h `#define CC_VER \"@CC_VER@\"`, subst.txt `S[\"CC_VER\"]=\"@CC_VER@\"`, the same for FC_VER); build.zig fills them from this build's compilers\n", .{ctx.config_dir});
         return error.VendoredCompilerName;
     }
-}
-
-/// -Dtcltk: the variant (slim) with Tcl/Tk on top, for the conda build's
-/// r-zig-tcltk add-on. The Tcl/Tk keys of the same platform's full config
-/// (use_tcltk, TCL_CONFIG, TK_CONFIG, TCLTK_CPPFLAGS, TCLTK_LIBS; Windows'
-/// subst.txt has TCLTK_LIBS only) replace the variant's empty ones, and
-/// config.h defines HAVE_TCLTK (tcltkConfigH); Makeconf takes their
-/// env-relative form (makeconfValue). Everything else follows
-/// ctx.feat.tcltk, as for full. Run after checkVariantConfig, which
-/// compares the vendored dir with the variant itself.
-fn addTcltk(ctx: *Ctx, io: std.Io) !void {
-    const b = ctx.b;
-    const dash = std.mem.lastIndexOfScalar(u8, ctx.config_dir, '-').?;
-    const full_dir = b.fmt("{s}-full", .{ctx.config_dir[0..dash]});
-    const raw = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/subst.txt", .{full_dir})), b.allocator, .limited(4 * 1024 * 1024));
-    var lines = std.mem.splitScalar(u8, raw, '\n');
-    while (lines.next()) |raw_line| {
-        const line = std.mem.trimEnd(u8, raw_line, "\r");
-        inline for (.{ "use_tcltk", "TCL_CONFIG", "TK_CONFIG", "TCLTK_CPPFLAGS", "TCLTK_LIBS" }) |key| {
-            const head = "S[\"" ++ key ++ "\"]=\"";
-            if (std.mem.startsWith(u8, line, head) and std.mem.endsWith(u8, line, "\"")) {
-                const val = line[head.len .. line.len - 1];
-                try ctx.subst.put(key, try std.mem.replaceOwned(u8, b.allocator, val, "@ZR_CONDA@", ctx.conda));
-                // Makeconf's form, as loadSubstFile's: $(R_HOME)/../.. for the env
-                if (std.mem.indexOf(u8, val, "@ZR_CONDA@") != null) try ctx.mk_subst.put(key, try makeconfValue(ctx, val));
-            }
-        }
-    }
-    if (std.mem.trim(u8, ctx.subst.get("TCLTK_LIBS") orelse "", " ").len == 0) {
-        std.debug.print("error: -Dtcltk: {s}/subst.txt has no TCLTK_LIBS\n", .{full_dir});
-        return error.MissingSubstKey;
-    }
-    ctx.feat.tcltk = true;
-}
-
-/// config.h with HAVE_TCLTK defined when -Dtcltk added Tcl/Tk (addTcltk):
-/// capabilities("tcltk") and R --gui=Tk, as full's.
-fn tcltkConfigH(ctx: *const Ctx, raw: []const u8) ![]const u8 {
-    if (!ctx.tcltk_addon or !ctx.feat.tcltk or hasDefine(raw, "HAVE_TCLTK")) return raw;
-    const undef = "/* #undef HAVE_TCLTK */";
-    if (std.mem.indexOf(u8, raw, undef) == null) {
-        std.debug.print("error: -Dtcltk: no '{s}' line in {s}/config.h\n", .{ undef, ctx.config_dir });
-        return error.NoSuchDefine;
-    }
-    return std.mem.replaceOwned(u8, ctx.b.allocator, raw, undef, "#define HAVE_TCLTK 1");
 }
 
 /// A key subst.txt must have; a missing one stops the build by name
@@ -4211,13 +4129,13 @@ fn hasToken(text: []const u8, tok: []const u8) bool {
     return false;
 }
 
-/// The vendored config dir against the variant table (variantFeatures),
-/// on every OS: a hand edit of a win-* dir, or a unix capture that does
-/// not match its variant, stops the build here, with one line per
-/// disagreement, instead of building something between two variants
-/// (2026-11-14, chore-release-11 PLAN.md finding 23). It only reads:
-/// nothing it checks changes what is built.
-fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
+/// The vendored config dir against the feature table (targetFeatures),
+/// on every OS: a hand edit of the win dir, or a unix capture that does
+/// not match the table, stops the build here, with one line per
+/// disagreement, instead of building an R that lacks what its packages
+/// expect (2026-11-14, chore-release-11 PLAN.md finding 23). It only
+/// reads: nothing it checks changes what is built.
+fn checkConfigFeatures(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
     const f = ctx.feat;
     const config_h = try std.Io.Dir.cwd().readFileAlloc(io, rootPath(b, b.fmt("{s}/config.h", .{ctx.config_dir})), b.allocator, .limited(4 * 1024 * 1024));
@@ -4236,14 +4154,13 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
         .{ "HAVE_OPENMP_SIMDRED", f.openmp_r },
         .{ "HAVE_LIBREADLINE", f.readline },
         .{ "R_MEMORY_PROFILING", f.memory_profiling },
-        // every variant, every OS: iconvlist() takes the linked converter's
+        // every OS: iconvlist() takes the linked converter's
         // own list, and no utils/iconvlist ships (installStaticTree)
         .{ "HAVE_ICONVLIST", true },
     };
     for (defines) |d| try rows.append(b.allocator, .{ .file = "config.h", .what = d[0], .want = d[1], .have = hasDefine(config_h, d[0]) });
-    // unix configure defines HAVE_OPENMP whenever the compiler has it,
-    // --disable-openmp (minimal) included; Windows' fixed config.h is the
-    // switch itself
+    // unix configure defines HAVE_OPENMP whenever the compiler has it;
+    // Windows' fixed config.h is the switch itself
     if (ctx.t.os == .windows) try rows.append(b.allocator, .{ .file = "config.h", .what = "HAVE_OPENMP", .want = f.openmp_r, .have = hasDefine(config_h, "HAVE_OPENMP") });
     try rows.append(b.allocator, .{ .file = "Rconfig.h", .what = "ENABLE_NLS", .want = f.nls, .have = hasDefine(rconfig_h, "ENABLE_NLS") });
     const bitmap = try substKey(ctx, "BITMAP_LIBS");
@@ -4269,19 +4186,18 @@ fn checkVariantConfig(ctx: *const Ctx, io: std.Io) !void {
     for (rows.items) |r| {
         if (r.want == r.have) continue;
         bad += 1;
-        std.debug.print("error: {s}/{s}: {s} is {s}, but the variant table (variantFeatures, {s} on {s}) says {s}\n", .{
-            ctx.config_dir,                  r.file,                r.what,
-            if (r.have) "true" else "false", @tagName(ctx.variant), @tagName(ctx.t.os),
-            if (r.want) "true" else "false",
+        std.debug.print("error: {s}/{s}: {s} is {s}, but the feature table (targetFeatures, {s}) says {s}\n", .{
+            ctx.config_dir,                  r.file,             r.what,
+            if (r.have) "true" else "false", @tagName(ctx.t.os), if (r.want) "true" else "false",
         });
     }
     if (bad > 0) {
-        std.debug.print("error: {d} disagreement(s) between {s} and the variant table in build.zig; fix the config dir (or the table, for a deliberate change)\n", .{ bad, ctx.config_dir });
-        return error.VariantConfigMismatch;
+        std.debug.print("error: {d} disagreement(s) between {s} and the feature table in build.zig; fix the config dir (or the table, for a deliberate change)\n", .{ bad, ctx.config_dir });
+        return error.ConfigFeatureMismatch;
     }
 }
 
-/// Parses a vendored `zigbuild/config/<platform>-<variant>/subst.txt`
+/// Parses a vendored `zigbuild/config/<platform>/subst.txt`
 /// (`S["KEY"]="VALUE"` lines, `@ZR_*@` machine-path placeholders) into
 /// `ctx.subst`. Generic across every platform that has a subst.txt at
 /// all — unix's has one because it's a real captured `config.status`
@@ -4390,7 +4306,7 @@ fn makeconfValue(ctx: *const Ctx, raw: []const u8) ![]const u8 {
 
 /// Makeconf's LIBS from the S-table's LIBS_PKGS: its -lm, -ldl, -lrt and
 /// -lpthread words, in their order, and nothing else (no -L, no other
-/// library). linux minimal: `-lrt -ldl -lm`; macOS: `-ldl -lm`.
+/// library). linux: `-lrt -ldl -lm`; macOS: `-ldl -lm`.
 fn makeconfLibs(a: std.mem.Allocator, raw: []const u8) ![]const u8 {
     var kept: std.ArrayList([]const u8) = .empty;
     var words = std.mem.tokenizeAny(u8, raw, " \t");
@@ -4427,23 +4343,23 @@ fn pathExists(io: std.Io, p: []const u8) bool {
 /// walk over what the built binaries need. The conda build
 /// (ctx.prefix_is_env) gets none of it:
 /// the env's own packages (ca-certificates, a unix run dependency of
-/// r-zig-slim; fontconfig, tk) provide it where conda-forge's libraries
+/// r-zig-base; fontconfig, tk) provide it where conda-forge's libraries
 /// look for it. Windows' tcltk is the one
 /// exception, below.
-///   - every OS, every variant but minimal: the bundled Liberation fonts
-///     as <prefix>/fonts/liberation (installBundledFonts; patch 0021).
+///   - every OS: the bundled Liberation fonts as
+///     <prefix>/fonts/liberation (installBundledFonts; patch 0021).
 ///   - unix: the env's CA bundle as <prefix>/ssl/cacert.pem, conda's
 ///     place for it (feat-standalone-toolchain B27 a), which etc/Renviron
 ///     names (finalRenviron); the build fails without it. fontconfig's
 ///     configuration as <prefix>/etc/fonts, without the env's own
-///     directories (installFontconfig), when the env has one (minimal has
-///     no fontconfig); R's cairo module loads it (patch 0020). full (the variant that builds
-///     tcltk): Tcl's and Tk's script libraries and Tcl's modules as
+///     directories (installFontconfig), when the env has one; R's cairo
+///     module loads it (patch 0020). Where the target has tcltk (every
+///     target today): Tcl's and Tk's script libraries and Tcl's modules as
 ///     <prefix>/lib/{tcl8.6,tk8.6,tcl8}, beside the libtcl and libtk
 ///     vendorSteps copies, the layout of a Tcl install; etc/Renviron
 ///     points TCL_LIBRARY at the first (finalRenviron).
-///   - Windows, where the variant has tcltk (full; nothing at all
-///     otherwise): the Tcl/Tk runtime in R_HOME/Tcl, where tcltk's .onLoad
+///   - Windows: where the target has tcltk (every target today), the
+///     Tcl/Tk runtime in R_HOME/Tcl, where tcltk's .onLoad
 ///     loads it from (Tcl/bin as library.dynam's DLLpath, Tcl/lib as
 ///     TCLLIBPATH); the build fails without it. Also Tcl/Tk's headers in R_HOME/Tcl/include, for packages
 ///     that compile against Tcl/Tk (tkrplot): compile-time files, kept
@@ -4502,7 +4418,7 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         } else if (shipsFonts(ctx, io)) {
             try installFontconfig(ctx, io, .{ .custom = "etc/fonts" });
         }
-        // tcltk (full). conda-forge's libtcl has the env's lib/tcl8.6
+        // tcltk. conda-forge's libtcl has the env's lib/tcl8.6
         // compiled in as its script library, and R starts Tcl with no
         // executable name to search from (Tcl_FindExecutable(NULL)), so
         // off this machine Tcl_Init found no init.tcl and library(tcltk)
@@ -4531,8 +4447,8 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     // the env, which has them.
     if (!ctx.prefix_is_env) if (ctx.ziglibs) |z|
         try installEnvDir(ctx, io, z, .{ .custom = b.fmt("Library/zig-libs/{s}", .{zigLibsTriple(ctx.t)}) }, &.{});
-    // Windows' other runtime data is all Tcl/Tk's: none without tcltk
-    // (slim, minimal), whose tcltk is the stub. The conda build (prefix
+    // Windows' other runtime data is all Tcl/Tk's: none on a target
+    // without tcltk, whose tcltk is the stub. The conda build (prefix
     // is the env) gets etc/Renviron.site's MY_TCLTK from the session
     // emitter (environ.zig), below.
     if (!ctx.feat.tcltk or ctx.prefix_is_env) {
@@ -4619,14 +4535,6 @@ fn installEnvDir(ctx: *const Ctx, io: std.Io, src: []const u8, dest: std.Build.I
     }
 }
 
-/// Whether R's generic families are the bundled Liberation fonts (patch
-/// 0021; b16 T8, N15-33): every variant but minimal (B16-D43), on every
-/// OS, the conda build too, whose fonts are its zig-font-ttf-liberation
-/// dependency's (recipe/recipe.yaml).
-fn bundlesFonts(ctx: *const Ctx) bool {
-    return ctx.variant != .minimal;
-}
-
 /// The bundled fonts, for a tree that is not the env (installEnvRuntime;
 /// patch 0021; b16 T8): zig-font-ttf-liberation's (libs-zig-pixi) files,
 /// the env's fonts/liberation/*.ttf, at the same place in the tree,
@@ -4637,11 +4545,13 @@ fn bundlesFonts(ctx: *const Ctx) bool {
 /// as cairo's on Windows. unix trees also get the package's alias
 /// snippet, etc/fonts/conf.avail/30-zig-liberation-aliases.conf, with
 /// the env's etc/fonts (installFontconfig), which R's cairo module loads
-/// before conf.d. The build fails without them: slim and full have the
-/// package in every env (pixi.toml).
+/// before conf.d. R's generic families are these fonts (patch 0021; b16
+/// T8, N15-33), on every OS, the conda build too, whose fonts are its
+/// zig-font-ttf-liberation dependency's (recipe/recipe.yaml). The build
+/// fails without them: the package is in every env (pixi.toml).
 fn installBundledFonts(ctx: *const Ctx, io: std.Io) !void {
     const b = ctx.b;
-    if (ctx.prefix_is_env or !bundlesFonts(ctx)) return;
+    if (ctx.prefix_is_env) return;
     const src = ctx.absSub("{s}/fonts/liberation", .{ctx.conda});
     const license = ctx.absSub("{s}/share/licenses/zig-font-ttf-liberation/LICENSE", .{ctx.conda});
     var dir = std.Io.Dir.cwd().openDir(io, src, .{ .iterate = true }) catch |err| {
@@ -4678,9 +4588,9 @@ fn shipsFonts(ctx: *const Ctx, io: std.Io) bool {
 /// not the env, R's cairo module linking zig-fontconfig's archive
 /// (zig-libs' libfontconfig.a), which ships no fonts.conf (its
 /// configuration is compiled in: libs CONTRACT.md, D185/D197), with the
-/// bundled fonts (bundlesFonts).
+/// bundled fonts (installBundledFonts).
 fn writesFonts(ctx: *const Ctx, io: std.Io) bool {
-    if (ctx.prefix_is_env or !bundlesFonts(ctx)) return false;
+    if (ctx.prefix_is_env) return false;
     // Windows: winCairo.dll links zig-fontconfig (linkWinZigCairo; wave 18)
     if (ctx.t.os == .windows) return pathExists(io, ctx.b.fmt("{s}/lib/libfontconfig.a", .{winZigLibs(ctx)}));
     const z = ctx.ziglibs orelse return false;
@@ -4895,6 +4805,26 @@ fn assertNoBuildPath(ctx: *const Ctx, name: []const u8, template: []const u8, te
 
 fn loadSubstTable(ctx: *Ctx, io: std.Io, config_dir: []const u8) !void {
     try loadSubstFile(ctx, io, config_dir);
+    // MAIN_LDFLAGS without the OpenMP flag configure appends to it
+    // (R_OPENMP_CFLAGS). R's own link is this file's, so the value serves
+    // only a front end that links libR with `R CMD config --ldflags` or
+    // libR.pc (rpy2's API mode, RInside, littler), and libR brings libomp
+    // itself. With the flag a host gcc adds libgomp, a second OpenMP
+    // runtime in the process, and Apple's clang stops ("unsupported
+    // option '-fopenmp'"). CRAN's macOS and Windows R have no such flag
+    // there either (runtime-capabilities RC-I15).
+    if (ctx.subst.get("MAIN_LDFLAGS")) |main| {
+        const omp = ctx.subst.get("R_OPENMP_CFLAGS") orelse "";
+        var kept = std.ArrayList(u8).empty;
+        var words = std.mem.tokenizeScalar(u8, main, ' ');
+        next: while (words.next()) |w| {
+            var flags = std.mem.tokenizeScalar(u8, omp, ' ');
+            while (flags.next()) |flag| if (std.mem.eql(u8, w, flag)) continue :next;
+            if (kept.items.len > 0) try kept.append(ctx.b.allocator, ' ');
+            try kept.appendSlice(ctx.b.allocator, w);
+        }
+        try ctx.subst.put("MAIN_LDFLAGS", kept.items);
+    }
     // template vars that are config.status *defaults*, not S-table entries
     try ctx.subst.put("abs_top_builddir", ctx.rhome);
     try ctx.subst.put("abs_top_srcdir", ctx.src_abs);
@@ -5084,12 +5014,13 @@ fn stageLibraryPayload(ctx: *const Ctx, io: std.Io, libstage: *std.Build.Step.Wr
         if (std.mem.eql(u8, pkg, "datasets")) {
             // no R code, data only
         } else if (std.mem.eql(u8, pkg, "tcltk") and !ctx.feat.tcltk) {
-            // slim/minimal: use_tcltk=no → stub only, none of the top-level
-            // R/*.R. R/unix/zzzstub.R on every OS: R has no windows/ copy,
-            // and upstream's tcltk/Makefile.win takes the unix one too.
+            // a target without tcltk: use_tcltk=no → stub only, none of
+            // the top-level R/*.R. R/unix/zzzstub.R on every OS: R has no
+            // windows/ copy, and upstream's tcltk/Makefile.win takes the
+            // unix one too.
             _ = libstage.addCopyFile(ctx.path(b.fmt("{s}/R/unix/zzzstub.R", .{pkg_src})), b.fmt("{s}/R/{s}", .{ pkg, pkg }));
         } else if (std.mem.eql(u8, pkg, "tcltk")) {
-            // full: real R/*.R + R/<os_subdir>/zzz.R (not zzzstub.R)
+            // with tcltk: real R/*.R + R/<os_subdir>/zzz.R (not zzzstub.R)
             const all_r = try concatRSourcesEx(ctx, io, b.fmt("{s}/R", .{pkg_src}), os_subdir, null, &.{"zzzstub.R"});
             _ = libstage.add(b.fmt("{s}/R/{s}", .{ pkg, pkg }), all_r);
         } else {
@@ -5143,13 +5074,10 @@ fn stageLibraryPayload(ctx: *const Ctx, io: std.Io, libstage: *std.Build.Step.Wr
     _ = libstage.addCopyDirectory(ctx.path("src/library/parallel/inst/doc"), "parallel/doc", .{});
     _ = libstage.addCopyDirectory(ctx.path("src/library/datasets/data"), "datasets/data", .{});
     _ = libstage.addCopyDirectory(ctx.path("src/library/tcltk/exec"), "tcltk/exec", .{});
-    // Translation catalogs: with NLS off (slim and minimal) R never opens
-    // them, but upstream's make install copies them regardless, and slim
-    // keeps that parity. minimal drops them (10 MiB): the wheel it feeds
-    // is size-driven. bootstrap() still creates the package dir itself.
-    if (ctx.variant != .minimal) {
-        _ = libstage.addCopyDirectory(ctx.path("src/library/translations/inst"), "translations", .{});
-    }
+    // Translation catalogs, as upstream's make install copies them. A
+    // package of their own takes them out of the base (r-zig-translations,
+    // recipe/recipe.yaml): R speaks English without them.
+    _ = libstage.addCopyDirectory(ctx.path("src/library/translations/inst"), "translations", .{});
 }
 
 fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
@@ -5217,17 +5145,16 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.addCopyFile(ctx.geninc.path(b, "Rversion.h"), "include/Rversion.h");
     _ = stage.addCopyFile(ctx.geninc.path(b, "Rmath.h"), "include/Rmath.h");
     _ = stage.addCopyDirectory(ctx.path("src/include/R_ext"), "include/R_ext", .{ .include_extensions = &.{".h"} });
-    // libintl.h with NLS on macOS (full), as the Windows tree carries R's
+    // libintl.h with NLS on macOS, as the Windows tree carries R's
     // own (above) and CRAN's macOS toolchain has it in /opt/R/<arch>/include:
     // with ENABLE_NLS in Rconfig.h, packages' `#ifdef ENABLE_NLS #include
     // <libintl.h>` (Matrix, nlme, cluster, foreign, rpart) need it, and
-    // Makeconf's CPPFLAGS name no env. It is the env's (libintl-devel), the
-    // header of the libintl.8.dylib libR loads (build.zig's vendor step,
-    // zigbuild/tools/vendor.zig), whose libintl_* names packages resolve
-    // at load (-undefined dynamic_lookup); installBase records it. linux:
-    // glibc's own <libintl.h> (b15-release).
+    // Makeconf's CPPFLAGS name no env. It is R's own (setNlsInclude), the
+    // header of the libintl_* names libR defines, which packages resolve
+    // at load (-undefined dynamic_lookup). linux: glibc's own <libintl.h>
+    // (b15-release).
     if (ctx.feat.nls and ctx.t.os == .macos)
-        _ = stage.addCopyFile(.{ .cwd_relative = ctx.condaDir("include/libintl.h") }, "include/libintl.h");
+        _ = stage.addCopyFile(.{ .cwd_relative = b.fmt("{s}/libintl.h", .{ctx.nls_include.?}) }, "include/libintl.h");
 
     // --- bin/ scripts ---
     for (rspec.scripts_s) |s| {
@@ -5253,7 +5180,7 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     installCommonPayload(ctx);
 
     // No utils/iconvlist, on any OS: every vendored config.h defines
-    // HAVE_ICONVLIST (checkVariantConfig stops the build otherwise), so
+    // HAVE_ICONVLIST (checkConfigFeatures stops the build otherwise), so
     // iconvlist() returns the list of the converter R links (libiconv,
     // Riconv.dll) and reads the file only when that list is empty (base's
     // New-Internal.R). Upstream's unix Makefile wrote the build machine's
@@ -5660,8 +5587,9 @@ fn concatRSources(ctx: *const Ctx, io: std.Io, rdir_rel: []const u8, os_subdir: 
 }
 
 /// Like concatRSources, but skips any filename in `exclude` — tcltk's
-/// R/unix/ has both zzz.R (real, full only) and zzzstub.R (slim's
-/// no-op .onLoad); alphabetical sort would concatenate both.
+/// R/unix/ has both zzz.R (real, with tcltk) and zzzstub.R (the stub
+/// .onLoad of a target without it); alphabetical sort would concatenate
+/// both.
 fn concatRSourcesEx(ctx: *const Ctx, io: std.Io, rdir_rel: []const u8, os_subdir: ?[]const u8, s4_pkgname: ?[]const u8, exclude: []const []const u8) ![]u8 {
     const b = ctx.b;
     var out = std.ArrayList(u8).empty;
@@ -5870,7 +5798,7 @@ const Boot = struct {
         // R_HOME/library/<pkg>/R/<pkg>, in its code database)
         run.setEnvironmentVariable("R_KEEP_PKG_SOURCE", "no");
         // tcltk loads without starting Tk (unix; the rewrite step loads it
-        // in full): no display is opened, and none is warned about
+        // where it is built): no display is opened, and none is warned about
         run.setEnvironmentVariable("R_DONT_USE_TK", "1");
         // .libPaths() holds R's own library only: base's code database
         // keeps the list the bootstrap ran with, and the R_HOME step below
@@ -6092,12 +6020,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         run.setEnvironmentVariable("R_COMPILER_SUPPRESS_ALL", "1");
     }
 
-    // translations (minimal stages no catalogs, see stageLibraryPayload —
-    // but .install_package_description writes into the package dir, so
-    // it has to exist)
-    if (ctx.variant == .minimal) {
-        _ = boot.cmd("mkdir translations", &.{ "@mkdir", b.fmt("{s}/translations", .{lib}) });
-    }
+    // translations
     try mkdesc(&boot, ctx, io, "translations");
 
     // base: makebasedb.R builds base.rdb/rdx, then baseloader takes over R/base
@@ -6441,7 +6364,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
 /// library names at @loader_path with /usr/bin/install_name_tool and
 /// signs it again with /usr/bin/codesign (the stated macOS exception, as
 /// xcrun; b15 D3 a); Windows copies libomp.dll where packages get OpenMP
-/// (the variant table's openmp_pkgs). linux then gives the copies only
+/// (the feature table's openmp_pkgs). linux then gives the copies only
 /// R's internet module needs (libcurl, OpenSSL and the rest of its own
 /// closure), and libfontconfig, private sonames (libcurl.rz.4), so that
 /// packages linked to the system's libraries of those names never bind

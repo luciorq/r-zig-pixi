@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate zigbuild/config/<plat>-<variant>/subst.txt from a real
-# config.status.
+# Regenerate zigbuild/config/<plat>/subst.txt (<plat>: linux-x86_64,
+# linux-arm64, osx-x86_64 or osx-arm64) from a real config.status.
 #
 # build.zig replays configure's whole substitution table instead of hand-
 # maintaining a variable list (see FINALIZATION.md F2.5). This script is
@@ -15,11 +15,10 @@
 # root), not the one config.status happened to run in.
 #
 # Usage: pixi run bash zigbuild/tools/gen-subst.sh
-#        pixi run -e full bash zigbuild/tools/gen-subst.sh
-# Requires a real configure run first for the same variant/env
-# (`pixi run configure` / `pixi run -e full configure`), which writes
-# build/obj-<ver>-<flavor>/config.status — env.sh's VARIANT/OBJ_DIR
-# already reflect which pixi environment this runs under.
+# Requires a real configure run first (`pixi run configure`,
+# configure-only.sh), which writes build/obj-<ver>/config.status in
+# env.sh's OBJ_DIR. One R per platform, so one config directory each
+# (until build 19 one per variant, <plat>-slim, -full and -minimal).
 . "$(dirname "$0")/../../scripts/env.sh"
 
 CONFIG_STATUS="$OBJ_DIR/config.status"
@@ -38,7 +37,7 @@ case "$OS" in
   macos) cfg_plat="osx-$ARCH" ;;
   *) echo "error: unsupported OS '$OS' for subst.txt generation" >&2; exit 1 ;;
 esac
-OUT_DIR="$ROOT/zigbuild/config/$cfg_plat-$VARIANT"
+OUT_DIR="$ROOT/zigbuild/config/$cfg_plat"
 mkdir -p "$OUT_DIR"
 
 # 1. Extract S["VAR"]="value" entries, joining continuation lines. A
@@ -89,7 +88,7 @@ awk '
 
 # Entries that record the capturing machine's installed tools (texinfo,
 # bison, conda's ld/nm, a browser) rather than R or the platform: fixed
-# values, so two captures of one platform/variant are identical anywhere.
+# values, so two captures of one platform are identical anywhere.
 bash "$(dirname "$0")/normalize-subst.sh" "$OS" "$OUT_DIR/subst.txt"
 
 echo "wrote $OUT_DIR/subst.txt ($(wc -l < "$OUT_DIR/subst.txt") entries)"

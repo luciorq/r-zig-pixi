@@ -175,7 +175,7 @@ pub const When = enum {
     rust,
     /// macOS, with Rust host triples
     rust_macos,
-    /// a unix tree that ships Tcl (full, prefix not the env)
+    /// a unix tree that ships Tcl (prefix not the env)
     tcl_tree,
     /// the Windows conda build with tcltk (prefix is the env)
     tcl_env,
@@ -466,14 +466,14 @@ pub const entries = [_]Entry{
     // fontconfig configuration (b15-release F76, R-D63).
     .{ .where = U, .form = .{ .note = "r-zig: R's environment's trust anchors, before the system's bundle; the system's certificate directory too (read by the patched libcurl.c)." } },
     .{ .where = U, .form = .{ .set = .{ .name = "R_ZIG_CA_BUNDLE", .value = "${R_HOME}/../../ssl/cacert.pem" } } },
-    // full: Tcl's script library, which installEnvRuntime installs as
+    // tcltk: Tcl's script library, which installEnvRuntime installs as
     // <prefix>/lib/tcl8.6 (R_HOME is <prefix>/lib/R); the vendored libtcl
     // names only the build env's. A Tcl that R starts gets this too, and
     // skips it when its version differs (init.tcl requires its exact
     // patchlevel, and Tcl moves on to its own).
     .{ .where = U, .when = .tcl_tree, .form = .{ .note = "r-zig: Tcl's script library, shipped in the tree (tcltk)." } },
     .{ .where = U, .when = .tcl_tree, .form = .{ .default = .{ .name = "TCL_LIBRARY", .helper = "R_ZIG_TCL_LIBRARY", .value = "${R_HOME}/../tcl8.6" } } },
-    // Every flavor, the conda build's too: `tools_path` first on PATH,
+    // Every tree, the conda build's too: `tools_path` first on PATH,
     // while MAKE stays R's `make`. R's reader expands the ${...} terms,
     // and bin/Rcmd sources this file with sh and exports PATH (patch
     // 0008), so package builds and system("make") see it. Each nested R

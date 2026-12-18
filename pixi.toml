@@ -4,7 +4,7 @@ authors = ["luciorq <luciorqueiroz@gmail.com>"]
 # toolchain (flang-zig / flang-rt-zig / lld-zig, LLVM 23.1.5) and its
 # libomp (llvm-openmp's zig_* builds) for every subdir: R's Fortran
 # compiler and OpenMP runtime on all of them (see the toolchain and
-# slim features).
+# r-libs features).
 # Listed BEFORE conda-forge (2026-11-12): flang-rt-zig 23.1.5 requires
 # llvm-openmp's zig_* build, a package conda-forge also has; under pixi's
 # strict channel priority the first channel holding a name owns it, so
@@ -25,38 +25,35 @@ version = "0.1.0"
 # Fortran: LLVM flang, flang-pixi's zig-built flang-zig + flang-rt-zig
 #          (universe channel), on every platform. No gfortran anywhere.
 #
-# Three build variants, mapped to pixi environments, on every OS (one
-# variant table: build.zig's variantFeatures; Windows too since
-# 2026-11-14):
-#   default -> "slim": headless. cairo+png graphics, ICU, pcre2, libcurl,
-#              compression, OpenMP, BLAS/LAPACK (R's own, or a provider
-#              R_ZIG_BLAS names when R runs), R shlib. No
-#              X11/quartz/tcltk/readline/NLS/jpeg/tiff. R's recommended
-#              packages are a product of their own (pixi run recommended;
-#              r-zig-recommended), never in the R tree.
-#   full    -> adds tcltk, NLS, jpeg+tiff devices, and readline (unix only:
-#              Windows R has its own console line editing).
-#   minimal -> slim without cairo, png, ICU, libdeflate and OpenMP (the
-#              wheel's variant; [feature.minimal]).
-# Capabilities are baked at compile time, so these are separate builds
-# (separate config dirs and prefixes), not just dependency toggles.
+# One R per platform (runtime-capabilities RC-D4), built by the default
+# environment: every target builds what it can (build.zig's
+# targetFeatures): the cairo devices with PNG, JPEG and TIFF, Tcl/Tk,
+# NLS, ICU, libdeflate, OpenMP, readline (unix; Windows R has its own
+# console line editing), pcre2, libcurl, compression, BLAS/LAPACK (R's
+# own, or a provider found when R runs: the libRblas dispatcher), R
+# shlib. No X11 and no quartz device. What a user installs is cut from
+# that one tree: the base, and the graphics, translations and Tcl/Tk
+# add-ons (zigbuild/addons.tsv), which R finds when they are there and
+# reports through capabilities() (patch 0028). R's recommended packages
+# are a product of their own (pixi run recommended; r-zig-recommended),
+# never in the R tree. Until build 19 three variants (slim, full,
+# minimal) were three builds, three config dirs and three prefixes.
 
 [activation.env]
 R_VERSION = "4.6.2"
 
 # The R build pipeline. A feature of its own (not [tasks]) so that
-# every build environment gets the very same tasks (minimal had
-# no-default-feature until b13-env-ci L8). A copy defined in
-# [feature.minimal.tasks] made bare `pixi run build` ambiguous ("the task 'build' is ambiguous"), since pixi only
-# resolves a task to the default environment when every environment
-# offering it gets it from the same feature. Every build environment
-# lists this feature in [environments] below.
+# every build environment gets the very same tasks: pixi only resolves
+# a task to the default environment when every environment offering it
+# gets it from the same feature (a copy in another feature made bare
+# `pixi run build` ambiguous). Every build environment lists this
+# feature in [environments] below.
 # Dev and test runs compile packages with the dev tree, which is the tree
 # that ships, or (contract, pkg-parity, stress) with the compile tree, its
 # copy with the toolchain groups added: their compilers (rzig) add the
 # include/ and lib/ of the environment R is installed in, which is the
-# tree itself (dist/<flavor>/R-<ver>-zig,
-# build/compile-tree/<flavor>/R-<ver>-zig), not this pixi env.
+# tree itself (dist/r/R-<ver>-zig,
+# build/compile-tree/R-<ver>-zig), not this pixi env.
 # R_ZIG_EXTRA_ENV names one more environment for rzig
 # to add after it (feat-no-host-paths F3b,
 # zigbuild/tools/rzig/environment.zig): the pixi env's headers and
@@ -135,15 +132,23 @@ install = { depends-on = ["build"] }
 # tools' lines in Makeconf, Renviron and Rcmd_environ (B24, B25, B43),
 # OpenMP's runtime and no omp.h (B22, B40), no file of
 # R's own naming the build machine, the CA bundle, rpaths, the glibc and
-# macOS floors, the C++ runtime, load commands, minimal's excluded
-# libraries; Windows: Tcl/Tk and the DLL closure. Takes an optional tree
+# macOS floors, the C++ runtime, load commands; Windows: Tcl/Tk and the DLL closure. Takes an optional tree
 # path (`pixi run verify-tree -- <dir>`).
 verify-tree = "bash scripts/verify-tree.sh"
-# The base archive (dist/R-<ver>-<flavor>-<platform>.tar.gz, Windows
-# .zip, plus its sha256; its top directory R-<ver>-zig/, B36): only
-# archives the installed tree, which build made complete on every OS
+# The add-ons on that tree (runtime-capabilities RC-D4, RC-D6): the tree
+# cut by zigbuild/addons.tsv into the base and the graphics,
+# translations and Tcl/Tk add-ons, and R run on the base alone, with each
+# add-on added and taken away, with the add-ons' files arriving in a
+# running session, and with all of them, by the conda packages' own
+# tests (recipe/test-*.R): capabilities() says what is installed.
+verify-addons = "bash scripts/verify-addons.sh"
+# The base archive (dist/R-<ver>-<platform>.tar.gz, Windows .zip, plus
+# its sha256; its top directory R-<ver>-zig/, B36) and one archive per
+# add-on beside it (dist/R-<ver>-<platform>-{graphics,translations,tcltk}.<ext>,
+# extracted over the base; zigbuild/addons.tsv says whose each file is):
+# only archives the installed tree, which build made complete on every OS
 # (F1.7: zig build installs the env's runtime data and its shared
-# libraries, zigbuild/tools/vendor.zig). It is the base (B19): the toolchain groups are
+# libraries, zigbuild/tools/vendor.zig). The toolchain groups are
 # package-toolchain's archives, below.
 package = { cmd = "bash scripts/package-standalone.sh", depends-on = ["install"] }
 # The archives' own checks, in five scenarios (PHASE3 section 8,
@@ -214,7 +219,7 @@ recommended-test = "bash scripts/zig-recommended.sh test"
 # the system's, relative rpaths, no build path) and
 # recipe/test-recommended.R with the base's R.
 verify-recommended = "bash scripts/verify-recommended.sh"
-# Its archive, dist/R-<ver>-<flavor>-<platform>-recommended.tar.gz
+# Its archive, dist/R-<ver>-<platform>-recommended.tar.gz
 # (Windows .zip), extracted over the base archive. Only archives.
 package-recommended = "bash scripts/package-standalone.sh recommended"
 # Tier 0/1 with an empty environment and only the tree's own programs on
@@ -228,7 +233,7 @@ hermetic = "bash scripts/hermetic-check.sh"
 # rzig, the compilers in R_HOME/bin/toolchain (zigbuild/tools/rzig/): its
 # unit tests here, and on linux link-objects-test.sh (Windows links of CFG
 # code with rzig's link objects). Needs no R build. With an
-# installed tree's prefix (`pixi run rzig-test dist/slim/R-4.6.2-zig`),
+# installed tree's prefix (`pixi run rzig-test dist/r/R-4.6.2-zig`),
 # linux also runs smoke-test.sh against it: packages installed through
 # that tree's R CMD INSTALL, rzig build [tests-T12].
 rzig-test = "bash zigbuild/tools/rzig/test.sh"
@@ -240,7 +245,7 @@ rblas-test = "bash -c '. scripts/env.sh && \"$ZIG\" build rblas-test -Dfetch-onl
 clean = "bash scripts/clean.sh"
 # Not part of the build path (zig-build.sh never calls this) — exists
 # solely so zigbuild/tools/gen-subst.sh has a config.status to replay
-# when regenerating a vendored zigbuild/config/<plat>-<variant>/subst.txt
+# when regenerating a vendored zigbuild/config/<plat>/subst.txt
 # (see .github/devdocs/feat-zig-build/PLAN.md's "Regenerating the
 # vendored config"). Deliberately does
 # NOT apply the R-source patches scripts/zig-build.sh already owns.
@@ -248,11 +253,11 @@ configure = { cmd = "bash zigbuild/tools/configure-only.sh", depends-on = ["fetc
 
 [tasks]
 # --- CI (build.yaml, workflow build-r, on GitHub Actions; needs `gh auth login`) ---
-# The full tier on demand, on main: all 23 legs and conda-package on all
+# The full tier on demand, on main: all 11 legs and conda-package on all
 # 6 platforms; this dispatch is the only run that publishes (build.yaml's
 # conda-publish job, once, after all six conda-package legs passed), and
 # only while the repository variable CONDA_PUBLISH is `true` (a release
-# switch). A push never publishes and runs only the push tier's 13 jobs
+# switch). A push never publishes and runs only the push tier's 12 jobs
 # (.github/devdocs/b16-ci/PLAN.md). For a branch:
 # `gh workflow run build.yaml --ref <branch>`; for a pull request, the
 # `full-ci` label.
@@ -273,19 +278,16 @@ ci-rerun-failed = "gh run rerun --failed $(gh run list --workflow=build.yaml --l
 # zigbuild/tools/openblas_zen_check.zig`.
 openblas-zen-check = "zig run zigbuild/tools/openblas_zen_check.zig --"
 
-# No [dependencies]: what R's build envs install is in three features
-# (b13-env-ci L8), so that minimal does not repeat the toolchain:
+# No [dependencies]: what R's build envs install is in two features
+# (b13-env-ci L8):
 #   toolchain -> the compilers (zig, flang), make, pkg-config and the
 #                userland the scripts and R's makefiles run, per target;
-#   r-libs    -> what R's configure requires in every variant: zlib,
-#                bzip2, xz, pcre2, libcurl (and zstd on Windows);
-#   slim      -> slim's libraries on top of that: ICU, libdeflate,
-#                OpenMP, tzdata and the cairo+png graphics stack.
-# default, full, openblas, pkg and stress take all three;
-# minimal takes toolchain and r-libs ([environments]). The default
-# feature keeps R_VERSION and the CI tasks only. Each package keeps the
-# spec it had when it lived in [dependencies], so every env's specs
-# and the lock stayed the same through the split.
+#   r-libs    -> what R links or ships: zlib, bzip2, xz, zstd, pcre2,
+#                libcurl, ICU, libdeflate, OpenMP, tzdata, the fonts, the
+#                cairo graphics stack with PNG, JPEG and TIFF, Tcl/Tk and
+#                (unix) readline.
+# default, openblas, pkg and stress take both ([environments]). The
+# default feature keeps R_VERSION and the CI tasks only.
 
 # --- toolchain ---
 [feature.toolchain.dependencies]
@@ -335,7 +337,7 @@ flang-zig = { version = "==23.1.5", build-number = "==5" }
 # visibility on every platform, so a Fortran package exports only its own
 # symbols instead of re-exporting the whole runtime (~830 on macOS, ~1,240
 # on linux) and -lflang_rt.runtime can only mean the archive. Also ships
-# omp_lib.mod (`use omp_lib`); it requires llvm-openmp 23.1.5 (slim).
+# omp_lib.mod (`use omp_lib`); it requires llvm-openmp 23.1.5 (r-libs).
 flang-rt-zig = { version = "==23.1.5", build-number = "==5" }
 # --- portable userland (fetch/extract tools; coreutils are per-target below) ---
 curl = "*"
@@ -354,8 +356,8 @@ findutils = "*"
 diffutils = "*"
 
 # shell + GNU text tools for the scripts and configure runs (all from
-# conda-forge). pkg-config: on unix here; on Windows only slim has it
-# (slim's [target.win.dependencies] says why).
+# conda-forge). pkg-config: on unix here; Windows' is r-libs'
+# ([feature.r-libs.target.win.dependencies]).
 [feature.toolchain.target.unix.dependencies]
 pkg-config = "*"
 bash = "*"
@@ -449,38 +451,26 @@ m2-patch = "*"  # no script here runs patch now (R's series is applied in Zig, b
 [feature.toolchain.target.win-64.dependencies]
 uutils-coreutils = "*"
 
-# --- core libraries R links against in every variant ---
+# --- the libraries R links against or ships ---
 # One R on every OS (wave 17 unix, wave 18 Windows): libs-zig-pixi's
 # static zig-* archives (universe), in <env>/zig-libs/<triple> (Windows
 # <env>/Library/zig-libs/<triple>); build.zig links them by path
-# (zigLibs). Windows: zig-libiconv is Riconv.dll's (WIN-1 b), R.dll
-# links zstd in every variant (E2); xz stays for its xz.exe (scripts),
-# R links none of conda-forge's.
-[feature.r-libs.target.win.dependencies]
+# (zigLibs). Their closure (expat, fribidi, pixman, libffi, brotli, ...)
+# comes as their dependencies. R links none of conda-forge's libraries
+# but Tcl/Tk's.
+[feature.r-libs.dependencies]
 zig-zlib = { version = "*", build = "zig_*" }
 zig-bzip2 = { version = "*", build = "zig_*" }
 zig-xz = { version = "*", build = "zig_*" }
+# zstd: Windows' R.dll links it too (E2)
 zig-zstd = { version = "*", build = "zig_*" }
 zig-pcre2 = { version = "10.47.*", build = "zig_*" }
+# Windows: Riconv.dll's (WIN-1 b)
 zig-libiconv = { version = "*", build = "zig_*" }
 zig-libcurl = { version = "*", build = "zig_*" }
-xz = "*"
-
-[feature.r-libs.target.unix.dependencies]
-# the Mozilla bundle a unix tree ships as ssl/cacert.pem (build.zig's
-# installEnvRuntime; patch 0011's R_ZIG_CA_BUNDLE): named, not left to
-# openssl's dependency (w18 D8 c; the recipe's run list has it too)
-ca-certificates = "*"
-zig-zlib = { version = "*", build = "zig_*" }
-zig-bzip2 = { version = "*", build = "zig_*" }
-zig-xz = { version = "*", build = "zig_*" }
-zig-zstd = { version = "*", build = "zig_*" }
-zig-pcre2 = { version = "10.47.*", build = "zig_*" }
-zig-libiconv = { version = "*", build = "zig_*" }
-zig-libcurl = { version = "*", build = "zig_*" }
-
-# --- slim's libraries (default, full, openblas; not minimal) ---
-[feature.slim.dependencies]
+# ICU (Windows: collation-only data in R.dll) and libdeflate
+zig-icu = { version = "78.3.*", build = "zig_*" }
+zig-libdeflate = { version = "*", build = "zig_*" }
 tzdata = "*"
 # OpenMP: zig cc does -fopenmp codegen but ships no libomp or omp.h, so
 # LLVM's libomp, on every platform: R and packages link it, never
@@ -500,25 +490,20 @@ llvm-openmp = { version = "==23.1.5", build = "zig_*_5" }
 # (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
 # (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
 # alias snippet in etc/fonts/conf.avail. build.zig copies them into a
-# standalone tree; recipe/recipe.yaml has them as a run dependency. Not
-# in minimal (B16-D43).
+# standalone tree; recipe/recipe.yaml has them as r-zig-graphics' run
+# dependency (RC-D9: without them Windows' own devices draw with the
+# system's font).
 zig-font-ttf-liberation = { version = "==2.1.5", build = "zig_*" }
-# --- headless graphics: cairo + png only in slim ---
+# --- headless graphics: cairo with PNG, JPEG and TIFF ---
 # One cairo device on every OS: libs-zig-pixi's static zig-cairo,
-# zig-pango and their closure (harfbuzz, fontconfig, freetype, glib, ...),
-# on unix for R's cairo.so ([feature.slim.target.unix]), on Windows for
-# winCairo.dll ([feature.slim.target.win]; wave 18, patch 0025).
-
-[feature.slim.target.unix.dependencies]
-# wave 17 prototype: libs-zig-pixi's static archives (universe) for ICU,
-# libdeflate and R's cairo device (cairo, pango, harfbuzz, fontconfig,
-# freetype, glib, png); their closure (expat, fribidi, pixman, libffi)
-# comes as their dependencies. Replaces conda-forge's icu, libdeflate,
-# libpng, cairo, glib (and its python), expat, fontconfig, freetype,
-# pango, harfbuzz and linux's xorg-xorgproto.
-zig-icu = { version = "78.3.*", build = "zig_*" }
-zig-libdeflate = { version = "*", build = "zig_*" }
+# zig-pango and their closure, text through pango and fontconfig, on
+# unix for R's cairo.so, on Windows for winCairo.dll (wave 18, patch
+# 0025; build.zig's linkWinZigCairo). zig-libjpeg (IJG's, RC-D10) and
+# zig-libtiff for the bitmap formats: unix has all three in cairo.so,
+# Windows in grDevices.dll (RC-D9).
 zig-libpng = { version = "*", build = "zig_*" }
+zig-libjpeg = { version = "*", build = "zig_*" }
+zig-libtiff = { version = "*", build = "zig_*" }
 zig-cairo = { version = "*", build = "zig_*" }
 zig-pango = { version = "*", build = "zig_*" }
 zig-harfbuzz = { version = "*", build = "zig_*" }
@@ -532,38 +517,7 @@ zig-libxml2 = { version = "*", build = "zig_*" }
 # libuv: R links none; for packages (CRAN fs finds libuv.pc, httpuv's
 # configure takes it when present), as libxml2 above.
 zig-libuv = { version = "*", build = "zig_*" }
-
-# Windows slim has slim's libraries only (2026-11-14): tk comes with
-# feature.tcltk and libjpeg-turbo/libtiff with feature.img-formats, in
-# the full envs, as on unix. No gettext on Windows in any variant: R's
-# NLS there is its own src/extra/intl (build.zig), not libintl.
-# pkg-config: in slim's Windows envs, as before the split; minimal's
-# have none: there conda-forge's pkg-config brings libglib and libffi
-# (minimal-deny.txt), and packages get the toolchain group's pkgconf
-# (build.zig's Rcmd_environ).
-[feature.slim.target.win.dependencies]
-# one R (wave 18): ICU (collation-only data in R.dll), libdeflate, libpng
-# as unix's
-zig-icu = { version = "78.3.*", build = "zig_*" }
-zig-libdeflate = { version = "*", build = "zig_*" }
-zig-libpng = { version = "*", build = "zig_*" }
-# libxml2 for packages (CRAN xml2), as unix's; R links none
-zig-libxml2 = { version = "*", build = "zig_*" }
-pkg-config = "*"
-# libuv for packages (CRAN fs's configure.win asks pkg-config for it), as
-# unix's zig-libuv above; R links none (D8)
-zig-libuv = { version = "*", build = "zig_*" }
-# winCairo.dll (wave 18, W18-U1 a): libs-zig-pixi's static zig-cairo and
-# zig-pango, text through pango and fontconfig as on unix (patch 0025);
-# their closure (harfbuzz, fontconfig, freetype, glib, fribidi, pixman,
-# libpng, zlib, expat, brotli, bzip2, pcre2, libffi) comes as their
-# dependencies. build.zig links them by path (linkWinZigCairo).
-zig-cairo = { version = "*", build = "zig_*" }
-zig-pango = { version = "*", build = "zig_*" }
-
-# --- optional capabilities (compile-time: only via the 'full' environment) ---
-
-[feature.tcltk.dependencies]
+# --- Tcl/Tk ---
 # 8.6 on every OS. unix: the vendored config links -ltcl8.6 -ltk8.6, and
 # the tree ships lib/tcl8.6 (build.zig installEnvRuntime). Windows:
 # tcltk.dll links tcl86t/tk86t (TCLTK_LIBS) and R_HOME/Tcl is 8.6's
@@ -571,32 +525,33 @@ zig-pango = { version = "*", build = "zig_*" }
 # tcl9tk90.dll). recipe/recipe.yaml pins the same.
 tk = "8.6.*"
 
-# linux: X11's headers, which tk.h includes (X11/Xlib.h) when the full
-# build compiles the tcltk package; conda-forge's cairo brought them
-# until one R (zig-cairo has no X11). As recipe/recipe.yaml's host.
-[feature.tcltk.target.linux.dependencies]
+[feature.r-libs.target.unix.dependencies]
+# readline, static in libR (RC-D7: GNU readline, so the base is GPL-3
+# only); Windows R has its own console line editing
+zig-readline = { version = "*", build = "zig_*" }
+zig-ncurses = { version = "*", build = "zig_*" }
+# the Mozilla bundle a unix tree ships as ssl/cacert.pem (build.zig's
+# installEnvRuntime; patch 0011's R_ZIG_CA_BUNDLE): named, not left to
+# openssl's dependency (w18 D8 c; the recipe's run list has it too)
+ca-certificates = "*"
+
+# No gettext on any OS: Windows' and macOS's NLS is R's own
+# src/extra/intl (build.zig), linux's is glibc's.
+[feature.r-libs.target.win.dependencies]
+# xz.exe, for the scripts (R links zig-xz)
+xz = "*"
+# pkg-config: conda-forge's, in the Windows build envs; packages get the
+# toolchain group's pkgconf (build.zig's Rcmd_environ)
+pkg-config = "*"
+
+# linux: X11's headers, which tk.h includes (X11/Xlib.h) when the build
+# compiles the tcltk package (zig-cairo has no X11). As
+# recipe/recipe.yaml's host.
+[feature.r-libs.target.linux.dependencies]
 xorg-libx11 = "*"
 xorg-xorgproto = "*"
 
-[feature.img-formats.dependencies]
-libjpeg-turbo = "*"
-libtiff = "*"
-
-[feature.repl.target.unix.dependencies]
-readline = "*"
-ncurses = "*"
-
-# unix only: Windows R's NLS is its own src/extra/intl, so Windows full
-# needs no gettext (build.zig installs its libintl.h into R_HOME/include).
-[feature.nls.target.unix.dependencies]
-gettext = "*"
-
-# Selects the "full" variant: env.sh's VARIANT (build.zig's -Dvariant,
-# zigbuild/config/*-full; configure-only.sh's profile when capturing one)
-[feature.full-build.activation.env]
-R_BUILD_VARIANT = "full"
-
-# The slim tree's R with conda-forge's OpenBLAS as its BLAS provider:
+# The default env's R with conda-forge's OpenBLAS as its BLAS provider:
 # libRblas is a dispatcher, and R_ZIG_BLAS=openblas (activation below)
 # makes it serve the BLAS names from this env's libopenblas, each name
 # OpenBLAS lacks from R's own (b16 T7). R's LAPACK, Rlapack, in every
@@ -633,94 +588,36 @@ openblas = "0.3.33.*"
 [feature.openblas.activation.env]
 R_ZIG_BLAS = "openblas"
 
-# --- "minimal": the macOS and Windows Python-wheel variant -------------------
-# Smaller than slim: no cairo/png (so no pango/harfbuzz/fontconfig/freetype/
-# glib/X11 closure) and no ICU (collation falls back to the C library). It
-# also drops OpenMP, because R's libomp inside a Python process conflicts
-# with the LLVM libomp that macOS torch/scikit-learn wheels bundle (measured,
-# .github/devdocs/b18-wheel-blas/PLAN.md WHEEL-1; linux wheels bring libgomp, which coexists, so the linux
-# wheels wrap slim with OpenMP: [feature.wheel]). libdeflate is
-# dropped too (lazy-load compression falls back to zlib). What remains is
-# only what R's configure requires: pcre2, libcurl, zlib/bzip2/xz (plus
-# libiconv, see below). pdf()/postscript() still work;
-# png()/svg()/cairo_pdf() do not.
-#
-# ICU still reaches the wheel, but only through libcurl: conda-forge's
-# libcurl >= 8.21 (2026-08-19) links libpsl, which is always built with
-# ICU, which needs libstdc++. That is 14 of the wheel's ~49 MiB. Pinning
-# `libcurl = "<8.21"` below would drop it, at the cost of an older curl
-# (8.20.0 is from 2026-04-29). Left unpinned on purpose: that is a
-# security-vs-size call. verify-tree.sh reports these libraries and
-# fails only if R's own binaries link them.
-#
-# What guarantees the profile is the vendored config (zigbuild/config/
-# *-minimal: configure-only.sh's explicit --without-*/--disable-* switches
-# when it was captured; win-minimal's PROVENANCE), checked against
-# build.zig's variant table on every build (checkVariantConfig), not
-# this env's packages: the toolchain's own closure still drags icu and
-# libiconv (conda-forge zig's LLVM, through libxml2) and llvm-openmp
-# (flang-rt-zig) into this env. Its packages are the toolchain and r-libs
-# features without slim ([environments]), so the graphics stack is not
-# even installed and the CI download is smaller. (The tasks are shared
-# through [feature.pipeline.tasks].)
-# On every OS since 2026-11-14 (win-minimal config dir; build.zig's
-# variant table). Windows gets the same MSYS2 userland and llvm-tools as
-# slim (the toolchain feature), and zstd for R.dll's -lzstd (r-libs). The
-# wheel ([feature.wheel]) is on Windows too since b13-env-ci (L2).
-#
-# The macOS and Windows wheels (`pixi run -e wheel wheel`) wrap this variant's standalone
-# tree: r-zig is the tree. The runtime compiler for install.packages() is
-# the PyPI `ziglang` package (the same zig 0.17 as this env's: 0.17.1 on conda-forge and PyPI),
-# which the r-zig-compilers wheel requires (feat-standalone-toolchain
-# B29).
-[feature.minimal]
-platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
-
-[feature.minimal.activation.env]
-R_BUILD_VARIANT = "minimal"
-
-# minimal's packages in pixi.lock, all six platforms, against
-# scripts/minimal-deny.txt (the graphics stack, glib, python, ...). Reads
-# the lock only. Run it after every re-lock; CI runs it on the minimal
-# legs (build-r.yaml).
-[feature.minimal.tasks]
-minimal-check = "bash scripts/check-minimal.sh"
-
 # Wheel assembly + test: only Python (stdlib zipfile/hashlib, venv, pip).
 # Not the build env: python's own closure (readline, tk, sqlite, ...)
 # has no business being visible to R's configure. Six wheels, as the
-# conda packages (B29 a; b15-wheel W4, W6): r-zig from the wheel
-# variant's installed, vendored tree (R_BUILD_VARIANT: slim on linux,
-# `pixi run build`, dist/slim/R-<ver>-zig; minimal on macOS and Windows,
-# `pixi run -e minimal build`, dist/minimal/R-<ver>-zig), with rzig; r-zig-build-tools from the
+# conda packages (B29 a; b15-wheel W4, W6): r-zig from the installed,
+# vendored tree (`pixi run build`, dist/r/R-<ver>-zig) without the
+# translations and Tcl/Tk add-ons' files (RC-D8: the base and graphics;
+# zigbuild/addons.tsv), with rzig; r-zig-build-tools from the
 # toolchain tree's usr/, GNU make and zip (Windows: also busybox-w32,
 # r-zig's applet launcher and cygpath, pkgconf; b15-native WD11, ND-10)
-# (`pixi run -e minimal toolchain`), dist/toolchain/R-<ver>-zig;
-# r-zig-recommended from
-# dist/recommended/<variant>/R-<ver>-zig (`pixi run [-e minimal]
-# recommended`); r-zig-compilers (it requires ziglang; linux: libstdc++'s
-# headers), r-zig-extras (it requires PyPI's cmake) and r-zig-toolchain
-# (the three groups) hold no file. Version <R>.post<build> (the recipe's
-# build number; b15-wheel W9). R_BUILD_VARIANT is set here too, as
-# env.sh's prefix and make-wheel.py's --prefix default need it.
-# Windows too since b13-env-ci (L2): win_amd64 and win_arm64 wheels from
-# the Windows minimal tree (make-wheel.py), tested by
-# scripts/wheel-test-windows.py (the env is python alone there).
+# (`pixi run toolchain`), dist/toolchain/R-<ver>-zig;
+# r-zig-recommended from dist/recommended/R-<ver>-zig (`pixi run
+# recommended`); r-zig-compilers requires ziglang and holds the OpenMP
+# files a package compiles with (omp.h; Windows also libomp.lib; on
+# linux libstdc++'s headers too); r-zig-extras (it requires PyPI's
+# cmake) and r-zig-toolchain (the three groups) hold no file. `wheel`
+# reads the translations and Tcl/Tk archives' member lists, so `pixi run
+# package` comes first. Version <R>.post<build> (the recipe's
+# build number; b15-wheel W9). One R on every OS, OpenMP on: its libomp
+# registers no runtime (flang-pixi's llvm-openmp zig_*_6), so it runs
+# beside the LLVM libomp of macOS's torch and scikit-learn wheels and
+# beside MKL's (RC-D5; until build 19 the macOS and Windows wheels
+# wrapped a variant without OpenMP).
+# Windows too since b13-env-ci (L2): win_amd64 and win_arm64 wheels
+# (make-wheel.py), tested by scripts/wheel-test-windows.py (the env is
+# python alone there).
 [feature.wheel]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
 [feature.wheel.activation.env]
 R_VERSION = "4.6.2"
-R_BUILD_VARIANT = "minimal"
-
-# linux wheels wrap slim, OpenMP on (WHEEL-1, user 2026-12-14): the pip
-# ecosystem's OpenMP on linux is libgomp (torch, scikit-learn), which
-# coexists with R's libomp in one Python process. macOS and Windows stay
-# minimal: on macOS torch and scikit-learn each bundle an LLVM libomp, and
-# a second LLVM runtime in the process aborts (OMP Error #15) or crashes
-# (.github/devdocs/b18-wheel-blas/PLAN.md, WHEEL-1 result).
-[feature.wheel.target.linux.activation.env]
-R_BUILD_VARIANT = "slim"
 
 [feature.wheel.dependencies]
 python = ">=3.9"
@@ -744,6 +641,14 @@ wheel = "python scripts/make-wheel.py"
 # uninstalled (scripts/wheel-test.sh; the checks both OSes share are
 # scripts/wheel_checks.py's).
 wheel-test = "bash scripts/wheel-test.sh"
+# R's OpenMP beside another one in one Python process (RC-D5): the r-zig
+# wheel through rpy2 with MKL (linux x86_64, Windows x64) or torch
+# (macOS; scikit-learn when pip has no torch), both load orders, each
+# runtime's file found among the loaded images and both computing on
+# threads. It passes only with a libomp that registers no runtime
+# (llvm-openmp zig_*_6). Skipped where PyPI has no second LLVM or Intel
+# runtime: linux aarch64 and Windows ARM64.
+wheel-omp-test = "python scripts/wheel-omp-test.py"
 
 # Windows: the same scenarios in Python (no bash in this env there)
 [feature.wheel.target.win.tasks]
@@ -831,12 +736,12 @@ sources-publish = "rattler-build upload prefix --channel universe --skip-existin
 # --- stress suite (stress/README.md) -----------------------------------------
 # The on-demand stress run compiles hard CRAN/Bioconductor packages against
 # these system libraries. The env also has default's features (toolchain,
-# r-libs, slim: zig, flang, make, pkg-config and their pins). "pipeline"
+# r-libs: zig, flang, make, pkg-config and their pins). "pipeline"
 # sets R_ZIG_EXTRA_ENV, so the dev tree compiles against this env as dev
 # runs do against theirs.
 # Not in solve group "r": there these specs changed the R envs' lock entries
 # (a scratch solve moved libxml2 _0 to _1, through libxml2-devel, in default,
-# full, openblas, minimal and pkg; and full-openblas, removed in build 14).
+# openblas and pkg, and in the variants' envs, removed in build 19).
 # One env needs no group.
 # Each name is a sysdeps entry in stress/packages.tsv. stress.R warns when a
 # row's sysdep is missing here.
@@ -1047,15 +952,15 @@ libheif = "!=1.23.4,!=1.23.5,!=1.23.6"
 # It depends on compile-tree, which only copies; a depends-on build would
 # build R inside this env.
 [feature.stress.tasks]
-stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript stress/stress.R", depends-on = ["compile-tree"] }
+stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/bin/Rscript stress/stress.R", depends-on = ["compile-tree"] }
 
 [feature.stress.target.win.tasks]
-stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/x64/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
+stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/x64/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
 
 # win-arm64: R has no sub-architecture (R_ARCH empty, CRAN's aarch64
 # layout), so Rscript.exe is in R_HOME/bin.
 [feature.stress.target.win-arm64.tasks]
-stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
+stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
 
 # The R environments are one solve group, "r": pixi solves them together,
 # per platform, so a package they share is the same version and build in
@@ -1063,31 +968,20 @@ stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/Rsc
 # reach (pixi's manifest reference, [environments]: "the different
 # environments contain different subsets of the solve-groups dependencies
 # set"). Solved apart, each kept what its own last solve had picked:
-# zig_impl 0.16.0 _15 in default against _19 in minimal, libomp 22.1.8
+# zig_impl 0.16.0 _15 in one against _19 in another, libomp 22.1.8
 # against 23.1.2 until the 23.* pin. The group aligns them without
 # pinning a build number (consolidation PLAN.md, convention 2).
 # The group adds no other environment's specs, but the one build it keeps
 # of a shared package brings that build's own dependencies, so an
-# environment can still gain packages. In this lock (2026-10-06, compared
-# with solving each apart) minimal gained none; on linux, full and
-# full-openblas kept gawk 5.4.1 and with it gmp and mpfr, which the other
-# R envs already had. A re-lock that keeps an older build can add more:
-# `pixi lock` with the old lock's preferences kept default's pkg-config
-# _1009, which brought libglib and libffi (linux-aarch64, osx-arm64) and
-# libgcc-ng and libstdcxx-ng (linux) into minimal. After a re-lock, run
-# `pixi run -e minimal minimal-check` (scripts/minimal-deny.txt; CI runs
-# it too); verify-tree checks only what R links. minimal has Windows
-# since 2026-11-14, so the group's win-64 and win-arm64 solves include
-# minimal's specs too (a subset of default's). wheel stays
-# out: it is Python-only and nothing in it builds or links R, and in the
-# group its python (libpython needs libcxx >= 20) would share versions
-# with R's build envs, where zig holds libcxx at 21.* on macOS.
+# environment can still gain packages; verify-tree checks what R links.
+# wheel stays out: it is Python-only and nothing in it builds or links
+# R, and in the group its python (libpython needs libcxx >= 20) would
+# share versions with R's build envs, where zig holds libcxx at 21.* on
+# macOS.
 [environments]
-pkg = { features = ["toolchain", "r-libs", "slim", "pkg", "pipeline"], solve-group = "r" }
-default = { features = ["toolchain", "r-libs", "slim", "pipeline"], solve-group = "r" }
-full = { features = ["toolchain", "r-libs", "slim", "tcltk", "img-formats", "repl", "nls", "full-build", "pipeline"], solve-group = "r" }
-openblas = { features = ["toolchain", "r-libs", "slim", "openblas", "pipeline"], solve-group = "r" }
-minimal = { features = ["toolchain", "r-libs", "minimal", "pipeline"], solve-group = "r" }
+pkg = { features = ["toolchain", "r-libs", "pkg", "pipeline"], solve-group = "r" }
+default = { features = ["toolchain", "r-libs", "pipeline"], solve-group = "r" }
+openblas = { features = ["toolchain", "r-libs", "openblas", "pipeline"], solve-group = "r" }
 wheel = { features = ["wheel"], no-default-feature = true }
 # the stress suite's system libraries; no solve group (see [feature.stress])
-stress = { features = ["toolchain", "r-libs", "slim", "stress", "pipeline"] }
+stress = { features = ["toolchain", "r-libs", "stress", "pipeline"] }

@@ -2,7 +2,7 @@
 # Normalize the entries of a vendored subst.txt that record what the
 # capturing machine happened to have installed rather than anything about
 # R or the platform (feat-no-host-paths PLAN.md, phase A1). With them
-# fixed, two captures of the same platform and variant are identical
+# fixed, two captures of the same platform are identical
 # wherever they run, so a difference means a real change.
 #
 # Usage: normalize-subst.sh <macos|linux> <subst.txt>   (edits in place)

@@ -20,7 +20,7 @@
 //!   scripts/make-wheel.py     PE_MACHINES, the Windows wheel tags
 //!   scripts/release-assets.py PLATFORMS, subdir to archive type and wheel
 //!                             tag
-//!   zigbuild/config/          the config directories, `<config>-<variant>`
+//!   zigbuild/config/          the config directories, `<config>`
 //!   zigbuild/config/contract.zig  its `platforms` list
 //!
 //! A place fails the check when it names a platform the table lacks, or
@@ -49,7 +49,7 @@ pub const Exception = struct { place: []const u8, subdir: []const u8, why: []con
 
 pub const exceptions = [_]Exception{
     .{ .place = "pixi.toml [feature.openblas]", .subdir = "win-arm64", .why = "conda-forge's OpenBLAS 0.3.34 cannot detect the CPU on Windows ARM64 and R's make check fails with its generic kernels (pixi.toml, menu 38 a)" },
-    .{ .place = ".github/workflows/gen-config.yaml job gen-config", .subdir = "linux-64", .why = "linux-x86_64's sets were captured locally; the workflow captures the others" },
+    .{ .place = ".github/workflows/build.yaml job build-full", .subdir = "win-arm64", .why = "the job is the openblas legs since build 19 (one R: no full or minimal leg), and the openblas env has no win-arm64 (pixi.toml [feature.openblas])" },
     .{ .place = ".github/workflows/gen-config.yaml job gen-config", .subdir = "win-64", .why = "Windows has no configure: the win-* sets are R's gnuwin32 headers with the edits their PROVENANCE lists (gen-subst.sh refuses Windows)" },
     .{ .place = ".github/workflows/gen-config.yaml job gen-config", .subdir = "win-arm64", .why = "as win-64: one hand-written win-* set serves both arches" },
     .{ .place = ".github/workflows/repo.yaml job build", .subdir = "osx-64", .why = "the binary package repository holds linux binaries only (repo.yaml, b14-l5)" },
@@ -354,8 +354,7 @@ fn readConfig(r: *Reader) !void {
     var it = dir.iterate();
     while (try it.next(r.io)) |e| {
         if (e.kind != .directory or mem.eql(u8, e.name, "win-common")) continue;
-        const dash = mem.lastIndexOfScalar(u8, e.name, '-') orelse continue;
-        const s = configSet(e.name[0..dash]);
+        const s = configSet(e.name);
         if (s == 0) try badName(r, p, "{s}: no config of the table", .{e.name});
         p.rows |= s;
     }
@@ -435,7 +434,7 @@ test "matrix items: runners as whole words, an item's name and platform against 
     var r: Reader = .{ .arena = arena.allocator(), .io = testing.io };
     const p = try r.add("t");
     try checkItem(&r, p, "- { os: macos-26, platform: osx-arm64, ext: tar.gz }");
-    try checkItem(&r, p, "- runner: ubuntu-26.04-arm platform: linux-arm64 env: full");
+    try checkItem(&r, p, "- runner: ubuntu-26.04-arm platform: linux-arm64 env: openblas");
     try testing.expectEqual(@as(usize, 0), p.bad.items.len);
     try checkItem(&r, p, "- name: osx-64 runner: macos-26");
     try checkItem(&r, p, "- runner: macos-26-intel platform: osx-arm64");

@@ -1,14 +1,16 @@
 //! conda-stage: what `zig build conda` runs, the conda recipe's one script
 //! line (recipe/recipe.yaml, the staging output r-zig-build). rattler-build
 //! starts it in its work dir with the host prefix as PREFIX and the build
-//! env as BUILD_PREFIX; it builds everything the seven packages are cut
-//! from, in order:
+//! env as BUILD_PREFIX; it builds everything the packages are cut from
+//! (the base, the add-ons, the groups and the recommended packages), in
+//! order:
 //!   1. R's source: the recipe's R-src becomes build/R-<version>, marked
 //!      pristine (an empty patch stamp, rsource.zig), and `zig build fetch`
 //!      applies zigbuild/patches/ to it;
-//!   2. R itself, `zig build` into PREFIX with -Dtcltk (r-zig-tcltk's
-//!      files), then the toolchain build's -Dbase records and the linked
-//!      zig-libs records for r-zig-slim's info/licenses
+//!   2. R itself, `zig build` into PREFIX: the one R of the platform,
+//!      whose files the recipe cuts into r-zig-base and the add-ons
+//!      (zigbuild/addons.tsv); then the toolchain build's -Dbase records
+//!      and the linked zig-libs records for the packages' info/licenses
 //!      (licenses/zig-libs, which must name every archive R links);
 //!   3. the toolchain build into PREFIX: usr/bin's make and zip from the
 //!      recipe's make-src and zip-src, pkgconf from pkgconf-src (Windows
@@ -304,17 +306,16 @@ fn source(s: *Stage) !void {
 
 /// Step 2: R into the host prefix, then the records.
 fn buildR(s: *Stage) !void {
-    const variant = nonEmpty(&s.env, "R_BUILD_VARIANT") orelse "slim";
     const dprefix = try s.fmt("-Dprefix={s}", .{s.prefix});
     // -Dprefix repeats --prefix, which zig 0.17's configure step does not see
-    try s.run(&.{ s.zig, "build", "--prefix", s.prefix, dprefix, try s.fmt("-Dvariant={s}", .{variant}), "-Dtcltk=true" }, null);
+    try s.run(&.{ s.zig, "build", "--prefix", s.prefix, dprefix }, null);
 
     const toolchain = try s.fmt("{s}/zigbuild/toolchain/build.zig", .{s.root});
     // Nothing for a prefix that is the env (its packages keep their own
     // records); the step that checks it is the env.
     try s.run(&.{ s.zig, "build", "--build-file", toolchain, "--prefix", s.prefix, dprefix, "-Dbase" }, null);
     // The zig-libs archives R's binaries link: SOURCES' linked: lines and
-    // each package's licence texts, for r-zig-slim's info/licenses; it
+    // each package's licence texts, for the packages' info/licenses; it
     // takes build.zig's list out of the prefix.
     const records = s.env.get("R_ZIG_LINKED_RECORDS_DIR").?;
     try s.run(&.{ s.zig, "build", "--build-file", toolchain, "--prefix", records, dprefix, "-Dbase", "-Dlinked-records" }, null);

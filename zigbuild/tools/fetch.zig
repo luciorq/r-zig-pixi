@@ -904,7 +904,7 @@ test "prepare: extracted and patched; applied: untouched; a changed series: extr
     try tmp.dir.access(io, "R-9.9.9/marker", .{});
     try testing.expectEqual(before.nanoseconds, (try tmp.dir.statFile(io, "R-9.9.9/a.txt", .{})).mtime.nanoseconds);
 
-    // pristine (the empty stamp, as recipe/build.sh writes it): applied
+    // pristine (the empty stamp, as conda-stage writes it): applied
     // in place, no extraction (the marker stays)
     try tmp.dir.deleteTree(io, "R-9.9.9");
     try testing.expectEqual(@as(u8, 0), try extract(ar, io, &env, o));

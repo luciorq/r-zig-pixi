@@ -56,15 +56,17 @@
 //!   configuration, patch 0020), nothing is exported to the environment.
 //! - macOS: `@rpath/<name>` and `<env>/lib/<name>` names the env's lib/
 //!   has, copied the same way, without strip. A copy that names another
-//!   library by the env's absolute path (the full variant's libncurses
-//!   re-exports libtinfo so) gets `@loader_path/<name>` instead, by
+//!   library by the env's absolute path (conda-forge's libncurses
+//!   re-exports libtinfo so; the full variant had it until build 19)
+//!   gets `@loader_path/<name>` instead, by
 //!   /usr/bin/install_name_tool, then an ad hoc signature by
 //!   /usr/bin/codesign (the change voids the old one): the stated macOS
 //!   exception, as build.zig's xcrun (b15 D3 a).
 //! - Windows: every PE file in the tree (R's own, rzig's in bin/toolchain,
 //!   and the Tcl DLLs in R_HOME/Tcl/bin: tcl86t.dll needs zlib1.dll), and
-//!   with --omp libomp.dll (packages get OpenMP: the variant table's
-//!   openmp_pkgs), each DLL the env's Library/bin has copied into
+//!   with --omp libomp.dll (packages get OpenMP: build.zig's
+//!   targetFeatures, openmp_pkgs), each DLL the env's Library/bin has
+//!   copied into
 //!   R_HOME/bin/x64, where the loader looks first. The Tcl DLLs stay only
 //!   in Tcl/bin, CRAN's layout: a copy in bin/x64 wins the search order
 //!   but then looks for init.tcl relative to itself and fails.

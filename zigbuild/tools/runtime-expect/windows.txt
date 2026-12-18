@@ -37,7 +37,7 @@ host msvcrt.dll
 host DNSAPI.dll
 host RPCRT4.dll
 host PSAPI.DLL
-# conda-forge tk 8.6's tcl86t.dll (the full variant's R_HOME/Tcl/bin)
+# conda-forge tk 8.6's tcl86t.dll (tcltk's R_HOME/Tcl/bin)
 host NETAPI32.dll */Tcl/bin/tcl86t.dll
 # R_HOME/bin/x64 (x86_64) and R_HOME/bin (aarch64, no sub-architecture):
 # the directory of R's executables, where the build's vendor step copies

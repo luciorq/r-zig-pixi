@@ -298,7 +298,7 @@ pub const win_utils_windows_c = [_][]const u8{
     "dataentry.c", "dialogs.c", "registry.c", "util.c", "widgets.c",
 };
 
-/// full variant only (src/library/tcltk/src/Makefile.in SOURCES_C, unix
+/// The tcltk package (src/library/tcltk/src/Makefile.in SOURCES_C, unix
 /// build — excludes tcltk_win.c).
 pub const tcltk_c = [_][]const u8{ "init.c", "tcltk.c", "tcltk_unix.c" };
 

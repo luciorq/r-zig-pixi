@@ -5,15 +5,15 @@
 //! their PROVENANCE lists) are held to the same rules, so a set written for
 //! a new target is checked the same way as the six's.
 //!
-//! Names. A directory is `<platform>-<variant>`: platform `linux-x86_64`,
-//! `linux-arm64`, `osx-x86_64`, `osx-arm64` (build.zig's `platform`, the
-//! arch in conda-forge's spelling) or `win` (one set for win-64 and
-//! win-arm64: gnuwin32's config.h picks R_CPU and R_PLATFORM by
-//! `__aarch64__`), variant `slim`, `full` or `minimal`. `win-common` holds
-//! Makeconf.win alone, the template of every Windows variant's
-//! etc/x64/Makeconf. Every platform has all three variants.
+//! Names. A directory is `<platform>`: `linux-x86_64`, `linux-arm64`,
+//! `osx-x86_64`, `osx-arm64` (build.zig's `platform`, the arch in
+//! conda-forge's spelling) or `win` (one set for win-64 and win-arm64:
+//! gnuwin32's config.h picks R_CPU and R_PLATFORM by `__aarch64__`).
+//! `win-common` holds Makeconf.win alone, the template of Windows'
+//! etc/x64/Makeconf. One set per platform: one R (runtime-capabilities
+//! RC-D4; until then a platform had three, slim, full and minimal).
 //!
-//! Files of a `<platform>-<variant>` directory:
+//! Files of a `<platform>` directory:
 //!   config.h        R's config.h; build.zig reads its defines
 //!   Rconfig.h       R's Rconfig.h; installed as include/Rconfig.h
 //!   subst.txt       the S-table, `S["KEY"]="VALUE"` lines (loadSubstFile),
@@ -32,17 +32,15 @@
 //! R's Makefile.in templates through substitute(), which leaves an unknown
 //! `@KEY@` as it is, so a unix set has the whole S-table: every unix
 //! directory has the same key set (configure's, 410 keys for R 4.6.2).
-//! The three variants of a platform have the same keys, only their values
-//! differ.
 //!
-//! Variant flips (checkVariantConfig): each row of `flips` is a fact of
-//! the set (a define, a key's value) that build.zig's variant table
-//! (variantFeatures) decides. The set says what the table says, row by
-//! row, for its variant and OS.
+//! Feature flips (checkConfigFeatures): each row of `flips` is a fact of
+//! the set (a define, a key's value) that build.zig's feature table
+//! (targetFeatures) decides. The set says what the table says, row by
+//! row, for its OS.
 //!
-//! build.zig runs checkConfigFreshness, checkVariantConfig and
+//! build.zig runs checkConfigFreshness, checkConfigFeatures and
 //! checkCompilerPlaceholders for the one directory a build uses; this file
-//! runs the same rules for every directory, with build.zig's variant table
+//! runs the same rules for every directory, with build.zig's feature table
 //! and R version (imported as the module `build`), in rzig-test on every
 //! platform: from the repository's root,
 //!   zig test --dep build -Mroot=zigbuild/config/contract.zig -Mbuild=build.zig
@@ -52,8 +50,7 @@ const mem = std.mem;
 const Io = std.Io;
 const testing = std.testing;
 
-const Variant = @typeInfo(@TypeOf(build.variantFeatures)).@"fn".param_types[0].?;
-const Os = @typeInfo(@TypeOf(build.variantFeatures)).@"fn".param_types[1].?;
+const Os = @typeInfo(@TypeOf(build.targetFeatures)).@"fn".param_types[0].?;
 
 pub const platforms = [_]struct { name: []const u8, os: Os }{
     .{ .name = "linux-x86_64", .os = .linux },
@@ -62,8 +59,6 @@ pub const platforms = [_]struct { name: []const u8, os: Os }{
     .{ .name = "osx-arm64", .os = .macos },
     .{ .name = "win", .os = .windows },
 };
-
-pub const variants = [_][]const u8{ "slim", "full", "minimal" };
 
 /// Keys build.zig reads by name, with the OSes whose build reads them.
 pub const subst_keys = [_]struct { key: []const u8, unix: bool, windows: bool }{
@@ -141,13 +136,13 @@ fn val(s: Set, key: []const u8) []const u8 {
     return s.subst.get(key) orelse "";
 }
 
-/// A row of checkVariantConfig: the fact the set states, and the one the
-/// variant table wants.
+/// A row of checkConfigFeatures: the fact the set states, and the one the
+/// feature table wants.
 pub const Flip = struct { file: []const u8, what: []const u8, want: bool, have: bool };
 
-/// checkVariantConfig's rows for one set, in its order.
-pub fn flips(arena: mem.Allocator, s: Set, variant: Variant, os: Os) ![]Flip {
-    const f = build.variantFeatures(variant, os);
+/// checkConfigFeatures' rows for one set, in its order.
+pub fn flips(arena: mem.Allocator, s: Set, os: Os) ![]Flip {
+    const f = build.targetFeatures(os);
     var rows: std.ArrayList(Flip) = .empty;
     const defines = [_]struct { []const u8, bool }{
         .{ "ENABLE_NLS", f.nls },
@@ -189,7 +184,7 @@ pub fn flips(arena: mem.Allocator, s: Set, variant: Variant, os: Os) ![]Flip {
 /// Every way one set breaks the contract, one line each; none when it
 /// meets it. `generated_from` and `provenance` are the files' text, null
 /// when the file is missing.
-pub fn problems(arena: mem.Allocator, name: []const u8, s: Set, generated_from: ?[]const u8, provenance: ?[]const u8, variant: Variant, os: Os) ![]const []const u8 {
+pub fn problems(arena: mem.Allocator, name: []const u8, s: Set, generated_from: ?[]const u8, provenance: ?[]const u8, os: Os) ![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     if (generated_from) |g| {
         if (!mem.eql(u8, mem.trim(u8, g, " \r\n\t"), build.r_version))
@@ -207,9 +202,9 @@ pub fn problems(arena: mem.Allocator, name: []const u8, s: Set, generated_from: 
         const needed = if (os == .windows) k.windows else k.unix;
         if (needed and s.subst.get(k.key) == null) try out.append(arena, try std.fmt.allocPrint(arena, "{s}/subst.txt: no {s} (build.zig reads it)", .{ name, k.key }));
     }
-    for (try flips(arena, s, variant, os)) |r| {
+    for (try flips(arena, s, os)) |r| {
         if (r.want == r.have) continue;
-        try out.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}: {s} is {}, the variant table ({t} on {t}) says {}", .{ name, r.file, r.what, r.have, variant, os, r.want }));
+        try out.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}: {s} is {}, the feature table ({t}) says {}", .{ name, r.file, r.what, r.have, os, r.want }));
     }
     return out.items;
 }
@@ -236,10 +231,10 @@ pub fn checkRoot(arena: mem.Allocator, io: Io, root: []const u8) ![]const []cons
         }
         if (mem.eql(u8, e.name, "win-common")) continue;
         var known = false;
-        for (platforms) |p| for (variants) |v| {
-            if (mem.eql(u8, e.name, try std.fmt.allocPrint(arena, "{s}-{s}", .{ p.name, v }))) known = true;
-        };
-        if (!known) try out.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}: not <platform>-<variant> (contract.zig's platforms and variants)", .{ root, e.name }));
+        for (platforms) |p| {
+            if (mem.eql(u8, e.name, p.name)) known = true;
+        }
+        if (!known) try out.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}: not a platform (contract.zig's platforms)", .{ root, e.name }));
     }
     if (try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/win-common/Makeconf.win", .{root})) == null)
         try out.append(arena, try std.fmt.allocPrint(arena, "{s}/win-common: no Makeconf.win", .{root}));
@@ -247,37 +242,31 @@ pub fn checkRoot(arena: mem.Allocator, io: Io, root: []const u8) ![]const []cons
     var unix_keys: ?[]const []const u8 = null;
     var unix_ref: []const u8 = "";
     for (platforms) |p| {
-        var platform_keys: ?[]const []const u8 = null;
-        for (variants) |v| {
-            const name = try std.fmt.allocPrint(arena, "{s}/{s}-{s}", .{ root, p.name, v });
-            const config_h = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/config.h", .{name}));
-            const rconfig_h = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/Rconfig.h", .{name}));
-            const subst = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/subst.txt", .{name}));
-            if (config_h == null or rconfig_h == null or subst == null) {
-                try out.append(arena, try std.fmt.allocPrint(arena, "{s}: missing{s}{s}{s}", .{
-                    name,
-                    if (config_h == null) " config.h" else "",
-                    if (rconfig_h == null) " Rconfig.h" else "",
-                    if (subst == null) " subst.txt" else "",
-                }));
-                continue;
-            }
-            const s: Set = .{ .config_h = config_h.?, .rconfig_h = rconfig_h.?, .subst = try parseSubst(arena, subst.?) };
-            const gen = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/GENERATED_FROM", .{name}));
-            const prov = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/PROVENANCE", .{name}));
-            try out.appendSlice(arena, try problems(arena, name, s, gen, prov, std.meta.stringToEnum(Variant, v).?, p.os));
-            // key sets: one per platform; one for every unix set
+        const name = try std.fmt.allocPrint(arena, "{s}/{s}", .{ root, p.name });
+        const config_h = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/config.h", .{name}));
+        const rconfig_h = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/Rconfig.h", .{name}));
+        const subst = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/subst.txt", .{name}));
+        if (config_h == null or rconfig_h == null or subst == null) {
+            try out.append(arena, try std.fmt.allocPrint(arena, "{s}: missing{s}{s}{s}", .{
+                name,
+                if (config_h == null) " config.h" else "",
+                if (rconfig_h == null) " Rconfig.h" else "",
+                if (subst == null) " subst.txt" else "",
+            }));
+            continue;
+        }
+        const s: Set = .{ .config_h = config_h.?, .rconfig_h = rconfig_h.?, .subst = try parseSubst(arena, subst.?) };
+        const gen = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/GENERATED_FROM", .{name}));
+        const prov = try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/PROVENANCE", .{name}));
+        try out.appendSlice(arena, try problems(arena, name, s, gen, prov, p.os));
+        // one key set for every unix set
+        if (p.os != .windows) {
             const keys = try sortedKeys(arena, s.subst);
-            if (platform_keys) |pk| {
-                if (!sameKeys(pk, keys)) try out.append(arena, try std.fmt.allocPrint(arena, "{s}/subst.txt: not the keys of {s}-slim (variants differ in values only)", .{ name, p.name }));
-            } else platform_keys = keys;
-            if (p.os != .windows) {
-                if (unix_keys) |uk| {
-                    if (!sameKeys(uk, keys)) try out.append(arena, try std.fmt.allocPrint(arena, "{s}/subst.txt: {d} keys, not the {d} of {s} (every unix set has configure's whole S-table)", .{ name, keys.len, uk.len, unix_ref }));
-                } else {
-                    unix_keys = keys;
-                    unix_ref = name;
-                }
+            if (unix_keys) |uk| {
+                if (!sameKeys(uk, keys)) try out.append(arena, try std.fmt.allocPrint(arena, "{s}/subst.txt: {d} keys, not the {d} of {s} (every unix set has configure's whole S-table)", .{ name, keys.len, uk.len, unix_ref }));
+            } else {
+                unix_keys = keys;
+                unix_ref = name;
             }
         }
     }
@@ -312,12 +301,14 @@ test "a set that breaks the contract: each break is named" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // windows slim with NLS on in config.h, no PROVENANCE, a compiler name,
+    // windows without TIFF in config.h, no PROVENANCE, a compiler name,
     // and no WIN_R_DLL_LIBS
     const config_h =
         \\#define CC_VER "gcc 14"
         \\#define FC_VER "@FC_VER@"
         \\#define ENABLE_NLS 1
+        \\#define HAVE_TCLTK 1
+        \\#define HAVE_JPEG 1
         \\#define HAVE_PNG 1
         \\#define USE_ICU 1
         \\#define USE_LIBDEFLATE 1
@@ -328,28 +319,29 @@ test "a set that breaks the contract: each break is named" {
         \\#define HAVE_ICONVLIST 1
         \\
     ;
+    const rconfig_h = "#define ENABLE_NLS 1\n";
     const subst =
-        "S[\"BITMAP_LIBS\"]=\"-lpng16 -lz\"\r\nS[\"BUILD_DEVCAIRO_TRUE\"]=\"\"\nS[\"CAIRO_LIBS\"]=\"-lcairo\"\n" ++
-        "S[\"R_OPENMP_CFLAGS\"]=\"-fopenmp\"\nS[\"SHLIB_OPENMP_CFLAGS\"]=\"-fopenmp\"\nS[\"TCLTK_LIBS\"]=\"\"\n" ++
+        "S[\"BITMAP_LIBS\"]=\"-lpng16 -ltiff -ljpeg -lz\"\r\nS[\"BUILD_DEVCAIRO_TRUE\"]=\"\"\nS[\"CAIRO_LIBS\"]=\"-lcairo\"\n" ++
+        "S[\"R_OPENMP_CFLAGS\"]=\"-fopenmp\"\nS[\"SHLIB_OPENMP_CFLAGS\"]=\"-fopenmp\"\nS[\"TCLTK_LIBS\"]=\"-ltcl86t -ltk86t\"\n" ++
         "S[\"ICU_LIBS\"]=\"-licuin\"\nS[\"LIBDEFLATE_LIBS\"]=\"-ldeflate\"\nS[\"WIN_INTERNET_LIBS\"]=\"-lcurl\"\nS[\"WIN_RGRAPHAPP_LIBS\"]=\"-lgdi32\"\n";
-    const s: Set = .{ .config_h = config_h, .rconfig_h = "", .subst = try parseSubst(a, subst) };
-    try testing.expectEqualStrings("-lpng16 -lz", s.subst.get("BITMAP_LIBS").?);
-    const found = try problems(a, "win-slim", s, "4.6.2\n", null, .slim, .windows);
+    const s: Set = .{ .config_h = config_h, .rconfig_h = rconfig_h, .subst = try parseSubst(a, subst) };
+    try testing.expectEqualStrings("-lpng16 -ltiff -ljpeg -lz", s.subst.get("BITMAP_LIBS").?);
+    const found = try problems(a, "win", s, "4.6.2\n", null, .windows);
     const want = [_][]const u8{
-        "win-slim: no PROVENANCE (a hand-written set says what it edited)",
-        "win-slim/config.h: #define CC_VER \"gcc 14\", not \"@CC_VER@\"",
-        "win-slim/subst.txt: no WIN_R_DLL_LIBS (build.zig reads it)",
-        "win-slim/config.h: ENABLE_NLS is true, the variant table (slim on windows) says false",
+        "win: no PROVENANCE (a hand-written set says what it edited)",
+        "win/config.h: #define CC_VER \"gcc 14\", not \"@CC_VER@\"",
+        "win/subst.txt: no WIN_R_DLL_LIBS (build.zig reads it)",
+        "win/config.h: HAVE_TIFF is false, the feature table (windows) says true",
     };
     try testing.expectEqual(want.len, found.len);
     for (want, found) |w, f| try testing.expectEqualStrings(w, f);
     // the same set with the edits made meets it
     const fixed: Set = .{
-        .config_h = try mem.replaceOwned(u8, a, try mem.replaceOwned(u8, a, config_h, "\"gcc 14\"", "\"@CC_VER@\""), "#define ENABLE_NLS 1\n", ""),
-        .rconfig_h = "",
+        .config_h = try mem.replaceOwned(u8, a, try mem.replaceOwned(u8, a, config_h, "\"gcc 14\"", "\"@CC_VER@\""), "#define HAVE_JPEG 1\n", "#define HAVE_JPEG 1\n#define HAVE_TIFF 1\n"),
+        .rconfig_h = rconfig_h,
         .subst = try parseSubst(a, subst ++ "S[\"WIN_R_DLL_LIBS\"]=\"-lgdi32\"\n"),
     };
-    try testing.expectEqual(@as(usize, 0), (try problems(a, "win-slim", fixed, "4.6.2", "edits", .slim, .windows)).len);
+    try testing.expectEqual(@as(usize, 0), (try problems(a, "win", fixed, "4.6.2", "edits", .windows)).len);
     // a stale version
-    try testing.expectEqualStrings("win-slim/GENERATED_FROM: R 4.5.1, build.zig's r_version is " ++ build.r_version, (try problems(a, "win-slim", fixed, "4.5.1", "edits", .slim, .windows))[0]);
+    try testing.expectEqualStrings("win/GENERATED_FROM: R 4.5.1, build.zig's r_version is " ++ build.r_version, (try problems(a, "win", fixed, "4.5.1", "edits", .windows))[0]);
 }
