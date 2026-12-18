@@ -45,6 +45,13 @@ jobs reran 22.
 
 ## The tiers
 
+Since build 19 (one R per platform, runtime-capabilities RC-D4) there is
+no `full` or `minimal` leg, and the counts below read: push 12
+(toolchain 6, default 6); full tier and dispatch of build.yaml 23 (push
+12 + openblas 5 + conda-package 6), 35 with conda-zig's 12; repro 12 +
+compare 1; gen-config 4 (one per unix platform). The table is build
+16's, as decided then.
+
 | tier | trigger | jobs (this branch's YAML) | macOS |
 |---|---|---|---|
 | push | every push to a pull request, every push to main | 13: toolchain 6, default 6, minimal linux-64; upstream zig. A `synchronize` adds the `changes` job: 14 | 4 |

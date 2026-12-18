@@ -66,7 +66,7 @@ The R under test runs `run.R`, in the environment `stress.R` needs
 build`, `pixi run toolchain` and `pixi run -e stress compile-tree`:
 
 ```sh
-pixi run -e stress bash -c 'build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript \
+pixi run -e stress bash -c 'build/compile-tree/R-$R_VERSION-zig/bin/Rscript \
   compat/run.R --lists=compat/lists/2026-12-04 --out=/big/disk/compat-run --parallel=16 --jobs=4'
 ```
 
@@ -168,7 +168,7 @@ order of their dependencies, and writes the binaries with their sha256
 (`binaries.tsv`).
 
 ```sh
-pixi run -e stress bash -c 'build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript \
+pixi run -e stress bash -c 'build/compile-tree/R-$R_VERSION-zig/bin/Rscript \
   compat/binary.R --src=<tarballs> --out=<dir> --check'
 ```
 
@@ -266,7 +266,8 @@ once with conda-forge's zig and once with upstream zig
 - Of the 186 not ok, 76 failed themselves, and every one has a cause in
   `causes.tsv`: a system library the test environment lacks (38, which
   block 104 with their dependents), R's tcltk absent from the slim
-  variant (16, 49), the test itself (7, 13), zig (6, 12), the package on
+  variant, that day's tree (16, 49; the one R since build 19 has
+  Tcl/Tk), the test itself (7, 13), zig (6, 12), the package on
   any R (4), a conda header shadowing another (2), a glibc newer than
   2.17 (2, 3), r-zig's build step (1). None is a failure CRAN's own
   clang and flang machine has.

@@ -1,0 +1,300 @@
+# One R: the implementation record
+
+The user's instruction of 2026-12-17: "Implement everything. Make no
+mistake. Get it ready for release." This file is the state of that work:
+what is done, what is checked and where, and what waits. PLAN.md has the
+design, its findings (RC-F..) and the decisions (RC-D..).
+
+Work happens in this worktree, on top of `main` (292dd90) and the plan's
+commits. The user makes every commit; the command block is at the end of
+the session's last message.
+
+## Stages
+
+| # | stage | state (2026-12-18) |
+|---|---|---|
+| 1 | build.zig: one feature set per target (`targetFeatures`), no `Variant`, no `-Dvariant`, no `-Dtcltk`; config directories one per target; patch 0028 | done |
+| 2 | pixi.toml: one R environment (`default`), `openblas`, `pkg`, `wheel`, `stress`; tasks `verify-addons`, `wheel-omp-test`; relock | done |
+| 3 | scripts: env.sh (`$ADDONS`, `addon_files`, `addon_check`), verify-tree, smoke, contract, parity, hermetic, compile-tree; new `verify-addons.sh` | done |
+| 4 | the add-on table `zigbuild/addons.tsv` and its reader `zigbuild/tools/addons.zig` | done |
+| 5 | recipe: `r-zig-base`, `r-zig-graphics`, `r-zig-translations`, `r-zig-tcltk`, `r-zig`, `r-zig-slim` (compatibility); tests; build number 19 | done |
+| 6 | archives (base and one per add-on) and wheels (base and graphics, OpenMP on) | done |
+| 7 | workflows | done; first run on GitHub is the user's push |
+| 8 | BLAS dispatcher: the OpenBLAS add-on's file | done; the package waits for libs-zig-pixi's zig-openblas (RC-D13) |
+| 9 | llvm-openmp `zig_*_6`: Windows test on flang-pixi's CI artifact, then relock | the tests are done on win-64, win-arm64 and linux-64 (RC-I24, RC-I26, RC-I28); the relock waits for flang-pixi's publication ("Not done here") |
+| 10 | README, records | done |
+| 11 | the checks on six platforms | see Checks |
+
+## The interface (what every file follows)
+
+One R. No variant, no flavor, no `-Dvariant`, no `-Dtcltk`, no
+`R_BUILD_VARIANT`, no `full` or `minimal` pixi environment.
+
+**Build.** `pixi run build` (the default environment) builds the one R of
+the platform: `build.zig`'s `targetFeatures(os)` (everything on, readline
+on unix only). The vendored config is `zigbuild/config/<plat>` (`linux-x86_64`,
+`linux-arm64`, `osx-x86_64`, `osx-arm64`, `win`, and `win-common`).
+`capabilities()` of the full tree: jpeg, png, tiff, tcltk, cairo, NLS,
+ICU, libcurl all TRUE on every OS; `extSoftVersion()["readline"]` is set
+on unix.
+
+**pixi environments**: `default` (builds R), `openblas` (the same tree,
+checks run with `R_ZIG_BLAS=openblas`), `pkg`, `wheel`, `stress`.
+Features: `toolchain`, `r-libs`, `pipeline`, `openblas`, `pkg`, `wheel`,
+`stress`.
+
+**Paths** (`scripts/env.sh`; `$VARIANT` and `$FLAVOR` are gone):
+
+| what | was | is |
+|---|---|---|
+| the R tree, `$PREFIX` | `dist/<flavor>/R-<ver>-zig` | `dist/r/R-<ver>-zig` |
+| recommended packages' tree | `dist/recommended/<flavor>/R-<ver>-zig` | `dist/recommended/R-<ver>-zig` |
+| the compile tree | `build/compile-tree/<flavor>/R-<ver>-zig` | `build/compile-tree/R-<ver>-zig` |
+| object directory | `build/obj-<ver>-<flavor>` | `build/obj-<ver>` |
+| toolchain tree | `dist/toolchain/R-<ver>-zig` | the same |
+| runtime manifest | `build/runtime/<flavor>/RUNTIME.json` | `build/runtime/RUNTIME.json` |
+
+**Add-ons.** `zigbuild/addons.tsv` is the table: which files of the tree
+are the `graphics`, `translations` and `tcltk` add-ons'; every other file
+is the base's. `zigbuild/tools/addons.zig` lists them (`names`, `list`,
+`check`); `env.sh` has `$ADDONS`, `addon_files [--dirs] <tree> <name>`
+(`<name>` an add-on or `base`) and `addon_check <tree>`. The licence
+texts follow the files (the rule is in the table's header).
+
+| add-on | unix | Windows | capabilities without it |
+|---|---|---|---|
+| graphics | `library/grDevices/libs/cairo.so`; tree: `fonts/`, `etc/fonts/` | `library/grDevices/libs<arch>/winCairo.dll`; tree: fonts and their configuration | unix: png, jpeg, tiff, cairo FALSE. Windows: cairo FALSE (png, jpeg, tiff stay TRUE: `grDevices.dll`, RC-D9) |
+| translations | `library/translations/` | the same | NLS stays TRUE (RC-D11); R's messages are English |
+| tcltk | `library/tcltk/`; tree: Tcl/Tk's libraries and scripts in `lib/` | `library/tcltk/`; tree: `R_HOME/Tcl` | tcltk FALSE |
+
+A device that needs the missing module stops with
+"png() needs R's cairo graphics module, which is not installed (r-zig-graphics)"
+(patch 0028); `pdf()` and `postscript()` always work.
+
+**Standalone archives** (`scripts/package-standalone.sh`, in `dist/`):
+
+| archive | holds |
+|---|---|
+| `R-<ver>-<plat>.<ext>` | the base: the tree without the add-ons' files |
+| `R-<ver>-<plat>-<addon>.<ext>` | one per add-on (`graphics`, `translations`, `tcltk`), unpacked over the base |
+| `R-<ver>-<plat>-recommended.<ext>` | R's recommended packages |
+| `R-<ver>-<plat>-<group>.<ext>` | the toolchain groups, as before |
+
+`<ext>` is `tar.gz`, `zip` on Windows; the compilers group stays `tar.xz`.
+Until build 19 the base was `R-<ver>-<flavor>-<plat>.<ext>` and the
+recommended archive `R-<ver>-<flavor>-<plat>-recommended.<ext>`.
+
+**Conda packages** (`recipe/recipe.yaml`, one build):
+
+| package | files | depends on |
+|---|---|---|
+| `r-zig-base` | the base | the zig-* libraries packages compile against, llvm-openmp |
+| `r-zig-graphics` | the cairo module | base (exact), the fonts, the cairo stack's zig-* libraries |
+| `r-zig-translations` | `library/translations` | base (exact) |
+| `r-zig-tcltk` | `library/tcltk` | base (exact), tk 8.6 |
+| `r-zig` | none | base and the three add-ons (exact) |
+| `r-zig-slim` | none (compatibility) | base and graphics (exact) |
+| `r-zig-compilers`, `r-zig-build-tools`, `r-zig-extras`, `r-zig-toolchain`, `r-zig-recommended` | as before | base (exact) |
+
+**Wheels**: one `r-zig` wheel per platform, the base and graphics
+(RC-D8): the tree without the files of the translations and tcltk
+archives. OpenMP on, on every OS. No `WHEEL_VARIANT`.
+
+**Licence**: the base on unix has GNU readline inside libR, so it is
+`GPL-3.0-only` there (RC-D7); Windows' base has no readline and keeps R's
+`GPL-2.0-only OR GPL-3.0-only`.
+
+**CI legs**: `default` on six platforms and `openblas` on five; no `full`
+or `minimal` leg.
+
+**The vendored configs after a fresh capture** (RC-I9). `pixi run
+configure` and `gen-subst.sh` (gen-config.yaml runs both) give a set
+that the build refuses (`checkConfigFeatures`, `contract.zig`), because
+configure cannot see the static zig-* libraries. These keys are then set
+by hand, as in the set in the repository (compare with `diff -r`):
+
+| file | keys |
+|---|---|
+| `config.h` | `CC_VER`, `FC_VER` as the placeholders `@CC_VER@`, `@FC_VER@`; defined: `HAVE_PNG`, `HAVE_TIFF`, `HAVE_TIFFIO_H`, `HAVE_WORKING_CAIRO`, `HAVE_WORKING_X11_CAIRO`, `HAVE_PANGOCAIRO`, `HAVE_CAIRO_PDF`, `HAVE_CAIRO_PS`, `HAVE_CAIRO_SVG` |
+| `subst.txt` | `CC_VER`, `FC_VER` (placeholders); `PAPERCONF="false"`; `LIBS` and `LIBS_PKGS`, `CURL_LIBS` and `CURL_CPPFLAGS`, `BITMAP_LIBS` and `BITMAP_CPPFLAGS`, `CAIRO_LIBS` and `CAIRO_CPPFLAGS`, `CAIROX11_LIBS` and `CAIROX11_CPPFLAGS` (the zig-libs directory and each library's static closure); `BUILD_DEVCAIRO_TRUE=""`, `BUILD_DEVCAIRO_FALSE="#"`; `READLINE_LIBS="-lreadline -lncursesw "`; macOS: `LIBINTL="-framework CoreFoundation"` |
+
+## Decisions taken while implementing
+
+Every row is a default of this session under the user's instruction of
+2026-12-17 ("Implement everything ... If you have any doubt test
+possibilities until you find the one that aligns better with our goals"),
+except where "user" is named. Each can be changed before the release.
+
+| id | question | options | chosen, and why | who, date |
+|---|---|---|---|---|
+| RC-D12 | how R takes OpenBLAS | (a) the add-on's file beside libRblas; (b) the variable only; (c) a text file | (a): a file R finds, as the cairo module | user ("all recommended"), 2026-12-17 |
+| RC-D13 | which OpenBLAS is in the add-on | (a) zig-openblas when it is built; (b) conda-forge's now | (a): the dispatcher change ships now, the package when libs-zig-pixi has the library | user, 2026-12-17 |
+| RC-D14 | which zig-* run dependencies the base keeps | (a) the cairo stack's (cairo, pango, harfbuzz, fontconfig, freetype, glib), libjpeg, libtiff and the fonts go to `r-zig-graphics`, the rest stay; (b) all stay in the base | (a): the base is what an install without graphics needs; packages that draw (ragg, Cairo, jpeg, tiff) need `r-zig-graphics` (or `r-zig`) in the env to compile | session, 2026-12-18 |
+| RC-D15 | what `r-zig` brings | (a) base + graphics + translations + tcltk; (b) also the recommended packages; (c) also the toolchain | (a): RC-D6's text; the recommended packages and the toolchain stay opt-in, as they were for r-zig-slim | session, 2026-12-18; **open for the user** |
+| RC-D16 | the tree's directory and the variables | (a) `dist/r/R-<ver>-zig`, `$VARIANT` and `$FLAVOR` removed; (b) keep `dist/slim` | (a): no name of a variant is left to mislead | session, 2026-12-17 |
+| RC-D17 | how the split is stated | (a) one table, `zigbuild/addons.tsv`, read by one tool for archives, checks and wheels, and the conda packages held to it after the build; (b) derived from the link closure; (c) lists in each script | (a): one place, checked on every platform against the real tree (`addon_check`), simple to read and to extend with an add-on | session, 2026-12-17 |
+| RC-D18 | one test per add-on for every channel | (a) the recipe's `test-base.R`, `test-graphics.R`, `test-translations.R`, `test-tcltk.R`, `test-all.R` also run on the tree (`verify-addons`) and in `conda-consume`; (b) separate tests per channel | (a): one statement of what an add-on does | session, 2026-12-18 |
+| RC-D19 | gettext package in the envs | (a) dropped everywhere (linux: glibc's; macOS and Windows: R's own `src/extra/intl`); (b) kept for msgfmt | (a): R's build compiles no catalog (the `.mo` files are in R's tarball) | session, 2026-12-17 |
+| RC-D20 | the wheel's contents and how it gets them | (a) the tree without the members of the translations and tcltk archives (so `pixi run package` first); (b) run the table tool from the wheel env | (a): the wheel env has Python only | session, 2026-12-17 |
+| RC-D21 | `wheel-omp-test` where PyPI has no second LLVM or Intel OpenMP | (a) skip with a line (linux aarch64, Windows ARM64); (b) fail | (a): there is nothing to load beside R there | session, 2026-12-18 |
+| RC-D22 | the build number | 19: universe has `_18` since 2026-12-17 (W19-NUM's rule: the number after universe's newest) | | session, 2026-12-18 |
+| RC-D23 | `recipe/build.sh`, `scripts/check-minimal.sh`, `scripts/minimal-deny.txt` | removed: the recipe runs `zig build conda` since build 18 on six subdirs (wave 18's condition for deleting build.sh), and build.sh passed `-Dtcltk`, which is gone; the minimal check has no variant to check | | session, 2026-12-18 |
+| RC-D24 | patch 0028's macro | a local variable (`bitmap`), not `R_ZIG_BITMAP`: `environ.zig`'s register takes every `R_ZIG_*` name in the patches for an environment variable | | session, 2026-12-18 |
+| RC-D25 | macOS `charsetalias.h` | a string in build.zig, not a file in `zigbuild/config/`: the contract allows only the platforms' sets there | | session, 2026-12-18 |
+| RC-D26 | the locale the translation checks need on linux CI | (a) a step that makes `en_US.UTF-8` when `locale -a` has not got it (build-r.yaml, build.yaml's conda-package); (b) skip the message check without one; (c) build a locale in the test with localedef | (a): the check stays strict (`cannot_check` is an error in CI), one line, no effect where the image has the locale | session, 2026-12-18 |
+| RC-D27 | the packages' run dependency on llvm-openmp once `_6` is published (it was `>=23.1.5 zig_*`, which admits `_5`: code review, 2026-12-18) | (a) `==23.1.5 zig_*_6`, the host pin's spec; (b) keep the floor and say nothing of the build; (c) `[build_number=">=6"]` in brackets | (a): the behaviour the README states (R beside another OpenMP runtime) is `_6`'s, and in a conda env on unix R runs the env's libomp, so the env must hold `_6`. r-zig-compilers already pins flang-rt-zig to one build, which pins this version. (b) leaves `_5` in solved envs; (c) a build number means nothing across versions (23.1.6 `_0`) and not every solver reads brackets in `depends`. A flang-pixi `_7` then needs a new r-zig build, as its flang-rt-zig does today | session, 2026-12-18; open to the user |
+| RC-D28 | keeping the old `r-zig-slim` (builds up to 18, which hold R's files) out of an env with `r-zig-base` (code review, 2026-12-18) | (a) `run_constraints` on r-zig-base: `r-zig-slim ==<version> *_<build number>`, written out; (b) `pin_subpackage("r-zig-slim", exact=True)` there; (c) nothing | (a). (b) is a cycle: r-zig-slim pins r-zig-base exactly. (c) lets both install (RC-I27). The number is written twice in the recipe, so `conda-package.sh` checks it against `build.number` before the build | session, 2026-12-18 |
+
+## Findings
+
+V = verified here (where), I = inferred.
+
+| id | finding | evidence |
+|---|---|---|
+| RC-I1 | V | One build gives every capability on linux-64: `capabilities()` jpeg, png, tiff, tcltk, NLS, cairo, ICU, libcurl TRUE; readline 8.3 in libR; 2375 files, 104 MB | omega `~/rz/one-r`, `pixi run --locked build`, 2026-12-17/18 |
+| RC-I2 | V | The table splits that tree into base 1402 files, graphics 35, translations 487, tcltk 451; every file is in exactly one list; each add-on gets the licence directories of what only it links | `addons check` and `list`, `verify-addons` step 1 |
+| RC-I3 | V | The base alone runs with an empty environment (`env -i`): cairo, png, jpeg, tiff and tcltk FALSE, NLS TRUE; `pdf()` draws; every cairo device stops with the error naming r-zig-graphics; its `lib/` has no shared library but libomp | `verify-addons` step 2, linux-64, osx-arm64, osx-64 |
+| RC-I4 | V | Each add-on over the base passes its test and can be taken away again; an add-on's own directories must go with its files (an empty `library/tcltk` is still a package to `system.file()`) | `verify-addons` step 3; first run failed on that, fixed in `take()` |
+| RC-I5 | V | In one running R session the files of graphics arrive, are taken away and arrive again, and `capabilities()` follows each time; then png, jpeg, tiff, svg and cairo_pdf draw; tcltk arrives and `library(tcltk)` runs Tcl 8.6.13; translations are there for the next session | `verify-addons` step 4 (`scripts/verify-addons.R`), linux-64, osx-arm64, osx-64 |
+| RC-I6 | V | gettext ignores `LANGUAGE` in the C locale, and glibc's also in C.UTF-8: the translations test needs a UTF-8 locale of another name (`locale -a`). `test-translations.R` and `verify-bundle.sh` pick one; a machine with none cannot check messages | the archives agent's run with R 4.5.3 on gamma; omega has en_US.UTF-8 |
+| RC-I7 | V | On unix `grSoftVersion()`'s libpng, jpeg and libtiff are empty in every r-zig build: they are the X11 module's answers, and r-zig builds no X11 module | `test-graphics.R` on omega |
+| RC-I8 | V | MSYS turns the argument `/x64` into a Windows path before zig gets it: `--r-arch` is passed without its slash (`$ADDONS_RARCH`) | win2025, first `verify-tree`: "no file at Library/lib/R/library/grDevices/libs/D:/a/.../Library/x64/winCairo.dll" |
+| RC-I9 | V | A fresh configure capture in the one-R env does not give the vendored set on linux-x86_64: it finds no cairo, png or tiff and conda paths for curl and the base libraries (92 diff lines), because configure does not see libs-zig-pixi's static archives. The vendored sets have been captures plus hand edits since build 17 (zig-libs); this change adds READLINE_LIBS, BITMAP_LIBS and macOS's LIBINTL to those edits. `contract.zig` holds every set to the feature table | omega `~/rz/one-r/cap`: `pixi run configure`, `gen-subst.sh`, `diff -r` |
+| RC-I10 | V | `platforms.zig` cut a config directory's name at its last `-` (the variant); with one set per platform that made `linux-x86_64` into `linux`. It reads the whole name now; two exceptions changed (gen-config has linux-64; build-full is the openblas legs, five platforms) | `zig test zigbuild/tools/platforms.zig` |
+| RC-I11 | V | macOS's old bash (3.2) fails on `"${a[@]}"` of an empty array under `set -u`: env.sh uses `${a[@]+"${a[@]}"}` | read; env.sh runs under `set -u` |
+| RC-I12 | V | A zig 0.17.1 program that writes more to an MSYS2 pipe than the pipe takes at once ends in "reached unreachable code" (`std/Io/Threaded.zig`, `.PENDING => unreachable`, in both the positional and the streaming write): the pipe's handle is overlapped. The base's file list (2645 lines on win-64) is such a write. `addons.zig` writes stdout through kernel32's `WriteFile` on Windows, which waits, as `zigbuild/busybox/cygpath.zig` already does. A fact for a person to report upstream, if they want | win2025: `verify-addons` exit 3 twice (logs a2, a3), exit 0 after the change (a5) |
+| RC-I13 | V | R's `system2(env =)` on Windows puts `NAME=value` after the command, which Rscript reads as its script's name: the child prints nothing. `test-translations.R` sets the variables in its own session around the call | win2025: "LANGUAGE=en: ''" (a4), translated messages (a5) |
+| RC-I14 | V | glibc 2.43 (Ubuntu 26.04): under `LC_ALL=C.UTF-8 LANGUAGE=de` R's warning is English, under `en_US.UTF-8` German; `C` and `POSIX` English. So a container whose only UTF-8 locale is C's shows R in English with any R, and the linux CI jobs make `en_US.UTF-8` when the image has not got it (RC-D26) | omega, the built tree, `env -i ... LC_ALL=<l> LANGUAGE=de Rscript -e 'log(-1)'` |
+| RC-I15 | V | With OpenMP on, configure appends `-fopenmp` to `MAIN_LDFLAGS`, which `R CMD config --ldflags` and `libR.pc` give to a front end that embeds R (rpy2's API mode, RInside, littler). Apple's clang stops there ("unsupported option '-fopenmp'"), and a host gcc links libgomp into the front end, a second OpenMP runtime. The macOS wheel had no OpenMP until build 19, so its test did not see it; the conda and archive R on macOS had the flag since OpenMP was turned on. build.zig now drops R_OPENMP_CFLAGS's words from MAIN_LDFLAGS on every platform: libR links libomp itself, and CRAN's macOS and Windows R have no such flag there | omicron `wheel-test`: "a front end linked with R CMD config through /usr/bin/cc: exit 1"; after the change see Checks |
+| RC-I16 | V | A conda package's payload also holds the recipe's test files (`etc/conda/test-files/<package>/0/`), which rattler-build packs: `conda-package.sh`'s split check leaves them and `info/` out | omega `conda-package`: r-zig-graphics has `cairo.so` and `etc/conda/test-files/r-zig-graphics/0/test-graphics.R` |
+| RC-I17 | V, seen twice, not reproduced on demand | win2025: `contract`'s first step (`config-parity.sh`, not changed here) stopped making progress at a `make` that had written its recipe's script (`make2192-1.sh`: `echo OBJCFLAGS = ~/inc -I~/x`); 19 minutes later the guest still used 3 CPUs, and every program that lists processes (tasklist, PowerShell's Get-Process and Get-CimInstance, MSYS ps, a new `bash -l`) hung, while cmd's own commands answered. The VM was reset to golden and the same run repeated with the same sources: `contract` passed in 780 s (`config-parity` in about 4 minutes). Not reproduced, so a fault of that guest session; the earlier Windows record (build.yaml's note on an MSYS spawn hang, 2026-09-20) describes the same picture. A second time the same day, in `pkg-parity` (not changed here but for the tree's path): during cli's install with `ZIG_LOCAL_CACHE_DIR` set (about 3 minutes in) the guest stopped: its sshd accepted no session, the taskbar clock stayed at 13:47 for five minutes, the container used 300% CPU, QEMU's monitor said `running` with most virtual CPUs in kernel mode. The guest took the ACPI power button and shut down cleanly; started again without a reset, the same tree's `pkg-parity` passed in 266 s under a monitor (free memory never under 22 GB of 24, 128 to 174 processes). Neither stop left a failed check: both checks pass on the same files. What stops the guest is not known; no memory shortage, no process storm. GitHub's runners are the next evidence (the workflows' step timeouts end such a job) | win2025 logs a5 (hang) and c1 (pass), `dir` of the guest's Temp at 11:37 UTC; c5 (hang), two screenshots 13:51 and 13:52 UTC with the clock at 1:47 PM, `info registers -a` three times, c6 (pass) with the monitor's samples |
+| RC-I18 | V | The OpenBLAS add-on's file works on the built tree: with `libopenblas_zig.so.0` beside libRblas (conda-forge's OpenBLAS as a stand-in) `extSoftVersion()[["BLAS"]]` names that file with `R_ZIG_BLAS` unset and with `R_ZIG_BLAS=openblas`; with `R_ZIG_BLAS=r`, and after the file is taken away, it names `libRblas-ref.so`; a path in `R_ZIG_BLAS` is used as before. `crossprod()` gives 4704 each time | omega, `~/rz/one-r/blas-addon.sh`, six cases |
+| RC-I19 | V | `wheel-omp-test` fails with the `zig_*_5` libomp, as it must: beside MKL's libiomp5 on linux-64, 0 of 2 load orders passed at first (R first: SIGABRT with Error #15; MKL first: R's region ran on no new thread, which RC-I26 explains and the test no longer counts as a failure). With the test as it is now: 1 of 2 with `_5` (R first aborts), 2 of 2 with `_6` (RC-I26) | omega, `pixi run -e wheel wheel-omp-test`: exit 1 (b11), exit 1 with the corrected test (b16) |
+| RC-I20 | V | The Windows wheel's R is `r_zig/R/lib/R`, with no `Library` directory above `lib/R`, so rzig finds no environment of R's own there (`environment.own`). Until build 19 that cost nothing: the wheel's R had no OpenMP. With OpenMP on, a package compiled with `$(SHLIB_OPENMP_CFLAGS)` in the wheel did not get the compilers wheel's `openmp/include` ("omp.h file not found"). rzig's `toolchainOpenmp` now asks, on Windows, for `R_HOME/bin$(R_ARCH)/libomp.dll` from rzig's own place (R_HOME two directories above), the same file as before in the archive and conda layouts | win2025 `wheel-test`: exit 1 at rzigwheelomp (c2); the unit test "Windows: the toolchain's openmp/ with libomp.dll beside R.dll"; after the change see Checks |
+| RC-I21 | V | Windows: rattler-build's link check stops r-zig-graphics ("Overlinking against grDevices.dll"): `winCairo.dll` imports `grDevices.dll`, a file of r-zig-base, which the check cannot place, as it cannot place `R.dll`. `**/grDevices.dll` joins the recipe's list of R's own libraries (Windows). The unix module `cairo.so` names no file of the base but libR | win2025 `conda-package` exit 1 (c3); after the change see Checks |
+| RC-I22 | V | The `r-zig` wheel for win_amd64 is 93.6 MiB, of PyPI's 100 MiB per file (release-assets.py's limit): it holds `zig-libs`, the static libraries packages compile against, as the Windows base archive does (91.5 MiB). The other platforms' wheels are 45 to 47 MiB | win2025 `dist/wheel`, 2026-12-18 |
+| RC-I23 | V | The linux-arm VM's `/tmp` is a tmpfs with a quota: `conda-consume`'s six pixi environments under `mktemp -d` ended with "Quota exceeded (os error 122)" while linking tzdata. With `TMPDIR` on the disk the same check passed. A property of that VM (GitHub's runners have `/tmp` on disk); nothing changed in the script | linux-arm VM d1 (exit 1), d2 with `TMPDIR=~/work/one-r/tmp` (exit 0) |
+| RC-I24 | V | The Windows two-OpenMP test owed to flang-pixi, win-64, on its CI's package (run 50186966776, artifact `channel-win-64` of 14:53 UTC: `llvm-openmp-23.1.5-zig_2c0d875_6.conda`, sha256 `1cfd1aa9...3b42db30`): 20 of 20 runs end with `RESULT ok`, 5 for each of MKL's `libiomp5md.dll` first, R first, conda-forge's `libomp.dll` (23.1.7, as `libomq.dll`) first, R first; both runtimes loaded in every run. The tested `libomp.dll` (sha256 `f4752166...19d17a8a`) holds no `__KMP_REGISTERED_LIB_` name. R was the published `r-zig-slim` build 18. With `_5` the same test passed 0 of 10 as published (PLAN's record) | win2025, `prototypes/tests/two-openmp-windows.sh /d/a/omp6/w 'zig_*_6' /d/a/omp6/ch64`, 2026-12-18 15:01 UTC |
+| RC-I25 | V | win-arm64, the conda build: Matrix failed with "ar: error: Source/ccolamd.o: No such file or directory" (and `Check/cholmod_check.o` in CHOLMOD), the first object of two of its seven SuiteSparse archives. Matrix's Makevars runs `cd <dir> && $(MAKE) clean all` for each, and the recommended build set `MAKEFLAGS=-j<n>`: under -j GNU make updates the goals of one command line at once (a makefile of five lines shows it: `make -j4 clean all` with a `clean` that waits one second deletes the object `all` made and the archive rule fails; without -j it passes). A `clean` that starts late deletes what `all` has compiled. Not from this change: the same lines built every `r-zig-recommended` since build 11, and the same tree's `recommended` task had passed minutes before on that VM. The recommended build now gives rzig its job count (`R_ZIG_JOBS`) and make none, as a plain `R CMD INSTALL` does. Cost: Matrix alone 170 s serial against 46 s with -j104 on omega | win11-arm e1 (`conda-package` exit 1, log lines 983 to 1029 and 1699), the five-line makefile on gamma (GNU make 4.3), omega `mx/times.txt`; after the change see Checks |
+| RC-I26 | V | linux-64 with llvm-openmp `zig_*_6` from flang-pixi's CI artifact (run 50186966776, `llvm-openmp-23.1.5-zig_89e26e6_6.conda`), before it is published: a copy of the tree locked to it (a file channel before universe, linux-64 only) builds, and `wheel-omp-test` passes: R first 3 of 3, MKL first 3 of 3, 20 rounds each, two runtime files in each process, clean exits. The first run with `_6` failed the MKL-first order on the test's own check: "R ran its region and the process still has 4 threads". `LD_DEBUG=bindings` shows why: `mkl_rt` loads MKL's threading layer into the global symbol scope, libiomp5 with it, so an R loaded afterwards has `__kmpc_fork_call` of libR.so, stats.so and of its libomp.so itself bound to libiomp5.so. R's regions then run on MKL's runtime and start no thread: ELF's lookup order, the case PLAN records as "libiomp5 loaded RTLD_GLOBAL first" (passing with every libomp). The test now asks whether an OpenMP entry point is in the global scope before R loads and, when so, does not require new threads. `verify-tree` fails in that copy, as it should: `share/licenses/SOURCES` names the file channel's path, which the published package will not | omega `~/rz/one-r/src6`: f2 (lock, build 0; `verify-tree` 1), f5 (`wheel-omp-test` 1), g1 (the bindings), f6 (`wheel-omp-test` 0, `wheel-test` 0); control b16 with `_5`: exit 1, R first aborts |
+| RC-I27 | V | Code review, 2026-12-18: r-zig-slim held R's files up to build 18 and r-zig-base holds the same paths now; nothing kept an old r-zig-slim out of an env that gets r-zig-base through an add-on. Shown with build 19's packages as they were, beside universe's (no channel priority, as one channel with both builds): an env whose manifest holds r-zig-slim at `*_18`, then `pixi add r-zig-tcltk`, ends with r-zig-base `_19` and r-zig-slim `_18` both installed, two packages owning `lib/R/bin/exec/R`. With `r-zig-slim = "*"` pixi moved r-zig-slim to `_19` by itself; conda and mamba keep what is installed. r-zig-base now constrains r-zig-slim to its own build (RC-D28). With it the same steps end with one R: held at `*_18`, the solve takes r-zig-tcltk `_18` beside r-zig-slim `_18` (the old R, whole); with `"*"`, r-zig-base, r-zig-graphics, r-zig-slim and r-zig-tcltk all `_19`. One package owns `lib/R/bin/exec/R` in each; `conda-package` and `conda-consume` pass with the constraint (b18) | omega `~/rz/one-r/slim18/`: `before`, `before-pin` (the packages without the constraint), `after`, `after-pin` (with it) |
+| RC-I28 | V | The Windows two-OpenMP test, win-arm64, on flang-pixi's cross-built package (run 50186966776, artifact `channel-win-arm64` of 18:50 UTC: `llvm-openmp-23.1.5-zig_6573887_6.conda`, sha256 `fe85d1c5...3b20b038`): 10 of 10 runs end with `RESULT ok`, 5 with conda-forge's `libomp.dll` (23.1.7, as `libomq.dll`) first and 5 with R first; both runtimes loaded in every run. The tested `libomp.dll` (sha256 `f470fc9b...2c1740b0`) holds no `__KMP_REGISTERED_LIB_` name; the script put it in place of the copy r-zig-slim build 18 carries beside R.dll there. No MKL exists for win-arm64. The table went to the flang-pixi session on the user's word (2026-12-18), with win-64's (RC-I24) and linux-64's (RC-I26) | win11-arm VM, `prototypes/tests/two-openmp-windows.sh /c/a/omp6/w 'zig_*_6' /c/a/omp6/cha`, 2026-12-18 18:55 UTC |
+
+## Checks
+
+Run on 2026-12-18 on the development hosts, from copies of this worktree
+with no git directory (`SOURCE_DATE_EPOCH=1797550203` in place of the
+commit's time), `pixi run --locked`. Every cell is a pixi task and its
+exit status; "0" is a pass. The last sources are those of the hand-over
+(after RC-I20 and RC-I21). GitHub's runners have not run this tree: the
+first push is that evidence.
+
+| task | linux-64 | linux-aarch64 | osx-arm64 | osx-64 | win-64 | win-arm64 |
+|---|---|---|---|---|---|---|
+| `fetch`, `build` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `verify-tree` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `verify-addons` (the base alone, each add-on in and out, in one session, all) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `smoke` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `rzig-test` (rzig's unit tests) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `toolchain` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `contract` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `recommended`, `verify-recommended` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `package-toolchain`, `package-recommended`, `verify-package` (eight archives) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `hermetic` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `check` (R's `make check`) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `pkg-parity` | 0 | not run | 0 | not run | 0 | 0 |
+| `wheel`, `wheel-test` (wheel env) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `conda-package` (pkg env: eleven packages, the recipe's tests, the split check) | 0 | 0 | 0 | 0 | 0 | 0 |
+| `conda-consume` (pkg env: `pixi add` and `pixi remove` of the add-ons) | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Where: linux-64 on omega (runs b5, b10 to b13); linux-aarch64 in the
+linux-arm VM on omicron (d1, d2); osx-arm64 and osx-64 on omicron (a2 to
+a5; osx-64 under Rosetta); win-64 in the win2025 VM on delta (c1 to c6);
+win-arm64 in the win11-arm VM on omicron (e1 to e3).
+
+More, on linux-64:
+
+| what | result |
+|---|---|
+| upstream zig (`fetch-zig`, `ZIG_BIN`): `build`, `verify-tree`, `verify-addons`, `smoke`, `toolchain`, `contract`, `package-toolchain`, `verify-package` | 0 (b9) |
+| the `openblas` env: `build`, `verify-tree`, `verify-addons`, `smoke`, `contract`, `check` | 0 (b14) |
+| `toolchain-test`, `rblas-test` | 0 (b13) |
+| the OpenBLAS add-on's file beside libRblas, six cases | as designed (RC-I18) |
+| `wheel-omp-test` with llvm-openmp `zig_*_5` (the lock's) | fails, as expected until `_6`: R first aborts with Error #15 (RC-I19) |
+| `wheel-omp-test` with `zig_*_6` from flang-pixi's CI artifact, in a copy locked to it | 0: 2 of 2 load orders (RC-I26) |
+| `scripts/release-assets.py` on the real files of one platform | names only the other five platforms' files as missing |
+| a fresh configure capture against the vendored set | differs (RC-I9); the vendored set is the hand-set one |
+
+`verify-addons`' file counts (the tree is the sum of the four lists):
+linux 2375 = base 1402 + graphics 35 + translations 487 + tcltk 451
+(both linux CPUs); win-64 4209 = 2645 + 16 + 487 + 1061; win-arm64 4192 =
+2629 + 16 + 487 + 1060.
+
+The win-arm64 `conda-package` failed once (e1, Matrix under `make -j`,
+RC-I25) and passed after the change (e3); the linux-aarch64
+`conda-consume` failed once on the VM's `/tmp` (RC-I23) and passed with
+`TMPDIR` on disk; win-64's `pkg-parity` was cut once by the guest's stop
+(RC-I17) and passed on the rerun. After the last two changes (RC-I20's
+rzig, RC-I25's serial make) the tasks they touch ran again: `rzig-test`
+on linux-64, linux-aarch64, win-64 and win-arm64; `recommended`,
+`verify-recommended` and `package-recommended` on linux-64, win-64 and
+win-arm64; `conda-package` and `conda-consume` on linux-64 (b17), win-64
+(c8) and win-arm64 (e3). On osx-arm64 and osx-64 (a6):
+`rzig-test`, `build`, `toolchain`, `recommended`, `verify-recommended`,
+`package-toolchain`, `package-recommended`, `verify-package`, `wheel`,
+`wheel-test`, `conda-package` and `conda-consume`, all 0. The last
+change of all, r-zig-base's constraint on r-zig-slim (RC-D28), ran
+`conda-package` and `conda-consume` on linux-64 only (b18); its check in
+`conda-package.sh` ran alone on macOS's and Git for Windows' shells.
+
+What failed on the way, and what changed for it: RC-I8 (MSYS turned
+`/x64` into a path), RC-I12 (zig's stdout on an MSYS pipe), RC-I13
+(`system2(env=)` on Windows), RC-I15 (`-fopenmp` in `R CMD config
+--ldflags`), RC-I16 (conda's test files in the payload), RC-I20 (OpenMP
+headers in the Windows wheel), RC-I21 (the link check and
+`grDevices.dll`), RC-I25 (Matrix under `make -j`). Each was run again after its change, on the platform
+that showed it and on linux-64. RC-I17 (the Windows guest stopped twice)
+and RC-I23 (the linux-arm VM's `/tmp`) changed nothing in the tree.
+
+Sizes, MiB:
+
+| file | linux-64 | linux-aarch64 | osx-arm64 | osx-64 | win-64 | win-arm64 |
+|---|---|---|---|---|---|---|
+| the base archive | 39.50 | 38.89 | 39.28 | 39.93 | 91.48 | 86.96 |
+| graphics | 5.30 | 4.99 | 6.55 | 6.83 | 4.49 | 4.24 |
+| translations | 2.95 | 2.95 | 2.95 | 2.95 | 3.22 | 3.22 |
+| tcltk | 3.68 | 3.76 | 2.61 | 2.73 | 3.54 | 3.35 |
+| recommended | 23.74 | 23.36 | 23.29 | 23.50 | 24.22 | 23.45 |
+| compilers (`.tar.xz`) | 94.46 | 85.83 | 77.70 | 86.83 | 86.42 | 76.39 |
+| the `r-zig` wheel | 45.38 | 44.52 | 46.42 | 47.33 | 93.58 | 88.88 |
+| conda `r-zig-base` | 31.8 | 31.62 | | | | 32.08 |
+| conda `r-zig-graphics` | 2.7 | 2.41 | | | | 1.82 |
+| conda `r-zig-translations` | 1.5 | 1.51 | | | | 1.51 |
+| conda `r-zig-tcltk` | 0.3 | 0.30 | | | | 0.30 |
+
+## Not done here
+
+| what | why | who |
+|---|---|---|
+| llvm-openmp `zig_*_6`: the relock from `_5` | the package is not published yet. Done ahead of it: the Windows test on win-64 (RC-I24), and the whole relock on linux-64 against flang-pixi's CI artifact (RC-I26; with the commands below in a fresh copy, f7 and f8: lock, build, `verify-addons`, `smoke`, `toolchain`, `recommended`, `package`, `wheel`, `wheel-omp-test`, `wheel-test`, `conda-package` and `conda-consume` all 0, the lock at llvm-openmp and flang-rt-zig `_6` and flang-zig `_5`; `conda-package` at the old epoch stopped, as it must: "flang-rt-zig 23.1.5 is excluded because the package is uploaded after the cutoff date"). and on win-arm64 (RC-I28) | flang-pixi publishes (its user's decision; it has the three results); then the commands below, in this lane |
+| the release (tag, universe, PyPI) | waits for `_6`: the wheels' OpenMP beside another runtime (RC-D11) needs it, and CI's wheel legs run `wheel-omp-test` | the user |
+| `r-zig-openblas` (the package) | waits for libs-zig-pixi's `zig-openblas` (RC-D13); R's side is in (RC-I18) | libs-zig-pixi, then this lane |
+| the first run on GitHub's runners | the user pushes | the user |
+
+After flang-pixi publishes llvm-openmp and flang-rt-zig `zig_*_6` (flang-zig
+stays at build 5), from the checkout:
+
+```sh
+sed -i.bak 's|^llvm-openmp = { version = "==23.1.5", build = "zig_\*_5" }|llvm-openmp = { version = "==23.1.5", build = "zig_*_6" }|; s|^flang-rt-zig = { version = "==23.1.5", build-number = "==5" }|flang-rt-zig = { version = "==23.1.5", build-number = "==6" }|' pixi.toml
+sed -i.bak 's|- llvm-openmp ==23.1.5 zig_\*_5$|- llvm-openmp ==23.1.5 zig_*_6|; s|- flang-rt-zig ==23.1.5 \*_5$|- flang-rt-zig ==23.1.5 *_6|; s|- llvm-openmp >=23.1.5 zig_\*$|- llvm-openmp ==23.1.5 zig_*_6|' recipe/recipe.yaml
+rm -f pixi.toml.bak recipe/recipe.yaml.bak
+pixi lock
+```
+
+That is one line of pixi.toml for each of the two packages, and in the
+recipe the host pin of llvm-openmp, three pins of flang-rt-zig and the
+three run dependencies on llvm-openmp (RC-D27). The comments beside them
+that say `_5` or "a floor and no ceiling" move with them. Then the
+build, `pixi run -e wheel wheel-omp-test` (it must pass) and the
+conda-package job. The commit's time must be later than the
+publication: `conda-package.sh` solves with `--exclude-newer` at it.

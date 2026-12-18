@@ -2,7 +2,7 @@
 
 A CRAN-like repository of R packages compiled by r-zig, for linux-64 and
 linux-aarch64: `install.packages()` gets binaries, so an R with no
-compilers (`r-zig-slim` alone, the standalone archive, the wheel)
+compilers (`r-zig-base` alone, the standalone archive, the wheel)
 installs them in seconds. It holds a curated set, `packages.tsv`, and
 their hard dependencies; anything else comes from CRAN as source.
 Design: `.github/devdocs/b13-design/PLAN.md` (L5); this implementation:
@@ -115,10 +115,10 @@ published URL on both platforms. By hand, on linux:
 
 ```bash
 pixi exec -c https://prefix.dev/universe -c conda-forge \
-  -s 'r-zig-slim==4.6.2=*_15' -s 'r-zig-toolchain==4.6.2=*_15' -s libxml2-devel -- \
+  -s 'r-zig-base==4.6.2=*_19' -s 'r-zig-toolchain==4.6.2=*_19' -s libxml2-devel -- \
   Rscript repo/build-repo.R out
 pixi exec -c https://prefix.dev/universe -c conda-forge \
-  -s 'r-zig-slim==4.6.2=*_15' -- \
+  -s 'r-zig-base==4.6.2=*_19' -- \
   Rscript repo/install-test.R out/repo/linux-x86_64-rzig1/4.6 out/test-lib
 ```
 

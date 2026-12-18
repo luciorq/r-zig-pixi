@@ -51,7 +51,7 @@ which are history.
 
 | Directory | Topic |
 | --- | --- |
-| `runtime-capabilities/` | `PLAN.md`: the answer, the decisions for the user, an outline and the findings; `NOTES.md`: every experiment and what failed; `prototypes/`: the patches and tests; `HANDOFF.md`: the brief for a session that explores one R per target with its capabilities as add-ons found at run time (graphics devices, tcltk, translations, readline, ICU, and OpenMP through a dispatcher as libRblas is for BLAS), in place of the slim, full and minimal builds; hypotheses, experiments and the plan it should return |
+| `runtime-capabilities/` | `PLAN.md`: the answer, the decisions for the user, an outline and the findings; `NOTES.md`: every experiment and what failed; `prototypes/`: the patches and tests; `HANDOFF.md`: the brief for a session that explores one R per target with its capabilities as add-ons found at run time (graphics devices, tcltk, translations, readline, ICU, and OpenMP through a dispatcher as libRblas is for BLAS), in place of the slim, full and minimal builds; hypotheses, experiments and the plan it should return; `IMPLEMENTATION.md`: build 19's implementation of it (one R, `r-zig-base` and its add-ons), with its decisions, findings and the checks on six platforms |
 
 ### Build 18 (in progress)
 

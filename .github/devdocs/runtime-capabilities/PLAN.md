@@ -7,6 +7,12 @@ recipe and the workflows are unchanged; the prototype is in
 [prototypes/](prototypes/), and how each experiment was run, with what
 failed, in [NOTES.md](NOTES.md).
 
+Implemented on 2026-12-18 (build 19): what changed, the decisions taken
+on the way (RC-D12 onward), the findings (RC-I..) and the checks on six
+platforms are in [IMPLEMENTATION.md](IMPLEMENTATION.md). The text below
+is the plan as it was decided; where the two differ, IMPLEMENTATION.md
+is the state.
+
 ## The answer
 
 It works: one R per platform, built with everything, and optional parts
@@ -18,7 +24,10 @@ that are files R finds when they are there. The prototype passes
   and libomp. Against today's minimal that is 2.0 MB more to download on
   linux-64.
 - **Add-ons**: graphics (the cairo module and its fonts), translations,
-  Tcl/Tk. BLAS is one already.
+  Tcl/Tk, and OpenBLAS (RC-F24: today it needs a variable; the prototype
+  makes it a file R finds). They are packages of files: `pixi add`
+  one beside the base and `capabilities()` changes in the R session that
+  is already running; no second build of R (RC-F23).
 - **OpenMP needs no dispatcher and no change to R.** Our libomp is built
   so that it does not meet another copy. That fixes the torch crash on
   macOS, and the same abort beside MKL on Linux and Windows, which nobody
@@ -45,7 +54,9 @@ slim, with JPEG and TIFF added and the translation files slim cannot use
 
 ## Decisions for the user
 
-★ is the recommendation.
+★ is the recommendation. **Answered 2026-12-17: the user chose the
+recommended option, (a), in RC-D4 to RC-D10** ("All recommended"). The
+options stay here for the record; "Decisions taken" has the rows.
 
 **RC-D4. What the base always has**
 - **(a) ★ ICU, libdeflate, the translation code, readline and libomp.**
@@ -62,14 +73,22 @@ slim, with JPEG and TIFF added and the translation files slim cannot use
 - (c) A dispatcher onto the runtime that is already in the process. Does
   not work beside scikit-learn (RC-F12).
 
-**RC-D6. Names**
-- **(a) ★ `r-zig` is the base, with `r-zig-graphics`,
-  `r-zig-translations` and `r-zig-tcltk`.** `r-zig-slim` stays as a package
-  with no files that brings base and graphics, so nothing breaks for its
-  users. `r-zig` is free on universe.
-- (b) `r-zig-slim` stays the base's name. No rename, but a new install of
+**RC-D6. Names.** In every option the add-ons are `r-zig-graphics`,
+`r-zig-translations` and `r-zig-tcltk`, and `r-zig-slim` stays as a
+package with no files that brings base and graphics, so nothing breaks for
+its users.
+- **(a) ★ `r-zig-base` is the base, and `r-zig` is a package with no files
+  that brings the base and every add-on.** `pixi add r-zig` gives the R
+  people expect, with `png()`; the small one is asked for by name. Both
+  names are free on universe.
+- (b) `r-zig` is the base. Shorter, but a first install has no `png()` on
+  unix.
+- (c) `r-zig-slim` stays the base's name. No rename, but a new install of
   it has no `png()` on unix.
-- (c) `r-zig-base` is the base and `r-zig` brings everything.
+
+The recommendation was (b) until 2026-12-17. It moved because the user
+named the base "r-zig-base or r-zig-minimal" that day, and because a
+first install that cannot plot to a PNG file would surprise people.
 
 **RC-D7. readline's licence.** GNU readline is GPL-3, so a base with it
 inside is GPL-3 only; R alone is GPL-2 or GPL-3. Today's full has the same
@@ -85,11 +104,54 @@ tie through a shared library.
 - (b) The base alone, and graphics as a second wheel. Linux users who
   have `png()` today lose it until they install that.
 
+**RC-D9. Windows' png, jpeg and tiff.** On Windows these three devices
+are code in `grDevices.dll`, so they are in the base there, and the
+graphics add-on brings only the cairo devices (`svg()`, `cairo_pdf()`,
+`type = "cairo"`) and the fonts (RC-F5, RC-F9). Without the fonts they
+draw with the system's font (RC-F18).
+- **(a) ★ Accept the difference.** `capabilities()` tells the truth on
+  each system, and a Windows base can plot to a file.
+- (b) The base on Windows depends on the fonts package (1.6 MB), so its
+  plots look the same with and without the add-on.
+- (c) Move the three devices out of `grDevices.dll` into a module. A
+  larger patch to R, not tried.
+
+**RC-D10. The JPEG library.** The prototype uses zig-libjpeg (IJG's
+library), which exists for all six platforms. full used libjpeg-turbo,
+which writes a 3000 x 3000 plot in 0.07 s instead of 0.36 s (RC-F18).
+- **(a) ★ zig-libjpeg now**; ask libs-zig-pixi for libjpeg-turbo only if
+  somebody misses the speed.
+- (b) Ask libs-zig-pixi for a zig libjpeg-turbo first, and take JPEG into
+  the add-on when it exists.
+
+**RC-D12. How R takes OpenBLAS** (open). Today: install conda-forge's
+libopenblas and set `R_ZIG_BLAS=openblas`.
+- **(a) ★ `r-zig-openblas` puts the OpenBLAS library beside libRblas, and
+  the dispatcher uses it when `R_ZIG_BLAS` is not set** (RC-F24). The
+  variable stays as the override: `r` for R's own BLAS, `accelerate`, a
+  path. `r-zig` does not bring this add-on, because another BLAS changes
+  results in the last bits and starts threads.
+- (b) Only the variable, as today; `r-zig-openblas` would set it through
+  conda's activation. Does nothing for an env that is not activated, an
+  archive or a wheel.
+- (c) A text file in `R_HOME/etc` that names the provider. Needs file
+  reading in the dispatcher on each OS, and one more thing to explain.
+
+**RC-D13. Which OpenBLAS is in the add-on** (open)
+- **(a) ★ libs-zig-pixi's zig-openblas, when it is built**: one library
+  that needs no other file, on all six platforms. Until then nothing
+  changes for users (`pixi add libopenblas` and the variable).
+- (b) conda-forge's now, zig-openblas later. No win-arm64, win-64 held at
+  0.3.33, and on linux it needs libgfortran, libquadmath and libgcc_s
+  beside it.
+
 ## Implementation outline (for the main session)
 
 One pull request, one commit per topic, from `main`:
 
 1. **libomp**: take flang-pixi's new `llvm-openmp` (below) and relock.
+   R must be built with it: win-arm64's conda package, every archive and
+   every wheel hold a copy of libomp made at build time (RC-F21).
 2. **R patch**: 0028, with a contract test that removes each add-on's file
    and checks that the answer flips. The error text names the package from
    RC-D6. On Windows `png(type = "cairo")` still says "unable to load
@@ -117,6 +179,16 @@ One pull request, one commit per topic, from `main`:
    torch on macOS and beside MKL on Linux, both load orders. It must check
    which libomp file the process has (RC-F20).
 7. **wasm (stage 11)**: the same feature table, so no variant of its own.
+8. **OpenBLAS** (after RC-D12 and RC-D13): `blas-addon.diff` in the
+   dispatcher, with its unit test. Still to write: the `openblas` keyword
+   looks at the add-on's file first (in the prototype it found the
+   system's library instead), and the Windows ARM64 refusal goes when
+   zig-openblas works there. A new output `r-zig-openblas` copies
+   zig-openblas's shared library beside libRblas (`R_HOME/lib`,
+   `R_HOME\bin\x64`), one build per thread variant; the same file as an
+   archive add-on. CI's five openblas legs then install the add-on in
+   place of setting the variable. `sessionInfo()` and
+   `extSoftVersion()["BLAS"]` already name the file that serves.
 
 ## Requests to other sessions
 
@@ -127,9 +199,47 @@ One pull request, one commit per topic, from `main`:
    without its `#ifdef`. With it the copies stop refusing each other, so
    (1) has to come with it on macOS.
 
-**libs-zig-pixi**: nothing. zig-libjpeg, zig-libtiff, zig-libwebp,
-zig-readline and zig-ncurses are on universe for all six platforms, and
-macOS takes libintl from R's own source (RC-F15).
+State, 2026-12-17: the user sent the request and flang-pixi accepted it
+(its decisions 41a and 42a, branch `feat/omp-coexist`). The patch goes in
+without the `#ifdef`, as `0002-openmp-no-duplicate-runtime-registration.patch`.
+
+| | |
+|---|---|
+| Builds to pin, once published | llvm-openmp 23.1.5 `zig_*_6` and flang-rt-zig 23.1.5 `zig_*_6`; lld-zig 3 and flang-zig 5 stay |
+| Its new build checks | macOS: no `__Z*` export and no weak external symbol in libomp.dylib; Linux: libomp.so imports neither `shm_open` nor `shm_unlink` |
+| Stays for now | `run_constraints: intel-openmp <0.0a0` |
+| Published until then | the `_5` set |
+
+flang-pixi publishes after two things: its linux-64 CI build matches an
+omega build byte for byte, and **this session's Windows test passes on its
+CI's win-64 `libomp.dll`** (artifact `channel-win-64`; it sends the run
+id). The test is ready (RC-F21):
+
+```bash
+# in the VM's Git bash, with the artifact unpacked as a channel directory
+bash two-openmp-windows.sh /d/t6 'zig_*_6' /d/channel
+```
+
+Expected on each line: `RESULT ok` and two runtime files. win-arm64 can be
+tested the same way, beside conda-forge's libomp.
+
+**libs-zig-pixi**: nothing to build for the base and the graphics
+add-on. For
+OpenBLAS (RC-D12, RC-D13), answers to its draft CONTRACT entry for
+zig-openblas, to send after the user's decision:
+1. The shared library as drafted is right: one file that needs no other,
+   uniquely named `libopenblas_zig.*`. R's add-on copies it beside
+   libRblas when the add-on is built.
+2. "Where the dispatcher finds it" changes: R uses it without a variable
+   when `r-zig-openblas` is installed, from R's own directory.
+   zig-openblas alone in an env does not switch R's BLAS, so a package
+   that links `libopenblas.a` can have it installed.
+3. The OpenMP variant must link flang-pixi's llvm-openmp `zig_*_6` or
+   later, the libomp that can live beside another runtime (RC-F11).
+
+zig-libjpeg, zig-libtiff, zig-libwebp, zig-readline and zig-ncurses are
+on universe for all six platforms, and macOS takes libintl from R's own
+source (RC-F15).
 
 ## What is a patch to R, and what is packaging
 
@@ -152,6 +262,14 @@ offer anything upstream is the user's decision.
 | RC-D1 | the plan | the nine steps of the plan | start | user, 2026-12-17 |
 | RC-D2 | how much the always-on parts may add to the base download | **(a) up to 2 MB in total**; (b) up to 5 MB; (c) report only | (a); measured 2.01 MB on linux-64, 10 kB over | session default, 2026-12-17 |
 | RC-D3 | must threaded data.table work beside torch in one macOS process | **(a) yes**; (b) no | (a); it does, with RC-F11 | session default, 2026-12-17 |
+| RC-D4 | what the base always has | (a) ICU, libdeflate, translation code, readline, libomp; (b) graphics too; (c) keep the variants | (a) | user, 2026-12-17 |
+| RC-D5 | OpenMP | (a) private libomp, R unchanged; (b) R without libomp; (c) a dispatcher | (a); flang-pixi builds it as `zig_*_6` | user, 2026-12-17 |
+| RC-D6 | names | (a) `r-zig-base`, and `r-zig` brings everything; (b) `r-zig` is the base; (c) `r-zig-slim` stays the base | (a) | user, 2026-12-17 |
+| RC-D7 | readline's licence | (a) GNU readline, base GPL-3 only; (b) libedit; (c) none | (a) | user, 2026-12-17 |
+| RC-D8 | wheels | (a) one wheel, base and graphics; (b) graphics as a second wheel | (a) | user, 2026-12-17 |
+| RC-D9 | Windows' png, jpeg and tiff in the base | (a) accept; (b) fonts with the Windows base; (c) a module | (a) | user, 2026-12-17 |
+| RC-D10 | the JPEG library | (a) zig-libjpeg now; (b) libjpeg-turbo first | (a) | user, 2026-12-17 |
+| RC-D11 | what `capabilities("NLS")` answers without the translations add-on | **(a) TRUE**, as compiled; (b) FALSE until the add-on is there | (a): the translation code works, and packages' own catalogs are used without the add-on (RC-F22) | session default, 2026-12-17 |
 
 ## Hypotheses
 
@@ -423,9 +541,120 @@ test environment's own libomp was found.
 RC-F11's table shows that A adds nothing: with the private libomp today's
 R passes 60 of 60. So the simpler design is also the safer one.
 
+### RC-F21: the Windows test for flang-pixi's build is ready (V, win-64 and win-arm64)
+
+`tests/two-openmp-windows.sh` installs the published r-zig-slim with a
+given llvm-openmp build, builds data.table and a small OpenMP library
+(`par.c`) with it, and runs R's `colSums()`, data.table and a second
+runtime in turn, five runs per runtime and load order. Each run prints the
+files of the OpenMP runtimes the process has. Second runtimes: MKL's
+libiomp5md.dll (x64 only), and conda-forge's own libomp.dll loaded as
+`libomq.dll`, which needs no MKL and so also runs on ARM64.
+
+Dry run with r-zig-slim build 18 and today's llvm-openmp:
+
+| llvm-openmp | win-64, beside MKL | win-64, beside conda-forge's libomp | win-arm64, beside conda-forge's libomp |
+|---|---|---|---|
+| `zig_*_5`, as published | 0 of 10, Error #15 | 0 of 10, Error #15 | 0 of 10, Error #15 |
+| `zig_*_5`, registration name changed | 10 of 10 | 10 of 10 | 10 of 10 |
+
+On win-64 MKL and conda-forge's libomp agree, so the second can stand in
+for MKL on ARM64.
+
+**On win-arm64 R has its own copy of libomp.dll.** Since build 18 the
+conda package holds `Library/lib/R/bin/libomp.dll`, copied from the env
+when R was built, so that R starts from an env that is not activated
+(`build.zig` `condaOmpStep`, W19-OMP b). R loads that copy. A newer
+llvm-openmp in the env therefore changes nothing for R: the first ARM run,
+which changed only the env's file, still failed 10 of 10. The test now
+puts the tested file there too and says so. The archives and the wheels
+carry a copy on every platform. So the fix reaches users only through an R
+built with the new libomp, not through the dependency pin alone.
+
+Not tried: the script's third argument, a channel directory. It is passed
+as flang-pixi's own smoke test passes it (`file:///` and `cygpath -m`).
+`RZ_UNIVERSE` (another copy of universe) was tried on win-64.
+
+### RC-F22: packages keep their own translations without the add-on (V, linux-64)
+
+The combined prototype, data.table built from source, `LC_ALL=en_US.UTF-8`
+and `LANGUAGE` set to pt_BR, zh_CN and de:
+
+| | R's own messages (C, R, stats) | data.table's messages (R and C) |
+|---|---|---|
+| with `library/translations` | translated | pt_BR and zh_CN translated; de English (it has no German catalog) |
+| without it | English | the same as with it |
+
+`capabilities("NLS")` is TRUE in both. That is the right answer: the
+add-on holds only R's own catalogs (484 `.mo` files), and a package's
+catalogs are in the package.
+
+### RC-F23: the add-ons as packages, added while R runs (V, linux-64)
+
+The combined prototype's standalone tree, built once and split by file
+list into four conda packages (`.conda` sizes), in a local channel:
+
+| package | files | MB |
+|---|---|---|
+| base | 1428 | 35.06 |
+| graphics (cairo.so, the fonts and their configuration) | 15 | 4.65 |
+| Tcl/Tk | 445 | 3.32 |
+| translations | 487 | 1.74 |
+
+An env with the base alone, and one R session that calls `pixi add` and
+`pixi remove` itself:
+
+| step, in the same R session | png, jpeg, tiff, cairo | tcltk | what happens |
+|---|---|---|---|
+| base alone | FALSE | FALSE | `png()` and `svg()` stop with the error that names the add-on; `pdf()` writes |
+| `pixi add` graphics | TRUE | FALSE | `png()`, `jpeg()`, `tiff()` and `svg()` write files |
+| `pixi add` Tcl/Tk | TRUE | TRUE | `library(tcltk)` loads (no display on the host, so no Tk) |
+| `pixi add` translations | TRUE | TRUE | still English in this session; German in a new one |
+| `pixi remove` graphics | FALSE | TRUE | `png()` stops with the same error |
+
+NLS, ICU and libcurl are TRUE throughout. libR.so in the env is the
+tree's file, byte for byte: R was compiled once.
+
+These are the standalone tree's files under prototype names, not the
+recipe's outputs. The recipe's own split is in "Not checked".
+
+### RC-F24: OpenBLAS as an add-on R finds (V, linux-64)
+
+Today the BLAS provider is chosen only by `R_ZIG_BLAS`; there is no
+OpenBLAS package of ours, and libs-zig-pixi's zig-openblas is a draft
+contract, not built. `blas-addon.diff` (26 lines of code and a unit test)
+changes the dispatcher: while `R_ZIG_BLAS` is not set it loads
+`libopenblas_zig.so.0` (`.0.dylib`, `.dll`) from its own directory when
+the file is there. The unit tests pass (15, one skipped as before) and
+the file compiles for the other five targets.
+
+The package test of RC-F23 again, with a fifth package that holds
+conda-forge's libopenblas 0.3.34 (pthreads) under that name, and the
+three libraries it needs, as a stand-in. A 2000 x 2000 `crossprod`,
+8 threads for OpenBLAS:
+
+| new R session | BLAS that serves | seconds |
+|---|---|---|
+| base alone | libRblas-ref.so | 4.51 |
+| after `pixi add` of the add-on, no variable | libopenblas_zig.so.0 | 0.12 |
+| the same, `R_ZIG_BLAS=r` | libRblas-ref.so | 4.52 |
+| after `pixi remove` | libRblas-ref.so | 4.10 |
+
+The results are equal to the printed six decimals. The session that ran
+`pixi add` kept R's own BLAS: the provider is fixed at the first BLAS
+call, so the add-on serves from the next session, as translations do.
+`sessionInfo()` and `extSoftVersion()` name the file.
+
+Found on the way: with the add-on installed, `R_ZIG_BLAS=openblas` took
+the host's `/usr/lib/x86_64-linux-gnu/libopenblas.so.0`, because the
+keyword's search does not know the add-on's file yet (outline, step 8).
+
+The stand-in package is 10.4 MB. Not run on the other five platforms.
+
 ## Where the evidence is
 
-`prototypes/` has the patches (`build.diff`, 0028, `libomp-private.patch`)
+`prototypes/` has the patches (`build.diff`, 0028, `libomp-private.patch`,
+`blas-addon.diff`)
 and, in `tests/`, the programs that put two OpenMP runtimes in one process
 (macOS, Linux, Windows) and the one that builds the packages. Logs and
 run scripts are outside the repository, in the maintainer's
@@ -439,9 +668,20 @@ run scripts are outside the repository, in the maintainer's
 - torch on Windows itself (MKL's runtime was used in its place).
 - **A libomp.dll built from the patch.** On win-64 and win-arm64 the tests
   ran with the shipped DLL and two bytes of the registration variable's
-  name changed, which has the same effect. flang-pixi's first Windows
-  build from the patch must pass `tests/two-openmp-windows.R` before R
-  takes it.
+  name changed, which has the same effect. flang-pixi's Windows build from
+  the patch must pass `tests/two-openmp-windows.sh` before it is published
+  (RC-F21); that run is still to come.
 - Two OpenMP runtimes in one process on osx-64, linux-aarch64 and
   win-arm64; the private libomp itself ran there in all the tests above.
 - Upstream zig on the other five platforms.
+- **OpenBLAS as an add-on anywhere but linux-64**, and with
+  zig-openblas itself (not built). Which thread variant is the default
+  waits for the benchmark that `b18-wheel-blas` decided on.
+- **The recipe's own split.** The add-ons were built as packages only
+  from the standalone tree on linux-64 (RC-F23); elsewhere each was tried
+  by deleting and restoring its files. The outputs of `recipe.yaml`, the
+  per-add-on archives and a second wheel were not built. `r-zig-tcltk` is
+  such an output today on all six platforms.
+- Removing the translations on macOS and Windows (RC-F14 is linux-64).
+- readline on linux-aarch64 and osx-64 beyond `make check`; ICU's size on
+  the other platforms; osx-64's sizes.

@@ -16,8 +16,39 @@ machines were reset.
 
 - Done: all experiments, the prototype on six platforms, PLAN.md.
 - Waiting for the user: RC-D4 to RC-D8. All recommendations are (a).
-- Then: the request to flang-pixi (PLAN.md, "Requests to other
-  sessions"), and the main session implements the outline.
+- flang-pixi accepted the libomp request and builds `zig_*_6` (PLAN.md,
+  "Requests to other sessions"). **Owed to it:** when it sends its CI run
+  id, download the `channel-win-64` artifact (and win-arm64's), take the
+  VM's lock, and run `tests/two-openmp-windows.sh <dir> 'zig_*_6'
+  <channel dir>`. Expected: every line `RESULT ok` with two runtimes
+  listed. Report the table back through the user.
+- Then the main session implements the outline.
+
+## Later the same day (2026-12-17)
+
+- Universe has r-zig-slim build 18 since 2026-12-17 20:01 UTC. On
+  win-arm64 it carries its own `libomp.dll` in R's `bin` (PLAN RC-F21).
+- Git bash on Windows ARM is an x64 program: `PROCESSOR_ARCHITECTURE` is
+  AMD64 there and `uname -m` x86_64. Ask `pixi info` for the platform.
+  The first two ARM runs installed win-64 packages because of that.
+- After copying a script into a VM, compare its md5: one copy failed
+  without an error and an old script ran.
+- For the VM on the Mac: `pixi install --platform win-arm64` on the Linux
+  host with `RATTLER_CACHE_DIR` set, pack the cache, serve it on the wired
+  address, unpack in the guest and set `RATTLER_CACHE_DIR` there (492 MB
+  in 4 s). The maintainer's local copy of universe is served on another
+  network and was a few days old; `RZ_UNIVERSE` points the test at it.
+- A package install from the compile tree needs the env's zig: run
+  `Rscript` through `pixi run -e full`, else `~/.pixi/bin/zig` (0.16) is
+  found and rzig refuses it.
+- New evidence directories: `review/nls`, `review/packages`,
+  `review/win-harness`, `review/openblas`.
+- The user answered RC-D4 to RC-D10: every recommended option. Open now:
+  RC-D12 and RC-D13 (OpenBLAS as an add-on).
+- The dispatcher's unit tests: `pixi run -e full rblas-test` (135 s the
+  first time). A compile check for another target:
+  `"$ZIG" build-obj -fno-emit-bin -lc -target <t> zigbuild/rblas/dispatch.zig`
+  after `. scripts/env.sh`, inside `pixi run -e full`.
 - No build file, recipe or workflow of the repository was changed.
 
 ## The prototype
