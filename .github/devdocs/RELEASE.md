@@ -38,8 +38,10 @@ excepted), and that every wheel says the same version.
   under one number. Between releases `CONDA_PUBLISH`, `R_ZIG_RELEASE`
   and `R_ZIG_REPO_PUBLISH` stay unset, so a dispatch on main uploads
   nothing (a push never does).
-- **All six subdirs together.** One job uploads them, after every
-  subdir's packages passed their tests. The same for the GitHub Release
+- **All subdirs together.** One job uploads them (seven conda subdirs
+  since build 19's WebAssembly: the six platforms and emscripten-wasm32,
+  which the linux-64 leg builds), after every subdir's packages passed
+  their tests. The same for the GitHub Release
   and PyPI: release.yaml stops unless all six platforms' files are
   there, exactly the expected set.
 - **Both zigs.** conda-forge zig and upstream zig (PyPI ziglang) must
@@ -113,7 +115,9 @@ excepted), and that every wheel says the same version.
    Rust act on every package DLL (b15-langs M3).
 2. The bump: `build.number` is the number after universe's newest on
    every subdir (`pixi run -e pkg conda-channel-list universe <subdir>`
-   for linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64).
+   for linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64,
+   emscripten-wasm32). `recipe/emscripten-wasm32/recipe.yaml`'s
+   `build_number` is the same number: conda-package.sh stops otherwise.
 3. `pixi lock --check` passes; the lock's sha is in the release record.
 4. The publish preflight (the `publish-preflight` skill): disk space,
    lockfile, no gitignored recipe inputs. Hosted CI publishes through
@@ -145,7 +149,7 @@ between. R is the dispatch's run id, N the build number.
 2. conda:
    `gh variable set CONDA_PUBLISH --body true`, then
    `gh workflow run build.yaml --ref main`. The job `conda-publish`
-   uploads all six subdirs, after all six `conda-package` jobs passed: it
+   uploads all seven subdirs, after all six `conda-package` jobs passed: it
    runs only for a dispatch on main with `CONDA_PUBLISH` set. If a
    `conda-package` job fails, nothing is uploaded: re-run the failed
    jobs. If only `conda-publish` fails, re-run it alone. When the run is
@@ -244,7 +248,10 @@ next build number (final review REL-3).
    seven per subdir on every platform (slim, compilers, build-tools,
    extras, toolchain, recommended, tcltk); an environment that has
    it keeps build 15's. The staging output r-zig-build is not
-   published.
+   published. Wave 19 stage 11 (the first release with it) adds
+   r-zig-cross-emscripten-wasm32 on linux-64 (eight there) and the
+   emscripten-wasm32 subdir with r-zig-slim alone (its own recipe,
+   `recipe/emscripten-wasm32/recipe.yaml`).
 2. A fresh environment from universe only (no local channel, fresh
    caches), universe listed before conda-forge (README's `--prepend`):
    `pixi add r-zig-slim r-zig-toolchain`, R starts,

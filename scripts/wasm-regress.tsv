@@ -1,0 +1,19 @@
+# R's regression tests (tests/*.R) that the wasm R does not pass, with
+# the cause (feat-wasm W-F19; .github/devdocs/w19-wasm/PLAN.md).
+# scripts/wasm-test.sh regress: a test listed here must fail, any other
+# must pass; `skip` is not run at all.
+# test	expect	cause
+reg-large	skip	allocates long vectors on purpose; wasm32 addresses 4 GB
+iconv	fail	needs a process (system()/popen); Emscripten has none
+reg-packages	fail	needs a process (system()/popen); Emscripten has none
+reg-tests-1a	fail	needs a process (system()/popen); Emscripten has none
+reg-tests-1c	fail	needs a process (system()/popen); Emscripten has none
+internet	fail	needs the network: the wasm R has no internet module (W-F11)
+internet2	fail	needs the network: the wasm R has no internet module (W-F11)
+libcurl	fail	needs the network: the wasm R has no internet module (W-F11)
+sockets	fail	needs the network: the wasm R has no internet module (W-F11)
+misc-devel	fail	needs the network: the wasm R has no internet module (W-F11)
+eval-etc-2	fail	the harness: wants Matrix in R's library (fails natively too)
+gct-foot	fail	the harness: a fragment of another test (fails natively too)
+reg-win	fail	the harness: Windows only (fails natively too)
+test-system	fail	the harness: wants its compiled helper (fails natively too)

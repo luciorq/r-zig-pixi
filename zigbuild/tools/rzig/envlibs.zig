@@ -26,7 +26,9 @@ pub const variable = "R_ZIG_ENV_LIBS";
 pub fn on(ctx: *Ctx) bool {
     return switch (ctx.target.os) {
         .linux, .macos => ctx.on(variable),
-        .windows, .other => false,
+        // emscripten: its libraries are the target environment's
+        // (emscripten.zig), there are no zig-libs to switch from
+        .windows, .emscripten, .other => false,
     };
 }
 

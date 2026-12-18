@@ -1082,6 +1082,39 @@ stress = { cmd = "build/compile-tree/slim/R-$R_VERSION-zig/Library/lib/R/bin/Rsc
 # out: it is Python-only and nothing in it builds or links R, and in the
 # group its python (libpython needs libcxx >= 20) would share versions
 # with R's build envs, where zig holds libcxx at 21.* on macOS.
+# --- "wasm": the WebAssembly target (wave 19 stage 11) ----------------------
+# linux-64 only (S11-D2): R for emscripten-wasm32 (`zig build
+# -Dtarget-platform=emscripten-wasm32`), the cross R that builds packages
+# for it (`zig build cross-r`), and their tests (scripts/wasm-test.sh, CI's
+# wasm job; .github/devdocs/w19-wasm/PLAN.md). Emscripten is
+# emscripten-forge's (6.0.8, the version zig-toolchain-core's rule group
+# E-1 records), from its channel at the lowest priority: it serves only
+# names no other channel has (emscripten_emscripten-wasm32 and
+# emscripten-core), so no other package of the environment changes.
+# flang for wasm32 is flang-pixi's flang-zig-wasm32 (universe); node runs
+# the wasm R; cmake 4.2 or later has CMake's Emscripten platform, which the
+# cross R's etc/r-zig.cmake uses. The target's libraries are another
+# subdir's (emscripten-wasm32): their own workspace,
+# zigbuild/emscripten/target/pixi.toml (-Dtarget-prefix, R_ZIG_EXTRA_ENV).
+# No solve group: the default environments' solve stays as it is.
+[feature.wasm]
+platforms = ["linux-64"]
+channels = [{ channel = "https://prefix.dev/emscripten-forge/6x", priority = -1 }]
+
+[feature.wasm.dependencies]
+emscripten_emscripten-wasm32 = "6.0.8.*"
+flang-zig-wasm32 = "==23.1.5"
+nodejs = "26.*"
+cmake = ">=4.2"
+
+# scripts/wasm-build.sh's steps, in this order after `build` and
+# `compile-tree` (CI's wasm job, build.yaml)
+[feature.wasm.tasks]
+wasm-target-env = "bash scripts/wasm-build.sh target-env"
+wasm-r = "bash scripts/wasm-build.sh r"
+wasm-cross-r = "bash scripts/wasm-build.sh cross-r"
+wasm-test = "bash scripts/wasm-build.sh test"
+
 [environments]
 pkg = { features = ["toolchain", "r-libs", "slim", "pkg", "pipeline"], solve-group = "r" }
 default = { features = ["toolchain", "r-libs", "slim", "pipeline"], solve-group = "r" }
@@ -1091,3 +1124,6 @@ minimal = { features = ["toolchain", "r-libs", "minimal", "pipeline"], solve-gro
 wheel = { features = ["wheel"], no-default-feature = true }
 # the stress suite's system libraries; no solve group (see [feature.stress])
 stress = { features = ["toolchain", "r-libs", "slim", "stress", "pipeline"] }
+# the WebAssembly target's build and tests (linux-64); no solve group (see
+# [feature.wasm])
+wasm = { features = ["toolchain", "r-libs", "slim", "wasm", "pipeline"] }

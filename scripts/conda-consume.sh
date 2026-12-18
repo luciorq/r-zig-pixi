@@ -14,6 +14,11 @@
 # r-zig-toolchain` gets it; PHASE7 open point P a), base + R's
 # recommended packages (feat-recommended-packages), base + the tcltk
 # add-on (b13-recipe; win-arm64 too since build 15, b15-recipe T1).
+# linux-64 (wave 19 stage 11): base + the cross R for emscripten-wasm32
+# (r-zig-cross-emscripten-wasm32: test-cross.R, its recipe test, through
+# activation; emscripten-forge's channel last, for Emscripten), and the
+# emscripten-wasm32 r-zig-slim in a workspace of that platform, run
+# under the cross environment's node.
 # Build 15's r-zig-native-tools (empty, ND-D2) is gone in build 16.
 # Removing a group is the package manager's, and the files that move
 # between packages are the upgrade test's.
@@ -33,10 +38,14 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 # this checkout's pixi workspace must not leak in (as stress.R --conda)
 unset PIXI_PROJECT_MANIFEST PIXI_PROJECT_ROOT PIXI_PROJECT_NAME PIXI_PROJECT_VERSION \
   PIXI_ENVIRONMENT_NAME PIXI_ENVIRONMENT_PLATFORMS PIXI_IN_SHELL PIXI_PROMPT R_ZIG_EXTRA_ENV
+# emscripten-forge's channel last, on linux-64 alone (the cross R's
+# Emscripten)
+ef=https://prefix.dev/emscripten-forge/6x
+extra_ch=""; [ "$PLAT" = linux-64 ] && extra_ch=", \"$ef\""
 cat > "$T/pixi.toml" << EOF
 [workspace]
 name = "r-zig-consume"
-channels = ["$ch", "https://prefix.dev/universe", "conda-forge"]
+channels = ["$ch", "https://prefix.dev/universe", "conda-forge"$extra_ch]
 platforms = ["$PLAT"]
 
 [dependencies]
@@ -69,6 +78,19 @@ recommended = ["recommended"]
 tcltk = ["tcltk"]
 EOF
 tests="default:test-preflight.R compilers:test-compilers.R build-tools:test-build-tools.R extras:test-extras.R toolchain:test-toolchain.R recommended:test-recommended.R tcltk:test-tcltk.R"
+if [ "$PLAT" = linux-64 ]; then
+  [ -d "$ch/emscripten-wasm32" ] || { echo "error: no $ch/emscripten-wasm32: conda-package builds recipe/emscripten-wasm32 on linux-64" >&2; exit 1; }
+  cat >> "$T/pixi.toml" << EOF
+
+[feature.cross.dependencies]
+r-zig-cross-emscripten-wasm32 = "*"
+nodejs = "26.*"
+
+[environments.cross]
+features = ["cross"]
+EOF
+  tests="$tests cross:test-cross.R"
+fi
 if [ "$OS" = windows ]; then
   # r-zig-slim's Windows recipe test runs test-win.R before the preflight
   tests="default:test-win.R $tests"
@@ -101,4 +123,31 @@ if [ "$OS" != windows ]; then
   [ "$n" -gt 0 ] || bad="$bad (no linked: line)"
   [ -z "$bad" ] || { echo "error: r-zig-slim's zig-libs records:$bad" >&2; exit 1; }
   echo "== r-zig-slim's info/licenses: $n linked: lines in ${src#$pkgd/}, each archive the env's package's (sha256), each package's texts there"
+fi
+
+# linux-64: the emscripten-wasm32 r-zig-slim as a user of that platform
+# installs it (a workspace of emscripten-wasm32 alone, the local channel
+# first, emscripten-forge's for its emscripten-abi), then R.js under the
+# cross environment's node: its platform and a computation
+if [ "$PLAT" = linux-64 ]; then
+  W="$T/wasm"; mkdir -p "$W"
+  cat > "$W/pixi.toml" << EOF
+[workspace]
+name = "r-zig-consume-wasm"
+channels = ["$ch", "$ef", "conda-forge"]
+platforms = ["emscripten-wasm32"]
+
+[dependencies]
+r-zig-slim = "*"
+EOF
+  "$pixi" install --manifest-path "$W/pixi.toml" || exit 1
+  wr="$W/.pixi/envs/default/lib/R"
+  rec_wasm=("$W/.pixi/envs/default/conda-meta"/r-zig-slim-[0-9]*.json)
+  [ -f "${rec_wasm[0]}" ] || { echo "error: the emscripten-wasm32 environment has no r-zig-slim" >&2; exit 1; }
+  echo "== emscripten-wasm32: $(basename "${rec_wasm[0]}" .json)"
+  # R_HOME after activation (env), which may set the env's own
+  out="$("$pixi" run --manifest-path "$T/pixi.toml" -e cross env R_HOME="$wr" TZ=UTC node --stack-size=8000 "$wr/bin/exec/R.js" --vanilla --no-echo -e 'cat(R.version$platform, sum(1:10), "\n")')" ||
+    { echo "error: the emscripten-wasm32 r-zig-slim did not run under node: $out" >&2; exit 1; }
+  [ "$out" = "wasm32-unknown-emscripten 55 " ] || { echo "error: the emscripten-wasm32 r-zig-slim said '$out', not 'wasm32-unknown-emscripten 55 '" >&2; exit 1; }
+  echo "== emscripten-wasm32: R.js under node says: $out"
 fi

@@ -17,6 +17,9 @@ pub const Os = enum {
     linux,
     macos,
     windows,
+    /// wasm modules Emscripten's JavaScript loads (emscripten.zig): a
+    /// target only, never where rzig runs (S11-D14)
+    emscripten,
     other,
 
     /// The OS rzig runs on: the one its binary is built for.
@@ -27,6 +30,7 @@ pub const Os = enum {
             .linux => .linux,
             .macos => .macos,
             .windows => .windows,
+            .emscripten => .emscripten,
             else => .other,
         };
     }

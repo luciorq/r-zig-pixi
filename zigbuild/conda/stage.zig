@@ -1,7 +1,8 @@
 //! conda-stage: what `zig build conda` runs, the conda recipe's one script
 //! line (recipe/recipe.yaml, the staging output r-zig-build). rattler-build
 //! starts it in its work dir with the host prefix as PREFIX and the build
-//! env as BUILD_PREFIX; it builds everything the seven packages are cut
+//! env as BUILD_PREFIX; it builds everything the seven packages (eight on
+//! linux-64, r-zig-cross-emscripten-wasm32 too) are cut
 //! from, in order:
 //!   1. R's source: the recipe's R-src becomes build/R-<version>, marked
 //!      pristine (an empty patch stamp, rsource.zig), and `zig build fetch`
@@ -10,6 +11,10 @@
 //!      files), then the toolchain build's -Dbase records and the linked
 //!      zig-libs records for r-zig-slim's info/licenses
 //!      (licenses/zig-libs, which must name every archive R links);
+//!   2b. on linux-64, each cross R (S11-D14, S11-D21): `zig build cross-r`
+//!      for each cross subdir build.zig names after the R version, into
+//!      PREFIX beside R (lib/R-<subdir>, bin/R-<subdir>), R just built as
+//!      its host; r-zig-cross-<subdir>'s files;
 //!   3. the toolchain build into PREFIX: usr/bin's make and zip from the
 //!      recipe's make-src and zip-src, pkgconf from pkgconf-src (Windows
 //!      usr/bin, unix rcmd/), on Windows also busybox-w32 (busybox-src);
@@ -19,7 +24,19 @@
 //!      with PROVENANCE.txt, which names the zig that built R, and the
 //!      recommended packages' (licenses/recommended).
 //!
-//!   conda-stage <zig> <build root> <R version>
+//!   conda-stage <zig> <build root> <R version> [<cross subdir>...]
+//!   conda-stage <zig> <build root> <R version> --target=<subdir>
+//!
+//! The target mode (`zig build conda -Dconda-target=<subdir>`, the script
+//! of recipe/emscripten-wasm32: S11-D23, r-zig-slim for emscripten-wasm32)
+//! builds R for a cross target into PREFIX instead: step 1, then
+//! `zig build -Dtarget-platform=<subdir>` with the build env's linux-64
+//! r-zig-slim as its host R and the host prefix (the target's libraries)
+//! as -Dtarget-prefix, its wasm-smoke under the build env's node, step 5's
+//! zig texts, and the licence texts of the host prefix's packages and of
+//! Emscripten (licenses/target, licenses/emscripten). Its TZDIR and PATH
+//! are the build env's: the host prefix has no tzdata and only the
+//! target's programs.
 //!
 //! <zig> is the zig that runs `zig build conda`; ZIG_BIN, when set, names
 //! the zig that builds instead (upstream zig, scripts/conda-package.sh),
@@ -129,7 +146,7 @@ fn stage(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len != 4) return fail("usage: conda-stage <zig> <build root> <R version> (zig build conda runs it)", .{});
+    if (args.len < 4) return fail("usage: conda-stage <zig> <build root> <R version> [<cross subdir>... | --target=<subdir>] (zig build conda runs it)", .{});
     const caller = init.environ_map;
 
     const prefix = nonEmpty(caller, "PREFIX") orelse
@@ -163,8 +180,21 @@ fn stage(init: std.process.Init) !void {
     const version = try s.capture(&.{ s.zig, "version" });
     std.debug.print("r-zig: zig = {s} ({s})\n", .{ s.zig, version });
 
+    // the target mode (recipe/emscripten-wasm32): R for a cross target
+    if (args.len == 5 and mem.startsWith(u8, args[4], target_flag)) {
+        const sub = args[4][target_flag.len..];
+        try targetEnvironment(&s);
+        try source(&s);
+        try buildTargetR(&s, sub);
+        try licences(&s, version);
+        try targetLicences(&s);
+        return;
+    }
+    for (args[4..]) |a| if (mem.startsWith(u8, a, "--")) return fail("conda-stage: {s}: {s} comes alone, after the R version", .{ a, target_flag });
+
     try source(&s);
     try buildR(&s);
+    for (args[4..]) |sub| try buildCrossR(&s, sub);
     try buildToolchain(&s);
     try buildRecommended(&s);
     try licences(&s, version);
@@ -319,6 +349,80 @@ fn buildR(s: *Stage) !void {
     const records = s.env.get("R_ZIG_LINKED_RECORDS_DIR").?;
     try s.run(&.{ s.zig, "build", "--build-file", toolchain, "--prefix", records, dprefix, "-Dbase", "-Dlinked-records" }, null);
     try checkLinkedRecords(s, records);
+}
+
+/// The target mode's argument: `--target=<subdir>`
+const target_flag = "--target=";
+
+/// The target mode's environment: the build env's R is the host R, so its
+/// tzdata (the host prefix holds the target's libraries, no tzdata), and
+/// PATH without the host prefix's bin (the target's programs)
+fn targetEnvironment(s: *Stage) !void {
+    try s.env.put("TZDIR", try s.fmt("{s}/share/zoneinfo", .{s.build_prefix}));
+    if (!is_windows) try s.env.put("PATH", try s.fmt("{s}/bin:/usr/bin:/bin", .{s.build_prefix}));
+}
+
+/// The target mode's build: R for conda subdir `sub` into the host prefix,
+/// with the build env's r-zig-slim (linux-64) as its host R and the host
+/// prefix's libraries (the target's) as -Dtarget-prefix (S11-D23 a:
+/// r-zig-slim for emscripten-wasm32, recipe/emscripten-wasm32), then its
+/// smoke test under the build env's node
+fn buildTargetR(s: *Stage, sub: []const u8) !void {
+    const args = [_][]const u8{
+        try s.fmt("-Dtarget-platform={s}", .{sub}),
+        try s.fmt("-Dhost-r={s}/lib/R", .{s.build_prefix}),
+        try s.fmt("-Dtarget-prefix={s}", .{s.prefix}),
+        try s.fmt("-Dprefix={s}", .{s.prefix}),
+    };
+    try s.run(&.{ s.zig, "build", "--prefix", s.prefix, args[0], args[1], args[2], args[3] }, null);
+    try s.run(&.{ s.zig, "build", "--prefix", s.prefix, args[0], args[1], args[2], args[3], "wasm-smoke" }, null);
+}
+
+/// The target mode's licence texts: each host prefix package's (the
+/// target's libraries, which R.wasm links statically) into
+/// licenses/target/<name>, and Emscripten's (its libc, libc++ and
+/// runtime, linked into R.wasm and R.js) into licenses/emscripten, from
+/// their packages in the package cache (conda-meta's
+/// extracted_package_dir)
+fn targetLicences(s: *Stage) !void {
+    const Want = struct { prefix: []const u8, name: ?[]const u8, into: []const u8 };
+    for ([_]Want{
+        .{ .prefix = s.prefix, .name = null, .into = "licenses/target" },
+        .{ .prefix = s.build_prefix, .name = "emscripten-core", .into = "licenses/emscripten" },
+    }) |w| {
+        const meta = try s.fmt("{s}/conda-meta", .{w.prefix});
+        var d = Dir.cwd().openDir(s.io, meta, .{ .iterate = true }) catch |err| return fail("cannot open {s} ({t})", .{ meta, err });
+        defer d.close(s.io);
+        var found = false;
+        var it = d.iterate();
+        while (it.next(s.io) catch |err| return fail("cannot read {s} ({t})", .{ meta, err })) |e| {
+            if (!mem.endsWith(u8, e.name, ".json")) continue;
+            const text = d.readFileAlloc(s.io, e.name, s.arena, .limited(64 << 20)) catch |err|
+                return fail("cannot read {s}/{s} ({t})", .{ meta, e.name, err });
+            const Record = struct { name: []const u8 = "", extracted_package_dir: []const u8 = "" };
+            const rec = std.json.parseFromSliceLeaky(Record, s.arena, text, .{ .ignore_unknown_fields = true }) catch |err|
+                return fail("{s}/{s} is not a conda-meta record ({t})", .{ meta, e.name, err });
+            if (w.name) |n| if (!mem.eql(u8, rec.name, n)) continue;
+            if (rec.extracted_package_dir.len == 0) return fail("{s}/{s} names no extracted_package_dir", .{ meta, e.name });
+            const texts = try s.fmt("{s}/info/licenses", .{rec.extracted_package_dir});
+            Dir.cwd().access(s.io, texts, .{}) catch continue;
+            const to = if (w.name == null) try s.fmt("{s}/{s}", .{ w.into, rec.name }) else w.into;
+            Dir.cwd().createDirPath(s.io, to) catch |err| return fail("cannot create {s} ({t})", .{ to, err });
+            copyTree(s, texts, to) catch |err| return fail("cannot copy {s} ({t})", .{ texts, err });
+            found = true;
+        }
+        if (!found) return fail("no licence texts in {s}'s packages (info/licenses)", .{w.prefix});
+    }
+}
+
+/// Step 2b: the cross R for conda subdir `sub`, the R of step 2 its host
+/// (-Dhost-r), beside that R in the host prefix
+fn buildCrossR(s: *Stage, sub: []const u8) !void {
+    try s.run(&.{
+        s.zig,                                      "build",                                      "cross-r",
+        try s.fmt("-Dtarget-platform={s}", .{sub}), try s.fmt("-Dhost-r={s}/lib/R", .{s.prefix}), "--prefix",
+        s.prefix,                                   try s.fmt("-Dprefix={s}", .{s.prefix}),
+    }, null);
 }
 
 fn checkLinkedRecords(s: *Stage, records: []const u8) !void {

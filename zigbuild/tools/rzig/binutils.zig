@@ -80,6 +80,9 @@ pub const Machine = enum {
     pub const own: Machine = switch (rzig_target.Target.own.arch) {
         .aarch64 => .aarch64,
         .x86_64 => .x86_64,
+        // a cross rzig for wasm (S11-D14): the Windows tools these
+        // defaults serve are not a wasm target's; the machine it runs on
+        .wasm32, .wasm64 => if (rzig_target.Arch.own == .aarch64) .aarch64 else .x86_64,
     };
 
     fn fromCoff(m: u16) ?Machine {

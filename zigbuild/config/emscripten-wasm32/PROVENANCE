@@ -1,0 +1,33 @@
+emscripten-wasm32: R 4.6.2's configure, run for the target by
+emconfigure (Emscripten 6.0.8, emscripten-forge 6x) on linux-64, then
+edited by hand. Record: .github/devdocs/w19-wasm/PLAN.md (S11-D8) and
+.github/devdocs/feat-wasm/PLAN.md (W1.1, W-F10 to W-F13).
+
+configure: --build=x86_64-pc-linux-gnu --host=wasm32-unknown-linux-gnu
+(libtool knows no emscripten; emscripten-forge's recipe does the same),
+CC=emcc CXX=em++ FC=flang (emscripten-forge's flang 23.1.6), with the
+switches of the minimal set (no cairo, png, jpeg, tiff, ICU, readline,
+NLS, Tcl/Tk, OpenMP, libdeflate, recommended packages), --without-lapack
+(the internal LAPACK, as every other set), --enable-R-profiling=no and
+--enable-byte-compiled-packages=no. Answers configure cannot find out
+when cross-compiling were given in the environment (emscripten-forge's
+list): zlib, bzlib, lzma, PCRE2 UTF and log1p work; getrusage,
+getrlimit, sigaltstack, wcsftime, umask, sched_get/setaffinity and
+pthread_kill absent. libcurl was forced on to pass its test.
+
+Edits after configure:
+- config.h: R_PLATFORM "wasm32-unknown-emscripten", R_OS "emscripten";
+  HAVE_LIBCURL and HAVE_CURL_CURL_H undefined (no libcurl in base R on
+  wasm: download goes through the front end).
+- Rconfig.h: tools/GETCONFIG on that config.h.
+- subst.txt: config.status's S-table; R_PLATFORM as config.h's; the
+  machine's paths as placeholders: @ZR_CONDA@ (the linux-64 build
+  environment, with Emscripten), @ZR_EMSYSROOT@ (Emscripten's sysroot),
+  @ZR_TARGET_PREFIX@ (the emscripten-wasm32 environment of the target's
+  libraries, build.zig's -Dtarget-prefix), @ZR_SRC@ and @ZR_PREFIX@.
+  zigbuild/emscripten.zig does not read it yet: it is the record that
+  rzig's wasm mode (stage 11 step 5) takes Makeconf's values from.
+
+Compilers: R is compiled by zig cc and flang-zig-wasm32 and linked by
+emcc (S11-D1), not by the emcc that configure ran; S11-F1 found the
+same predefined macros but NDEBUG.

@@ -3,6 +3,11 @@
     .version = "0.0.0",
     .fingerprint = 0xe8d192d5c4624fd2,
     .minimum_zig_version = "0.17.0",
-    .dependencies = .{},
+    // the vendored zig-toolchain-core (zigbuild/vendor/zig-toolchain-core.txt):
+    // its build.zig exports the target table and the Emscripten values to
+    // this build script (zigbuild/tools/rzig/targets.zig, zigbuild/emscripten.zig)
+    .dependencies = .{
+        .zig_toolchain_core = .{ .path = "zigbuild/vendor/zig-toolchain-core" },
+    },
     .paths = .{ "build.zig", "build.zig.zon", "zigbuild" },
 }

@@ -51,8 +51,6 @@ const rspec = @import("zigbuild/rspec.zig");
 // (feat-no-host-paths F3), and the floors it shares with R's own build.
 const rzig_build = @import("zigbuild/tools/rzig/build.zig");
 const macho_exports = @import("zigbuild/tools/macho_exports.zig");
-const rzig_target = @import("zigbuild/tools/rzig/target.zig");
-const rzig_ctx_os = @import("zigbuild/tools/rzig/Ctx.zig").Os;
 const floors = @import("zigbuild/tools/rzig/floors.zig");
 // The on/off rule for R_ZIG_* switches (R_ZIG_BOOTGATE_LIST here).
 const onoff = @import("zigbuild/tools/rzig/onoff.zig");
@@ -61,7 +59,9 @@ const rsource = @import("zigbuild/tools/rsource.zig");
 // The file ops bootgate runs for the bootstrap and the check (isOp).
 const fsops = @import("zigbuild/tools/fsops.zig");
 // The target records, one per conda subdir (Ctx.t)
-const targets = @import("zigbuild/tools/targets.zig");
+const targets = @import("zigbuild/tools/rzig/targets.zig");
+// R for emscripten-wasm32, cross-built from linux-64 (wave 19 stage 11)
+const emscripten = @import("zigbuild/emscripten.zig");
 // The environment table: etc/Renviron, etc/Rcmd_environ, base's
 // Windows Rprofile block (session and R CMD emitters)
 const environ = @import("zigbuild/tools/environ.zig");
@@ -168,7 +168,7 @@ const rblas_names = @import("zigbuild/rblas/names.zig");
 const Ctx = struct {
     b: *std.Build,
     target: std.Build.ResolvedTarget,
-    // The target record of R's platform (zigbuild/tools/targets.zig): its
+    // The target record of R's platform (zigbuild/tools/rzig/targets.zig): its
     // system (t.os), R_DYLIB_EXT (t.dylib_ext: libR, libRblas and
     // libRlapack only; packages and modules use SHLIB_EXT, ".so" on every
     // platform R supports), R_HOME's place, R_ARCH and the rest.
@@ -435,6 +435,19 @@ pub fn build(b: *std.Build) !void {
         run.has_side_effects = true;
         run.stdio = .inherit;
         run.addArgs(&.{ b.graph.zig_exe, try buildRoot(b, io), r_version });
+        // -Dconda-target: the build of R for a cross target's own conda
+        // subdir (recipe/emscripten-wasm32, S11-D23: r-zig-slim for
+        // emscripten-wasm32), conda-stage's target mode; else the cross
+        // Rs this platform builds (S11-D14, S11-D21): on
+        // targets.cross_host, each cross target's, for its
+        // r-zig-cross-<subdir> package
+        const here = targets.find(b.graph.host.result.os.tag, b.graph.host.result.cpu.arch);
+        const on_cross_host = here != null and std.mem.eql(u8, here.?.subdir, targets.cross_host);
+        if (b.option([]const u8, "conda-target", "`zig build conda`: build R for this cross target's conda subdir (emscripten-wasm32; its own recipe, recipe/emscripten-wasm32)")) |ct| {
+            if (targets.findCross(ct) == null or !on_cross_host) {
+                conda_step.dependOn(&b.addFail(b.fmt("-Dconda-target={s}: not a cross target of zigbuild/tools/rzig/targets.zig built on this machine (emscripten-wasm32, on {s})", .{ ct, targets.cross_host })).step);
+            } else run.addArg(b.fmt("--target={s}", .{ct}));
+        } else if (on_cross_host) for (targets.cross) |t| run.addArg(t.subdir);
         conda_step.dependOn(&run.step);
     }
     // The BLAS dispatcher's unit tests (zigbuild/rblas/dispatch.zig: its
@@ -545,12 +558,30 @@ pub fn build(b: *std.Build) !void {
     // makes the rest of the query explicit below. Packages are compiled
     // for R's platform by rzig, which is built for it and names it on
     // every command (zigbuild/tools/rzig/target.zig).
+    //
+    // The one exception is a target R is only cross-built for
+    // (targets.cross: emscripten-wasm32), named by its conda subdir with
+    // -Dtarget-platform (conda's target_platform; zig's -Dtarget takes a
+    // zig triple). Its libraries come from -Dtarget-prefix, an environment
+    // of that subdir, not from this one; zigbuild/emscripten.zig builds it.
+    const target_platform = b.option([]const u8, "target-platform", "A conda subdir R is cross-built for (emscripten-wasm32); default: the native platform");
     const native = b.resolveTargetQuery(.{});
-    // The target record of that platform (zigbuild/tools/targets.zig):
+    // The target record of that platform (zigbuild/tools/rzig/targets.zig):
     // the query below, the config directory, R_HOME's place, R_ARCH, the
     // library suffix and the rest come from its fields.
-    const t = targets.find(native.result.os.tag, native.result.cpu.arch) orelse {
-        std.debug.print("error: no target record for {s} on {s} (zigbuild/tools/targets.zig has linux-64, linux-aarch64, osx-64, osx-arm64, win-64 and win-arm64)\n", .{ @tagName(native.result.os.tag), @tagName(native.result.cpu.arch) });
+    const t = if (target_platform) |tp| blk: {
+        const x = targets.findCross(tp) orelse {
+            std.debug.print("error: -Dtarget-platform={s}: not a cross target of zigbuild/tools/rzig/targets.zig (emscripten-wasm32); the six platforms build on their own machine, with no -Dtarget-platform\n", .{tp});
+            return error.UnsupportedTarget;
+        };
+        const here = targets.find(native.result.os.tag, native.result.cpu.arch);
+        if (here == null or !std.mem.eql(u8, here.?.subdir, targets.cross_host)) {
+            std.debug.print("error: {s} is built on {s} only (S11-D2)\n", .{ tp, targets.cross_host });
+            return error.UnsupportedTarget;
+        }
+        break :blk x;
+    } else targets.find(native.result.os.tag, native.result.cpu.arch) orelse {
+        std.debug.print("error: no target record for {s} on {s} (zigbuild/tools/rzig/targets.zig has linux-64, linux-aarch64, osx-64, osx-arm64, win-64 and win-arm64)\n", .{ @tagName(native.result.os.tag), @tagName(native.result.cpu.arch) });
         return error.UnsupportedTarget;
     };
     // On real Windows hardware, native target resolution defaults to the
@@ -647,6 +678,19 @@ pub fn build(b: *std.Build) !void {
         return error.MissingPrefix;
     }, "\\", "/") catch @panic("OOM");
     const rhome = b.fmt("{s}/{s}", .{ install_prefix, t.rhome });
+    if (t.os == .emscripten) return emscripten.build(b, io, t, .{
+        .src_abs = src_abs,
+        .src = b.path(src_rel),
+        // the build environment, emcc's, the wasm flang's and node's: in a
+        // rattler-build sandbox $BUILD_PREFIX, where the build: deps live
+        // while $CONDA_PREFIX is the host env (recipe/emscripten-wasm32,
+        // whose host env is the target's libraries); pixi's env otherwise
+        .conda = b.graph.environ_map.get("BUILD_PREFIX") orelse conda,
+        .variant_other = variant != .slim,
+        .r_version = r_version,
+        .root_abs = root_abs,
+        .prefix = install_prefix,
+    });
 
     // R's Fortran compiler is flang, flang-pixi's zig-built flang-zig, on
     // every platform (pixi.toml, recipe.yaml; consolidation/PLAN.md Phase
@@ -723,7 +767,7 @@ pub fn build(b: *std.Build) !void {
     // group (groups.zig); the platform there is this target's.
     // `zig build rzig-test` runs its unit tests on the build machine.
     {
-        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version);
+        const rz = rzig_build.add(b, b.path("zigbuild/tools/rzig"), target, rzig_build.default_optimize, r_version, "");
         ctx.addSdkPaths(rz.exe.root_module);
         ctx.rzig = rz.bin;
         ctx.rzig_object = rz.object;
@@ -3071,12 +3115,7 @@ fn envIn(ctx: *const Ctx) environ.In {
 /// rzig's target.zigLibs, the one table (b16 T9; libs D181-D190), read
 /// with the record's system and CPU (comptime for a row of the table).
 fn zigLibsTriple(t: *const targets.Target) []const u8 {
-    const o: rzig_ctx_os = switch (t.os) {
-        .linux => .linux,
-        .macos => .macos,
-        .windows => .windows,
-    };
-    return rzig_target.zigLibs(o, if (t.cpu == .aarch64) .aarch64 else .x86_64).?;
+    return t.zig_libs;
 }
 
 /// rzig into R_HOME/bin/toolchain under the names Makeconf uses
@@ -3154,6 +3193,8 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
         .linux => .linux,
         .macos => .macos,
         .windows => .windows,
+        // never reached: build() hands a wasm target to zigbuild/emscripten.zig
+        .emscripten => unreachable,
     };
     inline for (kit.rows) |*r| {
         if (comptime (r.source != .rzig or r.group != .base)) continue;
@@ -3370,6 +3411,8 @@ fn exportList(ctx: *const Ctx, lib: *std.Build.Step.Compile, dll: []const u8, sy
             lib.win32_module_definition = def_file;
             def_file.addStepDependencies(&lib.step);
         },
+        // never reached: build() hands a wasm target to zigbuild/emscripten.zig
+        .emscripten => unreachable,
         .macos => {
             for (syms) |n| try text.print(b.allocator, "{s}\n", .{n});
             const list = b.addWriteFiles().add(b.fmt("{s}.exports", .{lib.name}), text.items);
@@ -5548,6 +5591,7 @@ fn cmakeToolchain(t: *const targets.Target) []const u8 {
         .windows => windows_file(zigLibsTriple(row)),
         .macos => macos_file(zigLibsTriple(row)),
         .linux => linux_file(zigLibsTriple(row)),
+        .emscripten => unreachable, // not in targets.table
     };
     unreachable;
 }

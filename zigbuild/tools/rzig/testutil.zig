@@ -97,6 +97,7 @@ pub fn libstdcxx(f: *Fixture, sub: []const u8, version: []const u8) !void {
     const triple: []const u8 = switch (f.ctx.target.arch) {
         .x86_64 => "x86_64-conda-linux-gnu",
         .aarch64 => "aarch64-conda-linux-gnu",
+        .wasm32, .wasm64 => unreachable, // linux's, as libstdcxx.triple
     };
     try f.tmp.dir.createDirPath(testing.io, f.fmt("{s}/lib/gcc/{s}/{s}/include/c++/{s}", .{ sub, triple, version, triple }));
 }
@@ -108,6 +109,17 @@ pub fn libstdcxxEnv(f: *Fixture, sub: []const u8) !void {
     try libstdcxx(f, sub, "15.3.0");
     try f.touch(f.fmt("{s}/lib/libstdc++.so.6", .{sub}));
     try f.touch(f.fmt("{s}/lib/libgcc_s.so.1", .{sub}));
+}
+
+/// Where `seq` starts in `words`, word for word, or null
+pub fn indexOfSeq(words: Args, seq: Args) ?usize {
+    if (seq.len > words.len) return null;
+    var i: usize = 0;
+    outer: while (i + seq.len <= words.len) : (i += 1) {
+        for (seq, words[i .. i + seq.len]) |x, y| if (!std.mem.eql(u8, x, y)) continue :outer;
+        return i;
+    }
+    return null;
 }
 
 pub fn expectArgs(expected: Args, actual: Args) !void {

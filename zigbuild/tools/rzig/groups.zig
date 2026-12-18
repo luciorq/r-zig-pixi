@@ -1,8 +1,11 @@
 //! The toolchain's groups and the text that names a missing one
-//! (feat-standalone-toolchain B35, B38). Three groups: compilers (zig,
+//! (feat-standalone-toolchain B35, B38). Four groups: compilers (zig,
 //! flang, the OpenMP files), build-tools (make; on Windows also sh and
-//! the other tools R's makefiles run) and extras (cmake, for packages that
-//! build a bundled library with it; feat-extras-group). rzig prints a group's
+//! the other tools R's makefiles run), extras (cmake, for packages that
+//! build a bundled library with it; feat-extras-group) and, for a cross
+//! R's target, emscripten (emcc and the target's flang; wave 19 S11-D18:
+//! a cross rzig, build option own_target, compiles for emscripten-wasm32,
+//! emscripten.zig). rzig prints a group's
 //! text when a compile finds no zig, when zig-fc finds no flang, when
 //! `rzig build` finds no zig (pkgbuild.zig), and from its check mode
 //! (check.zig), which the install preflight (patch 0009,
@@ -56,6 +59,8 @@ pub const Group = enum {
     compilers,
     build_tools,
     extras,
+    /// a wasm target's: Emscripten and the target's flang (emscripten.zig)
+    emscripten,
 
     /// The group's name in archives and packages (B38).
     pub fn name(g: Group) []const u8 {
@@ -63,6 +68,7 @@ pub const Group = enum {
             .compilers => "compilers",
             .build_tools => "build-tools",
             .extras => "extras",
+            .emscripten => "emscripten",
         };
     }
 };
@@ -79,6 +85,9 @@ pub const Platform = struct {
     linux: bool,
     /// R's zig, major.minor: the zig that built rzig built R.
     zig: []const u8,
+    /// The target's conda subdir, for the emscripten group's text (report
+    /// fills it from rzig's target: emscripten-wasm32); "" otherwise.
+    target: []const u8 = "",
 };
 
 /// The platform rzig is built for, R's. The groups hold programs for the
@@ -124,13 +133,20 @@ pub fn platformName(comptime arch: std.Target.Cpu.Arch, comptime os: std.Target.
 pub fn archiveExt(g: Group, p: Platform) []const u8 {
     return switch (g) {
         .compilers => "tar.xz",
-        .build_tools, .extras => if (p.windows) "zip" else "tar.gz",
+        // emscripten: no archive yet (its text names none)
+        .build_tools, .extras, .emscripten => if (p.windows) "zip" else "tar.gz",
     };
 }
 
 /// The group's text after its first line: what the group holds, then one
 /// line per channel.
 pub fn text(a: mem.Allocator, g: Group, p: Platform) ![]const u8 {
+    // a cross R's target group: conda alone. Its packages are named until
+    // the cross R's own (r-zig-cross-<target>, S11-D14) is published, which
+    // will depend on them; PyPI has neither
+    if (g == .emscripten) return std.fmt.allocPrint(a, "Compiling for {s} needs Emscripten and flang for {s} in R's environment, beside zig {s}.\n" ++
+        "  conda, pixi: pixi add emscripten_emscripten-wasm32 (channel https://prefix.dev/emscripten-forge/6x) flang-zig-wasm32 (channel https://prefix.dev/universe)\n" ++
+        "  pip:         none (PyPI has no Emscripten)\n", .{ p.target, p.target, p.zig });
     // the group's own package (B28), and the metapackage that installs
     // every group, so a user who meets one stop can avoid the next
     // (PHASE4 open point H a)
@@ -148,6 +164,7 @@ pub fn text(a: mem.Allocator, g: Group, p: Platform) ![]const u8 {
         // the r-zig-extras wheel holds no file: it requires PyPI's cmake,
         // which R_HOME/etc/Rprofile.site puts on PATH (b15-wheel W4, D7)
         .extras => "  pip:         pip install r-zig-extras" ++ all ++ "\n",
+        .emscripten => unreachable,
     };
     // the group's archive (B17), which the standalone line names
     const archive = try std.fmt.allocPrint(a, "R-{s}-{s}-{s}.{s}", .{ p.r, p.name, g.name(), archiveExt(g, p) });
@@ -166,6 +183,7 @@ pub fn text(a: mem.Allocator, g: Group, p: Platform) ![]const u8 {
                 "  standalone:  extract {s} where you extracted R, or put GNU make on PATH\n", .{ p.r, p.name, archive }),
         .extras => try std.fmt.allocPrint(a, "Packages that build a bundled library with CMake need the r-zig extras for R {s} on {s}: cmake.\n" ++
             "  standalone:  extract {s} where you extracted R, or put cmake on PATH\n", .{ p.r, p.name, archive }),
+        .emscripten => unreachable,
     };
     return mem.concat(a, u8, &.{ head, conda, pip });
 }
@@ -174,7 +192,9 @@ pub fn text(a: mem.Allocator, g: Group, p: Platform) ![]const u8 {
 /// then the group's text, on stderr.
 pub fn report(ctx: *const Ctx, what: []const u8, g: Group) !void {
     // ctx.warn adds the newline
-    const t = try text(ctx.arena, g, this);
+    var p = this;
+    if (g == .emscripten) p.target = rzig_target.subdir(ctx.target.os, ctx.target.arch) orelse "";
+    const t = try text(ctx.arena, g, p);
     ctx.warn("{s}\n{s}", .{ what, t[0 .. t.len - 1] });
 }
 
@@ -187,6 +207,10 @@ pub const no_zig = "no zig (ZIG_BIN, R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolc
 /// What zig-fc says when it finds no flang: every place flang_rt.flang
 /// looks, in its order.
 pub const no_flang = "no flang (R_ZIG_TOOLCHAIN_ENV's bin, R_HOME/bin/toolchain/flang/bin, the environment's bin, PATH)";
+/// What a cross rzig says when its target's Emscripten or flang is not in
+/// R's environments (emscripten.zig looks there alone).
+pub const no_emscripten = "no Emscripten (bin/emcc and opt/emsdk in R's environments)";
+pub const no_target_flang = "no flang for the target (bin/<target triple>-flang in R's environments)";
 
 // ---------------------------------------------------------------------------
 
@@ -205,6 +229,19 @@ test platformName {
     try testing.expectEqualStrings(std.fmt.comptimePrint("{d}.{d}", .{ builtin.zig_version.major, builtin.zig_version.minor }), this.zig);
     try testing.expectEqualStrings("build-tools", Group.build_tools.name());
     try testing.expectEqualStrings("extras", Group.extras.name());
+    try testing.expectEqualStrings("emscripten", Group.emscripten.name());
+}
+
+test "a cross R's target group: conda alone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const cross: Platform = .{ .r = "4.6.2", .name = "linux-64", .windows = false, .linux = false, .zig = "0.17", .target = "emscripten-wasm32" };
+    try testing.expectEqualStrings(
+        \\Compiling for emscripten-wasm32 needs Emscripten and flang for emscripten-wasm32 in R's environment, beside zig 0.17.
+        \\  conda, pixi: pixi add emscripten_emscripten-wasm32 (channel https://prefix.dev/emscripten-forge/6x) flang-zig-wasm32 (channel https://prefix.dev/universe)
+        \\  pip:         none (PyPI has no Emscripten)
+        \\
+    , try text(arena.allocator(), .emscripten, cross));
 }
 
 test archiveExt {

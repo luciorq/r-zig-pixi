@@ -470,6 +470,7 @@ fn zigServes(ctx: *Ctx, name: []const u8) !bool {
     const arch_dir = switch (ctx.target.arch) {
         .x86_64 => "lib64",
         .aarch64 => "libarm64",
+        .wasm32, .wasm64 => return false, // MinGW's: a Windows target's only
     };
     for ([_][]const u8{ "lib-common", arch_dir }) |d| for ([_][]const u8{ "def", "def.in" }) |ext| {
         if (ctx.isFile(try ctx.fmt("{s}/libc/mingw/{s}/{s}.{s}", .{ lib, d, name, ext }))) return true;

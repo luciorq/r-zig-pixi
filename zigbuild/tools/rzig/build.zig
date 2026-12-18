@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.option(std.lang.Optimize, "optimize", "Default: " ++ @tagName(default_optimize)) orelse default_optimize;
     // the repo's build.zig passes R's own; a test build has none
     const r_version = b.option([]const u8, "r-version", "R's version, for the text that names a missing toolchain group (default: dev)") orelse "dev";
-    const steps = add(b, b.path("."), target, optimize, r_version);
+    const steps = add(b, b.path("."), target, optimize, r_version, "");
     b.getInstallStep().dependOn(&b.addInstallBinFile(steps.bin, if (target.result.os.tag == .windows) "rzig.exe" else "rzig").step);
     if (steps.object) |o| b.getInstallStep().dependOn(&b.addInstallBinFile(o.file, o.name).step);
     if (steps.marker) |o| b.getInstallStep().dependOn(&b.addInstallBinFile(o.file, o.name).step);
@@ -64,9 +64,12 @@ pub const default_optimize: std.lang.Optimize = .safe;
 /// copies (a wheel has no symlinks, Windows needs gcc.exe and g++.exe).
 /// `r_version` is R's: the text that names a missing toolchain group says
 /// which R it is for (groups.zig); the platform there is the target's.
-pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, r_version: []const u8) Artifacts {
+pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, r_version: []const u8, own_target: []const u8) Artifacts {
     const options = b.addOptions();
     options.addOption([]const u8, "r_version", r_version);
+    // the conda subdir of a cross target rzig compiles for (target.zig's
+    // Target.own; S11-D14), "" for the platform it is built for
+    options.addOption([]const u8, "own_target", own_target);
     const mod = b.createModule(.{
         .root_source_file = dir.path(b, "main.zig"),
         .target = target,
@@ -228,6 +231,7 @@ pub const marker_stem = "cxx_libcxx";
 pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget, r_version: []const u8) *std.Build.Step.Compile {
     const options = b.addOptions();
     options.addOption([]const u8, "r_version", r_version);
+    options.addOption([]const u8, "own_target", "");
     const mod = b.createModule(.{
         .root_source_file = dir.path(b, "main.zig"),
         .target = target,

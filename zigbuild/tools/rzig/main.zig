@@ -257,6 +257,7 @@ const Subcommand = enum {
     bindcheck,
     @"zlib-pc",
     patch,
+    @"cross-install",
 
     fn fromName(name: []const u8) ?Subcommand {
         return std.meta.stringToEnum(Subcommand, name);
@@ -276,6 +277,7 @@ const usage =
     \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
     \\       patch|rzig patch [options] [file [patchfile]]   (patch --help)
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
+    \\       rzig cross-install --library=DIR [--native-library=DIR] <package>...   (a cross R's rzig)
     \\
 ;
 
@@ -327,6 +329,7 @@ pub fn main(init: std.process.Init) !u8 {
                 .bindcheck => bindcheck.run(&ctx, args[2..]),
                 .@"zlib-pc" => ziglibs.zlibPcRun(&ctx),
                 .patch => patch_applet.run(io, arena, init.environ_map, "patch", args[2..]),
+                .@"cross-install" => @import("cross_install.zig").run(&ctx, args[2..]),
             };
         }
         tool = Tool.fromName(toolName(args[1]));
@@ -407,14 +410,15 @@ pub fn main(init: std.process.Init) !u8 {
         // linux C++ with no libstdc++ headers or runtime: 127, after the
         // compilers group's text (libstdcxx.zig); a caller's target of
         // another platform: 1, after its message (rust.zig)
-        .cc, .cxx => .{ .zig = compiler.argv(&ctx, if (t == .cc) .c else .cxx, caller) catch |err| switch (err) {
-            error.NoLibstdcxx => return 127,
+        // a wasm target with no Emscripten: 127, after emscripten.zig's text
+        .cc, .cxx => compiler.command(&ctx, if (t == .cc) .c else .cxx, caller) catch |err| switch (err) {
+            error.NoLibstdcxx, error.NoEmscripten => return 127,
             error.OtherPlatform => return 1,
             else => |e| return e,
-        } },
+        },
         // no flang: 127, as a shell gives for a command it cannot find
         .fc => fortran.command(&ctx, caller) catch |err| switch (err) {
-            error.NoFlang, error.NoLibstdcxx => return 127,
+            error.NoFlang, error.NoLibstdcxx, error.NoEmscripten => return 127,
             error.OtherPlatform => return 1,
             else => |e| return e,
         },
@@ -860,6 +864,8 @@ test shellCommand {
 
 test {
     _ = @import("cmdline.zig");
+    _ = @import("emscripten.zig");
+    _ = @import("targets.zig");
     // the build's macOS signing tool (build.zig), tested here
     _ = @import("adhoc_sign.zig");
     _ = binutils;
@@ -899,6 +905,8 @@ test {
     _ = libcxx_guard;
     _ = zig_cache;
     _ = patch_applet;
+    _ = @import("cross_install.zig");
+    _ = @import("built.zig");
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {

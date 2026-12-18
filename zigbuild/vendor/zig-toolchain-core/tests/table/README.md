@@ -71,6 +71,10 @@ Optional fields:
   order, as `.{ .{ "NAME", "value" } }`. Default: none.
 - `.zig`: `.any`, `.upstream` or `.conda_forge`, for a rule that holds
   for one zig only. Default: `.any`.
+- `.program`: the program `rewrite` gives the words to instead of zig
+  (its `.run` result: an Emscripten link's emcc or em++). `.out` and
+  `.env_out` are then that program's words and environment. A row with
+  `.program` is a `.rewrite` row. Default: none, the command is zig's.
 
 ## Rules for rows
 
@@ -98,6 +102,8 @@ Optional fields:
     (one spelling; Windows library names) (`lib-words.zon`).
   - `D23-001` to `D23-099`: the mode words of `src/mode_words.zig`
     (`-E` with `-c`) (`mode-words.zon`).
+  - `E1-001` to `E1-099`: an Emscripten target's compile and link words
+    of `src/emscripten.zig` (`emscripten.zon`).
 
 ## Running
 
