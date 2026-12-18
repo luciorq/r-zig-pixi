@@ -5,7 +5,10 @@
 //! never in a constructor or DllMain, so R has read Renviron.site and
 //! ~/.Renviron by then (b15-blas F41) and Windows never loads a library
 //! under the loader lock. A slot holds the name from the provider that
-//! R_ZIG_BLAS names (a keyword or a file), else R's reference BLAS beside
+//! R_ZIG_BLAS names (a keyword or a file); with R_ZIG_BLAS not set, from
+//! the OpenBLAS add-on when its file is beside this library
+//! (r-zig-openblas: a file R finds when it is installed, as the cairo
+//! module; runtime-capabilities RC-D12); else R's reference BLAS beside
 //! this library (libRblas-ref.so/.dylib, Rblas-ref.dll), FlexiBLAS's per-name
 //! fallback. r_zig_blas_provider() says which file serves, for
 //! sessionInfo() (patch 0019) and the smoke test.
@@ -24,6 +27,13 @@ const ref_file = switch (os) {
     .windows => "Rblas-ref.dll",
     .macos => "libRblas-ref.dylib",
     else => "libRblas-ref.so",
+};
+/// The OpenBLAS add-on's file, in this library's directory
+/// (r-zig-openblas): the provider while R_ZIG_BLAS is not set.
+const addon_file = switch (os) {
+    .windows => "libopenblas_zig.dll",
+    .macos => "libopenblas_zig.0.dylib",
+    else => "libopenblas_zig.so.0",
 };
 const sep: u8 = if (os == .windows) '\\' else '/';
 /// Apple's BLAS (the dyld cache serves it; no file on disk since macOS 11).
@@ -228,9 +238,17 @@ fn fill() void {
     const ref_path = join(&ref_buf, &.{ dir, &.{sep}, ref_file }) orelse fatal("path too long: {s}", .{dir});
 
     var val_buf: [path_max]u8 = undefined;
-    const value = host.setting("R_ZIG_BLAS", &val_buf) orelse "";
+    const set = host.setting("R_ZIG_BLAS", &val_buf);
+    const value = set orelse "";
     var accelerate = false;
-    var prov: ?*anyopaque = switch (classify(value)) {
+    var addon_buf: [path_max]u8 = undefined;
+    var prov: ?*anyopaque = if (set == null) addon: {
+        // Not set: the add-on beside this library serves when it is
+        // installed (a file R finds, as the cairo module); no message
+        // when it is not. R_ZIG_BLAS=r keeps R's own BLAS beside it.
+        const p = join(&addon_buf, &.{ dir, &.{sep}, addon_file }) orelse break :addon null;
+        break :addon host.open(p, false);
+    } else switch (classify(value)) {
         .r => null,
         .openblas => openOpenblas(value, dir),
         .accelerate => if (os == .macos) blk: {
@@ -296,9 +314,12 @@ fn fill() void {
     if (host.setting("R_ZIG_BLAS_VERBOSE", &vb)) |v| if (v.len > 0) host.err(&.{ "r-zig: BLAS ", desc[0..len], "\n" });
 }
 
-/// `openblas`: the tree's or the conda prefix's libopenblas, then (linux)
-/// the loader's own search, (macOS) Homebrew's.
+/// `openblas`: the add-on beside this library (r-zig-openblas), the
+/// tree's or the conda prefix's libopenblas, then (linux) the loader's
+/// own search, (macOS) Homebrew's.
 fn openOpenblas(value: []const u8, dir: []const u8) ?*anyopaque {
+    var ab: [path_max]u8 = undefined;
+    if (join(&ab, &.{ dir, &.{sep}, addon_file })) |p| if (host.open(p, false)) |h| return h;
     if (os == .windows and builtin.cpu.arch == .aarch64) {
         say(value, "OpenBLAS is not offered on Windows ARM64 in this build (it cannot tell the CPU there)", .{});
         return null;
@@ -627,6 +648,7 @@ const testing = std.testing;
 
 const fake = struct {
     var prov_open: bool = true;
+    var addon_there: bool = false;
     var prov_is_dispatcher = false;
     var prov_dir: []const u8 = "/t/conda/lib/";
     var setting_value: ?[]const u8 = null;
@@ -653,6 +675,7 @@ const fake = struct {
     fn open(path: [:0]const u8, bare: bool) ?*anyopaque {
         _ = bare;
         if (std.mem.endsWith(u8, path, ref_file)) return &ref_tag;
+        if (std.mem.endsWith(u8, path, addon_file)) return if (addon_there and std.mem.startsWith(u8, path, "/t/R/lib")) &prov_tag else null;
         if (!prov_open) return null;
         if (std.mem.indexOf(u8, path, "conda") != null or std.mem.startsWith(u8, path, accelerate_path)) {
             _ = opens.fetchAdd(1, .monotonic);
@@ -722,6 +745,7 @@ const fake = struct {
         desc = @splat(0);
         setting_value = value;
         prov_open = true;
+        addon_there = false;
         prov_is_dispatcher = false;
         prov_dir = "/t/conda/lib/";
         opens.store(0, .monotonic);
@@ -796,6 +820,31 @@ test "openblas on Windows ARM64: refused, one message, R's own" {
     try testing.expect(std.mem.indexOf(u8, fake.saidText(), "not offered on Windows ARM64") != null);
     try testing.expectEqual(@as(u32, 0), fake.opens.load(.monotonic));
     try testing.expectEqualStrings("/t/R/lib/" ++ ref_file, provider());
+}
+
+test "R_ZIG_BLAS not set: the add-on beside libRblas when it is installed, R's own when not or when r is asked" {
+    host = fake.host;
+    fake.reset(null);
+    try testing.expectEqual(@as(f64, 2.0), callDdot());
+    try testing.expectEqualStrings("/t/R/lib/" ++ ref_file, provider());
+    fake.reset(null);
+    fake.addon_there = true;
+    try testing.expectEqual(@as(f64, 1.0), callDdot());
+    try testing.expect(slots[indexOf("dgemm_")] == @as(*const anyopaque, @ptrCast(&fake.provAny)));
+    try testing.expect(!std.mem.startsWith(u8, provider(), "/t/R/lib/" ++ ref_file));
+    for ([_][]const u8{ "r", "" }) |v| {
+        fake.reset(v);
+        fake.addon_there = true;
+        try testing.expectEqual(@as(f64, 2.0), callDdot());
+        try testing.expectEqualStrings("/t/R/lib/" ++ ref_file, provider());
+    }
+    try testing.expectEqualStrings("", fake.saidText());
+    // `openblas` takes the add-on before any other OpenBLAS
+    fake.reset("openblas");
+    fake.addon_there = true;
+    try testing.expectEqual(@as(f64, 1.0), callDdot());
+    try testing.expectEqual(@as(u32, 0), fake.opens.load(.monotonic));
+    try testing.expectEqualStrings("", fake.saidText());
 }
 
 test "a provider that does not load: one message, R's own" {
