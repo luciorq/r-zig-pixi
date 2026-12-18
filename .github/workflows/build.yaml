@@ -328,6 +328,74 @@ jobs:
       # include r-zig-recommended (b15-wheel WD3 a, as build's minimal leg).
       recommended: ${{ matrix.env == 'minimal' || matrix.env == 'full' }}
 
+  # The WebAssembly target (wave 19 stage 11, S11-D7;
+  # .github/devdocs/w19-wasm/PLAN.md), linux-64 only and in the full tier
+  # (build-full's condition): this checkout's linux-64 R and its compile
+  # tree (the toolchain job's linux-64 groups) as the host, then R for
+  # emscripten-wasm32 and its wasm-smoke (R.js in node), the cross R
+  # beside the compile tree's R, and scripts/wasm-test.sh: R's regression
+  # tests in node (scripts/wasm-regress.tsv lists the 13 expected
+  # failures), the 22 packages built by `rzig cross-install` with the
+  # same answers under the native and the wasm R, and the cross R's CMake
+  # toolchain. The browser page is checked on omega (D7), not here.
+  wasm:
+    name: wasm (emscripten-wasm32)
+    needs: [changes, toolchain]
+    if: >-
+      vars.ENABLE_HOSTED_JOBS == 'true' && !cancelled() &&
+      needs.changes.outputs.code != 'false' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.repro) ||
+       (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'full-ci')))
+    runs-on: ${{ inputs.linux_runner || 'ubuntu-26.04' }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      # as build-r.yaml's: one epoch for R's bootstrap in every step
+      - name: SOURCE_DATE_EPOCH (the commit's time)
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.87.0  # as build-r.yaml, which says why
+          environments: wasm
+          cache: false  # as build-r.yaml, which says why
+      - name: Download the toolchain groups (the toolchain job's archives)
+        uses: actions/download-artifact@v8
+        with:
+          name: toolchain-Linux-X64-upstream
+          path: dist
+      - name: Unpack the toolchain tree
+        run: pixi run -e wasm unpack-toolchain
+      - name: Upstream zig (ZIG_BIN)
+        run: |
+          zig="$(pixi run -e wasm fetch-zig)"
+          echo "ZIG_BIN=$zig" >> "$GITHUB_ENV"
+      - name: Build linux-64 R (the host R)
+        run: pixi run -e wasm build
+      - name: The compile tree (the host R with the toolchain groups)
+        run: pixi run -e wasm compile-tree
+      - name: The emscripten-wasm32 libraries (zigbuild/emscripten/target)
+        run: pixi run -e wasm wasm-target-env
+      - name: R for emscripten-wasm32 + wasm-smoke
+        run: pixi run -e wasm wasm-r
+      - name: The cross R (beside the compile tree's R)
+        run: pixi run -e wasm wasm-cross-r
+      - name: Regression tests, 22 packages, CMake (scripts/wasm-test.sh)
+        run: pixi run -e wasm wasm-test
+      - name: Upload wasm-test's logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wasm-test-logs
+          path: |
+            build/wasm-test/regress/summary.txt
+            build/wasm-test/regress/*/*.Rout
+            build/wasm-test/cross-install.log
+            build/wasm-test/*.txt
+            build/wasm-test/cmake/log
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Archive reproducibility (b16 CI shape 7a): a repro dispatch's
   # archives and wheels against main's push run of the same commit, both
   # the push tier with upstream zig and one SOURCE_DATE_EPOCH, the
@@ -479,6 +547,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      # linux-64 also builds recipe/emscripten-wasm32: r-zig-slim for the
+      # emscripten-wasm32 subdir (wave 19 S11-D23)
+      - name: Upload the emscripten-wasm32 package (for conda-publish)
+        if: matrix.name == 'linux-64' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: conda-emscripten-wasm32
+          path: dist/conda/emscripten-wasm32/*.conda
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       # The ERR trap's records (the first step), last, so that a failure
       # in any step is in them.
       - name: Upload the ERR trap records (F-R3-1 diagnostics)
@@ -541,16 +620,17 @@ jobs:
           path: dist/conda-artifacts
       # Every subdir has its packages before the first upload starts (mv
       # fails on a subdir without one), where the conda-publish task
-      # reads them.
-      - name: The six subdirs' packages
+      # reads them. emscripten-wasm32: the linux-64 leg's second artifact
+      # (wave 19 S11-D23).
+      - name: The seven subdirs' packages
         run: |
-          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64; do
+          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64 emscripten-wasm32; do
             mkdir -p "dist/conda/$s"
             mv "dist/conda-artifacts/conda-$s"/*.conda "dist/conda/$s/"
             ls -l "dist/conda/$s"
           done
       - name: Publish to prefix.dev (OIDC trusted publishing)
         run: |
-          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64; do
+          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64 emscripten-wasm32; do
             pixi run -e pkg conda-publish "$s"
           done

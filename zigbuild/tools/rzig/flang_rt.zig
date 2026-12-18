@@ -82,6 +82,8 @@ fn isFlag(x: []const u8) bool {
 /// environment R is installed in (a conda env used without activation);
 /// PATH's.
 pub fn flang(ctx: *Ctx) !?[]const u8 {
+    // a wasm target: flang-zig-wasm32's <triple>-flang (emscripten.zig)
+    if (ctx.target.os == .emscripten) return @import("emscripten.zig").flang(ctx);
     if (try environment.toolchainEnv(ctx)) |e| {
         if (try find_zig.inDir(ctx, try ctx.fmt("{s}/bin", .{e.dir}), "flang")) |p| return p;
     }

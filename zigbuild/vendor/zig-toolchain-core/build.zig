@@ -7,6 +7,13 @@
 //!                      Windows: it prints "lib_run=7" and "ok")
 const std = @import("std");
 
+/// For a dependent's build script (`@import("<its name for this
+/// package>")` with this tree as a dependency in its build.zig.zon): the
+/// target table and the Emscripten rule group's values, which need
+/// nothing of the build. root.zig re-exports the same files for modules.
+pub const targets = @import("src/targets.zig");
+pub const emscripten = @import("src/emscripten.zig");
+
 pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const win64 = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu });

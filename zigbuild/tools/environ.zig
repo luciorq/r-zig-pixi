@@ -40,7 +40,7 @@ const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
 const testing = std.testing;
-const targets = @import("targets.zig");
+const targets = @import("rzig/targets.zig");
 
 // ----------------------------------------------------------------------
 // the register

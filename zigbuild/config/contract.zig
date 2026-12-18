@@ -65,6 +65,12 @@ pub const platforms = [_]struct { name: []const u8, os: Os }{
 
 pub const variants = [_][]const u8{ "slim", "full", "minimal" };
 
+/// Sets of targets R is only cross-built for (targets.zig's `cross`): one
+/// set each, no variant part (S11-D8), configure's capture edited by hand
+/// (its PROVENANCE says how). build.zig reads them in
+/// zigbuild/emscripten.zig, not through the keys below.
+pub const cross_sets = [_][]const u8{"emscripten-wasm32"};
+
 /// Keys build.zig reads by name, with the OSes whose build reads them.
 pub const subst_keys = [_]struct { key: []const u8, unix: bool, windows: bool }{
     .{ .key = "BITMAP_LIBS", .unix = true, .windows = true },
@@ -236,6 +242,9 @@ pub fn checkRoot(arena: mem.Allocator, io: Io, root: []const u8) ![]const []cons
         }
         if (mem.eql(u8, e.name, "win-common")) continue;
         var known = false;
+        for (cross_sets) |c| if (mem.eql(u8, e.name, c)) {
+            known = true;
+        };
         for (platforms) |p| for (variants) |v| {
             if (mem.eql(u8, e.name, try std.fmt.allocPrint(arena, "{s}-{s}", .{ p.name, v }))) known = true;
         };
@@ -243,6 +252,10 @@ pub fn checkRoot(arena: mem.Allocator, io: Io, root: []const u8) ![]const []cons
     }
     if (try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/win-common/Makeconf.win", .{root})) == null)
         try out.append(arena, try std.fmt.allocPrint(arena, "{s}/win-common: no Makeconf.win", .{root}));
+    for (cross_sets) |c| for ([_][]const u8{ "config.h", "Rconfig.h", "subst.txt", "GENERATED_FROM", "PROVENANCE" }) |f| {
+        if (try readOpt(arena, io, try std.fmt.allocPrint(arena, "{s}/{s}/{s}", .{ root, c, f })) == null)
+            try out.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}: no {s}", .{ root, c, f }));
+    };
 
     var unix_keys: ?[]const []const u8 = null;
     var unix_ref: []const u8 = "";

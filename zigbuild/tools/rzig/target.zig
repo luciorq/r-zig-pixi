@@ -8,20 +8,27 @@
 //! PLAN.md findings 26 and 29). With the target named, that zig compiles
 //! for R's arm64 (zig cross-compiles to every target it knows), and a
 //! library of the other arch fails the link loudly instead.
+//!
+//! The facts per platform are rows of targets.zig, the table build.zig
+//! builds R from (S11-D15): a platform is one row there plus its rules in
+//! an OS module here (darwin.zig, windows.zig, emscripten.zig).
 const builtin = @import("builtin");
 const Ctx = @import("Ctx.zig");
-const floors = @import("floors.zig");
+const targets = @import("targets.zig");
 
-/// The CPU architectures R is built for (x86_64 and aarch64, on linux,
-/// macOS and Windows). `own`: rzig's, which is R's.
+/// The CPU architectures rzig knows: x86_64 and aarch64 (linux, macOS,
+/// Windows), wasm32 and wasm64 (emscripten; wasm64 has no row yet,
+/// S11-D17). `own`: the arch of rzig's own binary, R's on the six.
 pub const Arch = enum {
     x86_64,
     aarch64,
+    wasm32,
+    wasm64,
 
     pub const own: Arch = switch (builtin.cpu.arch) {
         .x86_64 => .x86_64,
         .aarch64 => .aarch64,
-        else => @compileError("rzig compiles for x86_64 and aarch64 only"),
+        else => @compileError("rzig runs on x86_64 and aarch64 only"),
     };
 };
 
@@ -33,27 +40,63 @@ pub const Target = struct {
     arch: Arch,
 
     /// rzig's own target, given at its build: the platform its binary is
-    /// built for, R's. Ctx.Os.host comes from the same platform, apart,
-    /// so a target named another way at the build changes this alone.
-    pub const own: Target = .{ .os = .fromTag(builtin.os.tag), .arch = .own };
+    /// built for, R's; or, for a cross rzig, the record build.zig names
+    /// (build option own_target, a conda subdir: emscripten-wasm32 for the
+    /// cross R of S11-D14, an rzig that runs on linux-64). Ctx.Os.host
+    /// comes from the binary's platform, apart, so a cross target changes
+    /// this alone. No environment variable chooses it (S11-D11).
+    pub const own: Target = if (own_target.len == 0)
+        .{ .os = .fromTag(builtin.os.tag), .arch = .own }
+    else
+        fromRecord(targets.findSubdir(own_target) orelse @compileError("own_target " ++ own_target ++ ": no record in targets.zig"));
+
+    fn fromRecord(comptime t: *const targets.Target) Target {
+        return .{
+            .os = @field(Ctx.Os, @tagName(t.os)),
+            .arch = @field(Arch, @tagName(t.cpu)),
+        };
+    }
 };
 
-const glibc = floors.majorMinor(floors.glibc);
-const macos = floors.majorMinor(floors.macos);
+const own_target: []const u8 = @import("build_options").own_target;
+
+/// targets.all's index of the record for `os` on `arch`; null when there
+/// is none (Ctx.Os.other, wasm64).
+fn index(os: Ctx.Os, arch: Arch) ?usize {
+    inline for (targets.all, 0..) |t, i| {
+        if (std.mem.eql(u8, @tagName(t.os), @tagName(os)) and std.mem.eql(u8, @tagName(t.cpu), @tagName(arch))) return i;
+    }
+    return null;
+}
+
+/// `field` of the record for `os` on `arch`, or null
+fn fact(comptime field: []const u8, os: Ctx.Os, arch: Arch) ?[]const u8 {
+    const i = index(os, arch) orelse return null;
+    return facts(field)[i];
+}
+
+fn facts(comptime field: []const u8) *const [targets.all.len][]const u8 {
+    return comptime blk: {
+        var a: [targets.all.len][]const u8 = undefined;
+        for (targets.all, 0..) |t, i| a[i] = @field(t, field);
+        const c = a;
+        break :blk &c;
+    };
+}
+
+/// R_ARCH with its slash, per record
+const r_arch_dirs = blk: {
+    var a: [targets.all.len][]const u8 = undefined;
+    for (targets.all, 0..) |t, i| a[i] = if (t.r_arch.len == 0) "" else "/" ++ t.r_arch;
+    break :blk a;
+};
 
 /// zig's -target for `os` on `arch`, the target build.zig builds R for:
 /// linux, the glibc floor; macOS, the deployment floor as
 /// "<arch>-native.<floor>" (darwin.zig says why that spelling); Windows,
 /// the GNU (MinGW) ABI. null for another OS (zig's native target).
 pub fn zig(os: Ctx.Os, arch: Arch) ?[]const u8 {
-    return switch (arch) {
-        inline else => |a| switch (os) {
-            .linux => @tagName(a) ++ "-linux-gnu." ++ glibc,
-            .macos => @tagName(a) ++ "-native." ++ macos,
-            .windows => @tagName(a) ++ "-windows-gnu",
-            .other => null,
-        },
-    };
+    return fact("zig_target", os, arch);
 }
 
 /// R's platform as a message names it (rust.zig's "R's packages are built
@@ -62,15 +105,28 @@ pub fn zig(os: Ctx.Os, arch: Arch) ?[]const u8 {
 /// and whose linux form ends in the glibc floor (final review RZ-4). null
 /// for another OS.
 pub fn name(os: Ctx.Os, arch: Arch) ?[]const u8 {
-    return switch (arch) {
-        inline else => |a| switch (os) {
-            .linux => @tagName(a) ++ "-linux-gnu",
-            .macos => @tagName(a) ++ "-macos " ++ macos,
-            .windows => @tagName(a) ++ "-windows-gnu",
-            .other => null,
-        },
-    };
+    return fact("name", os, arch);
 }
+
+/// The conda subdir of `os` on `arch` (linux-64, emscripten-wasm32), or
+/// null.
+pub fn subdir(os: Ctx.Os, arch: Arch) ?[]const u8 {
+    return fact("subdir", os, arch);
+}
+
+/// Where a cross R for `os` on `arch` is installed below its
+/// environment: lib/R-<subdir> (targets.crossRhome, S11-D21); null
+/// without a record (wasm64).
+pub fn crossRhome(os: Ctx.Os, arch: Arch) ?[]const u8 {
+    const i = index(os, arch) orelse return null;
+    return cross_rhomes[i];
+}
+
+const cross_rhomes = blk: {
+    var a: [targets.all.len][]const u8 = undefined;
+    for (targets.all, 0..) |t, i| a[i] = targets.crossRhome(t.subdir);
+    break :blk a;
+};
 
 /// The directory below an environment's zig-libs that libs-zig-pixi's
 /// zig-* packages install into (environment.zig item 4; build.zig's
@@ -78,14 +134,7 @@ pub fn name(os: Ctx.Os, arch: Arch) ?[]const u8 {
 /// `<arch>-windows-gnu` (libs D181-D190). Not `zig`'s query: no glibc
 /// floor, no "native". null for another OS.
 pub fn zigLibs(os: Ctx.Os, arch: Arch) ?[]const u8 {
-    return switch (arch) {
-        inline else => |a| switch (os) {
-            .linux => @tagName(a) ++ "-linux-gnu",
-            .macos => @tagName(a) ++ "-macos",
-            .windows => @tagName(a) ++ "-windows-gnu",
-            .other => null,
-        },
-    };
+    return fact("zig_libs", os, arch);
 }
 
 /// flang's --target for `os` on `arch`: the default target triple of
@@ -101,19 +150,7 @@ pub fn zigLibs(os: Ctx.Os, arch: Arch) ?[]const u8 {
 /// as before (`-triple arm64-apple-macosx13.0.0` either way). null for
 /// another OS.
 pub fn flang(os: Ctx.Os, arch: Arch) ?[]const u8 {
-    return switch (os) {
-        .linux => switch (arch) {
-            inline else => |a| @tagName(a) ++ "-conda-linux-gnu",
-        },
-        .macos => switch (arch) {
-            .x86_64 => "x86_64-apple-darwin13.4.0",
-            .aarch64 => "arm64-apple-darwin20.0.0",
-        },
-        .windows => switch (arch) {
-            inline else => |a| @tagName(a) ++ "-w64-windows-gnu",
-        },
-        .other => null,
-    };
+    return fact("flang", os, arch);
 }
 
 /// R's R_ARCH for `os` on `arch` when the environment has none (R CMD
@@ -122,7 +159,7 @@ pub fn flang(os: Ctx.Os, arch: Arch) ?[]const u8 {
 /// WIN=, as CRAN's aarch64 R), and off Windows. etc$(R_ARCH)/Makeconf
 /// and libs$(R_ARCH) follow it.
 pub fn rArch(os: Ctx.Os, arch: Arch) []const u8 {
-    return if (os == .windows and arch == .x86_64) "/x64" else "";
+    return r_arch_dirs[index(os, arch) orelse return ""];
 }
 
 const std = @import("std");
@@ -182,4 +219,13 @@ test "R_ARCH: /x64 on x86_64 Windows only; aarch64 Windows has no sub-architectu
     try testing.expectEqualStrings("", rArch(.macos, .x86_64));
     try testing.expectEqualStrings("", rArch(.macos, .aarch64));
     try testing.expectEqualStrings("", rArch(.other, .own));
+}
+
+test "emscripten-wasm32: its record's facts; wasm64 has none yet (S11-D17)" {
+    try testing.expectEqualStrings("wasm32-emscripten", zig(.emscripten, .wasm32).?);
+    try testing.expectEqualStrings("wasm32-emscripten", name(.emscripten, .wasm32).?);
+    try testing.expectEqualStrings("wasm32-unknown-emscripten", flang(.emscripten, .wasm32).?);
+    try testing.expectEqualStrings("", rArch(.emscripten, .wasm32));
+    try testing.expect(zig(.emscripten, .wasm64) == null);
+    try testing.expect(zig(.linux, .wasm32) == null);
 }

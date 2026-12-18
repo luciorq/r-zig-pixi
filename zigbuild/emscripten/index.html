@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- The wasm R's browser page (zig build wasm-page, zigbuild/emscripten.zig):
+     R.js linked for the web, R_HOME preloaded at /R and a package library
+     at /lib. It runs the R code of its ?e= query (default sessionInfo())
+     and prints R's output, then ELAPSED_MS and RDONE rc=<exit status>, the
+     lines scripts/wasm-page.sh waits for. -->
+<html>
+<head><meta charset="utf-8"><title>r-zig: R on WebAssembly</title></head>
+<body><pre id="out"></pre>
+<script>
+const rzOut = document.getElementById('out');
+const rzLog = (s) => { rzOut.textContent += s + '\n'; };
+window.addEventListener('error', (e) => rzLog('JSERROR ' + e.message + ' @' + e.filename + ':' + e.lineno));
+window.addEventListener('unhandledrejection', (e) => rzLog('JSREJECT ' + e.reason));
+const code = new URLSearchParams(location.search).get('e') || 'sessionInfo()';
+var Module = {
+  print: rzLog,
+  printErr: rzLog,
+  onAbort: (w) => rzLog('ABORT ' + w),
+  preRun: [() => { Object.assign(ENV, { R_HOME: '/R', R_LIBS: '/lib', TZ: 'UTC', LANG: 'C.UTF-8', HOME: '/home/web_user' }); }],
+  onRuntimeInitialized: () => {
+    const t0 = performance.now();
+    let rc;
+    try { rc = Module.callMain(['--vanilla', '--no-echo', '-e', code]); } catch (e) { rzLog('EXCEPTION ' + e); }
+    rzLog('ELAPSED_MS ' + Math.round(performance.now() - t0));
+    rzLog('RDONE rc=' + rc);
+  },
+};
+</script>
+<script src="R.js"></script>
+</body>
+</html>

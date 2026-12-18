@@ -15,8 +15,10 @@
 //!     each -Dmap prefix replaced in about.json and the rendered recipe;
 //!   - last, conda-reindex (zigbuild/tools/conda_reindex.zig) on each
 //!     subdir: its repodata.json, which rattler-build wrote, gets the new
-//!     sha256, md5 and size, so the directory stays a channel
-//!     (scripts/conda-consume.sh installs from it).
+//!     sha256, md5 and size, and the epoch as timestamp, so the directory
+//!     stays a channel (scripts/conda-consume.sh installs from it;
+//!     recipe/emscripten-wasm32's --exclude-newer solve takes its
+//!     r-zig-slim).
 //! canonicalize-conda links libzstd from zig-zstd (libs-zig-pixi's static,
 //! multithreaded libzstd), found in the env's zig-libs sub-prefix
 //! (<env>/zig-libs/<triple>, Windows <env>/Library/zig-libs/<triple>) or
@@ -42,7 +44,7 @@ pub fn build(b: *std.Build) !void {
     });
     const check = b.addExecutable(.{ .name = "check-macho-relocatable", .root_module = check_mod });
     b.installArtifact(check);
-    const test_step = b.step("test", "Run the unit tests of check-macho-relocatable, conda-provenance and conda-stage");
+    const test_step = b.step("test", "Run the unit tests of check-macho-relocatable, conda-provenance, conda-reindex and conda-stage");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("../tools/check_macho_relocatable.zig"),
@@ -65,6 +67,13 @@ pub fn build(b: *std.Build) !void {
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("../tools/conda_provenance.zig"),
+            .target = b.graph.host,
+        }),
+    })).step);
+    // conda-reindex, the finish step's last
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../tools/conda_reindex.zig"),
             .target = b.graph.host,
         }),
     })).step);
@@ -131,6 +140,10 @@ pub fn build(b: *std.Build) !void {
         finish.dependOn(&b.addFail("pass -Depoch=<seconds> (scripts/conda-package.sh does)").step);
         return;
     }
+    const epoch_ms: u64 = if (epoch) |e| (std.fmt.parseInt(u64, e, 10) catch {
+        finish.dependOn(&b.addFail(b.fmt("-Depoch={s}: not a number of seconds", .{e})).step);
+        return;
+    }) * 1000 else 0;
 
     const reindex = b.addExecutable(.{
         .name = "conda-reindex",
@@ -155,6 +168,9 @@ pub fn build(b: *std.Build) !void {
         run_index.has_side_effects = true;
         run_index.stdio = .inherit;
         run_index.addArg(sub.path);
+        // the records' time, as canonicalize-conda writes it into each
+        // package's info/index.json (epoch * 1000)
+        if (canon_exe != null) run_index.addArg(b.fmt("--timestamp={d}", .{epoch_ms}));
         finish.dependOn(&run_index.step);
         for (sub.pkgs) |pkg| {
             const run_check = b.addRunArtifact(check);

@@ -61,8 +61,10 @@ fn Thunk(comptime i: usize) type {
     const R = fi.return_type.?;
     // zdotc_/zdotu_: zig lowers the {f64, f64} return by repacking it after
     // the call, which LLVM's musttail forbids ("musttail call must precede
-    // a ret"): a plain call there, one frame (b16 T7).
-    const how: std.builtin.CallModifier = if (R == names.Complex) .auto else .always_tail;
+    // a ret"): a plain call there, one frame (b16 T7). wasm: a plain call
+    // everywhere, since a tail call needs wasm's tail-call feature, which
+    // Emscripten's targets leave off (stage 11, S11-F6).
+    const how: std.builtin.CallModifier = if (R == names.Complex or builtin.cpu.arch.isWasm()) .auto else .always_tail;
     return switch (fi.param_types.len) {
         1 => struct {
             fn f(a0: P(F, 0)) callconv(.c) R {
@@ -499,6 +501,18 @@ const posix = struct {
         return dlsym(lib, name.ptr);
     }
     fn image(addr: *const anyopaque, out: []u8) ?[]const u8 {
+        // wasm: the dispatcher is in R's main module (R.wasm), and
+        // Emscripten's dladdr names no module's file; the providers are in
+        // R_HOME/lib, so the dispatcher answers as R_HOME/lib/libRblas.so
+        // (stage 11, S11-F6)
+        if (comptime builtin.cpu.arch.isWasm()) {
+            const home = std.mem.span(getenv("R_HOME") orelse return null);
+            const tail = "/lib/libRblas.so";
+            if (home.len + tail.len > out.len) return null;
+            @memcpy(out[0..home.len], home);
+            @memcpy(out[home.len..][0..tail.len], tail);
+            return out[0 .. home.len + tail.len];
+        }
         var info: DlInfo = undefined;
         if (dladdr(addr, &info) == 0) return null;
         const f = std.mem.span(info.fname orelse return null);

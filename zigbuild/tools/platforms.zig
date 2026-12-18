@@ -36,7 +36,7 @@ const std = @import("std");
 const mem = std.mem;
 const Io = std.Io;
 const testing = std.testing;
-const targets = @import("targets.zig");
+const targets = @import("rzig/targets.zig");
 
 /// One row per conda subdir: targets.zig's table, which build.zig reads
 /// too. The columns this check reads: subdir, channel_os and
@@ -354,6 +354,10 @@ fn readConfig(r: *Reader) !void {
     var it = dir.iterate();
     while (try it.next(r.io)) |e| {
         if (e.kind != .directory or mem.eql(u8, e.name, "win-common")) continue;
+        // a cross target's set (targets.cross): not a platform of the table
+        if (for (targets.cross) |x| {
+            if (mem.eql(u8, e.name, x.config)) break true;
+        } else false) continue;
         const dash = mem.lastIndexOfScalar(u8, e.name, '-') orelse continue;
         const s = configSet(e.name[0..dash]);
         if (s == 0) try badName(r, p, "{s}: no config of the table", .{e.name});

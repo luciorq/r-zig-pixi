@@ -1,0 +1,130 @@
+version: 7
+platforms:
+- name: emscripten-wasm32
+  virtual-packages:
+  - __unix=0=0
+environments:
+  default:
+    channels:
+    - url: https://prefix.dev/emscripten-forge/6x/
+    - url: https://conda.anaconda.org/conda-forge/
+    packages:
+      emscripten-wasm32:
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libbzip2-static-1.0.8-ha5b1db9_0.tar.bz2
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libflang-rt-headers-23.1.6-h24d63d2_0.tar.bz2
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libflang-rt-static-23.1.6-h1387872_0.tar.bz2
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libiconv-static-1.19-hbf2ed24_0.tar.bz2
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/liblzma-static-5.4.0-ha5b1db9_0.tar.bz2
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libpcre2-10.50-h3adb12a_0.conda
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libpcre2-dev-10.50-hc413dcd_0.conda
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libzlib-static-1.3.2-ha5b1db9_1.tar.bz2
+      - conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/pcre2-10.50-h3694742_0.conda
+      - conda: https://prefix.dev/emscripten-forge/6x/noarch/emscripten-abi-6.0.8-h267e887_4.tar.bz2
+packages:
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libbzip2-static-1.0.8-ha5b1db9_0.tar.bz2
+  sha256: 660c405dd7b56f561ed2b997c70c6d07f96c0ef8f4ea94e2ac0cb214a2d5d324
+  md5: 5c43ed12ad1f339d331b6079d5c45932
+  depends:
+  - emscripten-abi ==6.0.8
+  license: bzip2-1.0.6
+  license_family: BSD
+  run_exports: {}
+  size: 40105
+  timestamp: 1789024974506
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libflang-rt-headers-23.1.6-h24d63d2_0.tar.bz2
+  sha256: b6ad4f5d2ccb7d206168dc05d55cc3fda5f2d93ae3f2aacc3c2482228b644077
+  md5: 6c12ea4ba0957019148621c5f2c0e868
+  attestations_sha256: 7da8c0cbed782ea6a87c36bc07deacab298188a88cdd85bbff711e3315795a5f
+  depends:
+  - emscripten-abi ==6.0.8
+  license: Apache-2.0
+  run_exports: {}
+  size: 86777
+  timestamp: 1795124904215
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libflang-rt-static-23.1.6-h1387872_0.tar.bz2
+  sha256: 7b841c42fc30a5aa7c693aed79a5d77a9bda8a45a1240f86e3e505adfcefc229
+  md5: fc7730fb19ec698ea00d2b8df4f13e4d
+  attestations_sha256: 6e88476897d7a265320df7152906376233e16e5b78393f5637e1dee0d30ec16c
+  depends:
+  - libflang-rt-headers ==23.1.6 h24d63d2_0
+  - emscripten-abi ==6.0.8
+  license: Apache-2.0
+  run_exports: {}
+  size: 940027
+  timestamp: 1795124904215
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libiconv-static-1.19-hbf2ed24_0.tar.bz2
+  sha256: 41be3c325fadf9a3b1eca55b989534d71347420d89a6168be575a84d34c9138e
+  md5: 0f14c98a29edcc0714a676933dfb81e5
+  depends:
+  - emscripten-abi ==6.0.8
+  license: LGPL-2.1-only
+  run_exports: {}
+  size: 1421875
+  timestamp: 1790074465596
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/liblzma-static-5.4.0-ha5b1db9_0.tar.bz2
+  sha256: be7d743e345949eb2a4a2cf04674bcaf8649e7e58b19c8e21f463fb920b1f873
+  md5: fb9c8435687bf22abc1d09e0cba7079f
+  depends:
+  - emscripten-abi ==6.0.8
+  license: 0BSD AND LGPL-2.1-or-later AND GPL-2.0-or-later
+  run_exports: {}
+  size: 251553
+  timestamp: 1787735970533
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libpcre2-10.50-h3adb12a_0.conda
+  sha256: bd04ef57832a0dda9a6cb2100d7a20e77f95b38956f74973597c330c63c0ed59
+  md5: d0f2c3a7915e57518b751c88723b7433
+  attestations_sha256: edd1e3f7e7537fc0339b48622cedd3bcb61ece6ce52a9495d573589013a13513
+  depends:
+  - emscripten-abi ==6.0.8
+  constrains:
+  - libpcre2-dev ==10.50 hc413dcd_0
+  license: BSD-3-Clause
+  license_family: BSD
+  run_exports:
+    weak:
+    - libpcre2 >=10.50,<10.51.0a0
+  size: 192766
+  timestamp: 1797555605001
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libpcre2-dev-10.50-hc413dcd_0.conda
+  sha256: 94fb50f553c48c697eb16bbf17e123581f0f18d620ef24859bbc3c4ba3820fc2
+  md5: f53c97f0c014961a0303575d78d7ab67
+  attestations_sha256: c9e2be73f83ec99c683145243c000c1719ddaca557d48f6af56fd87e62508a38
+  depends:
+  - emscripten-abi ==6.0.8
+  license: BSD-3-Clause
+  license_family: BSD
+  run_exports: {}
+  size: 898844
+  timestamp: 1797555605001
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/libzlib-static-1.3.2-ha5b1db9_1.tar.bz2
+  sha256: dcee95701587220ce98a6dd53b6676364fd12f7bd9ac4cb9aac3731fc87bf2a8
+  md5: 7b541dd1e58791821a51611f8fd17a5d
+  depends:
+  - emscripten-abi ==6.0.8
+  license: Zlib
+  license_family: Other
+  run_exports: {}
+  size: 861846
+  timestamp: 1788369596843
+- conda: https://prefix.dev/emscripten-forge/6x/emscripten-wasm32/pcre2-10.50-h3694742_0.conda
+  sha256: f96d3c1d8dbbaa0a6901f69e8ba2ef61355c20f37662e53ffbf027997700894b
+  md5: 635f044266ed91c86161993351006144
+  attestations_sha256: 9e3a4b0185ebc37af53bf491d350b24cbceaea68b3cd59a2e40bc06b1d340332
+  depends:
+  - libpcre2-dev ==10.50 hc413dcd_0
+  - libpcre2 ==10.50 h3adb12a_0
+  license: BSD-3-Clause
+  license_family: BSD
+  run_exports:
+    weak:
+    - libpcre2 >=10.50,<10.51.0a0
+  size: 5138
+  timestamp: 1797555605001
+- conda: https://prefix.dev/emscripten-forge/6x/noarch/emscripten-abi-6.0.8-h267e887_4.tar.bz2
+  sha256: 25b223a90b05b334cf053cd1017dd7e8f04e07ca204731511604b5c7d1aead99
+  md5: 7a520551e6ba854a315ac617fdc2f403
+  attestations_sha256: e679003aeb46e3c35878d4ceeeff51baf9106bd8f6cdd819089c406d730c863e
+  license: MIT
+  run_exports: {}
+  size: 13330
+  timestamp: 1795120973963

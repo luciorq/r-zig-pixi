@@ -24,12 +24,18 @@
 //!    _LINK_ from `env`) and -Wl,-Brepro. For `cc` and `cxx`. After
 //!    linker_args, so it sees the words as zig will; the words it adds
 //!    go at the end.
+//!
+//! On an Emscripten target (emscripten.zig, rule group E-1) a compile
+//! takes the four groups above, then emcc's code generation in front of
+//! the words; a link takes mode_words and lib_words, then is emcc's, not
+//! zig's: `Result.run`. linker_args is zig's and does not apply to emcc.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const mode_words = @import("mode_words.zig");
 const linker_args = @import("linker_args.zig");
 const lib_words = @import("lib_words.zig");
 const link_rules = @import("link_rules.zig");
+const emscripten = @import("emscripten.zig");
 
 /// The program the words were given to.
 pub const Tool = enum {
@@ -63,6 +69,11 @@ pub const Facts = struct {
     /// Whether an input object of the link has debug info. null: the
     /// caller did not look. `debug_info.anyInput` computes it.
     debug_inputs: ?bool = null,
+    /// An Emscripten target's Emscripten: the root of emscripten-forge's
+    /// emscripten package, the directory with bin/emcc and opt/emsdk
+    /// (emscripten.zig). null: unknown; `rewrite` then refuses an
+    /// Emscripten target's words.
+    emscripten: ?[]const u8 = null,
 };
 
 /// The command for zig: its words, and the environment variables to set
@@ -73,10 +84,21 @@ pub const Out = struct {
     env: Env = &.{},
 };
 
-/// What `rewrite` gives back: the command for zig, or the reason it
-/// refuses the words.
+/// A command that is not zig's: `program` (an absolute path) with
+/// `words`, and the environment variables to set for it, as `Out`'s
+/// (an Emscripten link: emcc or em++).
+pub const Run = struct {
+    program: []const u8,
+    words: []const []const u8,
+    env: Env = &.{},
+};
+
+/// What `rewrite` gives back: the command for zig, another program's
+/// command, or the reason it refuses the words. A caller switches on all
+/// three: `run`'s words are never zig's.
 pub const Result = union(enum) {
     out: Out,
+    run: Run,
     /// the error message, for the build's log
     fail: []const u8,
 };
@@ -96,6 +118,7 @@ pub fn rewrite(
 ) Allocator.Error!Result {
     switch (tool) {
         .cc, .cxx => {
+            if (emscripten.is(target)) return emscriptenRewrite(allocator, tool, target, env, facts, in);
             const mode = try mode_words.rewrite(allocator, in);
             const words = try linker_args.rewrite(allocator, mode);
             const libs = try lib_words.rewrite(allocator, target, words);
@@ -104,6 +127,49 @@ pub fn rewrite(
         // linker words come without -Wl, and -Xlinker: no rule yet
         .ld => return .{ .out = .{ .words = in } },
     }
+}
+
+/// `rewrite` for an Emscripten target (emscripten.zig)
+fn emscriptenRewrite(a: Allocator, tool: Tool, target: []const u8, env: Env, facts: Facts, in: []const []const u8) Allocator.Error!Result {
+    const root = facts.emscripten orelse return .{ .fail = try std.fmt.allocPrint(a, "no Emscripten for {s}: the caller gives Facts.emscripten, the root of emscripten-forge's emscripten package (bin/emcc, opt/emsdk)", .{target}) };
+    const cxx = tool == .cxx;
+    const mode = try mode_words.rewrite(a, in);
+    if (emscripten.isLink(mode)) {
+        const libs = try lib_words.rewrite(a, target, mode);
+        const pairs = try a.alloc([2][]const u8, 1);
+        pairs[0] = .{ "PATH", try emscripten.pathValue(a, root, getEnv(env, "PATH")) };
+        return .{ .run = .{ .program = try emscripten.program(a, root, cxx), .words = try emscripten.linkWords(a, target, libs), .env = pairs } };
+    }
+    const words = try linker_args.rewrite(a, mode);
+    const libs = try lib_words.rewrite(a, target, words);
+    const out = try link_rules.rewrite(a, target, env, facts, libs);
+    return .{ .out = .{ .words = try std.mem.concat(a, []const u8, &.{ try emscripten.compileWords(a, target, root, cxx), out.words }), .env = out.env } };
+}
+
+test "an Emscripten target: a compile is zig's with emcc's words first, a link emcc's, no root a refusal" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const facts: Facts = .{ .emscripten = "/em" };
+    const c = try rewrite(a, .cc, "wasm32-emscripten", &.{}, facts, &.{ "-c", "a.c", "-o", "a.o" });
+    const pre = try emscripten.compileWords(a, "wasm32-emscripten", "/em", false);
+    try std.testing.expectEqual(pre.len + 4, c.out.words.len);
+    try std.testing.expectEqualStrings("-target", c.out.words[0]);
+    try std.testing.expectEqualStrings("wasm32-emscripten", c.out.words[1]);
+    try std.testing.expectEqualStrings("a.c", c.out.words[pre.len + 1]);
+    const l = try rewrite(a, .cxx, "wasm32-emscripten", &.{.{ "PATH", "/usr/bin" }}, facts, &.{ "-shared", "-o", "p.so", "a.o", "-l", "z" });
+    try std.testing.expectEqualStrings("/em/bin/em++", l.run.program);
+    const want: []const []const u8 = &.{ "-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm", "-sSIDE_MODULE=1", "-o", "p.so", "a.o", "-lz" };
+    try std.testing.expectEqual(want.len, l.run.words.len);
+    for (want, l.run.words) |w, x| try std.testing.expectEqualStrings(w, x);
+    try std.testing.expectEqualStrings("/em/bin:/usr/bin", l.run.env[0][1]);
+    // a probe is zig's
+    try std.testing.expect(try rewrite(a, .cc, "wasm32-emscripten", &.{}, facts, &.{"--version"}) == .out);
+    const f = try rewrite(a, .cc, "wasm32-emscripten", &.{}, .{}, &.{ "-c", "a.c" });
+    try std.testing.expect(std.mem.indexOf(u8, f.fail, "no Emscripten") != null);
+    // other targets: the root changes nothing
+    const n = try rewrite(a, .cc, "x86_64-linux-gnu", &.{}, facts, &.{ "-c", "a.c" });
+    try std.testing.expectEqual(@as(usize, 2), n.out.words.len);
 }
 
 test "linker words are rewritten for cc and c++, not for the linker" {

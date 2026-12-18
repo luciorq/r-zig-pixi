@@ -48,6 +48,12 @@ source:
   # them explicitly instead of relying on it.
   - path: ../build.zig
     target_directory: .
+  # build.zig.zon: its path dependency zig_toolchain_core (the vendored
+  # zigbuild/vendor/zig-toolchain-core, wave 19 S11-D20), whose build.zig
+  # the build script imports for the target table; without it beside
+  # build.zig, `zig build` has no such module
+  - path: ../build.zig.zon
+    target_directory: .
   - path: ../zigbuild
     target_directory: zigbuild
   # pkgconf's source, which the toolchain build compiles for
@@ -786,6 +792,10 @@ outputs:
           - Library/lib/R/library/${{ recommended }}/**
           - lib/R/library/tcltk/**
           - Library/lib/R/library/tcltk/**
+          # the cross R, r-zig-cross-emscripten-wasm32's (linux-64)
+          - lib/R-emscripten-wasm32/**
+          - bin/R-emscripten-wasm32
+          - bin/Rscript-emscripten-wasm32
     requirements:
       # tk is r-zig-tcltk's (the staging host has it for that build), and
       # so is X11 (the host's xorg-libx11, for tk.h; linux)
@@ -1007,6 +1017,8 @@ outputs:
               - Library/lib/R/library/${{ recommended }}/**
               - lib/R/library/tcltk/**
               - Library/lib/R/library/tcltk/**
+              - lib/R-emscripten-wasm32/**
+              - bin/R-emscripten-wasm32
     about:
       summary: R built with the zig toolchain, with its compiler front rzig (headless slim profile)
       # R's, on every OS: the zig-* archives linked into R's binaries
@@ -1444,6 +1456,76 @@ outputs:
       license: GPL-2.0-only OR GPL-3.0-only
       # info/licenses: R's texts, rzig's and zig's (compiler_rt and the
       # libc start files in tcltk.so), as r-zig-recommended
+      license_file:
+        - build/R-${{ version }}/COPYING
+        - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
+        - licenses/r-zig/LICENSE
+        - licenses/zig/**
+
+  # The cross R for emscripten-wasm32 (wave 19 stage 11, S11-D14,
+  # S11-D21, .github/devdocs/w19-wasm/PLAN.md): linux-64's R with an rzig
+  # that compiles for WebAssembly, installed beside r-zig-slim's R
+  # (lib/R-emscripten-wasm32, launchers bin/R-emscripten-wasm32 and
+  # bin/Rscript-emscripten-wasm32) by conda-stage's `zig build cross-r`.
+  # Its `rzig cross-install` builds R packages for the wasm R: each one
+  # installed by the environment's own R, then its native code compiled
+  # for the target by this one (S11-D13, S11-D22). It pins the exact
+  # r-zig-slim (its R-level files are that R's) and needs the native
+  # toolchain (r-zig-toolchain: the native install compiles too),
+  # Emscripten (emscripten-forge's emscripten_emscripten-wasm32, from
+  # https://prefix.dev/emscripten-forge/6x; the version zig-toolchain-core's
+  # rule group E-1 records) and flang for wasm32 (flang-pixi's
+  # flang-zig-wasm32). The target's libraries (zlib, ...) are
+  # emscripten-forge's emscripten-wasm32 packages in an environment
+  # R_ZIG_EXTRA_ENV names (S11-D19), not dependencies: another subdir's.
+  - package:
+      name: r-zig-cross-emscripten-wasm32
+    inherit:
+      from: r-zig-build
+      run_exports: false
+    build:
+      skip:
+        - target_platform != "linux-64"
+      files:
+        - lib/R-emscripten-wasm32/**
+        - bin/R-emscripten-wasm32
+        - bin/Rscript-emscripten-wasm32
+    requirements:
+      run:
+        - ${{ pin_subpackage("r-zig-slim", exact=True) }}
+        - ${{ pin_subpackage("r-zig-toolchain", exact=True) }}
+        # libR and stats link libomp (the host R's, which the cross R is):
+        # rattler-build's linking check takes it as llvm-openmp's only
+        # from a run dependency of this package (as r-zig-recommended)
+        - llvm-openmp >=23.1.5 zig_*
+        - emscripten_emscripten-wasm32 6.0.8.*
+        - flang-zig-wasm32 ==23.1.5
+    tests:
+      - package_contents:
+          files:
+            exists:
+              - lib/R-emscripten-wasm32/bin/toolchain/rzig
+              - lib/R-emscripten-wasm32/bin/toolchain/zig-cc
+              - lib/R-emscripten-wasm32/bin/R
+              - lib/R-emscripten-wasm32/bin/Rscript
+              - lib/R-emscripten-wasm32/etc/Makeconf
+              - lib/R-emscripten-wasm32/include/Rconfig.h
+              - bin/R-emscripten-wasm32
+              - bin/Rscript-emscripten-wasm32
+            not_exists:
+              - lib/R/**
+              - lib/R-emscripten-wasm32/bin/toolchain/{zig,flang,openmp,usr}/**
+              # no tcltk (zigbuild/emscripten.zig cross_pkgs)
+              - lib/R-emscripten-wasm32/library/tcltk/**
+      - script:
+          content:
+            - $PREFIX/bin/Rscript test-cross.R
+        files:
+          recipe:
+            - test-cross.R
+    about:
+      summary: The cross R that builds R packages for r-zig's WebAssembly R (emscripten-wasm32), beside r-zig-slim
+      license: GPL-2.0-only OR GPL-3.0-only
       license_file:
         - build/R-${{ version }}/COPYING
         - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}

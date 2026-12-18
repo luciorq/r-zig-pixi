@@ -107,6 +107,7 @@ const environment = @import("environment.zig");
 const find_zig = @import("find_zig.zig");
 const flang_rt = @import("flang_rt.zig");
 const groups = @import("groups.zig");
+const emscripten = @import("emscripten.zig");
 const libstdcxx = @import("libstdcxx.zig");
 const envlibs = @import("envlibs.zig");
 const pkgbuild = @import("pkgbuild.zig");
@@ -154,9 +155,13 @@ fn fail(ctx: *Ctx, code: u8, what: []const u8, g: groups.Group) !Result {
 }
 
 fn compilers(ctx: *Ctx, fortran: bool, cxx: bool) !Result {
+    // a cross rzig's target: Emscripten and the target's flang are the
+    // emscripten group's (S11-D18), zig the compilers'
+    const cross = ctx.target.os == .emscripten;
+    if (cross and try emscripten.find(ctx) == null) return fail(ctx, 127, groups.no_emscripten, .emscripten);
     return switch (try compilersFound(ctx, fortran, cxx)) {
         .ok => |line| .{ .code = 0, .line = line },
-        .missing => |what| fail(ctx, 127, what, .compilers),
+        .missing => |what| fail(ctx, 127, what, if (cross and mem.eql(u8, what, groups.no_target_flang)) .emscripten else .compilers),
         .not_r_zig => |what| fail(ctx, 1, try notRZig(ctx, what), .compilers),
     };
 }
@@ -171,7 +176,7 @@ const CompilersFound = union(enum) { ok: []const u8, missing: []const u8, not_r_
 
 fn compilersFound(ctx: *Ctx, fortran: bool, cxx: bool) !CompilersFound {
     const zig = (try find_zig.find(ctx)) orelse return .{ .missing = groups.no_zig };
-    const fc: ?[]const u8 = if (fortran) (try flang_rt.flang(ctx)) orelse return .{ .missing = groups.no_flang } else null;
+    const fc: ?[]const u8 = if (fortran) (try flang_rt.flang(ctx)) orelse return .{ .missing = if (ctx.target.os == .emscripten) groups.no_target_flang else groups.no_flang } else null;
     // not with zig's libc++ (R_ZIG_ENV_LIBS off, envlibs.zig; b16 T9):
     // zig has its headers
     const cxx_headers: ?[]const u8 = if (cxx and ctx.target.os == .linux and !envlibs.libcxx(ctx)) (try libstdcxx.headersDir(ctx)) orelse return .{ .missing = libstdcxx.no_headers } else null;

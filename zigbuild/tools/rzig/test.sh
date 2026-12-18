@@ -101,15 +101,20 @@ rm -rf "$gw"
 (cd "$here/.." && "$ZIG" test census.zig)
 # every vendored config directory against the contract a config directory
 # meets, with build.zig's variant table and R version
-# (zigbuild/config/contract.zig)
-(cd "$here/../../.." && "$ZIG" test --dep build -Mroot=zigbuild/config/contract.zig -Mbuild=build.zig)
+# (zigbuild/config/contract.zig). These three read the target table
+# (zigbuild/tools/rzig/targets.zig), which imports the vendored
+# zig-toolchain-core as the module zig_toolchain_core (wave 19 S11-D20;
+# in build.zig's build script build.zig.zon gives it, in rzig its
+# build.zig): here its root.zig, which exports the same `targets`
+core="-Mzig_toolchain_core=zigbuild/vendor/zig-toolchain-core/src/root.zig"
+(cd "$here/../../.." && "$ZIG" test --dep build -Mroot=zigbuild/config/contract.zig --dep zig_toolchain_core -Mbuild=build.zig "$core")
 # every place that writes the platform list out against the platform
 # table, with its recorded exceptions (zigbuild/tools/platforms.zig)
-(cd "$here/../../.." && "$ZIG" test zigbuild/tools/platforms.zig)
+(cd "$here/../../.." && "$ZIG" test --dep zig_toolchain_core -Mroot=zigbuild/tools/platforms.zig "$core")
 # every R_ZIG_* name against the environment table's register, the
 # emitted environment files and the README's list of variables
 # (zigbuild/tools/environ.zig)
-(cd "$here/../../.." && "$ZIG" test zigbuild/tools/environ.zig)
+(cd "$here/../../.." && "$ZIG" test --dep zig_toolchain_core -Mroot=zigbuild/tools/environ.zig "$core")
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"

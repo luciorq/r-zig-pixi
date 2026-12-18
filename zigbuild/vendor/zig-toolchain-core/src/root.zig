@@ -13,6 +13,15 @@ pub const getEnv = entry.getEnv;
 pub const Facts = entry.Facts;
 pub const Out = entry.Out;
 pub const Result = entry.Result;
+pub const Run = entry.Run;
+
+/// The targets the repositories build for, one record per conda subdir
+/// (no dependency on the rules; build scripts import it through the
+/// core's build.zig too).
+pub const targets = @import("targets.zig");
+
+/// Rule group E-1: an Emscripten target's compile and link words.
+pub const emscripten = @import("emscripten.zig");
 
 /// Rule group D-23: `-E` with `-c` (see rewrite.zig).
 pub const mode_words = @import("mode_words.zig");
