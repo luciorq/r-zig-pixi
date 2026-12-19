@@ -1,4 +1,4 @@
-## r-zig-slim + r-zig-extras (feat-extras-group): conda-forge's cmake, the
+## r-zig-base + r-zig-extras (feat-extras-group): conda-forge's cmake, the
 ## extras group on this channel, runs from this env as a package's
 ## configure script or makefile runs it (plain `cmake`, PATH), and rzig's
 ## check finds it there (--rzig-check=extras); off PATH, the check says it

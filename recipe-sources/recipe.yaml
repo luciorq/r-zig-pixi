@@ -8,7 +8,8 @@
 # A package here is fetched by pixi with the rest of the env, from the
 # channel every job already reads. scripts/zig-toolchain.sh unpacks
 # <env>/share/r-zig/sources/<archive> and passes the directory as
-# -D<name>, as recipe/build.sh does with the recipe's own sources.
+# -D<name>, as the conda build (zigbuild/conda/stage.zig) does with the
+# recipe's own sources.
 #
 # Each package holds share/r-zig/sources/<archive> (the upstream bytes,
 # its sha256 checked here and again at install) and <archive>.sha256.

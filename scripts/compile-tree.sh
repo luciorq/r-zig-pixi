@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The compile tree (PHASE3 open point B (a)), env.sh's COMPILE_TREE,
-# build/compile-tree/<flavor>/R-<ver>-zig: a fresh copy of the flavor's R
+# build/compile-tree/R-<ver>-zig: a fresh copy of the R
 # tree ($PREFIX) with the toolchain tree's group directories in its
 # R_HOME/bin/toolchain, every one env.sh's group_dirs names but zig/ and
 # flang/ (C12): openmp/, linux libstdcxx/, the build-tools group's usr/
@@ -21,8 +21,8 @@
 # package's configure and makefiles run the build-tools group's sh and
 # make (the binutils Makeconf names are rzig's own, beside it in the
 # base, since feat-win-zig-binutils). With openmp/, rzig's B40 rule runs on every
-# leg: it counts openmp/ where the base has the libomp runtime (slim,
-# full) and leaves it alone on minimal (C12). zig/ and flang/ stay out
+# leg: it counts openmp/ where the base has the libomp runtime, as it
+# has on every OS (C12). zig/ and flang/ stay out
 # (C12): dev compiles use the zig that built R and the env's flang, with
 # its flang.cfg (B30). The R tree and the toolchain tree are only read:
 # verify-tree, hermetic, package and pkg-parity see the base (pkg-parity's
@@ -45,8 +45,8 @@ done
 [ -n "$tools" ] ||
   { echo "error: no build-tools directory ($(group_dirs build-tools | tr ' ' ,)) in $groups: run 'pixi run toolchain' (or 'pixi run unpack-toolchain')" >&2; exit 1; }
 # openmp/ too, where the R tree has the libomp runtime (unix
-# lib/libomp.so or .dylib, Windows R_HOME/bin$RARCH/libomp.dll: slim and
-# full): there rzig counts openmp/ (B40), and without it a contract
+# lib/libomp.so or .dylib, Windows R_HOME/bin$RARCH/libomp.dll; every
+# tree has it, verify-tree.sh): there rzig counts openmp/ (B40), and without it a contract
 # compile would quietly take omp.h from R_ZIG_EXTRA_ENV, the pixi env,
 # not from the compilers group a user extracts (the user's answer of
 # 2026-10-11 to step 3's review).

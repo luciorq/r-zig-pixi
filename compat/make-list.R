@@ -29,8 +29,8 @@
 #
 # A package that has a row in stress/packages.tsv keeps that row's
 # sysdeps, env, timeout, expect and smoke (its first row without a
-# variant); every other row has no sysdeps, expect ? and the smoke TRUE
-# (load, unload, a clean exit). One exception: a CRAN package whose
+# `:variant` suffix); every other row has no sysdeps, expect ? and the
+# smoke TRUE (load, unload, a clean exit). One exception: a CRAN package whose
 # SystemRequirements name cargo or rustc gets the sysdeps of the Rust rows
 # of stress/packages.tsv (rust@linux rust@macos), so those legs have a Rust
 # to build it with; on Windows it needs a Rust from outside (stress.R

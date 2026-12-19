@@ -37,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       rzig_build:
-        description: 'The published r-zig build number to build with (universe; 14 on: rzig gives links only $ORIGIN with R_ZIG_ENV_RPATH=origin)'
+        description: 'The published r-zig build number to build with (universe; 19 on: r-zig-base is its R. rzig gives links only $ORIGIN with R_ZIG_ENV_RPATH=origin since 14)'
         type: string
         required: true
       r_version:
@@ -64,7 +64,9 @@ jobs:
       matrix:
         os: [ubuntu-26.04, ubuntu-26.04-arm]
     env:
-      SLIM: r-zig-slim==${{ inputs.r_version }}=*_${{ inputs.rzig_build }}
+      # the base alone, no add-on: what every r-zig install has (until
+      # build 19 the package was r-zig-slim)
+      BASE: r-zig-base==${{ inputs.r_version }}=*_${{ inputs.rzig_build }}
       TOOLCHAIN: r-zig-toolchain==${{ inputs.r_version }}=*_${{ inputs.rzig_build }}
     steps:
       - name: Check the inputs
@@ -73,6 +75,7 @@ jobs:
           V: ${{ inputs.r_version }}
         run: |
           [[ "$B" =~ ^[0-9]+$ ]] || { echo "::error::rzig_build is not a build number: $B"; exit 1; }
+          [ "$B" -ge 19 ] || { echo "::error::rzig_build $B: r-zig-base exists from build 19 on"; exit 1; }
           [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::r_version is not x.y.z: $V"; exit 1; }
       # the build runs CRAN packages' configure and Makefiles: no token
       # left in .git/config for them
@@ -88,7 +91,7 @@ jobs:
       # header). `pixi exec` activates it, so make and cmake are on PATH.
       - name: Build the repository
         run: |
-          pixi exec -c https://prefix.dev/universe -c conda-forge -s "$SLIM" -s "$TOOLCHAIN" -s libxml2-devel --list=r-zig -- \
+          pixi exec -c https://prefix.dev/universe -c conda-forge -s "$BASE" -s "$TOOLCHAIN" -s libxml2-devel --list=r-zig -- \
             Rscript repo/build-repo.R out
       # The consumer: R alone (no compilers, no make, no libxml2: the
       # binaries carry what they link). Then the same library loaded in R
@@ -97,8 +100,8 @@ jobs:
       - name: Install from the repository and smoke-test
         run: |
           root=$(echo out/repo/*/*)
-          pixi exec -c https://prefix.dev/universe -c conda-forge -s "$SLIM" -- Rscript repo/install-test.R "$root" out/test-lib
-          rhome=$(pixi exec -c https://prefix.dev/universe -c conda-forge -s "$SLIM" -- Rscript -e 'cat(R.home())')
+          pixi exec -c https://prefix.dev/universe -c conda-forge -s "$BASE" -- Rscript repo/install-test.R "$root" out/test-lib
+          rhome=$(pixi exec -c https://prefix.dev/universe -c conda-forge -s "$BASE" -- Rscript -e 'cat(R.home())')
           env -u LD_LIBRARY_PATH /usr/bin/python3 -I repo/embed-test.py "$rhome" out/test-lib
           rm -rf out/test-lib
       - uses: actions/upload-artifact@v7
@@ -171,7 +174,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, ubuntu-26.04-arm]
     env:
-      SLIM: r-zig-slim==${{ inputs.r_version }}=*_${{ inputs.rzig_build }}
+      BASE: r-zig-base==${{ inputs.r_version }}=*_${{ inputs.rzig_build }}
       PAGE_URL: ${{ needs.publish.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
@@ -192,6 +195,6 @@ jobs:
           root="$(cd dl/repo && echo */*)"
           url="${PAGE_URL%/}/linux/$root"
           echo "repository: $url"
-          pixi exec -c https://prefix.dev/universe -c conda-forge -s "$SLIM" -- Rscript repo/install-test.R "$url" test-lib
-          rhome=$(pixi exec -c https://prefix.dev/universe -c conda-forge -s "$SLIM" -- Rscript -e 'cat(R.home())')
+          pixi exec -c https://prefix.dev/universe -c conda-forge -s "$BASE" -- Rscript repo/install-test.R "$url" test-lib
+          rhome=$(pixi exec -c https://prefix.dev/universe -c conda-forge -s "$BASE" -- Rscript -e 'cat(R.home())')
           env -u LD_LIBRARY_PATH /usr/bin/python3 -I repo/embed-test.py "$rhome" test-lib

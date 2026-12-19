@@ -249,13 +249,13 @@ pub fn main(init: std.process.Init) !u8 {
 // held to the table. The recipe cannot read kit.tsv (rattler-build reads
 // JSON, YAML or TOML), so its lists stay written out and this test reads
 // them:
-//   r-zig-slim's files.exclude and its test's not_exists: every group
+//   r-zig-base's files.exclude and its test's not_exists: every group
 //     directory (the gone ones too) as `<R_HOME>/bin/toolchain/<dir>/**`
 //     for both R_HOMEs; a directory the base shares with a group (unix
 //     rcmd/) as the group's names, SOURCES and LICENSES/**
 //   r-zig-build-tools' files: its directories on each OS, shared ones as
 //     above
-//   the package_contents `exists` lists of r-zig-slim and
+//   the package_contents `exists` lists of r-zig-base and
 //     r-zig-build-tools: each entry that names a program in one of the
 //     package's directories names one of its rows' programs, and each
 //     row has at least one such entry (one entry per tool)
@@ -382,9 +382,9 @@ fn sharedPaths(a: mem.Allocator, list: *std.ArrayList([]const u8), top: []const 
     try addUnique(a, list, try std.fmt.allocPrint(a, "{s}/bin/toolchain/{s}/LICENSES/**", .{ rhome(os), top }));
 }
 
-/// What r-zig-slim leaves out: every group directory under both R_HOMEs,
+/// What r-zig-base leaves out: every group directory under both R_HOMEs,
 /// and in a shared directory the groups' files.
-fn slimExcluded(a: mem.Allocator) ![]const []const u8 {
+fn baseExcluded(a: mem.Allocator) ![]const []const u8 {
     var list: std.ArrayList([]const u8) = .empty;
     for (rows) |*r| {
         if (r.source == .host or r.group == .base or shared(r.top())) continue;
@@ -489,18 +489,18 @@ test "the recipe's lists of R_HOME/bin/toolchain are the kit table's" {
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const yaml = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, @import("paths").recipe, a, .limited(4 * 1024 * 1024));
-    const slim = mem.indexOf(u8, yaml, "      name: r-zig-slim\n") orelse return error.RecipeHasNoSlim;
+    const base = mem.indexOf(u8, yaml, "      name: r-zig-base\n") orelse return error.RecipeHasNoBase;
     const bt = mem.indexOf(u8, yaml, "      name: r-zig-build-tools\n") orelse return error.RecipeHasNoBuildTools;
-    const excluded = try slimExcluded(a);
-    try expectSet("r-zig-slim files.exclude", excluded, try toolchainPaths(a, try listAt(a, yaml, slim, "        exclude:"), null));
-    try expectSet("r-zig-slim not_exists", excluded, try toolchainPaths(a, try listAt(a, yaml, slim, "            not_exists:"), null));
+    const excluded = try baseExcluded(a);
+    try expectSet("r-zig-base files.exclude", excluded, try toolchainPaths(a, try listAt(a, yaml, base, "        exclude:"), null));
+    try expectSet("r-zig-base not_exists", excluded, try toolchainPaths(a, try listAt(a, yaml, base, "            not_exists:"), null));
     const bt_files = try listAt(a, yaml, bt, "      files:");
     const bt_exists = try listAt(a, yaml, bt, "            exists:");
     const bt_not = try listAt(a, yaml, bt, "            not_exists:");
-    const slim_exists = try listAt(a, yaml, slim, "            exists:");
+    const base_exists = try listAt(a, yaml, base, "            exists:");
     for (all_os) |os| {
         try expectSet(try std.fmt.allocPrint(a, "r-zig-build-tools files on {t}", .{os}), try buildToolsFiles(a, os), try toolchainPaths(a, bt_files, os));
-        try checkExists(a, "r-zig-slim exists", slim_exists, .base, os);
+        try checkExists(a, "r-zig-base exists", base_exists, .base, os);
         try checkExists(a, "r-zig-build-tools exists", bt_exists, .@"build-tools", os);
         // the base's names in a shared directory, which the group's
         // package must not hold

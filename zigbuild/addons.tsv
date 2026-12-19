@@ -1,0 +1,52 @@
+# The add-on table (runtime-capabilities RC-D4, RC-D6): one R is built
+# per platform, with everything, and these rows say which files of its
+# tree are an add-on's. Every other file is the base's. R finds an
+# add-on's files when they are there and capabilities() answers from them
+# (patch 0028); no row changes what is built.
+#
+# Read by zigbuild/tools/addons.zig, which lists a tree's files per
+# add-on for the standalone archives (scripts/package-standalone.sh: the
+# base archive is the tree without them, each add-on an archive of its
+# own), the checks (scripts/verify-addons.sh) and, through the archives,
+# the r-zig wheel (scripts/make-wheel.py: the base and graphics). The
+# conda recipe's file lists (recipe/recipe.yaml) cannot read this file:
+# scripts/conda-package.sh holds the built packages to the `all` rows.
+# Tab-separated.
+#
+#   addon  graphics, translations or tcltk: the r-zig-<addon> conda
+#          package and the standalone archive R-<ver>-<platform>-<addon>
+#   os     linux, macos, windows, a comma list, or * (all three)
+#   scope  all   the file is the add-on's on every channel
+#          tree  only a standalone tree has it: copies of what a conda
+#                env gets from the add-on package's dependencies (fonts,
+#                Tcl/Tk and the shared libraries it needs)
+#   path   a file or a directory with everything below it, relative to
+#          the tree's prefix; @RH@ is R_HOME (lib/R, Windows
+#          Library/lib/R), @RARCH@ R's sub-architecture (/x64 on win-64,
+#          else empty); * matches any run of characters
+#
+# The licence records need no row: a package of share/licenses/SOURCES
+# whose every file and every linked binary is one add-on's goes with
+# that add-on (share/licenses/<package>/), so each archive carries the
+# texts of what it holds.
+addon	os	scope	path
+graphics	linux,macos	all	@RH@/library/grDevices/libs/cairo.so
+graphics	windows	all	@RH@/library/grDevices/libs@RARCH@/winCairo.dll
+graphics	*	tree	fonts
+graphics	*	tree	etc/fonts
+translations	*	all	@RH@/library/translations
+tcltk	*	all	@RH@/library/tcltk
+tcltk	linux,macos	tree	lib/tcl8
+tcltk	linux,macos	tree	lib/tcl8.6
+tcltk	linux,macos	tree	lib/tk8.6
+tcltk	linux	tree	lib/libtcl8.6.so
+tcltk	linux	tree	lib/libtk8.6.so
+tcltk	linux	tree	lib/libX11.so.6
+tcltk	linux	tree	lib/libXau.so.6
+tcltk	linux	tree	lib/libXdmcp.so.6
+tcltk	linux	tree	lib/libxcb.so.1
+tcltk	linux	tree	lib/libz.so.1
+tcltk	macos	tree	lib/libtcl8.6.dylib
+tcltk	macos	tree	lib/libtk8.6.dylib
+tcltk	macos	tree	lib/libz.1.dylib
+tcltk	windows	tree	@RH@/Tcl

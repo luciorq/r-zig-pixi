@@ -75,10 +75,10 @@ else
 fi
 test -x "$R_BIN" || { echo "error: $R_BIN not there: run 'pixi run compile-tree' (after 'pixi run build' and 'pixi run toolchain')" >&2; exit 1; }
 
-# Per flavor, and emptied: the
+# Emptied: the
 # check below reads what is installed here, so a package an earlier run
 # left would stand in for one this run failed to install.
-LIB="$BUILD_DIR/testlib-$FLAVOR"
+LIB="$BUILD_DIR/testlib"
 rm -rf "$LIB"
 mkdir -p "$LIB"
 # rzig build's caches as a user's install has them: tier 1 runs no zig
@@ -97,7 +97,7 @@ else
   export XDG_CACHE_HOME="$BUILD_DIR/rzig-cache"
 fi
 
-echo "Contract test (variant: $VARIANT, os: $OS)"
+echo "Contract test (os: $OS)"
 echo "Compiling Rcpp + data.table + minqa + quadprog + pak + ps (+ cpp11, callr, processx, R6) from source..."
 # The program goes through a file: R's front end omits a `-e` expression
 # over 10000 bytes once bin/R has encoded it (spaces as `~+~`), with a
@@ -160,25 +160,10 @@ cat > "$LIB/contract.R" <<'RCODE'
   # OpenMP proof, machine-independent: data.table prints "OpenMP version"
   # only when compiled with OpenMP. (Do NOT assert getDTthreads() > 1 —
   # its default is 50% of cores, which is 1 on small CI runners.)
-  # minimal is built without OpenMP and its Makeconf offers none, so there
-  # the proof runs the other way: the profile property is the empty
-  # SHLIB_OPENMP_* flags. data.table follows them on linux, but on macOS
-  # its configure probes -Xclang -fopenmp itself and links -lomp, which
-  # succeeds wherever a libomp is reachable (conda llvm-openmp in the dev
-  # env, whose -L and rpath rzig adds: pixi.toml sets R_ZIG_EXTRA_ENV).
-  # That is the package opting in, not R offering OpenMP, so there it is
-  # reported only.
+  # Makeconf offers OpenMP on every OS (build.zig targetFeatures).
   th_info <- capture.output(getDTthreads(verbose = TRUE))
   cat(th_info, sep = "\n")
-  if (Sys.getenv("R_CONTRACT_VARIANT") == "minimal") {
-    mk <- readLines(file.path(R.home("etc"), .Platform$r_arch, "Makeconf"))
-    omp <- grep("^SHLIB_OPENMP_(C|CXX|F)FLAGS *=", mk, value = TRUE)
-    stopifnot(length(omp) == 3L, all(grepl("= *$", omp)))
-    if (Sys.info()[["sysname"]] != "Darwin")
-      stopifnot(!any(grepl("OpenMP version", th_info)))
-  } else {
-    stopifnot(any(grepl("OpenMP version", th_info)))
-  }
+  stopifnot(any(grepl("OpenMP version", th_info)))
   fit <- bobyqa(c(1, 1), function(x) sum((x - 3)^2))
   stopifnot(max(abs(fit$par - c(3, 3))) < 1e-4)
   # quadprog: a *pure-Fortran* package (no C/C++ sources at all) — the one
@@ -276,7 +261,7 @@ cat > "$LIB/contract.R" <<'RCODE'
   cat("ps (process introspection", if (ps::ps_os_type()[["MACOS"]]) "+ apps.m Objective-C ps_apps()" else "", "): OK\n")
   cat("contract program ran to the end\n")
 RCODE
-R_CONTRACT_LIB="$LIB" R_CONTRACT_VARIANT="$VARIANT" RZIG_TRACE=1 "$R_BIN" --vanilla "$LIB/contract.R" | tee "$LIB/contract.out"
+R_CONTRACT_LIB="$LIB" RZIG_TRACE=1 "$R_BIN" --vanilla "$LIB/contract.R" | tee "$LIB/contract.out"
 grep -q '^contract program ran to the end$' "$LIB/contract.out" || { echo "error: the contract program did not run to its end" >&2; exit 1; }
 
 # Run-time compiles with no make (feat-shlib-rzig-build, patch 0013's one
@@ -360,15 +345,12 @@ cat > "$NM/nomake.R" <<'RCODE'
   # macOS: Rcpp's OpenMP plugin reads the compiler from R CMD SHLIB
   # --dry-run's line after "make would use", now rzig's first compile
   # line; with nothing there it stops with a subscript error (Cc6). The
-  # compile only where Makeconf offers OpenMP (not minimal).
+  # compile too: Makeconf offers OpenMP.
   if (Sys.info()[["sysname"]] == "Darwin") {
     p <- Rcpp:::.openmpPluginDarwin()
     stopifnot(identical(p$env$PKG_CXXFLAGS, "-fopenmp"))
-    mk <- readLines(file.path(R.home("etc"), .Platform$r_arch, "Makeconf"))
-    if (any(grepl("^SHLIB_OPENMP_CXXFLAGS *= *-", mk))) {
-      g <- cppFunction("int g() { return 1; }", plugins = "openmp")
-      stopifnot(g() == 1L)
-    }
+    g <- cppFunction("int g() { return 1; }", plugins = "openmp")
+    stopifnot(g() == 1L)
     cat("no make: Rcpp's macOS OpenMP plugin parses R CMD SHLIB --dry-run: OK\n")
   }
   # cpp11's cpp_source call without its code generator (cpp11
@@ -551,4 +533,4 @@ if [ "$OS" = macos ]; then
   fi
   echo "macOS floor: every compiled package at minos <= $MACOS_MIN"
 fi
-echo "Contract test passed ($VARIANT/$OS)."
+echo "Contract test passed ($OS)."

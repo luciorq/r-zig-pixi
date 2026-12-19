@@ -1,5 +1,7 @@
 ## r-zig-tcltk's test (recipe.yaml): R's tcltk package, the add-on to
-## r-zig-slim, loads and runs Tcl from conda-forge's tk 8.6. Headless:
+## r-zig-base, loads and runs Tcl from conda-forge's tk 8.6, and
+## capabilities("tcltk") is TRUE because the package is there (patch
+## 0028). Headless:
 ## without DISPLAY (linux) Tk itself is not started and tcltk warns, but
 ## Tcl runs. Run with Rscript.
 

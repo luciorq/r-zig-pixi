@@ -46,7 +46,8 @@ archive_files() {
 # A tree's files and links as archive_files lists an archive made of it
 # from its parent (package-standalone.sh): its own name, then the path in
 # it (R-<ver>-zig/...), one per line, no directories. verify-bundle.sh
-# holds the base archive's list to the R tree's.
+# holds the lists of the base archive and the add-ons' archives,
+# together, to the R tree's.
 tree_files() {
   (cd "$1/.." && find "$(basename "$1")" ! -type d)
 }

@@ -104,9 +104,10 @@ excepted), and that every wheel says the same version.
 1. The release code is on one sha: a release PR with the `full-ci`
    label (build-r full tier and the conda-zig gate; since build 16 the
    only label, b16-ci/PLAN.md), plus the
-   stress gate's four dispatches on it (stress/README.md, "The release
+   stress gate's three dispatches on it (stress/README.md, "The release
    gate": strict legs for conda-forge's zig on both distributions,
-   upstream zig, and the full and openblas variants) and the Windows on
+   upstream zig, and the tree with OpenBLAS; four through build 18,
+   which had a `full` variant) and the Windows on
    ARM probe (stress/README.md, "The Windows on ARM probe": R's Rust
    lines for aarch64-pc-windows-gnullvm have run on no host until it
    does, b15-langs Q3 A). Read every result table row by row, never just
@@ -178,9 +179,10 @@ between. R is the dispatch's run id, N the build number.
    are made) are to be revisited once stable releases have outside
    dependents (user, 2026-12-14; REL2-1).
 6. Read the draft: `gh release view v4.6.2-N --json assets --jq '.assets | length'`
-   is 6 platforms x (the bases, the recommended archives and the three
-   groups, each with its `.sha256`) + 6 x the wheels + 3 (147 with 3
-   bases, 3 recommended archives and 6 wheel names); the text (install,
+   is 6 platforms x (the base, the three add-on archives, the
+   recommended archive and the three groups, each with its `.sha256`)
+   + 6 x the wheels + 3 (135 since build 19: 6 x 16 + 36 + 3; 147
+   through build 18, with 3 bases and 3 recommended archives); the text (install,
    checksums, requirements, quarantine and Mark of the Web, source; the
    changes from NOTES.md when it was on main).
 7. Publish it: `gh release edit v4.6.2-N --draft=false --latest`. This
@@ -247,14 +249,20 @@ next build number (final review REL-3).
    drops r-zig-native-tools (empty since build 15; ND-D2, B16-D78):
    seven per subdir on every platform (slim, compilers, build-tools,
    extras, toolchain, recommended, tcltk); an environment that has
-   it keeps build 15's. The staging output r-zig-build is not
-   published. Wave 19 stage 11 (the first release with it) adds
-   r-zig-cross-emscripten-wasm32 on linux-64 (eight there) and the
-   emscripten-wasm32 subdir with r-zig-slim alone (its own recipe,
-   `recipe/emscripten-wasm32/recipe.yaml`).
+   it keeps build 15's. Build 19 (one R, runtime-capabilities RC-D6):
+   eleven per subdir on every platform: r-zig-base (the base, r-zig-slim's
+   place), r-zig-graphics, r-zig-translations, r-zig-tcltk, r-zig (no
+   file: the base and the three add-ons), r-zig-slim (no file: the base
+   and graphics, the old name), compilers, build-tools, extras,
+   toolchain and recommended; linux-64 has a twelfth,
+   r-zig-cross-emscripten-wasm32 (wave 19 stage 11), and the
+   emscripten-wasm32 subdir has r-zig-base alone (its own recipe,
+   `recipe/emscripten-wasm32/recipe.yaml`; RC-D30). The staging output
+   r-zig-build is not published.
 2. A fresh environment from universe only (no local channel, fresh
    caches), universe listed before conda-forge (README's `--prepend`):
-   `pixi add r-zig-slim r-zig-toolchain`, R starts,
+   `pixi add r-zig r-zig-toolchain` (through build 18 `r-zig-slim`),
+   R starts,
    `R CMD config CC` names zig-cc, a small C library builds with
    `R CMD SHLIB` and loads. release-check.yaml's `conda` leg does the
    same on all six platforms with scripts/relocate-check.R.

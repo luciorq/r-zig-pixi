@@ -54,7 +54,7 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # env.
 # -Dprefix repeats --prefix: zig 0.17's configure step never sees
 # --prefix, and the build reads the tree and names R_HOME at configure.
-"$ZIG" build --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dvariant="$VARIANT" "$@"
+"$ZIG" build --prefix "$PREFIX" "-Dprefix=$PREFIX" "$@"
 
 # The tree's records (feat-standalone-toolchain B33 a, PHASE8): which
 # conda package each file it has from the env comes from, and that
@@ -67,7 +67,8 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # packages keep their own.
 "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase || exit 1
 
-# The conda build (recipe/build.sh sets R_ZIG_LINKED_RECORDS_DIR; Windows
+# The conda build (conda-stage, zigbuild/conda/stage.zig, sets
+# R_ZIG_LINKED_RECORDS_DIR; Windows
 # too since wave 18, for winCairo.dll's archives):
 # the records of the zig-libs archives R's binaries link (build.zig's
 # share/licenses/zig-libs.linked, which this removes from the env): SOURCES'

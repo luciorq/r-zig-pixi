@@ -23,7 +23,7 @@
 #
 # Run it with the R to test, in the environment stress.R needs (see
 # stress/README.md, "Run it locally"); for the tree:
-#   pixi run -e stress bash -c 'build/compile-tree/slim/R-$R_VERSION-zig/bin/Rscript \
+#   pixi run -e stress bash -c 'build/compile-tree/R-$R_VERSION-zig/bin/Rscript \
 #     compat/run.R --lists=compat/lists/<date> --out=<dir>'
 
 argv <- commandArgs(trailingOnly = TRUE)

@@ -2,13 +2,15 @@
 # R's recommended packages (feat-recommended-packages PLAN.md): the 15
 # that R's source carries as tarballs, installed by their own zig build
 # (zigbuild/recommended/build.zig) in the order of R's own makefile, into
-# env.sh's RECOMMENDED_PREFIX, dist/recommended/<flavor>/R-<ver>-zig: a
-# tree of its own, so the R tree (the base) stays as it is. The R that
+# env.sh's RECOMMENDED_PREFIX, dist/recommended/R-<ver>-zig: a
+# tree of its own, so the R tree stays as it is. The R that
 # installs them is the compile tree's (compile-tree.sh: the R tree plus
 # the toolchain groups), whose make Matrix's makefile rules need. The
-# conda build (recipe/build.sh) sets R_RECOMMENDED_PREFIX to its prefix,
-# the env, which then is the R tree too: there the recipe's outputs
-# divide the files (r-zig-recommended).
+# conda build (zigbuild/conda/stage.zig) runs the same zig build itself,
+# into its prefix, the env, which then is the R tree too: there the
+# recipe's outputs divide the files (r-zig-recommended). An
+# R_RECOMMENDED_PREFIX is taken the same way here: its R is $PREFIX's,
+# and it is never removed.
 #
 # Arguments go to zig build: `test` runs the build's unit tests (pixi run
 # recommended-test) and installs nothing.

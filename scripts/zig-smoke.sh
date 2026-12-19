@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run smoke-test.sh against the installed tree, env.sh's prefix
-# (dist/<flavor>/R-<ver>-zig), so that callers (CI, `pixi run smoke`)
-# need not know $FLAVOR to find it.
+# (dist/r/R-<ver>-zig), so that callers (CI, `pixi run smoke`)
+# need not know where it is.
 . "$(dirname "$0")/env.sh"
 
 if [ "$OS" = windows ]; then

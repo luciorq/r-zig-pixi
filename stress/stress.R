@@ -11,8 +11,9 @@
 #   tree   the dev tree, with the libraries env that R_ZIG_EXTRA_ENV names
 #          (pixi run -e stress stress [args]).
 #   conda  R installed in the env that also holds the libraries. --conda
-#          makes that env with pixi (r-zig-slim, r-zig-toolchain and the
-#          sysdeps of the rows the run installs) in the run directory, then
+#          makes that env with pixi (r-zig, which is the base and every
+#          add-on, r-zig-toolchain and the sysdeps of the rows the run
+#          installs; until build 19 r-zig-slim) in the run directory, then
 #          runs this script again with that env's R.
 #
 # Usage: stress.R [options] [target ...]
@@ -20,7 +21,7 @@
 #                 (g0 to g5), a tag (heavy), or all. Default: all of this OS's rows.
 #   --skip=X,Y    leave out these rows, groups or tags (--skip=heavy)
 #   --tree        test the R that runs this script (the default)
-#   --conda[=CH]  test r-zig-slim + r-zig-toolchain from channel CH: local
+#   --conda[=CH]  test r-zig + r-zig-toolchain from channel CH: local
 #                 (the default: this checkout's dist/conda, made by
 #                 `pixi run -e pkg conda-package`), universe (prefix.dev),
 #                 or another channel path or URL
@@ -565,7 +566,7 @@ if (!is.null(conda) && !in_ws) {
   absent <- absent[!startsWith(absent, "zig-")]
   if (length(absent)) message("stress: not in the stress env (", libs, ") for ", subdir, ", so not in the conda env: ",
                               paste(absent, collapse = " "))
-  deps <- unique(c("r-zig-slim", "r-zig-toolchain", "pkg-config",
+  deps <- unique(c("r-zig", "r-zig-toolchain", "pkg-config",
                    setdiff(needed, absent)))
   q <- function(x) paste0("\"", x, "\"", collapse = ", ")
   # a sysdep's spec, as pixi.toml's stress feature has it: go's nocgo
@@ -606,7 +607,7 @@ if (!is.null(conda) && !in_ws) {
   if (st != 0) {
     # a result too (the realistic target cannot be installed): report it
     why <- grep("[[:alnum:]]", readLines(elog, warn = FALSE), value = TRUE)
-    msg <- sprintf("pixi install failed (%s) for r-zig-slim + r-zig-toolchain + %s from %s",
+    msg <- sprintf("pixi install failed (%s) for r-zig + r-zig-toolchain + %s from %s",
                    st, paste(setdiff(needed, absent), collapse = " "), paste(channels, collapse = ", "))
     cls <- classify(first_error(elog)$text)                   # upstream: the channels' packages conflict (U4)
     md <- c(sprintf("## r-zig stress: %s %s, conda", os, arch), "", sprintf("**The conda env could not be made** (class %s): %s.", cls, msg),
@@ -619,7 +620,8 @@ if (!is.null(conda) && !in_ws) {
     writeLines(md)
     quit(status = 2)
   }
-  rscript <- file.path(ws_env, if (win) "Library/lib/R/bin/x64/Rscript.exe" else "bin/Rscript")
+  # win-64 has R's programs in bin/x64, win-arm64 in bin
+  rscript <- if (win) Filter(file.exists, file.path(ws_env, "Library/lib/R/bin", c("x64/Rscript.exe", "Rscript.exe")))[1] else file.path(ws_env, "bin/Rscript")
   args <- c(grep("^--out(=|$)", argv, value = TRUE, invert = TRUE), paste0("--out=", out))
   st <- system2(pixi, c("run", "--manifest-path", mf, shQuote(rscript), shQuote(script), shQuote(args)))
   quit(status = st)
@@ -807,7 +809,7 @@ builder <- Sys.getenv("R_ZIG_PKG_BUILDER")
 if (!nzchar(builder)) builder <- "auto"
 info <- list(
   date = format(t_start, "%Y-%m-%d %H:%M %Z", tz = "UTC"), r = R.version.string, os = os, arch = arch, dist = dist,
-  channel = Sys.getenv("STRESS_CHANNEL"), r_zig = paste(meta("^r-zig-(slim|toolchain)-.*\\.json$"), collapse = " "),
+  channel = Sys.getenv("STRESS_CHANNEL"), r_zig = paste(meta("^r-zig-(base|toolchain)-.*\\.json$"), collapse = " "),
   zig_libs = paste(c(own_zig_libs, zig_libs)[nzchar(c(own_zig_libs, zig_libs))], collapse = " "),
   envlibs = envlibs,
   zig_pkgs = paste(meta("^zig-[a-z].*\\.json$"), collapse = " "),
@@ -887,7 +889,7 @@ write_report <- function(final = FALSE) {
                   info$minutes, jobs, info$path),
           sprintf("zig %s (`%s`); CC `%s`; cmake `%s`; libraries env `%s`%s.", info$zig, info$zig_path, info$cc, info$cmake, sysroot,
                   if (dist == "conda") sprintf(" (%s from %s)", info$r_zig, info$channel) else ""),
-          # R_HOME names the tree, so the variant stress.yaml built (b13-leftovers CI5)
+          # R_HOME names the tree stress.yaml built (b13-leftovers CI5)
           sprintf("Builder %s (R_ZIG_PKG_BUILDER); R_HOME `%s`.", builder, rhome),
           sprintf("%s%s.", info$platform, if (nzchar(info$rust)) sprintf("; Rust (--rust) %s", info$rust) else ""),
           if (win) "Build tools: r-zig (busybox-w32, GNU make, zip, pkgconf; no MSYS2 on PATH).",

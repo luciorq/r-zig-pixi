@@ -1,0 +1,234 @@
+capabilities() says what is installed; a missing cairo module stops
+
+r-zig (runtime-capabilities, RC-F9; decisions RC-D4 and RC-D6). One R is
+built per platform, and the cairo devices (grDevices/libs/cairo.so,
+Windows winCairo.dll) and the tcltk package are add-ons, installed
+after R or not at all (r-zig-graphics, r-zig-tcltk). capabilities()
+answered for both from config.h, so it said TRUE with neither there, and
+png(), svg() and the others then warned and opened no device: the next
+plot went to the default device (Rplots.pdf). Now capabilities("cairo"),
+and on unix "png", "jpeg" and "tiff", which are that module's, and
+"tcltk" look for the module's file, as Windows always did for
+winCairo.dll; and a cairo device without the module is an error that
+names the package. png(), jpeg(), tiff() and bmp() said 'trying "Xlib"'
+there and tried nothing; Windows' type = "cairo" said "unable to load
+winCairo.dll: was it built?".
+
+--- a/src/main/platform.c
++++ b/src/main/platform.c
+@@ -2483,10 +2483,34 @@
+ #endif
+ }
+ 
++/* r-zig: is the compiled code <module> of the base package <pkg> installed?
++   R_HOME/library/<pkg>/libs[/R_ARCH]/<module><SHLIB_EXT>, where
++   R_cairoCdynload() (Rdynload.c) and library.dynam() look. The parts of R
++   that can be installed later (the cairo devices, tcltk) are reported by
++   what is there, as Windows' winCairo.dll always was. */
++static Rboolean R_zig_module(const char *pkg, const char *module)
++{
++    char path[R_PATH_MAX];
++#ifdef R_ARCH
++    int n = snprintf(path, R_PATH_MAX, "%s/library/%s/libs/%s/%s%s",
++		     R_HomeDir(), pkg, R_ARCH, module, SHLIB_EXT);
++#else
++    int n = snprintf(path, R_PATH_MAX, "%s/library/%s/libs/%s%s",
++		     R_HomeDir(), pkg, module, SHLIB_EXT);
++#endif
++    return n > 0 && n < R_PATH_MAX && R_FileExists(path);
++}
++
+ attribute_hidden SEXP do_capabilities(SEXP call, SEXP op, SEXP args, SEXP rho)
+ {
+     SEXP ans, ansnames;
+     int i = 0;
++#if defined(Unix) && defined(HAVE_WORKING_CAIRO)
++    const Rboolean cairo = R_zig_module("grDevices", "cairo");
++    const Rboolean bitmap = cairo; /* the bitmap devices are its */
++#else
++    const Rboolean bitmap = TRUE;
++#endif
+ #ifdef Unix
+ # ifdef HAVE_X11
+     int X11 = NA_LOGICAL;
+@@ -2505,7 +2529,7 @@
+ # if defined Unix && !defined HAVE_WORKING_CAIRO
+     LOGICAL(ans)[i++] = X11;
+ # else
+-    LOGICAL(ans)[i++] = TRUE;
++    LOGICAL(ans)[i++] = bitmap;
+ # endif
+ #else
+     LOGICAL(ans)[i++] = FALSE;
+@@ -2515,8 +2539,8 @@
+ #ifdef HAVE_PNG
+ # if defined Unix && !defined HAVE_WORKING_CAIRO
+     LOGICAL(ans)[i++] = X11;
+-# else /* Windows */
+-    LOGICAL(ans)[i++] = TRUE;
++# else /* Windows, and unix with cairo */
++    LOGICAL(ans)[i++] = bitmap;
+ # endif
+ #else
+     LOGICAL(ans)[i++] = FALSE;
+@@ -2526,8 +2550,8 @@
+ #ifdef HAVE_TIFF
+ # if defined Unix && !defined HAVE_WORKING_CAIRO
+     LOGICAL(ans)[i++] = X11;
+-# else /* Windows */
+-    LOGICAL(ans)[i++] = TRUE;
++# else /* Windows, and unix with cairo */
++    LOGICAL(ans)[i++] = bitmap;
+ # endif
+ #else
+     LOGICAL(ans)[i++] = FALSE;
+@@ -2535,7 +2559,7 @@
+ 
+     SET_STRING_ELT(ansnames, i, mkChar("tcltk"));
+ #ifdef HAVE_TCLTK
+-    LOGICAL(ans)[i++] = TRUE;
++    LOGICAL(ans)[i++] = R_zig_module("tcltk", "tcltk");
+ #else
+     LOGICAL(ans)[i++] = FALSE;
+ #endif
+@@ -2620,8 +2644,8 @@
+ #endif
+ 
+     SET_STRING_ELT(ansnames, i, mkChar("cairo"));
+-#ifdef HAVE_WORKING_CAIRO
+-    LOGICAL(ans)[i++] = TRUE;
++#if defined(Unix) && defined(HAVE_WORKING_CAIRO)
++    LOGICAL(ans)[i++] = cairo;
+ #elif defined(Win32)
+ {
+     /* This is true iff winCairo.dll is available */
+--- a/src/library/grDevices/R/unix/png.R
++++ b/src/library/grDevices/R/unix/png.R
+@@ -72,13 +72,13 @@
+         invisible(.External(C_devCairo, filename, 2L, g$width, g$height,
+                             pointsize, bg, res, antialias, 100L, d$family, 300,
+                             optionSymbolFont(d$symbolfamily)))
+-        } else warning('type = "cairo" is unavailable. trying "Xlib"')
++        } else stop(.noCairo("png"), domain = NA)
+     } else if (type == "cairo-png") {
+         if(capabilities("cairo")) {
+             invisible(.External(C_devCairo, filename, 5L, g$width, g$height,
+                                 pointsize, bg, res, antialias, 100L, d$family,
+                                 300, optionSymbolFont(d$symbolfamily)))
+-        } else warning('type = "cairo-png" is unavailable. trying "Xlib"')
++        } else stop(.noCairo("png"), domain = NA)
+     } else
+         invisible(.External2(C_X11,
+                              paste0("png::", filename),
+@@ -117,7 +117,7 @@
+             invisible(.External(C_devCairo, filename, 3L, g$width, g$height,
+                                 pointsize, bg, res, antialias, quality, d$family,
+                                 300, optionSymbolFont(d$symbolfamily)))
+-        } else warning('type = "cairo" is unavailable. trying "Xlib"')
++        } else stop(.noCairo("jpeg"), domain = NA)
+     } else
+         invisible(.External2(C_X11,
+                             paste0("jpeg::", quality, ":", filename),
+@@ -167,7 +167,7 @@
+             invisible(.External(C_devCairo, filename, 8L, g$width, g$height,
+                                 pointsize, bg, res, antialias, comp, d$family,
+                                 300, optionSymbolFont(d$symbolfamily)))
+-        } else warning('type = "cairo" is unavailable. trying "Xlib"')
++        } else stop(.noCairo("tiff"), domain = NA)
+     } else
+         invisible(.External2(C_X11,
+                              paste0("tiff::", comp, ":", filename),
+@@ -205,7 +205,7 @@
+             invisible(.External(C_devCairo, filename, 9L, g$width, g$height,
+                                 pointsize, bg, res, antialias, 100L, d$family,
+                                 300, optionSymbolFont(d$symbolfamily)))
+-        } else warning('type = "cairo" is unavailable. trying "Xlib"')
++        } else stop(.noCairo("bmp"), domain = NA)
+     } else
+         invisible(.External2(C_X11, paste0("bmp::", filename),
+                              g$width, g$height, pointsize, d$gamma,
+--- a/src/library/grDevices/R/cairo.R
++++ b/src/library/grDevices/R/cairo.R
+@@ -16,6 +16,13 @@
+ #  A copy of the GNU General Public License is available at
+ #  https://www.R-project.org/Licenses/
+ 
++## r-zig: the cairo devices are a module that can be installed later
++## (capabilities("cairo") is FALSE until then), so a device that needs it
++## stops and says so, instead of a warning and no device
++.noCairo <- function(dev)
++    gettextf("%s() needs R's cairo graphics module, which is not installed (r-zig-graphics)",
++             dev, domain = "R-grDevices")
++
+ svg <- function(filename = if(onefile) "Rplots.svg" else "Rplot%03d.svg",
+                 width = 7, height = 7, pointsize = 12,
+                 onefile = FALSE, family = "sans", bg = "white",
+@@ -24,7 +31,7 @@
+ {
+     if(!checkIntFormat(filename)) stop("invalid 'filename'")
+     if(!capabilities("cairo"))
+-        stop("svg: Cairo-based devices are not available for this platform")
++        stop(.noCairo("svg"), domain = NA)
+     antialiases <- eval(formals()$antialias)
+     antialias <- match(match.arg(antialias, antialiases), antialiases)
+     if (missing(symbolfamily)) symbolfamily <- symbolfamilyDefault(family)
+@@ -41,7 +48,7 @@
+ {
+     if(!checkIntFormat(filename)) stop("invalid 'filename'")
+     if(!capabilities("cairo"))
+-        stop("cairo_pdf: Cairo-based devices are not available for this platform")
++        stop(.noCairo("cairo_pdf"), domain = NA)
+     antialiases <- eval(formals()$antialias)
+     antialias <- match(match.arg(antialias, antialiases), antialiases)
+     if (missing(symbolfamily)) symbolfamily <- symbolfamilyDefault(family)
+@@ -59,7 +66,7 @@
+ {
+     if(!checkIntFormat(filename)) stop("invalid 'filename'")
+     if(!capabilities("cairo"))
+-        stop("cairo_ps: Cairo-based devices are not available for this platform")
++        stop(.noCairo("cairo_ps"), domain = NA)
+     antialiases <- eval(formals()$antialias)
+     antialias <- match(match.arg(antialias, antialiases), antialiases)
+     if (missing(symbolfamily)) symbolfamily <- symbolfamilyDefault(family)
+--- a/src/library/grDevices/R/windows/png.R
++++ b/src/library/grDevices/R/windows/png.R
+@@ -45,6 +45,7 @@
+     if(!checkIntFormat(filename)) stop("invalid 'filename'")
+     g <- .geometry(width, height, units, res)
+     if(match.arg(type) == "cairo") {
++        if(!capabilities("cairo")) stop(.noCairo("png"), domain = NA)
+         antialias <- match(match.arg(antialias), aa.cairo)
+         invisible(.External(C_devCairo, filename, 2L,
+                             g$width, g$height, pointsize,
+@@ -52,6 +53,7 @@
+                             if(nzchar(family)) family else "sans", 300,
+                             chooseSymbolFont(symbolfamily)))
+     } else if(match.arg(type) == "cairo-png") {
++        if(!capabilities("cairo")) stop(.noCairo("png"), domain = NA)
+         antialias <- match(match.arg(antialias), aa.cairo)
+         invisible(.External(C_devCairo, filename, 5L,
+                             g$width, g$height, pointsize,
+@@ -86,6 +88,7 @@
+     if(!checkIntFormat(filename)) stop("invalid 'filename'")
+     g <- .geometry(width, height, units, res)
+     if(match.arg(type) == "cairo") {
++        if(!capabilities("cairo")) stop(.noCairo("bmp"), domain = NA)
+         antialias <- match(match.arg(antialias), aa.cairo)
+         invisible(.External(C_devCairo, filename,
+                             9L, g$width, g$height, pointsize,
+@@ -120,6 +123,7 @@
+     if(!checkIntFormat(filename)) stop("invalid 'filename'")
+     g <- .geometry(width, height, units, res)
+     if(match.arg(type) == "cairo") {
++        if(!capabilities("cairo")) stop(.noCairo("jpeg"), domain = NA)
+         antialias <- match(match.arg(antialias), aa.cairo)
+         invisible(.External(C_devCairo, filename, 3L, g$width, g$height, pointsize,
+                             bg, res, antialias, quality,
+@@ -164,6 +168,7 @@
+                        "lerc" = 34887L, "lzma" = 34925L,
+                        "zstd" = 50000L, "webp" = 50001L)
+    if(match.arg(type) == "cairo") {
++        if(!capabilities("cairo")) stop(.noCairo("tiff"), domain = NA)
+         antialias <- match(match.arg(antialias), aa.cairo)
+         invisible(.External(C_devCairo, filename, 8L,
+                             g$width, g$height, pointsize,

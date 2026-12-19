@@ -52,8 +52,8 @@ pub const Target = struct {
     /// with no OS tag, so the SDK is still found. Windows: the GNU (MinGW)
     /// ABI, not the MSVC one native resolution would pick.
     query: std.Target.Query,
-    /// zigbuild/config's platform part: zigbuild/config/<config>-<variant>
-    /// (Windows: one set for both arches)
+    /// zigbuild/config's directory: zigbuild/config/<config> (Windows:
+    /// one for both arches)
     config: []const u8,
     /// R_DYLIB_EXT: libR's, libRblas' and libRlapack's suffix
     dylib_ext: []const u8,

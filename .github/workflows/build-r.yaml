@@ -17,7 +17,7 @@ on:
         type: string
         required: true
       env:
-        description: 'The pixi environment (default, full, openblas, minimal); openblas builds the slim tree and runs every check with R_ZIG_BLAS=openblas (b16 T7)'
+        description: 'The pixi environment (default or openblas); openblas builds the same tree and runs every check with R_ZIG_BLAS=openblas (b16 T7)'
         type: string
         required: true
       build_args:
@@ -33,7 +33,7 @@ on:
         type: string
         default: conda
       recommended:
-        description: Build, verify and archive R's recommended packages (build.yaml's full tier, and every minimal leg for the r-zig-recommended wheel)
+        description: Build, verify and archive R's recommended packages (build.yaml's full tier, on the default legs); with upstream zig the leg then builds and tests the wheels too
         type: boolean
         default: false
 
@@ -110,14 +110,13 @@ jobs:
           # The other workflows pin the same version.
           pixi-version: v0.87.0
           # The wheel legs also need the python-only `wheel` env for their
-          # last steps (Windows too since b13-env-ci L2): linux's default
-          # (slim, OpenMP on) where it builds the recommended packages,
-          # i.e. the full tier and dispatches (build.yaml), and the other
-          # OSes' minimal, upstream zig only (make-wheel.py's
-          # WHEEL_VARIANT; WHEEL-1, user 2026-12-14). The push tier
-          # builds no linux wheel: its job list stays the core's (user,
-          # 2026-12-13: no more CI time per push)
-          environments: ${{ (inputs.zig == 'upstream' && ((inputs.env == 'default' && runner.os == 'Linux' && inputs.recommended) || (inputs.env == 'minimal' && runner.os != 'Linux'))) && format('{0} wheel', inputs.env) || inputs.env }}
+          # last steps (Windows too since b13-env-ci L2): every OS's
+          # default leg where it builds the recommended packages, i.e.
+          # the full tier and dispatches (build.yaml), upstream zig only
+          # (the wheel steps' condition, below). The push tier builds no
+          # wheel: its job list stays the core's (user, 2026-12-13: no
+          # more CI time per push)
+          environments: ${{ (inputs.zig == 'upstream' && inputs.env == 'default' && inputs.recommended) && format('{0} wheel', inputs.env) || inputs.env }}
           # No cache, as toolchain.yaml: the build's last step (-Dbase)
           # copies the licence files of the packages the tree takes files
           # from, out of pixi's package cache. An env restored from
@@ -150,12 +149,6 @@ jobs:
         run: |
           zig="$(pixi run -e ${{ inputs.env }} fetch-zig)"
           echo "ZIG_BIN=$zig" >> "$GITHUB_ENV"
-      # minimal's packages in pixi.lock, on all six of its platforms,
-      # against scripts/minimal-deny.txt: a partial re-lock can bring the
-      # graphics stack or glib into it (pixi.toml, [environments]).
-      - name: Check minimal's locked packages
-        if: inputs.env == 'minimal'
-        run: pixi run -e minimal minimal-check
       # rzig, the compilers zig build installs into R_HOME/bin/toolchain
       # (feat-no-host-paths F3): unit tests on this OS; on linux also
       # link-objects-test.sh (Windows links of CFG code, cross-built).
@@ -185,7 +178,7 @@ jobs:
             SH=/bin/bash bash zigbuild/launchers/rscript-test.sh "$CONDA_PREFIX/lib/R"'
       # `zig build` installs the tree that ships (feat-no-host-paths F1,
       # F1.7), with the runtime data it needs from the env (the CA bundle,
-      # fontconfig's configuration, Windows full's Tcl/Tk), and then copies
+      # fontconfig's configuration, Tcl/Tk's library), and then copies
       # the env's shared libraries into it (zigbuild/tools/vendor.zig;
       # Windows: conda's DLLs into bin/x64). Every check below runs on
       # that tree, and the archive is made from it last (F1.6).
@@ -212,28 +205,42 @@ jobs:
       # Static checks of the installed tree, before anything runs it:
       # Makeconf, the compilers are rzig, the CA bundle, relative rpaths,
       # the glibc and macOS floors, the C++ runtime, load commands,
-      # minimal's excluded libraries, OpenMP inside R; Windows: the DLL
-      # closure, grDevices' bitmap libraries and, in full, the Tcl/Tk
-      # runtime (scripts/verify-tree.sh). The variants CI packages, and
-      # full on every OS: full is the only Windows variant with tcltk.dll,
-      # R_HOME/Tcl and libintl.h, so without it nothing in CI checks them
-      # (feat-win-variants). One rule for every OS: the check is cheap,
-      # and linux-64 full passed it and hermetic locally (feat-zig-017);
-      # macOS full runs them first in CI. openblas too: the slim tree,
-      # built in the openblas env (one tree for every BLAS since b16 T7;
-      # its BLAS and LAPACK export checks).
+      # OpenMP inside R; Windows: the DLL closure, grDevices' bitmap
+      # libraries and the Tcl/Tk runtime (tcltk.dll, R_HOME/Tcl)
+      # (scripts/verify-tree.sh). Every leg, on every OS: the one R of
+      # the platform, which has what only the full variant had until
+      # build 19 (Tcl/Tk, readline on unix, NLS, JPEG, TIFF).
+      # openblas too: the same tree, built in the openblas env (one tree
+      # for every BLAS since b16 T7; its BLAS and LAPACK export checks).
       - name: Verify the installed tree (Makeconf, rzig, libraries, floors)
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full' || inputs.env == 'openblas'
         run: pixi run -e ${{ inputs.env }} verify-tree
       - name: Smoke test
         run: pixi run -e ${{ inputs.env }} smoke
+      # The translation checks ask R for a German message, and glibc's
+      # gettext ignores LANGUAGE in the C and C.UTF-8 locales (.github/
+      # devdocs/runtime-capabilities/IMPLEMENTATION.md RC-I6): they need
+      # a UTF-8 locale of another name. en_US.UTF-8, made here when the
+      # runner's image has not got it.
+      - name: A UTF-8 locale for the translation checks (linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: locale -a | grep -qix 'en_US\.utf-\?8' || sudo locale-gen en_US.UTF-8
+      # The add-ons (zigbuild/addons.tsv: graphics, translations, tcltk):
+      # R on the base alone, the tree without the add-ons' files, then
+      # with each add-on over it: capabilities() answers from the files
+      # that are there (scripts/verify-addons.sh; .github/devdocs/
+      # runtime-capabilities/, RC-D4, RC-D6). On the default legs: the
+      # openblas legs build the same tree.
+      - name: "The add-ons: the base alone, then each add-on over it"
+        if: inputs.env == 'default'
+        run: pixi run -e ${{ inputs.env }} verify-addons
       # In the compile tree (compile-tree.sh): a copy of the installed
       # tree, the base, with the toolchain tree's group directories added,
       # as a user who extracted all three archives has it. Every leg runs
-      # it, full and openblas too, which CI does not package (B31 a).
+      # it, openblas too, which CI does not package (B31 a).
       # openblas: the provider check. Every step of that leg runs with the
       # env's R_ZIG_BLAS=openblas (pixi.toml), so smoke, contract,
-      # pkg-parity and check run the slim tree's R with conda-forge's
+      # pkg-parity and check run the tree's R with conda-forge's
       # OpenBLAS serving the BLAS through libRblas, the dispatcher.
       - name: Package contract test (Rcpp, data.table, minqa + OpenMP)
         run: pixi run -e ${{ inputs.env }} contract
@@ -251,7 +258,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: pkg-parity-logs-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
-          path: build/pkg-parity-*/logs
+          path: build/pkg-parity/logs
           retention-days: 7
           if-no-files-found: ignore
       - name: Regression suite (Examples/Specific/Reg)
@@ -303,7 +310,7 @@ jobs:
           # Rterm.exe, not Rscript.exe: Rscript starts Rterm as a child
           # process, which cdb would not follow.
           $rt = Get-ChildItem dist -Recurse -Filter Rterm.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\slim\\R-[^\\]+-zig\\Library\\lib\\R\\bin\\x64\\Rterm\.exe$' } |
+            Where-Object { $_.FullName -match '\\dist\\r\\R-[^\\]+-zig\\Library\\lib\\R\\bin\\x64\\Rterm\.exe$' } |
             Select-Object -First 1
           if (-not $rt) { "no installed openblas Rterm.exe under dist"; exit 0 }
           $rterm = $rt.FullName
@@ -417,12 +424,12 @@ jobs:
           exit 0
       # R's 15 recommended packages, by their own zig build with the
       # compile tree's R (contract made it), into a tree of their own,
-      # dist/recommended/<flavor>/R-<ver>-zig; then its static checks and
+      # dist/recommended/R-<ver>-zig; then its static checks and
       # recipe/test-recommended.R (scripts/verify-recommended.sh). Until
       # chore-env-ci (M-5) only conda-package built them in CI. First that
       # build's unit tests (recommended-test: order.zig's makefile
       # readers), which ran in no workflow before build 14. Last their
-      # archive, dist/R-<ver>-<flavor>-<platform>-recommended.<ext>
+      # archive, dist/R-<ver>-<platform>-recommended.<ext>
       # (b15-release SR1), before verify-package, which checks it over
       # the extracted base, and the upload below, which takes it with the
       # base: the release ships it.
@@ -440,27 +447,29 @@ jobs:
       # R and installs source R-only and binary packages with an empty
       # environment and only its own bin/ on PATH (unix: plus /bin/sh, and
       # on linux strace fails any other program; Windows: bin\x64 plus
-      # System32). Also full on every OS, as verify-tree: on Windows full it
-      # loads tcltk from R_HOME/Tcl. Not openblas: its tree is slim's, and
+      # System32). On every OS; on Windows it loads tcltk from
+      # R_HOME/Tcl. Not openblas: its tree is the default leg's, and
       # an empty environment has no R_ZIG_BLAS (OpenBLAS is not in the
       # tree since b16 T7). That the tree holds each library R loads is verify-tree's
       # closure check, which on Windows counts System32's DLLs as the
       # system's, except the VC++ runtime (vcruntime140*, msvcp140*,
       # vcomp140, concrt140), which the tree must hold (b15-blas F32).
       - name: Hermetic tier 0/1 check (installed tree, empty environment)
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
+        if: inputs.env == 'default'
         run: pixi run -e ${{ inputs.env }} hermetic
-      # Standalone archive: package-standalone.sh only archives this job's
-      # installed tree (cheap), the base (feat-standalone-toolchain B19).
-      # The flavors the release ships, on every OS: default (slim),
-      # minimal (also the wheel's input) and full (Tcl/Tk, readline, NLS,
-      # JPEG, TIFF; the user's decision UD6 a, b15-release SR2); openblas
-      # is not packaged. verify-package checks the archives
-      # themselves, the base and this platform's three group archives as
-      # downloaded above (it does not rebuild them), extracted elsewhere
-      # one after the other, in five scenarios: the base alone (and the
-      # recommended packages' archive over it, when the step above made
-      # one), then with the compilers group, then with the build-tools
+      # Standalone archives: package-standalone.sh only archives this job's
+      # installed tree (cheap; feat-standalone-toolchain B19): the base,
+      # R-<ver>-<platform>.<ext>, which is the tree without the add-ons'
+      # files, and one archive per add-on, R-<ver>-<platform>-graphics,
+      # -translations and -tcltk, unpacked over the base (zigbuild/
+      # addons.tsv). The default leg of every OS, which the release
+      # ships; openblas is not packaged. verify-package checks the archives
+      # themselves, the base, the add-ons' and this platform's three group
+      # archives as downloaded above (it does not rebuild them), extracted
+      # elsewhere one after the other, in five scenarios: the base alone
+      # (and the add-ons' and the recommended packages' archives over it,
+      # the last when the step above made one), then with the compilers
+      # group, then with the build-tools
       # group, then with the extras group (cmake, feat-extras-group), then
       # all of them extracted by the OS's own tools into a non-ASCII path,
       # used and moved (b15-release SR5). R and
@@ -468,20 +477,22 @@ jobs:
       # (unix: env -i, TLS with the shipped CA bundle; Windows: what must
       # load from the tree alone runs with only bin\x64 and System32 on
       # PATH) (scripts/verify-bundle.sh, PHASE3 section 8).
-      - name: Package + verify the standalone archives (base, recommended, compilers, build-tools, extras)
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
+      - name: Package + verify the standalone archives (base, add-ons, recommended, compilers, build-tools, extras)
+        if: inputs.env == 'default'
         run: pixi run -e ${{ inputs.env }} verify-package
-      # The base archive verify-package checked, and the recommended
-      # packages' when the leg made one, with their .sha256: release.yaml's
-      # input. The group archives in dist/ are the toolchain job's
-      # artifact already. Kept 30 days from a dispatch (a called workflow
-      # sees its caller's event), the only run a release may take, as long
-      # as the groups (toolchain.yaml); 7 from any other run.
+      # The base and add-on archives verify-package checked, and the
+      # recommended packages' when the leg made one, with their .sha256:
+      # release.yaml's input. The group archives in dist/ are the
+      # toolchain job's artifact already. Kept 30 days from a dispatch (a
+      # called workflow sees its caller's event), the only run a release
+      # may take, as long as the groups (toolchain.yaml); 7 from any other
+      # run. Named after the runner alone: only the default legs package
+      # (standalone-<env>-<os> until build 19, one per flavor).
       - name: Upload the standalone archives
-        if: inputs.env == 'default' || inputs.env == 'minimal' || inputs.env == 'full'
+        if: inputs.env == 'default'
         uses: actions/upload-artifact@v7
         with:
-          name: standalone-${{ inputs.env }}-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
+          name: standalone-${{ inputs.os }}${{ inputs.zig == 'upstream' && '-upstream' || '' }}
           path: |
             dist/R-*
             !dist/R-*-compilers.*
@@ -491,13 +502,16 @@ jobs:
           if-no-files-found: error
           # .tar.gz/.zip (and a .sha256): compressing again only costs time
           compression-level: 0
-      # The r-zig wheels: the tree verify-package just packaged (linux:
-      # default, i.e. slim with OpenMP, on the default legs that build
-      # the recommended packages, the full tier's and a dispatch's, not
-      # the push tier's; macOS and Windows: minimal; with upstream zig,
-      # which the wheels ship: make-wheel.py's WHEEL_VARIANT, WHEEL-1,
-      # user 2026-12-14),
-      # zipped with the r_zig Python package, the toolchain groups and the
+      # The r-zig wheels: the tree verify-package just packaged, on every
+      # OS's default leg that built the recommended packages (the full
+      # tier's and a dispatch's, not the push tier's), with upstream zig,
+      # which the wheels ship. The r-zig wheel is the base and graphics
+      # (RC-D8): make-wheel.py reads the translations and tcltk archives
+      # in dist/, which the packaging step above wrote, to know which
+      # files to leave out, so these steps come after it. OpenMP on, on
+      # every OS (until build 19 the macOS and Windows wheels were made
+      # on minimal legs, without it).
+      # Zipped with the r_zig Python package, the toolchain groups and the
       # recommended packages above (six wheels, <R>.post<build>; b15-wheel
       # W4, W6, W9), then pip-installed into fresh venvs (ziglang, cmake
       # and rpy2 from PyPI) and used with the pixi env scrubbed away —
@@ -505,18 +519,25 @@ jobs:
       # end that embeds R and rpy2 (scripts/wheel_checks.py).
       # Every OS since b13-env-ci (L2): on Windows make-wheel.py wraps the
       # Library/ tree (win_amd64, win_arm64) and wheel-test runs
-      # scripts/wheel-test-windows.py, the same scenarios in Python. The
-      # Windows minimal legs are in build-full (the full tier).
+      # scripts/wheel-test-windows.py, the same scenarios in Python.
       - name: Build + test the r-zig wheel
-        if: inputs.zig == 'upstream' && ((inputs.env == 'default' && runner.os == 'Linux' && inputs.recommended) || (inputs.env == 'minimal' && runner.os != 'Linux'))
+        if: inputs.zig == 'upstream' && inputs.env == 'default' && inputs.recommended
         # bash on Windows too: pwsh would run the second line after a
         # failed first one
         shell: bash
         run: |
           pixi run -e wheel wheel
           pixi run -e wheel wheel-test
+      # The wheel's R has OpenMP on every OS since build 19, so one
+      # Python process can hold R's OpenMP runtime and a second one, of
+      # a package pip-installed from PyPI (torch or mkl): both must load
+      # and run there (scripts/wheel-omp-test.py; runtime-capabilities
+      # RC-D3, RC-D5, RC-F11). On the wheel legs, so the full tier only.
+      - name: R's OpenMP beside a second OpenMP runtime in one Python process
+        if: inputs.zig == 'upstream' && inputs.env == 'default' && inputs.recommended
+        run: pixi run -e wheel wheel-omp-test
       - name: Upload the r-zig wheel
-        if: inputs.zig == 'upstream' && ((inputs.env == 'default' && runner.os == 'Linux' && inputs.recommended) || (inputs.env == 'minimal' && runner.os != 'Linux'))
+        if: inputs.zig == 'upstream' && inputs.env == 'default' && inputs.recommended
         uses: actions/upload-artifact@v7
         with:
           name: r-zig-wheel-${{ inputs.os }}

@@ -24,26 +24,27 @@ The same R on six platforms, through every channel:
 
 | | linux-64 | linux-aarch64 | osx-64 | osx-arm64 | win-64 | win-arm64 |
 |---|---|---|---|---|---|---|
-| conda packages on prefix.dev `universe`: r-zig-slim, -compilers, -build-tools, -extras, -toolchain, -recommended, -tcltk | yes | yes | yes | yes | yes | yes (r-zig-tcltk from build 15) |
+| conda packages on prefix.dev `universe`: r-zig, r-zig-base, -graphics, -translations, -tcltk, -compilers, -build-tools, -extras, -toolchain, -recommended (and r-zig-slim, an empty compatibility package) | yes | yes | yes | yes | yes | yes |
 | Python wheels: r-zig, -compilers, -build-tools, -extras, -toolchain, -recommended (not on PyPI yet) | manylinux2014 | manylinux2014 | macOS 13 | macOS 13 | win_amd64 | win_arm64 |
-| standalone archives: the slim, minimal and full bases, their recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
+| standalone archives: the base, the graphics, translations and tcltk add-ons, the recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
 | linux binary package repository (experimental; not published yet) | yes | yes | no | no | no | no |
 | Rust for R packages ("Rust and Go packages") | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | rustup's gnu or gnullvm host | rustup's gnullvm host, checked by cross builds only |
 | CI runner | ubuntu-latest | ubuntu-24.04-arm | macos-15-intel | macos-latest | windows-latest | windows-11-arm |
 
 What differs, and why:
 
-- readline is in the full flavor on linux and macOS only: Windows R has
-  its own console line editing. Memory profiling (`Rprofmem()`) is on in
-  every Windows variant and off on unix, as in CRAN's R (Variants).
-- No r-zig-tcltk wheel: the wheels wrap slim (linux) and minimal (macOS,
-  Windows), neither with Tcl/Tk.
-- OpenMP in the wheels: on in the linux wheels (slim; the pip
-  ecosystem's OpenMP there is libgomp, which runs beside R's libomp in
-  one Python process), off in the macOS ones for now (torch and
-  scikit-learn bundle their own LLVM libomp, and a second one in an
-  embedding Python process aborts with OMP Error #15 or crashes) and in
-  the Windows ones (minimal, unchanged).
+- readline is in R on linux and macOS only: Windows R has its own
+  console line editing. Memory profiling (`Rprofmem()`) is on on Windows
+  and off on unix, as in CRAN's R.
+- On Windows `png()`, `jpeg()` and `tiff()` are in the base; on linux
+  and macOS they come with the graphics add-on (Add-ons).
+- No r-zig-tcltk and no r-zig-translations wheel: the r-zig wheel is
+  the base and the graphics add-on. Tcl/Tk and the translations come
+  with the conda packages and the standalone archives.
+- OpenMP is on in every wheel, as in every R here: R's libomp runs
+  beside another OpenMP runtime in one Python process (torch's and
+  scikit-learn's own LLVM libomp, MKL's; Add-ons, "OpenMP beside another
+  runtime"). Before build 19 the macOS and Windows wheels had no OpenMP.
 - The binary package repository serves linux only (`repo/README.md`).
 - macOS: R and compiled packages run on macOS 13 or newer; compiling
   packages needs macOS 15 or newer, zig 0.17's floor for its own
@@ -69,8 +70,9 @@ The packages target `linux-64`, `linux-aarch64`, `osx-64`, `osx-arm64`,
 `universe` channel on prefix.dev.
 The channel is public: adding it is all it takes, with no login.
 A release is published by hand, not on every merge: universe's newest
-is build 15 (R 4.6.2, all six platforms, published 2026-12-07); build
-16 is next. `win-arm64` is published since build
+is build 18 (R 4.6.2, all six platforms, published 2026-12-17), whose R
+package is `r-zig-slim`; build 19 is next, the first with `r-zig`,
+`r-zig-base` and the add-on packages below. `win-arm64` is published since build
 11: R and the groups go through the same CI steps as `win-64`, on
 GitHub's `windows-11-arm` runner. Its build tools are aarch64 builds
 since build 15 (until build 14 they were MSYS2's x64 binaries, run
@@ -80,12 +82,12 @@ under x64 emulation).
 pixi init my-r-project
 cd my-r-project
 pixi workspace channel add --prepend https://prefix.dev/universe
-pixi add r-zig-slim
+pixi add r-zig
 pixi run Rscript -e 'R.version.string'
 ```
 
-`--prepend` matters: universe must come before conda-forge. r-zig-slim
-and r-zig-compilers depend on `llvm-openmp`'s `zig_*` build,
+`--prepend` matters: universe must come before conda-forge. r-zig-base
+(which r-zig brings) and r-zig-compilers depend on `llvm-openmp`'s `zig_*` build,
 flang-pixi's libomp (LLVM 23.1.5), which only universe has; conda-forge
 has an `llvm-openmp` too. With pixi's default (strict) channel priority
 the first channel that has a package name is the only one it takes that
@@ -99,7 +101,7 @@ With conda, mamba or micromamba, list universe first the same way
 (mamba and micromamba take the same arguments):
 
 ```bash
-conda create -n r-zig --override-channels -c https://prefix.dev/universe -c conda-forge r-zig-slim r-zig-toolchain
+conda create -n r-zig --override-channels -c https://prefix.dev/universe -c conda-forge r-zig r-zig-toolchain
 conda activate r-zig
 Rscript -e 'R.version.string'
 ```
@@ -107,14 +109,45 @@ Rscript -e 'R.version.string'
 `--override-channels` keeps the channels a `.condarc` lists (such as
 `defaults`) out of the solve.
 
-`r-zig-slim` is R alone: it runs R and installs packages that need no
-compiling (R-only source packages and binary packages). It is the slim
-variant on every OS: no Tcl/Tk, JPEG, TIFF or translations (Windows too
-since build 11; see Variants). It carries rzig, the compiler front R's
-Makeconf names; the compilers, the build tools and cmake are three
-groups, each a package that pins the exact `r-zig-slim` build. To
-compile packages, add r-zig-toolchain (r-zig-compilers,
-r-zig-build-tools and r-zig-extras):
+There is one R per platform, built with everything (from build 19 on;
+before it there were three variants, slim, full and minimal). What an
+environment has installed decides what R can do there: the base, and
+three add-ons, which are files R finds when they are there (Add-ons).
+
+- `r-zig` is the R people expect: it holds no file and brings
+  `r-zig-base` and every add-on, `r-zig-graphics`, `r-zig-translations`
+  and `r-zig-tcltk`, all of the same build.
+- `r-zig-base` is the small one: R alone, with ICU, libdeflate,
+  readline (linux and macOS) and OpenMP, and none of the add-ons' files.
+  On linux and macOS it has no `png()`. Add the add-ons you need one by
+  one.
+- `r-zig-graphics` brings R's cairo graphics module and the fonts
+  (`png()`, `jpeg()`, `tiff()`, `svg()`, `cairo_pdf()`),
+  `r-zig-translations` R's messages in other languages, and
+  `r-zig-tcltk` R's tcltk package with conda-forge's `tk`.
+- `r-zig-slim`, the R package before build 19, stays as an empty
+  package that brings `r-zig-base` and `r-zig-graphics`, so an
+  environment that names it keeps working.
+
+```bash
+pixi add r-zig-base           # the small R
+pixi add r-zig-graphics       # + png(), jpeg(), tiff(), svg(), cairo_pdf() and the fonts
+pixi add r-zig-translations   # + R's messages in other languages
+pixi add r-zig-tcltk          # + R's tcltk package
+```
+
+An add-on installed into the environment of an R session that is
+already running is there at once: `capabilities()` answers from the
+installed files, and `png()` works after `pixi add r-zig-graphics` with
+no restart. The translations are the exception: they take effect in a
+new session.
+
+R, with or without add-ons, runs R and installs packages that need no
+compiling (R-only source packages and binary packages). `r-zig-base`
+carries rzig, the compiler front R's Makeconf names; the compilers, the
+build tools and cmake are three groups, each a package that pins the
+exact `r-zig-base` build. To compile packages, add r-zig-toolchain
+(r-zig-compilers, r-zig-build-tools and r-zig-extras):
 
 ```bash
 pixi add r-zig-toolchain
@@ -216,24 +249,26 @@ naming the construct, file and line.
 
 R's 15 recommended packages (MASS, lattice, Matrix, nlme, survival,
 mgcv, boot, cluster, codetools, foreign, KernSmooth, rpart, class, nnet,
-spatial) are not in r-zig-slim. They are the package
-`r-zig-recommended`, built with the same R and compilers and pinned to
-the exact `r-zig-slim` build; nothing depends on it, r-zig-toolchain
-included. It needs no group to use:
+spatial) are not in r-zig-base, and r-zig does not bring them. They are
+the package `r-zig-recommended`, built with the same R and compilers and
+pinned to the exact `r-zig-base` build; nothing depends on it, r-zig and
+r-zig-toolchain included. It needs no group to use:
 
 ```bash
 pixi add r-zig-recommended
 ```
 
-R's tcltk package is the add-on `r-zig-tcltk` (build 13 on; win-arm64
-too from build 15, with conda-forge's Tk 8.6.13), pinned the same way
-and bringing conda-forge's `tk`:
+R's tcltk package is the add-on `r-zig-tcltk` (a package of its own
+since build 13; win-arm64 too from build 15), pinned the same way and
+bringing conda-forge's `tk` 8.6. r-zig brings it; beside r-zig-base
+alone:
 
 ```bash
 pixi add r-zig-tcltk
 ```
 
-Without it `capabilities("tcltk")` is still `TRUE` and `library(tcltk)`
+Without it `capabilities("tcltk")` is `FALSE` (from build 19 on; before
+it the answer was `TRUE` whatever was installed) and `library(tcltk)`
 says the package is not installed.
 
 Without a group, an install that needs it stops with a message naming the
@@ -249,8 +284,8 @@ the environment (`pixi shell`, `conda activate`) or start R with
   install. A pak session that checked before r-zig-compilers was
   installed keeps its answer: restart R.
 - pak checks for a compiler before every source package, R-only ones
-  too, so with `r-zig-slim` alone it installs no source package:
-  `install.packages()` does.
+  too, so with R alone (no r-zig-compilers) it installs no source
+  package: `install.packages()` does.
 - On Windows, Rtools is not needed: r-zig's build tools take its place.
   R puts the build tools first on `PATH`, in R and under `R CMD`,
   whatever `PATH` holds; set `R_CUSTOM_TOOLS_PATH` to use others (an
@@ -379,11 +414,13 @@ it.
 From build 16 on, R's own devices draw the generic families `sans`,
 `serif` and `mono` (and `sans-serif`, `monospace`) in the bundled
 Liberation Sans, Serif and Mono (zig-font-ttf-liberation, in
-`<prefix>/fonts/liberation`; not in the minimal variant), metric
+`<prefix>/fonts/liberation`; they come with the graphics add-on), metric
 twins of Arial, Times New Roman and Courier New, so a plot has the same
 text on every OS: the cairo devices (`png()`, `svg()`, `cairo_pdf()`,
 `type = "cairo"`), and on Windows `windowsFonts()` and the GDI devices
-(`windows()`, `png(type = "windows")`, `win.metafile()`). Packages that
+(`windows()`, `png(type = "windows")`, `win.metafile()`). Without the
+graphics add-on, Windows' own devices draw with the system's fonts.
+Packages that
 choose fonts themselves (ragg, svglite, systemfonts) keep the system's.
 `R_ZIG_SYSTEM_FONTS=1` (`true`, `yes`; any case) gives upstream R's
 families back. It is live in a session: `Sys.setenv()` and
@@ -422,7 +459,7 @@ Where is under `R_HOME` (`Library\lib\R` in a conda environment on
 Windows), and a name has `.exe` on Windows. The phases: build-r (R's
 build and its recommended packages), run-r (an R session), build-pkg (a
 package build). A group is the conda package and standalone archive of
-that name (`r-zig-<group>`; base is `r-zig-slim`); a conda package, a
+that name (`r-zig-<group>`; base is `r-zig-base`); a conda package, a
 PyPI wheel or an upstream archive is what the standalone tree copies or
 unpacks, where conda installs the package itself. The host rows are the
 host programs allowed on linux and macOS (W18-MS-D1 a).
@@ -572,7 +609,7 @@ licences in `<pkg>/rzig-bundled/`. The same binaries load in R from a
 conda env, in the r-zig wheel's R in a plain venv, and in R embedded in
 a Python from outside any conda env (ctypes, as rpy2 does), with no
 environment variable. Where a library of the same name is already
-loaded (an R with OpenMP has libomp), that one is used. Every r-zig R
+loaded (libomp, which R itself loads), that one is used. Every r-zig R
 names its per-user library (`R_LIBS_USER`) after its platform:
 `$XDG_DATA_HOME`, else `~/.local/share`, then `R/<platform>-zig/<x.y>`
 (`linux-64-zig`, `linux-aarch64-zig`, `osx-64-zig`, `osx-arm64-zig`,
@@ -620,11 +657,11 @@ packages' code side modules that it loads. It matches emscripten-forge's
 ABI (its 6x channel, Emscripten 6.0.8), so emscripten-forge's libraries
 and packages install beside it. Two conda packages:
 
-- `r-zig-slim` for the `emscripten-wasm32` subdir: R itself, to run under
+- `r-zig-base` for the `emscripten-wasm32` subdir: R itself, to run under
   node or in a browser page. Its dependency `emscripten-abi` comes from
   emscripten-forge's channel.
 - `r-zig-cross-emscripten-wasm32` for `linux-64`: the R that builds
-  packages for it, installed beside r-zig-slim's R in one environment
+  packages for it, installed beside r-zig-base's R in one environment
   (`lib/R-emscripten-wasm32`, launchers `bin/R-emscripten-wasm32` and
   `bin/Rscript-emscripten-wasm32`), with Emscripten and flang-zig-wasm32
   as dependencies.
@@ -636,7 +673,7 @@ node from conda-forge through `pixi exec`):
 pixi init r-wasm --platform emscripten-wasm32 -c https://prefix.dev/universe \
   -c conda-forge -c https://prefix.dev/emscripten-forge/6x
 cd r-wasm
-pixi add r-zig-slim
+pixi add r-zig-base
 R_HOME=$PWD/.pixi/envs/default/lib/R TZ=UTC pixi exec -s nodejs -- node --stack-size=8000 \
   .pixi/envs/default/lib/R/bin/exec/R.js --vanilla -e 'sessionInfo()'
 ```
@@ -684,24 +721,28 @@ pixi run -e pkg conda-package
 pixi run -e pkg conda-consume
 ```
 
-`conda-package` produces the packages,
-`dist/conda/<platform>/r-zig-slim-*.conda`, `r-zig-compilers-*.conda`,
+`conda-package` produces the packages in `dist/conda/<platform>/`,
+from one build of R: `r-zig-base-*.conda`, the add-ons
+`r-zig-graphics-*.conda`, `r-zig-translations-*.conda` and
+`r-zig-tcltk-*.conda`, `r-zig-<version>-*.conda` and
+`r-zig-base-*.conda` (both without files), `r-zig-compilers-*.conda`,
 `r-zig-build-tools-*.conda`, `r-zig-extras-*.conda`,
-`r-zig-toolchain-*.conda`, `r-zig-recommended-*.conda` and
-`r-zig-tcltk-*.conda`, via
+`r-zig-toolchain-*.conda` and `r-zig-recommended-*.conda`, via
 `rattler-build`, using this repo's own recipe (`recipe/recipe.yaml`), and
 tests each one in a fresh environment of its own. On linux-64 it builds
 `r-zig-cross-emscripten-wasm32` too, then the emscripten-wasm32
-`r-zig-slim` (`recipe/emscripten-wasm32/recipe.yaml`,
+`r-zig-base` (`recipe/emscripten-wasm32/recipe.yaml`,
 `dist/conda/emscripten-wasm32/`), whose host R is the linux-64
-r-zig-slim of the same run. Useful for testing a
+r-zig-base of the same run. Useful for testing a
 change to the build before publishing, or for producing a package for a
 platform not published upstream. Each run empties `dist/conda` first, so
 the previous run's packages do not survive it. `conda-consume` then
 installs them as a user does: a fresh pixi workspace from `dist/conda`,
-with `r-zig-slim` alone, with each group, with `r-zig-toolchain`,
-with `r-zig-recommended` and with `r-zig-tcltk`, each in an environment
-of its own, where it runs the recipe's tests through pixi's activation.
+with `r-zig-base` alone, with each add-on, with `r-zig`, with
+`r-zig-slim`, with each group, with `r-zig-toolchain` and with
+`r-zig-recommended`, each in an environment of its own, where it runs
+the recipe's tests through pixi's activation; then one environment gets
+the add-ons one at a time with `pixi add`.
 CI runs both on every `conda-package` leg, before the publish.
 
 ### Publish to your own channel
@@ -724,6 +765,7 @@ For iterating on the build itself rather than consuming a package:
 ```bash
 pixi run build         # zig build, no autoconf/make/gnuwin32 (first zig build fetch: R's sha256-pinned source, zigbuild/patches/ applied)
 pixi run verify-tree   # static checks of the installed tree (Makeconf, rpaths, floors)
+pixi run verify-addons # the add-ons: the table (zigbuild/addons.tsv) against the tree, then R on the base alone, with each add-on, and with add-ons added while it runs
 pixi run smoke         # quick sanity check
 pixi run check         # R's own regression suite
 pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, zip, pkgconf, cmake; Windows also busybox's sh and tools, cygpath, rzig as dlltool)
@@ -737,7 +779,11 @@ date, moved at each release); set
 The stress suite uses today's unless its `--cran` option (stress.yaml's
 `cran` input) names a date (stress/README.md).
 
-`build` installs `dist/<flavor>/R-<ver>-zig/`, the base that ships: R
+`build` installs `dist/r/R-<ver>-zig/`, the one R of the platform, built
+with everything (the default environment). The base and the add-ons that ship are
+cut from this tree by the add-on table, `zigbuild/addons.tsv`: its rows
+name the files of the graphics, translations and tcltk add-ons, and
+every other file is the base's. The tree has R
 and its libraries, with only rzig, the compiler front Makeconf names, and
 its link object (linux `dso_fini.o`, win-64 `cfguard.o`, win-arm64
 `clear_cache.o`) in
@@ -746,7 +792,7 @@ shim headers for libstdc++ (`.github/devdocs/CXX-STDLIB.md`). `toolchain` copies
 from the environment into `dist/toolchain/R-<ver>-zig/`, and upstream
 zig from PyPI's `ziglang` wheel into its `zig/`, each directory with its
 `SOURCES` (package, version, sha256, where its source is) and
-`LICENSES/`; one toolchain tree serves every flavor of the platform.
+`LICENSES/`; there is one toolchain tree per platform.
 Its `cmake/` comes from Kitware's cmake release archive for the
 platform, which the toolchain build fetches itself (network; zig's
 package cache keeps it).
@@ -755,18 +801,19 @@ For that `zig/`, `toolchain` downloads the wheel once per platform (about
 even for the tasks that use only the compile tree, which leaves `zig/`
 and `flang/` out; an offline machine needs that directory.
 `contract` compiles packages in a copy of the installed tree with the
-groups added, `build/compile-tree/<flavor>/R-<ver>-zig/`, as a user who
-extracted all four archives has it (see Standalone archives). The
-archives and their checks:
+groups added, `build/compile-tree/R-<ver>-zig/`, as a user who
+extracted the base, the add-ons and the three group archives has it (see
+Standalone archives). The archives and their checks:
 
 ```bash
+pixi run package             # the base archive and the three add-on archives
 pixi run package-toolchain   # the three group archives (runs toolchain first)
 pixi run verify-toolchain    # static checks of the toolchain tree (records, copies, closures)
-pixi run verify-package      # the base archive, then the five scenarios with the group archives
+pixi run verify-package      # the R archives, then the five scenarios with the group archives
 ```
 
 R's recommended packages have a tree of their own,
-`dist/recommended/<flavor>/R-<ver>-zig/`, never the R tree: `build`
+`dist/recommended/R-<ver>-zig/`, never the R tree: `build`
 leaves them out, and `recommended` installs them from the tarballs R's
 source carries, in the order of R's own makefile, with the compile
 tree's R (Matrix's makefile rules need the build-tools group's make).
@@ -779,39 +826,132 @@ pixi run verify-recommended    # static checks of the tree, then the packages' t
 pixi run package-recommended   # their archive (see Standalone archives)
 ```
 
-### Variants
+### Add-ons
 
-Three variants are available as pixi environments, on every OS:
-`default` (slim), `full` and `minimal`. One table in build.zig
-(`variantFeatures`) defines them, and the build stops when a vendored
-config disagrees with it:
+One R is built per platform, with everything the target can have
+(`targetFeatures` in build.zig; the build stops when a vendored config
+disagrees with it): the cairo devices with PNG, JPEG and TIFF, Tcl/Tk,
+translations (NLS), ICU, libdeflate, OpenMP inside R and for packages,
+and readline on linux and macOS. Before build 19 three variants (slim,
+full and minimal) were three builds, each with its own pixi environment.
 
-| Feature | slim (`default`) | full | minimal |
-|---|---|---|---|
-| cairo devices, `png()` | yes | yes | no |
-| `jpeg()`, `tiff()` | no | yes | no |
-| tcltk | no (conda: the `r-zig-tcltk` add-on) | yes | no |
-| translations (NLS) | no | yes | no |
-| ICU, libdeflate | yes | yes | no |
-| OpenMP for packages | yes | yes | no |
-| OpenMP inside R | yes | yes | no |
-| readline | no | unix only | no |
+What a user has is what is installed: the base, and three add-ons. An
+add-on is a set of files of that same build, which R finds when they are
+there; `capabilities()` answers from the installed files (r-zig's patch
+0028). The conda packages and the standalone archives are split the
+same way:
 
-readline is unix only: Windows R has its own console line editing.
-Memory profiling (`Rprofmem()`) is on in every Windows variant and off
-on unix, as in CRAN's R.
-OpenMP inside R on Windows differs from CRAN's R, which leaves it off
-there; r-zig links LLVM's libomp on every OS. On Windows, `jpeg()`,
-`tiff()` (and `png()` on minimal) give R's usual "no support" warning
-in a variant without that format. The record is
-`.github/devdocs/feat-win-variants/PLAN.md`. On Windows, R's cairo
-devices (`svg()`, `cairo_pdf()`, `cairo_ps()`, `type = "cairo"`) use a
-cairo that R's build compiles from source and links into winCairo.dll,
-the same on x86_64 and ARM; its licence texts are in
-`R_HOME/share/licenses/cairo`. `minimal` is the variant the macOS and
-Windows Python wheels wrap (Windows since build 13); the linux wheels
-wrap slim, with OpenMP (WHEEL-1, `.github/devdocs/b18-wheel-blas/PLAN.md`). minimal has no OpenMP: a
-Fortran `use omp_lib` compiles but does not link.
+| | what it brings | conda package | standalone archive (`.zip` on Windows) | `capabilities()` without it |
+|---|---|---|---|---|
+| the base | R, with ICU, libdeflate, libcurl, the translation code, readline (linux, macOS) and OpenMP; `pdf()` and `postscript()`; on Windows also `png()`, `jpeg()` and `tiff()` | `r-zig-base` | `R-<ver>-<platform>.tar.gz` | |
+| graphics | R's cairo module (`cairo.so`, Windows `winCairo.dll`): `svg()`, `cairo_pdf()`, `cairo_ps()` and `type = "cairo"`, on linux and macOS also `png()`, `jpeg()` and `tiff()`; the Liberation fonts and their fontconfig configuration | `r-zig-graphics` | `R-<ver>-<platform>-graphics.tar.gz` | linux, macOS: png, jpeg, tiff and cairo are `FALSE`. Windows: cairo is `FALSE`; png, jpeg and tiff stay `TRUE` |
+| translations | R's own message catalogs, `library/translations` | `r-zig-translations` | `R-<ver>-<platform>-translations.tar.gz` | NLS stays `TRUE`; R's messages are English |
+| tcltk | R's tcltk package, `library/tcltk`, and Tcl/Tk 8.6 (conda: conda-forge's `tk`; the archive holds Tcl/Tk's libraries and scripts) | `r-zig-tcltk` | `R-<ver>-<platform>-tcltk.tar.gz` | tcltk is `FALSE` |
+
+`r-zig` is the base with the three add-ons, `r-zig-slim` (kept for the
+environments that name it) the base with graphics, and the `r-zig`
+wheel the base with graphics too. R's recommended packages are no
+add-on: `r-zig-recommended` stays a package of its own, which nothing
+brings.
+
+- A device that needs the missing module stops with an error that names
+  the add-on: `png() needs R's cairo graphics module, which is not
+  installed (r-zig-graphics)`. `pdf()` and `postscript()` always work.
+- An add-on can be installed while R runs. After `pixi add
+  r-zig-graphics` or `pixi add r-zig-tcltk` in the environment of a
+  running session, `capabilities()` in that session says `TRUE`, and
+  the devices and `library(tcltk)` work; after `pixi remove` they are
+  gone again. R is not built a second time: the files are those of the
+  one build.
+- The translations take effect in a new session: a session that is
+  already running keeps its English messages. Packages show their own
+  translated messages with or without the add-on, since their catalogs
+  are in the packages.
+- A standalone add-on archive unpacks over the base, into the same
+  directory (Standalone archives), and carries the licence texts of
+  what it holds.
+- On Windows `png()`, `jpeg()` and `tiff()` are code in `grDevices.dll`,
+  so the base has them, and the graphics add-on brings the cairo devices
+  and the fonts. Without the fonts Windows' devices draw with the
+  system's font, so a plot's text looks different. R's cairo devices
+  there link libs-zig-pixi's static cairo and pango into winCairo.dll,
+  the same on x86_64 and ARM.
+- `jpeg()` writes with IJG's libjpeg (zig-libjpeg). The full variant
+  before build 19 used libjpeg-turbo, which is faster: a 3000 x 3000
+  plot took 0.36 s against 0.07 s in the prototype.
+- readline is unix only: Windows R has its own console line editing.
+  With GNU readline inside libR, the base on linux and macOS is
+  GPL-3.0-only (Licence). Memory profiling (`Rprofmem()`) is on on
+  Windows and off on unix, as in CRAN's R.
+
+Two checks hold this, on every platform the build runs on. `pixi run
+verify-addons` cuts the built tree by the table (`zigbuild/addons.tsv`)
+and runs R on the base alone, with each add-on put in and taken away
+again, with the add-ons' files arriving while one R session runs, and
+with all of them. `pixi run -e pkg conda-consume` does the same with the
+conda packages: an environment that has only `r-zig-base` gets
+`pixi add r-zig-graphics`, `r-zig-translations` and `r-zig-tcltk`, then
+`pixi remove r-zig-graphics`, and `capabilities()` follows each step.
+The record is `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`
+(what was run where) and `PLAN.md` there (the decisions RC-D4 to
+RC-D11).
+
+Sizes of build 19's files as the development hosts built them, in MiB
+(the archives are `.tar.gz`, `.zip` on Windows; Windows' base holds
+`Library/zig-libs`, the static libraries packages compile against):
+
+| | linux-64 | osx-arm64 | osx-64 | win-64 |
+|---|---|---|---|---|
+| the base archive | 39.5 | 39.3 | 39.9 | 91.5 |
+| the graphics archive | 5.3 | 6.6 | 6.8 | 4.5 |
+| the translations archive | 3.0 | 3.0 | 3.0 | 3.2 |
+| the tcltk archive | 3.7 | 2.6 | 2.7 | 3.5 |
+| the `r-zig` wheel (base and graphics) | 45.4 | 46.4 | 47.3 | 93.6 |
+
+The conda packages on linux-64: `r-zig-base` 31.8, `r-zig-graphics`
+2.7, `r-zig-translations` 1.5, `r-zig-tcltk` 0.3 (Tcl/Tk itself is
+conda-forge's `tk`). Build 18's `r-zig-slim` was 34.8.
+
+#### OpenMP beside another runtime
+
+R links LLVM's libomp on every OS, inside R and for packages (CRAN's R
+leaves OpenMP inside R off on Windows). It is in the base, so every
+channel has it, the macOS and Windows wheels too from build 19 on.
+
+R's libomp is flang-pixi's `llvm-openmp` build `zig_*_6`, which is built
+to run beside another OpenMP runtime in the same process: on macOS it
+exports no C++ symbol, and on every OS it does not register itself for
+the process. A second LLVM libomp in one process aborted with
+`OMP: Error #15` or crashed for those two reasons. So R embedded in a
+Python process that also loads torch, scikit-learn or MKL runs its
+OpenMP code, and packages such as data.table run threaded there; each
+runtime keeps its own thread pool. What was tested (the prototype:
+RC-F11, RC-F13, RC-F21; flang-pixi's `zig_*_6` packages: RC-I24,
+RC-I26, RC-I28, RC-I30 in `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`;
+"the wheel test" is `pixi run -e wheel wheel-omp-test`, R through rpy2
+and the other runtime in one Python process, both load orders):
+
+- osx-arm64: torch, scikit-learn and threaded data.table in one process,
+  six load orders, and with `mclapply()` forks (the prototype); the
+  wheel test beside torch.
+- osx-64: the wheel test beside scikit-learn (PyPI has no torch there).
+- linux-64: torch (which brings libgomp), MKL's libiomp5 and libgomp
+  (the prototype); the wheel test beside MKL.
+- win-64: MKL's libiomp5md.dll and conda-forge's libomp.dll beside the
+  `zig_*_6` libomp.dll, both load orders, 20 of 20 runs; the wheel test
+  beside MKL.
+- win-arm64: conda-forge's libomp.dll beside the `zig_*_6` libomp.dll,
+  both load orders, 10 of 10 runs (MKL has no build there).
+
+On linux one case has a single runtime at work: when the other runtime
+is already in the process's global symbol scope as R loads (MKL through
+`mkl_rt` puts libiomp5 there), the dynamic linker binds R's OpenMP calls
+to it, and R's regions run on that runtime's threads. That is ELF's
+lookup order, and it ran correctly before `zig_*_6` too.
+
+Not tested: two runtimes in one process on linux-aarch64 (pip installs
+no second LLVM or Intel runtime there, and the wheel test skips, as on
+win-arm64), and torch itself on Windows.
 
 ### BLAS: R's own, OpenBLAS, Accelerate or any other
 
@@ -836,7 +976,7 @@ rebuilt and no file is replaced (b16 T7).
 pixi add libopenblas                 # conda, pixi: OpenBLAS into the env
 R_ZIG_BLAS=openblas Rscript -e 'sessionInfo()'
 echo 'R_ZIG_BLAS=openblas' >> "$(Rscript -e 'cat(R.home("etc"))')/Renviron.site"
-pixi run -e openblas smoke           # this repo: the slim tree with OpenBLAS
+pixi run -e openblas smoke           # this repo: the R tree with OpenBLAS
 ```
 
 `sessionInfo()` names the file that serves the BLAS and, when a
@@ -908,23 +1048,24 @@ environment, without `ZIG_BIN`. `wheel-test` always compiles with the
 
 ### Build R as Python wheels
 
-The wheels wrap slim on linux (OpenMP on) and minimal on macOS and
-Windows (`[feature.wheel]` sets `R_BUILD_VARIANT`; make-wheel.py's
-`WHEEL_VARIANT`). On linux drop the `-e minimal` below:
+One `r-zig` wheel per platform, the same on every OS: the base and the
+graphics add-on, which is the one R tree without the files of the
+translations and tcltk add-ons, with OpenMP on:
 
 ```bash
-pixi run -e minimal build              # the installed tree, libraries vendored
-pixi run -e minimal verify-tree        # its static checks
-pixi run -e minimal package-toolchain  # the toolchain tree and its three group archives
-pixi run -e minimal recommended        # R's 15 recommended packages for this flavor
-pixi run -e minimal verify-package     # archive the tree, check the archives relocated
-pixi run -e wheel wheel                # -> dist/wheel/r_zig{,_compilers,_build_tools,_extras,_toolchain,_recommended}-4.6.2.post15-*.whl
+pixi run build                         # the installed tree, libraries vendored
+pixi run verify-tree                   # its static checks
+pixi run package-toolchain             # the toolchain tree and its three group archives
+pixi run recommended                   # R's 15 recommended packages
+pixi run verify-package                # archive the tree, check the archives relocated
+pixi run -e wheel wheel                # -> dist/wheel/r_zig{,_compilers,_build_tools,_extras,_toolchain,_recommended}-4.6.2.post19-*.whl
 pixi run -e wheel wheel-test           # pip-install them into fresh venvs, a group at a time, and use them
+pixi run -e wheel wheel-omp-test       # R's OpenMP beside MKL's or torch's in one Python process
 ```
 
 `wheel` takes the build tools for `r-zig-build-tools` from the toolchain
 tree (`pixi run toolchain`, which `package-toolchain` runs)
-and the recommended packages from `dist/recommended/<variant>/R-<ver>-zig`
+and the recommended packages from `dist/recommended/R-<ver>-zig`
 (`pixi run recommended`); it stops, naming the task, when
 either is missing.
 
@@ -934,14 +1075,16 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 
 | wheel | holds | requires | conda package |
 |---|---|---|---|
-| `r-zig` | the relocatable R tree (linux: `slim`, with libomp; macOS, Windows: `minimal`), rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-slim (linux: the same profile; elsewhere minimal) |
-| `r-zig-compilers` | linux: libstdc++'s C++ headers and llvm-openmp's headers (omp.h); else nothing | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
+| `r-zig` | the relocatable R tree, the base and the graphics add-on, with libomp; rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-base and r-zig-graphics (what r-zig-slim brings) |
+| `r-zig-compilers` | llvm-openmp's headers (omp.h; Windows also libomp.lib), on linux also libstdc++'s C++ headers | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
 | `r-zig-build-tools` | unix: GNU make and zip, and pkgconf for `R CMD`; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf, rzig as dlltool) | `r-zig` | r-zig-build-tools |
 | `r-zig-extras` | nothing | `r-zig`, PyPI `cmake>=4.4,<4.5` | r-zig-extras |
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
-| `r-zig-recommended` | R's 15 recommended packages, built for the wheel's variant | `r-zig` | r-zig-recommended |
+| `r-zig-recommended` | R's 15 recommended packages | `r-zig` | r-zig-recommended |
 
-No wheel: r-zig-tcltk (neither wheel profile has Tcl/Tk).
+No wheel: r-zig-tcltk and r-zig-translations. The wheel's R says
+`FALSE` for `capabilities("tcltk")` and speaks English (Add-ons); the
+conda packages and the standalone archives have both.
 
 `r-zig` (import name `r_zig`) installs packages that need no compiling.
 r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)
@@ -957,7 +1100,7 @@ start (not with `--vanilla`), so a configure script or
 `Sys.which("cmake")` finds it with no setup.
 
 Every wheel of one build has the version `<R version>.post<build>`
-(4.6.2.post15 is build 15 of R 4.6.2, the conda build number) and
+(4.6.2.post19 is build 19 of R 4.6.2, the conda build number) and
 requires the others exactly (`==`). Upgrade them together:
 `pip install -U r-zig-toolchain` (and `r-zig-recommended` when
 installed); `pip install -U r-zig` alone leaves the groups at the old
@@ -986,7 +1129,9 @@ A front end that embeds R (littler, RInside, Rserve's executable,
 rpy2's API mode) links with `R CMD config --cppflags` and `--ldflags`,
 on every channel: Makeconf's `LIBS` names only the C library's own
 libraries (`-lm -ldl -lrt -lpthread` on linux, `-ldl -lm` on macOS,
-`-lm` on Windows), since libR names its own (b15-wheel F46). With the
+`-lm` on Windows), since libR names its own (b15-wheel F46). The flags
+hold no `-fopenmp` (build 19): libR links its OpenMP runtime itself, and
+with the flag Apple's clang stops and a host gcc adds libgomp. With the
 wheel, `pkg-config --cflags --libs libR` works too, with
 `PKG_CONFIG_PATH=<site-packages>/r_zig/R/lib/pkgconfig` (linux,
 macOS). R's headers need a C compiler that takes C23's enum base types
@@ -1001,49 +1146,54 @@ it static). On linux C++ uses gcc's libstdc++: the headers come with
 r-zig-compilers, and packages need R's lib/libstdc++.so.6, which libR
 loads (`.github/devdocs/CXX-STDLIB.md`). On linux, r-zig with ziglang
 alone compiles C but not C++. Linux
-wheels are `manylinux2014` (glibc 2.17). OpenMP: the linux wheels
-have it (`$(SHLIB_OPENMP_CFLAGS)` packages such as data.table run
-threaded with the wheel's libomp); the macOS and Windows wheels have
-none, so such packages build single-threaded (macOS: a second LLVM
-libomp next to torch's or scikit-learn's aborts or crashes an embedding
-Python process; `.github/devdocs/b18-wheel-blas/PLAN.md`, WHEEL-1). PyPI has no Fortran compiler:
+wheels are `manylinux2014` (glibc 2.17). OpenMP: every wheel has it
+(`$(SHLIB_OPENMP_CFLAGS)` packages such as data.table run threaded with
+the wheel's libomp), on macOS and Windows too from build 19 on: R's
+libomp runs beside torch's or scikit-learn's own in one Python process
+(Add-ons, "OpenMP beside another runtime"; before build 19 those wheels
+had no OpenMP, `.github/devdocs/b18-wheel-blas/PLAN.md`, WHEEL-1). PyPI has no Fortran compiler:
 packages with Fortran sources need LLVM
 `flang` on PATH, and R's FC, rzig's `zig-fc`, stops with a message when
 there is none. pip leaves ziglang installed when the groups are
 uninstalled, and rzig still finds it; uninstall ziglang too for R alone.
-Details: `.github/devdocs/feat-wheel-minimal/PLAN.md`.
+Details: `.github/devdocs/feat-wheel-minimal/PLAN.md` (the wheels' first
+design) and `.github/devdocs/runtime-capabilities/PLAN.md` (RC-D8, one
+wheel on every OS).
 
 ### Standalone archives
 
 R also comes as plain archives that need nothing installed first: no
-conda, pixi or Python. Five kinds, `.tar.gz` (Windows `.zip`) but the
+conda, pixi or Python. Six kinds, `.tar.gz` (Windows `.zip`) but the
 compilers group, `.tar.xz` on every platform, each with a `.sha256`
 beside it:
 
-- **The base**, one per flavor and platform:
-  `R-<ver>-<flavor>-<platform>.tar.gz`, for example
-  `R-4.6.2-slim-linux-64.tar.gz`. R alone, with its libraries: it runs R,
-  installs packages that need no compiling and answers `R CMD config`.
-  A release has three flavors: `slim` (the conda package's features,
-  without Tcl/Tk), `minimal` (no OpenMP, ICU, cairo or libdeflate: the
-  wheel's R) and `full` (slim plus Tcl/Tk, readline, NLS, JPEG and
-  TIFF).
-  Its
+- **The base**, one per platform: `R-<ver>-<platform>.tar.gz`, for
+  example `R-4.6.2-linux-64.tar.gz`. R alone, with its libraries: it
+  runs R, installs packages that need no compiling and answers
+  `R CMD config`. It is the one R tree without the add-ons' files, what
+  the conda package `r-zig-base` holds: with ICU, libdeflate, readline
+  (linux, macOS) and OpenMP; on linux and macOS without `png()` (the
+  Add-ons table). Its
   `R_HOME/bin/toolchain` holds only rzig, the compiler front R's
   Makeconf names, and the object rzig adds to links (linux
   `dso_fini.o`, win-64 `cfguard.o`, win-arm64 `clear_cache.o`), plus on
-  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig). Each
-  flavor has the same features
-  on every OS, except where the Variants table says otherwise
-  (readline, memory profiling).
+  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig).
+- **The add-ons**, three per platform:
+  `R-<ver>-<platform>-graphics.tar.gz`, `-translations.tar.gz` and
+  `-tcltk.tar.gz` (`.zip` on Windows). Each holds the files of one
+  add-on and unpacks over the base (the Add-ons table says what each
+  brings). The graphics archive has the fonts and their fontconfig
+  configuration beside the cairo module, and the tcltk archive Tcl/Tk's
+  own libraries and scripts (on linux with the X11 libraries Tk needs),
+  which a conda environment gets from the add-on package's dependencies.
+  The base with all three is the R that `pixi add r-zig` installs.
 - **The compilers group**, one per platform:
   `R-<ver>-<platform>-compilers.tar.xz`, about 95 MB (linux-64). It
   holds zig 0.17 (PyPI's `ziglang` build, which is the ziglang.org
   release), flang 23.1.5 (flang-pixi's flang-zig and flang-rt-zig, the
   compiler R's own Fortran was built with: the driver, its runtime and
   the intrinsic modules) and OpenMP's headers (Windows also
-  `libomp.lib`), which the `minimal` flavor, built without OpenMP, leaves
-  alone. `ZIG_BIN` still overrides the group's zig. Run Fortran through
+  `libomp.lib`). `ZIG_BIN` still overrides the group's zig. Run Fortran through
   zig-fc (`R CMD config FC`): the bare `toolchain/flang/bin/flang` needs
   `-fintrinsic-modules-path` with the target's directory under
   `toolchain/flang/lib/clang/23/finclude/flang/` (Windows has two, with
@@ -1074,15 +1224,15 @@ beside it:
   cmake needs only glibc (2.17 on x86_64, 2.28 on aarch64); macOS has
   Kitware's universal binary (macOS 11 and later); Windows' loads only
   system DLLs.
-- **The recommended packages**, one per flavor and platform:
-  `R-<ver>-<flavor>-<platform>-recommended.tar.gz` (`.zip` on Windows,
-  about 25 MB for linux-64 slim): R's 15 recommended packages under
-  `R_HOME/library/`, compiled with that flavor's R (mgcv links OpenMP,
-  which the `minimal` base has not, so the flavor is in the name).
-  Extracted over the base, they need no group.
+- **The recommended packages**, one per platform:
+  `R-<ver>-<platform>-recommended.tar.gz` (`.zip` on Windows): R's 15
+  recommended packages under `R_HOME/library/`, compiled with the
+  platform's one R. Extracted over the base, they need no group and no
+  add-on.
 
-Every archive has the same top directory, `R-<ver>-zig/`; the
-recommended packages' files sit under its `R_HOME/library/`, and a group
+Every archive has the same top directory, `R-<ver>-zig/`; an add-on's
+files sit where the one R tree has them, the
+recommended packages' files under its `R_HOME/library/`, and a group
 archive's under its `R_HOME/bin/toolchain/`, each directory
 with `SOURCES` (the package each file comes from, a conda-forge package,
 for `flang/` flang-pixi's packages on prefix.dev's `universe` channel,
@@ -1092,17 +1242,20 @@ Extract the ones you need into one directory; no file is in two of
 them:
 
 ```bash
-sha256sum -c R-4.6.2-slim-linux-64.tar.gz.sha256
-tar -xzf R-4.6.2-slim-linux-64.tar.gz           # R-4.6.2-zig/
+sha256sum -c R-4.6.2-linux-64.tar.gz.sha256
+tar -xzf R-4.6.2-linux-64.tar.gz                # R-4.6.2-zig/
+tar -xzf R-4.6.2-linux-64-graphics.tar.gz       # + R-4.6.2-zig/lib/R/library/grDevices/libs/cairo.so, fonts/, etc/fonts/
+tar -xzf R-4.6.2-linux-64-translations.tar.gz   # + R-4.6.2-zig/lib/R/library/translations/
+tar -xzf R-4.6.2-linux-64-tcltk.tar.gz          # + R-4.6.2-zig/lib/R/library/tcltk/ and Tcl/Tk in R-4.6.2-zig/lib/
 tar -xJf R-4.6.2-linux-64-compilers.tar.xz      # + R-4.6.2-zig/lib/R/bin/toolchain/zig/, flang/, openmp/ and (linux) libstdcxx/
 tar -xzf R-4.6.2-linux-64-build-tools.tar.gz    # + R-4.6.2-zig/lib/R/bin/toolchain/usr/bin/make
 tar -xzf R-4.6.2-linux-64-extras.tar.gz         # + R-4.6.2-zig/lib/R/bin/toolchain/cmake/
-tar -xzf R-4.6.2-slim-linux-64-recommended.tar.gz  # + R-4.6.2-zig/lib/R/library/{MASS,Matrix,...}/
+tar -xzf R-4.6.2-linux-64-recommended.tar.gz    # + R-4.6.2-zig/lib/R/library/{MASS,Matrix,...}/
 R-4.6.2-zig/bin/Rscript -e 'R.version.string'
 # Windows: R-4.6.2-win-64-build-tools.zip + R-4.6.2-zig\Library\lib\R\bin\toolchain\usr\bin\ (sh, make, ...) and etc\
 ```
 
-On macOS, `tar -xf` extracts all five, the `.tar.xz` too. On Windows,
+On macOS, `tar -xf` extracts every kind, the `.tar.xz` too. On Windows,
 `tar -xf` extracts the `.zip` files the same way, and R is
 `R-4.6.2-zig\Library\lib\R\bin\x64\Rscript.exe` (Windows on ARM:
 `bin\Rscript.exe`, R has no sub-architecture there). Once the base is
@@ -1114,18 +1267,16 @@ R-4.6.2-zig\Library\lib\R\bin\x64\Rscript.exe -e "untar('R-4.6.2-win-64-compiler
 ```
 
 System32's `tar -xf` extracts it too where `tar --version` lists liblzma
-(Windows 11's current builds; Windows 10's `tar.exe` has none). Use one
-directory per flavor: the bases and the recommended packages share the
-top directory, and the groups serve every flavor of their platform.
+(Windows 11's current builds; Windows 10's `tar.exe` has none).
 When a compile misses a group,
 rzig's message says which archive to extract or what to put on `PATH`.
 
-`pixi run package` makes the base archive of the environment's flavor,
-`pixi run package-toolchain` the group archives and `pixi run
+`pixi run package` makes the base archive and the three add-on
+archives, `pixi run package-toolchain` the group archives and `pixi run
 package-recommended` the recommended packages' archive, in `dist/`. CI
-makes all of them on the full tier's legs: the bases and the
-recommended archives of slim, minimal and full, which it keeps 30 days
-from a dispatch (7 from other runs), and the group archives (30 days).
+makes all of them: the base, add-on and recommended archives, which it
+keeps 30 days from a dispatch (7 from other runs), and the group
+archives (30 days).
 Each release from build 15 on publishes them on the GitHub Release
 `v<R version>-<build>` (for example `v4.6.2-15`), with `SHA256SUMS`, an
 attestation of every archive and wheel, and the source of every GPL,
@@ -1138,15 +1289,15 @@ Once a release is published (none is yet), with curl and the
 [GitHub CLI](https://cli.github.com) for the attestation:
 
 ```bash
-v=4.6.2; n=15; url=https://github.com/luciorq/r-zig-pixi/releases/download/v$v-$n
-curl -LO $url/R-$v-slim-linux-64.tar.gz -LO $url/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c R-$v-slim-osx-arm64.tar.gz.sha256
-gh attestation verify R-$v-slim-linux-64.tar.gz -R luciorq/r-zig-pixi \
+v=4.6.2; n=19; url=https://github.com/luciorq/r-zig-pixi/releases/download/v$v-$n
+curl -LO $url/R-$v-linux-64.tar.gz -LO $url/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c R-$v-osx-arm64.tar.gz.sha256
+gh attestation verify R-$v-linux-64.tar.gz -R luciorq/r-zig-pixi \
   --signer-workflow luciorq/r-zig-pixi/.github/workflows/release.yaml
 ```
 
 Windows (cmd): `curl -LO` the `.zip` and its `.sha256`, compare
-`certutil -hashfile R-4.6.2-slim-win-64.zip SHA256` with it, then
+`certutil -hashfile R-4.6.2-win-64.zip SHA256` with it, then
 `tar -xf`. The `.sha256` files and `SHA256SUMS` are checksums; the
 archives, wheels and sources are attested.
 
@@ -1194,7 +1345,7 @@ The facts behind these are in `.github/devdocs/b15-release/PLAN.md`
 The Linux build targets glibc 2.17 by default (both the R build itself
 and the package-compilation toolchain it ships), so binaries — and any
 CRAN package compiled against them — run on considerably older
-distributions than the build machine, without a separate build variant.
+distributions than the build machine, without a separate build.
 
 ### The platform packages are compiled for
 
@@ -1245,7 +1396,7 @@ directory of certificates together:
 
 - the file: `SSL_CERT_FILE`, else R's environment's `ssl/cacert.pem`
   (`R_ZIG_CA_BUNDLE`, set in `etc/Renviron`; in a conda env the
-  `ca-certificates` package, a run dependency of r-zig-slim), else the
+  `ca-certificates` package, a run dependency of r-zig-base), else the
   system bundle (`/etc/ssl/certs/ca-certificates.crt` and the other
   distributions' names);
 - the directory: `SSL_CERT_DIR`, else the system's
@@ -1336,16 +1487,16 @@ gone: linux C++ is zig's libc++, libstdc++ only under `R_ZIG_ENV_LIBS`.
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain
 groups, once per platform), `build` (ubuntu-latest,
 ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest,
-windows-11-arm × slim/full/minimal, plus openblas on all but
-windows-11-arm;
+windows-11-arm: the one R of each platform, the `default` environment,
+plus openblas on all but windows-11-arm;
 the same steps in the same order on
 every OS, on the installed tree, which is the tree the standalone base
-archive packs), and `conda-package` for all six subdirs (linux-64,
+and add-on archives are cut from), and `conda-package` for all six
+subdirs (linux-64,
 linux-aarch64, osx-arm64, osx-64, win-64, win-arm64; it builds
 r-zig-recommended, and the linux-64 leg r-zig-cross-emscripten-wasm32
-and the emscripten-wasm32 r-zig-slim, a seventh subdir; and the build legs build and verify R's recommended
-packages too: every `minimal` leg, and in the full tier the `default`
-and `full` legs). Publishing to the `universe`
+and the emscripten-wasm32 r-zig-base, a seventh subdir; and in the full tier the `default` legs build and
+verify R's recommended packages too, and make the wheels). Publishing to the `universe`
 channel on prefix.dev (OIDC trusted publishing) happens only in a
 dispatch of `build.yaml` on `main`, once, in the `conda-publish` job
 after all six `conda-package` legs passed (seven subdirs: the linux-64
@@ -1363,15 +1514,15 @@ skips the rest (`.github/workflows/changes.yaml`).
 
 Two tiers (build 16, `.github/devdocs/b16-ci/PLAN.md`). Every pull
 request push and every push to `main` runs the push tier: the
-`toolchain` job and `default` on all six platforms, and `minimal` on
-linux-64 (13 jobs), all built with upstream zig, the ziglang.org release
+`toolchain` job and `default` on all six platforms (12 jobs), all built
+with upstream zig, the ziglang.org release
 (PyPI's `ziglang`, `pixi run fetch-zig`), which the toolchain groups and
 the wheels ship. The full tier runs on a pull request labelled `full-ci`
 (when the label is added, then on every push while it stays) and on a
 manual dispatch (`pixi run ci-trigger` for main, `gh workflow run
-build.yaml --ref <branch>` for a branch): all 23 legs (`default`,
-`full` and `minimal` on all six, `openblas`, the BLAS provider check,
-on all but windows-11-arm), `conda-package` and `wasm` (linux-64: the
+build.yaml --ref <branch>` for a branch): all 11 legs (`default` on
+all six, `openblas`, the BLAS provider check, on all but
+windows-11-arm), `conda-package` and `wasm` (linux-64: the
 emscripten-wasm32 R, its cross R and their tests, `scripts/wasm-build.sh`);
 on the same label the
 `conda-zig` workflow builds `default` on all six with conda-forge's zig
@@ -1389,14 +1540,14 @@ the tree (`verify-toolchain`) and uploads the archives as the artifact
 `conda-zig`'s without `-upstream`). Every build
 leg downloads its platform's archives first and unpacks them
 (`unpack-toolchain`), so `contract` compiles in the compile tree. The
-packaging legs (`default`, `minimal` and `full`) run `verify-package`: the base archive, then the five scenarios with the
+`default` legs run `verify-package`: the base archive, then the five scenarios with the
 downloaded group archives (the base alone, with the recommended
 packages' archive over it when the leg made one; with the compilers
 group; with the build-tools group; with the extras group; and the
 archives extracted by the OS's own tools into a non-ASCII path, used,
-then moved). They upload the base archive and the recommended
-packages' archive as `standalone-<env>-<runner>-upstream` (for example
-`standalone-default-macos-latest-upstream`). The base and recommended archives
+then moved). They upload the base archive, the add-on archives and
+the recommended packages' archive as `standalone-<env>-<runner>-upstream` (for example
+`standalone-default-macos-latest-upstream`). The base, add-on and recommended archives
 are kept 30 days from a dispatch (a release takes them from that run)
 and 7 days from other runs, the group archives 30; a release
 (release.yaml) publishes them. A platform whose `toolchain` leg fails
@@ -1408,7 +1559,7 @@ times (the Windows `.zip` too: `zigbuild/tools/ziptime.zig` sets its
 entries' times after zip, and the tree is never touched), the wheels'
 and the `Built:` time of R's base packages come from the commit, not
 the clock. Two runs of one commit give the same group archives, and
-one tree zipped twice the same bytes. The base and recommended archives
+one tree zipped twice the same bytes. The base, add-on and recommended archives
 (and the r-zig and r-zig-recommended wheels made from those trees)
 still differ between two builds: R keeps clock times in methods' and
 tools' databases, and R CMD INSTALL's `Built:` and temporary paths in
@@ -1482,3 +1633,9 @@ the patches to R in `zigbuild/patches/`, r-zig's patches to busybox-w32 in
 GNU make in `zigbuild/make/patches/` (make's GPL-3.0-or-later) and the bundled
 third-party components keep their own licences. See the scope note in
 `LICENSE`.
+
+The R that ships for linux and macOS has GNU readline inside libR, so
+the base there (`r-zig-base`, the base archive, the `r-zig` wheel) is
+GPL-3.0-only. Windows' base has no readline and keeps R's
+GPL-2.0-only OR GPL-3.0-only (`.github/devdocs/runtime-capabilities/PLAN.md`,
+RC-D7).

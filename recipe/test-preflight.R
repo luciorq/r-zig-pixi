@@ -1,4 +1,4 @@
-## r-zig-slim alone (the r-zig wheel alone too, wheel-test.sh): rzig is
+## r-zig-base alone (the r-zig wheel alone too, wheel-test.sh): rzig is
 ## in the base (feat-standalone-toolchain B19, phase 4). An R-only package installs; one with
 ## compiled code stops in the preflight (patch 0009) with rzig's text,
 ## which names r-zig-compilers, and installs nothing; R CMD SHLIB stops

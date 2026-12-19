@@ -5,7 +5,7 @@
 //! carry the series. std only: build.zig imports it too.
 //!
 //! The stamp, <src-dir>/.r-zig-patches, says what the tree carries:
-//! - empty: pristine (fetch writes it after extracting, recipe/build.sh
+//! - empty: pristine (fetch writes it after extracting, conda-stage
 //!   after rattler-build's extraction);
 //! - the series' text (`Series.stamp`): the series is applied;
 //! - anything else, or no stamp: another series, a tree patched in place

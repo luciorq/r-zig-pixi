@@ -46,9 +46,6 @@ pub const Opts = struct {
     src: LazyPath,
     /// the build environment
     conda: []const u8,
-    /// -Dvariant named full or minimal: a wasm target has one set (S11-D8);
-    /// slim, the default that scripts/zig-build.sh always passes, is that set
-    variant_other: bool,
     /// R's version (build.zig's r_version), which the host tree must have too
     r_version: []const u8,
     /// the repository's root, absolute (build.zig's buildRoot)
@@ -188,10 +185,6 @@ pub fn build(b: *std.Build, io: std.Io, t: *const targets.Target, o: Opts) !void
         return error.MissingHostR;
     };
     const target_prefix_opt = b.option([]const u8, "target-prefix", "The emscripten-wasm32 environment of the libraries R links (a wasm target's R; `zig build cross-r` needs none)");
-    if (o.variant_other) {
-        std.debug.print("error: {s} has one configuration (zigbuild/config/{s}): no -Dvariant=full or minimal\n", .{ t.subdir, t.config });
-        return error.NoVariants;
-    }
     try checkHostR(b, io, host_r, o.r_version);
 
     const config_dir = b.fmt("zigbuild/config/{s}", .{t.config});
@@ -203,6 +196,9 @@ pub fn build(b: *std.Build, io: std.Io, t: *const targets.Target, o: Opts) !void
     }) });
     // the Built rewrite, rzig's (cross-install's too, S11-D16)
     tree_exe.root_module.addImport("rzig_built", b.createModule(.{ .root_source_file = b.path("zigbuild/tools/rzig/built.zig") }));
+    // the add-on table: wasm-tree leaves the add-ons' files out
+    tree_exe.root_module.addImport("addons", b.createModule(.{ .root_source_file = b.path("zigbuild/tools/addons.zig") }));
+    tree_exe.root_module.addAnonymousImport("addons_tsv", .{ .root_source_file = b.path("zigbuild/addons.tsv") });
     try crossR(b, t, o, host_r, tree_exe, config_dir);
 
     // The wasm R itself needs the target's libraries; without them only
@@ -385,9 +381,8 @@ pub fn build(b: *std.Build, io: std.Io, t: *const targets.Target, o: Opts) !void
     tree.addDirectoryArg(.{ .cwd_relative = host_r });
     const tree_out = tree.addOutputDirectoryArg("R");
     tree.addArgs(&.{ b.fmt("{s}/bin/Rscript", .{host_r}), "wasm32-unknown-emscripten" });
-    // R's own packages: the base ones and translations
+    // R's own packages (wasm-tree leaves the add-ons' out: tcltk)
     tree.addArgs(&rspec.pkgs_base);
-    tree.addArg("translations");
     // Its input is a directory outside the build, which zig's cache knows
     // by its path only: a new host R at the same path must give a new tree
     tree.has_side_effects = true;
@@ -468,23 +463,6 @@ pub fn build(b: *std.Build, io: std.Io, t: *const targets.Target, o: Opts) !void
 /// target's Rconfig.h; etc/Rcmd_environ from this record (environ.zig:
 /// the target's zig-libs directory, its Rust triple). It needs no
 /// Emscripten and no target libraries: those are the package build's.
-/// The cross R's base packages: R's, without tcltk. The cross R loads no
-/// package's code while it builds one (`--libs-only --no-test-load`);
-/// tcltk's library links Tcl/Tk, which r-zig-slim does not bring (it is
-/// r-zig-tcltk's), and the host's tcltk.so is in the conda build's prefix
-/// when the cross R is installed (S11-F34).
-const cross_pkgs = blk: {
-    var out: [rspec.pkgs_base.len - 1][]const u8 = undefined;
-    var n: usize = 0;
-    for (rspec.pkgs_base) |p| {
-        if (std.mem.eql(u8, p, "tcltk")) continue;
-        out[n] = p;
-        n += 1;
-    }
-    if (n != out.len) @compileError("rspec.pkgs_base has no tcltk");
-    break :blk out;
-};
-
 fn crossR(b: *std.Build, t: *const targets.Target, o: Opts, host_r: []const u8, tree_exe: *std.Build.Step.Compile, config_dir: []const u8) !void {
     const step = b.step("cross-r", "Install the cross R: linux-64's R with an rzig and the facts of this target, beside the prefix's R, to build packages for the target");
     const xhome = b.fmt("{s}{s}", .{ targets.cross_rhome_prefix, t.subdir });
@@ -501,8 +479,12 @@ fn crossR(b: *std.Build, t: *const targets.Target, o: Opts, host_r: []const u8, 
     const cross_bin = cross.addOutputDirectoryArg("bin");
     cross.addDirectoryArg(b.path("zigbuild/launchers"));
     cross.addArgs(&.{ xhome, t.subdir, "wasm32-unknown-emscripten" });
-    cross.addArgs(&cross_pkgs);
-    cross.addArg("translations");
+    // R's own packages; wasm-tree leaves the add-ons' files out (the
+    // cairo device, the message catalogs, tcltk: the cross R loads no
+    // package's code while it builds one, `--libs-only --no-test-load`,
+    // and their libraries link what r-zig-base does not bring; S11-F34,
+    // runtime-capabilities RC-D30)
+    cross.addArgs(&rspec.pkgs_base);
     cross.has_side_effects = true;
     step.dependOn(&b.addInstallDirectory(.{ .source_dir = cross_out, .install_dir = .prefix, .install_subdir = xhome }).step);
     step.dependOn(&b.addInstallDirectory(.{ .source_dir = cross_bin, .install_dir = .prefix, .install_subdir = "bin" }).step);

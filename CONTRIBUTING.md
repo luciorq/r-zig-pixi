@@ -12,7 +12,8 @@ Open an issue with the "A package does not build" form. It asks for:
   Bioconductor, a repository URL);
 - your platform (`R.version$platform`) and how you installed r-zig
   (conda packages, wheels, a standalone archive), with the build number
-  (`R.version.string` and, for conda, `pixi list r-zig-slim`);
+  (`R.version.string` and, for conda, `pixi list r-zig-base`; before
+  build 19, `pixi list r-zig-slim`);
 - the first error of the install log, and the log itself;
 - what `R CMD config CC` prints.
 

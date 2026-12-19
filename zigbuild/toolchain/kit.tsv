@@ -27,7 +27,7 @@
 #   scope   the phases that run it: build-r (R's build and its
 #           recommended packages), run-r (an R session), build-pkg (a
 #           package build), a comma list, or -
-#   group   base (r-zig-slim), compilers, build-tools, extras (the
+#   group   base (r-zig-base), compilers, build-tools, extras (the
 #           r-zig-<group> package and standalone archive), or host
 #   dir     where: under R_HOME/bin/toolchain (. is that directory), or
 #           the host's directory

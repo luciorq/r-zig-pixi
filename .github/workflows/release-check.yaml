@@ -3,22 +3,24 @@ name: release-check
 # The release as a user gets it, on all six platforms, after a publish
 # (b15-release SR7; RELEASE.md's "After"): read-only, by public URLs and
 # indexes, never the build's artifacts. Per channel:
-# - github: the platform's slim base, its recommended packages and the
-#   three groups from the GitHub Release's download URLs (curl, no
+# - github: the platform's eight archives, the base, its three add-ons
+#   (graphics, translations, tcltk), the recommended packages and the
+#   three groups, from the GitHub Release's download URLs (curl, no
 #   token), checked against SHA256SUMS and their build provenance
 #   attestations (gh attestation verify), extracted with the OS's own
 #   tools into a non-ASCII root (as verify-bundle.sh's scenario 5), where
-#   scripts/relocate-check.R builds and loads packages, then moved, where
-#   they load again and one more builds;
+#   R finds the add-ons (capabilities()) and scripts/relocate-check.R
+#   builds and loads packages, then moved, where they load again and one
+#   more builds;
 # - pypi or testpypi: r-zig-toolchain==<R>.post<N> into a fresh venv of
 #   the runner's Python (TestPyPI with PyPI as the extra index, for
 #   ziglang and cmake), pip check, then relocate-check.R with the venv's
 #   Rscript (no Fortran: the wheels' compilers are zig alone), and the
 #   wheel lane's offline checks of an installed set
 #   (scripts/wheel_checks.py user-library, finder, frontend; W2);
-# - conda: r-zig-slim and r-zig-toolchain `<R> *_<N>` from prefix.dev's
-#   universe (before conda-forge) through `pixi exec`, then
-#   relocate-check.R in that env.
+# - conda: r-zig (the base and every add-on) and r-zig-toolchain
+#   `<R> *_<N>` from prefix.dev's universe (before conda-forge) through
+#   `pixi exec`, then relocate-check.R in that env.
 # Manual dispatch only, behind ENABLE_HOSTED_JOBS, as build.yaml.
 on:
   workflow_dispatch:
@@ -119,7 +121,8 @@ jobs:
         run: |
           set -euo pipefail
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          files=("R-$V-slim-$P.$X" "R-$V-slim-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X")
+          # the base first: the others are extracted over it (the next step)
+          files=("R-$V-$P.$X" "R-$V-$P-graphics.$X" "R-$V-$P-translations.$X" "R-$V-$P-tcltk.$X" "R-$V-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X")
           mkdir -p "$RUNNER_TEMP/dl" && cd "$RUNNER_TEMP/dl"
           for f in "${files[@]}" SHA256SUMS; do curl -fsSL --retry 3 -o "$f" "$url/$f"; done
           printf '%s\n' "${files[@]}" > want
@@ -143,7 +146,7 @@ jobs:
           top="R-$V-zig"
           # (win-arm64: R_HOME/bin, R has no sub-architecture there)
           if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; [ "$P" != win-arm64 ] || rbin="Library/lib/R/bin"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
-          for f in "R-$V-slim-$P.$X" "R-$V-slim-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
+          for f in "R-$V-$P.$X" "R-$V-$P-graphics.$X" "R-$V-$P-translations.$X" "R-$V-$P-tcltk.$X" "R-$V-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
             case "$RUNNER_OS:$f" in
               Windows:*.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$dl/$f")" ;;
               Windows:*.tar.xz) clean_r "$root/$top/$rbin" "$top/$rbin/$rs" --vanilla -e "untar('$(rpath "$dl/$f")', exdir = '.', tar = 'internal')" ;;
@@ -151,6 +154,10 @@ jobs:
             esac
           done
           cd "$T"
+          # the graphics and tcltk add-ons, extracted over the base: R
+          # finds their files (single quotes inside: no quote for Windows'
+          # command line to lose)
+          clean_r "$root/$top/$rbin" "$root/$top/$rbin/$rs" --vanilla -e "x <- capabilities(c('cairo', 'tcltk')); print(x); stopifnot(x)"
           clean_r "$root/$top/$rbin" "$root/$top/$rbin/$rs" --vanilla "$(rpath "$GITHUB_WORKSPACE/scripts/relocate-check.R")" "$(rpath "$root")" install
           mv "$root" "$T/${names[1]}"
           root="$T/${names[1]}"
@@ -202,7 +209,7 @@ jobs:
           [ "$RUNNER_OS" != Windows ] || check="$(cygpath -m "$check")"
           # shellcheck disable=SC2016 # $CONDA_PREFIX is the exec env's
           pixi exec -c https://prefix.dev/universe -c conda-forge \
-            -s "r-zig-slim==$V=*_$N" -s "r-zig-toolchain==$V=*_$N" -- \
+            -s "r-zig==$V=*_$N" -s "r-zig-toolchain==$V=*_$N" -- \
             bash -c 'rs=Rscript
               [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/Rscript.exe"
               [ ! -f "$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe" ] || rs="$CONDA_PREFIX/Library/lib/R/bin/x64/Rscript.exe"

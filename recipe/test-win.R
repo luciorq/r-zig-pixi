@@ -7,7 +7,8 @@ stopifnot(
   grepl("[0-9]+", "R 4", perl = TRUE),
   identical(memDecompress(memCompress("x")), charToRaw("x"))
 )
-## OpenMP parallel regions in R itself (r-zig-slim has OpenMP, as on
+## r-zig-base's Windows checks, beside test-base.R (recipe.yaml).
+## OpenMP parallel regions in R itself (R.dll has OpenMP, as on
 ## unix): colSums() (array.c, a region with 10 firstprivate values,
 ## entered even with 1 thread) and dist() (stats distance.c, a region
 ## only with more than 1 thread). Win-arm64 libomp builds have broken
@@ -25,18 +26,10 @@ for (nt in c(1L, 4L)) {
 }
 invisible(.Internal(setNumMathThreads(1L)))
 invisible(.Internal(setMaxNumMathThreads(old)))
-## r-zig-slim's profile, as on unix (the recipe's unix one-liner): the
-## variant table is the same on every OS since 2026-11-14. On Windows
-## capabilities() reads config.h only (platform.c), so the devices and
-## tcltk are also checked by what they do.
-## tcltk (build 13; win-arm64 since build 15): libR has HAVE_TCLTK and
-## the tcltk package is the add-on r-zig-tcltk's.
-caps <- capabilities()
-stopifnot(
-  caps[["cairo"]], caps[["png"]], caps[["ICU"]], caps[["iconv"]],
-  caps[["libcurl"]],
-  caps[["tcltk"]], !caps[["jpeg"]], !caps[["tiff"]], !caps[["NLS"]]
-)
+## The base's capabilities are test-base.R's. On Windows png, jpeg and
+## tiff are TRUE from config.h (platform.c): the devices are
+## grDevices.dll's, the base's (RC-D9), and are checked below by what
+## they draw.
 ## iconvlist(): Riconv.dll's own list, GNU libiconv 1.18 with the extra
 ## encodings (zig-libiconv; one R on Windows, WIN-1 b), as unix's; no
 ## utils/iconvlist file on any OS (build.zig's installStaticTree)
@@ -51,13 +44,10 @@ stopifnot(length(iconvlist()) >= 600L, c("CP1252", "UTF-16LE") %in% iconvlist(),
 stopifnot(identical(iconv("caf\u00e9", "UTF-8", "utf8"), "caf\u00e9"),
           identical(iconv("caf\u00e9", "UTF-8", "CP65001", toRaw = TRUE)[[1L]], charToRaw(enc2utf8("caf\u00e9"))),
           !l10n_info()[["UTF-8"]] || !is.na(iconv("caf\u00e9", "UTF-8", "")))
-## the cairo devices draw: winCairo.dll loads on first use, and
-## capabilities("cairo") is TRUE even when it cannot load
-f <- tempfile(fileext = ".svg"); svg(f); plot(1:10); invisible(dev.off())
-stopifnot(file.size(f) > 1000)
-## the Windows bitmap devices (winbitmap.c): png draws a file; jpeg and
-## tiff fail cleanly (the r-zig stubs, zigbuild/patches 0015) with R's
-## warning or error and no file
+## the Windows bitmap devices (winbitmap.c, in grDevices.dll with
+## zig-libpng, zig-libjpeg and zig-libtiff): png, jpeg, tiff and bmp each
+## draw a file, without the graphics add-on (the cairo devices are its:
+## test-graphics.R)
 draw <- function(dev, ext) {
   f <- tempfile(fileext = ext)
   msgs <- character()
@@ -69,16 +59,11 @@ draw <- function(dev, ext) {
   graphics.off()
   list(made = file.exists(f) && file.size(f) > 100, msgs = c(res, msgs))
 }
-r <- draw(png, ".png")
-if (!r$made) stop("png(type = 'windows') wrote no file: ", paste(r$msgs, collapse = "; "))
-for (fmt in c("jpeg", "tiff")) {
+for (fmt in c("png", "jpeg", "tiff", "bmp")) {
   r <- draw(get(fmt), paste0(".", fmt))
-  if (r$made) stop(fmt, "() wrote a file, but r-zig-slim has no ", fmt)
-  # "drawn" alone: the device opened and closed without a word (an error
-  # replaces "drawn"; a warning follows it), as in scripts/smoke-test.sh
-  if (identical(r$msgs, "drawn")) stop(fmt, "() wrote no file and gave no warning or error")
-  cat(fmt, "() fails cleanly: ", paste(r$msgs, collapse = "; "), "\n", sep = "")
+  if (!r$made) stop(fmt, "(type = 'windows') wrote no file: ", paste(r$msgs, collapse = "; "))
 }
+cat("conda Windows bitmap devices OK: png, jpeg, tiff, bmp\n")
 ## sessionInfo() names the DLL that serves the BLAS, R's own Rblas-ref.dll
 ## with no R_ZIG_BLAS (Rblas.dll is a dispatcher, b16 T7), and Rlapack.dll,
 ## as unix names libRblas-ref and libRlapack (zigbuild/patches 0019;
@@ -87,7 +72,4 @@ si <- sessionInfo()
 cat("BLAS:", si$BLAS, "\nLAPACK:", si$LAPACK, "\n")
 stopifnot(tolower(basename(si$BLAS)) == "rblas-ref.dll",
           tolower(basename(si$LAPACK)) == "rlapack.dll")
-cat("conda R OK\n")
-## tcltk: the package is r-zig-tcltk's, so r-zig-slim has none
-if (nzchar(system.file(package = "tcltk"))) stop("r-zig-slim has a tcltk package; it is r-zig-tcltk's")
-cat("conda tcltk: none in the base (r-zig-tcltk's)\n")
+cat("conda R OK (Windows)\n")

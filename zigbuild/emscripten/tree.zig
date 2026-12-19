@@ -15,8 +15,13 @@
 //!   target's comes from zigbuild/config) and etc/'s compile and link
 //!   files (Makeconf, Rcmd_environ, r-zig.cmake, ldpaths, javaconf);
 //! - packages that are not R's own: library/ keeps the packages named on
-//!   the command line (rspec's base packages and translations), not what
-//!   conda or install.packages() put into the host's library.
+//!   the command line (rspec's base packages), not what conda or
+//!   install.packages() put into the host's library;
+//! - the add-ons' files (zigbuild/addons.tsv: the cairo device, the
+//!   message catalogs, tcltk), in both modes: a cross target has none of
+//!   them (its config set has no cairo, NLS or Tcl/Tk), and the cross R is
+//!   beside r-zig-base alone, so its tree is the same from a host that has
+//!   the add-ons and from one that has not (runtime-capabilities RC-D30).
 //! etc/Renviron's R_PLATFORM names the target, set outright (S11-D24). zigbuild/emscripten.zig
 //! installs the wasm modules over the result. Then the Built field of
 //! those packages that have native code names the wasm platform, as an R
@@ -46,6 +51,11 @@ const Dir = Io.Dir;
 const mem = std.mem;
 
 const built = @import("rzig_built");
+const addons = @import("addons");
+
+/// The add-on table (zigbuild/addons.tsv), the linux rows: the host R is
+/// a linux-64 r-zig, with R_HOME at lib/R
+const addons_tsv = @embedFile("addons_tsv");
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
@@ -83,8 +93,13 @@ pub fn main(init: std.process.Init) !u8 {
     defer from.close(io);
     var to = try cwd.openDir(io, dst, .{});
     defer to.close(io);
+    const table = addons.parseTable(arena, addons_tsv, .linux, "") catch |err| {
+        std.debug.print("error: wasm-tree: zigbuild/addons.tsv: {t}\n", .{err});
+        return 1;
+    };
     var kept: usize = 0;
     var native: usize = 0;
+    var addon_files: usize = 0;
     var w = try from.walk(arena);
     defer w.deinit();
     while (try w.next(io)) |e| {
@@ -95,6 +110,10 @@ pub fn main(init: std.process.Init) !u8 {
         }) |l| {
             if (mem.eql(u8, e.path, l)) break true;
         } else false) continue;
+        if (addons.addonOf(table, try std.fmt.allocPrint(arena, "lib/R/{s}", .{e.path}), null) != null) {
+            if (e.kind == .file) addon_files += 1;
+            continue;
+        }
         if (mem.startsWith(u8, e.path, "library/")) {
             const rest = e.path["library/".len..];
             const name = rest[0 .. mem.indexOfScalar(u8, rest, '/') orelse rest.len];
@@ -131,7 +150,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
     if (mode == .cross) {
         try launchers(io, arena, to, args[4], args[5], args[6], args[7]);
-        std.debug.print("wasm-tree: the cross R, {d} files from {s} ({d} native), and its launchers\n", .{ kept, src, native });
+        std.debug.print("wasm-tree: the cross R, {d} files from {s} ({d} native; {d} add-on files left out), and its launchers\n", .{ kept, src, native, addon_files });
         return 0;
     }
     const lib = try std.fmt.allocPrint(arena, "{s}/library", .{dst});

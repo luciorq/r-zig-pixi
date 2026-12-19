@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Quick functional test of the installed tree's R (env.sh's $PREFIX, what
 # `pixi run build` installs).
-# Exercises C paths, Fortran paths (BLAS/LAPACK/fft), and asserts the
-# variant's capability profile, on every OS the same way (build.zig's
-# variant table holds for Windows too, 2026-11-14): capabilities(), and
-# what each capability does, since on Windows capabilities() reads only
-# config.h (platform.c), not what grDevices and tcltk were built with:
-#   - the bitmap devices draw a file where the variant has the format and
-#     fail with R's warning or error where it does not (Windows: the
-#     type = "windows" devices, winbitmap.c; unix: R's default type);
-#   - tcltk: full loads it and runs Tcl; slim and minimal get the stub's
-#     "Tcl/Tk support is not available";
-#   - NLS: full translates a base message (German), where the locale lets
+# Exercises C paths, Fortran paths (BLAS/LAPACK/fft), and asserts R's
+# capabilities, on every OS the same way: one R, with everything
+# (build.zig's targetFeatures), and the tree is the whole tree, the base
+# and every add-on, so jpeg, png, tiff, tcltk, cairo, NLS, ICU and
+# libcurl are all TRUE. capabilities(), and what each capability does,
+# since capabilities() reads config.h and which modules are installed
+# (platform.c, patch 0028), not what grDevices and tcltk were built with:
+#   - the cairo devices and the bitmap devices each draw a file (Windows:
+#     the type = "windows" devices, winbitmap.c; unix: R's default type);
+#   - tcltk loads and runs Tcl;
+#   - NLS: a base message is translated (German), where the locale lets
 #     LANGUAGE work (a C locale does not; on Windows it always must);
+#   - readline (unix): extSoftVersion() names its version;
 #   - BLAS and LAPACK: sessionInfo() names the library that serves them,
 #     on every OS (patch 0019): the provider R_ZIG_BLAS names (libRblas is
 #     a dispatcher, b16 T7), else R's own libRblas-ref; LAPACK is R's own
@@ -31,7 +32,7 @@
 # bytes once bin/R has encoded it (spaces as `~+~`), with a warning and
 # exit 0; this one grew past that, and passed without running
 # (b15-blas F15).
-smoke_r="$BUILD_DIR/smoke-$FLAVOR.R"
+smoke_r="$BUILD_DIR/smoke.R"
 mkdir -p "$BUILD_DIR"
 if [ "$OS" = windows ]; then
   R_BIN="${R_TEST_R_BIN:-$R_HOME_DIR/bin$RARCH/Rscript.exe}"
@@ -42,11 +43,11 @@ else
 fi
 test -x "$R_BIN" || { echo "error: $R_BIN not built yet — run 'pixi run build'" >&2; exit 1; }
 
-echo "Smoke-testing variant: $VARIANT (R_ZIG_BLAS: ${R_ZIG_BLAS:-unset}, $OS)"
+echo "Smoke-testing R (R_ZIG_BLAS: ${R_ZIG_BLAS:-unset}, $OS)"
 "$R_BIN" --version | head -3
 echo
 
-R_SMOKE_VARIANT="$VARIANT" run_r '
+run_r '
   # Fortran-backed numerics: LAPACK solve/qr, BLAS matmul, fft
   set.seed(1)
   m <- matrix(rnorm(64), 8, 8)
@@ -58,9 +59,9 @@ R_SMOKE_VARIANT="$VARIANT" run_r '
             identical(memDecompress(memCompress("x")), charToRaw("x")))
   cat("numerics OK\n")
 
-  # OpenMP parallel regions in R itself (slim and full; minimal runs the
-  # serial code): colSums() (array.c, a region with 10 firstprivate
-  # values, entered even with 1 thread) and dist() (stats distance.c, a
+  # OpenMP parallel regions in R itself: colSums() (array.c, a region
+  # with 10 firstprivate values, entered even with 1 thread) and dist()
+  # (stats distance.c, a
   # region only with more than 1 thread). Win-arm64 libomp builds have
   # broken regions with more than six shared values (feat-win-arm64).
   old <- .Internal(setMaxNumMathThreads(4L))
@@ -79,8 +80,8 @@ R_SMOKE_VARIANT="$VARIANT" run_r '
   caps <- capabilities()
   print(caps)
 
-  # Every variant: iconv + libcurl (configure requires it); unix: no X11
-  # or quartz. long.double is intentionally not asserted: on arm64 macOS
+  # iconv + libcurl (configure requires it); unix: no X11 or quartz.
+  # long.double is intentionally not asserted: on arm64 macOS
   # long double IS double (hardware fact; CRAN arm64 builds report FALSE).
   stopifnot(caps[["iconv"]], caps[["libcurl"]])
   # iconvlist(): the list of the converter R links, and no utils/iconvlist
@@ -90,32 +91,26 @@ R_SMOKE_VARIANT="$VARIANT" run_r '
   if (!windows) stopifnot(!caps[["X11"]], !caps[["aqua"]])
   cat("long.double:", caps[["long.double"]], "(informational)\n")
 
-  # The variant table (build.zig variantFeatures), the same on every OS.
-  variant <- Sys.getenv("R_SMOKE_VARIANT")
-  full <- variant == "full"
-  minimal <- variant == "minimal"
-  want <- c(cairo = !minimal, png = !minimal, ICU = !minimal,
-            tcltk = full, jpeg = full, tiff = full, NLS = full)
-  have <- caps[names(want)]
-  if (!identical(unname(have), unname(want))) {
-    print(rbind(want = want, capabilities = have))
-    stop("capabilities() do not match the variant ", variant)
+  # The feature table (build.zig targetFeatures), the same on every OS:
+  # the whole tree, the base and every add-on, has them all.
+  want <- c("jpeg", "png", "tiff", "tcltk", "cairo", "NLS", "ICU", "libcurl")
+  have <- caps[want]
+  if (!isTRUE(all(have))) {
+    print(have)
+    stop("capabilities() not TRUE: ", paste(want[!(have %in% TRUE)], collapse = ", "))
   }
 
-  # pdf() is grDevices own C code, no cairo involved: every variant.
+  # pdf() is grDevices own C code, no cairo involved.
   f <- tempfile(fileext = ".pdf")
   pdf(f); plot(1:10); invisible(dev.off())
   stopifnot(file.size(f) > 1000)
-  if (!minimal) {
-    # headless cairo graphics (Windows: winCairo.dll, loaded on first use)
-    f <- tempfile(fileext = ".svg"); svg(f); plot(1:10); invisible(dev.off())
-    g <- tempfile(fileext = ".png"); png(g, type = "cairo"); plot(1:10); invisible(dev.off())
-    stopifnot(file.size(f) > 1000, file.size(g) > 1000)
-    cat("cairo devices OK\n")
-  }
+  # headless cairo graphics (Windows: winCairo.dll, loaded on first use)
+  f <- tempfile(fileext = ".svg"); svg(f); plot(1:10); invisible(dev.off())
+  g <- tempfile(fileext = ".png"); png(g, type = "cairo"); plot(1:10); invisible(dev.off())
+  stopifnot(file.size(f) > 1000, file.size(g) > 1000)
+  cat("cairo devices OK\n")
 
-  # The bitmap devices: a file where the variant has the format, the
-  # warning or error from the device where it does not.
+  # The bitmap devices: each draws a file.
   draw <- function(dev, ext) {
     f <- tempfile(fileext = ext)
     msgs <- character()
@@ -132,42 +127,37 @@ R_SMOKE_VARIANT="$VARIANT" run_r '
     r <- draw(get(fmt), paste0(".", fmt))
     cat(sprintf("  %s(): %s [%s]\n", fmt, if (r$made) "file written" else "no file",
                 paste(r$msgs, collapse = "; ")))
-    if (r$made != want[[fmt]])
-      stop(fmt, "() ", if (r$made) "wrote a file" else "wrote no file",
-           ", but variant ", variant, if (want[[fmt]]) " has " else " has no ", fmt)
-    # "drawn" alone: the device opened and closed without a word
-    # (an error replaces "drawn"; a warning follows it)
-    if (!r$made && identical(r$msgs, "drawn"))
-      stop(fmt, "() wrote no file and gave no warning or error")
+    # (an error replaces "drawn" in the messages; a warning follows it)
+    if (!r$made) stop(fmt, "() wrote no file: ", paste(r$msgs, collapse = "; "))
   }
   cat("bitmap devices OK\n")
 
-  # tcltk: the real package (full) or the stub (slim, minimal)
-  if (full) {
-    suppressWarnings(library(tcltk))
-    stopifnot(identical(tclvalue(.Tcl("expr {6*7}")), "42"))
-    cat("tcltk OK: Tcl", tclvalue(.Tcl("info patchlevel")), "\n")
+  # tcltk: the package loads and runs Tcl
+  suppressWarnings(library(tcltk))
+  stopifnot(identical(tclvalue(.Tcl("expr {6*7}")), "42"))
+  cat("tcltk OK: Tcl", tclvalue(.Tcl("info patchlevel")), "\n")
+
+  # NLS: a translated base message
+  ok <- isTRUE(attr(suppressWarnings(Sys.setLanguage("de")), "ok"))
+  msg <- tryCatch(log(-1), warning = function(w) conditionMessage(w))
+  Sys.setLanguage("en")
+  if (grepl("wurden erzeugt", msg)) {
+    cat("NLS OK:", msg, "\n")
+  } else if (windows) {
+    stop("NLS: no German translation of a base message (", msg, ")")
   } else {
-    m <- tryCatch({ library(tcltk); "loaded" }, error = function(e) conditionMessage(e))
-    if (!grepl("Tcl/Tk support is not available", m)) stop("library(tcltk): ", m)
-    cat("tcltk stub OK:", m, "\n")
+    cat("NLS: translation not checked: the locale", Sys.getlocale("LC_MESSAGES"),
+        "ignores LANGUAGE (setLanguage ok:", ok, "); got:", msg, "\n")
   }
 
-  # NLS: a translated base message (full)
-  if (full) {
-    ok <- isTRUE(attr(suppressWarnings(Sys.setLanguage("de")), "ok"))
-    msg <- tryCatch(log(-1), warning = function(w) conditionMessage(w))
-    Sys.setLanguage("en")
-    if (grepl("wurden erzeugt", msg)) {
-      cat("NLS OK:", msg, "\n")
-    } else if (windows) {
-      stop("NLS: no German translation of a base message (", msg, ")")
-    } else {
-      cat("NLS: translation not checked: the locale", Sys.getlocale("LC_MESSAGES"),
-          "ignores LANGUAGE (setLanguage ok:", ok, "); got:", msg, "\n")
-    }
+  # readline (unix): static in libR (zig-readline, RC-D7); Windows R
+  # has its own console line editing
+  if (!windows) {
+    rl <- extSoftVersion()[["readline"]]
+    if (!nzchar(rl)) stop("extSoftVersion() names no readline")
+    cat("readline OK:", rl, "\n")
   }
-  cat("capability profile OK for variant:", variant, "\n")
+  cat("capabilities OK\n")
 
   cat("\nsessionInfo BLAS/LAPACK:\n")
   si <- sessionInfo(); cat(si$BLAS, "\n", si$LAPACK, "\n")
@@ -273,4 +263,4 @@ if [ "$OS" != windows ]; then
     echo "embed test: skipped (no python3)"
   fi
 fi
-echo "Smoke test passed ($OS/$VARIANT)."
+echo "Smoke test passed ($OS)."

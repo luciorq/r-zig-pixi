@@ -11,7 +11,7 @@
 # quadprog (Fortran), Rcpp (C++) and, on unix, minqa (C++ and Fortran,
 # linked through SHLIB_CXXLD with FLIBS; its Makevars.win's $(shell) keeps
 # it on make on Windows), fetched from CRAN once into
-# build/pkg-parity-<flavor>/src:
+# build/pkg-parity/src:
 #   - the zig path (`RZIG_TRACE=1`): the log says `rzig build: tier 1`
 #     and holds no recipe make echoed (verify-helpers.sh's make_recipes);
 #   - the make path (`R_ZIG_PKG_BUILDER=make`, also traced) builds the
@@ -110,7 +110,7 @@ fi
 
 PKGS="cli digest quadprog Rcpp"
 [ "$OS" = windows ] || PKGS="$PKGS minqa"
-WORK="$BUILD_DIR/pkg-parity-$FLAVOR"
+WORK="$BUILD_DIR/pkg-parity"
 SRC="$WORK/src"
 ZIGHELLO="$ROOT/.github/devdocs/feat-zig-pkg-build/proto/zighello"
 rm -rf "$WORK/lib-zig" "$WORK/lib-make" "$WORK/lib-nomake" "$WORK/logs" "$WORK/work" "$WORK/cache"
@@ -256,7 +256,7 @@ fi
 tarball_of() { ls "$SRC/${1}_"*.tar.gz | head -1; }
 
 # --- tier 1: both paths, compared, on the compile tree ----------------------
-echo "== tier 1: R CMD INSTALL through rzig build, and through make ($OS/$FLAVOR, the compile tree)"
+echo "== tier 1: R CMD INSTALL through rzig build, and through make ($OS, the compile tree)"
 for p in $PKGS; do
   t="$(tarball_of "$p")"
   tz=$(install_pkg "$WORK/lib-zig" "$t" "$p-zig") || { tail -20 "$WORK/logs/$p-zig.log" >&2; fail "$p: the zig path failed"; }
@@ -331,7 +331,7 @@ echo "   smoke: $(grep -c . "$WORK/logs/smoke-zig.out") lines identical on both 
 # run left no object and no build root (.rzig.*) beside the sources: its
 # root was in that R's session directory, gone with it (check-test.sh
 # checks the root itself) (Cc5).
-echo "== R CMD SHLIB: through rzig build and through make ($OS/$FLAVOR, the compile tree)"
+echo "== R CMD SHLIB: through rzig build and through make ($OS, the compile tree)"
 SH="$WORK/work/shlib"; rm -rf "$SH"; mkdir -p "$SH"
 # A path R reads, with forward slashes on Windows (C:/...); unchanged
 # elsewhere.
@@ -738,4 +738,4 @@ grep -q "rzig build: tier 1" "$WORK/logs/nomake-$pkg.log" || fail "$pkg on the b
 test -f "$WORK/lib-nomake/$pkg/$LIBSUB/$pkg.$SO" || fail "no $pkg.$SO from the no-make install"
 echo "   $pkg: installed on the base in $((e - s))s with PATH = $(ls "$NOMAKE" | tr '\n' ' ')$([ "$OS" = windows ] && echo '+ System32 (zig through ZIG_BIN)')"
 
-echo "== pkg-parity verified ($OS/$FLAVOR): $PKGS through rzig build match make on the compile tree; R CMD SHLIB's shapes through rzig build match make, pkgload's dry run, R_ZIG_PKG_BUILDER=zig and two calls at once; tier 2 (its URL refusal, MAKEFLAGS, a plan that needs make), tier 3, the caches and the no-make install on the base behave"
+echo "== pkg-parity verified ($OS): $PKGS through rzig build match make on the compile tree; R CMD SHLIB's shapes through rzig build match make, pkgload's dry run, R_ZIG_PKG_BUILDER=zig and two calls at once; tier 2 (its URL refusal, MAKEFLAGS, a plan that needs make), tier 3, the caches and the no-make install on the base behave"

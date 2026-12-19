@@ -97,7 +97,7 @@ loads only what `--resume` kept in the run's library.
 
 ## Run it locally
 
-The tree: the compile tree, build/compile-tree/slim/R-<ver>-zig, with the
+The tree: the compile tree, build/compile-tree/R-<ver>-zig, with the
 stress env's libraries. The stress task makes it on every run (it depends
 on `compile-tree`) from the dev tree that `pixi run build` makes and the
 toolchain tree's group directories but zig/ and flang/ (openmp/, linux's
@@ -118,8 +118,9 @@ pixi run -e stress stress --fetch --cache=build/stress/cache g0 g3   # fill a so
 pixi run -e stress stress --cache=build/stress/cache g0 g3           # read it first
 ```
 
-The conda distribution (r-zig-slim and r-zig-toolchain, plus the selected
-rows' system libraries, in a fresh pixi env):
+The conda distribution (r-zig, which is the base and every add-on, and
+r-zig-toolchain, plus the selected rows' system libraries, in a fresh
+pixi env; until build 19 the R package was r-zig-slim):
 
 ```sh
 pixi run -e pkg conda-package                 # this checkout's packages, in dist/conda
@@ -229,7 +230,7 @@ gh workflow run stress.yaml -f packages=all -f skip=heavy -f jobs=2
 gh workflow run stress.yaml -f packages='g3 g4' -f trace=true
 gh workflow run stress.yaml -f oses='["windows-latest","windows-11-arm"]' -f packages='g2 g3 g4' \
   -f distribution=both -f trace=true
-gh workflow run stress.yaml -f oses='["ubuntu-latest","windows-latest"]' -f packages='RcppArmadillo igraph' -f variant=openblas
+gh workflow run stress.yaml -f oses='["ubuntu-latest","windows-latest"]' -f packages='RcppArmadillo igraph' -f openblas=true
 # lists, a dated CRAN and the binary packages (tree legs)
 gh workflow run stress.yaml -f oses='["ubuntu-latest","macos-latest"]' -f cran=2026-11-27 -f binaries=true \
   -f tsv="$(ls compat/lists/2026-12-04/rest-0[12].tsv | jq -Rsc 'split("\n")[:-1]')"
@@ -264,18 +265,22 @@ it tests the zig-* libraries only Windows links, and its terra check is
 Windows' TBB), `strict` (false by default; true passes `--strict`, so a
 row that differs from its expect, `?` never does, or an asked-for libs
 smoke that did not pass fails the leg; the report is uploaded either
-way), and `variant` (slim by
-default; full or openblas): the R the tree legs build, with that pixi
-env (`pixi run -e full build`), and run, from its compile tree
-(`build/compile-tree/full`, made by `pixi run -e <env> compile-tree`), in
-the stress env as for slim. openblas builds slim's tree
-(`build/compile-tree/slim`; the `-Dblas=openblas` flavor went in build 16,
-B16-D35) and runs it with `R_ZIG_BLAS` naming the openblas env's
+way), and `openblas` (false by default): the BLAS the tree legs' R runs
+with. There is one R per platform, which every tree leg builds in the
+default pixi env (`pixi run build`) and runs from its compile tree
+(`build/compile-tree/R-<ver>-zig`, which the stress task makes), in
+the stress env. With `openblas=true` the same tree is built in the
+openblas env, with its compile tree (`pixi run -e openblas
+compile-tree`; the `-Dblas=openblas` flavor went in build 16, B16-D35),
+and run with `R_ZIG_BLAS` naming the openblas env's
 OpenBLAS, which libRblas, the dispatcher, then serves to R and every
-package (b16 T7). The conda legs test r-zig-slim only: a conda leg with
-another variant fails at its first step, and so does a windows-11-arm
-leg with openblas (pixi.toml's openblas env has no win-arm64: b16 menu
-38 a; the blas lane's OB5-R2 c, backlog N15-21).
+package (b16 T7). The conda legs test the conda packages, r-zig and
+r-zig-toolchain, with R's own BLAS: a conda leg with `openblas=true`
+fails at its first step, and so does a windows-11-arm
+leg with it (pixi.toml's openblas env has no win-arm64: b16 menu
+38 a; the blas lane's OB5-R2 c, backlog N15-21). Until build 19 the
+input was `variant` (slim, full or openblas), when slim and full were
+two builds of R.
 Each OS, list and distribution is one job; a `legs` job (jq only, no
 checkout) lists them, with one toolchain job per runner and zig, before
 any runner starts, and fails at once on a malformed `oses`, `tsv` or
@@ -289,9 +294,9 @@ b15-stress F35, D22). The Stress step has no limit of its own.
 
 Every job builds the dev tree (one R build per list leg, B16-D25). The
 conda job with the local channel also builds the conda packages. The
-report goes to the job summary (its R_HOME names the compile tree, so the
-variant). The artifact `stress-<os>-<dist>` (`stress-<os>-<dist>-<variant>`
-for full and openblas, and `-upstream` after it for the upstream zig, as
+report goes to the job summary (its R_HOME names the compile tree). The
+artifact `stress-<os>-<dist>` (`stress-<os>-<dist>-openblas`
+with the `openblas` input, and `-upstream` after it for the upstream zig, as
 the toolchain artifact's name; the default since build 16, and a
 `conda_zig` leg's job name ends in ` / conda-forge zig`) holds `report.md`, `report.json`, the
 logs, the smoke files and the conda env's `pixi.toml` and `pixi.lock`. A
@@ -331,8 +336,8 @@ by row.
 
 Before a release (RELEASE.md, "Before"), on the release sha, after every
 other lane's change is merged and with `ENABLE_HOSTED_JOBS=true`: these
-dispatches, all six runners (dispatch 4: the five with the openblas
-flavor, as windows-11-arm has none in build 15), `packages=all`, every
+dispatches, all six runners (dispatch 3: the five with an openblas
+env, as windows-11-arm has none), `packages=all`, every
 table read row by row
 (a green leg is not enough). Strict legs must show 0 unexpected, or the
 row's expect changes, with the run id, before the release (decision
@@ -346,12 +351,12 @@ gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=both 
 # 2. upstream zig (PyPI ziglang; the default since build 16), the tree (strict; ST1: linux and macOS had no upstream leg before)
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f zig=upstream \
   -f trace=true -f strict=true
-# 3. the full variant's tree (strict; CI5)
-gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f variant=full -f strict=true
-# 4. the openblas variant's tree (strict; CI5), five runners: windows-11-arm
-#    has no openblas flavor in build 15 (the blas lane's OB5-R2 c)
+# 3. the tree with OpenBLAS (strict; CI5), five runners: windows-11-arm
+#    has no openblas env (the blas lane's OB5-R2 c). Until build 19 this
+#    was dispatch 4, and dispatch 3 the full variant's tree: there is one
+#    R now, which dispatches 1 and 2 test
 five='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest"]'
-gh workflow run stress.yaml -f oses="$five" -f packages=all -f distribution=tree -f variant=openblas -f strict=true
+gh workflow run stress.yaml -f oses="$five" -f packages=all -f distribution=tree -f openblas=true -f strict=true
 ```
 
 The Windows legs build with the build tools built with zig (busybox-w32,
@@ -359,7 +364,7 @@ GNU make, zip, pkgconf), the only Windows set since build 15. They are
 also the full Windows stress that b15-langs M3 asks for before a release:
 rzig's Windows link rules for Rust (`-Wl,-Bdynamic`, `-lstdc++` as zig's
 libc++, `-lkernel32` and the synchronization API set on every package
-DLL link) act on every package, so a release needs dispatches 1 to 4's
+DLL link) act on every package, so a release needs dispatches 1 to 3's
 Windows legs read row by row. A strict leg can still fail on CRAN's
 churn (a new arrow, rstan or StanHeaders) or the network: rerun it, or
 change the expect with the run id. With the source cache (on by default)

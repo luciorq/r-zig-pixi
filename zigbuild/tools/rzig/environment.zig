@@ -62,9 +62,10 @@
 //! count as one more environment, right after R's own: <rzig dir>/openmp,
 //! with include/omp.h (and on Windows lib/libomp.lib). Only when R's own
 //! environment has the libomp runtime those files are for
-//! (`toolchainOpenmp` below). In a conda env and the wheel there is no
-//! openmp/: conda's llvm-openmp puts omp.h into the environment itself
-//! (B41).
+//! (`toolchainOpenmp` below). In a conda env there is no openmp/:
+//! conda's llvm-openmp puts omp.h into the environment itself (B41). The
+//! wheels have it since build 19 (r-zig-compilers; before, the wheel's R
+//! had no OpenMP on macOS and Windows).
 //!
 //! CONDA_PREFIX is never read, nor PIXI_* or R_HOME, and the current
 //! directory names no environment: an activated environment R is not
@@ -188,8 +189,8 @@ pub fn list(ctx: *Ctx) ![]const Env {
     if (o) |e| {
         if (try zigLibs(ctx, e)) |z| try out.append(ctx.arena, z);
         try out.append(ctx.arena, e);
-        if (try toolchainOpenmp(ctx, e)) |t| try out.append(ctx.arena, t);
     }
+    if (try toolchainOpenmp(ctx, o)) |t| try out.append(ctx.arena, t);
     if (try extra(ctx)) |found| {
         var e = found;
         const same = if (o) |oe| (if (ctx.host == .windows) std.ascii.eqlIgnoreCase(oe.dir, e.dir) else mem.eql(u8, oe.dir, e.dir)) else false;
@@ -246,22 +247,35 @@ pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
     return dir;
 }
 
-/// <rzig dir>/openmp, when that directory exists and R's own environment
-/// `base` has the libomp runtime (B40): <dir>/lib/libomp.so or .dylib, or
-/// on Windows R_HOME/bin$(R_ARCH)/libomp.dll, beside R.dll (bin/x64 on
-/// x86_64, bin on aarch64: target.rArch). The groups hold
-/// nothing per flavor, and minimal has no libomp: there a flagless omp.h
-/// probe finds no header, as its Makeconf's empty SHLIB_OPENMP_* says,
-/// instead of a header whose -lomp link would fail.
-fn toolchainOpenmp(ctx: *const Ctx, base: Env) !?Env {
-    const dir = try ctx.fmt("{s}/openmp", .{toolchain(ctx) orelse return null});
+/// <rzig dir>/openmp, when that directory exists and R has the libomp
+/// runtime its files are for (B40): in R's own environment `base`,
+/// <dir>/lib/libomp.so or .dylib; on Windows R_HOME/bin$(R_ARCH)/
+/// libomp.dll, beside R.dll (bin/x64 on x86_64, bin on aarch64:
+/// target.rArch), with R_HOME two directories above rzig's. Windows asks
+/// R_HOME and not `base`, because the wheel there has no Library
+/// directory above lib/R (r_zig/R/lib/R), so no environment of R's own,
+/// and since build 19 its R has OpenMP too (runtime-capabilities RC-I20).
+/// An R without libomp gets no header: a flagless omp.h probe then finds
+/// none, as its Makeconf's empty SHLIB_OPENMP_* says, instead of a header
+/// whose -lomp link would fail.
+fn toolchainOpenmp(ctx: *const Ctx, base: ?Env) !?Env {
+    // a cross rzig compiles for another target: the host R's libomp is
+    // not that target's (wave 19 stage 11)
+    if (isCross(ctx)) return null;
+    const tc = toolchain(ctx) orelse return null;
+    const dir = try ctx.fmt("{s}/openmp", .{tc});
     if (!ctx.isDir(dir)) return null;
-    const runtimes: []const []const u8 = switch (ctx.target.os) {
-        .windows => try ctx.arena.dupe([]const u8, &.{try ctx.fmt("lib/R/bin{s}/libomp.dll", .{target.rArch(ctx.target.os, ctx.target.arch)})}),
-        else => &.{ "lib/libomp.so", "lib/libomp.dylib" },
-    };
-    for (runtimes) |r| {
-        if (ctx.isFile(try ctx.fmt("{s}/{s}", .{ base.dir, r }))) return .{ .dir = dir, .conda = false };
+    const found: Env = .{ .dir = dir, .conda = false };
+    if (ctx.target.os == .windows) {
+        const below_rhome = "/bin/toolchain";
+        if (!endsWith(ctx, tc, below_rhome)) return null;
+        const home = tc[0 .. tc.len - below_rhome.len];
+        const dll = try ctx.fmt("{s}/bin{s}/libomp.dll", .{ home, target.rArch(ctx.target.os, ctx.target.arch) });
+        return if (ctx.isFile(dll)) found else null;
+    }
+    const b = base orelse return null;
+    for ([_][]const u8{ "lib/libomp.so", "lib/libomp.dylib" }) |r| {
+        if (ctx.isFile(try ctx.fmt("{s}/{s}", .{ b.dir, r }))) return found;
     }
     return null;
 }
@@ -685,4 +699,12 @@ test "Windows: the toolchain's openmp/ with libomp.dll beside R.dll" {
     f.ctx.target.arch = .x86_64;
     try f.tmp.dir.deleteFile(testing.io, "env/Library/lib/R/bin/x64/libomp.dll");
     try expectEnvs(&f, &.{lib});
+    // the wheel: r_zig/R/lib/R with no Library above it, so no
+    // environment of R's own; the compilers wheel's openmp/ counts all
+    // the same once R's libomp.dll is beside R.dll (RC-I20)
+    try f.touch("venv/r_zig/R/lib/R/bin/toolchain/openmp/include/omp.h");
+    f.ctx.self_exe = f.path("venv/r_zig/R/lib/R/bin/toolchain/gcc.exe");
+    try expectEnvs(&f, &[_]Env{});
+    try f.touch("venv/r_zig/R/lib/R/bin/x64/libomp.dll");
+    try expectEnvs(&f, &.{.{ .dir = f.path("venv/r_zig/R/lib/R/bin/toolchain/openmp"), .conda = false }});
 }

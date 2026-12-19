@@ -4,7 +4,7 @@
 # LICENSES/, installed by their own zig build
 # (zigbuild/toolchain/build.zig, PHASE3 open point A (a)) into env.sh's
 # TOOLCHAIN_PREFIX, dist/toolchain/R-<ver>-zig (B36). Needs no R source.
-# One tree per platform serves every flavor; package-standalone.sh's
+# One tree per platform; package-standalone.sh's
 # toolchain mode archives its groups (B17). The compilers group's zig/ is
 # upstream zig, PyPI's ziglang wheel as fetch-zig.sh pins and unpacks it
 # (B4, phase 5), whose directory this passes to the build as
@@ -22,15 +22,17 @@ echo "r-zig: zig = $ZIG ($("$ZIG" version))"
 
 # zig's install never removes a file it no longer installs, so a plain
 # install starts from no tree. Only env.sh's own tree: R_TOOLCHAIN_PREFIX
-# may name the conda env (recipe/build.sh), which is never removed.
+# may name a conda env (until build 19 the conda build ran this script
+# so, with its prefix), which is never removed.
 if [ "${1:-}" != test ] && [ -z "${R_TOOLCHAIN_PREFIX:-}" ]; then
   rm -rf "$TOOLCHAIN_PREFIX"
 fi
 
 # The compilers group's zig/ (B4, phase 5): PyPI's ziglang wheel as
 # fetch-zig pins and unpacks it, whose directory the build reads. Not for
-# the unit tests, and not when the prefix is the env (the conda build,
-# recipe/build.sh): conda keeps conda-forge's zig (B30) and its build
+# the unit tests, and not when the prefix is the env (as in the conda
+# build, which runs this zig build itself, zigbuild/conda/stage.zig):
+# conda keeps conda-forge's zig (B30) and its build
 # reaches no PyPI. build.zig decides what is installed (prefix_is_env,
 # the same test by real path as same_dir here, PHASE5 open point J); this
 # only decides whether to download, so the two must agree.
@@ -57,7 +59,8 @@ rversion=("-Dr-version=$R_VERSION")
 # The build tools' sources from the env's r-zig-source-* packages (b17,
 # B16-D76): each <env>/share/r-zig/sources/<archive> unpacked once into
 # build/sources/<name> (its sha256 checked) and passed as -D<name>, as
-# recipe/build.sh passes the recipe's sources. A source the env lacks is
+# the conda build passes the recipe's sources (zigbuild/conda/stage.zig).
+# A source the env lacks is
 # zig's lazy fetch, as before (zigbuild/toolchain/build.zig.zon). Not
 # for the unit tests, which fetch nothing.
 srcs=()
@@ -66,7 +69,7 @@ if [ "${1:-}" != test ] && [ -n "${CONDA_PREFIX:-}" ]; then
   for spec in make:make-4.4.1.tar.gz zip:zip30.tar.gz busybox:busybox-w32-FRP-6354-g5f09fb446.tar.gz pkgconf:pkgconf-3.0.11.tar.xz; do
     name="${spec%%:*}" archive="${spec#*:}"
     [ -f "$sdir/$archive" ] || continue
-    # the caller's own -D<name> (recipe/build.sh passes the recipe's) wins
+    # the caller's own -D<name> wins
     case " $* " in *" -D$name="*) continue ;; esac
     out="$BUILD_DIR/sources/$name"
     if [ ! -f "$out/.r-zig-source" ] || [ "$(cat "$out/.r-zig-source")" != "$archive" ]; then

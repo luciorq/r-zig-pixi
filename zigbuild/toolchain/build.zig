@@ -9,7 +9,7 @@
 //! (pixi run toolchain) installs dist/toolchain/R-<ver>-zig with it, and
 //! package-standalone.sh's toolchain mode archives the groups from there
 //! (B17). `test` runs kit.zig's, conda.zig's, wheel.zig's, pkgconf.zig's, make.zig's,
-//! busybox.zig's, zip.zig's, cmake.zig's and mirror.zig's unit tests (pixi run toolchain-test). With -Dbase it writes the R tree's records instead
+//! busybox.zig's, zip.zig's, cmake.zig's, mirror.zig's and tools/addons.zig's unit tests (pixi run toolchain-test). With -Dbase it writes the R tree's records instead
 //! (PHASE8 open points A a, F a; installBase, below):
 //!   zig build --build-file zigbuild/toolchain/build.zig --prefix <R tree> -Dprefix=<R tree> -Dbase
 //! which scripts/zig-build.sh runs after zig build. zig 0.17's
@@ -113,8 +113,8 @@
 //! sha256 (an archive has no RECORD; zig checks its own hash of the
 //! tree, build.zig.zon's).
 //!
-//! The conda build (recipe/build.sh, from step 3) runs this into the env
-//! itself, with R_TOOLCHAIN_PREFIX=$PREFIX: there conda's own packages
+//! The conda build (conda-stage, zigbuild/conda/stage.zig) runs this
+//! into the env itself (--prefix and -Dprefix are the env): there conda's own packages
 //! provide every file where it is looked for: only what this build
 //! compiles is installed, which no conda package provides: usr/bin's
 //! make and zip, from the recipe's make and zip sources (-Dmake=<dir>,
@@ -310,6 +310,9 @@ pub fn build(b: *std.Build) !void {
         // the Windows zips' DOS times (package-standalone.sh; b15
         // decision CX-F5 d), run by `zig run`
         b.graph.cwdRelativePath(b.fmt("{s}/../tools/ziptime.zig", .{root_abs})),
+        // the add-on table's reader (zigbuild/addons.tsv; scripts/env.sh's
+        // addon_files and addon_check), run by `zig run`
+        b.graph.cwdRelativePath(b.fmt("{s}/../tools/addons.zig", .{root_abs})),
         b.path("pkgconf.zig"),
         b.path("make.zig"),
         b.path("busybox.zig"),
@@ -1068,7 +1071,7 @@ fn windowsBaseDirs(comptime bin: []const u8) []const BaseDir {
 /// (installZigTexts), each with a SOURCES block of its own that has no
 /// `file:` line, last. An earlier run's records go first, as the vendor
 /// step's copies do. The conda build (the prefix is the env) has none:
-/// conda keeps every package's licences in its info/ (recipe/build.sh
+/// conda keeps every package's licences in its info/ (conda-stage
 /// puts r-zig's and zig's there).
 fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, prefix_is_env: bool, os: std.Target.Os.Tag, linked_records: bool) !void {
     const arena = b.allocator;
@@ -1086,9 +1089,9 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
             std.debug.print("r-zig: the R tree's records: none (the prefix is the env, whose packages keep their own; the zig-libs archives' by -Dlinked-records)\n", .{});
             return;
         }
-        // the conda build (recipe/build.sh): the zig-libs archives' records
+        // the conda build (conda-stage): the zig-libs archives' records
         // alone, into --prefix (the work dir recipe.yaml's license_file
-        // reads into r-zig-slim's info/licenses/zig-libs/); the env's own
+        // reads into r-zig-base's info/licenses/zig-libs/); the env's own
         // packages keep the rest
         if (linked_text.len == 0) return fail("{s}: missing or empty: R's build linked no zig-libs archive (is the host env's zig-* missing?), so -Dlinked-records has nothing to record", .{manifest});
         const env_real = try realPath(b, io, env);
@@ -1137,9 +1140,6 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
         else => windowsBaseDirs("Library/lib/R/bin/x64"),
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
-        // macOS full's libintl.h beside R's headers (build.zig, NLS): only
-        // the files the env's include/ has too, so not R's own
-        .{ .to = "lib/R/include", .from = "include", .vendored = true },
         .{ .to = "ssl", .from = "ssl" },
         .{ .to = "etc/fonts", .from = "etc/fonts", .how = "fonts.conf without the env's directories and its conf.d include (build.zig, installFontconfig)" },
         .{ .to = "lib/tcl8.6", .from = "lib/tcl8.6" },
@@ -1367,7 +1367,7 @@ fn linkedCopy(b: *std.Build, io: std.Io, env: []const u8, records: []const conda
 ///   release tarball alone (its recipe also fetches a bootstrap zig, no
 ///   source of lib/), and its info/licenses/, where zig's texts are under
 ///   zig-source/ (its recipe's target directory) and conda-forge's
-///   building/mingw-defs/'s beside them: recipe/build.sh copies the same
+///   building/mingw-defs/'s beside them: conda-stage copies the same
 ///   directory into the conda packages' info/licenses/zig/.
 /// The two have the same texts (V, 2026-12-01, the six platforms of the
 /// lock), but for ziglang's lib/libtsan/ and conda-forge's mingw-defs.

@@ -162,7 +162,7 @@ fn rs(ctx: *Ctx) !?Rs {
         .platform = "",
     };
     if (!ctx.isFile(out.native)) {
-        ctx.warn("cross-install: no {s}: the environment's own R (r-zig-slim, beside r-zig-cross-{s})", .{ out.native, sub orelse "?" });
+        ctx.warn("cross-install: no {s}: the environment's own R (r-zig-base, beside r-zig-cross-{s})", .{ out.native, sub orelse "?" });
         return null;
     }
     for ([_][]const u8{ out.cross, out.rscript }) |f| if (!ctx.isFile(f)) {
@@ -355,7 +355,7 @@ test "cross-install: a native rzig refuses; a cross rzig without its R's says wh
     f.ctx.self_exe = f.path("env/lib/R-emscripten-wasm32/bin/toolchain/rzig");
     try f.tmp.dir.createDirPath(testing.io, "env/lib/R-emscripten-wasm32/bin/toolchain");
     try testing.expectEqual(@as(u8, 2), try run(&f.ctx, &.{ "--library=x", "pkg_1.0.tar.gz" }));
-    try testing.expect(mem.indexOf(u8, f.warnings.items, "the environment's own R (r-zig-slim, beside r-zig-cross-emscripten-wasm32)") != null);
+    try testing.expect(mem.indexOf(u8, f.warnings.items, "the environment's own R (r-zig-base, beside r-zig-cross-emscripten-wasm32)") != null);
     // usage errors
     for ([_][]const []const u8{ &.{"pkg_1.0.tar.gz"}, &.{"--library=x"}, &.{ "--library=", "p_1.tar.gz" }, &.{ "--bogus", "--library=x" } }) |a| {
         try testing.expectEqual(@as(u8, 2), try run(&f.ctx, a));

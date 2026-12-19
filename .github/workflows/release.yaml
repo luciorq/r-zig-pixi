@@ -130,8 +130,9 @@ jobs:
             --jq '[.path, .event, .head_branch, .head_sha, .conclusion] | @tsv')
           echo "run $RUN_ID: $path, $event on $branch at $run_sha, $conclusion"
           [ "$path" = .github/workflows/build.yaml ] || die "run $RUN_ID is $path's, not build.yaml's"
-          # a dispatch on main is the full tier (all six platforms, every
-          # flavor) and the only run with a conda-publish job, except a
+          # a dispatch on main is the full tier (all six platforms, with
+          # the recommended packages' archives and the wheels) and the
+          # only run with a conda-publish job, except a
           # repro dispatch (-f repro=true), the push tier: its compare job
           # ran (b16-ci CI-D16)
           [ "$event" = workflow_dispatch ] || die "run $RUN_ID is a $event run, not a dispatch (the full tier)"
@@ -190,8 +191,9 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         run: |
           set -euo pipefail
-          # standalone-<env>-<os>: the bases and recommended archives with
-          # their .sha256; toolchain-<OS>-<arch>: the groups'; r-zig-wheel-<os>
+          # standalone-<os>: the base, the add-ons' and the recommended
+          # packages' archives with their .sha256; toolchain-<OS>-<arch>:
+          # the groups'; r-zig-wheel-<os>
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -D dl \
             -p 'standalone-*' -p 'toolchain-*' -p 'r-zig-wheel-*'
           mkdir -p release/files release/wheels
@@ -309,28 +311,32 @@ jobs:
 
           | file | what |
           |---|---|
-          | \`R-$v-slim-<platform>\` | the base, R alone: the conda package's features, without Tcl/Tk |
-          | \`R-$v-minimal-<platform>\` | the base without OpenMP, ICU, cairo or libdeflate (the wheel's R) |
-          | \`R-$v-full-<platform>\` | the base with Tcl/Tk, readline, NLS, JPEG and TIFF |
-          | \`R-$v-<flavor>-<platform>-recommended\` | R's 15 recommended packages for that flavor, extracted over its base (they need no group) |
+          | \`R-$v-<platform>\` | the base, R alone, with ICU, OpenMP and, on linux and macOS, readline (GNU readline: the base is GPL-3.0-only there; on Windows GPL-2.0-only OR GPL-3.0-only, as R). \`pdf()\` and \`postscript()\` work in it |
+          | \`R-$v-<platform>-graphics\` | an add-on: R's cairo graphics module and its fonts, for \`svg()\`, \`cairo_pdf()\` and, on linux and macOS, \`png()\`, \`jpeg()\` and \`tiff()\` |
+          | \`R-$v-<platform>-translations\` | an add-on: R's messages in other languages (without it they are English) |
+          | \`R-$v-<platform>-tcltk\` | an add-on: the tcltk package with Tcl/Tk 8.6 |
+          | \`R-$v-<platform>-recommended\` | R's 15 recommended packages, extracted over the base (they need no group) |
           | \`R-$v-<platform>-compilers.tar.xz\` | zig, flang and OpenMP's headers (linux: libstdc++'s C++ headers) |
           | \`R-$v-<platform>-build-tools\` | make and the tools R's makefiles run |
           | \`R-$v-<platform>-extras\` | cmake |
-          | \`r_zig*-$v.post$n-*.whl\` | the Python wheels (minimal profile), the files PyPI's r-zig, r-zig-compilers, r-zig-build-tools, r-zig-extras, r-zig-recommended and r-zig-toolchain hold |
+          | \`r_zig*-$v.post$n-*.whl\` | the Python wheels (r-zig is the base and graphics), the files PyPI's r-zig, r-zig-compilers, r-zig-build-tools, r-zig-extras, r-zig-recommended and r-zig-toolchain hold |
           | \`SHA256SUMS\` | the sha256 of every archive and wheel (each archive also has its \`.sha256\`) |
           | \`R-$v-$n-sources.tar\`, \`SOURCES-MANIFEST.tsv\` | the source of every GPL, LGPL and MPL component the files ship (below) |
 
-          Every archive extracts into \`R-$v-zig/\`: extract the base and the archives you need into one directory, one directory per flavor.
+          Every archive extracts into \`R-$v-zig/\`: extract the base and the archives you need into one directory. R finds an add-on's files when they are there, and \`capabilities()\` says so.
 
           ## Install
 
           Linux (aarch64: \`linux-aarch64\`) and macOS (\`osx-arm64\`, \`osx-64\`; check with \`shasum -a 256 -c\`):
 
           \`\`\`sh
-          curl -LO $url/R-$v-slim-linux-64.tar.gz -LO $url/R-$v-slim-linux-64.tar.gz.sha256
-          sha256sum -c R-$v-slim-linux-64.tar.gz.sha256
-          tar -xzf R-$v-slim-linux-64.tar.gz
+          curl -LO $url/R-$v-linux-64.tar.gz -LO $url/R-$v-linux-64.tar.gz.sha256
+          sha256sum -c R-$v-linux-64.tar.gz.sha256
+          tar -xzf R-$v-linux-64.tar.gz
           R-$v-zig/bin/Rscript -e 'R.version.string'
+          # an add-on, over the base (graphics, translations, tcltk)
+          curl -LO $url/R-$v-linux-64-graphics.tar.gz
+          tar -xzf R-$v-linux-64-graphics.tar.gz
           # to compile packages: the compilers and the build tools beside it
           curl -LO $url/R-$v-linux-64-compilers.tar.xz -LO $url/R-$v-linux-64-build-tools.tar.gz
           tar -xJf R-$v-linux-64-compilers.tar.xz && tar -xzf R-$v-linux-64-build-tools.tar.gz
@@ -339,15 +345,15 @@ jobs:
           Windows (cmd; Windows on ARM: \`win-arm64\`, and \`bin\\Rscript.exe\` in place of \`bin\\x64\\Rscript.exe\`: R has no sub-architecture there, as CRAN's aarch64 R):
 
           \`\`\`bat
-          curl -LO $url/R-$v-slim-win-64.zip
-          certutil -hashfile R-$v-slim-win-64.zip SHA256
-          tar -xf R-$v-slim-win-64.zip
+          curl -LO $url/R-$v-win-64.zip
+          certutil -hashfile R-$v-win-64.zip SHA256
+          tar -xf R-$v-win-64.zip
           R-$v-zig\\Library\\lib\\R\\bin\\x64\\Rscript.exe -e "R.version.string"
           \`\`\`
 
           The compilers \`.tar.xz\` on Windows: \`R-$v-zig\\Library\\lib\\R\\bin\\x64\\Rscript.exe -e "untar('R-$v-win-64-compilers.tar.xz', exdir = '.', tar = 'internal')"\`.
 
-          Python: \`pip install r-zig-toolchain==$v.post$n\` (R, the compilers and the build tools; \`pip install r-zig\` for R alone), once on PyPI. conda: \`r-zig-slim\` and \`r-zig-toolchain\` \`$v *_$n\` on https://prefix.dev/universe (the README's install section).
+          Python: \`pip install r-zig-toolchain==$v.post$n\` (R, the compilers and the build tools; \`pip install r-zig\` for R alone), once on PyPI. conda: \`r-zig\` (R with every add-on; \`r-zig-base\` is the base alone) and \`r-zig-toolchain\` \`$v *_$n\` on https://prefix.dev/universe (the README's install section).
 
           ## Requirements
 
@@ -402,10 +408,13 @@ jobs:
           name: release-files
           path: release
       # trees/<platform>/<archive>/.../SOURCES; R's tarball as one more
-      # SOURCES block (its sha256 is scripts/checksums/'). Every archive
-      # but the recommended ones has SOURCES: an extraction that fails or
+      # SOURCES block (its sha256 is scripts/checksums/'). The base and
+      # the group archives have SOURCES: an extraction that fails or
       # finds none stops the job. The recommended archives have none: their
-      # packages' source is in R's tarball (src/library/Recommended).
+      # packages' source is in R's tarball (src/library/Recommended). Nor
+      # have the add-ons' (graphics, translations, tcltk): the tree's one
+      # SOURCES is the base's file, and it names the packages of the
+      # add-ons' files too (zigbuild/tools/addons.zig).
       - name: The archives' SOURCES files
         env:
           TAG: ${{ inputs.tag }}
@@ -413,7 +422,7 @@ jobs:
           set -euo pipefail
           v="${TAG#v}"; v="${v%-*}"
           for a in release/files/R-*; do
-            case "$a" in *.sha256 | *-recommended.*) continue ;; esac
+            case "$a" in *.sha256 | *-recommended.* | *-graphics.* | *-translations.* | *-tcltk.*) continue ;; esac
             name="${a##*/}"
             plat="$(echo "$name" | grep -oE '(linux-64|linux-aarch64|osx-64|osx-arm64|win-64|win-arm64)')"
             d="trees/$plat/$name"

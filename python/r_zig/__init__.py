@@ -1,8 +1,10 @@
 """R, built with zig by r-zig-pixi, as an installable wheel.
 
-The wheel carries a complete, relocatable R installation — the "minimal"
-build profile: no cairo/png devices, no ICU, no OpenMP, no X11/tcltk —
-under ``r_zig/R``. The ``R`` and ``Rscript`` console scripts run it, and
+The wheel carries a relocatable R installation under ``r_zig/R``: R's
+base and its graphics (the PNG, JPEG, TIFF and cairo devices, with their
+fonts), ICU, libcurl and OpenMP, on every OS; Tcl/Tk and the
+translations of R's messages are not in it, and there is no X11. The
+``R`` and ``Rscript`` console scripts run it, and
 ``r_home()``/``environ()`` hand it to embedders such as rpy2.
 
 Packages without compiled code install with this wheel alone. It carries

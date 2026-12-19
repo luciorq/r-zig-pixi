@@ -1,6 +1,6 @@
-# r-zig-slim for emscripten-wasm32: R for WebAssembly, R.js and R.wasm
+# r-zig-base for emscripten-wasm32: R for WebAssembly, R.js and R.wasm
 # with R's library (wave 19 stage 11, S11-D23 a; .github/devdocs/w19-wasm/
-# PLAN.md). The same package name as the six platforms' r-zig-slim, in the
+# PLAN.md). The same package name as the six platforms' r-zig-base, in the
 # conda subdir emscripten-wasm32, emscripten-forge's: pixi and rattler
 # install it into an environment of that platform (a browser front end's,
 # or a JupyterLite one's), and node runs it (lib/R/bin/exec/R.js, R_HOME
@@ -10,7 +10,7 @@
 #   rattler-build build --recipe recipe/emscripten-wasm32/recipe.yaml \
 #     --target-platform emscripten-wasm32 -c <this run's dist/conda> ...
 # after recipe/recipe.yaml, by scripts/conda-package.sh: its host R is the
-# linux-64 r-zig-slim of the same build (the build: requirement below
+# linux-64 r-zig-base of the same build (the build: requirement below
 # pins this build number), which runs R's own build steps (S11-D13). The
 # script is the main recipe's, `zig build conda`, in conda-stage's target
 # mode (-Dconda-target): R's patched source, then `zig build
@@ -19,15 +19,15 @@
 # its wasm-smoke under node.
 #
 # The build number is recipe/recipe.yaml's (conda-package.sh stops when
-# they differ): the wasm r-zig-slim and the cross R that builds packages
+# they differ): the wasm r-zig-base and the cross R that builds packages
 # for it (r-zig-cross-emscripten-wasm32, an output of recipe/recipe.yaml)
 # come from one build of R.
 context:
   version: "4.6.2"
-  build_number: 18
+  build_number: 19
 
 package:
-  name: r-zig-slim
+  name: r-zig-base
   version: ${{ version }}
 
 source:
@@ -72,10 +72,10 @@ requirements:
     - flang-zig-wasm32 ==23.1.5
     # wasm-smoke runs R.js
     - nodejs 26.*
-    # the host R: linux-64's r-zig-slim of this build (this run's, from
+    # the host R: linux-64's r-zig-base of this build (this run's, from
     # the local channel), and its tzdata (conda-stage's target mode sets
     # TZDIR in the build env)
-    - r-zig-slim ==${{ version }} *_${{ build_number }}
+    - r-zig-base ==${{ version }} *_${{ build_number }}
     - tzdata
   host:
     # the libraries R links, static, for emscripten-wasm32 (S11-D19;
@@ -118,6 +118,9 @@ tests:
           - lib/R/etc/Renviron
         not_exists:
           - lib/R/bin/toolchain/**
+          # no add-on's file: the target has no cairo, NLS or Tcl/Tk
+          - lib/R/library/tcltk/**
+          - lib/R/library/translations/**
           - lib/R-emscripten-wasm32/**
 
 about:

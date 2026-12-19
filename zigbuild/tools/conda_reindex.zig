@@ -13,7 +13,7 @@
 //! where it wrote one): canonicalize-conda writes epoch * 1000 into each
 //! package's info/index.json, and rattler's --exclude-newer refuses a
 //! record whose indexed_timestamp is later ("uploaded after the cutoff
-//! date"; recipe/emscripten-wasm32's build takes the linux-64 r-zig-slim
+//! date"; recipe/emscripten-wasm32's build takes the linux-64 r-zig-base
 //! from this channel; wave 19 S11-F34). Nothing else changes
 //! but the JSON's layout (two-space indent). Exit 0; 1 with the reason.
 //! std only.
