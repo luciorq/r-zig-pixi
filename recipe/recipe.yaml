@@ -1308,6 +1308,14 @@ outputs:
               - "**/librt.so.1"
               - "**/ld-linux-x86-64.so.2"
               - "**/ld-linux-aarch64.so.1"
+          # macOS: the library's own install name, @rpath/
+          # libopenblas_zig.0.dylib, which rattler-build's check lists
+          # among the libraries it links against and can place in no
+          # package (PR #91's first CI run: "Overlinking against:
+          # @rpath/libopenblas_zig.0.dylib"). It needs libSystem only.
+          - if: osx
+            then:
+              - "**/libopenblas_zig.0.dylib"
     requirements:
       run:
         - ${{ pin_subpackage("r-zig-base", exact=True) }}

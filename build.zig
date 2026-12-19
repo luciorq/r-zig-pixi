@@ -4489,11 +4489,12 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     // from source with the tree link the same static libraries as R
     // (one R on Windows, wave 18, WIN-2 a). The conda build's prefix is
     // the env, which has them.
-    // Not zig-openblas' and zig-cmake's files: they are in the env for
+    // Not zig-openblas' and zig-cmake's files, nor those of zig-cmake's
+    // own dependencies (not_the_bases): they are in the env for
     // the OpenBLAS add-on's one file, which goes beside Rblas.dll
     // (installOpenblasAddon), and for the toolchain tree's cmake/
-    // (zigbuild/toolchain/build.zig); the base carries neither (57 MB and
-    // 30 MB of files no package build of the base needs).
+    // (zigbuild/toolchain/build.zig); the base carries none of them (57 MB
+    // and 30 MB of files no package build of the base needs).
     if (!ctx.prefix_is_env) if (ctx.ziglibs) |z| {
         var except: std.ArrayList([]const u8) = .empty;
         const under = b.fmt("Library/zig-libs/{s}/", .{zigLibsTriple(ctx.t)});
@@ -4565,8 +4566,14 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
 
 /// The zig-* packages of the env whose zig-libs files are not the base's
 /// (installEnvRuntime, Windows): zig-openblas (the OpenBLAS add-on's
-/// source) and zig-cmake (the toolchain tree's cmake/).
-const not_the_bases = [_][]const u8{ "zig-openblas", "zig-cmake" };
+/// source), zig-cmake (the toolchain tree's cmake/) and the two packages
+/// the build env has for zig-cmake alone, zig-libarchive and its zig-lz4
+/// (no other package of the env depends on them: pixi.lock; cmake is
+/// linked statically and needs neither file). The base is then what it
+/// was before those packages came into the env (runtime-capabilities
+/// RC-D34; the general fix, which libraries a package build needs, is
+/// the backlog's libs-on-demand).
+const not_the_bases = [_][]const u8{ "zig-openblas", "zig-cmake", "zig-libarchive", "zig-lz4" };
 
 /// The OpenBLAS add-on's file (zigbuild/addons.tsv: openblas; runtime-
 /// capabilities RC-D12, RC-D13): zig-openblas' one shared library,
