@@ -1,6 +1,7 @@
 //! Argument tests the way the bash shims wrote them.
 const std = @import("std");
 const mem = std.mem;
+const core = @import("zig_toolchain_core");
 
 pub const Args = []const []const u8;
 
@@ -21,12 +22,17 @@ pub fn anyWord(args: Args, word: []const u8) bool {
     return false;
 }
 
-/// `-c`, `-S`, `-E`, `-M` or `-MM`: no link happens.
+/// `-c`, `-S`, `-E`, `-M` or `-MM`, or a query (zig-toolchain-core's
+/// query_words, M-21: -dumpversion, -dumpmachine, -v, -###, -print-*
+/// with no input file): no link happens. A query gets no link word
+/// either: clang takes a -Wl, word (the environments' -Wl,-rpath, for
+/// one) as an input, and `cc -v` then links (exit 1) and `cc -###`
+/// prints a link command (libs-zig-pixi S10-F18).
 pub fn compileOnly(args: Args) bool {
     for (args) |x| {
         for ([_][]const u8{ "-c", "-S", "-E", "-M", "-MM" }) |f| if (mem.eql(u8, x, f)) return true;
     }
-    return false;
+    return core.query_words.isQuery(args);
 }
 
 /// Any -g option (-g, -g0 to -g3, -ggdb, -gdwarf-5, -gline-tables-only,
@@ -259,6 +265,12 @@ test anyContains {
 test compileOnly {
     for ([_][]const u8{ "-c", "-S", "-E", "-M", "-MM" }) |f| try testing.expect(compileOnly(&.{ "a.c", f }));
     try testing.expect(!compileOnly(&.{ "-MD", "-MF", "a.d", "-o", "a", "a.c" }));
+    // a query (M-21): no link
+    try testing.expect(compileOnly(&.{"-v"}));
+    try testing.expect(compileOnly(&.{ "-O2", "-###" }));
+    try testing.expect(compileOnly(&.{"-print-file-name=libc.so"}));
+    try testing.expect(!compileOnly(&.{ "-v", "-o", "a", "a.o" }));
+    try testing.expect(!compileOnly(&.{"--version"}));
 }
 
 test libDirs {

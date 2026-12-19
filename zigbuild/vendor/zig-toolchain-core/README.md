@@ -81,7 +81,10 @@ zig `ztc.query_words.target(floored, words)` as its `-target`: for a
 query with no input file (`-dumpversion`, `-dumpmachine`, `-v`, `-###`,
 `-print-*`) that is the triple without the version, which clang rejects
 there; for anything else it is the floored triple. `rewrite` is
-unchanged.
+unchanged. Changes in v0.5.1: the strip rule (M-6) adds no
+`-Wl,--strip-debug` to a query (`query_words.isQuery`); clang counts
+that word as an input, so `-v` ran a link and `-###` printed one. No
+API change.
 
 ## Emscripten targets
 
