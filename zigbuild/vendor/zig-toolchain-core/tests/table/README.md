@@ -1,7 +1,7 @@
 # The shared test table
 
 One table of compiler-wrapper cases that all three repositories run in
-CI (register M-1, M-2, M-5, M-6, D-10, D-23). A row says: these words given to this tool, for
+CI (register M-1, M-2, M-5, M-6, D-10, D-23, M-21). A row says: these words given to this tool, for
 this target, become these words for zig, with these environment
 variables set for it.
 
@@ -75,6 +75,10 @@ Optional fields:
   (its `.run` result: an Emscripten link's emcc or em++). `.out` and
   `.env_out` are then that program's words and environment. A row with
   `.program` is a `.rewrite` row. Default: none, the command is zig's.
+- `.target_out`: the target `query_words.target` gives for the row's
+  `.target` and `.in`, the target the wrapper gives zig (rule group
+  M-21). The row then names its `.target` (not `"any"`). Default: none,
+  not checked.
 
 ## Rules for rows
 
@@ -104,6 +108,8 @@ Optional fields:
     (`-E` with `-c`) (`mode-words.zon`).
   - `E1-001` to `E1-099`: an Emscripten target's compile and link words
     of `src/emscripten.zig` (`emscripten.zon`).
+  - `M21-001` to `M21-099`: the target of a query of
+    `src/query_words.zig` (`query-words.zon`); the words never change.
 
 ## Running
 

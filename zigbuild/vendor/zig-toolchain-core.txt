@@ -1,5 +1,5 @@
 zig-toolchain-core, vendored unchanged (register S-2).
-tag: v0.4.0
-commit: cad0340cd693bad4cb4bd869b49c05520ccd0cc6
-tree-hash: 47ffa3bcd370911495540211509b3008e790c339be4cf67d84f167f58080bfd4
+tag: v0.5.0
+commit: fc314ad045a9102e77c82083f11a43f7e7021d51
+tree-hash: ded01b15a334a167177a025f46a5968182f56915635dcc32cd23f753f8747fec
 check: zig run zig-toolchain-core/tools/tree-hash.zig -- zig-toolchain-core

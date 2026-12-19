@@ -23,6 +23,7 @@ The zig version is 0.17.1.
 | `src/lib_words.zig` | rule group M-5: the two-word `-l <name>` as `-l<name>`, and on Windows `-lsynchronization` as `-lapi-ms-win-core-synch-l1-2-0` |
 | `src/link_rules.zig` | rule groups M-6 and D-10: `-Wl,--strip-debug` on linux and macOS links, `/OPT:NOICF` in `_LINK_` and `-Wl,-Brepro` on Windows image links |
 | `src/debug_info.zig` | whether a link's input objects have debug info, for `Facts.debug_inputs` |
+| `src/query_words.zig` | rule group M-21: the target of a query. A command with no input that only asks the compiler something (`-dumpversion`, `-dumpmachine`, `-v`, `-###`, `-print-*`) gets the linux target without its glibc version, which clang rejects there; a wrapper calls `query_words.target` on the target it gives zig (not a step of `rewrite`: the floor is each repository's) |
 | `src/address_space.zig` | ASLR off (personality `ADDR_NO_RANDOMIZE`, linux hosts) before the wrapper execs zig, when SOURCE_DATE_EPOCH is set: zig 0.17.1's register choice depends on addresses for some inputs (libs-zig-pixi S8-F59) |
 | `tests/table/` | the shared wrapper test table, its format and its runner (`runner.zig`) |
 | `tests/shim/` | setjmp/longjmp across two objects, linked with the shim |
@@ -74,7 +75,13 @@ Emscripten link's; a caller that switches on `Result` must handle it,
 and never gives its words to zig. `Facts.emscripten` names an Emscripten
 target's Emscripten (emscripten-forge's package root); without it
 `rewrite` refuses that target's words. `ztc.targets` and
-`ztc.emscripten` are new.
+`ztc.emscripten` are new. Changes in v0.5.0: `ztc.query_words` is new
+(rule group M-21). A wrapper that floors linux at a glibc version gives
+zig `ztc.query_words.target(floored, words)` as its `-target`: for a
+query with no input file (`-dumpversion`, `-dumpmachine`, `-v`, `-###`,
+`-print-*`) that is the triple without the version, which clang rejects
+there; for anything else it is the floored triple. `rewrite` is
+unchanged.
 
 ## Emscripten targets
 

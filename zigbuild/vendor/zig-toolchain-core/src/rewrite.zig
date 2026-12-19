@@ -25,6 +25,10 @@
 //!    linker_args, so it sees the words as zig will; the words it adds
 //!    go at the end.
 //!
+//! query_words.zig (M-21), the target of a query on a glibc-floored
+//! linux target, is not a step: it changes the target, which the caller
+//! adds after these rules; the wrapper calls `query_words.target`.
+//!
 //! On an Emscripten target (emscripten.zig, rule group E-1) a compile
 //! takes the four groups above, then emcc's code generation in front of
 //! the words; a link takes mode_words and lib_words, then is emcc's, not

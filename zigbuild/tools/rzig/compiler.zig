@@ -163,9 +163,12 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
         // R itself: packages are often compiled on a newer login node than
         // the compute nodes that load them, and glibc is backward
         // compatible, so a floor, not a restriction. Not a native target,
-        // so zig adds no rpaths either. Windows: <arch>-windows-gnu
-        // (target.zig).
-        .linux => before = try ctx.arena.dupe([]const u8, &.{ "-target", target.zig(ctx.target.os, ctx.target.arch).? }),
+        // so zig adds no rpaths either. A query with no input
+        // (-dumpversion, -dumpmachine, -v, -###, -print-*) gets the
+        // triple without the floor, which clang rejects there: it
+        // answers, then exits 1 (the core's rule group M-21,
+        // query_words). Windows: <arch>-windows-gnu (target.zig).
+        .linux => before = try ctx.arena.dupe([]const u8, &.{ "-target", core.query_words.target(target.zig(ctx.target.os, ctx.target.arch).?, caller) }),
         // and the _Float16 limits MinGW's headers hide (windows.iec_60559_types)
         .windows => before = try ctx.arena.dupe([]const u8, &.{ "-target", target.zig(ctx.target.os, ctx.target.arch).?, windows.iec_60559_types }),
         .macos => {
@@ -959,6 +962,13 @@ test "linux: glibc floor pinned, UBSan off, the caller's arguments kept" {
     defer f.deinit();
     try testing.expect(mem.endsWith(u8, linux_target, "-linux-gnu.2.17"));
     try expectArgs(pre ++ &[_][]const u8{ "-std=gnu23", "-c", "a.c", "-o", "a.o" }, try argv(&f.ctx, .c, &.{ "-std=gnu23", "-c", "a.c", "-o", "a.o" }));
+    // a query with no input (configure's `$CC -dumpversion`, R CMD
+    // config's -print-file-name=): the triple without the floor (M-21);
+    // a verbose compile keeps it
+    const q_pre: Args = &.{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", linux_target[0 .. linux_target.len - ".2.17".len] };
+    try expectArgs(q_pre ++ &[_][]const u8{ "-dumpmachine", "-Wl,--strip-debug" }, try argv(&f.ctx, .c, &.{"-dumpmachine"}));
+    try expectArgs(q_pre ++ &[_][]const u8{ "-print-file-name=libc.so", "-Wl,--strip-debug" }, try argv(&f.ctx, .c, &.{"-print-file-name=libc.so"}));
+    try expectArgs(pre ++ &[_][]const u8{ "-v", "-c", "a.c" }, try argv(&f.ctx, .c, &.{ "-v", "-c", "a.c" }));
     // C++: zig's libc++; under R_ZIG_ENV_LIBS libstdc++'s headers around
     // the caller's (libstdcxx.zig)
     const cxx = try cxxEnv(&f);
@@ -1503,7 +1513,12 @@ test "linux C++ under R_ZIG_ENV_LIBS: libstdc++'s headers after the environments
     // no input: nothing added, and no headers needed
     try expectArgs(cxx_head ++ &[_][]const u8{ "--version", "-Wl,--strip-debug", l, inc }, try argv(c, .cxx, &.{"--version"}));
     c.self_exe = "/x/zig-out/bin/zig-cxx";
-    try expectArgs(cxx_head ++ &[_][]const u8{ "-dumpversion", "-Wl,--strip-debug" }, try argv(c, .cxx, &.{"-dumpversion"}));
+    // a query: the target without the glibc floor (M-21), as clang
+    // answers it and then exits 1 with the floor; --version keeps it
+    const unfloored = linux_target[0 .. linux_target.len - ".2.17".len];
+    try testing.expectEqualStrings(unfloored, core.query_words.withoutGlibc(linux_target));
+    const query_head: Args = &.{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0", "-target", unfloored };
+    try expectArgs(query_head ++ &[_][]const u8{ "-dumpversion", "-Wl,--strip-debug" }, try argv(c, .cxx, &.{"-dumpversion"}));
     // no headers anywhere: a compile stops with the compilers group's text
     try testing.expectError(error.NoLibstdcxx, argv(c, .cxx, &.{ "-c", "a.cpp" }));
     try testing.expect(mem.find(u8, f.takeWarnings(), "Compiling needs the r-zig compilers") != null);
