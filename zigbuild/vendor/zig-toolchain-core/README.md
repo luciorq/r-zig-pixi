@@ -16,6 +16,8 @@ The zig version is 0.17.1.
 | `src/shim/setjmp.zig` | x86_64-windows-gnu link shim: objects from upstream zig and from conda-forge zig link together (register M-3) |
 | `src/root.zig` | root of the shared Zig code; the wrapper core lands here (M-1) |
 | `src/rewrite.zig` | `rewrite(allocator, tool, target, env, facts, in)`, the entry point the test table tests; one step per rule group |
+| `src/targets.zig` | the targets the repositories build for, one record per conda subdir: OS, CPU, zig triple, zig-libs directory, flang triple; the Emscripten version the table's rows passed with. No dependency on `rewrite`: root.zig and build.zig both export it |
+| `src/emscripten.zig` | rule group E-1: an Emscripten target (wasm32, wasm64). A compile is zig's with emcc's code generation first; a link is emcc's or em++'s (`Result.run`), a `-shared` link a side module |
 | `src/mode_words.zig` | rule group D-23: `-E` with `-c`, every `-c` dropped, as gcc and clang let `-E` win |
 | `src/linker_args.zig` | rule group M-2: linker options zig cc cannot take, out of `-Wl,` and `-Xlinker` |
 | `src/lib_words.zig` | rule group M-5: the two-word `-l <name>` as `-l<name>`, and on Windows `-lsynchronization` as `-lapi-ms-win-core-synch-l1-2-0` |
@@ -66,7 +68,34 @@ const out = switch (try ztc.rewrite(arena, .cc, "x86_64-linux-gnu", env, facts, 
 The rule groups and their order are in `src/rewrite.zig`; each group's
 reasons are in its file. Changes since v0.1.0: `rewrite` takes `facts`
 before `in`, and `Result.out` is `ztc.Out` (`words`, `env`) instead of
-the words alone.
+the words alone. Changes in v0.4.0: `Result` has a third case, `.run`
+(`ztc.Run`: `program`, `words`, `env`), another program's command, an
+Emscripten link's; a caller that switches on `Result` must handle it,
+and never gives its words to zig. `Facts.emscripten` names an Emscripten
+target's Emscripten (emscripten-forge's package root); without it
+`rewrite` refuses that target's words. `ztc.targets` and
+`ztc.emscripten` are new.
+
+## Emscripten targets
+
+For a `wasm32-emscripten` or `wasm64-emscripten` target the caller
+finds emscripten-forge's emscripten package (the environment with
+`bin/emcc` and `opt/emsdk`) and gives its root as `Facts.emscripten`:
+
+```zig
+const facts: ztc.Facts = .{ .emscripten = em_root };
+switch (try ztc.rewrite(arena, .cc, "wasm32-emscripten", env, facts, words)) {
+    .out => |o| {}, // a compile or a driver query: run `zig cc` with o.words
+    .run => |r| {}, // a link: run r.program (emcc, em++) with r.words, r.env set
+    .fail => |msg| return fail(msg),
+}
+```
+
+zig compiles, with emcc's code generation, so its objects match
+emscripten-forge's libraries (the same wasm features); emcc links, as
+zig has no Emscripten libc or JavaScript runtime. The values are
+r-zig-pixi's, checked there by building R and R packages for
+emscripten-wasm32 with both zigs (its `.github/devdocs/w19-wasm/PLAN.md`).
 
 ## The setjmp shim
 

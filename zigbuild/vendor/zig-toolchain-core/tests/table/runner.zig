@@ -8,7 +8,9 @@
 //! zig only (`.zig = .upstream` or `.conda_forge`) run with it, and are
 //! skipped without it. A row's own fields are checked too: ids are
 //! unique over all files, `.rule` agrees with `.in`, `.out` and
-//! `.env_out`, and only a `.fail` row has a `.message`. A row for `"any"` target runs for
+//! `.env_out`, only a `.fail` row has a `.message`, and a row that
+//! expects another program's command (`.program`, `rewrite`'s `.run`) is
+//! a `.rewrite` row. A row for `"any"` target runs for
 //! each of `any_targets`. Prints one line per file and every failure;
 //! exits 1 when a row fails or a file does not parse.
 const std = @import("std");
@@ -31,6 +33,8 @@ const Row = struct {
     facts: ztc.Facts = .{},
     env_out: ztc.Env = &.{},
     zig: Zig = .any,
+    /// the program `rewrite` gives the words to instead of zig (`.run`)
+    program: ?[]const u8 = null,
 };
 
 /// The targets a row for `"any"` runs for: each OS and CPU the three
@@ -134,7 +138,8 @@ fn fieldError(row: Row) ?[]const u8 {
     if (!std.mem.eql(u8, row.target, "any") and std.mem.indexOfScalar(u8, row.target, '-') == null)
         return ".target is neither a triple nor \"any\"";
     if ((row.rule == .fail) != (row.message != null)) return ".message is for .fail rows, and each needs one";
-    const changes = !eqlWords(row.in, row.out) or row.env_out.len != 0;
+    if (row.program != null and row.rule != .rewrite) return "a row with .program is a .rewrite row";
+    const changes = !eqlWords(row.in, row.out) or row.env_out.len != 0 or row.program != null;
     return switch (row.rule) {
         .fail => if (row.out.len != 0 or row.env_out.len != 0) ".fail row with words in .out or .env_out" else null,
         .keep => if (changes) ".keep row whose .out is not its .in, or with an .env_out" else null,
@@ -149,8 +154,20 @@ fn check(gpa: std.mem.Allocator, file: []const u8, row: Row, target: []const u8)
     defer arena_state.deinit();
     const r = try ztc.rewrite(arena_state.allocator(), row.tool, target, row.env, row.facts, row.in);
     switch (r) {
+        .run => |run| {
+            if (row.program != null and std.mem.eql(u8, row.program.?, run.program) and eqlWords(row.out, run.words) and eqlEnv(row.env_out, run.env)) return true;
+            std.debug.print("{s}: {s} ({s}): expected:", .{ file, row.id, target });
+            if (row.program) |p| std.debug.print(" {s}", .{p}) else std.debug.print(" zig", .{});
+            printWords(row.out);
+            printEnv(row.env_out);
+            std.debug.print("\n  got:      {s}", .{run.program});
+            printWords(run.words);
+            printEnv(run.env);
+            std.debug.print("\n", .{});
+            return false;
+        },
         .out => |out| {
-            if (row.rule != .fail and eqlWords(row.out, out.words) and eqlEnv(row.env_out, out.env)) return true;
+            if (row.program == null and row.rule != .fail and eqlWords(row.out, out.words) and eqlEnv(row.env_out, out.env)) return true;
             std.debug.print("{s}: {s} ({s}): ", .{ file, row.id, target });
             if (row.rule == .fail) {
                 std.debug.print("expected an error with \"{s}\", got:", .{row.message.?});

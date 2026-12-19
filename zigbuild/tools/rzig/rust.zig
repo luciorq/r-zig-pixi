@@ -167,6 +167,8 @@ fn ownArch(ctx: *const Ctx, name: []const u8) bool {
     return switch (ctx.target.arch) {
         .aarch64 => mem.eql(u8, name, "arm64") or mem.eql(u8, name, "aarch64"),
         .x86_64 => mem.eql(u8, name, "x86_64") or mem.eql(u8, name, "x86_64h"),
+        .wasm32 => mem.eql(u8, name, "wasm32"),
+        .wasm64 => mem.eql(u8, name, "wasm64"),
     };
 }
 

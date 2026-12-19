@@ -1,0 +1,139 @@
+# r-zig-base for emscripten-wasm32: R for WebAssembly, R.js and R.wasm
+# with R's library (wave 19 stage 11, S11-D23 a; .github/devdocs/w19-wasm/
+# PLAN.md). The same package name as the six platforms' r-zig-base, in the
+# conda subdir emscripten-wasm32, emscripten-forge's: pixi and rattler
+# install it into an environment of that platform (a browser front end's,
+# or a JupyterLite one's), and node runs it (lib/R/bin/exec/R.js, R_HOME
+# set to lib/R).
+#
+# Built on linux-64 (S11-D2) with
+#   rattler-build build --recipe recipe/emscripten-wasm32/recipe.yaml \
+#     --target-platform emscripten-wasm32 -c <this run's dist/conda> ...
+# after recipe/recipe.yaml, by scripts/conda-package.sh: its host R is the
+# linux-64 r-zig-base of the same build (the build: requirement below
+# pins this build number), which runs R's own build steps (S11-D13). The
+# script is the main recipe's, `zig build conda`, in conda-stage's target
+# mode (-Dconda-target): R's patched source, then `zig build
+# -Dtarget-platform=emscripten-wasm32` with the host prefix (the target's
+# libraries, emscripten-forge's static builds) as -Dtarget-prefix, and
+# its wasm-smoke under node.
+#
+# The build number is recipe/recipe.yaml's (conda-package.sh stops when
+# they differ): the wasm r-zig-base and the cross R that builds packages
+# for it (r-zig-cross-emscripten-wasm32, an output of recipe/recipe.yaml)
+# come from one build of R.
+context:
+  version: "4.6.2"
+  build_number: 19
+
+package:
+  name: r-zig-base
+  version: ${{ version }}
+
+source:
+  # recipe/recipe.yaml's R source and build files (the same url, sha256
+  # and the same checkout's files)
+  - url:
+      - https://cran.r-project.org/src/base/R-4/R-${{ version }}.tar.gz
+      - https://cloud.r-project.org/src/base/R-4/R-${{ version }}.tar.gz
+    sha256: c297040f6392b1dac6e5c0eb398422cfdaedf540ae2205edb9ad0d10cb10ee00
+    target_directory: R-src
+  - path: ../../scripts
+    target_directory: scripts
+  - path: ../../build.zig
+    target_directory: .
+  - path: ../../build.zig.zon
+    target_directory: .
+  - path: ../../zigbuild
+    target_directory: zigbuild
+  - path: ../../LICENSE
+    target_directory: licenses/r-zig
+
+build:
+  number: ${{ build_number }}
+  skip:
+    - target_platform != "emscripten-wasm32"
+  script:
+    content: zig build conda -Dconda-target=emscripten-wasm32 --cache-dir build/zig-cache/conda
+    env:
+      R_VERSION: ${{ version }}
+    secrets:
+      - ZIG_BIN
+      - R_ZIG_SOURCE_DATE_EPOCH
+
+requirements:
+  build:
+    # recipe/recipe.yaml's zig
+    - zig 0.17.*
+    # Emscripten: emscripten-forge's (https://prefix.dev/emscripten-forge/6x),
+    # the version zig-toolchain-core's rule group E-1 records
+    - emscripten_emscripten-wasm32 6.0.8.*
+    # flang for wasm32: flang-pixi's (universe)
+    - flang-zig-wasm32 ==23.1.5
+    # wasm-smoke runs R.js
+    - nodejs 26.*
+    # the host R: linux-64's r-zig-base of this build (this run's, from
+    # the local channel), and its tzdata (conda-stage's target mode sets
+    # TZDIR in the build env)
+    - r-zig-base ==${{ version }} *_${{ build_number }}
+    - tzdata
+  host:
+    # the libraries R links, static, for emscripten-wasm32 (S11-D19;
+    # libs-zig-pixi builds none for wasm, libs D288): the main recipe's
+    # zlib, bzip2, xz, PCRE2 and libiconv, and the Fortran runtime with
+    # its intrinsic modules
+    - libzlib-static
+    - libbzip2-static
+    - liblzma-static
+    - pcre2
+    - libiconv-static
+    - libflang-rt-static 23.1.6.*
+  run:
+    # R.wasm is the main module of Emscripten 6.0.8's ABI: a package's
+    # side module must be built for the same one
+    - emscripten-abi 6.0.8.*
+  ignore_run_exports:
+    # linked statically into R.wasm
+    from_package:
+      - libzlib-static
+      - libbzip2-static
+      - liblzma-static
+      - pcre2
+      - libiconv-static
+      - libflang-rt-static
+
+tests:
+  # rattler-build cannot run an emscripten-wasm32 package's test on
+  # linux-64; the build ran wasm-smoke (R.js under node), and
+  # scripts/conda-consume.sh installs this package into an
+  # emscripten-wasm32 environment and runs it there under node
+  - package_contents:
+      files:
+        exists:
+          - lib/R/bin/exec/R.js
+          - lib/R/bin/exec/R.wasm
+          - lib/R/library/base/R/base.rdb
+          - lib/R/library/stats/R/stats.rdb
+          - lib/R/include/Rconfig.h
+          - lib/R/etc/Renviron
+        not_exists:
+          - lib/R/bin/toolchain/**
+          # no add-on's file: the target has no cairo, NLS or Tcl/Tk
+          - lib/R/library/tcltk/**
+          - lib/R/library/translations/**
+          - lib/R-emscripten-wasm32/**
+
+about:
+  summary: R built for WebAssembly (emscripten-wasm32) with the zig toolchain and Emscripten, run by node or a browser front end
+  # R's, with the texts of what R.wasm and R.js link: zig's, Emscripten's
+  # (its libc, libc++ and runtime) and the target libraries' (zlib,
+  # bzip2, xz, PCRE2, libiconv, flang-rt), conda-stage's target mode
+  license: GPL-2.0-only OR GPL-3.0-only
+  license_file:
+    - build/R-${{ version }}/COPYING
+    - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
+    - licenses/r-zig/LICENSE
+    - licenses/zig/**
+    - licenses/emscripten/**
+    - licenses/target/**
+  homepage: https://www.r-project.org

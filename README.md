@@ -57,6 +57,10 @@ What differs, and why:
 - The per-user library's name on Windows on ARM is `win-aarch64-zig`
   (R's machine name), not the conda subdir's `win-arm64`.
 
+A seventh target, WebAssembly (`emscripten-wasm32`), is cross-built on
+linux-64 and ships as conda packages only: R for node and browser pages,
+and on linux-64 the R that builds packages for it (R on WebAssembly).
+
 ## Use cases
 
 ### Install R from the built conda packages
@@ -643,6 +647,73 @@ gives links in place of the conda env's: `origin` gives only `$ORIGIN`
 R's conda env (or `R_ZIG_EXTRA_ENV`'s), which serves local installs and
 R embedded in a program from outside the env. Linux only tested.
 
+### R on WebAssembly (emscripten-wasm32)
+
+R 4.6.2 for WebAssembly, built by the same build.zig from the same
+source and patches (wave 19 stage 11, `.github/devdocs/w19-wasm/PLAN.md`).
+zig compiles R's C and C++, flang-zig-wasm32 its Fortran, and
+Emscripten 6.0.8 links: `R.js` and `R.wasm` are R's main module, the
+packages' code side modules that it loads. It matches emscripten-forge's
+ABI (its 6x channel, Emscripten 6.0.8), so emscripten-forge's libraries
+and packages install beside it. Two conda packages:
+
+- `r-zig-base` for the `emscripten-wasm32` subdir: R itself, to run under
+  node or in a browser page. Its dependency `emscripten-abi` comes from
+  emscripten-forge's channel.
+- `r-zig-cross-emscripten-wasm32` for `linux-64`: the R that builds
+  packages for it, installed beside r-zig-base's R in one environment
+  (`lib/R-emscripten-wasm32`, launchers `bin/R-emscripten-wasm32` and
+  `bin/Rscript-emscripten-wasm32`), with Emscripten and flang-zig-wasm32
+  as dependencies.
+
+Run R under node (a workspace of the emscripten-wasm32 platform alone;
+node from conda-forge through `pixi exec`):
+
+```bash
+pixi init r-wasm --platform emscripten-wasm32 -c https://prefix.dev/universe \
+  -c conda-forge -c https://prefix.dev/emscripten-forge/6x
+cd r-wasm
+pixi add r-zig-base
+R_HOME=$PWD/.pixi/envs/default/lib/R TZ=UTC pixi exec -s nodejs -- node --stack-size=8000 \
+  .pixi/envs/default/lib/R/bin/exec/R.js --vanilla -e 'sessionInfo()'
+```
+
+Build packages for it on linux-64 (packages in dependency order; a
+package with native code is installed by the native R first, then its
+code is compiled again by the cross R with `R CMD INSTALL --libs-only`,
+and its Built field names wasm32-unknown-emscripten):
+
+```bash
+# a linux-64 workspace, universe before conda-forge (Install R from the built conda packages)
+pixi workspace channel add https://prefix.dev/emscripten-forge/6x   # last: Emscripten
+pixi add r-zig-cross-emscripten-wasm32
+pixi run bash -c '"$CONDA_PREFIX/lib/R-emscripten-wasm32/bin/toolchain/rzig" \
+  cross-install --library=wasm-lib mypkg_1.0.tar.gz'
+```
+
+`--library` gets the wasm build; the native one stays beside it in
+`<library>.native` (`--native-library=DIR` names another), where the
+next package's native install finds its dependencies. A package's
+system libraries come from an emscripten-wasm32 environment named by
+`R_ZIG_EXTRA_ENV` (emscripten-forge's packages, such as `libxml2` or
+`libpng`); CMake packages get the cross R's `etc/r-zig.cmake` (CMake
+4.2 or newer, its Emscripten platform). Not supported: Rust packages
+(the cross R's cargo variables name the linux target), anything that
+runs a program at run time (`system()`, `pipe()`), and libcurl
+downloads (`url()`, `download.file()` with the libcurl method).
+
+What is checked (CI's full-tier `wasm` job, linux-64): R's 67 regression
+tests (54 pass; 13 fail for the cause `scripts/wasm-regress.tsv`
+gives each: no process for 4, no network for 5, the harness for 4, which
+fail natively too; reg-large is not run), 22 CRAN packages through
+`rzig cross-install` with the native answers (`scripts/wasm-packages.R`),
+and a CMake project through the cross R. A browser page is
+`zig build wasm-page` (R_HOME and a package library preloaded into
+Emscripten's in-memory file system), checked by `scripts/wasm-page.sh`
+in a headless Firefox on a test host, not in CI. The pixi environment
+`wasm` has the tasks: `wasm-target-env`, `wasm-r`, `wasm-cross-r`,
+`wasm-test` (`scripts/wasm-build.sh`).
+
 ### Build the conda packages yourself
 
 ```bash
@@ -654,11 +725,15 @@ pixi run -e pkg conda-consume
 from one build of R: `r-zig-base-*.conda`, the add-ons
 `r-zig-graphics-*.conda`, `r-zig-translations-*.conda` and
 `r-zig-tcltk-*.conda`, `r-zig-<version>-*.conda` and
-`r-zig-slim-*.conda` (both without files), `r-zig-compilers-*.conda`,
+`r-zig-base-*.conda` (both without files), `r-zig-compilers-*.conda`,
 `r-zig-build-tools-*.conda`, `r-zig-extras-*.conda`,
 `r-zig-toolchain-*.conda` and `r-zig-recommended-*.conda`, via
 `rattler-build`, using this repo's own recipe (`recipe/recipe.yaml`), and
-tests each one in a fresh environment of its own. Useful for testing a
+tests each one in a fresh environment of its own. On linux-64 it builds
+`r-zig-cross-emscripten-wasm32` too, then the emscripten-wasm32
+`r-zig-base` (`recipe/emscripten-wasm32/recipe.yaml`,
+`dist/conda/emscripten-wasm32/`), whose host R is the linux-64
+r-zig-base of the same run. Useful for testing a
 change to the build before publishing, or for producing a package for a
 platform not published upstream. Each run empties `dist/conda` first, so
 the previous run's packages do not survive it. `conda-consume` then
@@ -1419,11 +1494,13 @@ every OS, on the installed tree, which is the tree the standalone base
 and add-on archives are cut from), and `conda-package` for all six
 subdirs (linux-64,
 linux-aarch64, osx-arm64, osx-64, win-64, win-arm64; it builds
-r-zig-recommended; and in the full tier the `default` legs build and
+r-zig-recommended, and the linux-64 leg r-zig-cross-emscripten-wasm32
+and the emscripten-wasm32 r-zig-base, a seventh subdir; and in the full tier the `default` legs build and
 verify R's recommended packages too, and make the wheels). Publishing to the `universe`
 channel on prefix.dev (OIDC trusted publishing) happens only in a
 dispatch of `build.yaml` on `main`, once, in the `conda-publish` job
-after all six `conda-package` legs passed, and only while the
+after all six `conda-package` legs passed (seven subdirs: the linux-64
+leg's emscripten-wasm32 too), and only while the
 repository variable `CONDA_PUBLISH` is `true`; a push never publishes.
 That variable is a release switch: it is set only for a build-number
 bump's publish and deleted after it (chore-review-consistency M3; the
@@ -1445,7 +1522,9 @@ the wheels ship. The full tier runs on a pull request labelled `full-ci`
 manual dispatch (`pixi run ci-trigger` for main, `gh workflow run
 build.yaml --ref <branch>` for a branch): all 11 legs (`default` on
 all six, `openblas`, the BLAS provider check, on all but
-windows-11-arm) and `conda-package`; on the same label the
+windows-11-arm), `conda-package` and `wasm` (linux-64: the
+emscripten-wasm32 R, its cross R and their tests, `scripts/wasm-build.sh`);
+on the same label the
 `conda-zig` workflow builds `default` on all six with conda-forge's zig
 (the zig the conda packages are built with), and `gen-config` runs when
 the pull request touches its paths. `full-ci` is the only label. A pull
@@ -1519,7 +1598,7 @@ bump's release and delete it after the release's check
 
 ```bash
 gh variable set CONDA_PUBLISH --body true   # after the bump merges
-gh workflow run build.yaml --ref main        # conda-publish uploads all six subdirs
+gh workflow run build.yaml --ref main        # conda-publish uploads all seven subdirs
 gh variable delete CONDA_PUBLISH             # after universe and a fresh env check out
 ```
 

@@ -1,0 +1,25 @@
+# The emscripten-wasm32 libraries R for WebAssembly is built against and
+# the cross R's packages link (wave 19 stage 11, S11-D19;
+# .github/devdocs/w19-wasm/PLAN.md): emscripten-forge's static builds, for
+# the conda subdir emscripten-wasm32, which the main workspace cannot list
+# (its environments are solved for every platform it names). libs-zig-pixi
+# builds none for wasm (libs D288). Install it with
+#   pixi install --manifest-path zigbuild/emscripten/target/pixi.toml
+# then pass its environment as -Dtarget-prefix (R's build) and as
+# R_ZIG_EXTRA_ENV (the cross R's package builds):
+#   zigbuild/emscripten/target/.pixi/envs/default
+[workspace]
+name = "r-zig-emscripten-target"
+channels = ["https://prefix.dev/emscripten-forge/6x", "conda-forge"]
+platforms = ["emscripten-wasm32"]
+
+[dependencies]
+libzlib-static = "*"
+libbzip2-static = "*"
+liblzma-static = "*"
+pcre2 = "*"
+libiconv-static = "*"
+# flang-rt for wasm32, built with Emscripten: the Fortran runtime R and
+# packages link, and its intrinsic modules (zigbuild/emscripten.zig's
+# fortranIncludes)
+libflang-rt-static = "23.1.6.*"

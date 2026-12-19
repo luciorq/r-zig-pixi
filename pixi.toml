@@ -61,6 +61,7 @@ R_VERSION = "4.6.2"
 # into a conda env has them. rzig never reads CONDA_PREFIX itself; on
 # Windows it appends /Library. Checks of the shipped tree alone run under
 # env -i.
+
 [feature.pipeline.activation.env]
 R_ZIG_EXTRA_ENV = "$CONDA_PREFIX"
 
@@ -290,6 +291,7 @@ openblas-zen-check = "zig run zigbuild/tools/openblas_zen_check.zig --"
 # default feature keeps R_VERSION and the CI tasks only.
 
 # --- toolchain ---
+
 [feature.toolchain.dependencies]
 zig = "0.17.*"
 make = ">=4.4"
@@ -355,6 +357,7 @@ r-zig-source-zip = "==3.0"
 # find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
 # m2-findutils and m2-diffutils)
+
 [feature.toolchain.target.linux.dependencies]
 findutils = "*"
 diffutils = "*"
@@ -362,6 +365,7 @@ diffutils = "*"
 # shell + GNU text tools for the scripts and configure runs (all from
 # conda-forge). pkg-config: on unix here; Windows' is r-libs'
 # ([feature.r-libs.target.win.dependencies]).
+
 [feature.toolchain.target.unix.dependencies]
 pkg-config = "*"
 bash = "*"
@@ -378,6 +382,7 @@ zip = "*"
 patch = "*"
 
 # Rust coreutils everywhere conda-forge ships them; GNU coreutils on linux-aarch64.
+
 [feature.toolchain.target.linux-64.dependencies]
 uutils-coreutils = "*"
 patchelf = "*"  # rpath rewriting for relocatable installs
@@ -395,6 +400,7 @@ strace = "*"
 # smoke-tests it on the hosted arm runner, which is also the only
 # hardware r-zig-pixi has for it (configs captured by gen-config.yaml's
 # ubuntu-24.04-arm legs, validated by build.yaml's).
+
 [feature.toolchain.target.linux-aarch64.dependencies]
 coreutils = "*"
 patchelf = "*"
@@ -427,6 +433,7 @@ uutils-coreutils = "*"
 # m2-which, m2-findutils, m2-patch, m2-tar and m2-gzip's usr/bin, phase
 # 7), r-zig has no MSYS2 path for users (ND-D1 e), and the stress suite
 # keeps it off PATH on Windows.
+
 [feature.toolchain.target.win.dependencies]
 llvm-tools = "*"
 # Windows' busybox-w32 and pkgconf sources (b17, B16-D76; -Dbusybox,
@@ -452,6 +459,7 @@ m2-patch = "*"  # no script here runs patch now (R's series is applied in Zig, b
 # refuse m2-coreutils (a run constraint), which the scripts' userland
 # above has; win-64 keeps the older build its lock has. win-arm64 has
 # m2-coreutils' tools alone.
+
 [feature.toolchain.target.win-64.dependencies]
 uutils-coreutils = "*"
 
@@ -462,6 +470,7 @@ uutils-coreutils = "*"
 # (zigLibs). Their closure (expat, fribidi, pixman, libffi, brotli, ...)
 # comes as their dependencies. R links none of conda-forge's libraries
 # but Tcl/Tk's.
+
 [feature.r-libs.dependencies]
 zig-zlib = { version = "*", build = "zig_*" }
 zig-bzip2 = { version = "*", build = "zig_*" }
@@ -545,6 +554,7 @@ ca-certificates = "*"
 
 # No gettext on any OS: Windows' and macOS's NLS is R's own
 # src/extra/intl (build.zig), linux's is glibc's.
+
 [feature.r-libs.target.win.dependencies]
 # xz.exe, for the scripts (R links zig-xz)
 xz = "*"
@@ -555,6 +565,7 @@ pkg-config = "*"
 # linux: X11's headers, which tk.h includes (X11/Xlib.h) when the build
 # compiles the tcltk package (zig-cairo has no X11). As
 # recipe/recipe.yaml's host.
+
 [feature.r-libs.target.linux.dependencies]
 xorg-libx11 = "*"
 xorg-xorgproto = "*"
@@ -575,6 +586,7 @@ xorg-xorgproto = "*"
 # (b15-blas OB5-R2 c).
 # Numerical results may differ in last-bit rounding from the reference
 # BLAS — that is inherent to optimized BLAS, not a build defect.
+
 [feature.openblas]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"]
 
@@ -589,6 +601,7 @@ openblas = "*"
 # win-64's only: the block and the kernel are x86_64 code. The unpin check
 # (b15-blas OB-1): `pixi run openblas-zen-check` on the candidate's
 # openblas.dll exits 0.
+
 [feature.openblas.target.win-64.dependencies]
 libopenblas = "0.3.33.*"
 openblas = "0.3.33.*"
@@ -621,6 +634,7 @@ R_ZIG_BLAS = "openblas"
 # Windows too since b13-env-ci (L2): win_amd64 and win_arm64 wheels
 # (make-wheel.py), tested by scripts/wheel-test-windows.py (the env is
 # python alone there).
+
 [feature.wheel]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
@@ -633,6 +647,7 @@ python = ">=3.9"
 # readelf (wheel-test.sh's C++ runtime and rpath checks) from conda-forge,
 # not the host; macOS uses otool there. bash and coreutils (dirname, the
 # tasks' and wheel-test.sh's) too (M-21); macOS has its own.
+
 [feature.wheel.target.linux.dependencies]
 binutils = "*"
 bash = "*"
@@ -659,6 +674,7 @@ wheel-test = "bash scripts/wheel-test.sh"
 wheel-omp-test = "python scripts/wheel-omp-test.py"
 
 # Windows: the same scenarios in Python (no bash in this env there)
+
 [feature.wheel.target.win.tasks]
 wheel-test = "python scripts/wheel-test-windows.py"
 
@@ -666,6 +682,7 @@ wheel-test = "python scripts/wheel-test-windows.py"
 # curl/python: used by the conda-channel-list/-delete admin scripts
 # (scripts/prefix-*.sh) — declared here so the pkg env is self-contained
 # rather than borrowing whatever the host machine happens to have.
+
 [feature.pkg.dependencies]
 rattler-build = ">=0.76"  # --error-overlapping-files, --error-unused-staging-files (0.76.0)
 curl = "*"
@@ -763,10 +780,12 @@ sources-publish = "rattler-build upload prefix --channel universe --skip-existin
 # below serve them, on every OS since wave 19 (the Rtools45 aarch64 tree
 # stress.R used on Windows until build 13 is retired: stress/README.md,
 # b14-rhtslib U3).
+
 [feature.stress]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
 # on all six platforms (libboost-headers below is noarch)
+
 [feature.stress.dependencies]
 cmake = "<4.5"          # nloptr, s2 (linux), RcppParallel, Rhdf5lib, arrow:source; <4.5: finding 33
 # cgo (stress/local/cgo, b15-stress ST5): Go's toolchain, whose cgo runs
@@ -899,6 +918,7 @@ zig-zlib = "*"
 # another protobuf's headers broke protolite on win-arm64 before
 # (chore-env-ci M-3, stress 45219870330: "Protobuf C++ gencode is built
 # with an incompatible version of").
+
 [feature.stress.target.unix.dependencies]
 imagemagick = "*"       # magick (Magick++.pc)
 # gsl, hdf5r and ncdf4 configure with gsl-config, h5cc and nc-config
@@ -940,6 +960,7 @@ rust = "*"
 # after a win-64 and win-arm64 run without them (g0 g3 g4); magick takes
 # its own static bundle on Windows, as on win-arm64 before.
 # zig-libgnurx is published for Windows only.
+
 [feature.stress.target.win.dependencies]
 libboost-headers = "*"
 zig-libgnurx = "*"      # Rhtslib (regex.h, -lregex; Rsamtools)
@@ -950,6 +971,7 @@ zig-libgnurx = "*"      # Rhtslib (regex.h, -lregex; Rsamtools)
 # (gpl_h0a5996c_103) links @rpath/libsharpyuv.0.dylib. The lock had
 # 1.23.3 here until the pango and harfbuzz pins were lifted; it has
 # 1.23.7 since (chore-release-11 findings 27 and 29, 2026-11-15).
+
 [feature.stress.target.osx-arm64.dependencies]
 libheif = "!=1.23.4,!=1.23.5,!=1.23.6"
 
@@ -959,6 +981,7 @@ libheif = "!=1.23.4,!=1.23.5,!=1.23.6"
 # `pixi run build` and `pixi run toolchain` (or unpack-toolchain) first.
 # It depends on compile-tree, which only copies; a depends-on build would
 # build R inside this env.
+
 [feature.stress.tasks]
 stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/bin/Rscript stress/stress.R", depends-on = ["compile-tree"] }
 
@@ -967,6 +990,7 @@ stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/x64/Rscr
 
 # win-arm64: R has no sub-architecture (R_ARCH empty, CRAN's aarch64
 # layout), so Rscript.exe is in R_HOME/bin.
+
 [feature.stress.target.win-arm64.tasks]
 stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.exe stress/stress.R", depends-on = ["compile-tree"] }
 
@@ -986,6 +1010,7 @@ stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.
 # R, and in the group its python (libpython needs libcxx >= 20) would
 # share versions with R's build envs, where zig holds libcxx at 21.* on
 # macOS.
+
 [environments]
 pkg = { features = ["toolchain", "r-libs", "pkg", "pipeline"], solve-group = "r" }
 default = { features = ["toolchain", "r-libs", "pipeline"], solve-group = "r" }
@@ -993,3 +1018,25 @@ openblas = { features = ["toolchain", "r-libs", "openblas", "pipeline"], solve-g
 wheel = { features = ["wheel"], no-default-feature = true }
 # the stress suite's system libraries; no solve group (see [feature.stress])
 stress = { features = ["toolchain", "r-libs", "stress", "pipeline"] }
+# the WebAssembly target's build and tests (linux-64); no solve group (see
+# [feature.wasm])
+wasm = { features = ["toolchain", "r-libs", "wasm", "pipeline"] }
+
+[feature.wasm]
+platforms = ["linux-64"]
+channels = [{ channel = "https://prefix.dev/emscripten-forge/6x", priority = -1 }]
+
+[feature.wasm.dependencies]
+emscripten_emscripten-wasm32 = "6.0.8.*"
+flang-zig-wasm32 = "==23.1.5"
+nodejs = "26.*"
+cmake = ">=4.2"
+
+# scripts/wasm-build.sh's steps, in this order after `build` and
+# `compile-tree` (CI's wasm job, build.yaml)
+
+[feature.wasm.tasks]
+wasm-target-env = "bash scripts/wasm-build.sh target-env"
+wasm-r = "bash scripts/wasm-build.sh r"
+wasm-cross-r = "bash scripts/wasm-build.sh cross-r"
+wasm-test = "bash scripts/wasm-build.sh test"

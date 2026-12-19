@@ -76,6 +76,9 @@ pub fn triple(ctx: *const Ctx) []const u8 {
     return switch (ctx.target.arch) {
         .x86_64 => "x86_64-conda-linux-gnu",
         .aarch64 => "aarch64-conda-linux-gnu",
+        // libstdc++ is linux's only (its callers test target.os first);
+        // no linux record has a wasm arch
+        .wasm32, .wasm64 => unreachable,
     };
 }
 

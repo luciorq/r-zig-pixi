@@ -13,6 +13,7 @@ const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const cmdline = @import("cmdline.zig");
 const darwin = @import("darwin.zig");
+const emscripten = @import("emscripten.zig");
 const windows = @import("windows.zig");
 const flang_rt = @import("flang_rt.zig");
 const environment = @import("environment.zig");
@@ -32,6 +33,18 @@ const Args = cmdline.Args;
 
 pub const Lang = enum { c, cxx };
 
+/// What zig-cc and zig-c++ run for the caller's arguments: zig with
+/// `argv`'s words, or, for a link on a wasm target, emcc's whole command
+/// (zig-toolchain-core's rule group E-1, emscripten.zig). error.NoEmscripten
+/// after the emscripten group's text.
+pub fn command(ctx: *Ctx, lang: Lang, caller: Args) !Ctx.Command {
+    if (ctx.target.os == .emscripten and core.emscripten.isLink(caller)) return .{ .program = try emscripten.linkArgv(ctx, switch (lang) {
+        .c => .c,
+        .cxx => .cxx,
+    }, caller, false) };
+    return .{ .zig = try argv(ctx, lang, caller) };
+}
+
 /// zig-toolchain-core's shared rules (zigbuild/vendor/zig-toolchain-core,
 /// register S-2; one call, Z-1), the call libs-zig-pixi's wrapper makes,
 /// so both give zig the same words: linker options zig cc cannot take out
@@ -50,13 +63,36 @@ pub const Lang = enum { c, cxx };
 /// one). A -g inside a response file counts as debug info asked for. A
 /// variable a rule sets goes into the command's environment, named in
 /// ctx.env_set (RZIG_TRACE shows it before zig's line).
-fn sharedRules(ctx: *Ctx, lang: Lang, args: Args) !Args {
-    const a = ctx.arena;
-    var facts: core.Facts = .{};
+///
+/// A wasm target: `em`, Emscripten's root (emscripten.env), as the core's
+/// Facts.emscripten; the core puts emcc's code generation and headers in
+/// front of the words (rule group E-1). Its links are command()'s, so
+/// they never come here.
+fn sharedRules(ctx: *Ctx, lang: Lang, args: Args, em: ?[]const u8) !Args {
+    var facts: core.Facts = .{ .emscripten = em };
     if ((ctx.target.os == .linux or ctx.target.os == .macos) and !cmdline.compileOnly(args)) {
         const words = response_file.expand(ctx, args) catch args;
         facts.debug_inputs = cmdline.debugOption(words) or core.debug_info.anyInput(ctx.io, words);
     }
+    switch (try coreRewrite(ctx, lang, args, facts)) {
+        .fail => |msg| {
+            ctx.warn("{s}", .{msg});
+            return error.SharedRule;
+        },
+        .out => |o| {
+            try setEnv(ctx, o.env);
+            return o.words;
+        },
+        // an Emscripten link: command() and fortran.zig hand those to
+        // emscripten.linkArgv, by the core's own isLink
+        .run => unreachable,
+    }
+}
+
+/// zig-toolchain-core's `rewrite` of `args` for R's target, with rzig's
+/// environment as the core's env (sharedRules, emscripten.linkArgv)
+pub fn coreRewrite(ctx: *Ctx, lang: Lang, args: Args, facts: core.Facts) !core.Result {
+    const a = ctx.arena;
     var env: std.ArrayList([2][]const u8) = .empty;
     var it = ctx.env.iterator();
     while (it.next()) |kv| try env.append(a, .{ kv.key_ptr.*, kv.value_ptr.* });
@@ -64,21 +100,23 @@ fn sharedRules(ctx: *Ctx, lang: Lang, args: Args) !Args {
         .c => .cc,
         .cxx => .cxx,
     };
-    // the core's triple names the OS its rules go by; rzig's own -target
-    // (target.zig) says more, and macOS's "native" would be the host's
-    const triple = target.zigLibs(ctx.target.os, ctx.target.arch) orelse "unknown-other";
-    switch (try core.rewrite(a, tool, triple, env.items, facts, args)) {
-        .fail => |msg| {
-            ctx.warn("{s}", .{msg});
-            return error.SharedRule;
-        },
-        .out => |o| {
-            for (o.env) |kv| {
-                try ctx.env.put(kv[0], kv[1]);
-                try ctx.env_set.append(a, kv[0]);
-            }
-            return o.words;
-        },
+    // the core's triple, from the core's own table (its zig-libs name:
+    // the OS its rules go by; rzig's -target, target.zig, says more, and
+    // macOS's "native" would be the host's). wasm64 has a record there
+    // before rzig has a row (S11-D17)
+    const os = std.meta.stringToEnum(core.targets.Os, @tagName(ctx.target.os));
+    const cpu = std.meta.stringToEnum(core.targets.Cpu, @tagName(ctx.target.arch));
+    const rec = if (os != null and cpu != null) core.targets.findOs(os.?, cpu.?) else null;
+    const triple = if (rec) |r| r.zig_libs else "unknown-other";
+    return core.rewrite(a, tool, triple, env.items, facts, args);
+}
+
+/// The variables a core rule sets, into the command's environment, named
+/// in ctx.env_set (main.zig hands them to the command)
+pub fn setEnv(ctx: *Ctx, env: core.Env) !void {
+    for (env) |kv| {
+        try ctx.env.put(kv[0], kv[1]);
+        try ctx.env_set.append(ctx.arena, kv[0]);
     }
 }
 
@@ -116,6 +154,7 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     var before: Args = &.{};
     var link_last: Args = &.{};
     var no_sdk = false;
+    var em: ?[]const u8 = null;
     // R's target, every OS (target.zig), never zig's native one, which
     // is the platform of the zig that runs: an x64 zig on Windows on ARM
     // compiled for x64 against an arm64 R (finding 29).
@@ -135,6 +174,9 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
             link_last = t.link_last;
             no_sdk = t.no_sdk;
         },
+        // the target and emcc's own code generation and headers: the
+        // core's (rule group E-1, sharedRules), from Emscripten's root
+        .emscripten => em = (try emscripten.env(ctx)) orelse return error.NoEmscripten,
         .other => {},
     }
 
@@ -163,7 +205,7 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     }
     // zig-toolchain-core's shared rules, libs-zig-pixi's wrapper's too
     // (sharedRules): before the rest, so they see the caller's words
-    args = try sharedRules(ctx, lang, args);
+    args = try sharedRules(ctx, lang, args, em);
     args = try flang_rt.resolve(ctx, args);
     args = try archives.rename(ctx, args);
     if (ctx.target.os == .windows) args = try windows.objSuffix(ctx, args);
@@ -187,6 +229,7 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
     const cfg = if (ctx.target.os == .windows and cfguard.wanted(args)) switch (ctx.target.arch) {
         .x86_64 => try linkObject(ctx, cfguard.file, cfguard.consequence),
         .aarch64 => try linkObject(ctx, clear_cache.file, clear_cache.consequence),
+        .wasm32, .wasm64 => null, // a Windows link's only
     } else null;
     const g0 = !cmdline.debugOption(args);
     // C and C++ compiles: the build machine's directories as stable
@@ -500,6 +543,8 @@ fn clangCpu(ctx: *Ctx, flag: []const u8, v: []const u8) !?[]const u8 {
     const arch: std.Target.Cpu.Arch = switch (ctx.target.arch) {
         .x86_64 => .x86_64,
         .aarch64 => .aarch64,
+        .wasm32 => .wasm32,
+        .wasm64 => .wasm64,
     };
     if (arch.parseCpuModel(name) != null) return null;
     const zname = try ctx.arena.dupe(u8, name);
@@ -636,6 +681,11 @@ fn envFlags(ctx: *Ctx, args: Args) !Args {
     var lib: std.ArrayList([]const u8) = .empty;
     if (link and rpath == .origin) try lib.append(a, if (ctx.target.os == .macos) "-Wl,-rpath,@loader_path" else "-Wl,-rpath,$ORIGIN");
     for (envs) |e| {
+        // a wasm target: the target's headers alone (its zig-libs, its
+        // target environment: S11-D19), never the linux environment's, and
+        // no -L (its links are emcc's, which gets the target's lib/ from
+        // emscripten.linkArgv)
+        if (ctx.target.os == .emscripten and !e.zig_libs and !e.target) continue;
         const include = try ctx.fmt("{s}/include", .{e.dir});
         if (headers and ctx.isDir(include)) {
             if (ctx.target.os == .windows) {
@@ -646,7 +696,7 @@ fn envFlags(ctx: *Ctx, args: Args) !Args {
             }
         }
         const dir = try ctx.fmt("{s}/lib", .{e.dir});
-        if (!link or !ctx.isDir(dir)) continue;
+        if (!link or ctx.target.os == .emscripten or !ctx.isDir(dir)) continue;
         try lib.append(a, try ctx.fmt("-L{s}", .{dir}));
         if (e.conda and rpath == .env) try lib.append(a, try ctx.fmt("-Wl,-rpath,{s}", .{(try libraryRpath(ctx, args, e)) orelse dir}));
     }
@@ -847,7 +897,8 @@ fn libraryRpath(ctx: *const Ctx, args: Args, e: environment.Env) !?[]const u8 {
     if (!mem.eql(u8, own.dir, e.dir)) return null;
     const lib_dir = ctx.getenv("R_LIBRARY_DIR") orelse return null;
     const cwd = Io.Dir.cwd();
-    const want = cwd.realPathFileAlloc(ctx.io, try ctx.fmt("{s}/lib/R/library", .{e.dir}), ctx.arena) catch return null;
+    const home = environment.rhome(ctx) orelse return null;
+    const want = cwd.realPathFileAlloc(ctx.io, try ctx.fmt("{s}/{s}/library", .{ e.dir, home }), ctx.arena) catch return null;
     const have = cwd.realPathFileAlloc(ctx.io, lib_dir, ctx.arena) catch return null;
     if (!mem.eql(u8, want, have)) return null;
     // <library>/<pkg>/libs, plus one level per R_ARCH component ("" on unix)

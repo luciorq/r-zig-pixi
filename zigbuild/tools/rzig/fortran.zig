@@ -66,6 +66,7 @@ const mem = std.mem;
 const Ctx = @import("Ctx.zig");
 const cmdline = @import("cmdline.zig");
 const compiler = @import("compiler.zig");
+const emscripten = @import("emscripten.zig");
 const flang_rt = @import("flang_rt.zig");
 const floors = @import("floors.zig");
 const groups = @import("groups.zig");
@@ -77,13 +78,14 @@ const Args = cmdline.Args;
 /// compilers group's text, when there is no flang.
 pub fn command(ctx: *Ctx, caller: Args) !Ctx.Command {
     const flang = (try flang_rt.flang(ctx)) orelse {
-        try groups.report(ctx, groups.no_flang, .compilers);
+        // a wasm target's flang is the emscripten group's (S11-D18)
+        if (ctx.target.os == .emscripten) try groups.report(ctx, groups.no_target_flang, .emscripten) else try groups.report(ctx, groups.no_flang, .compilers);
         return error.NoFlang;
     };
     const pre = try flangPre(ctx);
     return switch (kind(caller)) {
         .flang => .{ .program = try mem.concat(ctx.arena, []const u8, &.{ &.{flang}, pre, try drop(ctx, caller, &runtime_libs), try modules(ctx, flang, caller) }) },
-        .link => .{ .zig = try zigLink(ctx, caller) },
+        .link => try linkCommand(ctx, caller),
         .split => split(ctx, flang, pre, caller),
     };
 }
@@ -159,12 +161,23 @@ fn modules(ctx: *Ctx, flang: []const u8, args: Args) !Args {
 /// `-fintrinsic-modules-path <dir>`, the modules directory beside `flang`
 /// (flang_rt.modulesDir); nothing when it has none.
 fn modulesFlag(ctx: *Ctx, flang: []const u8) !Args {
-    const dir = (try flang_rt.modulesDir(ctx, flang)) orelse return &.{};
+    // wasm: the target's runtime's modules, not the flang's (emscripten.zig)
+    const dir = (if (ctx.target.os == .emscripten) try emscripten.modulesDir(ctx) else try flang_rt.modulesDir(ctx, flang)) orelse return &.{};
     return ctx.arena.dupe([]const u8, &.{ "-fintrinsic-modules-path", dir });
 }
 
 /// The zig link of `args`: as zig-cc links, less what zig cc refuses
 /// (`link_refused`), with the runtime.
+/// A link: zig's (`zigLink`), or on a wasm target emcc's (emscripten.zig),
+/// with the target's Fortran runtime for a test program only: a side
+/// module has R.wasm's (S11-F8)
+fn linkCommand(ctx: *Ctx, args: Args) !Ctx.Command {
+    // a link by the core's rule (zig-toolchain-core E-1): a question to
+    // the driver stays zig's
+    if (ctx.target.os == .emscripten and @import("zig_toolchain_core").emscripten.isLink(args)) return .{ .program = try emscripten.linkArgv(ctx, .c, try drop(ctx, args, &(link_refused ++ runtime_libs)), true) };
+    return .{ .zig = try zigLink(ctx, args) };
+}
+
 fn zigLink(ctx: *Ctx, args: Args) !Args {
     return compiler.argv(ctx, .c, try mem.concat(ctx.arena, []const u8, &.{ try drop(ctx, args, &link_refused), flibs(ctx.target.os) }));
 }
@@ -331,7 +344,11 @@ fn split(ctx: *Ctx, flang: []const u8, pre: Args, caller: Args) !Ctx.Command {
         try steps.append(ctx.arena, .{ .program = try mem.concat(ctx.arena, []const u8, &.{ &.{flang}, pre, compile_args, &.{ "-Qunused-arguments", "-c" }, x_lang, &.{ x, "-o", obj }, mods }) });
         try link.append(ctx.arena, obj);
     }
-    try steps.append(ctx.arena, .{ .zig = try zigLink(ctx, link.items) });
+    try steps.append(ctx.arena, switch (try linkCommand(ctx, link.items)) {
+        .zig => |z| .{ .zig = z },
+        .program => |p| .{ .program = p },
+        .steps => unreachable,
+    });
     return .{ .steps = .{ .steps = steps.items, .tmp = tmp } };
 }
 
@@ -436,6 +453,7 @@ fn cat(f: *testutil.Fixture, parts: []const Args) Args {
 const fl_linux = "--target=" ++ rzig_target.flang(.linux, .own).?;
 const fl_macos = "--target=" ++ rzig_target.flang(.macos, .own).?;
 const fl_windows = "--target=" ++ rzig_target.flang(.windows, .own).?;
+const fl_emscripten = "--target=" ++ rzig_target.flang(.emscripten, .wasm32).?;
 
 /// What zig-fc puts before the caller's arguments on every flang command
 /// on `os` (flangPre): R's target, and on macOS the floor.
@@ -444,6 +462,7 @@ fn fpre(os: Ctx.Os) Args {
         .linux => &.{fl_linux},
         .macos => &.{ fl_macos, floors.macos_min_flag },
         .windows => &.{fl_windows},
+        .emscripten => &.{fl_emscripten},
         .other => &.{},
     };
 }

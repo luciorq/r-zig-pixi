@@ -44,6 +44,13 @@
 . "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 
+# recipe/emscripten-wasm32 (S11-D23) shares recipe/recipe.yaml's build
+# number: one build of R makes the wasm r-zig-base and the cross R
+number="$(sed -n 's/^  number: \([0-9][0-9]*\)$/\1/p' recipe/recipe.yaml)"
+wasm_number="$(sed -n 's/^  build_number: \([0-9][0-9]*\)$/\1/p' recipe/emscripten-wasm32/recipe.yaml)"
+[ -n "$number" ] && [ "$number" = "$wasm_number" ] ||
+  { echo "error: recipe/emscripten-wasm32/recipe.yaml's build_number ($wasm_number) is not recipe/recipe.yaml's number ($number)" >&2; exit 1; }
+
 epoch="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2> /dev/null || true)}"
 case "$epoch" in
   '' | *[!0-9]*) echo "error: no epoch: set SOURCE_DATE_EPOCH, or run in a git checkout (its commit's time)" >&2; exit 1 ;;
@@ -61,12 +68,18 @@ number="$(sed -n 's/^  number: \([0-9][0-9]*\)[[:space:]]*$/\1/p' recipe/recipe.
 grep -q "^ *- r-zig-slim ==\${{ version }} \*_$number\$" recipe/recipe.yaml ||
   { echo "error: recipe/recipe.yaml: r-zig-base's run_constraints do not name r-zig-slim's build $number (build.number): '- r-zig-slim ==\${{ version }} *_$number'" >&2; exit 1; }
 
-rm -rf dist/conda build/conda-test-zig-cache
+# emscripten-forge's channel, last (the lowest priority, as pixi.toml's
+# wasm feature): it serves only the names no other channel has, Emscripten
+# (r-zig-cross-emscripten-wasm32's run dependency) and, for
+# recipe/emscripten-wasm32, the emscripten-wasm32 libraries
+emscripten_forge=https://prefix.dev/emscripten-forge/6x
+
+rm -rf dist/conda dist/conda-target build/conda-test-zig-cache
 SOURCE_DATE_EPOCH="$epoch" R_ZIG_SOURCE_DATE_EPOCH="$epoch" ZIG_BIN="$zig_bin" R_ZIG_TEST_ZIG_CACHE="$PIXI_PROJECT_ROOT/build/conda-test-zig-cache" \
   rattler-build build --recipe recipe/recipe.yaml --output-dir dist/conda \
   --no-build-id --error-overlapping-files --error-unused-staging-files \
   --exclude-newer "$when" \
-  -c https://prefix.dev/universe -c conda-forge "$@"
+  -c https://prefix.dev/universe -c conda-forge -c "$emscripten_forge" "$@"
 
 # The finish step's map: rattler-build's --output-dir as it wrote it into
 # about.json and the rendered recipe (the local channel and the build dir
@@ -133,4 +146,25 @@ echo "conda-package: r-zig-base and the add-ons ($ADDONS) hold the files zigbuil
 # library of the packages written, read by runtime_manifest --glibc-floor
 if [ "$OS" = linux ]; then
   "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --recipe recipe/recipe.yaml "$px"/*
+fi
+
+# linux-64: R for emscripten-wasm32, recipe/emscripten-wasm32 (S11-D23 a:
+# r-zig-base in that subdir), after the finish step above, so its host R,
+# the linux-64 r-zig-base this run made, is in dist/conda with the run's
+# epoch as its time (--exclude-newer keeps it). Its own output dir, then
+# the finish step there, then its subdir into dist/conda beside the six:
+# finish never rewrites a package twice.
+if [ "$PLAT" = linux-64 ]; then
+  SOURCE_DATE_EPOCH="$epoch" R_ZIG_SOURCE_DATE_EPOCH="$epoch" ZIG_BIN="$zig_bin" \
+    rattler-build build --recipe recipe/emscripten-wasm32/recipe.yaml --output-dir dist/conda-target \
+    --target-platform emscripten-wasm32 \
+    --no-build-id --error-overlapping-files \
+    --exclude-newer "$when" \
+    -c "$ROOT/dist/conda" -c https://prefix.dev/universe -c conda-forge -c "$emscripten_forge" "$@" || exit 1
+  tout="$(cd dist/conda-target && pwd -P)"
+  "$ZIG" build --build-file "$ROOT/zigbuild/conda/build.zig" finish \
+    --cache-dir build/zig-cache/conda-finish \
+    "-Dconda-dir=$tout" "-Depoch=$epoch" "-Dmap=$tout=/output" || exit 1
+  rm -rf dist/conda/emscripten-wasm32
+  mv dist/conda-target/emscripten-wasm32 dist/conda/emscripten-wasm32
 fi

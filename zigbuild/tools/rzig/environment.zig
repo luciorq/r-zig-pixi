@@ -87,9 +87,18 @@ pub const Env = struct {
     /// An environment's <dir>/zig-libs/<triple> (item 4): never the
     /// OpenMP provider, never an rpath.
     zig_libs: bool = false,
+    /// A cross rzig's target environment (wave 19 S11-D19): the
+    /// R_ZIG_EXTRA_ENV environment, when rzig's target is another OS than
+    /// the one it runs on and that environment's conda-meta has a package
+    /// of the target's subdir (emscripten-forge's emscripten-wasm32
+    /// libraries, rattler-build's host prefix). Its include/ and lib/ are
+    /// the target's; never the OpenMP provider, never an rpath (`conda`
+    /// false). No new variable (S11-D11).
+    target: bool = false,
 };
 
-/// Where rzig is installed, below the environment's directory.
+/// Where a native R's rzig is installed, below the environment's
+/// directory (the build tools' usr/bin copy is below it: `toolchain`).
 const toolchain_dir = "/lib/R/bin/toolchain";
 const library = "/Library";
 
@@ -97,13 +106,30 @@ const library = "/Library";
 /// has one more copy of rzig, dlltool.exe (`toolchain`).
 const usr_bin = "/usr/bin";
 
+/// True when rzig compiles for another OS than the one it runs on: the
+/// cross R's rzig (S11-D14).
+pub fn isCross(ctx: *const Ctx) bool {
+    return ctx.target.os != ctx.host;
+}
+
+/// R_HOME below R's environment: lib/R; for a cross rzig,
+/// lib/R-<target subdir>, the cross R beside the environment's own R
+/// (S11-D21). null for a cross target without a record (wasm64).
+pub fn rhome(ctx: *const Ctx) ?[]const u8 {
+    if (!isCross(ctx)) return "lib/R";
+    return target.crossRhome(ctx.target.os, ctx.target.arch);
+}
+
 /// R's own environment, from the directory this binary is installed in:
-/// <dir>/lib/R/bin/toolchain (`toolchain`), with <dir> ending in /Library
-/// on Windows (compared ignoring case there). null anywhere else.
+/// <dir>/<R_HOME>/bin/toolchain (`toolchain`, `rhome`: lib/R, or
+/// lib/R-<subdir> for a cross rzig), with <dir> ending in /Library on
+/// Windows (compared ignoring case there). null anywhere else.
 pub fn own(ctx: *const Ctx) !?Env {
     const bin = toolchain(ctx) orelse return null;
-    if (!endsWith(ctx, bin, toolchain_dir)) return null;
-    const dir = bin[0 .. bin.len - toolchain_dir.len];
+    const home = rhome(ctx) orelse return null;
+    const suffix = try ctx.fmt("/{s}/bin/toolchain", .{home});
+    if (!endsWith(ctx, bin, suffix)) return null;
+    const dir = bin[0 .. bin.len - suffix.len];
     if (ctx.host == .windows) {
         if (!endsWith(ctx, dir, library)) return null;
         return .{ .dir = dir, .conda = false };
@@ -148,7 +174,8 @@ fn realRoot(ctx: *const Ctx, comptime name: []const u8, v: []const u8) !?[]const
 
 /// The environment R_ZIG_TOOLCHAIN_ENV names (item 5; unset or empty:
 /// none), at its real path; none, with a warning, when that path does not
-/// resolve. Its bin/ (Library/bin on Windows) holds zig and flang.
+/// resolve. Its bin/ (Library/bin on Windows) holds zig and flang (for a
+/// wasm target Emscripten and the target's flang too: emscripten.zig).
 pub fn toolchainEnv(ctx: *Ctx) !?Env {
     return named(ctx, "R_ZIG_TOOLCHAIN_ENV");
 }
@@ -164,14 +191,35 @@ pub fn list(ctx: *Ctx) ![]const Env {
         try out.append(ctx.arena, e);
     }
     if (try toolchainOpenmp(ctx, o)) |t| try out.append(ctx.arena, t);
-    if (try extra(ctx)) |e| {
+    if (try extra(ctx)) |found| {
+        var e = found;
         const same = if (o) |oe| (if (ctx.host == .windows) std.ascii.eqlIgnoreCase(oe.dir, e.dir) else mem.eql(u8, oe.dir, e.dir)) else false;
+        if (!same and isCross(ctx) and try targetEnv(ctx, e.dir)) e = .{ .dir = e.dir, .conda = false, .target = true };
         if (!same) {
             if (try zigLibs(ctx, e)) |z| try out.append(ctx.arena, z);
             try out.append(ctx.arena, e);
         }
     }
     return out.items;
+}
+
+/// Whether the environment at `root` holds packages of rzig's target's
+/// conda subdir: a conda-meta record with `"subdir": "<subdir>"` (a
+/// noarch package says "noarch"). Read until the first such record.
+pub fn targetEnv(ctx: *Ctx, root: []const u8) !bool {
+    const subdir = target.subdir(ctx.target.os, ctx.target.arch) orelse return false;
+    const meta = try ctx.fmt("{s}/conda-meta", .{root});
+    var dir = Io.Dir.cwd().openDir(ctx.io, meta, .{ .iterate = true }) catch return false;
+    defer dir.close(ctx.io);
+    const want = try ctx.fmt("\"subdir\": \"{s}\"", .{subdir});
+    const compact = try ctx.fmt("\"subdir\":\"{s}\"", .{subdir});
+    var it = dir.iterate();
+    while (it.next(ctx.io) catch null) |entry| {
+        if (entry.kind != .file or !mem.endsWith(u8, entry.name, ".json")) continue;
+        const text = dir.readFileAlloc(ctx.io, entry.name, ctx.arena, .limited(1 << 22)) catch continue;
+        if (mem.indexOf(u8, text, want) != null or mem.indexOf(u8, text, compact) != null) return true;
+    }
+    return false;
 }
 
 /// <parent dir>/zig-libs/<triple> (item 4), when it is a directory and
@@ -211,6 +259,9 @@ pub fn toolchain(ctx: *const Ctx) ?[]const u8 {
 /// none, as its Makeconf's empty SHLIB_OPENMP_* says, instead of a header
 /// whose -lomp link would fail.
 fn toolchainOpenmp(ctx: *const Ctx, base: ?Env) !?Env {
+    // a cross rzig compiles for another target: the host R's libomp is
+    // not that target's (wave 19 stage 11)
+    if (isCross(ctx)) return null;
     const tc = toolchain(ctx) orelse return null;
     const dir = try ctx.fmt("{s}/openmp", .{tc});
     if (!ctx.isDir(dir)) return null;
@@ -218,8 +269,8 @@ fn toolchainOpenmp(ctx: *const Ctx, base: ?Env) !?Env {
     if (ctx.target.os == .windows) {
         const below_rhome = "/bin/toolchain";
         if (!endsWith(ctx, tc, below_rhome)) return null;
-        const rhome = tc[0 .. tc.len - below_rhome.len];
-        const dll = try ctx.fmt("{s}/bin{s}/libomp.dll", .{ rhome, target.rArch(ctx.target.os, ctx.target.arch) });
+        const home = tc[0 .. tc.len - below_rhome.len];
+        const dll = try ctx.fmt("{s}/bin{s}/libomp.dll", .{ home, target.rArch(ctx.target.os, ctx.target.arch) });
         return if (ctx.isFile(dll)) found else null;
     }
     const b = base orelse return null;
@@ -301,6 +352,32 @@ test "own: <dir>/lib/R/bin/toolchain, else none; never CONDA_PREFIX" {
     // R installed at /
     f.ctx.self_exe = "/lib/R/bin/toolchain/zig-cc";
     try expectEnvs(&f, &.{.{ .dir = "", .conda = false }});
+}
+
+test "own: a cross rzig's environment is <dir>/lib/R-<target subdir>/bin/toolchain's (S11-D21)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    try decoy(&f);
+    f.ctx.target = .{ .os = .emscripten, .arch = .wasm32 };
+    try f.tmp.dir.createDirPath(testing.io, "env/conda-meta");
+    f.ctx.self_exe = f.path("env/lib/R-emscripten-wasm32/bin/toolchain/zig-cc");
+    try testing.expectEqualStrings("lib/R-emscripten-wasm32", rhome(&f.ctx).?);
+    const e = (try own(&f.ctx)).?;
+    try testing.expectEqualStrings(f.path("env"), e.dir);
+    try testing.expect(e.conda);
+    // the native R's directory is not a cross rzig's, nor another target's
+    for ([_][]const u8{ "env/lib/R/bin/toolchain/zig-cc", "env/lib/R-emscripten-wasm64/bin/toolchain/zig-cc" }) |p| {
+        f.ctx.self_exe = f.path(p);
+        try testing.expect(try own(&f.ctx) == null);
+    }
+    // wasm64 has no record: no R_HOME, no environment
+    f.ctx.target = .{ .os = .emscripten, .arch = .wasm64 };
+    try testing.expect(rhome(&f.ctx) == null);
+    try testing.expect(try own(&f.ctx) == null);
+    // a native rzig: lib/R
+    f.ctx.target = .{ .os = .linux, .arch = .own };
+    try testing.expectEqualStrings("lib/R", rhome(&f.ctx).?);
 }
 
 test "Windows: <root>/Library, ignoring case; no conda rpath" {

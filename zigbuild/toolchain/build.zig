@@ -924,7 +924,8 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8, row: *const kit.Row, mem
 /// standalone archive, r-zig-build-tools, the wheel), from this build
 /// alone. rzig's build.zig is outside this build root, which cannot import
 /// it, so its module setup is repeated: main.zig with build_options'
-/// r_version and the macho_exports, zig_toolchain_core and patcher_gnu
+/// r_version and own_target (empty: native) and the macho_exports,
+/// zig_toolchain_core and patcher_gnu
 /// (zigbuild/patcher/gnu.zig, the patch applet's) modules. Its
 /// record is r-zig's own (`own`, ownRecord).
 fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record, row: *const kit.Row) ![]const BuiltFile {
@@ -935,6 +936,9 @@ fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const
     const rzig_dir = b.fmt("{s}/../tools/rzig", .{try buildRoot(b, io)});
     const options = b.addOptions();
     options.addOption([]const u8, "r_version", version);
+    // a native rzig: its own target is the one it runs on (rzig's
+    // build.zig passes a conda subdir only for a cross R's, S11-D15)
+    options.addOption([]const u8, "own_target", "");
     const mod = b.createModule(.{
         .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/main.zig", .{rzig_dir})),
         .target = b.resolveTargetQuery(.{ .abi = .gnu, .cpu_model = .baseline }),
