@@ -17,9 +17,9 @@
 #           rzig     rzig under these names (R's build for the base, the
 #                    toolchain build for a group; SOURCES' r-zig block)
 #           conda    the standalone tree copies the conda package's files;
-#                    conda installs the package itself
+#                    conda installs the package itself, or the package
+#                    the note names
 #           wheel    the standalone tree unpacks PyPI's wheel
-#           archive  the standalone tree unpacks the upstream archive
 #           host     the host's own program, allowed (W18-MS-D1 a)
 #           gone     a directory no build makes any more, kept out of
 #                    every package so that no old tree's copy rides along
@@ -51,7 +51,7 @@ cygpath	own	windows	build-pkg	build-tools	usr/bin	cygpath	r-zig's cygpath, MSYS2
 pkgconf	built	windows	build-pkg	build-tools	usr/bin	pkgconf,pkg-config	pkgconf, as pkgconf and pkg-config
 dlltool	rzig	windows	build-pkg	build-tools	usr/bin	dlltool	rzig as the dlltool rustc runs for windows-gnu import libraries
 pkgconf	built	linux,macos	build-pkg	build-tools	rcmd	pkgconf,pkg-config	pkgconf, as pkgconf and pkg-config, on R CMD's PATH only
-cmake	archive	*	build-pkg	extras	cmake/bin	cmake	Kitware's cmake release; conda: conda-forge's cmake, a dependency of r-zig-extras
+cmake	conda	*	build-pkg	extras	cmake/bin	cmake	cmake, libs-zig-pixi's zig-cmake (CMake's release built with zig, static); conda: conda-forge's cmake, a dependency of r-zig-extras
 sh	host	linux,macos	build-r,run-r,build-pkg	host	/bin	sh	the host's /bin/sh
 posix	host	linux,macos	build-pkg	host	/usr/bin	env,file,getconf,grep,ls,uname,wc,who	the host's POSIX utilities that configure scripts ran in census' traces (w18 G1)
 etc	gone	windows	-	build-tools	etc	-	build 14's MSYS2 mount table

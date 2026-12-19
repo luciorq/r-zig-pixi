@@ -43,7 +43,7 @@
 //!   conda's r-zig-compilers depends on
 //!   libstdcxx-devel_linux-*, the pip wheel and the archive carry them
 //!   in libstdcxx/). extras holds cmake
-//!   (Kitware's release archive), R-<ver>-<plat>-extras.tar.gz (.zip on
+//!   (libs-zig-pixi's zig-cmake), R-<ver>-<plat>-extras.tar.gz (.zip on
 //!   Windows); conda's r-zig-extras depends on conda-forge's cmake, and
 //!   the r-zig-extras wheel, which holds no file, on PyPI's cmake
 //!   (b15-wheel W4).

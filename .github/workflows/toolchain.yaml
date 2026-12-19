@@ -16,10 +16,8 @@ name: toolchain
 # (scripts/zig-toolchain.sh runs fetch-zig; on the upstream legs the
 # "Upstream zig (ZIG_BIN)" step has already filled the same directory),
 # and from phase 6 its flang/, copied from the env's flang-zig and
-# flang-rt-zig (B9 a); the extras group's cmake/, Kitware's cmake
-# release archive, which the toolchain build fetches itself
-# (zigbuild/toolchain/build.zig.zon, feat-extras-group; network, as for
-# Windows' pkgconf).
+# flang-rt-zig (B9 a); the extras group's cmake/, copied from the env's
+# zig-cmake (feat-extras-group; wave 19 W19-CM d).
 # It needs no R source, so this job builds no R. No concurrency group
 # here, as build-r.yaml: the callers keep their own.
 on:

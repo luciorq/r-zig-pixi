@@ -25,6 +25,8 @@ pub const Record = struct {
     extracted_package_dir: []const u8 = "",
     /// Every path the package installed, relative to the env.
     files: []const []const u8 = &.{},
+    /// The packages it needs, each a match spec (`zig-zlib >=1.3.1,<1.4.0a0`).
+    depends: []const []const u8 = &.{},
     paths_data: PathsData = .{},
     /// Not conda-meta's: read from the package cache by build.zig
     /// (readUpstream), for SOURCES.
@@ -164,6 +166,18 @@ fn unquote(v: []const u8) []const u8 {
 /// A conda-meta record from its JSON. `arena` owns the result.
 pub fn parse(arena: mem.Allocator, json: []const u8) !Record {
     return std.json.parseFromSliceLeaky(Record, arena, json, .{ .ignore_unknown_fields = true });
+}
+
+/// The package name of a `depends` entry: the match spec's first word.
+pub fn dependName(spec: []const u8) []const u8 {
+    const s = mem.trim(u8, spec, " ");
+    return s[0 .. mem.indexOfAny(u8, s, " =<>!~") orelse s.len];
+}
+
+test "dependName: the match spec's first word" {
+    try std.testing.expectEqualStrings("zig-zlib", dependName("zig-zlib >=1.3.1,<1.4.0a0"));
+    try std.testing.expectEqualStrings("zig-libuv", dependName("zig-libuv"));
+    try std.testing.expectEqualStrings("__glibc", dependName(" __glibc>=2.17"));
 }
 
 /// Paths as conda-meta writes them, with `/` (a Windows record may use

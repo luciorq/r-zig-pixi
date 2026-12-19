@@ -356,8 +356,8 @@ R_HOME_DIR="$PREFIX/$RH"
 # set) and on linux and macOS rcmd/'s pkgconf (R CMD's own tools, beside
 # the base's rcmd/patch; wave 19, W18-MS-D5 a); Windows'
 # binutils are rzig's own names since feat-win-zig-binutils, the base's;
-# extras, cmake/ (Kitware's cmake release archive: bin/cmake and
-# share/cmake-<v>/, feat-extras-group). Only those that exist count: a group's
+# extras, cmake/ (zig-cmake's files from the env: bin/cmake and
+# share/cmake-<v>/, feat-extras-group; wave 19 W19-CM d). Only those that exist count: a group's
 # archive holds its directories that the toolchain tree has
 # (package-standalone.sh).
 TOOLCHAIN_GROUPS="compilers build-tools extras"
