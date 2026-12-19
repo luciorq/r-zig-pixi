@@ -364,7 +364,10 @@ r-zig-source-zip = "==3.0"
 # from <env>/zig-libs/<triple>; no build runs it from the env. Same
 # version as Kitware's archives it replaces; held below 4.5 (Boost <=
 # 1.92's locale CMakeLists, chore-release-11 finding 33).
-zig-cmake = { version = "==4.4.5", build = "zig_*" }
+# Build 0: build 1 has no run dependencies (libs D310), and the tree's
+# record of what bin/cmake links is that dependency closure
+# (zigbuild/toolchain/build.zig, linkedClosure), which is empty for 1.
+zig-cmake = { version = "==4.4.5", build = "zig_*_0" }
 
 # find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
@@ -840,9 +843,12 @@ zig-libpng = "*"        # ragg
 zig-libtiff = "*"       # ragg
 zig-libjpeg = "*"       # ragg, jpeg
 zig-libwebp = "*"       # ragg
-zig-hdf5 = "*"          # hdf5r
-zig-netcdf = "*"        # ncdf4
-zig-gsl = "*"           # gsl
+# hdf5, netcdf, gsl: the builds with h5cc, nc-config and gsl-config in
+# zig-libs/<triple>/bin (linux and macOS; libs slice 10 D285), which the
+# three rows' configure scripts call.
+zig-hdf5 = { version = "*", build-number = ">=3" }    # hdf5r
+zig-netcdf = { version = "*", build-number = ">=5" }  # ncdf4
+zig-gsl = { version = "*", build-number = ">=3" }     # gsl
 zig-mpfr = "*"          # Rmpfr
 zig-gmp = "*"           # Rmpfr, igraph
 zig-libpq = "*"         # RPostgres
@@ -920,8 +926,9 @@ zig-zlib = "*"
 # mpfr, gmp, libpq and glpk too (and the all-platform list's
 # libxml2-devel, openssl, libgit2, freetype, fribidi, libpng, libtiff,
 # libjpeg-turbo, libwebp-base, fontconfig and zstd), so unix keeps
-# imagemagick (no zig-* until libs' next release), gsl, hdf5 and
-# libnetcdf (their config scripts), tbb-devel and rust.
+# imagemagick (no zig-* until libs' next release), tbb-devel and rust.
+# gsl, hdf5 and libnetcdf left on build 19: zig-gsl 3, zig-hdf5 3 and
+# zig-netcdf 5 ship the config scripts (libs S10-F1, S10-F23).
 # protobuf: zig-protobuf 29.5 gives protoc (zig-libs/<triple>/bin, on R
 # CMD's PATH) and protobuf.pc from one build on every OS. conda-forge's
 # win-64 libprotobuf is an MSVC build, and its protoc 7.36 next to
@@ -931,17 +938,6 @@ zig-zlib = "*"
 
 [feature.stress.target.unix.dependencies]
 imagemagick = "*"       # magick (Magick++.pc)
-# gsl, hdf5r and ncdf4 configure with gsl-config, h5cc and nc-config
-# only, which zig-gsl, zig-hdf5 and zig-netcdf do not ship (lib/pkgconfig
-# .pc files only): without conda-forge's, "gsl-config not found", "Unable
-# to locate HDF5 compilation helper scripts 'h5cc'" and "nc-config not
-# found" (W19-ZL, omega linux-64 2026-12-16). conda-forge's stay on unix
-# for their scripts until libs ships them; the three rows then compile
-# and link conda-forge's (the scripts' -I<env>/include and shared
-# libraries: HDF5 2.2.0, netCDF 4.10.1, GSL 2.9), not the zig-* ones.
-gsl = "*"               # gsl (gsl-config)
-hdf5 = "*"              # hdf5r (h5cc)
-libnetcdf = "*"         # ncdf4 (nc-config)
 # RcppParallel:system-tbb, the boundary row: conda-forge's oneTBB, kept
 # next to zig-onetbb (TBB_ROOT={env} names the env's own). Not on win-64,
 # where conda-forge's TBB is an MSVC build that MinGW cannot link, and
