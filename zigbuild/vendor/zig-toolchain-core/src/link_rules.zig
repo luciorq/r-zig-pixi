@@ -36,8 +36,15 @@
 //!   is written over the stripped file (its page hashes check).
 //!   The flag is added whatever else the words say: a -s or a
 //!   -Wl,--strip-debug of the caller's gets a second one, which changes
-//!   nothing; on a command that does not link (--version, -print-*) it
-//!   changes nothing either. A partial link (-r) gets it too, as in rzig.
+//!   nothing; on --version it changes nothing either. A partial link
+//!   (-r) gets it too, as in rzig.
+//!   Not on a query (query_words.zig, M-21: -dumpversion, -dumpmachine,
+//!   -v, -###, -print-* with no input file). A caller that reads the
+//!   inputs for debug info finds none there, so `debug_inputs` is false,
+//!   but clang counts a -Wl, word as an input: with it, `zig cc -v` runs
+//!   a link (crt1.o, "undefined reference to main", exit 1) and `-###`
+//!   prints a link command, on linux and macOS, both zigs 0.17.1
+//!   (libs-zig-pixi slice10 S10-F18, 2026-12-19).
 //!
 //! Windows: an image link (a `-o` word, no -c, -S, -E, -M or -MM word
 //! and no -r word; a partial link makes no image) gets two rules.
@@ -94,6 +101,7 @@ const builtin = @import("builtin");
 const mem = std.mem;
 const Allocator = mem.Allocator;
 const entry = @import("rewrite.zig");
+const query_words = @import("query_words.zig");
 const Env = entry.Env;
 const Facts = entry.Facts;
 const Out = entry.Out;
@@ -136,9 +144,10 @@ pub fn osOf(target: []const u8) std.Target.Os.Tag {
 }
 
 /// Whether a linux or macOS command gets -Wl,--strip-debug: a link, with
-/// no -g option, whose inputs the caller says have no debug info.
+/// no -g option, whose inputs the caller says have no debug info, and
+/// not a query (query_words.isQuery).
 pub fn stripWanted(facts: Facts, words: []const []const u8) bool {
-    return facts.debug_inputs == false and !compileOnly(words) and !debugOption(words);
+    return facts.debug_inputs == false and !compileOnly(words) and !debugOption(words) and !query_words.isQuery(words);
 }
 
 /// Whether a Windows command links an image: a `-o` word, no
@@ -222,6 +231,12 @@ test stripWanted {
     for ([_][]const u8{ "-c", "-S", "-E", "-M", "-MM" }) |f| {
         try testing.expect(!stripWanted(.{ .debug_inputs = false }, &.{ f, "a.c" }));
     }
+    // queries (M-21): no input, so nothing to strip; a query word with an
+    // input is a link again
+    for ([_][]const []const u8{ &.{"-v"}, &.{"-###"}, &.{"-dumpversion"}, &.{"-print-search-dirs"}, &.{ "-O2", "-print-file-name=libc.so" } }) |q| {
+        try testing.expect(!stripWanted(.{ .debug_inputs = false }, q));
+    }
+    try testing.expect(stripWanted(.{ .debug_inputs = false }, &.{ "-v", "-o", "a", "a.o" }));
 }
 
 test imageLink {
