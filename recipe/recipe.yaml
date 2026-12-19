@@ -888,12 +888,13 @@ outputs:
         - tzdata
         # The zig_* build (flang-pixi's, `universe`) on every platform:
         # the libomp R was built and tested with, and on win-arm64 the
-        # only one that runs R's packages. The host pin's build and no
-        # other: build 5 aborts beside another OpenMP runtime (MKL's,
-        # a second libomp), and in a conda env on unix R runs the env's
-        # libomp, so the env must hold this one (runtime-capabilities
-        # RC-D27; r-zig-compilers pins flang-rt-zig the same way).
-        - llvm-openmp ==23.1.5 zig_*_6
+        # only one that runs R's packages. A floor and no build number
+        # (the user, 2026-12-19; runtime-capabilities RC-D27): a new env
+        # solves to the newest build, the one R was built with (the host
+        # pin) or a later one. Builds before 6 abort beside another
+        # OpenMP runtime (MKL's, a second libomp) and leave the channel
+        # once nothing uses them.
+        - llvm-openmp >=23.1.5 zig_*
         # linux: gcc's runtime for R_ZIG_ENV_LIBS=1 packages (rzig links it
         # by path; D3); libR needs none with zig-libs
         - if: linux
@@ -1469,7 +1470,7 @@ outputs:
         - flang-rt-zig ==23.1.5 *_6
         # omp.h and libomp: r-zig-base already has them (B41's
         # exception); named here as B28 lists the group
-        - llvm-openmp ==23.1.5 zig_*_6
+        - llvm-openmp >=23.1.5 zig_*
         # linux: gcc's libstdc++ headers, which every C++ compile uses
         # (rzig's libstdcxx.zig finds lib/gcc/<triple>/<version>/include/
         # c++ in R's env; feat-linux-libstdcxx), and a runtime at least as
@@ -1935,7 +1936,7 @@ outputs:
         # mgcv links libomp itself (rattler-build's linking check takes it
         # as llvm-openmp's, by file name, only from a run dependency;
         # b15-recipe SF3); named as r-zig-base's and r-zig-compilers'
-        - llvm-openmp ==23.1.5 zig_*_6
+        - llvm-openmp >=23.1.5 zig_*
     tests:
       - package_contents:
           files:
