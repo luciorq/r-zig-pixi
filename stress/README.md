@@ -20,7 +20,7 @@ gate" below).
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
 | `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
-| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need, plus the default feature's zig and flang. All six platforms. Since wave 19 the rows' C libraries are libs-zig-pixi's `zig-*` packages on every OS (W19-ZL; "Windows: zig-libs"). On Windows the env has no conda-forge library (W19-WC, 2026-12-17): only libboost-headers (RPostgres) and the tools; magick takes its own static bundle. On linux and macOS it keeps conda-forge's imagemagick (Magick++), gsl, hdf5 and libnetcdf (their gsl-config, h5cc and nc-config, which the zig-* packages do not ship yet), tbb-devel (RcppParallel:system-tbb) and rust. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on every OS (b14-rhtslib). |
+| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need, plus the default feature's zig and flang. All six platforms. Since wave 19 the rows' C libraries are libs-zig-pixi's `zig-*` packages on every OS (W19-ZL; "Windows: zig-libs"). On Windows the env has no conda-forge library (W19-WC, 2026-12-17): only libboost-headers (RPostgres) and the tools; magick takes its own static bundle. On linux and macOS it keeps conda-forge's imagemagick (Magick++), tbb-devel (RcppParallel:system-tbb) and rust. protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on every OS (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 | `../compat/lists/<date>/` | the just-works lane's lists in this file's format (`core.tsv`: CRAN's 500 most-downloaded compiled packages and 50 Bioconductor ones; `rest-NN.tsv`: the other compiled packages in 16 lists; groups `t0500`, `t1000`, `t2000`, `t9999`, `bioc`), for `--tsv` and the workflow's `tsv` input. Copied from that lane (feat-just-works at 6db481e, 2026-12-04) for build 16 (b16 T5, B16-D24); the lists only, not the lane's scripts: each list's `INPUTS` file says how it was written and from what. |
 
@@ -812,11 +812,12 @@ cmake's) and sit in `<env>/lib`, after zig-libs. The rows name the zig-*
 package as their sysdep there too, and `arrow` takes zig-arrow by
 pkg-config on every OS (no libarrow build: `LIBARROW_BINARY` and
 `LIBARROW_BUILD` false on linux and macOS; `arrow:source` still builds
-it). Still conda-forge's on linux and macOS: imagemagick (magick),
-gsl, hdf5 and libnetcdf (gsl, hdf5r and ncdf4 configure with gsl-config,
-h5cc and nc-config only, which the zig-* packages do not ship yet; those
-three rows then link conda-forge's), tbb-devel (RcppParallel:system-tbb,
-the boundary row) and rust.
+it). gsl, hdf5r and ncdf4 configure with gsl-config, h5cc and
+nc-config only: zig-gsl 3, zig-hdf5 3 and zig-netcdf 5 ship them in
+zig-libs/<triple>/bin, so conda-forge's gsl, hdf5 and libnetcdf left
+the env in build 19. Still conda-forge's on linux and macOS:
+imagemagick (magick), tbb-devel (RcppParallel:system-tbb, the boundary
+row) and rust.
 On Windows the env has no conda-forge library since W19-WC
 (2026-12-17): the old all-platform list (libxml2-devel, openssl,
 libgit2, freetype, fribidi, libpng, libtiff, libjpeg-turbo, libwebp-base,

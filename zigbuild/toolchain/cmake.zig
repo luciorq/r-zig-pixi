@@ -39,6 +39,12 @@ pub const package = "zig-cmake";
 /// fails to configure; Boost's fix (boostorg/locale#273, 2026-10-31) is
 /// after 1.92.0, which arrow 26 fetches (chore-release-11 finding 33).
 pub const version = "4.4.5";
+/// The package's build: 0. Build 1 has no run dependencies (libs D310),
+/// and build.zig's record of what bin/cmake links is zig-cmake's
+/// dependency closure in the env, which is empty for it
+/// (runtime-capabilities RC-I44, RC-I45). Moves when zig-cmake ships
+/// its own list of linked packages and their licence texts.
+pub const build = "0";
 /// The directory that holds the modules: share/cmake-<major>.<minor>,
 /// below the package's sub-prefix and below cmake/.
 pub const data_dir = "share/cmake-4.4";
@@ -52,11 +58,11 @@ test "data_dir is the version's major.minor" {
     try std.testing.expectEqualStrings(want, data_dir);
 }
 
-test "pixi.toml pins the package at this version" {
+test "pixi.toml pins the package at this version and build" {
     const paths = @import("paths");
     const io = std.testing.io;
     const toml = try std.Io.Dir.cwd().readFileAlloc(io, paths.pixi_toml, std.testing.allocator, .limited(4 * 1024 * 1024));
     defer std.testing.allocator.free(toml);
-    const pin = package ++ " = { version = \"==" ++ version ++ "\", build = \"zig_*\" }";
+    const pin = package ++ " = { version = \"==" ++ version ++ "\", build = \"zig_*_" ++ build ++ "\" }";
     try std.testing.expect(mem.indexOf(u8, toml, "\n" ++ pin ++ "\n") != null);
 }
