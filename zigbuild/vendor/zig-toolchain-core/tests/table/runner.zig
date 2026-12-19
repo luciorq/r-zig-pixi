@@ -10,7 +10,8 @@
 //! unique over all files, `.rule` agrees with `.in`, `.out` and
 //! `.env_out`, only a `.fail` row has a `.message`, and a row that
 //! expects another program's command (`.program`, `rewrite`'s `.run`) is
-//! a `.rewrite` row. A row for `"any"` target runs for
+//! a `.rewrite` row. A row with `.target_out` also checks
+//! `query_words.target` for its target and words. A row for `"any"` target runs for
 //! each of `any_targets`. Prints one line per file and every failure;
 //! exits 1 when a row fails or a file does not parse.
 const std = @import("std");
@@ -35,6 +36,9 @@ const Row = struct {
     zig: Zig = .any,
     /// the program `rewrite` gives the words to instead of zig (`.run`)
     program: ?[]const u8 = null,
+    /// the target `query_words.target` gives for `.target` and `.in`:
+    /// the target the wrapper gives zig (register M-21)
+    target_out: ?[]const u8 = null,
 };
 
 /// The targets a row for `"any"` runs for: each OS and CPU the three
@@ -139,6 +143,7 @@ fn fieldError(row: Row) ?[]const u8 {
         return ".target is neither a triple nor \"any\"";
     if ((row.rule == .fail) != (row.message != null)) return ".message is for .fail rows, and each needs one";
     if (row.program != null and row.rule != .rewrite) return "a row with .program is a .rewrite row";
+    if (row.target_out != null and std.mem.eql(u8, row.target, "any")) return "a row with .target_out names its .target";
     const changes = !eqlWords(row.in, row.out) or row.env_out.len != 0 or row.program != null;
     return switch (row.rule) {
         .fail => if (row.out.len != 0 or row.env_out.len != 0) ".fail row with words in .out or .env_out" else null,
@@ -150,6 +155,13 @@ fn fieldError(row: Row) ?[]const u8 {
 /// Whether `rewrite` gives `row`'s expectation for `target`; prints the
 /// difference when it does not.
 fn check(gpa: std.mem.Allocator, file: []const u8, row: Row, target: []const u8) !bool {
+    if (row.target_out) |want| {
+        const got = ztc.query_words.target(target, row.in);
+        if (!std.mem.eql(u8, want, got)) {
+            std.debug.print("{s}: {s} ({s}): expected the target [{s}], got [{s}]\n", .{ file, row.id, target, want, got });
+            return false;
+        }
+    }
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const r = try ztc.rewrite(arena_state.allocator(), row.tool, target, row.env, row.facts, row.in);
