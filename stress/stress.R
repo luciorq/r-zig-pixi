@@ -959,6 +959,7 @@ run <- function(args, log, minutes, env = character(), wd = NULL) {
   st <- suppressWarnings(system2(file.path(R.home("bin"), "R"), args, stdout = log, stderr = log, timeout = round(60 * minutes)))
   list(status = st, minutes = round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 2))
 }
+# {zig_libs}: the env's zig-libs/<triple> (empty under R_ZIG_ENV_LIBS).
 # {cache}: --cache's directory; an entry with it is left out when there
 # is no cache or the path is not there (b16 T6: arrow's third-party
 # sources), so the row runs as without a cache. NAME@os=VALUE: on that OS
@@ -970,6 +971,7 @@ row_env <- function(x) {
   kv <- sub("^([^=@]*)@[^=]*=", "\\1=", kv)
   if (!length(kv)) return(character())
   v <- gsub("{env}", envdir, sub("^[^=]*=", "", kv), fixed = TRUE)
+  v <- gsub("{zig_libs}", zig_libs, v, fixed = TRUE)
   hc <- grepl("{cache}", v, fixed = TRUE)
   v <- gsub("{cache}", if (is.null(cache)) "" else cache, v, fixed = TRUE)
   setNames(v, sub("=.*", "", kv))[!hc | (!is.null(cache) & file.exists(v))]
