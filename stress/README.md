@@ -276,8 +276,9 @@ and run with `R_ZIG_BLAS` naming the openblas env's
 OpenBLAS, which libRblas, the dispatcher, then serves to R and every
 package (b16 T7). The conda legs test the conda packages, r-zig and
 r-zig-toolchain, with R's own BLAS: a conda leg with `openblas=true`
-fails at its first step, and so does a windows-11-arm
-leg with it (pixi.toml's openblas env has no win-arm64: b16 menu
+fails at its first step. windows-11-arm takes `openblas=true` since
+build 19 (the add-on's file is zig-openblas', which reads the CPU id
+there; before, pixi.toml's openblas env had no win-arm64: b16 menu
 38 a; the blas lane's OB5-R2 c, backlog N15-21). Until build 19 the
 input was `variant` (slim, full or openblas), when slim and full were
 two builds of R.
@@ -352,7 +353,8 @@ gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=both 
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f zig=upstream \
   -f trace=true -f strict=true
 # 3. the tree with OpenBLAS (strict; CI5), five runners: windows-11-arm
-#    has no openblas env (the blas lane's OB5-R2 c). Until build 19 this
+#    has an openblas env since build 19 (zig-openblas), and its leg has
+#    not been run in this dispatch yet. Until build 19 this
 #    was dispatch 4, and dispatch 3 the full variant's tree: there is one
 #    R now, which dispatches 1 and 2 test
 five='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest"]'
