@@ -3,8 +3,8 @@ name: release-check
 # The release as a user gets it, on all six platforms, after a publish
 # (b15-release SR7; RELEASE.md's "After"): read-only, by public URLs and
 # indexes, never the build's artifacts. Per channel:
-# - github: the platform's eight archives, the base, its three add-ons
-#   (graphics, translations, tcltk), the recommended packages and the
+# - github: the platform's nine archives, the base, its four add-ons
+#   (graphics, translations, tcltk, openblas), the recommended packages and the
 #   three groups, from the GitHub Release's download URLs (curl, no
 #   token), checked against SHA256SUMS and their build provenance
 #   attestations (gh attestation verify), extracted with the OS's own
@@ -122,7 +122,7 @@ jobs:
           set -euo pipefail
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
           # the base first: the others are extracted over it (the next step)
-          files=("R-$V-$P.$X" "R-$V-$P-graphics.$X" "R-$V-$P-translations.$X" "R-$V-$P-tcltk.$X" "R-$V-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X")
+          files=("R-$V-$P.$X" "R-$V-$P-graphics.$X" "R-$V-$P-translations.$X" "R-$V-$P-tcltk.$X" "R-$V-$P-openblas.$X" "R-$V-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X")
           mkdir -p "$RUNNER_TEMP/dl" && cd "$RUNNER_TEMP/dl"
           for f in "${files[@]}" SHA256SUMS; do curl -fsSL --retry 3 -o "$f" "$url/$f"; done
           printf '%s\n' "${files[@]}" > want
@@ -146,7 +146,7 @@ jobs:
           top="R-$V-zig"
           # (win-arm64: R_HOME/bin, R has no sub-architecture there)
           if [ "$RUNNER_OS" = Windows ]; then rbin="Library/lib/R/bin/x64"; [ "$P" != win-arm64 ] || rbin="Library/lib/R/bin"; rs=Rscript.exe; else rbin=bin; rs=Rscript; fi
-          for f in "R-$V-$P.$X" "R-$V-$P-graphics.$X" "R-$V-$P-translations.$X" "R-$V-$P-tcltk.$X" "R-$V-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
+          for f in "R-$V-$P.$X" "R-$V-$P-graphics.$X" "R-$V-$P-translations.$X" "R-$V-$P-tcltk.$X" "R-$V-$P-openblas.$X" "R-$V-$P-recommended.$X" "R-$V-$P-compilers.tar.xz" "R-$V-$P-build-tools.$X" "R-$V-$P-extras.$X"; do
             case "$RUNNER_OS:$f" in
               Windows:*.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$dl/$f")" ;;
               Windows:*.tar.xz) clean_r "$root/$top/$rbin" "$top/$rbin/$rs" --vanilla -e "untar('$(rpath "$dl/$f")', exdir = '.', tar = 'internal')" ;;

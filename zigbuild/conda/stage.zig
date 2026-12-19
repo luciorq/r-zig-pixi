@@ -560,7 +560,8 @@ fn buildRecommended(s: *Stage) !void {
 }
 
 /// Step 5: licenses/zig (the build env's zig package's texts and
-/// PROVENANCE.txt) and licenses/recommended (the LICENCE files R CMD
+/// PROVENANCE.txt), licenses/openblas (the host env's zig-openblas' texts
+/// and provenance, r-zig-openblas') and licenses/recommended (the LICENCE files R CMD
 /// INSTALL put in the packages' directories).
 fn licences(s: *Stage, zig_version: []const u8) !void {
     const cwd = Dir.cwd();
@@ -586,6 +587,31 @@ fn licences(s: *Stage, zig_version: []const u8) !void {
     cwd.writeFile(s.io, .{ .sub_path = "licenses/zig/PROVENANCE.txt", .data = text }) catch |err|
         return fail("cannot write licenses/zig/PROVENANCE.txt ({t})", .{err});
     std.debug.print("{s}", .{text});
+
+    // licenses/openblas: OpenBLAS' text and zig-openblas' provenance, for
+    // r-zig-openblas (its one file is zig-openblas' shared library, which
+    // build.zig copied beside libRblas). From the host env's
+    // zig-libs/<triple>; without the package no directory is made, and
+    // r-zig-openblas' license_file then stops the build.
+    for ([_][]const u8{ "zig-libs", "Library/zig-libs" }) |sub| {
+        const base = try s.fmt("{s}/{s}", .{ s.prefix, sub });
+        var zl = cwd.openDir(s.io, base, .{ .iterate = true }) catch continue;
+        defer zl.close(s.io);
+        var it = zl.iterate();
+        while (try it.next(s.io)) |e| {
+            if (e.kind != .directory) continue;
+            const texts_dir = try s.fmt("{s}/{s}/licenses/openblas", .{ base, e.name });
+            cwd.access(s.io, texts_dir, .{}) catch continue;
+            cwd.createDirPath(s.io, "licenses/openblas") catch |err| return fail("cannot create licenses/openblas ({t})", .{err});
+            copyTree(s, texts_dir, "licenses/openblas") catch |err|
+                return fail("cannot copy OpenBLAS' licence texts ('{s}': {t})", .{ texts_dir, err });
+            const prov = try s.fmt("{s}/{s}/provenance/zig-openblas.txt", .{ base, e.name });
+            if (cwd.readFileAlloc(s.io, prov, s.arena, .limited(1 << 20))) |data| {
+                cwd.writeFile(s.io, .{ .sub_path = "licenses/openblas/PROVENANCE.txt", .data = data }) catch |err|
+                    return fail("cannot write licenses/openblas/PROVENANCE.txt ({t})", .{err});
+            } else |_| {}
+        }
+    }
 
     for ([_][]const u8{ "lib/R/library", "Library/lib/R/library" }) |sub| {
         const lib_path = try s.fmt("{s}/{s}", .{ s.prefix, sub });

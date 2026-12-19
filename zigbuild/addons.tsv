@@ -13,8 +13,9 @@
 # scripts/conda-package.sh holds the built packages to the `all` rows.
 # Tab-separated.
 #
-#   addon  graphics, translations or tcltk: the r-zig-<addon> conda
-#          package and the standalone archive R-<ver>-<platform>-<addon>
+#   addon  graphics, translations, tcltk or openblas: the r-zig-<addon>
+#          conda package and the standalone archive
+#          R-<ver>-<platform>-<addon>
 #   os     linux, macos, windows, a comma list, or * (all three)
 #   scope  all   the file is the add-on's on every channel
 #          tree  only a standalone tree has it: copies of what a conda
@@ -50,3 +51,6 @@ tcltk	macos	tree	lib/libtcl8.6.dylib
 tcltk	macos	tree	lib/libtk8.6.dylib
 tcltk	macos	tree	lib/libz.1.dylib
 tcltk	windows	tree	@RH@/Tcl
+openblas	linux	all	@RH@/lib/libopenblas_zig.so.0
+openblas	macos	all	@RH@/lib/libopenblas_zig.0.dylib
+openblas	windows	all	@RH@/bin@RARCH@/libopenblas_zig.dll

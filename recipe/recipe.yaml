@@ -615,7 +615,7 @@ build:
           - "**/ld-linux-aarch64.so.1"
 
 outputs:
-  # One build (`zig build conda`: R, then the toolchain build), eleven
+  # One build (`zig build conda`: R, then the toolchain build), twelve
   # packages (feat-standalone-toolchain B28 a; r-zig-extras and
   # r-zig-recommended since build 11, r-zig-tcltk since build 13;
   # r-zig-base, r-zig-graphics, r-zig-translations and r-zig since build
@@ -631,7 +631,10 @@ outputs:
   #   r-zig-graphics      the cairo devices' module
   #   r-zig-translations  R's message catalogs
   #   r-zig-tcltk         R's tcltk package
-  #   r-zig               no file: the base and the three add-ons
+  #   r-zig-openblas      OpenBLAS as R's BLAS: zig-openblas' library
+  #                       beside libRblas (RC-D12)
+  #   r-zig               no file: the base and the graphics,
+  #                       translations and tcltk add-ons
   #   r-zig-slim          no file: the base and graphics, for the envs
   #                       that named the base of builds 4 to 18
   # R finds an add-on's files when they are installed, and
@@ -730,6 +733,10 @@ outputs:
         # has them as the dev env does
         - zig-libxml2 * zig_*
         - zig-libuv * zig_*
+        # the OpenBLAS add-on's file (r-zig-openblas): build.zig copies
+        # zig-openblas' one shared library beside libRblas; R links
+        # nothing of it, and no package of this recipe depends on it
+        - zig-openblas ==0.3.34 zig_*
         - tzdata
         # flang-pixi's libomp, as pixi.toml: the zig_* build of the same
         # LLVM release as flang, on every platform (conda-forge's
@@ -843,6 +850,8 @@ outputs:
           - Library/lib/R/library/translations/**
           - lib/R/library/grDevices/libs/cairo.so
           - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
+          - lib/R/lib/libopenblas_zig.*
+          - Library/lib/R/bin${{ rarch }}/libopenblas_zig.dll
           # the cross R, r-zig-cross-emscripten-wasm32's (linux-64)
           - lib/R-emscripten-wasm32/**
           - bin/R-emscripten-wasm32
@@ -1081,6 +1090,8 @@ outputs:
               - Library/lib/R/library/translations/**
               - lib/R/library/grDevices/libs/cairo.so
               - Library/lib/R/library/grDevices/libs${{ rarch }}/winCairo.dll
+              - lib/R/lib/libopenblas_zig.*
+              - Library/lib/R/bin${{ rarch }}/libopenblas_zig.dll
               # the cross R, r-zig-cross-emscripten-wasm32's (linux-64)
               - lib/R-emscripten-wasm32/**
               - bin/R-emscripten-wasm32
@@ -1263,6 +1274,84 @@ outputs:
         - build/R-${{ version }}/COPYING
         - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
         - licenses/r-zig/LICENSE
+
+  # The OpenBLAS add-on (runtime-capabilities RC-D12 a, RC-D13 a): one
+  # file, libs-zig-pixi's zig-openblas shared library (OpenBLAS 0.3.34,
+  # pthreads, the kernels chosen by CPU at run time), beside libRblas
+  # (Rblas.dll), R's BLAS dispatcher, which serves the BLAS names from it
+  # while R_ZIG_BLAS is not set; R_ZIG_BLAS=r keeps R's reference BLAS.
+  # Installed, extSoftVersion()[["BLAS"]] and sessionInfo() name the
+  # file, in a new session; removed, R's own BLAS serves again. R's
+  # LAPACK is Rlapack in both cases. The file needs system libraries
+  # only and goes in as zig-openblas has it (no relinking: the tree's
+  # records hold its sha256). Not in `r-zig`: results may differ from
+  # the reference BLAS in the last bits, so it is asked for by name.
+  - package:
+      name: r-zig-openblas
+    inherit:
+      from: r-zig-build
+      run_exports: false
+    build:
+      files:
+        - lib/R/lib/libopenblas_zig.*
+        - Library/lib/R/bin${{ rarch }}/libopenblas_zig.dll
+      dynamic_linking:
+        binary_relocation: false
+        overlinking_behavior: error
+        missing_dso_allowlist:
+          - if: linux
+            then:
+              - "**/libc.so.6"
+              - "**/libm.so.6"
+              - "**/libdl.so.2"
+              - "**/libpthread.so.0"
+              - "**/librt.so.1"
+              - "**/ld-linux-x86-64.so.2"
+              - "**/ld-linux-aarch64.so.1"
+    requirements:
+      run:
+        - ${{ pin_subpackage("r-zig-base", exact=True) }}
+    tests:
+      - package_contents:
+          files:
+            exists:
+              - if: win
+                then:
+                  - Library/lib/R/bin${{ rarch }}/libopenblas_zig.dll
+              - if: linux
+                then:
+                  - lib/R/lib/libopenblas_zig.so.0
+              - if: osx
+                then:
+                  - lib/R/lib/libopenblas_zig.0.dylib
+            not_exists:
+              - lib/R/bin/**
+              - lib/R/library/**
+              - lib/R/lib/libR*
+              - Library/lib/R/library/**
+              - Library/lib/R/bin${{ rarch }}/R*.dll
+      - script:
+          content:
+            - if: win
+              then:
+                - '%PREFIX%/Library/lib/R/bin${{ rarch }}/Rscript.exe test-openblas.R'
+              else:
+                - $PREFIX/bin/Rscript test-openblas.R
+        files:
+          recipe:
+            - test-openblas.R
+    about:
+      summary: OpenBLAS as R's BLAS for r-zig-base (zig-openblas' shared library beside libRblas; R_ZIG_BLAS=r switches back)
+      # OpenBLAS (BSD-3-Clause), with zig's compiler_rt and libc start
+      # files (the mingw-w64 CRT on Windows) linked in
+      license: BSD-3-Clause
+      # OpenBLAS' LICENSE and zig-openblas' provenance (conda-stage's
+      # licenses/openblas, from the host env's zig-openblas), r-zig's and
+      # zig's
+      license_file:
+        - licenses/openblas/**
+        - licenses/r-zig/LICENSE
+        - licenses/zig/**
 
   # R as people expect it (runtime-capabilities RC-D6 a): no file, the
   # base and every add-on, each pinned to this build. `pixi add r-zig`
@@ -1595,7 +1684,7 @@ outputs:
   # The extras group (feat-extras-group): cmake, for packages that build
   # a bundled library with it (nloptr, s2, RcppParallel's TBB...).
   # conda-forge's cmake, not bundled, as r-zig-compilers depends on zig;
-  # the standalone tree's cmake/ is Kitware's release archive. An empty
+  # the standalone tree's cmake/ is libs-zig-pixi's zig-cmake. An empty
   # package.
   - package:
       name: r-zig-extras

@@ -166,11 +166,16 @@ run_r '
   # for "openblas", vecLib for "accelerate", any library for a path.
   # LAPACK: Rlapack, R own, in every case (b16 T7). A path: the same file
   # as the one that serves, links resolved (b16 review1 finding 9).
+  # Not set: the OpenBLAS add-on when its file is beside libRblas
+  # (r-zig-openblas; the built tree has it), which `openblas` takes first.
   prov <- tolower(Sys.getenv("R_ZIG_BLAS"))
+  addon <- file.path(if (windows) R.home("bin") else file.path(R.home(), "lib"),
+                     if (windows) "libopenblas_zig.dll" else if (Sys.info()[["sysname"]] == "Darwin") "libopenblas_zig.0.dylib" else "libopenblas_zig.so.0")
+  if (prov == "" && file.exists(addon)) prov <- "openblas"
   own <- prov %in% c("", "r")
   blas_file <- sub(";.*$", "", si$BLAS)
   blas_ok <- if (own || prov %in% c("openblas", "accelerate")) {
-    grepl(if (own) "Rblas-ref" else if (prov == "openblas") "openblas" else "libBLAS", basename(blas_file), ignore.case = TRUE)
+    grepl(if (own) "Rblas-ref" else if (prov == "openblas") (if (file.exists(addon)) "libopenblas_zig" else "openblas") else "libBLAS", basename(blas_file), ignore.case = TRUE)
   } else {
     identical(basename(normalizePath(Sys.getenv("R_ZIG_BLAS"), mustWork = FALSE)),
               basename(normalizePath(blas_file, mustWork = FALSE)))

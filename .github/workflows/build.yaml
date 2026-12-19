@@ -7,8 +7,8 @@ name: build-r
 #   toolchain job (6) and the default leg on all 6 platforms: 12 jobs,
 #   all with upstream zig;
 # - full, on a pull request labelled `full-ci` (its `labeled` event, then
-#   every push while the label stays) and on a manual dispatch: all 11
-#   legs (openblas too, on the five platforms that have it), the
+#   every push while the label stays) and on a manual dispatch: all 12
+#   legs (openblas too, on all six platforms), the
 #   recommended packages and the wheels on the default legs, and
 #   conda-package (6 jobs); on the same label conda-zig.yaml runs the
 #   conda-forge zig gate (12) and gen-config.yaml its capture when the
@@ -200,8 +200,7 @@ jobs:
           # Windows: default here, as on unix: the one R of the platform,
           # built with everything (until build 19 a slim tree here, with
           # full and minimal legs in build-full). openblas on
-          # windows-latest is in build-full (windows-11-arm has no
-          # openblas leg: see build-full).
+          # windows-latest and windows-11-arm is in build-full.
           # build_args: zig build prints nothing until it finishes, so a
           # hung step leaves an empty log; with --verbose the last command
           # started is the last line, which is the diagnosis.
@@ -249,16 +248,18 @@ jobs:
       # compared with).
       recommended: ${{ (github.event_name == 'workflow_dispatch' && !inputs.repro) || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
 
-  # The full tier's other 5 legs, on the same runners: openblas on all
-  # but windows-11-arm. openblas is a provider check since build 16 (b16
-  # T7, B16-D35): the same tree, built in the openblas env, with every
-  # check run under R_ZIG_BLAS=openblas, so libRblas (the dispatcher) serves
-  # conda-forge's OpenBLAS. No openblas on windows-11-arm (menu 38 a):
-  # conda-forge's win-arm64 OpenBLAS 0.3.34 cannot detect the CPU on
-  # Windows, and with its generic ARMV8 kernels R's make check fails
-  # (reg-tests-1e.R; pixi.toml's openblas feature has no win-arm64;
-  # b15-blas OB5-R2 c, backlog N15-21). The Windows leg
-  # takes build's windows-latest build_args and timeout (see there). Only on
+  # The full tier's other 6 legs, on the same runners: openblas on all
+  # six. openblas is a provider check since build 16 (b16 T7, B16-D35):
+  # the same tree, built in the openblas env, with every check run under
+  # R_ZIG_BLAS=openblas, so libRblas (the dispatcher) serves the OpenBLAS
+  # add-on's file beside it, libs-zig-pixi's zig-openblas (r-zig-openblas;
+  # runtime-capabilities RC-D12, RC-D13; conda-forge's OpenBLAS until
+  # build 18). windows-11-arm too since build 19: zig-openblas reads the
+  # CPU id there and takes that core's kernels, where conda-forge's
+  # 0.3.34 gave every CPU the generic ARMV8 ones and R's make check
+  # failed (reg-tests-1e.R; menu 38 a, b15-blas OB5-R2 c, backlog
+  # N15-21). The Windows legs
+  # take build's build_args and timeouts (see there). Only on
   # a pull request labelled `full-ci` (its `labeled` event, then every
   # push while the label stays) and on a manual dispatch, but a repro
   # one (the push tier). It needs the toolchain job as build does, with
@@ -282,6 +283,10 @@ jobs:
             env: openblas
             build_args: "-- --verbose"
             timeout: 90
+          - os: windows-11-arm
+            env: openblas
+            build_args: "-- --verbose"
+            timeout: 150
     uses: ./.github/workflows/build-r.yaml
     with:
       os: ${{ matrix.os }}
@@ -414,9 +419,10 @@ jobs:
         run: python3 scripts/repro-compare.py repro/push repro/dispatch --summary "$GITHUB_STEP_SUMMARY"
 
   # conda-forge-style packages (rattler-build): the one R, in one build,
-  # as eleven packages per platform (recipe/recipe.yaml): r-zig-base, its
-  # add-ons r-zig-graphics, r-zig-translations and r-zig-tcltk, r-zig
-  # (the base and the three add-ons), r-zig-slim (an empty compatibility
+  # as twelve packages per platform (recipe/recipe.yaml): r-zig-base, its
+  # add-ons r-zig-graphics, r-zig-translations, r-zig-tcltk and
+  # r-zig-openblas, r-zig
+  # (the base and the first three add-ons), r-zig-slim (an empty compatibility
   # package: the base and graphics), the groups r-zig-compilers,
   # r-zig-build-tools, r-zig-extras and r-zig-toolchain, and
   # r-zig-recommended. A from-scratch build in its own isolated sandbox, so

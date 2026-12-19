@@ -17,7 +17,7 @@ on:
         type: string
         required: true
       env:
-        description: 'The pixi environment (default or openblas); openblas builds the same tree and runs every check with R_ZIG_BLAS=openblas (b16 T7)'
+        description: 'The pixi environment (default or openblas); both build the same tree; default runs every check with R_ZIG_BLAS=r (the reference BLAS), openblas with R_ZIG_BLAS=openblas (the add-on''s file; b16 T7, RC-D12)'
         type: string
         required: true
       build_args:
@@ -240,8 +240,10 @@ jobs:
       # it, openblas too, which CI does not package (B31 a).
       # openblas: the provider check. Every step of that leg runs with the
       # env's R_ZIG_BLAS=openblas (pixi.toml), so smoke, contract,
-      # pkg-parity and check run the tree's R with conda-forge's
-      # OpenBLAS serving the BLAS through libRblas, the dispatcher.
+      # pkg-parity and check run the tree's R with the OpenBLAS add-on's
+      # file (zig-openblas' library beside libRblas) serving the BLAS
+      # through libRblas, the dispatcher. The default legs run with
+      # R_ZIG_BLAS=r, R's reference BLAS, what the base alone has.
       - name: Package contract test (Rcpp, data.table, minqa + OpenMP)
         run: pixi run -e ${{ inputs.env }} contract
       # Packages built without make (feat-zig-pkg-build): R CMD INSTALL
@@ -281,147 +283,6 @@ jobs:
           path: ${{ runner.temp }}/bootgate-lists
           retention-days: 7
           if-no-files-found: warn
-      # Windows x64 openblas only, after a failed step. stats' ar.ols
-      # example died with 0xC0000005 on AMD runners with AVX-512 (EPYC 9V45,
-      # Zen 5; b13-fixes F14, chore-release-13 F1). Cause: OpenBLAS 0.3.34's
-      # Zen 4/5 block sizes (dgemm Q 512) overrun the Haswell DGEMM kernel's
-      # Windows stack buffer (k <= 128); OpenBLAS #6013, b14-openblas F1.
-      # pixi.toml pins win-64 to 0.3.33, which has no such block; the step
-      # goes with that pin (b15-blas OB-1). x86_64 only: the block and the
-      # kernel are x86 code, and the cdb search below is for x64.
-      # In the installed tree, one Rterm process per case, with the env's
-      # R_ZIG_BLAS=openblas (the dispatcher loads the env's openblas.dll):
-      #   1. each BLAS/LAPACK call ar.ols makes, alone (inputs built with
-      #      matprod "internal", so no other BLAS call runs first);
-      #   2. cdb (Debugging Tools for Windows) at the fault: registers,
-      #      stack, disassembly, modules;
-      #   3. other OPENBLAS_CORETYPE values, one thread, OPENBLAS_L2_SIZE;
-      #   4. the newest conda-forge libopenblas (pixi exec) in a copy of
-      #      the tree: does a build newer than the pin fail the same way?
-      # Prints the CPU, each case's exit code and output, and a summary.
-      # Reports only: the leg stays failed by the step that failed.
-      - name: openblas crash diagnostics (Windows, after a failure)
-        if: failure() && runner.os == 'Windows' && runner.arch == 'X64' && inputs.env == 'openblas'
-        shell: pwsh
-        timeout-minutes: 30
-        run: |
-          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-          "CPU: $($cpu.Name.Trim()); $($cpu.NumberOfLogicalProcessors) logical; L2 $($cpu.L2CacheSize) KB; L3 $($cpu.L3CacheSize) KB"
-          # Rterm.exe, not Rscript.exe: Rscript starts Rterm as a child
-          # process, which cdb would not follow.
-          $rt = Get-ChildItem dist -Recurse -Filter Rterm.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\dist\\r\\R-[^\\]+-zig\\Library\\lib\\R\\bin\\x64\\Rterm\.exe$' } |
-            Select-Object -First 1
-          if (-not $rt) { "no installed openblas Rterm.exe under dist"; exit 0 }
-          $rterm = $rt.FullName
-          $rterm
-          "R_ZIG_BLAS=$env:R_ZIG_BLAS; the env's openblas.dll: $(Test-Path (Join-Path $env:CONDA_PREFIX 'Library\bin\openblas.dll'))"
-          $d = Join-Path $env:RUNNER_TEMP 'openblas-diag'
-          New-Item -ItemType Directory -Force $d | Out-Null
-          # ar.ols(order.max = 6)'s inputs at its largest order (X is
-          # 1853 x 25), built with no BLAS call.
-          $pre = @(
-            'options(matprod = "internal")',
-            'x <- diff(log(EuStockMarkets)); y <- embed(x, 7L)',
-            'X <- cbind(1, y[, 5:28]); Y <- t(y[, 1:4]); XX <- crossprod(X)',
-            'A <- matrix(seq(-1, 1, length.out = 100), 4L); E <- Y - A %*% t(X)',
-            'options(matprod = "default")'
-          ) -join "`n"
-          $calls = [ordered]@{
-            'ar.ols'                     = 'invisible(ar.ols(x, order.max = 6, demean = FALSE, intercept = TRUE))'
-            'dsyrk crossprod(X) k=1853'  = 'invisible(crossprod(X))'
-            'dsyrk k=128'                = 'invisible(crossprod(X[1:128, ]))'
-            'dsyrk k=160'                = 'invisible(crossprod(X[1:160, ]))'
-            'dsyrk k=512'                = 'invisible(crossprod(X[1:512, ]))'
-            'dsyrk tcrossprod(E) k=1853' = 'invisible(tcrossprod(E))'
-            'dgemm Y %*% X k=1853'       = 'invisible(Y %*% X)'
-            'dgemm A %*% t(X) k=25'      = 'invisible(A %*% t(X))'
-            'dqrdc2 qr(XX)'              = 'invisible(qr(XX))'
-            'dgesv solve(XX)'            = 'invisible(solve(XX))'
-            'dpotrf chol(XX)'            = 'invisible(chol(XX))'
-          }
-          $script:n = 0
-          function New-Case([string]$expr) {
-            $script:n++
-            $f = Join-Path $d ('case{0:D3}.R' -f $script:n)
-            Set-Content -Path $f -Encoding ascii -Value ($pre + "`n" + $expr + "`ncat('ok\n')")
-            $f
-          }
-          $results = New-Object System.Collections.Generic.List[object]
-          function Invoke-Case([string]$label, [hashtable]$vars, [string]$exe, [string]$tree = 'installed') {
-            $f = New-Case $calls[$label]
-            $env:OPENBLAS_VERBOSE = '2'
-            foreach ($k in $vars.Keys) { Set-Item "env:$k" $vars[$k] }
-            $out = (& $exe --no-echo --vanilla "--file=$f" 2>&1 | ForEach-Object { "$_" }) -join ' | '
-            $rc = $LASTEXITCODE
-            foreach ($k in $vars.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
-            Remove-Item env:OPENBLAS_VERBOSE -ErrorAction SilentlyContinue
-            if ($out.Length -gt 160) { $out = '...' + $out.Substring($out.Length - 160) }
-            $envs = ($vars.Keys | ForEach-Object { "$_=$($vars[$_])" }) -join ' '
-            $r = [pscustomobject]@{ case = $label; tree = $tree; env = $envs; exit = ('0x{0:X8}' -f $rc); output = $out }
-            $results.Add($r)
-            "{0,-28} {1,-30} {2}  {3}" -f $r.case, $r.env, $r.exit, $r.output
-          }
-
-          "== 1. each call alone, OpenBLAS as is"
-          foreach ($c in $calls.Keys) { Invoke-Case $c @{} $rterm }
-
-          "== 2. cdb at the fault"
-          $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits'
-          $cdb = Get-ChildItem $kits -Recurse -Filter cdb.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\x64\\cdb\.exe$' } |
-            Select-Object -First 1 -ExpandProperty FullName
-          if ($cdb) {
-            $cdb
-            # -g: no stop at the start, so -c runs at the first exception
-            # (the access violation): the event, registers, stack (dqs: a
-            # return address slot full of doubles means an overwritten
-            # frame), the code around rip, all threads, the modules, quit.
-            # -G: quit when R exits normally. The form OpenBLAS #6013's reporter used.
-            $cmds = '.echo == last event;.lastevent;.exr -1;r;.echo == stack;kv 30;dqs @rsp L24;.echo == code;ub @rip L12;u @rip L4;.echo == threads;~*kv 8;.echo == modules;lm;q'
-            $env:_NO_DEBUG_HEAP = '1'
-            $env:_NT_SYMBOL_PATH = $rt.DirectoryName
-            foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853') {
-              "-- cdb: $c"
-              $f = New-Case $calls[$c]
-              & $cdb -g -G -o -lines -c $cmds $rterm --no-echo --vanilla "--file=$f" 2>&1 | Out-Host
-            }
-            Remove-Item env:_NO_DEBUG_HEAP, env:_NT_SYMBOL_PATH -ErrorAction SilentlyContinue
-          } else { "no x64 cdb.exe under $kits" }
-
-          "== 3. core types, one thread, L2 size"
-          foreach ($core in 'Haswell', 'Zen', 'SkylakeX', 'Sandybridge', 'Prescott') {
-            foreach ($c in 'ar.ols', 'dsyrk k=160', 'dgemm Y %*% X k=1853') {
-              Invoke-Case $c @{ OPENBLAS_CORETYPE = $core } $rterm
-            }
-          }
-          Invoke-Case 'ar.ols' @{ OPENBLAS_NUM_THREADS = '1' } $rterm
-          # OpenBLAS's L2 override: the Zen 4/5 block needs L2 = 1024 KB.
-          Invoke-Case 'ar.ols' @{ OPENBLAS_L2_SIZE = '2048' } $rterm
-
-          "== 4. the newest conda-forge libopenblas in a copy of the tree (pixi exec; pixi.lock unchanged)"
-          $new = pixi exec --spec 'libopenblas >=0.3.34 pthreads*' -- where.exe openblas.dll 2>$null |
-            Where-Object { $_ -notmatch '\\\.pixi\\envs\\' } | Select-Object -First 1
-          if ($new -and (Test-Path $new)) {
-            $new
-            # its version, from the exec env's conda-meta (Library\bin\openblas.dll -> the env)
-            $meta = Get-ChildItem (Join-Path (Split-Path (Split-Path (Split-Path $new))) 'conda-meta') -Filter 'libopenblas-*.json' -ErrorAction SilentlyContinue |
-              Select-Object -First 1 -ExpandProperty BaseName
-            $tag = if ($meta) { $meta } else { 'newest' }
-            $tag
-            try {
-              $copy = Join-Path $d 'R'
-              Copy-Item -Recurse -Force (Split-Path (Split-Path $rt.DirectoryName)) $copy
-              # beside Rblas.dll: the dispatcher's first place for `openblas`
-              Copy-Item -Force $new (Join-Path $copy 'bin\x64\openblas.dll')
-              $rt2 = Join-Path $copy 'bin\x64\Rterm.exe'
-              foreach ($c in 'ar.ols', 'dsyrk crossprod(X) k=1853', 'dgemm Y %*% X k=1853') { Invoke-Case $c @{} $rt2 $tag }
-            } catch { "copy of the tree failed: $_" }
-          } else { "pixi exec gave no openblas.dll for libopenblas>=0.3.34" }
-
-          "== summary"
-          $results | Format-Table -AutoSize -Wrap -Property case, tree, env, exit, output | Out-String -Width 400
-          exit 0
       # R's 15 recommended packages, by their own zig build with the
       # compile tree's R (contract made it), into a tree of their own,
       # dist/recommended/R-<ver>-zig; then its static checks and

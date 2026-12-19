@@ -80,6 +80,9 @@ r-zig-graphics = "*"
 [feature.translations.dependencies]
 r-zig-translations = "*"
 
+[feature.openblas.dependencies]
+r-zig-openblas = "*"
+
 [feature.all.dependencies]
 r-zig = "*"
 
@@ -95,10 +98,11 @@ recommended = ["recommended"]
 tcltk = ["tcltk"]
 graphics = ["graphics"]
 translations = ["translations"]
+openblas = ["openblas"]
 all = ["all"]
 slim = ["slim"]
 EOF
-tests="default:test-base.R default:test-preflight.R graphics:test-graphics.R translations:test-translations.R tcltk:test-tcltk.R all:test-all.R all:test-graphics.R all:test-translations.R all:test-tcltk.R slim:test-graphics.R compilers:test-compilers.R build-tools:test-build-tools.R extras:test-extras.R toolchain:test-toolchain.R recommended:test-recommended.R"
+tests="default:test-base.R default:test-preflight.R graphics:test-graphics.R translations:test-translations.R tcltk:test-tcltk.R openblas:test-openblas.R all:test-all.R all:test-graphics.R all:test-translations.R all:test-tcltk.R slim:test-graphics.R compilers:test-compilers.R build-tools:test-build-tools.R extras:test-extras.R toolchain:test-toolchain.R recommended:test-recommended.R"
 if [ "$PLAT" = linux-64 ]; then
   [ -d "$ch/emscripten-wasm32" ] || { echo "error: no $ch/emscripten-wasm32: conda-package builds recipe/emscripten-wasm32 on linux-64" >&2; exit 1; }
   cat >> "$T/pixi.toml" << EOF
@@ -163,6 +167,28 @@ caps TRUE TRUE TRUE
 echo "== - r-zig-graphics"
 "$pixi" remove -q --manifest-path "$A/pixi.toml" r-zig-graphics
 caps FALSE TRUE TRUE
+# The OpenBLAS add-on the same way (RC-D12): R's BLAS is the reference
+# BLAS without it, zig-openblas' library with it and no variable, and the
+# reference BLAS again when it is removed. R_ZIG_BLAS is taken out of
+# the environment: this script may run in an env that sets it.
+cat > "$A/blas.R" << 'EOF'
+want <- commandArgs(trailingOnly = TRUE)
+got <- extSoftVersion()[["BLAS"]]
+x <- crossprod(matrix(as.numeric(1:6), 2))
+stopifnot(length(want) == 1L, identical(sum(x), 225))
+if (grepl("libopenblas_zig", got, fixed = TRUE) != identical(want, "openblas"))
+  stop("the BLAS is ", got, "; expected ", if (identical(want, "openblas")) "the add-on's libopenblas_zig" else "R's reference BLAS")
+cat("BLAS:", got, "\n")
+EOF
+blas() { env -u R_ZIG_BLAS "$pixi" run --manifest-path "$A/pixi.toml" Rscript "$A/blas.R" "$@"; }
+echo "== the BLAS without r-zig-openblas"
+blas ref
+echo "== + r-zig-openblas"
+"$pixi" add -q --manifest-path "$A/pixi.toml" r-zig-openblas
+blas openblas
+echo "== - r-zig-openblas"
+"$pixi" remove -q --manifest-path "$A/pixi.toml" r-zig-openblas
+blas ref
 
 # unix (wave 17, D4): r-zig-base's info/licenses has the records of the
 # zig-* archives linked into R's binaries (recipe.yaml's license_file
