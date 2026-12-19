@@ -63,6 +63,7 @@ const emscripten = @import("zigbuild/emscripten.zig");
 // The environment table: etc/Renviron, etc/Rcmd_environ, base's
 // Windows Rprofile block (session and R CMD emitters)
 const environ = @import("zigbuild/tools/environ.zig");
+const downloads = @import("zigbuild/tools/downloads.zig");
 // the kit table (wave 19 G15): rzig's names, the base's rzig rows
 const kit = @import("zigbuild/toolchain/kit.zig");
 
@@ -1844,6 +1845,12 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const rcmd_env_wf = b.addWriteFiles();
     const rcmd_env = rcmd_env_wf.add("Rcmd_environ", try rcmdEnviron(ctx, io));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rcmd_env, ctx.rhomeInstallDir("etc"), "Rcmd_environ").step);
+    // etc/r-zig-packages.tsv and etc/r-zig-downloads.txt (patch 0029,
+    // zigbuild/tools/downloads.zig), as on unix
+    for ([_][2][]const u8{
+        .{ "r-zig-packages.tsv", try downloads.packagesTsv(b.allocator, .windows) },
+        .{ "r-zig-downloads.txt", try downloads.downloadsTxt(b.allocator) },
+    }) |f| b.getInstallStep().dependOn(&b.addInstallFileWithDir(rcmd_env_wf.add(f[0], f[1]), ctx.rhomeInstallDir("etc"), f[0]).step);
     // etc/r-zig.cmake: CMake's default toolchain file, as on unix
     // (cmakeToolchain); etc/Rcmd_environ names it.
     const cmake_tc = rcmd_env_wf.add("r-zig.cmake", cmakeToolchain(ctx.t));
@@ -2277,12 +2284,18 @@ fn installWindowsCompilerContract(ctx: *Ctx, io: std.Io) !void {
     // $(R_HOME), so the tree stays relocatable. rzig build (tier 1) reads
     // it as make would (pkgplan.zig; makefile.zig has $(or)), an
     // assignment of a variable no compile line names.
+    // Then the packages that download a prebuilt bundle (tools/winlibs.R)
+    // and take zig-* libraries instead (zigbuild/tools/downloads.zig,
+    // no-downloads PLAN): their blocks name $(shell pkg-config), so rzig
+    // build declines those packages and R's make path builds them.
     const site_wf = b.addWriteFiles();
-    const site = site_wf.add("Makevars.site",
+    const site = site_wf.add("Makevars.site", try std.mem.concat(b.allocator, u8, &.{
         \\## r-zig: cargo's linker for packages whose Makevars.win exports CARGO_LINKER (Rtools' gcc there): R_ZIG_CARGO_LINKER, else R's C compiler.
         \\CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)
         \\
-    );
+        ,
+        try downloads.windowsSite(b.allocator),
+    }));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.archDir("etc"), "Makevars.site").step);
 
     // Library/bin/R.bat and Rscript.bat: a conda env's activation puts
@@ -5254,6 +5267,10 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     _ = stage.add("etc/javaconf", try substFile(ctx, io, "etc/javaconf.in"));
     _ = stage.addCopyFile(ctx.path("etc/repositories"), "etc/repositories");
     _ = stage.add("etc/r-zig.cmake", cmakeToolchain(ctx.t));
+    // a package's variables for its install, and the prebuilt libraries
+    // download.file() refuses then (patch 0029, zigbuild/tools/downloads.zig)
+    _ = stage.add("etc/r-zig-packages.tsv", try downloads.packagesTsv(b.allocator, if (ctx.t.os == .macos) .macos else .linux));
+    _ = stage.add("etc/r-zig-downloads.txt", try downloads.downloadsTxt(b.allocator));
 
     // --- include/ (public headers) ---
     for (rspec.public_headers) |h| {

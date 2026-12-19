@@ -47,6 +47,9 @@ fi
 # bootgate's, with the file ops of R's bootstrap and check (fsops.zig),
 # and vendor's (the env's libraries copied into the tree)
 (cd "$here/.." && "$ZIG" test bootgate.zig)
+# the table of packages that download prebuilt libraries (downloads.zig):
+# the Windows Makevars.site blocks, r-zig-packages.tsv, r-zig-downloads.txt
+(cd "$here/.." && "$ZIG" test downloads.zig)
 # the vendored zig-toolchain-core is its release unchanged (register
 # S-2): its tree hash against the one recorded beside it
 vendor="$here/../../vendor"

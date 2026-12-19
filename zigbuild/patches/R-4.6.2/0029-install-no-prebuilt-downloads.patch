@@ -1,0 +1,119 @@
+R CMD INSTALL: a package's zig-* variables, and no prebuilt downloads
+
+r-zig (no-downloads; the user, 2026-12-19: "if a binary does not exist
+it should be provided by zig-* libraries"). Some packages download a
+prebuilt library while they install: r-windows' and rwinlib's bundles
+from tools/winlibs.R, V8's static libv8, autobrew. r-zig gives them
+the zig-* libraries instead (zigbuild/tools/downloads.zig, the one
+table). Two parts here:
+
+- install.R sets, for one package's install only, the variables
+  etc/r-zig-packages.tsv names for it (package, name, value;
+  @zig_libs@ is R_ZIG_LIBS), where the package has a switch of its own
+  (arrow's LIBARROW_BINARY, V8's INCLUDE_DIR and LIB_DIR). A variable
+  the user set is kept; the next package starts without them.
+- download.file() refuses a URL that starts with a line of
+  etc/r-zig-downloads.txt while R CMD INSTALL runs (R_PACKAGE_NAME is
+  set, also in the Rscript a package's build starts), with an error
+  that says so; R_ZIG_ALLOW_DOWNLOADS lets it through.
+
+--- a/src/library/tools/R/install.R
++++ b/src/library/tools/R/install.R
+@@ -54,6 +54,7 @@
+ 
+     ## global variables
+     curPkg <- character() # list of packages in current pkg
++    r_zig_env <- character() # r-zig: the variables set for the current package
+     lockdir <- ""
+     is_first_package <- TRUE
+     stars <- "*"
+@@ -360,6 +361,19 @@
+ 
+         instdir <- file.path(lib, pkg_name) # = <library>/<pkg>
+         Sys.setenv(R_PACKAGE_NAME = pkg_name, R_PACKAGE_DIR = instdir)
++        ## r-zig: a package that would download a prebuilt library takes
++        ## zig-* instead (no-downloads): its variables from
++        ## etc/r-zig-packages.tsv (package, name, value; @zig_libs@ is
++        ## R_ZIG_LIBS), for its install only; a variable the user set stays
++        for (v in r_zig_env) Sys.unsetenv(v)
++        r_zig_env <<- character()
++        if (file.exists(f <- file.path(R.home("etc"), "r-zig-packages.tsv")))
++            for (r in strsplit(readLines(f, warn = FALSE), "\t", fixed = TRUE))
++                if (length(r) == 3L && r[1L] == pkg_name && !nzchar(Sys.getenv(r[2L]))) {
++                    val <- gsub("@zig_libs@", Sys.getenv("R_ZIG_LIBS"), r[3L], fixed = TRUE)
++                    do.call(Sys.setenv, structure(list(val), names = r[2L]))
++                    r_zig_env <<- c(r_zig_env, r[2L])
++                }
+         status <- .Rtest_package_depends_R_version()
+         if (status) do_exit_on_error()
+ 
+--- a/src/library/utils/R/unix/download.file.R
++++ b/src/library/utils/R/unix/download.file.R
+@@ -16,12 +16,32 @@
+ #  A copy of the GNU General Public License is available at
+ #  https://www.R-project.org/Licenses/
+ 
++## r-zig: no prebuilt library while R CMD INSTALL installs a package
++## (R_PACKAGE_NAME set): a URL that starts with a line of
++## etc/r-zig-downloads.txt stops the download; zig-* packages provide
++## those libraries. R_ZIG_ALLOW_DOWNLOADS (not empty) lets it through.
++.r_zig_no_prebuilt <- function(url)
++{
++    pkg <- Sys.getenv("R_PACKAGE_NAME")
++    if (!nzchar(pkg) || nzchar(Sys.getenv("R_ZIG_ALLOW_DOWNLOADS")))
++        return(invisible())
++    f <- file.path(R.home("etc"), "r-zig-downloads.txt")
++    if (!file.exists(f)) return(invisible())
++    pre <- readLines(f, warn = FALSE)
++    pre <- pre[nzchar(pre) & !startsWith(pre, "#")]
++    for (u in url) for (p in pre) if (startsWith(u, p))
++        stop(gettextf("r-zig: package '%s' wants a prebuilt library (%s); r-zig gives packages zig-* libraries and downloads no prebuilt ones (R_ZIG_ALLOW_DOWNLOADS=1 allows it)", pkg, u),
++             call. = FALSE, domain = NA)
++    invisible()
++}
++
+ download.file <-
+     function(url, destfile, method, quiet = FALSE, mode = "w",
+              cacheOK = TRUE, extra = getOption("download.file.extra"),
+              headers = NULL, ...)
+ {
+     destfile # check supplied
++    .r_zig_no_prebuilt(url)
+     if (missing(method))
+ 	method <- getOption("download.file.method", default = "auto")
+     method <- match.arg(method, c("auto", "internal",
+--- a/src/library/utils/R/windows/download.file.R
++++ b/src/library/utils/R/windows/download.file.R
+@@ -16,12 +16,32 @@
+ #  A copy of the GNU General Public License is available at
+ #  https://www.R-project.org/Licenses/
+ 
++## r-zig: no prebuilt library while R CMD INSTALL installs a package
++## (R_PACKAGE_NAME set): a URL that starts with a line of
++## etc/r-zig-downloads.txt stops the download; zig-* packages provide
++## those libraries. R_ZIG_ALLOW_DOWNLOADS (not empty) lets it through.
++.r_zig_no_prebuilt <- function(url)
++{
++    pkg <- Sys.getenv("R_PACKAGE_NAME")
++    if (!nzchar(pkg) || nzchar(Sys.getenv("R_ZIG_ALLOW_DOWNLOADS")))
++        return(invisible())
++    f <- file.path(R.home("etc"), "r-zig-downloads.txt")
++    if (!file.exists(f)) return(invisible())
++    pre <- readLines(f, warn = FALSE)
++    pre <- pre[nzchar(pre) & !startsWith(pre, "#")]
++    for (u in url) for (p in pre) if (startsWith(u, p))
++        stop(gettextf("r-zig: package '%s' wants a prebuilt library (%s); r-zig gives packages zig-* libraries and downloads no prebuilt ones (R_ZIG_ALLOW_DOWNLOADS=1 allows it)", pkg, u),
++             call. = FALSE, domain = NA)
++    invisible()
++}
++
+ download.file <-
+     function(url, destfile, method, quiet = FALSE, mode = "w",
+              cacheOK = TRUE, extra = getOption("download.file.extra"),
+              headers = NULL, ...)
+ {
+     destfile # check supplied
++    .r_zig_no_prebuilt(url)
+     method <- .download.file.method(method)
+ 
+     if(missing(mode) && length(grep("\\.(gz|bz2|xz|tgz|zip|jar|rd[as]|RData)$",

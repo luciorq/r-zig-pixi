@@ -931,8 +931,8 @@ zig-zlib = "*"
 # linux and macOS only. On Windows zig-* serve these (libgdal-core
 # since slice 1; udunits2, harfbuzz, hdf5, libnetcdf, gsl, mpfr, gmp,
 # libpq and glpk since slice 2; libprotobuf since slice 3, build 14;
-# the rest since wave 19, W19-WC); magick downloads its own bundle there
-# (its Makevars.win names no other path).
+# the rest since wave 19, W19-WC); magick takes zig-imagemagick there
+# through R's Makevars.site (no-downloads: no prebuilt bundle).
 # linux and macOS since wave 19 (W19-ZL): zig-* serve udunits2, harfbuzz,
 # mpfr, gmp, libpq and glpk too (and the all-platform list's
 # libxml2-devel, openssl, libgit2, freetype, fribidi, libpng, libtiff,
@@ -973,7 +973,7 @@ rust = "*"
 # all-platform list (libxml2-devel, openssl, libgit2, freetype, fribidi,
 # libpng, libtiff, libjpeg-turbo, libwebp-base, fontconfig, zstd) left
 # after a win-64 and win-arm64 run without them (g0 g3 g4); magick takes
-# its own static bundle on Windows, as on win-arm64 before.
+# zig-imagemagick on Windows too since no-downloads (R's Makevars.site).
 # zig-libgnurx is published for Windows only.
 
 [feature.stress.target.win.dependencies]

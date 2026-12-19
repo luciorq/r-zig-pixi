@@ -519,7 +519,8 @@ MSVC's `link.exe`: it builds no R package. On Windows R also ships
 `etc\x64\Makevars.site` (Windows on ARM: `etc\Makevars.site`) with
 `CARGO_LINKER = $(or $(R_ZIG_CARGO_LINKER),$(R_HOME)/bin/toolchain/gcc.exe)`
 (savvy's template exports `$(CARGO_LINKER)`, Rtools' linker name in its
-own Makevars.win, to cargo: R's site file sets it after the package's),
+own Makevars.win, to cargo: R's site file sets it after the package's)
+and the blocks of "No prebuilt downloads" below,
 and rzig as `usr\bin\dlltool.exe` in `R_HOME\bin\toolchain`, the build
 tools' directory (rustc runs it for windows-gnu import libraries; conda
 and the wheel ship it in r-zig-build-tools, the standalone set in the
@@ -585,6 +586,38 @@ variables keep Go's telemetry files out of the user's home
 On linux and macOS, a package recipe's `$(TAR)` (Rust packages unpacking
 their vendored crates) is `tar` when R's `TAR` is `internal`; R's own
 `untar()` stays internal.
+
+### No prebuilt downloads
+
+Some CRAN packages download a prebuilt library while they install: on
+Windows curl, gert, magick, V8 and gifski fetch an r-windows bundle
+from GitHub (`tools/winlibs.R`), and on linux and macOS V8 fetches a
+static libv8 and arrow a libarrow. r-zig's R does not: a package gets
+the zig-* library instead, the same way on every OS
+(`zigbuild/tools/downloads.zig` is the one table):
+
+- Windows: R's `Makevars.site` has a block per package (curl, gert,
+  magick) that turns the bundle's make target into an empty directory
+  and takes the flags from the zig-* module's pkg-config file
+  (`libcurl`, `libgit2`, `Magick++-6.Q16`). When the zig-* package is
+  not installed, the install stops with one line that names it (add it
+  to R's env, or name an env that has it in `R_ZIG_EXTRA_ENV`). The zip
+  package's `tools/zip.exe`, a prebuilt program it downloads from
+  rwinlib, is the build tools' own zip (Info-ZIP 3.0, built with zig).
+  magick reads SVG with ImageMagick's own coder: zig-imagemagick has no
+  librsvg.
+- Every OS: `R CMD INSTALL` sets a package's own switches for its
+  install only (`etc/r-zig-packages.tsv`): arrow's `LIBARROW_BINARY`
+  and `LIBARROW_BUILD` (`false`; arrow takes zig-arrow by pkg-config),
+  V8's `INCLUDE_DIR` and `LIB_DIR` (zig-libs). A variable you set wins
+  (`LIBARROW_BUILD=true` builds libarrow from source).
+- `download.file()` refuses the known prebuilt sources
+  (`etc/r-zig-downloads.txt`) while `R CMD INSTALL` runs, with an error
+  that says so. `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through.
+
+V8 (libv8) and gifski (its Rust library) have no zig-* package yet, so
+they do not install from source with r-zig until libs-zig-pixi ships
+them.
 
 ### Install binary packages (linux)
 
@@ -1448,6 +1481,7 @@ For users:
 | `R_ZIG_ENV_LIBS=1` | unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above) |
 | `R_ZIG_PKG_BUILDER` | `auto` (unset), `make` or `zig`: who builds a package's compiled code |
 | `R_ZIG_JOBS=<n>` | `rzig build`'s parallel jobs |
+| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patch 0029; r-zig gives it zig-* instead) |
 | `R_ZIG_NO_PREFLIGHT=1` | skip the install preflight and the zig version check |
 | `R_ZIG_BLAS` | the BLAS provider (BLAS section) |
 | `R_ZIG_CA_BUNDLE` | the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`) |

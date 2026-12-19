@@ -1,0 +1,79 @@
+# No prebuilt downloads in R
+
+The user, 2026-12-19: "Do not download pre build, we want to get rid of
+that behavior in R"; "If a binary does not exist it should be provided
+by zig-* libraries".
+
+## What downloads (inventory, 2026-12-19)
+
+From the build files of the 145 CRAN packages a full stress run installs
+(their configure, tools/*.R and src/Makevars* grepped for downloads):
+
+| package | OS | how |
+|---|---|---|
+| curl, gert, magick, V8 | Windows | Makevars.ucrt's order-only `$(RWINLIB)` target runs tools/winlibs.R, which downloads an r-windows bundle; no pkg-config path |
+| gifski | Windows | with FORCE_STATIC_GIFSKI (no gnu Rust host there), winlibs.R's bundle |
+| V8 | linux, macOS | configure downloads jeroen/build-v8-static (curl::curl_download) or autobrew (shell curl) |
+| arrow | linux, macOS | libarrow binary unless LIBARROW_BINARY=false |
+
+13 Windows packages already take zig-* through a pkg-config branch of
+their Makevars.ucrt (hdf5r, lwgeom, ncdf4, openssl, protolite, ragg,
+RPostgres, RProtoBuf, s2, sf, systemfonts, textshaping, xml2); units and
+nloptr link by name on R >= 4.2. Linux and macOS packages download only
+when pkg-config finds nothing, and they find zig-* now.
+
+## Design (approved 2026-12-19)
+
+One table, `zigbuild/tools/downloads.zig`, the only place that names
+packages. build.zig writes three files from it:
+
+- Windows `etc$(R_ARCH)/Makevars.site`: per package (`ifeq
+  ($(R_PACKAGE_NAME),<pkg>)`), the package's own `$(RWINLIB):` target
+  gets `@mkdir -p $@` as its recipe (make takes the later recipe;
+  install.R reads Makevars.ucrt, Makeconf, Makevars.site, winshlib.mk),
+  so winlibs.R never runs and the package's `cleanup` (`rm -Rf
+  $(RWINLIB)`) removes an empty directory; `PKG_CPPFLAGS +=` pkg-config
+  cflags, `PKG_LIBS =` pkg-config --static libs plus the package's
+  Windows system libraries; `$(error ...)` names the zig-* package when
+  pkg-config has not got the module. RWINLIB itself is not assigned:
+  the package's prerequisite lines were expanded when its Makevars was
+  read. `$(shell)` makes rzig's tier 1 decline these packages; R's make
+  path builds them.
+- `etc/r-zig-packages.tsv`: package, variable, value; install.R (patch
+  0029) sets them for that package's install only, a variable already
+  set wins. arrow LIBARROW_BINARY/LIBARROW_BUILD=false (unix); V8
+  INCLUDE_DIR/LIB_DIR=`@zig_libs@` (unix), which its configure takes
+  before it downloads.
+- `etc/r-zig-downloads.txt`: URL prefixes; download.file() refuses them
+  while R CMD INSTALL runs (patch 0029; R_PACKAGE_NAME set), with an
+  error; R_ZIG_ALLOW_DOWNLOADS lets one through. It cannot see shell
+  curl or curl::curl_download: those packages get table variables.
+
+## Decisions
+
+| ID | decision | options | why | who, date |
+|---|---|---|---|---|
+| ND-D1 | a zig-* library that is not installed | (a) stop with one line naming it, on-demand fetch in the next PR (feat-just-works Move 1); (b) fetch now; (c) add to the Windows base | (a) | user, 2026-12-19 |
+| ND-D2 | upstream issues to the packages' maintainer | (a) yes; (b) no, r-zig's table only | (b) | user, 2026-12-19 |
+| ND-D3 | where the Windows override lives | (a) Makevars.site per package, redefining the bundle target; (b) assign RWINLIB (does not work: prerequisites expand early, and cleanup would delete zig-libs) | (a) | session, 2026-12-19 |
+| ND-D4 | how per-package variables are set | (a) install.R patch from a table file, one package at a time; (b) etc/Rcmd_environ (global: INCLUDE_DIR/LIB_DIR are read by other packages) | (a) | session, 2026-12-19 |
+| ND-D5 | zip's prebuilt tools/zip.exe (rwinlib, tools/getzipexe.R), which the refusal stopped (gert and many others depend on zip) | (a) Makevars.site gives that target the build tools' own zig-built zip; (b) let zip download | (a) | session, 2026-12-19 |
+| ND-D6 | magick's Windows smoke required rsvg (the bundle's librsvg); zig-imagemagick has none by design (libs: --without-rsvg, librsvg is Rust) | (a) check the SVG's size only (ImageMagick's MSVG coder reads it); (b) ask libs for zig-librsvg first | (a); libs agrees | session, 2026-12-19 |
+| ND-D7 | `$(shell)` in Makevars.site | only in recursive PKG_* assignments and recipes: rzig's `R CMD config`, which install.R runs on Windows for every package, reads the site file without make and refuses an expanded `$(shell)` (run nd1: curl's install stopped) | | session, 2026-12-19 |
+
+## Open
+
+- V8 and gifski: no zig-* library; fail-sysdep on Windows (and V8
+  everywhere) until libs-zig-pixi ships them (sizing asked 2026-12-19).
+## Checks
+
+- omega linux-64: build with patch 0029, verify-tree, toolchain,
+  rzig-test (downloads.zig 3/3); the refusal (during an install; not
+  outside one; R_ZIG_ALLOW_DOWNLOADS lets it through); stress --strict
+  g0 curl gert magick V8 gifski arrow: 10 targets, 0 unexpected (V8
+  fail-sysdep through INCLUDE_DIR, no download; arrow with the table's
+  variables).
+- delta win2025 (run nd3): curl, gert and magick ok on zig-libcurl,
+  zig-libgit2 and zig-imagemagick, no winlibs.R run for them; zip took
+  the build tools' zip; V8 and gifski fail-sysdep with the refusal.
+  Runs nd1 and nd2 found ND-D7, ND-D5 and ND-D6.
