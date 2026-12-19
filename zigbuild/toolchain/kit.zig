@@ -24,7 +24,7 @@ const mem = std.mem;
 pub const Os = enum { linux, macos, windows };
 pub const all_os = [_]Os{ .linux, .macos, .windows };
 pub const OsSet = std.EnumSet(Os);
-pub const Source = enum { built, own, rzig, conda, wheel, archive, host, gone };
+pub const Source = enum { built, own, rzig, conda, wheel, host, gone };
 pub const Phase = enum { @"build-r", @"run-r", @"build-pkg" };
 pub const Group = enum { base, compilers, @"build-tools", extras, host };
 
@@ -198,7 +198,6 @@ fn sourceText(s: Source) []const u8 {
         .rzig => "rzig",
         .conda => "a conda package",
         .wheel => "a PyPI wheel",
-        .archive => "the upstream archive",
         .host => "the host",
         .gone => unreachable,
     };

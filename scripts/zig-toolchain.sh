@@ -8,9 +8,9 @@
 # toolchain mode archives its groups (B17). The compilers group's zig/ is
 # upstream zig, PyPI's ziglang wheel as fetch-zig.sh pins and unpacks it
 # (B4, phase 5), whose directory this passes to the build as
-# -Dziglang=<dir>; the extras group's cmake/ is Kitware's release archive,
-# which the build fetches itself (zigbuild/toolchain/build.zig.zon,
-# feat-extras-group); the other directories come from the env.
+# -Dziglang=<dir>; the other directories come from the env, the extras
+# group's cmake/ too: zig-cmake's files (feat-extras-group; wave 19
+# W19-CM d).
 #
 # Arguments go to zig build: `test` runs the build's unit tests (pixi run
 # toolchain-test) and installs nothing.
@@ -98,7 +98,7 @@ if [ -t 2 ]; then
 fi
 
 # Elsewhere (CI), up to three tries when zig's fetch of a lazy dependency
-# (build.zig.zon: GNU make, pkgconf, busybox-w32, zip, cmake) fails, 30 s
+# (build.zig.zon: GNU make, pkgconf, busybox-w32, zip) fails, 30 s
 # then 60 s apart (b16-ci CI-D1, an implementer default): R0 47713046879
 # lost its ubuntu-latest toolchain job, and with it a 22-job rerun, to
 # one timeout of ftp.gnu.org's make-4.4.1.tar.gz, and build 15's round 2

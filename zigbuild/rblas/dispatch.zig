@@ -319,11 +319,15 @@ fn fill() void {
 /// `openblas`: the add-on beside this library (r-zig-openblas), the
 /// tree's or the conda prefix's libopenblas, then (linux) the loader's
 /// own search, (macOS) Homebrew's.
+/// Windows ARM64: the add-on only (zig-openblas reads the CPU id from
+/// the registry and takes that core's kernels; conda-forge's OpenBLAS
+/// 0.3.34 gives every CPU the generic ARMV8 ones, with which R's make
+/// check fails, backlog N15-21).
 fn openOpenblas(value: []const u8, dir: []const u8) ?*anyopaque {
     var ab: [path_max]u8 = undefined;
     if (join(&ab, &.{ dir, &.{sep}, addon_file })) |p| if (host.open(p, false)) |h| return h;
     if (os == .windows and builtin.cpu.arch == .aarch64) {
-        say(value, "OpenBLAS is not offered on Windows ARM64 in this build (it cannot tell the CPU there)", .{});
+        say(value, "no libopenblas_zig.dll beside R (the r-zig-openblas add-on); no other OpenBLAS is taken on Windows ARM64 (conda-forge's cannot tell the CPU there)", .{});
         return null;
     }
     var cb: [path_max]u8 = undefined;
@@ -831,7 +835,7 @@ test "openblas on Windows ARM64: refused, one message, R's own" {
     host = fake.host;
     fake.reset("openblas");
     try testing.expectEqual(@as(f64, 2.0), callDdot());
-    try testing.expect(std.mem.indexOf(u8, fake.saidText(), "not offered on Windows ARM64") != null);
+    try testing.expect(std.mem.indexOf(u8, fake.saidText(), "no other OpenBLAS is taken on Windows ARM64") != null);
     try testing.expectEqual(@as(u32, 0), fake.opens.load(.monotonic));
     try testing.expectEqualStrings("/t/R/lib/" ++ ref_file, provider());
 }

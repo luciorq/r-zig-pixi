@@ -50,8 +50,6 @@ pub const table = targets.table;
 pub const Exception = struct { place: []const u8, subdir: []const u8, why: []const u8 };
 
 pub const exceptions = [_]Exception{
-    .{ .place = "pixi.toml [feature.openblas]", .subdir = "win-arm64", .why = "conda-forge's OpenBLAS 0.3.34 cannot detect the CPU on Windows ARM64 and R's make check fails with its generic kernels (pixi.toml, menu 38 a)" },
-    .{ .place = ".github/workflows/build.yaml job build-full", .subdir = "win-arm64", .why = "the job is the openblas legs since build 19 (one R: no full or minimal leg), and the openblas env has no win-arm64 (pixi.toml [feature.openblas])" },
     .{ .place = ".github/workflows/gen-config.yaml job gen-config", .subdir = "win-64", .why = "Windows has no configure: the win-* sets are R's gnuwin32 headers with the edits their PROVENANCE lists (gen-subst.sh refuses Windows)" },
     .{ .place = ".github/workflows/gen-config.yaml job gen-config", .subdir = "win-arm64", .why = "as win-64: one hand-written win-* set serves both arches" },
     .{ .place = ".github/workflows/repo.yaml job build", .subdir = "osx-64", .why = "the binary package repository holds linux binaries only (repo.yaml, b14-l5)" },

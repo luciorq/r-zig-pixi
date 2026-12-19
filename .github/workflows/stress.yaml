@@ -46,7 +46,7 @@ on:
       # Until build 19 this was the variant input (slim, full, openblas):
       # there is one R now, so only the BLAS choice is left
       openblas:
-        description: 'tree legs: the tree built in the openblas pixi env and run with R_ZIG_BLAS naming that env''s OpenBLAS (the provider check; not on windows-11-arm). Off: R''s own BLAS. Not for conda legs'
+        description: 'tree legs: the tree built in the openblas pixi env and run with R_ZIG_BLAS=openblas, the OpenBLAS add-on''s file (the provider check). Off: R''s own BLAS. Not for conda legs'
         type: boolean
         default: false
       distribution:
@@ -375,21 +375,13 @@ jobs:
           exit 0
       # openblas is for the dev tree: the conda legs install the conda
       # packages, r-zig and r-zig-toolchain (stress.R --conda), and run
-      # R's own BLAS. pixi.toml's openblas feature has no
-      # win-arm64 (menu 38 a): conda-forge's win-arm64 OpenBLAS cannot
-      # detect the CPU on Windows, and its generic ARMV8 kernels fail R's
-      # make check (b15-blas OB5-R2 c, backlog N15-21).
+      # R's own BLAS. On every platform, windows-11-arm too since build 19
+      # (zig-openblas; runtime-capabilities RC-D13).
       - name: Check the inputs
-        if: inputs.openblas && (matrix.dist == 'conda' || (runner.os == 'Windows' && runner.arch == 'ARM64'))
+        if: inputs.openblas && matrix.dist == 'conda'
         shell: bash
-        env:
-          DIST: ${{ matrix.dist }}
         run: |
-          if [ "$DIST" = conda ]; then
-            echo "::error::openblas=true is for the tree legs; the conda legs test the conda packages (distribution=tree)"
-          else
-            echo "::error::openblas=true: pixi.toml's openblas env has no win-arm64 (b16 menu 38 a; b15-blas OB5-R2 c, backlog N15-21)"
-          fi
+          echo "::error::openblas=true is for the tree legs; the conda legs test the conda packages (distribution=tree)"
           exit 1
       # b16 T5 (B16-D23 a): a list other than stress/packages.tsv runs on
       # tree legs only, which bounds the runners' time
@@ -506,18 +498,12 @@ jobs:
             # openblas: the compile tree, made in the openblas env (the
             # same tree as default's since b16 T7), then stress.R with that
             # tree's R in the stress env, as the stress task runs it.
-            # R_ZIG_BLAS names the openblas env's library, so libRblas (the
-            # dispatcher) serves OpenBLAS to R and to every package (the
-            # provider check, b16 T7).
+            # R_ZIG_BLAS=openblas: libRblas (the dispatcher) serves the
+            # OpenBLAS add-on's file beside it, zig-openblas' library, to
+            # R and to every package (the provider check, b16 T7; RC-D12).
+            # The stress env itself sets R_ZIG_BLAS=r.
             pixi run -e "$STRESS_R_ENV" compile-tree
-            case "$RUNNER_OS" in
-              Windows) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/Library/bin/openblas.dll" ;;
-              macOS) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/lib/libopenblas.0.dylib" ;;
-              *) R_ZIG_BLAS="$PWD/.pixi/envs/openblas/lib/libopenblas.so.0" ;;
-            esac
-            [ -f "$R_ZIG_BLAS" ] || { echo "::error::no OpenBLAS at $R_ZIG_BLAS"; exit 1; }
-            if [ "$RUNNER_OS" = Windows ]; then R_ZIG_BLAS="$(cygpath -w "$R_ZIG_BLAS")"; fi
-            export R_ZIG_BLAS
+            export R_ZIG_BLAS=openblas
             tree=$(echo build/compile-tree/R-*-zig)
             [ -d "$tree" ] || { echo "::error::no compile tree build/compile-tree/R-*-zig"; exit 1; }
             rscript="$tree/bin/Rscript"

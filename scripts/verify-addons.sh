@@ -80,7 +80,7 @@ same() { # <list name> <what>: the copy's files are that list
 # and the rest), without the variables that would point R elsewhere.
 if [ "$OS" = windows ]; then
   rs="$T/$RH/bin$RARCH/Rscript.exe"
-  run() { (unset R_HOME R_LIBS R_LIBS_USER R_LIBS_SITE R_ENVIRON R_ENVIRON_USER R_PROFILE R_PROFILE_USER LANGUAGE; "$rs" --vanilla "$@"); }
+  run() { (unset R_HOME R_LIBS R_LIBS_USER R_LIBS_SITE R_ENVIRON R_ENVIRON_USER R_PROFILE R_PROFILE_USER LANGUAGE R_ZIG_BLAS; "$rs" --vanilla "$@"); }
   arg() { cygpath -m "$1"; }
 else
   rs="$T/bin/Rscript"

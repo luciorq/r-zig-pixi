@@ -197,8 +197,11 @@ TOOLCHAIN_SHIM = TOOLCHAIN_PREFIX + "libstdcxx-shim/"
 TOOLCHAIN_OMP = TOOLCHAIN_PREFIX + "openmp/"
 # The add-ons r-zig leaves out (RC-D8: the wheel is the base and
 # graphics): the files of their standalone archives, which
-# package-standalone.sh cuts from the tree by zigbuild/addons.tsv
-ADDONS_OUT = ("translations", "tcltk")
+# package-standalone.sh cuts from the tree by zigbuild/addons.tsv.
+# openblas too: zig-openblas' library is 22 to 26 MB a platform, and the
+# win_amd64 wheel is near PyPI's 100 MiB without it; R's reference BLAS
+# serves, or the BLAS R_ZIG_BLAS names
+ADDONS_OUT = ("translations", "tcltk", "openblas")
 # The licence each wheel states (PHASE4 open point E a): R's own, but for
 # r-zig-build-tools the licences its usr/SOURCES names (GNU make's and
 # Info-ZIP zip's on unix) and for r-zig-recommended the recipe's r-zig-recommended
@@ -954,10 +957,10 @@ def main() -> None:
     # what the two add-ons are by name: a file of theirs still here says
     # the archives are older than the tree
     stale = [rel for rel, _ in tree if rel.startswith(("lib/R/library/translations/", "lib/R/library/tcltk/", "lib/R/Tcl/"))
-             or re.match(r"lib/(lib)?(tcl|tk)8", rel)]
+             or re.match(r"lib/(lib)?(tcl|tk)8", rel) or "/libopenblas_zig." in rel]
     if stale:
         die(f"{tree_root} holds {stale[0]}" + (f" (and {len(stale) - 1} more)" if len(stale) > 1 else "")
-            + f", a file of the translations or tcltk add-on that the archives in {args.addon_archives} do not have "
+            + f", a file of the translations, tcltk or openblas add-on that the archives in {args.addon_archives} do not have "
             "— run `pixi run package` again after `pixi run build`")
     print(f"make-wheel: {len(tree)} files for r-zig, the base and graphics")
     # the build-tools group's usr/, on every OS, and on unix its rcmd/

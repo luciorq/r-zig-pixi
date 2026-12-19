@@ -1155,6 +1155,7 @@ pub fn build(b: *std.Build) !void {
     // (macOS: the copies exportList cut to their lists)
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(dispatcher.bin, lib_dir, libRblas_name).step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref_bin, lib_dir, ctx.absSub("libRblas-ref{s}", .{ctx.t.dylib_ext})).step);
+    try installOpenblasAddon(&ctx, io, lib_dir);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack_bin, lib_dir, libRlapack_name).step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(macShlib(&ctx, mod_lapack, "lapack.so").getEmittedBin(), modules_dir, "lapack.so").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(installedBin(macShlib(&ctx, mod_internet, "internet.so")), modules_dir, "internet.so").step);
@@ -1810,6 +1811,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(libR.getEmittedBin(), bin_dir, "R.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas.getEmittedBin(), bin_dir, "Rblas.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rblas_ref.getEmittedBin(), bin_dir, "Rblas-ref.dll").step);
+    try installOpenblasAddon(ctx, io, bin_dir);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rlapack.getEmittedBin(), bin_dir, "Rlapack.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(rgraphapp.getEmittedBin(), bin_dir, "Rgraphapp.dll").step);
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(riconv.getEmittedBin(), bin_dir, "Riconv.dll").step);
@@ -4487,8 +4489,22 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
     // from source with the tree link the same static libraries as R
     // (one R on Windows, wave 18, WIN-2 a). The conda build's prefix is
     // the env, which has them.
-    if (!ctx.prefix_is_env) if (ctx.ziglibs) |z|
-        try installEnvDir(ctx, io, z, .{ .custom = b.fmt("Library/zig-libs/{s}", .{zigLibsTriple(ctx.t)}) }, &.{});
+    // Not zig-openblas' and zig-cmake's files, nor those of zig-cmake's
+    // own dependencies (not_the_bases): they are in the env for
+    // the OpenBLAS add-on's one file, which goes beside Rblas.dll
+    // (installOpenblasAddon), and for the toolchain tree's cmake/
+    // (zigbuild/toolchain/build.zig); the base carries none of them (57 MB
+    // and 30 MB of files no package build of the base needs).
+    if (!ctx.prefix_is_env) if (ctx.ziglibs) |z| {
+        var except: std.ArrayList([]const u8) = .empty;
+        const under = b.fmt("Library/zig-libs/{s}/", .{zigLibsTriple(ctx.t)});
+        for (not_the_bases) |package| {
+            for (try envPackageFiles(ctx, io, package)) |f| {
+                if (std.mem.startsWith(u8, f, under)) try except.append(b.allocator, f[under.len..]);
+            }
+        }
+        try installEnvDir(ctx, io, z, .{ .custom = b.fmt("Library/zig-libs/{s}", .{zigLibsTriple(ctx.t)}) }, except.items);
+    };
     // Windows' other runtime data is all Tcl/Tk's: none on a target
     // without tcltk, whose tcltk is the stub. The conda build (prefix
     // is the env) gets etc/Renviron.site's MY_TCLTK from the session
@@ -4546,6 +4562,66 @@ fn installEnvRuntime(ctx: *const Ctx, io: std.Io) !void {
         const f = site_wf.add("Renviron.site", site);
         b.getInstallStep().dependOn(&b.addInstallFileWithDir(f, ctx.rhomeInstallDir("etc"), "Renviron.site").step);
     }
+}
+
+/// The zig-* packages of the env whose zig-libs files are not the base's
+/// (installEnvRuntime, Windows): zig-openblas (the OpenBLAS add-on's
+/// source), zig-cmake (the toolchain tree's cmake/) and the two packages
+/// the build env has for zig-cmake alone, zig-libarchive and its zig-lz4
+/// (no other package of the env depends on them: pixi.lock; cmake is
+/// linked statically and needs neither file). The base is then what it
+/// was before those packages came into the env (runtime-capabilities
+/// RC-D34; the general fix, which libraries a package build needs, is
+/// the backlog's libs-on-demand).
+const not_the_bases = [_][]const u8{ "zig-openblas", "zig-cmake", "zig-libarchive", "zig-lz4" };
+
+/// The OpenBLAS add-on's file (zigbuild/addons.tsv: openblas; runtime-
+/// capabilities RC-D12, RC-D13): zig-openblas' one shared library,
+/// <env>/zig-libs/<triple>/lib/libopenblas_zig.so.0 (.0.dylib, .dll),
+/// copied into `dest`, the directory of libRblas (Rblas.dll), where the
+/// dispatcher opens it while R_ZIG_BLAS is not set (zigbuild/rblas/
+/// dispatch.zig, addon_file). It needs system libraries only and R links
+/// nothing of it. On every channel, the conda build too: r-zig-openblas
+/// is this file, r-zig-base everything else. An env with zig-libs and
+/// without it stops the build: one R has every add-on.
+fn installOpenblasAddon(ctx: *const Ctx, io: std.Io, dest: std.Build.InstallDir) !void {
+    const b = ctx.b;
+    const z = ctx.ziglibs orelse return;
+    const name = switch (ctx.t.os) {
+        .windows => "libopenblas_zig.dll",
+        .macos => "libopenblas_zig.0.dylib",
+        else => "libopenblas_zig.so.0",
+    };
+    const src = b.fmt("{s}/lib/{s}", .{ z, name });
+    if (!pathExists(io, src)) {
+        std.debug.print("error: {s} is missing (zig-openblas not in the env?); the tree ships it beside libRblas, the OpenBLAS add-on's file\n", .{src});
+        return error.MissingOpenblas;
+    }
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = src }, dest, name).step);
+}
+
+/// Every path the env's package `name` installed, relative to the env
+/// (its conda-meta record's `files`, `/`-separated); none when the env
+/// has no such package.
+fn envPackageFiles(ctx: *const Ctx, io: std.Io, name: []const u8) ![]const []const u8 {
+    const b = ctx.b;
+    const meta = b.fmt("{s}/conda-meta", .{ctx.conda});
+    var dir = std.Io.Dir.cwd().openDir(io, meta, .{ .iterate = true }) catch return &.{};
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (try it.next(io)) |e| {
+        if (e.kind != .file or !std.mem.endsWith(u8, e.name, ".json")) continue;
+        // <name>-<version>-<build>.json
+        if (!std.mem.startsWith(u8, e.name, name) or e.name.len <= name.len or e.name[name.len] != '-') continue;
+        const raw = try std.Io.Dir.cwd().readFileAlloc(io, b.fmt("{s}/{s}", .{ meta, e.name }), b.allocator, .limited(64 * 1024 * 1024));
+        const Rec = struct { name: []const u8 = "", files: []const []const u8 = &.{} };
+        const rec = std.json.parseFromSliceLeaky(Rec, b.allocator, raw, .{ .ignore_unknown_fields = true }) catch continue;
+        if (!std.mem.eql(u8, rec.name, name)) continue;
+        const out = try b.allocator.alloc([]const u8, rec.files.len);
+        for (rec.files, out) |f, *o| o.* = try std.mem.replaceOwned(u8, b.allocator, f, "\\", "/");
+        return out;
+    }
+    return &.{};
 }
 
 /// Install every file under `src`, a directory of the env, into `dest`,
@@ -5353,7 +5429,7 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     for rzig. Why: CMake searches a conda env's lib/ and include/ for
 ///     find_library and find_path only as one of its prefixes. Conda's
 ///     cmake (<env>/bin/cmake) adds its own install prefix, the env, after
-///     /usr; the extras group's Kitware cmake (R_HOME/bin/toolchain/cmake/
+///     /usr; the extras group's cmake (zig-cmake's) (R_HOME/bin/toolchain/cmake/
 ///     bin, first on PATH under R CMD, feat-extras-group) adds its own
 ///     directory, so the env was not searched at all: PATH's <env>/bin
 ///     reaches find_package's config files only, and a find module with a

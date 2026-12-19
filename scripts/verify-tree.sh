@@ -1050,6 +1050,12 @@ if [ -z "$conda_tree" ]; then
     for d in "${env_dirs[@]}"; do
       if [ -e "$TREE/$d" ]; then (cd "$TREE" && find "$d" -type f); fi
     done
+    # the OpenBLAS add-on's file beside libRblas (Rblas.dll): zig-openblas'
+    # shared library, as its package has it (build.zig's
+    # installOpenblasAddon; zigbuild/addons.tsv)
+    for f in "$rh/lib/libopenblas_zig.so.0" "$rh/lib/libopenblas_zig.0.dylib" "$rh/bin$RARCH/libopenblas_zig.dll"; do
+      if [ -f "$TREE/$f" ]; then printf '%s\n' "$f"; fi
+    done
   } | { # r-zig's own fonts.conf (zig-fontconfig: the env has none; build.zig's
         # installWrittenFontconfig) is no file of the env
         if [ -n "${CONDA_PREFIX:-}" ] && [ ! -e "$CONDA_PREFIX/etc/fonts/fonts.conf" ]; then grep -vxF etc/fonts/fonts.conf; else cat; fi; } |
@@ -1328,6 +1334,10 @@ case "$PLAT" in
     while IFS= read -r f; do
       case "$f" in "$TREE/$tc_dir"/*) same_rzig "$f" "$rzig_file" || continue ;; esac
       if grep -qxF -- "$f" "$WORK/vendored-r.txt"; then continue; fi
+      # the OpenBLAS add-on's file: zig-openblas' library, no binary of
+      # R's own; it holds the kernels of every CPU it knows (DYNAMIC_ARCH)
+      # and takes one at run time, by the CPU
+      case "${f##*/}" in libopenblas_zig.so.0 | libopenblas_zig.0.dylib | libopenblas_zig.dll) continue ;; esac
       printf '%s\n' "$f" >> "$WORK/r-bins.txt"
     done < "$WORK/r-bins-all.txt"
     n_rb="$(wc -l < "$WORK/r-bins.txt" | tr -d ' ')"

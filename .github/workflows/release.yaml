@@ -315,6 +315,7 @@ jobs:
           | \`R-$v-<platform>-graphics\` | an add-on: R's cairo graphics module and its fonts, for \`svg()\`, \`cairo_pdf()\` and, on linux and macOS, \`png()\`, \`jpeg()\` and \`tiff()\` |
           | \`R-$v-<platform>-translations\` | an add-on: R's messages in other languages (without it they are English) |
           | \`R-$v-<platform>-tcltk\` | an add-on: the tcltk package with Tcl/Tk 8.6 |
+          | \`R-$v-<platform>-openblas\` | an add-on: OpenBLAS as R's BLAS (one library beside R's own; \`R_ZIG_BLAS=r\` switches back). Results can differ from the reference BLAS in the last bits |
           | \`R-$v-<platform>-recommended\` | R's 15 recommended packages, extracted over the base (they need no group) |
           | \`R-$v-<platform>-compilers.tar.xz\` | zig, flang and OpenMP's headers (linux: libstdc++'s C++ headers) |
           | \`R-$v-<platform>-build-tools\` | make and the tools R's makefiles run |
@@ -334,7 +335,7 @@ jobs:
           sha256sum -c R-$v-linux-64.tar.gz.sha256
           tar -xzf R-$v-linux-64.tar.gz
           R-$v-zig/bin/Rscript -e 'R.version.string'
-          # an add-on, over the base (graphics, translations, tcltk)
+          # an add-on, over the base (graphics, translations, tcltk, openblas)
           curl -LO $url/R-$v-linux-64-graphics.tar.gz
           tar -xzf R-$v-linux-64-graphics.tar.gz
           # to compile packages: the compilers and the build tools beside it
@@ -412,7 +413,7 @@ jobs:
       # the group archives have SOURCES: an extraction that fails or
       # finds none stops the job. The recommended archives have none: their
       # packages' source is in R's tarball (src/library/Recommended). Nor
-      # have the add-ons' (graphics, translations, tcltk): the tree's one
+      # have the add-ons' (graphics, translations, tcltk, openblas): the tree's one
       # SOURCES is the base's file, and it names the packages of the
       # add-ons' files too (zigbuild/tools/addons.zig).
       - name: The archives' SOURCES files
@@ -422,7 +423,7 @@ jobs:
           set -euo pipefail
           v="${TAG#v}"; v="${v%-*}"
           for a in release/files/R-*; do
-            case "$a" in *.sha256 | *-recommended.* | *-graphics.* | *-translations.* | *-tcltk.*) continue ;; esac
+            case "$a" in *.sha256 | *-recommended.* | *-graphics.* | *-translations.* | *-tcltk.* | *-openblas.*) continue ;; esac
             name="${a##*/}"
             plat="$(echo "$name" | grep -oE '(linux-64|linux-aarch64|osx-64|osx-arm64|win-64|win-arm64)')"
             d="trees/$plat/$name"

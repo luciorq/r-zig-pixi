@@ -5,8 +5,9 @@
 # archives it, one archive per group. Every file in it is a third-party
 # file copied unchanged from a conda package (flang/: flang-pixi's
 # flang-zig and flang-rt-zig, from universe, B9 a, phase 6) or, in zig/,
-# from PyPI's ziglang wheel (B4, phase 5), in cmake/, from Kitware's cmake
-# release archive (feat-extras-group), or that package's record, except
+# from PyPI's ziglang wheel (B4, phase 5), or that package's record
+# (cmake/: libs-zig-pixi's zig-cmake, a conda package too; feat-extras-
+# group, wave 19 W19-CM d), except
 # what the toolchain build compiles from a source tarball, whose SOURCES
 # block has the built file's sha256: usr/ (the build-tools group), GNU
 # make (zigbuild/make/build.zig; backlog L7) and Info-ZIP zip
@@ -23,8 +24,10 @@
 #     no other;
 #   - copies: every other file is the target of a `file:` line of
 #     SOURCES, with the sha256 that line gives (the package's: conda-meta's
-#     paths_data; the wheel's RECORD; for cmake/, the toolchain build's
-#     hash of the archive's file), and every such target is there;
+#     paths_data; the wheel's RECORD), and every such target is there;
+#     cmake/'s SOURCES also has a `linked:` line per static archive of
+#     the zig-* packages cmake was linked from (zig-cmake's dependencies),
+#     each naming bin/cmake, and so their blocks and LICENSES/;
 #   - build paths: SOURCES and LICENSES name none of the checkout, the
 #     tree's own place, zig's caches, the env or $HOME (verify-tree.sh's
 #     list), and neither do make, zip, busybox and pkgconf, which r-zig
@@ -36,14 +39,12 @@
 #   - closures: a copy loads only the system's libraries or files beside
 #     it (B21; none of today's needs the base's runtime): linux, glibc's
 #     libraries, at most R's own GLIBC floor, floors.zig's 2.17 (zig,
-#     flang, make, zip, busybox and pkgconf meet it), and rpaths relative
-#     to the file; one exception, Kitware's cmake (W19-F1 a): it has its
-#     C++ runtime linked in, but Kitware's aarch64 build needs GLIBC 2.28
-#     (x86_64 2.17), the floors zigbuild/toolchain/cmake.zig records, and
-#     cmake runs only to compile;
+#     flang, make, zip, busybox, pkgconf and cmake meet it: no exception
+#     since zig-cmake, wave 19 W19-CM d; Kitware's aarch64 cmake needed
+#     2.28), and rpaths relative to the file;
 #     macOS, /usr/lib and /System, minos at most MACOS_MIN (zig/'s zig:
 #     ZIG_MACOS_MIN, zig 0.17's own floor), rpaths
-#     relative, thin or universal (Kitware's cmake is universal); Windows,
+#     relative, thin or universal; Windows,
 #     every DLL a PE file imports beside it or the
 #     system's;
 #   - OpenMP (the compilers group, B22): openmp/include/omp.h; Windows
@@ -300,8 +301,7 @@ case "$OS" in
     while IFS= read -r f; do
       head -c4 "$f" | od -An -tx1 | grep -q "7f 45 4c 46" || continue
       n_bin=$((n_bin + 1))
-      # Kitware's cmake: its own floor, checked below
-      [ "$f" = "$cmake_exe" ] || printf '%s\n' "$f" >> "$WORK/elf.txt"
+      printf '%s\n' "$f" >> "$WORK/elf.txt"
       [ "$f" != "$zig_exe" ] || zig_seen=1
       [ "$f" != "$flang_exe" ] || flang_seen=1
       [ "$f" != "$cmake_exe" ] || cmake_seen=1
@@ -325,26 +325,12 @@ case "$OS" in
       (cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-floor --list "$WORK/elf.txt") || bad="$bad
   the glibc floor: runtime_manifest's errors above"
     fi
-    # Kitware's cmake: at most the floor cmake.zig records for its
-    # archive (W19-F1 a), read by runtime_manifest --glibc-max
-    case "$(uname -m)" in aarch64|arm64) cmake_glibc=2.28 ;; *) cmake_glibc=2.17 ;; esac
-    cmake_max=""
-    if [ -f "$cmake_exe" ]; then
-      [ -n "$ZIG" ] || { echo "error: no zig for zigbuild/tools/runtime_manifest.zig" >&2; exit 1; }
-      cmake_max="$(cd "$ROOT" && "$ZIG" run zigbuild/tools/runtime_manifest.zig -- --glibc-max "$cmake_exe" 2>&1 | sed -n 's/^glibc max: GLIBC_\([0-9][0-9.]*\) .*/\1/p; s/^glibc max: none$/none/p')" || true
-      case "$cmake_max" in
-        none) ;;
-        '') bad="$bad
-  ${cmake_exe#"$TREE"/}: runtime_manifest --glibc-max gave no glibc max line" ;;
-        *) if [ "$(printf '%s\n' "$cmake_max" "$cmake_glibc" | sort -V | tail -1)" != "$cmake_glibc" ]; then bad="$bad
-  ${cmake_exe#"$TREE"/}: needs GLIBC_$cmake_max > $cmake_glibc (cmake.zig's floor for Kitware's archive)"; fi ;;
-      esac
-    fi
-    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most floors.zig's floor (runtime_manifest --glibc-floor); Kitware's cmake GLIBC ${cmake_max:-?}, at most $cmake_glibc (cmake.zig)"
+    what="$n_bin ELF files: DT_NEEDED glibc's only, rpaths relative, GLIBC at most floors.zig's floor (runtime_manifest --glibc-floor)"
     ;;
   macos)
-    # thin 64-bit Mach-O (cf fa ed fe) and universal (ca fe ba be: Kitware's
-    # cmake, x86_64 and arm64); otool reads both, each slice in turn
+    # thin 64-bit Mach-O (cf fa ed fe) and universal (ca fe ba be: none
+    # today; Kitware's cmake was, until build 18); otool reads both, each
+    # slice in turn
     while IFS= read -r f; do
       case "$(head -c4 "$f" | od -An -tx1 | tr -d ' \n')" in cffaedfe|cafebabe) ;; *) continue ;; esac
       n_bin=$((n_bin + 1))
@@ -644,18 +630,31 @@ got="$("$flang_exe" --version 2>&1 | tr -d '\r' | sed -n '1s/^flang version //p'
   { echo "error: ${flang_exe#"$TREE"/} says '$got', SOURCES records flang-zig '${want:-(none)}'" >&2; exit 1; }
 echo "== flang verified: ${flang_exe#"$TREE"/} $got, the flang-zig version SOURCES records"
 
-# The extras group's cmake (feat-extras-group): Kitware's archive; it
+# The extras group's cmake (feat-extras-group): zig-cmake's program; it
 # runs, says the version SOURCES records for it, and finds its modules at
 # ../share/cmake-<major>.<minor> (--system-information would configure a
-# project; this asks only where its root is). Standalone only, as zig/.
+# project; this asks only where its root is). It is static: SOURCES has
+# the archives of the packages it was linked from as `linked:` lines,
+# each naming it (the records check above holds every block to its
+# LICENSES/). Standalone only, as zig/.
 [ -x "$cmake_exe" ] || { echo "error: ${cmake_exe#"$TREE"/} is missing (the extras group's cmake)" >&2; exit 1; }
-want="$(awk '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == "cmake" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/cmake/SOURCES")"
+want="$(awk '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == "zig-cmake" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/cmake/SOURCES")"
 got="$("$cmake_exe" --version 2>&1 | tr -d '\r' | sed -n '1s/^cmake version //p')" || true
 [ -n "$want" ] && [ "$got" = "$want" ] ||
-  { echo "error: ${cmake_exe#"$TREE"/} says '$got', SOURCES records cmake '${want:-(none)}'" >&2; exit 1; }
+  { echo "error: ${cmake_exe#"$TREE"/} says '$got', SOURCES records zig-cmake '${want:-(none)}'" >&2; exit 1; }
+cmake_rel="${cmake_exe#"$TREE/$tc/cmake/"}"
+n_linked="$(tr -d '\r' < "$TREE/$tc/cmake/SOURCES" | awk -v to="$cmake_rel" '
+  $1 != "linked:" { next }
+  NF != 5 || $3 != "->" || $4 != to || $2 !~ /[.]a$/ || length($5) != 64 || $5 ~ /[^0-9a-f]/ { print "BAD " NR ": " $0; next }
+  { n++ }
+  END { print n + 0 }')"
+case "$n_linked" in
+  *BAD*) echo "error: cmake/SOURCES' linked: lines (<archive> -> $cmake_rel <sha256>):" >&2; printf '%s\n' "$n_linked" | grep '^BAD' >&2; exit 1 ;;
+  0) echo "error: cmake/SOURCES has no linked: line: $cmake_rel is static, and the packages it was linked from are not recorded" >&2; exit 1 ;;
+esac
 printf 'message("${CMAKE_ROOT}")\n' > "$WORK/root.cmake"
 root="$(cd "$WORK" && "$cmake_exe" -P root.cmake 2>&1 | tr -d '\r')" || true
 [ -f "$root/Modules/CMakeDetermineCCompiler.cmake" ] ||
   { echo "error: ${cmake_exe#"$TREE"/}'s CMAKE_ROOT is '$root', which holds no Modules/CMakeDetermineCCompiler.cmake" >&2; exit 1; }
-echo "== cmake verified: ${cmake_exe#"$TREE"/} $got, the cmake version SOURCES records; its modules at ${root#"$TREE"/}"
+echo "== cmake verified: ${cmake_exe#"$TREE"/} $got, the zig-cmake version SOURCES records; its modules at ${root#"$TREE"/}; $n_linked archives linked in, each in its package's block"
 echo "== toolchain tree verified ($OS)"

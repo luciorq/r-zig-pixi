@@ -74,4 +74,16 @@ if ("translations" %in% addons) {
   ## its language, the next one has them (test-translations.R)
   cat("translations are there for the next session\n")
 }
+if ("openblas" %in% addons) {
+  ## The BLAS is chosen at the first BLAS call of a process (the
+  ## dispatcher, zigbuild/rblas/dispatch.zig): a session that has made
+  ## one keeps its BLAS when the add-on's file arrives, and the next
+  ## session takes the file (test-openblas.R)
+  x <- crossprod(matrix(as.numeric(1:6), 2))
+  before <- extSoftVersion()[["BLAS"]]
+  if (grepl("libopenblas_zig", before, fixed = TRUE)) stop("the base has the OpenBLAS add-on's file: ", before)
+  put("openblas")
+  stopifnot(identical(sum(crossprod(matrix(as.numeric(1:6), 2))), 225), identical(extSoftVersion()[["BLAS"]], before))
+  cat("openblas arrived: this session keeps ", basename(before), ", the next one takes the add-on's file\n", sep = "")
+}
 cat("add-ons in a running session OK\n")

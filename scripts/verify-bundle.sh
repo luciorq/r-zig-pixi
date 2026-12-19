@@ -685,7 +685,7 @@ cat('bundle OK\n')
 ## add-on alone over the base) or "all" (every add-on: capabilities()
 ## only).
 have <- commandArgs(trailingOnly = TRUE)[1L]
-stopifnot(have %in% c("base", "graphics", "translations", "tcltk", "all"))
+stopifnot(have %in% c("base", "graphics", "translations", "tcltk", "openblas", "all"))
 win <- .Platform$OS.type == "windows"
 has_cairo <- have %in% c("graphics", "all")
 has_tcl <- have %in% c("tcltk", "all")
@@ -696,6 +696,17 @@ show <- function(x) paste(names(want), x, sep = " = ", collapse = ", ")
 if (!identical(unname(got), unname(want)))
     stop("capabilities() with ", have, ": ", show(got), "; wanted ", show(want))
 cat(have, ": capabilities(): ", show(got), "\n", sep = "")
+## the BLAS: the OpenBLAS add-on's file when it is there and R_ZIG_BLAS
+## does not ask for another (not set, or openblas); else R's reference
+## BLAS (the dispatcher, zigbuild/rblas/dispatch.zig; RC-D12)
+stopifnot(identical(sum(crossprod(matrix(as.numeric(1:6), 2))), 225))
+blas <- extSoftVersion()[["BLAS"]]
+asked <- tolower(Sys.getenv("R_ZIG_BLAS"))
+want_openblas <- have %in% c("openblas", "all") && asked %in% c("", "openblas")
+if (grepl("libopenblas_zig", blas, fixed = TRUE) != want_openblas || (!want_openblas && asked %in% c("", "r") && !grepl("Rblas-ref", blas, fixed = TRUE)))
+    stop("the BLAS with ", have, " and R_ZIG_BLAS='", asked, "': ", blas, "; wanted ",
+         if (want_openblas) "the add-on's libopenblas_zig" else "R's reference BLAS")
+cat(have, ": BLAS: ", blas, "\n", sep = "")
 if (have == "all") quit(save = "no", status = 0L)
 
 ## a device draws a plot into a file
@@ -1432,13 +1443,14 @@ RCODE
   # LANGUAGE=de a warning's message is no longer the English one, and no
   # device or Tcl came with it. tcltk: Tcl 8.6 runs from the tree's
   # script library; Windows then runs hermetic-check.sh on this tree
-  # (scenario 1 runs it on unix's base). An add-on this loop does not
+  # (scenario 1 runs it on unix's base). openblas: R's BLAS is the
+  # add-on's library, and R's own again with R_ZIG_BLAS=r. An add-on this loop does not
   # know is an error: a new row of zigbuild/addons.tsv needs its check.
   # Each tree goes after its checks, to keep TMPDIR's use low.
   echo "== scenario 1b: each add-on over the base"
   for addon in $ADDONS; do
     case "$addon" in
-      graphics | translations | tcltk) ;;
+      graphics | translations | tcltk | openblas) ;;
       *) echo "error: no check here for the add-on '$addon' of zigbuild/addons.tsv (scenario 1b, addon.R)" >&2; exit 1 ;;
     esac
     ad="$VERIFY_DIR/addon-$addon"
@@ -1465,6 +1477,14 @@ RCODE
           { echo "error: ${aa##*/} over the base: a warning's message under LANGUAGE=de is not R's English text, with no translations add-on" >&2; exit 1; }
         [ "$OS" != windows ] || R_INSTALL_PREFIX="$ad/$TOP" bash "$(dirname "$0")/hermetic-check.sh"
         echo "== the tcltk add-on over the base: capabilities() tcltk TRUE, cairo FALSE; library(tcltk) loads and Tcl 8.6 runs from the tree's script library$([ "$OS" != windows ] || echo "; hermetic-check.sh on this tree")"
+        ;;
+      openblas)
+        # recipe/test-openblas.R: a child R per case, R_ZIG_BLAS not set,
+        # openblas and r (addon.R above: not set)
+        cp "$(dirname "$0")/../recipe/test-openblas.R" "$VERIFY_DIR/test-openblas.R"
+        tree_r "$ad" -- test-openblas.R ||
+          { echo "error: ${aa##*/} over the base: R's BLAS is not the add-on's library with R_ZIG_BLAS not set or openblas, or not R's own with R_ZIG_BLAS=r (above)" >&2; exit 1; }
+        echo "== the openblas add-on over the base: capabilities() as the base's; the BLAS is the add-on's libopenblas_zig with R_ZIG_BLAS not set and with openblas, R's reference BLAS with r"
         ;;
     esac
     # (Windows may refuse the removal for a moment after R ran there,

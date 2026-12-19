@@ -267,9 +267,9 @@ run Rscript -e '
 # No file of the add-ons the wheel leaves out (make-wheel.py's
 # ADDONS_OUT): the tcltk package, Tcl/Tk's libraries and scripts in
 # r_zig/R/lib, and R's message catalogs
-addon_left=("$r_home"/library/tcltk* "$r_home"/library/translation* "$r_home"/../libtcl* "$r_home"/../libtk* "$r_home"/../tcl8* "$r_home"/../tk8*)
-[ "${#addon_left[@]}" = 0 ] || { echo "error: the wheel holds files of the tcltk or translations add-on: ${addon_left[*]}" >&2; exit 1; }
-echo "ok: no tcltk, Tcl/Tk or translations file in the wheel"
+addon_left=("$r_home"/library/tcltk* "$r_home"/library/translation* "$r_home"/../libtcl* "$r_home"/../libtk* "$r_home"/../tcl8* "$r_home"/../tk8* "$r_home"/lib/libopenblas_zig*)
+[ "${#addon_left[@]}" = 0 ] || { echo "error: the wheel holds files of the tcltk, translations or openblas add-on: ${addon_left[*]}" >&2; exit 1; }
+echo "ok: no tcltk, Tcl/Tk, translations or OpenBLAS file in the wheel"
 
 # OpenMP's runtime, on every OS (RC-D5; until build 19 macOS had none,
 # WHEEL-1): r-zig's own lib/libomp.so (macOS: libomp.dylib), which libR

@@ -51,6 +51,15 @@ if (win) {
   if (!grepl("r-zig-graphics", msg, fixed = TRUE))
     stop("png(type = \"cairo\") without winCairo.dll: '", msg, "', which does not name r-zig-graphics")
 }
+## R's reference BLAS serves without r-zig-openblas, whatever R_ZIG_BLAS
+## asks for but a file (the add-on's library is not beside libRblas)
+if (!Sys.getenv("R_ZIG_BLAS") %in% c("", "r", "R")) {
+  cat("the BLAS not checked: R_ZIG_BLAS is set (", Sys.getenv("R_ZIG_BLAS"), ")\n", sep = "")
+} else {
+  stopifnot(identical(sum(crossprod(matrix(as.numeric(1:6), 2))), 225))
+  blas <- extSoftVersion()[["BLAS"]]
+  if (grepl("openblas", blas, ignore.case = TRUE)) stop("the base alone has ", blas, " as its BLAS")
+}
 ## R speaks English without the catalogs, whatever the language asked for
 Sys.setenv(LANGUAGE = "de")
 msg <- tryCatch(log(-1), warning = conditionMessage)

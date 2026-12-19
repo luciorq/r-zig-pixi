@@ -76,12 +76,15 @@
 //!                           first on R CMD's PATH and no plain session
 //!                           has (W18-MS-D2 b); R's tree adds rcmd/patch
 //!                           (rzig, R's build.zig)
-//!   cmake/     extras       Kitware's cmake release archive for this
-//!                           machine, build.zig.zon's lazy cmake_<platform>
-//!                           (cmake.zig; feat-extras-group): bin/cmake and
-//!                           share/cmake-<v>/{Modules,Templates},
-//!                           LICENSES/cmake/ from its doc/cmake/, SOURCES
-//!                           with each file's sha256 as this build hashes it
+//!   cmake/     extras       libs-zig-pixi's zig-cmake, CMake's release
+//!                           built with zig (feat-extras-group; wave 19
+//!                           W19-CM d): bin/cmake and share/cmake-<v>/
+//!                           {Modules,Templates}, the env's files under
+//!                           zig-libs/<triple>/ (cmakeDir). cmake has
+//!                           the zig-* libraries linked in (curl,
+//!                           libarchive, libuv ...): SOURCES and
+//!                           LICENSES/ name each of those packages too
+//!                           (Dir.linked)
 //! (Windows' binutils are rzig's own names beside it, R's base, since
 //! feat-win-zig-binutils: no binutils/ directory, B24's conda copies gone.)
 //! Which group holds which directory: kit.tsv's group column (and
@@ -108,10 +111,11 @@
 //! (wheel.zig; PHASE5 open points A, B, C): the wheel's URL and sha256
 //! and the source of its zig come from fetch-zig's marker, which
 //! scripts/zig-toolchain.sh passes the directory of as -Dziglang=<dir>.
-//! cmake/'s SOURCES block is the same shape too: Kitware's archive's URL
-//! and sha256, cmake's source tarball, and a file line per file with its
-//! sha256 (an archive has no RECORD; zig checks its own hash of the
-//! tree, build.zig.zon's).
+//! cmake/ is a copy directory as flang/ is. Its program is static: the
+//! archives of the zig-* packages it was linked from are no file of the
+//! tree but those packages' code in it, so each has its package's block,
+//! licence texts and a `linked:` line, the shape the R tree's records
+//! have for the zig-libs archives in R's binaries (wave 17 F8).
 //!
 //! The conda build (conda-stage, zigbuild/conda/stage.zig) runs this
 //! into the env itself (--prefix and -Dprefix are the env): there conda's own packages
@@ -128,8 +132,7 @@
 //! conda-forge's zig and flang-pixi's flang-zig, through r-zig-compilers
 //! (B30), and conda-forge's cmake, through r-zig-extras; the conda build
 //! fetches nothing (PHASE5 open point J; zig-toolchain.sh skips fetch-zig
-//! by the same test as prefix_is_env below, and cmake's dependency is
-//! asked for only when the prefix is not the env).
+//! by the same test as prefix_is_env below).
 const std = @import("std");
 const mem = std.mem;
 const conda = @import("conda.zig");
@@ -177,6 +180,35 @@ const Dir = struct {
     name: []const u8,
     copies: []const Copy,
     trees: []const Tree = &.{},
+    /// A static program of the directory and the package it is (cmake/).
+    linked: ?LinkedInto = null,
+    /// More licence texts, which the package installs in the env and its
+    /// info/licenses/ lacks (cmake/).
+    texts: ?Texts = null,
+};
+
+/// A program a directory copies that has static archives of other
+/// packages linked in: zig-cmake's cmake, which libs-zig-pixi links from
+/// the zig-* archives of its host env. Which archives the linker took is
+/// that build's to know; conda-meta has the packages it was built with,
+/// `package`'s dependencies and theirs. So every archive under `lib` (in
+/// the env) of every zig-* package of that closure gets a `linked:` line
+/// naming `to`, in its package's block, and the package its LICENSES/:
+/// the texts of all the code that can be in the program. Never when the
+/// prefix is the env, as no copy is.
+const LinkedInto = struct {
+    package: []const u8,
+    lib: []const u8,
+    /// The program, in the directory.
+    to: []const u8,
+};
+
+/// Every file of `package` under `from` (in the env) that its
+/// info/licenses/ has not at the same path below it, into
+/// LICENSES/<package>/ at that path.
+const Texts = struct {
+    package: []const u8,
+    from: []const u8,
 };
 
 /// llvm-openmp's headers: omp.h, which makes rzig add -lomp to a -fopenmp
@@ -228,7 +260,33 @@ fn copyDir(tool: []const u8, os: kit.Os, arch: std.Target.Cpu.Arch) ?Dir {
         }) } else comptime .{ .name = "openmp", .copies = &ompHeaders("include/") };
     if (mem.eql(u8, tool, "libstdcxx") and os == .linux)
         return if (arch == .aarch64) comptime libstdcxxDir("aarch64") else comptime libstdcxxDir("x86_64");
+    if (mem.eql(u8, tool, "cmake")) return switch (os) {
+        .linux => if (arch == .aarch64) comptime cmakeDir("zig-libs/aarch64-linux-gnu/", "") else comptime cmakeDir("zig-libs/x86_64-linux-gnu/", ""),
+        .macos => if (arch == .aarch64) comptime cmakeDir("zig-libs/aarch64-macos/", "") else comptime cmakeDir("zig-libs/x86_64-macos/", ""),
+        .windows => if (arch == .aarch64) comptime cmakeDir("Library/zig-libs/aarch64-windows-gnu/", ".exe") else comptime cmakeDir("Library/zig-libs/x86_64-windows-gnu/", ".exe"),
+    };
     return null;
+}
+
+/// cmake/ (the extras group; wave 19 W19-CM d): zig-cmake's program and
+/// its modules and templates, the package's files under its zig-libs
+/// sub-prefix `sub` (libs-zig-pixi's CONTRACT.md: zig-libs/<triple>/,
+/// Windows under Library/; the triples are zig-toolchain-core's
+/// zig_libs), at the same paths below cmake/: bin/cmake finds its modules
+/// at ../share/cmake-<major>.<minor> from its own place. Not the package's
+/// licenses/ and provenance/ beside them: the texts go to LICENSES/
+/// (Dir.texts), as every package's do.
+fn cmakeDir(comptime sub: []const u8, comptime exe: []const u8) Dir {
+    return .{
+        .name = "cmake",
+        .copies = &.{},
+        .trees = &.{
+            .{ .package = cmake.package, .from = sub ++ "bin/", .name = "cmake" ++ exe, .strip = sub },
+            .{ .package = cmake.package, .from = sub ++ cmake.data_dir ++ "/", .strip = sub },
+        },
+        .linked = .{ .package = cmake.package, .lib = sub ++ "lib/", .to = "bin/cmake" ++ exe },
+        .texts = .{ .package = cmake.package, .from = sub ++ "licenses/cmake/" },
+    };
 }
 
 /// linux: libstdc++'s C++ headers (the compilers group), from the
@@ -243,7 +301,7 @@ fn libstdcxxDir(comptime arch: []const u8) Dir {
     }} };
 }
 
-/// Whether kit.tsv has the tool on `os` (zig/, cmake/).
+/// Whether kit.tsv has the tool on `os` (zig/).
 fn kitHas(os: kit.Os, tool: []const u8) bool {
     for (kit.rows) |*r| if (r.on(os) and mem.eql(u8, r.tool, tool)) return true;
     return false;
@@ -254,8 +312,8 @@ fn kitHas(os: kit.Os, tool: []const u8) bool {
 /// (usr/ on every OS: make and zip; Windows also busybox-w32, its
 /// launcher, cygpath, pkgconf and rzig as dlltool; linux and macOS rcmd/:
 /// pkgconf, R CMD's own tools beside the base's rzig as patch), whose
-/// built files the build adds (BuiltDir). zig/ and cmake/ have their own
-/// steps (installZig, installCmake).
+/// built files the build adds (BuiltDir). zig/ has its own step
+/// (installZig).
 fn kitDirs(b: *std.Build, os: kit.Os, arch: std.Target.Cpu.Arch) ![]const Dir {
     var dirs: std.ArrayList(Dir) = .empty;
     for (kit.rows) |*r| {
@@ -264,8 +322,8 @@ fn kitDirs(b: *std.Build, os: kit.Os, arch: std.Target.Cpu.Arch) ![]const Dir {
             .conda => copyDir(r.tool, os, arch) orelse
                 return fail("kit.tsv: the toolchain build has no copy list for {s} on {t}", .{ r.tool, os }),
             .built, .own, .rzig => if (r.toolchainBuilt()) .{ .name = r.top(), .copies = &.{} } else continue,
-            // installZig, installCmake
-            .wheel, .archive => if (mem.eql(u8, r.tool, "zig") or mem.eql(u8, r.tool, "cmake")) continue else return fail("kit.tsv: the toolchain build does not unpack {s} ({t})", .{ r.tool, r.source }),
+            // installZig
+            .wheel => if (mem.eql(u8, r.tool, "zig")) continue else return fail("kit.tsv: the toolchain build does not unpack {s} ({t})", .{ r.tool, r.source }),
             .host, .gone => continue,
         };
         if (!mem.eql(u8, d.name, r.top()))
@@ -288,6 +346,8 @@ pub fn build(b: *std.Build) !void {
     paths.addOption([]const u8, "recipe", b.fmt("{s}/../../recipe/recipe.yaml", .{root_abs}));
     // kit.zig's test: the README's tool table (wave 19 G15)
     paths.addOption([]const u8, "readme", b.fmt("{s}/../../README.md", .{root_abs}));
+    // cmake.zig's test: the zig-cmake pin
+    paths.addOption([]const u8, "pixi_toml", b.fmt("{s}/../../pixi.toml", .{root_abs}));
     paths.addOption([]const u8, "busybox", b.fmt("{s}/../busybox/build.zig", .{root_abs}));
     paths.addOption([]const u8, "busybox_zon", b.fmt("{s}/../busybox/build.zig.zon", .{root_abs}));
     paths.addOption([]const u8, "zip_zon", b.fmt("{s}/../zip/build.zig.zon", .{root_abs}));
@@ -456,6 +516,18 @@ pub fn build(b: *std.Build) !void {
                 t.package, t.name orelse "file", t.from, env, d.name, if (t.name == null) "every file there" else "it",
             });
         }
+        // The archives linked into the directory's static program
+        // (Dir.linked): after its copies, so only where it is copied.
+        if (d.linked) |l| if (copies.items.len > 0) {
+            const n = copies.items.len;
+            for (try linkedClosure(b, records, l.package)) |r| {
+                for (try conda.under(arena, records, r.name, l.lib)) |from| {
+                    if (!mem.endsWith(u8, from, ".a")) continue;
+                    try copies.append(arena, try linkedCopy(b, io, env, records, .{ .archive = from, .to = l.to }));
+                }
+            }
+            if (copies.items.len == n) return fail("{s}/{s} is {s}'s static program, and no package it depends on has an archive under {s} in the env {s}: whose code it holds is unknown", .{ d.name, l.to, l.package, l.lib, env });
+        };
         const own_files: []const BuiltFile = for (built.items) |bd| {
             if (mem.eql(u8, d.name, bd.dir)) break bd.files;
         } else &.{};
@@ -478,6 +550,7 @@ pub fn build(b: *std.Build) !void {
             if (mem.indexOfScalar(*const conda.Record, packages.items, c.record) != null) continue;
             if (packages.items.len > 0) try summary.appendSlice(arena, ", ");
             try installLicenses(b, io, c.record, dest, b.fmt("LICENSES/{s}", .{c.record.name}));
+            if (d.texts) |t| if (mem.eql(u8, t.package, c.record.name)) try installEnvTexts(b, io, env, records, c.record, t, dest);
             try summary.appendSlice(arena, c.record.name);
             try packages.append(arena, c.record);
         }
@@ -499,13 +572,6 @@ pub fn build(b: *std.Build) !void {
         } else {
             b.getInstallStep().dependOn(&b.addFail("the toolchain tree's zig/ comes from PyPI's ziglang wheel: run pixi run toolchain (scripts/zig-toolchain.sh runs fetch-zig and passes -Dziglang=<dir>)").step);
         }
-    }
-    // The extras group's cmake/ (feat-extras-group): Kitware's archive,
-    // never into the env, as zig/: conda keeps conda-forge's cmake,
-    // through r-zig-extras.
-    if (!prefix_is_env and kitHas(kit_os, "cmake")) {
-        try installCmake(b, io, tc, os);
-        try summary.print(arena, "{s}cmake/ (cmake)", .{if (summary.items.len == 0) "" else ", "});
     }
     std.debug.print("r-zig: toolchain tree {s}: {s}{s}\n", .{
         prefix,
@@ -977,6 +1043,7 @@ fn installSources(b: *std.Build, tool: *std.Build.Step.Compile, copies: []const 
         .to = c.to,
         .sha256 = c.sha256,
         .changed = c.changed,
+        .linked = c.linked,
     });
     for (built, 0..) |f, i| try spec_copies.append(arena, .{
         .record = try index(arena, &records, &ptrs, f.record),
@@ -1024,13 +1091,26 @@ fn envFileName(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
     return name;
 }
 
+/// The directory under <env>/zig-libs of this machine's zig-* packages on
+/// linux and macOS, where zig-openblas' shared library is (rzig's
+/// target.zigLibs names; Windows' are windowsBaseDirs' callers').
+fn openblasTriple(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) []const u8 {
+    return switch (os) {
+        .macos => if (arch == .aarch64) "aarch64-macos" else "x86_64-macos",
+        else => if (arch == .aarch64) "aarch64-linux-gnu" else "x86_64-linux-gnu",
+    };
+}
+
 /// The Windows tree's directories from the env (installBase). `bin` is
 /// R_HOME/bin$(R_ARCH), where the vendor step copies the env's DLLs:
 /// Library/lib/R/bin/x64 on x86_64, Library/lib/R/bin on aarch64 (no
 /// sub-architecture, as CRAN's aarch64 R).
-fn windowsBaseDirs(comptime bin: []const u8) []const BaseDir {
+fn windowsBaseDirs(comptime bin: []const u8, comptime triple: []const u8) []const BaseDir {
     return &.{
         .{ .to = bin, .from = "Library/bin", .vendored = true },
+        // the OpenBLAS add-on's file beside Rblas.dll (build.zig's
+        // installOpenblasAddon): zig-openblas' libopenblas_zig.dll
+        .{ .to = bin, .from = "Library/zig-libs/" ++ triple ++ "/lib", .vendored = true },
         .{ .to = "Library/lib/R/Tcl/bin", .from = "Library/bin" },
         .{ .to = "Library/lib/R/Tcl/lib", .from = "Library/lib" },
         .{ .to = "Library/lib/R/Tcl/include", .from = "Library/include" },
@@ -1136,10 +1216,14 @@ fn installBase(b: *std.Build, io: std.Io, env: []const u8, prefix: []const u8, p
     };
     // R_HOME/bin$(R_ARCH): bin/x64 on x86_64, bin on aarch64
     const dirs: []const BaseDir = if (os == .windows) switch (b.graph.host.result.cpu.arch) {
-        .aarch64 => windowsBaseDirs("Library/lib/R/bin"),
-        else => windowsBaseDirs("Library/lib/R/bin/x64"),
+        .aarch64 => windowsBaseDirs("Library/lib/R/bin", "aarch64-windows-gnu"),
+        else => windowsBaseDirs("Library/lib/R/bin/x64", "x86_64-windows-gnu"),
     } else &.{
         .{ .to = "lib", .from = "lib", .vendored = true, .how = lib_how },
+        // the OpenBLAS add-on's file beside libRblas (build.zig's
+        // installOpenblasAddon): zig-openblas' libopenblas_zig, as the
+        // package has it
+        .{ .to = "lib/R/lib", .from = b.fmt("zig-libs/{s}/lib", .{openblasTriple(os, b.graph.host.result.cpu.arch)}), .vendored = true },
         .{ .to = "ssl", .from = "ssl" },
         .{ .to = "etc/fonts", .from = "etc/fonts", .how = "fonts.conf without the env's directories and its conf.d include (build.zig, installFontconfig)" },
         .{ .to = "lib/tcl8.6", .from = "lib/tcl8.6" },
@@ -1552,80 +1636,45 @@ fn readZiglang(b: *std.Build, io: std.Io, dir: []const u8, how: []const u8) !Zig
     return .{ .info = info, .record = record };
 }
 
-/// cmake/ from Kitware's release archive for this machine (cmake.zig),
-/// build.zig.zon's lazy dependency, which zig fetches into
-/// zigbuild/toolchain/zig-pkg/ and checks against its .hash: the files
-/// cmake.wanted keeps, each installed with its mode (bin/cmake's exec bit:
-/// zig's fetch sets it on an ELF or Mach-O file), and SOURCES, one block in
-/// conda's shape (one writer, one checker): the archive's URL and Kitware's
-/// sha256, its platform as the build, the version, licence, cmake's source
-/// tarball and Kitware's repository and tag (`feedstock:`), and a file line
-/// per installed file, its path in the archive (under its top directory)
-/// and the sha256 this build computes of it.
-fn installCmake(b: *std.Build, io: std.Io, tc: []const u8, os: std.Target.Os.Tag) !void {
+/// `package` and the zig-* packages it depends on, and theirs (the names
+/// of conda-meta's `depends`), in the order found: what a static program
+/// of `package` was linked from (LinkedInto). One that the env has not,
+/// or `package` itself missing, stops the build.
+fn linkedClosure(b: *std.Build, records: []const conda.Record, package: []const u8) ![]const *const conda.Record {
     const arena = b.allocator;
-    const arch = b.graph.host.result.cpu.arch;
-    const a = cmake.archiveFor(os, arch) orelse
-        return fail("cmake: Kitware publishes no cmake {s} archive for {t}-{t} (zigbuild/toolchain/cmake.zig)", .{ cmake.version, arch, os });
-    // Not yet fetched: zig fetches it and runs this configure step again
-    // (std.Build.dependencyLazy), as pkgconf's.
-    const dep = try b.dependencyLazy(a.dep, .{});
-    const root = try realPath(b, io, dep.builder.root.root_dir.path orelse ".");
-    const dest: std.Build.InstallDir = .{ .custom = b.fmt("{s}/cmake", .{tc}) };
-    const windows = os == .windows;
-
-    var d = std.Io.Dir.cwd().openDir(io, root, .{ .iterate = true }) catch |err|
-        return fail("cmake: cannot read {s} ({t}), zig's unpacked {s}", .{ root, err, a.file });
-    defer d.close(io);
-    var walker = try d.walk(arena);
-    defer walker.deinit();
-    const record = try arena.create(conda.Record);
-    record.* = .{
-        .name = "cmake",
-        .version = cmake.version,
-        .build = a.platform,
-        .url = a.url,
-        .sha256 = a.sha256,
-        .license = cmake.license,
-        .upstream = .{
-            .sources = try arena.dupe(conda.Source, &.{.{ .url = cmake.source_url, .sha256 = cmake.source_sha256 }}),
-            .feedstock = cmake.repository,
-            .commit = cmake.tag,
-        },
-    };
-    var copies: std.ArrayList(conda.Copy) = .empty;
-    var n_program: usize = 0;
-    var n_data: usize = 0;
-    var n_license: usize = 0;
-    while (try walker.next(io)) |e| {
-        if (e.kind != .file) continue;
-        const rel = try mem.replaceOwned(u8, arena, e.path, "\\", "/");
-        const placed = cmake.wanted(a, rel, windows) orelse continue;
-        const src = dep.path(rel);
-        switch (placed.kind) {
-            .license => {
-                n_license += 1;
-                b.getInstallStep().dependOn(&b.addInstallFileWithDir(src, dest, b.fmt("LICENSES/cmake/{s}", .{placed.to})).step);
-            },
-            .program, .data => {
-                if (placed.kind == .program) n_program += 1 else n_data += 1;
-                b.getInstallStep().dependOn(&b.addInstallFileWithDir(src, dest, placed.to).step);
-                try copies.append(arena, .{
-                    .record = record,
-                    .from = b.fmt("{s}/{s}", .{ a.top(), rel }),
-                    .to = placed.to,
-                    .sha256 = try arena.dupe(u8, &try sha256Hex(b, io, b.fmt("{s}/{s}", .{ root, rel }))),
-                });
-            },
+    var out: std.ArrayList(*const conda.Record) = .empty;
+    var names: std.ArrayList([]const u8) = .empty;
+    try names.append(arena, package);
+    var i: usize = 0;
+    while (i < names.items.len) : (i += 1) {
+        const name = names.items[i];
+        const r: *const conda.Record = for (records) |*r| {
+            if (mem.eql(u8, r.name, name)) break r;
+        } else return fail("{s} is not in the env (conda-meta), and {s} depends on it: the toolchain tree records what {s}'s program was linked from", .{ name, package, package });
+        try out.append(arena, r);
+        for (r.depends) |dep| {
+            const dep_name = conda.dependName(dep);
+            if (!mem.startsWith(u8, dep_name, "zig-")) continue;
+            for (names.items) |have| {
+                if (mem.eql(u8, have, dep_name)) break;
+            } else try names.append(arena, dep_name);
         }
     }
-    if (n_program != 1 or n_data == 0 or n_license == 0)
-        return fail("cmake: {s} under {s} has {d} cmake program(s), {d} files of {s}/{{Modules,Templates}} and {d} licence files; expected 1, some and some", .{ a.file, root, n_program, n_data, cmake.data_dir, n_license });
-    var sources: std.Io.Writer.Allocating = .init(arena);
-    conda.writeSources(arena, &sources.writer, copies.items) catch |err|
-        return fail("cmake: cannot write cmake/SOURCES ({t})", .{err});
-    const wf = b.addWriteFiles();
-    b.getInstallStep().dependOn(&b.addInstallFileWithDir(wf.add("SOURCES", sources.written()), dest, "SOURCES").step);
+    return out.items;
+}
+
+/// Dir.texts: the licence texts `r` installs in the env under `t.from`,
+/// into `dest`/LICENSES/<package>/ at their path below it; one that
+/// info/licenses/ has at that path is installLicenses'.
+fn installEnvTexts(b: *std.Build, io: std.Io, env: []const u8, records: []const conda.Record, r: *const conda.Record, t: Texts, dest: std.Build.InstallDir) !void {
+    for (try conda.under(b.allocator, records, t.package, t.from)) |from| {
+        const rel = from[t.from.len..];
+        if (pathExists(io, b.fmt("{s}/info/licenses/{s}", .{ r.extracted_package_dir, rel }))) continue;
+        const src = b.fmt("{s}/{s}", .{ env, from });
+        if (!pathExists(io, src))
+            return fail("{s} is missing from the env {s}, though {s}'s record lists it", .{ from, env, t.package });
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(b.graph.cwdRelativePath(src), dest, b.fmt("LICENSES/{s}/{s}", .{ t.package, rel })).step);
+    }
 }
 
 fn readWheelFile(b: *std.Build, io: std.Io, path: []const u8) ![]const u8 {
@@ -1663,6 +1712,10 @@ fn dirNeedles(b: *std.Build, dirs: []const Dir) ![]const []const u8 {
                 try needles.append(arena, from[if (mem.lastIndexOfScalar(u8, from, '/')) |i| i + 1 else 0..]);
             }
         }
+        // the program's package and what it was linked from (Dir.linked):
+        // every package with a file under a zig-libs sub-prefix, by that
+        // one word, which a record has with either separator
+        if (d.linked != null) try needles.append(arena, "zig-libs");
     }
     return needles.items;
 }
