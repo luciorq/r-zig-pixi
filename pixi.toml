@@ -185,7 +185,7 @@ toolchain = "bash scripts/zig-toolchain.sh"
 # SOURCES writer (fetches nothing, so it runs offline). zig-toolchain.sh
 # passes it no -Dprefix: its configure step stops before the tree's copies
 # and reads neither the env's conda-meta nor the package cache, nor asks
-# for build.zig.zon's archives (cmake, Windows' pkgconf).
+# for build.zig.zon's archives (pkgconf).
 toolchain-test = "bash scripts/zig-toolchain.sh test"
 # Static checks of the toolchain tree: its layout, SOURCES and LICENSES,
 # each copy's sha256, build paths, the copies' closures and floors.
@@ -269,14 +269,18 @@ ci-trigger = "gh workflow run build.yaml --ref main"
 # databaseId if you need an exact target instead — see `gh run view
 # <run-id> --json jobs --jq '.jobs[] | {name, databaseId}'`.
 ci-rerun-failed = "gh run rerun --failed $(gh run list --workflow=build.yaml --limit 1 --json databaseId --jq '.[0].databaseId')"
-# --- the win-64 openblas pin (b15-blas OB-1) ---
-# Exits 0 when a candidate's openblas.dll has no OpenBLAS 0.3.34 Zen 4/5
-# block (b14-openblas F1): then [feature.openblas.target.win-64] may go.
+# --- conda-forge's OpenBLAS on win-64 (b15-blas OB-1) ---
+# Exits 0 when a conda-forge openblas.dll has no OpenBLAS 0.3.34 Zen 4/5
+# block (b14-openblas F1). Until build 18 it guarded the openblas env's
+# win-64 pin (0.3.33); the env has no conda-forge OpenBLAS since build 19
+# (the add-on's file is libs-zig-pixi's zig-openblas, which carries
+# upstream's fixes #6014 and #6027). Kept for a user who points
+# R_ZIG_BLAS at conda-forge's DLL. Not a verdict on zig-openblas' DLL: it
+# says "keep" there, because #6027 keeps the vendor compare this tool
+# looks for and adds a core-name test after it (libs D300).
 # Reads the DLL only, on any OS: `pixi run openblas-zen-check <dll>...`.
-# A .conda's DLL: `unzip -p <pkg>.conda 'pkg-*.tar.zst' | zstd -d | tar -x
-# Library/bin/openblas.dll` (this env's tools). Its unit tests run in
-# toolchain-test (CI's toolchain job), or alone: `zig test
-# zigbuild/tools/openblas_zen_check.zig`.
+# Its unit tests run in toolchain-test (CI's toolchain job), or alone:
+# `zig test zigbuild/tools/openblas_zen_check.zig`.
 openblas-zen-check = "zig run zigbuild/tools/openblas_zen_check.zig --"
 
 # No [dependencies]: what R's build envs install is in two features
@@ -353,6 +357,14 @@ curl = "*"
 # keeps the urls for a tree without the packages).
 r-zig-source-make = "==4.4.1"
 r-zig-source-zip = "==3.0"
+# cmake for the standalone tree's extras group (cmake/): libs-zig-pixi's
+# zig-cmake, CMake's own release built with zig, static, system libraries
+# only (linux: GLIBC 2.17 on both arches; macOS 13.0; wave 19 W19-CM d).
+# zigbuild/toolchain/build.zig copies its bin/cmake and share/cmake-<v>/
+# from <env>/zig-libs/<triple>; no build runs it from the env. Same
+# version as Kitware's archives it replaces; held below 4.5 (Boost <=
+# 1.92's locale CMakeLists, chore-release-11 finding 33).
+zig-cmake = { version = "==4.4.5", build = "zig_*" }
 
 # find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
@@ -534,6 +546,13 @@ zig-libxml2 = { version = "*", build = "zig_*" }
 # libuv: R links none; for packages (CRAN fs finds libuv.pc, httpuv's
 # configure takes it when present), as libxml2 above.
 zig-libuv = { version = "*", build = "zig_*" }
+# OpenBLAS, the r-zig-openblas add-on's file: libs-zig-pixi's zig-openblas
+# (0.3.34 with upstream's #6014, #6027 and #6234; pthreads; the kernels
+# chosen by CPU at run time on all six platforms). build.zig copies its
+# one shared library, libopenblas_zig, beside libRblas, where the
+# dispatcher finds it (zigbuild/addons.tsv: the openblas add-on's file;
+# runtime-capabilities RC-D12, RC-D13). R links nothing of it.
+zig-openblas = { version = "==0.3.34", build = "zig_*" }
 # --- Tcl/Tk ---
 # 8.6 on every OS. unix: the vendored config links -ltcl8.6 -ltk8.6, and
 # the tree ships lib/tcl8.6 (build.zig installEnvRuntime). Windows:
@@ -570,41 +589,32 @@ pkg-config = "*"
 xorg-libx11 = "*"
 xorg-xorgproto = "*"
 
-# The default env's R with conda-forge's OpenBLAS as its BLAS provider:
-# libRblas is a dispatcher, and R_ZIG_BLAS=openblas (activation below)
-# makes it serve the BLAS names from this env's libopenblas, each name
-# OpenBLAS lacks from R's own (b16 T7). R's LAPACK, Rlapack, in every
-# case. The tree is the default env's: no build flavor since build 16
-# (-Dblas=openblas removed, B16-D35); CI's openblas legs build it here and
-# run the checks with OpenBLAS (provider checks). Any R tree uses it the
-# same way: `pixi add libopenblas` and R_ZIG_BLAS=openblas, or a path.
-# No win-arm64 (menu 38 a): conda-forge's OpenBLAS 0.3.34 cannot detect
-# the CPU on Windows ARM64, every CPU gets the generic ARMV8 kernels, and
-# with them R's make check fails (reg-tests-1e.R, the nlminb block of R
-# Bug 19086); the dispatcher refuses `openblas` there until backlog
-# N15-21 (the core chosen from the CPU id) after a full R check
-# (b15-blas OB5-R2 c).
+# Which BLAS the built tree's R uses in each env. The tree is one: it has
+# the OpenBLAS add-on's file beside libRblas, the dispatcher, which
+# serves the BLAS names from it while R_ZIG_BLAS is not set, each name
+# OpenBLAS lacks from R's own (b16 T7; runtime-capabilities RC-D12). R's
+# LAPACK, Rlapack, in every case.
+#   refblas   R_ZIG_BLAS=r: R's reference BLAS, what the base alone has
+#             (r-zig-base without r-zig-openblas). The default, pkg,
+#             stress and wasm envs: their checks are the base's.
+#   openblas  R_ZIG_BLAS=openblas: the add-on's file serves (the keyword
+#             takes it first), as it does with no variable for a user
+#             who installed r-zig-openblas; the checks read the variable
+#             to know which BLAS to expect. CI's openblas legs build the
+#             same tree here and run every check with it (provider
+#             checks), on all six platforms: zig-openblas tells the CPU
+#             on Windows ARM64 too (libs' patch 0002), where
+#             conda-forge's could not (menu 38 a, backlog N15-21). The
+#             case without a variable: verify-addons, conda-consume and
+#             recipe/test-openblas.R.
 # Numerical results may differ in last-bit rounding from the reference
-# BLAS — that is inherent to optimized BLAS, not a build defect.
+# BLAS: that is inherent to optimized BLAS, not a build defect.
+
+[feature.refblas.activation.env]
+R_ZIG_BLAS = "r"
 
 [feature.openblas]
-platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64"]
-
-[feature.openblas.dependencies]
-openblas = "*"
-
-# win-64: 0.3.33 until conda-forge ships a 0.3.34+ build with OpenBLAS
-# PRs #6014 and #6027 (b14-openblas). 0.3.34's dgemm blocking for AMD
-# AVX-512 CPUs overruns the Haswell kernel's stack buffer on Windows
-# (OpenBLAS #6013, conda-forge/openblas-feedstock#196): ar.ols crashed
-# on Zen 4/5 runners (b13-fixes F14, chore-release-13 F1). The pin is
-# win-64's only: the block and the kernel are x86_64 code. The unpin check
-# (b15-blas OB-1): `pixi run openblas-zen-check` on the candidate's
-# openblas.dll exits 0.
-
-[feature.openblas.target.win-64.dependencies]
-libopenblas = "0.3.33.*"
-openblas = "0.3.33.*"
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-arm64"]
 
 [feature.openblas.activation.env]
 R_ZIG_BLAS = "openblas"
@@ -1012,15 +1022,15 @@ stress = { cmd = "build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/Rscript.
 # macOS.
 
 [environments]
-pkg = { features = ["toolchain", "r-libs", "pkg", "pipeline"], solve-group = "r" }
-default = { features = ["toolchain", "r-libs", "pipeline"], solve-group = "r" }
+pkg = { features = ["toolchain", "r-libs", "refblas", "pkg", "pipeline"], solve-group = "r" }
+default = { features = ["toolchain", "r-libs", "refblas", "pipeline"], solve-group = "r" }
 openblas = { features = ["toolchain", "r-libs", "openblas", "pipeline"], solve-group = "r" }
 wheel = { features = ["wheel"], no-default-feature = true }
 # the stress suite's system libraries; no solve group (see [feature.stress])
-stress = { features = ["toolchain", "r-libs", "stress", "pipeline"] }
+stress = { features = ["toolchain", "r-libs", "refblas", "stress", "pipeline"] }
 # the WebAssembly target's build and tests (linux-64); no solve group (see
 # [feature.wasm])
-wasm = { features = ["toolchain", "r-libs", "wasm", "pipeline"] }
+wasm = { features = ["toolchain", "r-libs", "refblas", "wasm", "pipeline"] }
 
 [feature.wasm]
 platforms = ["linux-64"]
