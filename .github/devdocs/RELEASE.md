@@ -250,11 +250,13 @@ next build number (final review REL-3).
    seven per subdir on every platform (slim, compilers, build-tools,
    extras, toolchain, recommended, tcltk); an environment that has
    it keeps build 15's. Build 19 (one R, runtime-capabilities RC-D6):
-   eleven per subdir on every platform: r-zig-base (the base, r-zig-slim's
-   place), r-zig-graphics, r-zig-translations, r-zig-tcltk, r-zig (no
-   file: the base and the three add-ons), r-zig-slim (no file: the base
+   twelve per subdir on every platform: r-zig-base (the base, r-zig-slim's
+   place), r-zig-graphics, r-zig-translations, r-zig-tcltk,
+   r-zig-openblas (zig-openblas' library beside libRblas; RC-D12), r-zig
+   (no file: the base and the graphics, translations and tcltk add-ons),
+   r-zig-slim (no file: the base
    and graphics, the old name), compilers, build-tools, extras,
-   toolchain and recommended; linux-64 has a twelfth,
+   toolchain and recommended; linux-64 has a thirteenth,
    r-zig-cross-emscripten-wasm32 (wave 19 stage 11), and the
    emscripten-wasm32 subdir has r-zig-base alone (its own recipe,
    `recipe/emscripten-wasm32/recipe.yaml`; RC-D30). The staging output

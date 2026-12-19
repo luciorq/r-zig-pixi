@@ -38,9 +38,10 @@ What differs, and why:
   and off on unix, as in CRAN's R.
 - On Windows `png()`, `jpeg()` and `tiff()` are in the base; on linux
   and macOS they come with the graphics add-on (Add-ons).
-- No r-zig-tcltk and no r-zig-translations wheel: the r-zig wheel is
-  the base and the graphics add-on. Tcl/Tk and the translations come
-  with the conda packages and the standalone archives.
+- No r-zig-tcltk, r-zig-translations or r-zig-openblas wheel: the
+  r-zig wheel is the base and the graphics add-on. Tcl/Tk, the
+  translations and OpenBLAS come with the conda packages and the
+  standalone archives.
 - OpenMP is on in every wheel, as in every R here: R's libomp runs
   beside another OpenMP runtime in one Python process (torch's and
   scikit-learn's own LLVM libomp, MKL's; Add-ons, "OpenMP beside another
@@ -49,8 +50,7 @@ What differs, and why:
 - macOS: R and compiled packages run on macOS 13 or newer; compiling
   packages needs macOS 15 or newer, zig 0.17's floor for its own
   binary. Building R itself needs the macOS SDK.
-- linux: glibc 2.17 or newer, but the extras group's cmake (Kitware's
-  build) needs glibc 2.28 on aarch64.
+- linux: glibc 2.17 or newer.
 - Rust on Windows on ARM: R's lines for rustup's
   `aarch64-pc-windows-gnullvm` host are checked by cross builds only,
   until the Windows on ARM probe has run (`stress/README.md`).
@@ -112,10 +112,10 @@ Rscript -e 'R.version.string'
 There is one R per platform, built with everything (from build 19 on;
 before it there were three variants, slim, full and minimal). What an
 environment has installed decides what R can do there: the base, and
-three add-ons, which are files R finds when they are there (Add-ons).
+four add-ons, which are files R finds when they are there (Add-ons).
 
 - `r-zig` is the R people expect: it holds no file and brings
-  `r-zig-base` and every add-on, `r-zig-graphics`, `r-zig-translations`
+  `r-zig-base` and three of the add-ons, `r-zig-graphics`, `r-zig-translations`
   and `r-zig-tcltk`, all of the same build.
 - `r-zig-base` is the small one: R alone, with ICU, libdeflate,
   readline (linux and macOS) and OpenMP, and none of the add-ons' files.
@@ -125,6 +125,9 @@ three add-ons, which are files R finds when they are there (Add-ons).
   (`png()`, `jpeg()`, `tiff()`, `svg()`, `cairo_pdf()`),
   `r-zig-translations` R's messages in other languages, and
   `r-zig-tcltk` R's tcltk package with conda-forge's `tk`.
+- `r-zig-openblas` makes OpenBLAS R's BLAS (BLAS, below). It is not in
+  `r-zig`: results can differ from R's reference BLAS in the last bits,
+  so it is asked for by name.
 - `r-zig-slim`, the R package before build 19, stays as an empty
   package that brings `r-zig-base` and `r-zig-graphics`, so an
   environment that names it keeps working.
@@ -134,6 +137,7 @@ pixi add r-zig-base           # the small R
 pixi add r-zig-graphics       # + png(), jpeg(), tiff(), svg(), cairo_pdf() and the fonts
 pixi add r-zig-translations   # + R's messages in other languages
 pixi add r-zig-tcltk          # + R's tcltk package
+pixi add r-zig-openblas       # OpenBLAS as R's BLAS
 ```
 
 An add-on installed into the environment of an R session that is
@@ -459,9 +463,9 @@ Where is under `R_HOME` (`Library\lib\R` in a conda environment on
 Windows), and a name has `.exe` on Windows. The phases: build-r (R's
 build and its recommended packages), run-r (an R session), build-pkg (a
 package build). A group is the conda package and standalone archive of
-that name (`r-zig-<group>`; base is `r-zig-base`); a conda package, a
-PyPI wheel or an upstream archive is what the standalone tree copies or
-unpacks, where conda installs the package itself. The host rows are the
+that name (`r-zig-<group>`; base is `r-zig-base`); a conda package or a
+PyPI wheel is what the standalone tree copies or unpacks, where conda
+installs the package itself or the one the row names. The host rows are the
 host programs allowed on linux and macOS (W18-MS-D1 a).
 
 <!-- the kit table: zigbuild/toolchain/kit.tsv, written by `zig run zigbuild/toolchain/kit.zig -- readme`; not edited by hand -->
@@ -482,7 +486,7 @@ host programs allowed on linux and macOS (W18-MS-D1 a).
 | pkgconf | `pkgconf`, `pkg-config` | `bin/toolchain/usr/bin` | Windows | build-pkg | built from its release source | build-tools | pkgconf, as pkgconf and pkg-config |
 | dlltool | `dlltool` | `bin/toolchain/usr/bin` | Windows | build-pkg | rzig | build-tools | rzig as the dlltool rustc runs for windows-gnu import libraries |
 | pkgconf | `pkgconf`, `pkg-config` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | built from its release source | build-tools | pkgconf, as pkgconf and pkg-config, on R CMD's PATH only |
-| cmake | `cmake` | `bin/toolchain/cmake/bin` | all | build-pkg | the upstream archive | extras | Kitware's cmake release; conda: conda-forge's cmake, a dependency of r-zig-extras |
+| cmake | `cmake` | `bin/toolchain/cmake/bin` | all | build-pkg | a conda package | extras | cmake, libs-zig-pixi's zig-cmake (CMake's release built with zig, static); conda: conda-forge's cmake, a dependency of r-zig-extras |
 | sh | `sh` | `/bin` | linux, macOS | build-r, run-r, build-pkg | the host | host | the host's /bin/sh |
 | posix | `env`, `file`, `getconf`, `grep`, `ls`, `uname`, `wc`, `who` | `/usr/bin` | linux, macOS | build-pkg | the host | host | the host's POSIX utilities that configure scripts ran in census' traces (w18 G1) |
 <!-- end of the kit table -->
@@ -793,9 +797,9 @@ from the environment into `dist/toolchain/R-<ver>-zig/`, and upstream
 zig from PyPI's `ziglang` wheel into its `zig/`, each directory with its
 `SOURCES` (package, version, sha256, where its source is) and
 `LICENSES/`; there is one toolchain tree per platform.
-Its `cmake/` comes from Kitware's cmake release archive for the
-platform, which the toolchain build fetches itself (network; zig's
-package cache keeps it).
+Its `cmake/` is copied from the environment too: `zig-cmake`,
+libs-zig-pixi's build of CMake with zig, on prefix.dev's `universe`
+channel.
 For that `zig/`, `toolchain` downloads the wheel once per platform (about
 100 MB, `pixi run fetch-zig`; kept unpacked in `build/zig-upstream/`),
 even for the tasks that use only the compile tree, which leaves `zig/`
@@ -835,7 +839,7 @@ translations (NLS), ICU, libdeflate, OpenMP inside R and for packages,
 and readline on linux and macOS. Before build 19 three variants (slim,
 full and minimal) were three builds, each with its own pixi environment.
 
-What a user has is what is installed: the base, and three add-ons. An
+What a user has is what is installed: the base, and four add-ons. An
 add-on is a set of files of that same build, which R finds when they are
 there; `capabilities()` answers from the installed files (r-zig's patch
 0028). The conda packages and the standalone archives are split the
@@ -847,8 +851,9 @@ same way:
 | graphics | R's cairo module (`cairo.so`, Windows `winCairo.dll`): `svg()`, `cairo_pdf()`, `cairo_ps()` and `type = "cairo"`, on linux and macOS also `png()`, `jpeg()` and `tiff()`; the Liberation fonts and their fontconfig configuration | `r-zig-graphics` | `R-<ver>-<platform>-graphics.tar.gz` | linux, macOS: png, jpeg, tiff and cairo are `FALSE`. Windows: cairo is `FALSE`; png, jpeg and tiff stay `TRUE` |
 | translations | R's own message catalogs, `library/translations` | `r-zig-translations` | `R-<ver>-<platform>-translations.tar.gz` | NLS stays `TRUE`; R's messages are English |
 | tcltk | R's tcltk package, `library/tcltk`, and Tcl/Tk 8.6 (conda: conda-forge's `tk`; the archive holds Tcl/Tk's libraries and scripts) | `r-zig-tcltk` | `R-<ver>-<platform>-tcltk.tar.gz` | tcltk is `FALSE` |
+| openblas | OpenBLAS 0.3.34 as R's BLAS: one library beside `libRblas` (`libopenblas_zig`, libs-zig-pixi's zig-openblas: pthreads, the kernels chosen by CPU at run time, system libraries only) | `r-zig-openblas` | `R-<ver>-<platform>-openblas.tar.gz` | unchanged; `extSoftVersion()[["BLAS"]]` names R's reference BLAS |
 
-`r-zig` is the base with the three add-ons, `r-zig-slim` (kept for the
+`r-zig` is the base with the graphics, translations and tcltk add-ons, `r-zig-slim` (kept for the
 environments that name it) the base with graphics, and the `r-zig`
 wheel the base with graphics too. R's recommended packages are no
 add-on: `r-zig-recommended` stays a package of its own, which nothing
@@ -891,7 +896,8 @@ again, with the add-ons' files arriving while one R session runs, and
 with all of them. `pixi run -e pkg conda-consume` does the same with the
 conda packages: an environment that has only `r-zig-base` gets
 `pixi add r-zig-graphics`, `r-zig-translations` and `r-zig-tcltk`, then
-`pixi remove r-zig-graphics`, and `capabilities()` follows each step.
+`pixi remove r-zig-graphics`, and `capabilities()` follows each step;
+then `r-zig-openblas` comes and goes, and R's BLAS follows.
 The record is `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`
 (what was run where) and `PLAN.md` there (the decisions RC-D4 to
 RC-D11).
@@ -958,7 +964,10 @@ win-arm64), and torch itself on Windows.
 Every R tree has one BLAS library, `libRblas` (`Rblas.dll` on Windows),
 which is a dispatcher: each BLAS name it exports goes to the provider
 that `R_ZIG_BLAS` names, or to R's own reference BLAS, `libRblas-ref`
-(`Rblas-ref.dll`) beside it, for every name the provider lacks. It
+(`Rblas-ref.dll`) beside it, for every name the provider lacks. With
+the OpenBLAS add-on installed (`r-zig-openblas`, or the `-openblas`
+archive extracted over the base) and no variable, the provider is the
+add-on's library, on all six platforms. It
 chooses once, at the first BLAS call of the process, so the variable
 works from the environment, `Renviron.site` (an administrator's
 default), `~/.Renviron`, or `Sys.setenv()` before the first BLAS call.
@@ -967,16 +976,20 @@ rebuilt and no file is replaced (b16 T7).
 
 | `R_ZIG_BLAS` | BLAS |
 |---|---|
-| unset, empty or `r` | R's reference BLAS (the default) |
-| `openblas` | OpenBLAS: beside R's libraries, in the prefix's `lib` (`Library\bin` on Windows: conda's), or in `$CONDA_PREFIX`; then on linux the system's `libopenblas.so.0` (the loader's search), on macOS Homebrew's (`/opt/homebrew/opt/openblas/lib`, `/usr/local/opt/openblas/lib`). Not on Windows ARM64 (backlog N15-21) |
+| unset | the OpenBLAS add-on when it is installed (`libopenblas_zig` beside `libRblas`); else R's reference BLAS |
+| empty or `r` | R's reference BLAS, with the add-on installed too |
+| `openblas` | OpenBLAS: the add-on's library first; else one beside R's libraries, in the prefix's `lib` (`Library\bin` on Windows: conda's), or in `$CONDA_PREFIX`; then on linux the system's `libopenblas.so.0` (the loader's search), on macOS Homebrew's (`/opt/homebrew/opt/openblas/lib`, `/usr/local/opt/openblas/lib`). On Windows ARM64 the add-on's only: conda-forge's OpenBLAS cannot tell the CPU there |
 | `accelerate` | macOS, opt-in: Apple's Accelerate (vecLib); `zdotc` and `zdotu` stay R's own (their return convention differs), as R's own Accelerate build. Fails one test of R's `make check` (below) |
 | a path | that library (MKL's `libmkl_rt`, BLIS, AOCL, ...). On linux a file name alone goes to the loader's search; on macOS a full path is required (dyld would search the current directory) |
 
 ```sh
-pixi add libopenblas                 # conda, pixi: OpenBLAS into the env
+pixi add r-zig-openblas              # conda, pixi: OpenBLAS is R's BLAS, no variable
+Rscript -e 'extSoftVersion()[["BLAS"]]'
+R_ZIG_BLAS=r Rscript -e 'extSoftVersion()[["BLAS"]]'   # R's reference BLAS again
+pixi add libopenblas                 # or conda-forge's OpenBLAS, by the variable
 R_ZIG_BLAS=openblas Rscript -e 'sessionInfo()'
 echo 'R_ZIG_BLAS=openblas' >> "$(Rscript -e 'cat(R.home("etc"))')/Renviron.site"
-pixi run -e openblas smoke           # this repo: the R tree with OpenBLAS
+pixi run -e openblas smoke           # this repo: the R tree with the add-on's OpenBLAS
 ```
 
 `sessionInfo()` names the file that serves the BLAS and, when a
@@ -1013,10 +1026,12 @@ on Windows ARM64. CRAN's own macOS R (4.6.1, arm64) with its
 `libRblas.vecLib.dylib` passes that block on the same Mac, so the cause
 is not Accelerate alone but its pairing with r-zig's build of R's
 optimizer code (`nlminb`'s PORT Fortran, flang here, gfortran in CRAN's
-build; B16-D63). On win-64 the openblas
-environment pins conda-forge's OpenBLAS to 0.3.33 (0.3.34 crashes on
-AMD Zen 4/5 CPUs with AVX-512, OpenBLAS #6013). The records are
-`.github/devdocs/b15-blas/PLAN.md` and `.github/devdocs/b16-blas/PLAN.md`.
+build; B16-D63). conda-forge's OpenBLAS 0.3.34 on win-64 crashes on
+AMD Zen 4/5 CPUs with AVX-512 (OpenBLAS #6013); the add-on's library
+carries upstream's fixes (#6014, #6027) and the fix for the AVX-512
+DGEMM kernel on Windows (#6234). The records are
+`.github/devdocs/b15-blas/PLAN.md`, `.github/devdocs/b16-blas/PLAN.md`
+and `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`.
 
 ### Build with upstream zig
 
@@ -1082,9 +1097,10 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
 | `r-zig-recommended` | R's 15 recommended packages | `r-zig` | r-zig-recommended |
 
-No wheel: r-zig-tcltk and r-zig-translations. The wheel's R says
-`FALSE` for `capabilities("tcltk")` and speaks English (Add-ons); the
-conda packages and the standalone archives have both.
+No wheel: r-zig-tcltk, r-zig-translations and r-zig-openblas. The
+wheel's R says `FALSE` for `capabilities("tcltk")`, speaks English and
+has R's reference BLAS (Add-ons); the conda packages and the standalone
+archives have all three.
 
 `r-zig` (import name `r_zig`) installs packages that need no compiling.
 r-zig-compilers brings the PyPI [`ziglang`](https://pypi.org/project/ziglang/)
@@ -1216,14 +1232,15 @@ beside it:
   on x86_64 and arm64 alike.
 - **The extras group**, one per platform:
   `R-<ver>-<platform>-extras.tar.gz` (`.zip` on Windows, about 10 MB on
-  linux-64): cmake 4.4.5 from Kitware's release archive (held below 4.5,
-  which breaks the Boost arrow fetches), `bin/cmake` and
-  `share/cmake-4.4/` (Modules, Templates), under `cmake/`, for packages
-  that build a bundled library with CMake. R puts `cmake/bin` on `PATH`
-  after the build tools' directory, in R and under `R CMD`. Linux's
-  cmake needs only glibc (2.17 on x86_64, 2.28 on aarch64); macOS has
-  Kitware's universal binary (macOS 11 and later); Windows' loads only
-  system DLLs.
+  linux-64): cmake 4.4.5, CMake's release built with zig
+  (libs-zig-pixi's `zig-cmake`; held below 4.5, which breaks the Boost
+  arrow fetches), `bin/cmake` and `share/cmake-4.4/` (Modules,
+  Templates), under `cmake/`, for packages that build a bundled library
+  with CMake. R puts `cmake/bin` on `PATH` after the build tools'
+  directory, in R and under `R CMD`. It is one static program that loads
+  only system libraries: glibc 2.17 or newer on linux, macOS 13 or newer,
+  system DLLs on Windows. On macOS it is built without CoreFoundation,
+  so `cmake --open` is not supported.
 - **The recommended packages**, one per platform:
   `R-<ver>-<platform>-recommended.tar.gz` (`.zip` on Windows): R's 15
   recommended packages under `R_HOME/library/`, compiled with the
@@ -1236,8 +1253,9 @@ recommended packages' files under its `R_HOME/library/`, and a group
 archive's under its `R_HOME/bin/toolchain/`, each directory
 with `SOURCES` (the package each file comes from, a conda-forge package,
 for `flang/` flang-pixi's packages on prefix.dev's `universe` channel,
-or, for `zig/`, PyPI's `ziglang` wheel, for `cmake/`, Kitware's
-release archive, its sha256, and where its source is) and `LICENSES/`.
+for `cmake/` libs-zig-pixi's `zig-cmake` and the zig-* packages linked
+into it, on the same channel, or, for `zig/`, PyPI's `ziglang` wheel,
+its sha256, and where its source is) and `LICENSES/`.
 Extract the ones you need into one directory; no file is in two of
 them:
 
