@@ -51,6 +51,10 @@ Rscript compat/make-list.R --from=compat/lists/2026-12-04 --out=/tmp/again
   sysdeps, `expect` `?` and the smoke `TRUE`: the package loads, unloads
   and R exits cleanly. The group is the rank tier: `t0500`, `t1000`,
   `t2000`, `t9999`, or `bioc`.
+  The row is the one of the day the list was written: after
+  `stress/packages.tsv` changes, write the lists again (`--from`), or a
+  package runs with settings that no longer fit (PLAN.md F83 (7): arrow
+  and V8 on 2026-12-19 with the lists of 2026-12-06).
 - **Reproducible.** The script keeps what it read in `lists/<date>/raw/`
   (not in git: 13 MB) and their checksums in `INPUTS`; `--from` writes
   the same lists from kept inputs. `rank.tsv` records each package's
