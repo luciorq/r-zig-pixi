@@ -349,8 +349,12 @@ flang-zig = { version = "==23.1.5", build-number = "==5" }
 # on linux) and -lflang_rt.runtime can only mean the archive. Also ships
 # omp_lib.mod (`use omp_lib`); it requires llvm-openmp 23.1.5 (r-libs).
 flang-rt-zig = { version = "==23.1.5", build-number = "==6" }
-# --- portable userland (fetch/extract tools; coreutils are per-target below) ---
-curl = "*"
+# --- portable userland (extract tools; coreutils are per-target below) ---
+# No curl (2026-12-19, decision 2a): conda-forge's curl brought its libcurl,
+# OpenSSL, krb5 and libssh2 into every env, where the openssl R package's
+# configure linked libssl.so.3 and RCurl took curl-config (just-works rerun
+# F82/F83). fetch-zig downloads with zigbuild/tools/fetch_file.zig; the pkg
+# env keeps its own curl for the prefix.dev admin scripts.
 # The build tools' sources as noarch packages on universe (b17, B16-D76;
 # recipe-sources/): scripts/zig-toolchain.sh passes them as -Dmake and
 # -Dzip, and zig fetches them no more (zigbuild/toolchain/build.zig.zon
@@ -364,10 +368,12 @@ r-zig-source-zip = "==3.0"
 # from <env>/zig-libs/<triple>; no build runs it from the env. Same
 # version as Kitware's archives it replaces; held below 4.5 (Boost <=
 # 1.92's locale CMakeLists, chore-release-11 finding 33).
-# Build 0: build 1 has no run dependencies (libs D310), and the tree's
-# record of what bin/cmake links is that dependency closure
-# (zigbuild/toolchain/build.zig, linkedClosure), which is empty for 1.
-zig-cmake = { version = "==4.4.5", build = "zig_*_0" }
+# Build 2: ships licenses/cmake/LINKED, the zig-* packages bin/cmake
+# links, and licenses/cmake/linked-licenses/<package>/, their licence
+# texts (libs D317), which the tree's record reads
+# (zigbuild/toolchain/build.zig, linkedPackages); builds 0 and 1 have no
+# such list.
+zig-cmake = { version = "==4.4.5", build = "zig_*_2" }
 
 # find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
@@ -834,7 +840,11 @@ go = { version = "*", build = "nocgo*" }
 zig-abseil = "*"        # s2
 zig-gdal = "*"          # sf, terra, gdalraster
 zig-geos = "*"          # sf, terra, gdalraster, lwgeom
-zig-onetbb = "*"        # terra
+# build 5 and later: libtbbmalloc and shared TBB in lib/shared (Windows:
+# tbb.dll, tbbmalloc.dll), for RcppParallel:system-tbb (libs D312, D318);
+# build 6: linked with core's dso_fini, so its destructors run at
+# dlclose (linux crashed at exit after unloadNamespace before, D323)
+zig-onetbb = { version = "*", build-number = ">=6" }  # terra, RcppParallel:system-tbb (build 6: core's dso_fini, D323)
 zig-openssl = "*"       # openssl, s2
 zig-proj = "*"          # sf, terra, gdalraster, lwgeom
 zig-udunits2 = "*"      # units (sf, lwgeom)
@@ -847,14 +857,16 @@ zig-libtiff = "*"       # ragg
 zig-libjpeg = "*"       # ragg, jpeg
 zig-libwebp = "*"       # ragg
 # hdf5, netcdf, gsl: the builds with h5cc, nc-config and gsl-config in
-# zig-libs/<triple>/bin (linux and macOS; libs slice 10 D285), which the
-# three rows' configure scripts call.
-zig-hdf5 = { version = "*", build-number = ">=3" }    # hdf5r
-zig-netcdf = { version = "*", build-number = ">=5" }  # ncdf4
-zig-gsl = { version = "*", build-number = ">=3" }     # gsl
+# zig-libs/<triple>/bin (libs slice 10 D285; gsl-config on Windows too
+# from zig-gsl 4, D320; the scripts' own pkgconf from hdf5 4, netcdf 6,
+# gsl 4, S10-F30), which the rows' configure scripts call.
+zig-hdf5 = { version = "*", build-number = ">=4" }    # hdf5r
+zig-netcdf = { version = "*", build-number = ">=6" }  # ncdf4
+zig-gsl = { version = "*", build-number = ">=4" }     # gsl, RDieHarder (gsl-config on Windows too)
 zig-mpfr = "*"          # Rmpfr
 zig-gmp = "*"           # Rmpfr, igraph
-zig-libpq = "*"         # RPostgres
+# build 6 and later: bin/pg_config (libs D316; RPostgreSQL asks it)
+zig-libpq = { version = "*", build-number = ">=6" }  # RPostgres, RPostgreSQL
 zig-glpk = "*"          # igraph
 zig-libxml2 = "*"       # xml2, igraph
 zig-libgit2 = "*"       # gert
@@ -865,10 +877,25 @@ zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
 # Build 2 and later: IDN, PSL, HTTP/2 and SFTP/SCP as Rtools45's libcurl
 # (libidn2, libpsl, nghttp2, libssh2), so Rhtslib's Rtools link list
 # resolves all but -lgcrypt -lgpg-error. Rhtslib and curl through zig-gdal.
-zig-libcurl = { version = ">=8.18.0", build-number = ">=2" }
+# Build 6 and later: bin/curl-config too (libs D316; RCurl asks it, and
+# took conda-forge's from the env's bin before build 19).
+zig-libcurl = { version = ">=8.18.0", build-number = ">=6" }
 zig-arrow = "*"         # arrow (libarrow by pkg-config: Windows since B16-D62, linux and macOS since W19-ZL)
-zig-imagemagick = "*"   # magick on linux and macOS (Magick++ 6.9.13; Windows downloads its bundle)
+# build 1 and later: the rsvg delegate (zig-librsvg; libs D319), so
+# magick reads SVG through librsvg again, as with r-windows' bundle
+zig-imagemagick = { version = "*", build-number = ">=1" }   # magick (Magick++ 6.9.13; Windows through Makevars.site)
 zig-cairo = "*"         # Cairo, gdtools (cairo.pc with -lgdi32 -lmsimg32 on Windows; was the env's shared cairo)
+# librsvg 2.62 (libs-zig-pixi D319; its Rust code, its C dependencies
+# as zig-* packages), for CRAN's rsvg by pkg-config librsvg-2.0, and on
+# Windows through Makevars.site's rsvg block (downloads.zig)
+zig-librsvg = "*"       # rsvg
+# gifski's Rust library as a static C library (libs-zig-pixi D314):
+# the Windows gifski row takes it instead of r-windows' bundle
+# (downloads.zig; on linux and macOS gifski builds from source with cargo)
+zig-libgifski = { version = "*", build-number = ">=1" }   # gifski (Windows; build 1: the png feature, D322)
+# build 4 and later: bin/mariadb_config and mysql_config (libs D316;
+# RMariaDB and RMySQL ask them)
+zig-mariadb-connector-c = { version = "*", build-number = ">=4" }  # RMariaDB, RMySQL
 # published by libs-zig-pixi, no row's note yet (stress/zig-libs.sh, B16-D62)
 zig-aom = "*"
 zig-brotli = "*"
@@ -904,7 +931,6 @@ zig-libuv = "*"
 zig-libxslt = "*"
 zig-libzmq = "*"
 zig-lz4 = "*"
-zig-mariadb-connector-c = "*"
 zig-mimalloc = "*"
 zig-ncurses = "*"
 zig-nghttp2 = "*"
@@ -950,9 +976,10 @@ zig-zlib = "*"
 
 [feature.stress.target.unix.dependencies]
 # Build 19: no conda-forge library on unix either. magick takes
-# zig-imagemagick, RcppParallel:system-tbb zig-onetbb (TBB_ROOT=
-# {zig_libs}; fail-sysdep until zig-onetbb ships tbbmalloc), and libheif comes with zig-imagemagick (zig-libheif), so
-# conda-forge's imagemagick, tbb-devel and osx-arm64 libheif left.
+# zig-imagemagick, RcppParallel:system-tbb zig-onetbb's shared TBB
+# (TBB_LIB={zig_libs}/lib/shared, zig-onetbb 6), and libheif comes with
+# zig-imagemagick (zig-libheif), so conda-forge's imagemagick, tbb-devel
+# and osx-arm64 libheif left.
 # gifski, tok (b15-stress ST2, decision U-S1 a): cargo and rustc. Not on
 # Windows: conda-forge's Windows rustc is an MSVC host (it links build
 # scripts with MSVC's link.exe; conda-forge has the gnu std,
