@@ -1,7 +1,7 @@
 # The shared test table
 
 One table of compiler-wrapper cases that all three repositories run in
-CI (register M-1, M-2, M-5, M-6, D-10, D-23, M-21). A row says: these words given to this tool, for
+CI (register M-1, M-2, M-5, M-6, D-10, D-23, M-21, M-22). A row says: these words given to this tool, for
 this target, become these words for zig, with these environment
 variables set for it.
 
@@ -79,6 +79,22 @@ Optional fields:
   `.target` and `.in`, the target the wrapper gives zig (rule group
   M-21). The row then names its `.target` (not `"any"`). Default: none,
   not checked.
+- `.entry`: the function the row checks instead of `rewrite`, for a
+  rule group that is no step of `rewrite` (register M-22,
+  `src/rust_words.zig`): `.rust_link` (`linkWords`), `.rust_cxx`
+  (`libcxxWords`), `.rust_platform` (`platformWords` and `without`:
+  every platform word removed) or `.rust_match` (`platformWords`,
+  `matches`, `archOf` and `without`: the target words whose triple
+  matches the row's target's OS and arch, and the -arch words of its
+  arch, removed; every other word kept) or `.rust_native`
+  (`nativeStaticLibs`: rustc's `--print native-static-libs` note as
+  the words of a zig link's pkg-config Libs line). These rows test core's
+  functions only, never a wrapper's policy: what a wrapper does with a
+  word that names another platform (stop, accept, ...) is tested in
+  that wrapper's repository. Such a row has `.tool = .cc`, is no
+  `.fail` row (the functions have no error) and has no `.env`,
+  `.facts`, `.env_out`, `.program` or `.target_out`; a `.rust_match`
+  row names its `.target`. Default: `.rewrite`.
 
 ## Rules for rows
 
@@ -110,6 +126,10 @@ Optional fields:
     of `src/emscripten.zig` (`emscripten.zon`).
   - `M21-001` to `M21-099`: the target of a query of
     `src/query_words.zig` (`query-words.zon`); the words never change.
+  - `M22-001` to `M22-099`: rustc's link words, `M22-101` to `M22-199`:
+    the C++ runtime, `M22-201` to `M22-299`: target and -arch words,
+    `M22-301` to `M22-399`: rustc's native-static-libs note, of
+    `src/rust_words.zig` (`rust-words.zon`).
 
 ## Running
 
@@ -122,4 +142,5 @@ fields: unique ids over all files, a `.keep` row's `.out` equal to its
 `.in` and its `.env_out` empty, a `.rewrite` or `.drop` row's not, and
 a `.message` on `.fail` rows only (which have no `.out` or `.env_out`).
 A new rule group needs a new `.zon` file here and a step in `rewrite`;
-the runner needs no change.
+the runner needs no change. A group that is no step of `rewrite` (M-21,
+M-22) needs a field or an `.entry` here, and the runner checks it.

@@ -2,9 +2,10 @@
 //! shared by libs-zig-pixi, r-zig-pixi and flang-pixi.
 //!
 //!   zig build          the link shims, under zig-out/lib/<target>/
-//!   zig build test     unit tests, plus the shim test program for
-//!                      x86_64-windows-gnu under zig-out/bin/ (run it on
-//!                      Windows: it prints "lib_run=7" and "ok")
+//!   zig build test     unit tests, the dso_fini test (linux-gnu hosts),
+//!                      plus the shim test program for x86_64-windows-gnu
+//!                      under zig-out/bin/ (run it on Windows: it prints
+//!                      "lib_run=7" and "ok")
 const std = @import("std");
 
 /// For a dependent's build script (`@import("<its name for this
@@ -50,6 +51,55 @@ pub fn build(b: *std.Build) void {
     prog.root_module.addCSourceFiles(.{ .files = &.{ "tests/shim/lib.c", "tests/shim/main.c" } });
     prog.root_module.addObject(shim);
     test_step.dependOn(&b.addInstallArtifact(prog, .{}).step);
+
+    // the dso_fini shim (src/shim/dso_fini.zig), as one object per
+    // linux arch, built as the setjmp shim, position independent
+    for ([_]std.Target.Cpu.Arch{ .x86_64, .aarch64 }) |arch| {
+        const linux = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .linux, .abi = .gnu });
+        b.getInstallStep().dependOn(&b.addInstallFile(
+            dsoFini(b, linux).getEmittedBin(),
+            b.fmt("lib/{t}-linux-gnu/dso_fini.o", .{arch}),
+        ).step);
+    }
+
+    // its test (tests/dso_fini/), on linux-gnu hosts: a C++ shared library
+    // linked with the shim runs its static destructor at dlclose, one
+    // linked without it does not. The target is named (the host's arch,
+    // linux-gnu), not native: for the native target zig links the host's
+    // own libc and crtbeginS.o, which a wrapper's named target never gets
+    if (b.graph.host.result.os.tag == .linux and b.graph.host.result.abi.isGnu()) {
+        const host = b.resolveTargetQuery(.{ .cpu_arch = b.graph.host.result.cpu.arch, .os_tag = .linux, .abi = .gnu });
+        const prog_dl = b.addExecutable(.{
+            .name = "dso-fini-test",
+            .root_module = b.createModule(.{
+                .target = host,
+                .optimize = optimize,
+                .link_libc = true,
+            }),
+        });
+        prog_dl.root_module.addCSourceFile(.{ .file = b.path("tests/dso_fini/main.c") });
+        prog_dl.root_module.linkSystemLibrary("dl", .{});
+        const fini = dsoFini(b, host);
+        for ([_]bool{ true, false }) |with| {
+            const lib = b.addLibrary(.{
+                .name = if (with) "dso-fini-with" else "dso-fini-without",
+                .linkage = .dynamic,
+                .root_module = b.createModule(.{
+                    .target = host,
+                    .optimize = optimize,
+                    .link_libcpp = true,
+                }),
+            });
+            // the shim first, where gcc puts crtbeginS.o
+            if (with) lib.root_module.addObject(fini);
+            lib.root_module.addCSourceFile(.{ .file = b.path("tests/dso_fini/lib.cpp") });
+            const run = b.addRunArtifact(prog_dl);
+            run.addArtifactArg(lib);
+            run.addArg(if (with) "ran" else "not-run");
+            run.expectExitCode(0);
+            test_step.dependOn(&run.step);
+        }
+    }
 
     // unit tests of the Zig sources
     const unit = b.addTest(.{
@@ -123,4 +173,19 @@ pub fn build(b: *std.Build) void {
         fixture.root_module.addObjectFile(libzstd);
         test_step.dependOn(&b.addRunArtifact(fixture).step);
     }
+}
+
+/// src/shim/dso_fini.zig as one object for a linux-gnu target: ReleaseSmall,
+/// stripped, position independent (it goes into shared libraries)
+fn dsoFini(b: *std.Build, target: std.Build.ResolvedTarget) *std.Build.Step.Compile {
+    return b.addObject(.{
+        .name = "dso_fini",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/shim/dso_fini.zig"),
+            .target = target,
+            .optimize = .ReleaseSmall,
+            .strip = true,
+            .pic = true,
+        }),
+    });
 }

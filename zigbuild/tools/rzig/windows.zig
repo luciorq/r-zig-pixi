@@ -5,6 +5,7 @@ const mem = std.mem;
 const Ctx = @import("Ctx.zig");
 const cmdline = @import("cmdline.zig");
 const environment = @import("environment.zig");
+const rw = @import("zig_toolchain_core").rust_words;
 const Args = cmdline.Args;
 
 /// On every Windows command, after R's target (compiler.argv): MinGW's
@@ -25,7 +26,9 @@ pub const iec_60559_types = "-D__STDC_WANT_IEC_60559_TYPES_EXT__";
 /// name the file when only a missed name exists. MinGW's library names
 /// zig has no import library for under that name (-lsynchronization)
 /// arrive renamed, and every -l as one word, from zig-toolchain-core's
-/// lib_words (compiler.sharedRules, before this; M-5). Also the -mwindows
+/// lib_words (compiler.sharedRules, before this; M-5). GNU's C++ runtime
+/// is zig's libc++ (`-lstdc++` and its other spellings as one -lc++,
+/// zig-toolchain-core's rust_words.libcxxWords; below). Also the -mwindows
 /// libraries. (-lgfortran and
 /// -lquadmath are flang's runtime by now: flang_rt.zig.) An -l of
 /// Rtools' curl closure that no -L directory has and zig does not serve
@@ -40,8 +43,20 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
     const a = ctx.arena;
     const dirs = try cmdline.libDirs(a, args);
     const trace = ctx.on("RZIG_TRACE");
+    // GNU's C++ runtime is zig's libc++ here (b15-langs Q2 A, F16):
+    // every C++ object of a package, a crate's cc-rs objects too, is
+    // zig c++'s (libc++'s std::__1), and a conda env's
+    // libstdc++.dll.a (MinGW gcc's) does not have libc++'s symbols:
+    // tok's -lstdc++ (rustc's native-static-libs for esaxx-rs' C++)
+    // stopped at `undefined symbol: std::bad_array_new_length::...`
+    // (kappa, 2026-11-30). Every package's -lstdc++, not only Rust's
+    // (b15-langs M3): core's libcxxWords makes -lstdc++ (-l:libstdc++.so*)
+    // and -lc++ one -lc++ and drops -lstdc++fs, -lstdc++exp and
+    // -static-libstdc++, on a link; the value of an option that takes one
+    // (`-Xlinker -lstdc++`) stays.
+    const words = try rw.libcxxWords(a, args);
     var out: std.ArrayList([]const u8) = .empty;
-    for (args) |x| {
+    for (words) |x| {
         if (mem.eql(u8, x, "-Wl,-Bdynamic")) {
             try out.append(a, search_first);
             continue;
@@ -51,17 +66,13 @@ pub fn libs(ctx: *Ctx, args: Args) !Args {
             continue;
         };
         const l = x;
-        // GNU's C++ runtime is zig's libc++ here (b15-langs Q2 A, F16):
-        // every C++ object of a package, a crate's cc-rs objects too, is
-        // zig c++'s (libc++'s std::__1), and a conda env's
-        // libstdc++.dll.a (MinGW gcc's) does not have libc++'s symbols:
-        // tok's -lstdc++ (rustc's native-static-libs for esaxx-rs' C++)
-        // stopped at `undefined symbol: std::bad_array_new_length::...`
-        // (kappa, 2026-11-30). zig serves -lc++ itself, before any -L.
-        // Every package's -lstdc++, not only Rust's (b15-langs M3).
-        if (mem.eql(u8, name, "stdc++")) {
-            try out.append(a, "-lc++");
-            if (trace) ctx.warn("lib -lstdc++ -lc++ (zig)", .{});
+        // zig serves -lc++ itself, before any -L: never an -L directory's
+        // libc++.dll.a or c++.lib. An -lstdc++ core left (a compile's, a
+        // query's, -Xlinker's value) is never an -L directory's
+        // libstdc++.dll.a either.
+        if (mem.eql(u8, name, "c++") or mem.eql(u8, name, "stdc++")) {
+            try out.append(a, l);
+            if (trace) ctx.warn("lib {s} (zig)", .{l});
             continue;
         }
         if (rtools_curl.has(name) and try resolved(ctx, dirs.items, name) == null and !try zigServes(ctx, name)) {
@@ -865,4 +876,12 @@ test "Windows: -lstdc++ is zig's libc++, never an environment's libstdc++.dll.a 
     try f.touch("env/libstdc++.dll.a");
     const l = f.fmt("-L{s}", .{f.path("env")});
     try expectArgs(&.{ "a.o", l, "-ltok", "-lc++", "-lole32" }, try libs(&f.ctx, &.{ "a.o", l, "-ltok", "-lstdc++", "-lole32" }));
+    // core's libcxxWords: every spelling once, -lstdc++fs and
+    // -static-libstdc++ dropped, the caller's -lc++ zig's too (no -L
+    // file), a compile and -Xlinker's value left
+    try f.touch("env/libc++.dll.a");
+    try expectArgs(&.{ "a.o", l, "-lc++", "-lole32" }, try libs(&f.ctx, &.{ "-static-libstdc++", "a.o", l, "-lc++", "-lstdc++", "-lstdc++fs", "-l:libstdc++.so.6", "-lole32" }));
+    const compile: Args = &.{ "-c", "a.cpp", l, "-lstdc++" };
+    try expectArgs(compile, try libs(&f.ctx, compile));
+    try expectArgs(&.{ "a.o", l, "-Xlinker", "-lstdc++" }, try libs(&f.ctx, &.{ "a.o", l, "-Xlinker", "-lstdc++" }));
 }

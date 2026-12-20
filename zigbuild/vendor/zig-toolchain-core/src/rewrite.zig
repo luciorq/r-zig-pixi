@@ -28,6 +28,9 @@
 //! query_words.zig (M-21), the target of a query on a glibc-floored
 //! linux target, is not a step: it changes the target, which the caller
 //! adds after these rules; the wrapper calls `query_words.target`.
+//! rust_words.zig (M-22), rustc's, cargo's and cc-rs's words, is not a
+//! step either: the wrapper calls it before `rewrite` (its file says
+//! why).
 //!
 //! On an Emscripten target (emscripten.zig, rule group E-1) a compile
 //! takes the four groups above, then emcc's code generation in front of
