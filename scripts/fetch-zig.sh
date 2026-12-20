@@ -11,9 +11,11 @@
 # wheel is a zip: no Python or pip, nothing added to the env, and one
 # format and one tool (the env's unzip) on every OS. On Windows the path
 # is printed as C:/..., which MSYS bash and rzig both take. Messages go
-# to stderr; standard output is the path alone. It runs no zig, so it
-# drops ZIG_BIN: env.sh stops on one that names no zig, as one still
-# exported after `rm -rf build` does, and this is what makes it again.
+# to stderr; standard output is the path alone. It drops ZIG_BIN: env.sh
+# stops on one that names no zig, as one still exported after `rm -rf
+# build` does, and this is what makes it again. The download is the
+# env's zig running zigbuild/tools/fetch_file.zig (download.zig's tries
+# and proxy rules), not curl: the envs carry no curl (2026-12-19, 2a).
 # The toolchain build installs this zig into the toolchain tree's zig/,
 # the compilers group's (feat-standalone-toolchain B4, phase 5;
 # zig-toolchain.sh), and its SOURCES from the marker below: the wheel's
@@ -65,7 +67,10 @@ if ! [ -s "$dir/.complete" ] || ! [ -f "$zig" ]; then
   file="$BUILD_DIR/zig-upstream/$whl"
   url="https://files.pythonhosted.org/packages/$path/$whl"
   echo "fetch-zig: downloading $whl" >&2
-  curl -fsSL --retry 3 -o "$file" "$url"
+  # zig.exe takes C:/... paths, not MSYS ones
+  fetch_src="$ROOT/zigbuild/tools/fetch_file.zig"; fetch_out="$file"
+  if [ "$OS" = windows ]; then fetch_src="$(cygpath -m "$fetch_src")"; fetch_out="$(cygpath -m "$fetch_out")"; fi
+  "$ZIG" run "$fetch_src" -- "$url" "$fetch_out" >&2 || exit 1
   actual="$(sha256sum "$file" | cut -d' ' -f1)"
   # (msys sha256sum prefixes the line with '\' for a path with backslashes)
   actual="${actual#\\}"
