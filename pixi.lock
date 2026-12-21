@@ -9099,8 +9099,8 @@ packages:
   size: 61167
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-cairo-1.18.6-zig_78f9d20_4.conda
-  sha256: 3a0d6edf8a0f388fa66de82b59a66374a23aa2f14746f7002abad20954d1c461
-  md5: 1e3d7a6e71e57d83d15718dbb3a6f374
+  sha256: 13ce42acfe133fc2fe85269e80007689b69637d0fbe781bd36723180b16dc857
+  md5: 5b47e29c395c2b85cc1926e78bcc3216
   depends:
   - zig-fontconfig >=2.17.1,<2.18.0a0
   - zig-freetype >=2.14.1,<2.15.0a0
@@ -9112,13 +9112,13 @@ packages:
   run_exports:
     weak:
     - zig-cairo >=1.18.6,<1.19.0a0
-  size: 711040
+  size: 711029
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-cmake-4.4.5-zig_1afed69_2.conda
-  sha256: 89fd4374034c4e51b52a06c37227e148ce6ebb5730143f18ea5fbadf9eece522
-  md5: afcddb1f0c182454d90597a30d36080a
+  sha256: 5b7bef386dc16f6a9e2cebe7932883fa7efe58470fc213d1e6d81cd1b0cd6799
+  md5: a2e232323707fe9c167b84417db6e207
   license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause AND ISC AND MPL-2.0 AND Zlib AND bzip2-1.0.6 AND curl AND Unicode-TOU AND LGPL-2.1-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only)
-  size: 8170470
+  size: 8170503
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-expat-2.7.3-zig_f7df9e9_4.conda
   sha256: 086106fe1b2c76fb29a4a6f9b969bc65e88da94b9b5ff8aa5952080bcca0fd8b
@@ -9262,13 +9262,13 @@ packages:
   size: 220929
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-gsl-2.7.1-zig_f040f54_4.conda
-  sha256: 7d400badd2da5209974dc96676d7d8a85a93540efed673649c0b012a706fe8fe
-  md5: f62555e7eb34589b91d83763c9ebff53
+  sha256: 94fab9f87b04bb2d4d2dbca15ca0d0e61191075d7f33f427655f0a6b374ffa40
+  md5: 5d139da7fb26e851dce11c80515d1314
   license: GPL-3.0-or-later
   run_exports:
     weak:
     - zig-gsl >=2.7.1,<2.8.0a0
-  size: 1541558
+  size: 1541576
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-harfbuzz-12.3.0-zig_be2fb6f_4.conda
   sha256: b50dd3faf1358bb39cbca939686ef739c1ce97526ee516c579d394cb541ad6f7
@@ -9295,8 +9295,8 @@ packages:
   size: 435754
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-hdf5-1.12.1-zig_074044a_4.conda
-  sha256: c2ef8afd7474615fce3e3b9f9756c0943ab4db86a839ab719bd4914b4ca98a76
-  md5: 85b787870d2bf2edf9a3507bed3cd893
+  sha256: 09e454bbadf059c4122e6bc5bdecda94721af853f9aa1089c1719599d434197d
+  md5: 7859ffbc5079fc423cace52c1d7ee0e2
   depends:
   - zig-libaec >=1.0.6,<2.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -9304,7 +9304,7 @@ packages:
   run_exports:
     weak:
     - zig-hdf5 >=1.12.1,<1.13.0a0
-  size: 1799995
+  size: 1799987
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-hiredis-1.3.0-zig_b15bc2b_3.conda
   sha256: 8243ff5b87144684f272ec0051f7e091e230c6c83f499959c2eac329203df989
@@ -9327,8 +9327,8 @@ packages:
   size: 12552565
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-imagemagick-6.9.13.63-zig_9c9fc4e_1.conda
-  sha256: b76b83553da64188e3b57e7a80ce2c4b5ebef4ed244c3a4c536b9d173cc9b811
-  md5: 23dc46e7a89e9ab32e44c21d18770379
+  sha256: 308ff20f05c139e02d3f308e9052083bbf04969a02e6c41795fbb952284b2cc7
+  md5: dbee6a7f87fd43b17e0e8b39901dfa6c
   depends:
   - zig-bzip2 >=1.0.8,<1.0.9.0a0
   - zig-cairo >=1.18.6,<1.19.0a0
@@ -9353,7 +9353,7 @@ packages:
   run_exports:
     weak:
     - zig-imagemagick >=6.9.13.63,<6.10.0a0
-  size: 2199120
+  size: 2199134
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-jq-1.7.1-zig_4f439e2_3.conda
   sha256: 2136af6b9ebf27e8b5525abfefadb242207c890aaa7e69309fe60a53463f466e
@@ -9414,8 +9414,8 @@ packages:
   size: 85380
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libcurl-8.18.0-zig_9dfcfb8_6.conda
-  sha256: 83ef01a8efc2608fd3e854a77ae2535ce957a6ee97d238926c55d1d1cd6a63d5
-  md5: a391345281c598b0a0c8ee4a4a88ca95
+  sha256: 973957a21f08b0528e507424962a939de10ecd100f47246f367d805d94841e02
+  md5: 37226cec5abd9628be05001e8d5db53c
   depends:
   - zig-brotli >=1.2.0,<1.3.0a0
   - zig-libiconv >=1.18,<2.0a0
@@ -9431,7 +9431,7 @@ packages:
   run_exports:
     weak:
     - zig-libcurl >=8.18.0,<9.0a0
-  size: 558190
+  size: 558222
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libde265-1.1.3-zig_9c7eca4_0.conda
   sha256: 1baea78840dc5ff0f67f0136178f83dd8da42a0fcf52eed1765849a25a1464dd
@@ -9472,15 +9472,15 @@ packages:
   size: 813874
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libgifski-1.32.0-zig_6529283_1.conda
-  sha256: 48c5f78d2f1a9bb5baa54b776cc0249f0ea4c45cf56743eccc01337c76ff2027
-  md5: 655afd798705414ba6a6be8a67c19c0d
+  sha256: dba1bbcdac5ebe1f6a5917053da5cfdbcb733a119fbcd01826178ed3191f03cb
+  md5: 3570626b23ecb11bf8d23c825eee849a
   constrains:
   - __glibc >=2.17
   license: AGPL-3.0-or-later
   run_exports:
     weak:
     - zig-libgifski >=1.32.0,<1.33.0a0
-  size: 1484874
+  size: 1484892
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libgit2-1.9.2-zig_7818766_3.conda
   sha256: e156f9d11c5487925cd0984e94b4963d0ffd25be55793dc00a19923139bf380f
@@ -9569,15 +9569,15 @@ packages:
   size: 190625
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libpq-16.10-zig_a5134e9_6.conda
-  sha256: 5b141a28e8add2bf082e491ecfa418dbb93349698559284891283bafcd9089eb
-  md5: a29e10e98a05d72e5ccbe65dc3cb6238
+  sha256: 1e3a4128841d50c4b2b768e99646b0bb71c839873dfbf5d599db459cf0eca0f6
+  md5: 4150fbbc9a619befe7a3aacd10663a43
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   license: PostgreSQL
   run_exports:
     weak:
     - zig-libpq >=16.10,<17.0a0
-  size: 287560
+  size: 287566
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libpsl-0.21.5-zig_82f84b9_4.conda
   sha256: 7a22f6a320647cdbd5e574e699b6133abd1b9aba6e41f3fb90ca896e51c06fa2
@@ -9606,8 +9606,8 @@ packages:
   size: 539470
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-librsvg-2.62.4-zig_2caf775_0.conda
-  sha256: 36b843f95d51e9869d4868ef0a0ee9e1d1255a0adbd95851676fee31aa480c63
-  md5: 5e0b96763b21f5d378b53663b1723631
+  sha256: c206b5d9cf3e681bf45f3d9578805780cd39de0133b359727134380586022e7e
+  md5: 6d630ee43979a61c800c3143eecc8560
   depends:
   - zig-cairo >=1.18.6,<1.19.0a0
   - zig-fontconfig >=2.17.1,<2.18.0a0
@@ -9622,7 +9622,7 @@ packages:
   run_exports:
     weak:
     - zig-librsvg >=2.62.4,<2.63.0a0
-  size: 9074152
+  size: 9074182
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-libsodium-1.0.21-zig_2e11108_3.conda
   sha256: cb4793a59de5193a8906b6746f22f20c5774fe62bf86766bdcf85e2ce3b2dbf2
@@ -9747,8 +9747,8 @@ packages:
   size: 132237
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-mariadb-connector-c-3.2.7-zig_0915c03_4.conda
-  sha256: ac2d70b55075b2a2d97d463a6ef4d3701c9297c81ad1cae3e853d027dc672812
-  md5: d0bd169bdcc6e0915bf96dfab68a313b
+  sha256: cf25077a961a67c8accb94302b8bdb5ee58cc08f93bba2caf37975afb1628874
+  md5: 1bc38214cde6d1b030e3dd4da7134359
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -9756,7 +9756,7 @@ packages:
   run_exports:
     weak:
     - zig-mariadb-connector-c >=3.2.7,<3.3.0a0
-  size: 264854
+  size: 264869
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-mimalloc-3.4.1-zig_39db6d8_3.conda
   sha256: 69383bb324dd4ca41df87078f658390bf1f8e0a16232237014587b672914e79a
@@ -9788,8 +9788,8 @@ packages:
   size: 408565
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-netcdf-4.9.2-zig_1bb9458_6.conda
-  sha256: 83304c519e0f86b8225a1df9b89351ee447cd91e53da4c5fb6a32f04e85b9c92
-  md5: 6c958b12d95116b63ec27b7c24f3ee94
+  sha256: 863b20c4437d9118bdd68c6e864fbc2de4f805200e7318651e534d43e20d11f0
+  md5: b716acb46a856cc93f98e409dd90f15d
   depends:
   - zig-hdf4 >=4.2.15,<4.3.0a0
   - zig-hdf5 >=1.12.1,<1.13.0a0
@@ -9802,7 +9802,7 @@ packages:
   run_exports:
     weak:
     - zig-netcdf >=4.9.2,<4.10.0a0
-  size: 596921
+  size: 596933
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-nghttp2-1.68.0-zig_32d065c_3.conda
   sha256: 7672aef3e0dfa06a72ac6374f5eaaa2bb2718111ec8164e7ad30a0d5f79708b8
@@ -9823,13 +9823,13 @@ packages:
   size: 334409
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-onetbb-2022.2.0-zig_bca0935_6.conda
-  sha256: 38cd51b610798d2169f8c46ab366baad945228cba90a6f58e7d985d01817b64d
-  md5: ea64b63409ab9e7458a80e6383f2284a
+  sha256: 0a2adbcb6b4a0268eae84d6b5f7a9124f8b0a28cd2b796270ba54aaf08e16e8c
+  md5: 0d71adbbaba44a382e8c23958bc98846
   license: Apache-2.0
   run_exports:
     weak:
     - zig-onetbb >=2022.2.0,<2022.3.0a0
-  size: 539554
+  size: 539568
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-64/zig-oniguruma-6.9.8-zig_c6764ac_3.conda
   sha256: 9e04a27e33d61a238ec257816185855fc8c6ba611deab2cd944cd68d0e24b778
@@ -10183,8 +10183,8 @@ packages:
   size: 58829
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-cairo-1.18.6-zig_67a7991_4.conda
-  sha256: 69aa713599adb4ebcbd606689c5ecfc9bea91837af7c45a44db96ebca38ddd18
-  md5: d673a97dbeae3eaa643cf54f573a6fd4
+  sha256: c897f2c3d358ad9eef9a96b4ca3921517931b9ba22e8bdd15cd09b438cc5108a
+  md5: 6a19d46d36d3d911322c32f06c8db97d
   depends:
   - zig-fontconfig >=2.17.1,<2.18.0a0
   - zig-freetype >=2.14.1,<2.15.0a0
@@ -10196,13 +10196,13 @@ packages:
   run_exports:
     weak:
     - zig-cairo >=1.18.6,<1.19.0a0
-  size: 675353
+  size: 675374
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-cmake-4.4.5-zig_c4a77ff_2.conda
-  sha256: 90536ad646763a3f2512cbb2df57c472b94462159c4fb39aad18cda140d06bac
-  md5: 29278102639d6063bdc7c8be5b6330d1
+  sha256: 77b8f7940b5f7e3ce411bfc1fff6261aff0fd5328f920b0f2da4b55064a6cdf9
+  md5: 3f3e30632188251deb76c704334f759a
   license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause AND ISC AND MPL-2.0 AND Zlib AND bzip2-1.0.6 AND curl AND Unicode-TOU AND LGPL-2.1-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only)
-  size: 8217188
+  size: 8217212
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-expat-2.7.3-zig_b630da0_4.conda
   sha256: 2eda596b54aa6c7f2d3493ab36c6a419f2d91345548572cb8c19cf328be59228
@@ -10346,13 +10346,13 @@ packages:
   size: 216908
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-gsl-2.7.1-zig_5746363_4.conda
-  sha256: 5b69b1f4cd6b1cc4c7118bba5d92c4818c4ea65fd024fd98a3bf31ed2fe5651f
-  md5: 583b30a65854f9bd21f2aac846aa8f56
+  sha256: c8090135ac85c10c4ac46362ca9f951e2d567e23c0438fa598c8707a5c04109e
+  md5: 632974bc94361574d218cc35c1fb8e29
   license: GPL-3.0-or-later
   run_exports:
     weak:
     - zig-gsl >=2.7.1,<2.8.0a0
-  size: 1271702
+  size: 1271741
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-harfbuzz-12.3.0-zig_c6d7aec_4.conda
   sha256: 8f4139266e2b68a447e972d0a28fa594a5b6d183fa29523474f38db35e2d7b3a
@@ -10379,8 +10379,8 @@ packages:
   size: 441505
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-hdf5-1.12.1-zig_ae4e2d2_4.conda
-  sha256: 343c5b8da92119c70b569e3b94324d72e1f89736d8166a7e99c0f21379270ed1
-  md5: c04de898f568f44e115ceda485236d2a
+  sha256: 63b96c805120a3c37721e6319ee6024c1c4569efc3a87e68ccb3eaee53073ee1
+  md5: ba35779de2a242b1eca9de01c11a7bc3
   depends:
   - zig-libaec >=1.0.6,<2.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -10388,7 +10388,7 @@ packages:
   run_exports:
     weak:
     - zig-hdf5 >=1.12.1,<1.13.0a0
-  size: 1841856
+  size: 1841872
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-hiredis-1.3.0-zig_661e9e9_3.conda
   sha256: 6db887931fe89bb0251f3fff2d05be71cb32ce5d4cba10a7e7861cad585e1bab
@@ -10411,8 +10411,8 @@ packages:
   size: 12527652
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-imagemagick-6.9.13.63-zig_f5f95cb_1.conda
-  sha256: c0a738781fade70ba33f3fa1e692c4ff6ccff847091d9fd6f0c9b9f3d3da253b
-  md5: 46eecb648ba4c0de773c5ff54163b191
+  sha256: 16ca2984fd0c0fc86847d35cd6627aa83f72e32a2326b0deb7ba631cbdfe5f6b
+  md5: 4b78c9376d140305507636d44fb7a972
   depends:
   - zig-bzip2 >=1.0.8,<1.0.9.0a0
   - zig-cairo >=1.18.6,<1.19.0a0
@@ -10437,7 +10437,7 @@ packages:
   run_exports:
     weak:
     - zig-imagemagick >=6.9.13.63,<6.10.0a0
-  size: 2052761
+  size: 2052807
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-jq-1.7.1-zig_ed837d0_3.conda
   sha256: 33b66168ccfa21b620ceaff7f4eec67f27cc8b39e297748485e6bc1039b7363e
@@ -10498,8 +10498,8 @@ packages:
   size: 84787
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libcurl-8.18.0-zig_0d1bc5a_6.conda
-  sha256: 86fbda3af773990bdbb93a956b7c15a9701fb1a4b0d2cd2355b47a02353dda33
-  md5: 8ae8134223444af4954945eb2ebe8207
+  sha256: 01d3dada2b7ed96494eb919ba0e2697b278a45868b041d20bcbd230e28a2c431
+  md5: 838a050874d307163ffdf5b90e8b959c
   depends:
   - zig-brotli >=1.2.0,<1.3.0a0
   - zig-libiconv >=1.18,<2.0a0
@@ -10515,7 +10515,7 @@ packages:
   run_exports:
     weak:
     - zig-libcurl >=8.18.0,<9.0a0
-  size: 547373
+  size: 547393
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libde265-1.1.3-zig_07886d1_0.conda
   sha256: 69d619b84df6b04029cd6d6b8ea9c9b73119e535ba010c8fff971004bb36e523
@@ -10556,15 +10556,15 @@ packages:
   size: 740209
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libgifski-1.32.0-zig_615ad29_1.conda
-  sha256: f69c11d5af3ca91c468e7938d60b0107113b9b4fa5d32d0793bbed17da6d02dc
-  md5: 29e2fe261b8d65f995dc6f5ef003ff6e
+  sha256: b5e0efd46717987293487b47da06765c20e5169cdc10f16e2b226722d3b138aa
+  md5: db7b320735dfe838ceda35b52b6ffa6f
   constrains:
   - __glibc >=2.17
   license: AGPL-3.0-or-later
   run_exports:
     weak:
     - zig-libgifski >=1.32.0,<1.33.0a0
-  size: 1439710
+  size: 1439702
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libgit2-1.9.2-zig_c0a21e6_3.conda
   sha256: f30c85da0370b1b664b209fc1ed1eedf8dc1ec1588ed11ebaa42fdc77a0bc2cf
@@ -10653,15 +10653,15 @@ packages:
   size: 185350
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libpq-16.10-zig_81b971d_6.conda
-  sha256: 6c54f7e9b029b7fb5e0ddbfcee00d4b78d430795f9cf291b418244b6b16b140b
-  md5: e8296404fcf82e53f8049ff5e77f4bca
+  sha256: 10b8be8e861e28552e709b3a23b65dd8173f812370dc6944869d351e58f80f39
+  md5: 3bfb8fc332f2129189e6ee893d716a2f
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   license: PostgreSQL
   run_exports:
     weak:
     - zig-libpq >=16.10,<17.0a0
-  size: 280171
+  size: 280182
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libpsl-0.21.5-zig_7302d8c_4.conda
   sha256: ff5c613fe90092d3028412c347084408ce12d26662eaaa9f0d76c7e024246327
@@ -10690,8 +10690,8 @@ packages:
   size: 514446
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-librsvg-2.62.4-zig_b21bc1d_0.conda
-  sha256: 0fe3fa6021e2802b3f52aa1c6e347a3d0b32afdae84c193fde1bbafe78893cde
-  md5: 7c7130dfa11b1a9cd7b85f9b96e92976
+  sha256: 34f81340d654b19e6e0d57ae8a285eeabc354b9daf26272032e9069d8ec485cc
+  md5: f4fcf4338f28f7fb30dda31b3ec6218b
   depends:
   - zig-cairo >=1.18.6,<1.19.0a0
   - zig-fontconfig >=2.17.1,<2.18.0a0
@@ -10706,7 +10706,7 @@ packages:
   run_exports:
     weak:
     - zig-librsvg >=2.62.4,<2.63.0a0
-  size: 8700889
+  size: 8700771
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-libsodium-1.0.21-zig_f99e1fb_3.conda
   sha256: 8ccc48eafeb2ef58551e70cb413bfe429fee28a5fd4c0e2823a0d4e200654162
@@ -10831,8 +10831,8 @@ packages:
   size: 117053
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-mariadb-connector-c-3.2.7-zig_e2bf77b_4.conda
-  sha256: 4d59adc9a6b75357e8d2c2ba2e82ee63b3c7cb6c5641f49ef776bfa70c442128
-  md5: e902eee5f8c9d9baa3288daa672227e0
+  sha256: 58a2246d2ccf4ae26be3447db4206b2ef486205d001c0fa0b9239af458111fce
+  md5: f5032f906649dd73db3fdc23ea6586f7
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -10840,7 +10840,7 @@ packages:
   run_exports:
     weak:
     - zig-mariadb-connector-c >=3.2.7,<3.3.0a0
-  size: 258372
+  size: 258382
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-mimalloc-3.4.1-zig_290b9b1_3.conda
   sha256: 8fff799e53ebbf1fa658e63a98cb55dcb331a4cdbda11dbd8cee6e00e0f919b3
@@ -10872,8 +10872,8 @@ packages:
   size: 419840
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-netcdf-4.9.2-zig_e10b193_6.conda
-  sha256: b146015b2d5e72ea4f5acf5f7fa355d3739bf90d70bee4b5e82798f5bf6e53d9
-  md5: 3fe58e0eb7e4de92f566058087c509fd
+  sha256: ebe5d5e5e29f84a968f5deca9e2fe8df377e8ab2520bd7d1a6324527f7f4aebc
+  md5: 45e223059fa0a4006215d0009d8fd3f5
   depends:
   - zig-hdf4 >=4.2.15,<4.3.0a0
   - zig-hdf5 >=1.12.1,<1.13.0a0
@@ -10886,7 +10886,7 @@ packages:
   run_exports:
     weak:
     - zig-netcdf >=4.9.2,<4.10.0a0
-  size: 566734
+  size: 566708
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-nghttp2-1.68.0-zig_38f45dd_3.conda
   sha256: 7da70065c427d6a08ff0c6aee18f989e04f16d7b42869f99e8a90594266de4f6
@@ -10907,13 +10907,13 @@ packages:
   size: 294092
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-onetbb-2022.2.0-zig_baf54b5_6.conda
-  sha256: c8c396fad0c0da16d7c54e796b91aa4b2c11b966c235bdba7ddbb8f0a12ad5bc
-  md5: b60a52625c279970feeaf3ac0d1a2dc2
+  sha256: 16738c4f1a9c290244aa7023255f8473c6aaeacf3322914d1120050d6c045895
+  md5: c4887d370c7489cae4702d0c5efc1669
   license: Apache-2.0
   run_exports:
     weak:
     - zig-onetbb >=2022.2.0,<2022.3.0a0
-  size: 495071
+  size: 495092
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/linux-aarch64/zig-oniguruma-6.9.8-zig_a9fa944_3.conda
   sha256: d514b1e9992533fda1c89e706afcf769becd26355ce6f9388e0059b641c53e24
@@ -11289,8 +11289,8 @@ packages:
   size: 58946
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-cairo-1.18.6-zig_18a2621_4.conda
-  sha256: 345ac4efd05588c9fc0d4126da866d801f5978cce2db42d463343564a104973c
-  md5: 69e490a0128b4c967c45d1ca783e183f
+  sha256: 8e21d397f71397d2129ad25ff19d3fd2384eb1878fc4f57ac0362ad20a00d774
+  md5: 84c384c3bcee627e13c7fc5b49d4e992
   depends:
   - zig-fontconfig >=2.17.1,<2.18.0a0
   - zig-freetype >=2.14.1,<2.15.0a0
@@ -11302,13 +11302,13 @@ packages:
   run_exports:
     weak:
     - zig-cairo >=1.18.6,<1.19.0a0
-  size: 641030
+  size: 641022
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-cmake-4.4.5-zig_6b75f76_2.conda
-  sha256: df44b2cbc018ee7dc30fbc7ea693c85772938ddb31509fa948358d3a8a2c8168
-  md5: 83f63cc53ba9cf87a80c69443fb39d0a
+  sha256: bc5f5c71e5a51d5dcfaa80d6f5809d097206dfaac06fa6b1b98896449f8d9dfe
+  md5: 33b21e64b0ff150523fa88448b73dabd
   license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause AND ISC AND MPL-2.0 AND Zlib AND bzip2-1.0.6 AND curl AND Unicode-TOU AND LGPL-2.1-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only)
-  size: 8687875
+  size: 8687847
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-expat-2.7.3-zig_aa79ac6_4.conda
   sha256: ecfb1908e264a3dde92d418955843c4d5fb8cc26276ed1500ab26c94dc720297
@@ -11453,13 +11453,13 @@ packages:
   size: 201691
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-gsl-2.7.1-zig_a6edd4c_4.conda
-  sha256: da20eb6a41cff8b7e61d60ce47a3a0d3e0f9dd9c01fbb2aa624e636c3251491b
-  md5: b2ee64819f9ba4442d6dddaf40dfa154
+  sha256: 7ac46b08f60da3f6bdc015d4a99656d1d8cf3b4039819ca1b1e09786eff72e67
+  md5: fe1a04bdf043d1e89306c589e60b4e8d
   license: GPL-3.0-or-later
   run_exports:
     weak:
     - zig-gsl >=2.7.1,<2.8.0a0
-  size: 1444888
+  size: 1444904
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-harfbuzz-12.3.0-zig_239ed26_4.conda
   sha256: 3718e4ef827b09c08b37f03dce8a8bd28a7652782c3d43b648c2da2a9cf7d221
@@ -11486,8 +11486,8 @@ packages:
   size: 412228
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-hdf5-1.12.1-zig_bbb4de4_4.conda
-  sha256: f9c027616b8edad88ff3879827611cb425b43077583b7fbac5fb322169e5f14f
-  md5: 97e28bcd2d18afdd9517e08d3478f17a
+  sha256: ed9048951bc6db3e02841b990ae2fa3eacacbfe0a66d8fef6c9ed6a6b431966b
+  md5: 0ba2de56e2bc77d2616479cc16b7821b
   depends:
   - zig-libaec >=1.0.6,<2.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -11495,7 +11495,7 @@ packages:
   run_exports:
     weak:
     - zig-hdf5 >=1.12.1,<1.13.0a0
-  size: 1730734
+  size: 1730729
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-hiredis-1.3.0-zig_25540ff_3.conda
   sha256: 6bff8b712a13f1aaf9b09bddd75bf45ca392001c1dda43a42d067f3a41d1f10a
@@ -11518,8 +11518,8 @@ packages:
   size: 12204957
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-imagemagick-6.9.13.63-zig_84a7ed3_1.conda
-  sha256: 2717aa8282a01ed1cbd2f7be56984b711c91ae9eaf42953404493e83511704eb
-  md5: 6a4ef55507036ea02a22fe0d1d0bf687
+  sha256: 80c70819498f41edeb1fbcc6e9ca595374b7ec0edc0007f3bd1150ca93dca823
+  md5: 726aa5fc668a6308ea2afaf8972284fe
   depends:
   - zig-bzip2 >=1.0.8,<1.0.9.0a0
   - zig-cairo >=1.18.6,<1.19.0a0
@@ -11544,7 +11544,7 @@ packages:
   run_exports:
     weak:
     - zig-imagemagick >=6.9.13.63,<6.10.0a0
-  size: 2062409
+  size: 2062422
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-jq-1.7.1-zig_face74a_3.conda
   sha256: ff7b535d37efb530ce775410b33b3f7d2afdb8057efdd2c64037077c3ca11f4b
@@ -11605,8 +11605,8 @@ packages:
   size: 79720
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libcurl-8.18.0-zig_04120de_6.conda
-  sha256: b228fe3a9a286ce2cc00ce62f6e4b21bfdc93458b48ee1edae4e52441afe7f2a
-  md5: 6bf0d3b00b0aace4bc24e4f446f3ee33
+  sha256: f11203ec310395c49c6dfeee05481be77b3602a79682cd0687a8b209e1690be6
+  md5: b62cfb43fb31d4203c23406199a0070c
   depends:
   - zig-brotli >=1.2.0,<1.3.0a0
   - zig-libiconv >=1.18,<2.0a0
@@ -11622,7 +11622,7 @@ packages:
   run_exports:
     weak:
     - zig-libcurl >=8.18.0,<9.0a0
-  size: 496078
+  size: 496095
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libde265-1.1.3-zig_1815b1b_0.conda
   sha256: 4358b30ef27c0fcde456c10d3393b06607511d60b84c55c9233089fe28ba53fd
@@ -11663,15 +11663,15 @@ packages:
   size: 656019
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libgifski-1.32.0-zig_22e1084_1.conda
-  sha256: b5e6129a35559d7ac94e3019c5c57ca88529077c3de0aace92995627272f4cbd
-  md5: b57e3c8105833aad95950aac96406c64
+  sha256: 2780b999ed7e99af9f62c9033143f7b6daf28ab8950c25ffe490d1f195b8509c
+  md5: 01ad926190dfc4021b6f03843171d833
   constrains:
   - __glibc >=2.17
   license: AGPL-3.0-or-later
   run_exports:
     weak:
     - zig-libgifski >=1.32.0,<1.33.0a0
-  size: 1507561
+  size: 1507568
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libgit2-1.9.2-zig_c4758b9_3.conda
   sha256: 1710620fbfba63cb523c156a0c6a23092c22140499c3be4417f63cd15b560d59
@@ -11760,15 +11760,15 @@ packages:
   size: 178911
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libpq-16.10-zig_ef51681_6.conda
-  sha256: d22d33ad35c944f5a71e03220f5bc2009bc33e8fb893b870bc179dc7b2cbb2cc
-  md5: dd8626fe0d0005f3f784d665d9b5b727
+  sha256: 3364cca1fffb29bc3d1a0af2de83e046c35d20e594b8e1bf7b2acbd51ed79d03
+  md5: bd9cf67faf77d5807ae3e88bd8456e1c
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   license: PostgreSQL
   run_exports:
     weak:
     - zig-libpq >=16.10,<17.0a0
-  size: 264209
+  size: 264231
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libpsl-0.21.5-zig_e2711dd_4.conda
   sha256: bf4b7a6f67f155f64eeceb5191a08974bf07c03e29793fa0dd206dbfc1109f91
@@ -11797,8 +11797,8 @@ packages:
   size: 497878
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-librsvg-2.62.4-zig_549a917_0.conda
-  sha256: fe91ec8647c919cd55103cef7fdf122ce58b1e90154ff78738d1f46302a0e314
-  md5: be41179b92c3e31b62a408473ed36d15
+  sha256: 22a19622fd06b6d74341470e548710a0113ec87e97b366d1ad62173a712ea8e0
+  md5: bed545c7c06b6cc3ba2b45d236c0a970
   depends:
   - zig-cairo >=1.18.6,<1.19.0a0
   - zig-fontconfig >=2.17.1,<2.18.0a0
@@ -11813,7 +11813,7 @@ packages:
   run_exports:
     weak:
     - zig-librsvg >=2.62.4,<2.63.0a0
-  size: 8657896
+  size: 8657901
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-libsodium-1.0.21-zig_f507c46_3.conda
   sha256: de2d5cbbf8ad8fe482ffc29392a0a0dfdf58188da3532f0cd9e5e20e2f6d6010
@@ -11938,8 +11938,8 @@ packages:
   size: 128769
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-mariadb-connector-c-3.2.7-zig_7309d2c_4.conda
-  sha256: 4be1087c0d56d80f0f1a1fb3379c40d46180418fd56e1d079b4a7c1a3ff288b1
-  md5: c7b3266640d49bf467659c0b51ad9da0
+  sha256: e37cc419084f24f719311d64f4f60585275ce5db96fef54069a109da8067fb71
+  md5: 8a19a44e84da6dcaa126c4174acd7209
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -11947,7 +11947,7 @@ packages:
   run_exports:
     weak:
     - zig-mariadb-connector-c >=3.2.7,<3.3.0a0
-  size: 247296
+  size: 247297
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-mimalloc-3.4.1-zig_a901ecf_3.conda
   sha256: 8f5a4d26e658e9537f32bb979cc263d760808c91c55b4ace476b4de2f58cfbbf
@@ -11979,8 +11979,8 @@ packages:
   size: 318838
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-netcdf-4.9.2-zig_90009ac_6.conda
-  sha256: 5ae47d8c4d017fc3072b4128cf0403389b9a5420f6a9884c7fe89d06756b4cae
-  md5: b46a44955addccf1e3b5f2c636622711
+  sha256: d1bf0207da21539f859260e2dfac47f87c463b12df9d98ec743cf246b1821535
+  md5: b75a145518f1fcba48180feb98c32638
   depends:
   - zig-hdf4 >=4.2.15,<4.3.0a0
   - zig-hdf5 >=1.12.1,<1.13.0a0
@@ -11993,7 +11993,7 @@ packages:
   run_exports:
     weak:
     - zig-netcdf >=4.9.2,<4.10.0a0
-  size: 535764
+  size: 535774
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-nghttp2-1.68.0-zig_c34ab60_3.conda
   sha256: 2590bfe7f936d5d1b8a9de816ce2a154b50f2df1dbde582dfbb3d2dedfba8a27
@@ -12014,13 +12014,13 @@ packages:
   size: 312175
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-onetbb-2022.2.0-zig_608e0c4_6.conda
-  sha256: 04d8a5fd8c003c61f96381c12c03e01fbfbf19c311fa6f63ab00e0a0f047bf93
-  md5: c398d1a19022891af22788fbdeb56c2e
+  sha256: 08ac496f0709423245de2d2ce0d5a6ea36ea275292dd702ac1ceb326891286f7
+  md5: 309e624f1ae781df4450dc03cb29b993
   license: Apache-2.0
   run_exports:
     weak:
     - zig-onetbb >=2022.2.0,<2022.3.0a0
-  size: 501411
+  size: 501434
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-64/zig-oniguruma-6.9.8-zig_e115e7c_3.conda
   sha256: 12889d287ca8cac2a8f8f1b9fdef334eeb0cba053653181feb4b33d7614d0c66
@@ -12361,8 +12361,8 @@ packages:
   size: 59011
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-cairo-1.18.6-zig_68b0093_4.conda
-  sha256: 9b711ddebff29c8938bc296030e2da8dfef50b3799e0f686e262aabf39f45c89
-  md5: 392f90eceedeaa3e130dbed746ba197f
+  sha256: 8415b255cfb115880264b4921b224a6df0640086bbc6583ecee0926200bdab0c
+  md5: 86eeb78a645a541ea8a09862b81ec594
   depends:
   - zig-fontconfig >=2.17.1,<2.18.0a0
   - zig-freetype >=2.14.1,<2.15.0a0
@@ -12374,13 +12374,13 @@ packages:
   run_exports:
     weak:
     - zig-cairo >=1.18.6,<1.19.0a0
-  size: 630240
+  size: 630261
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-cmake-4.4.5-zig_963fce6_2.conda
-  sha256: fa4ce936f8ba4b1bff455283526ced4f04971a75e7d4b26792cd7edec0ddba36
-  md5: d4aefc2ba43c4dbf79210a85d05ee531
+  sha256: 6008419e86cb0c48b7bc706ec45a7dbcb487d8ffc520be3c80783ffadce1ffda
+  md5: b85b602f5dd16f253a93c7ed3991cd22
   license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause AND ISC AND MPL-2.0 AND Zlib AND bzip2-1.0.6 AND curl AND Unicode-TOU AND LGPL-2.1-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only)
-  size: 8888879
+  size: 8888988
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-expat-2.7.3-zig_c03ffd2_4.conda
   sha256: 2927e4fb66055442d69bc291b71d2328335351be1ab79f0017288d0d5e3ff5c3
@@ -12525,13 +12525,13 @@ packages:
   size: 218388
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-gsl-2.7.1-zig_c3a59d9_4.conda
-  sha256: 1aacec6f6f4f3c4cf490008fae6efc20f08c013dffdd8c8355ea5165b4a76a90
-  md5: 6944a1335c82153f86a8f883fd523240
+  sha256: d9b7bcaad2a98c4a62b1bc1aca562a037a08f03bf2af002ef5f0b4a4cc5c46e9
+  md5: 966d9240ddb3ea001ea6dfa90926fb79
   license: GPL-3.0-or-later
   run_exports:
     weak:
     - zig-gsl >=2.7.1,<2.8.0a0
-  size: 1241480
+  size: 1241512
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-harfbuzz-12.3.0-zig_911e190_4.conda
   sha256: b7c9d4c9ad4b2dc5451aef6864547c33d2f522a5efd41a55336fa790c2aa41bd
@@ -12558,8 +12558,8 @@ packages:
   size: 453498
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-hdf5-1.12.1-zig_807e751_4.conda
-  sha256: c5b85a7c119844d21de406d88d24c0ba0e2f7a3a52ae2c51f564738e42969bec
-  md5: 3714a80bde501d650610e136d66e9313
+  sha256: b044924d7139ebbf4d1ebb006d0ff4e902dce25959e20fbf58f3c236db193013
+  md5: 6f0999313e5eaf36c4adc6050564efba
   depends:
   - zig-libaec >=1.0.6,<2.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -12567,7 +12567,7 @@ packages:
   run_exports:
     weak:
     - zig-hdf5 >=1.12.1,<1.13.0a0
-  size: 2131550
+  size: 2131565
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-hiredis-1.3.0-zig_9044881_3.conda
   sha256: 01a1665132cd20f06b7fca486ce795631cf980cac064b5322e0554dd5dcfe33e
@@ -12590,8 +12590,8 @@ packages:
   size: 12226284
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-imagemagick-6.9.13.63-zig_eb13827_1.conda
-  sha256: 048c5cdd727bfe3c48cfe8f2812dd142977647b1fe8530e641327e7104b69be1
-  md5: 0271ec72d54c4191dcad499962a27017
+  sha256: 9513627596faa0a822c4e761b7fa40244f9e01a82f122221bdd77ed87ecae2f0
+  md5: bfc551cc560637fb67af610e4c74b88d
   depends:
   - zig-bzip2 >=1.0.8,<1.0.9.0a0
   - zig-cairo >=1.18.6,<1.19.0a0
@@ -12616,7 +12616,7 @@ packages:
   run_exports:
     weak:
     - zig-imagemagick >=6.9.13.63,<6.10.0a0
-  size: 2119791
+  size: 2119799
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-jq-1.7.1-zig_02f59fe_3.conda
   sha256: 5a4ddf6741fc74c450d09d6199103f1afa43c1b8abb29d02e4ae6174f38cd56f
@@ -12677,8 +12677,8 @@ packages:
   size: 82167
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libcurl-8.18.0-zig_777c85d_6.conda
-  sha256: ab69c5b17a88c77b98f1955c994e6752ab79fc4cef334a94a086fe9750982621
-  md5: ade2fe0d1a131649faf326a30a70403a
+  sha256: be932420813d8976ebd45c9b5ed5726a8e72a101832022610208a982f1f2bd99
+  md5: f9db95a049d1820bb76d641615992614
   depends:
   - zig-brotli >=1.2.0,<1.3.0a0
   - zig-libiconv >=1.18,<2.0a0
@@ -12694,7 +12694,7 @@ packages:
   run_exports:
     weak:
     - zig-libcurl >=8.18.0,<9.0a0
-  size: 542592
+  size: 542557
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libde265-1.1.3-zig_149a6c4_0.conda
   sha256: 1a9748125d26f2f272a9ce59cbd5210931e2da96bf9ed0b33d91a8791a66e401
@@ -12735,15 +12735,15 @@ packages:
   size: 716302
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libgifski-1.32.0-zig_bd94dc3_1.conda
-  sha256: 56fefb8f4dc527052e1c5fb4742e0bc3120a350ae2e62d5a36d0f5dfe147ec54
-  md5: 1522dde2e7ee64db09b7fa847ea64f51
+  sha256: 8fd7f7aff21a09916af357c98ba704d2d4a0664f89305e5e38c532bfc2b2d65e
+  md5: 7eb42b04fb0aaf4dffa0171dfb734c0e
   constrains:
   - __glibc >=2.17
   license: AGPL-3.0-or-later
   run_exports:
     weak:
     - zig-libgifski >=1.32.0,<1.33.0a0
-  size: 1431153
+  size: 1431156
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libgit2-1.9.2-zig_5dd936d_3.conda
   sha256: f0c0a1ea7af412ac103d8670583372e95f833b1a8d7edff932db3fb5669203d4
@@ -12832,15 +12832,15 @@ packages:
   size: 180010
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libpq-16.10-zig_8933200_6.conda
-  sha256: 530c42049708df3846e009113b5cc4ae01bc0a8b4cf3651d2c560484c464ec64
-  md5: 6d7a8480895b2d00d178614619a0e0d1
+  sha256: 2b998a423262119351dae993464409b342cf97bd4b8cb5f144c2420c026a2b51
+  md5: 33d4adb93c6b110862eb0a9e9acdaf84
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   license: PostgreSQL
   run_exports:
     weak:
     - zig-libpq >=16.10,<17.0a0
-  size: 266113
+  size: 266134
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libpsl-0.21.5-zig_bfabd9f_4.conda
   sha256: dcbf2952ea40ce45d0df3118acbcd7c7f0caa01a3f81df0bc30add823ec3a33f
@@ -12869,8 +12869,8 @@ packages:
   size: 500550
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-librsvg-2.62.4-zig_cc5ed50_0.conda
-  sha256: a6e409696a2294791b57e98384834e87e7f3aca7350892681ee19029c1d4275a
-  md5: f81f00534e2c30bf80ef306cc432accb
+  sha256: b878bb582adc3cb634ec2127dc5d5e877b9cbeecd378b0bcb85f764c8e6ceac0
+  md5: 9cac0c249ac5fbc8f161b85a445fde15
   depends:
   - zig-cairo >=1.18.6,<1.19.0a0
   - zig-fontconfig >=2.17.1,<2.18.0a0
@@ -12885,7 +12885,7 @@ packages:
   run_exports:
     weak:
     - zig-librsvg >=2.62.4,<2.63.0a0
-  size: 8379384
+  size: 8379391
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-libsodium-1.0.21-zig_34661d8_3.conda
   sha256: 0cc43f9b1aa54fa12663534e8676bf40a6116929d5a85d6e2a0a946125461353
@@ -13010,8 +13010,8 @@ packages:
   size: 117713
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-mariadb-connector-c-3.2.7-zig_040cac5_4.conda
-  sha256: ad59a55820cc12a7869fe32ac79f0c2c99f04bc1306c8195c459469cc7628dda
-  md5: ed304fd476f88fadc8edc3959b0eede3
+  sha256: 3cfa5977e47c4953e891c556e25486a2b90b3662398f391f176798daea036ff7
+  md5: f3de4029fd98e478646ac18b066f4cd6
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -13019,7 +13019,7 @@ packages:
   run_exports:
     weak:
     - zig-mariadb-connector-c >=3.2.7,<3.3.0a0
-  size: 251330
+  size: 251340
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-mimalloc-3.4.1-zig_5ddeb5d_3.conda
   sha256: d961e5c1bd5e9d46c4f16fe06266692b254d4b51aeffde29d1ea64f883526def
@@ -13051,8 +13051,8 @@ packages:
   size: 323001
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-netcdf-4.9.2-zig_6cddfdc_6.conda
-  sha256: 168e3eeb0b6ff1bba23265620e31a87777e5d694ae077023086375acdae94cba
-  md5: 8f85fe063c80dbeb2b278f89761cba21
+  sha256: c95305dd73193622f7600653b9c76d5af635e84a0476d1c962aa19136b6295fd
+  md5: fa438d23241191580343875a993d792c
   depends:
   - zig-hdf4 >=4.2.15,<4.3.0a0
   - zig-hdf5 >=1.12.1,<1.13.0a0
@@ -13065,7 +13065,7 @@ packages:
   run_exports:
     weak:
     - zig-netcdf >=4.9.2,<4.10.0a0
-  size: 542266
+  size: 542268
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-nghttp2-1.68.0-zig_1644a1a_3.conda
   sha256: 3fbe984c85d29fd847d7a202e50fb6e8af5d5c48316cea49782d8a245069f14e
@@ -13086,13 +13086,13 @@ packages:
   size: 282005
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-onetbb-2022.2.0-zig_7f3845b_6.conda
-  sha256: 99d41cc809eff76c52680a98b7620dbf24da8e9ad3c87147d97ed6195b1dba16
-  md5: 6c22829b714c97604e91871372d770ab
+  sha256: 6ded5173b6adfff4447dee4f88740c07ce10080d8b9fd951a3b15a170ef0ead9
+  md5: 559162eb2ca6dca9e90cda20a82a9385
   license: Apache-2.0
   run_exports:
     weak:
     - zig-onetbb >=2022.2.0,<2022.3.0a0
-  size: 470627
+  size: 470646
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/osx-arm64/zig-oniguruma-6.9.8-zig_3d9661f_3.conda
   sha256: a1ee7ccb82152173203c091198ac00ffc465f3a5ac8313d16f48f8311253cde2
@@ -13439,8 +13439,8 @@ packages:
   size: 62906
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-cairo-1.18.6-zig_dc8190c_4.conda
-  sha256: 6a6c3b7dfe9b8aabf7166c6944b658533c3092fc6ccb2f81a0d0608ec1f5b9aa
-  md5: 9cb8c7b03f04e297232bb96ea39a11ad
+  sha256: 0bb1e4bdf2e85278e79d25ffa0116514555ee484cd0f81f5b2cd5f9668bee42a
+  md5: 4dc85468aa4b715607da5f46f70bad9b
   depends:
   - zig-fontconfig >=2.17.1,<2.18.0a0
   - zig-freetype >=2.14.1,<2.15.0a0
@@ -13452,13 +13452,13 @@ packages:
   run_exports:
     weak:
     - zig-cairo >=1.18.6,<1.19.0a0
-  size: 887355
+  size: 887349
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-cmake-4.4.5-zig_6ef8490_2.conda
-  sha256: 728afec2cc0f87faafe2a806a3b4f0c6a764bbab35f46e0de3dbf8b2a4382250
-  md5: fa66a210f2c4f840691c4b93c50eb205
+  sha256: 4117c77b2248a1f6acdfafdfe82d5a954ea9a91e2d37c5ae8aeea072c75c96aa
+  md5: 3c54e32fb3df253e4e738f1a90be0fb8
   license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause AND ISC AND MPL-2.0 AND Zlib AND bzip2-1.0.6 AND curl AND Unicode-TOU AND LGPL-2.1-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only)
-  size: 8092527
+  size: 8092540
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-expat-2.7.3-zig_cea320f_4.conda
   sha256: 393991acec47904600e0f27cb5a17692f0a7c690a3e7c25c882fed82b8ecc7fb
@@ -13602,13 +13602,13 @@ packages:
   size: 262857
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-gsl-2.7.1-zig_266e618_4.conda
-  sha256: 25db49a4b311cfd5fdd7182b8e7dee2a6e0cacb96c98869cfedd491e488fbf45
-  md5: 3385b83d74ade70ee450c5744d8b5856
+  sha256: f412e320c1e41f76f389104f9c6c5f73d46c6928dbfeca0acb427dc8acd74b17
+  md5: 9c68f5a6db247f8025f349067c9adb7f
   license: GPL-3.0-or-later
   run_exports:
     weak:
     - zig-gsl >=2.7.1,<2.8.0a0
-  size: 1706207
+  size: 1706217
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-harfbuzz-12.3.0-zig_3714a41_4.conda
   sha256: 47f46e21523d6b359e7803b7933173e6609c047d5da624f7f2b46af135d72541
@@ -13635,8 +13635,8 @@ packages:
   size: 484696
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-hdf5-1.12.1-zig_61484fd_4.conda
-  sha256: 067ddadb8daf72c7261aa5ec4ac9921805dd7e5c9803b0c042ad08ac237faaf2
-  md5: 512130f0315d74dc5f552291876f5031
+  sha256: 9b94f1b95b135649d19458a3bcb4e114ef4fff35b0b1dc529fafd901cf5d529a
+  md5: d84fc1d973e9ab7b2e67617e5ca317bb
   depends:
   - zig-libaec >=1.0.6,<2.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -13644,7 +13644,7 @@ packages:
   run_exports:
     weak:
     - zig-hdf5 >=1.12.1,<1.13.0a0
-  size: 2168713
+  size: 2168731
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-hiredis-1.3.0-zig_313bdef_3.conda
   sha256: 979f7c0ac225d1893ebbf8ef44d297f05bd516b5d42149887f6c351aeae688a8
@@ -13667,8 +13667,8 @@ packages:
   size: 13049495
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-imagemagick-6.9.13.63-zig_f2eeee1_1.conda
-  sha256: 58a9ec3de63f1f4efdd99c829f44ac104058165779bd0238180af12d30eae82b
-  md5: c135b875d3c2c50083b565091afd0889
+  sha256: 637b06276bf312e87c87ef70d27ecf7bc82fe8544cb15da0766a73c0a536604a
+  md5: f60b915854ad26ac1febd93efa6e3312
   depends:
   - zig-bzip2 >=1.0.8,<1.0.9.0a0
   - zig-cairo >=1.18.6,<1.19.0a0
@@ -13693,7 +13693,7 @@ packages:
   run_exports:
     weak:
     - zig-imagemagick >=6.9.13.63,<6.10.0a0
-  size: 2471799
+  size: 2471792
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-jq-1.7.1-zig_42f90ee_3.conda
   sha256: 36ce5e519f2587fda00ddd3da7501012900229c45e60a7e527281fbceb70b4b1
@@ -13754,8 +13754,8 @@ packages:
   size: 97494
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libcurl-8.18.0-zig_7d2fdd4_6.conda
-  sha256: de34f852b777c6f0e78fa3fe5e217d9cd204a27e6886bfcac97b8241a3199e65
-  md5: 255e3c3d162da06055f5f505283c5175
+  sha256: 602aa98e5411845fe048580305ac69e91d7355d5d98b0b8d7c015d28819a8821
+  md5: 4d070fa9d3f7372a34a6b6e97b52623e
   depends:
   - zig-brotli >=1.2.0,<1.3.0a0
   - zig-libiconv >=1.18,<2.0a0
@@ -13771,7 +13771,7 @@ packages:
   run_exports:
     weak:
     - zig-libcurl >=8.18.0,<9.0a0
-  size: 672100
+  size: 672124
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libde265-1.1.3-zig_369bd7f_0.conda
   sha256: 0f23c4aea296aa48c2a22aa9dd1a9e54f5bacf9beb410a082a92abadab465aeb
@@ -13812,15 +13812,15 @@ packages:
   size: 895751
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libgifski-1.32.0-zig_aa08b65_1.conda
-  sha256: 6845fbe3752c4a765d27108463c17e543e6c346b0443d89ce36352a55656ad34
-  md5: a0aad1f4277c348f839c51ddf72cea88
+  sha256: 392a347a0e661f4e1111b45c33f54909d0e9c6f5b8f8fcf002de527591104564
+  md5: 2cdbbb31d54f83a5125e21a550afe0d5
   constrains:
   - __glibc >=2.17
   license: AGPL-3.0-or-later
   run_exports:
     weak:
     - zig-libgifski >=1.32.0,<1.33.0a0
-  size: 1438357
+  size: 1438378
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libgit2-1.9.2-zig_0892b09_3.conda
   sha256: bf1262aff296af8d36aa13015b804cc25800ddb9cd46c2fbdef273f59303743d
@@ -13918,15 +13918,15 @@ packages:
   size: 212450
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libpq-16.10-zig_bc817d5_6.conda
-  sha256: b48f78bd08d4bb586a6a38ce6330869b73b64c0d2e56b03b847203b38fe417ff
-  md5: fa66a4a7b9d6641acdb3860ff49e6bb1
+  sha256: 0e7c93fadf506cb9fd57d5b4dc9f4b3189cf253a943eda4af3da7416cde5c01e
+  md5: 4748b6372fb5bf57c463db7c805139c4
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   license: PostgreSQL
   run_exports:
     weak:
     - zig-libpq >=16.10,<17.0a0
-  size: 341260
+  size: 341292
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libpsl-0.21.5-zig_dbb4bd3_4.conda
   sha256: b1ed69422e1eed643b02c48bdaaf6dc83bd459186a10342d7fa5c97ce2769a03
@@ -13955,8 +13955,8 @@ packages:
   size: 601798
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-librsvg-2.62.4-zig_cf49f24_0.conda
-  sha256: b9679c4d1625a510c4f3e7440468f3dbb6aad1c9104b28f6a97efef67b852877
-  md5: 9e6d01f485af6f0004d3e46fb81a96d8
+  sha256: e3702fa4dc5574d3da03229813641b3bd9fe33ac08c294c51a9ca2e23d420105
+  md5: aaa1e660d0f1f5b0338d63a550623027
   depends:
   - zig-cairo >=1.18.6,<1.19.0a0
   - zig-fontconfig >=2.17.1,<2.18.0a0
@@ -13971,7 +13971,7 @@ packages:
   run_exports:
     weak:
     - zig-librsvg >=2.62.4,<2.63.0a0
-  size: 9535831
+  size: 9535832
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-libsodium-1.0.21-zig_f2617c5_3.conda
   sha256: c74bdf52ab78f6c1768d15653f1465c789bb03b413d62dbbdfcdad3809811012
@@ -14096,8 +14096,8 @@ packages:
   size: 138192
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-mariadb-connector-c-3.2.7-zig_0e107a1_4.conda
-  sha256: 56484fd2aa13fdd44253866b3c781bff46970214cd3e7ec16481e2f40df5dfa7
-  md5: 3fa15cf23948d1a492a114527226e834
+  sha256: 56c17ec7b9eb6046cf7d60c7ffaeece6798de4f2a88d30c5e4664d0697b441be
+  md5: b17f43f9cf7a266009e5af77a6ea7c8f
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -14105,7 +14105,7 @@ packages:
   run_exports:
     weak:
     - zig-mariadb-connector-c >=3.2.7,<3.3.0a0
-  size: 329803
+  size: 329806
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-mimalloc-3.4.1-zig_fd58044_3.conda
   sha256: e5e99c1a8815c82c0355c1c42ab86dba712f24e00b70ce67a961d62a83193a25
@@ -14137,8 +14137,8 @@ packages:
   size: 515297
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-netcdf-4.9.2-zig_75a1f66_6.conda
-  sha256: 5ee64d296e2a9969cf1434ad79be318d33165ec717bd403c2615b3e516399b25
-  md5: 500f74ea317f1ccde55cf364c68db94c
+  sha256: c12951086a8496ed4ac9c4250a9f8a1860ffacf8e6142c8dd61b8888a328bfe7
+  md5: 16ec91d291ecba59bdcaac8cfbc25821
   depends:
   - zig-hdf4 >=4.2.15,<4.3.0a0
   - zig-hdf5 >=1.12.1,<1.13.0a0
@@ -14151,7 +14151,7 @@ packages:
   run_exports:
     weak:
     - zig-netcdf >=4.9.2,<4.10.0a0
-  size: 698027
+  size: 698007
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-nghttp2-1.68.0-zig_cb717f6_3.conda
   sha256: 90441437d95c6bc793dcff44255d06f162bbfc30d2a15047b4d977a399bd0b7c
@@ -14172,13 +14172,13 @@ packages:
   size: 355184
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-onetbb-2022.2.0-zig_e54fb55_6.conda
-  sha256: 341852ec170c1a97f674c911998fb39cfa1543fd682fb8e3e02d79ed79b9093a
-  md5: eca24f728a4fc9143f27ffd1bf4b7855
+  sha256: c5e6c6cc98867619e6a10617de1bb314f31f6be43c138fac0e113134d553628a
+  md5: 2327d4c53e306f76c35bff3782128bd3
   license: Apache-2.0
   run_exports:
     weak:
     - zig-onetbb >=2022.2.0,<2022.3.0a0
-  size: 619049
+  size: 619055
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-64/zig-oniguruma-6.9.8-zig_35fa3cf_3.conda
   sha256: b18c01d634e774dae1ea963842a6470bc557b7e64e2c36e061ee0d4d88144ec8
@@ -14524,8 +14524,8 @@ packages:
   size: 59620
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-cairo-1.18.6-zig_68fb49d_4.conda
-  sha256: 97881bd43782fa3f96edeb44a1d7aa49e1a62e714151adf5ad6a6a6e87421093
-  md5: f53f8b16340638ad09518ddebeebd199
+  sha256: 2284480e7bd607789d4f9e2f4a0ef291cf4c431ef35aff6481ecc283b2b79588
+  md5: ad4a86eaaafd916f3e7980c418347e63
   depends:
   - zig-fontconfig >=2.17.1,<2.18.0a0
   - zig-freetype >=2.14.1,<2.15.0a0
@@ -14537,13 +14537,13 @@ packages:
   run_exports:
     weak:
     - zig-cairo >=1.18.6,<1.19.0a0
-  size: 822687
+  size: 822694
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-cmake-4.4.5-zig_799bbe1_2.conda
-  sha256: 4c6d2860ebc28fd0ee296c8a21732946f7d95c687266664621f6f5472c668f1b
-  md5: 447b86d5ce67d6f3491f91ccdc5f5bfc
+  sha256: 3686aca8dec2223be8c66971b365fffd7d593625849fdfcb1ef6e44593388c35
+  md5: c828b3322ce21974280722137ad70ff5
   license: BSD-3-Clause AND 0BSD AND MIT AND Apache-2.0 AND BSD-2-Clause AND ISC AND MPL-2.0 AND Zlib AND bzip2-1.0.6 AND curl AND Unicode-TOU AND LGPL-2.1-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (LGPL-3.0-or-later OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only)
-  size: 8015340
+  size: 8015323
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-expat-2.7.3-zig_494b4bf_4.conda
   sha256: 2a5cdca1c709155ef60ddb95b6c7fb808b5f4f0b25da10f37f26915004a66429
@@ -14687,13 +14687,13 @@ packages:
   size: 260474
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-gsl-2.7.1-zig_4953f74_4.conda
-  sha256: db3748c5c242f30c80ee2f03e2af1987fc229c2747bbaf410082c751f16ac528
-  md5: 805f6c45efaaeea642e4cf82c0d6ea1a
+  sha256: 152c8542558b9026884b0c5a7026ba80f0545e3a9e5274c6f3f82cbb6bbe4f40
+  md5: 639003c7f87cd49d7005a2c3d6b92e34
   license: GPL-3.0-or-later
   run_exports:
     weak:
     - zig-gsl >=2.7.1,<2.8.0a0
-  size: 1383432
+  size: 1383443
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-harfbuzz-12.3.0-zig_eb7f5b1_4.conda
   sha256: 3af913684ec1ae0d5e33814d94b01560bc30702a985a7e9d45308eb2b68c30c2
@@ -14720,8 +14720,8 @@ packages:
   size: 486748
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-hdf5-1.12.1-zig_3e46e45_4.conda
-  sha256: 485401902fb0eef66d30a15fbfee74578532e7242ecb6d6a45c809643a6bee88
-  md5: 2ed4340bec2f18fd535840d7aed4b6b5
+  sha256: 584bc290d7d85b00701cef9ea718520bf02185f125ae25a34505b3fa3d4e974f
+  md5: 059a44ac9be6fec3695fbe26fb907f19
   depends:
   - zig-libaec >=1.0.6,<2.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -14729,7 +14729,7 @@ packages:
   run_exports:
     weak:
     - zig-hdf5 >=1.12.1,<1.13.0a0
-  size: 2252363
+  size: 2252385
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-hiredis-1.3.0-zig_953a54f_3.conda
   sha256: e1570d3a69fc64db16a286beeb56edd3d7ea1dfe74dc6ceb5577f011cf846ff9
@@ -14752,8 +14752,8 @@ packages:
   size: 12801474
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-imagemagick-6.9.13.63-zig_dc6df3f_1.conda
-  sha256: e8f2e46767d145364054d0c80d824abed013e766452b4ec9f7342ca2fbac664d
-  md5: 3c156ea681792fec67dcbbe5e6274141
+  sha256: 4b0f68607bba83eda905c0c9451d543d49f8e3205c792a3bbc681d9c5927e71a
+  md5: 7ae9c2c9e2cc745a236593ef1423d377
   depends:
   - zig-bzip2 >=1.0.8,<1.0.9.0a0
   - zig-cairo >=1.18.6,<1.19.0a0
@@ -14778,7 +14778,7 @@ packages:
   run_exports:
     weak:
     - zig-imagemagick >=6.9.13.63,<6.10.0a0
-  size: 2360222
+  size: 2360203
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-jq-1.7.1-zig_9ee0737_3.conda
   sha256: 62e705deb0d1799620b01f95ebac19a6dab5fec8fba8437175b460d33de0979e
@@ -14839,8 +14839,8 @@ packages:
   size: 95743
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libcurl-8.18.0-zig_74a8d43_6.conda
-  sha256: a5f68a0385074d96cf8ab307e0822baf9f66c57fb3af7d1e7d4e9f0ebdaf530b
-  md5: e24662e03606c449e6ce1085e2e17f5c
+  sha256: 2ce47a64cde72dc09feb7cb98c5389207ef5db35165e7514452da91f458933e4
+  md5: 909423fcee4e96e4bbe81c1d2e5d1375
   depends:
   - zig-brotli >=1.2.0,<1.3.0a0
   - zig-libiconv >=1.18,<2.0a0
@@ -14856,7 +14856,7 @@ packages:
   run_exports:
     weak:
     - zig-libcurl >=8.18.0,<9.0a0
-  size: 660900
+  size: 660929
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libde265-1.1.3-zig_ae754b1_0.conda
   sha256: 743ab35061e822078e41b51f24465cbed216aa49048bbcea4f61767bcb2d3dcf
@@ -14897,15 +14897,15 @@ packages:
   size: 805660
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libgifski-1.32.0-zig_e96c1d1_1.conda
-  sha256: 21c84337c28a099ec2acfacc26d96434cbd3aec0ea78af43dfefc76b0e75a2c2
-  md5: 54ff01112116295689b862e88b62c737
+  sha256: 024be533aaeb3d285dd1dc3038256fad833670f8e3fcd6d9c23d2ad0200ffb72
+  md5: e2489689906e097ffb17aed3f18b29a5
   constrains:
   - __glibc >=2.17
   license: AGPL-3.0-or-later
   run_exports:
     weak:
     - zig-libgifski >=1.32.0,<1.33.0a0
-  size: 1374414
+  size: 1374324
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libgit2-1.9.2-zig_75d05fb_3.conda
   sha256: cf254e8eab871f31b15f67586ba0f5af6c03a79fa0b9d5ee7edd9f1c052124d7
@@ -15003,15 +15003,15 @@ packages:
   size: 200491
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libpq-16.10-zig_c787558_6.conda
-  sha256: c9400df9a9e0b3bd4e212d59f4f9938452731745d2e9c47bc457a9b9566dcdaa
-  md5: ed2a6e4faf02b444f54757313b1d38fb
+  sha256: 7d93b6da501ac0cade36977e33bc931cd70686b7ef0c83ad41358ce32ca70f56
+  md5: f04963f566fd829e83f6b99da854843a
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   license: PostgreSQL
   run_exports:
     weak:
     - zig-libpq >=16.10,<17.0a0
-  size: 330583
+  size: 330624
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libpsl-0.21.5-zig_13e06e4_4.conda
   sha256: acf9574508954f2070f90ec9c7c1d7de0d366c9b51ce32d11d81ae595627e2a6
@@ -15040,8 +15040,8 @@ packages:
   size: 572307
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-librsvg-2.62.4-zig_f03567d_0.conda
-  sha256: 063e8da6d0c2e176951376732c1aa419c3e6cd34bf974450d18e0eca5ffa5200
-  md5: 6f39b44a6d501b0fdbaeb420541ecb9b
+  sha256: 98f4f44d5e224e67d085e0b70ea0907de00c7fa4c3b8257516a5019f3a8fb755
+  md5: f0b6c327ad97e8cb19500723afda30bf
   depends:
   - zig-cairo >=1.18.6,<1.19.0a0
   - zig-fontconfig >=2.17.1,<2.18.0a0
@@ -15056,7 +15056,7 @@ packages:
   run_exports:
     weak:
     - zig-librsvg >=2.62.4,<2.63.0a0
-  size: 9025382
+  size: 9025493
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-libsodium-1.0.21-zig_e0b1e4c_3.conda
   sha256: b58df7784a07eda89bf62624bb44aef4be464992cee56c6fa0e036b54cde15ce
@@ -15181,8 +15181,8 @@ packages:
   size: 120687
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-mariadb-connector-c-3.2.7-zig_f3a9282_4.conda
-  sha256: 78cfe8a1a0c9e956a01976f5cf44627ed1014cea3ba55b2fbd4c844c2981508a
-  md5: 62046d79eea0d1b2aee00b3ab5aba238
+  sha256: 60ef75c3e7d33d213caf2395e9d3f7aa2aa39112140aa9c056ed3e79b128bd9e
+  md5: 589454325adc70ecf74c943639c86860
   depends:
   - zig-openssl >=3.6.0,<3.7.0a0
   - zig-zlib >=1.3.1,<1.4.0a0
@@ -15190,7 +15190,7 @@ packages:
   run_exports:
     weak:
     - zig-mariadb-connector-c >=3.2.7,<3.3.0a0
-  size: 315818
+  size: 315825
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-mimalloc-3.4.1-zig_b35f59e_3.conda
   sha256: 888ac07276bda0475832774ef8d52426e8bf852bfdd6ce5ed609c5f7c83e0e80
@@ -15222,8 +15222,8 @@ packages:
   size: 492659
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-netcdf-4.9.2-zig_932ddab_6.conda
-  sha256: 1bbeb7af64011fb23f8d92646324274fef24a7ddb432d29b0172afb75cb8025c
-  md5: a789148632bac5b70bf54c9f3be7b74e
+  sha256: 96c1fa1a6abf95db0a034ab480fa5e8203f6314171583d0a398f26dea10b6ddc
+  md5: f67f6f8beffb5ffa38a5c630dc755edb
   depends:
   - zig-hdf4 >=4.2.15,<4.3.0a0
   - zig-hdf5 >=1.12.1,<1.13.0a0
@@ -15236,7 +15236,7 @@ packages:
   run_exports:
     weak:
     - zig-netcdf >=4.9.2,<4.10.0a0
-  size: 641464
+  size: 641433
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-nghttp2-1.68.0-zig_bdc7d99_3.conda
   sha256: d300fb5bc83e62ae438a22bc810f02ae5fa8747bc01257a16040c14adea7b278
@@ -15257,13 +15257,13 @@ packages:
   size: 305338
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-onetbb-2022.2.0-zig_09dcb2f_6.conda
-  sha256: 376a8080b2d80eac6b342667e919a1339c4dfb7041cf179c0653b392f80ab42c
-  md5: 03a36833b62107c94fc842e78face26f
+  sha256: a38ae621991f719dbc1f6ef86a23637f3d38607473756d9361d66e05498b7fc5
+  md5: 9b6e015ab982dbc74f924e3a0479c0fd
   license: Apache-2.0
   run_exports:
     weak:
     - zig-onetbb >=2022.2.0,<2022.3.0a0
-  size: 573740
+  size: 573761
   timestamp: 1700000000000
 - conda: https://prefix.dev/universe/win-arm64/zig-oniguruma-6.9.8-zig_316c8fc_3.conda
   sha256: c6f577e286695a300330e99de28ee0ea7e76ad49f70be268c464d7bd3cbe1536
