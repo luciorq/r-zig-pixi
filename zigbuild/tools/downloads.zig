@@ -45,6 +45,24 @@ pub const Bundle = struct {
     zig: []const u8,
     /// the package's own Windows system libraries (its Makevars.ucrt), kept
     system_libs: []const u8,
+    /// the make target whose recipe downloads: the order-only `$(RWINLIB)`
+    /// (curl, gert, magick, ssh: it becomes `mkdir -p`), or a phony one
+    /// (`winlibs`: redux and tfevents, whose paths are fixed
+    /// ../windows/<lib> ones and need no directory)
+    target: []const u8 = "$(RWINLIB)",
+    /// recipe lines after the module check, for a phony target that also
+    /// did other work (tfevents: protoc over its .proto files)
+    recipe: []const []const u8 = &.{},
+    /// make lines after the recipe (tfevents: `.NOTPARALLEL:`. Its
+    /// objects are compiled from sources winlibs generates, which make
+    /// cannot see when it looks for their rules under -j: its own
+    /// `all: clean winlibs` builds only in order, as Rtools' serial make
+    /// does; delta win2025 run b19w2: with prerequisite rules the
+    /// objects were never compiled)
+    rules: []const []const u8 = &.{},
+    /// more flags for PKG_CPPFLAGS (redux includes <hiredis.h>, which
+    /// zig-hiredis has in include/hiredis)
+    extra_cflags: []const u8 = "",
 };
 
 /// CRAN's packages as of 2026-12-19 (curl 8.3.0, gert, magick 2.9.1:
@@ -53,6 +71,27 @@ pub const bundles = [_]Bundle{
     .{ .package = "curl", .modules = "libcurl", .zig = "zig-libcurl", .system_libs = "-lwinhttp -lgdi32 -lws2_32 -lcrypt32 -lbcrypt -lwldap32" },
     .{ .package = "gert", .modules = "libgit2", .zig = "zig-libgit2", .system_libs = "-lwinhttp -lws2_32 -lcrypt32 -lole32 -lrpcrt4 -lsecur32" },
     .{ .package = "magick", .modules = "Magick++-6.Q16", .zig = "zig-imagemagick", .system_libs = "-lusp10 -liphlpapi -lgdiplus -lgdi32 -lole32 -ldnsapi -lmsimg32 -lws2_32 -luserenv -lbcrypt -lurlmon -lrpcrt4 -lshlwapi -luuid -lntdll" },
+    // From the just-works lane's inventory of every compiled CRAN package
+    // (2026-12-19, nd93 downloads-inventory.md): Windows packages that
+    // always download and whose library zig-* has. ssh 0.9.x; redux and
+    // tfevents with a phony `winlibs` target. (RDieHarder is not one: on
+    // R >= 4.2 its configure.win runs ./configure, which needs gsl-config,
+    // and writes the Makevars.ucrt R reads; its download is never used.)
+    // rsvg 2.7: r-windows' librsvg bundle; zig-librsvg (libs D319) is
+    // librsvg's Rust code with its C dependencies as zig-* packages
+    // (librsvg-2.0.pc); rsvg calls no gdk-pixbuf function.
+    .{ .package = "rsvg", .modules = "librsvg-2.0", .zig = "zig-librsvg", .system_libs = "-ldwrite -lusp10 -liphlpapi -lgdiplus -lgdi32 -lole32 -ldnsapi -lws2_32 -luserenv -lrpcrt4 -lbcrypt -lshlwapi -luuid -lmsimg32 -lntdll" },
+    .{ .package = "ssh", .modules = "libssh", .zig = "zig-libssh", .system_libs = "-lws2_32 -lgdi32 -lcrypt32 -liphlpapi" },
+    .{ .package = "redux", .modules = "hiredis", .zig = "zig-hiredis", .system_libs = "-lws2_32", .target = "winlibs", .extra_cflags = "-I$(shell pkg-config --variable=includedir hiredis)/hiredis" },
+    .{ .package = "tfevents", .modules = "protobuf", .zig = "zig-protobuf", .system_libs = "", .target = "winlibs", .recipe = &.{
+        "mkdir -p generated",
+        "find proto -name '*.proto' -exec protoc -I proto --cpp_out=generated {} \\;",
+    }, .rules = &.{".NOTPARALLEL:"} },
+    // gifski 1.32: with no cargo on PATH (or FORCE_STATIC_GIFSKI) its
+    // configure.ucrt removes Makevars.ucrt, and Makevars.win downloads
+    // r-windows' gifski bundle; libs-zig-pixi's zig-libgifski is that
+    // static library (gifski.pc from rustc's native-static-libs note).
+    .{ .package = "gifski", .modules = "gifski", .zig = "zig-libgifski", .system_libs = "-lws2_32 -ladvapi32 -luserenv -ldbghelp -lbcrypt -lntdll", .target = "winlibs" },
 };
 
 /// A Windows package whose Makevars.win downloads a prebuilt program into
@@ -105,6 +144,17 @@ pub const prebuilt = [_][]const u8{
     "https://github.com/rwinlib/",
     "https://github.com/jeroen/build-v8-static/",
     "https://autobrew.github.io/",
+    // the just-works inventory, 2026-12-19: macOS autobrew bundles,
+    // TileDB's and Bloomberg's prebuilt libraries, RcppCWB's static glib,
+    // and the linux scripts of gert, magick and curl (taken only when
+    // pkg-config finds nothing, or for magick when $CXX names clang)
+    "https://github.com/autobrew/bundler/releases/download/",
+    "https://github.com/TileDB-Inc/TileDB/releases/download/",
+    "https://github.com/Rblp/blp/raw/",
+    "https://github.com/PolMine/libglib/",
+    "https://r-lib.github.io/gert/",
+    "https://github.com/ropensci/magick/releases/download/",
+    "https://github.com/jeroen/curl/releases/download/",
 };
 
 /// The lines of Makevars.site for `bundles`, after its CARGO_LINKER line.
@@ -113,18 +163,22 @@ pub fn windowsSite(a: mem.Allocator) ![]u8 {
     const w = &out.writer;
     try w.writeAll("## r-zig: packages that download a prebuilt Windows bundle (tools/winlibs.R) take zig-* libraries (zigbuild/tools/downloads.zig).\n");
     for (bundles) |x| {
+        const order_only = mem.eql(u8, x.target, "$(RWINLIB)");
+        try w.print("ifeq ($(R_PACKAGE_NAME),{s})\n", .{x.package});
+        if (order_only) try w.writeAll("ifdef RWINLIB\n");
         try w.print(
-            \\ifeq ($(R_PACKAGE_NAME),{[p]s})
-            \\ifdef RWINLIB
-            \\$(RWINLIB):
+            \\{[t]s}:
             \\{[tab]s}@pkg-config --exists {[m]s} || {{ echo "r-zig: {[p]s} links {[m]s}, which {[z]s} provides and this R does not find (pkg-config {[m]s}): add {[z]s} to R's env, or name an env that has it in R_ZIG_EXTRA_ENV; r-zig does not download prebuilt libraries" >&2; exit 1; }}
-            \\{[tab]s}@mkdir -p $@
-            \\endif
-            \\PKG_CPPFLAGS += $(shell pkg-config --cflags {[m]s})
-            \\PKG_LIBS = $(shell pkg-config --static --libs {[m]s}) {[s]s}
-            \\endif
             \\
-        , .{ .p = x.package, .m = x.modules, .z = x.zig, .s = x.system_libs, .tab = "\t" });
+        , .{ .t = x.target, .p = x.package, .m = x.modules, .z = x.zig, .tab = "\t" });
+        if (order_only) try w.writeAll("\t@mkdir -p $@\nendif\n");
+        for (x.recipe) |line| try w.print("\t{s}\n", .{line});
+        for (x.rules) |line| try w.print("{s}\n", .{line});
+        try w.print("PKG_CPPFLAGS += $(shell pkg-config --cflags {s})", .{x.modules});
+        if (x.extra_cflags.len > 0) try w.print(" {s}", .{x.extra_cflags});
+        try w.print("\nPKG_LIBS = $(shell pkg-config --static --libs {s})", .{x.modules});
+        if (x.system_libs.len > 0) try w.print(" {s}", .{x.system_libs});
+        try w.writeAll("\nendif\n");
     }
     for (programs) |x| {
         try w.print(
@@ -167,8 +221,16 @@ test "Makevars.site: one guarded block per bundle package, the recipe that repla
         defer testing.allocator.free(head);
         try testing.expectEqual(@as(usize, 1), mem.count(u8, s, head));
     }
-    try testing.expectEqual(bundles.len, mem.count(u8, s, "ifdef RWINLIB\n$(RWINLIB):\n\t@pkg-config --exists "));
-    try testing.expectEqual(bundles.len, mem.count(u8, s, "\t@mkdir -p $@\nendif\n"));
+    var order_only: usize = 0;
+    for (bundles) |x| order_only += @intFromBool(mem.eql(u8, x.target, "$(RWINLIB)"));
+    try testing.expectEqual(order_only, mem.count(u8, s, "ifdef RWINLIB\n$(RWINLIB):\n\t@pkg-config --exists "));
+    try testing.expectEqual(order_only, mem.count(u8, s, "\t@mkdir -p $@\nendif\n"));
+    // the phony-target packages: their `winlibs` recipe checks the module and
+    // runs their own extra lines; no directory
+    try testing.expect(mem.indexOf(u8, s, "ifeq ($(R_PACKAGE_NAME),redux)\nwinlibs:\n\t@pkg-config --exists hiredis || ") != null);
+    try testing.expect(mem.indexOf(u8, s, "\tmkdir -p generated\n\tfind proto -name '*.proto' -exec protoc -I proto --cpp_out=generated {} \\;\n") != null);
+    try testing.expect(mem.indexOf(u8, s, "--cpp_out=generated {} \\;\n.NOTPARALLEL:\nPKG_CPPFLAGS += $(shell pkg-config --cflags protobuf)\n") != null);
+    try testing.expect(mem.indexOf(u8, s, "PKG_CPPFLAGS += $(shell pkg-config --cflags hiredis) -I$(shell pkg-config --variable=includedir hiredis)/hiredis\n") != null);
     // $(shell) only in recursive assignments (rzig's R CMD config expands
     // no assignment it is not asked for, and no recipe)
     var lines = mem.splitScalar(u8, s, '\n');

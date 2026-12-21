@@ -100,15 +100,19 @@ pub fn coreRewrite(ctx: *Ctx, lang: Lang, args: Args, facts: core.Facts) !core.R
         .c => .cc,
         .cxx => .cxx,
     };
-    // the core's triple, from the core's own table (its zig-libs name:
-    // the OS its rules go by; rzig's -target, target.zig, says more, and
-    // macOS's "native" would be the host's). wasm64 has a record there
-    // before rzig has a row (S11-D17)
+    return core.rewrite(a, tool, coreTriple(ctx), env.items, facts, args);
+}
+
+/// R's target as the core's rules take it (coreRewrite, rust.linkWords):
+/// the core's own table's zig-libs name, the OS its rules go by. rzig's
+/// -target (target.zig) says more, and macOS's "native" would be the
+/// host's. wasm64 has a record there before rzig has a row (S11-D17).
+/// "unknown-other" for a target the table does not have.
+pub fn coreTriple(ctx: *const Ctx) []const u8 {
     const os = std.meta.stringToEnum(core.targets.Os, @tagName(ctx.target.os));
     const cpu = std.meta.stringToEnum(core.targets.Cpu, @tagName(ctx.target.arch));
     const rec = if (os != null and cpu != null) core.targets.findOs(os.?, cpu.?) else null;
-    const triple = if (rec) |r| r.zig_libs else "unknown-other";
-    return core.rewrite(a, tool, triple, env.items, facts, args);
+    return if (rec) |r| r.zig_libs else "unknown-other";
 }
 
 /// The variables a core rule sets, into the command's environment, named
@@ -448,25 +452,30 @@ const cpu_flag = "-mcpu=baseline";
 /// installs `rzig` only; final review RZ-7). A compile or link in the
 /// same command does not run: clang prints and stops there too.
 pub fn progName(ctx: *Ctx, caller: Args) !?[]const u8 {
-    var i: usize = 0;
-    while (i < caller.len) : (i += 1) {
-        const x = caller[i];
-        const tool = cmdline.flagValue(x, "--print-prog-name=") orelse cmdline.flagValue(x, "-print-prog-name=") orelse
-            if ((mem.eql(u8, x, "--print-prog-name") or mem.eql(u8, x, "-print-prog-name")) and i + 1 < caller.len) caller[i + 1] else continue;
-        if (mem.eql(u8, tool, "ld")) return "ld";
-        const windows_binutils = [_][]const u8{ "nm", "objdump", "strip", "dlltool", "windres", "as" };
-        const own: []const u8 = if (mem.eql(u8, tool, "ar"))
-            (if (ctx.host == .windows) "ar.exe" else "zig-ar")
-        else if (mem.eql(u8, tool, "ranlib"))
-            (if (ctx.host == .windows) "ranlib.exe" else "zig-ranlib")
-        else for (windows_binutils) |n| {
-            if (ctx.host == .windows and mem.eql(u8, tool, n)) break try ctx.fmt("{s}.exe", .{n});
-        } else return null;
-        const dir = environment.toolchain(ctx) orelse return null;
-        const path = try ctx.fmt("{s}/{s}", .{ dir, own });
-        return if (ctx.isFile(path)) path else null;
-    }
-    return null;
+    // the question: zig-toolchain-core's rust_words.progNameAsked; the
+    // answer: rust_words.progName from the tools whose files are there
+    const rw = core.rust_words;
+    const tool = rw.progNameAsked(caller) orelse return null;
+    var tools: rw.ProgTools = .{};
+    const windows_binutils = [_][]const u8{ "nm", "objdump", "strip", "dlltool", "windres", "as" };
+    const own: ?[]const u8 = if (mem.eql(u8, tool, "ar"))
+        (if (ctx.host == .windows) "ar.exe" else "zig-ar")
+    else if (mem.eql(u8, tool, "ranlib"))
+        (if (ctx.host == .windows) "ranlib.exe" else "zig-ranlib")
+    else for (windows_binutils) |n| {
+        if (ctx.host == .windows and mem.eql(u8, tool, n)) break try ctx.fmt("{s}.exe", .{n});
+    } else null;
+    if (own) |o| if (environment.toolchain(ctx)) |dir| {
+        const path = try ctx.fmt("{s}/{s}", .{ dir, o });
+        if (ctx.isFile(path)) {
+            if (mem.eql(u8, tool, "ar")) {
+                tools.ar = path;
+            } else if (mem.eql(u8, tool, "ranlib")) {
+                tools.ranlib = path;
+            } else tools.other = try ctx.arena.dupe([2][]const u8, &.{.{ tool, path }});
+        }
+    };
+    return rw.progName(caller, tools);
 }
 
 /// The caller's -mtune=<cpu>, dropped. zig cc reads it as the CPU to

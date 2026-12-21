@@ -129,7 +129,8 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
 /// (clear_cache.zig). aarch64 Windows needs no CFG object: clang's ARM64
 /// CFG calls only __guard_check_icall_fptr, and zig's libmingw32 defines
 /// it there (link-objects-test.sh). None on macOS, which needs none. Each is compiled
-/// from objects/<name>.zig with the zig that runs this build, for the
+/// from objects/<name>.zig (dso_fini.o from zig-toolchain-core's
+/// src/shim/dso_fini.zig, `dso_fini_shim`) with the zig that runs this build, for the
 /// baseline CPU, ReleaseSmall and stripped: no debug information, so no
 /// build path (C compiled for Windows carries CodeView's object-name
 /// record, the build machine's path, even at -g0; chore-release-11).
@@ -137,6 +138,9 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
 /// tree hash beside it: zigbuild/vendor/zig-toolchain-core.txt), from
 /// rzig's directory.
 pub const setjmp_shim = "../../vendor/zig-toolchain-core/src/shim/setjmp.zig";
+/// zig-toolchain-core's finalization object for linux shared libraries
+/// (dso_fini.zig), in the same vendored copy, from rzig's directory.
+pub const dso_fini_shim = "../../vendor/zig-toolchain-core/src/shim/dso_fini.zig";
 
 pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget) ?LinkObject {
     const t = target.result;
@@ -154,7 +158,7 @@ pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Reso
         std.debug.panic("rzig: link object target {s}: {t}", .{ triple, e });
     const resolved = b.resolveTargetQuery(query);
     const mod = b.createModule(.{
-        .root_source_file = dir.path(b, b.fmt("objects/{s}.zig", .{stem})),
+        .root_source_file = dir.path(b, if (t.os.tag == .linux) dso_fini_shim else b.fmt("objects/{s}.zig", .{stem})),
         .target = resolved,
         .optimize = .ReleaseSmall,
         .strip = true,

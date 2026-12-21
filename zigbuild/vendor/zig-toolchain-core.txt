@@ -1,5 +1,5 @@
-zig-toolchain-core, vendored unchanged (register S-2).
-tag: v0.5.1
-commit: 5e96d497ae653da1f39325c7daf695f577db2526
-tree-hash: 9f02140d3600cd87618300f1d4803b4044d5def2c2890f8423cc8f982925f231
+zig-toolchain-core v0.6.0: main after PR #15 (rule group M-22, rust_words) plus two follow-up commits (nativeStaticLibs; the dso_fini shim), the tag on the second (register S-2).
+tag: v0.6.0
+commit: 502383693c1e11bc6581a2304bd8d92a0a8b6570
+tree-hash: 4e8141e8964a548b4754d753fd2e9a8cb1fe2d4b64f9c64d1be8554d9bb493e3
 check: zig run zig-toolchain-core/tools/tree-hash.zig -- zig-toolchain-core

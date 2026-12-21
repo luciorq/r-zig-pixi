@@ -27,6 +27,9 @@ pub const Spec = struct {
         changed: ?conda.Changed = null,
         /// An archive linked into the program `to` (conda.Copy.linked).
         linked: bool = false,
+        /// With linked: a package `to` was linked from, not a file
+        /// (conda.Copy.package; zig-cmake's LINKED list).
+        package: ?conda.Package = null,
         built: ?u32 = null,
     };
 };
@@ -55,7 +58,7 @@ pub fn main(init: std.process.Init) !void {
             std.crypto.hash.sha2.Sha256.hash(data, &d, .{});
             sha = try arena.dupe(u8, &std.fmt.bytesToHex(d, .lower));
         }
-        out.* = .{ .record = &spec.records[c.record], .from = c.from, .to = c.to, .sha256 = sha, .changed = c.changed, .linked = c.linked };
+        out.* = .{ .record = &spec.records[c.record], .from = c.from, .to = c.to, .sha256 = sha, .changed = c.changed, .linked = c.linked, .package = c.package };
     }
     var w: std.Io.Writer.Allocating = .init(arena);
     try conda.writeSources(arena, &w.writer, copies);

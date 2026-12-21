@@ -25,9 +25,10 @@
 #   - copies: every other file is the target of a `file:` line of
 #     SOURCES, with the sha256 that line gives (the package's: conda-meta's
 #     paths_data; the wheel's RECORD), and every such target is there;
-#     cmake/'s SOURCES also has a `linked:` line per static archive of
-#     the zig-* packages cmake was linked from (zig-cmake's dependencies),
-#     each naming bin/cmake, and so their blocks and LICENSES/;
+#     cmake/'s SOURCES also has, in zig-cmake's block, a `linked:` line
+#     per zig-* package cmake was linked from (zig-cmake's LINKED list),
+#     each naming bin/cmake, and each has its licence texts in
+#     LICENSES/zig-cmake/linked-licenses/<package>/;
 #   - build paths: SOURCES and LICENSES name none of the checkout, the
 #     tree's own place, zig's caches, the env or $HOME (verify-tree.sh's
 #     list), and neither do make, zip, busybox and pkgconf, which r-zig
@@ -634,27 +635,39 @@ echo "== flang verified: ${flang_exe#"$TREE"/} $got, the flang-zig version SOURC
 # runs, says the version SOURCES records for it, and finds its modules at
 # ../share/cmake-<major>.<minor> (--system-information would configure a
 # project; this asks only where its root is). It is static: SOURCES has
-# the archives of the packages it was linked from as `linked:` lines,
-# each naming it (the records check above holds every block to its
-# LICENSES/). Standalone only, as zig/.
+# the packages it was linked from (zig-cmake's LINKED list, libs D317) as
+# `linked: <package> <version> <build> -> bin/cmake` lines in zig-cmake's
+# block, each with its licence texts in
+# LICENSES/zig-cmake/linked-licenses/<package>/ (zig-cmake's own texts,
+# which the records check above holds to its block). Standalone only, as
+# zig/.
 [ -x "$cmake_exe" ] || { echo "error: ${cmake_exe#"$TREE"/} is missing (the extras group's cmake)" >&2; exit 1; }
 want="$(awk '{ sub(/\r$/, "") } $1 == "package:" { p = $2 } p == "zig-cmake" && $1 == "version:" && v == "" { v = $2 } END { print v }' "$TREE/$tc/cmake/SOURCES")"
 got="$("$cmake_exe" --version 2>&1 | tr -d '\r' | sed -n '1s/^cmake version //p')" || true
 [ -n "$want" ] && [ "$got" = "$want" ] ||
   { echo "error: ${cmake_exe#"$TREE"/} says '$got', SOURCES records zig-cmake '${want:-(none)}'" >&2; exit 1; }
 cmake_rel="${cmake_exe#"$TREE/$tc/cmake/"}"
+cmake_lic="$TREE/$tc/cmake/LICENSES/zig-cmake/linked-licenses"
 n_linked="$(tr -d '\r' < "$TREE/$tc/cmake/SOURCES" | awk -v to="$cmake_rel" '
+  $1 == "package:" { p = $2 }
   $1 != "linked:" { next }
-  NF != 5 || $3 != "->" || $4 != to || $2 !~ /[.]a$/ || length($5) != 64 || $5 ~ /[^0-9a-f]/ { print "BAD " NR ": " $0; next }
-  { n++ }
+  p != "zig-cmake" || NF != 6 || $5 != "->" || $6 != to || $2 ~ /[\/]/ { print "BAD " NR ": " $0; next }
+  { print "PKG " $2; n++ }
   END { print n + 0 }')"
 case "$n_linked" in
-  *BAD*) echo "error: cmake/SOURCES' linked: lines (<archive> -> $cmake_rel <sha256>):" >&2; printf '%s\n' "$n_linked" | grep '^BAD' >&2; exit 1 ;;
-  0) echo "error: cmake/SOURCES has no linked: line: $cmake_rel is static, and the packages it was linked from are not recorded" >&2; exit 1 ;;
+  *BAD*) echo "error: cmake/SOURCES' linked: lines (<package> <version> <build> -> $cmake_rel, in zig-cmake's block):" >&2; printf '%s\n' "$n_linked" | grep '^BAD' >&2; exit 1 ;;
 esac
+bad=""
+while IFS= read -r p; do
+  [ -n "$(find "$cmake_lic/$p" ! -type d 2> /dev/null | head -1)" ] || bad="$bad
+  cmake/LICENSES/zig-cmake/linked-licenses/$p/ (missing or empty)"
+done < <(printf '%s\n' "$n_linked" | sed -n 's/^PKG //p')
+[ -z "$bad" ] || { echo "error: cmake/SOURCES' linked: packages with no licence texts:$bad" >&2; exit 1; }
+n_linked="$(printf '%s\n' "$n_linked" | tail -1)"
+[ "$n_linked" != 0 ] || { echo "error: cmake/SOURCES has no linked: line: $cmake_rel is static, and the packages it was linked from are not recorded" >&2; exit 1; }
 printf 'message("${CMAKE_ROOT}")\n' > "$WORK/root.cmake"
 root="$(cd "$WORK" && "$cmake_exe" -P root.cmake 2>&1 | tr -d '\r')" || true
 [ -f "$root/Modules/CMakeDetermineCCompiler.cmake" ] ||
   { echo "error: ${cmake_exe#"$TREE"/}'s CMAKE_ROOT is '$root', which holds no Modules/CMakeDetermineCCompiler.cmake" >&2; exit 1; }
-echo "== cmake verified: ${cmake_exe#"$TREE"/} $got, the zig-cmake version SOURCES records; its modules at ${root#"$TREE"/}; $n_linked archives linked in, each in its package's block"
+echo "== cmake verified: ${cmake_exe#"$TREE"/} $got, the zig-cmake version SOURCES records; its modules at ${root#"$TREE"/}; $n_linked packages linked in, each with its licence texts"
 echo "== toolchain tree verified ($OS)"

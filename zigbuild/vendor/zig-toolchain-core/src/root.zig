@@ -44,6 +44,9 @@ pub const address_space = @import("address_space.zig");
 
 pub const query_words = @import("query_words.zig");
 
+/// Rule group M-22: rustc's, cargo's and cc-rs's words, before `rewrite`.
+pub const rust_words = @import("rust_words.zig");
+
 test {
     std.testing.refAllDecls(@This());
     _ = entry;

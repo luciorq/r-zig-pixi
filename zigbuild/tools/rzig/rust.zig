@@ -10,101 +10,73 @@
 //! package's shared object (the crate's static library in PKG_LIBS) was
 //! always rzig's. This file takes what zig cannot from those callers.
 //!
-//! Every OS:
-//!   - cc-rs gives a compiler it detects as clang (zig cc is one to it)
-//!     `--target=<LLVM triple>`, from its own table:
-//!     x86_64-unknown-linux-gnu, arm64-apple-macosx, x86_64-pc-windows-gnu
-//!     (gnullvm's too). zig reads the triple as its own <arch>-<os>-<abi>
-//!     and stops: "unable to parse target query
-//!     'x86_64-unknown-linux-gnu': UnknownOperatingSystem" (tok's esaxx
-//!     and oniguruma on delta, 2026-11-30), "unknown architecture:
-//!     'arm64'" (omicron, the same day). rzig puts R's own -target first
-//!     (target.zig), so a triple that names R's platform is dropped; one
-//!     that names another platform stops the command with a message (R's
-//!     packages are built for R's platform; zig could not have parsed the
-//!     triple either). A triple of four words is LLVM's whatever its vendor
-//!     (conda-forge's x86_64-conda-linux-gnu, a distribution's
-//!     x86_64-redhat-linux-gnu): no zig target query has four. The words
-//!     after -Xlinker, -Xclang and the other -X<tool> options are that
-//!     tool's, never the driver's -target or -arch (final review RZ-3,
-//!     RZ-6). tok and string2path ask for x86_64-pc-windows-gnu
-//!     on Windows on ARM too (b15-langs F29), and stop at cc-rs's first
-//!     compile, not at R's link. Any other -target (zig's own spelling,
-//!     x86_64-windows-msvc) is the caller's, as before: zig takes the last.
-//!   - `-Wl,-O<n>` (rustc at opt-level 2 and 3): zig takes it and warns
-//!     "ignoring deprecated linker optimization setting" (zig 0.17.1
-//!     main.zig), which rustc 1.100 shows as a warning; dropped, as
-//!     cargo-zigbuild does.
-//!   - rustc's response file (`@<tmpdir>/linker-arguments`, when the link
-//!     line is too long to start; Windows' limit is 32,767 characters):
-//!     one argument per line, `\` and space escaped with `\`. zig reads
-//!     response files with Windows' rules (`\` literal unless before a
-//!     quote), so `C:\\x` stays doubled and an escaped space splits a
-//!     word, and rzig's rules would not see the words inside. rzig reads
-//!     it as rustc wrote it, applies every rule, and hands zig the result
-//!     in a response file of its own beside rustc's (rustc removes its
-//!     tmpdir after the link), as cargo-zigbuild does; a path with a `'`,
-//!     which zig's reader cannot give back, relative to the directory zig
-//!     runs in (repack). Seen on kappa: a long cdylib link, both rustup
-//!     hosts, both zigs (b15-langs F25).
+//! The rules that are general for any wrapper that is cargo's linker and
+//! cc-rs's compiler are zig-toolchain-core's rust_words (register M-22),
+//! with their evidence: the classification of cc-rs's `--target=<LLVM
+//! triple>` and rustc's `-arch` (the words after -Xlinker, -Xclang and
+//! the other -X<tool> options are that tool's: final review RZ-3, RZ-6),
+//! rustc's link words zig cannot take (`-Wl,-O<n>`, linux-aarch64's
+//! `-Wl,--fix-cortex-a53-843419`, final review RZ-5; Windows' -lmsvcrt,
+//! -l:libpthread.a, the unwinder names as one -lunwind, -nolibc,
+//! -Wl,--disable-auto-image-base and `-Wl,<tmp>/list.def`, b15-langs F16,
+//! F17) and the words of rustc's response file. This file keeps what is
+//! R's:
 //!
-//! macOS: rustc links with `-arch <arm64|x86_64>`. zig ignores it on a
-//! link, but on a compile clang's driver lets -arch override the target's
-//! arch, so rzig drops an -arch of R's arch and stops at another (a
-//! universal or Rosetta-crossed build). Its `-mmacosx-version-min=` zig
-//! ignores on a link: rzig's target says R's floor (darwin.zig), so a
-//! build script, a proc-macro and a cdylib get minos 13.0 as packages do,
-//! and R's environment sets MACOSX_DEPLOYMENT_TARGET to the same for
-//! rustc's own objects and cc-rs's flags (b15-langs F3, F6). Its other
-//! words (`-nodefaultlibs -lSystem -lm`, `-Wl,-dead_strip`, `-dynamiclib`,
+//! R's platform only. rzig puts R's own -target first (target.zig), so a
+//! triple that names R's platform is dropped; an LLVM triple that names
+//! another platform stops the command with a message (R's packages are
+//! built for R's platform; zig could not have parsed the triple either).
+//! tok and string2path ask for x86_64-pc-windows-gnu on Windows on ARM
+//! too (b15-langs F29), and stop at cc-rs's first compile, not at R's
+//! link. Any other -target (zig's own spelling, x86_64-windows-msvc) is
+//! the caller's, as before: zig takes the last. On macOS an -arch of R's
+//! arch is dropped and another stops (a universal or Rosetta-crossed
+//! build; arm64e, no zig arch, too); elsewhere -arch is the caller's.
+//! These decisions are R's and are tested here; core's shared table tests
+//! only its functions (classify, matches, platformWords, without), since
+//! libs-zig-pixi's wrapper accepts its target and the build host.
+//!
+//! What changed when the rules moved to core (w19 core-rust):
+//!   - a floored LLVM triple that names R's platform
+//!     (`--target=x86_64-unknown-linux-gnu.2.17`) is dropped, no longer
+//!     stopped: core's classify reads a triple without its floor, as
+//!     libs-zig-pixi needs for its floored targets; the floor says
+//!     nothing R's own -target does not.
+//!   - a rule word that is the value of an option that takes one
+//!     (`-Xlinker -nolibc`, `-Xlinker -lstdc++`, `-Xarch_x86_64
+//!     -lmsvcrt`) is no longer rewritten. It was a bug: dropping the word
+//!     left `-Xlinker` dangling, so it took the next word as the
+//!     linker's; rewriting it handed the linker a word meant for the
+//!     driver. rustc puts none of these words after such an option.
+//!   - `-arch` takes the next word as its value on every OS, also where
+//!     rzig leaves -arch to the caller: `-arch --target=<t>` has no
+//!     target word, as clang reads it.
+//!
+//! rustc's response file (`@<tmpdir>/linker-arguments`, when the link
+//! line is too long to start; Windows' limit is 32,767 characters): rzig
+//! reads it, has core parse it as rustc wrote it, applies every rule, and
+//! hands zig the result in a response file of its own beside rustc's
+//! (rustc removes its tmpdir after the link), as cargo-zigbuild does; a
+//! path with a `'`, which zig's reader cannot give back, relative to the
+//! directory zig runs in (repack). Seen on kappa: a long cdylib link,
+//! both rustup hosts, both zigs (b15-langs F25).
+//!
+//! macOS: rustc's `-mmacosx-version-min=` zig ignores on a link: rzig's
+//! target says R's floor (darwin.zig), so a build script, a proc-macro
+//! and a cdylib get minos 13.0 as packages do, and R's environment sets
+//! MACOSX_DEPLOYMENT_TARGET to the same for rustc's own objects and
+//! cc-rs's flags (b15-langs F3, F6). Its other words (`-nodefaultlibs
+//! -lSystem -lm`, `-Wl,-dead_strip`, `-dynamiclib`,
 //! `-Wl,-exported_symbols_list,<f>`) zig 0.17.1 takes.
 //!
-//! linux-aarch64: rustc passes `-Wl,--fix-cortex-a53-843419` (the
-//! Cortex-A53 erratum's linker fix) on every link it makes: build
-//! scripts, proc-macros and cdylibs, the library R loads from
-//! rextendr::rust_source() among them (b15-langs results, "aarch64
-//! Cortex-A53 word"). zig's linker refuses it: "unsupported linker arg"
-//! (gifski's and tok's build scripts, delta, docker linux/arm64, both
-//! zigs, 2026-11-30). Dropped, as zig has no such fix: no zig link in R
-//! gets it, R's own and every package's included (final review RZ-5).
-//! linux-x86_64's dist rustc adds
-//! `-fuse-ld=lld -B<sysroot>/.../gcc-ld` (self-contained lld): clang
-//! options zig ignores on a link; rzig leaves them. Its `-lgcc_s` is the
-//! environment's libgcc_s.so.1 (libstdcxx.zig); the package's own .so
-//! never names it (b15-langs F10: its `_Unwind_*` bind to the libgcc_s
-//! libR loads).
+//! linux-x86_64's dist rustc adds `-fuse-ld=lld -B<sysroot>/.../gcc-ld`
+//! (self-contained lld): clang options zig ignores on a link; rzig leaves
+//! them. Its `-lgcc_s` is the environment's libgcc_s.so.1
+//! (libstdcxx.zig); the package's own .so never names it (b15-langs F10:
+//! its `_Unwind_*` bind to the libgcc_s libR loads).
 //!
-//! Windows, rustc's windows-gnu (rustup's x86_64-pc-windows-gnu host) and
-//! gnullvm (x86_64- and aarch64-pc-windows-gnullvm) link lines (rustc
-//! 1.100.0 compiler/rustc_target/src/spec/base/windows_gnu.rs and
-//! windows_gnullvm.rs; b15-langs F16, F17):
-//!   - `-lmsvcrt`: dropped. R and zig's MinGW use UCRT; upstream zig has
-//!     no msvcrt.def ("unable to find dynamic system library"),
-//!     conda-forge's has one and would import msvcrt.dll beside UCRT. The
-//!     gnu std's own C symbols (memcmp, memcpy, ... atexit) are all UCRT's.
-//!     cargo-zigbuild drops it too (its PR #274).
-//!   - `-l:libpthread.a`: dropped. A file query zig serves no file for;
-//!     it came with libgcc_eh's posix thread model, which zig's libunwind
-//!     does not need.
-//!   - `-lgcc_eh`, `-lgcc_s`, `-l:libunwind.a` and gnullvm's
-//!     `--unwindlib=libunwind`: `-lunwind`, once: zig's LLVM libunwind,
-//!     which has `_GCC_specific_handler` for SEH (Unwind-seh.cpp). zig
-//!     0.17.1 already reads -lgcc_eh and -lgcc_s as its libunwind, but
-//!     takes `--unwindlib=` as a clang option it ignores on a link, so a
-//!     gnullvm link got no unwinder. `-lgcc` stays: both zigs read it as
-//!     compiler_rt, which is what libgcc is.
-//!   - gnullvm's `-nolibc`: dropped. zig reads it as -nostdlib, which
-//!     drops its compiler_rt (cargo-zigbuild's PR #439 adds
-//!     -lcompiler_rt back instead); without it zig links its MinGW libc
-//!     and compiler_rt as for every R package DLL, and rustc names
-//!     mingw32, mingwex, kernel32 and user32 itself.
-//!   - `-Wl,--disable-auto-image-base`: dropped. zig warns "auto-image-base
-//!     options are unimplemented and ignored" on every windows-gnu link
-//!     (zig 0.17.1, both), which rustc shows. cargo-zigbuild drops it too.
-//!   - `-Wl,<tmp>/list.def` (a proc-macro's or cdylib's export list):
-//!     the .def file as an input, as R's winshlib.mk passes tmp.def. zig
-//!     says "unsupported linker arg" for it in -Wl,; cargo-zigbuild drops
-//!     it (its PR #208), which exports every global symbol instead.
+//! Windows, rustc's windows-gnu and gnullvm link lines, beside core's
+//! rules:
 //!   - `-Wl,-Bdynamic` (around a cdylib's, proc-macro's or build
 //!     script's native libraries): windows.libs' rule, zig's
 //!     `-Wl,-search_paths_first`, on every link with that word.
@@ -121,56 +93,11 @@ const mem = std.mem;
 const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const cmdline = @import("cmdline.zig");
+const compiler = @import("compiler.zig");
 const target = @import("target.zig");
 const response = @import("response.zig");
+const rw = @import("zig_toolchain_core").rust_words;
 const Args = cmdline.Args;
-
-/// The vendors of LLVM's and Rust's three-word triples for the six
-/// platforms (aarch64-apple-darwin, arm64-apple-macosx,
-/// x86_64-w64-mingw32), which no zig target query has in its second
-/// place, and of the four-word ones cc-rs gives (x86_64-unknown-linux-gnu,
-/// x86_64-pc-windows-gnu).
-const vendors = std.StaticStringMap(void).initComptime(.{ .{"unknown"}, .{"pc"}, .{"apple"}, .{"w64"} });
-
-/// Whether `triple` (arch-vendor-os[-env]) names R's platform: true, it
-/// does; false, another one; null, it is no LLVM or Rust triple (a zig
-/// target query, left to zig). Four words are a triple whatever the
-/// vendor (x86_64-conda-linux-gnu, x86_64-redhat-linux-gnu): a zig
-/// target query has three at most (arch-os-abi).
-fn ownTriple(ctx: *const Ctx, triple: []const u8) ?bool {
-    var it = mem.splitScalar(u8, triple, '-');
-    const arch = it.next() orelse return null;
-    const vendor = it.next() orelse return null;
-    const os = it.next() orelse return null;
-    const env = it.next() orelse "";
-    if (it.next() != null) return null;
-    if (!vendors.has(vendor) and env.len == 0) return null;
-    const a: target.Arch = if (mem.eql(u8, arch, "x86_64"))
-        .x86_64
-    else if (mem.eql(u8, arch, "aarch64") or mem.eql(u8, arch, "arm64"))
-        .aarch64
-    else
-        return false;
-    const o: Ctx.Os = if (mem.eql(u8, os, "linux") and mem.eql(u8, env, "gnu"))
-        .linux
-    else if (mem.eql(u8, vendor, "apple") and (mem.startsWith(u8, os, "macos") or mem.startsWith(u8, os, "darwin")) and env.len == 0)
-        .macos
-    else if ((mem.eql(u8, os, "windows") and (mem.eql(u8, env, "gnu") or mem.eql(u8, env, "gnullvm"))) or (mem.eql(u8, os, "mingw32") and env.len == 0))
-        .windows
-    else
-        return false;
-    return o == ctx.target.os and a == ctx.target.arch;
-}
-
-/// Whether macOS' `-arch <name>` names R's arch.
-fn ownArch(ctx: *const Ctx, name: []const u8) bool {
-    return switch (ctx.target.arch) {
-        .aarch64 => mem.eql(u8, name, "arm64") or mem.eql(u8, name, "aarch64"),
-        .x86_64 => mem.eql(u8, name, "x86_64") or mem.eql(u8, name, "x86_64h"),
-        .wasm32 => mem.eql(u8, name, "wasm32"),
-        .wasm64 => mem.eql(u8, name, "wasm64"),
-    };
-}
 
 fn otherPlatform(ctx: *Ctx, what: []const u8) error{OtherPlatform} {
     ctx.warn("cannot compile for {s}: R's packages are built for R's platform ({s})", .{ what, target.name(ctx.target.os, ctx.target.arch) orelse "unknown" });
@@ -178,100 +105,42 @@ fn otherPlatform(ctx: *Ctx, what: []const u8) error{OtherPlatform} {
 }
 
 /// The caller's arguments without `--target=<t>`, `--target <t>` and
-/// `-target <t>` where <t> is an LLVM or Rust triple of R's platform,
-/// without macOS' `-arch <R's arch>`, and without rustc's
-/// `-Wl,--fix-cortex-a53-843419` (module doc). error.OtherPlatform,
-/// after a message, when a triple or an -arch names another platform.
-/// The word after -Xlinker, -Xclang, -Xpreprocessor, -Xassembler and the
-/// other -X<tool> options (-Xarch_<arch> too) is that tool's: kept as it
-/// is (`-Xlinker -arch -Xlinker x86_64`, final review RZ-3).
+/// `-target <t>` where <t> is an LLVM or Rust triple of R's platform
+/// (rust_words.classify and matches), and without macOS' `-arch <R's
+/// arch>` (rust_words.archOf). error.OtherPlatform, after a message, at
+/// the first LLVM triple or macOS -arch that names another platform. A
+/// zig target query is the caller's. The word after -Xlinker, -Xclang,
+/// -Xpreprocessor, -Xassembler and the other -X<tool> options (-Xarch_<arch>
+/// too) is that tool's (rust_words.platformWords: `-Xlinker -arch
+/// -Xlinker x86_64`, final review RZ-3).
 pub fn ownPlatform(ctx: *Ctx, caller: Args) !Args {
-    var out: std.ArrayList([]const u8) = .empty;
-    var i: usize = 0;
-    while (i < caller.len) : (i += 1) {
-        const x = caller[i];
-        if (mem.startsWith(u8, x, "-X") and (cmdline.takesValue(x) or mem.startsWith(u8, x, "-Xarch_")) and i + 1 < caller.len) {
-            try out.appendSlice(ctx.arena, caller[i .. i + 2]);
-            i += 1;
-            continue;
-        }
-        if (mem.eql(u8, x, "-Wl,--fix-cortex-a53-843419")) continue;
-        if (ctx.target.os == .macos and mem.eql(u8, x, "-arch") and i + 1 < caller.len) {
-            if (!ownArch(ctx, caller[i + 1])) return otherPlatform(ctx, try ctx.fmt("-arch {s}", .{caller[i + 1]}));
-            i += 1;
-            continue;
-        }
-        const joined = mem.startsWith(u8, x, "--target=");
-        const split = (mem.eql(u8, x, "--target") or mem.eql(u8, x, "-target")) and i + 1 < caller.len;
-        if (!joined and !split) {
-            try out.append(ctx.arena, x);
-            continue;
-        }
-        const value = if (joined) x["--target=".len..] else caller[i + 1];
-        const own = ownTriple(ctx, value) orelse {
-            try out.append(ctx.arena, x);
-            continue;
-        };
-        if (!own) return otherPlatform(ctx, value);
-        if (split) i += 1;
-    }
-    return out.items;
+    const os = std.meta.stringToEnum(std.Target.Os.Tag, @tagName(ctx.target.os));
+    const arch = std.meta.stringToEnum(std.Target.Cpu.Arch, @tagName(ctx.target.arch)).?;
+    var drop: std.ArrayList(rw.PlatformWord) = .empty;
+    for (try rw.platformWords(ctx.arena, caller)) |p| switch (p.what) {
+        .target => switch (p.triple.kind) {
+            .llvm => {
+                if (os == null or !rw.matches(p.triple, os.?, arch)) return otherPlatform(ctx, p.value);
+                try drop.append(ctx.arena, p);
+            },
+            .zig, .none => {},
+        },
+        .arch => if (ctx.target.os == .macos) {
+            if (rw.archOf(p.value) != arch) return otherPlatform(ctx, try ctx.fmt("-arch {s}", .{p.value}));
+            try drop.append(ctx.arena, p);
+        },
+    };
+    return rw.without(ctx.arena, caller, drop.items);
 }
 
-/// The unwinder names of rustc's Windows link lines, which become one
-/// `-lunwind` (module doc); the caller's own -lunwind counts as one.
-const unwinders = std.StaticStringMap(void).initComptime(.{
-    .{"-lgcc_eh"}, .{"-lgcc_s"}, .{"-l:libunwind.a"}, .{"--unwindlib=libunwind"}, .{"-lunwind"},
-});
-
-/// Words of rustc's Windows link lines that are dropped (module doc).
-const windows_dropped = std.StaticStringMap(void).initComptime(.{
-    .{"-lmsvcrt"}, .{"-l:libpthread.a"}, .{"-nolibc"}, .{"-Wl,--disable-auto-image-base"},
-});
-
-/// `-Wl,<file>.def`, one -Wl, item: the file, an input (module doc).
-fn wlDefFile(x: []const u8) ?[]const u8 {
-    const v = cmdline.flagValue(x, "-Wl,") orelse return null;
-    if (mem.findScalar(u8, v, ',') != null or v[0] == '-') return null;
-    if (v.len < 5 or !std.ascii.eqlIgnoreCase(v[v.len - 4 ..], ".def")) return null;
-    return v;
-}
-
-/// `-Wl,-O<digits>`, rustc's linker optimization level (module doc).
-fn wlOptLevel(x: []const u8) bool {
-    const v = cmdline.flagValue(x, "-Wl,-O") orelse return false;
-    for (v) |c| if (!std.ascii.isDigit(c)) return false;
-    return true;
-}
-
-/// A link's arguments with rustc's words rewritten (module doc): every
-/// OS `-Wl,-O<n>` dropped; Windows the CRT, thread and unwinder libraries,
-/// -nolibc and the export list's -Wl,. A compile is left as it is.
+/// A command's arguments with rustc's words zig cannot take rewritten
+/// for R's target (rust_words.linkWords): every command
+/// `-Wl,--fix-cortex-a53-843419` dropped; on a link `-Wl,-O<n>` dropped
+/// and, on Windows, the CRT, thread and unwinder libraries, -nolibc,
+/// -Wl,--disable-auto-image-base and the export list's -Wl,.
 pub fn linkWords(ctx: *Ctx, args: Args) !Args {
-    if (cmdline.compileOnly(args)) return args;
-    var out: std.ArrayList([]const u8) = .empty;
-    var unwind = false;
-    for (args) |x| {
-        if (wlOptLevel(x)) continue;
-        if (ctx.target.os == .windows) {
-            if (windows_dropped.has(x)) continue;
-            if (unwinders.has(x)) {
-                if (!unwind) try out.append(ctx.arena, "-lunwind");
-                unwind = true;
-                continue;
-            }
-            if (wlDefFile(x)) |d| {
-                try out.append(ctx.arena, d);
-                continue;
-            }
-        }
-        try out.append(ctx.arena, x);
-    }
-    return out.items;
+    return rw.linkWords(ctx.arena, compiler.coreTriple(ctx), args);
 }
-
-/// The base name of rustc's response file, in its temporary directory.
-const response_name = "linker-arguments";
 
 /// The caller's arguments with rustc's response file read in place
 /// (module doc), and the response file to write zig's command into, or
@@ -280,36 +149,15 @@ pub const Expanded = struct { args: Args, file: ?[]const u8 = null };
 
 pub fn expandResponse(ctx: *Ctx, caller: Args) !Expanded {
     for (caller, 0..) |x, i| {
-        if (x.len < 2 or x[0] != '@') continue;
-        const path = x[1..];
-        const base = path[if (mem.findLastAny(u8, path, "/\\")) |s| s + 1 else 0..];
-        if (!mem.eql(u8, base, response_name)) continue;
+        const path = rw.responsePath(x) orelse continue;
         const text = Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.arena, .limited(64 * 1024 * 1024)) catch continue;
-        const words = try gnuLines(ctx.arena, text);
+        const words = try rw.responseWords(ctx.arena, text);
         return .{
             .args = try mem.concat(ctx.arena, []const u8, &.{ caller[0..i], words, caller[i + 1 ..] }),
             .file = try ctx.fmt("{s}.rzig", .{path}),
         };
     }
     return .{ .args = caller };
-}
-
-/// rustc's response file's words: one per line, a `\` before any
-/// character taking it as it is (rustc escapes `\` and space).
-fn gnuLines(a: mem.Allocator, text: []const u8) !Args {
-    var out: std.ArrayList([]const u8) = .empty;
-    var lines = mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |line| {
-        if (line.len == 0) continue;
-        var w: std.ArrayList(u8) = try .initCapacity(a, line.len);
-        var j: usize = 0;
-        while (j < line.len) : (j += 1) {
-            if (line[j] == '\\' and j + 1 < line.len) j += 1;
-            w.appendAssumeCapacity(line[j]);
-        }
-        try out.append(a, w.items);
-    }
-    return out.items;
 }
 
 /// zig's command (`cc`/`c++` first) with the rest in `file`, as zig reads
@@ -430,6 +278,27 @@ test "a triple of another platform stops, with a message" {
     c.target.arch = .aarch64;
     try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "--target=x86_64-pc-windows-gnu", "-c", "a.c" }));
     try testing.expect(mem.find(u8, f.takeWarnings(), "(aarch64-windows-gnu)") != null);
+    // msvc is another platform than R's windows-gnu
+    c.target.arch = .x86_64;
+    try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "--target=x86_64-pc-windows-msvc", "-c", "a.c" }));
+    try testing.expect(mem.find(u8, f.takeWarnings(), "cannot compile for x86_64-pc-windows-msvc: ") != null);
+}
+
+test "a floored LLVM triple of R's platform dropped, another platform's floored one stops (core's classify ignores floors)" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    c.target.arch = .x86_64;
+    try expectArgs(&.{ "-c", "a.c" }, try ownPlatform(c, &.{ "--target=x86_64-unknown-linux-gnu.2.17", "-c", "a.c" }));
+    try expectArgs(&.{ "-c", "a.c" }, try ownPlatform(c, &.{ "-target", "x86_64-conda-linux-gnu.2.28", "-c", "a.c" }));
+    try testing.expectEqualStrings("", f.takeWarnings());
+    try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "--target=aarch64-unknown-linux-gnu.2.17", "-c", "a.c" }));
+    try testing.expect(mem.find(u8, f.takeWarnings(), "cannot compile for aarch64-unknown-linux-gnu.2.17: ") != null);
+    // a zig query with a floor is the caller's, as any zig query
+    const q: Args = &.{ "-target", "x86_64-linux-gnu.2.17", "-c", "a.c" };
+    try expectArgs(q, try ownPlatform(c, q));
+    try testing.expectEqualStrings("", f.takeWarnings());
 }
 
 test "rustc's linux-aarch64 link word -Wl,--fix-cortex-a53-843419 dropped" {
@@ -438,11 +307,14 @@ test "rustc's linux-aarch64 link word -Wl,--fix-cortex-a53-843419 dropped" {
     defer f.deinit();
     const c = &f.ctx;
     c.target.arch = .aarch64;
-    // rustc's link of a build script (gifski's rayon-core, docker linux/arm64)
+    // rustc's link of a build script (gifski's rayon-core, docker
+    // linux/arm64), as compiler.argv takes it: ownPlatform, then linkWords
     try expectArgs(
         &.{ "/t/symbols.o", "-Wl,--as-needed", "-lgcc_s", "-o", "build_script_build", "-Wl,--gc-sections", "-pie", "-nodefaultlibs" },
-        try ownPlatform(c, &.{ "-Wl,--fix-cortex-a53-843419", "/t/symbols.o", "-Wl,--as-needed", "-lgcc_s", "-o", "build_script_build", "-Wl,--gc-sections", "-pie", "-nodefaultlibs" }),
+        try linkWords(c, try ownPlatform(c, &.{ "-Wl,--fix-cortex-a53-843419", "/t/symbols.o", "-Wl,--as-needed", "-lgcc_s", "-o", "build_script_build", "-Wl,--gc-sections", "-pie", "-nodefaultlibs" })),
     );
+    // ... and on a compile too
+    try expectArgs(&.{ "-c", "a.c" }, try linkWords(c, &.{ "-c", "a.c", "-Wl,--fix-cortex-a53-843419" }));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 
@@ -482,10 +354,22 @@ test "macOS: -arch of R's arch dropped, compile and link; another arch stops" {
         try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "-Xlinker", "-dead_strip", "-arch", k.other, "-c", "a.c" }));
         _ = f.takeWarnings();
     }
-    // linux and Windows: -arch is the caller's (clang ignores it there);
-    // a dangling -arch too
-    c.native(.linux);
-    try expectArgs(&.{ "-arch", "x86_64", "-c", "a.c" }, try ownPlatform(c, &.{ "-arch", "x86_64", "-c", "a.c" }));
+    // arm64e is no zig arch (core's archOf: null): it stops
+    c.target.arch = .aarch64;
+    try testing.expectError(error.OtherPlatform, ownPlatform(c, &.{ "-arch", "arm64e", "-c", "a.c" }));
+    try testing.expect(mem.find(u8, f.takeWarnings(), "cannot compile for -arch arm64e: ") != null);
+    // linux and Windows: -arch is the caller's (clang ignores it there),
+    // another arch's too; its value is -arch's on every OS, so a target
+    // word after it is none
+    for ([_]Ctx.Os{ .linux, .windows }) |os| {
+        c.native(os);
+        c.target.arch = .x86_64;
+        for ([_]Args{
+            &.{ "-arch", "x86_64", "-c", "a.c" },
+            &.{ "-arch", "arm64", "-c", "a.c" },
+            &.{ "-arch", "--target=aarch64-unknown-linux-gnu", "-c", "a.c" },
+        }) |args| try expectArgs(args, try ownPlatform(c, args));
+    }
     c.native(.macos);
     try expectArgs(&.{ "-c", "a.c", "-arch" }, try ownPlatform(c, &.{ "-c", "a.c", "-arch" }));
     try testing.expectEqualStrings("", f.takeWarnings());
@@ -576,6 +460,10 @@ test "linkWords: compiles, other words and other OSes unchanged; -Wl,-O<n> dropp
     c.native(.windows);
     const w: Args = &.{ "-Wl,--output-def,x.def", "-Wl,-s", "-Wl,", "tmp.def", "-lgcc", "-o", "p.dll", "-shared" };
     try expectArgs(w, try linkWords(c, w));
+    // the value of an option that takes one stays: dropping -nolibc
+    // after -Xlinker left -Xlinker dangling, taking the next word
+    const xv: Args = &.{ "-shared", "-o", "p.dll", "a.o", "-Xlinker", "-nolibc", "-Xarch_x86_64", "-lmsvcrt", "-Xlinker", "-lgcc_eh", "-lkernel32" };
+    try expectArgs(xv, try linkWords(c, xv));
     try testing.expectEqualStrings("", f.takeWarnings());
 }
 

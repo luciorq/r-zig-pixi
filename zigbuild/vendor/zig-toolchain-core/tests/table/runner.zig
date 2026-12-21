@@ -11,7 +11,9 @@
 //! `.env_out`, only a `.fail` row has a `.message`, and a row that
 //! expects another program's command (`.program`, `rewrite`'s `.run`) is
 //! a `.rewrite` row. A row with `.target_out` also checks
-//! `query_words.target` for its target and words. A row for `"any"` target runs for
+//! `query_words.target` for its target and words. A row with another
+//! `.entry` checks a function of `rust_words` (register M-22) instead of
+//! `rewrite`, with no wrapper's policy. A row for `"any"` target runs for
 //! each of `any_targets`. Prints one line per file and every failure;
 //! exits 1 when a row fails or a file does not parse.
 const std = @import("std");
@@ -19,6 +21,25 @@ const ztc = @import("ztc");
 
 const Rule = enum { keep, rewrite, drop, fail };
 const Zig = enum { any, upstream, conda_forge };
+
+/// The function a row checks (README.md, `.entry`).
+const Entry = enum {
+    /// `rewrite`
+    rewrite,
+    /// `rust_words.linkWords`
+    rust_link,
+    /// `rust_words.libcxxWords`
+    rust_cxx,
+    /// `rust_words.platformWords` and `without`: every platform word
+    /// removed
+    rust_platform,
+    /// `rust_words.platformWords`, `matches`, `archOf` and `without`: the
+    /// platform words that name the row's target removed (`rustMatch`)
+    rust_match,
+    /// `rust_words.nativeStaticLibs`: rustc's native-static-libs note as
+    /// a zig link's Libs words
+    rust_native,
+};
 
 /// One row (README.md, "Format").
 const Row = struct {
@@ -39,6 +60,8 @@ const Row = struct {
     /// the target `query_words.target` gives for `.target` and `.in`:
     /// the target the wrapper gives zig (register M-21)
     target_out: ?[]const u8 = null,
+    /// the function the row checks (register M-22)
+    entry: Entry = .rewrite,
 };
 
 /// The targets a row for `"any"` runs for: each OS and CPU the three
@@ -144,6 +167,10 @@ fn fieldError(row: Row) ?[]const u8 {
     if ((row.rule == .fail) != (row.message != null)) return ".message is for .fail rows, and each needs one";
     if (row.program != null and row.rule != .rewrite) return "a row with .program is a .rewrite row";
     if (row.target_out != null and std.mem.eql(u8, row.target, "any")) return "a row with .target_out names its .target";
+    if (row.entry != .rewrite and (row.tool != .cc or row.env.len != 0 or row.env_out.len != 0 or row.program != null or row.target_out != null or row.facts.debug_inputs != null or row.facts.emscripten != null))
+        return "a row with another .entry has .tool .cc and no .env, .facts, .env_out, .program or .target_out";
+    if (row.entry != .rewrite and row.rule == .fail) return "a row with another .entry is no .fail row: rust_words has no error";
+    if (row.entry == .rust_match and std.mem.eql(u8, row.target, "any")) return "a .rust_match row names its .target";
     const changes = !eqlWords(row.in, row.out) or row.env_out.len != 0 or row.program != null;
     return switch (row.rule) {
         .fail => if (row.out.len != 0 or row.env_out.len != 0) ".fail row with words in .out or .env_out" else null,
@@ -164,6 +191,7 @@ fn check(gpa: std.mem.Allocator, file: []const u8, row: Row, target: []const u8)
     }
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
+    if (row.entry != .rewrite) return checkRust(arena_state.allocator(), file, row, target);
     const r = try ztc.rewrite(arena_state.allocator(), row.tool, target, row.env, row.facts, row.in);
     switch (r) {
         .run => |run| {
@@ -200,6 +228,51 @@ fn check(gpa: std.mem.Allocator, file: []const u8, row: Row, target: []const u8)
             return false;
         },
     }
+}
+
+/// Whether `row`'s `rust_words` function gives its expectation for
+/// `target`; prints the difference when it does not.
+fn checkRust(a: std.mem.Allocator, file: []const u8, row: Row, target: []const u8) !bool {
+    const rw = ztc.rust_words;
+    const got: []const []const u8 = switch (row.entry) {
+        .rewrite => unreachable,
+        .rust_link => try rw.linkWords(a, target, row.in),
+        .rust_cxx => try rw.libcxxWords(a, row.in),
+        .rust_native => try rw.nativeStaticLibs(a, target, row.in),
+        .rust_platform => try rw.without(a, row.in, try rw.platformWords(a, row.in)),
+        .rust_match => try rustMatch(a, target, row.in) orelse {
+            std.debug.print("{s}: {s} ({s}): no zig CPU arch in the target\n", .{ file, row.id, target });
+            return false;
+        },
+    };
+    if (eqlWords(row.out, got)) return true;
+    std.debug.print("{s}: {s} ({s}): expected:", .{ file, row.id, target });
+    printWords(row.out);
+    std.debug.print("\n  got:     ", .{});
+    printWords(got);
+    std.debug.print("\n", .{});
+    return false;
+}
+
+/// `in` without its platform words that name `target`'s OS and arch: a
+/// target word whose triple `matches` them, an -arch whose `archOf` is
+/// the arch; every other word kept. null: no zig CPU arch in `target`.
+/// What to do with the words that stay is each wrapper's policy, tested
+/// in its own repository.
+fn rustMatch(a: std.mem.Allocator, target: []const u8, in: []const []const u8) !?[]const []const u8 {
+    const rw = ztc.rust_words;
+    const os = ztc.link_rules.osOf(target);
+    const cpu = target[0 .. std.mem.indexOfScalar(u8, target, '-') orelse target.len];
+    const arch = std.meta.stringToEnum(std.Target.Cpu.Arch, cpu) orelse return null;
+    var drop: std.ArrayList(rw.PlatformWord) = .empty;
+    for (try rw.platformWords(a, in)) |p| {
+        const named = switch (p.what) {
+            .target => rw.matches(p.triple, os, arch),
+            .arch => rw.archOf(p.value) == arch,
+        };
+        if (named) try drop.append(a, p);
+    }
+    return try rw.without(a, in, drop.items);
 }
 
 fn eqlWords(a: []const []const u8, b: []const []const u8) bool {

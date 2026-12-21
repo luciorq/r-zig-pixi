@@ -254,6 +254,16 @@ pub const Copy = struct {
     /// into the R binary `to` (the R tree's records, wave 17 F8), written
     /// as a `linked:` line.
     linked: bool = false,
+    /// With `linked`: `from` is a package another package's program was
+    /// linked from, not a file in the env (zig-cmake's LINKED list, libs
+    /// D317), written `linked: <from> <version> <build> -> <to>`; sha256
+    /// is unused.
+    package: ?Package = null,
+};
+
+pub const Package = struct {
+    version: []const u8,
+    build: []const u8,
 };
 
 pub const Changed = struct {
@@ -357,7 +367,12 @@ pub fn writeSources(gpa: mem.Allocator, w: *std.Io.Writer, copies: []const Copy)
             try writeRecord(w, c.record);
             last = c.record;
         }
-        try w.print("{s}: {s} -> {s} {s}\n", .{ if (c.linked) "linked" else "file", c.from, c.to, c.sha256 });
+        if (c.package) |pk| {
+            if (!c.linked) return error.PackageNotLinked;
+            if (mem.indexOfAny(u8, pk.version, " \t\r\n") != null or mem.indexOfAny(u8, pk.build, " \t\r\n") != null)
+                return error.BlankInPath;
+            try w.print("linked: {s} {s} {s} -> {s}\n", .{ c.from, pk.version, pk.build, c.to });
+        } else try w.print("{s}: {s} -> {s} {s}\n", .{ if (c.linked) "linked" else "file", c.from, c.to, c.sha256 });
         if (c.changed) |ch| {
             if (mem.indexOfAny(u8, ch.how, "\r\n") != null) return error.NewlineInHow;
             try w.print("changed: {s} {s}\n", .{ ch.how, ch.sha256 });
@@ -1085,6 +1100,44 @@ test "SOURCES: a zig-libs archive's linked: lines after the block's file: lines,
     try std.testing.expectEqual(@as(usize, 1), back.len);
     try std.testing.expectEqualStrings("zig-zlib", back[0].name);
     try std.testing.expectEqualStrings("zig_d27c588_2", back[0].build);
+}
+
+test "SOURCES: a linked: line that names a package (zig-cmake's LINKED list) as <name> <version> <build> -> <to>; read back" {
+    var a = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer a.deinit();
+    const arena = a.allocator();
+    var z = try parse(arena,
+        \\{
+        \\  "build": "zig_1afed69_2", "name": "zig-cmake", "version": "4.4.5",
+        \\  "license": "BSD-3-Clause", "sha256": "77aa",
+        \\  "url": "https://prefix.dev/universe/linux-64/zig-cmake-4.4.5-zig_1afed69_2.conda",
+        \\  "files": ["zig-libs/x86_64-linux-gnu/bin/cmake"],
+        \\  "paths_data": {"paths": [{"_path": "zig-libs/x86_64-linux-gnu/bin/cmake", "sha256": "5a5a"}]}
+        \\}
+    );
+    z.upstream = .{};
+    const rs = [_]Record{z};
+    const f = try find(&rs, "zig-libs/x86_64-linux-gnu/bin/cmake", "bin/cmake");
+    const p: Copy = .{ .record = &rs[0], .from = "zig-zlib", .to = "bin/cmake", .sha256 = "", .linked = true, .package = .{ .version = "1.3.1", .build = "zig_750c4f2_4" } };
+    var aw: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer aw.deinit();
+    try writeSources(std.testing.allocator, &aw.writer, &.{ p, f });
+    try std.testing.expect(mem.endsWith(u8, aw.written(),
+        \\file: zig-libs/x86_64-linux-gnu/bin/cmake -> bin/cmake 5a5a
+        \\linked: zig-zlib 1.3.1 zig_750c4f2_4 -> bin/cmake
+        \\
+    ));
+    const back = try readSources(arena, aw.written());
+    try std.testing.expectEqualStrings("zig-cmake", back[0].name);
+    // a package line that is not linked:, or a blank in its version, is refused
+    var aw2: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer aw2.deinit();
+    var q = p;
+    q.linked = false;
+    try std.testing.expectError(error.PackageNotLinked, writeSources(std.testing.allocator, &aw2.writer, &.{q}));
+    q = p;
+    q.package = .{ .version = "1.3 1", .build = "b" };
+    try std.testing.expectError(error.BlankInPath, writeSources(std.testing.allocator, &aw2.writer, &.{q}));
 }
 
 test "writeRecord: the R tree's blocks with no file line, read back; r-zig's empty sha256 too" {

@@ -82,9 +82,10 @@
 //!                           {Modules,Templates}, the env's files under
 //!                           zig-libs/<triple>/ (cmakeDir). cmake has
 //!                           the zig-* libraries linked in (curl,
-//!                           libarchive, libuv ...): SOURCES and
-//!                           LICENSES/ name each of those packages too
-//!                           (Dir.linked)
+//!                           libarchive, libuv ...): SOURCES names each
+//!                           of those packages and LICENSES/zig-cmake/
+//!                           has their texts, from the package's LINKED
+//!                           list (Dir.linked)
 //! (Windows' binutils are rzig's own names beside it, R's base, since
 //! feat-win-zig-binutils: no binutils/ directory, B24's conda copies gone.)
 //! Which group holds which directory: kit.tsv's group column (and
@@ -112,10 +113,11 @@
 //! and the source of its zig come from fetch-zig's marker, which
 //! scripts/zig-toolchain.sh passes the directory of as -Dziglang=<dir>.
 //! cmake/ is a copy directory as flang/ is. Its program is static: the
-//! archives of the zig-* packages it was linked from are no file of the
-//! tree but those packages' code in it, so each has its package's block,
-//! licence texts and a `linked:` line, the shape the R tree's records
-//! have for the zig-libs archives in R's binaries (wave 17 F8).
+//! zig-* packages it was linked from are no file of the tree but their
+//! code in it, and not in the env either (zig-cmake has no run
+//! dependencies, libs D310). zig-cmake ships their list (LINKED) and
+//! their licence texts (libs D317), so its block has a `linked:` line per
+//! package (name, version, build) and its LICENSES/ has those texts.
 //!
 //! The conda build (conda-stage, zigbuild/conda/stage.zig) runs this
 //! into the env itself (--prefix and -Dprefix are the env): there conda's own packages
@@ -180,7 +182,8 @@ const Dir = struct {
     name: []const u8,
     copies: []const Copy,
     trees: []const Tree = &.{},
-    /// A static program of the directory and the package it is (cmake/).
+    /// A static program of the directory, its package and that package's
+    /// list of what it links (cmake/).
     linked: ?LinkedInto = null,
     /// More licence texts, which the package installs in the env and its
     /// info/licenses/ lacks (cmake/).
@@ -190,15 +193,19 @@ const Dir = struct {
 /// A program a directory copies that has static archives of other
 /// packages linked in: zig-cmake's cmake, which libs-zig-pixi links from
 /// the zig-* archives of its host env. Which archives the linker took is
-/// that build's to know; conda-meta has the packages it was built with,
-/// `package`'s dependencies and theirs. So every archive under `lib` (in
-/// the env) of every zig-* package of that closure gets a `linked:` line
-/// naming `to`, in its package's block, and the package its LICENSES/:
-/// the texts of all the code that can be in the program. Never when the
-/// prefix is the env, as no copy is.
+/// that build's to know, and none of those packages is in this env
+/// (zig-cmake has no run dependencies, libs D310), so the package ships
+/// the list: `list` (in the env), LINKED, one line per package
+/// (cmake.parseLinked), and `licenses`<name>/, each one's licence texts
+/// (libs D317). Each package of the list gets a `linked:` line naming
+/// `to` in `package`'s block, and its texts reach `package`'s LICENSES/
+/// with Dir.texts (`licenses` is below Texts.from). A list that is
+/// missing, empty or malformed, or a package with no texts, stops the
+/// build. Never when the prefix is the env, as no copy is.
 const LinkedInto = struct {
     package: []const u8,
-    lib: []const u8,
+    list: []const u8,
+    licenses: []const u8,
     /// The program, in the directory.
     to: []const u8,
 };
@@ -284,7 +291,7 @@ fn cmakeDir(comptime sub: []const u8, comptime exe: []const u8) Dir {
             .{ .package = cmake.package, .from = sub ++ "bin/", .name = "cmake" ++ exe, .strip = sub },
             .{ .package = cmake.package, .from = sub ++ cmake.data_dir ++ "/", .strip = sub },
         },
-        .linked = .{ .package = cmake.package, .lib = sub ++ "lib/", .to = "bin/cmake" ++ exe },
+        .linked = .{ .package = cmake.package, .list = sub ++ cmake.linked_list, .licenses = sub ++ cmake.linked_licenses, .to = "bin/cmake" ++ exe },
         .texts = .{ .package = cmake.package, .from = sub ++ "licenses/cmake/" },
     };
 }
@@ -516,18 +523,9 @@ pub fn build(b: *std.Build) !void {
                 t.package, t.name orelse "file", t.from, env, d.name, if (t.name == null) "every file there" else "it",
             });
         }
-        // The archives linked into the directory's static program
+        // The packages linked into the directory's static program
         // (Dir.linked): after its copies, so only where it is copied.
-        if (d.linked) |l| if (copies.items.len > 0) {
-            const n = copies.items.len;
-            for (try linkedClosure(b, records, l.package)) |r| {
-                for (try conda.under(arena, records, r.name, l.lib)) |from| {
-                    if (!mem.endsWith(u8, from, ".a")) continue;
-                    try copies.append(arena, try linkedCopy(b, io, env, records, .{ .archive = from, .to = l.to }));
-                }
-            }
-            if (copies.items.len == n) return fail("{s}/{s} is {s}'s static program, and no package it depends on has an archive under {s} in the env {s}: whose code it holds is unknown", .{ d.name, l.to, l.package, l.lib, env });
-        };
+        if (d.linked) |l| if (copies.items.len > 0) try copies.appendSlice(arena, try linkedPackages(b, io, env, records, d.name, l));
         const own_files: []const BuiltFile = for (built.items) |bd| {
             if (mem.eql(u8, d.name, bd.dir)) break bd.files;
         } else &.{};
@@ -1044,6 +1042,7 @@ fn installSources(b: *std.Build, tool: *std.Build.Step.Compile, copies: []const 
         .sha256 = c.sha256,
         .changed = c.changed,
         .linked = c.linked,
+        .package = c.package,
     });
     for (built, 0..) |f, i| try spec_copies.append(arena, .{
         .record = try index(arena, &records, &ptrs, f.record),
@@ -1636,31 +1635,51 @@ fn readZiglang(b: *std.Build, io: std.Io, dir: []const u8, how: []const u8) !Zig
     return .{ .info = info, .record = record };
 }
 
-/// `package` and the zig-* packages it depends on, and theirs (the names
-/// of conda-meta's `depends`), in the order found: what a static program
-/// of `package` was linked from (LinkedInto). One that the env has not,
-/// or `package` itself missing, stops the build.
-fn linkedClosure(b: *std.Build, records: []const conda.Record, package: []const u8) ![]const *const conda.Record {
+/// Dir.linked: `l.package`'s list of the packages its static program
+/// `l.to` links (`l.list` in the env, which its record must list), each
+/// as a `linked:` line in its block: `linked: <name> <version> <build>
+/// -> <to>` (conda.Copy.package: a package of the list has no archive in
+/// the env, so the line names the package, not a file). Each needs
+/// files under `l.licenses`<name>/ in `l.package`'s record, which
+/// Dir.texts copies.
+fn linkedPackages(b: *std.Build, io: std.Io, env: []const u8, records: []const conda.Record, dir: []const u8, l: LinkedInto) ![]const conda.Copy {
     const arena = b.allocator;
-    var out: std.ArrayList(*const conda.Record) = .empty;
-    var names: std.ArrayList([]const u8) = .empty;
-    try names.append(arena, package);
-    var i: usize = 0;
-    while (i < names.items.len) : (i += 1) {
-        const name = names.items[i];
-        const r: *const conda.Record = for (records) |*r| {
-            if (mem.eql(u8, r.name, name)) break r;
-        } else return fail("{s} is not in the env (conda-meta), and {s} depends on it: the toolchain tree records what {s}'s program was linked from", .{ name, package, package });
-        try out.append(arena, r);
-        for (r.depends) |dep| {
-            const dep_name = conda.dependName(dep);
-            if (!mem.startsWith(u8, dep_name, "zig-")) continue;
-            for (names.items) |have| {
-                if (mem.eql(u8, have, dep_name)) break;
-            } else try names.append(arena, dep_name);
-        }
+    const r: *const conda.Record = for (records) |*r| {
+        if (mem.eql(u8, r.name, l.package)) break r;
+    } else return fail("{s} is not in the env (conda-meta): the toolchain tree's {s}/ copies {s} from it", .{ l.package, dir, l.to });
+    const how = b.fmt("{s}/{s} is {s}'s static program, and {s} lists the zig-* packages it links (libs-zig-pixi D317: zig-cmake build 2 or later; cmake.zig's pin)", .{ dir, l.to, l.package, l.list });
+    const listed = for (try conda.under(arena, records, l.package, l.list)) |p| {
+        if (mem.eql(u8, p, l.list)) break true;
+    } else false;
+    if (!listed) return fail("{s}'s record lists no {s}: {s}", .{ l.package, l.list, how });
+    const path = b.fmt("{s}/{s}", .{ env, l.list });
+    const text = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(1 << 20)) catch |err|
+        return fail("cannot read {s} ({t}): {s}", .{ path, err, how });
+    var line: usize = 0;
+    const linked = cmake.parseLinked(arena, text, &line) catch |err| return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.Empty => fail("{s}: empty: {s}", .{ path, how }),
+        error.NoTrailingNewline => fail("{s}:{d}: no newline at its end (a cut file?): {s}", .{ path, line, how }),
+        error.FieldCount => fail("{s}:{d}: not three tab-separated fields (name, version, build): {s}", .{ path, line, how }),
+        error.BadField => fail("{s}:{d}: an empty field, a blank in one, or a / in the name: {s}", .{ path, line, how }),
+        error.Unsorted => fail("{s}:{d}: before the line above it (the list is sorted by name): {s}", .{ path, line, how }),
+        error.Duplicate => fail("{s}:{d}: the name of the line above it again: {s}", .{ path, line, how }),
+    };
+    var copies: std.ArrayList(conda.Copy) = .empty;
+    for (linked) |p| {
+        const texts = b.fmt("{s}{s}/", .{ l.licenses, p.name });
+        if ((try conda.under(arena, records, l.package, texts)).len == 0)
+            return fail("{s} links {s} {s} {s} ({s}), and {s}'s record lists no licence text of it under {s}", .{ l.to, p.name, p.version, p.build, l.list, l.package, texts });
+        try copies.append(arena, .{
+            .record = r,
+            .from = p.name,
+            .to = l.to,
+            .sha256 = "",
+            .linked = true,
+            .package = .{ .version = p.version, .build = p.build },
+        });
     }
-    return out.items;
+    return copies.items;
 }
 
 /// Dir.texts: the licence texts `r` installs in the env under `t.from`,
@@ -1712,10 +1731,6 @@ fn dirNeedles(b: *std.Build, dirs: []const Dir) ![]const []const u8 {
                 try needles.append(arena, from[if (mem.lastIndexOfScalar(u8, from, '/')) |i| i + 1 else 0..]);
             }
         }
-        // the program's package and what it was linked from (Dir.linked):
-        // every package with a file under a zig-libs sub-prefix, by that
-        // one word, which a record has with either separator
-        if (d.linked != null) try needles.append(arena, "zig-libs");
     }
     return needles.items;
 }

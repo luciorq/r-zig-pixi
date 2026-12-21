@@ -597,9 +597,11 @@ the zig-* library instead, the same way on every OS
 (`zigbuild/tools/downloads.zig` is the one table):
 
 - Windows: R's `Makevars.site` has a block per package (curl, gert,
-  magick) that turns the bundle's make target into an empty directory
-  and takes the flags from the zig-* module's pkg-config file
-  (`libcurl`, `libgit2`, `Magick++-6.Q16`). When the zig-* package is
+  magick, rsvg, ssh, redux, tfevents, gifski) that turns the bundle's make
+  target into an empty directory (or, for a phony `winlibs` target, a
+  check of the module) and takes the flags from the zig-* module's
+  pkg-config file (`libcurl`, `libgit2`, `Magick++-6.Q16`, `libssh`,
+  `librsvg-2.0`, `hiredis`, `protobuf`, `gifski`). When the zig-* package is
   not installed, the install stops with one line that names it (add it
   to R's env, or name an env that has it in `R_ZIG_EXTRA_ENV`). The zip
   package's `tools/zip.exe`, a prebuilt program it downloads from
@@ -615,9 +617,12 @@ the zig-* library instead, the same way on every OS
   (`etc/r-zig-downloads.txt`) while `R CMD INSTALL` runs, with an error
   that says so. `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through.
 
-V8 (libv8) and gifski (its Rust library) have no zig-* package yet, so
-they do not install from source with r-zig until libs-zig-pixi ships
-them.
+V8 (libv8) has no zig-* package yet, so it does not install from source
+with r-zig until libs-zig-pixi ships one; on Windows rsvg, tesseract and
+sarsop neither (rsvg takes zig-librsvg). gifski on Windows takes zig-libgifski, gifski's Rust
+library built as a static C library. On macOS about 37
+packages fetch an autobrew bundle with the shell's curl when pkg-config
+finds nothing; R's refusal does not see that call yet.
 
 ### Install binary packages (linux)
 

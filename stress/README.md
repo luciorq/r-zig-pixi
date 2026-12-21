@@ -337,8 +337,7 @@ by row.
 
 Before a release (RELEASE.md, "Before"), on the release sha, after every
 other lane's change is merged and with `ENABLE_HOSTED_JOBS=true`: these
-dispatches, all six runners (dispatch 3: the five with an openblas
-env, as windows-11-arm has none), `packages=all`, every
+dispatches, all six runners, `packages=all`, every
 table read row by row
 (a green leg is not enough). Strict legs must show 0 unexpected, or the
 row's expect changes, with the run id, before the release (decision
@@ -352,13 +351,13 @@ gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=both 
 # 2. upstream zig (PyPI ziglang; the default since build 16), the tree (strict; ST1: linux and macOS had no upstream leg before)
 gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f zig=upstream \
   -f trace=true -f strict=true
-# 3. the tree with OpenBLAS (strict; CI5), five runners: windows-11-arm
-#    has an openblas env since build 19 (zig-openblas), and its leg has
-#    not been run in this dispatch yet. Until build 19 this
-#    was dispatch 4, and dispatch 3 the full variant's tree: there is one
-#    R now, which dispatches 1 and 2 test
-five='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest"]'
-gh workflow run stress.yaml -f oses="$five" -f packages=all -f distribution=tree -f openblas=true -f strict=true
+# 3. the tree with OpenBLAS (strict; CI5), six runners: windows-11-arm
+#    has an openblas env since build 19 (zig-openblas; the user's
+#    decision 5a, 2026-12-19). Its first run here may need rows'
+#    expects for windows-aarch64 with openblas. Until build 19 this was
+#    dispatch 4, and dispatch 3 the full variant's tree: there is one R
+#    now, which dispatches 1 and 2 test
+gh workflow run stress.yaml -f oses="$six" -f packages=all -f distribution=tree -f openblas=true -f strict=true
 ```
 
 The Windows legs build with the build tools built with zig (busybox-w32,
@@ -817,8 +816,8 @@ nc-config only: zig-gsl 3, zig-hdf5 3 and zig-netcdf 5 ship them in
 zig-libs/<triple>/bin, so conda-forge's gsl, hdf5 and libnetcdf left
 the env in build 19, and with zig-imagemagick, zig-onetbb and zig-cmake
 also imagemagick (magick; linux's fail-abi came from its libstdc++
-Magick++), tbb-devel (RcppParallel:system-tbb, `TBB_ROOT={zig_libs}`;
-fail-sysdep until zig-onetbb ships tbbmalloc),
+Magick++), tbb-devel (RcppParallel:system-tbb takes zig-onetbb 6's
+shared TBB, `TBB_LIB={zig_libs}/lib/shared`),
 osx-arm64's libheif and cmake, which brought libexpat, libuv and rhash
 into `<env>/lib`. Still conda-forge's on linux and macOS: rust.
 On Windows the env has no conda-forge library since W19-WC
