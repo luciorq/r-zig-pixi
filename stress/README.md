@@ -20,7 +20,7 @@ gate" below).
 | `stress.R` | the one entry script. Base R only. `--help` prints its options. |
 | `smoke/<name>.R` | a smoke call longer than one line: a row whose smoke is `@<name>.R` runs this file (its last value is the result), copied into the run's smoke file. |
 | `local/<name>/` | a `local` row's package source (rfront, autovars, foldconst, foldconst77, zigcmake, cgo, cxxmix, rxtpl, svtpl), copied into the run directory before each install. |
-| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need, plus the default feature's zig and flang. All six platforms. Since wave 19 the rows' C libraries are libs-zig-pixi's `zig-*` packages on every OS (W19-ZL; "Windows: zig-libs"). On Windows the env has no conda-forge library (W19-WC, 2026-12-17): only libboost-headers (RPostgres) and the tools; magick takes its own static bundle. Since build 19 linux and macOS have no conda-forge library either: magick takes zig-imagemagick, RcppParallel:system-tbb zig-onetbb, the cmake rows zig-cmake; unix keeps rust (and every OS go). protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on every OS (b14-rhtslib). |
+| `pixi.toml`, `[feature.stress]` | the `stress` environment: the system libraries the rows need, plus the default feature's zig and flang. All six platforms. Since wave 19 the rows' C libraries are libs-zig-pixi's `zig-*` packages on every OS (W19-ZL; "Windows: zig-libs"). On Windows the env has no conda-forge library (W19-WC, 2026-12-17): only libboost-headers (RPostgres) and the tools; magick takes zig-imagemagick (no-downloads). Since build 19 linux and macOS have no conda-forge library either: magick takes zig-imagemagick, RcppParallel:system-tbb zig-onetbb, the cmake rows zig-cmake; unix keeps rust (and every OS go). protolite and RProtoBuf take protoc and protobuf.pc from zig-protobuf on every OS (b14-rhtslib). |
 | `.github/workflows/stress.yaml` | the manual CI workflow. |
 | `../compat/lists/<date>/` | the just-works lane's lists in this file's format (`core.tsv`: CRAN's 500 most-downloaded compiled packages and 50 Bioconductor ones; `rest-NN.tsv`: the other compiled packages in 16 lists; groups `t0500`, `t1000`, `t2000`, `t9999`, `bioc`), for `--tsv` and the workflow's `tsv` input. Copied from that lane (feat-just-works at 6db481e, 2026-12-04) for build 16 (b16 T5, B16-D24); the lists only, not the lane's scripts: each list's `INPUTS` file says how it was written and from what. |
 
@@ -425,7 +425,9 @@ once, on ubuntu-latest:
   `info.index`: `cache`, `cache and network`, `network`, or `none` for a
   run of local rows only) and how many sources came from the cache, the
   network or the run directory; report.json's rows have `source`.
-- Not cached: V8's libv8, the Windows bundles (rwinlib, winlibs),
+- Not cached (and since no-downloads not fetched: R refuses prebuilt
+  libraries during R CMD INSTALL, patch 0029): V8's libv8, the Windows
+  bundles (rwinlib, winlibs),
   rustup's crates, `--libs-smoke`'s script, the conda envs. The restore
   itself is a network call; a failed restore is a miss.
 - actions/cache drops an entry unused for 7 days; then the first
