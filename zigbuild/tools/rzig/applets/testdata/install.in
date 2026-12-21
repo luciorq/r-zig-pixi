@@ -1,0 +1,802 @@
+# reference: host
+== a file to a new file
+$ install a b
+@ a
+| A
+= a
+= b
+
+== a file over an existing one
+$ install a b
+@ a
+| new
+@ b
+| old and longer
+= b
+
+== an empty file
+$ install a b
+@ a
+@ b
+| x
+= b
+
+== no last newline, NUL and high bytes
+$ install a b
+@ a
+| x\0y\xff\c
+= b
+
+== a long line
+$ install a b
+@ a
+| 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+= b
+
+== a file into a directory
+$ install a d
+@ a
+| A
+@d d
+= d/a
+
+== several files into a directory
+$ install a b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== several files, the last is not a directory
+$ install a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= c
+
+== -t DIR
+$ install -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== --target-directory
+$ install --target-directory=d a
+@ a
+| A
+@d d
+= d/a
+
+== -t with a missing directory
+$ install -t nod a
+@ a
+| A
+=- nod/a
+
+== -t with a file
+$ install -t f a
+@ a
+| A
+@ f
+| F
+= f
+
+== -t with no source
+$ install -t d
+?= 2
+@d d
+
+== -T onto a new name
+$ install -T a b
+@ a
+| A
+= b
+
+== -T onto a directory
+$ install -T a d
+@ a
+| A
+@d d
+=- d/a
+
+== -T with three operands
+$ install -T a b c
+?= 2
+@ a
+| A
+
+== --no-target-directory
+$ install --no-target-directory a b
+@ a
+| A
+= b
+
+== a missing source
+$ install nope b
+=- b
+
+== a missing source among others
+$ install a nope b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== a directory as source
+$ install d e
+@d d
+=- e
+
+== a directory among files
+$ install a d b e
+@ a
+| A
+@ b
+| B
+@d d
+@d e
+= e/a
+= e/b
+
+== onto itself
+$ install a a
+@ a
+| A
+= a
+
+== onto itself by another name
+$ install a ./a
+@ a
+| A
+= a
+
+== onto a directory with the same name
+$ install a d
+@ a
+| A
+@d d/a
+
+== a link as source is followed
+$ install l b
+@ a
+| A
+@l l -> a
+= b
+
+== an existing link as destination is replaced
+$ install a l
+@ a
+| A
+@ t
+| T
+@l l -> t
+= t
+= l
+
+== the destination directory is missing
+$ install a nod/b
+@ a
+| A
+=- nod/b
+
+== -D makes the leading directories
+$ install -D a n/m/f
+@ a
+| A
+= n/m/f
+
+== -D with a plain name
+$ install -D a b
+@ a
+| A
+= b
+
+== -D with the leading directories there
+$ install -D a d/f
+@ a
+| A
+@d d
+= d/f
+
+== -D over an existing file
+$ install -D a d/f
+@ a
+| new
+@ d/f
+| old
+= d/f
+
+== -D with -t
+$ install -D -t d/e a b
+@ a
+| A
+@ b
+| B
+= d/e/a
+= d/e/b
+
+== -D into an existing directory
+$ install -D a d
+@ a
+| A
+@d d
+= d/a
+
+== -D with several files and a directory
+$ install -D a b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== -D with a file as a leading component
+$ install -D a f/g
+@ a
+| A
+@ f
+| F
+= f
+
+== -d makes directories
+$ install -d a
+
+== -d makes several
+$ install -d a b c
+
+== -d makes the parents
+$ install -d a/b/c
+
+== -d on an existing directory
+$ install -d d
+@d d
+
+== -d on an existing directory keeps its files
+$ install -d d
+@ d/f
+| F
+= d/f
+
+== -d on a file
+$ install -d f
+@ f
+| F
+= f
+
+== -d with a file as a parent
+$ install -d f/g
+@ f
+| F
+= f
+
+== -d with no operand
+$ install -d
+?= 2
+
+== --directory
+$ install --directory a/b
+
+== -d with -m
+$ install -d -m 700 a
+
+== -d with -m and parents
+$ install -d -m 750 a/b/c
+
+== -m octal
+$ install -m 640 a b
+@ a
+| A
+= b
+
+== -m four digits
+$ install -m 0644 a b
+@ a
+| A
+= b
+
+== -m symbolic
+$ install -m u=rwx,go=rx a b
+@ a
+| A
+= b
+
+== -m with setuid
+$ install -m 4755 a b
+@ a
+| A
+= b
+
+== -m zero
+$ install -m 0 a b
+@ a
+| A
+
+== -m a bad number
+$ install -m 999 a b
+@ a
+| A
+=- b
+
+== -m a bad word
+$ install -m xyz a b
+@ a
+| A
+=- b
+
+== -m joined
+$ install -m644 a b
+@ a
+| A
+= b
+
+== --mode
+$ install --mode=600 a b
+@ a
+| A
+= b
+
+== -m on an existing read-only destination
+$ install -m 400 a b
+@ a
+| new
+@ b
+| old
+
+== -c is accepted
+$ install -c a b
+@ a
+| A
+= b
+
+== -C copies when there is nothing
+$ install -C a b
+@ a
+| A
+= b
+
+== -C replaces a different file
+$ install -C a b
+@ a
+| new
+@ b
+| old
+= b
+
+== -C on an identical file
+$ install -C a b
+@ a
+| same
+@ b
+| same
+= b
+
+== --compare
+$ install --compare a b
+@ a
+| A
+= b
+
+== -p
+$ install -p a b
+@ a
+| A
+= b
+
+== --preserve-timestamps
+$ install --preserve-timestamps a b
+@ a
+| A
+= b
+
+== -s is not implemented
+$ install -s a b
+?= 2
+@ a
+| A
+=- b
+
+== --strip is not implemented
+$ install --strip a b
+?= 2
+@ a
+| A
+=- b
+
+== -o root as a user that is not root
+$ install -o nosuchuser a b
+?= 2
+@ a
+| A
+=- b
+
+== -g a group that is not mine
+$ install -g nosuchgroup a b
+?= 2
+@ a
+| A
+=- b
+
+== -v
+$ install -v a b
+@ a
+| A
+= b
+
+== -v into a directory
+$ install -v a b d
+@ a
+| A
+@ b
+| B
+@d d
+
+== -v with a failure
+$ install -v nope b
+
+== -vD
+$ install -vD a n/m/f
+@ a
+| A
+= n/m/f
+
+== -vd
+$ install -vd a/b
+
+== --verbose
+$ install --verbose a b
+@ a
+| A
+= b
+
+== -- ends the options
+$ install -- -a b
+@ -a
+| dash
+= b
+
+== a file called -
+$ install - b
+@ -
+| dash
+= b
+
+== options after operands
+$ install a b -m 600
+@ a
+| A
+= b
+
+== a name with spaces
+$ install 'a b' 'c d'
+@ a b
+| A
+= c d
+
+== no operand
+$ install
+?= 2
+
+== one operand
+$ install a
+?= 2
+@ a
+| A
+= a
+
+== an unknown option
+$ install -X a b
+?= 2
+@ a
+| A
+=- b
+
+== an unknown long option
+$ install --nope a b
+?= 2
+@ a
+| A
+=- b
+
+== -b is not implemented
+$ install -b a b
+?= 2
+@ a
+| A
+@ b
+| B
+= b
+
+== -S is not implemented
+$ install -S .bak a b
+?= 2
+@ a
+| A
+@ b
+| B
+= b
+
+== -t and -T
+$ install -t d -T a b
+?= 2
+@ a
+| A
+@d d
+
+== -m without an argument
+$ install a b -m
+?= 2
+@ a
+| A
+
+== 2nd: -D makes the directories
+# second pass
+$ install -D a x/y/b
+@ a
+| A
+= x/y/b
+
+== 2nd: -D with an existing directory
+$ install -D a x/b
+@ a
+| A
+@d x
+= x/b
+
+== 2nd: -Dt makes the target directory
+$ install -Dt x/y a b
+@ a
+| A
+@ b
+| B
+= x/y/a
+= x/y/b
+
+== 2nd: -D with no directory part
+$ install -D a b
+@ a
+| A
+= b
+
+== 2nd: -D onto a name that is a file in the way
+$ install -D a x/y
+@ a
+| A
+@ x
+| X
+= x
+
+== 2nd: -d makes directories and parents
+$ install -d x/y/z
+
+== 2nd: -d on a file
+$ install -d a
+@ a
+| A
+= a
+
+== 2nd: -d of several, one a file
+$ install -d x a y
+@ a
+| A
+= a
+
+== 2nd: -d with no operand
+$ install -d
+?= 2
+
+== 2nd: -v over an existing file
+$ install -v a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -v into a directory
+$ install -v a c d
+@ a
+| A
+@ c
+| C
+@d d
+= d/a
+= d/c
+
+== 2nd: a missing source
+$ install nosuch b
+=- b
+
+== 2nd: a directory as a source
+$ install d b
+@d d
+=- b
+
+== 2nd: the same file
+$ install a a
+@ a
+| A
+= a
+
+== 2nd: -m with a bad mode
+$ install -m xyz a b
+@ a
+| A
+=- b
+
+== 2nd: -m 999
+$ install -m 999 a b
+@ a
+| A
+=- b
+
+== 2nd: -T with three operands
+$ install -T a b c
+?= 2
+@ a
+| A
+
+== 2nd: no last newline and NUL bytes
+$ install a b
+@ a
+| x\0y\xff\c
+= b
+
+== 2nd: a very long line
+$ install a b
+@ a
+| z\*70000;
+= b
+
+== 2nd: -C leaves an identical file alone
+$ install -C a b
+@ a
+| A
+@ b
+| A
+= b
+
+== 2nd: -C replaces a different file
+$ install -C a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -p content
+$ install -p a b
+@ a
+| A
+= b
+
+== 2nd: an option after the operands
+$ install a b -m 600
+@ a
+| A
+= b
+
+== 2nd: -- and a dash name
+$ install -- -a b
+@ -a
+| dash
+= b
+
+== 2nd: ./ and a dash name into a directory
+$ install ./-a d
+@ -a
+| dash
+@d d
+= d/-a
+
+== 2nd: several into a file name
+$ install a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= c
+
+== 2nd: -t names a file
+$ install -t b a
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: --target-directory
+$ install --target-directory d a
+@ a
+| A
+@d d
+= d/a
+
+== 2nd: --directory
+$ install --directory x y
+
+== 2nd: the long mode option
+$ install --mode=600 a b
+@ a
+| A
+= b
+
+== 2nd: -o with a user that does not exist
+# hand: GNU install -o nosuchuser fails with status 1 (invalid user); r-zig's rule is status 2 because ownership cannot be changed
+$ install -o nosuchuser a b
+?= 2
+@ a
+| A
+? 2
+!
+=- b
+
+== 2nd: -g with a group that does not exist
+# hand: GNU install -g nosuchgroup fails with status 1 (invalid group); r-zig's rule is status 2 because ownership cannot be changed
+$ install -g nosuchgroup a b
+?= 2
+@ a
+| A
+? 2
+!
+=- b
+
+== 2nd: -b is not implemented
+# hand: GNU install -b makes a backup; this applet has no -b: usage error, status 2
+$ install -b a b
+?= 2
+@ a
+| A
+? 2
+!
+=- b
+
+== 2nd: -S is not implemented
+# hand: GNU install -S sets the backup suffix; this applet has none: usage error, status 2
+$ install -S x a b
+?= 2
+@ a
+| A
+? 2
+!
+=- b
+
+== 2nd: -s is not implemented
+$ install -s a b
+?= 2
+@ a
+| A
+=- b
+
+== 2nd: a source symbolic link is followed
+$ install l b
+@ a
+| A
+@l l -> a
+= b
+
+== 2nd: an existing destination link is replaced, not written through
+$ install a l
+@ a
+| NEW
+@ t
+| OLD
+@l l -> t
+= t
+= l

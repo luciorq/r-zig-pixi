@@ -1,0 +1,19 @@
+# hand: where the reference tool (uutils) differs from GNU head or r-zig deliberately differs: a count with an unknown suffix is an error (the reference prints everything), and a stdin named twice goes on where the first operand stopped, as a seekable stdin does in GNU head (a pipe read by the reference swallows its buffer in the first operand)
+
+== stdin named twice goes on where the first stopped
+$ head -n 1 - -
+< a
+< b
+< c
+> ==> standard input <==
+> a
+>
+> ==> standard input <==
+> b
+
+== -c with an unknown suffix is an error
+$ head -c 3q a
+@ a
+| abcdef
+? 1
+!

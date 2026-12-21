@@ -1,0 +1,79 @@
+# &> and &>>: bash's under the name bash; under the name sh (dash) they are "&" and ">file"
+== &>: both standard output and standard error to a file [bash]
+$ bash t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f &> both; wait
+| cat both
+| f &>> both; wait
+| cat both
+| f &>/dev/null; wait; echo $?
+| echo x &> g; wait; cat g
+| f &> h &>> h; wait; cat h
+== &>: both standard output and standard error to a file [sh]
+$ sh t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f &> both; wait
+| cat both
+| f &>> both; wait
+| cat both
+| f &>/dev/null; wait; echo $?
+| echo x &> g; wait; cat g
+| f &> h &>> h; wait; cat h
+== &>: the order with other redirections [bash]
+$ bash t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f &> a 2>&1; wait; cat a
+| f 2>&1 &> b; wait; cat b
+| f > c &> d; wait; echo "c:"; cat c; echo "d:"; cat d
+| f &> e > e2; wait; echo "e:"; cat e; echo "e2:"; cat e2
+== &>: the order with other redirections [sh]
+$ sh t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f &> a 2>&1; wait; cat a
+| f 2>&1 &> b; wait; cat b
+| f > c &> d; wait; echo "c:"; cat c; echo "d:"; cat d
+| f &> e > e2; wait; echo "e:"; cat e; echo "e2:"; cat e2
+== &>: with a file name that needs expansion and with commands that fail [bash]
+$ bash t.sh
+@ t.sh
+| n=out.txt; ls nonesuch &> $n; wait; echo $?; cat $n | head -c 2
+| echo hi &> "sp ace"; wait; cat "sp ace"
+| cat nonesuch &> /dev/null; wait; echo $?
+| true &> /dev/null; wait; echo $?
+== &>: with a file name that needs expansion and with commands that fail [sh]
+$ sh t.sh
+@ t.sh
+| n=out.txt; ls nonesuch &> $n; wait; echo $?; cat $n | head -c 2
+| echo hi &> "sp ace"; wait; cat "sp ace"
+| cat nonesuch &> /dev/null; wait; echo $?
+| true &> /dev/null; wait; echo $?
+== &>: in groups, loops, functions and for compound commands [bash]
+$ bash t.sh
+@ t.sh
+| { echo a; echo b >&2; } &> grp; wait; cat grp
+| for i in 1 2; do echo $i; echo e$i >&2; done &> loop; wait; cat loop
+| if true; then echo y; echo z >&2; fi &> cond; wait; cat cond
+| ( echo s; echo t >&2 ) &> sub; wait; cat sub
+== &>: in groups, loops, functions and for compound commands [sh]
+$ sh t.sh
+@ t.sh
+| { echo a; echo b >&2; } &> grp; wait; cat grp
+| for i in 1 2; do echo $i; echo e$i >&2; done &> loop; wait; cat loop
+| if true; then echo y; echo z >&2; fi &> cond; wait; cat cond
+| ( echo s; echo t >&2 ) &> sub; wait; cat sub
+== &>: not a redirection when &> is quoted or escaped and in between words [bash]
+$ bash t.sh
+@ t.sh
+| echo '&>' x
+| echo \\&\\> x
+| echo a&>b; wait; cat b
+== &>: not a redirection when &> is quoted or escaped and in between words [sh]
+$ sh t.sh
+@ t.sh
+| echo '&>' x
+| echo \\&\\> x
+| echo a&>b; wait; cat b

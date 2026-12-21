@@ -1,0 +1,96 @@
+# here-strings, &>, &>> and |& (bash 5.3 is the reference; every case also runs under the name sh)
+== here-string: the word and a newline become standard input
+$ bash t.sh
+@ t.sh
+| cat <<< hello
+| cat <<< "two words"
+| cat <<< 'single $x'
+| x=var; cat <<< "$x and ${x}"
+| cat <<< $x
+| cat <<< "$(echo sub)"
+| cat <<< $((1 + 2))
+| cat <<< ""
+| cat <<< a\\ b
+| cat <<<"tight"
+| cat<<<tighter
+== here-string: no word splitting, no globbing, tildes are expanded
+$ bash t.sh
+@ t.sh
+| touch a b
+| x='1   2'
+| cat <<< $x
+| cat <<< *
+| HOME=/h; cat <<< ~
+| cat <<< "*"
+| cat <<< ~/x
+== here-string: on other descriptors and with read
+$ bash t.sh
+@ t.sh
+| read a b <<< "one two three"; echo "[$a] [$b]"
+| IFS=: read a b <<< "x:y:z"; echo "[$a] [$b]"
+| while read l; do echo "<$l>"; done <<< "line"
+| cat 3<<< three <&3
+| tr a-z A-Z <<< abc
+| wc -c <<< abc | tr -d ' '
+| f() { cat; }; f <<< in-function
+| { cat; } <<< in-group
+| (cat) <<< in-subshell
+== here-string: several redirections and the last one wins
+$ bash t.sh
+@ t.sh
+| cat <<< one <<< two
+| cat <<< a < /dev/null
+| echo hi > f; cat <<< b < f
+| cat < f <<< c
+== here-string: with a here-document and quoting
+$ bash t.sh
+@ t.sh
+| cat <<< 'a
+| b'
+| cat <<EOF <<< after
+| doc
+| EOF
+| cat <<< "tab	here"
+== here-string: errors
+$ bash t.sh
+@ t.sh
+| bash -c 'cat <<<' 2>/dev/null; echo $?
+| bash -c 'cat <<< <' 2>/dev/null; echo $?
+| bash -c 'cat <<<<a' 2>/dev/null; echo $?
+| bash -c 'cat <<< a b' 2>/dev/null; echo $?
+== |&: standard error goes through the pipe too
+$ bash t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f |& cat
+| f |& cat | tr a-z A-Z
+| f | cat
+| f |& wc -l | tr -d ' '
+| cat nonesuch |& tr a-z A-Z | wc -l | tr -d ' '
+| echo ok |& cat
+== |&: the command's own redirections come first
+$ bash t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f 2>/dev/null |& cat
+| f 2>e |& cat; echo "e:"; cat e
+| f >/dev/null |& cat
+| f 2>&1 |& cat
+== |&: with && || ! and in pipelines of several commands
+$ bash t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f |& cat && echo and
+| ! f |& cat; echo $?
+| f |& cat |& cat
+| f |& { read a; read b; echo "$a-$b"; }
+| false |& true; echo $?
+| true |& false; echo $?
+== |&: syntax
+$ bash t.sh
+@ t.sh
+| bash -c 'echo a |&' 2>/dev/null; echo $?
+| bash -c 'echo a |& |' 2>/dev/null; echo $?
+| bash -c '|& cat' 2>/dev/null; echo $?
+| echo a |&
+| cat

@@ -1,0 +1,2089 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# adversarial: bash behaviour out of a strict sh (RZIG_SH_STRICT=1); the reference is dash (stdout, status, the kind of message)
+
+== strict adv 1: f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+> before
+> after
+!
+
+== strict adv 2: f() { x=ab; echo ${x:1}; }; echo before; f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { x=ab; echo ${x:1}; }; echo before; f; echo after
+> before
+? 2
+!
+
+== strict adv 3: echo start
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo start
+| for i in 1 2; do [[ $i ]] && echo $i; done
+| echo end
+> start
+> end
+!
+
+== strict adv 4: case x in x) [[ x ]]; echo arm;; esac; echo end
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case x in x) [[ x ]]; echo arm;; esac; echo end
+> arm
+> end
+!
+
+== strict adv 5: case x in x) echo ${x/x/y};; esac; echo end
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case x in x) echo ${x/x/y};; esac; echo end
+? 2
+!
+
+== strict adv 6: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| cat <<EOF
+| $((i++))
+| EOF
+| echo after
+> before
+> after
+!
+
+== strict adv 7: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| cat <<EOF
+| ${x:0:1}
+| EOF
+| echo after
+> before
+> after
+!
+
+== strict adv 8: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| cat <<EOF
+| ${x//a/b}
+| EOF
+| echo after
+> before
+> after
+!
+
+== strict adv 9: cat <<'EOF'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<'EOF'
+| [[ ${x:0:1} ]] $((i++)) <(x)
+| EOF
+| echo after
+> [[ ${x:0:1} ]] $((i++)) <(x)
+> after
+
+== strict adv 10: echo before; echo $(echo ${x:-a}${y:0:1}); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo $(echo ${x:-a}${y:0:1}); echo after
+> before
+>
+> after
+!
+
+== strict adv 11: echo before; echo $( [[ a ]] && echo y ); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo $( [[ a ]] && echo y ); echo after
+> before
+>
+> after
+!
+
+== strict adv 12: echo before; ( [[ a ]]; echo sub ); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; ( [[ a ]]; echo sub ); echo after
+> before
+> sub
+> after
+!
+
+== strict adv 13: echo before; eval '[[ a ]]'; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; eval '[[ a ]]'; echo after
+> before
+> after
+!
+
+== strict adv 14: echo before; eval 'echo $((1<<2))'; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; eval 'echo $((1<<2))'; echo after
+> before
+> 4
+> after
+
+== strict adv 15: echo before; eval 'x=(1 2)'; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; eval 'x=(1 2)'; echo after
+> before
+? 2
+!
+
+== strict adv 16: echo before; eval declare x=1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; eval declare x=1; echo after
+> before
+> after
+!
+
+== strict adv 17: trap '[[ a ]]; echo trapped' EXIT; echo main
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap '[[ a ]]; echo trapped' EXIT; echo main
+> main
+> trapped
+!
+
+== strict adv 18: trap 'x=(1 2); echo t' EXIT; echo main
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'x=(1 2); echo t' EXIT; echo main
+> main
+? 2
+!
+
+== strict adv 19: trap 'echo ${x:0:1}; echo t' EXIT; echo main
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'echo ${x:0:1}; echo t' EXIT; echo main
+> main
+? 2
+!
+
+== strict adv 20: echo '[[ a ]]; echo dotted' > d.sh; echo before; . ./d.sh; e
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo '[[ a ]]; echo dotted' > d.sh; echo before; . ./d.sh; echo after
+> before
+> dotted
+> after
+!
+
+== strict adv 21: echo 'a=(1 2); echo ${a[1]}' > d.sh; echo before; . ./d.sh; 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'a=(1 2); echo ${a[1]}' > d.sh; echo before; . ./d.sh; echo after
+> before
+? 2
+!
+
+== strict adv 22: echo 'echo first; let x=1; echo second' > d.sh; . ./d.sh; ec
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo first; let x=1; echo second' > d.sh; . ./d.sh; echo after
+> first
+> second
+> after
+!
+
+== strict adv 23: echo before; sh -c '[[ a ]]; echo inner'; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; sh -c '[[ a ]]; echo inner'; echo st=$?
+> before
+> inner
+> st=0
+!
+
+== strict adv 24: echo before; sh -c 'echo ${x:0:1}'; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; sh -c 'echo ${x:0:1}'; echo st=$?
+> before
+> st=2
+!
+
+== strict adv 25: echo before; sh -c 'source /dev/null'; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; sh -c 'source /dev/null'; echo st=$?
+> before
+> st=127
+!
+
+== strict adv 26: echo before; sh -c 'echo ok; declare x=1; echo no'; echo st=
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; sh -c 'echo ok; declare x=1; echo no'; echo st=$?
+> before
+> ok
+> no
+> st=0
+!
+
+== strict adv 27: echo before; sh -c "sh -c 'echo ok; [[ a ]]; echo no'"; echo
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; sh -c "sh -c 'echo ok; [[ a ]]; echo no'"; echo st=$?
+> before
+> ok
+> no
+> st=0
+!
+
+== strict adv 28: echo before; echo '[[ a ]]; echo piped' | sh; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo '[[ a ]]; echo piped' | sh; echo st=$?
+> before
+> piped
+> st=0
+!
+
+== strict adv 29: echo before; echo 'let x=1; echo piped' | sh; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo 'let x=1; echo piped' | sh; echo st=$?
+> before
+> piped
+> st=0
+!
+
+== strict adv 30: echo 'echo one' > s.sh; echo '[[ a ]]' >> s.sh; echo 'echo t
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo one' > s.sh; echo '[[ a ]]' >> s.sh; echo 'echo two' >> s.sh; sh < s.sh; echo st=$?
+> one
+> two
+> st=0
+!
+
+== strict adv 31: echo before; exec sh -c '[[ a ]]; echo no'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; exec sh -c '[[ a ]]; echo no'
+> before
+> no
+!
+
+== strict adv 32: echo before; env sh -c 'source /dev/null; echo no'; echo st=
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; env sh -c 'source /dev/null; echo no'; echo st=$?
+> before
+> no
+> st=0
+!
+
+== strict adv 33: echo before; command sh -c 'echo ${x:0:1}'; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; command sh -c 'echo ${x:0:1}'; echo st=$?
+> before
+> st=2
+!
+
+== strict adv 34: echo before; a=(1 2 3); echo ${a[1]}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; a=(1 2 3); echo ${a[1]}
+? 2
+!
+
+== strict adv 35: echo before; arr[0]=1; echo ${arr[0]}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; arr[0]=1; echo ${arr[0]}
+> before
+? 2
+!
+
+== strict adv 36: echo before; x+=a; echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; x+=a; echo $x
+> before
+>
+!
+
+== strict adv 37: echo before; declare -a q; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; declare -a q; echo after
+> before
+> after
+!
+
+== strict adv 38: echo before; typeset -i n=3; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; typeset -i n=3; echo after
+> before
+> after
+!
+
+== strict adv 39: echo before; local x=1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; local x=1; echo after
+> before
+? 2
+!
+
+== strict adv 40: f() { local -a a; echo in; }; f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local -a a; echo in; }; f; echo after
+? 2
+!
+
+== strict adv 41: f() { local x=1 y=2; echo $x$y; }; f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local x=1 y=2; echo $x$y; }; f; echo after
+> 12
+> after
+
+== strict adv 42: f() { local -n r=x; echo in; }; f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local -n r=x; echo in; }; f; echo after
+? 2
+!
+
+== strict adv 43: echo before; let x=1+2; echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; let x=1+2; echo $x
+> before
+>
+!
+
+== strict adv 44: echo before; (( x = 1 )); echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; (( x = 1 )); echo $x
+> before
+>
+!
+
+== strict adv 45: x=3; echo before; echo $((x**2))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=3; echo before; echo $((x**2))
+> before
+? 2
+!
+
+== strict adv 46: echo $((x=5, x+1)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((x=5, x+1)); echo after
+? 2
+!
+
+== strict adv 47: x=5; echo before; echo $((x++)); echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=5; echo before; echo $((x++)); echo $x
+> before
+? 2
+!
+
+== strict adv 48: x=5; echo before; echo $((--x)); echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=5; echo before; echo $((--x)); echo $x
+> before
+> 5
+> 5
+
+== strict adv 49: echo $((0x10 + 010)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((0x10 + 010)); echo after
+> 24
+> after
+
+== strict adv 50: echo $((2#101)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((2#101)); echo after
+? 2
+!
+
+== strict adv 51: echo $((1 ? 2 : 3)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1 ? 2 : 3)); echo after
+> 2
+> after
+
+== strict adv 52: echo $((a=1,b=2)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((a=1,b=2)); echo after
+? 2
+!
+
+== strict adv 53: echo $((64#a)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((64#a)); echo after
+? 2
+!
+
+== strict adv 54: echo $((1.5)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1.5)); echo after
+? 2
+!
+
+== strict adv 55: echo $((i=j=2)); echo $i$j
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((i=j=2)); echo $i$j
+> 2
+> 22
+
+== strict adv 56: i=1; echo $((i+=2)) $i; echo $((i<<=1)) $i
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| i=1; echo $((i+=2)) $i; echo $((i<<=1)) $i
+> 3 3
+> 6 6
+
+== strict adv 57: echo $((3 > 2 && 1 || 0)); echo $((5 % 3)); echo $((-5 / 2))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((3 > 2 && 1 || 0)); echo $((5 % 3)); echo $((-5 / 2)); echo after
+> 1
+> 2
+> -2
+> after
+
+== strict adv 58: echo $((x ? y : z)); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((x ? y : z)); echo after
+> 0
+> after
+
+== strict adv 59: echo $((a[1])); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((a[1])); echo after
+? 2
+!
+
+== strict adv 60: echo $[1+2]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $[1+2]; echo after
+> $[1+2]
+> after
+
+== strict adv 61: echo ${x:-def}${y-z}${z:+w}; echo ${x:=1}; echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x:-def}${y-z}${z:+w}; echo ${x:=1}; echo $x
+> defz
+> 1
+> 1
+
+== strict adv 62: x=hello; echo ${x#he} ${x%lo} ${x##h*l} ${x%%l*}; echo ${#x}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x#he} ${x%lo} ${x##h*l} ${x%%l*}; echo ${#x}
+> llo hel o he
+> 5
+
+== strict adv 63: x=hello; echo before; echo ${x^^}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x^^}; echo after
+> before
+? 2
+!
+
+== strict adv 64: x=Hello; echo before; echo ${x,,}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=Hello; echo before; echo ${x,,}; echo after
+> before
+? 2
+!
+
+== strict adv 65: x=hello; echo before; echo ${x@Q}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x@Q}; echo after
+> before
+? 2
+!
+
+== strict adv 66: x=hello; echo before; echo ${x:1:2}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x:1:2}; echo after
+> before
+? 2
+!
+
+== strict adv 67: x=hello; echo before; echo ${x//l/L}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x//l/L}; echo after
+> before
+? 2
+!
+
+== strict adv 68: x=hello; echo before; echo ${x/l/L}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x/l/L}; echo after
+> before
+? 2
+!
+
+== strict adv 69: x=hello; echo before; echo ${x/#h/H}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x/#h/H}; echo after
+> before
+? 2
+!
+
+== strict adv 70: x=hello; echo before; echo ${x/%o/O}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo before; echo ${x/%o/O}; echo after
+> before
+? 2
+!
+
+== strict adv 71: x=hello; y=x; echo before; echo ${!y}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; y=x; echo before; echo ${!y}; echo after
+> before
+? 2
+!
+
+== strict adv 72: echo before; echo ${!BASH*}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo ${!BASH*}; echo after
+> before
+? 2
+!
+
+== strict adv 73: echo before; echo ${!x[@]}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo ${!x[@]}; echo after
+> before
+? 2
+!
+
+== strict adv 74: set -- a b c; echo before; echo ${@:2}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo before; echo ${@:2}; echo after
+> before
+? 2
+!
+
+== strict adv 75: set -- a b c; echo before; echo ${*:1:2}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo before; echo ${*:1:2}; echo after
+> before
+? 2
+!
+
+== strict adv 76: set -- a b c; echo before; echo ${!#}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo before; echo ${!#}; echo after
+> before
+>
+> after
+
+== strict adv 77: set -- a b c; echo ${#} ${#@} ${#*} ${##}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo ${#} ${#@} ${#*} ${##}
+> 3 5 5 1
+
+== strict adv 78: echo ${BASH_VERSION-none} ${BASH-none} ${BASHPID-none} ${BAS
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${BASH_VERSION-none} ${BASH-none} ${BASHPID-none} ${BASH_SOURCE-none}
+> none none none none
+
+== strict adv 79: echo ${EUID-none} ${GROUPS-none} ${DIRSTACK-none} ${EPOCHSEC
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${EUID-none} ${GROUPS-none} ${DIRSTACK-none} ${EPOCHSECONDS-none} ${SRANDOM-none}
+> none none none none none
+
+== strict adv 80: echo ${RANDOM-none} ${SECONDS-none} ${FUNCNAME-none} ${BASH_
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${RANDOM-none} ${SECONDS-none} ${FUNCNAME-none} ${BASH_REMATCH-none} ${COMP_WORDS-none}
+> none none none none none
+
+== strict adv 81: echo ${PIPESTATUS[0]-none}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${PIPESTATUS[0]-none}; echo after
+? 2
+!
+
+== strict adv 82: echo ${PPID+set}; echo ${OPTIND}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${PPID+set}; echo ${OPTIND}
+> set
+> 1
+
+== strict adv 83: echo ${BASH_ARGV-none} ${BASH_LINENO-none} ${BASH_COMMAND-no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${BASH_ARGV-none} ${BASH_LINENO-none} ${BASH_COMMAND-none} ${HISTFILE-none} ${SHELLOPTS-none} ${BASHOPTS-none}
+> none none none none none none
+
+== strict adv 84: x=abc; echo before; echo ${x:1:1}${x:0-1}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=abc; echo before; echo ${x:1:1}${x:0-1}; echo after
+> before
+? 2
+!
+
+== strict adv 85: echo "${x:-${y:0:1}}"; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "${x:-${y:0:1}}"; echo after
+? 2
+!
+
+== strict adv 86: echo "${x[0]}"; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "${x[0]}"; echo after
+? 2
+!
+
+== strict adv 87: echo "${#x[@]}"; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "${#x[@]}"; echo after
+? 2
+!
+
+== strict adv 88: echo "${x@U}"; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "${x@U}"; echo after
+? 2
+!
+
+== strict adv 89: x=abc; echo "${x//b/}"; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=abc; echo "${x//b/}"; echo after
+? 2
+!
+
+== strict adv 90: echo $'a\tb'; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'a\\tb'; echo after
+> $a\tb
+> after
+
+== strict adv 91: echo $"abc"; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $"abc"; echo after
+> $abc
+> after
+
+== strict adv 92: echo {1,2,3}; echo {a..c}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo {1,2,3}; echo {a..c}; echo after
+> {1,2,3}
+> {a..c}
+> after
+
+== strict adv 93: echo ~+ ~-; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ~+ ~-; echo after
+> ~+ ~-
+> after
+
+== strict adv 94: echo before; ls +(a); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; ls +(a); echo after
+? 2
+!
+
+== strict adv 95: echo before; echo !(x); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo !(x); echo after
+? 2
+!
+
+== strict adv 96: echo before; echo @(a|b); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo @(a|b); echo after
+? 2
+!
+
+== strict adv 97: echo *(a)
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo *(a)
+? 2
+!
+
+== strict adv 98: echo 'a' &>f; wait; echo b; cat f
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'a' &>f; wait; echo b; cat f
+> a
+> b
+
+== strict adv 99: echo a |& cat; echo b
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a |& cat; echo b
+? 2
+!
+
+== strict adv 100: echo before; cat <<< hi; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; cat <<< hi; echo after
+? 2
+!
+
+== strict adv 101: echo before; cat <(echo x); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; cat <(echo x); echo after
+? 2
+!
+
+== strict adv 102: echo before; echo x > >(cat); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo x > >(cat); echo after
+? 2
+!
+
+== strict adv 103: echo before; diff <(echo a) <(echo b); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; diff <(echo a) <(echo b); echo after
+? 2
+!
+
+== strict adv 104: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| for ((i=0;i<2;i++)); do echo $i; done
+| echo after
+> before
+? 2
+!
+
+== strict adv 105: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| function f { echo b; }
+| f
+> before
+? 2
+!
+
+== strict adv 106: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| function f() { echo b; }
+| f
+> before
+? 2
+!
+
+== strict adv 107: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| case x in x) echo m;& y) echo n;; esac
+| echo after
+> before
+? 2
+!
+
+== strict adv 108: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| case x in x) echo m;;& y) echo n;; esac
+| echo after
+> before
+? 2
+!
+
+== strict adv 109: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| coproc cat
+| echo after
+> before
+> after
+!
+
+== strict adv 110: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| select i in 1 2; do break; done
+| echo after
+> before
+? 2
+!
+
+== strict adv 111: PATH=/nonexistent; echo before; time echo b; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| PATH=/nonexistent; echo before; time echo b; echo after
+> before
+> after
+!
+
+== strict adv 112: echo before; read -t 1 x </dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; read -t 1 x </dev/null; echo after
+> before
+> after
+!
+
+== strict adv 113: echo before; read -a arr </dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; read -a arr </dev/null; echo after
+> before
+> after
+!
+
+== strict adv 114: echo before; read -p prompt x </dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; read -p prompt x </dev/null; echo after
+> before
+> after
+
+== strict adv 115: echo before; read -r x </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; read -r x </dev/null; echo st=$?
+> before
+> st=1
+
+== strict adv 116: echo before; printf -v x %s hi; echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; printf -v x %s hi; echo $x
+> before
+>
+!
+
+== strict adv 117: echo before; printf '%q\n' 'a b'; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; printf '%q\\n' 'a b'; echo after
+> before
+> after
+!
+
+== strict adv 118: echo before; printf '%s\n' a b; printf '%d\n' 0x10; echo aft
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; printf '%s\\n' a b; printf '%d\\n' 0x10; echo after
+> before
+> a
+> b
+> 16
+> after
+
+== strict adv 119: echo before; wait -n; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; wait -n; echo after
+> before
+> after
+!
+
+== strict adv 120: echo before; set -o pipefail; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; set -o pipefail; echo after
+> before
+> after
+
+== strict adv 121: echo before; set -o posix; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; set -o posix; echo after
+> before
+? 2
+!
+
+== strict adv 122: echo before; set -E; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; set -E; echo after
+> before
+> after
+
+== strict adv 123: echo before; set -B; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; set -B; echo after
+> before
+? 2
+!
+
+== strict adv 124: echo before; set +o | head -1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; set +o | head -1; echo after
+> before
+> set +o errexit
+> after
+
+== strict adv 125: echo before; trap 'echo e' ERR; false; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; trap 'echo e' ERR; false; echo after
+> before
+> after
+!
+
+== strict adv 126: echo before; trap 'echo d' DEBUG; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; trap 'echo d' DEBUG; echo after
+> before
+> after
+!
+
+== strict adv 127: echo before; trap 'echo r' RETURN; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; trap 'echo r' RETURN; echo after
+> before
+> after
+!
+
+== strict adv 128: echo before; trap 'echo s' SIGINT; trap - INT; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; trap 'echo s' SIGINT; trap - INT; echo after
+> before
+> after
+!
+
+== strict adv 129: echo before; export -n x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; export -n x; echo after
+> before
+? 2
+!
+
+== strict adv 130: echo before; export -f f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; export -f f; echo after
+> before
+? 2
+!
+
+== strict adv 131: echo before; unset -f nothing; unset -v nothing; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; unset -f nothing; unset -v nothing; echo after
+> before
+> after
+
+== strict adv 132: echo before; enable -n echo; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; enable -n echo; echo after
+> before
+> after
+!
+
+== strict adv 133: echo before; ! [[ a ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; ! [[ a ]]; echo after
+> before
+> after
+!
+
+== strict adv 134: echo before; if [[ -n x ]]; then echo y; fi; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; if [[ -n x ]]; then echo y; fi; echo after
+> before
+> after
+!
+
+== strict adv 135: echo before; while ((0)); do :; done; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; while ((0)); do :; done; echo after
+> before
+> after
+!
+
+== strict adv 136: echo before; [ a == a ] && echo eq; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; [ a == a ] && echo eq; echo after
+> before
+> after
+!
+
+== strict adv 137: echo before; [ a = a ] && echo eq; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; [ a = a ] && echo eq; echo after
+> before
+> eq
+> after
+
+== strict adv 138: echo before; [ -v x ]; echo $?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; [ -v x ]; echo $?
+> before
+> 2
+!
+
+== strict adv 139: echo before; [ x =~ x ]; echo $?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; [ x =~ x ]; echo $?
+> before
+> 2
+!
+
+== strict adv 140: echo before; [ a \< b ]; echo $?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; [ a \\< b ]; echo $?
+> before
+> 0
+
+== strict adv 141: echo before; [ -z "" -a -n x ]; echo $?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; [ -z "" -a -n x ]; echo $?
+> before
+> 0
+
+== strict adv 142: echo before; x=1 y=2 echo $x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; x=1 y=2 echo $x; echo after
+> before
+>
+> after
+
+== strict adv 143: echo before; exec -a foo true; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; exec -a foo true; echo after
+> before
+? 127
+!
+
+== strict adv 144: echo before; exec -c true; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; exec -c true; echo after
+> before
+? 127
+!
+
+== strict adv 145: echo before; hash -t ls; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; hash -t ls; echo after
+> before
+> after
+!
+
+== strict adv 146: echo before; hash -r; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; hash -r; echo after
+> before
+> after
+
+== strict adv 147: echo before; umask -p; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; umask -p; echo after
+> before
+> after
+!
+
+== strict adv 148: echo before; alias -p >/dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; alias -p >/dev/null; echo after
+> before
+> after
+!
+
+== strict adv 149: echo before; unalias -a; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; unalias -a; echo after
+> before
+> after
+
+== strict adv 150: echo before; kill -n 0 $$; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; kill -n 0 $$; echo after
+> before
+> after
+!
+
+== strict adv 151: echo before; kill -s 0 $$; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; kill -s 0 $$; echo st=$?
+> before
+> st=0
+
+== strict adv 152: echo before; kill -0 $$; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; kill -0 $$; echo st=$?
+> before
+> st=0
+
+== strict adv 153: echo before; echo -e 'x\ty'; echo -n n; echo; echo -E 'a\tb'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo -e 'x\\ty'; echo -n n; echo; echo -E 'a\\tb'
+> before
+> -e x\ty
+> n
+> -E a\tb
+
+== strict adv 154: echo before; type echo; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; type echo; echo after
+> before
+> echo is a shell builtin
+> after
+
+== strict adv 155: echo before; type source; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; type source; echo after
+> before
+> source: not found
+> after
+
+== strict adv 156: echo before; command -v declare; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; command -v declare; echo st=$?
+> before
+> st=127
+
+== strict adv 157: echo before; command -V let; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; command -V let; echo st=$?
+> before
+> let: not found
+> st=127
+
+== strict adv 158: echo before; command source /dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; command source /dev/null; echo st=$?
+> before
+> st=127
+!
+
+== strict adv 159: echo before; command -p let; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; command -p let; echo st=$?
+> before
+> st=127
+!
+
+== strict adv 160: echo before; builtin echo hi; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; builtin echo hi; echo after
+> before
+> after
+!
+
+== strict adv 161: echo before; exec source /dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; exec source /dev/null; echo after
+> before
+? 127
+!
+
+== strict adv 162: echo before; hash source; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; hash source; echo st=$?
+> before
+> st=1
+!
+
+== strict adv 163: for c in source let declare typeset mapfile readarray shopt 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for c in source let declare typeset mapfile readarray shopt builtin enable caller help history fc bind complete compgen compopt disown suspend logout pushd popd dirs; do command -v $c >/dev/null 2>&1 && echo has $c; done; echo done
+> done
+
+== strict adv 164: for c in source let declare typeset mapfile readarray shopt 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for c in source let declare typeset mapfile readarray shopt builtin enable caller help history bind complete compgen compopt disown suspend logout pushd popd dirs; do $c 2>/dev/null; echo $c $?; done
+> source 127
+> let 127
+> declare 127
+> typeset 127
+> mapfile 127
+> readarray 127
+> shopt 127
+> builtin 127
+> enable 127
+> caller 127
+> help 127
+> history 127
+> bind 127
+> complete 127
+> compgen 127
+> compopt 127
+> disown 127
+> suspend 127
+> logout 127
+> pushd 127
+> popd 127
+> dirs 127
+
+== strict adv 165: for c in source let declare typeset mapfile readarray shopt 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for c in source let declare typeset mapfile readarray shopt builtin caller help bind complete compgen disown pushd popd dirs; do type $c; done
+> source: not found
+> let: not found
+> declare: not found
+> typeset: not found
+> mapfile: not found
+> readarray: not found
+> shopt: not found
+> builtin: not found
+> caller: not found
+> help: not found
+> bind: not found
+> complete: not found
+> compgen: not found
+> disown: not found
+> pushd: not found
+> popd: not found
+> dirs: not found
+? 127
+
+== strict adv 166: source() { echo mine "$@"; }; source x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| source() { echo mine "$@"; }; source x; echo after
+> mine x
+> after
+
+== strict adv 167: let() { echo let "$@"; }; let 1+1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| let() { echo let "$@"; }; let 1+1; echo after
+> let 1+1
+> after
+
+== strict adv 168: declare() { echo d "$@"; }; declare -a x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare() { echo d "$@"; }; declare -a x; echo after
+> d -a x
+> after
+
+== strict adv 169: typeset() { echo t "$@"; }; typeset -i x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| typeset() { echo t "$@"; }; typeset -i x; echo after
+> t -i x
+> after
+
+== strict adv 170: mapfile() { echo m; }; mapfile x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mapfile() { echo m; }; mapfile x; echo after
+> m
+> after
+
+== strict adv 171: shopt() { echo s "$@"; }; shopt -s extglob; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| shopt() { echo s "$@"; }; shopt -s extglob; echo after
+> s -s extglob
+> after
+
+== strict adv 172: pushd() { echo p "$@"; }; pushd /; popd() { echo pp; }; popd
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| pushd() { echo p "$@"; }; pushd /; popd() { echo pp; }; popd; echo after
+> p /
+> pp
+> after
+
+== strict adv 173: select() { echo sel "$@"; }; select x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| select() { echo sel "$@"; }; select x; echo after
+> sel x
+> after
+
+== strict adv 174: coproc() { echo co; }; coproc; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| coproc() { echo co; }; coproc; echo after
+> co
+> after
+
+== strict adv 175: function() { echo fn "$@"; }; function a; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function() { echo fn "$@"; }; function a; echo after
+> fn a
+> after
+
+== strict adv 176: time() { echo tm "$@"; }; time x; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| time() { echo tm "$@"; }; time x; echo after
+> tm x
+> after
+
+== strict adv 177: [[() { echo br "$@"; }; [[ a ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[() { echo br "$@"; }; [[ a ]]; echo after
+? 2
+!
+
+== strict adv 178: builtin() { echo b "$@"; }; builtin echo; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| builtin() { echo b "$@"; }; builtin echo; echo after
+> b echo
+> after
+
+== strict adv 179: declare=1; source=a; let=3; function=f; select=s; time=2; co
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare=1; source=a; let=3; function=f; select=s; time=2; coproc=5; echo $declare $source $let $function $select $time $coproc
+> 1 a 3 f s 2 5
+
+== strict adv 180: [[=1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[=1; echo after
+> after
+!
+
+== strict adv 181: echo [[ ]] function select time coproc declare '((' ; echo a
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo [[ ]] function select time coproc declare '((' ; echo after
+> [[ ]] function select time coproc declare ((
+> after
+
+== strict adv 182: echo ((; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ((; echo after
+? 2
+!
+
+== strict adv 183: echo before; ((x=1)); echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; ((x=1)); echo $x
+> before
+>
+
+== strict adv 184: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| x=$(( 1 + ))
+| echo after
+> before
+? 2
+!
+
+== strict adv 185: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| echo $(( 1 , 2 ))
+| echo after
+> before
+? 2
+!
+
+== strict adv 186: echo before
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before
+| echo $((
+| echo after
+> before
+? 2
+!
+
+== strict adv 187: echo before; a=1 b=(2); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; a=1 b=(2); echo after
+? 2
+!
+
+== strict adv 188: echo before; export x=(1); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; export x=(1); echo after
+? 2
+!
+
+== strict adv 189: echo before; readonly x+=a; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; readonly x+=a; echo after
+> before
+? 2
+!
+
+== strict adv 190: echo before; a[1]=2; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; a[1]=2; echo after
+> before
+> after
+!
+
+== strict adv 191: echo before; export a[1]=2; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; export a[1]=2; echo after
+> before
+? 2
+!
+
+== strict adv 192: echo before; FOO=bar source /dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; FOO=bar source /dev/null; echo after
+> before
+> after
+!
+
+== strict adv 193: echo before; x=1 [[ a ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; x=1 [[ a ]]; echo after
+> before
+> after
+!
+
+== strict adv 194: echo before; f () ( echo sub ); f; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; f () ( echo sub ); f; echo after
+> before
+> sub
+> after
+
+== strict adv 195: echo before; f() [[ a ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; f() [[ a ]]; echo after
+> before
+> after
+
+== strict adv 196: echo before; { echo b; } >/dev/null; [[ x ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; { echo b; } >/dev/null; [[ x ]]; echo after
+> before
+> after
+!
+
+== strict adv 197: echo before; echo a; exit 3; [[ a ]]
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo a; exit 3; [[ a ]]
+> before
+> a
+? 3
+
+== strict adv 198: echo before; set -u; echo ${x[@]}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; set -u; echo ${x[@]}; echo after
+> before
+? 2
+!
+
+== strict adv 199: echo before; echo ${x:?msg}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo ${x:?msg}; echo after
+> before
+? 2
+!
+
+== strict adv 200: echo before; echo ${x:?}; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo ${x:?}; echo after
+> before
+? 2
+!
+
+== strict adv 201: echo before; (echo in; exit 4); echo $?; [[ 1 ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; (echo in; exit 4); echo $?; [[ 1 ]]; echo after
+> before
+> in
+> 4
+> after
+!
+
+== strict adv 202: echo before; echo a | while read l; do [[ $l ]] && echo got;
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo a | while read l; do [[ $l ]] && echo got; done; echo after
+> before
+> after
+!
+
+== strict adv 203: echo before; for i in `echo 1 2`; do echo ${i:0:1}; done; ec
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; for i in `echo 1 2`; do echo ${i:0:1}; done; echo after
+> before
+? 2
+!
+
+== strict adv 204: echo before; echo `echo ${x:-q}`; echo `[[ a ]]`; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo `echo ${x:-q}`; echo `[[ a ]]`; echo after
+> before
+> q
+>
+> after
+!
+
+== strict adv 205: echo before; x=$(echo $((i++))); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; x=$(echo $((i++))); echo after
+> before
+> after
+!
+
+== strict adv 206: echo before; echo $(echo $(echo [[ a ]])); echo $( ((1)) ); 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo $(echo $(echo [[ a ]])); echo $( ((1)) ); echo after
+> before
+> [[ a ]]
+>
+> after
+!
+
+== strict adv 207: echo before; while :; do echo loop; break; [[ x ]]; done; ec
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; while :; do echo loop; break; [[ x ]]; done; echo after
+> before
+> loop
+> after
+
+== strict adv 208: echo before; until false; do echo u; break; done; for x in a
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; until false; do echo u; break; done; for x in a; do [[ $x ]]; done; echo after
+> before
+> u
+> after
+!
+
+== strict adv 209: echo before; f() { echo f1; [[ a ]]; echo f2; }; f; echo aft
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; f() { echo f1; [[ a ]]; echo f2; }; f; echo after
+> before
+> f1
+> f2
+> after
+!
+
+== strict adv 210: echo before; f() { echo f1; echo $((i++)); echo f2; }; f; ec
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; f() { echo f1; echo $((i++)); echo f2; }; f; echo after
+> before
+> f1
+? 2
+!
+
+== strict adv 211: echo before; f() { echo f1; local -a x; echo f2; }; f; echo 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; f() { echo f1; local -a x; echo f2; }; f; echo after
+> before
+> f1
+? 2
+!
+
+== strict adv 212: echo before; f() { return 3; }; f; echo $?; g() { declare -f
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; f() { return 3; }; f; echo $?; g() { declare -f f; }; g; echo after
+> before
+> 3
+> after
+!
+
+== strict adv 213: echo before; if true; then echo t; [[ a ]]; echo u; fi; echo
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; if true; then echo t; [[ a ]]; echo u; fi; echo after
+> before
+> t
+> u
+> after
+!
+
+== strict adv 214: echo before; { echo a; let x=1; echo b; }; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; { echo a; let x=1; echo b; }; echo after
+> before
+> a
+> b
+> after
+!
+
+== strict adv 215: echo before; (echo a; shopt -s extglob; echo b); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; (echo a; shopt -s extglob; echo b); echo after
+> before
+> a
+> b
+> after
+!
+
+== strict adv 216: echo before; echo a && declare x || echo no; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo a && declare x || echo no; echo after
+> before
+> a
+> no
+> after
+!
+
+== strict adv 217: echo before; true && source /dev/null || echo failed; echo a
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; true && source /dev/null || echo failed; echo after
+> before
+> failed
+> after
+!
+
+== strict adv 218: echo before; mapfile -t a </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; mapfile -t a </dev/null; echo st=$?
+> before
+> st=127
+!
+
+== strict adv 219: echo before; pushd /; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; pushd /; echo after
+> before
+> after
+!
+
+== strict adv 220: echo before; dirs; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; dirs; echo after
+> before
+> after
+!
+
+== strict adv 221: echo before; caller; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; caller; echo after
+> before
+> after
+!
+
+== strict adv 222: echo before; help; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; help; echo after
+> before
+> after
+!
+
+== strict adv 223: echo before; history; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; history; echo after
+> before
+> after
+!
+
+== strict adv 224: echo before; fc -l; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; fc -l; echo after
+> before
+> after
+!
+
+== strict adv 225: echo before; bind; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; bind; echo after
+> before
+> after
+!
+
+== strict adv 226: echo before; complete; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; complete; echo after
+> before
+> after
+!
+
+== strict adv 227: echo before; disown; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; disown; echo after
+> before
+> after
+!
+
+== strict adv 228: echo before; suspend; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; suspend; echo after
+> before
+> after
+!
+
+== strict adv 229: echo before; logout; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; logout; echo after
+> before
+> after
+!

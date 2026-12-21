@@ -1,0 +1,1346 @@
+# adversarial bash cases 1: scripts written the way real ones are (option loops, flag arrays, strict mode, traps, functions)
+== adv1 1: option loop with case and shift
+$ bash t.sh
+@ t.sh
+| usage() { echo "usage: $0 [-v] [-o FILE] ARGS"; }
+| VERB=0; OUT=
+| while [[ $# -gt 0 ]]; do
+|   case "$1" in
+|     -v|--verbose) VERB=$((VERB+1)); shift ;;
+|     -o|--out) OUT="${2:-}"; shift 2 ;;
+|     --out=*) OUT="${1#--out=}"; shift ;;
+|     -h|--help) usage; exit 0 ;;
+|     --) shift; break ;;
+|     -*) echo "bad option $1" >&2; exit 2 ;;
+|     *) break ;;
+|   esac
+| done
+| echo "v=$VERB out=$OUT rest=$*"
+| 
+== adv1 2: option loop invoked
+$ bash t.sh
+@ t.sh
+| parse() { local v=0 o=; while (( $# )); do case $1 in -v) ((v++));; -o) o=$2; shift;; --) shift; break;; -*) echo "bad $1"; return 2;; *) break;; esac; shift; done; echo "v=$v o=$o n=$# 1=${1-}"; }
+| parse -v -v -o x.txt a b
+| parse -- -v
+| parse -z; echo st=$?
+| parse
+| 
+== adv1 3: flags array expanded quoted
+$ bash t.sh
+@ t.sh
+| FLAGS=(--alpha "--name=a b" -x)
+| FLAGS+=("--empty=")
+| show() { printf '[%s]' "$@"; echo; }
+| show "${FLAGS[@]}"
+| show ${FLAGS[@]}
+| show "${FLAGS[*]}"
+| echo ${#FLAGS[@]}
+| 
+== adv1 4: empty flags array under set -u
+$ bash t.sh
+@ t.sh
+| set -u
+| FLAGS=()
+| show() { echo "n=$#"; }
+| show "${FLAGS[@]}"
+| show "${FLAGS[@]:-}"
+| show ${FLAGS[@]+"${FLAGS[@]}"}
+| FLAGS=(a)
+| show ${FLAGS[@]+"${FLAGS[@]}"}
+| 
+== adv1 5: set -euo pipefail with a failing pipeline
+$ bash t.sh
+@ t.sh
+| set -euo pipefail
+| echo start
+| false | true
+| echo not-reached
+| 
+== adv1 6: pipefail without -e shows status
+$ bash t.sh
+@ t.sh
+| set -o pipefail
+| false | true; echo $?
+| true | false | true; echo $?
+| set +o pipefail
+| false | true; echo $?
+| 
+== adv1 7: set -e with || guard and functions
+$ bash t.sh
+@ t.sh
+| set -e
+| f() { false; echo "in f after false"; }
+| f || echo "f failed"
+| g() { false; echo "in g"; }
+| if g; then echo "g ok"; fi
+| h() { return 3; }
+| h || echo "h=$?"
+| echo done
+| 
+== adv1 8: set -e in subshell and command substitution
+$ bash t.sh
+@ t.sh
+| set -e
+| x=$(false; echo ran)
+| echo "x=[$x]"
+| y=$( (false; echo ran2) || true)
+| echo "y=[$y]"
+| (false; echo sub-ran) || echo "sub failed"
+| 
+== adv1 9: set -u unbound error status in subshell
+$ bash t.sh
+@ t.sh
+| ( set -u; echo "$nonesuch" ) 2>/dev/null; echo st=$?
+| ( set -u; echo "${nonesuch-default}" ); echo st=$?
+| ( set -u; echo "${1:-none}" ); echo st=$?
+| ( set -u; set -- a; echo "$1" ); echo st=$?
+| 
+== adv1 10: trap EXIT with cleanup and exit code
+$ bash t.sh
+@ t.sh
+| cleanup() { echo "cleanup rc=$?"; }
+| trap cleanup EXIT
+| echo working
+| exit 3
+| 
+== adv1 11: trap EXIT in function and subshell
+$ bash t.sh
+@ t.sh
+| trap 'echo main-exit' EXIT
+| ( trap 'echo sub-exit' EXIT; echo in-sub )
+| f() { trap 'echo f-trap' EXIT; }
+| f
+| echo end
+| 
+== adv1 12: trap ERR with set -e and line text
+$ bash t.sh
+@ t.sh
+| set -eE
+| trap 'echo "err at status $?"' ERR
+| f() { false; }
+| f
+| echo not
+| 
+== adv1 13: trap on INT via kill $$
+$ bash t.sh
+@ t.sh
+| trap 'echo got-int; exit 130' INT
+| kill -INT $$
+| echo not-reached
+| 
+== adv1 14: trap reset and ignore
+$ bash t.sh
+@ t.sh
+| trap 'echo a' EXIT
+| trap - EXIT
+| trap '' HUP
+| trap -p HUP
+| echo done
+| 
+== adv1 15: die and warn helpers
+$ bash t.sh
+@ t.sh
+| warn() { printf '%s: %s\\n' "${0##*/}" "$*" >&2; }
+| die() { warn "$@"; exit "${DIE_CODE:-1}"; }
+| ( DIE_CODE=7; die "bad thing" ) 2>&1; echo "st=$?"
+| ( die x ) 2>/dev/null; echo "st=$?"
+| 
+== adv1 16: functions with local and return values
+$ bash t.sh
+@ t.sh
+| add() { local -i a=$1 b=$2; echo $((a+b)); }
+| r=$(add 2 3); echo "r=$r"
+| count=0
+| inc() { count=$((count+1)); }
+| inc; inc; echo count=$count
+| f() { local x=outer; g() { echo "g sees $x"; }; g; }
+| f
+| echo "x after: ${x-unset}"
+| 
+== adv1 17: recursion and local arrays
+$ bash t.sh
+@ t.sh
+| fact() { local n=$1; if (( n <= 1 )); then echo 1; else echo $(( n * $(fact $((n-1))) )); fi; }
+| fact 10
+| fib() { local -a memo; local n=$1; (( n < 2 )) && { echo $n; return; }; echo $(( $(fib $((n-1))) + $(fib $((n-2))) )); }
+| fib 12
+| 
+== adv1 18: function overriding builtin and command
+$ bash t.sh
+@ t.sh
+| mkdir d; cd() { echo "my cd $*"; builtin cd "$@"; }
+| cd d
+| pwd | sed 's,.*/,,'
+| unset -f cd
+| echo() { builtin echo "[$*]"; }
+| echo hi
+| unset -f echo
+| echo hi
+| 
+== adv1 19: function with redirected body and here-doc
+$ bash t.sh
+@ t.sh
+| emit() {
+|   cat <<EOF
+| name=$1
+| home=\\$HOME
+| EOF
+| } >out.txt
+| emit bob
+| cat out.txt
+| 
+== adv1 20: here-doc inside function inside $( )
+$ bash t.sh
+@ t.sh
+| f() {
+|   cat <<EOT
+| line1 $1
+| line2
+| EOT
+| }
+| x=$(f arg)
+| echo "$x"
+| y=$(cat <<'EOT'
+| $notexpanded `nor`
+| EOT
+| )
+| echo "$y"
+| 
+== adv1 21: here-doc with tabs and <<-
+$ bash t.sh
+@ t.sh
+| f() {
+| 	cat <<-EOT
+| 		indented $1
+| 		more
+| 	EOT
+| }
+| f z
+| 
+== adv1 22: two here-docs one command
+$ bash t.sh
+@ t.sh
+| cat <(cat <<A
+| a
+| A
+| ) <(cat <<B
+| b
+| B
+| )
+| 
+== adv1 23: IFS and read -ra
+$ bash t.sh
+@ t.sh
+| IFS=, read -ra parts <<< "a,b,,c"
+| echo ${#parts[@]}
+| printf '[%s]' "${parts[@]}"; echo
+| IFS=: read -r a b c <<< "x:y"
+| echo "$a|$b|$c"
+| line='  lead trail  '
+| IFS= read -r l <<< "$line"; echo "[$l]"
+| read -r l <<< "$line"; echo "[$l]"
+| 
+== adv1 24: IFS changes in a function with local
+$ bash t.sh
+@ t.sh
+| f() { local IFS=:; set -- $1; echo $#; echo "$*"; }
+| f "a:b:c"
+| echo "$IFS" | od -c | head -1
+| 
+== adv1 25: IFS word splitting variants
+$ bash t.sh
+@ t.sh
+| v="a  b   c"
+| set -- $v; echo $#
+| IFS=' '; set -- $v; echo $#
+| IFS=; set -- $v; echo $#
+| IFS=' b'; set -- $v; echo $# ; printf '[%s]' "$@"; echo
+| 
+== adv1 26: string surgery suffix prefix
+$ bash t.sh
+@ t.sh
+| f=/path/to/file.tar.gz
+| echo ${f%.*} ${f%%.*} ${f##*/} ${f#*/} ${f##*.} ${f%/*}
+| echo ${f//\\//_}
+| echo ${f/to/TO} ${f/#\\//ROOT} ${f/%gz/ZZ}
+| echo ${f:1:4} ${f: -2} ${f:(-7):3}
+| 
+== adv1 27: string surgery with empty and unset
+$ bash t.sh
+@ t.sh
+| e=
+| echo "[${e%.*}][${e##*/}][${e:-d}][${e-d}][${e:+p}][${e+p}]"
+| unset u
+| echo "[${u%.*}][${u//a/b}][${#u}][${u:0:2}]"
+| 
+== adv1 28: basename dirname replacements
+$ bash t.sh
+@ t.sh
+| p=/usr/local/lib/libfoo.so.1.2
+| b=${p##*/}; d=${p%/*}
+| echo "$b $d"
+| echo "${b%%.*} ${b#*.}"
+| v=1.2.3; echo "${v%.*} ${v%%.*} ${v#*.} ${v##*.}"
+| IFS=. read -r M m p2 <<< "$v"; echo "$M-$m-$p2"
+| 
+== adv1 29: case conversion and length
+$ bash t.sh
+@ t.sh
+| s="Hello World"
+| echo "${s^^} ${s,,} ${s^} ${s,}"
+| echo "${#s}"
+| t=abc; echo ${t^^[ab]}
+| 
+== adv1 30: patterns in ${//} with quotes
+$ bash t.sh
+@ t.sh
+| s='a.b.c'
+| echo "${s//./-}" "${s//\\./+}" "${s/\\./_}"
+| d='*'; echo "${s//$d/X}" "${s//\\*/X}"
+| x='a*b'; echo "${x//\\*/_}" "${x//'*'/_}"
+| echo "${s//[.]/ }"
+| 
+== adv1 31: replacement with & and slashes
+$ bash t.sh
+@ t.sh
+| s=abc
+| echo "${s/b/[&]}" "${s/b/[\\&]}"
+| r='&'; echo "${s/b/$r}"
+| p=/a/b; echo "${p//\\//\\\\}"
+| 
+== adv1 32: indirect expansion
+$ bash t.sh
+@ t.sh
+| name=value; ref=name
+| echo ${!ref}
+| arr=(x y z); idx=arr[1]; echo ${!idx}
+| set -- one two; n=2; echo ${!n}
+| unset u; r=u; echo "[${!r-unset}]"
+| 
+== adv1 33: array slices and negative index
+$ bash t.sh
+@ t.sh
+| a=(a b c d e)
+| echo ${a[@]:1:2} ${a[@]: -2} ${a[-1]} ${a[@]:3}
+| echo "${a[@]:0:0}|"
+| echo ${#a[@]} ${#a[2]} ${!a[@]}
+| a[7]=h; echo ${!a[@]} ${#a[@]}
+| unset 'a[1]'; echo ${!a[@]}
+| 
+== adv1 34: array append and reindex
+$ bash t.sh
+@ t.sh
+| a=(1 2 3)
+| a+=(4 5)
+| a+=6
+| echo "${a[@]}" ${#a[@]}
+| b=("${a[@]}")
+| unset 'b[0]'
+| b=("${b[@]}")
+| echo "${!b[@]}"
+| c=(); c+=("x y"); c+=("z"); printf '<%s>' "${c[@]}"; echo
+| 
+== adv1 35: array loop with indices
+$ bash t.sh
+@ t.sh
+| files=("a b.txt" "c.txt" "")
+| for i in "${!files[@]}"; do printf '%d=[%s]\\n' "$i" "${files[i]}"; done
+| for f in "${files[@]}"; do [[ -z $f ]] && continue; echo "file: $f"; done
+| 
+== adv1 36: array in arithmetic and compound assign
+$ bash t.sh
+@ t.sh
+| a=(1 2 3)
+| (( a[1] += 10 )); echo ${a[@]}
+| i=0; (( a[i++] = 9 )); echo ${a[@]} $i
+| echo $(( a[0] + a[2] ))
+| n=${#a[@]}; echo $((n * 2))
+| 
+== adv1 37: assoc array as map
+$ bash t.sh
+@ t.sh
+| declare -A m=([one]=1 [two]=2)
+| m[three]=3
+| for k in $(printf '%s\\n' "${!m[@]}" | sort); do echo "$k=${m[$k]}"; done
+| echo ${#m[@]}
+| [[ -v m[two] ]] && echo has-two
+| [[ -v m[nine] ]] || echo no-nine
+| unset 'm[two]'; echo ${#m[@]}
+| echo "${m[nope]-default}"
+| 
+== adv1 38: assoc with keys needing quotes
+$ bash t.sh
+@ t.sh
+| declare -A m
+| m["a b"]=1; m[c-d]=2; m['e*']=3
+| for k in "${!m[@]}"; do echo "$k"; done | sort
+| echo "${m[a b]}" "${m[c-d]}" "${m[e*]}"
+| k='a b'; echo "${m[$k]}"
+| 
+== adv1 39: assoc counting words
+$ bash t.sh
+@ t.sh
+| declare -A cnt
+| for w in a b a c b a; do (( cnt[$w]++ )); done
+| for k in a b c; do echo "$k ${cnt[$k]}"; done
+| 
+== adv1 40: assoc passing keys and values
+$ bash t.sh
+@ t.sh
+| declare -A m=([x]=1 [y]=2)
+| keys=("${!m[@]}"); IFS=$'\\n' keys=($(printf '%s\\n' "${keys[@]}" | sort)); echo "${keys[@]}"
+| vals=(); for k in "${keys[@]}"; do vals+=("${m[$k]}"); done; echo "${vals[@]}"
+| 
+== adv1 41: mapfile from process substitution
+$ bash t.sh
+@ t.sh
+| printf 'a\\nb\\nc\\n' > f.txt
+| mapfile -t lines < <(cat f.txt)
+| echo ${#lines[@]} "${lines[1]}"
+| mapfile -t -n 2 two < f.txt; echo "${two[@]}"
+| mapfile -t -s 1 rest < f.txt; echo "${rest[@]}"
+| readarray -t z < <(printf '%s\\n' x 'y z'); printf '[%s]' "${z[@]}"; echo
+| 
+== adv1 42: mapfile keeps newlines without -t
+$ bash t.sh
+@ t.sh
+| printf 'a\\nb\\n' > f
+| mapfile m < f
+| printf '[%s]' "${m[@]}" | od -c | head -2
+| 
+== adv1 43: while read loop from process substitution
+$ bash t.sh
+@ t.sh
+| n=0
+| while IFS= read -r line; do n=$((n+1)); echo "$n:$line"; done < <(printf 'x\\n y \\nz')
+| echo "n=$n"
+| printf 'a b\\nc d\\n' | while read -r p q; do echo "$q $p"; done
+| 
+== adv1 44: while read with last line without newline
+$ bash t.sh
+@ t.sh
+| printf 'a\\nb' | { while read -r l; do echo "got $l"; done; echo "last=[$l]"; }
+| printf 'a\\nb' | { while read -r l || [[ -n $l ]]; do echo "got $l"; done; }
+| 
+== adv1 45: read -d with NUL and find -print0
+$ bash t.sh
+@ t.sh
+| mkdir d; touch d/a "d/b c"
+| while IFS= read -r -d '' f; do echo "[$f]"; done < <(find d -type f -print0 | sort -z)
+| 
+== adv1 46: printf -v into variables and arrays
+$ bash t.sh
+@ t.sh
+| printf -v x '%05d' 42; echo $x
+| printf -v a[2] '%s-%s' p q; echo "${a[2]}" ${!a[@]}
+| printf -v "name" '%s' value; echo $name
+| v=name2; printf -v "$v" '%x' 255; echo $name2
+| printf -v s '%s,' a b c; echo "${s%,}"
+| 
+== adv1 47: printf formats real scripts use
+$ bash t.sh
+@ t.sh
+| printf '%-6s|%6s|\\n' ab cd
+| printf '%5.1f|%e\\n' 3.14159 1500
+| printf '%03d %+d %x %o %c\\n' 7 5 255 8 hello
+| printf '%s\\n' "a b" c
+| printf '%s %s\\n' 1 2 3
+| printf '%%|%5s|%-5s|\\n' x y
+| printf '%b' 'a\\tb\\n'
+| printf '%q\\n' 'a b' "it's" ''
+| 
+== adv1 48: printf with no args and empty format
+$ bash t.sh
+@ t.sh
+| printf 'x\\n'
+| printf '%s\\n'
+| printf '%d\\n'
+| printf ''
+| printf '\\n'
+| 
+== adv1 49: local -a and local -i and local -r
+$ bash t.sh
+@ t.sh
+| f() { local -a arr=(1 2); local -i n=5; n+=3; local -r c=const; echo "${arr[@]} $n $c"; }
+| f
+| g() { local -A m=([k]=v); echo "${m[k]}"; }
+| g
+| echo "${arr-unset} ${n-unset}"
+| 
+== adv1 50: declare in a function is local
+$ bash t.sh
+@ t.sh
+| f() { declare v=1; declare -g gv=2; echo $v $gv; }
+| f
+| echo "${v-unset} $gv"
+| 
+== adv1 51: readonly and unset errors
+$ bash t.sh
+@ t.sh
+| readonly R=1
+| ( R=2 ) 2>/dev/null; echo st=$?
+| ( unset R ) 2>/dev/null; echo st=$?
+| echo $R
+| 
+== adv1 52: export and env in subshell
+$ bash t.sh
+@ t.sh
+| export A=1
+| B=2
+| env | grep -E '^(A|B)=' | sort
+| ( export C=3; env | grep '^C=' )
+| env | grep -c '^C='
+| A=9 env | grep '^A='
+| echo $A
+| 
+== adv1 53: command prefix assignments
+$ bash t.sh
+@ t.sh
+| f() { echo "in f: $V"; }
+| V=1 f
+| echo "after: ${V-unset}"
+| V=2 bash -c 'echo "child: $V"'
+| V=3 true; echo "${V-unset}"
+| 
+== adv1 54: PATH lookup with command -v and type
+$ bash t.sh
+~ unix -- PATH is split at ; on Windows (a script writes ; there), and chmod +x makes a program only on unix (sh.zig's Windows section, sh_win.cases)
+@ t.sh
+| mkdir bin; printf '#!/bin/sh\\necho tool\\n' > bin/tool; chmod +x bin/tool
+| PATH=$PWD/bin:$PATH
+| command -v tool >/dev/null && echo found
+| if ! command -v nonesuch >/dev/null 2>&1; then echo missing; fi
+| tool
+| type -t tool; type -t cd; type -t if; type -t ll 2>/dev/null; echo st=$?
+| 
+== adv1 55: alias and functions not expanded in scripts
+$ bash t.sh
+@ t.sh
+| alias ll='echo LL'
+| ll 2>/dev/null; echo st=$?
+| shopt -s expand_aliases
+| echo done
+| 
+== adv1 56: eval building commands
+$ bash t.sh
+@ t.sh
+| cmd="echo"; args=("a b" c)
+| eval "$cmd" '"${args[@]}"'
+| eval "x=5; y=\\$((x+1))"; echo $y
+| s="a'b"; eval "echo $(printf '%q' "$s")"
+| 
+== adv1 57: exec and redirections of fds
+$ bash t.sh
+@ t.sh
+| exec 3>out.txt
+| echo one >&3
+| echo two >&3
+| exec 3>&-
+| cat out.txt
+| exec 4<out.txt
+| read -r a <&4; read -r b <&4
+| echo "$a $b"
+| exec 4<&-
+| 
+== adv1 58: redirect stderr and both
+$ bash t.sh
+@ t.sh
+| f() { echo out; echo err >&2; }
+| f >o.txt 2>e.txt; cat o.txt e.txt
+| f &>all.txt; sort all.txt
+| f >/dev/null 2>&1; echo st=$?
+| f 2>&1 >/dev/null
+| f > both.txt 2>&1; sort both.txt
+| 
+== adv1 59: subshell and group redirections
+$ bash t.sh
+@ t.sh
+| { echo a; echo b; } > g.txt
+| ( echo c; echo d ) >> g.txt
+| cat g.txt
+| { echo x; echo y >&2; } 2>&1 | sort
+| 
+== adv1 60: noclobber and >|
+$ bash t.sh
+@ t.sh
+| set -C
+| echo 1 > f
+| echo 2 > f 2>/dev/null; echo st=$?
+| echo 3 >| f
+| cat f
+| set +C
+| 
+== adv1 61: globbing and nullglob
+$ bash t.sh
+@ t.sh
+| touch a.c b.c
+| echo *.c
+| echo *.h
+| shopt -s nullglob
+| echo [*.h]
+| for f in *.h; do echo "$f"; done; echo none
+| files=(*.c); echo ${#files[@]}
+| shopt -u nullglob
+| files=(*.h); echo ${#files[@]} "${files[0]}"
+| 
+== adv1 62: globstar and dotglob
+$ bash t.sh
+@ t.sh
+| mkdir -p a/b; touch a/x.c a/b/y.c .hid
+| shopt -s globstar
+| echo **/*.c
+| shopt -s dotglob; echo * | tr ' ' '\\n' | sort | tr '\\n' ' '; echo
+| 
+== adv1 63: extglob in case and [[
+$ bash t.sh
+@ t.sh
+| shopt -s extglob
+| for f in a.c b.h c.txt d; do
+|   case $f in *.@(c|h)) echo "$f src";; !(*.*)) echo "$f noext";; *) echo "$f other";; esac
+| done
+| [[ foo == +(f|o) ]] && echo ok
+| x=aaa; echo ${x//+(a)/b}
+| 
+== adv1 64: tilde and HOME handling
+$ bash t.sh
+@ t.sh
+| HOME=/home/u
+| echo ~ ~/x "~" '~'
+| x=~; y=~/z; echo $x $y
+| p=a:~:b; echo $p
+| echo ~root 2>/dev/null | head -c 0; echo
+| 
+== adv1 65: brace expansion forms
+$ bash t.sh
+@ t.sh
+| echo {a,b,c} {1..4} {a..e} {1..10..3} {01..03}
+| echo pre{x,y}post a{b,c{d,e}}f
+| mkdir -p d/{x,y}/{1,2}; ls d/x d/y | tr '\\n' ' '; echo
+| echo {a,b}{1,2}
+| echo {} {a} a{,b}
+| x=5; echo {1..$x}
+| 
+== adv1 66: quoting nested in command substitution
+$ bash t.sh
+@ t.sh
+| x="a b"
+| echo "$(echo "$x" "$(echo "inner $x")")"
+| arr=(1 "2 3")
+| echo "$(printf '[%s]' "${arr[@]}")"
+| echo "$(echo 'single "dq" inside')"
+| echo "$(echo "dq 'sq' inside")"
+| echo `echo "a b"`
+| 
+== adv1 67: $'...' strings in real scripts
+$ bash t.sh
+@ t.sh
+| nl=$'\\n'; tab=$'\\t'
+| printf '%s' "a${nl}b${tab}c" | od -c | head -2
+| IFS=$'\\n' read -d '' -ra lines <<< $'x\\ny\\nz' ; echo ${#lines[@]}
+| echo $'it\\'s' $'\\x41\\101\\u0042'
+| printf '%s\\n' $'a\\\\b'
+| 
+== adv1 68: string comparison operators
+$ bash t.sh
+@ t.sh
+| [[ a < b ]] && echo lt
+| [[ b > a ]] && echo gt
+| [[ abc == a* ]] && echo glob
+| [[ abc == "a*" ]] || echo literal
+| [[ abc != b* ]] && echo ne
+| [ a = a ] && [ a == a ] && echo eq
+| [[ -z "" && -n x ]] && echo zn
+| 
+== adv1 69: [[ with && || ! and grouping
+$ bash t.sh
+@ t.sh
+| a=1; b=
+| if [[ -n $a && ( -z $b || $a == 2 ) ]]; then echo yes; fi
+| [[ ! -e /nonexistent && ! -d /nonexistent ]] && echo none
+| [[ $a -eq 1 && $a -lt 2 && $a -ge 1 ]] && echo num
+| [[ 10 -gt 9 ]] && echo numeric
+| [[ 10 > 9 ]] || echo stringwise
+| 
+== adv1 70: [[ regex captures
+$ bash t.sh
+@ t.sh
+| s='key=value; n=42'
+| if [[ $s =~ ^([a-z]+)=([a-z]+)\\;\\ n=([0-9]+)$ ]]; then echo "${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]} ${#BASH_REMATCH[@]}"; fi
+| re='([0-9]+)\\.([0-9]+)'
+| [[ "v12.34" =~ $re ]] && echo "${BASH_REMATCH[0]} ${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+| [[ nomatch =~ $re ]]; echo "st=$? n=${#BASH_REMATCH[@]}"
+| [[ abc =~ b ]] && echo "${BASH_REMATCH[0]}"
+| [[ 'a b' =~ ^a\\ b$ ]] && echo space
+| 
+== adv1 71: [[ regex special cases
+$ bash t.sh
+@ t.sh
+| [[ aaa =~ ^a{2,3}$ ]] && echo rep
+| [[ 'x.y' =~ x\\.y ]] && echo dot
+| [[ xay =~ x.y ]] && echo any
+| [[ ab =~ (a)(b)? ]] && echo "${BASH_REMATCH[2]}"
+| [[ a =~ (x)?a ]] && echo "[${BASH_REMATCH[1]}]"
+| [[ foo =~ ^(foo|bar)$ ]] && echo alt
+| [[ '' =~ ^$ ]] && echo empty
+| 
+== adv1 72: arithmetic loops and conditions
+$ bash t.sh
+@ t.sh
+| sum=0
+| for ((i=1; i<=10; i++)); do (( i % 2 )) && continue; (( sum += i )); done
+| echo $sum
+| i=0; while (( i < 3 )); do echo -n "$i,"; (( i++ )); done; echo
+| (( 5 > 3 )) && echo gt; (( 0 )) || echo zero; (( x = 3 + 4 )); echo $x
+| echo $(( 7 / 2 )) $(( -7 / 2 )) $(( 7 % 3 )) $(( -7 % 3 )) $(( 2 ** 10 )) $(( 1 << 4 ))
+| echo $(( 0x1f )) $(( 010 )) $(( 2#101 )) $(( 16#ff ))
+| echo $(( a = 5, a * 2 ))
+| echo $(( 3 > 2 ? 10 : 20 )) $(( !0 )) $(( ~0 )) $(( 5 & 3 )) $(( 5 | 3 )) $(( 5 ^ 3 ))
+| 
+== adv1 73: arithmetic with unset and strings
+$ bash t.sh
+@ t.sh
+| echo $(( unset_var + 1 ))
+| x=abc; echo $(( x + 1 ))
+| y=5; z=y; echo $(( z * 2 ))
+| w='1+2'; echo $(( w * 2 ))
+| echo $(( ))
+| 
+== adv1 74: arithmetic errors
+$ bash t.sh
+@ t.sh
+| ( echo $(( 1 / 0 )) ) 2>/dev/null; echo st=$?
+| ( echo $(( 08 )) ) 2>/dev/null; echo st=$?
+| ( (( 1 + )) ) 2>/dev/null; echo st=$?
+| echo after
+| 
+== adv1 75: let and increments
+$ bash t.sh
+@ t.sh
+| let a=1 b=2 c='a+b'
+| echo $a $b $c
+| let 'd = c * 2'; echo $d
+| let a++ ; echo $a
+| let 0; echo st=$?
+| let 1; echo st=$?
+| 
+== adv1 76: integer attribute
+$ bash t.sh
+@ t.sh
+| declare -i n=3
+| n=n*2+1; echo $n
+| n+=4; echo $n
+| declare -i m; m=abc; echo $m
+| x=5; declare -i x; x+=1; echo $x
+| 
+== adv1 77: shift and positional parameter edits
+$ bash t.sh
+@ t.sh
+| set -- a b c d e
+| shift 2; echo $# $1
+| set -- "$@" f; echo "$@"
+| set -- "${@:2}"; echo "$@"
+| echo "${@:1:2}" "${@: -1}" "${*:2:1}"
+| shift $#; echo $#
+| set -- ''; echo $# "[$1]"
+| 
+== adv1 78: $@ and $* quoting
+$ bash t.sh
+@ t.sh
+| f() { echo "$#"; for a in "$@"; do echo "<$a>"; done; for a in "$*"; do echo "<$a>"; done; for a in $*; do echo "<$a>"; done; }
+| f 'a b' c ''
+| IFS=,; f x y
+| 
+== adv1 79: getopts loop
+$ bash t.sh
+@ t.sh
+| while getopts ':ab:c' opt; do
+|   case $opt in a) echo A;; b) echo "B=$OPTARG";; c) echo C;; :) echo "missing $OPTARG";; \\?) echo "bad $OPTARG";; esac
+| done
+| echo
+| 
+== adv1 80: getopts with arguments
+$ bash t.sh
+@ t.sh
+| set -- -a -b val -c rest1 rest2
+| while getopts ':ab:c' opt; do
+|   case $opt in a) echo A;; b) echo "B=$OPTARG";; c) echo C;; esac
+| done
+| shift $((OPTIND-1)); echo "rest: $*"
+| OPTIND=1; set -- -x -b
+| while getopts ':ab:' o; do echo "o=$o arg=${OPTARG-}"; done
+| 
+== adv1 81: select-like menus with read and case
+$ bash t.sh
+@ t.sh
+| choices=(one two three)
+| i=0; for c in "${choices[@]}"; do i=$((i+1)); printf '%d) %s\\n' $i "$c"; done
+| n=2; echo "chose ${choices[n-1]}"
+| 
+== adv1 82: string repeat and padding idioms
+$ bash t.sh
+@ t.sh
+| printf '%*s\\n' 5 x
+| printf '%-*s|\\n' 5 x
+| s=$(printf '%0.s-' {1..5}); echo "$s"
+| line=$(printf '%*s' 10 ''); echo "[${line// /=}]"
+| 
+== adv1 83: sorting and uniq in pipelines with arrays
+$ bash t.sh
+@ t.sh
+| arr=(c a b a)
+| printf '%s\\n' "${arr[@]}" | sort -u | tr '\\n' ' '; echo
+| sorted=($(printf '%s\\n' "${arr[@]}" | sort)); echo "${sorted[*]}"
+| n=$(printf '%s\\n' "${arr[@]}" | wc -l); echo $n
+| 
+== adv1 84: PIPESTATUS use
+$ bash t.sh
+@ t.sh
+| false | true | false; echo "${PIPESTATUS[@]}"
+| true; echo "${PIPESTATUS[@]}"
+| echo a | grep -q b; echo "${PIPESTATUS[0]} ${PIPESTATUS[1]}"
+| (exit 3) | (exit 4); echo ${PIPESTATUS[@]}
+| 
+== adv1 85: lastpipe-free while loop variable scope
+$ bash t.sh
+@ t.sh
+| n=0
+| printf 'a\\nb\\n' | while read -r l; do n=$((n+1)); done
+| echo "n=$n"
+| n=0
+| while read -r l; do n=$((n+1)); done < <(printf 'a\\nb\\n')
+| echo "n=$n"
+| 
+== adv1 86: source a file defining functions and variables
+$ bash t.sh
+@ t.sh
+| cat > lib.sh <<'EOF'
+| LIBVAR=from-lib
+| libfn() { echo "libfn $*"; }
+| return 0
+| EOF
+| source ./lib.sh
+| . ./lib.sh
+| libfn a b
+| echo $LIBVAR
+| f() { source ./lib.sh x y; }; f
+| 
+== adv1 87: source with positional args and return
+$ bash t.sh
+@ t.sh
+| cat > s.sh <<'EOF'
+| echo "args: $# $1 $2"
+| [[ $1 == stop ]] && return 5
+| echo continued
+| EOF
+| set -- outer1
+| source ./s.sh a b; echo "st=$? \\$1=$1"
+| source ./s.sh stop; echo "st=$?"
+| 
+== adv1 88: BASH_SOURCE and script dir idiom
+$ bash t.sh
+@ t.sh
+| cat > run.sh <<'EOF'
+| SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+| [[ "${BASH_SOURCE[0]}" == "$0" ]] && echo main || echo sourced
+| echo "$(basename "$SCRIPT_DIR")" | wc -c | tr -d ' '
+| EOF
+| bash run.sh
+| source ./run.sh
+| 
+== adv1 89: function names and FUNCNAME
+$ bash t.sh
+@ t.sh
+| outer() { inner; }
+| inner() { echo "${FUNCNAME[0]} <- ${FUNCNAME[1]}"; echo "${#FUNCNAME[@]}"; }
+| outer
+| echo "[${FUNCNAME-}]"
+| 
+== adv1 90: caller and trace idioms
+$ bash t.sh
+@ t.sh
+| f() { caller 0; }
+| f | sed 's/ [^ ]*$//'
+| 
+== adv1 91: declare -p output
+$ bash t.sh
+@ t.sh
+| a=(1 "b c"); declare -p a
+| declare -A m=([k]=v); declare -p m
+| x=hi; declare -p x
+| declare -i n=3; declare -p n
+| declare -r r=1; declare -p r
+| declare -x e=1; declare -p e
+| unset u; declare -p u 2>/dev/null; echo st=$?
+| 
+== adv1 92: declare -f and type of functions
+$ bash t.sh
+@ t.sh
+| f() { echo hi; }
+| declare -f f
+| type f | head -1
+| declare -F f
+| declare -F nonesuch; echo st=$?
+| 
+== adv1 93: compound commands as pipeline stages
+$ bash t.sh
+@ t.sh
+| seq 1 5 | { read a; read b; echo "$a $b"; }
+| seq 1 3 | while read x; do echo $((x*x)); done | tr '\\n' ' '; echo
+| echo abc | (read s; echo "${s^^}")
+| { echo 1; echo 2; } | wc -l | tr -d ' '
+| 
+== adv1 94: here-string forms
+$ bash t.sh
+@ t.sh
+| cat <<< "one two"
+| cat <<< $'a\\nb'
+| v=x; cat <<< "$v$v"
+| cat <<< ${v:-none}
+| tr a-z A-Z <<< hello
+| wc -c <<< ""
+| read -r a b <<< "1 2 3"; echo "$a|$b"
+| 
+== adv1 95: while with arithmetic and break/continue levels
+$ bash t.sh
+@ t.sh
+| for i in 1 2 3; do for j in 1 2 3; do (( j == 2 )) && continue; (( i == 2 )) && break; echo "$i$j"; done; done
+| for i in 1 2 3; do for j in a b; do [[ $i == 2 ]] && continue 2; echo $i$j; done; done
+| i=0; until (( i >= 3 )); do echo u$i; ((i++)); done
+| 
+== adv1 96: case with patterns and fallthrough
+$ bash t.sh
+@ t.sh
+| f() { case $1 in
+|   [0-9]*) echo num;;
+|   *.txt|*.md) echo doc;;
+|   a|b) echo ab;&
+|   c) echo c-after;;
+|   d) echo d;;&
+|   d*) echo d-glob;;
+|   *) echo other;;
+| esac; }
+| f 12; f x.md; f a; f c; f d; f zz
+| 
+== adv1 97: case with quoted and special patterns
+$ bash t.sh
+@ t.sh
+| case 'a b' in 'a b') echo q;; esac
+| case '*' in '*') echo star;; esac
+| case x in "") echo e;; x) echo x;; esac
+| case '' in '') echo empty;; esac
+| var='a*'; case 'abc' in $var) echo unq;; esac
+| case 'abc' in "$var") echo q;; *) echo nq;; esac
+| 
+== adv1 98: test builtin forms
+$ bash t.sh
+@ t.sh
+| [ -n "x" ] && echo n
+| [ -z "" ] && echo z
+| [ 1 -lt 2 -a 2 -lt 3 ] && echo and
+| [ ! -f /nonexistent ] && echo nof
+| touch f; [ -f f -a -r f -a -s f ] || echo empty
+| [ -e f ] && [ ! -d f ] && echo ef
+| test -d . && echo dot
+| [ "a" = "a" ] && [ "a" != "b" ] && echo cmp
+| [ x ] && echo str
+| [ ] || echo none
+| 
+== adv1 99: file tests with [[
+$ bash t.sh
+@ t.sh
+| mkdir d; touch f; echo hi > g
+| [[ -d d && -f f && -e f ]] && echo all
+| [[ -s g && ! -s f ]] && echo sizes
+| [[ f -nt g ]] || echo notnewer
+| [[ g -ef g ]] && echo same
+| 
+== adv1 99b: links and the execute bit with [[
+$ bash t.sh
+~ unix -- a link needs a privilege on Windows, and -x there is a PATHEXT extension or a #! line, not a mode (test.zig, sh_exec.zig)
+@ t.sh
+| touch f; ln -s f l
+| [[ -L l && -e l ]] && echo link
+| [[ -x f ]] || echo nox; chmod +x f; [[ -x f ]] && echo x
+| 
+== adv1 100: command substitution status and exit codes
+$ bash t.sh
+@ t.sh
+| x=$(exit 3); echo $?
+| x=$(echo a; exit 2); echo "$? $x"
+| echo $(false) $?
+| if x=$(false); then echo yes; else echo no $?; fi
+| f() { return 4; }; y=$(f); echo $?
+| local_fail() { local z=$(false); echo "local masks: $?"; }; local_fail
+| 
+== adv1 101: exit status of various forms
+$ bash t.sh
+@ t.sh
+| true; echo $?
+| false; echo $?
+| ! true; echo $?
+| ! false; echo $?
+| (exit 7); echo $?
+| { (exit 8); }; echo $?
+| nonesuch_cmd 2>/dev/null; echo $?
+| / 2>/dev/null; echo $?
+| : ; echo $?
+| 
+== adv1 102: exit in subshell vs. group
+$ bash t.sh
+@ t.sh
+| ( exit 3 ); echo "sub: $?"
+| { echo in-group; } ; echo "group: $?"
+| f() { ( return 5 ); echo "f: $?"; }; f
+| x=$( ( exit 9 ) ); echo $?
+| 
+== adv1 103: variable scoping with subshell and cd
+$ bash t.sh
+@ t.sh
+| mkdir d e; cd d
+| ( cd ../e 2>/dev/null; )
+| pwd | sed 's,.*/,,'
+| x=1; ( x=2; echo $x ); echo $x
+| d=$(cd ../e && pwd); echo ${d##*/}
+| pushd ../e >/dev/null; pushd ../nosuch >/dev/null 2>&1 || true; popd >/dev/null 2>&1; pwd | sed 's,.*/,,'
+| 
+== adv1 104: pushd and popd stack
+$ bash t.sh
+@ t.sh
+| mkdir -p a/b
+| base=$PWD
+| pushd a >/dev/null; pushd b >/dev/null
+| echo "${PWD#$base/}"
+| popd >/dev/null; echo "${PWD#$base/}"
+| popd >/dev/null; [[ $PWD == "$base" ]] && echo back
+| 
+== adv1 105: wait and background jobs
+$ bash t.sh
+@ t.sh
+| sleep 0 & p=$!
+| wait $p; echo "st=$?"
+| ( exit 3 ) & wait $!; echo "st=$?"
+| echo bg & wait
+| 
+== adv1 106: time keyword and TIMEFORMAT
+$ bash t.sh
+@ t.sh
+| TIMEFORMAT='t'
+| time true
+| time { echo a; } 2>&1
+| echo st=$?
+| 
+== adv1 107: local in loops and nested functions
+$ bash t.sh
+@ t.sh
+| f() { local i; for i in 1 2; do local j=$i; done; echo "$i $j"; }
+| i=9; f; echo $i
+| g() { local -a a=(x y); h() { echo "${a[1]}"; }; h; }
+| g
+| 
+== adv1 108: unset behaviours
+$ bash t.sh
+@ t.sh
+| x=1; unset x; echo "${x-gone}"
+| a=(1 2 3); unset a; echo "${a[@]-gone}"
+| f() { :; }; unset -f f; type f 2>/dev/null; echo st=$?
+| a=(1 2 3); unset 'a[1]'; echo "${a[@]}"
+| v=1; unset -v v; echo "${v-gone}"
+| 
+== adv1 109: string building loops
+$ bash t.sh
+@ t.sh
+| s=
+| for i in 1 2 3; do s+="$i,"; done
+| echo "${s%,}"
+| out=""; for w in a b c; do out="${out:+$out }$w"; done; echo "$out"
+| n=; for i in {1..3}; do n="$n$i"; done; echo $n
+| 
+== adv1 110: conditional assignment idioms
+$ bash t.sh
+@ t.sh
+| : "${A:=default}"; echo $A
+| B=${B:-fallback}; echo $B
+| C=${C-}; echo "[$C]"
+| : ${D:?must be set} 2>/dev/null; echo "st=$?"
+| unset E; echo ${E:+set}x
+| F=1; echo ${F:+set}
+| 
+== adv1 111: default values with quoted words
+$ bash t.sh
+@ t.sh
+| unset v
+| echo "${v:-a b}" ${v:-a b}
+| echo "${v:-"inner quoted"}"
+| echo "${v:-$(echo sub)}"
+| echo "${v:-${NOSUCHVAR:-nohome}}"
+| w=x; echo "${w:+"$w y"}"
+| 
+== adv1 112: long pipelines and subshell variable passing
+$ bash t.sh
+@ t.sh
+| res=$(printf '%s\\n' c b a | sort | head -2 | tr '\\n' ' ')
+| echo "[$res]"
+| total=$(seq 1 4 | tr '\\n' + | sed 's/+$//'); echo "$total"
+| cnt=$(printf 'a\\nb\\n' | grep -c .); echo $cnt
+| 
+== adv1 113: stdin handling in functions and loops
+$ bash t.sh
+@ t.sh
+| f() { cat; }
+| echo piped | f
+| g() { read -r x; echo "got $x"; }
+| g <<< "here"
+| printf '1\\n2\\n' | { read a; read b; echo $((a+b)); }
+| 
+== adv1 114: quoted here-doc delimiter vs unquoted
+$ bash t.sh
+@ t.sh
+| x=val
+| cat <<EOF
+| unq: $x $(echo cmd) $((1+1)) \\$x \\\\ \\`
+| EOF
+| cat <<'EOF'
+| q: $x $(echo cmd) \\$x \\\\
+| EOF
+| cat <<"EOF"
+| dq: $x
+| EOF
+| cat <<\\EOF
+| bs: $x
+| EOF
+| 
+== adv1 115: here-doc content edge cases
+$ bash t.sh
+@ t.sh
+| cat <<EOF
+| 
+| blank above and below
+| 
+| EOF
+| cat <<EOF
+|   leading spaces kept
+| 	tab kept
+| EOF
+| cat <<EOF
+| EOF
+| echo end
+| 
+== adv1 116: function definitions in various places
+$ bash t.sh
+@ t.sh
+| if true; then f() { echo in-if; }; fi; f
+| g() ( echo subshell-body )
+| g
+| h() if true; then echo if-body; fi
+| h
+| k() { echo a; } ; k
+| function m { echo kw; }; m
+| function n() { echo kw2; }; n
+| 
+== adv1 117: redefining functions and calling by variable
+$ bash t.sh
+@ t.sh
+| a() { echo A; }; b() { echo B; }
+| for fn in a b; do "$fn"; done
+| cmd=a; $cmd
+| cmd='echo hi there'; $cmd
+| f=a; a() { echo A2; }; $f
+| 
+== adv1 118: indirect function names and arrays of commands
+$ bash t.sh
+@ t.sh
+| cmds=("echo one" "echo two")
+| for c in "${cmds[@]}"; do $c; done
+| for c in "${cmds[@]}"; do eval "$c"; done
+| declare -a run=(echo "a b" c); "${run[@]}"
+| 
+== adv1 119: sed and grep in scripts with variables
+$ bash t.sh
+@ t.sh
+| v=world
+| echo "hello world" | sed "s/$v/there/"
+| echo "a.b" | sed 's/\\./-/'
+| printf 'x\\ny\\n' | grep -n y
+| grep -c . <<< $'a\\nb'
+| echo "k=v" | sed -n 's/^\\(.*\\)=\\(.*\\)$/\\2=\\1/p'
+| 
+== adv1 120: sed -i and in-place workflows
+$ bash t.sh
+@ t.sh
+| printf 'a\\nb\\n' > f
+| sed -i 's/a/A/' f; cat f
+| sed -i.bak 's/b/B/' f; cat f f.bak | tr '\\n' ' '; echo
+| 
+== adv1 121: find with -exec and xargs-free loops
+$ bash t.sh
+@ t.sh
+| mkdir -p d/s; touch d/a.c d/s/b.c d/s/c.h
+| find d -name '*.c' | sort
+| find d -type f -name '*.h' -exec basename {} \\;
+| for f in $(find d -name '*.c' | sort); do echo "${f##*/}"; done
+| 
+== adv1 122: diff usage in scripts
+$ bash t.sh
+@ t.sh
+| printf 'a\\nb\\n' > x; printf 'a\\nc\\n' > y
+| diff x y > d.out; echo "st=$?"
+| diff x x; echo "st=$?"
+| diff -q x y >/dev/null || echo differ
+| 
+== adv1 123: string tests on versions
+$ bash t.sh
+@ t.sh
+| vercmp() { [[ $1 == "$2" ]] && return 0; local IFS=.; local i a=($1) b=($2); for ((i=0;i<${#a[@]};i++)); do ((a[i]>b[i])) && return 1; ((a[i]<b[i])) && return 2; done; return 0; }
+| vercmp 1.2.3 1.2.3; echo $?
+| vercmp 1.10.0 1.2.0; echo $?
+| vercmp 1.2 1.3; echo $?
+| 
+== adv1 124: config file parsing
+$ bash t.sh
+@ t.sh
+| cat > conf <<'EOF'
+| # comment
+| name = value one
+|  key2=v2
+| 
+| EOF
+| declare -A cfg
+| while IFS='=' read -r k v; do
+|   [[ $k =~ ^[[:space:]]*# || -z ${k// } ]] && continue
+|   k=${k//[[:space:]]/}; v=${v#"${v%%[![:space:]]*}"}
+|   cfg[$k]=$v
+| done < conf
+| for k in $(printf '%s\\n' "${!cfg[@]}" | sort); do echo "$k=[${cfg[$k]}]"; done
+| 
+== adv1 125: csv-ish splitting
+$ bash t.sh
+@ t.sh
+| line='a,b c,,d'
+| IFS=, read -ra f <<< "$line"
+| echo ${#f[@]}; printf '<%s>' "${f[@]}"; echo
+| IFS=, ; set -- $line; echo $#
+| 
+== adv1 126: number formatting and padding
+$ bash t.sh
+@ t.sh
+| for n in 1 22 333; do printf '%05d|%-5d|%5d\\n' $n $n $n; done
+| x=7; echo $(printf '%02d' $x)
+| echo $((10#08 + 1))
+| 
+== adv1 127: counting and max loops
+$ bash t.sh
+@ t.sh
+| max=0; for n in 3 9 4; do (( n > max )) && max=$n; done; echo $max
+| min=; for n in 3 9 4; do [[ -z $min ]] || (( n < min )) && min=$n; done; echo $min
+| 
+== adv1 128: environment checks
+$ bash t.sh
+@ t.sh
+| export FOO=bar
+| [[ -v FOO ]] && echo set
+| [[ -v NOPE ]] || echo unset
+| printenv FOO
+| env -u FOO printenv FOO; echo st=$?
+| FOO= printenv FOO | od -c | head -1
+| 
+== adv1 129: temp files and cleanup trap
+$ bash t.sh
+@ t.sh
+| tmp=$(mktemp -d 2>/dev/null || echo tmpdir); mkdir -p "$tmp"
+| trap 'rm -rf "$tmp"; echo cleaned' EXIT
+| echo data > "$tmp/f"
+| [[ -f $tmp/f ]] && echo wrote
+| 
+== adv1 130: errors in functions with set -e and traps
+$ bash t.sh
+@ t.sh
+| set -e
+| trap 'echo "trap: $?"' EXIT
+| f() { echo f1; false; echo f2; }
+| f
+| echo unreachable
+| 
+== adv1 131: subshell inherits functions and arrays
+$ bash t.sh
+@ t.sh
+| a=(1 2); f() { echo "f ${a[*]}"; }
+| ( f; a+=(3); echo "${a[*]}" )
+| echo "${a[*]}"
+| x=$(f); echo "$x"
+| f | cat
+| 
+== adv1 132: exported arrays are not exported
+$ bash t.sh
+@ t.sh
+| a=(1 2); export a
+| bash -c 'echo "[${a-unset}]"'
+| export b=1
+| bash -c 'echo "[$b]"'
+| 
+== adv1 133: nested arithmetic and command substitution
+$ bash t.sh
+@ t.sh
+| x=3
+| echo $(( $(echo 2) * x + $(( x - 1 )) ))
+| echo $(( ${#x} + ${#PWD} * 0 ))
+| a=(1 2 3); echo $(( ${#a[@]} * ${a[2]} ))
+| echo $(( x > 2 && x < 5 ))
+| 
+== adv1 134: string indexing and substr by var
+$ bash t.sh
+@ t.sh
+| s=abcdef; i=2; n=3
+| echo ${s:i:n} ${s:i} ${s: -n} ${s:0:-1} ${s:i:-1}
+| echo ${s:$i:$((n-1))}
+| echo "${s:10}|"
+| 
+== adv1 135: positional parameters in arrays
+$ bash t.sh
+@ t.sh
+| set -- a 'b c' d
+| args=("$@"); echo ${#args[@]}
+| shift; args2=("$@" x); echo ${#args2[@]}
+| echo "${args[1]}"
+| printf '%s|' "${@:2}"; echo
+| 
+== adv1 136: heredoc to function reading stdin
+$ bash t.sh
+@ t.sh
+| count() { local n=0 l; while read -r l; do n=$((n+1)); done; echo $n; }
+| count <<EOF
+| a
+| b
+| c
+| EOF
+| printf 'x\\ny\\n' | count
+| 
+== adv1 137: ifs and globbing interplay
+$ bash t.sh
+@ t.sh
+| touch a1 a2
+| v='a* b'
+| echo $v
+| echo "$v"
+| set -f; echo $v; set +f
+| IFS=; echo $v; unset IFS
+| 
+== adv1 138: noglob and set options
+$ bash t.sh
+@ t.sh
+| set -f; echo *; set +f
+| set -u; echo ${undef-ok}; set +u
+| set -x 2>/dev/null; set +x
+| echo $-  | tr -d 'hBc' | head -c 0; echo
+| set -o | grep -c . | tr -d ' ' | head -c 0; echo
+| 
+== adv1 139: escapes in echo -e and printf
+$ bash t.sh
+@ t.sh
+| echo -e 'a\\tb\\nc'
+| echo -e "x\\\\y"
+| echo -n 'no newline'; echo
+| echo -e '\\x41\\0102\\u0043'
+| printf 'a\\0b' | od -c | head -1
+| echo -e 'a\\cb'; echo done
+| 

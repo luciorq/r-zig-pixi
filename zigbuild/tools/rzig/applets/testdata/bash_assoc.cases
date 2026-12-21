@@ -1,0 +1,130 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# associative arrays (bash 5.3 is the reference; every case also runs under the name sh; the order of the keys of bash's own table is not reproduced, so these cases print sorted keys)
+
+== assoc: declare, assign, read
+$ bash t.sh
+@ t.sh
+| declare -A m
+| m[one]=1; m[two]=2; m["three four"]=34
+| echo "${m[one]} ${m[two]} ${m[three four]} [${m[none]}] ${#m[@]}"
+| key=two; echo ${m[$key]} ${m[key]}-
+| m[one]+=x; echo ${m[one]}
+| for k in "${!m[@]}"; do echo "$k=${m[$k]}"; done | sort
+> 1 2 34 [] 3
+> 2 -
+> 1x
+> one=1x
+> three four=34
+> two=2
+
+== assoc: literals
+$ bash t.sh
+@ t.sh
+| declare -A m=([a]=1 [b]=2 [c d]=3)
+| for k in "${!m[@]}"; do echo "$k=${m[$k]}"; done | sort
+| echo ${#m[@]}
+| declare -A n=([x]=1)
+| n+=([y]=2 [x]+=5)
+| for k in "${!n[@]}"; do echo "$k=${n[$k]}"; done | sort
+| declare -A o=(k1 v1 k2 v2)
+| for k in "${!o[@]}"; do echo "$k=${o[$k]}"; done | sort
+| declare -A e=()
+| echo ${#e[@]} "[${e[@]}]"
+> a=1
+> b=2
+> c d=3
+> 3
+> x=15
+> y=2
+> k1=v1
+> k2=v2
+> 0 []
+
+== assoc: values and keys in quotes
+$ bash t.sh
+@ t.sh
+| declare -A m=([a]="x y" [b]=z)
+| printf '<%s>' "${m[@]}" | tr '>' '\\n' | sort | tr '\\n' '>'; echo
+| echo "${#m[@]}" "${#m[a]}"
+| for v in "${m[@]}"; do echo $v; done | sort
+| echo "${m[*]}" | tr ' ' '\\n' | sort | tr '\\n' ' '; echo
+> <x y><z>
+> 2 3
+> x y
+> z
+> x y z 
+
+== assoc: subscripts are strings, not arithmetic
+$ bash t.sh
+@ t.sh
+| declare -A m
+| m[1+1]=a; m[2]=b; m[ x ]=c; (m['']=empty) 2>/dev/null
+| echo "${m[1+1]}" "${m[2]}" "${m[ x ]}" "[${m[x]}]"
+| i=5; m[i]=lit; m[$i]=val; echo "${m[i]} ${m[5]}"
+| echo $((m[2] + 1)) 
+| m[n]=7; echo $((m[n] + 1))
+> a b c []
+> lit val
+> 1
+> 8
+
+== assoc: unset
+$ bash t.sh
+@ t.sh
+| declare -A m=([a]=1 [b]=2 [c]=3)
+| unset 'm[b]'; echo ${#m[@]} "[${m[b]}]"
+| unset m[a]; echo ${#m[@]}
+| unset m; echo "${#m[@]}"; declare -p m 2>/dev/null; echo st=$?
+> 2 []
+> 1
+> 0
+> st=1
+
+== assoc: scalar assignment and the element "0"
+$ bash t.sh
+@ t.sh
+| declare -A m=([0]=zero [a]=A)
+| echo $m ${m[0]}
+| m=new; echo ${m[0]} ${m[a]}
+> zero zero
+> new A
+
+== assoc: in functions, subshells and copies
+$ bash t.sh
+@ t.sh
+| declare -A m=([a]=1)
+| f() { m[b]=2; echo ${#m[@]}; }; f; echo ${#m[@]}
+| (m[c]=3; echo ${#m[@]}); echo ${#m[@]}
+| g() { local -A m=([z]=9); echo "${!m[@]}"; }; g; echo "${!m[@]}" | tr ' ' '\\n' | sort | tr '\\n' ' '; echo
+| h() { declare -A loc; loc[k]=v; echo ${loc[k]}; }; h; echo "[${loc[k]}]"
+| i() { declare -gA glob; glob[k]=v; }; i; echo ${glob[k]}
+> 2
+> 2
+> 3
+> 2
+> z
+> a b 
+> v
+> []
+> v
+
+== assoc: indexed array declared with -A over a scalar and the kind of an existing array
+$ bash t.sh
+@ t.sh
+| s=text; declare -A m; m[k]=v; echo ${m[k]}
+| declare -a ix=(1 2); declare -A ix 2>/dev/null; echo st=$?
+| declare -p ix
+> v
+> st=1
+> declare -a ix=([0]="1" [1]="2")
+
+== assoc: ${!m[@]} with quoting and spaces
+$ bash t.sh
+@ t.sh
+| declare -A m=(["a b"]=1 [c]=2)
+| i=0; for k in "${!m[@]}"; do i=$((i+1)); done; echo $i
+| printf '<%s>' "${!m[@]}" | tr '>' '\\n' | sort | tr '\\n' '>'; echo
+| echo ${m["a b"]} ${m[a b]}
+> 2
+> <a b><c>
+> 1 1

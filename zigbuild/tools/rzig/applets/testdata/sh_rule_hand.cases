@@ -1,0 +1,18 @@
+# the rule's border by hand: a line that dash rejects is read as bash, but echo, braces and the bash variables stay by the name
+== rule hand: {a,b} stays under sh in a line that has [[
+$ bash t.sh
+@ t.sh
+| echo {a,b}; [[ a == a ]] && echo y
+> {a,b}
+> y
+== rule hand: echo keeps dash's escapes in a line that has [[
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ bash t.sh
+@ t.sh
+| echo 'a\\tb'; [[ 1 == 1 ]]
+> a\tb
+== rule hand: $RANDOM unset in a line that has an array
+$ bash t.sh
+@ t.sh
+| echo "[$RANDOM]"; x=(1)
+> []

@@ -1,0 +1,697 @@
+# hand: where the reference tool prints something (the file system type, the birth time, a debug trace) for what this find does not do: it exits 2 with a message and prints nothing. And the cases that need a tree with several entries in a directory, in byte order (the reference gives the order of the file system).
+
+== -printf %F is not here
+$ find f -printf '%F\n'
+@ f
+? 2
+!
+
+== -printf %B is not here
+$ find f -printf '%B@\n'
+@ f
+? 2
+!
+
+== -D is not here
+$ find -D tree f
+@ f
+? 2
+!
+
+== several entries are visited in byte order
+$ find t
+@ t/b
+@ t/a/z
+@ t/c
+> t
+> t/a
+> t/a/z
+> t/b
+> t/c
+
+== several entries with -depth
+$ find t -depth
+@ t/b
+@ t/a/z
+@ t/c
+> t/a/z
+> t/a
+> t/b
+> t/c
+> t
+
+== -name finds several
+$ find t -name '*.txt'
+@ t/b.txt
+@ t/a/z.txt
+@ t/c.c
+> t/a/z.txt
+> t/b.txt
+
+== -type d on a tree
+$ find t -type d
+@ t/b
+@ t/a/z
+@ t/c/y/x
+> t
+> t/a
+> t/c
+> t/c/y
+
+== -mindepth and -maxdepth on a tree
+$ find t -mindepth 1 -maxdepth 1
+@ t/b
+@ t/a/z
+@ t/c
+> t/a
+> t/b
+> t/c
+
+== -prune on a tree
+$ find t -name a -prune -o -print
+@ t/b
+@ t/a/z
+@ t/c
+> t
+> t/b
+> t/c
+
+== -empty on a tree
+$ find t -empty
+@ t/b
+@d t/e
+@ t/a/z
+| x
+> t/b
+> t/e
+
+== -exec + groups what fits
+$ find t -type f -exec echo {} +
+@ t/b
+@ t/a/z
+@ t/c
+> t/a/z t/b t/c
+
+== -exec ; one at a time
+$ find t -type f -exec echo {} ;
+@ t/b
+@ t/a/z
+@ t/c
+> t/a/z
+> t/b
+> t/c
+
+== -execdir + runs once for each directory
+$ find t -type f -execdir echo {} +
+@ t/b
+@ t/a/z
+@ t/c
+> ./z
+> ./b ./c
+
+== -delete removes a tree
+$ find t -delete
+@ t/b
+@ t/a/z
+@ t/c
+=- t
+
+== -delete with -name
+$ find t -name '*.txt' -delete -print
+@ t/b.txt
+@ t/a/z.txt
+@ t/c.c
+> t/a/z.txt
+> t/b.txt
+=- t/b.txt
+=- t/a/z.txt
+= t/c.c
+
+== -L finds the same files through a link
+$ find -L t -type f
+@ t/b
+@l t/l -> b
+@ t/a/z
+> t/a/z
+> t/b
+> t/l
+
+== -P tells the link
+$ find t -type l
+@ t/b
+@l t/l -> b
+@ t/a/z
+> t/l
+
+== -fprint and -fprintf in order
+$ find t -type f -fprint out
+@ t/b
+@ t/a/z
+= out
+| t/a/z
+| t/b
+
+== -fstype is not here
+$ find a -fstype ext4
+# hand: -fstype, %Z and -D are GNU things this find does not have: exit 2 with a message (the reference answers them)
+@ a/f
+? 2
+!
+
+== -printf %Z is not here
+$ find f -printf '%Z\n'
+@ f
+? 2
+!
+
+== -D is not here
+$ find -D tree a
+@ a/f
+? 2
+!
+
+== second pass: a package tree in byte order
+$ find pkg
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg
+> pkg/DESCRIPTION
+> pkg/R
+> pkg/R/a.R
+> pkg/R/b.R
+> pkg/man
+> pkg/man/a.Rd
+> pkg/src
+> pkg/src/x.c
+> pkg/src/y.o
+
+== second pass: -depth lists the directories after their entries
+$ find pkg -depth
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/DESCRIPTION
+> pkg/R/a.R
+> pkg/R/b.R
+> pkg/R
+> pkg/man/a.Rd
+> pkg/man
+> pkg/src/x.c
+> pkg/src/y.o
+> pkg/src
+> pkg
+
+== second pass: the R files
+$ find pkg -name '*.R'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/R/a.R
+> pkg/R/b.R
+
+== second pass: -type f -printf %P
+$ find pkg -type f -printf '%P\n'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> DESCRIPTION
+> R/a.R
+> R/b.R
+> man/a.Rd
+> src/x.c
+> src/y.o
+
+== second pass: -type d
+$ find pkg -type d
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg
+> pkg/R
+> pkg/man
+> pkg/src
+
+== second pass: -mindepth 1 -maxdepth 1
+$ find pkg -mindepth 1 -maxdepth 1
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/DESCRIPTION
+> pkg/R
+> pkg/man
+> pkg/src
+
+== second pass: -maxdepth 1 -type d
+$ find pkg -maxdepth 1 -type d
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg
+> pkg/R
+> pkg/man
+> pkg/src
+
+== second pass: sources by -o
+$ find pkg -name '*.c' -o -name '*.Rd'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/man/a.Rd
+> pkg/src/x.c
+
+== second pass: -prune a directory
+$ find pkg -name src -prune -o -type f -print
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/DESCRIPTION
+> pkg/R/a.R
+> pkg/R/b.R
+> pkg/man/a.Rd
+
+== second pass: -exec echo plus: one command
+$ find pkg -type f -name '*.R' -exec echo {} +
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/R/a.R pkg/R/b.R
+
+== second pass: -exec echo: one command a file
+$ find pkg -type f -name '*.R' -exec echo f {} \;
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> f pkg/R/a.R
+> f pkg/R/b.R
+
+== second pass: -exec cat plus
+$ find pkg -name '*.R' -exec cat {} +
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> a <- 1
+> b <- 2
+
+== second pass: -exec basename
+$ find pkg -type f -exec basename {} \;
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> DESCRIPTION
+> a.R
+> b.R
+> a.Rd
+> x.c
+> y.o
+
+== second pass: -execdir echo
+$ find pkg -name '*.R' -execdir echo {} \;
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> ./a.R
+> ./b.R
+
+== second pass: -execdir echo plus groups by directory
+$ find pkg -type f -execdir echo {} +
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> ./DESCRIPTION
+> ./a.R ./b.R
+> ./a.Rd
+> ./x.c ./y.o
+
+== second pass: -print0
+$ find pkg -type f -name '*.R' -print0
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/R/a.R\0pkg/R/b.R\0\c
+
+== second pass: -regex
+$ find pkg -regex '.*/[ab]\.R'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/R/a.R
+> pkg/R/b.R
+
+== second pass: -regextype posix-extended -regex
+$ find pkg -regextype posix-extended -regex '.*\.(c|o)'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/src/x.c
+> pkg/src/y.o
+
+== second pass: -path with a star crossing slashes
+$ find pkg -path 'pkg/*/a.*'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/R/a.R
+> pkg/man/a.Rd
+
+== second pass: -delete of the objects
+$ find pkg -name '*.o' -delete
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+=- pkg/src/y.o
+= pkg/src/x.c
+| int x;
+
+== second pass: -delete everything but the start
+$ find pkg -mindepth 1 -delete
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+=- pkg/R/a.R
+=- pkg/src
+
+== second pass: -name '*.R' -exec rm plus
+$ find pkg -name '*.R' -exec rm {} +
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+=- pkg/R/a.R
+=- pkg/R/b.R
+= pkg/DESCRIPTION
+| Package: x
+
+== second pass: two start paths
+$ find pkg/src pkg/R
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/src
+> pkg/src/x.c
+> pkg/src/y.o
+> pkg/R
+> pkg/R/a.R
+> pkg/R/b.R
+
+== second pass: -quit after the first file
+$ find pkg -type f -print -quit
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/DESCRIPTION
+
+== second pass: -size 0 empty object
+$ find pkg -type f -empty
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg/src/y.o
+
+== second pass: -newer is not for files of one second
+$ find pkg -type f -name 'x*' -printf '%f %s\n'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> x.c 7
+
+== second pass: -printf with depth and name
+$ find pkg -printf '%d:%f\n'
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> 0:pkg
+> 1:DESCRIPTION
+> 1:R
+> 2:a.R
+> 2:b.R
+> 1:man
+> 2:a.Rd
+> 1:src
+> 2:x.c
+> 2:y.o
+
+== second pass: -ls is not tested here: -true -print
+$ find pkg -maxdepth 1 -true -print
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> pkg
+> pkg/DESCRIPTION
+> pkg/R
+> pkg/man
+> pkg/src
+
+== second pass: a link followed with -L lists its content
+$ find -L lnk
+@l lnk -> pkg
+@ pkg/DESCRIPTION
+| Package: x
+@ pkg/R/b.R
+| b <- 2
+@ pkg/R/a.R
+| a <- 1
+@ pkg/man/a.Rd
+| \\name{a}
+@ pkg/src/y.o
+@ pkg/src/x.c
+| int x;
+> lnk
+> lnk/DESCRIPTION
+> lnk/R
+> lnk/R/a.R
+> lnk/R/b.R
+> lnk/man
+> lnk/man/a.Rd
+> lnk/src
+> lnk/src/x.c
+> lnk/src/y.o
+
+== second pass: -P lists a link as one entry
+$ find lnk
+@l lnk -> pkg
+@ pkg/DESCRIPTION
+> lnk

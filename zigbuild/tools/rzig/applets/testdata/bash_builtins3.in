@@ -1,0 +1,62 @@
+# getopts, wait, exec, umask, kill, let, source, return (bash 5.3 is the reference; every case also runs under the name sh)
+== exec: -a NAME, -c, -l and redirections only
+$ bash t.sh
+@ t.sh
+| exec 3>out.txt; echo hi >&3; exec 3>&-; cat out.txt
+| (exec -a myname bash -c 'echo $0')
+| (exec -c env | wc -l | tr -d ' ')
+| (exec nosuchcmd 2>/dev/null; echo "not reached")
+| echo "st=$?"
+| (exec 2>/dev/null; exec echo replaced; echo "not reached")
+== umask -p, ulimit and times
+$ bash t.sh
+@ t.sh
+| umask 022; umask -p; umask -S; umask -pS
+| umask 0 ; umask -p
+| umask 027; umask u=rwx,g=rx,o=; umask
+| ulimit -c > /dev/null; echo "st=$?"
+== kill: -n, -s and the names
+$ bash t.sh
+@ t.sh
+| kill -n 0 $$; echo "st=$?"
+| kill -s 0 $$; echo "st=$?"
+| kill -0 $$; echo "st=$?"
+| kill -9 99999999 2>/dev/null; echo "st=$?"
+| kill 2>/dev/null; echo "st=$?"
+| sleep 0 & p=$!; wait $p; echo "after"
+== let, declare -f, readonly -f and local -
+$ bash t.sh
+@ t.sh
+| let 'x = 3 + 4' y=2; echo $x $y
+| let 0; echo "st=$?"
+| let; echo "st=$?"
+| f() { local -; set -u; }
+| f; set +o | grep nounset
+== source with arguments, return and the search
+$ bash t.sh
+@ t.sh
+| echo 'echo "args: $# $1 $2"; return 7; echo notreached' > s.sh
+| set -- orig
+| source ./s.sh x y; echo "st=$? [$@]"
+| . ./s.sh; echo "st=$? [$@]"
+| echo 'x=1' > v.sh; source ./v.sh; echo $x
+| source nosuchfile 2>/dev/null; echo "st=$?"
+| source 2>/dev/null; echo "st=$?"
+== source searches PATH
+$ bash t.sh
+~ unix -- PATH is split at ; on Windows (a script writes ; there): sh_win.cases has the Windows case
+@ t.sh
+| mkdir d; echo 'echo "from d"' > d/t.sh
+| PATH=$PWD/d:$PATH
+| source t.sh
+| . t.sh
+== return and exit edge cases
+$ bash t.sh
+@ t.sh
+| f() { return; }; false; f; echo "st=$?"
+| g() { return 300; }; g; echo "st=$?"
+| h() { return -1; }; h; echo "st=$?"
+| k() { true; return; }; false; k; echo "st=$?"
+| (exit 256); echo "st=$?"
+| (exit -1); echo "st=$?"
+| exit_in_trap() { trap 'echo bye' EXIT; exit 4; }; (exit_in_trap); echo "st=$?"

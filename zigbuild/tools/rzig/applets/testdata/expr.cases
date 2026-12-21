@@ -1,0 +1,2275 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== 1 + 2
+$ expr 1 + 2
+> 3
+
+== 2 \* 3
+$ expr 2 \* 3
+> 6
+
+== 7 / 2
+$ expr 7 / 2
+> 3
+
+== 7 % 3
+$ expr 7 % 3
+> 1
+
+== -7 / 2
+$ expr -7 / 2
+> -3
+
+== -7 % 3
+$ expr -7 % 3
+> -1
+
+== 7 / -2
+$ expr 7 / -2
+> -3
+
+== 7 % -2
+$ expr 7 % -2
+> 1
+
+== 1 - 5
+$ expr 1 - 5
+> -4
+
+== 0 - 0
+$ expr 0 - 0
+> 0
+? 1
+
+== 100 / 10
+$ expr 100 / 10
+> 10
+
+== 2 + 3 + 4
+$ expr 2 + 3 + 4
+> 9
+
+== -1 + -1
+$ expr -1 + -1
+> -2
+
+== 5 - -3
+$ expr 5 - -3
+> 8
+
+== 0 \* 5
+$ expr 0 \* 5
+> 0
+? 1
+
+== 12345678901 \* 10
+$ expr 12345678901 \* 10
+> 123456789010
+
+== 9223372036854775807 - 1
+$ expr 9223372036854775807 - 1
+> 9223372036854775806
+
+== -9223372036854775807 - 1
+$ expr -9223372036854775807 - 1
+> -9223372036854775808
+
+== 3 \* -2
+$ expr 3 \* -2
+> -6
+
+== 5 % -3
+$ expr 5 % -3
+> 2
+
+== -5 % 3
+$ expr -5 % 3
+> -2
+
+== 007 + 1
+$ expr 007 + 1
+> 8
+
+== 1 + 1 + 1 + 1
+$ expr 1 + 1 + 1 + 1
+> 4
+
+== precedence * over +
+$ expr 2 + 3 \* 4
+> 14
+
+== precedence + then *
+$ expr 2 \* 3 + 4
+> 10
+
+== left associative -
+$ expr 10 - 3 - 2
+> 5
+
+== left associative /
+$ expr 20 / 3 / 2
+> 3
+
+== parentheses
+$ expr \( 2 + 3 \) \* 4
+> 20
+
+== nested parentheses
+$ expr \( \( 1 + 2 \) \* \( 3 + 4 \) \)
+> 21
+
+== parentheses with a value result
+$ expr \( 5 \)
+> 5
+
+== 3 \> 2
+$ expr 3 \> 2
+> 1
+
+== 3 \< 2
+$ expr 3 \< 2
+> 0
+? 1
+
+== 3 = 3
+$ expr 3 = 3
+> 1
+
+== 3 != 3
+$ expr 3 != 3
+> 0
+? 1
+
+== 3 \>= 3
+$ expr 3 \>= 3
+> 1
+
+== 3 \<= 2
+$ expr 3 \<= 2
+> 0
+? 1
+
+== 2 \<= 2
+$ expr 2 \<= 2
+> 1
+
+== a \< b
+$ expr a \< b
+> 1
+
+== abc \> abd
+$ expr abc \> abd
+> 0
+? 1
+
+== abc = abc
+$ expr abc = abc
+> 1
+
+== abc != abd
+$ expr abc != abd
+> 1
+
+== 10 \< 9
+$ expr 10 \< 9
+> 0
+? 1
+
+== 10 \< 9a
+$ expr 10 \< 9a
+> 1
+
+== -5 \< -40
+$ expr -5 \< -40
+> 0
+? 1
+
+== 007 = 7
+$ expr 007 = 7
+> 1
+
+== 2 = 2a
+$ expr 2 = 2a
+> 0
+? 1
+
+==  = ""
+$ expr "" = ""
+> 1
+
+== a \> ""
+$ expr a \> ""
+> 1
+
+== "" \< a
+$ expr "" \< a
+> 1
+
+== strings with a blank
+$ expr 'a b' = 'a b'
+> 1
+
+== 1 = 1 = 1
+$ expr 1 = 1 = 1
+> 1
+
+== compare then arithmetic
+$ expr 1 + 1 = 2
+> 1
+
+== big numbers compared by value
+$ expr 99999999999999999999 \< 100000000000000000000
+> 1
+
+== big numbers compared equal
+$ expr 00099999999999999999999 = 99999999999999999999
+> 1
+
+== negative zero is zero
+$ expr -0 = 0
+> 1
+
+== 1 \| 2
+$ expr 1 \| 2
+> 1
+
+== 0 \| 2
+$ expr 0 \| 2
+> 2
+
+== "" \| 0
+$ expr "" \| 0
+> 0
+? 1
+
+== a \& b
+$ expr a \& b
+> a
+
+== 0 \& b
+$ expr 0 \& b
+> 0
+? 1
+
+== a \& 0
+$ expr a \& 0
+> 0
+? 1
+
+== a \& ""
+$ expr a \& ""
+> 0
+? 1
+
+== 0 \| 0
+$ expr 0 \| 0
+> 0
+? 1
+
+== 1 \& 1
+$ expr 1 \& 1
+> 1
+
+== 00 \| x
+$ expr 00 \| x
+> x
+
+== -0 \| x
+$ expr -0 \| x
+> x
+
+== a \| b
+$ expr a \| b
+> a
+
+== | chain
+$ expr 0 \| 0 \| 3
+> 3
+
+== & chain zero
+$ expr 1 \& 1 \& 0
+> 0
+? 1
+
+== & binds tighter than |
+$ expr 1 \| 0 \& 0
+> 1
+
+== | short circuit: no division by zero
+$ expr 1 \| 1 / 0
+> 1
+
+== & short circuit: no division by zero
+$ expr 0 \& 1 / 0
+> 0
+? 1
+
+== | evaluates the right when needed
+$ expr 0 \| 1 / 0
+? 2
+!
+
+== comparison binds tighter than &
+$ expr 1 = 1 \& 2 = 3
+> 0
+? 1
+
+== match: length of the match
+$ expr abc : 'a'
+> 1
+
+== match: all
+$ expr abc : '.*'
+> 3
+
+== match: no match is 0
+$ expr abc : x
+> 0
+? 1
+
+== match: not anchored at the end
+$ expr abc : 'ab'
+> 2
+
+== match: anchored at the start
+$ expr abc : 'b'
+> 0
+? 1
+
+== match: group
+$ expr abc : '\(a\)'
+> a
+
+== match: group that does not match gives empty
+$ expr abc : '\(x\)'
+>
+? 1
+
+== match: group elsewhere gives empty
+$ expr abc : '\(b\)'
+>
+? 1
+
+== match: two groups give the first
+$ expr abc : '\(a\)\(b\)'
+> a
+
+== match: nested groups give the outer
+$ expr abc : '\(\(a\)b\)'
+> ab
+
+== match: empty group
+$ expr abc : '\(\)'
+>
+? 1
+
+== match: configure idiom
+$ expr 'X--prefix=/usr' : 'X--prefix=\(.*\)'
+> /usr
+
+== match: configure idiom, no equals sign
+$ expr 'Xfoo' : 'X\(.*\)=.*'
+>
+? 1
+
+== match: configure idiom, basename
+$ expr '/a/b/c.txt' : '.*/\(.*\)'
+> c.txt
+
+== match: configure idiom, dirname
+$ expr '/a/b/c.txt' : '\(.*[^/]\)/*[^/][^/]*/*$'
+> /a/b/c.tx
+
+== match: configure idiom, version
+$ expr '1.2.3' : '\([0-9]*\)\.'
+> 1
+
+== match: a anchored with ^
+$ expr abc : '^a'
+> 1
+
+== match: star at the start is literal
+$ expr '*a' : '*a'
+> 2
+
+== match: star at the start does not match a
+$ expr abc : '*a'
+> 0
+? 1
+
+== match: alternation
+$ expr abc : 'a\|b'
+> 1
+
+== match: interval
+$ expr aaa : 'a\{2\}'
+> 2
+
+== match: plus
+$ expr aaab : 'a\+'
+> 3
+
+== match: question mark
+$ expr b : 'a\?b'
+> 1
+
+== match: bracket
+$ expr abc : '[a-c]*'
+> 3
+
+== match: class
+$ expr 'a1' : '[[:alpha:]][[:digit:]]'
+> 2
+
+== match: empty string
+$ expr '' : '.*'
+> 0
+? 1
+
+== match: empty string with a group
+$ expr '' : '\(.*\)'
+>
+? 1
+
+== match: a $ anchors
+$ expr 'a$' : 'a$'
+> 0
+? 1
+
+== match: dollar in the string
+$ expr 'a$' : 'a\$'
+> 2
+
+== match: a group in a repetition keeps the last
+$ expr aaa : '\(a\)*'
+> a
+
+== match: back-reference
+$ expr abab : '\(ab\)\1'
+> ab
+
+== match: blanks in the string
+$ expr 'a b' : 'a b'
+> 3
+
+== match: the value is a number that looks like a number
+$ expr 5 : 5
+> 1
+
+== match: group giving a number
+$ expr 'x12' : 'x\([0-9]*\)'
+> 12
+
+== match: zero group is null, status 1
+$ expr 'x0' : 'x\(.*\)'
+> 0
+? 1
+
+== match: the pattern is a regex error
+$ expr abc : '\('
+? 2
+!
+
+== match: unmatched close
+$ expr abc : 'a\)'
+? 2
+!
+
+== match: bracket error
+$ expr abc : '['
+? 2
+!
+
+== match: brace error
+$ expr abc : 'a\{1'
+? 2
+!
+
+== match: operator form binds tighter than *
+$ expr 2 \* abc : 'a.*'
+> 6
+
+== match: with +
+$ expr 1 + abc : 'a'
+> 2
+
+== match keyword
+$ expr match abc 'a'
+> 1
+
+== match keyword with a group
+$ expr match abc '\(ab\)c'
+> ab
+
+== substr
+$ expr substr abcdef 2 3
+> bcd
+
+== substr to the end
+$ expr substr abcdef 4 100
+> def
+
+== substr from 1
+$ expr substr abc 1 1
+> a
+
+== substr position 0
+$ expr substr abc 0 2
+>
+? 1
+
+== substr past the end
+$ expr substr abc 5 1
+>
+? 1
+
+== substr negative position
+$ expr substr abc -1 2
+>
+? 1
+
+== substr length 0
+$ expr substr abc 1 0
+>
+? 1
+
+== substr of empty
+$ expr substr '' 1 1
+>
+? 1
+
+== index
+$ expr index abc c
+> 3
+
+== index finds the first of the characters
+$ expr index abcabc ca
+> 1
+
+== index no match
+$ expr index abc xyz
+> 0
+? 1
+
+== index empty chars
+$ expr index abc ''
+> 0
+? 1
+
+== index empty string
+$ expr index '' a
+> 0
+? 1
+
+== length
+$ expr length abc
+> 3
+
+== length of empty
+$ expr length ''
+> 0
+? 1
+
+== length with a blank
+$ expr length 'a b'
+> 3
+
+== length of a number
+$ expr length 12345
+> 5
+
+== length in an expression
+$ expr length abc + 1
+> 4
+
+== length compared
+$ expr length abc \> 2
+> 1
+
+== keyword as a plain word with +
+$ expr + length
+> length
+
+== keyword quoted with + in an expression
+$ expr + match = match
+? 2
+!
+
+== operator quoted with +
+$ expr + '\|'
+> \\|
+
+== + takes the next word as it is
+$ expr + 5 + 1
+> 6
+
+== keyword in the middle
+$ expr 1 + length abc
+> 4
+
+== substr in an expression
+$ expr substr abcdef 2 3 : 'b'
+> 1
+
+== a number
+$ expr 5
+> 5
+
+== zero is status 1
+$ expr 0
+> 0
+? 1
+
+== zeros are status 1
+$ expr 00
+> 00
+? 1
+
+== empty is status 1
+$ expr ''
+>
+? 1
+
+== a word
+$ expr abc
+> abc
+
+== a negative number
+$ expr -5
+> -5
+
+== a negative number in an expression
+$ expr -5 + 1
+> -4
+
+== -- first
+$ expr -- -5 + 1
+> -4
+
+== -- then a word
+$ expr -- 5
+> 5
+
+== a word starting with a dash
+$ expr -x
+> -x
+
+== no argument
+$ expr
+? 2
+!
+
+== missing operand after +
+$ expr 1 +
+? 2
+!
+
+== missing operand after *
+$ expr 1 \*
+? 2
+!
+
+== missing operand after |
+$ expr 1 \|
+? 2
+!
+
+== two values
+$ expr 1 2
+? 2
+!
+
+== trailing )
+$ expr 1 \)
+? 2
+!
+
+== unclosed (
+$ expr \( 1
+? 2
+!
+
+== empty parentheses
+$ expr \( \)
+? 2
+!
+
+== non-integer left
+$ expr a + 1
+? 2
+!
+
+== non-integer right
+$ expr 1 + a
+? 2
+!
+
+== a decimal
+$ expr 1.5 + 1
+? 2
+!
+
+== a blank in a number
+$ expr ' 1' + 1
+? 2
+!
+
+== a hex number
+$ expr 0x10 + 1
+? 2
+!
+
+== division by zero
+$ expr 5 / 0
+? 2
+!
+
+== modulo zero
+$ expr 5 % 0
+? 2
+!
+
+== zero divided by zero
+$ expr 0 / 0
+? 2
+!
+
+== length without an argument
+$ expr length
+? 2
+!
+
+== substr with two arguments
+$ expr substr abc 2
+? 2
+!
+
+== index with one argument
+$ expr index abc
+? 2
+!
+
+== match with one argument
+$ expr match abc
+? 2
+!
+
+== length with two arguments
+$ expr length a b
+? 2
+!
+
+== unknown operator form
+$ expr 1 = 
+? 2
+!
+
+== an operator first
+$ expr + 
+? 2
+!
+
+== match: configure idiom, dirname of a path with a slash
+$ expr 'X/a/b/c.txt' : 'X\(.*[^/]\)//*[^/][^/]*/*$'
+> /a/b
+
+== match: configure idiom, dirname of a name with no slash
+$ expr 'Xc.txt' : 'X\(.*[^/]\)//*[^/][^/]*/*$'
+>
+? 1
+
+== configure idiom: is it a number
+$ expr 12 : '[0-9][0-9]*$'
+> 2
+
+== configure idiom: is it a number, no
+$ expr x12 : '[0-9][0-9]*$'
+> 0
+? 1
+
+== configure idiom: strip an option prefix
+$ expr 'X-I/usr/include' : 'X-I\(.*\)'
+> /usr/include
+
+== configure idiom: the option does not match
+$ expr 'X-L/usr/lib' : 'X-I\(.*\)'
+>
+? 1
+
+== configure idiom: a single group
+$ expr a : '\(a\)'
+> a
+
+== configure idiom: a value with a space
+$ expr 'Xa b=c d' : 'X\(.*\)=.*'
+> a b
+
+== configure idiom: the value after the equals sign
+$ expr 'Xa b=c d' : 'X.*=\(.*\)'
+> c d
+
+== configure idiom: length of a string
+$ expr 'Xabc' : '.*'
+> 4
+
+== configure idiom: counting arguments
+$ expr 3 + 1
+> 4
+
+== configure idiom: counting down
+$ expr 1 - 1
+> 0
+? 1
+
+== configure idiom: counter in a loop
+$ expr 41 + 1
+> 42
+
+== configure idiom: compare versions as numbers
+$ expr 10 \>= 9
+> 1
+
+== configure idiom: starts with
+$ expr 'abc.def' : 'abc\.'
+> 4
+
+== configure idiom: a leading dash string
+$ expr X-x : 'X-'
+> 2
+
+== configure idiom: the empty string tested with X
+$ expr X : 'X$'
+> 1
+
+== configure idiom: the length of a long string
+$ expr 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX' : '.*'
+> 128
+
+== sp1: 'X--prefix=/usr' : 'X--prefix=\(.*\)'
+$ expr 'X--prefix=/usr' : 'X--prefix=\(.*\)'
+> /usr
+
+== sp2: 'X--with-foo' : 'X--with-\(.*\)'
+$ expr 'X--with-foo' : 'X--with-\(.*\)'
+> foo
+
+== sp3: 'X--enable-shared=no' : 'X--enable-\([^=]*\)=.*'
+$ expr 'X--enable-shared=no' : 'X--enable-\([^=]*\)=.*'
+> shared
+
+== sp4: 'Xfoo/bar/baz.c' : 'X.*/\([^/]*\)$'
+$ expr 'Xfoo/bar/baz.c' : 'X.*/\([^/]*\)$'
+> baz.c
+
+== sp5: 'foo/bar/baz.c' : '.*/\(.*\)\.c$'
+$ expr 'foo/bar/baz.c' : '.*/\(.*\)\.c$'
+> baz
+
+== sp6: 'baz.c' : '.*/\(.*\)\.c$'
+$ expr 'baz.c' : '.*/\(.*\)\.c$'
+>
+? 1
+
+== sp7: 'Xbaz.c' : 'X\(.*\)\.c$'
+$ expr 'Xbaz.c' : 'X\(.*\)\.c$'
+> baz
+
+== sp8: "/usr/local/bin" : '\(/\)[^/]'
+$ expr "/usr/local/bin" : '\(/\)[^/]'
+> /
+
+== sp9: "//usr" : '//\([^/]\)'
+$ expr "//usr" : '//\([^/]\)'
+> u
+
+== sp10: X/usr : 'X\(/\)$'
+$ expr X/usr : 'X\(/\)$'
+>
+? 1
+
+== sp11: "X/usr/" : 'X\(.*[^/]\)/*$'
+$ expr "X/usr/" : 'X\(.*[^/]\)/*$'
+> /usr
+
+== sp12: 'X///' : 'X\(.*[^/]\)/*$'
+$ expr 'X///' : 'X\(.*[^/]\)/*$'
+>
+? 1
+
+== sp13: 'X///' : 'X\(/\).*'
+$ expr 'X///' : 'X\(/\).*'
+> /
+
+== sp14: 'Xfile.tar.gz' : 'X.*\.\([^.]*\)$'
+$ expr 'Xfile.tar.gz' : 'X.*\.\([^.]*\)$'
+> gz
+
+== sp15: 'x86_64-pc-linux-gnu' : '\([^-]*\)-'
+$ expr 'x86_64-pc-linux-gnu' : '\([^-]*\)-'
+> x86_64
+
+== sp16: 'x86_64-pc-linux-gnu' : '[^-]*-\([^-]*\)-'
+$ expr 'x86_64-pc-linux-gnu' : '[^-]*-\([^-]*\)-'
+> pc
+
+== sp17: 'x86_64-pc-linux-gnu' : '[^-]*-[^-]*-\(.*\)'
+$ expr 'x86_64-pc-linux-gnu' : '[^-]*-[^-]*-\(.*\)'
+> linux-gnu
+
+== sp18: 'x86_64-pc-linux-gnu' : '.*-\([^-]*\)$'
+$ expr 'x86_64-pc-linux-gnu' : '.*-\([^-]*\)$'
+> gnu
+
+== sp19: 'gcc version 12.2.0' : '.*version \([0-9][0-9]*\)'
+$ expr 'gcc version 12.2.0' : '.*version \([0-9][0-9]*\)'
+> 12
+
+== sp20: 'gcc version 12.2.0' : '.*version \([0-9.]*\)'
+$ expr 'gcc version 12.2.0' : '.*version \([0-9.]*\)'
+> 12.2.0
+
+== sp21: '12.2.0' : '\([0-9]*\)\.'
+$ expr '12.2.0' : '\([0-9]*\)\.'
+> 12
+
+== sp22: '12.2.0' : '[0-9]*\.\([0-9]*\)'
+$ expr '12.2.0' : '[0-9]*\.\([0-9]*\)'
+> 2
+
+== sp23: 12.2.0 : '[0-9]*\.[0-9]*\.\([0-9]*\)'
+$ expr 12.2.0 : '[0-9]*\.[0-9]*\.\([0-9]*\)'
+> 0
+? 1
+
+== sp24: 4.6.1 : '\([0-9]*\)\.\([0-9]*\)'
+$ expr 4.6.1 : '\([0-9]*\)\.\([0-9]*\)'
+> 4
+
+== sp25: abc : 'abc'
+$ expr abc : 'abc'
+> 3
+
+== sp26: abc : 'ab'
+$ expr abc : 'ab'
+> 2
+
+== sp27: abc : 'bc'
+$ expr abc : 'bc'
+> 0
+? 1
+
+== sp28: abc : '.*'
+$ expr abc : '.*'
+> 3
+
+== sp29: abc : '.*c'
+$ expr abc : '.*c'
+> 3
+
+== sp30: abc : 'a*'
+$ expr abc : 'a*'
+> 1
+
+== sp31: abc : 'b*'
+$ expr abc : 'b*'
+> 0
+? 1
+
+== sp32: aaa : 'a*'
+$ expr aaa : 'a*'
+> 3
+
+== sp33: aaa : 'a\{2\}'
+$ expr aaa : 'a\{2\}'
+> 2
+
+== sp34: aaa : 'a\{2,\}'
+$ expr aaa : 'a\{2,\}'
+> 3
+
+== sp35: aaa : 'a\{1,2\}'
+$ expr aaa : 'a\{1,2\}'
+> 2
+
+== sp36: aaa : '\(a\)\{3\}'
+$ expr aaa : '\(a\)\{3\}'
+> a
+
+== sp37: abab : '\(ab\)*'
+$ expr abab : '\(ab\)*'
+> ab
+
+== sp38: abab : '\(ab\)\{2\}'
+$ expr abab : '\(ab\)\{2\}'
+> ab
+
+== sp39: abcabc : '\(abc\)\1'
+$ expr abcabc : '\(abc\)\1'
+> abc
+
+== sp40: abcabd : '\(abc\)\1'
+$ expr abcabd : '\(abc\)\1'
+>
+? 1
+
+== sp41: abc : '\(a\)\(b\)\(c\)'
+$ expr abc : '\(a\)\(b\)\(c\)'
+> a
+
+== sp42: abc : '\(a\)\(b\)'
+$ expr abc : '\(a\)\(b\)'
+> a
+
+== sp43: abc : '\(x\)*'
+$ expr abc : '\(x\)*'
+>
+? 1
+
+== sp44: abc : '\(x\)*abc'
+$ expr abc : '\(x\)*abc'
+>
+? 1
+
+== sp45: abc : 'x*\(abc\)'
+$ expr abc : 'x*\(abc\)'
+> abc
+
+== sp46: abc : '\(\)'
+$ expr abc : '\(\)'
+>
+? 1
+
+== sp47: abc : '\(\)abc'
+$ expr abc : '\(\)abc'
+>
+? 1
+
+== sp48: abc : ''
+$ expr abc : ''
+> 0
+? 1
+
+== sp49: '' : ''
+$ expr '' : ''
+> 0
+? 1
+
+== sp50: '' : '.*'
+$ expr '' : '.*'
+> 0
+? 1
+
+== sp51: '' : 'a'
+$ expr '' : 'a'
+> 0
+? 1
+
+== sp52: '' : '\(.*\)'
+$ expr '' : '\(.*\)'
+>
+? 1
+
+== sp53: '' : '\(a\)'
+$ expr '' : '\(a\)'
+>
+? 1
+
+== sp54: a : '\(a\)'
+$ expr a : '\(a\)'
+> a
+
+== sp55: a : 'a\|b'
+$ expr a : 'a\|b'
+> 1
+
+== sp56: b : 'a\|b'
+$ expr b : 'a\|b'
+> 1
+
+== sp57: c : 'a\|b'
+$ expr c : 'a\|b'
+> 0
+? 1
+
+== sp58: 'a|b' : 'a|b'
+$ expr 'a|b' : 'a|b'
+> 3
+
+== sp59: 'a+' : 'a+'
+$ expr 'a+' : 'a+'
+> 2
+
+== sp60: aa : 'a+'
+$ expr aa : 'a+'
+> 0
+? 1
+
+== sp61: 'a?' : 'a?'
+$ expr 'a?' : 'a?'
+> 2
+
+== sp62: 'a{2}' : 'a{2}'
+$ expr 'a{2}' : 'a{2}'
+> 4
+
+== sp63: '(a)' : '(a)'
+$ expr '(a)' : '(a)'
+> 3
+
+== sp64: 'a.b' : 'a\.b'
+$ expr 'a.b' : 'a\.b'
+> 3
+
+== sp65: 'axb' : 'a\.b'
+$ expr 'axb' : 'a\.b'
+> 0
+? 1
+
+== sp66: 'a*b' : 'a\*b'
+$ expr 'a*b' : 'a\*b'
+> 3
+
+== sp67: 'a^b' : 'a^b'
+$ expr 'a^b' : 'a^b'
+> 3
+
+== sp68: 'a$b' : 'a$b'
+$ expr 'a$b' : 'a$b'
+> 3
+
+== sp69: '^a' : '^a'
+$ expr '^a' : '^a'
+> 0
+? 1
+
+== sp70: a : '^a'
+$ expr a : '^a'
+> 1
+
+== sp71: a : '^a$'
+$ expr a : '^a$'
+> 1
+
+== sp72: a : 'a$'
+$ expr a : 'a$'
+> 1
+
+== sp73: ab : 'a$'
+$ expr ab : 'a$'
+> 0
+? 1
+
+== sp74: '*a' : '*a'
+$ expr '*a' : '*a'
+> 2
+
+== sp75: '*' : '*'
+$ expr '*' : '*'
+> 1
+
+== sp76: 'a*' : 'a\**'
+$ expr 'a*' : 'a\**'
+> 2
+
+== sp77: 'ABC' : '[A-Z]*'
+$ expr 'ABC' : '[A-Z]*'
+> 3
+
+== sp78: 'ABc' : '[A-Z]*'
+$ expr 'ABc' : '[A-Z]*'
+> 2
+
+== sp79: 'abc123' : '[a-z]*\([0-9]*\)'
+$ expr 'abc123' : '[a-z]*\([0-9]*\)'
+> 123
+
+== sp80: 'abc123' : '[[:alpha:]]*'
+$ expr 'abc123' : '[[:alpha:]]*'
+> 3
+
+== sp81: 'abc123' : '[[:digit:]]*'
+$ expr 'abc123' : '[[:digit:]]*'
+> 0
+? 1
+
+== sp82: 'abc123' : '[[:alnum:]]*'
+$ expr 'abc123' : '[[:alnum:]]*'
+> 6
+
+== sp83: '   x' : '[[:space:]]*'
+$ expr '   x' : '[[:space:]]*'
+> 3
+
+== sp84: 'a b' : 'a[[:space:]]b'
+$ expr 'a b' : 'a[[:space:]]b'
+> 3
+
+== sp85: 'a]b' : 'a[]]b'
+$ expr 'a]b' : 'a[]]b'
+> 3
+
+== sp86: 'a-b' : 'a[a-]b'
+$ expr 'a-b' : 'a[a-]b'
+> 3
+
+== sp87: 'a^b' : 'a[\^]b'
+$ expr 'a^b' : 'a[\^]b'
+> 3
+
+== sp88: 'x' : '[^a]'
+$ expr 'x' : '[^a]'
+> 1
+
+== sp89: 'a' : '[^a]'
+$ expr 'a' : '[^a]'
+> 0
+? 1
+
+== sp90: 'a\b' : 'a\\b'
+$ expr 'a\b' : 'a\\b'
+> 3
+
+== sp91: 'a.b' : 'a[.]b'
+$ expr 'a.b' : 'a[.]b'
+> 3
+
+== sp92: 'axb' : 'a[.]b'
+$ expr 'axb' : 'a[.]b'
+> 0
+? 1
+
+== sp93: 'abc' : '\(a\|b\)*'
+$ expr 'abc' : '\(a\|b\)*'
+> b
+
+== sp94: 'abc' : '\(a\|ab\)\(c\|bcd\)'
+$ expr 'abc' : '\(a\|ab\)\(c\|bcd\)'
+> ab
+
+== sp96: 'hello world' : '\(hello\) \(world\)'
+$ expr 'hello world' : '\(hello\) \(world\)'
+> hello
+
+== sp97: 'hello world' : '\([a-z]*\) \([a-z]*\)'
+$ expr 'hello world' : '\([a-z]*\) \([a-z]*\)'
+> hello
+
+== sp98: 'hello world' : '.*\( .*\)'
+$ expr 'hello world' : '.*\( .*\)'
+>  world
+
+== sp99: 'a' : '\(.\)\1'
+$ expr 'a' : '\(.\)\1'
+>
+? 1
+
+== sp100: 'aa' : '\(.\)\1'
+$ expr 'aa' : '\(.\)\1'
+> a
+
+== sp101: 'aa' : '\(.\)\1\1'
+$ expr 'aa' : '\(.\)\1\1'
+>
+? 1
+
+== sp102: 'ab' : '.\{2\}'
+$ expr 'ab' : '.\{2\}'
+> 2
+
+== sp103: 'ab' : '.\{3\}'
+$ expr 'ab' : '.\{3\}'
+> 0
+? 1
+
+== sp104: 'é' : '.'
+$ expr 'é' : '.'
+> 1
+
+== sp105: 'é' : '..'
+$ expr 'é' : '..'
+> 2
+
+== sp106: 'é' : '.*'
+$ expr 'é' : '.*'
+> 2
+
+== sp107: 1 : 1
+$ expr 1 : 1
+> 1
+
+== sp108: 1 : '1*'
+$ expr 1 : '1*'
+> 1
+
+== sp109: 11 : '1\{2\}'
+$ expr 11 : '1\{2\}'
+> 2
+
+== sp110: 1 + 1 : 2
+$ expr 1 + 1 : 2
+> 1
+
+== sp111: length 'abc'
+$ expr length 'abc'
+> 3
+
+== sp112: length ''
+$ expr length ''
+> 0
+? 1
+
+== sp113: length 'a b c'
+$ expr length 'a b c'
+> 5
+
+== sp114: length '12345'
+$ expr length '12345'
+> 5
+
+== sp115: length 'é'
+$ expr length 'é'
+> 2
+
+== sp116: length length
+$ expr length length
+? 2
+!
+
+== sp117: length match
+$ expr length match
+? 2
+!
+
+== sp118: length substr
+$ expr length substr
+? 2
+!
+
+== sp119: length index
+$ expr length index
+? 2
+!
+
+== sp120: length +
+$ expr length +
+? 2
+!
+
+== sp121: substr hello 1 1
+$ expr substr hello 1 1
+> h
+
+== sp122: substr hello 1 5
+$ expr substr hello 1 5
+> hello
+
+== sp123: substr hello 1 6
+$ expr substr hello 1 6
+> hello
+
+== sp124: substr hello 1 100
+$ expr substr hello 1 100
+> hello
+
+== sp125: substr hello 2 3
+$ expr substr hello 2 3
+> ell
+
+== sp126: substr hello 5 1
+$ expr substr hello 5 1
+> o
+
+== sp127: substr hello 5 2
+$ expr substr hello 5 2
+> o
+
+== sp128: substr hello 6 1
+$ expr substr hello 6 1
+>
+? 1
+
+== sp129: substr hello 0 1
+$ expr substr hello 0 1
+>
+? 1
+
+== sp130: substr hello 0 2
+$ expr substr hello 0 2
+>
+? 1
+
+== sp131: substr hello -1 2
+$ expr substr hello -1 2
+>
+? 1
+
+== sp132: substr hello 2 0
+$ expr substr hello 2 0
+>
+? 1
+
+== sp133: substr hello 2 -1
+$ expr substr hello 2 -1
+>
+? 1
+
+== sp134: substr '' 1 1
+$ expr substr '' 1 1
+>
+? 1
+
+== sp135: substr hello 3 3
+$ expr substr hello 3 3
+> llo
+
+== sp136: substr 'a b c' 2 3
+$ expr substr 'a b c' 2 3
+>  b 
+
+== sp137: substr 12345 2 3
+$ expr substr 12345 2 3
+> 234
+
+== sp138: substr hello 1 0
+$ expr substr hello 1 0
+>
+? 1
+
+== sp139: index hello l
+$ expr index hello l
+> 3
+
+== sp140: index hello lo
+$ expr index hello lo
+> 3
+
+== sp141: index hello ol
+$ expr index hello ol
+> 3
+
+== sp142: index hello z
+$ expr index hello z
+> 0
+? 1
+
+== sp143: index hello h
+$ expr index hello h
+> 1
+
+== sp144: index hello o
+$ expr index hello o
+> 5
+
+== sp145: index '' a
+$ expr index '' a
+> 0
+? 1
+
+== sp146: index hello ''
+$ expr index hello ''
+> 0
+? 1
+
+== sp147: index 'a b' ' '
+$ expr index 'a b' ' '
+> 2
+
+== sp148: index hello 'xyzo'
+$ expr index hello 'xyzo'
+> 5
+
+== sp149: match hello 'h'
+$ expr match hello 'h'
+> 1
+
+== sp150: match hello 'e'
+$ expr match hello 'e'
+> 0
+? 1
+
+== sp151: match hello '.*l'
+$ expr match hello '.*l'
+> 4
+
+== sp152: match hello '\(.*\)l'
+$ expr match hello '\(.*\)l'
+> hel
+
+== sp153: match hello 'x*'
+$ expr match hello 'x*'
+> 0
+? 1
+
+== sp154: match 'a b' 'a b'
+$ expr match 'a b' 'a b'
+> 3
+
+== sp155: match abc '\(b\)'
+$ expr match abc '\(b\)'
+>
+? 1
+
+== sp156: 1 \| 0
+$ expr 1 \| 0
+> 1
+
+== sp157: 0 \| 0
+$ expr 0 \| 0
+> 0
+? 1
+
+== sp158: 0 \| 5
+$ expr 0 \| 5
+> 5
+
+== sp159: 5 \| 0
+$ expr 5 \| 0
+> 5
+
+== sp160: 5 \| 6
+$ expr 5 \| 6
+> 5
+
+== sp161: '' \| 6
+$ expr '' \| 6
+> 6
+
+== sp163: a \| b
+$ expr a \| b
+> a
+
+== sp164: 0 \& 5
+$ expr 0 \& 5
+> 0
+? 1
+
+== sp165: 5 \& 0
+$ expr 5 \& 0
+> 0
+? 1
+
+== sp166: 5 \& 6
+$ expr 5 \& 6
+> 5
+
+== sp167: 5 \& ''
+$ expr 5 \& ''
+> 0
+? 1
+
+== sp168: '' \& 5
+$ expr '' \& 5
+> 0
+? 1
+
+== sp169: a \& b
+$ expr a \& b
+> a
+
+== sp170: a \& 0
+$ expr a \& 0
+> 0
+? 1
+
+== sp171: 0 \& a
+$ expr 0 \& a
+> 0
+? 1
+
+== sp172: 1 \| 1 \& 0
+$ expr 1 \| 1 \& 0
+> 1
+
+== sp173: 0 \& 1 \| 1
+$ expr 0 \& 1 \| 1
+> 1
+
+== sp174: 1 = 1
+$ expr 1 = 1
+> 1
+
+== sp175: 1 = 2
+$ expr 1 = 2
+> 0
+? 1
+
+== sp176: a = a
+$ expr a = a
+> 1
+
+== sp177: a = b
+$ expr a = b
+> 0
+? 1
+
+== sp178: 1 = 01
+$ expr 1 = 01
+> 1
+
+== sp179: 1 = 1.0
+$ expr 1 = 1.0
+> 0
+? 1
+
+== sp180: 10 = 10
+$ expr 10 = 10
+> 1
+
+== sp181: -1 = -1
+$ expr -1 = -1
+> 1
+
+== sp182: -0 = 0
+$ expr -0 = 0
+> 1
+
+== sp183: '' = ''
+$ expr '' = ''
+> 1
+
+== sp184: a != b
+$ expr a != b
+> 1
+
+== sp185: a != a
+$ expr a != a
+> 0
+? 1
+
+== sp186: 1 != 2
+$ expr 1 != 2
+> 1
+
+== sp187: 1 != 1
+$ expr 1 != 1
+> 0
+? 1
+
+== sp188: 2 \< 10
+$ expr 2 \< 10
+> 1
+
+== sp189: 10 \< 2
+$ expr 10 \< 2
+> 0
+? 1
+
+== sp190: a \< b
+$ expr a \< b
+> 1
+
+== sp191: b \< a
+$ expr b \< a
+> 0
+? 1
+
+== sp192: a \< a
+$ expr a \< a
+> 0
+? 1
+
+== sp193: a \<= a
+$ expr a \<= a
+> 1
+
+== sp194: b \<= a
+$ expr b \<= a
+> 0
+? 1
+
+== sp195: a \> b
+$ expr a \> b
+> 0
+? 1
+
+== sp196: b \> a
+$ expr b \> a
+> 1
+
+== sp197: a \>= a
+$ expr a \>= a
+> 1
+
+== sp198: a \>= b
+$ expr a \>= b
+> 0
+? 1
+
+== sp199: 2 \> 10
+$ expr 2 \> 10
+> 0
+? 1
+
+== sp200: 10 \> 2
+$ expr 10 \> 2
+> 1
+
+== sp201: abc \< abd
+$ expr abc \< abd
+> 1
+
+== sp202: abc \< ab
+$ expr abc \< ab
+> 0
+? 1
+
+== sp203: ab \< abc
+$ expr ab \< abc
+> 1
+
+== sp204: A \< a
+$ expr A \< a
+> 1
+
+== sp205: a \< A
+$ expr a \< A
+> 0
+? 1
+
+== sp206: 1 \< 2 \| 0
+$ expr 1 \< 2 \| 0
+> 1
+
+== sp207: '' \< a
+$ expr '' \< a
+> 1
+
+== sp208: a \< ''
+$ expr a \< ''
+> 0
+? 1
+
+== sp209: -1 \< 1
+$ expr -1 \< 1
+> 1
+
+== sp210: -10 \< -2
+$ expr -10 \< -2
+> 1
+
+== sp211: -2 \< -10
+$ expr -2 \< -10
+> 0
+? 1
+
+== sp212: 01 \< 2
+$ expr 01 \< 2
+> 1
+
+== sp213: 1 + 1 = 2
+$ expr 1 + 1 = 2
+> 1
+
+== sp214: 6 / 2 \* 3
+$ expr 6 / 2 \* 3
+> 9
+
+== sp215: 6 \* 2 / 3
+$ expr 6 \* 2 / 3
+> 4
+
+== sp216: 6 / 4 \* 4
+$ expr 6 / 4 \* 4
+> 4
+
+== sp217: 10 - 3 - 2
+$ expr 10 - 3 - 2
+> 5
+
+== sp218: 100 / 10 / 5
+$ expr 100 / 10 / 5
+> 2
+
+== sp219: 10 % 4 % 3
+$ expr 10 % 4 % 3
+> 2
+
+== sp220: 2 \* 3 + 4 \* 5
+$ expr 2 \* 3 + 4 \* 5
+> 26
+
+== sp221: 2 + 3 \* 4 + 5
+$ expr 2 + 3 \* 4 + 5
+> 19
+
+== sp222: \( 2 + 3 \) \* \( 4 + 5 \)
+$ expr \( 2 + 3 \) \* \( 4 + 5 \)
+> 45
+
+== sp223: \( 1 \)
+$ expr \( 1 \)
+> 1
+
+== sp224: \( \( 1 \) \)
+$ expr \( \( 1 \) \)
+> 1
+
+== sp225: \( a \)
+$ expr \( a \)
+> a
+
+== sp226: \( 1 + 2 \)
+$ expr \( 1 + 2 \)
+> 3
+
+== sp227: \( 1 + 2 \) = 3
+$ expr \( 1 + 2 \) = 3
+> 1
+
+== sp228: 3 = \( 1 + 2 \)
+$ expr 3 = \( 1 + 2 \)
+> 1
+
+== sp229: \( abc : 'a' \) + 1
+$ expr \( abc : 'a' \) + 1
+> 2
+
+== sp230: \( length abc \) + 1
+$ expr \( length abc \) + 1
+> 4
+
+== sp231: 1 + length abc
+$ expr 1 + length abc
+> 4
+
+== sp232: length abc + 1
+$ expr length abc + 1
+> 4
+
+== sp233: 5 / 0
+$ expr 5 / 0
+? 2
+!
+
+== sp234: 5 % 0
+$ expr 5 % 0
+? 2
+!
+
+== sp235: 0 / 5
+$ expr 0 / 5
+> 0
+? 1
+
+== sp236: 0 % 5
+$ expr 0 % 5
+> 0
+? 1
+
+== sp237: 1 / 2
+$ expr 1 / 2
+> 0
+? 1
+
+== sp238: -1 / 2
+$ expr -1 / 2
+> 0
+? 1
+
+== sp239: 9223372036854775807 + 0
+$ expr 9223372036854775807 + 0
+> 9223372036854775807
+
+== sp240: 9223372036854775806 + 1
+$ expr 9223372036854775806 + 1
+> 9223372036854775807
+
+== sp241: -9223372036854775807 + -1
+$ expr -9223372036854775807 + -1
+> -9223372036854775808
+
+== sp243: 3037000499 \* 3037000499
+$ expr 3037000499 \* 3037000499
+> 9223372030926249001
+
+== sp244: 0 \* 9223372036854775807
+$ expr 0 \* 9223372036854775807
+> 0
+? 1
+
+== sp245: 9223372036854775807 / 9223372036854775807
+$ expr 9223372036854775807 / 9223372036854775807
+> 1
+
+== sp246: 9223372036854775807 % 10
+$ expr 9223372036854775807 % 10
+> 7
+
+== sp247: 007 \* 007
+$ expr 007 \* 007
+> 49
+
+== sp248: 1 +
+$ expr 1 +
+? 2
+!
+
+== sp249: + 1
+$ expr + 1
+> 1
+
+== sp250: 1 1
+$ expr 1 1
+? 2
+!
+
+== sp251: 1 + + 1
+$ expr 1 + + 1
+> 2
+
+== sp252: 1 + a
+$ expr 1 + a
+? 2
+!
+
+== sp253: a + 1
+$ expr a + 1
+? 2
+!
+
+== sp254: a + b
+$ expr a + b
+? 2
+!
+
+== sp255: 1.5 + 1
+$ expr 1.5 + 1
+? 2
+!
+
+== sp256: '' + 1
+$ expr '' + 1
+? 2
+!
+
+== sp257: '1 ' + 1
+$ expr '1 ' + 1
+? 2
+!
+
+== sp258: ' 1' + 1
+$ expr ' 1' + 1
+? 2
+!
+
+== sp259: 1
+$ expr 1
+> 1
+
+== sp260: 0
+$ expr 0
+> 0
+? 1
+
+== sp261: ''
+$ expr ''
+>
+? 1
+
+== sp262: a
+$ expr a
+> a
+
+== sp263: -1
+$ expr -1
+> -1
+
+== sp264: -
+$ expr -
+> -
+
+== sp265: -a
+$ expr -a
+> -a
+
+== sp266: abc
+$ expr abc
+> abc
+
+== sp267: 0 0
+$ expr 0 0
+? 2
+!
+
+== sp268: \( 1
+$ expr \( 1
+? 2
+!
+
+== sp269: 1 \)
+$ expr 1 \)
+? 2
+!
+
+== sp270: \(
+$ expr \(
+? 2
+!
+
+== sp271: \)
+$ expr \)
+> )
+
+== sp272: \( \)
+$ expr \( \)
+? 2
+!
+
+== sp273: no args
+$ expr
+? 2
+!
+
+== sp274: 1 \<
+$ expr 1 \<
+? 2
+!
+
+== sp275: : a
+$ expr : a
+? 2
+!
+
+== sp276: a :
+$ expr a :
+? 2
+!
+
+== sp277: a : b : c
+$ expr a : b : c
+> 0
+? 1
+
+== sp278: a : \( b \)
+$ expr a : \( b \)
+> 0
+? 1
+
+== sp279: a : '\('
+$ expr a : '\('
+? 2
+!
+
+== sp280: a : '\)'
+$ expr a : '\)'
+? 2
+!
+
+== sp281: a : '['
+$ expr a : '['
+? 2
+!
+
+== sp282: a : '\{1'
+$ expr a : '\{1'
+> 0
+? 1
+
+== sp283: a : 'a\{1,2,3\}'
+$ expr a : 'a\{1,2,3\}'
+? 2
+!
+
+== sp284: a : '\(a'
+$ expr a : '\(a'
+? 2
+!
+
+== sp285: a : 'a\)'
+$ expr a : 'a\)'
+? 2
+!
+
+== sp286: a : '*'
+$ expr a : '*'
+> 0
+? 1
+
+== sp287: aaa : '**'
+$ expr aaa : '**'
+> 0
+? 1
+
+== sp288: abc : '\(*\)'
+$ expr abc : '\(*\)'
+>
+? 1
+
+== sp289: '' : '*'
+$ expr '' : '*'
+> 0
+? 1
+
+== sp290: 3 : 3
+$ expr 3 : 3
+> 1
+
+== sp291: 3 + 4 : 4
+$ expr 3 + 4 : 4
+> 4
+
+== sp292: length 3 : 3
+$ expr length 3 : 3
+> 0
+? 1
+
+== sp293: 1 \| 2 : 2
+$ expr 1 \| 2 : 2
+> 1
+
+== sp294: 1 : 1 \| 2
+$ expr 1 : 1 \| 2
+> 1
+
+== sp295: -- 1 + 2
+$ expr -- 1 + 2
+> 3
+
+== sp296: -- -1
+$ expr -- -1
+> -1
+
+== sp297: -- -1 + 2
+$ expr -- -1 + 2
+> 1
+
+== sp298: -- abc
+$ expr -- abc
+> abc
+
+== sp299: --version extra
+$ expr --version extra
+? 2
+!
+
+== sp300: --help extra
+$ expr --help extra
+? 2
+!
+
+== sp301: -x
+$ expr -x
+> -x
+
+== sp302: -1 + 1
+$ expr -1 + 1
+> 0
+? 1
+
+== sp303: -1 - -1
+$ expr -1 - -1
+> 0
+? 1
+
+== sp304: - 1
+$ expr - 1
+? 2
+!
+
+== sp305: 5 - 3
+$ expr 5 - 3
+> 2
+
+== sp306: 5 -3
+$ expr 5 -3
+? 2
+!
+
+== sp307: 5 - 3 - 1
+$ expr 5 - 3 - 1
+> 1
+
+== sp308: 5 - \( 3 - 1 \)
+$ expr 5 - \( 3 - 1 \)
+> 3
+
+== sp309: substr
+$ expr substr
+? 2
+!
+
+== sp310: substr abc
+$ expr substr abc
+? 2
+!
+
+== sp311: substr abc 1
+$ expr substr abc 1
+? 2
+!
+
+== sp312: substr abc 1 2 3
+$ expr substr abc 1 2 3
+? 2
+!
+
+== sp313: index abc
+$ expr index abc
+? 2
+!
+
+== sp314: index
+$ expr index
+? 2
+!
+
+== sp315: match abc
+$ expr match abc
+? 2
+!
+
+== sp316: match
+$ expr match
+? 2
+!
+
+== sp317: length
+$ expr length
+? 2
+!
+
+== sp318: length a b
+$ expr length a b
+? 2
+!
+
+== sp319: length a + 1
+$ expr length a + 1
+> 2
+
+== sp320: match abc abc abc
+$ expr match abc abc abc
+? 2
+!
+
+== sp321: 1 \| 1 / 0
+$ expr 1 \| 1 / 0
+> 1
+
+== sp322: 0 \& 1 / 0
+$ expr 0 \& 1 / 0
+> 0
+? 1
+
+== sp323: 1 \| 1 % 0
+$ expr 1 \| 1 % 0
+> 1
+
+== sp324: 0 \| 1 / 0
+$ expr 0 \| 1 / 0
+? 2
+!
+
+== sp325: 1 \& 1 / 0
+$ expr 1 \& 1 / 0
+? 2
+!
+
+== sp326: a \| 1 / 0
+$ expr a \| 1 / 0
+> a
+
+== sp327: '' \& 1 / 0
+$ expr '' \& 1 / 0
+> 0
+? 1

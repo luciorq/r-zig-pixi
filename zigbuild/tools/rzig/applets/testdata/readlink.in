@@ -1,0 +1,854 @@
+# reference: host
+== a link to a directory
+$ readlink lnk
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a link to a file
+$ readlink lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a dangling link
+$ readlink dang
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a loop
+$ readlink lnk1
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== an absolute target
+$ readlink abs
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a target with dot dot
+$ readlink up
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a target with a trailing slash
+$ readlink empty_dir_link
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a link to a link: one step only
+$ readlink chain
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a directory is not a link
+$ readlink d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a file is not a link
+$ readlink d/file
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== a missing file
+$ readlink nodir
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== through a link to a directory
+$ readlink lnk/
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== below a link
+$ readlink lnk/sub
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== below a file
+$ readlink d/file/x
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== several links
+$ readlink lnk lf dang
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -n
+$ readlink -n lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --no-newline
+$ readlink --no-newline lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -n with several operands is ignored with a message
+$ readlink -n lf dang
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -z
+$ readlink -z lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -z several
+$ readlink -z lf dang
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --zero
+$ readlink --zero lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -n and -z: no terminator at all
+$ readlink -n -z lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -v says why: not a link
+$ readlink -v d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -v says why: missing
+$ readlink -v nodir
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -v on a link is silent
+$ readlink -v lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --verbose
+$ readlink --verbose nodir
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -q
+$ readlink -q d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --quiet
+$ readlink --quiet d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -s
+$ readlink -s d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --silent
+$ readlink --silent d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -v then -q: the last wins
+$ readlink -v -q d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== no operand
+$ readlink
+?= 2
+== -f without an operand
+$ readlink -f
+?= 2
+== an unknown option
+$ readlink -x lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+?= 2
+== an unknown long option
+$ readlink --bogus lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+?= 2
+== options after operands
+$ readlink lf -n
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -- ends the options
+$ readlink -- lf
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -- and a name that looks like an option
+$ readlink -- -x
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -f on a missing path, a missing middle component
+$ readlink -f d/nofile/x/y
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -f below a file
+$ readlink -f d/file/x
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -f file with a slash
+$ readlink -f d/file/
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -f a loop
+$ readlink -f lnk1
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -f below a dangling link
+$ readlink -f dang/x
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -e on a missing file
+$ readlink -e d/nofile
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -e on a dangling link
+$ readlink -e dang
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -e dot dot out of a missing name
+$ readlink -e nodir/../d
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -e on a loop
+$ readlink -e lnk1
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -e -v says why
+$ readlink -e -v d/nofile
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -f -v says why
+$ readlink -f -v d/nofile/x
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -m on a loop
+$ readlink -m lnk1
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== -fn on a failure prints nothing
+$ readlink -fn nodir/x/y
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --canonicalize on a missing middle
+$ readlink --canonicalize nodir/x/y
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+== --canonicalize-existing
+$ readlink --canonicalize-existing nodir
+@ d/file
+| x
+@d d/sub
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l abs -> /etc/passwd
+@l up -> ../x/y
+@l empty_dir_link -> d/
+@l chain -> lf
+
+# second pass
+== a link to a relative target
+$ readlink lf
+@ f
+@l lf -> f
+== a link to an absolute target
+$ readlink labs
+@l labs -> /nonexistent/abs/x
+== a target with spaces and a trailing slash
+$ readlink l
+@d 'a b'
+@l l -> a b/
+== a link to a link gives the first step only
+$ readlink ll
+@ f
+@l lf -> f
+@l ll -> lf
+== a dangling link reads fine
+$ readlink dang
+@l dang -> nowhere
+== a loop reads fine
+$ readlink self
+@l self -> self
+== a file that is not a link: silent status 1
+$ readlink f
+@ f
+== a directory is not a link either
+$ readlink d
+@d d
+== a missing file: silent status 1
+$ readlink nope
+== -v makes the failure speak
+$ readlink -v f
+@ f
+== -v on a missing file
+$ readlink -v nope
+== --verbose
+$ readlink --verbose f
+@ f
+== -q and -s say nothing
+$ readlink -q f
+@ f
+== -s too
+$ readlink -s f
+@ f
+== --silent and --quiet
+$ readlink --silent --quiet f
+@ f
+== -n leaves out the newline
+$ readlink -n lf
+@ f
+@l lf -> f
+== -z ends with a NUL
+$ readlink -z lf
+@ f
+@l lf -> f
+== -nz is -n
+$ readlink -nz lf
+@ f
+@l lf -> f
+== -zn too
+$ readlink -zn lf
+@ f
+@l lf -> f
+== options after the operand
+$ readlink lf -n
+@ f
+@l lf -> f
+== -- and a link named like an option
+$ readlink -- -f
+@l -f -> target
+== a trailing slash on a link to a file
+$ readlink lf/
+@ f
+@l lf -> f
+== a trailing slash on a link to a directory
+$ readlink ld/
+@d d
+@l ld -> d
+== a link in a subdirectory
+$ readlink d/l
+@l d/l -> ../x
+== a path through a link to a directory
+$ readlink ld/l
+@d d
+@l d/l -> x
+@l ld -> d
+== the empty operand
+$ readlink ''
+== no operand
+$ readlink
+?= 2
+== an unknown option
+$ readlink -x lf
+@l lf -> f
+?= 2
+== an unknown long option
+$ readlink --foo lf
+@l lf -> f
+?= 2
+== -e on a missing file
+$ readlink -e nope
+== -e on a dangling link
+$ readlink -e dang
+@l dang -> nowhere
+== -f where a middle component is missing
+$ readlink -f nope/x
+== -f where a middle component is a file
+$ readlink -f f/x
+@ f
+== -e where a middle component is a file
+$ readlink -e f/x
+@ f
+== -f on a loop fails
+$ readlink -f loop1
+@l loop1 -> loop2
+@l loop2 -> loop1
+== -e on a loop fails
+$ readlink -e self
+@l self -> self
+== -m on a loop fails
+$ readlink -m self
+@l self -> self
+== -f with no operand
+$ readlink -f
+?= 2
+== -n with several operands
+$ readlink -n lf lg
+@l lf -> f
+@l lg -> g

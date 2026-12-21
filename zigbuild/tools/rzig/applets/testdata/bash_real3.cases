@@ -1,0 +1,156 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# what real R-package scripts do with the built-ins of stage 3: the idioms of the corpus (bash 5.3 is the reference; run under the name bash)
+
+== real: set -Eeuo pipefail, a die function, a cleanup on EXIT and BASH_SOURCE
+$ bash t.sh
+@ t.sh
+| set -Eeuo pipefail
+| script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+| die() { echo "error: $*" >&2; exit 1; }
+| tmp=work.$$; mkdir "$tmp"
+| trap 'rm -rf "$tmp"; echo cleaned' EXIT
+| echo "dir ok: $([ -d "$script_dir" ] && echo yes)"
+| printf 'one\\ntwo\\n' > "$tmp/f"
+| n=$(wc -l < "$tmp/f" | tr -d ' ')
+| [ "$n" -eq 2 ] || die "bad count"
+| grep -q three "$tmp/f" && echo found || echo "not found"
+| die "stop here"
+| echo notreached
+> dir ok: yes
+> not found
+> cleaned
+? 1
+!
+
+== real: read -d '' over a process substitution of find -print0
+$ bash t.sh
+@ t.sh
+| mkdir src; touch src/a.md src/b.md src/c.txt
+| while IFS= read -r -d '' md; do echo "found: ${md##*/}"; done < <(find src -maxdepth 1 -name '*.md' -print0 | sort -z)
+| n=0; while IFS= read -r f; do n=$((n+1)); done < <(find src -name '*.md'); echo "$n"
+> found: a.md
+> found: b.md
+> 2
+
+== real: mapfile -t from a command, then a loop over the array
+$ bash t.sh
+@ t.sh
+| printf 'x.c\\ny.c\\nz.c\\n' > list
+| mapfile -t SRCS < <(sed 's/\\.c$/.o/' list)
+| for s in "${SRCS[@]}"; do echo "obj: $s"; done
+| declare -A DIRS
+| for s in "${SRCS[@]}"; do DIRS[${s%%.*}]=1; done
+| for k in $(printf '%s\\n' "${!DIRS[@]}" | sort); do echo "dir $k"; done
+> obj: x.o
+> obj: y.o
+> obj: z.o
+> dir x
+> dir y
+> dir z
+
+== real: pushd and popd around a build step, their output thrown away
+$ bash t.sh
+@ t.sh
+| mkdir -p build/sub
+| echo hello > build/sub/file
+| pushd build/sub > /dev/null
+| cat file
+| pushd .. > /dev/null
+| ls
+| popd > /dev/null
+| popd > /dev/null
+| [ -d build ] && echo "back in the start directory"
+| pushd nosuchdir > /dev/null 2>&1 || echo "no such directory"
+> hello
+> sub
+> back in the start directory
+> no such directory
+
+== real: printf -v to build names, with an indirect name and nullglob
+$ bash t.sh
+@ t.sh
+| slaves=7
+| printf -v slave_dir "slaves_%02d" "${slaves}"; echo "$slave_dir"
+| name=result; value="a b"; printf -v "$name" '%s' "$value"; echo "[$result]"
+| shopt -s nullglob
+| for f in none*; do echo "never $f"; done
+| shopt -u nullglob
+| echo none*
+> slaves_07
+> [a b]
+> none*
+
+== real: let and (( )) in a seed loop, type -P, command -v
+$ bash t.sh
+@ t.sh
+| SEED=10
+| for i in 1 2 3; do let RUNSEED=SEED+i-1; echo $RUNSEED; done
+| let "RUNTIME = (4 * ((200 / 100) ** 2))"; echo $RUNTIME
+| let NB=3+1; echo $NB
+| command -v sh >/dev/null && echo has-sh
+| type -P nosuchtool >/dev/null || echo no-tool
+| bindir=$(dirname "$(type -P cat || echo cat)"); [ -n "$bindir" ] && echo ok
+> 10
+> 11
+> 12
+> 16
+> 4
+> has-sh
+> no-tool
+> ok
+
+== real: read -rp, here-string splitting and IFS
+$ bash t.sh
+~ unix -- uname -s is MINGW64_NT-... on Windows, which this script's =~ CYGWIN|MINGW|MSYS matches (uname.zig, sh_win.cases has the Windows case)
+@ t.sh
+| read -rp "continue? [y/n]: " yn < /dev/null; echo "st=$? [$yn]"
+| IFS=" " read -r dep_url_var dep_tar_name dep_url <<< "A B C D"; echo "$dep_url_var|$dep_tar_name|$dep_url"
+| IFS="/" read -ra GITHUB_USER <<< "user/repo"; echo "${GITHUB_USER[1]}"
+| if [[ ! "$(uname -s)" =~ CYGWIN|MINGW|MSYS ]]; then echo posix-like; fi
+> st=1 []
+> A|B|C D
+> repo
+> posix-like
+
+== real: set -o nounset, time and a trap on INT that exits
+$ bash t.sh
+@ t.sh
+| set -o nounset
+| trap 'exit 130' INT
+| trap 'exit 143' TERM
+| echo ${HOME:-nohome} >/dev/null
+| x=${unset_var:-default}; echo "$x"
+| time true 2>/dev/null
+| echo done
+> default
+> done
+!
+
+== real: a bash child gets a function by export -f and the environment by exec
+$ bash t.sh
+@ t.sh
+| greet() { echo "hello $1"; }
+| export -f greet
+| export GREETING=hi
+| bash -c 'greet world; echo $GREETING'
+| (exec bash -c 'echo exec-child $GREETING')
+| env -i bash -c 'type -t greet; echo "[${GREETING-}]"' 2>/dev/null
+> hello world
+> hi
+> exec-child hi
+> []
+
+== real: wait for background jobs and their statuses
+$ bash t.sh
+@ t.sh
+| (sleep 0; exit 3) & p1=$!
+| (sleep 0; exit 0) & p2=$!
+| wait $p1; echo "p1=$?"
+| wait $p2; echo "p2=$?"
+| false & wait $!; echo "st=$?"
+| for i in 1 2 3; do ( exit $i ) & done
+| wait; echo "all=$?"
+> p1=3
+> p2=0
+> st=1
+> all=0

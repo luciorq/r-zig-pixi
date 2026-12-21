@@ -1,0 +1,408 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# shopt: every option of bash 5.3, and the ones the shell honours (bash 5.3 is the reference; every case also runs under the name sh)
+
+== shopt: the listing of every option
+$ bash t.sh
+@ t.sh
+| shopt
+> array_expand_once   \toff
+> assoc_expand_once   \toff
+> autocd              \toff
+> bash_source_fullpath\toff
+> cdable_vars         \toff
+> cdspell             \toff
+> checkhash           \toff
+> checkjobs           \toff
+> checkwinsize        \ton
+> cmdhist             \ton
+> compat31            \toff
+> compat32            \toff
+> compat40            \toff
+> compat41            \toff
+> compat42            \toff
+> compat43            \toff
+> compat44            \toff
+> complete_fullquote  \ton
+> direxpand           \toff
+> dirspell            \toff
+> dotglob             \toff
+> execfail            \toff
+> expand_aliases      \toff
+> extdebug            \toff
+> extglob             \toff
+> extquote            \ton
+> failglob            \toff
+> force_fignore       \ton
+> globasciiranges     \ton
+> globskipdots        \ton
+> globstar            \toff
+> gnu_errfmt          \toff
+> histappend          \toff
+> histreedit          \toff
+> histverify          \toff
+> hostcomplete        \ton
+> huponexit           \toff
+> inherit_errexit     \toff
+> interactive_comments\ton
+> lastpipe            \toff
+> lithist             \toff
+> localvar_inherit    \toff
+> localvar_unset      \toff
+> login_shell         \toff
+> mailwarn            \toff
+> no_empty_cmd_completion\toff
+> nocaseglob          \toff
+> nocasematch         \toff
+> noexpand_translation\toff
+> nullglob            \toff
+> patsub_replacement  \ton
+> progcomp            \ton
+> progcomp_alias      \toff
+> promptvars          \ton
+> restricted_shell    \toff
+> shift_verbose       \toff
+> sourcepath          \ton
+> varredir_close      \toff
+> xpg_echo            \toff
+
+== shopt -p: the commands
+$ bash t.sh
+@ t.sh
+| shopt -p
+> shopt -u array_expand_once
+> shopt -u assoc_expand_once
+> shopt -u autocd
+> shopt -u bash_source_fullpath
+> shopt -u cdable_vars
+> shopt -u cdspell
+> shopt -u checkhash
+> shopt -u checkjobs
+> shopt -s checkwinsize
+> shopt -s cmdhist
+> shopt -u compat31
+> shopt -u compat32
+> shopt -u compat40
+> shopt -u compat41
+> shopt -u compat42
+> shopt -u compat43
+> shopt -u compat44
+> shopt -s complete_fullquote
+> shopt -u direxpand
+> shopt -u dirspell
+> shopt -u dotglob
+> shopt -u execfail
+> shopt -u expand_aliases
+> shopt -u extdebug
+> shopt -u extglob
+> shopt -s extquote
+> shopt -u failglob
+> shopt -s force_fignore
+> shopt -s globasciiranges
+> shopt -s globskipdots
+> shopt -u globstar
+> shopt -u gnu_errfmt
+> shopt -u histappend
+> shopt -u histreedit
+> shopt -u histverify
+> shopt -s hostcomplete
+> shopt -u huponexit
+> shopt -u inherit_errexit
+> shopt -s interactive_comments
+> shopt -u lastpipe
+> shopt -u lithist
+> shopt -u localvar_inherit
+> shopt -u localvar_unset
+> shopt -u login_shell
+> shopt -u mailwarn
+> shopt -u no_empty_cmd_completion
+> shopt -u nocaseglob
+> shopt -u nocasematch
+> shopt -u noexpand_translation
+> shopt -u nullglob
+> shopt -s patsub_replacement
+> shopt -s progcomp
+> shopt -u progcomp_alias
+> shopt -s promptvars
+> shopt -u restricted_shell
+> shopt -u shift_verbose
+> shopt -s sourcepath
+> shopt -u varredir_close
+> shopt -u xpg_echo
+
+== shopt -s and -u with no name list the options that are on or off
+$ bash t.sh
+@ t.sh
+| shopt -s | head -20
+| echo ---
+| shopt -u | head -8
+| echo ---
+| shopt -s extglob nullglob
+| shopt -s
+> checkwinsize        \ton
+> cmdhist             \ton
+> complete_fullquote  \ton
+> extquote            \ton
+> force_fignore       \ton
+> globasciiranges     \ton
+> globskipdots        \ton
+> hostcomplete        \ton
+> interactive_comments\ton
+> patsub_replacement  \ton
+> progcomp            \ton
+> promptvars          \ton
+> sourcepath          \ton
+> ---
+> array_expand_once   \toff
+> assoc_expand_once   \toff
+> autocd              \toff
+> bash_source_fullpath\toff
+> cdable_vars         \toff
+> cdspell             \toff
+> checkhash           \toff
+> checkjobs           \toff
+> ---
+> checkwinsize        \ton
+> cmdhist             \ton
+> complete_fullquote  \ton
+> extglob             \ton
+> extquote            \ton
+> force_fignore       \ton
+> globasciiranges     \ton
+> globskipdots        \ton
+> hostcomplete        \ton
+> interactive_comments\ton
+> nullglob            \ton
+> patsub_replacement  \ton
+> progcomp            \ton
+> promptvars          \ton
+> sourcepath          \ton
+
+== shopt NAME and -p NAME and the status
+$ bash t.sh
+@ t.sh
+| shopt nullglob; echo "st=$?"
+| shopt -s nullglob; shopt nullglob; echo "st=$?"
+| shopt -p nullglob extglob; echo "st=$?"
+| shopt -p -u nullglob; echo "st=$?"
+| shopt -q nullglob; echo "q=$?"
+| shopt -q extglob nullglob; echo "q=$?"
+| shopt -u nullglob; shopt -q nullglob extglob; echo "q=$?"
+> nullglob            \toff
+> st=1
+> nullglob            \ton
+> st=0
+> shopt -s nullglob
+> shopt -u extglob
+> st=1
+> st=0
+> q=1
+> q=1
+> q=1
+
+== shopt: unknown names and options
+$ bash t.sh
+@ t.sh
+| shopt nosuchoption; echo "st=$?"
+| shopt -s nosuchoption nullglob; echo "st=$?"; shopt nullglob
+| shopt -q nosuchoption; echo "st=$?"
+| shopt -s -u nullglob; echo "st=$?"
+| shopt -z 2>/dev/null; echo "st=$?"
+| shopt -p nosuch nullglob; echo "st=$?"
+> st=1
+> st=1
+> nullglob            \ton
+> st=1
+> st=1
+> st=2
+> shopt -s nullglob
+> st=1
+!
+
+== shopt -s and -u of every option
+$ bash t.sh
+@ t.sh
+| for o in $(shopt | cut -f1 | tr -d ' '); do
+|   case $o in login_shell|restricted_shell) continue;; esac
+|   shopt -s $o || echo "cannot set $o"
+| done
+| shopt -u | wc -l | tr -d ' '
+| for o in $(shopt | cut -f1 | tr -d ' '); do
+|   case $o in login_shell|restricted_shell) continue;; esac
+|   shopt -u $o || echo "cannot unset $o"
+| done
+| shopt -s | wc -l | tr -d ' '
+> 8
+> 0
+
+== shopt login_shell and restricted_shell cannot be changed
+$ bash t.sh
+@ t.sh
+| shopt -s login_shell; echo "st=$?"
+| shopt -u restricted_shell; echo "st=$?"
+| shopt login_shell restricted_shell
+> st=0
+> st=0
+> login_shell         \toff
+> restricted_shell    \toff
+? 1
+
+== shopt -o: the options of set
+$ bash t.sh
+@ t.sh
+| shopt -o errexit; echo "st=$?"
+| shopt -so errexit nounset
+| shopt -o errexit nounset noclobber; echo "st=$?"
+| shopt -qo errexit; echo "q=$?"
+| shopt -uo errexit
+| shopt -po errexit nounset
+| shopt -po | head -3
+| shopt -o nosuchname; echo "st=$?"
+| set +u
+> errexit             \toff
+> st=1
+> errexit             \ton
+> nounset             \ton
+> noclobber           \toff
+? 1
+
+== lastpipe: the last stage of a pipeline runs in the shell
+$ bash t.sh
+@ t.sh
+| echo hi | read x; echo "[$x]"
+| shopt -s lastpipe
+| echo hi | read x; echo "[$x]"
+| echo a b | { read p q; echo "$q"; }; echo "[$p]"
+| shopt -u lastpipe
+| echo hi | read y; echo "[$y]"
+| printf 'a\\nb\\n' | while read l; do n=$l; done; echo "[$n]"
+| shopt -s lastpipe
+| printf 'a\\nb\\n' | while read l; do n=$l; done; echo "[$n]"
+| true | false; echo $?
+> []
+> [hi]
+> b
+> [a]
+> []
+> []
+> [b]
+> 1
+
+== lastpipe: the status and PIPESTATUS
+$ bash t.sh
+@ t.sh
+| shopt -s lastpipe
+| true | (exit 5); echo $?
+| false | true; echo $?
+| set -o pipefail
+| false | true; echo $?
+| mkdir d e; cd d; echo x | cd ../e; pwd | sed 's,.*/,,'
+> 5
+> 0
+> 1
+> e
+
+== globstar: ** matches directories
+$ bash t.sh
+@ t.sh
+| mkdir -p a/b/c d; touch a/f a/b/g a/b/c/h d/i .hid x.y
+| echo **
+| shopt -s globstar
+| echo **
+| echo a/**
+| echo a/**/
+| echo a/**/h
+| echo **/h
+| echo **/*.y
+| echo a/**/c/*
+| echo **/g **/i
+| ls -d **/ | tr '\\n' ' '; echo
+| shopt -s dotglob; echo **; shopt -u dotglob
+| shopt -u globstar; echo a/**
+> a d t.sh x.y
+> a a/b a/b/c a/b/c/h a/b/g a/f d d/i t.sh x.y
+> a/ a/b a/b/c a/b/c/h a/b/g a/f
+> a/ a/b/ a/b/c/
+> a/b/c/h
+> a/b/c/h
+> x.y
+> a/b/c/h
+> a/b/g d/i
+> a/ a/b/ a/b/c/ d/ 
+> .hid a a/b a/b/c a/b/c/h a/b/g a/f d d/i t.sh x.y
+> a/b a/f
+
+== globstar: no match, nullglob, failglob and a file called **
+$ bash t.sh
+@ t.sh
+| shopt -s globstar
+| echo **/nothing
+| shopt -s nullglob; echo "[**/nothing]"; echo [**/nothing]; shopt -u nullglob
+| shopt -s failglob; echo **/nothing 2>/dev/null; echo "st=$?"; shopt -u failglob
+| mkdir -p q/r; touch q/r/s
+| for f in q/**; do echo "<$f>"; done
+| for f in q/**/s; do echo "<$f>"; done
+| echo "q/**"
+> **/nothing
+> [**/nothing]
+>
+> <q/>
+> <q/r>
+> <q/r/s>
+> <q/r/s>
+> q/**
+!
+
+== globstar: links are not followed and a name with ** in the middle is a plain star
+$ bash t.sh
+@ t.sh
+| mkdir -p t/u; touch t/u/v; ln -s t lnk
+| shopt -s globstar
+| echo lnk/**
+| echo **/v
+| echo t/u**
+| echo t/**x
+> lnk/ lnk/u lnk/u/v
+> t/u/v
+> t/u
+> t/**x
+
+== inherit_errexit and the others are stored
+$ bash t.sh
+@ t.sh
+| shopt -s inherit_errexit expand_aliases huponexit checkwinsize cdspell compat44 lastpipe
+| shopt inherit_errexit expand_aliases huponexit compat44
+| shopt -u compat44 checkwinsize
+| shopt checkwinsize compat44
+> inherit_errexit     \ton
+> expand_aliases      \ton
+> huponexit           \ton
+> compat44            \ton
+> checkwinsize        \toff
+> compat44            \toff
+? 1
+
+== nullglob, dotglob, nocaseglob, failglob after shopt -o
+$ bash t.sh
+@ t.sh
+| touch a .b C
+| shopt -s nullglob dotglob; echo *; echo .*; shopt -u dotglob nullglob
+| shopt -s nocaseglob; echo c*; echo [A-C]; shopt -u nocaseglob
+| shopt -s failglob; echo zz* 2>&1 | sed 's/^.*: //' ; shopt -u failglob
+> .b C a t.sh
+> .b
+> C
+> C a
+!
+
+== extglob after shopt: the parser sees it on the next command
+$ bash t.sh
+@ t.sh
+| touch ab ac ad
+| shopt -s extglob
+| echo @(ab|ac)
+| echo !(ab)
+| shopt -u extglob
+| echo a[bc]
+> ab ac
+> ac ad t.sh
+> ab ac

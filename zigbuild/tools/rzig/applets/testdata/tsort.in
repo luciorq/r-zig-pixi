@@ -1,0 +1,842 @@
+# reference: host
+== a chain
+$ tsort
+< a b
+< b c
+== a chain, reversed input
+$ tsort
+< b c
+< a b
+== two chains: the ready nodes go level by level, roots in sorted order
+$ tsort
+< c d
+< a b
+== several pairs on a line
+$ tsort
+< a b c d
+== pairs over several lines and tabs
+$ tsort
+< a\tb
+< 
+<   c d  
+== one pair
+$ tsort
+< b a
+== a self loop is no loop
+$ tsort
+< a a
+== self loop and an edge
+$ tsort
+< a a
+< b a
+== self loop twice
+$ tsort
+< a a
+< a a
+== self loop and a pair
+$ tsort
+< a a
+< b c
+== a node only on a self loop with a cycle
+$ tsort
+< a a
+< a b
+< b a
+== roots come in sorted order
+$ tsort
+< z a
+< m a
+< q a
+== roots sorted, three chains
+$ tsort
+< x y
+< a b
+< m n
+== roots sorted, input reversed
+$ tsort
+< c z
+< b y
+< a x
+== uppercase sorts before lowercase
+$ tsort
+< B a
+< A b
+< b c
+== a numeric looking name sorts as bytes
+$ tsort
+< 10 x
+< 9 x
+== numbers
+$ tsort
+< 1 2
+< 10 3
+< 2 3
+== successors are taken in reverse order of their edges
+$ tsort
+< b z
+< b a
+< b m
+== successors in reverse, another input order
+$ tsort
+< b a
+< b z
+< b m
+== successors in reverse, five
+$ tsort
+< r q
+< r z
+< r a
+< r b
+< r c
+== a node waits for all its predecessors
+$ tsort
+< q z
+< q a
+< z1 a
+== diamond
+$ tsort
+< a b
+< a c
+< b d
+< c d
+== diamond, edges in another order
+$ tsort
+< c d
+< b d
+< a c
+< a b
+== transitive edge
+$ tsort
+< a b
+< b c
+< a c
+== transitive edge, another order
+$ tsort
+< a c
+< b c
+< a b
+== two parents, one child
+$ tsort
+< a b
+< c b
+== a long ladder
+$ tsort
+< a b
+< c d
+< e f
+< b g
+< d h
+< f i
+== a tree
+$ tsort
+< root x
+< root y
+< x z
+< y w
+< z end
+< w end
+== repeated edges
+$ tsort
+< a b
+< a b
+== repeated edges and a third
+$ tsort
+< a b
+< a b
+< b c
+== repeated edge changes successor order
+$ tsort
+< b z
+< b a
+< b z
+== repeated edge, other letters
+$ tsort
+< b a
+< b z
+< b a
+== a loop of two
+$ tsort
+< a b
+< b a
+== a loop of three
+$ tsort
+< a b
+< b c
+< c a
+== a loop of three, other start
+$ tsort
+< c a
+< a b
+< b c
+== a loop of three, third rotation
+$ tsort
+< b c
+< c a
+< a b
+== a loop after a root
+$ tsort
+< x a
+< c a
+< a b
+< b c
+== a loop reached by a tail
+$ tsort
+< a b
+< b c
+< c d
+< d b
+== two loops
+$ tsort
+< a b
+< b a
+< c d
+< d c
+== two loops, reversed
+$ tsort
+< d c
+< c d
+< b a
+< a b
+== two loops with names out of order
+$ tsort
+< q p
+< p q
+< q a
+< c b
+< b c
+== a loop and an exit
+$ tsort
+< a b
+< b a
+< b c
+== a loop and an entry
+$ tsort
+< a b
+< b a
+< c a
+== a loop with a branch
+$ tsort
+< a b
+< b c
+< c a
+< c d
+== a loop with a branch, smallest first
+$ tsort
+< z y
+< y z
+< y x
+== a loop and a chord
+$ tsort
+< a b
+< b c
+< c a
+< b d
+< d c
+== loop whose smallest node is not on the cycle
+$ tsort
+< c b
+< b c
+< c a
+== loop, then node smaller than loop
+$ tsort
+< b c
+< c b
+< c a
+== a loop and later nodes
+$ tsort
+< z y
+< y z
+< z a
+< a b
+== two loops, one behind the other
+$ tsort
+< p q
+< q p
+< q a
+< a b
+< b c
+< c b
+== loops that share a node, edge order decides
+$ tsort
+< a b
+< a c
+< b a
+< c a
+== loops that share a node, edge order swapped
+$ tsort
+< a c
+< a b
+< b a
+< c a
+== two loops joined by an exit
+$ tsort
+< a b
+< b a
+< b c
+< c d
+< d c
+== two loops and a bridge in the middle
+$ tsort
+< a b
+< b a
+< d c
+< c d
+< c a
+== nested loops
+$ tsort
+< a b
+< b c
+< c d
+< d c
+< d b
+== nested loops, other shape
+$ tsort
+< a b
+< b c
+< c b
+< c a
+== loop within loop, third kind
+$ tsort
+< a b
+< b c
+< c a
+< b a
+== loop within loop, with a leading edge
+$ tsort
+< b a
+< a b
+< b c
+< c b
+< c a
+== four nodes with loops through x
+$ tsort
+< x a
+< x b
+< a x
+< b x
+< b y
+< y b
+== a loop on a chain behind a root
+$ tsort
+< e d
+< d a
+< a b
+< b c
+< c a
+== a loop on a chain, another order
+$ tsort
+< a b
+< b c
+< c a
+< d a
+< e d
+== duplicate edge in a loop
+$ tsort
+< a b
+< a b
+< b a
+== duplicate back edge
+$ tsort
+< a b
+< b a
+< b a
+== duplicate edge in a loop, again
+$ tsort
+< a b
+< b a
+< a b
+== loop with a duplicate edge on the cycle
+$ tsort
+< a b
+< b c
+< c a
+< a b
+== an odd number of tokens
+$ tsort
+< a b c
+== one token
+$ tsort
+< x
+== odd tokens after valid pairs print nothing
+$ tsort
+< a b
+< c
+== a pair split over lines
+$ tsort
+< a
+< b
+== empty input
+$ tsort
+== only blanks
+$ tsort
+<   
+< \t
+== names with NUL bytes and high bytes are bytes, no final newline
+$ tsort
+< a\0b c\0d\c
+== no final newline
+$ tsort
+< a b\c
+== a file operand
+$ tsort f
+@ f
+| a b
+| b c
+== a file operand, loop, the name in the message
+$ tsort f
+@ f
+| a b
+| b a
+!~ f: input contains a loop
+== stdin by name -
+$ tsort -
+< a b
+== missing file
+$ tsort nope
+? 1
+!
+== a directory
+$ tsort d
+@d d
+? 1
+!
+== two operands
+$ tsort f f
+?= 2
+@ f
+| a b
+== unknown option
+$ tsort -x
+?= 2
+< a b
+== unknown long option
+$ tsort --nope
+?= 2
+< a b
+== double dash
+$ tsort -- -f
+@ -f
+| a b
+== file with odd tokens
+$ tsort f
+@ f
+| a b c
+!~ f: input contains an odd number of tokens
+== long names
+$ tsort
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789
+
+== 2s: one pair
+# second pass
+$ tsort
+< a b
+== 2s: pair reversed names
+$ tsort
+< b a
+== 2s: self pair only
+$ tsort
+< a a
+== 2s: self pair and others
+$ tsort
+< a a
+< a b
+< c c
+== 2s: chain
+$ tsort
+< a b
+< b c
+< c d
+< d e
+== 2s: chain reversed input
+$ tsort
+< d e
+< c d
+< b c
+< a b
+== 2s: diamond
+$ tsort
+< a b
+< a c
+< b d
+< c d
+== 2s: diamond one line
+$ tsort
+< a b a c b d c d
+== 2s: repeated edges
+$ tsort
+< a b
+< a b
+< b c
+< b c
+< a c
+== 2s: unrelated pairs
+$ tsort
+< d c
+< b a
+< f e
+== 2s: unrelated sorted bytes uppercase first
+$ tsort
+< b B
+< a A
+== 2s: tabs and runs of blanks
+$ tsort
+<   a \t b
+< 
+< 
+<   b\t\tc  
+== 2s: leading and trailing blank lines
+$ tsort
+< 
+< 
+< a b
+< 
+< 
+== 2s: CRLF line ends are part of names
+$ tsort
+< a b\r
+< b c\r
+== 2s: no final newline
+$ tsort
+< a b
+< b c\c
+== 2s: empty input
+$ tsort
+== 2s: only blanks
+$ tsort
+<   
+< \t
+== 2s: odd count
+$ tsort
+< a b c
+== 2s: odd count single
+$ tsort
+< a
+== 2s: odd count after valid pairs
+$ tsort
+< a b
+< b c
+< d
+== 2s: two cycle
+$ tsort
+< a b
+< b a
+== 2s: three cycle
+$ tsort
+< a b
+< b c
+< c a
+== 2s: cycle with tail
+$ tsort
+< x a
+< a b
+< b a
+< b y
+== 2s: two separate cycles
+$ tsort
+< a b
+< b a
+< c d
+< d c
+== 2s: self pair inside cycle
+$ tsort
+< a a
+< a b
+< b a
+== 2s: cycle through many nodes
+$ tsort
+< a b
+< b c
+< c d
+< d e
+< e b
+== 2s: nested cycles
+$ tsort
+< a b
+< b c
+< c a
+< c b
+< b a
+== 2s: NUL in names
+$ tsort
+< a\0b c
+< c d
+== 2s: long names
+$ tsort
+< n\*70000; m
+< m z\*70000;
+== 2s: numeric names sort as bytes
+$ tsort
+< 10 2
+< 9 10
+== 2s: many nodes chain
+$ tsort
+< n000 n001
+< n001 n002
+< n002 n003
+< n003 n004
+< n004 n005
+< n005 n006
+< n006 n007
+< n007 n008
+< n008 n009
+< n009 n010
+< n010 n011
+< n011 n012
+< n012 n013
+< n013 n014
+< n014 n015
+< n015 n016
+< n016 n017
+< n017 n018
+< n018 n019
+< n019 n020
+< n020 n021
+< n021 n022
+< n022 n023
+< n023 n024
+< n024 n025
+< n025 n026
+< n026 n027
+< n027 n028
+< n028 n029
+< n029 n030
+< n030 n031
+< n031 n032
+< n032 n033
+< n033 n034
+< n034 n035
+< n035 n036
+< n036 n037
+< n037 n038
+< n038 n039
+< n039 n040
+< n040 n041
+< n041 n042
+< n042 n043
+< n043 n044
+< n044 n045
+< n045 n046
+< n046 n047
+< n047 n048
+< n048 n049
+< n049 n050
+< n050 n051
+< n051 n052
+< n052 n053
+< n053 n054
+< n054 n055
+< n055 n056
+< n056 n057
+< n057 n058
+< n058 n059
+< n059 n060
+< n060 n061
+< n061 n062
+< n062 n063
+< n063 n064
+< n064 n065
+< n065 n066
+< n066 n067
+< n067 n068
+< n068 n069
+< n069 n070
+< n070 n071
+< n071 n072
+< n072 n073
+< n073 n074
+< n074 n075
+< n075 n076
+< n076 n077
+< n077 n078
+< n078 n079
+< n079 n080
+< n080 n081
+< n081 n082
+< n082 n083
+< n083 n084
+< n084 n085
+< n085 n086
+< n086 n087
+< n087 n088
+< n088 n089
+< n089 n090
+< n090 n091
+< n091 n092
+< n092 n093
+< n093 n094
+< n094 n095
+< n095 n096
+< n096 n097
+< n097 n098
+< n098 n099
+< n099 n100
+< n100 n101
+< n101 n102
+< n102 n103
+< n103 n104
+< n104 n105
+< n105 n106
+< n106 n107
+< n107 n108
+< n108 n109
+< n109 n110
+< n110 n111
+< n111 n112
+< n112 n113
+< n113 n114
+< n114 n115
+< n115 n116
+< n116 n117
+< n117 n118
+< n118 n119
+< n119 n120
+< n120 n121
+< n121 n122
+< n122 n123
+< n123 n124
+< n124 n125
+< n125 n126
+< n126 n127
+< n127 n128
+< n128 n129
+< n129 n130
+< n130 n131
+< n131 n132
+< n132 n133
+< n133 n134
+< n134 n135
+< n135 n136
+< n136 n137
+< n137 n138
+< n138 n139
+< n139 n140
+< n140 n141
+< n141 n142
+< n142 n143
+< n143 n144
+< n144 n145
+< n145 n146
+< n146 n147
+< n147 n148
+< n148 n149
+< n149 n150
+== 2s: many roots one sink
+$ tsort
+< r00 sink
+< r01 sink
+< r02 sink
+< r03 sink
+< r04 sink
+< r05 sink
+< r06 sink
+< r07 sink
+< r08 sink
+< r09 sink
+< r10 sink
+< r11 sink
+< r12 sink
+< r13 sink
+< r14 sink
+< r15 sink
+< r16 sink
+< r17 sink
+< r18 sink
+< r19 sink
+< r20 sink
+< r21 sink
+< r22 sink
+< r23 sink
+< r24 sink
+< r25 sink
+< r26 sink
+< r27 sink
+< r28 sink
+< r29 sink
+== 2s: one root many sinks
+$ tsort
+< root s00
+< root s01
+< root s02
+< root s03
+< root s04
+< root s05
+< root s06
+< root s07
+< root s08
+< root s09
+< root s10
+< root s11
+< root s12
+< root s13
+< root s14
+< root s15
+< root s16
+< root s17
+< root s18
+< root s19
+< root s20
+< root s21
+< root s22
+< root s23
+< root s24
+< root s25
+< root s26
+< root s27
+< root s28
+< root s29
+== 2s: file operand
+$ tsort f
+@ f
+| a b
+| b c
+== 2s: dash operand
+$ tsort -
+< a b
+== 2s: dash dash dash file
+$ tsort -- -f
+@ -f
+| a b
+== 2s: missing file
+$ tsort nope
+== 2s: directory operand
+$ tsort d
+== 2s: two operands
+$ tsort a b
+@ a
+| a b
+@ b
+| c d
+?= 2
+== 2s: unknown option
+$ tsort -x
+< a b
+?= 2
+== 2s: unknown long option
+$ tsort --bogus
+< a b
+?= 2
+== 2s: same pair both ways plus rest
+$ tsort
+< a b
+< c d
+< b a
+< d e
+== 2s: wide fan in and out
+$ tsort
+< a x
+< b x
+< c x
+< x d
+< x e
+< x f
+== 2s: interleaved dependencies
+$ tsort
+< shirt tie
+< tie jacket
+< belt jacket
+< trousers shoes
+< trousers belt
+< shirt belt
+< socks shoes
+< undershorts shoes
+< undershorts trousers

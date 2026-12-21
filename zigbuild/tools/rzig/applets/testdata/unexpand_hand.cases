@@ -1,0 +1,52 @@
+# hand: where the reference tool (uutils) differs from GNU unexpand: it reads UTF-8 even under LC_ALL=C (here a byte is a column), takes no blank-separated -t list, takes no -N form, takes -f differently, and ignores a `-` after a file name
+
+== bytes above 127 are columns in the C locale
+$ unexpand -a
+< \xc3\xa9      x
+> \xc3\xa9\tx
+
+== -f is --first-only
+$ unexpand -a -f
+<         a        b
+> \ta        b
+
+== -f alone
+$ unexpand -f
+<         a        b
+> \ta        b
+
+== -4 is -t 4
+$ unexpand -4
+< a   b
+> a\tb
+
+== -2,6 is -t 2,6
+$ unexpand -2,6
+< a  b
+> a\t b
+
+== -t with a blank-separated list
+$ unexpand -a -t '3 6'
+<    a  b
+> \ta\tb
+
+== -t 3,+2
+$ unexpand -a -t 3,+2
+<           x
+> \t\t\t\t x
+
+== a file and stdin
+$ unexpand a -
+< \x20       y
+@ a
+|         x
+> \tx
+> \ty
+
+== stdin, then a file
+$ unexpand - a
+<         y
+@ a
+|         x
+> \ty
+> \tx

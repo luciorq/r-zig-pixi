@@ -1,0 +1,75 @@
+# declare, local, export, readonly and set as bash's own (bash 5.3 is the reference; the name bash only: under sh `local x` keeps the value as dash does and `set` lists as dash does)
+== declare: -p with no names lists by attribute
+$ bash t.sh
+@ t.sh
+| declare -a la=(1); declare -A lh=([k]=v); declare -i li=2; declare -x lx=3; declare -r lr=4
+| declare -a | grep -E '^declare -a? ?[a-z]* ?l[a-z]=|^declare -a l' 
+| declare -A | grep ' lh='
+| declare -i | grep ' li='
+| declare -x | grep ' lx='
+| declare -r | grep ' lr='
+| declare -p | grep -c '^declare .* l[a-z]='
+== declare: in a function it makes locals, -g makes globals
+$ bash t.sh
+@ t.sh
+| g=global
+| f() { declare g=local; declare -g h=viaG; declare -a la=(1); echo $g; }
+| f; echo "$g $h [${la[*]}]"
+| k() { declare -i n=1+1; echo $n; }; k; echo "[$n]"
+| l() { declare -x EXPORTED=yes; sh -c 'echo ${EXPORTED-no}'; }; l; echo "${EXPORTED-unset}"
+== local: bash's rules
+$ bash t.sh
+@ t.sh
+| x=outer
+| f() { local x; echo "[${x-unset}]"; x=in; echo $x; }; f; echo $x
+| g() { local x=1 y=2; echo $x$y; }; g; echo "[$x][${y-unset}]"
+| h() { local -i i=2+3; local -a a=(1 2); local -A m=([k]=v); echo $i ${a[1]} ${m[k]}; }; h
+| n() { local x=1; ( local x=2; echo $x ); echo $x; }; n
+| o() { local x=1; p; echo $x; }; p() { x=changed; }; o; echo $x
+| q() { local a=(1 2); a+=(3); echo ${#a[@]}; }; q; echo "[${a-unset}]"
+| r() { local x; local x=2; echo $x; }; r
+| s() { local; }; s 2>/dev/null; echo st=$?
+| local x=1 2>/dev/null; echo st=$?
+| t() { local IFS=:; set -- a b; echo "$*"; }; t; echo "$IFS" | od -c | head -1
+== local: shadowing an array and restoring it
+$ bash t.sh
+@ t.sh
+| a=(1 2 3)
+| f() { local a=(x); a[1]=y; echo "${a[@]}"; }; f; echo "${a[@]}"
+| g() { local -a a; a[0]=z; echo "${a[@]}"; }; g; echo "${a[@]}"
+| h() { a[0]=changed; }; h; echo "${a[@]}"
+| i() { local a; a=scalar; echo "${a[@]}"; }; i; echo "${a[@]}"
+== export and readonly with arrays and flags
+$ bash t.sh
+@ t.sh
+| export A=1 B; export -p | grep -E '^declare -x (A|B)(=|$)'
+| export -n A; env | grep -c '^A='
+| readonly R=1; readonly -p | grep -E 'declare -r R='
+| export C=3 D=4; echo $C$D
+| readonly arr=(1 2); declare -p arr
+| readonly X; declare -p X
+| R=2 2>/dev/null; echo st=$?
+== declare: errors
+$ bash t.sh
+@ t.sh
+| declare 1x=1 2>/dev/null; echo st=$?
+| declare -Z x 2>/dev/null; echo st=$?
+| readonly r=1; declare r=2 2>/dev/null; echo st=$? $r
+| declare -r r2=1; r2=3 2>/dev/null; echo st=$?; echo after
+== set and the listing of variables
+$ bash t.sh
+@ t.sh
+| zz1=abc; zz2='a b'; zz3=''; zz4="it's"; zz5=$'t\\tab'; zz6=(1 "b c"); zz7='a$b'; zz8='x/y.z-w_v:u,t+s=r@q%p'
+| set | grep '^zz'
+| declare -A zz9=([k]=v); set | grep '^zz9'
+| declare -a zza; set | grep '^zza'
+== unset -v and -f with names and elements
+$ bash t.sh
+@ t.sh
+| a=1; b=(1 2); f() { :; }
+| unset -v a 'b[0]'; echo "[${a-unset}] ${b[@]}"
+| unset -f f; type f >/dev/null 2>&1; echo st=$?
+| c=1; unset c c; echo "[${c-unset}]"
+| unset nosuch; echo st=$?
+| readonly ro=1; unset ro 2>/dev/null; echo st=$?; echo "[$ro]"
+

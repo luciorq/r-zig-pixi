@@ -1,0 +1,195 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# under the name bash the strict switch changes nothing (reference bash)
+
+== bashname adv 1: f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+> before
+> y
+> after
+
+== bashname adv 2: a=(1 2 3); echo ${a[1]} ${#a[@]} ${a[@]}
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=(1 2 3); echo ${a[1]} ${#a[@]} ${a[@]}
+> 2 3 1 2 3
+
+== bashname adv 3: echo before; let x=1+2; echo $x
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; let x=1+2; echo $x
+> before
+> 3
+
+== bashname adv 4: echo before; (( x = 1 + 4 )); echo $x
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; (( x = 1 + 4 )); echo $x
+> before
+> 5
+
+== bashname adv 5: x=5; echo $((x++)); echo $x; echo $((2**5))
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=5; echo $((x++)); echo $x; echo $((2**5))
+> 5
+> 6
+> 32
+
+== bashname adv 6: x=hello; echo ${x^^} ${x//l/L} ${x:1:2} ${x/#h/H}
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x^^} ${x//l/L} ${x:1:2} ${x/#h/H}
+> HELLO heLLo el Hello
+
+== bashname adv 7: for ((i=0;i<3;i++)); do echo $i; done; echo end
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for ((i=0;i<3;i++)); do echo $i; done; echo end
+> 0
+> 1
+> 2
+> end
+
+== bashname adv 8: function f { echo fn; }; f
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { echo fn; }; f
+> fn
+
+== bashname adv 9: echo before; cat <<< hi; echo after
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; cat <<< hi; echo after
+> before
+> hi
+> after
+
+== bashname adv 10: echo before; cat <(echo x); echo after
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; cat <(echo x); echo after
+> before
+> x
+> after
+
+== bashname adv 11: case x in x) echo m;& y) echo n;; esac; echo end
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case x in x) echo m;& y) echo n;; esac; echo end
+> m
+> n
+> end
+
+== bashname adv 12: echo before; declare -i n=3+4; echo $n
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; declare -i n=3+4; echo $n
+> before
+> 7
+
+== bashname adv 13: echo before; shopt -s extglob; shopt -q extglob; echo $?
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; shopt -s extglob; shopt -q extglob; echo $?
+> before
+> 0
+
+== bashname adv 14: echo before; source /dev/null; echo st=$?
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; source /dev/null; echo st=$?
+> before
+> st=0
+
+== bashname adv 15: echo before; printf -v x %s hi; echo $x
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; printf -v x %s hi; echo $x
+> before
+> hi
+
+== bashname adv 16: echo before; read -a arr <<< "a b c"; echo ${arr[1]}
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; read -a arr <<< "a b c"; echo ${arr[1]}
+> before
+> b
+
+== bashname adv 17: echo before; mapfile -t a <<< "x"; echo ${a[0]}
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; mapfile -t a <<< "x"; echo ${a[0]}
+> before
+> x
+
+== bashname adv 18: echo before; pushd / >/dev/null; popd >/dev/null; echo after
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; pushd / >/dev/null; popd >/dev/null; echo after
+> before
+> after
+
+== bashname adv 19: echo before; trap 'echo e' ERR; false; echo after
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; trap 'echo e' ERR; false; echo after
+> before
+> e
+> after
+
+== bashname adv 20: echo before; echo '[[ a ]] && echo piped' | bash; echo st=$?
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; echo '[[ a ]] && echo piped' | bash; echo st=$?
+> before
+> piped
+> st=0
+
+== bashname adv 21: echo before; bash -c '[[ a ]] && echo inner; x=(1 2); echo $
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; bash -c '[[ a ]] && echo inner; x=(1 2); echo ${x[1]}'; echo st=$?
+> before
+> inner
+> 2
+> st=0
+
+== bashname adv 22: echo before; RZIG_SH_STRICT=1 bash -c 'let x=2; echo $x'
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; RZIG_SH_STRICT=1 bash -c 'let x=2; echo $x'
+> before
+> 2
+
+== bashname adv 23: echo before; sh -c 'echo ok'; echo st=$?
+$ bash t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo before; sh -c 'echo ok'; echo st=$?
+> before
+> ok
+> st=0

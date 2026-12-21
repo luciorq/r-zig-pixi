@@ -1,0 +1,433 @@
+# the original dash cases of what the bash extension turned into bash's answers under the name sh (all2's sh*.in): with RZIG_SH_STRICT=1 the shell is dash and nothing else, so each one gives dash's answer again; the reference is dash (the build host's sh)
+
+== strict sh: file 57: for ((i=0;i<3;i++)); do :; done
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for ((i=0;i<3;i++)); do :; done\c
+
+== strict sh: command 58: for ((i=0;i<3;i++)); do :; done
+$ sh -n -c "for ((i=0;i<3;i++)); do :; done"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 66: function f { :; }
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { :; }\c
+
+== strict sh: command 67: function f { :; }
+$ sh -n -c "function f { :; }"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 70: 1f() { :; }
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| 1f() { :; }\c
+
+== strict sh: command 71: 1f() { :; }
+$ sh -n -c "1f() { :; }"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 82: echo a |& cat
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a |& cat\c
+
+== strict sh: command 83: echo a |& cat
+$ sh -n -c "echo a |& cat"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 109: echo <<<x
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo <<<x\c
+
+== strict sh: command 110: echo <<<x
+$ sh -n -c "echo <<<x"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 881: function f { :; }
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { :; }
+
+== strict sh: command 882: function f { :; }
+$ sh -n -c "function f { :; }"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 887: [[ ( a ) ]]
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[ ( a ) ]]
+
+== strict sh: command 888: [[ ( a ) ]]
+$ sh -n -c "[[ ( a ) ]]"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 889: echo a |& b
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a |& b
+
+== strict sh: command 890: echo a |& b
+$ sh -n -c "echo a |& b"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 895: echo <(a)
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo <(a)
+
+== strict sh: command 896: echo <(a)
+$ sh -n -c "echo <(a)"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 897: echo >(a)
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo >(a)
+
+== strict sh: command 898: echo >(a)
+$ sh -n -c "echo >(a)"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 907: a=(1 2)
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=(1 2)
+
+== strict sh: command 908: a=(1 2)
+$ sh -n -c "a=(1 2)"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 915: select x in a; do :; done
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| select x in a; do :; done
+
+== strict sh: command 916: select x in a; do :; done
+$ sh -n -c "select x in a; do :; done"
+% RZIG_SH_STRICT=1
+
+== strict sh: file 917: for ((i=0;i<3;i++)); do :; done
+$ sh -n t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for ((i=0;i<3;i++)); do :; done
+
+== strict sh: command 918: for ((i=0;i<3;i++)); do :; done
+$ sh -n -c "for ((i=0;i<3;i++)); do :; done"
+% RZIG_SH_STRICT=1
+
+== strict sh: an option that dash does not have
+$ sh -n -h -c 'echo a'
+% RZIG_SH_STRICT=1
+
+== strict sh_builtin: read: no args
+$ sh -c 'echo a | { read; echo st=$?; }'
+% RZIG_SH_STRICT=1
+
+== strict sh_exec: err: bad function name
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f-g() { :; }
+
+== strict sh_exec: err: bad substitution
+$ sh -c 'echo ${x:0:2}; echo no'
+% RZIG_SH_STRICT=1
+
+== strict sh_exec: err: bad substitution 2
+$ sh -c 'echo ${!x}; echo no'
+% RZIG_SH_STRICT=1
+
+== strict sh_exec: err: bad substitution 3
+$ sh -c 'echo ${x/a/b}; echo no'
+% RZIG_SH_STRICT=1
+
+== strict sh_expand: arith: no increment
+$ sh -c 'i=1; echo a; echo $((i++)); echo b'
+% RZIG_SH_STRICT=1
+
+== strict sh_expand: arith: no comma
+$ sh -c 'echo a; echo $((1,2)); echo b'
+% RZIG_SH_STRICT=1
+
+== strict sh_expand: arith: no power
+$ sh -c 'echo a; echo $((2**3)); echo b'
+% RZIG_SH_STRICT=1
+
+== strict sh_w1: s1-65: echo $((2**3))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((2**3))
+
+== strict sh_w1: s1-72: echo $((x=1, 2))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((x=1, 2))
+
+== strict sh_w3: s3-141: read; echo $?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read; echo $?
+
+== strict sh_w5: s5-64: 1f() { :; }; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| 1f() { :; }; echo ok
+
+== strict sh_w5: s5-105: echo $(( )) 2>&1; echo $(()) 2>&1
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((  )) 2>&1; echo $(()) 2>&1
+
+== strict sh_w5: s5-108: echo $((a=3, b=4)) 2>&1; echo $((a+b)) 2>&1
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((a=3, b=4)) 2>&1; echo $((a+b)) 2>&1
+
+== strict sh_w5: s5-109: a=1; echo $((a++)) 2>&1; echo $a
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=1; echo $((a++)) 2>&1; echo $a
+
+== strict sh_w5: s5-117: echo $((1 ? 2 : (3 , 4))) 2>&1
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1 ? 2 : (3 , 4)))  2>&1
+
+== strict sh_w5: s5-168: read x y <<< "a b" 2>&1 | head -c 0; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read x y <<< "a b" 2>&1 | head -c 0; echo ok
+
+== strict sh_w6: s6-29: set -e; trap 'echo err' ERR 2>/dev/null; false; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -e; trap 'echo err' ERR 2>/dev/null; false; echo no
+
+== strict sh_w8: s8-74: echo() { printf 'my:%s/n' "$*"; }; echo hi; command echo hi; builtin e
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo() { printf 'my:%s\\n' "$*"; }; echo hi; command echo hi; builtin echo 2>/dev/null; unset -f echo; echo hi
+
+== strict sh_w8: s8-141: umask -p 2>/dev/null; echo $?; umask 022; umask -S
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| umask -p 2>/dev/null; echo $?; umask 022; umask -S
+
+== strict sh_x1: x1-q68: arith comma
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1,2)) $((a=1,a+1))
+
+== strict sh_x1: x1-q72: arith empty
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $(()) 
+
+== strict sh_x1: x1-q74: arith ++
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=1; echo $((a++)) $a; echo $((++a)) $a
+
+== strict sh_x15: x15-o5: trap -l
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap -l 2>/dev/null | head -c 20; echo st=$?
+
+== strict sh_x15: x15-o6: read -t -n -s -p
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| read -t 1 x 2>/dev/null </dev/null; echo st=$?; read -n 1 x 2>/dev/null </dev/null; echo st=$?; read -s x 2>/dev/null </dev/null; echo st=$?; read -p p x 2>/dev/null </dev/null; echo st=$?
+
+== strict sh_x15: x15-o7: wait -n
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| wait -n 2>/dev/null; echo st=$?
+
+== strict sh_x15: x15-o8: export -n
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; export x; export -n x 2>/dev/null; echo st=$?
+
+== strict sh_x15: x15-o10: set odd
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -h; set +h; set -b 2>/dev/null; echo st=$?; set -m 2>/dev/null; echo st=$?
+
+== strict sh_x15: x15-o21: exec -c / -a
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| exec -a x true 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se14: bad ${} chars
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x@Q} 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se15: ${x:1} offset (not dash)
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=abc; echo ${x:1} 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se16: ${!x}
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=y; echo ${!x} 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se17: ${x/a/b}
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=abc; echo ${x/a/b} 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se18: array
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=(1 2) 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se19: [[
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[ a = a ]] 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se20: function keyword
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { echo f; } 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se21: <<< here string
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<< hi 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se23: |&
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a |& cat 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se24: process subst
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <(echo a) 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se27: (( ))
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| (( 1 + 1 )) 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se28: let
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| let x=1 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se29: source
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo s' > s; source ./s 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se30: select
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| select x in a b; do break; done 2>/dev/null </dev/null; echo st=$?
+
+== strict sh_x16: x16-se33: ;& in case
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in a) echo 1;& b) echo 2;; esac 2>/dev/null; echo st=$?
+
+== strict sh_x16: x16-se34: += assignment
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=a; x+=b 2>/dev/null; echo "$x st=$?"
+
+== strict sh_x3: x3-r65: read no vars
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a | { read; echo "[$REPLY]"; }
+
+== strict sh_x4: x4-s19: function keyword-ish
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { echo a; }; f
+
+== strict sh_x4: x4-s20: funcname special chars
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| f-g() { echo ok; }; f-g
+
+== strict sh_x4: x4-s23: func name invalid
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| 1f() { :; }; echo st=$?
+
+== strict sh_x5: x5-g98: arith ?: precedence
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1 ? 2 : 3 ? 4 : 5)) $((0 ? 1 : 0 ? 2 : 3)) $((1,2,3))
+
+== strict sh_x5: x5-g99: arith precedence
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((2+3*4-1)) $((2*3%4)) $((1<<1+1)) $((8>>1>>1)) $((1|2&3^4)) $((5-3-1)) $((100/10/5)) $((2**3)) 2>&1
+
+== strict sh_x5: x5-g102: arith assignment in cond
+$ sh t.sh a b
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((a=3, a>2 ? a*2 : 0))

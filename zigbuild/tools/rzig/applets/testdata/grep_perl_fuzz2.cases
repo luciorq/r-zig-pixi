@@ -1,0 +1,2856 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== fuzz 0: -obP ((?:a*\D{0,2}|\d)? {1,2}|[ab]{0,2}[^ab1]{1,2}a{1,2}|(?:a??a{0,2}|[[:alpha:]]{1,}?a{2})+)|b{2}b(?=$)
+$ grep -obP '((?:a*\D{0,2}|\d)? {1,2}|[ab]{0,2}[^ab1]{1,2}a{1,2}|(?:a??a{0,2}|[[:alpha:]]{1,}?a{2})+)|b{2}b(?=$)'
+<
+<
+< aa 
+> 2:aa 
+
+== fuzz 1: -oP (?<!^)(?:(a|b|ab)\1?(aa{1,2}){1,}?((?:a*? |.{1,2}b{1,2}|aa+)+)?a)
+$ grep -oP '(?<!^)(?:(a|b|ab)\1?(aa{1,2}){1,}?((?:a*? |.{1,2}b{1,2}|aa+)+)?a)'
+< a a  c 
+< b bcb   aa ab 
+< a abb bb b b a 
+? 1
+
+== fuzz 2: -oiP (?:(\d| *?|(?:\db*|a{2}){1,2}?(b{1,})*)(?:a{1,2}|([^a]{2}|a{1,})|\d){1,}?((ab|b)+a?))\b
+$ grep -oiP '(?:(\d| *?|(?:\db*|a{2}){1,2}?(b{1,})*)(?:a{1,2}|([^a]{2}|a{1,})|\d){1,}?((ab|b)+a?))\b'
+< bcabaabaccca   b
+< aaabbaca ac    
+<   bcc b
+>    b
+>   bcc b
+
+== fuzz 3: -P \b(?:[^a]{1,})
+$ grep -P '\b(?:[^a]{1,})'
+< acbaab
+< a bab  bbcb
+< ca
+> a bab  bbcb
+> ca
+
+== fuzz 4: -P (?<=a)(a|b|ab)\1b{0,2}((?:a??a??|\d{0,2}?b| )(a)(a{2}a{1,}){2}?){2}\b
+$ grep -P '(?<=a)(a|b|ab)\1b{0,2}((?:a??a??|\d{0,2}?b| )(a)(a{2}a{1,}){2}?){2}\b'
+< ccbbba  bac  aa
+< a cb c 
+< abbbaa 
+? 1
+
+== fuzz 5: -oiP \b(a(?:aa){2}|\D([[:alpha:]]a??|b{1,}a)a??)([[:alpha:]][^ab1])|b{1,2}(?:([a-c][\d_]|a|b{0,2})[^ab1]+b?|\W){0,2}
+$ grep -oiP '\b(a(?:aa){2}|\D([[:alpha:]]a??|b{1,}a)a??)([[:alpha:]][^ab1])|b{1,2}(?:([a-c][\d_]|a|b{0,2})[^ab1]+b?|\W){0,2}'
+< a  a  a b
+<  aba ccb 
+< a   a cbcbaacab
+> b
+> aba 
+> ccb 
+>  cbc
+> b
+> b
+
+== fuzz 6: -onP \b.a{1,}|(?:( {2}\d){1,}?\s|bb{1,2})b{1,2} (?!$)
+$ grep -onP '\b.a{1,}|(?:( {2}\d){1,}?\s|bb{1,2})b{1,2} (?!$)'
+<
+< aa     a
+< cbcba 
+> 2:aa
+
+== fuzz 7: -P (?:(a|b|ab)\1a|.+(?:a{0,2}?|(ba{2}|[a-c]??\w)?(\w??b|b{1,2}a))*)\b
+$ grep -P '(?:(a|b|ab)\1a|.+(?:a{0,2}?|(ba{2}|[a-c]??\w)?(\w??b|b{1,2}a))*)\b'
+<  bcaa a bcb
+< bccac 
+<  
+>  bcaa a bcb
+> bccac 
+
+== fuzz 8: -cP (?:[\d_]{0,2}?|a) +(?!a)
+$ grep -cP '(?:[\d_]{0,2}?|a) +(?!a)'
+<
+< b
+<
+> 0
+? 1
+
+== fuzz 9: -oP (?i:b{2}[[:alpha:]]{0,2}){1,2}?a{2}?
+$ grep -oP '(?i:b{2}[[:alpha:]]{0,2}){1,2}?a{2}?'
+<  cbbca b  
+< caaab c bac 
+< b ab
+? 1
+
+== fuzz 10: -oxP (?:a{0,2}?b+|[a-c]*a*|\S*)
+$ grep -oxP '(?:a{0,2}?b+|[a-c]*a*|\S*)'
+< aabaaaa 
+<
+< cbccb
+> cbccb
+
+== fuzz 11: -vP (?:(a|b|ab)*\1(b{1,2}|a(b+|b{0,2}){1,}|(?: {2}|b{1,2}?a?)[\d_]?a){0,2} {2}(?i:a)?)
+$ grep -vP '(?:(a|b|ab)*\1(b{1,2}|a(b+|b{0,2}){1,}|(?: {2}|b{1,2}?a?)[\d_]?a){0,2} {2}(?i:a)?)'
+< cabbbaabbcbc 
+< ccbb aabca 
+< aacaca cab 
+> cabbbaabbcbc 
+> ccbb aabca 
+> aacaca cab 
+
+== fuzz 12: -onP (?<=a)(a|b|ab)*\1b|(?i:b{0,2}?b{0,2}a){2}
+$ grep -onP '(?<=a)(a|b|ab)*\1b|(?i:b{0,2}?b{0,2}a){2}'
+< c caaaccabbca
+< bacccb
+< bcaacb  cc
+> 1:aa
+> 3:aa
+
+== fuzz 13: -cP bba
+$ grep -cP 'bba'
+< acbba
+< cbcabaaba 
+< b    bababbba 
+> 2
+
+== fuzz 14: -cP ((?:b|b{1,2}?[^a]{0,2}|b{0,2}?b)*(\Sb|[[:alpha:]][\d_]?){2}[\d_]|b{2} |[[:alpha:]]{0,2}\s??)?b*b|[ab]?(?=.*b)
+$ grep -cP '((?:b|b{1,2}?[^a]{0,2}|b{0,2}?b)*(\Sb|[[:alpha:]][\d_]?){2}[\d_]|b{2} |[[:alpha:]]{0,2}\s??)?b*b|[ab]?(?=.*b)'
+< abaaccb
+<  ac bcaaabcabb
+< a c 
+> 2
+
+== fuzz 15: -cP (?<!^)(?:a+|a([a-c]??\S|a{1,2}b|b)??)$
+$ grep -cP '(?<!^)(?:a+|a([a-c]??\S|a{1,2}b|b)??)$'
+< a ab a   bb  cb
+< a bca bb b cc  
+< b ca  ab b aa
+> 1
+
+== fuzz 16: -owP [^ab1]a+?|(?:(a*b{1,}|b|a{2}?a)|[ab](?:a{1,2}|aa|[ab]a+?)b?|b{0,2}a)|(b(.*\S){1,}|\S{1,}?)
+$ grep -owP '[^ab1]a+?|(?:(a*b{1,}|b|a{2}?a)|[ab](?:a{1,2}|aa|[ab]a+?)b?|b{0,2}a)|(b(.*\S){1,}|\S{1,}?)'
+<  
+<  a babcbab b a 
+< b aaccba
+>  a
+> babcbab b a
+> b
+> aaccba
+
+== fuzz 17: -oP (a|b|ab)b\1.{1,2}\D
+$ grep -oP '(a|b|ab)b\1.{1,2}\D'
+< bb
+< bbbb b 
+< ccabc ab a ba
+> bbbb b
+
+== fuzz 18: -cP (a|b|ab)\1?\s{1,2}b+|\w{2}?b{1,}?.{2}?
+$ grep -cP '(a|b|ab)\1?\s{1,2}b+|\w{2}?b{1,}?.{2}?'
+<  b
+< c c b bbc a ac 
+< bcba
+> 1
+
+== fuzz 19: -cP (?:(?:b+a*\D*?|b{0,2}?ba| {2})|b{0,2}?.)
+$ grep -cP '(?:(?:b+a*\D*?|b{0,2}?ba| {2})|b{0,2}?.)'
+<  cba a a c 
+< c  aababababa
+< a ba
+> 3
+
+== fuzz 20: -cP \bb{1,}|(a{1,2}(?:b{1,}b|aa|\s{0,2}){1,2}|b+?b{2}?)*b
+$ grep -cP '\bb{1,}|(a{1,2}(?:b{1,}b|aa|\s{0,2}){1,2}|b+?b{2}?)*b'
+< b abaa
+< baacb abcaaabc 
+< abaa
+> 3
+
+== fuzz 21: -P (?:(a+a{1,2}|[[:alpha:]]?){1,})\Db
+$ grep -P '(?:(a+a{1,2}|[[:alpha:]]?){1,})\Db'
+< ca bcc
+< abbbcca a c
+< b
+> ca bcc
+> abbbcca a c
+
+== fuzz 22: -P a(?=$)
+$ grep -P 'a(?=$)'
+<
+<  acaabaaab
+< cb b acba  c
+? 1
+
+== fuzz 23: -oP (?:(a|b|ab)\1b(\d{1,2}|(b|b+)){0,2}|[ab]{1,})(?=a|b)
+$ grep -oP '(?:(a|b|ab)\1b(\d{1,2}|(b|b+)){0,2}|[ab]{1,})(?=a|b)'
+<
+< ca  ba b
+< aabbbbbcb
+> b
+> aabbb
+> b
+
+== fuzz 24: -owP (?<!^)\s{2}?\Sb
+$ grep -owP '(?<!^)\s{2}?\Sb'
+< abababaccb cacb
+<  bbbabbc
+<  b ca baccab 
+? 1
+
+== fuzz 25: -P (?i)a{1,}?b(?!$)
+$ grep -P '(?i)a{1,}?b(?!$)'
+< ac
+< c bbb  
+< ca  b
+? 1
+
+== fuzz 26: -oxP (a|b|ab)\1a.{0,2}a|b(?:a*a\w|ba{0,2}?)(?=$)
+$ grep -oxP '(a|b|ab)\1a.{0,2}a|b(?:a*a\w|ba{0,2}?)(?=$)'
+< bbba bbca
+<  c  aaa c
+< caaaaaabbabbb
+? 1
+
+== fuzz 27: -oiP (?:(a?(b{1,2}?a)|\W{1,}[^ab1]|a{1,}\S{2}?){1,}|\S{1,2}?(?:(aa)a{1,}\S|\d??\D{1,}a|\s)(?:(?:aa){0,2} {1,}|(\w)*a))(?=a|b)
+$ grep -oiP '(?:(a?(b{1,2}?a)|\W{1,}[^ab1]|a{1,}\S{2}?){1,}|\S{1,2}?(?:(aa)a{1,}\S|\d??\D{1,}a|\s)(?:(?:aa){0,2} {1,}|(\w)*a))(?=a|b)'
+< aaaaaa  
+<
+< bbbccb b
+> aaaaa
+
+== fuzz 28: -onP ^(a|b|ab)\1?(?:b(a[[:alpha:]]|b)\S|\Sb|(?:a{1,}?))?a*a{0,2}|a$
+$ grep -onP '^(a|b|ab)\1?(?:b(a[[:alpha:]]|b)\S|\Sb|(?:a{1,}?))?a*a{0,2}|a$'
+< ccac a
+< bb aabc
+<   cbbc ca aa 
+> 1:a
+> 2:bb
+
+== fuzz 29: -oP (?<=a{1,2}).{0,2}?([^ab1]{2}|(b{0,2}a{2}?|\D{2}|\d{1,2}?)*b)+?|a([^a])b{2}?(?=.*b)
+$ grep -oP '(?<=a{1,2}).{0,2}?([^ab1]{2}|(b{0,2}a{2}?|\D{2}|\d{1,2}?)*b)+?|a([^a])b{2}?(?=.*b)'
+< cba cc bbbb
+< c aa a
+< a b babbc 
+>  c
+>  b babb
+
+== fuzz 30: -owP (?<=^)(?:(a|b|ab)\1?[[:alpha:]]{0,2}(?i:a{1,} ))
+$ grep -owP '(?<=^)(?:(a|b|ab)\1?[[:alpha:]]{0,2}(?i:a{1,} ))'
+< a c  cabcbcbab
+< abbcbc 
+< ac   ca a ab bb
+? 1
+
+== fuzz 31: -onP (?:b{1,2}(?:(?i:a){0,2}))
+$ grep -onP '(?:b{1,2}(?:(?i:a){0,2}))'
+< bcb
+<  b
+<    bbcb  bbb
+> 1:b
+> 1:b
+> 2:b
+> 3:bb
+> 3:b
+> 3:bb
+> 3:b
+
+== fuzz 32: -owP \b(?:(?i:a[ab]))(?!$)
+$ grep -owP '\b(?:(?i:a[ab]))(?!$)'
+<     c
+< aa b aabbba  b
+< b  c bb   bbcb
+> aa
+
+== fuzz 33: -oiP (?i)[^a](?:[\d_](a{0,2}|b+){1,2}?|(?:b*[[:alpha:]]{2}|b?a{2})|(?:[[:alpha:]]a{2}|a|a{1,}?a)+a{1,2}(a|b{1,}?b*))??|[[:alpha:]]{1,2}?[ab]{2}?\b
+$ grep -oiP '(?i)[^a](?:[\d_](a{0,2}|b+){1,2}?|(?:b*[[:alpha:]]{2}|b?a{2})|(?:[[:alpha:]]a{2}|a|a{1,}?a)+a{1,2}(a|b{1,}?b*))??|[[:alpha:]]{1,2}?[ab]{2}?\b'
+<  a ab a  
+< ba a
+< abb ccb b cab aa
+>  
+>  
+> b
+>  
+>  
+>  
+> b
+>  
+> abb
+>  
+> c
+> c
+> b
+>  
+> b
+>  
+> c
+> b
+>  
+
+== fuzz 34: -oiP (?<!b)(a+?b{1,})(?:(a\w*|a){1,}? ??|a){2}b
+$ grep -oiP '(?<!b)(a+?b{1,})(?:(a\w*|a){1,}? ??|a){2}b'
+< cc baaab bab  c 
+<  c
+< aba
+? 1
+
+== fuzz 35: -P (a|b|ab)b\1(?:(?i:\s+[^a]{0,2}){1,2}?\d{2}b|\D{1,2}(?:ab|a??){0,2})b{1,2}(\S+[a-c]){1,2}|((?i:ba){0,2}?(?: a{0,2}?|a )\s??)(?!.*b)
+$ grep -P '(a|b|ab)b\1(?:(?i:\s+[^a]{0,2}){1,2}?\d{2}b|\D{1,2}(?:ab|a??){0,2})b{1,2}(\S+[a-c]){1,2}|((?i:ba){0,2}?(?: a{0,2}?|a )\s??)(?!.*b)'
+< c
+< acbb
+<  cb  baab 
+>  cb  baab 
+
+== fuzz 36: -oP (?<!^)(a|b|ab)b\1a 
+$ grep -oP '(?<!^)(a|b|ab)b\1a '
+<  aca
+< bb b
+< aba aba bb bbcab
+? 1
+
+== fuzz 37: -owP \b(?:a+)*?b|\d[^a](?=b)
+$ grep -owP '\b(?:a+)*?b|\d[^a](?=b)'
+<  ab c
+< c baaa bbaca   a
+< ca
+> ab
+
+== fuzz 38: -vP (?:[a-c]{1,2}|a)
+$ grep -vP '(?:[a-c]{1,2}|a)'
+< c
+<  bbacbbccbcb
+< abaca b   bab 
+? 1
+
+== fuzz 39: -oiP \w{2}?\w *|\sb{1,2}(?:b{2})
+$ grep -oiP '\w{2}?\w *|\sb{1,2}(?:b{2})'
+< b  abb
+< b cabab 
+< ca  c bb
+> abb
+> cab
+
+== fuzz 40: -obP \bb*?([^a]{1,2}b|(?:\d |\D?)*?a{1,2}|a*(a?.)[^a]{1,}){0,2}?|b?(?i:[^a]{1,2}b+){1,}
+$ grep -obP '\bb*?([^a]{1,2}b|(?:\d |\D?)*?a{1,2}|a*(a?.)[^a]{1,}){0,2}?|b?(?i:[^a]{1,2}b+){1,}'
+< abb bbcb
+<   c bb
+<  a  a b abaab
+> 1:bb bbcb
+
+== fuzz 41: -oP (a|b|ab)\1?b{0,2}|((?:b{1,})b)
+$ grep -oP '(a|b|ab)\1?b{0,2}|((?:b{1,})b)'
+< acaba
+<  ac baab  b abab
+< aaaca aaa 
+> a
+> ab
+> a
+> a
+> b
+> aab
+> b
+> ab
+> ab
+> aa
+> a
+> a
+> aa
+> a
+
+== fuzz 42: -oP (a|b|ab)\1(?:b(?:b)+(ab{0,2})*?)*|[^a](?:(\W\w){1,2}([\d_]+|b{0,2}?|b{1,2}b)|a{2})??a{0,2}?|b((?:a+?b|b|[ab]{2}))(?:[ab]{2}?\S)
+$ grep -oP '(a|b|ab)\1(?:b(?:b)+(ab{0,2})*?)*|[^a](?:(\W\w){1,2}([\d_]+|b{0,2}?|b{1,2}b)|a{2})??a{0,2}?|b((?:a+?b|b|[ab]{2}))(?:[ab]{2}?\S)'
+<  aaabbbcc
+<  cbabc bb a
+< acba  
+>  
+> aa
+> bb
+> b
+> c
+> c
+>  
+> c
+> b
+> b
+> c
+>  
+> bb
+>  
+> c
+> b
+>  
+>  
+
+== fuzz 43: -oiP (?<!b)(?: *?)(?!a)
+$ grep -oiP '(?<!b)(?: *?)(?!a)'
+<
+< baaab 
+<
+
+== fuzz 44: -oiP (?i)(?:[a-c]a|b*[^ab1])
+$ grep -oiP '(?i)(?:[a-c]a|b*[^ab1])'
+< ba  aa a bc ba
+< ccbcbb bc 
+< caac baba
+> ba
+>  
+>  
+> aa
+>  
+>  
+> bc
+>  
+> ba
+> c
+> c
+> bc
+> bb 
+> bc
+>  
+> ca
+> c
+>  
+> ba
+> ba
+
+== fuzz 45: -oiP ((a{1,2}|b{0,2}?a{1,})[^ab1]|(?:[^ab1]{0,2}?b??)b{0,2}a{1,}?)b{2}\b
+$ grep -oiP '((a{1,2}|b{0,2}?a{1,})[^ab1]|(?:[^ab1]{0,2}?b??)b{0,2}a{1,}?)b{2}\b'
+< bc b ca
+<  a cb  bbbab
+<  bbbaa ab  b cc
+? 1
+
+== fuzz 46: -P (?:(ba?[a-c])\D\W??|(?:.{0,2}?\D{1,2}(?:[a-c]{1,}|a\w){1,}?)+(\s( ?|a)(?:a{1,})|a{1,2}|a?)+b+)(?=a|b)
+$ grep -P '(?:(ba?[a-c])\D\W??|(?:.{0,2}?\D{1,2}(?:[a-c]{1,}|a\w){1,}?)+(\s( ?|a)(?:a{1,})|a{1,2}|a?)+b+)(?=a|b)'
+< caaaac  
+< a b abb caaaab a
+< bb c  cc 
+> a b abb caaaab a
+
+== fuzz 47: -cP (?<!^)b{1,2}b{2}?a*(?!$)
+$ grep -cP '(?<!^)b{1,2}b{2}?a*(?!$)'
+< abba
+< b b  aabcc b
+<  b aa a
+> 0
+? 1
+
+== fuzz 48: -cP (?<=a{1,2})(?:(a|b|ab)b\1.\d)
+$ grep -cP '(?<=a{1,2})(?:(a|b|ab)b\1.\d)'
+<  a bbab a
+<  ab a caaa ba aa
+< bab  a
+> 0
+? 1
+
+== fuzz 49: -oP \b(a|b|ab)*\1a[a-c]((\Wa*?){1,2})|b?(?:(?:\S){2}(?:.{0,2}?a{1,2})|b{1,2}?(?:\W?[^a]|[\d_]|[^a]){2}?)|\w{2}a$
+$ grep -oP '\b(a|b|ab)*\1a[a-c]((\Wa*?){1,2})|b?(?:(?:\S){2}(?:.{0,2}?a{1,2})|b{1,2}?(?:\W?[^a]|[\d_]|[^a]){2}?)|\w{2}a$'
+< ab bab
+< babca
+< a  acccbbbac
+> ab ba
+> babca
+> cbbba
+
+== fuzz 50: -onP (?<=a)(a|b|ab)*\1\D(?:a+|\W{1,2}? {1,2}?|[[:alpha:]]{0,2}(?:a|b* *){1,2}(b{0,2}?))+a|([\d_]*b*|(?i:a{1,}?){2} ?a{2}|ab*a{1,2}){0,2}a??
+$ grep -onP '(?<=a)(a|b|ab)*\1\D(?:a+|\W{1,2}? {1,2}?|[[:alpha:]]{0,2}(?:a|b* *){1,2}(b{0,2}?))+a|([\d_]*b*|(?i:a{1,}?){2} ?a{2}|ab*a{1,2}){0,2}a??'
+<  ca bc ba 
+< aa  
+< bb a ac  abb
+> 1:b
+> 1:b
+> 3:bb
+> 3:bb
+
+== fuzz 51: -vP (?:(a|b|ab)\1?(b|\w+?[\d_]b*|[[:alpha:]](?:a{2}?b*?){0,2}){1,}? {0,2}|\w{2}?| {1,}?b{0,2}?(?:(?i:a{1,2})(a{1,2}?a){2}?\S{1,}?)?)
+$ grep -vP '(?:(a|b|ab)\1?(b|\w+?[\d_]b*|[[:alpha:]](?:a{2}?b*?){0,2}){1,}? {0,2}|\w{2}?| {1,}?b{0,2}?(?:(?i:a{1,2})(a{1,2}?a){2}?\S{1,}?)?)'
+< cabb 
+< a   ab
+< b ab  ac b
+? 1
+
+== fuzz 52: -onP \b[^a]?|([^a][a-c](?:a{2}){1,}?){2}(?!$)
+$ grep -onP '\b[^a]?|([^a][a-c](?:a{2}){1,}?){2}(?!$)'
+<  b b cababa
+<
+<
+> 1:b
+> 1: 
+> 1:b
+> 1: 
+> 1:c
+
+== fuzz 53: -owP (?i)(?:(a|b|ab)b\1[^a] +[[:alpha:]])$
+$ grep -owP '(?i)(?:(a|b|ab)b\1[^a] +[[:alpha:]])$'
+< abac 
+< aaa ccc aa  
+< abcabb  b  a
+? 1
+
+== fuzz 54: -owP (?i)b[\d_]{2}|[a-c]{0,2}b+?
+$ grep -owP '(?i)b[\d_]{2}|[a-c]{0,2}b+?'
+<
+< aa bac  bcac
+<
+? 1
+
+== fuzz 55: -onP \b(?:(a|b|ab)\1 (?i:( {1,}| *?){1,}[^a]{1,}b+?)[^a]{2}?)
+$ grep -onP '\b(?:(a|b|ab)\1 (?i:( {1,}| *?){1,}[^a]{1,}b+?)[^a]{2}?)'
+< bb 
+<  acbac
+< a b ccabaa  a bc
+? 1
+
+== fuzz 56: -onP (?:(aa{0,2}b{1,})+)$
+$ grep -onP '(?:(aa{0,2}b{1,})+)$'
+< ccab a b b 
+< ba aaaab
+<  bbbbcab b 
+> 2:aaab
+
+== fuzz 57: -oP  \D+(a+)*$
+$ grep -oP ' \D+(a+)*$'
+< a   babcabb aa b
+< a a bb 
+< a abcccab  ca  a
+>    babcabb aa b
+>  a bb 
+>  abcccab  ca  a
+
+== fuzz 58: -oP \b(([^a]|b+?a{1,}|b{1,2}?)(?i: \s?){1,2})
+$ grep -oP '\b(([^a]|b+?a{1,}|b{1,2}?)(?i: \s?){1,2})'
+< bb 
+<
+< cc 
+> bb 
+
+== fuzz 59: -onP (?:(a+\W+?a{2}?|a*?|(ba|a{2}?b|[[:alpha:]]b){2}a) {1,2}|b(a{1,2}?|a{2}ab){1,2}?(a{1,2}?\s |(\W)(?:b*| ?|b){1,}?|a{0,2}?\d+)*)
+$ grep -onP '(?:(a+\W+?a{2}?|a*?|(ba|a{2}?b|[[:alpha:]]b){2}a) {1,2}|b(a{1,2}?|a{2}ab){1,2}?(a{1,2}?\s |(\W)(?:b*| ?|b){1,}?|a{0,2}?\d+)*)'
+<
+< b  
+< b
+> 2:  
+
+== fuzz 60: -P (?:(?:\da?|aa*))a|(?i:(b{2}a{2}|ba{1,2})a)a|(?:a|\W\S{2}){1,2}?(?:[ab]*|b{1,}?a{1,2}?\D{1,2})a{0,2}$
+$ grep -P '(?:(?:\da?|aa*))a|(?i:(b{2}a{2}|ba{1,2})a)a|(?:a|\W\S{2}){1,2}?(?:[ab]*|b{1,}?a{1,2}?\D{1,2})a{0,2}$'
+<  bccc  
+< a  bac
+< acaa
+> acaa
+
+== fuzz 61: -onP (?:\D*a{2}|a{2}?.{1,}b{1,2}|ab)(?=a|b)
+$ grep -onP '(?:\D*a{2}|a{2}?.{1,}b{1,2}|ab)(?=a|b)'
+< aac a b
+< bb abcb   bcba
+<
+? 1
+
+== fuzz 62: -oiP ^b\W\W(?!.*b)
+$ grep -oiP '^b\W\W(?!.*b)'
+< aba  b
+<  a
+< abcb bcb b 
+? 1
+
+== fuzz 63: -oP (b{1,}[^ab1]{1,}?) {1,}b{2}
+$ grep -oP '(b{1,}[^ab1]{1,}?) {1,}b{2}'
+<  b 
+< bb a
+<
+? 1
+
+== fuzz 64: -vP \b(a|b|ab)\1?a{2}( ??|(?i:\d\w{2}?)(a{0,2}?){1,}?|[[:alpha:]]??(?i:a)??[\d_])|b(?!.*b)
+$ grep -vP '\b(a|b|ab)\1?a{2}( ??|(?i:\d\w{2}?)(a{0,2}?){1,}?|[[:alpha:]]??(?i:a)??[\d_])|b(?!.*b)'
+< aacb  ba
+<  aacbc bbaa 
+<  a aaa
+? 1
+
+== fuzz 65: -oiP  [^ab1]|b{0,2}b
+$ grep -oiP ' [^ab1]|b{0,2}b'
+< ab b ac cbcba 
+<
+< bba ccc   bba
+> b
+> b
+>  c
+> b
+> b
+> bb
+>  c
+>   
+> bb
+
+== fuzz 66: -obP (?i)a{1,2}([\d_]a|\S(?:b{1,2} {0,2}| ){1,}?|a*(a[[:alpha:]]{1,2}?|a ??)+ )*?(?:[^a]*){2}| ?a?
+$ grep -obP '(?i)a{1,2}([\d_]a|\S(?:b{1,2} {0,2}| ){1,}?|a*(a[[:alpha:]]{1,2}?|a ??)+ )*?(?:[^a]*){2}| ?a?'
+< bbaaabb   b a
+<  
+< ba  a ba b c
+> 2:aa
+> 4:abb   b 
+> 12:a
+> 14: 
+> 17:a  
+> 20:a b
+> 23:a b c
+
+== fuzz 67: -owP \b(a|b|ab)\1? +?(?:.)|(?:[[:alpha:]](a{1,}?|\w)|b*? \w*)
+$ grep -owP '\b(a|b|ab)\1? +?(?:.)|(?:[[:alpha:]](a{1,}?|\w)|b*? \w*)'
+< cc aba bba 
+< b 
+<  cb a cab
+> cc
+> b 
+>  cb
+
+== fuzz 68: -obP (?:a+|b{0,2}b+(?:[ab]{1,2} {2}|\d[^ab1]{1,2}))\b
+$ grep -obP '(?:a+|b{0,2}b+(?:[ab]{1,2} {2}|\d[^ab1]{1,2}))\b'
+<   acbb  bbab
+<  baaabab
+< bcacbca
+> 4:bb  
+> 28:a
+
+== fuzz 69: -P ^(a|b|ab)b\1b{1,2}(?:(b[^a]|bb|a){0,2}(?:a{0,2} {1,}?|a|b)a*)\b
+$ grep -P '^(a|b|ab)b\1b{1,2}(?:(b[^a]|bb|a){0,2}(?:a{0,2} {1,}?|a|b)a*)\b'
+<  bbbbaba b 
+<  bcbb  aa c bba
+< bc 
+? 1
+
+== fuzz 70: -obP (?<=a{1,2})\D+?|a+|[^a]$
+$ grep -obP '(?<=a{1,2})\D+?|a+|[^a]$'
+< baa
+< b b    b babc 
+< ccaa
+> 1:aa
+> 14:a
+> 15:b
+> 17: 
+> 21:aa
+
+== fuzz 71: -oxP a{1,}?|(a+ {0,2}|([[:alpha:]]a*)?(?i:a{2}?b)[^ab1])
+$ grep -oxP 'a{1,}?|(a+ {0,2}|([[:alpha:]]a*)?(?i:a{2}?b)[^ab1])'
+< b cbbb aaacabb 
+< aabb
+<   ac a babba a
+? 1
+
+== fuzz 72: -vP ( {0,2}){2}?|\s((ba{0,2}?)(aa{0,2}|[\d_] {2}){1,})(?=$)
+$ grep -vP '( {0,2}){2}?|\s((ba{0,2}?)(aa{0,2}|[\d_] {2}){1,})(?=$)'
+<  
+< a cab   ab
+< b bbba 
+? 1
+
+== fuzz 73: -oP (?: a(( ?[\d_]{2}){0,2}|(b{2}?)a){0,2}|b(b? ?)??| {2}a{2})(?=b)
+$ grep -oP '(?: a(( ?[\d_]{2}){0,2}|(b{2}?)a){0,2}|b(b? ?)??| {2}a{2})(?=b)'
+<  c  bcbb  bb ba 
+< aca aaaaa b  cb
+< bbba  ab c 
+> b
+> b
+> b 
+> b
+> b
+>  a
+
+== fuzz 74: -cP (?: b(?:\s[^a]*b)|b{1,}a?)
+$ grep -cP '(?: b(?:\s[^a]*b)|b{1,}a?)'
+< aacbbb
+< ccbbaa
+< cbcb  b a
+> 3
+
+== fuzz 75: -vP (a|b|ab)b\1[a-c]|(?:(b?[^ab1]{1,}|[[:alpha:]]{1,}?)|a){1,}\w{2} $
+$ grep -vP '(a|b|ab)b\1[a-c]|(?:(b?[^ab1]{1,}|[[:alpha:]]{1,}?)|a){1,}\w{2} $'
+< b aa 
+< aaac bbaab c
+< bab bbabbacb  
+> aaac bbaab c
+> bab bbabbacb  
+
+== fuzz 76: -oP a*(?:(b{1,}?[^a]{1,2}?)+\D?|( |[^a]b{1,2}?| [^a]+)a+|a?(?:[\d_]{0,2}a|a{1,2}?|[^a]a)*b){0,2}|[a-c][[:alpha:]]{0,2}|aa
+$ grep -oP 'a*(?:(b{1,}?[^a]{1,2}?)+\D?|( |[^a]b{1,2}?| [^a]+)a+|a?(?:[\d_]{0,2}a|a{1,2}?|[^a]a)*b){0,2}|[a-c][[:alpha:]]{0,2}|aa'
+< abaab ba a
+< ab cabaaa baa
+<  b 
+> abaab ba
+>  a
+> ab cab
+> aaa baa
+> b 
+
+== fuzz 77: -oxP (a|b|ab)*\1\D\D
+$ grep -oxP '(a|b|ab)*\1\D\D'
+< abbab baacab caa
+<  c
+< bbaa  a
+? 1
+
+== fuzz 78: -cP a?[^a]{1,2}\D{1,}?\b
+$ grep -cP 'a?[^a]{1,2}\D{1,}?\b'
+< aabab c 
+< babab
+< aba baaba  bb cc
+> 3
+
+== fuzz 79: -P (?: {1,}a??)
+$ grep -P '(?: {1,}a??)'
+< bb
+< abaaacacb
+< aaa aa
+> aaa aa
+
+== fuzz 80: -oiP (?:(a|b|ab)\1?\D|b*?)(?!.*b)
+$ grep -oiP '(?:(a|b|ab)\1?\D|b*?)(?!.*b)'
+< b  bbbcb  cc
+<   a  bca
+< aaa
+> b 
+> bc
+> aaa
+
+== fuzz 81: -vP (?:a[\d_]+ *)
+$ grep -vP '(?:a[\d_]+ *)'
+< bacaaab bba ba
+< abb abc bac
+< c
+> bacaaab bba ba
+> abb abc bac
+> c
+
+== fuzz 82: -cP ^(?:(b{0,2}?(a{2}b{1,2}|a{1,}?a)??|[\d_]{1,2}|a+a*)\d)\b
+$ grep -cP '^(?:(b{0,2}?(a{2}b{1,2}|a{1,}?a)??|[\d_]{1,2}|a+a*)\d)\b'
+< c aaa bbca
+< b  bbbcb b bb ab
+<
+> 0
+? 1
+
+== fuzz 83: -oP (?:(a|b|ab)*\1ba+? {1,}|(ba{2}|b{1,2}(?:[[:alpha:]]??|a?|a+?){1,}|[\d_]{0,2}?\s+?){0,2}?(b*?a\S{1,}|b{1,})a|b{2}?a)
+$ grep -oP '(?:(a|b|ab)*\1ba+? {1,}|(ba{2}|b{1,2}(?:[[:alpha:]]??|a?|a+?){1,}|[\d_]{0,2}?\s+?){0,2}?(b*?a\S{1,}|b{1,})a|b{2}?a)'
+< baaab bb  a 
+< cc bacb 
+< aca  
+> baaa
+>  ba
+> aca
+
+== fuzz 84: -P [[:alpha:]]+?[\d_](?:\s{1,2}[^a]){2}?|b{1,2}(?i:b){1,}?|(?:ba{2}?(?:a)+?|([a-c]|b{2}a|a[[:alpha:]]+)*?)a\d{2}
+$ grep -P '[[:alpha:]]+?[\d_](?:\s{1,2}[^a]){2}?|b{1,2}(?i:b){1,}?|(?:ba{2}?(?:a)+?|([a-c]|b{2}a|a[[:alpha:]]+)*?)a\d{2}'
+< bacabbc acc
+< cbc bb caca
+< baa abacaa ac
+> bacabbc acc
+> cbc bb caca
+
+== fuzz 85: -oxP (?:((?:aa|\W{1,2}? {0,2}){0,2}\w{2}|b)*a*\S|(?:a{0,2}b|a(\Da{1,2}){0,2}(?:a?|a|bb{1,})))
+$ grep -oxP '(?:((?:aa|\W{1,2}? {0,2}){0,2}\w{2}|b)*a*\S|(?:a{0,2}b|a(\Da{1,2}){0,2}(?:a?|a|bb{1,})))'
+< c a ba  a aa
+< aaab
+< bbca b  c a 
+> aaab
+
+== fuzz 86: -vP (a|b|ab)\1[^a]??|[^a]{1,2}[a-c]{1,}?a
+$ grep -vP '(a|b|ab)\1[^a]??|[^a]{1,2}[a-c]{1,}?a'
+< ca bbab   b 
+< ab bac cacc
+< c acba  bac
+? 1
+
+== fuzz 87: -P a *(?:[^a]?)|a?a|((?:.)\Db?|(a{2}\w{2})|a{0,2}b{0,2}?)\b
+$ grep -P 'a *(?:[^a]?)|a?a|((?:.)\Db?|(a{2}\w{2})|a{0,2}b{0,2}?)\b'
+< b a
+< acaaaaaa
+<  aacaa
+> b a
+> acaaaaaa
+>  aacaa
+
+== fuzz 88: -cP (a|b|ab)\1b(?:(?:b{1,2}?a{1,2}?| a|aa{1,}?){0,2}?|[[:alpha:]](?:a)a) {1,}|[ab]{1,2} {1,}?a
+$ grep -cP '(a|b|ab)\1b(?:(?:b{1,2}?a{1,2}?| a|aa{1,}?){0,2}?|[[:alpha:]](?:a)a) {1,}|[ab]{1,2} {1,}?a'
+<  ba   bacca 
+<  b a aac c
+< c 
+> 1
+
+== fuzz 89: -owP (?:(?: aa|a+|[[:alpha:]]b+?a{0,2}?)+?|(?i:aaa{1,})??b|a??)$
+$ grep -owP '(?:(?: aa|a+|[[:alpha:]]b+?a{0,2}?)+?|(?i:aaa{1,})??b|a??)$'
+< a bab  b a
+<  bbab
+<  bbbcaab
+> a
+> bbab
+
+== fuzz 90: -oP (a|b|ab)b\1b{2}b\b
+$ grep -oP '(a|b|ab)b\1b{2}b\b'
+<  b
+< bacabcaa 
+<
+? 1
+
+== fuzz 91: -oP (?<=\b)(?:a .{1,}|[[:alpha:]]{1,2}(?i:\D{1,2})?|\d)
+$ grep -oP '(?<=\b)(?:a .{1,}|[[:alpha:]]{1,2}(?i:\D{1,2})?|\d)'
+< baab aab 
+< bbacab b 
+< cbaa
+> baab
+> aab 
+> bbac
+> b 
+> cbaa
+
+== fuzz 92: -oP (?<!ab|a)(?:([[:alpha:]]*\W{1,2}?b{1,2}?|\sb){0,2}|(?:a)\W[ab]|([^ab1]{1,}a{2}?(a??b{2}|a?a{1,})+|a|(?i:a*?){1,}))
+$ grep -oP '(?<!ab|a)(?:([[:alpha:]]*\W{1,2}?b{1,2}?|\sb){0,2}|(?:a)\W[ab]|([^ab1]{1,}a{2}?(a??b{2}|a?a{1,})+|a|(?i:a*?){1,}))'
+< a  ba a  cbccb
+< aaaba ccabccbc
+< a 
+> a  b
+
+== fuzz 93: -oiP (?<!b)a|b*((?:\w+?a)*a{2} *|\W??(ba|a+?a??|a){1,2}?.)*(?:(?: *)\d|\d*?|b*){1,}?
+$ grep -oiP '(?<!b)a|b*((?:\w+?a)*a{2} *|\W??(ba|a+?a??|a){1,2}?.)*(?:(?: *)\d|\d*?|b*){1,}?'
+< babb cbbbaaba 
+<    b abab 
+< ccababa
+> bab
+> b
+> bbbaaba 
+> b abab
+> a
+> bab
+
+== fuzz 94: -onP \b(a|b|ab)\1?a+b|(([[:alpha:]]{0,2}?[\d_]{1,})|[[:alpha:]]{2}\s){2} {1,2}[ab]*?|b+
+$ grep -onP '\b(a|b|ab)\1?a+b|(([[:alpha:]]{0,2}?[\d_]{1,})|[[:alpha:]]{2}\s){2} {1,2}[ab]*?|b+'
+< ba b ac bb
+< b b
+<  aa cac abacbbc
+> 1:b
+> 1:b
+> 1:bb
+> 2:b
+> 2:b
+> 3:b
+> 3:bb
+
+== fuzz 95: -cP (?<=^)(a|b|ab)*\1ab{1,2}|\d\w{0,2}?|\W(a){1,}\b
+$ grep -cP '(?<=^)(a|b|ab)*\1ab{1,2}|\d\w{0,2}?|\W(a){1,}\b'
+< acb cbb 
+< cc abcb c
+<
+> 0
+? 1
+
+== fuzz 96: -owP (?:(a|b|ab)*\1b*)
+$ grep -owP '(?:(a|b|ab)*\1b*)'
+< bca 
+< a a acb bc c
+< a a bb
+> bb
+
+== fuzz 97: -oiP (?<!^)\w{1,2}?[^ab1]{0,2}?
+$ grep -oiP '(?<!^)\w{1,2}?[^ab1]{0,2}?'
+<  c
+<   ccacb   b bac
+< b
+> c
+> c
+> c
+> a
+> c
+> b
+> b
+> b
+> a
+> c
+
+== fuzz 98: -oxP (.{2}(?: ?a*?|a?)(?:\w)|\s?){2}?a{1,}|(a{1,}?(?:a*a|[\d_]+|a* +){1,}(a{1,}a{2}?|a{0,2}?b{0,2})) (a+)(?!a)
+$ grep -oxP '(.{2}(?: ?a*?|a?)(?:\w)|\s?){2}?a{1,}|(a{1,}?(?:a*a|[\d_]+|a* +){1,}(a{1,}a{2}?|a{0,2}?b{0,2})) (a+)(?!a)'
+<  baaa
+< baaababcca 
+< a  b  baaa b 
+>  baaa
+
+== fuzz 99: -cP (?<!ab|a)(a|b|ab)\1(?:\sa{0,2}?|(a*b*|\s{0,2}[[:alpha:]]{1,2}|b)*[[:alpha:]]{1,2})|[^ab1][\d_]|\D{0,2}?(?!.*b)
+$ grep -cP '(?<!ab|a)(a|b|ab)\1(?:\sa{0,2}?|(a*b*|\s{0,2}[[:alpha:]]{1,2}|b)*[[:alpha:]]{1,2})|[^ab1][\d_]|\D{0,2}?(?!.*b)'
+<  b
+< cc
+< a
+> 3
+
+== fuzz 100: -oxP (?:(a|b|ab)\1 ?b{1,}\s|b+?a)
+$ grep -oxP '(?:(a|b|ab)\1 ?b{1,}\s|b+?a)'
+<  bcb
+<
+< aaab 
+? 1
+
+== fuzz 101: -oP (?<=^)\D(?=$)
+$ grep -oP '(?<=^)\D(?=$)'
+< ababbab aaa b
+< b bcbbbaba
+<  a b
+? 1
+
+== fuzz 102: -vP \D*(?:a??(?: *?b{2}|a)?|(?:b{0,2} |[^a]*?[^ab1]{1,}|b)+?(.{1,2}?))?a*?|(?i:[a-c]b{0,2}\d{0,2}?)+
+$ grep -vP '\D*(?:a??(?: *?b{2}|a)?|(?:b{0,2} |[^a]*?[^ab1]{1,}|b)+?(.{1,2}?))?a*?|(?i:[a-c]b{0,2}\d{0,2}?)+'
+< ba bbba
+< b a  ba aaa baba
+< bb  a
+? 1
+
+== fuzz 103: -vP (?:a{1,}? {2}|\s{1,2} b{2})(?!$)
+$ grep -vP '(?:a{1,}? {2}|\s{1,2} b{2})(?!$)'
+< bc 
+<
+< ab aaa
+> bc 
+>
+> ab aaa
+
+== fuzz 104: -cP (a|b|ab)\1?[^a]?b\s{0,2}
+$ grep -cP '(a|b|ab)\1?[^a]?b\s{0,2}'
+< b bb  
+< a  bb
+< accb aa ca
+> 2
+
+== fuzz 105: -onP ( *?a|(a|\db)+a{1,2}b{1,}?|b??( b*?| {2}|[^ab1]{1,2}){1,})|a {0,2}?a{1,2}
+$ grep -onP '( *?a|(a|\db)+a{1,2}b{1,}?|b??( b*?| {2}|[^ab1]{1,2}){1,})|a {0,2}?a{1,2}'
+<
+< c 
+<  b b  a ba b b
+> 2:c 
+> 3: 
+> 3:b 
+> 3:b  
+> 3:a
+> 3: 
+> 3:a
+> 3: 
+> 3:b 
+
+== fuzz 106: -P (b|b{1,}?)+?[\d_]*( {1,2}(a{1,}?a)a+?)|[ab]+b{0,2}?a$
+$ grep -P '(b|b{1,}?)+?[\d_]*( {1,2}(a{1,}?a)a+?)|[ab]+b{0,2}?a$'
+< bc b bba 
+<  b b ba   b   ba
+< abc  ca
+>  b b ba   b   ba
+
+== fuzz 107: -oP (a|b|ab)*\1[[:alpha:]]((ab{1,2})*?[a-c](?:a)|(?:b{1,2}b){0,2}ab)([^ab1](\W?a){0,2})+$
+$ grep -oP '(a|b|ab)*\1[[:alpha:]]((ab{1,2})*?[a-c](?:a)|(?:b{1,2}b){0,2}ab)([^ab1](\W?a){0,2})+$'
+< bac 
+< cbca
+<  ca
+? 1
+
+== fuzz 108: -cP (bba)\W+? +?|(a{0,2}?|(a{2}a|\D{2}?))a\S
+$ grep -cP '(bba)\W+? +?|(a{0,2}?|(a{2}a|\D{2}?))a\S'
+< bcc 
+< bba aa 
+<  b  bba bc
+> 1
+
+== fuzz 109: -onP (?<=\b)(?:(a|b|ab)b\1a*)(?!$)
+$ grep -onP '(?<=\b)(?:(a|b|ab)b\1a*)(?!$)'
+< aaba abcb aacac
+< bac  
+< bba  bcccbaabbb
+? 1
+
+== fuzz 110: -obP \b[^ab1]$
+$ grep -obP '\b[^ab1]$'
+< cac
+< bc cc ca  b 
+< babb   aa cab
+> 15: 
+
+== fuzz 111: -oxP \b(\D*?){2} *.??
+$ grep -oxP '\b(\D*?){2} *.??'
+<  b
+< aa  bbbb bba abc
+< bbb baab bcc
+> aa  bbbb bba abc
+> bbb baab bcc
+
+== fuzz 112: -obP (?:.{1,2}|(a?(  +| {2}))b|[^a]b{0,2})
+$ grep -obP '(?:.{1,2}|(a?(  +| {2}))b|[^a]b{0,2})'
+< bbab aaa aa  
+< ba bab   aaac
+< ab aaaa b 
+> 0:bb
+> 2:ab
+> 4: a
+> 6:aa
+> 8: a
+> 10:a 
+> 12: 
+> 14:ba
+> 16: b
+> 18:ab
+> 20:  
+> 22: a
+> 24:aa
+> 26:c
+> 28:ab
+> 30: a
+> 32:aa
+> 34:a 
+> 36:b 
+
+== fuzz 113: -oP ([ab]{0,2}?(?:a{1,}?a)(b{1,}?)){1,}(?:b|(?:b*?|\D|a+a*?)+(?i:a{2}?)?\d){2} 
+$ grep -oP '([ab]{0,2}?(?:a{1,}?a)(b{1,}?)){1,}(?:b|(?:b*?|\D|a+a*?)+(?i:a{2}?)?\d){2} '
+< c  bc   
+<  
+< bb 
+? 1
+
+== fuzz 114: -oxP ^(?:b|a(?:\d| {1,2}?(a{2}| a)+ {0,2}?)a)
+$ grep -oxP '^(?:b|a(?:\d| {1,2}?(a{2}| a)+ {0,2}?)a)'
+< c
+< a
+< ab  a  
+? 1
+
+== fuzz 115: -obP (?:(a|b|ab)\1b{1,2}aa{2}|a{2}?b\d?)
+$ grep -obP '(?:(a|b|ab)\1b{1,2}aa{2}|a{2}?b\d?)'
+< aaaa cababbaa
+< ab  a bab
+< ca
+? 1
+
+== fuzz 116: -P (?:[[:alpha:]]+?ba?|(b*?b?[a-c]){2}?(?:aa?){2}((ab?)){0,2}|\da+?)
+$ grep -P '(?:[[:alpha:]]+?ba?|(b*?b?[a-c]){2}?(?:aa?){2}((ab?)){0,2}|\da+?)'
+< c caca a a aa 
+< cbaa  bbab
+< aca   ac 
+> cbaa  bbab
+
+== fuzz 117: -vP (?:a{0,2}?a|b+? ??(b|[[:alpha:]]b))(?: \s{1,2}a+|\d??(b{0,2}?[\d_]*|ba)*\d{1,})|(?:[^ab1]{1,}){0,2}?
+$ grep -vP '(?:a{0,2}?a|b+? ??(b|[[:alpha:]]b))(?: \s{1,2}a+|\d??(b{0,2}?[\d_]*|ba)*\d{1,})|(?:[^ab1]{1,}){0,2}?'
+<    b aabb
+<
+< aaba   ac ca ba 
+? 1
+
+== fuzz 118: -onP (?:(a|b|ab)\1?b|(([[:alpha:]]?)a{1,2}?\s)+?)
+$ grep -onP '(?:(a|b|ab)\1?b|(([[:alpha:]]?)a{1,2}?\s)+?)'
+< b
+< aba
+<   a  caa 
+> 2:ab
+> 3:a 
+> 3:caa 
+
+== fuzz 119: -P \b(?:\S)
+$ grep -P '\b(?:\S)'
+<  b
+< aba cbabacc 
+<    bb
+>  b
+> aba cbabacc 
+>    bb
+
+== fuzz 120: -oxP (?:(a|b|ab)b\1b{1,})(?=b)
+$ grep -oxP '(?:(a|b|ab)b\1b{1,})(?=b)'
+< abaabaab
+<  a  c ab   
+< a  bccbc b a  c
+? 1
+
+== fuzz 121: -owP (?<!ab|a)(?:(?:( {0,2}|[\d_][^ab1]*)(?: ??|[[:alpha:]]+| a){2}))(?=b)
+$ grep -owP '(?<!ab|a)(?:(?:( {0,2}|[\d_][^ab1]*)(?: ??|[[:alpha:]]+| a){2}))(?=b)'
+< aaa
+<  aabbb  c cc b b
+<  
+? 1
+
+== fuzz 122: -oiP ^(?:(?:(b{0,2}a))|(a\s|b{2}ab{1,2}?)[a-c]{1,})
+$ grep -oiP '^(?:(?:(b{0,2}a))|(a\s|b{2}ab{1,2}?)[a-c]{1,})'
+< bcb a   a bb b 
+< a bb
+<
+> a
+
+== fuzz 123: -oiP (?:(a|b|ab)\1?[a-c]{1,}?a{1,2}?|b[ab]*?a?|(?:a{1,}?(b{0,2}){1,2}[[:alpha:]]{0,2}|(?:\Sa| a{0,2}?|b{2})??[ab]{2}?|[^a]){1,}(([^a]?b| +a*?|a{1,}?){0,2}?a{0,2}?){2}?)(?=a|b)
+$ grep -oiP '(?:(a|b|ab)\1?[a-c]{1,}?a{1,2}?|b[ab]*?a?|(?:a{1,}?(b{0,2}){1,2}[[:alpha:]]{0,2}|(?:\Sa| a{0,2}?|b{2})??[ab]{2}?|[^a]){1,}(([^a]?b| +a*?|a{1,}?){0,2}?a{0,2}?){2}?)(?=a|b)'
+<  a
+<  aa 
+<  b a
+>  
+>  a
+>  b 
+
+== fuzz 124: -P (?:(a|b|ab)*\1([ab]+b |(bb{1,}?)a(ba{1,2}|[a-c]{1,}?))\D |(\D{1,2} ( ?a+?|[^a]b{1,2}){2}?|a{1,}?)a\s{1,})
+$ grep -P '(?:(a|b|ab)*\1([ab]+b |(bb{1,}?)a(ba{1,2}|[a-c]{1,}?))\D |(\D{1,2} ( ?a+?|[^a]b{1,2}){2}?|a{1,}?)a\s{1,})'
+<  abca a a  aaa
+< a ab    bb cc
+<   ca a
+? 1
+
+== fuzz 125: -owP ^(?:a?(?:b+(ab{2}?|\Wa)))(?=a|b)
+$ grep -owP '^(?:a?(?:b+(ab{2}?|\Wa)))(?=a|b)'
+< bcc b  b
+< ba a
+< bca aa ac 
+? 1
+
+== fuzz 126: -oP ^(a|b|ab)\1?a\d((?:a |\D)+?\w|(?:a{2}a{1,2}|b|\S?a{0,2}))
+$ grep -oP '^(a|b|ab)\1?a\d((?:a |\D)+?\w|(?:a{2}a{1,2}|b|\S?a{0,2}))'
+<   b aabb a 
+<  c a caaa  c
+< cbc
+? 1
+
+== fuzz 127: -P (?<=ab|b)(?:b{2}a\K{1,2}?)
+$ grep -P '(?<=ab|b)(?:b{2}a\K{1,2}?)'
+< cbb
+<    caaababbbb
+< c  
+? 2
+!
+
+== fuzz 128: -owP (a|b|ab)*\1(?:b(?:\d[^ab1])+?b*| ){1,}\D{2}|b
+$ grep -owP '(a|b|ab)*\1(?:b(?:\d[^ab1])+?b*| ){1,}\D{2}|b'
+< acacaaaa  
+< baa aaa caca  a
+<   c ccbaa  bcabb
+? 1
+
+== fuzz 129: -vP (?:[[:alpha:]]+?|a+a*)
+$ grep -vP '(?:[[:alpha:]]+?|a+a*)'
+< ab bab
+< ccaaa  aa acc a
+< aa
+? 1
+
+== fuzz 130: -P [ab]{0,2}[^ab1] {2}|a(?:[^ab1]\d{1,}(a{0,2}?)|b* *a)+(?=.*b)
+$ grep -P '[ab]{0,2}[^ab1] {2}|a(?:[^ab1]\d{1,}(a{0,2}?)|b* *a)+(?=.*b)'
+< aab  aa  
+<  bb 
+<  b aa 
+> aab  aa  
+
+== fuzz 131: -oP (a|b|ab)*\1 a+?\D|(?:b|(a{1,2}? )+){0,2}
+$ grep -oP '(a|b|ab)*\1 a+?\D|(?:b|(a{1,2}? )+){0,2}'
+<
+< b b  aabbc aa
+< ab abbc 
+> b
+> b
+> bb
+> b
+> bb
+
+== fuzz 132: -owP (?:(a|b|ab)b\1(?i:([^a]{1,2}a*?| |a){0,2})+|\wa(?: {0,2}(a{2}?[^a]|aa)|\s)??|((?i:\da)|(bb*|a{0,2}?))?(a*?))
+$ grep -owP '(?:(a|b|ab)b\1(?i:([^a]{1,2}a*?| |a){0,2})+|\wa(?: {0,2}(a{2}?[^a]|aa)|\s)??|((?i:\da)|(bb*|a{0,2}?))?(a*?))'
+<    b aa  
+< aab babb 
+< bba  bbbab  ac
+> b
+> aa
+> bba
+> bbbab  ac
+
+== fuzz 133: -oP (?:(?i:(a*?a){0,2}\s )+|[ab])
+$ grep -oP '(?:(?i:(a*?a){0,2}\s )+|[ab])'
+<    ab  ccc
+< bcb a bbb
+< b b c bcabc 
+>   
+> a
+> b
+>   
+> b
+> b
+> a
+> b
+> b
+> b
+> b
+> b
+> b
+> a
+> b
+
+== fuzz 134: -oP b{1,2}? {0,2}?\b
+$ grep -oP 'b{1,2}? {0,2}?\b'
+<  abb
+<  ab b
+< acc  a
+> bb
+> b
+> b
+
+== fuzz 135: -P (?<!b)(?: {2}?b|(?:b*[a-c]+(b|a){2}| {1,2}([^ab1] |bb??|bb*?)){1,}aa{0,2}?)
+$ grep -P '(?<!b)(?: {2}?b|(?:b*[a-c]+(b|a){2}| {1,2}([^ab1] |bb??|bb*?)){1,}aa{0,2}?)'
+< ba ac 
+< acacaaba bacabb
+< abcaaa a bbcb
+> acacaaba bacabb
+> abcaaa a bbcb
+
+== fuzz 136: -oxP ^(?:(a|b|ab)\1?a *| \D{1,2}?(?:a{1,2}?aa*?|a(b*|a+a+))|b{1,}a)
+$ grep -oxP '^(?:(a|b|ab)\1?a *| \D{1,2}?(?:a{1,2}?aa*?|a(b*|a+a+))|b{1,}a)'
+< b a
+< a  a aa ababaa 
+<   caaa babbaaa
+? 1
+
+== fuzz 137: -P (a|b|ab)b\1[a-c]|b{1,2}[^a]|\W
+$ grep -P '(a|b|ab)b\1[a-c]|b{1,2}[^a]|\W'
+<
+< aaaa babaab babb
+< ba
+> aaaa babaab babb
+
+== fuzz 138: -owP (?i:[^a])
+$ grep -owP '(?i:[^a])'
+<  
+< ac c
+<  baaa cca bb
+>  
+> c
+
+== fuzz 139: -vP [[:alpha:]]+ {1,}(?=a|b)
+$ grep -vP '[[:alpha:]]+ {1,}(?=a|b)'
+< b  
+< c
+< cababbbab caaba
+> b  
+> c
+> cababbbab caaba
+
+== fuzz 140: -obP a+(b|\S +?|(?i: *)*)|b{0,2}(?:a)a|b?
+$ grep -obP 'a+(b|\S +?|(?i: *)*)|b{0,2}(?:a)a|b?'
+< caba 
+< aca
+< bc 
+> 1:ab
+> 3:a 
+> 6:a
+> 8:a
+> 10:b
+
+== fuzz 141: -owP (?<=a)(a|b|ab)*\1b
+$ grep -owP '(?<=a)(a|b|ab)*\1b'
+< acc cabab 
+<   
+< acaba  bbcb
+? 1
+
+== fuzz 142: -owP (?<!b)[^a]+(?:[a-c]{1,}? {0,2}|a?|bab{0,2}){2}|\s{0,2}?(?:\S?a{2}?| {1,2})a$
+$ grep -owP '(?<!b)[^a]+(?:[a-c]{1,}? {0,2}|a?|bab{0,2}){2}|\s{0,2}?(?:\S?a{2}?| {1,2})a$'
+< cab
+< bbabac
+< abaa b b c b
+> cab
+> bbabac
+> b b c b
+
+== fuzz 143: -P (?:ab[^ab1]|ba{1,}? {2})
+$ grep -P '(?:ab[^ab1]|ba{1,}? {2})'
+< cb cbbb bccca
+< aba 
+< aabaccbab cab
+> aabaccbab cab
+
+== fuzz 144: -P (?<!ab|a)(?:(?:[[:alpha:]]\w[a-c])(?:(?:[^a]{0,2}?a+)?b(?:b{2}|b{0,2})|( |\w*[a-c]){0,2}a){2}?)
+$ grep -P '(?<!ab|a)(?:(?:[[:alpha:]]\w[a-c])(?:(?:[^a]{0,2}?a+)?b(?:b{2}|b{0,2})|( |\w*[a-c]){0,2}a){2}?)'
+< c ca cbcbcc a a
+<
+< aaaabba
+> c ca cbcbcc a a
+> aaaabba
+
+== fuzz 145: -P (?:\D{1,2}?(a??|(a{0,2}| {1,}|a){1,2}(b[\d_]|\Db?){1,2}?){1,})(?=b)
+$ grep -P '(?:\D{1,2}?(a??|(a{0,2}| {1,}|a){1,2}(b[\d_]|\Db?){1,2}?){1,})(?=b)'
+<
+< cb
+<  abb  bbaabbb   
+> cb
+>  abb  bbaabbb   
+
+== fuzz 146: -onP (?<=a{1,2})a+?
+$ grep -onP '(?<=a{1,2})a+?'
+< aaa c
+< b bba   b  
+< abbbb baab bbc
+> 1:a
+> 1:a
+> 3:a
+
+== fuzz 147: -P \b(?:(a|b|ab)\1b+|(?:\w{2}?)??((\D)+\s)+)
+$ grep -P '\b(?:(a|b|ab)\1b+|(?:\w{2}?)??((\D)+\s)+)'
+< a aacb
+< abcbc  b
+< aba caa a  
+> a aacb
+> abcbc  b
+> aba caa a  
+
+== fuzz 148: -onP (?:a{1,2}(?i:b( ?))|b[ab]{0,2}|\d{1,}?\S)\b
+$ grep -onP '(?:a{1,2}(?i:b( ?))|b[ab]{0,2}|\d{1,}?\S)\b'
+<  ccb c
+<  a   
+< a  baa    cc 
+> 1:b
+> 3:baa
+
+== fuzz 149: -oxP ^(a|b|ab)*\1b+|aa
+$ grep -oxP '^(a|b|ab)*\1b+|aa'
+<  b a 
+<  bcbab
+<   a cc
+? 1
+
+== fuzz 150: -oiP \b(?:( {1,}?(?:\wa{1,2}?){1,}){1,}?)
+$ grep -oiP '\b(?:( {1,}?(?:\wa{1,2}?){1,}){1,}?)'
+< aab bb ccbabab a
+< c bbc ba abbcb
+< caca ab  a
+>  ba
+
+== fuzz 151: -onP (?i)[ab] a(?!$)
+$ grep -onP '(?i)[ab] a(?!$)'
+<  bab bcca bb
+< aba  c  c
+<  a ccba
+? 1
+
+== fuzz 152: -oxP ^ {2}?b{1,}\w|[[:alpha:]](?:[a-c][\d_]|\D{1,}bb){2}$
+$ grep -oxP '^ {2}?b{1,}\w|[[:alpha:]](?:[a-c][\d_]|\D{1,}bb){2}$'
+< a b ab  acc bb
+< a bbb b
+<   ba ca
+? 1
+
+== fuzz 153: -vP (?<!ab|a)(b+?)
+$ grep -vP '(?<!ab|a)(b+?)'
+< bbac ab ab bbb
+< abccbac
+<  
+>  
+
+== fuzz 154: -oP \b(?:(?i: [ab]{1,}(a)+?){2})
+$ grep -oP '\b(?:(?i: [ab]{1,}(a)+?){2})'
+< ac  ba ba
+< acbaabab baa  
+< babaa 
+? 1
+
+== fuzz 155: -cP (?:a{2}?(?:\s{2})*|(?:a{0,2})*a+(ba)){0,2}? {1,2}$
+$ grep -cP '(?:a{2}?(?:\s{2})*|(?:a{0,2})*a+(ba)){0,2}? {1,2}$'
+< ab ab a bab
+< bbaba  b ca  
+<   
+> 2
+
+== fuzz 156: -oiP \b(([ab]+?){2}(?: |a {2}?)*b+?)a{1,2}?(?!.*b)
+$ grep -oiP '\b(([ab]+?){2}(?: |a {2}?)*b+?)a{1,2}?(?!.*b)'
+< a   bb  a 
+<     abb
+< a a bcb 
+? 1
+
+== fuzz 157: -owP (?<!ab|a)(?:( |ab|b+( {1,}?a|b)){1,2}a(\w?  {2})*)
+$ grep -owP '(?<!ab|a)(?:( |ab|b+( {1,}?a|b)){1,2}a(\w?  {2})*)'
+<  b abcabcbba
+<  aba baba 
+<  abca aaab
+>  aba
+
+== fuzz 158: -vP (a|b|ab)*\1\s{0,2}[^ab1]{1,} |((b{0,2}|a{2}?a){1,2}?([\d_]{0,2}?|\Wa{1,2}|b)+)*(( +b{1,}|a{2}[\d_]{0,2}?)ba{1,}|(?:b{0,2}?){0,2}?(?:b|b*)|(\Sa)\w\s){0,2}?(a*\s|a{1,}){1,}(?!a)
+$ grep -vP '(a|b|ab)*\1\s{0,2}[^ab1]{1,} |((b{0,2}|a{2}?a){1,2}?([\d_]{0,2}?|\Wa{1,2}|b)+)*(( +b{1,}|a{2}[\d_]{0,2}?)ba{1,}|(?:b{0,2}?){0,2}?(?:b|b*)|(\Sa)\w\s){0,2}?(a*\s|a{1,}){1,}(?!a)'
+< abbcaa ca aa
+< b bcba cb b ab
+< ab bbb ba  bc
+? 1
+
+== fuzz 159: -vP (?:((?:a{0,2}a){1,} (bb){0,2}){0,2}?( {0,2}(?i: +?))*)
+$ grep -vP '(?:((?:a{0,2}a){1,} (bb){0,2}){0,2}?( {0,2}(?i: +?))*)'
+< aaabb
+< ac   a
+< ca  cab a
+? 1
+
+== fuzz 160: -owP (?<=a)(a\S{2}?|bb{2}(ab{0,2}|\S)+?){1,}a|\W+(?:b(?i:ab{0,2}?)*?)\b
+$ grep -owP '(?<=a)(a\S{2}?|bb{2}(ab{0,2}|\S)+?){1,}a|\W+(?:b(?i:ab{0,2}?)*?)\b'
+< c abacca
+< ca  caaaa 
+<  aac  bacccaaa
+? 1
+
+== fuzz 161: -vP (?:(( {1,2}\S+|a[^ab1]{1,2}) a|b(a|b+|a{0,2}a{2})a)*[^a])(?!$)
+$ grep -vP '(?:(( {1,2}\S+|a[^ab1]{1,2}) a|b(a|b+|a{0,2}a{2})a)*[^a])(?!$)'
+< ca  aa bac
+< baababcab aa ab
+<  a aababcb 
+? 1
+
+== fuzz 162: -oiP (a|b|ab)\1\S(a){2}?
+$ grep -oiP '(a|b|ab)\1\S(a){2}?'
+< bbac bbc
+<  cab bc cabc  c
+< ab bcb
+? 1
+
+== fuzz 163: -cP (?:[[:alpha:]]|(.{1,2}|b +)?)b{2}|(?:b+(?:[\d_]|[[:alpha:]])|(a+?\W+|a{0,2}b{1,})(a{1,}|b{0,2}){2}?| *a??)$
+$ grep -cP '(?:[[:alpha:]]|(.{1,2}|b +)?)b{2}|(?:b+(?:[\d_]|[[:alpha:]])|(a+?\W+|a{0,2}b{1,})(a{1,}|b{0,2}){2}?| *a??)$'
+< bba
+<
+< a a
+> 3
+
+== fuzz 164: -oiP (a|b|ab)\1b{1,}?|(?:a(?: |a{0,2})){2}?[^a]{0,2}[\d_](?=b)
+$ grep -oiP '(a|b|ab)\1b{1,}?|(?:a(?: |a{0,2})){2}?[^a]{0,2}[\d_](?=b)'
+< bbabbaacaaab b  
+< bc bbaccb aacabc
+< abbaaababc
+> aab
+> aab
+
+== fuzz 165: -oxP (?<!^)(?:(a|b|ab)\1a*\S{2}| {1,}?(\D??(?:bb|.{1,}a)| {0,2}){1,} )
+$ grep -oxP '(?<!^)(?:(a|b|ab)\1a*\S{2}| {1,}?(\D??(?:bb|.{1,}a)| {0,2}){1,} )'
+< aaa
+<
+< abaac bca  a
+? 1
+
+== fuzz 166: -obP (?i)(?:( {2}b |(aa{2}){2}){1,2}a{1,2}|((a)){1,}?)(?=.*b)
+$ grep -obP '(?i)(?:( {2}b |(aa{2}){2}){1,2}a{1,2}|((a)){1,}?)(?=.*b)'
+<  c ccaac b cab 
+< aaaba b
+< cac aaa ac  a
+> 5:a
+> 6:a
+> 12:a
+> 16:a
+> 17:a
+> 18:a
+> 20:a
+
+== fuzz 167: -oxP (?:\w{1,}| (?:b(?i:b+?a{1,})))
+$ grep -oxP '(?:\w{1,}| (?:b(?i:b+?a{1,})))'
+<  b ba a aaabbbaa
+< ca
+<  a
+> ca
+
+== fuzz 168: -oP (?i)(a|b|ab)b\1[[:alpha:]](a*(?:b{0,2}?){1,}?(a{2}?a)|a(?:a??a|b)*|([^a]?|a{1,}?))
+$ grep -oP '(?i)(a|b|ab)b\1[[:alpha:]](a*(?:b{0,2}?){1,}?(a{2}?a)|a(?:a??a|b)*|([^a]?|a{1,}?))'
+< c bbbca aab b 
+< bc bca  ab cbbb 
+<  a 
+> bbbca
+
+== fuzz 169: -obP (?<!^)(?:(\W{1,}?(?:b?|[\d_]{1,2}[a-c]*?){1,}([a-c]b|[^ab1]{0,2}a*|\W?))[ab]{0,2}?a)
+$ grep -obP '(?<!^)(?:(\W{1,}?(?:b?|[\d_]{1,2}[a-c]*?){1,}([a-c]b|[^ab1]{0,2}a*|\W?))[ab]{0,2}?a)'
+< ac bb  caacbaa
+<   aacbbb    b b
+< b bbca bca ac ab
+> 5:  caa
+> 16: aa
+> 32: bbca
+> 37: bca
+> 41: a
+> 44: a
+
+== fuzz 170: -cP (a|b|ab)\1?b[a-c]{1,}|(?:a{1,2}(a|bb{2})|( ?|b?)+)\D\S{1,2}?|(?:\W{1,2})?((a?|b*){1,2}\W{1,2}? |(?:\D?b|a*\S)){1,2}[^a]?
+$ grep -cP '(a|b|ab)\1?b[a-c]{1,}|(?:a{1,2}(a|bb{2})|( ?|b?)+)\D\S{1,2}?|(?:\W{1,2})?((a?|b*){1,2}\W{1,2}? |(?:\D?b|a*\S)){1,2}[^a]?'
+<  abbbbaa
+< cb b a a   
+<  baccbabac
+> 3
+
+== fuzz 171: -oP (a|b|ab)\1?([^ab1](a[^a]*?){0,2}a){0,2}?b{0,2}?
+$ grep -oP '(a|b|ab)\1?([^ab1](a[^a]*?){0,2}a){0,2}?b{0,2}?'
+<
+<
+<  cbcabcbacbabbaa
+> b
+> a
+> b
+> b
+> a
+> b
+> a
+> bb
+> aa
+
+== fuzz 172: -cP (?<!^)(?:(?:(?:b)+|(?:a ??))*)
+$ grep -cP '(?<!^)(?:(?:(?:b)+|(?:a ??))*)'
+<  a ca abb
+<  ba bb  ba cbc c
+< b  bc cacbaca
+> 3
+
+== fuzz 173: -onP (a|b|ab)b\1a{2}?
+$ grep -onP '(a|b|ab)b\1a{2}?'
+< b
+< babbb   a ab b
+< aa  a babba  
+? 1
+
+== fuzz 174: -P (?<!ab|a)(\D|(a+?a{2}|b??)(b*[^a]|[^ab1]??|a)*?|aaa*)*((?:a){1,}?|a?[^ab1]??(?:b ){2}|[a-c]b\D{1,2}){1,}(?i:(\d+a))
+$ grep -P '(?<!ab|a)(\D|(a+?a{2}|b??)(b*[^a]|[^ab1]??|a)*?|aaa*)*((?:a){1,}?|a?[^ab1]??(?:b ){2}|[a-c]b\D{1,2}){1,}(?i:(\d+a))'
+< ab
+<  
+<   a b  ca b 
+? 2
+!
+
+== fuzz 175: -vP (?<=\b)(?:[[:alpha:]]+?a{2}|a)
+$ grep -vP '(?<=\b)(?:[[:alpha:]]+?a{2}|a)'
+< ab b  aaa ac
+< bb  b   bcab
+< cc b
+> bb  b   bcab
+> cc b
+
+== fuzz 176: -oP (a|b|ab)\1?a((?:a??\d|a|b){0,2}?)?( *?a){1,2}(?!$)
+$ grep -oP '(a|b|ab)\1?a((?:a??\d|a|b){0,2}?)?( *?a){1,2}(?!$)'
+< b bbbaaabb bbbac
+< c  
+<  a bb b  bc
+> bbaaa
+
+== fuzz 177: -oxP (?:a(?:a{0,2}){2}a)
+$ grep -oxP '(?:a(?:a{0,2}){2}a)'
+< aab bbcb
+< bb 
+< bcb
+? 1
+
+== fuzz 178: -oP (?:b{2})$
+$ grep -oP '(?:b{2})$'
+< aa
+<  c bbca ac
+< a c bb abb aba a
+? 1
+
+== fuzz 179: -P (?<!^)[\d_]?$
+$ grep -P '(?<!^)[\d_]?$'
+< b abac
+< acbb abaaa c
+< a 
+> b abac
+> acbb abaaa c
+> a 
+
+== fuzz 180: -vP (?<=a{1,2})a| {2}([[:alpha:]]+?)$
+$ grep -vP '(?<=a{1,2})a| {2}([[:alpha:]]+?)$'
+<   aaacaa
+< caa
+< cbbbbbba ba
+> cbbbbbba ba
+
+== fuzz 181: -oP (?:b+ {2})
+$ grep -oP '(?:b+ {2})'
+<    c  c
+<  caaa ccbb
+< a baab ca  aca
+? 1
+
+== fuzz 182: -owP (?:(?: {2})(?:ba{1,2}|(a{1,}){2}?\D)*|a{0,2}([a-c](?:a|\w{1,}\S|b+?){2}?b|(\Da|a){0,2}?)|((a\d|a?? ){2}b{1,2})b*a)\b
+$ grep -owP '(?:(?: {2})(?:ba{1,2}|(a{1,}){2}?\D)*|a{0,2}([a-c](?:a|\w{1,}\S|b+?){2}?b|(\Da|a){0,2}?)|((a\d|a?? ){2}b{1,2})b*a)\b'
+< aa ca
+<      b  aa a
+< bc   acbbab 
+> aa
+> ca
+>  aa
+> a
+> acbbab
+
+== fuzz 183: -owP b{1,}\s{0,2}
+$ grep -owP 'b{1,}\s{0,2}'
+< bbabc
+<   abab
+< ba  acaa
+? 1
+
+== fuzz 184: -vP (?:a{1,}[^ab1]|a?)(?!$)
+$ grep -vP '(?:a{1,}[^ab1]|a?)(?!$)'
+< b bcc b
+< c     bab
+< ba b bcba b
+? 1
+
+== fuzz 185: -oP ^ {0,2}|[[:alpha:]]{1,2} +|[^ab1]{1,}a
+$ grep -oP '^ {0,2}|[[:alpha:]]{1,2} +|[^ab1]{1,}a'
+<  a  baba 
+< aaa
+<
+>  
+> a  
+> ba 
+
+== fuzz 186: -oiP (?i)(a|b|ab)\1[ab]*|(?:(?:b|ab|\W){1,}a(a|b{0,2} {1,2})|\W\S{0,2}?)*a(?=b)
+$ grep -oiP '(?i)(a|b|ab)\1[ab]*|(?:(?:b|ab|\W){1,}a(a|b{0,2} {1,2})|\W\S{0,2}?)*a(?=b)'
+< bbbaa cabbb cab
+< cb  a
+< bcac
+> bbbaa
+>  ca
+> bbb
+>  ca
+
+== fuzz 187: -oP (?<=a)(?:a)
+$ grep -oP '(?<=a)(?:a)'
+< caa aaababa
+< baa bac b aac
+<   bab abc  bbb
+> a
+> a
+> a
+> a
+> a
+
+== fuzz 188: -onP \b(?:\d[^ab1]a|(a|bb{0,2}?|\D*?){0,2}a*?(?:[\d_]b|(b*a+|a{0,2} )|a )|\w[\d_]a)(?=b)
+$ grep -onP '\b(?:\d[^ab1]a|(a|bb{0,2}?|\D*?){0,2}a*?(?:[\d_]b|(b*a+|a{0,2} )|a )|\w[\d_]a)(?=b)'
+<  b b a abccacabb
+< aaab   cca bc
+< aa c a aabaa 
+> 1:b 
+> 1:b a a
+> 2:aaa
+> 2:   cca 
+> 3:aa c a aa
+
+== fuzz 189: -vP (?<!b)a{1,2}a{1,}|(?:a(a{2}| {0,2}?){1,2}?(?:a| ))[\d_]?|[[:alpha:]]{1,2}?
+$ grep -vP '(?<!b)a{1,2}a{1,}|(?:a(a{2}| {0,2}?){1,2}?(?:a| ))[\d_]?|[[:alpha:]]{1,2}?'
+< a a b  a  c
+< ca b   b
+< a  baac  bb b 
+? 1
+
+== fuzz 190: -obP (?i)(a|b|ab)b\1a{2}?[[:alpha:]]\S|a\b
+$ grep -obP '(?i)(a|b|ab)b\1a{2}?[[:alpha:]]\S|a\b'
+< ab a cba a
+< bacbabbcca aba 
+< b  b 
+> 3:a
+> 7:a
+> 9:a
+> 20:a
+> 24:a
+
+== fuzz 191: -cP .{1,}b*
+$ grep -cP '.{1,}b*'
+<
+<  b
+<
+> 1
+
+== fuzz 192: -oP a?|a
+$ grep -oP 'a?|a'
+< c ca
+< ab aba
+< b
+> a
+> a
+> a
+> a
+
+== fuzz 193: -oP (?:b{1,2})(?!$)
+$ grep -oP '(?:b{1,2})(?!$)'
+<   bc
+<
+<
+> b
+
+== fuzz 194: -cP (?:(?:b){2}b?|a??(a[[:alpha:]]{1,}?))$
+$ grep -cP '(?:(?:b){2}b?|a??(a[[:alpha:]]{1,}?))$'
+<
+< ba  a cc aa b 
+<  a
+> 0
+? 1
+
+== fuzz 195: -obP (?<!ab|a)(?:b)
+$ grep -obP '(?<!ab|a)(?:b)'
+<  abababa
+<    baacacb baaa
+< ca aab
+> 12:b
+> 18:b
+> 20:b
+
+== fuzz 196: -cP (?i)(a|b|ab)\1a(?:\W{0,2}b*?)*?$
+$ grep -cP '(?i)(a|b|ab)\1a(?:\W{0,2}b*?)*?$'
+<   
+<  bbbab  a aac 
+<
+> 0
+? 1
+
+== fuzz 197: -oP (?:((b{1,}?[a-c]{1,2})+(?:\w*|a{1,}b?)b?)??)(?=b)
+$ grep -oP '(?:((b{1,}?[a-c]{1,2})+(?:\w*|a{1,}b?)b?)??)(?=b)'
+<  aca baabb
+< aa
+< a  b
+
+== fuzz 198: -oiP (?:(a|b|ab)\1[\d_]{1,}?ab)(?!a)
+$ grep -oiP '(?:(a|b|ab)\1[\d_]{1,}?ab)(?!a)'
+<  baabbb  b c
+< b
+< bbbc
+? 1
+
+== fuzz 199: -oP (?<=a{1,2})(?:[\d_]{1,2}?a|((?:\d){0,2}? {1,2}|baa{2}){1,})
+$ grep -oP '(?<=a{1,2})(?:[\d_]{1,2}?a|((?:\d){0,2}? {1,2}|baa{2}){1,})'
+< a b c a
+< cbcb b bcac
+< ba   
+>  
+>    
+
+== fuzz 200: -oxP (?<=a)(a|b|ab)b\1a[a-c]{1,}|b
+$ grep -oxP '(?<=a)(a|b|ab)b\1a[a-c]{1,}|b'
+< abacacbcab
+<  b
+< cca
+? 1
+
+== fuzz 201: -onP (?:ab)(?:\W+b)+[^a]{1,}|b((?:b){2}b){1,}(?i:[[:alpha:]]){1,}$
+$ grep -onP '(?:ab)(?:\W+b)+[^a]{1,}|b((?:b){2}b){1,}(?i:[[:alpha:]]){1,}$'
+<  ab bb
+< a  c a 
+< a cabb c aacba 
+> 1:ab bb
+
+== fuzz 202: -obP a{1,2}?(?:(?:a{1,2}|a+ +?|b{1,2}?[ab]?)*)a
+$ grep -obP 'a{1,2}?(?:(?:a{1,2}|a+ +?|b{1,2}?[ab]?)*)a'
+< ba aaa
+< cacac a bcaaac
+< a ca bbbbcac  cc
+> 3:aaa
+> 17:aaa
+
+== fuzz 203: -cP [^a]
+$ grep -cP '[^a]'
+< c cb b ba
+< aab
+<  cca b
+> 3
+
+== fuzz 204: -owP (?:(a|b|ab)b\1[\d_]{0,2}[^a]{1,}[\d_]|a{0,2}( *\D |\w+)*? )
+$ grep -owP '(?:(a|b|ab)b\1[\d_]{0,2}[^a]{1,}[\d_]|a{0,2}( *\D |\w+)*? )'
+<  b ab
+<  a  cac b aaa
+< abbc bca bbabc
+> a 
+
+== fuzz 205: -owP (?:(a|b|ab)\1(.*?aa|( {0,2}?[^ab1]|b* |a)|b)(aa{2}?)|a+)
+$ grep -owP '(?:(a|b|ab)\1(.*?aa|( {0,2}?[^ab1]|b* |a)|b)(aa{2}?)|a+)'
+<  a   babbabcb
+< aaba ac 
+<
+> a
+
+== fuzz 206: -P (?i)(?:[\d_].[[:alpha:]]*)(?!.*b)
+$ grep -P '(?i)(?:[\d_].[[:alpha:]]*)(?!.*b)'
+<  bc
+< bb
+<    a bacb   
+? 1
+
+== fuzz 207: -cP (?:(a|b|ab)\1 |(b{1,2}|(a{0,2}?)(a+b|\s{0,2} ).|(\d{2}a{1,2}){0,2}b\w*){1,}?)(?!.*b)
+$ grep -cP '(?:(a|b|ab)\1 |(b{1,2}|(a{0,2}?)(a+b|\s{0,2} ).|(\d{2}a{1,2}){0,2}b\w*){1,}?)(?!.*b)'
+< caa
+< b c ba
+< c b  a acc cabc
+> 2
+
+== fuzz 208: -P a{2}| {2}\D\D|(a+(?i: {1,})?)(?!.*b)
+$ grep -P 'a{2}| {2}\D\D|(a+(?i: {1,})?)(?!.*b)'
+< bbab  a
+< abcbac aa  bbaa
+< ca
+> bbab  a
+> abcbac aa  bbaa
+> ca
+
+== fuzz 209: -oxP (?:a*?(?:([^a])|.?(?i:b+b){2})|a{0,2}?\S|((a{1,2}|\W*|b){1,}?|(?:\S?|a){1,}?){2})$
+$ grep -oxP '(?:a*?(?:([^a])|.?(?i:b+b){2})|a{0,2}?\S|((a{1,2}|\W*|b){1,}?|(?:\S?|a){1,}?){2})$'
+< cc bcaa  bb
+< acc
+< ab a b abcaaa 
+> acc
+
+== fuzz 210: -onP (?:b|b*?|(b|[[:alpha:]]|ab*)+?){2}|a{1,}?(?:b+|(b|\s\D){2}){1,2}?
+$ grep -onP '(?:b|b*?|(b|[[:alpha:]]|ab*)+?){2}|a{1,}?(?:b+|(b|\s\D){2}){1,2}?'
+< a c
+< cbcb  b
+< a
+> 2:b
+> 2:b
+> 2:b
+
+== fuzz 211: -cP (?:(a|b|ab)*\1a{2}(?: .{1,2}?)??b??|[^ab1]{0,2}?)
+$ grep -cP '(?:(a|b|ab)*\1a{2}(?: .{1,2}?)??b??|[^ab1]{0,2}?)'
+<
+<
+< baba  acca ababb
+> 3
+
+== fuzz 212: -vP (?<!b)b{1,2} a|a{0,2}?(?=b)
+$ grep -vP '(?<!b)b{1,2} a|a{0,2}?(?=b)'
+< aabcb  b bc
+<  cb ababcaa bb
+<  bb  a 
+? 1
+
+== fuzz 213: -obP \ba(\w|(?:aa|\D {1,2}){1,2}(?:b{1,})*|(a{1,}[\d_]{0,2})){2}[ab]{1,2}|b[\d_]+|a{0,2}[^a]{2}(a*?|b)
+$ grep -obP '\ba(\w|(?:aa|\D {1,2}){1,2}(?:b{1,})*|(a{1,}[\d_]{0,2})){2}[ab]{1,2}|b[\d_]+|a{0,2}[^a]{2}(a*?|b)'
+<  caa
+< cb c
+< bcab  
+> 0: c
+> 5:cb
+> 7: c
+> 10:bc
+> 12:ab 
+
+== fuzz 214: -oP a+|[ab]??(?: {2}?( ??a?)(b??|\d{2}){2}?)*?|a[a-c]+b
+$ grep -oP 'a+|[ab]??(?: {2}?( ??a?)(b??|\d{2}){2}?)*?|a[a-c]+b'
+<
+< aaabccaa aba
+< ac a b 
+> aaa
+> aa
+> a
+> a
+> a
+> a
+
+== fuzz 215: -P (?<!b)(?i:\S+a{1,}a{2})\S*?(?=b)
+$ grep -P '(?<!b)(?i:\S+a{1,}a{2})\S*?(?=b)'
+< babbbaac  bbb
+< bab bbab
+< abb  b
+? 1
+
+== fuzz 216: -owP (?:(a|b|ab)*\1 [ab]??.{2}?)\b
+$ grep -owP '(?:(a|b|ab)*\1 [ab]??.{2}?)\b'
+< aabac b
+< bbaabbc bbacbbbc
+< b  bc 
+? 1
+
+== fuzz 217: -onP  {1,2}?$
+$ grep -onP ' {1,2}?$'
+< ba 
+< bbbca a aaa a
+< abab ccaabab
+> 1: 
+
+== fuzz 218: -owP \b(?:b+?|b{1,2}b*a{0,2})
+$ grep -owP '\b(?:b+?|b{1,2}b*a{0,2})'
+< abbabb ab a bbac
+< acbc aa   aa
+< ba acabccacbc
+> ba
+
+== fuzz 219: -cP a
+$ grep -cP 'a'
+<   babb  c 
+<   
+< aab cbaa
+> 2
+
+== fuzz 220: -oP (?<=^)(\W*(?:a{1,}?|a+.{2}?){0,2}| )\D|[^ab1]*a?(?:(?:[[:alpha:]] |.)a+?a| a{0,2}| )
+$ grep -oP '(?<=^)(\W*(?:a{1,}?|a+.{2}?){0,2}| )\D|[^ab1]*a?(?:(?:[[:alpha:]] |.)a+?a| a{0,2}| )'
+< aabbcbccbbaba c
+<
+<    b
+> aab
+> a 
+>    b
+
+== fuzz 221: -oxP (?<=a{1,2})(?:\S{2}(a{1,2}\S{0,2}a|(?:a{1,}|bb){1,}\da)*|[ab]?)
+$ grep -oxP '(?<=a{1,2})(?:\S{2}(a{1,2}\S{0,2}a|(?:a{1,}|bb){1,}\da)*|[ab]?)'
+< a bca aabababba
+<   a aac c
+<
+? 1
+
+== fuzz 222: -vP (?<=\b)(a|b|ab)\1?a*(?:bb)\b
+$ grep -vP '(?<=\b)(a|b|ab)\1?a*(?:bb)\b'
+< bac b
+< b  ccb
+< abaaac
+> bac b
+> b  ccb
+> abaaac
+
+== fuzz 223: -oP [a-c]|a[^ab1](?: a|[^ab1]{0,2}?(?:b|a*?)a{2}?|b ){2}
+$ grep -oP '[a-c]|a[^ab1](?: a|[^ab1]{0,2}?(?:b|a*?)a{2}?|b ){2}'
+< b ca abcab aab
+< aa 
+< a b abc b
+> b
+> c
+> a
+> a
+> b
+> c
+> a
+> b
+> a
+> a
+> b
+> a
+> a
+> a
+> b
+> a
+> b
+> c
+> b
+
+== fuzz 224: -onP (?:(?:[\d_]*|a[ab]{0,2}|(a{2}|a{0,2}a*?)?[^ab1]{1,}?)+?(?i:a?)+(?:(?:aa*?)+?a+b?|b{2}|b)??|[a-c](?i:a+?))
+$ grep -onP '(?:(?:[\d_]*|a[ab]{0,2}|(a{2}|a{0,2}a*?)?[^ab1]{1,}?)+?(?i:a?)+(?:(?:aa*?)+?a+b?|b{2}|b)??|[a-c](?i:a+?))'
+<  ba bbc ca a  a 
+< a ab   bb aa cac
+< bac  caab
+> 1:a
+> 1:a
+> 1:a
+> 1:a
+> 2:a
+> 2:a
+> 2:aa
+> 2:a
+> 3:a
+> 3:aa
+
+== fuzz 225: -cP ((?:\S{2}|\s)+b{1,}?|b{2})a(?i:b){1,2}
+$ grep -cP '((?:\S{2}|\s)+b{1,}?|b{2})a(?i:b){1,2}'
+< bb
+<   b
+< ccacb a   
+> 0
+? 1
+
+== fuzz 226: -obP (?: {1,}a{1,}[[:alpha:]]|a|a?a{2}\s{1,}?)
+$ grep -obP '(?: {1,}a{1,}[[:alpha:]]|a|a?a{2}\s{1,}?)'
+< bbab 
+< ba  
+< a  acabbab ca  
+> 2:a
+> 7:a
+> 11:a
+> 12:  ac
+> 16:a
+> 19:a
+> 23:a
+
+== fuzz 227: -oxP ^(?:b[ab]*|(\w{1,}|a{2}){0,2}(a{2}( {2}b*|a|\D{1,2})a|a[\d_]b{0,2})(b|a{1,})?|a?)
+$ grep -oxP '^(?:b[ab]*|(\w{1,}|a{2}){0,2}(a{2}( {2}b*|a|\D{1,2})a|a[\d_]b{0,2})(b|a{1,})?|a?)'
+<
+<   bac  bb  aba a
+< aa bc
+
+== fuzz 228: -cP (?:\S{1,}|a{0,2}? |a{0,2}( )+)(?:b)|((?:a )(b{0,2}[a-c]| )(?i:b+)|(  |[[:alpha:]]??b{1,2}|[ab])|a{1,}(?: + {1,}|\W| ))(?:[ab]bb)*(?:a{1,2}? ?|a+b|(?:[a-c]{1,}?)[\d_])$
+$ grep -cP '(?:\S{1,}|a{0,2}? |a{0,2}( )+)(?:b)|((?:a )(b{0,2}[a-c]| )(?i:b+)|(  |[[:alpha:]]??b{1,2}|[ab])|a{1,}(?: + {1,}|\W| ))(?:[ab]bb)*(?:a{1,2}? ?|a+b|(?:[a-c]{1,}?)[\d_])$'
+< caa
+<  ac bb a   
+< aababab ab
+> 3
+
+== fuzz 229: -onP  a{2}(?:b{0,2}){1,}|(?:[a-c]|b{1,}.{0,2}|(?i:[^ab1])*?b??a+?)*(?=.*b)
+$ grep -onP ' a{2}(?:b{0,2}){1,}|(?:[a-c]|b{1,}.{0,2}|(?i:[^ab1])*?b??a+?)*(?=.*b)'
+<   
+< aabcaca
+< b cabcac acac
+> 2:aa
+> 3:b ca
+
+== fuzz 230: -P (?:(a|b|ab)\1(?:[^a]a*?)*)(?!a)
+$ grep -P '(?:(a|b|ab)\1(?:[^a]a*?)*)(?!a)'
+< baba aa  
+< b aaaa
+< bc 
+> baba aa  
+> b aaaa
+
+== fuzz 231: -oP (?:(a|b|ab)*\1((a)b\W*)?b\W|\w+[^a])
+$ grep -oP '(?:(a|b|ab)*\1((a)b\W*)?b\W|\w+[^a])'
+<  c a baa
+<  bcbaca
+<  b b ba
+> c 
+> a 
+> bcbac
+> b 
+> b 
+
+== fuzz 232: -oP (?:a {2})(?=.*b)
+$ grep -oP '(?:a {2})(?=.*b)'
+<
+< bbaa babaaaba
+<  bca a b baa a
+? 1
+
+== fuzz 233: -oxP ^(a|b|ab)*\1(?:b*|\s+a??\S){1,2} {1,}a{1,}|((?i:aa) {1,}[[:alpha:]]?|[ab]*|[^ab1]{2}(?:a {0,2}| {0,2} {1,2})??)|\d*a+((?:b))
+$ grep -oxP '^(a|b|ab)*\1(?:b*|\s+a??\S){1,2} {1,}a{1,}|((?i:aa) {1,}[[:alpha:]]?|[ab]*|[^ab1]{2}(?:a {0,2}| {0,2} {1,2})??)|\d*a+((?:b))'
+< a bacaab baa b
+<  ccbac
+< bbb abaacbb bbc
+? 1
+
+== fuzz 234: -P \b(?:.)\b
+$ grep -P '\b(?:.)\b'
+<
+< ababaabbaaac bab
+<  abbb
+> ababaabbaaac bab
+
+== fuzz 235: -P (?<=a{1,2})(a|b|ab)\1?a*?|[[:alpha:]]{0,2}?(?:b??(\s+?| ){1,}?\d??|b| *\w{0,2}?)
+$ grep -P '(?<=a{1,2})(a|b|ab)\1?a*?|[[:alpha:]]{0,2}?(?:b??(\s+?| ){1,}?\d??|b| *\w{0,2}?)'
+<  babbb  b 
+<  abbaba  
+< c b
+>  babbb  b 
+>  abbaba  
+> c b
+
+== fuzz 236: -oiP (?<=^)(?:\wb([[:alpha:]](?i:a{2}){2}a*)|b{1,}\S{2}?|b?b*?)
+$ grep -oiP '(?<=^)(?:\wb([[:alpha:]](?i:a{2}){2}a*)|b{1,}\S{2}?|b?b*?)'
+< baab
+< a b b
+< bbbab 
+> baa
+> bbbab
+
+== fuzz 237: -oxP (?i)(?:\S(\S{1,2}\W[ab]|\d{0,2}?){1,} |  *?a)
+$ grep -oxP '(?i)(?:\S(\S{1,2}\W[ab]|\d{0,2}?){1,} |  *?a)'
+< baaaba aa  
+< bbbb 
+< bab aac
+? 1
+
+== fuzz 238: -P ^(?:bbb*|a{2}?b??b)
+$ grep -P '^(?:bbb*|a{2}?b??b)'
+< c ab bbaa
+< ab bcabba   abb
+< a b bb
+? 1
+
+== fuzz 239: -onP b |a+a?
+$ grep -onP 'b |a+a?'
+< aab ba ab aa
+<  bbaa
+< ab bac acb
+> 1:aa
+> 1:b 
+> 1:a
+> 1:a
+> 1:b 
+> 1:aa
+> 2:aa
+> 3:a
+> 3:b 
+> 3:a
+> 3:a
+
+== fuzz 240: -onP (?<=a{1,2})(?: )|(?:b{1,2}[\d_]{2}?)\D{1,}?[ab]*
+$ grep -onP '(?<=a{1,2})(?: )|(?:b{1,2}[\d_]{2}?)\D{1,}?[ab]*'
+< aca bbbb aaaa a
+< baa ac a
+< a cb a ccba caa
+> 1: 
+> 1: 
+> 2: 
+> 3: 
+> 3: 
+> 3: 
+
+== fuzz 241: -oxP (?<=^)(?:.a)[[:alpha:]]+?\D+?|b{1,}
+$ grep -oxP '(?<=^)(?:.a)[[:alpha:]]+?\D+?|b{1,}'
+< c b ab b cba bb
+< abcbab aa cbaba
+<
+? 1
+
+== fuzz 242: -P [\d_] {1,2}.
+$ grep -P '[\d_] {1,2}.'
+< bbba
+<  cb b
+< aa
+? 1
+
+== fuzz 243: -obP (?:b+?)
+$ grep -obP '(?:b+?)'
+< bbaba  aa
+<
+<  a aa a  b c b
+> 0:b
+> 1:b
+> 3:b
+> 20:b
+> 24:b
+
+== fuzz 244: -oxP a{1,2}b|((?:\W{1,2}b{0,2}?|a)+|( a{2}|\s*b)??)(a+a*|\D+?[\d_](a\d|a?))(?=$)
+$ grep -oxP 'a{1,2}b|((?:\W{1,2}b{0,2}?|a)+|( a{2}|\s*b)??)(a+a*|\D+?[\d_](a\d|a?))(?=$)'
+< cccc 
+<  cb  
+< bbaccbab
+? 1
+
+== fuzz 245: -oiP ^(a|b|ab)\1?([a-c]a|a\d(?:[ab]{1,2}|[^ab1][\d_]{2}?))??(?:(a{1,}b*)\d{1,}|[\d_]?){2}|\W?a{2}(?=b)
+$ grep -oiP '^(a|b|ab)\1?([a-c]a|a\d(?:[ab]{1,2}|[^ab1][\d_]{2}?))??(?:(a{1,}b*)\d{1,}|[\d_]?){2}|\W?a{2}(?=b)'
+< aaa
+<  aab a 
+< ccac a a
+> aa
+>  aa
+
+== fuzz 246: -oxP (?:[\d_])
+$ grep -oxP '(?:[\d_])'
+< b  ba
+< aa ba  bb 
+<  acbc
+? 1
+
+== fuzz 247: -P ^(?:(?:[a-c]{1,2}?a){1,}(a+?\D{1,}?(a{1,2}a){1,}|.[^a]{1,}){0,2}?(([\d_]?)*)*|[ab](ab\D|a{1,2}?b( {2}){1,}))
+$ grep -P '^(?:(?:[a-c]{1,2}?a){1,}(a+?\D{1,}?(a{1,2}a){1,}|.[^a]{1,}){0,2}?(([\d_]?)*)*|[ab](ab\D|a{1,2}?b( {2}){1,}))'
+< caa b 
+< ab b
+< aaaacac bcac 
+> caa b 
+> aaaacac bcac 
+
+== fuzz 248: -cP \b(a|b|ab)\1 {2}(a|[^ab1]+)
+$ grep -cP '\b(a|b|ab)\1 {2}(a|[^ab1]+)'
+<  a ab  c
+<
+<  c b
+> 0
+? 1
+
+== fuzz 249: -oiP (\s{1,}(a*\W{1,2}?)(a?a{0,2}|a{0,2}))+?\w{0,2}|[[:alpha:]]
+$ grep -oiP '(\s{1,}(a*\W{1,2}?)(a?a{0,2}|a{0,2}))+?\w{0,2}|[[:alpha:]]'
+< bcaab
+< aaba 
+<  caaa
+> b
+> c
+> a
+> a
+> b
+> a
+> a
+> b
+> a
+> c
+> a
+> a
+> a
+
+== fuzz 250: -oiP (a|b|ab)\1 b\W{1,2}?
+$ grep -oiP '(a|b|ab)\1 b\W{1,2}?'
+< bab bababba caa
+< ba cbcc c 
+< aacacacaaacabbba
+? 1
+
+== fuzz 251: -oxP (?:(a|b|ab)b\1a+|b{1,}[\d_]a??)
+$ grep -oxP '(?:(a|b|ab)b\1a+|b{1,}[\d_]a??)'
+< b   b ca  
+< c aaaaa abb aabb
+<  bbb 
+? 1
+
+== fuzz 252: -oiP (?:(?i:bb)(?i:( *?|b{1,2}[^a]){2}(?i:b)??(?: |a{2}|.b+)?){1,}?(?:a{1,2}|b+a?|a{1,}(a{1,}?|b{1,2}))+?)
+$ grep -oiP '(?:(?i:bb)(?i:( *?|b{1,2}[^a]){2}(?i:b)??(?: |a{2}|.b+)?){1,}?(?:a{1,2}|b+a?|a{1,}(a{1,}?|b{1,2}))+?)'
+< ccbaaa bbbc 
+<  baa a baaca  ac
+<  aba
+> bbb
+
+== fuzz 253: -oP (?:a??)
+$ grep -oP '(?:a??)'
+< c c
+<  ab a a b b cbbb
+< aacb 
+
+== fuzz 254: -cP (?<!b)(?:(a|b|ab)*\1\d|aab)(?=a|b)
+$ grep -cP '(?<!b)(?:(a|b|ab)*\1\d|aab)(?=a|b)'
+<  b   babc  ba bb
+< cab bb   b
+< ab   cb
+> 0
+? 1
+
+== fuzz 255: -oP (?: ??|a{1,}?(b[^ab1]*?|[^ab1]+|([a-c]{0,2}?|\D{1,2}a{1,}|b )){0,2})\b
+$ grep -oP '(?: ??|a{1,}?(b[^ab1]*?|[^ab1]+|([a-c]{0,2}?|\D{1,2}a{1,}|b )){0,2})\b'
+< acaa
+< babab
+< caca cab
+> aa
+> abab
+> aca
+> ab
+
+== fuzz 256: -cP (a|b|ab)\1?(b{2} *?a+|([^a]+?b*)*)|a{2} {2}(?!$)
+$ grep -cP '(a|b|ab)\1?(b{2} *?a+|([^a]+?b*)*)|a{2} {2}(?!$)'
+< c b ccabbacbbaa
+< bbbcb aca
+<
+> 2
+
+== fuzz 257: -owP (?: *?|a{1,2}((?:a\S{2})a){1,}|(?:(a *) +?))
+$ grep -owP '(?: *?|a{1,2}((?:a\S{2})a){1,}|(?:(a *) +?))'
+< ca  
+<    c acaa
+< abbaca caabbac
+
+== fuzz 258: -P \b(?:a[ab]|a*a\w{2})
+$ grep -P '\b(?:a[ab]|a*a\w{2})'
+< a b bb   c aaa
+<  b  cccbcb a 
+<  aaaa  c
+> a b bb   c aaa
+>  aaaa  c
+
+== fuzz 259: -obP (?:\D{0,2})(?=.*b)
+$ grep -obP '(?:\D{0,2})(?=.*b)'
+< acba b 
+< c aaaa
+< ab ab ba b ab
+> 0:ac
+> 2:ba
+> 4: 
+> 15:ab
+> 17: a
+> 19:b 
+> 21:ba
+> 23: b
+> 25: a
+
+== fuzz 260: -obP (a|b|ab)\1?(( |a{1,}?)b{1,2}|(b{1,2}|[a-c]{2}a+)[[:alpha:]]*?|[\d_]{1,}?){1,}((\d) .|(a|a)+?|a(a+? ){1,}a)[^ab1]|\s\b
+$ grep -obP '(a|b|ab)\1?(( |a{1,}?)b{1,2}|(b{1,2}|[a-c]{2}a+)[[:alpha:]]*?|[\d_]{1,}?){1,}((\d) .|(a|a)+?|a(a+? ){1,}a)[^ab1]|\s\b'
+<
+<  ba aba
+< baa 
+> 1: 
+> 4: 
+
+== fuzz 261: -P ^(?:(a|b|ab)*\1(\W*|b|(\D{1,}|aa|b{2} +){0,2}a{0,2})*b)
+$ grep -P '^(?:(a|b|ab)*\1(\W*|b|(\D{1,}|aa|b{2} +){0,2}a{0,2})*b)'
+< b
+< ab
+<  
+? 1
+
+== fuzz 262: -cP \bb{0,2}?[[:alpha:]]{1,2}$
+$ grep -cP '\bb{0,2}?[[:alpha:]]{1,2}$'
+< a
+< b
+<  acbbbababbcc ba
+> 3
+
+== fuzz 263: -owP (?:(a|b|ab)*\1 {1,}?|.*\d)
+$ grep -owP '(?:(a|b|ab)*\1 {1,}?|.*\d)'
+< bb   a caac
+< b  
+<  a bacc abb
+> bb 
+
+== fuzz 264: -vP (?<!b)(?:(?:b\S{1,2})[\d_]b|a+\d??)??\d{0,2}[^a]?|a+?a
+$ grep -vP '(?<!b)(?:(?:b\S{1,2})[\d_]b|a+\d??)??\d{0,2}[^a]?|a+?a'
+< ba abba bbab 
+<  bb aca
+<  bca b
+? 1
+
+== fuzz 265: -oiP (?:a)
+$ grep -oiP '(?:a)'
+< a 
+< abaacaac
+< cb ba 
+> a
+> a
+> a
+> a
+> a
+> a
+> a
+
+== fuzz 266: -cP (a|b|ab)*\1(?i: {2}(?:a{2} *|b[\d_]{1,}|b*a{1,}?)(ab){1,2}?)?\b
+$ grep -cP '(a|b|ab)*\1(?i: {2}(?:a{2} *|b[\d_]{1,}|b*a{1,}?)(ab){1,2}?)?\b'
+< a a acab ab
+< baacaa  b  
+< a bbbb   aa bbac
+> 2
+
+== fuzz 267: -P (?<!b)a[^ab1]{2}a{1,2}|(?: {2}?b{2}|(a{1,2} |b{1,}|b?\s?)*( {1,}|[\d_]{2}a{1,})b{1,}?|(a){1,2}? .?)??[^a]*?
+$ grep -P '(?<!b)a[^ab1]{2}a{1,2}|(?: {2}?b{2}|(a{1,2} |b{1,}|b?\s?)*( {1,}|[\d_]{2}a{1,})b{1,}?|(a){1,2}? .?)??[^a]*?'
+< bacb a  
+< abbacbbca
+< aabcbb a  aa c
+> bacb a  
+> abbacbbca
+> aabcbb a  aa c
+
+== fuzz 268: -obP (?<!ab|a)(( {1,}?\S{2}|[\d_]{1,}?b)a){0,2}a$
+$ grep -obP '(?<!ab|a)(( {1,}?\S{2}|[\d_]{1,}?b)a){0,2}a$'
+< a bc 
+< cbbabbb aac
+< bbbcbabcbba
+> 28:a
+
+== fuzz 269: -obP (?:(\w+( {1,2}){1,})\s[\d_]{1,}| b?)
+$ grep -obP '(?:(\w+( {1,2}){1,})\s[\d_]{1,}| b?)'
+<  bbabbc bacb 
+< a aa c cabc  bb
+<  babb
+> 0: b
+> 7: b
+> 12: 
+> 15: 
+> 18: 
+> 20: 
+> 25: 
+> 26: b
+> 30: b
+
+== fuzz 270: -oP \b[[:alp\Kha:]]+
+$ grep -oP '\b[[:alp\Kha:]]+'
+< c abba
+< baacaa     aaab
+< ba bcbb   bcc ab
+? 2
+!
+
+== fuzz 271: -oiP (?<=a)(a|b|ab)\1a{1,2}?\S|( {1,2} {2}){0,2} |(?:[^ab1]{1,2}a?|(aa|a{1,}?| )* +?a)?a??(?!a)
+$ grep -oiP '(?<=a)(a|b|ab)\1a{1,2}?\S|( {1,2} {2}){0,2} |(?:[^ab1]{1,2}a?|(aa|a{1,}?| )* +?a)?a??(?!a)'
+< a
+< bacaa
+< bb
+> a
+> a
+> caa
+
+== fuzz 272: -cP (?<!b)a(?:b{1,2}){1,2}(?:(?i:\W{1,}b)*?){1,2}
+$ grep -cP '(?<!b)a(?:b{1,2}){1,2}(?:(?i:\W{1,}b)*?){1,2}'
+< c cbab b cbc
+< aaabababc bab
+<  b 
+> 1
+
+== fuzz 273: -oiP (?:a{0,2}?)\b
+$ grep -oiP '(?:a{0,2}?)\b'
+< ab  cbba
+< abcbb
+< bbab
+> a
+
+== fuzz 274: -vP (?:(a|b|ab)b\1b)$
+$ grep -vP '(?:(a|b|ab)b\1b)$'
+< bacabb bbab
+< a  bb baa a  bab
+< aa  babc
+> bacabb bbab
+> a  bb baa a  bab
+> aa  babc
+
+== fuzz 275: -oiP (?:(a|b|ab)b\1(?i: ??){1,}a|(?:aa|a(b *|a+|\W{0,2})b)(aa{1,2}){1,})
+$ grep -oiP '(?:(a|b|ab)b\1(?i: ??){1,}a|(?:aa|a(b *|a+|\W{0,2})b)(aa{1,2}){1,})'
+<  c  bcb a  a cca
+<  b baaac b  ba 
+<  aaaca  b bba
+? 1
+
+== fuzz 276: -cP (?:(a|b|ab)\1?a\D|((?:a\w{1,2}?)+[[:alpha:]]{1,}b*|a)|(?:baa{2})[ab]{1,}?)(?=b)
+$ grep -cP '(?:(a|b|ab)\1?a\D|((?:a\w{1,2}?)+[[:alpha:]]{1,}b*|a)|(?:baa{2})[ab]{1,}?)(?=b)'
+< cbabbba cb  b
+<
+< baba
+> 2
+
+== fuzz 277: -oiP (?:(a|b|ab)b\1[^a]{0,2}? ??|(a{2}b*?(?:a?| {1,}?b{1,2}){0,2}){0,2}a{1,})
+$ grep -oiP '(?:(a|b|ab)b\1[^a]{0,2}? ??|(a{2}b*?(?:a?| {1,}?b{1,2}){0,2}){0,2}a{1,})'
+< acbba aaababa b
+< b a
+< b
+> a
+> a
+> aaa
+> aba
+> a
+
+== fuzz 278: -oiP ^(a|b|ab)b\1\w{1,}
+$ grep -oiP '^(a|b|ab)b\1\w{1,}'
+<   cac 
+<   ca b    a 
+< ba cb  b
+? 1
+
+== fuzz 279: -oP (a|b|ab)\1?a+(([[:alpha:]]|[^a]){2}?[^a]{0,2}?b)?|a{1,}.
+$ grep -oP '(a|b|ab)\1?a+(([[:alpha:]]|[^a]){2}?[^a]{0,2}?b)?|a{1,}.'
+< c b b c a  aaa c
+< a ababbbab
+< baac bc 
+> a 
+> aaa
+> a 
+> ababbb
+> ab
+> baac b
+
+== fuzz 280: -oiP (?i)(?:a|a*(?:\S+?b){1,2}\w{0,2})
+$ grep -oiP '(?i)(?:a|a*(?:\S+?b){1,2}\w{0,2})'
+<  ca
+<  bbb 
+< b ccc
+> a
+> bbb
+
+== fuzz 281: -obP (a|b|ab)b\1\D{0,2}
+$ grep -obP '(a|b|ab)b\1\D{0,2}'
+< b b bbba b
+< aa ccabaaa
+< ba bca
+> 4:bbba 
+> 16:abaaa
+
+== fuzz 282: -obP \b(?:(b{0,2}?(?:a*b{1,2}?|\Sb|b){1,2}(a{0,2}b){1,2}|a{0,2}?){1,2}?|a {1,2}((a|a{2}b){2}(?: |ba+)??a)|a)
+$ grep -obP '\b(?:(b{0,2}?(?:a*b{1,2}?|\Sb|b){1,2}(a{0,2}b){1,2}|a{0,2}?){1,2}?|a {1,2}((a|a{2}b){2}(?: |ba+)??a)|a)'
+<   aaaa ccbabbb
+< abbbaacc
+<  cc
+> 15:abbb
+
+== fuzz 283: -owP (?:(a|b|ab)b\1[^ab1]??|( |(?: {2}a){0,2}?|[[:alpha:]]{1,}( +|b{1,})a)((?:[^a]{1,2}?b+|\d*a*?){1,}|(b|a{1,}?b|\S{2}){1,2})(?:a+[ab]*a+){1,2}|(?:( a{2}?|a+)[^ab1] ?))$
+$ grep -owP '(?:(a|b|ab)b\1[^ab1]??|( |(?: {2}a){0,2}?|[[:alpha:]]{1,}( +|b{1,})a)((?:[^a]{1,2}?b+|\d*a*?){1,}|(b|a{1,}?b|\S{2}){1,2})(?:a+[ab]*a+){1,2}|(?:( a{2}?|a+)[^ab1] ?))$'
+< bab
+<  c accbcc cab 
+< c  a ba 
+? 1
+
+== fuzz 284: -P ^(a|b|ab)\1?a{1,}(?=.*b)
+$ grep -P '^(a|b|ab)\1?a{1,}(?=.*b)'
+<  ab ba ac
+< bacbaacbbabcacb
+<  a c  bbc baaaa
+> bacbaacbbabcacb
+
+== fuzz 285: -oP (?:a|[^a]{1,}?(a{1,2}?a{1,2}?|[\d_]|(?i:a)(ab*|b[ab]{0,2}| ?a{2})))
+$ grep -oP '(?:a|[^a]{1,}?(a{1,2}?a{1,2}?|[\d_]|(?i:a)(ab*|b[ab]{0,2}| ?a{2})))'
+< abb  acb ca
+< ba  cab 
+< bccb  cb
+> a
+> a
+> a
+> a
+>   cab
+
+== fuzz 286: -oxP (?: *? ?|a){2}[\d_]{0,2}|a?(a{1,}?|[ab]{2} *b)+?((?:b{1,}?|ba)|( {2}|b{1,}b){2}|bb)|\w(ba[[:alpha:]]) {1,}?(?=b)
+$ grep -oxP '(?: *? ?|a){2}[\d_]{0,2}|a?(a{1,}?|[ab]{2} *b)+?((?:b{1,}?|ba)|( {2}|b{1,}b){2}|bb)|\w(ba[[:alpha:]]) {1,}?(?=b)'
+< ba  a  c    
+<  b cab
+< bba  cbb   
+? 1
+
+== fuzz 287: -obP \b(a|b|ab)\1?b\s
+$ grep -obP '\b(a|b|ab)\1?b\s'
+< b  aaaa
+< b a
+<  ba cab bababaca
+? 1
+
+== fuzz 288: -vP ^\w?(a (?i:a+a)|(b??))a|[^ab1]b
+$ grep -vP '^\w?(a (?i:a+a)|(b??))a|[^ab1]b'
+< bc   cba  b a
+< ca
+< abaab
+? 1
+
+== fuzz 289: -obP (?:(a|b|ab)*\1a{0,2}b{2}?)
+$ grep -obP '(?:(a|b|ab)*\1a{0,2}b{2}?)'
+<  caac a 
+< aa
+< b bbaccbbcabc
+? 1
+
+== fuzz 290: -cP (?<!ab|a)(?:(a|b|ab)\1a)(?=$)
+$ grep -cP '(?<!ab|a)(?:(a|b|ab)\1a)(?=$)'
+< a 
+< cba  bc cbb
+< acbbacb
+> 0
+? 1
+
+== fuzz 291: -onP (?:[^a]*a+|\Sa{1,2})$
+$ grep -onP '(?:[^a]*a+|\Sa{1,2})$'
+< b  aaaa  b abba
+< bcabac
+< abba a    b acba
+> 1:bba
+> 3:cba
+
+== fuzz 292: -owP (?:(a|b|ab)b\1.{2}?|a|([\d_]?|\S{1,}b)(?:\W{0,2}?))
+$ grep -owP '(?:(a|b|ab)b\1.{2}?|a|([\d_]?|\S{1,}b)(?:\W{0,2}?))'
+< aa a baa a
+< a b ba    a ca
+< b cabcaa caba
+> a
+> a
+> a
+> a
+
+== fuzz 293: -oiP ^\s+?b{1,2}[a-c]|(?i:b)(?i:[^ab1]{1,2}?){1,}
+$ grep -oiP '^\s+?b{1,2}[a-c]|(?i:b)(?i:[^ab1]{1,2}?){1,}'
+<  aacab aac b aaa
+<
+<   
+> b 
+> b 
+
+== fuzz 294: -cP ^(a|b|ab)\1?bb(( [ab]{2})[a-c][[:alpha:]]{0,2}?|b??[\d_]\s|\W b){1,2}?
+$ grep -cP '^(a|b|ab)\1?bb(( [ab]{2})[a-c][[:alpha:]]{0,2}?|b??[\d_]\s|\W b){1,2}?'
+< acb a baab
+< acb
+<  babcb b b bcbb
+> 0
+? 1
+
+== fuzz 295: -onP ^(a|b|ab)\1?\D|.((b{1,2}b+|a* )a?(?:aa*| ? *))((\D{1,2}a*?|a)|\S(aa)(a{1,}?a{2}|a{2}?\W|b)+?)|b{1,}b{2}b*
+$ grep -onP '^(a|b|ab)\1?\D|.((b{1,2}b+|a* )a?(?:aa*| ? *))((\D{1,2}a*?|a)|\S(aa)(a{1,}?a{2}|a{2}?\W|b)+?)|b{1,}b{2}b*'
+< a  a   a  b  bb
+<  abbc acaab
+<
+> 1:a 
+> 1: a   a 
+> 1:b  bb
+> 2:abbc 
+
+== fuzz 296: -onP .*?|(?:(?: {1,}|a\D*?|[^ab1]a)*[ab]+?\s){2}?((?: ?.*?){1,2}?\Wb{1,})a|a
+$ grep -onP '.*?|(?:(?: {1,}|a\D*?|[^ab1]a)*[ab]+?\s){2}?((?: ?.*?){1,2}?\Wb{1,})a|a'
+<  
+<   aa
+< a
+
+== fuzz 297: -oP (?:(a|b|ab)\1(.{1,}(a*?b)a??|(?:[^ab1]{2}?)\s) | {0,2}?((?:a{1,} |\W{1,2}b{1,}?){0,2}( a|a{1,}b{1,2}|a{1,})?(?:a[\d_]|ba?)|a+?(?:aa?|[[:alpha:]].|a{1,}?b)*)b)
+$ grep -oP '(?:(a|b|ab)\1(.{1,}(a*?b)a??|(?:[^ab1]{2}?)\s) | {0,2}?((?:a{1,} |\W{1,2}b{1,}?){0,2}( a|a{1,}b{1,2}|a{1,})?(?:a[\d_]|ba?)|a+?(?:aa?|[[:alpha:]].|a{1,}?b)*)b)'
+<    bb ba b ca
+< cbbaaabbcca  abc
+<    ababbbaba
+>   bb
+> bb
+> aaabb
+>   ab
+>    abab
+> bb
+> ab
+
+== fuzz 298: -obP (?:(a|b|ab)\1(?i:(b|a{1,}?)\s)a*b)
+$ grep -obP '(?:(a|b|ab)\1(?i:(b|a{1,}?)\s)a*b)'
+< ca
+<  babba c   acbb
+< c a cbbacb  ab
+? 1
+
+== fuzz 299: -obP ^(?:(?:b{0,2}?)(?:b){1,2})
+$ grep -obP '^(?:(?:b{0,2}?)(?:b){1,2})'
+< ac bcb   a 
+< bba b
+<  abbbacacb
+> 12:bb
+
+== fuzz 300: -onP (a|b|ab)b\1\s*|a(?=.*b)
+$ grep -onP '(a|b|ab)b\1\s*|a(?=.*b)'
+<  a  baab bb abb
+< b baaac bcaaba  
+<  acac 
+> 1:a
+> 1:a
+> 1:a
+> 1:a
+> 2:a
+> 2:a
+> 2:a
+> 2:a
+> 2:aba  
+
+== fuzz 301: -obP [[:alpha:]] *|b{2}.
+$ grep -obP '[[:alpha:]] *|b{2}.'
+<  cb bb a
+< a 
+< b aaaa cb baa 
+> 1:c
+> 2:b 
+> 4:b
+> 5:b 
+> 7:a
+> 9:a 
+> 12:b 
+> 14:a
+> 15:a
+> 16:a
+> 17:a 
+> 19:c
+> 20:b 
+> 22:b
+> 23:a
+> 24:a 
+
+== fuzz 302: -cP (?<=\b)(?:b)
+$ grep -cP '(?<=\b)(?:b)'
+<  bbb  a
+< abb 
+< c
+> 1
+
+== fuzz 303: -onP (a|b|ab)*\1b{0,2}|((?:a?a{1,2}|a|a))
+$ grep -onP '(a|b|ab)*\1b{0,2}|((?:a?a{1,2}|a|a))'
+<   cab cbab
+< aacb ab bb
+< ba
+> 1:a
+> 1:a
+> 2:aa
+> 2:a
+> 2:bb
+> 3:a
+
+== fuzz 304: -obP (?:a *|(?i:b{0,2}(b|a??a{1,}|a{1,}){2}){1,2}?(( +?b{0,2})*?)?)
+$ grep -obP '(?:a *|(?i:b{0,2}(b|a??a{1,}|a{1,}){2}){1,2}?(( +?b{0,2})*?)?)'
+< aaa aacbbabba
+< acabbb ab  b
+<  aba b baaa   
+> 0:a
+> 1:a
+> 2:a 
+> 4:a
+> 5:a
+> 7:bbab
+> 11:ba
+> 14:a
+> 16:a
+> 17:bbb
+> 21:a
+> 28:a
+> 29:ba
+> 34:baaa
+
+== fuzz 305: -vP (?:(?:a{1,}b{0,2}?(?:a*|a{1,2}\s|\W+b+)|(\db){0,2}[a-c]{1,2}? {0,2}|(?: {2}?a{1,}|b+)+)? {1,2}?b{2}|.)$
+$ grep -vP '(?:(?:a{1,}b{0,2}?(?:a*|a{1,2}\s|\W+b+)|(\db){0,2}[a-c]{1,2}? {0,2}|(?: {2}?a{1,}|b+)+)? {1,2}?b{2}|.)$'
+<
+< a  b 
+< caacbacbcbaba
+>
+
+== fuzz 306: -oiP (([^a]*|a{0,2}){1,2}?[^a]{1,}|\S*?(?:\S{1,2}|b*b+?|\D*a))a
+$ grep -oiP '(([^a]*|a{0,2}){1,2}?[^a]{1,}|\S*?(?:\S{1,2}|b*b+?|\D*a))a'
+<
+< bb 
+< ca bba
+> ca bba
+
+== fuzz 307: -obP (?<=ab|b)(?:(a|b|ab)*\1b{1,2}?(aa{1,}?|a[\d_]+)+?|[^a]{1,}a+?a)
+$ grep -obP '(?<=ab|b)(?:(a|b|ab)*\1b{1,2}?(aa{1,}?|a[\d_]+)+?|[^a]{1,}a+?a)'
+<
+< a
+<  c bcbac
+? 1
+
+== fuzz 308: -oxP a+?[^a]{0,2}a{2}?$
+$ grep -oxP 'a+?[^a]{0,2}a{2}?$'
+< b ba ca
+< ac babbacbaaaa
+<
+? 1
+
+== fuzz 309: -oP (?<=a{1,2})(?:a{2}?b{1,}?a{0,2})
+$ grep -oP '(?<=a{1,2})(?:a{2}?b{1,}?a{0,2})'
+< caaacabba bca   
+<  ccba abbb  c
+< b
+? 1
+
+== fuzz 310: -onP (?:[^ab1]?[[:alpha:]]{0,2}\d{1,}?|a{2}a+b+)(?!$)
+$ grep -onP '(?:[^ab1]?[[:alpha:]]{0,2}\d{1,}?|a{2}a+b+)(?!$)'
+< b  cbacc
+<   bbcaa cababa 
+< bbbbc b  aa
+? 1
+
+== fuzz 311: -obP (?:a{1,}\s( ){1,}|(ba{2}(?:b\w|a))b[\d_]|[ab]\d*?)
+$ grep -obP '(?:a{1,}\s( ){1,}|(ba{2}(?:b\w|a))b[\d_]|[ab]\d*?)'
+< acb  bb bcacb
+< a a baacc   
+< bba
+> 0:a
+> 2:b
+> 5:b
+> 6:b
+> 8:b
+> 10:a
+> 12:b
+> 14:a
+> 16:a
+> 18:b
+> 19:a
+> 20:a
+> 27:b
+> 28:b
+> 29:a
+
+== fuzz 312: -oP ^(?:(a|b|ab)b\1\wb*|([[:alpha:]]{1,2}(?:ab+|a|a)+a{1,}|(b{1,}[^a]){2}(?:b\W??){1,}?\w{1,2}?))
+$ grep -oP '^(?:(a|b|ab)b\1\wb*|([[:alpha:]]{1,2}(?:ab+|a|a)+a{1,}|(b{1,}[^a]){2}(?:b\W??){1,}?\w{1,2}?))'
+< aa b b a
+<  bccacba bbacba
+< a ca  
+? 1
+
+== fuzz 313: -oP [[:alpha:]\K]??\W* {1,}(?=$)
+$ grep -oP '[[:alpha:]\K]??\W* {1,}(?=$)'
+<  b b a  b bbab b
+< c  acaaaabbbb 
+< aaacabb cbbcb
+? 2
+!
+
+== fuzz 314: -oP b((?i: {1,2}?)a{1,}a{1,2}?)[^ab1]*?|b*?\W(a?| {1,}?(?:a|a)?a){2}?(?=$)
+$ grep -oP 'b((?i: {1,2}?)a{1,}a{1,2}?)[^ab1]*?|b*?\W(a?| {1,}?(?:a|a)?a){2}?(?=$)'
+< a   cbca   ac
+< cbb 
+< bcbbb babbb
+> bb 
+
+== fuzz 315: -cP (?<!^)\S{0,2}
+$ grep -cP '(?<!^)\S{0,2}'
+<   bba
+< babbbc
+<  acb bbbb
+> 3
+
+== fuzz 316: -oxP (?<=\b)(ba{2}b|ab{2}?b{2}|(?:\D+){1,}?b(?: {1,2}?\S|\S{1,2}a){2}){0,2} ?(?:b{0,2}(b| +\D|a){1,2}|(?:b)*)*?|(?:[a-c]{2}?|b[^ab1])|b(?:a??)?a{0,2}\b
+$ grep -oxP '(?<=\b)(ba{2}b|ab{2}?b{2}|(?:\D+){1,}?b(?: {1,2}?\S|\S{1,2}a){2}){0,2} ?(?:b{0,2}(b| +\D|a){1,2}|(?:b)*)*?|(?:[a-c]{2}?|b[^ab1])|b(?:a??)?a{0,2}\b'
+< b aacacaaa  bc
+< c    a
+<  bbbb
+? 1
+
+== fuzz 317: -oP (?i)a{2}?((\D|[[:alpha:]]{1,2}?\w{1,2}?){1,}){2}?| (?:[[:alpha:]])a{1,}|(?i:[\d_](?:a*)b?)*?b+?
+$ grep -oP '(?i)a{2}?((\D|[[:alpha:]]{1,2}?\w{1,2}?){1,}){2}?| (?:[[:alpha:]])a{1,}|(?i:[\d_](?:a*)b?)*?b+?'
+< a
+<  b
+< ac a
+> b
+
+== fuzz 318: -obP \b((\D*?a{1,})*a(b{1,2}|a|a{1,}){0,2}|aa*?)+(?i:a.)a|\s{0,2}(([a-c]|b{1,})|aa{0,2}?(?:a{2}|aa+?)|\w??a?[a-c]+?)+\W|\Sa??(b[^a]{0,2}?a|(?:\W{0,2}?|a |a+))
+$ grep -obP '\b((\D*?a{1,})*a(b{1,2}|a|a{1,}){0,2}|aa*?)+(?i:a.)a|\s{0,2}(([a-c]|b{1,})|aa{0,2}?(?:a{2}|aa+?)|\w??a?[a-c]+?)+\W|\Sa??(b[^a]{0,2}?a|(?:\W{0,2}?|a |a+))'
+< b
+< aabcbc
+< b ac
+> 0:b
+> 2:a
+> 3:a
+> 4:b
+> 5:c
+> 6:b
+> 7:c
+> 9:b 
+> 11:a
+> 12:c
+
+== fuzz 319: -obP (?:(a|b|ab)*\1\W{1,2}|(?:b??(?: b{0,2}|a+a)*|a{2}?)+ (( *b| *a)+b??){1,}|[[:alpha:]])
+$ grep -obP '(?:(a|b|ab)*\1\W{1,2}|(?:b??(?: b{0,2}|a+a)*|a{2}?)+ (( *b| *a)+b??){1,}|[[:alpha:]])'
+< bacbaba  abaa b
+< acacbb abc  c  c
+< aabb   a
+> 0:b
+> 1:a
+> 2:c
+> 3:b
+> 4:a
+> 5:b
+> 6:a
+> 7:  abaa b
+> 16:a
+> 17:c
+> 18:a
+> 19:c
+> 20:bb 
+> 23:a
+> 24:b
+> 25:c
+> 28:c
+> 31:c
+> 33:aabb  
+> 39: a
+
+== fuzz 320: -cP (?<=\b)(bb*|([^a]*a){0,2}?(b+b|b{0,2})b{0,2}?)([ab]*?(a{1,}|[\d_])|a{2}? |\s?\W{1,}){0,2}?|([^a]+| {0,2}(\W[[:alpha:]]{1,}?)*? *){2}?bb{1,2}?
+$ grep -cP '(?<=\b)(bb*|([^a]*a){0,2}?(b+b|b{0,2})b{0,2}?)([ab]*?(a{1,}|[\d_])|a{2}? |\s?\W{1,}){0,2}?|([^a]+| {0,2}(\W[[:alpha:]]{1,}?)*? *){2}?bb{1,2}?'
+<  cba  aaba
+< bcbac 
+< bbc bc
+> 3
+
+== fuzz 321: -oP [a-c]\Ka{1,}?
+$ grep -oP '[a-c]\Ka{1,}?'
+< bbba
+<  bb
+< ab  cbb  cb
+> a
+
+== fuzz 322: -P (?:b{1,}?(?i:a {2}))b|b*[^ab1]
+$ grep -P '(?:b{1,}?(?i:a {2}))b|b*[^ab1]'
+<   aaccc
+< aa
+<
+>   aaccc
+
+== fuzz 323: -oP (?:a?a{1,2}\W{0,2}?)$
+$ grep -oP '(?:a?a{1,2}\W{0,2}?)$'
+< b  aaabbbbbcb b
+< aa cbb  b b
+< baaaa
+> aaa
+
+== fuzz 324: -vP (?<=^)a|b*?
+$ grep -vP '(?<=^)a|b*?'
+< cbba  b bbb
+<   a
+< ba 
+? 1
+
+== fuzz 325: -vP ^b{1,} |a{2}?(a{2}?|a(?:\wb{0,2}?|bb{1,2}?)a{2}){1,2}?b
+$ grep -vP '^b{1,} |a{2}?(a{2}?|a(?:\wb{0,2}?|bb{1,2}?)a{2}){1,2}?b'
+< cbca aa  a
+<  bb aa bbcb 
+< ac
+> cbca aa  a
+>  bb aa bbcb 
+> ac
+
+== fuzz 326: -onP (?:(a|b|ab)\1?b?((a|a|a?){1,}?)*b)(?!$)
+$ grep -onP '(?:(a|b|ab)\1?b?((a|a|a?){1,}?)*b)(?!$)'
+< a  b 
+<  b a aaaa    
+<   a baa
+? 1
+
+== fuzz 327: -oP (?<=ab|b)(?: |(a{1,}?|\d*(b{1,2}?)+?)|b*b\w)$
+$ grep -oP '(?<=ab|b)(?: |(a{1,}?|\d*(b{1,2}?)+?)|b*b\w)$'
+< ab a ab bb  
+< ba
+< c
+> a
+
+== fuzz 328: -vP (?:a{2}(?: [^a]{2}|\s??a+?){0,2}?|[\d_]+?(\D{0,2}?a{2}?b|[\d_]{1,2}\s?))
+$ grep -vP '(?:a{2}(?: [^a]{2}|\s??a+?){0,2}?|[\d_]+?(\D{0,2}?a{2}?b|[\d_]{1,2}\s?))'
+<  cbacaccc b a
+< aacba
+< ab  
+>  cbacaccc b a
+> ab  
+
+== fuzz 329: -vP (a{2}?)((?: \s)*?)|(?:[a-c]+\w{0,2}?\s|\Wa{2}?) {1,2} {2}|a(?!a)
+$ grep -vP '(a{2}?)((?: \s)*?)|(?:[a-c]+\w{0,2}?\s|\Wa{2}?) {1,2} {2}|a(?!a)'
+< b   b bc bbb ba
+<
+< b acaaa b  abc
+>

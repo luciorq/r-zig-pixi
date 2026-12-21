@@ -1,0 +1,738 @@
+# reference: host
+== %n
+$ stat -c %n f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %s
+$ stat -c %s f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %s of an empty file
+$ stat -c %s e
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %a of an executable
+$ stat -c %a f
+~ unix -- an executable file has the mode 0755 there; Windows files have no executable bit (0666 or 0444)
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %A of an executable
+$ stat -c %A f
+~ unix -- an executable file has the mode 0755 there; Windows files have no executable bit (0666 or 0444)
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %f
+$ stat -c %f f
+~ unix -- an executable file has the mode 0755 there; Windows files have no executable bit (0666 or 0444)
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F regular
+$ stat -c %F f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F regular empty
+$ stat -c %F e
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F directory
+$ stat -c %F d
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F symlink
+$ stat -c %F lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F through -L
+$ stat -L -c %F lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F through --dereference
+$ stat --dereference -c %F lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F of a link to a directory, -L
+$ stat -L -c %F ld
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %F of a link to a directory
+$ stat -c %F ld
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %N a file
+$ stat -c %N f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %N a symlink
+$ stat -c %N lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %N a dangling symlink
+$ stat -c %N dang
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %N a symlink with -L
+$ stat -L -c %N lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %s of a symlink is the target length
+$ stat -c %s lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %s of a symlink with -L is the file size
+$ stat -L -c %s lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %s of a dangling symlink
+$ stat -c %s dang
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %h
+$ stat -c %h f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %B
+$ stat -c %B f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== %%
+$ stat -c %% f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== a trailing %
+$ stat -c "%n%" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== text around directives
+$ stat -c "[%n] is %s bytes" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== several directives
+$ stat -c "%n %s %F" f e
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== several files
+$ stat -c %n f e d lf
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== a missing file is an error, the others are printed
+$ stat -c %n nope f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== a missing file only
+$ stat -c %n nope
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== a dangling link with -L
+$ stat -L -c %n dang
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== an empty name
+$ stat -c %n ""
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== a directory operand
+$ stat -c %F .
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== width right-aligned
+$ stat -c "%5s|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== width, left-aligned
+$ stat -c "%-5s|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== width, zero padded
+$ stat -c "%05s|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== plus flag
+$ stat -c "%+s" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== space flag
+$ stat -c "% s" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== width on a string
+$ stat -c "%10n|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== left-aligned string
+$ stat -c "%-10n|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== precision on a string
+$ stat -c "%.2n|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== width and precision on a string
+$ stat -c "%10.1n|" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== alternate octal
+$ stat -c "%#a" f
+~ unix -- an executable file has the mode 0755 there; Windows files have no executable bit (0666 or 0444)
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== an unknown directive is ?
+$ stat -c "%q" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== an unknown directive after text
+$ stat -c "a%qb" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== -c does not read backslash escapes
+$ stat -c "x\ny\t%n" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --format
+$ stat --format=%s f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --format as the next word
+$ stat --format %s f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== -c as a joined argument
+$ stat -c%s f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf has no newline
+$ stat --printf %n f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf newline escape
+$ stat --printf "%n\n" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf several files
+$ stat --printf "%n\n" f e
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf several files, no separator
+$ stat --printf %n f e
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf escapes
+$ stat --printf "a\tb\\\\c\"d\x41\101\0" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf= form
+$ stat --printf=%s\\n f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== --printf percent and escape
+$ stat --printf "100%%\n" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== the last of -c and --printf wins (printf)
+$ stat -c %n --printf "%s\n" f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== a name that needs quoting in %N
+$ stat -c %N "a b"
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+@ a b
+| x
+== a quote in %N
+$ stat -c %N "it's"
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+@ it's
+| x
+== a double quote in %N
+$ stat -c %N 'a"b'
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+@ a"b
+| x
+== %F of a file with spaces and size
+$ stat -c "%F %s" "a b"
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+@ a b
+| xyz
+== options after operands
+$ stat f -c %s
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+== -- ends the options
+$ stat -c %n -- -x
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+@ -x
+| x
+== no operand
+$ stat
+?= 2
+== no operand with -c
+$ stat -c %s
+?= 2
+== -c without an argument
+$ stat -c
+?= 2
+== an unknown option
+$ stat -Z f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+?= 2
+== an unknown long option
+$ stat --bogus f
+@x f
+| hello
+@ e
+@d d
+@l lf -> f
+@l dang -> nowhere
+@l ld -> d
+?= 2
+# second pass
+== the plus flag works on a signed number
+$ stat -c '%+s' f
+@ f
+| abc
+== and a space flag too
+$ stat -c '% s|' f
+@ f
+| abc
+== the plus flag is dropped for an unsigned one
+$ stat -c '%+h %+a' f
+~ unix -- the expected mode 664 comes from umask 002; Windows files read as 0666
+@ f
+| abc
+== a width on an unknown directive is dropped
+$ stat -c '%5q|' f
+@ f
+== H before a letter that is not d, r or t
+$ stat -c '%Hn|%Ls|%HL' f
+@ f
+== %% with text around
+$ stat -c 'a%%b%%' f
+@ f
+== a lone percent at the end
+$ stat -c 'x%' f
+@ f
+== a percent and flags at the end
+$ stat -c 'x%-' f
+@ f
+== names with a space and a quote through %N
+$ stat -c '%N' 'sp ace' "q'uote" 'dq"x'
+@ sp ace
+@ q'uote
+@ dq"x
+== a link: %N and -L
+$ stat -c '%N' lnk
+@ f
+@l lnk -> f
+== a link with -L is its target
+$ stat -L -c '%N %F %s' lnk
+@ f
+| abc
+@l lnk -> f
+== a dangling link without -L
+$ stat -c '%N %F' dang
+@l dang -> nowhere
+== a dangling link with -L fails
+$ stat -L -c '%N' dang
+@l dang -> nowhere
+== one missing among several: the others are done
+$ stat -c '%n' a nope b
+@ a
+@ b
+== the same file twice
+$ stat -c '%n %s' f f
+@ f
+| abcd
+== the format may come after the operands
+$ stat f -c '%n %s'
+@ f
+| abcd
+== -- ends the options: a file named like an option
+$ stat -c %n -- -c
+@ -c
+== --format with =
+$ stat --format=%n f
+@ f
+== --format with the next word
+$ stat --format '%n' f
+@ f
+== a file that is a directory
+$ stat -c '%F %n' d
+@d d
+== an empty file is "regular empty file"
+$ stat -c '%F' e
+@ e
+== zero padding of a number
+$ stat -c '%05s|%-5s|%5s|' f
+@ f
+| abcdef\c
+== precision on a number
+$ stat -c '%.4s|%8.4s|' f
+@ f
+| abcdef\c
+== precision on a string
+$ stat -c '%.2n|%6.2n|%-6.2n|' name
+@ name
+== --printf has no final newline
+$ stat --printf '%n' f
+@ f
+== --printf with escapes
+$ stat --printf 'a\tb\\c\x41\101\n' f
+@ f
+== \x with one digit and with none
+$ stat --printf '\x4|\xZ|\x' f
+@ f
+== an octal escape of three digits at most
+$ stat --printf '\1012\18' f
+@ f
+== a NUL byte
+$ stat --printf 'a\0b' f
+@ f
+== an unknown escape is the letter, with a warning
+$ stat --printf '\q\z' f
+@ f
+== -c takes no escapes
+$ stat -c 'a\tb' f
+@ f
+== no operand is status 2
+$ stat -c %n
+?= 2
+== -c without its argument
+$ stat -c
+?= 2
+== an unknown long option
+$ stat --bogus f
+?= 2
+== the empty name is an error
+$ stat -c %n ''
+== a trailing slash on a file is an error
+$ stat -c %n f/
+@ f
+== a trailing slash on a directory is fine
+$ stat -c %n d/
+@d d
+== dot and dot-dot
+$ stat -c '%F %n' . ..

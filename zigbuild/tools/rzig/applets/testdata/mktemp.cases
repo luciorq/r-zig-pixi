@@ -1,0 +1,304 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== too few X
+$ mktemp abcXX
+? 1
+!
+
+== no X at all
+$ mktemp abc
+? 1
+!
+
+== an empty template
+$ mktemp ''
+? 1
+!
+
+== X's that are not in a run of three
+$ mktemp XXaXX
+? 1
+!
+
+== the X's must be the last run: one X after
+$ mktemp abcXXXdX
+? 1
+!
+
+== too few X with -d
+$ mktemp -d abcXX
+? 1
+!
+
+== too few X with -u
+$ mktemp -u abcXX
+? 1
+!
+
+== the default template in a missing TMPDIR
+$ mktemp
+% TMPDIR=/nonexistent-rzig-dir
+? 1
+!
+
+== the default template in a missing TMPDIR, quiet
+$ mktemp -q
+% TMPDIR=/nonexistent-rzig-dir
+? 1
+
+== the default template in a missing TMPDIR, a directory
+$ mktemp -d
+% TMPDIR=/nonexistent-rzig-dir
+? 1
+!
+
+== a template in a missing directory
+$ mktemp nodir/abXXXXXX
+? 1
+!
+
+== a template in a missing directory, quiet
+$ mktemp -q nodir/abXXXXXX
+? 1
+
+== a template in a missing directory, a directory wanted
+$ mktemp -d nodir/abXXXXXX
+? 1
+!
+
+== a template below a file
+$ mktemp f/abXXXXXX
+@ f
+| x
+? 1
+!
+
+== -p a missing directory
+$ mktemp -p nodir abXXXXXX
+? 1
+!
+
+== --tmpdir= a missing directory
+$ mktemp --tmpdir=nodir abXXXXXX
+? 1
+!
+
+== -p and an absolute template
+$ mktemp -p . /abcXXXXXX
+? 1
+!
+
+== --tmpdir= and an absolute template
+$ mktemp --tmpdir=. /abcXXXXXX
+? 1
+!
+
+== -t and a template with a slash
+$ mktemp -t a/bXXXXXX
+? 1
+!
+
+== -t and an absolute template
+$ mktemp -t /a/bXXXXXX
+? 1
+!
+
+== -t and no X
+$ mktemp -t foo
+? 1
+!
+
+== --suffix and a template that does not end in X
+$ mktemp --suffix=.txt abXXXX.
+? 1
+!
+
+== --suffix and a template with X in the middle only
+$ mktemp --suffix=.txt abXXXc
+? 1
+!
+
+== --suffix with a slash
+$ mktemp --suffix=a/b abXXX
+? 1
+!
+
+== --suffix and too few X
+$ mktemp --suffix=.txt abXX
+? 1
+!
+
+== --suffix needs an argument
+$ mktemp --suffix
+?= 2
+? 2
+!
+
+== two templates
+$ mktemp aXXX bXXX
+?= 2
+? 2
+!
+
+== two templates, one of them bad
+$ mktemp aXXX b
+?= 2
+? 2
+!
+
+== -p without an argument
+$ mktemp -p
+?= 2
+? 2
+!
+
+== an unknown option
+$ mktemp -Z aXXX
+?= 2
+? 2
+!
+
+== an unknown long option
+$ mktemp --bogus aXXX
+?= 2
+? 2
+!
+
+== too few X: two
+$ mktemp aXX
+? 1
+!
+
+== no X at all
+$ mktemp abc
+? 1
+!
+
+== the empty template
+$ mktemp ''
+? 1
+!
+
+== quiet: no message, status 1
+$ mktemp -q aXX
+? 1
+!
+
+== -u does not check the template away
+$ mktemp -u aXX
+? 1
+!
+
+== a template with a slash and -t
+$ mktemp -t a/bXXX
+? 1
+!
+
+== an absolute template with -p
+$ mktemp -p . /abs/aXXX
+? 1
+!
+
+== an absolute template with --tmpdir=
+$ mktemp --tmpdir=. /abs/aXXX
+? 1
+!
+
+== a suffix with a slash
+$ mktemp --suffix=a/b aXXX
+? 1
+!
+
+== a suffix with a template not ending in X
+$ mktemp --suffix=.x aXXX.y
+? 1
+!
+
+== -p to a missing directory
+$ mktemp -p nodir aXXX
+? 1
+!
+
+== -q -p to a missing directory
+$ mktemp -q -p nodir aXXX
+? 1
+
+== a missing directory in the template
+$ mktemp nodir/aXXX
+? 1
+!
+
+== a missing directory in the template, -d
+$ mktemp -d nodir/aXXX
+? 1
+!
+
+== a missing directory in the template, -q
+$ mktemp -q nodir/aXXX
+? 1
+
+== TMPDIR names a missing directory
+% TMPDIR=nodir
+$ mktemp
+? 1
+!
+
+== TMPDIR names a missing directory, with -t
+% TMPDIR=nodir
+$ mktemp -t aXXX
+? 1
+!
+
+== TMPDIR names a missing directory, with -d
+% TMPDIR=nodir
+$ mktemp -d
+? 1
+!
+
+== TMPDIR names a file
+% TMPDIR=afile
+$ mktemp
+@ afile
+? 1
+!
+
+== two templates
+$ mktemp aXXX bXXX
+?= 2
+? 2
+!
+
+== an unknown option
+$ mktemp -z
+?= 2
+? 2
+!
+
+== an unknown long option
+$ mktemp --foo
+?= 2
+? 2
+!
+
+== -p without its argument
+$ mktemp -p
+?= 2
+? 2
+!
+
+== --suffix without its argument
+$ mktemp --suffix
+?= 2
+? 2
+!
+
+== two Xs are too few, even with text after them
+$ mktemp aXXb
+? 1
+!
+
+== a name that exists is never the answer: the template is all X, in a directory with no room
+$ mktemp -p afile aXXX
+@ afile
+? 1
+!

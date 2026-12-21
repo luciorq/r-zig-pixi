@@ -1,0 +1,556 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== x6-t3: stdin script exit mid
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\nexit 3\\necho b\\n' | sh; echo st=$?
+> a
+> st=3
+
+== x6-t4: stdin script syntax error continues?
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\nfi\\necho b\\n' | sh; echo st=$?
+> a
+> st=2
+!
+
+== x6-t5: stdin -s args
+$ sh t.sh a b
+@ t.sh
+| printf 'echo $1 $2 $#\\n' | sh -s x y
+> x y 2
+
+== x6-t6: -c args
+$ sh t.sh a b
+@ t.sh
+| sh -c 'echo $0 $1 $#' name a b; sh -c 'echo $0' ; sh -c 'echo $#' -- 
+> name a 2
+> sh
+> 0
+
+== x6-t7: -c syntax error
+$ sh t.sh a b
+@ t.sh
+| sh -c 'echo a; fi'; echo st=$?
+> st=2
+!
+
+== x6-t8: -c empty
+$ sh t.sh a b
+@ t.sh
+| sh -c ''; echo st=$?; sh -c ':'; echo st=$?
+> st=0
+> st=0
+
+== x6-t9: -c exit
+$ sh t.sh a b
+@ t.sh
+| sh -c 'exit 7'; echo st=$?; sh -c 'false'; echo st=$?; sh -c 'nonexist' 2>/dev/null; echo st=$?
+> st=7
+> st=1
+> st=127
+
+== x6-t10: -e -c
+$ sh t.sh a b
+@ t.sh
+| sh -e -c 'false; echo no'; echo st=$?
+> st=1
+
+== x6-t11: -x -c
+$ sh t.sh a b
+@ t.sh
+| sh -x -c 'echo a' 2>&1
+> + echo a
+> a
+
+== x6-t12: -n
+$ sh t.sh a b
+@ t.sh
+| sh -n -c 'echo a; if'; echo st=$?; sh -n -c 'echo a'; echo st=$?
+> st=2
+> st=0
+!
+
+== x6-t13: -u
+$ sh t.sh a b
+@ t.sh
+| sh -u -c 'echo $x'; echo st=$?
+> st=2
+!
+
+== x6-t14: -o option
+$ sh t.sh a b
+@ t.sh
+| sh -o noglob -c 'echo *'; sh +f -c 'echo ok'
+> *
+> ok
+
+== x6-t16: script args shift
+$ sh t.sh a b
+@ t.sh
+| printf 'echo $#; shift; echo $@\\n' > s.sh; sh s.sh a b c
+> 3
+> b c
+
+== x6-t18: nested sh vars
+$ sh t.sh a b
+@ t.sh
+| x=1; export y=2; sh -c 'echo ${x-u} $y'
+> u 2
+
+== x6-t19: nested sh status
+$ sh t.sh a b
+@ t.sh
+| sh -c 'sh -c "exit 4"; echo $?'
+> 4
+
+== x6-t20: sh -c with pipes
+$ sh t.sh a b
+@ t.sh
+| sh -c 'echo a | tr a b'
+> b
+
+== x6-t21: sh -c with here-doc
+$ sh t.sh a b
+@ t.sh
+| sh -c 'cat <<E
+| x
+| E'
+> x
+
+== x6-t22: sh combined opts
+$ sh t.sh a b
+@ t.sh
+| sh -eu -c 'echo ${x-ok}'; sh -ec 'false'; echo $?
+> ok
+> 1
+
+== x6-t23: sh -s
+$ sh t.sh a b
+@ t.sh
+| echo 'echo hi' | sh -s; echo 'echo $0' | sh -s
+> hi
+> sh
+
+== x6-t25: sh bad option
+$ sh t.sh a b
+@ t.sh
+| sh -Z -c : 2>/dev/null; echo st=$?
+> st=2
+
+== x6-t29: trap signal stored
+$ sh t.sh a b
+@ t.sh
+| trap 'echo x' INT; trap | cat
+
+== x6-t30: trap ignore
+$ sh t.sh a b
+@ t.sh
+| trap '' INT; trap | cat
+> trap -- '' INT
+
+== x6-t31: trap numeric
+$ sh t.sh a b
+@ t.sh
+| trap 'echo bye' 0; echo main
+> main
+> bye
+
+== x6-t32: trap bad
+$ sh t.sh a b
+@ t.sh
+| trap 'echo x' NOSUCH; echo st=$?
+> st=1
+!
+
+== x6-t33: trap reset to default
+$ sh t.sh a b
+@ t.sh
+| trap 'echo x' INT; trap - INT; trap | wc -l
+> 0
+
+== x6-t37: EXIT trap order
+$ sh t.sh a b
+@ t.sh
+| trap 'echo 1' EXIT; f() { trap 'echo 2' EXIT; }; f; echo m
+> m
+> 2
+
+== x6-t38: exit in trap
+$ sh t.sh a b
+@ t.sh
+| trap 'exit 9' EXIT; echo a; exit 1
+> a
+? 9
+
+== x6-t39: exit trap ret status
+$ sh t.sh a b
+@ t.sh
+| trap 'false' EXIT; true
+
+== x6-t40: exit trap and set -e
+$ sh t.sh a b
+@ t.sh
+| set -e; trap 'echo trap' EXIT; false; echo no
+> trap
+? 1
+
+== x6-t41: exit no arg uses $?
+$ sh t.sh a b
+@ t.sh
+| false; exit
+? 1
+
+== x6-t42: exit bad arg
+$ sh t.sh a b
+@ t.sh
+| exit abc; echo after
+? 2
+!
+
+== x6-t43: exit large
+$ sh t.sh a b
+@ t.sh
+| exit 256; echo no
+
+== x6-t45: return in subshell function
+$ sh t.sh a b
+@ t.sh
+| f() { ( return 3 ); echo $?; }; f
+> 3
+
+== x6-t46: function exit in sub
+$ sh t.sh a b
+@ t.sh
+| f() { exit 5; }; (f); echo $?
+> 5
+
+== x6-t47: local in dot
+$ sh t.sh a b
+@ t.sh
+| f() { local a=1; . ./s; echo $a; }; echo 'a=2' > s; f
+> 2
+
+== x6-t48: recursion fact
+$ sh t.sh a b
+@ t.sh
+| f() { if [ $1 -le 1 ]; then echo 1; else echo $(( $1 * $(f $(($1-1))) )); fi; }; f 10
+> 3628800
+
+== x6-t50: function with many args
+$ sh t.sh a b
+@ t.sh
+| f() { echo $#; }; f $(seq 1 1000)
+> 1000
+
+== x6-t51: loop 10000
+$ sh t.sh a b
+@ t.sh
+| i=0; while [ $i -lt 10000 ]; do i=$((i+1)); done; echo $i
+> 10000
+
+== x6-t52: big string
+$ sh t.sh a b
+@ t.sh
+| s=x; i=0; while [ $i -lt 12 ]; do s=$s$s; i=$((i+1)); done; echo ${#s}
+> 4096
+
+== x6-t53: loop with subshell
+$ sh t.sh a b
+@ t.sh
+| i=0; while [ $i -lt 300 ]; do x=$(echo $i); i=$((i+1)); done; echo $x
+> 299
+
+== x6-t54: pipeline loop
+$ sh t.sh a b
+@ t.sh
+| seq 1 1000 | while read n; do s=$((s+n)); done; echo "[$s]"
+> []
+
+== x6-t55: pipeline sum via subshell
+$ sh t.sh a b
+@ t.sh
+| seq 1 1000 | { s=0; while read n; do s=$((s+n)); done; echo $s; }
+> 500500
+
+== x6-t56: many pipes
+$ sh t.sh a b
+@ t.sh
+| seq 1 100 | cat | cat | cat | cat | wc -l
+> 100
+
+== x6-t57: sort uniq pipeline
+$ sh t.sh a b
+@ t.sh
+| printf 'b\\na\\nb\\nc\\nb\\na\\n' | sort | uniq -c | sort -rn | head -2
+>       3 b
+>       2 a
+
+== x6-t58: for over files do
+$ sh t.sh a b
+@ t.sh
+| touch f1 f2 f3; for f in f*; do echo "$f"; done | wc -l
+> 3
+
+== x6-t59: while read file
+$ sh t.sh a b
+@ t.sh
+| printf 'one two\\nthree\\n' > f; while read a b; do echo "$b/$a"; done < f
+> two/one
+> /three
+
+== x6-t60: heredoc into read
+$ sh t.sh a b
+@ t.sh
+| while read a; do echo "[$a]"; done <<E
+| l1
+| l2
+| E
+> [l1]
+> [l2]
+
+== x6-t61: printf into read
+$ sh t.sh a b
+@ t.sh
+| printf 'a b\\n' | { read x y; echo "$y $x"; }
+> b a
+
+== x6-t62: tee
+$ sh t.sh a b
+@ t.sh
+| echo a | tee f | cat; cat f
+> a
+> a
+
+== x6-t63: wc -l <
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; wc -l < f; n=$(wc -l < f); echo $n
+> 2
+> 2
+
+== x6-t64: command substitution of pipeline
+$ sh t.sh a b
+@ t.sh
+| x=$(printf 'a\\nb\\n' | tr a-z A-Z | tr '\\n' ,); echo $x
+> A,B,
+
+== x6-t65: find-like loop
+$ sh t.sh a b
+@ t.sh
+| mkdir -p a/b; touch a/f a/b/g; for d in a a/b; do for f in $d/*; do [ -f "$f" ] && echo $f; done; done
+> a/f
+> a/b/g
+
+== x6-t66: test -e loops
+$ sh t.sh a b
+@ t.sh
+| for f in x y; do if [ -e $f ]; then echo has; else echo no $f; fi; done
+> no x
+> no y
+
+== x6-t67: case on option parse
+$ sh t.sh a b
+@ t.sh
+| for a in -v --help x; do case $a in -v|--verbose) echo v;; --*) echo long;; -*) echo s;; *) echo arg;; esac; done
+> v
+> long
+> arg
+
+== x6-t68: while shift
+$ sh t.sh a b
+@ t.sh
+| set -- a b c; while [ $# -gt 0 ]; do echo $1; shift; done
+> a
+> b
+> c
+
+== x6-t69: while getopts typical
+$ sh t.sh a b
+@ t.sh
+| set -- -a -b arg file; while getopts ab: o; do case $o in a) echo A;; b) echo B=$OPTARG;; esac; done; shift $((OPTIND-1)); echo $@
+> A
+> B=arg
+> file
+
+== x6-t70: configure-like
+$ sh t.sh a b
+@ t.sh
+| as_fn_error() { echo "error: $1" >&2; exit 1; }; test -n "" || echo skipped; ac_cv=${ac_cv-no}; echo $ac_cv
+> skipped
+> no
+
+== x6-t71: autoconf as_unset
+$ sh t.sh a b
+@ t.sh
+| as_unset=unset; $as_unset FOO; echo ${FOO-unset}
+> unset
+
+== x6-t72: autoconf exec 6
+$ sh t.sh a b
+@ t.sh
+| exec 6>&1; exec 1>f; echo hidden; exec 1>&6 6>&-; cat f
+> hidden
+
+== x6-t73: autoconf eval ac_try
+$ sh t.sh a b
+@ t.sh
+| ac_try='echo hello'; if { { eval "$ac_try"; } >f 2>&1; }; then echo ok; cat f; fi
+> ok
+> hello
+
+== x6-t74: autoconf test -z ${var+set}
+$ sh t.sh a b
+@ t.sh
+| test -z "${NOPE+set}" && echo unset; NOPE=; test -z "${NOPE+set}" || echo set
+> unset
+> set
+
+== x6-t75: autoconf 2>&5
+$ sh t.sh a b
+@ t.sh
+| exec 5>f; ls nonex 2>&5; echo st=$?; exec 5>&-; wc -l < f
+> st=2
+> 1
+
+== x6-t76: autoconf config.log pattern
+$ sh t.sh a b
+@ t.sh
+| exec 5>&2; { echo a; echo b >&5; } 2>&1 | cat; 
+> a
+!
+
+== x6-t77: autoconf IFS handling
+$ sh t.sh a b
+@ t.sh
+| as_save_IFS=$IFS; IFS=:; for d in a:b; do echo "d=$d"; done; IFS=$as_save_IFS; set -- $(echo "x y"); echo $#
+> d=a:b
+> 2
+
+== x6-t78: PATH_SEPARATOR
+$ sh t.sh a b
+@ t.sh
+| PATH_SEPARATOR=:; echo "$PATH_SEPARATOR"; echo "${PATH_SEPARATOR+x}"
+> :
+> x
+
+== x6-t79: LC_ALL export
+$ sh t.sh a b
+@ t.sh
+| LC_ALL=C; export LC_ALL; sh -c 'echo $LC_ALL'; unset LC_ALL; sh -c 'echo ${LC_ALL-no}'
+> C
+> no
+
+== x6-t83: here-doc with unquoted backslash dollar
+$ sh t.sh a b
+@ t.sh
+| cat <<_ACEOF
+| a \\$b \\`c\\` $0
+| _ACEOF
+> a $b `c` t.sh
+
+== x6-t84: R config style
+$ sh t.sh a b
+@ t.sh
+| R_HOME=/r; : ${CC=gcc}; echo $CC; : ${CC:=cc}; echo $CC
+> gcc
+> gcc
+
+== x6-t85: colon assign
+$ sh t.sh a b
+@ t.sh
+| : ${X:=default}; echo $X; : ${Y=}; echo "[${Y-unset}]"
+> default
+> []
+
+== x6-t86: test -x
+$ sh t.sh a b
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+@ t.sh
+| printf 'x' > f; chmod +x f; [ -x f ] && echo exec; chmod -x f; [ -x f ] || echo noexec
+> exec
+> noexec
+
+== x6-t87: test -w -r
+$ sh t.sh a b
+@ t.sh
+| touch f; [ -r f ] && [ -w f ] && echo rw
+> rw
+
+== x6-t88: test -L -h
+$ sh t.sh a b
+@ t.sh
+| ln -s f l; [ -L l ] && echo link; [ -h l ] && echo h; [ -e l ] || echo broken
+> link
+> h
+> broken
+
+== x6-t89: test -s
+$ sh t.sh a b
+@ t.sh
+| printf 'a' > f; : > e; [ -s f ] && echo nonempty; [ -s e ] || echo empty
+> nonempty
+> empty
+
+== x6-t91: test string compare
+$ sh t.sh a b
+@ t.sh
+| [ "a" \\< "b" ] && echo lt; [ "a" != "b" ] && echo ne
+> lt
+> ne
+
+== x6-t92: test -eq non number
+$ sh t.sh a b
+@ t.sh
+| [ a -eq 1 ]; echo st=$?
+> st=2
+!
+
+== x6-t93: test with spaces
+$ sh t.sh a b
+@ t.sh
+| [ "a b" = "a b" ] && echo ok; [ -n "  " ] && echo n
+> ok
+> n
+
+== x6-t94: test -a -o
+$ sh t.sh a b
+@ t.sh
+| [ 1 = 1 -a 2 = 2 ] && echo and; [ 1 = 2 -o 2 = 2 ] && echo or
+> and
+> or
+
+== x6-t95: test negative
+$ sh t.sh a b
+@ t.sh
+| [ -1 -lt 0 ] && echo neg
+> neg
+
+== x6-t96: test = unquoted var empty
+$ sh t.sh a b
+@ t.sh
+| x=; [ "$x" = "" ] && echo e; [ x"$x" = x ] && echo e2
+> e
+> e2
+
+== x6-t98: [ without ]
+$ sh t.sh a b
+@ t.sh
+| [ 1 = 1; echo st=$?
+> st=2
+!
+
+== x6-t99: test -d -f
+$ sh t.sh a b
+@ t.sh
+| mkdir d; touch f; [ -d d ] && [ -f f ] && [ ! -d f ] && echo ok
+> ok
+
+== x6-t100: test -p -S -b -c
+$ sh t.sh a b
+@ t.sh
+| [ -c /dev/null ] && echo chr; [ -p x ] || echo nopipe; [ -e /dev/null ] && echo exists
+> chr
+> nopipe
+> exists

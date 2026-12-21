@@ -1,0 +1,153 @@
+# the variables bash keeps, and the call stack (bash 5.3 is the reference; the values that change from run to run are tested by their shape; every case also runs under the name sh unless it says [bash])
+== vars: BASH_SOURCE, FUNCNAME and BASH_LINENO in a script started by path or by name
+$ bash t.sh
+@ t.sh
+| echo "top: [${BASH_SOURCE[0]-unset}] ${#BASH_SOURCE[@]} ${#BASH_LINENO[@]} ${#FUNCNAME[@]} [${BASH_LINENO[0]}] 0=$0"
+| f() { echo "F: ${FUNCNAME[@]} | ${BASH_SOURCE[@]} | ${BASH_LINENO[@]}"; g; }
+| g() { echo "G: ${FUNCNAME[@]} | ${BASH_LINENO[@]} | ${FUNCNAME[1]} ${FUNCNAME}"; }
+| f
+| echo ${#FUNCNAME[@]} "[${FUNCNAME[0]-unset}]"
+== vars: the directory of the script
+$ bash t.sh
+@ t.sh
+| mkdir sub
+| cat > sub/s.sh <<'EOT'
+| here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+| echo "dir: ${here##*/}"
+| echo "base: $(basename "${BASH_SOURCE[0]}") $(basename "$0")"
+| [ "${BASH_SOURCE[0]}" = "$0" ] && echo "same as 0"
+| EOT
+| bash sub/s.sh
+| (cd sub && bash ./s.sh)
+| cd sub && bash s.sh
+| echo '#!/usr/bin/env bash' | cat - s.sh > s2.sh; chmod +x s2.sh; ./s2.sh
+| echo '#!/bin/bash' | cat - s.sh > s3.sh; chmod +x s3.sh; ./s3.sh
+| source ./s.sh
+| . s.sh
+== vars: the directory of a script found along PATH
+$ bash t.sh
+~ unix -- PATH is split at ; on Windows (a script writes ; there), and a script with no #! line is no program there (sh.zig's Windows section)
+@ t.sh
+| mkdir sub
+| cat > sub/s.sh <<'EOT'
+| here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+| echo "dir: ${here##*/}"
+| echo "base: $(basename "${BASH_SOURCE[0]}") $(basename "$0")"
+| [ "${BASH_SOURCE[0]}" = "$0" ] && echo "same as 0"
+| EOT
+| cd sub
+| PATH=$PWD:$PATH; chmod +x s.sh; s.sh
+== vars: sourced files are levels of BASH_SOURCE and BASH_LINENO
+$ bash t.sh
+@ t.sh
+| cat > lib.sh <<'EOT'
+| echo "lib: [${BASH_SOURCE[0]}] [${BASH_SOURCE[1]}] [${FUNCNAME[*]}] [${BASH_LINENO[*]}] [$#]"
+| h() { echo "H: ${FUNCNAME[*]} | ${BASH_SOURCE[*]} | ${BASH_LINENO[*]}"; }
+| h
+| EOT
+| k() { . ./lib.sh a b; echo "k: ${FUNCNAME[*]}"; }
+| echo start
+| . ./lib.sh
+| source ./lib.sh x
+| k
+| h
+== vars: -c, standard input and functions defined in -c
+$ bash t.sh
+@ t.sh
+| bash -c 'echo "[${BASH_SOURCE[0]-u}] ${#BASH_SOURCE[@]} ${#BASH_LINENO[@]}"; f() { echo "${BASH_SOURCE[@]}:${FUNCNAME[@]}:${BASH_LINENO[@]}"; }; f' a0 a1
+| echo 'f() { echo "${BASH_SOURCE[@]}:${FUNCNAME[@]}:${BASH_LINENO[@]}"; }; f; echo ${#BASH_SOURCE[@]}' | bash
+| bash -c 'echo $0 ${BASH_SOURCE[0]-unset}'
+== vars: functions and the line of the call
+$ bash t.sh
+@ t.sh
+| a() { echo "a called from line ${BASH_LINENO[0]}"; b; }
+| b() { echo "b called from line ${BASH_LINENO[0]} by ${FUNCNAME[1]}"; }
+| a
+|
+| a
+| (a)
+| x=$(a)
+| echo "$x"
+== vars: a function defined in a sourced file keeps that file
+$ bash t.sh
+@ t.sh
+| echo 'who() { echo "${BASH_SOURCE[0]} ${FUNCNAME[0]}"; }' > def.sh
+| . ./def.sh
+| who
+| who2() { echo "${BASH_SOURCE[0]}"; }
+| who2
+== vars: BASH_VERSION, BASH_VERSINFO, BASH, OSTYPE and the machine
+$ bash t.sh
+@ t.sh
+| echo "${BASH_VERSION%%.*} ${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]} ${#BASH_VERSINFO[@]} ${BASH_VERSINFO[4]}"
+| echo "$BASH_VERSION" | grep -c '^5\\.3\\.'
+| declare -p BASH_VERSINFO | cut -c1-26
+| [ -n "$BASH" ] && echo path
+| [ -n "$HOSTTYPE" ] && [ -n "$OSTYPE" ] && [ -n "$MACHTYPE" ] && echo set
+| echo "$OSTYPE" | grep -cE '^(linux-gnu|darwin|msys)'
+| case $MACHTYPE in *-*-*) echo triple;; esac
+| BASH_VERSINFO[0]=9 2>/dev/null; echo "${BASH_VERSINFO[0]}"
+== vars: UID, EUID, PPID, SHLVL, HOSTNAME
+$ bash t.sh
+@ t.sh
+| [ "$UID" -ge 0 ] && [ "$EUID" -ge 0 ] && echo ids
+| [ "$PPID" -gt 0 ] && echo ppid
+| echo "$SHLVL" | grep -cE '^[0-9]+$'
+| [ -n "$HOSTNAME" ] && echo host
+| bash -c 'echo $SHLVL' > inner; a=$(cat inner); [ "$a" -gt "$SHLVL" ] && echo deeper
+| env | grep -c '^SHLVL='
+== vars: RANDOM, SRANDOM, SECONDS, EPOCHSECONDS, EPOCHREALTIME, BASHPID
+$ bash t.sh
+@ t.sh
+| r=$RANDOM; [ "$r" -ge 0 ] && [ "$r" -le 32767 ] && echo range
+| n=0; for i in 1 2 3 4 5 6 7 8; do [ "$RANDOM" = "$RANDOM" ] || n=$((n+1)); done; [ $n -gt 0 ] && echo varies
+| [ "$SRANDOM" -ge 0 ] && echo srandom
+| [ "$SECONDS" -ge 0 ] && [ "$SECONDS" -lt 100 ] && echo seconds
+| SECONDS=100; [ "$SECONDS" -ge 100 ] && [ "$SECONDS" -lt 110 ] && echo reset
+| now=$(date +%s); d=$((EPOCHSECONDS - now)); [ $d -ge -2 ] && [ $d -le 2 ] && echo epoch
+| echo "$EPOCHREALTIME" | grep -cE '^[0-9]+\\.[0-9]{6}$'
+| [ "$BASHPID" = "$$" ] && echo main-pid
+| (echo sub; [ -n "$BASHPID" ] && echo has) 
+== vars: PIPESTATUS
+$ bash t.sh
+@ t.sh
+| true | false | true; echo "${PIPESTATUS[@]} ${#PIPESTATUS[@]}"
+| false; echo "${PIPESTATUS[@]}"
+| (exit 3) | (exit 4); echo ${PIPESTATUS[0]} ${PIPESTATUS[1]}
+| echo a | cat > /dev/null; echo ${PIPESTATUS[*]}
+| ! true | false; echo "${PIPESTATUS[*]} $?"
+| set -o pipefail; false | true; echo $? "${PIPESTATUS[@]}"
+| echo "${PIPESTATUS[0]}"
+== vars: SHELLOPTS and BASHOPTS
+$ bash t.sh
+@ t.sh
+| echo $SHELLOPTS
+| set -e -u; echo $SHELLOPTS
+| set +e +u -o pipefail -x 2>/dev/null; echo $SHELLOPTS
+| set +x; shopt -s nullglob extglob; echo $BASHOPTS | tr : '\\n' | grep -E '^(extglob|nullglob|failglob)$'
+== vars: LINENO, FUNCNAME in a trap and in eval
+$ bash t.sh
+@ t.sh
+| echo $LINENO
+| f() { echo $LINENO; }
+| f
+| eval 'echo "${FUNCNAME[0]-nofunc}"'
+| g() { eval 'echo "${FUNCNAME[0]}"'; }; g
+== vars: nothing of these under sh unless set
+$ bash t.sh
+@ t.sh
+| unset BASHPID 2>/dev/null; echo "${BASHPID-x}" | grep -c .
+| BASH_SOURCE=5 2>/dev/null; echo ok
+== vars: positional parameters with the bash operators
+$ bash t.sh
+@ t.sh
+| set -- Apple bAnana cherry
+| echo ${@^^} ${*,,} ${@/a/-} ${@//a/-} ${@#?} ${@%?}
+| echo "${@:2}" "${@:2:1}" "${@: -1}" "${*:1:2}"
+| echo ${@@Q}
+| echo "${@/#?/X}"
+| set --; echo "[${@^^}] [${@/a/b}]"
+== vars: the length of BASH_VERSINFO
+$ bash t.sh
+@ t.sh
+| echo ${#BASH_VERSINFO[@]} ${#BASH_VERSINFO[4]}

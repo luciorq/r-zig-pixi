@@ -1,0 +1,126 @@
+
+== -C is not here
+# hand: the real ls has -C (columns); the applet does not, and says so with status 2
+$ ls -C d
+@d d
+@ d/x
+? 2
+!
+
+== -x is not here
+# hand: as above
+$ ls -x d
+@d d
+@ d/x
+? 2
+!
+
+== -I is not here
+# hand: as above
+$ ls -I x d
+@d d
+@ d/x
+? 2
+!
+
+== -Z is not here
+# hand: as above
+$ ls -Z d
+@d d
+@ d/x
+? 2
+!
+
+== --color without a value is not here
+# hand: --color alone means always, and nothing is coloured here
+$ ls --color d
+@d d
+@ d/x
+? 2
+!
+
+== --color=always is not here
+# hand: as above
+$ ls --color=always d
+@d d
+@ d/x
+? 2
+!
+
+== --time-style with a format is not here
+# hand: only full-iso, long-iso, iso and locale are
+$ ls -l --time-style=+%Y d
+@d d
+@ d/x
+? 2
+!
+
+== --quoting-style is not here
+# hand: -b, -Q and -N are
+$ ls --quoting-style=shell d
+@d d
+@ d/x
+? 2
+!
+
+== -T is not here
+# hand: no columns, no tab stops
+$ ls -T 4 d
+@d d
+@ d/x
+? 2
+!
+
+== -RL on a link to a sibling lists it again
+# hand: GNU's loop check is on the directories being listed (the parents), not on every directory seen; uutils refuses the sibling
+$ ls -RL d
+@ d/sub/f
+@l d/other -> sub
+> d:
+> other
+> sub
+>
+> d/other:
+> f
+>
+> d/sub:
+> f
+
+== -ap on a link to a directory shows ./ and ../
+# hand: uutils prints "." without the slash for the dot entry; POSIX and GNU put the slash on every directory
+$ ls -ap lnk
+@ sub/x
+@l lnk -> sub
+> ./
+> ../
+> x
+
+== -x is an option ls does not have here
+# hand: -x (columns across) is not here
+$ ls -x
+? 2
+!
+
+== -Lt on a link that leads nowhere: message, status 1
+# hand: -t needs the status of the target, GNU says so and exits 1 (uutils sorts one entry without looking)
+$ ls -Lt d
+@l d/dang -> nowhere
+> dang
+? 1
+!~ cannot access
+
+== -LS on a link that leads nowhere
+# hand: as above
+$ ls -LS d
+@l d/dang -> nowhere
+> dang
+? 1
+!~ cannot access
+
+== -Li on a link that leads nowhere: the inode is a question mark
+# hand: as above
+$ ls -Li d
+@l d/dang -> nowhere
+> ? dang
+? 1
+!~ cannot access

@@ -1,0 +1,326 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x10-y1: test 1 arg
+$ sh t.sh a b
+@ t.sh
+| [ a ]; echo $?; [ "" ]; echo $?; [ -n ]; echo $?; [ -z ]; echo $?; [ ! ]; echo $?; [ "!" ]; echo $?; [ "(" ]; echo $?
+== x10-y2: test 2 args
+$ sh t.sh a b
+@ t.sh
+| [ ! a ]; echo $?; [ ! "" ]; echo $?; [ -n a ]; echo $?; [ -z a ]; echo $?; [ -f /nonexistent ]; echo $?; [ -d / ]; echo $?
+== x10-y3: test 3 args
+$ sh t.sh a b
+@ t.sh
+| [ a = a ]; echo $?; [ a != a ]; echo $?; [ 1 -lt 2 ]; echo $?; [ ! a = b ]; echo $?; [ -n = ]; echo $?; [ a -a b ]; echo $?; [ "" -o "" ]; echo $?
+== x10-y4: test paren
+$ sh t.sh a b
+@ t.sh
+| [ ( a ) ]; echo $?; [ \\( a = a \\) ]; echo $?; [ \\( \\) ]; echo $? 2>&1
+== x10-y5: test 4 args
+$ sh t.sh a b
+@ t.sh
+| [ ! a = a ]; echo $?; [ ! 1 -eq 1 ]; echo $?; [ \\( a \\) -a b ]; echo $?
+== x10-y6: test 5+ args
+$ sh t.sh a b
+@ t.sh
+| [ a = a -a b = b ]; echo $?; [ a = b -o b = b ]; echo $?; [ ! a = b -a c = c ]; echo $?
+== x10-y7: test numeric forms
+$ sh t.sh a b
+@ t.sh
+| [ 01 -eq 1 ]; echo $?; [ -0 -eq 0 ]; echo $?; [ +1 -eq 1 ]; echo $?; [ " 1" -eq 1 ] 2>/dev/null; echo $?
+== x10-y8: test string ops
+$ sh t.sh a b
+@ t.sh
+| [ abc \\< abd ]; echo $?; [ b \\> a ]; echo $?; [ -n "" ]; echo $?; [ = = = ]; echo $?
+== x10-y9: test file ops
+$ sh t.sh a b
+@ t.sh
+| touch f; mkdir d; ln -s f l; [ -e f ] && [ -f f ] && [ -r f ] && [ -w f ] && echo ok1; [ -d d ] && [ -L l ] && [ -h l ] && echo ok2; [ -s f ] || echo empty; [ -x f ] || echo nox; [ f -ef f ] && echo ef; [ -b f ] || [ -c f ] || [ -p f ] || [ -S f ] || echo none
+== x10-y11: test with nonexistent op
+$ sh t.sh a b
+@ t.sh
+| [ a -foo b ]; echo $?
+== x10-y12: test too many
+$ sh t.sh a b
+@ t.sh
+| [ a b c d e f ]; echo $?
+== x10-y13: printf formats
+$ sh t.sh a b
+@ t.sh
+| printf '%5s|%-5s|%05d|%+d|%x|%X|%o|%c|%%|%e\\n' ab ab 42 42 255 255 8 xyz 1.5
+== x10-y14: printf reuse format
+$ sh t.sh a b
+@ t.sh
+| printf '%s-%s\\n' a b c; printf '%s\\n'; printf '%d\\n' ; printf 'no newline'; echo
+== x10-y16: printf numbers
+$ sh t.sh a b
+@ t.sh
+| printf '%d %d %d\\n' 010 0x10 -5; printf '%i\\n' 12; printf '%u\\n' 7; printf '%5.2f|%.0f|%g\\n' 3.14159 2.5 100000
+== x10-y18: printf %s multiple
+$ sh t.sh a b
+@ t.sh
+| printf '%s %s\\n' a; printf '[%s]\\n' ''; printf '%s\\n' "a b" c
+== x10-y19: printf --
+$ sh t.sh a b
+@ t.sh
+| printf -- '%s\\n' x; printf -v x 2>&1 | head -1 >/dev/null; echo ok
+== x10-y20: printf star
+$ sh t.sh a b
+@ t.sh
+| printf '%*d|%-*d|%.*s\\n' 5 1 5 2 2 abcdef
+== x10-y21: set -u forms
+$ sh t.sh a b
+@ t.sh
+| set -u; echo ${x-d} ${x:-d} ${x+a}; echo "[$@]" "[$*]" $#; echo ${x:+a}b
+== x10-y22: set -u error in arith
+$ sh t.sh a b
+@ t.sh
+| set -u; echo $((y)); echo no
+== x10-y23: set -u unset in sub error
+$ sh t.sh a b
+@ t.sh
+| set -u; x=$(echo $nope) 2>/dev/null; echo st=$?
+== x10-y24: set -u positional param
+$ sh t.sh a b
+@ t.sh
+| set -u; set --; echo $#; echo ${1-ok}; echo $1; echo no
+== x10-y26: set -u in test
+$ sh t.sh a b
+@ t.sh
+| set -u; [ -z "$u" ]; echo no
+== x10-y27: set -u and for
+$ sh t.sh a b
+@ t.sh
+| set -u; for i in $u; do :; done; echo no
+== x10-y28: nested pattern
+$ sh t.sh a b
+@ t.sh
+| x=abc.def; y=c.; echo ${x#*${y}} ${x%${y}*}; echo ${x%"$(echo .def)"}
+== x10-y29: nested cmd in param
+$ sh t.sh a b
+@ t.sh
+| echo ${u:-$(echo a b)} "${u:-$(echo a b)}"; echo ${u:-`echo c d`}
+== x10-y30: param default with spaces split
+$ sh t.sh a b
+@ t.sh
+| set -- ${u:-a b c}; echo $#; set -- "${u:-a b c}"; echo $#; set -- ${u:-"a b" c}; echo $#
+== x10-y31: param alt with quotes
+$ sh t.sh a b
+@ t.sh
+| x=1; set -- "${x:+a b}" ; echo $#; set -- ${x:+a b}; echo $#; set -- ${x:+"a b"}; echo $#
+== x10-y32: unquoted $@ and $* in word
+$ sh t.sh a b
+@ t.sh
+| set -- 'a b' 'c d'; set -- $@; echo $#; set -- 'a b' 'c d'; set -- "$@"; echo $#; set -- 'a b' 'c d'; set -- $*; echo $#; set -- 'a b' 'c d'; set -- "$*"; echo $#
+== x10-y33: $@ with prefix in IFS empty
+$ sh t.sh a b
+@ t.sh
+| set -- a b; IFS=; set -- "x$@y"; echo $# "$1" "$2"
+== x10-y35: eval set --
+$ sh t.sh a b
+@ t.sh
+| set -- 'a b' c; eval "set -- $(printf '%s\\n' "$@" | tr '\\n' ' ')"; echo $#
+== x10-y36: variable named like command
+$ sh t.sh a b
+@ t.sh
+| echo=1; echo $echo; ls=2; ls; echo $ls | tr -d '\\n'; echo
+== x10-y37: assignment in test arg not assign
+$ sh t.sh a b
+@ t.sh
+| [ x=1 ]; echo $?; x=1 [ x ] 2>/dev/null; echo $?
+== x10-y38: case with cmd subst pattern
+$ sh t.sh a b
+@ t.sh
+| x=a; case a in $(echo a)) echo m;; esac; case a in ${x}) echo m2;; esac; case ab in a$(echo '*')) echo m3;; esac
+== x10-y39: case with quoted star
+$ sh t.sh a b
+@ t.sh
+| case 'a*' in a\\*) echo lit;; esac; case ab in 'a*') echo no;; *) echo noglob;; esac; case 'a*' in "a*") echo q;; esac
+== x10-y40: case word with spaces
+$ sh t.sh a b
+@ t.sh
+| x='a b'; case $x in a\\ b) echo m;; esac; case "$x" in 'a b') echo m2;; esac
+== x10-y41: here-doc in $() in dquote with unbalanced paren text
+$ sh t.sh a b
+@ t.sh
+| x="$(cat <<'E'
+| a ) b
+| E
+| )"; echo "$x"
+== x10-y42: backquote with here-doc
+$ sh t.sh a b
+@ t.sh
+| x=`cat <<E
+| bq
+| E
+| `; echo $x
+== x10-y43: arith with parens in cmd subst
+$ sh t.sh a b
+@ t.sh
+| echo $(( $(echo "(1+2)") * 2 ))
+== x10-y44: nested arith
+$ sh t.sh a b
+@ t.sh
+| echo $(( $((1+1)) + $((2*2)) ))
+== x10-y45: arith in arith var
+$ sh t.sh a b
+@ t.sh
+| n=3; echo $(( n * $((n+1)) ))
+== x10-y46: quote nesting
+$ sh t.sh a b
+@ t.sh
+| echo "a'b'c" 'a"b"c' "a\\"b" 'a\\'
+== x10-y47: quote removal order
+$ sh t.sh a b
+@ t.sh
+| x='"q"'; echo $x; echo "$x"; y="'"; echo "$y" $y
+== x10-y48: empty IFS no split but glob
+$ sh t.sh a b
+@ t.sh
+| touch ab; IFS=; x='a*'; echo $x; IFS=' '; echo $x
+== x10-y49: split then glob
+$ sh t.sh a b
+@ t.sh
+| touch 'a b' c; x='a* c'; echo $x
+== x10-y50: glob on split pieces keeps order
+$ sh t.sh a b
+@ t.sh
+| touch b a; x='b a'; echo $x; echo *
+== x10-y51: positional unset
+$ sh t.sh a b
+@ t.sh
+| set -- a b c; shift 3; echo $#; set -- a; shift; shift 2>/dev/null; echo $?
+== x10-y52: shift errors
+$ sh t.sh a b
+@ t.sh
+| shift 1x 2>/dev/null; echo $?; shift -1 2>/dev/null; echo $?
+== x10-y53: break outside loop
+$ sh t.sh a b
+@ t.sh
+| break 2>/dev/null; echo $?; continue 2>/dev/null; echo $?
+== x10-y54: break arg invalid
+$ sh t.sh a b
+@ t.sh
+| for i in 1; do break x 2>/dev/null; echo st=$?; done
+== x10-y55: break more levels than loops
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do break 5; done; echo $i
+== x10-y56: continue loop in while with shifts
+$ sh t.sh a b
+@ t.sh
+| set -- a b c; while [ $# -gt 0 ]; do case $1 in b) shift; continue;; esac; echo $1; shift; done
+== x10-y57: until with break
+$ sh t.sh a b
+@ t.sh
+| n=0; until false; do n=$((n+1)); [ $n -ge 3 ] && break; done; echo $n
+== x10-y58: nested functions and loops return
+$ sh t.sh a b
+@ t.sh
+| f() { for i in 1 2 3; do while true; do return 7; done; done; }; f; echo $?
+== x10-y59: eval in loop with break
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2 3; do eval 'echo $i; [ $i = 2 ] && break'; done; echo end
+== x10-y60: loop in pipeline last stage var lost
+$ sh t.sh a b
+@ t.sh
+| echo 1 | while read a; do b=$a; done; echo "[$b]"
+== x10-y61: command in pipeline first stage is function with return
+$ sh t.sh a b
+@ t.sh
+| f() { echo a; return 3; }; f | cat; echo $?
+== x10-y62: function def inside function call order
+$ sh t.sh a b
+@ t.sh
+| f() { g() { echo g1; }; g; g() { echo g2; }; g; }; f
+== x10-y63: function modifies positional via set
+$ sh t.sh a b
+@ t.sh
+| f() { set -- x y; echo $#; }; set -- 1 2 3; f; echo $#
+== x10-y64: function and exit trap
+$ sh t.sh a b
+@ t.sh
+| f() { trap 'echo ft' EXIT; }; f; echo end
+== x10-y65: local with same name as function arg
+$ sh t.sh a b
+@ t.sh
+| f() { local a=$1; a=${a}x; echo $a; }; a=g; f 1; echo $a
+== x10-y66: local multiple
+$ sh t.sh a b
+@ t.sh
+| f() { local a b=2 c=; echo "[$a][$b][$c]"; }; a=1; f; echo $a
+== x10-y67: local in nested
+$ sh t.sh a b
+@ t.sh
+| f() { local x=1; g; echo $x; }; g() { x=2; }; x=0; f; echo $x
+== x10-y68: local export
+$ sh t.sh a b
+@ t.sh
+| f() { local v=1; export v; sh -c 'echo ${v-unset}'; }; f; sh -c 'echo ${v-unset}'
+== x10-y69: unset local
+$ sh t.sh a b
+@ t.sh
+| x=1; f() { local x=2; unset x; echo "[${x-u}]"; }; f; echo $x
+== x10-y70: return in sourced script top-level
+$ sh t.sh a b
+@ t.sh
+| echo 'return 3; echo no' > s; . ./s; echo $?
+== x10-y71: sourced script modifies params
+$ sh t.sh a b
+@ t.sh
+| echo 'shift; echo "$@"' > s; set -- a b c; . ./s; echo "$@"
+== x10-y72: sourced script with exit
+$ sh t.sh a b
+@ t.sh
+| echo 'echo in; exit 4' > s; (. ./s); echo $?
+== x10-y73: dot arg count
+$ sh t.sh a b
+@ t.sh
+| echo 'echo $#' > s; . ./s 1 2 3; . ./s
+== x10-y74: dot not executable fine
+$ sh t.sh a b
+~ unix -- no file modes or umask on Windows
+@ t.sh
+| echo 'echo ok' > s; chmod 000 s; . ./s 2>/dev/null; echo $?; chmod 644 s
+== x10-y76: sh script no read permission? stdin
+$ sh t.sh a b
+@ t.sh
+| echo 'echo hi' | sh /dev/stdin 2>/dev/null; echo $?
+== x10-y81: script no trailing newline
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a; echo b' > s; sh s
+== x10-y82: script with only comment
+$ sh t.sh a b
+@ t.sh
+| printf '# only\\n' > s; sh s; echo $?
+== x10-y84: empty script
+$ sh t.sh a b
+@ t.sh
+| : > s; sh s; echo $?
+== x10-y85: long line
+$ sh t.sh a b
+@ t.sh
+| x=$(seq 1 2000 | tr '\\n' ' '); echo $x | wc -w | tr -d ' '
+== x10-y86: deep nesting
+$ sh t.sh a b
+@ t.sh
+| echo $(echo $(echo $(echo $(echo deep))))
+== x10-y87: many args
+$ sh t.sh a b
+@ t.sh
+| echo $(seq 1 3000) | wc -w | tr -d ' '
+== x10-y88: long here-doc
+$ sh t.sh a b
+@ t.sh
+| seq 1 2000 > f; cat <<E | wc -l | tr -d ' '
+| $(cat f)
+| E
+== x10-y89: large variable
+$ sh t.sh a b
+@ t.sh
+| x=$(seq 1 20000); echo ${#x}; y=${x}${x}; echo ${#y}
+== x10-y90: many functions
+$ sh t.sh a b
+@ t.sh
+| i=0; while [ $i -lt 200 ]; do eval "f$i() { echo $i; }"; i=$((i+1)); done; f0; f199

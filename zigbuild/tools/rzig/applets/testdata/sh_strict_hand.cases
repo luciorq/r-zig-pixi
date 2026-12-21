@@ -1,0 +1,502 @@
+# the strict switch RZIG_SH_STRICT=1, by hand (no reference run: what dash does is in sh_strict.cases, sh_strict_dash.cases and sh_rule_strict.cases, which dash generated): the value, the names, the scripts, what the variable reaches, what is gone
+
+== strict hand: the value 1 turns the switch on
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: the value 0 is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=0
+> a
+> no
+
+== strict hand: the value true is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=true
+> a
+> no
+
+== strict hand: the value empty is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=
+> a
+> no
+
+== strict hand: the value yes is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=yes
+> a
+> no
+
+== strict hand: the value 01 is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=01
+> a
+> no
+
+== strict hand: the value 11 is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=11
+> a
+> no
+
+== strict hand: the value a blank and 1 is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT= 1
+> a
+> no
+
+== strict hand: the value 1x is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1x
+> a
+> no
+
+== strict hand: no variable is off
+$ sh -c 'x=ab; echo ${x:0:1}; echo no'
+> a
+> no
+
+== strict hand: the name dash is strict as sh is
+$ dash -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: the name ash is strict as sh is
+$ ash -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: the name bash is not changed (substring)
+$ bash -c 'x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1
+> a
+> no
+
+== strict hand: the name bash is not changed (arrays, [[ ]], BASH_VERSINFO)
+$ bash -c 'a=(1 2); echo ${a[1]} ${#a[@]}; [[ a == a ]] && echo yes; echo ${BASH_VERSINFO[0]}'
+% RZIG_SH_STRICT=1
+> 2 2
+> yes
+> 5
+
+== strict hand: the name bash is not changed (source, let, declare, shopt, (( )))
+$ bash -c 'echo "echo sourced" > f; source f; let n=2+3; echo $n; declare -i m=4; echo $m; shopt -s extglob; echo ok; ((n++)); echo $n'
+% RZIG_SH_STRICT=1
+> sourced
+> 5
+> 4
+> ok
+> 6
+
+== strict hand: a #!/bin/bash script started by a strict sh runs as bash
+$ sh -c ./t
+% RZIG_SH_STRICT=1
+@x t
+| #!/bin/bash
+| [[ a == a ]] && echo bash ${BASH_VERSINFO[0]}
+| x=ab; echo ${x:0:1}
+> bash 5
+> a
+
+== strict hand: a #!/usr/bin/env bash script started by a strict sh runs as bash
+$ sh -c ./t
+% RZIG_SH_STRICT=1
+@x t
+| #!/usr/bin/env bash
+| a=(1 2); echo ${a[1]}
+> 2
+
+== strict hand: a #!/bin/sh script started by a strict sh is strict
+$ sh -c './t; echo st=$?'
+% RZIG_SH_STRICT=1
+@x t
+| #!/bin/sh
+| x=ab
+| echo ${x:0:1}
+| echo after
+> st=2
+!~ Bad substitution
+
+== strict hand: a script without #! started by a strict sh is strict
+$ sh -c './t; echo st=$?'
+% RZIG_SH_STRICT=1
+@x t
+| x=ab
+| echo ${x:0:1}
+| echo after
+> st=2
+!~ Bad substitution
+
+== strict hand: a script without #! of a lenient sh is lenient
+$ sh -c './t; echo st=$?'
+@x t
+| x=ab
+| echo ${x:0:1}
+| echo after
+> a
+> after
+> st=0
+
+== strict hand: sh -c from a strict sh is strict
+$ sh -c 'sh -c "x=ab; echo \${x:0:1}"; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=2
+!~ Bad substitution
+
+== strict hand: bash -c from a strict sh is bash
+$ sh -c 'bash -c "x=ab; echo \${x:0:1}"; echo st=$?'
+% RZIG_SH_STRICT=1
+> a
+> st=0
+
+== strict hand: sh script file argument of a strict sh is strict
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=ab
+| echo ${x:0:1}
+| echo after
+? 2
+!~ Bad substitution
+
+== strict hand: an assignment in a lenient script changes nothing for that script
+$ sh -c 'RZIG_SH_STRICT=1; x=ab; echo ${x:0:1}; echo no'
+> a
+> no
+
+== strict hand: an assignment of 0 in a strict script changes nothing for that script
+$ sh -c 'RZIG_SH_STRICT=0; x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: an unset in a strict script changes nothing for that script
+$ sh -c 'unset RZIG_SH_STRICT; x=ab; echo ${x:0:1}; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: an exported change of a lenient script reaches the shells it starts
+$ sh -c 'export RZIG_SH_STRICT=1; sh -c "x=ab; echo \${x:0:1}"; echo st=$?'
+> st=2
+!~ Bad substitution
+
+== strict hand: an unset in a strict script reaches the shells it starts
+$ sh -c 'unset RZIG_SH_STRICT; sh -c "x=ab; echo \${x:0:1}"; echo st=$?'
+% RZIG_SH_STRICT=1
+> a
+> st=0
+
+== strict hand: an exported 0 in a strict script reaches the shells it starts
+$ sh -c 'export RZIG_SH_STRICT=0; sh -c "x=ab; echo \${x:0:1}"; echo st=$?'
+% RZIG_SH_STRICT=1
+> a
+> st=0
+
+== strict hand: a temporary assignment before sh reaches that shell only
+$ sh -c 'RZIG_SH_STRICT=1 sh -c "x=ab; echo \${x:0:1}"; echo st=$?; sh -c "x=ab; echo \${x:0:1}"; echo st=$?'
+> st=2
+> a
+> st=0
+!~ Bad substitution
+
+== strict hand: a command substitution is strict
+$ sh -c 'echo $(x=ab; echo ${x:0:1}); echo done'
+% RZIG_SH_STRICT=1
+> 
+> done
+!~ Bad substitution
+
+== strict hand: a subshell is strict
+$ sh -c '(x=ab; echo ${x:0:1}); echo done=$?'
+% RZIG_SH_STRICT=1
+> done=2
+!~ Bad substitution
+
+== strict hand: a pipeline stage is strict
+$ sh -c 'echo | { x=ab; echo ${x:0:1}; }; echo done=$?'
+% RZIG_SH_STRICT=1
+> done=2
+!~ Bad substitution
+
+== strict hand: eval is strict
+$ sh -c 'eval "x=ab; echo \${x:0:1}"; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: a dot file is strict
+$ sh -c 'echo "x=ab; echo \${x:0:1}" > f; . ./f; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ Bad substitution
+
+== strict hand: an EXIT trap is strict
+$ sh -c 'trap "x=ab; echo \${x:0:1}" EXIT; echo body'
+% RZIG_SH_STRICT=1
+> body
+? 2
+!~ Bad substitution
+
+== strict hand: a function body is strict
+$ sh -c 'f() { [[ a == a ]]; }; f; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ not found
+
+== strict hand: [[ is a command that is not found
+$ sh -c '[[ a ]]; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ [[: not found
+
+== strict hand: source is a command that is not found
+$ sh -c 'source /dev/null; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ source: not found
+
+== strict hand: let is a command that is not found
+$ sh -c 'let 1; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ let: not found
+
+== strict hand: declare is a command that is not found
+$ sh -c 'declare x=1; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ declare: not found
+
+== strict hand: shopt is a command that is not found
+$ sh -c 'shopt -s extglob; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ shopt: not found
+
+== strict hand: mapfile is a command that is not found
+$ sh -c 'mapfile -t a </dev/null; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ mapfile: not found
+
+== strict hand: pushd is a command that is not found
+$ sh -c 'pushd /; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ pushd: not found
+
+== strict hand: readarray is a command that is not found
+$ sh -c 'readarray x </dev/null; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ readarray: not found
+
+== strict hand: typeset is a command that is not found
+$ sh -c 'typeset x=1; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ typeset: not found
+
+== strict hand: dirs is a command that is not found
+$ sh -c 'dirs; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ dirs: not found
+
+== strict hand: builtin is a command that is not found
+$ sh -c 'builtin echo x; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ builtin: not found
+
+== strict hand: shopt is a command that is not found
+$ sh -c 'shopt; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ shopt: not found
+
+== strict hand: [[ ]] is a word, the line goes on
+$ sh -c '[[ a == a ]]; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+!~ [[: not found
+
+== strict hand: ;& is a syntax error with dash's message
+$ sh -n -c 'case a in a) echo 1;& b) echo 2;; esac'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: "&" unexpected
+
+== strict hand: a=(1 2) is a syntax error with dash's message
+$ sh -n -c 'a=(1 2)'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: "(" unexpected
+
+== strict hand: |& is a syntax error with dash's message
+$ sh -n -c 'echo a |& cat'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: "&" unexpected
+
+== strict hand: <<< is a syntax error with dash's message
+$ sh -n -c 'cat <<< x'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: redirection unexpected
+
+== strict hand: for (( is a syntax error with dash's message
+$ sh -n -c 'for ((i=0;i<2;i++)); do :; done'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: Bad for loop variable
+
+== strict hand: function f { is a syntax error with dash's message
+$ sh -n -c 'function f { :; }'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: "}" unexpected
+
+== strict hand: f-g () is a bad function name
+$ sh -n -c 'f-g() { :; }'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: Bad function name
+
+== strict hand: <(cmd) is a syntax error with dash's message
+$ sh -n -c 'cat <(true)'
+% RZIG_SH_STRICT=1
+? 2
+!~ Syntax error: "(" unexpected
+
+== strict hand: the same texts are fine to -n under the lenient rule
+$ sh -n -c 'case a in a) echo 1;& b) echo 2;; esac; a=(1 2); echo a |& cat; cat <<< x; for ((i=0;i<2;i++)); do :; done; function f { :; }; f-g() { :; }; cat <(true)'
+
+== strict hand: a bad $(( )) operator ends the shell with dash's message
+$ sh -c 'echo $((2**3)); echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ arithmetic expression: expecting primary: "2**3"
+
+== strict hand: ++ and , are not operators
+$ sh -c 'i=1; echo $((i++)); echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ arithmetic expression: expecting primary: "i++"
+
+== strict hand: the comma is not an operator
+$ sh -c 'echo $((1,2)); echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ arithmetic expression: expecting EOF: "1,2"
+
+== strict hand: the arithmetic of dash is all there
+$ sh -c 'x=3; echo $((1 + 2 * 3)) $((x << 2)) $((x ? 1 : 2)) $((-x)) $((~x)) $((x % 2)) $((x = 5)) $x $((x == 5)) $((010 + 0x10)) $((x--1))'
+% RZIG_SH_STRICT=1
+> 7 12 1 -3 -4 1 5 5 1 24 6
+
+== strict hand: the arithmetic of bash is there without the switch
+$ sh -c 'i=1; echo $((i++)) $((2**3)) $((1,2))'
+> 1 8 2
+
+== strict hand: ${x:1} ${x/a/b} ${!x} ${x@Q} are Bad substitution
+$ sh -c 'x=ab; echo ${x/a/b}'
+% RZIG_SH_STRICT=1
+? 2
+!~ sh: 1: Bad substitution
+
+== strict hand: echo keeps dash's escapes, $' is a $ and a string, {a,b} stays
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'a\\tb' {a,b}; echo "a\\tb"
+> $a	b {a,b}
+> a	b
+
+== strict hand: bash's variables are not set
+$ sh -c 'echo "[$RANDOM$UID$BASHPID$OSTYPE$BASH_VERSION$HOSTNAME$SECONDS$EPOCHSECONDS]"'
+% RZIG_SH_STRICT=1
+> []
+
+== strict hand: local -a and unset a[1] are errors
+$ sh -c 'f() { local -a x; }; f; echo no'
+% RZIG_SH_STRICT=1
+? 2
+!~ local: -a: bad variable name
+
+== strict hand: set -o pipefail is the name dash has not... and is accepted as dash
+$ sh -c 'set -o pipefail; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=0
+
+== strict hand: read -t is an illegal option, status 2, the script goes on
+$ sh -c 'read -t 1 x </dev/null; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=2
+!~ read: Illegal option -t
+
+== strict hand: wait -n is an illegal option
+$ sh -c 'wait -n; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=2
+!~ wait: Illegal option -n
+
+== strict hand: kill -n is an illegal option
+$ sh -c 'kill -n 0 $$; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=2
+!~ kill: Illegal option -n
+
+== strict hand: umask -p is an illegal option
+$ sh -c 'umask -p; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=2
+!~ umask: Illegal option -p
+
+== strict hand: printf -v is an illegal option, status 2, the script goes on
+$ sh -c 'printf -v x a; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=2
+!~ printf: Illegal option -v
+
+== strict hand: printf %q is an invalid directive, with what came before it
+$ sh -c 'printf "ab%q\n" x; echo st=$?'
+% RZIG_SH_STRICT=1
+> abst=2
+!~ printf: %q: invalid directive
+
+== strict hand: set -o with a name dash has not ends the shell
+$ sh -c 'set -o nosuchname; echo after'
+% RZIG_SH_STRICT=1
+? 2
+!~ set: Illegal option -o nosuchname
+
+== strict hand: trap on ERR is a bad trap
+$ sh -c 'trap "echo e" ERR; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=1
+!~ trap: ERR: bad trap
+
+== strict hand: type of [[ and of source says not found on standard output
+$ sh -c 'type [[ source; echo st=$?'
+% RZIG_SH_STRICT=1
+> [[: not found
+> source: not found
+> st=127
+
+== strict hand: command -v finds none of bash's built-ins
+$ sh -c 'command -v source let declare shopt pushd [[; echo st=$?'
+% RZIG_SH_STRICT=1
+> st=127
+
+== strict hand: the lenient rule finds them
+$ sh -c 'type source; command -v let; echo st=$?'
+> source is a shell builtin
+> let
+> st=0

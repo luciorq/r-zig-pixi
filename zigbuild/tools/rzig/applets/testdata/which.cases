@@ -1,0 +1,868 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== a program on the PATH
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+> bin/prog
+
+== a program that is not there
+$ which nope
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== the first directory wins
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@x bin/prog
+| x
+@x bin2/prog
+| y
+> bin/prog
+
+== -a lists every match
+$ which -a prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@x bin/prog
+| x
+@x bin2/prog
+| y
+> bin/prog
+> bin2/prog
+
+== -a with one match
+$ which -a prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@x bin/prog
+| x
+> bin/prog
+
+== -a with no match
+$ which -a nope
+% PATH=bin:bin2
+@x bin/prog
+| x
+? 1
+
+== the same directory twice
+$ which -a prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin
+@x bin/prog
+| x
+> bin/prog
+> bin/prog
+
+== a file that is not executable is skipped
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@ bin/prog
+| x
+@x bin2/prog
+| y
+> bin2/prog
+
+== only a non-executable file
+$ which prog
+% PATH=bin
+@ bin/prog
+| x
+? 1
+
+== a directory of that name is not a program
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@d bin/prog
+@x bin2/prog
+| y
+> bin2/prog
+
+== a directory entry that does not exist
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=nowhere:bin
+@x bin/prog
+| x
+> bin/prog
+
+== an empty PATH
+$ which prog
+% PATH=
+@x bin/prog
+| x
+? 1
+
+== several names, all found
+$ which prog tool
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+@x bin/tool
+| t
+> bin/prog
+> bin/tool
+
+== several names, one missing
+$ which prog nope tool
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+@x bin/tool
+| t
+> bin/prog
+> bin/tool
+? 1
+
+== several names, none found
+$ which nope nada
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== -a with several names
+$ which -a prog tool
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@x bin/prog
+| x
+@x bin/tool
+| t
+@x bin2/prog
+| y
+> bin/prog
+> bin2/prog
+> bin/tool
+
+== -s prints nothing, status 0
+$ which -s prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+
+== -s prints nothing, status 1
+$ which -s nope
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== -s with several names
+$ which -s prog nope
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== -as
+$ which -as prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+
+== -sa
+$ which -sa prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin:bin2
+@x bin/prog
+| x
+@x bin2/prog
+| y
+
+== a name with a slash is taken as it is
+$ which bin/prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=other
+@x bin/prog
+| x
+> bin/prog
+
+== a name with ./ 
+$ which ./bin/prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=other
+@x bin/prog
+| x
+> ./bin/prog
+
+== a name with a slash that is not there
+$ which bin/nope
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== a name with a slash that is not executable
+$ which bin/plain
+% PATH=bin
+@ bin/plain
+| x
+? 1
+
+== a name with a slash and -a
+$ which -a bin/prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+> bin/prog
+
+== a directory with a slash
+$ which bin
+% PATH=bin
+@d bin
+? 1
+
+== an empty name
+$ which ''
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== a name that is a directory on the PATH only
+$ which bin
+% PATH=.
+@d bin
+? 1
+
+== a PATH entry with a trailing slash
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin/
+@x bin/prog
+| x
+> bin//prog
+
+== an absolute name that is not there
+$ which /no/such/prog
+? 1
+
+== a PATH entry that is dot
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=.
+@x prog
+| x
+> ./prog
+
+== a PATH entry that is dot in a list
+$ which prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=other:.
+@x prog
+| x
+> ./prog
+
+== a symbolic link to a program
+$ which tool
+% PATH=bin
+@x bin/prog
+| x
+@l bin/tool -> prog
+> bin/tool
+
+== a dangling symbolic link
+$ which tool
+% PATH=bin
+@l bin/tool -> nowhere
+? 1
+
+== -- ends the options
+$ which -- prog
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+> bin/prog
+
+== names are case sensitive
+$ which PROG
+~ case-sensitive -- bin/prog and PROG are one file on a case-insensitive file system
+% PATH=bin
+@x bin/prog
+| x
+? 1
+
+== a name with spaces
+$ which 'my prog'
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/my prog
+| x
+> bin/my prog
+
+== no operand
+$ which
+?= 2
+% PATH=bin
+? 2
+!
+
+== only options
+$ which -a
+?= 2
+? 2
+!
+
+== an unknown option
+# hand: the reference prints its usage on stdout; applets print it on stderr
+$ which -x prog
+?= 2
+? 2
+!
+
+== an unknown long option
+# hand: the reference prints its usage on stdout; applets print it on stderr
+$ which --all prog
+?= 2
+? 2
+!
+
+== options after the names are names
+$ which prog -a
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=bin
+@x bin/prog
+| x
+> bin/prog
+? 1
+
+== a name in the first directory
+$ which x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== -a through both directories
+$ which -a x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== -a, the non-executable one is skipped
+$ which -a x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b2:b1
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== two names
+$ which x y
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+> b1/y
+
+== two names, one missing
+$ which x nope y
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+> b1/y
+? 1
+
+== -s prints nothing and says found
+$ which -s x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+
+== -s for a missing name
+$ which -s nope
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== -as together
+$ which -as x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+
+== -sa together
+$ which -sa x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+
+== a second name found only in the later directory
+$ which x2
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b2/x2
+
+== -a for a name in the later directory
+$ which -a x2
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b2/x2
+
+== a file with no execute bit
+$ which nox
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== a name with a slash is tested as it is
+$ which b1/x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== a name with ./
+$ which ./b1/x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> ./b1/x
+
+== a name with a slash that is not there (2)
+$ which b1/nope
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== a name with a slash that is a directory
+$ which b1
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== a directory name
+$ which d
+% PATH=b1:b2:d
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== an empty name (2)
+$ which ''
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== -x is not an option
+# hand: the host's which prints its usage on stdout and exits 2; the applet says so on stderr
+$ which -x
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+?= 2
+? 2
+!
+
+== no operand (2)
+# hand: the host's which prints its usage on stdout; the applet says so on stderr (rule 4: status 2)
+$ which
+?= 2
+% PATH=bin
+? 2
+!
+
+== -- before a name
+$ which -- x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== an empty entry in PATH is the current directory
+$ which y
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=::b1
+@x y
+| 6
+> ./y
+
+== a leading empty entry
+$ which y
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=:b1
+@x y
+| 6
+> ./y
+
+== a trailing empty entry
+$ which y
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:
+@x y
+| 6
+> ./y
+
+== an empty PATH finds nothing
+$ which x
+% PATH=
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+? 1
+
+== PATH entries that are not directories
+$ which x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=nope:b1
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== a PATH entry with a trailing slash (2)
+$ which x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1/:b2/
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1//x
+
+== -a with trailing slashes
+$ which -a x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1/:b2/
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1//x
+
+== a relative entry
+$ which x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+
+== the same directory twice, -a
+$ which -a x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b1
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+> b1/x
+
+== a symbolic link to an executable
+$ which lnx
+% PATH=b1
+@x b1/x
+| 1
+@l b1/lnx -> x
+> b1/lnx
+
+== a symbolic link to a plain file
+$ which lnp
+% PATH=b1
+@ b1/p
+| 1
+@l b1/lnp -> p
+? 1
+
+== a dangling link
+$ which dead
+% PATH=b1
+@l b1/dead -> nowhere
+? 1
+
+== a name that looks like an option after --
+$ which -- -x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1
+@x b1/-x
+| 1
+> b1/-x
+
+== a name with a space
+$ which 'a b'
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1
+@x b1/a b
+| 1
+> b1/a b
+
+== -a for names, one repeated
+$ which -a x x
+~ unix -- PATH is split at ';' and a program needs a PATHEXT extension on Windows (Windows tests in which.zig)
+% PATH=b1:b2
+@x b1/x
+| 1
+@ b2/x
+| 2
+@x b2/x2
+| 3
+@ b2/nox
+| 4
+@x b1/y
+| 5
+@d d
+> b1/x
+> b1/x

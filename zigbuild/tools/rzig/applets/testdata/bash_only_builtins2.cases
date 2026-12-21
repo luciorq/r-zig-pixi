@@ -1,0 +1,232 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# type, command, hash, getopts and wait: dash has them too, so these run under the name bash only (bash 5.3 is the reference)
+
+== type: -t -a -p -P and the plain form
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| alias ll='ls -l'
+| type -t cd if f ll nosuch; echo "st=$?"
+| type cd if f ll 2>&1 | sed 's/^.*: //'
+| type -a f cd
+| type -t echo test '[' '[[' . source
+| type -p cd f nosuch; echo "st=$?"
+| type -P cd f; echo "st=$?"
+| type -f f 2>&1 | sed 's/^.*: //' | head -1
+| type nosuch 2>&1 | sed 's/^.*: //'; echo "st=${PIPESTATUS[0]}"
+> builtin
+> keyword
+> function
+> st=1
+> cd is a shell builtin
+> if is a shell keyword
+> f is a function
+> f () 
+> { 
+>     :
+> }
+> not found
+> f is a function
+> f () 
+> { 
+>     :
+> }
+> cd is a shell builtin
+> builtin
+> builtin
+> builtin
+> keyword
+> builtin
+> builtin
+> st=1
+> st=1
+> not found
+> not found
+> st=1
+
+== type of a function prints its body
+$ bash t.sh
+@ t.sh
+| f() { echo a; echo b; }
+| type f
+| type -a f
+| g () { if [ -n "$1" ]; then echo yes; else echo no; fi; for i in 1 2; do echo $i; done; }
+| type g
+> f is a function
+> f () 
+> { 
+>     echo a;
+>     echo b
+> }
+> f is a function
+> f () 
+> { 
+>     echo a;
+>     echo b
+> }
+> g is a function
+> g () 
+> { 
+>     if [ -n "$1" ]; then
+>         echo yes;
+>     else
+>         echo no;
+>     fi;
+>     for i in 1 2;
+>     do
+>         echo $i;
+>     done
+> }
+
+== type finds files on PATH
+$ bash t.sh
+~ unix -- PATH is split at ; on Windows (a script writes ; there): sh_win.cases has the Windows case
+@ t.sh
+| mkdir bin1 bin2; printf '#!/bin/sh\\necho 1\\n' > bin1/tool; cp bin1/tool bin2/tool; chmod +x bin1/tool bin2/tool
+| PATH=$PWD/bin1:$PWD/bin2:$PATH
+| type -a tool | sed "s|$PWD|.|g"
+| type -p tool | sed "s|$PWD|.|g"
+| type -P tool | sed "s|$PWD|.|g"
+| type -t tool
+| type tool | sed "s|$PWD|.|g"
+| hash -r; hash tool; hash -t tool | sed "s|$PWD|.|g"
+> tool is ./bin1/tool
+> tool is ./bin2/tool
+> ./bin1/tool
+> ./bin1/tool
+> file
+> tool is ./bin1/tool
+> ./bin1/tool
+
+== command -v and -V
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| alias ll='ls -l'
+| command -v cd f ll if nosuch; echo "st=$?"
+| command -v nosuch; echo "st=$?"
+| command -V cd if 2>&1 | sed 's/^.*: //'; echo "st=${PIPESTATUS[0]}"
+| command -V nosuch 2>&1 | sed 's/^.*: //'
+| command -V ll 2>&1 | sed 's/^.*: //'
+| command -v ls cd f nosuch1 nosuch2 >/dev/null; echo "st=$?"
+| command echo hi; command -p echo hi
+| command -v echo cat >/dev/null; echo "st=$?"
+> cd
+> f
+> if
+> st=0
+> st=1
+> cd is a shell builtin
+> if is a shell keyword
+> st=0
+> not found
+> not found
+> st=0
+> hi
+> hi
+> st=0
+
+== hash
+$ bash t.sh
+@ t.sh
+| hash; echo "st=$?"
+| hash ls; echo "st=$?"
+| hash -t ls | sed 's|/.*/||'
+| hash | head -1
+| hash -d ls; hash; echo "st=$?"
+| hash -p /bin/foo foo; hash -t foo
+| hash -l
+| hash -r; hash
+| hash nosuchcmd 2>/dev/null; echo "st=$?"
+| hash -t nosuchcmd 2>/dev/null; echo "st=$?"
+| hash -d nosuchcmd 2>/dev/null; echo "st=$?"
+| hash -z 2>/dev/null; echo "st=$?"
+> hash: hash table empty
+> st=0
+> st=0
+> ls
+> hits\tcommand
+> hash: hash table empty
+> st=0
+> /bin/foo
+> builtin hash -p /bin/foo foo
+> hash: hash table empty
+> st=1
+> st=1
+> st=1
+> st=2
+
+== getopts: OPTIND, OPTARG and the silent mode
+$ bash t.sh
+@ t.sh
+| set -- -a -b x y
+| while getopts ab: o; do echo "$o [$OPTARG] $OPTIND"; done
+| echo "left: $OPTIND"; shift $((OPTIND-1)); echo "$@"
+| OPTIND=1; set -- -ab -c
+| while getopts abc: o 2>/dev/null; do echo "$o [$OPTARG] $OPTIND"; done
+| OPTIND=1; set -- -a -x -b arg
+| while getopts :ab o; do echo "$o [$OPTARG] $OPTIND"; done
+| OPTIND=1; set -- -ac
+| while getopts ab:c o; do echo "$o [$OPTARG] $OPTIND"; done
+| OPTIND=1; set -- -b
+| while getopts :b: o; do echo "$o [$OPTARG] $OPTIND"; done
+| OPTIND=1; set -- -bval -c -- rest
+| while getopts b:c o; do echo "$o [$OPTARG] $OPTIND"; done
+| echo "$OPTIND"
+> a [] 2
+> b [x] 4
+> left: 4
+> y
+> a [] 1
+> b [] 2
+> ? [] 3
+> a [] 2
+> ? [x] 3
+> b [] 4
+> a [] 1
+> c [] 2
+> : [b] 2
+> b [val] 2
+> c [] 3
+> 4
+
+== getopts: in a function, with explicit arguments and a bad invocation
+$ bash t.sh
+@ t.sh
+| f() { local OPTIND=1; while getopts a: o; do echo "$o $OPTARG"; done; echo "ind=$OPTIND"; }
+| f -a x -a y z
+| OPTIND=1; getopts a: o -a z; echo "$o $OPTARG $OPTIND"
+| getopts 2>/dev/null; echo "st=$?"
+| OPTIND=1; getopts ab o -c 2>/dev/null; echo "$o st=$?"
+| OPTIND=1; getopts ':a' o -z; echo "$o $OPTARG"
+| OPTIND=1; set -- noopt; getopts a o; echo "st=$?"
+> a x
+> a y
+> ind=5
+> a z 3
+> st=2
+> ? st=0
+> ? z
+> st=1
+
+== wait: ids, -n, status and a missing child
+$ bash t.sh
+@ t.sh
+| wait; echo "st=$?"
+| wait 99999 2>/dev/null; echo "st=$?"
+| wait %1 2>/dev/null; echo "st=$?"
+| (exit 3) & p=$!; wait $p; echo "st=$?"
+| (exit 3) & (exit 4) & wait -n; echo "n=$?"
+| wait; echo "all=$?"
+| wait -n 2>/dev/null; echo "none=$?"
+| (exit 5) & p1=$!; (exit 6) & p2=$!; wait $p1 $p2; echo "last=$?"
+| sleep 0 & wait $!; echo "st=$?"
+> st=0
+> st=127
+> st=127
+> st=3
+> n=3
+> all=0
+> none=127
+> last=6
+> st=0

@@ -1,0 +1,68 @@
+# reference: host
+== an unknown option
+$ uname -x
+?= 2
+== an unknown long option
+$ uname --nope
+?= 2
+== an operand
+$ uname a
+?= 2
+== an option after the operand
+$ uname a -s
+?= 2
+== -s with an operand
+$ uname -s x
+?= 2
+== an option that takes no argument given one
+$ uname --all=1
+?= 2
+# second pass
+== -sx
+$ uname -sx
+?= 2
+== a long option with a value
+$ uname --machine=x
+?= 2
+== an operand after options
+$ uname -s -n x
+?= 2
+== an operand with a dash
+$ uname -- x
+?= 2
+== an unknown long option prefix
+$ uname --kernel-x
+?= 2
+== -q
+$ uname -q
+?= 2
+== -S upper case
+$ uname -S
+?= 2
+== an empty operand
+$ uname ''
+?= 2
+== --help is unknown
+$ uname --help
+?= 2
+== --version is unknown
+$ uname --version
+?= 2
+== -m with an operand
+$ uname -m x
+?= 2
+== -a with an operand
+$ uname -a x
+?= 2
+== -snrvmpio then x
+$ uname -snrvmpio x
+?= 2
+== an ambiguous long prefix
+$ uname --kernel
+?= 2
+== -- then -s is an operand
+$ uname -- -s
+?= 2
+== a number
+$ uname 1
+?= 2

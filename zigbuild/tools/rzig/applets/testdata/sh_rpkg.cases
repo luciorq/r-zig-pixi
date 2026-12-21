@@ -1,0 +1,341 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# the constructs of two real R packages' build scripts, run as sh and as bash (the reference is bash; the lenient sh reads what dash rejects as bash does): ncdf4/configure (the rpath loop with ${word:2}) and rlibkriging's configure and tools/build.sh. The scripts are not run: only the constructs, on files made here.
+
+== rpkg ncdf4: the rpath loop (expr, ${word:2})
+$ bash t.sh
+@ t.sh
+| NETCDF_LDFLAGS='-L/opt/nc/lib -L/usr/lib/x86_64 -lnetcdf -L../rel -L/ -L/x -Wl,-rpath'
+| NETCDF_RPATH=' '
+| echo "netcdf.m4: about to set rpath, here is source string: >$NETCDF_LDFLAGS<"
+| for word in $NETCDF_LDFLAGS; do
+| 	v2=`expr "$word" : '-L/'`
+| 	if test $v2 -eq 3; then
+| 		slibdir=${word:2}
+| 		NETCDF_RPATH="$NETCDF_RPATH -Wl,-rpath,$slibdir"
+| 	fi
+| done
+| echo "netcdf.m4: final rpath: $NETCDF_RPATH"
+> netcdf.m4: about to set rpath, here is source string: >-L/opt/nc/lib -L/usr/lib/x86_64 -lnetcdf -L../rel -L/ -L/x -Wl,-rpath<
+> netcdf.m4: final rpath:   -Wl,-rpath,/opt/nc/lib -Wl,-rpath,/usr/lib/x86_64 -Wl,-rpath,/ -Wl,-rpath,/x
+
+== rpkg ncdf4: the rpath loop with a function and $( )
+$ bash t.sh
+@ t.sh
+| rpath() {
+|   out=' '
+|   for word in "$@"; do
+|     case $word in
+|       -L/*) out="$out -Wl,-rpath,${word:2}" ;;
+|     esac
+|   done
+|   echo "[$out]"
+| }
+| rpath -L/a/b -lfoo -L/c "-L/d e" -Lrel
+| echo "$(rpath -L/x)"
+> [  -Wl,-rpath,/a/b -Wl,-rpath,/c -Wl,-rpath,/d e]
+> [  -Wl,-rpath,/x]
+
+== rpkg ncdf4: substrings of a variable, the colon form
+$ bash t.sh
+@ t.sh
+| w=-L/usr/lib
+| echo "${w:2}|${w:2:4}|${w: -3}|${w:0:2}|${w:3:0}|${w:20}|${w:11}|${w:0}|${w:(-2)}|${w: -3:2}"
+| n=2; m=3
+| echo "${w:n}|${w:$n}|${w:${n}:${m}}|${w:n+1:m-1}|${w:$((n+1)):1}"
+| u=; echo "[${u:1}][${nonesuch:1:2}]"
+| set -- one two three four
+| echo "${*:2}|${@:3}|${@: -1}|${*:2:2}|${@:0:2}|${#}"
+| echo "${w:2}" "${w:3}"
+| x=${w:2}; y=${x:1:3}; echo $x $y
+| z="a b c"; echo "${z:2}" ${z:2:3}
+> /usr/lib|/usr|lib|-L||||-L/usr/lib|ib|li
+> /usr/lib|/usr/lib|/us|us|u
+> [][]
+> two three four|three four|four|two three|t.sh one|4
+> /usr/lib usr/lib
+> /usr/lib usr
+> b c b c
+
+== rpkg ncdf4: substring on a word with spaces
+$ bash t.sh
+@ t.sh
+| t="a  b"; echo "[${t:1}]" [${t:1}]
+> [  b] [ b]
+
+== rpkg ncdf4: the version tests
+$ bash t.sh
+@ t.sh
+| NETCDF_V4=yes
+| if test x$NETCDF_V4 = xyes; then echo v4; fi
+| if test $NETCDF_V4 = "no"; then echo no; else echo has; fi
+| NETCDF_V4=no
+| if test $NETCDF_V4 = "no"; then echo no4; fi
+| NETCDF_VERSION=4.9.2
+| echo "Netcdf library version: $NETCDF_VERSION"
+| echo "Netcdf library has version 4 interface present: $NETCDF_V4"
+| test -z "$NC_CONFIG" && echo unset
+| exit 3
+| echo not reached
+> v4
+> has
+> no4
+> Netcdf library version: 4.9.2
+> Netcdf library has version 4 interface present: no
+> unset
+? 3
+
+== rpkg rlibkriging build.sh: set -eo pipefail and the DEBUG_CI test
+$ bash t.sh
+@ t.sh
+| set -eo pipefail
+| if [[ "$DEBUG_CI" == "true" ]]; then
+|   set -x
+| fi
+| export ENABLE_R_BINDING=ON ENABLE_OCTAVE_BINDING=OFF
+| export MAKE_SHARED_LIBS=off
+| export STATIC_LIB=on
+| echo "$ENABLE_R_BINDING $ENABLE_OCTAVE_BINDING $MAKE_SHARED_LIBS $STATIC_LIB"
+| false | true
+| echo pipe ok
+| true | false
+| echo not reached
+> ON OFF off on
+? 1
+
+== rpkg rlibkriging build.sh: DEBUG_CI true turns tracing on
+$ bash t.sh
+% DEBUG_CI=true
+@ t.sh
+| set -eo pipefail
+| if [[ "$DEBUG_CI" == "true" ]]; then
+|   set -x
+| fi
+| echo traced
+> traced
+!
+
+== rpkg rlibkriging build.sh: : ${R_HOME=...} and the empty test
+$ bash t.sh
+@ t.sh
+| unset R_HOME
+| : ${R_HOME=$(echo /opt/R)}
+| echo "R_HOME=$R_HOME"
+| R_HOME=
+| : ${R_HOME=$(echo /other)}
+| if test -z "${R_HOME}"; then echo empty; fi
+| unset R_HOME
+| : ${R_HOME=}
+| echo "[${R_HOME-unset}]"
+> R_HOME=/opt/R
+> empty
+> []
+
+== rpkg rlibkriging build.sh: the CI directory (new name, legacy name, a missing one)
+$ bash t.sh
+@ t.sh
+| set -eo pipefail
+| mkdir -p new/tools/common legacy/.travis-ci/common
+| for d in new legacy; do
+|   (
+|     cd $d
+|     if [ -d tools/common ]; then
+|       CI=tools
+|     else
+|       CI=`ls -a | grep travis-ci`
+|     fi
+|     echo "CI: "$CI
+|   )
+| done
+| mkdir none; cd none
+| CI=`ls -a | grep travis-ci` || echo "no ci dir"
+| echo after
+> CI: tools
+> CI: .travis-ci
+> no ci dir
+> after
+
+== rpkg rlibkriging build.sh: a failed check in { } || { }
+$ bash t.sh
+@ t.sh
+| set -eo pipefail
+| {
+| ./missing/before_script.sh
+| } 2>/dev/null || {
+| echo "!!! Failed checking configuration !!!"
+| }
+| echo continued
+| { echo first; false; echo second; } || echo handled
+| echo end
+> !!! Failed checking configuration !!!
+> continued
+> first
+> second
+> end
+
+== rpkg rlibkriging build.sh: CXXFLAGS without the non-portable flag
+$ bash t.sh
+@ t.sh
+| flags() { echo "-O2 -g -mno-omit-leaf-frame-pointer -fPIC"; }
+| if [ -z "$CXXFLAGS" ]; then
+|   export CXXFLAGS=`flags | sed 's/-mno-omit-leaf-frame-pointer//g'`
+| fi
+| echo "[$CXXFLAGS]"
+| if [ -z "$CFLAGS" ]; then
+|   export CFLAGS=`echo "-mno-omit-leaf-frame-pointer -O2" | sed 's/-mno-omit-leaf-frame-pointer//g'`
+| fi
+| echo "[$CFLAGS]"
+| CXXFLAGS="-O3"
+| if [ -z "$CXXFLAGS" ]; then echo reset; else echo kept; fi
+> [-O2 -g  -fPIC]
+> [ -O2]
+> kept
+
+== rpkg rlibkriging build.sh: FC and FLIBS words
+$ bash t.sh
+@ t.sh
+| fc() { echo "gfortran -std=f2008"; }
+| export CMAKE_Fortran_COMPILER="$(fc | awk '{ print $1 }')"
+| export Fortran_LINK_FLAGS="$(echo '-L/a -lgfortran -lm')"
+| echo "$CMAKE_Fortran_COMPILER|$Fortran_LINK_FLAGS"
+| echo "x" | sed 's/x/y/'
+> gfortran|-L/a -lgfortran -lm
+> y
+
+== rpkg rlibkriging build.sh: the check of the platform name
+$ bash t.sh
+@ t.sh
+| for u in Linux Darwin MSYS_NT-10.0 MINGW64_NT-10.0 CYGWIN_NT-10.0 FreeBSD; do
+|   case "$u" in
+|     MINGW*|MSYS*|CYGWIN*) echo "$u: windows" ;;
+|     *) echo "$u: other" ;;
+|   esac
+| done
+| if [ "$(echo Darwin)" = "Darwin" ]; then echo mac; fi
+| if [ "$_R_CHECK_CRAN_INCOMING_" != "FALSE" ]; then echo incoming; fi
+| _R_CHECK_CRAN_INCOMING_=FALSE
+| if [ "$_R_CHECK_CRAN_INCOMING_" != "FALSE" ]; then echo incoming2; else echo no; fi
+> Linux: other
+> Darwin: other
+> MSYS_NT-10.0: windows
+> MINGW64_NT-10.0: windows
+> CYGWIN_NT-10.0: windows
+> FreeBSD: other
+> mac
+> incoming
+> no
+
+== rpkg rlibkriging build.sh: the deployment target from the flags
+$ bash t.sh
+@ t.sh
+| CFLAGS="-O2 -mmacosx-version-min=14.0 -g"
+| CXXFLAGS="-O2 -std=gnu++17"
+| MACOS_TARGET="${MACOSX_DEPLOYMENT_TARGET:-}"
+| if [ -z "$MACOS_TARGET" ]; then
+|   MACOS_TARGET=$(printf '%s %s' "${CFLAGS:-}" "${CXXFLAGS:-}" | tr ' ' '\\n' | sed -n 's/^-mmacosx-version-min=//p' | head -1)
+| fi
+| echo "target [$MACOS_TARGET]"
+| CFLAGS="-O2"
+| MACOS_TARGET=
+| MACOS_TARGET=$(printf '%s %s' "${CFLAGS:-}" "${CXXFLAGS:-}" | tr ' ' '\\n' | sed -n 's/^-mmacosx-version-min=//p' | head -1)
+| if [ -z "$MACOS_TARGET" ]; then echo "none"; fi
+> target [14.0]
+> none
+
+== rpkg rlibkriging build.sh: the compiler's macro value to 26.0
+$ bash t.sh
+@ t.sh
+| for v in 260000 140100 150000 130305; do
+|   _min=$(printf '#define __X__ 1\\n#define __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ %s\\n' $v | awk '/__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__/ {print $3; exit}')
+|   if [ -n "$_min" ]; then
+|     MACOS_TARGET="$(( _min / 10000 )).$(( (_min / 100) % 100 ))"
+|   fi
+|   echo "$v -> $MACOS_TARGET"
+| done
+| _min=$(printf '' | awk '/x/ {print $3; exit}')
+| if [ -n "$_min" ]; then echo set; else echo empty; fi
+> 260000 -> 26.0
+> 140100 -> 14.1
+> 150000 -> 15.0
+> 130305 -> 13.3
+> empty
+
+== rpkg rlibkriging build.sh: the extra cmake options
+$ bash t.sh
+@ t.sh
+| MACOS_TARGET=14.0
+| RCPP_INCLUDE_PATH=/r/Rcpp/include; R_INCLUDE_PATH=/r/include
+| EXTRA_CMAKE_OPTIONS="-DRCPP_INCLUDE_PATH=${RCPP_INCLUDE_PATH} -DR_INCLUDE_PATH=${R_INCLUDE_PATH} ${EXTRA_CMAKE_OPTIONS}"
+| echo "[$EXTRA_CMAKE_OPTIONS]"
+| EXTRA_CMAKE_OPTIONS="-DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS_TARGET} ${EXTRA_CMAKE_OPTIONS:-}"
+| MAKE_SHARED_LIBS=off; STATIC_LIB=on
+| BUILD_TEST=false \\
+| MODE=Release \\
+| EXTRA_CMAKE_OPTIONS="${EXTRA_CMAKE_OPTIONS:-} -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=${MAKE_SHARED_LIBS} -DSTATIC_LIB=${STATIC_LIB} -DEXTRA_SYSTEM_LIBRARY_PATH=${EXTRA_SYSTEM_LIBRARY_PATH}" \\
+| sh -c 'echo "$BUILD_TEST $MODE"; echo "$EXTRA_CMAKE_OPTIONS"'
+| echo "after: [${BUILD_TEST-unset}]"
+| export CXXFLAGS="${CXXFLAGS:-} -Wno-deprecated-declarations"
+| echo "[$CXXFLAGS]"
+> [-DRCPP_INCLUDE_PATH=/r/Rcpp/include -DR_INCLUDE_PATH=/r/include ]
+> false Release
+> -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DRCPP_INCLUDE_PATH=/r/Rcpp/include -DR_INCLUDE_PATH=/r/include  -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=off -DSTATIC_LIB=on -DEXTRA_SYSTEM_LIBRARY_PATH=
+> after: [unset]
+> [ -Wno-deprecated-declarations]
+
+== rpkg rlibkriging build.sh: sed -i.bak with a newline in the replacement
+$ bash t.sh
+@ t.sh
+| sed -i.bak -e "s|enable_language(CXX)|enable_language(CXX)\\nfile(TO_CMAKE_PATH \\"\\${RCPP_INCLUDE_PATH}\\" RCPP_INCLUDE_PATH)\\ninclude_directories(\\"\\${RCPP_INCLUDE_PATH}\\" \\"\\${R_INCLUDE_PATH}\\")\\nmessage(STATUS \\"Rcpp include path \\${RCPP_INCLUDE_PATH}\\")|g" \\
+|   CMakeLists.txt
+| test -f CMakeLists.txt.bak && echo backup
+| rm -rf CMakeLists.txt.bak
+| cat CMakeLists.txt
+@ CMakeLists.txt
+| project(x)
+| enable_language(CXX)
+| add_library(a a.cpp)
+> backup
+> project(x)
+> enable_language(CXX)
+> file(TO_CMAKE_PATH "${RCPP_INCLUDE_PATH}" RCPP_INCLUDE_PATH)
+> include_directories("${RCPP_INCLUDE_PATH}" "${R_INCLUDE_PATH}")
+> message(STATUS "Rcpp include path ${RCPP_INCLUDE_PATH}")
+> add_library(a a.cpp)
+
+== rpkg rlibkriging configure: TMPDIR, PATH and the cmake directory
+~ unix -- on Windows a colon that separates in PATH becomes ';' at the assignment (winpath.pathList), as in busybox for Windows; sh_win.cases has the Windows case
+$ bash t.sh
+@ t.sh
+| export TMPDIR="${PWD}/src/libK/build_tmp"
+| mkdir -p "${TMPDIR}"
+| test -d src/libK/build_tmp && echo made
+| echo "${TMPDIR#$PWD}"
+| mkdir bin; echo '#!/bin/sh' > bin/cmake
+| CMAKE_BIN=./bin/cmake
+| if test -z "${CMAKE_BIN}"; then echo none; fi
+| P0=$PATH
+| export PATH=$PATH:$(cd $(dirname -- $CMAKE_BIN) && pwd -P)
+| echo "${PATH##*/}"
+| case "$PATH" in "$P0":*) echo appended;; esac
+| rm -rf "${TMPDIR}"
+| test -d "${TMPDIR}" || echo removed
+> made
+> /src/libK/build_tmp
+> bin
+> appended
+> removed
+
+== rpkg rlibkriging configure: the leftover temp directories
+$ bash t.sh
+@ t.sh
+| mkdir tmp.keep tmp.cmake tmp.cmake2 other
+| touch tmp.cmake/CMakeCache.txt
+| mkdir tmp.cmake2/CMakeFiles
+| find . -maxdepth 1 -name "tmp.*" -type d -mmin -10 2>/dev/null | sort | while read dir; do
+|   if [ -f "$dir/CMakeCache.txt" ] || [ -d "$dir/CMakeFiles" ]; then
+|     rm -rf "$dir" 2>/dev/null || true
+|   fi
+| done
+| ls | sort
+> other
+> t.sh
+> tmp.keep

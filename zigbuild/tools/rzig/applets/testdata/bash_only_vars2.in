@@ -1,0 +1,63 @@
+# brace expansion, the bash variables and arrays under the two names: bash's under "bash", dash's where dash runs the text
+== brace: not expanded by dash [bash]
+$ bash t.sh
+@ t.sh
+| echo {a,b} {1..3} pre{a,b}post {a..c}{1,2} x{,y}
+== brace: not expanded by dash [sh]
+$ sh t.sh
+@ t.sh
+| echo {a,b} {1..3} pre{a,b}post {a..c}{1,2} x{,y}
+== brace: braces in the places dash has them [bash]
+$ bash t.sh
+@ t.sh
+| f() { echo ok; }; f; { echo group; }; echo ${x:-{a}} ${y-b}
+| echo {}; echo x{}y; echo a{b}c
+== brace: braces in the places dash has them [sh]
+$ sh t.sh
+@ t.sh
+| f() { echo ok; }; f; { echo group; }; echo ${x:-{a}} ${y-b}
+| echo {}; echo x{}y; echo a{b}c
+== vars: the bash variables are not set by dash [bash]
+$ bash t.sh
+@ t.sh
+| echo "[${RANDOM:+r}] [${BASHPID:+p}] [${SECONDS:+s}] [${EPOCHSECONDS:+e}] [${HOSTNAME:+h}] [${OSTYPE:+o}] [${UID:+u}] [${BASH_VERSION:+v}] [${SHLVL:+l}]"
+== vars: the bash variables are not set by dash [sh]
+$ sh t.sh
+@ t.sh
+| echo "[${RANDOM:+r}] [${BASHPID:+p}] [${SECONDS:+s}] [${EPOCHSECONDS:+e}] [${HOSTNAME:+h}] [${OSTYPE:+o}] [${UID:+u}] [${BASH_VERSION:+v}] [${SHLVL:+l}]"
+== vars: a plain assignment of such a name is only a variable [bash]
+$ bash t.sh
+@ t.sh
+| RANDOM=5; SECONDS=7; echo "$RANDOM" | grep -c '^[0-9]*$'
+| OSTYPE=mine; echo $OSTYPE
+== vars: a plain assignment of such a name is only a variable [sh]
+$ sh t.sh
+@ t.sh
+| RANDOM=5; SECONDS=7; echo $RANDOM $SECONDS
+| OSTYPE=mine; echo $OSTYPE
+== vars: IFS, PWD, OPTIND, PPID and LINENO as before [bash]
+$ bash t.sh
+@ t.sh
+| echo "$IFS" | od -c | head -1; echo $OPTIND; [ -n "$PPID" ] && echo ppid
+| mkdir d; cd d; echo ${PWD##*/}; echo ${OLDPWD+set}
+== vars: IFS, PWD, OPTIND, PPID and LINENO as before [sh]
+$ sh t.sh
+@ t.sh
+| echo "$IFS" | od -c | head -1; echo $OPTIND; [ -n "$PPID" ] && echo ppid
+| mkdir d; cd d; echo ${PWD##*/}; echo ${OLDPWD+set}
+== the $@ and $* joins in an assignment [bash]
+$ bash t.sh
+@ t.sh
+| set -- p q; IFS=:; x="$@"; y="$*"; echo "$x $y"
+== the $@ and $* joins in an assignment [sh]
+$ sh t.sh
+@ t.sh
+| set -- p q; IFS=:; x="$@"; y="$*"; echo "$x $y"
+== local without a value: dash keeps the value, bash makes it unset [bash]
+$ bash t.sh
+@ t.sh
+| x=outer; f() { local x; echo "[${x-unset}]"; }; f
+== local without a value: dash keeps the value, bash makes it unset [sh]
+$ sh t.sh
+@ t.sh
+| x=outer; f() { local x; echo "[${x-unset}]"; }; f

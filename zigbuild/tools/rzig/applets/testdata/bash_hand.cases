@@ -1,0 +1,146 @@
+# written by hand: `time` (what it prints to standard error depends on the clock) and the
+# constructs that parse and have no execution yet; every case also runs under the name sh
+== time: the command runs, three lines on standard error
+$ bash t.sh
+@ t.sh
+| time echo hi
+> hi
+!~ real
+!~ user
+!~ sys
+
+== time: the status of the pipeline and the output of its stages
+$ bash t.sh
+@ t.sh
+| time false; echo $?
+| time echo a | tr a b
+| time -p true
+| ! time false; echo $?
+> 1
+> b
+> 0
+!~ real
+
+== time -p: the POSIX format
+$ bash t.sh
+@ t.sh
+| time -p true
+!~ real 0.
+!~ user 0.00
+!~ sys 0.00
+
+== time: TIMEFORMAT
+$ bash t.sh
+@ t.sh
+| TIMEFORMAT=x; time true; echo ---; TIMEFORMAT='%R'; time true; TIMEFORMAT=; time true; TIMEFORMAT='%lU %1R %%'; time true
+> ---
+!~ x
+!~ 0.
+!~ 0m0.000s
+!~ %
+
+== time: with a compound command, a function, a group and redirections
+$ bash t.sh
+@ t.sh
+| f() { echo in-f; }
+| time f
+| time { echo a; echo b; } > out; cat out
+| time for i in 1 2; do echo $i; done
+| time (echo sub)
+| time [[ a == a ]]; echo $?
+| time ((1)); echo $?
+| time echo x 2>/dev/null
+> in-f
+> a
+> b
+> 1
+> 2
+> sub
+> 0
+> 0
+> x
+!~ real
+
+== time: with nothing after it prints the times
+$ bash t.sh
+@ t.sh
+| time; echo $?
+| time
+| echo after
+> 0
+> after
+!~ real
+
+== time: not a keyword inside a word and as an argument
+$ bash t.sh
+@ t.sh
+| echo time; echo time-out; echo a time b
+| type=time; echo $type
+> time
+> time-out
+> a time b
+> time
+
+== shopt -s extglob and -u, -q
+$ bash t.sh
+@ t.sh
+| shopt -q extglob; echo $?
+| shopt -s extglob; shopt -q extglob; echo $?
+| shopt extglob
+| shopt -u extglob; shopt -q extglob; echo $?
+> 1
+> 0
+> extglob             \ton
+> 1
+
+== coproc is not implemented yet
+$ bash t.sh
+@ t.sh
+| coproc cat
+? 2
+!~ not implemented yet: coproc
+
+== ${v@E} and the other transformations are not implemented yet
+$ bash t.sh
+@ t.sh
+| x=1
+| echo ${x@P}
+? 2
+!~ not implemented yet: ${v@P}
+
+== declare -n is not implemented yet
+$ bash t.sh
+@ t.sh
+| x=1
+| declare -n r=x
+? 2
+!~ not implemented yet: declare -n
+
+== local -n is not implemented yet
+$ bash t.sh
+@ t.sh
+| f() { local -n r=x; }
+| f
+? 2
+!~ not implemented yet: declare -n
+
+== mapfile -C is not implemented yet
+$ bash t.sh
+@ t.sh
+| echo a | mapfile -C true -c 1 x
+? 2
+!~ not implemented yet: mapfile -C
+
+== ${v@K} is not implemented yet
+$ bash t.sh
+@ t.sh
+| x=1
+| echo ${x@K}
+? 2
+!~ not implemented yet: ${v@K}
+
+== declare -p of the shell's own variables says not found
+$ bash t.sh
+@ t.sh
+| declare -p RANDOM 2>/dev/null; echo st=$?
+> st=1

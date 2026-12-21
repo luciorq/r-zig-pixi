@@ -1,0 +1,790 @@
+# reference: host
+== rename a file
+$ mv a b
+@ a
+| A
+=- a
+= b
+
+== rename over an existing file
+$ mv a b
+@ a
+| new
+@ b
+| old
+=- a
+= b
+
+== an empty file, no last newline, NUL bytes
+$ mv a b
+@ a
+| x\0y\xff\c
+@ e
+=- a
+= b
+
+== into a directory
+$ mv a d
+@ a
+| A
+@d d
+=- a
+= d/a
+
+== into a directory with a slash
+$ mv a d/
+@ a
+| A
+@d d
+=- a
+= d/a
+
+== several files into a directory
+$ mv a b c d
+@ a
+| A
+@ b
+| B
+@ c
+| C
+@d d
+=- a
+=- b
+=- c
+= d/a
+= d/b
+= d/c
+
+== several files, the last is not a directory
+$ mv a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= a
+= b
+= c
+
+== -t DIR
+$ mv -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+=- a
+=- b
+= d/a
+= d/b
+
+== -t with a missing directory
+$ mv -t nod a
+@ a
+| A
+= a
+
+== -T onto a new name
+$ mv -T a b
+@ a
+| A
+=- a
+= b
+
+== -T onto a directory
+$ mv -T a d
+@ a
+| A
+@d d
+= a
+=- d/a
+
+== -T with three operands
+$ mv -T a b c
+?= 2
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= a
+
+== -t and -T together
+$ mv -t d -T a b
+?= 2
+@ a
+| A
+@d d
+= a
+
+== a missing source
+$ mv nope b
+=- b
+
+== a missing source among others: the rest are moved
+$ mv a nope c d
+@ a
+| A
+@ c
+| C
+@d d
+=- a
+=- c
+= d/a
+= d/c
+
+== a directory is renamed
+$ mv d e
+@d d
+@ d/f
+| F
+@ d/s/g
+| G
+=- d/f
+= e/f
+= e/s/g
+
+== a directory into an existing directory
+$ mv d e
+@d d
+@ d/f
+| F
+@d e
+=- d/f
+= e/d/f
+
+== a directory onto an empty directory
+$ mv -T d e
+@d d
+@ d/f
+| F
+@d e
+=- d/f
+= e/f
+
+== a directory onto a directory that is not empty
+$ mv -T d e
+@d d
+@ d/f
+| F
+@ e/x
+| X
+= d/f
+= e/x
+
+== a directory onto a file
+$ mv d f
+@d d
+@ d/f
+| F
+@ f
+| file
+= d/f
+= f
+
+== a file onto a directory
+$ mv a d
+@ a
+| A
+@d d/a
+= a
+
+== a directory into itself
+$ mv d d/e
+@d d
+@ d/f
+| F
+= d/f
+
+== a directory into a subdirectory of itself
+$ mv d d/s/t
+@d d/s
+@ d/f
+| F
+= d/f
+
+== a file onto itself
+$ mv a a
+@ a
+| A
+= a
+
+== a file onto itself through another name
+$ mv a ./a
+@ a
+| A
+= a
+
+== a file onto a hard-link-free copy of the name in a directory
+$ mv d/a d/
+@d d
+@ d/a
+| A
+= d/a
+
+== a symbolic link is moved, not followed
+$ mv l m
+@ a
+| A
+@l l -> a
+=- l
+= m
+= a
+
+== a link to a directory is moved as a link
+$ mv l m
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+=- l
+= m/f
+
+== a dangling link
+$ mv l m
+@l l -> nowhere
+=- l
+
+== a link as the destination of a file: the link is replaced
+$ mv a l
+@ a
+| A
+@ t
+| T
+@l l -> t
+= t
+= l
+
+== a link to a directory as the destination: the file goes inside
+$ mv a l
+@ a
+| A
+@d d
+@l l -> d
+= d/a
+
+== -v one file
+$ mv -v a b
+@ a
+| A
+=- a
+= b
+
+== -v into a directory
+$ mv -v a b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== -v -T
+$ mv -vT a b
+@ a
+| A
+@ b
+| B
+= b
+
+== -v a directory
+$ mv -v d e
+@d d
+@ d/f
+| F
+= e/f
+
+== -v with a failure prints nothing
+$ mv -v nope b
+
+== -n keeps the existing file and the source
+$ mv -n a b
+@ a
+| new
+@ b
+| old
+= a
+= b
+
+== -n moves when there is nothing
+$ mv -n a b
+@ a
+| new
+=- a
+= b
+
+== -n with several
+$ mv -n a b d
+@ a
+| A
+@ b
+| B
+@d d
+@ d/a
+| old A
+= a
+= d/a
+=- b
+= d/b
+
+== -nv prints nothing for a skipped one
+$ mv -nv a b
+@ a
+| new
+@ b
+| old
+= b
+
+== --no-clobber
+$ mv --no-clobber a b
+@ a
+| new
+@ b
+| old
+= a
+= b
+
+== -u onto a missing file
+$ mv -u a b
+@ a
+| A
+=- a
+= b
+
+== -f is accepted
+$ mv -f a b
+@ a
+| A
+@ b
+| B
+=- a
+= b
+
+== -i is accepted
+$ mv -i a b
+@ a
+| A
+=- a
+= b
+
+== -fi and -if
+$ mv -if a b
+@ a
+| A
+=- a
+= b
+
+== -- ends the options
+$ mv -- -a b
+@ -a
+| dash
+=- -a
+= b
+
+== a file named -
+$ mv - b
+@ -
+| dash
+=- -
+= b
+
+== options after operands
+$ mv a b -v
+@ a
+| A
+=- a
+= b
+
+== a name with spaces
+$ mv 'a b' 'c d'
+@ a b
+| A
+=- a b
+= c d
+
+== a deep tree
+$ mv a z
+@ a/b/c/d/e/f
+| deep
+=- a/b/c/d/e/f
+= z/b/c/d/e/f
+
+== the destination's parent is missing
+$ mv a nod/b
+@ a
+| A
+= a
+
+== the destination directory is missing
+$ mv a b nod/
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== a trailing slash on a file source
+$ mv a/ b
+@ a
+| A
+= a
+=- b
+
+== a trailing slash on a directory source
+$ mv d/ e
+@d d
+@ d/f
+| F
+=- d/f
+= e/f
+
+== no operands
+$ mv
+?= 2
+
+== one operand
+$ mv a
+?= 2
+@ a
+| A
+= a
+
+== -t with no sources
+$ mv -t d
+?= 2
+@d d
+
+== an unknown option
+$ mv -X a b
+?= 2
+@ a
+| A
+= a
+=- b
+
+== an unknown long option
+$ mv --nope a b
+?= 2
+@ a
+| A
+= a
+=- b
+
+== -b is not implemented
+$ mv -b a b
+?= 2
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== -t without an argument
+$ mv a -t
+?= 2
+@ a
+| A
+= a
+
+== --target-directory
+$ mv --target-directory=d a
+@ a
+| A
+@d d
+=- a
+= d/a
+
+== --no-target-directory
+$ mv --no-target-directory a b
+@ a
+| A
+=- a
+= b
+
+== --force --interactive --verbose --update
+$ mv --force --interactive --verbose --update a b
+@ a
+| A
+=- a
+= b
+
+== 2nd: a symbolic link onto the file it points to
+# second pass
+$ mv l a
+@ a
+| A
+@l l -> a
+= a
+
+== 2nd: a file onto the link that points to it
+$ mv a l
+@ a
+| A
+@l l -> a
+= a
+
+== 2nd: two links to one file
+$ mv l1 l2
+@ a
+| A
+@l l1 -> a
+@l l2 -> a
+= a
+
+== 2nd: a link into a directory
+$ mv l d
+@ a
+| A
+@l l -> a
+@d d
+=- l
+
+== 2nd: a directory onto an empty directory
+$ mv d e
+@d d
+@ d/f
+| F
+@d e
+= e/d/f
+
+== 2nd: -T of a directory onto a non-empty directory
+$ mv -T d e
+@d d
+@ d/f
+| F
+@d e
+@ e/g
+| G
+= e/g
+
+== 2nd: -T of a directory onto an empty directory
+$ mv -T d e
+@d d
+@ d/f
+| F
+@d e
+= e/f
+
+== 2nd: a directory into itself
+$ mv d d
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: a directory below itself
+$ mv d d/e
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: a directory into its own subdirectory with a slash
+$ mv d/ d/e/f/
+@d d
+@d d/e
+= d/e/f
+=- d/e/f/d
+
+== 2nd: a file with a trailing slash
+$ mv a/ b
+@ a
+| A
+= a
+=- b
+
+== 2nd: a trailing slash on the destination file
+$ mv a b/
+@ a
+| A
+= a
+=- b
+
+== 2nd: empty names
+$ mv '' b
+=- b
+
+== 2nd: a missing destination directory
+$ mv a nosuch/b
+@ a
+| A
+= a
+
+== 2nd: several sources, one missing
+$ mv a nosuch b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+=- a
+=- b
+
+== 2nd: several sources, the target is a file
+$ mv a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= a
+= c
+
+== 2nd: -t names a file
+$ mv -t b a
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== 2nd: -t with a missing directory
+$ mv -t nosuch a
+@ a
+| A
+= a
+
+== 2nd: --target-directory with a space
+$ mv --target-directory d a
+@ a
+| A
+@d d
+= d/a
+
+== 2nd: -- and a name that starts with a dash
+$ mv -- -a b
+@ -a
+| dash
+= b
+=- -a
+
+== 2nd: an option after the operands
+$ mv a b -v
+@ a
+| A
+= b
+
+== 2nd: -n keeps and succeeds
+$ mv -n a b
+@ a
+| new
+@ b
+| old
+= a
+= b
+
+== 2nd: -n of several
+$ mv -n a b d
+@ a
+| A
+@ b
+| B
+@d d
+@ d/a
+| old
+= a
+= d/a
+= d/b
+
+== 2nd: -f replaces
+$ mv -f a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -i is accepted and never asks
+# hand: GNU mv -i asks on the terminal and answers no here (no input); this applet never asks and replaces
+$ mv -i a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: no last newline, NUL bytes
+$ mv a b
+@ a
+| x\0y\xff\c
+= b
+
+== 2nd: a very long line
+$ mv a b
+@ a
+| y\*70000;
+= b
+
+== 2nd: a tree with hidden files and an empty directory
+$ mv d e
+@d d
+@d d/empty
+@ d/.hid
+| H
+= e/.hid
+=- d
+
+== 2nd: -v of a directory with one file
+$ mv -v d e
+@d d
+@ d/f
+| F
+= e/f
+
+== 2nd: -b is not implemented
+$ mv -b a b
+?= 2
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== 2nd: --backup is not implemented
+$ mv --backup a b
+?= 2
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -Z is not implemented
+$ mv -Z a b
+?= 2
+@ a
+| A
+=- b
+
+== 2nd: a link to a directory renamed
+$ mv l m
+@d d
+@ d/f
+| F
+@l l -> d
+= m/f
+=- l
+
+== 2nd: a link to a directory with a slash is the directory
+$ mv l/ m
+@d d
+@l l -> d
+=- m
+
+== 2nd: only one operand
+$ mv a
+?= 2
+@ a
+| A
+= a

@@ -1,0 +1,99 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# help, history, complete, compgen and the jobs built-ins (bash 5.3 is the reference; every case also runs under the name sh)
+
+== help, history, fc, bind, complete, compgen, compopt, disown, suspend, logout, fg, bg, jobs
+$ bash t.sh
+@ t.sh
+| help help >/dev/null; echo "help st=$?"
+| help nosuchbuiltin 2>/dev/null; echo "help st=$?"
+| history; echo "history st=$?"
+| history -c; echo "history st=$?"
+| history 5; echo "history st=$?"
+| history -d 1 2>/dev/null; echo "history st=$?"
+| fc -l; echo "fc st=$?"
+| fc 2>/dev/null; echo "fc st=$?"
+| fc -s 2>/dev/null; echo "fc st=$?"
+| bind 2>/dev/null; echo "bind st=$?"
+| bind -l >/dev/null 2>&1; echo "bind st=$?"
+| complete; echo "complete st=$?"
+| complete -p; echo "complete st=$?"
+| compopt 2>/dev/null; echo "compopt st=$?"
+| compopt -o nospace nosuchcmd 2>/dev/null; echo "compopt st=$?"
+| disown 2>/dev/null; echo "disown st=$?"
+| disown -a; echo "disown st=$?"
+| disown %1 2>/dev/null; echo "disown st=$?"
+| suspend 2>/dev/null; echo "suspend st=$?"
+| logout 2>/dev/null; echo "logout st=$?"
+| jobs; echo "jobs st=$?"
+| jobs -p; echo "jobs st=$?"
+> help st=0
+> help st=1
+> history st=0
+> history st=0
+> history st=0
+> history st=1
+> fc st=0
+> fc st=0
+> fc st=1
+> bind st=0
+> bind st=0
+> complete st=0
+> complete st=0
+> compopt st=1
+> compopt st=1
+> disown st=1
+> disown st=0
+> disown st=1
+> suspend st=1
+> logout st=1
+> jobs st=0
+> jobs st=0
+
+== complete and compgen
+$ bash t.sh
+@ t.sh
+| complete -W 'a b' foo; complete -p
+| complete -F _x bar baz; complete -p | sort
+| complete -r foo; complete -p
+| compgen -W 'apple apricot banana' -- ap; echo "st=$?"
+| compgen -W 'apple apricot banana' -- c; echo "st=$?"
+| compgen -W 'a b c'
+| compgen -P pre- -S -suf -W 'x y' -- x
+| compgen -b -- ech
+| compgen -k -- wh
+| f1() { :; }; f2() { :; }
+| compgen -A function
+| compgen -A function -- f1
+| alias al1='x'; compgen -a
+| MYVAR1=1; MYVAR2=2; compgen -v -- MYVAR
+| export MYEXP=1; compgen -e -- MYEXP
+| touch fa fb; mkdir fdir; compgen -f -- f | sort; compgen -d -- f
+| compgen -A nosuch 2>/dev/null; echo "st=$?"
+> complete -W 'a b' foo
+> complete -F _x bar
+> complete -F _x baz
+> complete -W 'a b' foo
+> complete -F _x bar
+> complete -F _x baz
+> apple
+> apricot
+> st=0
+> st=1
+> a
+> b
+> c
+> pre-x-suf
+> echo
+> while
+> f1
+> f2
+> f1
+> al1
+> MYVAR1
+> MYVAR2
+> MYEXP
+> fa
+> fb
+> fdir
+> fdir
+> st=2

@@ -1,0 +1,215 @@
+# reference: host
+== a file
+$ unlink f
+@ f
+| F
+=- f
+
+== another file is left
+$ unlink f
+@ f
+| F
+@ g
+| G
+=- f
+= g
+
+== a missing file
+$ unlink nope
+
+== a directory
+$ unlink d
+@d d
+
+== a link to a file removes the link
+$ unlink l
+@ f
+| F
+@l l -> f
+= f
+=- l
+
+== a dangling link
+$ unlink l
+@l l -> nowhere
+=- l
+
+== a path in a directory
+$ unlink d/f
+@ d/f
+| F
+=- d/f
+
+== a name with spaces
+$ unlink 'a b'
+@ a b
+| A
+=- a b
+
+== a name that starts with a dash after --
+$ unlink -- -f
+@ -f
+| F
+=- -f
+
+== a trailing slash on a file
+$ unlink f/
+@ f
+| F
+= f
+
+== no operand
+$ unlink
+?= 2
+
+== two operands
+$ unlink a b
+?= 2
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== an unknown option
+$ unlink -x f
+?= 2
+@ f
+| F
+= f
+
+== an empty name
+$ unlink ''
+
+== 2nd: -- ends the options
+# second pass
+$ unlink -- a
+@ a
+| A
+=- a
+
+== 2nd: a dash name after --
+$ unlink -- -a
+@ -a
+| dash
+=- -a
+
+== 2nd: ./ before a dash name
+$ unlink ./-a
+@ -a
+| dash
+=- -a
+
+== 2nd: a dash name is an option
+$ unlink -a
+?= 2
+@ -a
+| dash
+= -a
+
+== 2nd: an option after the operand
+$ unlink a --
+@ a
+| A
+= a
+
+== 2nd: a directory with a slash
+$ unlink d/
+@d d
+
+== 2nd: a file with a slash
+$ unlink a/
+@ a
+| A
+= a
+
+== 2nd: an empty name
+$ unlink ''
+@ a
+| A
+= a
+
+== 2nd: a dangling link
+$ unlink l
+@l l -> nowhere
+=- l
+
+== 2nd: a link with a slash
+$ unlink l/
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+
+== 2nd: the link to a directory goes, the directory stays
+$ unlink l
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+=- l
+
+== 2nd: a hard link: the other name stays
+$ unlink a
+@ a
+| A
+@ b
+| B
+=- a
+= b
+
+== 2nd: a missing directory in the path
+$ unlink nosuch/x
+
+== 2nd: a file in the path
+$ unlink a/x
+@ a
+| A
+= a
+
+== 2nd: a dot name
+$ unlink .
+@ a
+| A
+
+== 2nd: dot dot
+$ unlink ..
+@ a
+| A
+
+== 2nd: a path with dot dot
+$ unlink d/../a
+@d d
+@ a
+| A
+=- a
+
+== 2nd: a long name
+$ unlink aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+| A
+=- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+== 2nd: two operands
+$ unlink a b
+?= 2
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== 2nd: no operand
+$ unlink
+?= 2
+
+== 2nd: a long option is not accepted
+$ unlink --version
+?= 2
+@ a
+| A
+= a
