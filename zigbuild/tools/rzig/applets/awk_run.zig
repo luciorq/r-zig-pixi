@@ -57,8 +57,10 @@ pub const RunError = error{ Fatal, Exit, Next, NextFile, OutOfMemory, WriteFaile
 
 /// How much of the native stack a deeply recursive awk function may use:
 /// the main thread of Linux and macOS has 8 MB; a Windows executable made by
-/// zig reserves 16 MB by default (the budget is a guess at what is safe).
-const stack_budget: usize = if (@import("builtin").os.tag == .windows) 3 * 1024 * 1024 else 7 * 1024 * 1024;
+/// zig reserves 16 MB (SizeOfStackReserve of rzig and rzig-test). Each keeps a
+/// margin; 3 MB on Windows was too little for a debug build's frames (the
+/// `deep recursion` case, d(200), failed in rzig-test on Windows).
+const stack_budget: usize = if (@import("builtin").os.tag == .windows) 12 * 1024 * 1024 else 7 * 1024 * 1024;
 const stdout_limit = 4096;
 
 pub const Interp = struct {
