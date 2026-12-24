@@ -161,8 +161,9 @@ TOOLCHAIN_DIST = "r-zig-toolchain"
 RECOMMENDED_DIST = "r-zig-recommended"
 TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in the R tree's
 # What r-zig-build-tools takes from the toolchain tree: the build-tools
-# group's usr/ (GNU make and zip; on Windows also busybox-w32, r-zig's
-# applet launcher and cygpath, and pkgconf; its SOURCES and LICENSES/),
+# group's usr/ (GNU make and zip; on Windows also rzig as sh and bash,
+# r-zig's applet launcher, busybox-w32 and cygpath, and pkgconf; its
+# SOURCES and LICENSES/),
 # on every OS (b15-native ND-10: Windows' etc/, MSYS2's fstab, is gone).
 # On Windows usr/bin/dlltool.exe there is rzig, the dlltool rustc runs
 # from PATH for a windows-gnu crate (b15-langs Q2 A), which the toolchain
@@ -643,8 +644,9 @@ Info-ZIP licence).
 
 The build tools for the [`r-zig`](https://pypi.org/project/r-zig/) wheel
 (R {r_version}) on Windows: sh, GNU make and the tools R's makefiles run
-(busybox-w32's sh, sed, awk, grep and coreutils, GNU make, Info-ZIP zip,
-cygpath and pkgconf, and r-zig's dlltool for Rust's windows-gnu
+(rzig's sh, sed, awk, grep, find and coreutils, busybox-w32's tar, gzip,
+unzip, xz and patch, GNU make, Info-ZIP zip, cygpath and pkgconf, and
+r-zig's dlltool for Rust's windows-gnu
 crates), for configure scripts, Makevars rules and
 installing pkgbuild, pak or devtools from source. It requires exactly
 the `r-zig` it was built with. To compile packages, add
@@ -684,7 +686,7 @@ Everything the [`r-zig`](https://pypi.org/project/r-zig/) wheel (R
 {r_version}) needs to compile packages: r-zig-compilers (the PyPI
 [`ziglang`](https://pypi.org/project/ziglang/) package as the C/C++
 compiler), r-zig-build-tools (GNU make, zip and pkgconf; on Windows
-also busybox-w32's sh and tools) and r-zig-extras (the PyPI
+also rzig's sh and applets) and r-zig-extras (the PyPI
 [`cmake`](https://pypi.org/project/cmake/) package). It holds no files.
 
 ```sh
@@ -736,7 +738,7 @@ def metadata(dist: str, version: str, r_version: str, release: str, cxx: bool = 
                          CXX_OMP_LICENSE if cxx else R_OMP_LICENSE,
                          [f"{DIST_NAME}=={version}", ZIGLANG_REQUIREMENT]),
         BUILD_TOOLS_DIST: (f"The r-zig build tools for R {r_version}: "
-                           + ("busybox-w32's sh and tools, GNU make, zip and pkgconf" if windows else "GNU make and zip"),
+                           + ("rzig's sh and applets, GNU make, zip and pkgconf" if windows else "GNU make and zip"),
                            bt_license, [f"{DIST_NAME}=={version}"]),
         EXTRAS_DIST: (f"The r-zig extras for R {r_version}: cmake, from the PyPI cmake package",
                       R_LICENSE, [f"{DIST_NAME}=={version}", CMAKE_REQUIREMENT]),

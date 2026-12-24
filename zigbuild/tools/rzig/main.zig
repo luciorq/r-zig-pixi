@@ -34,8 +34,10 @@
 //!   sh, bash, sed,    the POSIX applets (applets/, MIT, std only): one
 //!     awk, grep,      shell and the tools configure scripts and make
 //!     find, cat, ...  recipes run, 82 names (applets/table.zig); after
-//!                     rzig's own names, which no applet has.
-//!                     `<any name> --rzig-applet NAME
+//!                     rzig's own names, which no applet has. Windows'
+//!                     build tools have rzig under these names in
+//!                     usr/bin (kit.tsv's applets and launcher rows),
+//!                     in place of busybox-w32's. `<any name> --rzig-applet NAME
 //!                     [args...]` runs the applet NAME, as the shell
 //!                     starts itself for a script
 //!
@@ -327,7 +329,7 @@ pub fn main(init: std.process.Init) !u8 {
         if (selfExe(io, arena, arg0)) |p| tool = Tool.fromName(toolName(p));
     }
     // rzig's own names first, then the POSIX applets' (sh, sed, awk, grep,
-    // find, coreutils: applets/): no applet
+    // find, coreutils: applets/, Windows' build tools usr/bin): no applet
     // has a name of rzig's, and patch stays patch_applet.zig. On Windows
     // without case or .exe, an 8.3 name as its long form (applet.nameFor).
     if (tool == null) if (try applets.runNamed(init, args)) |status| return status;
@@ -936,10 +938,40 @@ test "no applet has a name of rzig's: rzig's names come first, then the applets'
         try std.testing.expect(!mem.eql(u8, e.name, "patch"));
     }
     // and what the build tools keep elsewhere: busybox-w32's archivers
-    // and patch, make and cygpath
+    // and patch (kit.tsv's archivers row), make and cygpath
     for ([_][]const u8{ "tar", "gzip", "gunzip", "zcat", "uncompress", "xz", "unzip", "patch", "cygpath", "make" }) |n|
         try std.testing.expect(table.find(n) == null);
     try std.testing.expect(table.find("sh") != null);
+}
+
+test "Windows' usr/bin has every applet: rzig as sh and bash, the launcher under the rest (kit.tsv)" {
+    const table = @import("applets/table.zig");
+    const a = std.testing.allocator;
+    var names: std.ArrayList([]const u8) = .empty;
+    defer names.deinit(a);
+    var lines = mem.splitScalar(u8, @embedFile("kit_tsv"), '\n');
+    while (lines.next()) |line| {
+        var f = mem.splitScalar(u8, line, '\t');
+        const tool = f.first();
+        const source = f.next() orelse continue;
+        const os = f.next() orelse continue;
+        _ = f.next(); // scope
+        _ = f.next(); // group
+        const dir = f.next() orelse continue;
+        const list = f.next() orelse continue;
+        if (!mem.eql(u8, dir, "usr/bin") or !mem.eql(u8, os, "windows")) continue;
+        const want = if (mem.eql(u8, tool, "applets")) "rzig" else if (mem.eql(u8, tool, "launcher")) "own" else continue;
+        try std.testing.expectEqualStrings(want, source);
+        var it = mem.splitScalar(u8, list, ',');
+        while (it.next()) |n| try names.append(a, n);
+    }
+    try std.testing.expectEqual(table.entries.len, names.items.len);
+    for (table.entries) |e| {
+        var n: usize = 0;
+        for (names.items) |x| n += @intFromBool(mem.eql(u8, x, e.name));
+        if (n != 1) std.debug.print("kit.tsv: the applet {s} is in Windows' usr/bin {d} times\n", .{ e.name, n });
+        try std.testing.expectEqual(@as(usize, 1), n);
+    }
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {

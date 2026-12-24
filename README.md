@@ -165,8 +165,9 @@ pixi add r-zig-toolchain
   builds both with `rzig build`. Once pkgbuild or pak is installed,
   their compiler check passes too.
 - `r-zig-build-tools` (GNU make, Info-ZIP zip and pkgconf, on linux
-  and macOS for `R CMD` only; on Windows also busybox-w32's sh, sed, awk,
-  grep and coreutils, cygpath and rzig as rustc's dlltool; all built from
+  and macOS for `R CMD` only; on Windows also rzig's sh, sed, awk, grep,
+  find and coreutils (its applets, MIT, since build 20), busybox-w32's
+  tar, gzip, unzip, xz and patch, cygpath and rzig as rustc's dlltool; all built from
   source with zig, no MSYS2 since build 15; "The toolchain's programs"
   below lists them) is for configure
   scripts, Makevars rules and Objective-C. Installing pkgbuild, pak,
@@ -480,8 +481,10 @@ host programs allowed on linux and macOS (W18-MS-D1 a).
 | libstdcxx | - | `bin/toolchain/libstdcxx` | linux | build-pkg | a conda package | compilers | libstdcxx-devel's C++ headers; conda: libstdcxx-devel, a dependency of r-zig-compilers |
 | make | `make` | `bin/toolchain/usr/bin` | all | build-r, build-pkg | built from its release source | build-tools | GNU make |
 | zip | `zip` | `bin/toolchain/usr/bin` | all | run-r, build-pkg | built from its release source | build-tools | Info-ZIP zip, for utils::zip() and R CMD INSTALL --build |
-| busybox-w32 | `busybox`, `sh`, `bash` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | built from its release source | build-tools | busybox-w32: sh, sed, awk, grep and coreutils in one exe, with copies as sh and bash |
-| applets | every other busybox name | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under every other busybox name (seq, stat, gawk, ...), which starts busybox |
+| applets | `sh`, `bash` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | rzig | build-tools | rzig as sh and bash: its POSIX applets (zigbuild/tools/rzig/applets), one shell with sed, awk, grep, find and coreutils inside, MIT |
+| launcher | `cat`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `ln`, `link`, `unlink`, `touch`, `chmod`, `install`, `dd`, `du`, `ls`, `mktemp`, `readlink`, `realpath`, `stat`, `truncate`, `head`, `tail`, `wc`, `tee`, `cut`, `tr`, `tac`, `nl`, `paste`, `expand`, `unexpand`, `fold`, `sort`, `uniq`, `comm`, `join`, `split`, `tsort`, `od`, `echo`, `true`, `false`, `basename`, `dirname`, `env`, `printenv`, `pwd`, `uname`, `sleep`, `seq`, `printf`, `which`, `nproc`, `getconf`, `yes`, `id`, `whoami`, `date`, `timeout`, `test`, `[`, `md5sum`, `sha1sum`, `sha256sum`, `sha384sum`, `sha512sum`, `cksum`, `sum`, `base64`, `cmp`, `diff`, `grep`, `egrep`, `fgrep`, `expr`, `sed`, `find`, `xargs`, `awk`, `gawk` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under every other applet name, which starts sh.exe --rzig-applet NAME, for a program that starts the tool itself |
+| archivers | `tar`, `gzip`, `gunzip`, `zcat`, `uncompress`, `xz`, `unzip`, `patch` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under the names busybox-w32 keeps, which starts busybox NAME |
+| busybox-w32 | `busybox` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | built from its release source | build-tools | busybox-w32 for tar, gzip, unzip, xz and patch, which the archivers' launcher starts |
 | cygpath | `cygpath` | `bin/toolchain/usr/bin` | Windows | build-pkg | r-zig's, built from source | build-tools | r-zig's cygpath, MSYS2's path converter |
 | pkgconf | `pkgconf`, `pkg-config` | `bin/toolchain/usr/bin` | Windows | build-pkg | built from its release source | build-tools | pkgconf, as pkgconf and pkg-config |
 | dlltool | `dlltool` | `bin/toolchain/usr/bin` | Windows | build-pkg | rzig | build-tools | rzig as the dlltool rustc runs for windows-gnu import libraries |
@@ -1130,7 +1133,7 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 |---|---|---|---|
 | `r-zig` | the relocatable R tree, the base and the graphics add-on, with libomp; rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-base and r-zig-graphics (what r-zig-slim brings) |
 | `r-zig-compilers` | llvm-openmp's headers (omp.h; Windows also libomp.lib), on linux also libstdc++'s C++ headers | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
-| `r-zig-build-tools` | unix: GNU make and zip, and pkgconf for `R CMD`; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf, rzig as dlltool) | `r-zig` | r-zig-build-tools |
+| `r-zig-build-tools` | unix: GNU make and zip, and pkgconf for `R CMD`; Windows: the build tools of R's makefiles (rzig's sh and applets, busybox-w32's archivers, make, zip, cygpath, pkgconf, rzig as dlltool) | `r-zig` | r-zig-build-tools |
 | `r-zig-extras` | nothing | `r-zig`, PyPI `cmake>=4.4,<4.5` | r-zig-extras |
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
 | `r-zig-recommended` | R's 15 recommended packages | `r-zig` | r-zig-recommended |
@@ -1257,9 +1260,11 @@ beside it:
   4.4 MB on win-64). GNU make and Info-ZIP's zip in `usr/bin` on every
   OS, and pkgconf, as `pkgconf` and `pkg-config`: in `rcmd/` on linux and
   macOS, on `R CMD`'s `PATH` only; on Windows in `usr/bin`, with sh and
-  the tools R's makefiles and `configure.win` scripts run: busybox-w32
-  (as `sh.exe` and `bash.exe`, and r-zig's small applet launcher under
-  every other tool's name, which starts busybox), cygpath, and rzig as
+  the tools R's makefiles and `configure.win` scripts run: rzig's
+  applets (rzig as `sh.exe` and `bash.exe`, and r-zig's small applet
+  launcher under every other tool's name, which starts `sh.exe
+  --rzig-applet NAME`; build 20), busybox-w32 for tar, gzip, unzip, xz
+  and patch (through the same launcher), cygpath, and rzig as
   `dlltool.exe`, the dlltool rustc runs ("Rust and Go packages"). All
   are built from source with zig ("The toolchain's programs" lists
   them); no MSYS2 program since build 15. R puts `usr/bin` first on

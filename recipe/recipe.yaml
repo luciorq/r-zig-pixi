@@ -1524,11 +1524,14 @@ outputs:
       # (one build-tools group, b15 decision ND-D1 a): GNU make
       # (zigbuild/make/build.zig; backlog L7) and Info-ZIP zip
       # (zigbuild/zip/build.zig; b14-l4 U4, linux and macOS since build 15,
-      # WD11 a); on Windows also busybox-w32, sh, sed, awk, grep and
-      # coreutils as one exe with copies as sh and bash
-      # (zigbuild/busybox/build.zig; b15 ND-D6 a), r-zig's applet launcher
-      # under every other name and gawk, and cygpath (zigbuild/busybox/applet.zig,
-      # cygpath.zig; b15 ND-D3 a, ND-D5 a), and pkgconf as pkgconf.exe and
+      # WD11 a); on Windows also rzig as sh.exe and bash.exe, its POSIX
+      # applets (sed, awk, grep, find, coreutils; build 20), r-zig's applet
+      # launcher under every other applet name, which starts sh.exe
+      # --rzig-applet NAME, and under tar, gzip, gunzip, zcat, uncompress,
+      # xz, unzip and patch, which starts busybox-w32's busybox.exe
+      # (zigbuild/busybox/build.zig; b15 ND-D6 a), and cygpath
+      # (zigbuild/busybox/applet.zig, cygpath.zig; b15 ND-D3 a, ND-D5 a),
+      # and pkgconf as pkgconf.exe and
       # pkg-config.exe (zigbuild/toolchain/pkgconf.zig). On linux and macOS
       # pkgconf as pkgconf and pkg-config in rcmd/, R CMD's own tools, on R
       # CMD's PATH only (etc/Rcmd_environ; wave 19 G12, W18-MS-D2 b,
@@ -1592,6 +1595,8 @@ outputs:
                   - Library/lib/R/bin/toolchain/usr/bin/sha512sum.exe
                   - Library/lib/R/bin/toolchain/usr/bin/gawk.exe
                   - Library/lib/R/bin/toolchain/usr/bin/seq.exe
+                  # the launcher as busybox's tar (kit.tsv's archivers)
+                  - Library/lib/R/bin/toolchain/usr/bin/tar.exe
                   - Library/lib/R/bin/toolchain/usr/bin/cygpath.exe
                   - Library/lib/R/bin/toolchain/usr/bin/make.exe
                   - Library/lib/R/bin/toolchain/usr/bin/zip.exe

@@ -417,18 +417,21 @@ elif [ -e "$TREE/$tc/libstdcxx" ]; then
 fi
 
 # Windows' build tools (the build-tools group's usr/, b15 decision ND-D1
-# a; B39's names, PHASE7 open point O a, amendment Am10): busybox-w32,
-# GNU make, zip and pkgconf, all built from source (b14-l4's native set),
+# a; B39's names, PHASE7 open point O a, amendment Am10): rzig's
+# applets (build 20), GNU make, zip, pkgconf and busybox-w32's
+# archivers, all built from source (b14-l4's native set),
 # with r-zig's applet launcher and cygpath (zigbuild/busybox/; ND-D3 a,
 # ND-D5 a), no MSYS2 file. Each name R's makefiles and configure scripts
-# run is an .exe in usr/bin: sh and bash copies of busybox.exe, every
-# other busybox name a copy of the launcher (ND-D6 a; as usr/SOURCES
-# records them: `file: busybox.exe -> ...` and `file: applet.exe -> ...`),
+# run is an .exe in usr/bin: sh and bash copies of rzig (as dlltool.exe),
+# every other applet name and tar, gzip, unzip, xz and patch a copy of
+# the launcher (ND-D6 a; as usr/SOURCES records them: `file: rzig.exe ->
+# ...` and `file: applet.exe -> ...`), busybox.exe under its own name,
 # each one
-# answering as its applet (`--help`: not "applet not found", not exit 127,
-# and gawk as awk), and pkg-config and pkgconf (B43) running `--version`;
-# make and zip say the versions SOURCES records, busybox's sh says uname -s
-# MINGW64_NT-* and -o MS/Windows (no MSYS; patch 0005, b17 ND-8) and uname -m this machine's arch (win-arm64: aarch64,
+# answering as its applet (`--help`: not "applet not found", not exit 127),
+# gawk computing as awk, and pkg-config and pkgconf (B43) running `--version`;
+# make and zip say the versions SOURCES records, rzig's sh says uname -s
+# MINGW64_NT-* and -o Msys (MSYS2's MINGW64 shell's answers; busybox's
+# said MS/Windows, b17 ND-8) and uname -m this machine's arch (win-arm64: aarch64,
 # where MSYS2's x64 tools said x86_64; ND-19), every exe there is a PE file
 # for this arch, cygpath turns drive paths as zigbuild/busybox/cygpath.zig
 # says, zip writes an archive busybox's unzip lists, dlltool.exe is rzig
@@ -470,19 +473,25 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
   [ -z "$msys" ] || bad="$bad
   ${msys#"$TREE"/}: an MSYS DLL (no MSYS2 file ships since build 15)"
   if [ -z "$bad" ]; then
+    # busybox.exe under its own name alone (build 20: the shell and the
+    # tools are rzig's applets), rzig under sh, bash and dlltool, each
+    # the same file
+    [ "$(copies_of busybox.exe | tr '\n' ' ')" = "busybox.exe " ] || bad="$bad
+  usr/SOURCES records busybox.exe as '$(copies_of busybox.exe | tr '\n' ' ')', not busybox.exe alone"
     n_copies=0
     while IFS= read -r x; do
-      [ "$x" = busybox.exe ] && continue
-      cmp -s "$ub/$x" "$ub/busybox.exe" || bad="$bad
-  usr/bin/$x is not busybox.exe"
+      cmp -s "$ub/$x" "$ub/dlltool.exe" || bad="$bad
+  usr/bin/$x is not rzig (usr/bin/dlltool.exe)"
       n_copies=$((n_copies + 1))
-    done < <(copies_of busybox.exe)
+    done < <(copies_of rzig.exe)
+    [ "$(copies_of rzig.exe | sort | tr '\n' ' ')" = "bash.exe dlltool.exe sh.exe " ] || bad="$bad
+  usr/SOURCES records rzig.exe as '$(copies_of rzig.exe | tr '\n' ' ')', not bash.exe, dlltool.exe and sh.exe"
     launchers="$(copies_of applet.exe)"
     first="$(printf '%s\n' "$launchers" | head -1)"
     n_launch=0
     while IFS= read -r x; do
       [ -n "$x" ] || continue
-      cmp -s "$ub/$x" "$ub/$first" && ! cmp -s "$ub/$x" "$ub/busybox.exe" || bad="$bad
+      cmp -s "$ub/$x" "$ub/$first" && ! cmp -s "$ub/$x" "$ub/busybox.exe" && ! cmp -s "$ub/$x" "$ub/sh.exe" || bad="$bad
   usr/bin/$x is not the launcher (usr/bin/$first)"
       n_launch=$((n_launch + 1))
     done <<< "$launchers"
@@ -509,8 +518,6 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
           bad="$bad
   usr/bin/$x.exe $args: exit $rc: $(printf '%s' "$out" | tr -d '\r' | head -3 | tr '\n' ' ')"
           continue ;;
-        gawk:*) case "$out" in *"Usage: awk"*) ;; *) bad="$bad
-  usr/bin/gawk.exe --help is not awk's: $(printf '%s' "$out" | tr -d '\r' | head -3 | tr '\n' ' ')" ;; esac ;;
       esac
       n=$((n + 1))
     done
@@ -519,8 +526,13 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
     [ -n "$want" ] && [ "$got" = "$want" ] || bad="$bad
   usr/bin/make.exe says GNU Make '$got', SOURCES records make '${want:-(none)}'"
     uname="$(run_cmd "$ub/sh.exe" "-c \"uname -s; uname -o; uname -m\"" | tr -d '\r' | tr '\n' ' ')" || true
-    case "$uname" in "MINGW64_NT-"*" MS/Windows $arch ") ;; *) bad="$bad
-  usr/bin/sh.exe -c 'uname -s; uname -o; uname -m' says '$uname', not 'MINGW64_NT-* MS/Windows $arch'" ;; esac
+    case "$uname" in "MINGW64_NT-"*" Msys $arch ") ;; *) bad="$bad
+  usr/bin/sh.exe -c 'uname -s; uname -o; uname -m' says '$uname', not 'MINGW64_NT-* Msys $arch'" ;; esac
+    # gawk, a name packages' makefiles use (b15 ND-4), and sed through
+    # the launcher (sh.exe --rzig-applet NAME), started by cmd as R does
+    aw="$(run_cmd "$ub/gawk.exe" "\"BEGIN { print 6 * 7 }\"" | tr -d '\r')" || true
+    [ "$aw" = 42 ] || bad="$bad
+  usr/bin/gawk.exe 'BEGIN { print 6 * 7 }' says '$aw', not 42"
     # cygpath: an MSYS2 drive path and a Windows one, in the three forms
     cyg="$(run_cmd "$ub/cygpath.exe" "-m /c/r/x" | tr -d '\r'; run_cmd "$ub/cygpath.exe" "-w /c/r/x" | tr -d '\r'; run_cmd "$ub/cygpath.exe" "-u C:\\r\\x" | tr -d '\r')" || true
     [ "$(printf '%s\n' "$cyg" | tr '\n' ' ')" = 'C:/r/x C:\r\x C:/r/x ' ] || bad="$bad
@@ -537,18 +549,16 @@ if [ "$OS" = windows ] && [ -d "$TREE/$tc/usr" ]; then
     case "$zl" in *d/f.txt*) ;; *) bad="$bad
   usr/bin/zip.exe -r9Xq: busybox's unzip -l lists no d/f.txt: $(printf '%s' "$zl" | head -5 | tr '\n' ' ')" ;; esac
     # rzig as dlltool.exe, which SOURCES records under r-zig
-    # (`file: rzig.exe -> bin/dlltool.exe`)
+    # (`file: rzig.exe -> bin/dlltool.exe`; checked with sh and bash above)
     dt="$(run_cmd "$ub/dlltool.exe" --version | tr -d '\r')" || true
     case "$dt" in "GNU-compatible dlltool (rzig, zig dlltool, zig "*) ;; *) bad="$bad
   usr/bin/dlltool.exe --version says '$dt', not rzig's 'GNU-compatible dlltool (rzig, zig dlltool, zig ...)'" ;; esac
-    [ "$(copies_of rzig.exe)" = dlltool.exe ] || bad="$bad
-  usr/SOURCES records no 'file: rzig.exe -> bin/dlltool.exe'"
   fi
   if [ -n "$bad" ]; then
     echo "error: the build-tools group's usr/ (Windows):$bad" >&2
     exit 1
   fi
-  echo "== usr/ verified: $n tools run with PATH = System32; busybox.exe and $n_copies copies, $n_launch launcher names; every exe $PLAT's; sh says MINGW64_NT, MS/Windows, $arch; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; dlltool.exe is rzig ($dt); no MSYS DLL"
+  echo "== usr/ verified: $n tools run with PATH = System32; rzig as $n_copies names, $n_launch launcher names, busybox.exe alone; every exe $PLAT's; sh says MINGW64_NT, Msys, $arch; gawk computes; make $got; zip $zgot, an archive unzip lists; cygpath; pkgconf; dlltool.exe is rzig ($dt); no MSYS DLL"
 fi
 
 # unix's build tools (the build-tools group, backlog L7; zip since build

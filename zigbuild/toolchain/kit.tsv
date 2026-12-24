@@ -33,7 +33,7 @@
 #           the host's directory
 #   names   the program names in dir (Windows: each with .exe), a comma
 #           list; @busybox.zig is busybox.zig's applets, long_tail and
-#           aliases
+#           aliases (no row since build 20)
 #   note    what it is, for the README
 tool	source	os	scope	group	dir	names	note
 rzig	rzig	linux,macos	build-r,build-pkg	base	.	zig-cc,zig-cxx,zig-fc,zig-ar,zig-ranlib,rzig	rzig, r-zig's compiler front end, under the names Makeconf gives the compilers and archivers
@@ -45,8 +45,10 @@ openmp	conda	*	build-pkg	compilers	openmp	-	llvm-openmp's omp.h and the headers 
 libstdcxx	conda	linux	build-pkg	compilers	libstdcxx	-	libstdcxx-devel's C++ headers; conda: libstdcxx-devel, a dependency of r-zig-compilers
 make	built	*	build-r,build-pkg	build-tools	usr/bin	make	GNU make
 zip	built	*	run-r,build-pkg	build-tools	usr/bin	zip	Info-ZIP zip, for utils::zip() and R CMD INSTALL --build
-busybox-w32	built	windows	build-r,build-pkg	build-tools	usr/bin	busybox,sh,bash	busybox-w32: sh, sed, awk, grep and coreutils in one exe, with copies as sh and bash
-applets	own	windows	build-r,build-pkg	build-tools	usr/bin	@busybox.zig	r-zig's launcher under every other busybox name (seq, stat, gawk, ...), which starts busybox
+applets	rzig	windows	build-r,build-pkg	build-tools	usr/bin	sh,bash	rzig as sh and bash: its POSIX applets (zigbuild/tools/rzig/applets), one shell with sed, awk, grep, find and coreutils inside, MIT
+launcher	own	windows	build-r,build-pkg	build-tools	usr/bin	cat,cp,mv,rm,mkdir,rmdir,ln,link,unlink,touch,chmod,install,dd,du,ls,mktemp,readlink,realpath,stat,truncate,head,tail,wc,tee,cut,tr,tac,nl,paste,expand,unexpand,fold,sort,uniq,comm,join,split,tsort,od,echo,true,false,basename,dirname,env,printenv,pwd,uname,sleep,seq,printf,which,nproc,getconf,yes,id,whoami,date,timeout,test,[,md5sum,sha1sum,sha256sum,sha384sum,sha512sum,cksum,sum,base64,cmp,diff,grep,egrep,fgrep,expr,sed,find,xargs,awk,gawk	r-zig's launcher under every other applet name, which starts sh.exe --rzig-applet NAME, for a program that starts the tool itself
+archivers	own	windows	build-r,build-pkg	build-tools	usr/bin	tar,gzip,gunzip,zcat,uncompress,xz,unzip,patch	r-zig's launcher under the names busybox-w32 keeps, which starts busybox NAME
+busybox-w32	built	windows	build-r,build-pkg	build-tools	usr/bin	busybox	busybox-w32 for tar, gzip, unzip, xz and patch, which the archivers' launcher starts
 cygpath	own	windows	build-pkg	build-tools	usr/bin	cygpath	r-zig's cygpath, MSYS2's path converter
 pkgconf	built	windows	build-pkg	build-tools	usr/bin	pkgconf,pkg-config	pkgconf, as pkgconf and pkg-config
 dlltool	rzig	windows	build-pkg	build-tools	usr/bin	dlltool	rzig as the dlltool rustc runs for windows-gnu import libraries

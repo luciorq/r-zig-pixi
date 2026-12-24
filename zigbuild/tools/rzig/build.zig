@@ -248,6 +248,9 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
     // config.zig's tests read R's Windows Makeconf template as build.zig
     // installs it (its LOCAL_SOFT and R_TOOLS_SOFT lines)
     mod.addAnonymousImport("makeconf_win", .{ .root_source_file = dir.path(b, "../../config/win-common/Makeconf.win") });
+    // main.zig's test holds the kit table's Windows applet rows (usr/bin's
+    // sh and bash, and the launcher's names) to the applets' table
+    mod.addAnonymousImport("kit_tsv", .{ .root_source_file = dir.path(b, "../../toolchain/kit.tsv") });
     // tier1.zig's scheduler tests run this compiler and linker stand-in
     // (testdata/fake_cc.zig), embedded: a program, not a shell script, so
     // they run on Windows too, and wherever the test binary is copied

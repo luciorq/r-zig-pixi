@@ -581,18 +581,18 @@ def main() -> None:
     """)
     print("ok: zip.exe in the wheel (License: Info-ZIP); R CMD INSTALL --build wrote rzigwheelc_0.1.zip; utils::zip() works")
 
-    # the build tools are busybox-w32's sh and the rest, built with zig for
-    # this platform, no MSYS2 file (b15-native ND-10, ND-D1 a): R CMD's sh
-    # says MINGW64_NT-* (busybox patch 0005, b17 ND-8), MS/Windows (not
-    # MSYS2's Msys) and this machine's arch, gawk is busybox's awk through
-    # r-zig's applet launcher, and no installed wheel's RECORD names an
-    # MSYS DLL
-    step("the build tools: busybox-w32's sh (MINGW64_NT, MS/Windows), gawk, no MSYS DLL in any wheel")
+    # the build tools are rzig's applets (sh and the rest; build 20),
+    # built with zig for this platform, no MSYS2 file (b15-native ND-10,
+    # ND-D1 a): R CMD's sh says MINGW64_NT-* and Msys, as MSYS2's MINGW64
+    # shell (busybox's said MS/Windows, b17 ND-8), and this machine's arch,
+    # gawk answers through r-zig's applet launcher, and no installed
+    # wheel's RECORD names an MSYS DLL
+    step("the build tools: rzig's sh (MINGW64_NT, Msys), gawk, no MSYS DLL in any wheel")
     _, out = run(venv, ["R", "CMD", "sh", "-c", "uname -s; uname -o; uname -m; echo 'a b' | gawk '{ print $2 }'"])
     want_m = "aarch64" if "arm64" in os.path.basename(bt_wheel) else "x86_64"
     got = out.replace("\r", "").split()
-    if len(got) != 4 or not got[0].startswith("MINGW64_NT-") or got[1:] != ["MS/Windows", want_m, "b"]:
-        die(f"R CMD sh says {out!r}, not MINGW64_NT-*, MS/Windows, {want_m} and gawk's b")
+    if len(got) != 4 or not got[0].startswith("MINGW64_NT-") or got[1:] != ["Msys", want_m, "b"]:
+        die(f"R CMD sh says {out!r}, not MINGW64_NT-*, Msys, {want_m} and gawk's b")
     msys = []
     for w in (wheel, cc_wheel, bt_wheel, ex_wheel, tc_wheel, rec_wheel):
         with zipfile.ZipFile(w) as z:
@@ -600,7 +600,7 @@ def main() -> None:
                      if os.path.basename(n).lower().startswith("msys-") and n.lower().endswith(".dll")]
     if msys:
         die("an MSYS DLL in the wheels: " + ", ".join(msys))
-    print(f"ok: R CMD sh says {got[0]} MS/Windows {want_m}; gawk answers; no MSYS DLL in the wheels")
+    print(f"ok: R CMD sh says {got[0]} Msys {want_m}; gawk answers; no MSYS DLL in the wheels")
 
     step("the Makevars-rule package, built by the wheel's make")
     _, log = run(venv, ["R", "CMD", "INSTALL", "-l", libs["lib6"], A], RZIG_TRACE="1")

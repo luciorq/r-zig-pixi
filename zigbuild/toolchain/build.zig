@@ -54,17 +54,20 @@
 //!                           L7; on Windows since build 15) and Info-ZIP
 //!                           zip as usr/bin/zip (zip.zig, installZip;
 //!                           b14-l4 U4, linux and macOS since build 15,
-//!                           WD11 a); Windows also busybox-w32 (sh, sed,
-//!                           awk, grep, coreutils: busybox.exe and its
-//!                           copies sh.exe and bash.exe, kit.tsv's row;
-//!                           busybox.zig, installBusybox; b14-l4, b15
-//!                           ND-D6 a), r-zig's applet launcher under every
-//!                           other name (busybox.applets, the long tail,
-//!                           gawk) and cygpath.exe (zigbuild/busybox/; b15
-//!                           ND-D3 a, ND-D5 a), and pkgconf as
+//!                           WD11 a); Windows also rzig as sh.exe and
+//!                           bash.exe, its POSIX applets (sed, awk, grep,
+//!                           find, coreutils; zigbuild/tools/rzig/applets,
+//!                           build 20), r-zig's applet launcher under every
+//!                           other applet name, which starts sh.exe
+//!                           --rzig-applet NAME, and cygpath.exe
+//!                           (zigbuild/busybox/; b15 ND-D3 a, ND-D5 a),
+//!                           busybox-w32's busybox.exe under its own name
+//!                           (busybox.zig, installBusybox), which the
+//!                           launcher starts for tar, gzip, gunzip, zcat,
+//!                           uncompress, xz, unzip and patch, pkgconf as
 //!                           pkgconf.exe and pkg-config.exe (pkgconf.zig,
 //!                           installPkgconf; B43), and rzig as
-//!                           dlltool.exe, for rustc (installDlltool;
+//!                           dlltool.exe, for rustc (installRzigNames;
 //!                           backlog N15-17). No MSYS2 file: until
 //!                           build 14 Windows' usr/ held conda-forge's m2
 //!                           packages' tools and an etc/fstab, and the
@@ -316,8 +319,8 @@ fn kitHas(os: kit.Os, tool: []const u8) bool {
 
 /// The group directories of this OS, in kit.tsv's order: its copy
 /// directories (copyDir) and the directories of what this build compiles
-/// (usr/ on every OS: make and zip; Windows also busybox-w32, its
-/// launcher, cygpath, pkgconf and rzig as dlltool; linux and macOS rcmd/:
+/// (usr/ on every OS: make and zip; Windows also rzig as sh, bash and
+/// dlltool, the applet launcher, cygpath, busybox-w32 and pkgconf; linux and macOS rcmd/:
 /// pkgconf, R CMD's own tools beside the base's rzig as patch), whose
 /// built files the build adds (BuiltDir). zig/ has its own step
 /// (installZig).
@@ -444,7 +447,8 @@ pub fn build(b: *std.Build) !void {
     // its names: usr/bin's make (installMake) and zip (installZip), and on
     // Windows busybox-w32 (installBusybox), r-zig's launcher
     // (installLauncher) and cygpath (installCygpath), pkgconf
-    // (installPkgconf) and rzig as dlltool.exe (installDlltool): on both
+    // (installPkgconf) and rzig as sh.exe, bash.exe and dlltool.exe
+    // (installRzigNames, one rzig for its rows): on both
     // channels, one directory on every OS (ND-D1 a); linux and macOS:
     // pkgconf in rcmd/, R CMD's own tools (W18-MS-D2 b, W18-MS-D5 a).
     // error.LazyDependencyNeeded, returned from here, makes zig fetch
@@ -453,6 +457,7 @@ pub fn build(b: *std.Build) !void {
     var built: std.ArrayList(BuiltDir) = .empty;
     var own: ?Own = null;
     var busybox_dep: ?Busybox = null;
+    var rzig_bin: ?std.Build.LazyPath = null;
     for (kit.rows) |*r| {
         if (!r.on(kit_os) or !r.toolchainBuilt()) continue;
         const files: []const BuiltFile = if (mem.eql(u8, r.tool, "make"))
@@ -463,12 +468,12 @@ pub fn build(b: *std.Build) !void {
             try installPkgconf(b, io, tc, pkgconf_dir, r)
         else if (mem.eql(u8, r.tool, "busybox-w32"))
             try installBusybox(b, io, tc, try busyboxDep(b, io, busybox_dir, &busybox_dep), r)
-        else if (mem.eql(u8, r.tool, "applets"))
+        else if (mem.eql(u8, r.tool, "launcher") or mem.eql(u8, r.tool, "archivers"))
             try installLauncher(b, tc, try busyboxDep(b, io, busybox_dir, &busybox_dep), try ownRecord(b, io, tc, r, &own), r)
         else if (mem.eql(u8, r.tool, "cygpath"))
             try installCygpath(b, tc, try busyboxDep(b, io, busybox_dir, &busybox_dep), try ownRecord(b, io, tc, r, &own), r)
-        else if (mem.eql(u8, r.tool, "dlltool"))
-            try installDlltool(b, io, tc, r_version, try ownRecord(b, io, tc, r, &own), r)
+        else if (r.source == .rzig)
+            try installRzigNames(b, io, tc, r_version, try ownRecord(b, io, tc, r, &own), r, &rzig_bin)
         else
             return fail("kit.tsv: the toolchain build does not build {s} ({t}, {s}/)", .{ r.tool, r.source, r.dir });
         for (built.items) |*bd| {
@@ -884,13 +889,15 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, bb: Busybox, row: *
     const crt = std.Build.LazyPath.zig_lib.path(b, "libc/mingw/COPYING");
     const wf = b.addWriteFiles();
     const source_note = wf.add("SOURCE", b.fmt(
-        \\busybox.exe and its copies in bin/ that SOURCES (beside LICENSES/)
-        \\lists under busybox-w32 (`file: busybox.exe -> bin/<name>.exe`) are
+        \\bin/busybox.exe, which SOURCES (beside LICENSES/) lists under
+        \\busybox-w32 (`file: busybox.exe -> bin/busybox.exe`), is
         \\busybox-w32 {s}, licensed GPL-2.0-only (LICENSE), modified and built
-        \\with zig by r-zig's zigbuild/busybox/build.zig. The other applet
-        \\names in bin/, which SOURCES lists under r-zig
-        \\(`file: applet.exe -> ...`), are r-zig's applet launcher, which
-        \\starts busybox.exe (MIT, LICENSES/r-zig/). busybox-w32's complete
+        \\with zig by r-zig's zigbuild/busybox/build.zig. The shell and tools
+        \\in bin/ are r-zig's own (MIT, LICENSES/r-zig/), which SOURCES lists
+        \\under r-zig: rzig as sh.exe and bash.exe (`file: rzig.exe -> ...`)
+        \\and its applet launcher (`file: applet.exe -> ...`), which starts
+        \\busybox.exe for tar, gzip, gunzip, zcat, uncompress, xz, unzip and
+        \\patch. busybox-w32's complete
         \\source is this release tarball
         \\  {s}
         \\  sha256 {s}
@@ -919,9 +926,12 @@ fn installBusybox(b: *std.Build, io: std.Io, tc: []const u8, bb: Busybox, row: *
 }
 
 /// r-zig's launcher (zigbuild/busybox/applet.zig, built beside busybox by
-/// busyboxDep) under each name of kit.tsv's applets row, busybox.zig's
-/// applets, long tail and aliases (b15 ND-D3 a, ND-D6 a), as bin/<name>.exe;
-/// its record is r-zig's own (`own`, ownRecord).
+/// busyboxDep) under each name of kit.tsv's launcher row, rzig's applets
+/// but sh and bash (b15 ND-D3 a, ND-D6 a; build 20), and of its archivers
+/// row, as bin/<name>.exe: it starts sh.exe, rzig, as `sh.exe
+/// --rzig-applet NAME`, or for an archivers name busybox.exe as
+/// `busybox.exe NAME` (applet.zig's busybox_tools). Its record is r-zig's
+/// own (`own`, ownRecord).
 fn installLauncher(b: *std.Build, tc: []const u8, bb: Busybox, own: *const conda.Record, row: *const kit.Row) ![]const BuiltFile {
     const launcher = bb.dep.artifact("applet").getEmittedBin();
     const dest = groupDir(b, tc, row);
@@ -976,10 +986,14 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8, row: *const kit.Row, mem
     return own;
 }
 
-/// Windows' usr/bin/dlltool.exe (backlog N15-17): rzig, which rustc runs
+/// Windows' usr/bin rzig rows (kit.tsv's source rzig there), one rzig
+/// under each row's names (`memo`: built once): dlltool.exe (backlog
+/// N15-17), which rustc runs
 /// from Rcmd_environ's PATH for a windows-gnu crate's raw-dylib import
 /// libraries (windows-targets', string2path's; b15-langs Q2 A, F16, F17)
-/// and which runs `zig dlltool` when started as dlltool (binutils.zig).
+/// and which runs `zig dlltool` when started as dlltool (binutils.zig),
+/// and sh.exe and bash.exe, the POSIX applets' shell (applets/, build
+/// 20), which the launcher's names start too.
 /// Built here from rzig's sources (zigbuild/tools/rzig) as R's build.zig
 /// builds the rzig in R_HOME/bin/toolchain (rzig's build.zig `add`, for
 /// build.zig's Windows target): the GNU ABI, the baseline CPU,
@@ -992,9 +1006,10 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8, row: *const kit.Row, mem
 /// zig_toolchain_core and patcher_gnu
 /// (zigbuild/patcher/gnu.zig, the patch applet's) modules. Its
 /// record is r-zig's own (`own`, ownRecord).
-fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record, row: *const kit.Row) ![]const BuiltFile {
+fn installRzigNames(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record, row: *const kit.Row, memo: *?std.Build.LazyPath) ![]const BuiltFile {
+    if (memo.*) |bin| return installNames(b, row, own, "rzig.exe", bin, groupDir(b, tc, row));
     const version = r_version orelse {
-        b.getInstallStep().dependOn(&b.addFail("pass -Dr-version=<R's version> (scripts/zig-toolchain.sh passes R_VERSION): usr/bin/dlltool.exe is rzig, whose texts name it").step);
+        b.getInstallStep().dependOn(&b.addFail("pass -Dr-version=<R's version> (scripts/zig-toolchain.sh passes R_VERSION): usr/bin's dlltool.exe, sh.exe and bash.exe are rzig, whose texts name it").step);
         return &.{};
     };
     const rzig_dir = b.fmt("{s}/../tools/rzig", .{try buildRoot(b, io)});
@@ -1014,6 +1029,7 @@ fn installDlltool(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const
     mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../vendor/zig-toolchain-core/src/root.zig", .{rzig_dir})) });
     mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../patcher/gnu.zig", .{rzig_dir})) });
     const bin = b.addExecutable(.{ .name = "rzig", .root_module = mod }).getEmittedBin();
+    memo.* = bin;
     return installNames(b, row, own, "rzig.exe", bin, groupDir(b, tc, row));
 }
 
