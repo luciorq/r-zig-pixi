@@ -397,12 +397,17 @@ test "Windows: a real program is terminated at the limit (124), its own status p
     const ping = "C:\\Windows\\System32\\ping.exe";
     const cmd = "C:\\Windows\\System32\\cmd.exe";
     Io.Dir.accessAbsolute(io, ping, .{}) catch return error.SkipZigTest;
-    // ping -n 30 would take half a minute
+    // the program inherits the test's standard output, which under `zig build
+    // test` is the build runner's protocol pipe: ping's own lines there broke the
+    // protocol and the run waited for ever (the first CI run of the applets on
+    // Windows). So ping writes to NUL through cmd; ping -n 6 would take 5 s, and
+    // the ping that cmd started ends by itself after that
+    const slow = ping ++ " -n 6 127.0.0.1 >NUL"; // by its path: the fixture's PATH has no System32
     const start = Io.Clock.awake.now(io);
-    try t.expectEqual(@as(u8, 124), try f.run(&run, &.{ "0.5", ping, "-n", "30", "127.0.0.1" }));
-    try t.expect(start.durationTo(Io.Clock.awake.now(io)).toMilliseconds() < 10000);
+    try t.expectEqual(@as(u8, 124), try f.run(&run, &.{ "0.5", cmd, "/c", slow }));
+    try t.expect(start.durationTo(Io.Clock.awake.now(io)).toMilliseconds() < 4000);
     // -s and -k change nothing: there are no signals, the program is ended
-    try t.expectEqual(@as(u8, 124), try f.run(&run, &.{ "-k", "5", "-s", "HUP", "0.5", ping, "-n", "30", "127.0.0.1" }));
+    try t.expectEqual(@as(u8, 124), try f.run(&run, &.{ "-k", "5", "-s", "HUP", "0.5", cmd, "/c", slow }));
     // a program that is quick: its own status
     try t.expectEqual(@as(u8, 7), try f.run(&run, &.{ "30", cmd, "/c", "exit 7" }));
     try t.expectEqual(@as(u8, 0), try f.run(&run, &.{ "30", cmd, "/c", "exit 0" }));
