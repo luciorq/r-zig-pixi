@@ -243,7 +243,7 @@ const Tester = struct {
 
     fn access(t: *Tester, path: []const u8, o: Io.Dir.AccessOptions) bool {
         if (path.len == 0) return false;
-        t.ctx.cwd.access(t.ctx.io, path, o) catch return false;
+        fsmode.access(t.ctx.io, t.ctx.cwd, path, o) catch return false;
         return true;
     }
 

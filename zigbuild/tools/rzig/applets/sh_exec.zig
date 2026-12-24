@@ -1278,7 +1278,7 @@ pub fn isExecFile(sh: *Shell, path: []const u8) bool {
     const st = sh.cwd.dir.statFile(sh.g.io, path, .{}) catch return false;
     if (st.kind != .file) return false;
     if (win) return true;
-    sh.cwd.dir.access(sh.g.io, path, .{ .execute = true }) catch return false;
+    fsmode.access(sh.g.io, sh.cwd.dir, path, .{ .execute = true }) catch return false;
     return true;
 }
 

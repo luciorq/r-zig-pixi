@@ -116,7 +116,7 @@ fn searchPath(ctx: *applet.Ctx, path: []const u8, name: []const u8) !?[]const u8
         const cand = try std.mem.concat(ctx.arena, u8, &.{ if (dir.len == 0) "." else dir, "/", name });
         const st = ctx.cwd.statFile(ctx.io, cand, .{}) catch continue;
         if (st.kind != .file) continue;
-        ctx.cwd.access(ctx.io, cand, .{ .execute = true }) catch continue;
+        @import("fsmode.zig").access(ctx.io, ctx.cwd, cand, .{ .execute = true }) catch continue;
         return cand;
     }
     return null;

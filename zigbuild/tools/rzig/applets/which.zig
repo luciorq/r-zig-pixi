@@ -29,7 +29,7 @@ fn isExecutable(ctx: *applet.Ctx, path: []const u8) bool {
     const st = ctx.cwd.statFile(ctx.io, path, .{}) catch return false;
     if (st.kind != .file) return false;
     if (win) return true;
-    ctx.cwd.access(ctx.io, path, .{ .execute = true }) catch return false;
+    @import("fsmode.zig").access(ctx.io, ctx.cwd, path, .{ .execute = true }) catch return false;
     return true;
 }
 

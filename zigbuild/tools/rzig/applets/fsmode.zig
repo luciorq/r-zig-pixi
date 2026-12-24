@@ -413,7 +413,7 @@ pub fn winAttrs(io: Io, arena: Allocator, dir: Io.Dir, path: []const u8) !u32 {
 pub fn canWrite(io: Io, arena: Allocator, dir: Io.Dir, path: []const u8) bool {
     if (path.len == 0) return false;
     if (!is_windows) {
-        dir.access(io, path, .{ .write = true }) catch return false;
+        access(io, dir, path, .{ .write = true }) catch return false;
         return true;
     }
     const a = winAttrs(io, arena, dir, path) catch return false;
@@ -457,6 +457,28 @@ pub fn withExe(arena: Allocator, name: []const u8) Allocator.Error![]const u8 {
     return std.mem.concat(arena, u8, &.{ name, ".exe" });
 }
 
+/// Windows: a name the system refuses outright, a wildcard (`*`, `?`, and
+/// `<`, `>`, `"`, the DOS ones), `|` or a control character, past a `\\?\`,
+/// `\\.\` or `\??\` prefix. zig's std answers BadPathName for it from an
+/// open or a stat, but its access (NtQueryAttributesFile) takes the status
+/// for a caller's bug and panics: `access` refuses the name first.
+pub fn winBadName(path: []const u8) bool {
+    if (!is_windows) return false;
+    const rest = if (path.len >= 4 and (std.mem.startsWith(u8, path, "\\\\?\\") or std.mem.startsWith(u8, path, "\\\\.\\") or std.mem.startsWith(u8, path, "\\??\\"))) path[4..] else path;
+    for (rest) |c| switch (c) {
+        0...31, '<', '>', '"', '|', '?', '*' => return true,
+        else => {},
+    };
+    return false;
+}
+
+/// `Io.Dir.access`, with a name Windows refuses answered as BadPathName
+/// (`winBadName`) instead of std's panic. Every applet's access goes here.
+pub fn access(io: Io, dir: Io.Dir, path: []const u8, options: Io.Dir.AccessOptions) Io.Dir.AccessError!void {
+    if (winBadName(path)) return error.BadPathName;
+    return dir.access(io, path, options);
+}
+
 /// THE .exe RULE, in one place. On Windows under MSYS2 a program built as
 /// `-o prog` is the file `prog.exe`, and every tool of MSYS2 finds it by the name
 /// `prog` (`test -f prog`, `cp prog d/`, `cat prog`, `rm prog`, `chmod +x prog`,
@@ -474,7 +496,7 @@ pub fn exeFile(io: Io, arena: Allocator, dir: Io.Dir, path: []const u8) Resolved
     const base = std.fs.path.basename(path);
     if (base.len == 0 or std.mem.eql(u8, base, ".") or std.mem.eql(u8, base, "..") or std.mem.startsWith(u8, path, "\\\\.\\")) return .{ .path = path };
     // anything but "not there" (access denied, a bad name, not a directory) is the caller's to report
-    if (dir.access(io, path, .{})) |_| return .{ .path = path } else |e| if (e != error.FileNotFound) return .{ .path = path };
+    if (access(io, dir, path, .{})) |_| return .{ .path = path } else |e| if (e != error.FileNotFound) return .{ .path = path };
     const cand = std.mem.concat(arena, u8, &.{ path, ".exe" }) catch return .{ .path = path };
     const st = dir.statFile(io, cand, .{}) catch return .{ .path = path };
     if (st.kind == .directory) return .{ .path = path };
@@ -856,4 +878,11 @@ test "joinPath: /, no separator doubled" {
         try testing.expectEqualStrings("C:f", try joinPath(a, "C:", "f"));
         try testing.expectEqualStrings("C:\\x/f", try joinPath(a, "C:\\x/", "f"));
     }
+}
+
+test "winBadName: wildcards, |, control characters; a \\\\?\\ prefix is not one" {
+    if (!is_windows) return;
+    for ([_][]const u8{ "a*b", "a?", "x<y", "x>y", "a\"b", "a|b", "a\tb", "d/e*" }) |p| try std.testing.expect(winBadName(p));
+    for ([_][]const u8{ "a", "C:\\x\\y", "d/e", "\\\\?\\C:\\x", "\\\\.\\NUL", "\\??\\C:\\x", "a b", "a:b" }) |p| try std.testing.expect(!winBadName(p));
+    try std.testing.expectError(error.BadPathName, access(std.testing.io, Io.Dir.cwd(), "a*b", .{}));
 }

@@ -335,7 +335,7 @@ const Finder = struct {
     }
 
     fn access(ctx: *applet.Ctx, path: []const u8, o: Io.Dir.AccessOptions) bool {
-        ctx.cwd.access(ctx.io, path, o) catch return false;
+        fsmode.access(ctx.io, ctx.cwd, path, o) catch return false;
         return true;
     }
 
