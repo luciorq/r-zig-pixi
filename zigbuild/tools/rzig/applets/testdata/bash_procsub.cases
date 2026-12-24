@@ -1,0 +1,180 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# process substitution and select (bash 5.3 is the reference; every case also runs under the name sh)
+
+== <( ): the file of a command's output
+$ bash t.sh
+@ t.sh
+| cat <(echo hi)
+| cat <(echo a; echo b) <(echo c)
+| wc -l < <(printf 'x\\ny\\nz\\n')
+| echo $(cat <(echo inner))
+> hi
+> a
+> b
+> c
+> 3
+> inner
+
+== diff <(a) <(b)
+$ bash t.sh
+@ t.sh
+| printf '1\\n2\\n3\\n' > a; printf '1\\n3\\n4\\n' > b
+| diff <(cat a) <(cat b); echo "st=$?"
+| diff <(sort b) <(sort b); echo "st=$?"
+| diff -u a <(cat b) | tail -n +3
+> 2d1
+> < 2
+> 3a3
+> > 4
+> st=1
+> st=0
+> @@ -1,3 +1,3 @@
+>  1
+> -2
+>  3
+> +4
+
+== while read ...; done < <(cmd): the loop runs in the shell
+$ bash t.sh
+@ t.sh
+| n=0
+| while read -r l; do n=$((n+1)); last=$l; done < <(printf 'a\\nb\\nc\\n')
+| echo "$n $last"
+| while IFS=: read -r k v; do echo "[$k][$v]"; done < <(printf 'x:1\\ny:2\\n')
+| while read -r l; do echo "got $l"; done < <(echo only)
+| while read -r l; do echo no; done < <(true)
+| echo done
+> 3 c
+> [x][1]
+> [y][2]
+> got only
+> done
+
+== mapfile and read from <( )
+$ bash t.sh
+@ t.sh
+| mapfile -t a < <(printf 'a\\nb\\nc\\n'); echo "${#a[@]} ${a[2]}"
+| readarray -t b < <(echo one; echo two); echo "${b[@]}"
+| read -r x y < <(echo p q r); echo "$x|$y"
+| read -r first < <(printf 'l1\\nl2\\n'); echo "$first"
+| IFS= read -r line < <(printf '  keep  \\n'); echo "[$line]"
+> 3 c
+> one two
+> p|q r
+> l1
+> [  keep  ]
+
+== source <(cmd)
+$ bash t.sh
+@ t.sh
+| source <(echo 'v=sourced; echo in-source')
+| echo $v
+| . <(printf 'f() { echo from-f; }\\n'); f
+| source <(echo 'return 5'); echo "st=$?"
+> in-source
+> sourced
+> from-f
+> st=5
+
+== cmd > >(cmd): the second command reads what the first wrote
+$ bash t.sh
+@ t.sh
+| echo to-cat > >(cat); sleep 0.3
+| echo after
+| echo one > >(tr a-z A-Z); sleep 0.3
+| echo two
+| printf 'x\\ny\\n' > >(sort -r); sleep 0.3
+| echo end
+> to-cat
+> after
+> ONE
+> two
+> y
+> x
+> end
+
+== exec > >(cmd): what the shell writes afterwards goes through cmd
+$ bash t.sh
+@ t.sh
+| exec 3> >(tr a-z A-Z)
+| echo to-three >&3
+| exec 3>&-
+| sleep 0.3
+| echo done
+| exec > >(sed 's/^/log: /') 2>&1
+| echo one
+| echo two >&2
+> TO-THREE
+> done
+> log: one
+> log: two
+
+== tee >(cmd)
+$ bash t.sh
+@ t.sh
+| echo hello | tee >(tr a-z A-Z) > /dev/null; sleep 0.3
+| echo ---
+| printf 'b\\na\\n' | tee >(sort > sorted.txt) >(wc -l > count.txt) > /dev/null; sleep 0.3
+| cat sorted.txt count.txt
+| echo hi | tee >(cat > one.txt) | tr a-z A-Z; sleep 0.3
+| cat one.txt
+> HELLO
+> ---
+> a
+> b
+> 2
+> HI
+> hi
+
+== process substitution in arguments, assignments and loops
+$ bash t.sh
+@ t.sh
+| for f in <(echo a) <(echo b); do cat "$f"; done
+| args=(<(echo 1) <(echo 2)); cat "${args[@]}"
+| echo "${#args[@]}"
+| x=$(cat <(echo in-x)); echo "$x"
+| cat <(cat <(echo nested))
+> a
+> b
+> 2
+> in-x
+> nested
+!
+
+== process substitution: the order of the commands, the status and an empty output
+$ bash t.sh
+@ t.sh
+| cat <(echo first) <(echo second) <(echo third)
+| cat <(false); echo "st=$?"
+| cat <(echo a; exit 3); echo "st=$?"
+| cat <(:) | wc -c | tr -d ' '
+| echo $(( $(cat <(echo 5)) + 1 ))
+> first
+> second
+> third
+> st=0
+> a
+> st=0
+> 0
+> 6
+
+== process substitution with a here-string and redirections inside
+$ bash t.sh
+@ t.sh
+| cat <(cat <<< "from here-string")
+| cat <(echo err >&2; echo out) 2>&1
+| cat <(echo x > f1; cat f1)
+| cat f1
+> from here-string
+> out
+> x
+> x
+!
+
+== the names are files that vanish with the command
+$ bash t.sh
+@ t.sh
+| p=$(echo <(true)); [ -e "$p" ] && echo exists || echo gone
+| for x in <(echo 1); do [ -e "$x" ] && echo in-loop; done
+> gone
+> in-loop

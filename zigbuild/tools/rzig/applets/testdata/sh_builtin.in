@@ -1,0 +1,578 @@
+# reference: dash (the build host's sh); scripts of every kind
+# built-in commands
+== echo: plain
+$ sh -c 'echo a b  c'
+== echo: none
+$ sh -c 'echo; echo ""; echo "" ""'
+== echo: -n
+$ sh -c 'echo -n a; echo b; echo -n; echo c'
+== echo: -n only first
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'echo -n -n a; echo; echo a -n'
+== echo: -e is text
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'echo -e a; echo -E a; echo -ne a; echo -nx a'
+== echo: dashes
+$ sh -c 'echo -- a; echo - a; echo --'
+== echo: escapes
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'echo "a\tb\nc"; echo "x\\y"; echo "a\\nb"'
+== echo: escape c
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'echo "a\cb"; echo after'
+== echo: octal
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'echo "\0101\0102"; echo "\060"; echo "\0x"'
+== echo: unknown escape
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'echo "\q \x41 \u0041 \1"'
+== echo: backslash at end
+$ sh t.sh
+@ t.sh
+| echo "a\\\\"; echo 'a\\'
+== echo: glob
+$ sh -c 'touch a b; echo *; echo "*"'
+== echo: many args
+$ sh -c 'echo $(seq 1 50)'
+== printf: basic
+$ sh -c 'printf "%s\n" hello; printf "%d %s\n" 5 five'
+== printf: reuse format
+$ sh -c 'printf "%s\n" a b c'
+== printf: no newline
+$ sh -c 'printf a; printf b; echo'
+== printf: formats
+$ sh -c 'printf "%5d|%-5d|%05d|%x|%o|%c|%%\n" 42 42 42 255 8 xyz'
+== printf: float
+$ sh -c 'printf "%.2f %5.1f\n" 3.14159 2.55'
+== printf: escapes
+$ sh -c 'printf "a\tb\n\\\n"'
+== printf: %b
+$ sh -c 'printf "%b\n" "a\tb\\n"'
+== printf: quoted args
+$ sh -c 'printf "[%s]" "a b" c; echo'
+== printf: missing args
+$ sh -c 'printf "%s|%d|\n"'
+== printf: bad number
+$ sh -c 'printf "%d\n" abc; echo st=$?'
+== printf: no args
+$ sh -c 'printf; echo st=$?'
+== printf: to stderr
+$ sh -c 'printf "err\n" >&2'
+== printf: pipe
+$ sh -c 'printf "b\na\n" | sort'
+== test: strings
+$ sh -c 'test a = a && echo eq; test a != b && echo ne; test -z "" && echo z; test -n a && echo n; test a && echo nonempty; test "" || echo empty'
+== test: numbers
+$ sh -c 'test 1 -eq 1 && echo eq; test 1 -ne 2 && echo ne; test 1 -lt 2 && echo lt; test 2 -gt 1 && echo gt; test 1 -le 1 && echo le; test 1 -ge 1 && echo ge'
+== test: files
+$ sh -c 'mkdir d; echo x > f; test -e f; echo $?; test -f f; echo $?; test -d d; echo $?; test -d f; echo $?; test -s f; echo $?; test -r f; echo $?; test -w f; echo $?; test -x f; echo $?'
+== test: exec file
+$ sh -c 'echo x > f; chmod +x f; test -x f; echo $?; chmod -x f; test -x f; echo $?'
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+== test: not
+$ sh -c 'test ! -f nonexist && echo notfile; test ! a = b && echo ok; test ! ! a && echo double'
+== test: and or
+$ sh -c 'test 1 = 1 -a 2 = 2 && echo and; test 1 = 2 -o 2 = 2 && echo or; test 1 = 2 -a 2 = 2 || echo and-false'
+== test: parens
+$ sh -c 'test \( 1 = 1 \) && echo p; test \( 1 = 2 -o 2 = 2 \) -a 3 = 3 && echo q'
+== test: bracket
+$ sh -c '[ a = a ] && echo b1; [ -n x ] && echo b2; [ ! -d nonexist ] && echo b3'
+== test: bracket needs close
+$ sh -c '[ a = a; echo $?'
+== test: empty
+$ sh -c 'test; echo $?; [ ]; echo $?; test ""; echo $?'
+== test: one arg
+$ sh -c 'test -n; echo $?; test -z; echo $?; test !; echo $?'
+== test: two args
+$ sh -c 'test -n a; echo $?; test ! a; echo $?; test ! ""; echo $?'
+== test: unquoted empty var
+$ sh -c 'x=; test -n $x; echo $?; test -z $x; echo $?; test "$x" = ""; echo $?'
+== test: operators as strings
+$ sh -c 'test = = =; echo $?; test -f = -f; echo $?; test ! = !; echo $?'
+== test: number errors
+$ sh -c 'test a -eq 1; echo $?; test 1 -eq; echo $?'
+== test: file comparison
+$ sh -c 'echo a > f; sleep 1; echo b > g; test g -nt f && echo newer; test f -ot g && echo older; test f -ef f && echo same'
+== test: dash n with spaces
+$ sh -c 'test " " && echo space-nonempty; test -n " " && echo n-space'
+== test: negative numbers
+$ sh -c 'test -1 -lt 0 && echo neg; test -5 -eq -5 && echo eqneg'
+== test: glob in test
+$ sh -c 'touch a b; test * = "a b" && echo globbed; test "*" = "*" && echo literal'
+== test: -t
+$ sh -c 'test -t 0; echo $?'
+== test: in if
+$ sh -c 'if [ -f nonexist ]; then echo yes; else echo no; fi'
+== test: in loop
+$ sh -c 'i=0; while [ "$i" -lt 3 ]; do i=$((i+1)); done; echo $i'
+== test: string order
+$ sh -c '[ a \< b ] && echo lt; [ b \> a ] && echo gt; [ a \> b ] || echo notgt'
+== test: and in brackets
+$ sh -c '[ -f /nonexist -o -d / ] && echo ok'
+== true false
+$ sh -c 'true; echo $?; false; echo $?; :; echo $?; : ignored args; echo $?'
+== colon: expands args
+$ sh -c ': ${x:=set}; echo $x; : $(echo side > f); cat f'
+== colon: redirect
+$ sh -c ': > f; ls f'
+== read: basic
+$ sh -c 'echo "a b c" | { read x y z; echo "$x|$y|$z"; }'
+== read: one var
+$ sh -c 'echo "a b c" | { read x; echo "$x"; }'
+== read: more vars
+$ sh -c 'echo "a" | { read x y z; echo "$x|$y|$z"; }'
+== read: rest
+$ sh -c 'echo "a b c d e" | { read x y; echo "$x|$y"; }'
+== read: leading spaces
+$ sh -c 'echo "   a   b   " | { read x y; echo "[$x][$y]"; }'
+== read: trailing spaces one var
+$ sh -c 'echo "  a b  " | { read x; echo "[$x]"; }'
+== read: tabs
+$ sh -c 'printf "a\tb\tc\n" | { read x y; echo "[$x][$y]"; }'
+== read: IFS colon
+$ sh -c 'echo "a:b:c" | { IFS=: read x y; echo "[$x][$y]"; }'
+== read: IFS colon empty
+$ sh -c 'echo "a::c" | { IFS=: read x y z; echo "[$x][$y][$z]"; }'
+== read: IFS colon trailing
+$ sh -c 'echo "a:b:" | { IFS=: read x y; echo "[$x][$y]"; }'
+== read: IFS colon leading
+$ sh -c 'echo ":a" | { IFS=: read x y; echo "[$x][$y]"; }'
+== read: IFS mixed
+$ sh -c 'echo " a : b " | { IFS=" :" read x y; echo "[$x][$y]"; }'
+== read: IFS empty
+$ sh -c 'echo " a b " | { IFS= read x y; echo "[$x][$y]"; }'
+== read: IFS does not stick
+$ sh -c 'echo "a:b" | { IFS=: read x y; echo "$IFS" | wc -c; }'
+== read: backslash
+$ sh -c 'printf "a\\ b c\n" | { read x y; echo "[$x][$y]"; }'
+== read: backslash newline
+$ sh -c 'printf "a\\\nb\n" | { read x; echo "[$x]"; }'
+== read: raw
+$ sh -c 'printf "a\\ b\n" | { read -r x y; echo "[$x][$y]"; }'
+== read: raw backslash newline
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'printf "a\\\nb\n" | { read -r x; echo "[$x]"; read -r y; echo "[$y]"; }'
+== read: eof status
+$ sh -c 'printf "" | { read x; echo "st=$? [$x]"; }'
+== read: no newline status
+$ sh -c 'printf "abc" | { read x; echo "st=$? [$x]"; }'
+== read: empty line
+$ sh -c 'printf "\n" | { read x; echo "st=$? [$x]"; }'
+== read: two lines
+$ sh -c 'printf "1\n2\n" | { read x; read y; echo "$x $y"; }'
+== read: loop
+$ sh -c 'printf "a 1\nb 2\n" | while read n v; do echo "$n=$v"; done'
+== read: loop last no newline
+$ sh -c 'printf "a\nb" | while read x; do echo "[$x]"; done'
+== read: no args
+$ bash -c 'echo a | { read; echo st=$?; }'
+== read: bad name
+$ sh -c 'echo a | { read 1x; echo st=$?; }'
+== read: readonly
+$ sh -c 'readonly r=1; echo a | { read r; echo st=$?; }'
+== read: from here-doc
+$ sh t.sh
+@ t.sh
+| read a b <<EOF
+| x y z
+| EOF
+| echo "$a|$b"
+== read: dollar vars
+$ sh -c 'echo "a b" | { read x y; echo $x$y; }'
+== read: long line
+$ sh -c 'seq 1 5000 | tr "\n" " " | { read x; echo ${#x}; }'
+== read: glob chars
+$ sh -c 'touch a b; echo "* ?" | { read x y; echo "$x$y"; }'
+== read: no splitting of last
+$ sh -c 'echo "a  b   c" | { read x y; echo "[$x][$y]"; }'
+== read: stdin consumed line by line
+$ sh -c 'printf "l1\nl2\nl3\n" > f; { read a; read b; } < f; echo $a $b'
+== getopts: basic
+$ sh -c 'getopts ab: o -a -b val rest; echo "$o $OPTIND [$OPTARG]"'
+== getopts: loop
+$ sh -c 'set -- -a -b val -c file1 file2; while getopts ab:c o; do echo "o=$o arg=$OPTARG ind=$OPTIND"; done; shift $((OPTIND-1)); echo "rest: $@"'
+== getopts: cluster
+$ sh -c 'set -- -abx; while getopts abx o; do echo $o; done; echo $OPTIND'
+== getopts: cluster with arg
+$ sh -c 'set -- -ab val; while getopts ab: o; do echo "$o [$OPTARG]"; done'
+== getopts: arg attached
+$ sh -c 'set -- -bval; getopts b: o; echo "$o $OPTARG $OPTIND"'
+== getopts: arg separate
+$ sh -c 'set -- -b val; getopts b: o; echo "$o $OPTARG $OPTIND"'
+== getopts: double dash
+$ sh -c 'set -- -a -- -b; while getopts ab o; do echo $o; done; echo $OPTIND'
+== getopts: stops at non-option
+$ sh -c 'set -- -a x -b; while getopts ab o; do echo $o; done; echo $OPTIND'
+== getopts: illegal
+$ sh -c 'set -- -z; getopts ab o; echo "$o [$OPTARG] $?"'
+== getopts: illegal silent
+$ sh -c 'set -- -z; getopts :ab o; echo "$o [$OPTARG] $?"'
+== getopts: missing arg
+$ sh -c 'set -- -b; getopts b: o; echo "$o [$OPTARG] $?"'
+== getopts: missing arg silent
+$ sh -c 'set -- -b; getopts :b: o; echo "$o [$OPTARG] $?"'
+== getopts: end status
+$ sh -c 'set -- -a; getopts a o; echo $?; getopts a o; echo $? $o'
+== getopts: no args
+$ sh -c 'set --; getopts a o; echo $? $o $OPTIND'
+== getopts: dash alone
+$ sh -c 'set -- -; getopts a o; echo $? $o'
+== getopts: OPTIND reset
+$ sh -c 'set -- -a -b; getopts ab o; echo $o $OPTIND; OPTIND=1; getopts ab o; echo $o $OPTIND'
+== getopts: in function
+$ sh -c 'f() { OPTIND=1; while getopts xy: o; do echo "$o:$OPTARG"; done; }; f -x -y 1; f -y 2'
+== getopts: optarg unset after flag
+$ sh -c 'set -- -b v -a; getopts b:a o; echo "[$OPTARG]"; getopts b:a o; echo "[${OPTARG-unset}]"'
+== getopts: numeric option
+$ sh -c 'set -- -1; getopts 1 o; echo $o'
+== shift: basic
+$ sh -c 'set -- a b c; shift; echo $@; shift 2; echo "[$@]"'
+== shift: zero
+$ sh -c 'set -- a b; shift 0; echo $@'
+== shift: too many
+$ sh -c 'set -- a; shift 2; echo no'
+== shift: bad arg
+$ sh -c 'set -- a; shift x; echo no'
+== shift: none left
+$ sh -c 'set --; shift; echo no'
+== shift: in subshell
+$ sh -c 'set -- a b; (shift; echo $@); echo $@'
+== unset: basic
+$ sh -c 'x=1; unset x; echo "[${x-unset}]"'
+== unset: several
+$ sh -c 'a=1 b=2; unset a b; echo "[${a-u}${b-u}]"'
+== unset: nonexistent
+$ sh -c 'unset nonesuch; echo $?'
+== unset: -v
+$ sh -c 'x=1; unset -v x; echo "[${x-u}]"'
+== unset: -f
+$ sh -c 'f() { :; }; unset -f f; f 2>/dev/null; echo $?'
+== unset: function not var
+$ sh -c 'f=var; f() { :; }; unset -f f; echo $f'
+== unset: var not function
+$ sh -c 'f=var; f() { echo fn; }; unset f; f'
+== unset: readonly
+$ sh -c 'readonly r=1; unset r; echo no'
+== unset: exported
+$ sh -c 'export x=1; unset x; printenv x; echo st=$?'
+== unset: IFS
+$ sh -c 'unset IFS; x="a b"; set -- $x; echo $#'
+== unset: bad option
+$ sh -c 'unset -z x; echo no'
+== export: basic
+$ sh -c 'export x=1; printenv x; sh -c "echo \$x"'
+== export: existing
+$ sh -c 'x=1; export x; printenv x'
+== export: later change
+$ sh -c 'export x=1; x=2; printenv x'
+== export: unset marked
+$ sh -c 'export x; printenv x; echo st=$?; x=5; printenv x'
+== export: multiple
+$ sh -c 'export a=1 b=2; printenv a; printenv b'
+== export: in function
+$ sh -c 'f() { export v=fn; }; f; printenv v'
+== export: not exported
+$ sh -c 'x=1; printenv x; echo st=$?'
+== export: assignment prefix
+$ sh -c 'x=1 printenv x; echo "[$x]"; x=2 sh -c "echo \$x"'
+== export: prefix not persisting
+$ sh -c 'x=1 :; echo "[$x]"; y=1 true; echo "[$y]"'
+== export: prefix special builtin persists
+$ sh -c 'x=1 :; echo "[$x]"; y=2 eval true; echo "[$y]"'
+== export: prefix function
+$ sh -c 'f() { echo "in f: $x"; }; x=1 f; echo "after: [$x]"'
+== export: -p lists
+$ sh -c 'export a=1; export -p | while read l; do case $l in *" a="*) echo "$l";; esac; done'
+== export: -p quoting
+$ sh t.sh
+@ t.sh
+| export a="it's here"; export -p | while read l; do case $l in "export a="*) echo "$l";; esac; done
+== export: bad name
+$ sh -c 'export 1x=2; echo no'
+== export: bad option
+$ sh -c 'export -z; echo no'
+== export: names with equals
+$ sh -c 'export a==b; printenv a'
+== export: empty value
+$ sh -c 'export a=; printenv a | wc -c'
+== export: subshell
+$ sh -c 'export a=1; (export b=2; printenv b); printenv b; echo st=$?'
+== readonly: basic
+$ sh -c 'readonly r=1; echo $r; r=2; echo no'
+== readonly: in subshell
+$ sh -c 'readonly r=1; (r=2); echo st=$?'
+== readonly: list
+$ sh -c 'readonly a=1; readonly -p | while read l; do case $l in *" a="*) echo "$l";; esac; done'
+== readonly: no value
+$ sh -c 'readonly r; echo "[${r-unset}]"; r=1; echo no'
+== readonly: for var
+$ sh -c 'readonly i=1; for i in a b; do echo no; done; echo no2'
+== readonly: export
+$ sh -c 'readonly r=1; export r; printenv r'
+== readonly: value with spaces
+$ sh -c 'readonly r="a b"; echo "$r"'
+== local: outside function
+$ sh -c 'local x; echo no'
+== local: basic
+$ sh -c 'f() { local x=1; echo $x; }; f; echo "[${x-unset}]"'
+== local: list
+$ sh -c 'f() { local a=1 b=2; echo $a$b; }; f'
+== local: shadows
+$ sh -c 'x=outer; f() { local x=inner; g; }; g() { echo $x; }; f; echo $x'
+== command: runs
+$ sh -c 'command echo hi; command -- echo hi2'
+== command: skips function
+$ sh -c 'echo() { printf "fn\n"; }; echo a; command echo b; unset -f echo; echo c'
+== command: -v builtin
+$ sh -c 'command -v echo; command -v cd; command -v ls | wc -l; command -v nonesuch; echo st=$?'
+== command: -v function
+$ sh -c 'f() { :; }; command -v f; command -v if; command -v for'
+== command: -v multiple only first
+$ sh -c 'command -v echo cd'
+== command: -V
+$ sh -c 'f() { :; }; command -V f; command -V echo; command -V if; command -V break'
+== command: -V not found
+$ sh -c 'command -V nonesuch; echo st=$?'
+== command: not found status
+$ sh -c 'command nonesuch; echo st=$?'
+== command: special builtin
+$ sh -c 'command exit 3; echo no'
+== command: no args
+$ sh -c 'command; echo $?'
+== command: -p
+$ sh -c 'command -p echo ok'
+== command: in pipeline
+$ sh -c 'command echo a | command cat'
+== type: builtin
+$ sh -c 'type echo cd true'
+== type: special
+$ sh -c 'type break : exit eval'
+== type: function
+$ sh -c 'f() { :; }; type f'
+== type: keyword
+$ sh -c 'type if while { !'
+== type: not found
+$ sh -c 'type nonesuch; echo st=$?'
+== type: multiple status
+$ sh -c 'type echo nonesuch; echo st=$?'
+== type: alias
+$ sh -c 'alias ll="ls -l"; type ll'
+== hash: accepts
+$ sh -c 'hash; echo $?; hash -r; echo $?'
+== hash: not found
+$ sh -c 'hash nonesuch-cmd 2>/dev/null; echo $?'
+== umask: print
+$ sh -c 'umask 022; umask; umask 077; umask; umask 0; umask'
+== umask: symbolic print
+$ sh -c 'umask 022; umask -S; umask 0; umask -S; umask 077; umask -S'
+== umask: symbolic set
+$ sh -c 'umask 022; umask u=rwx,g=,o=; umask; umask a=rwx; umask; umask g-w; umask; umask o+x; umask'
+== umask: file mode
+$ sh -c 'umask 077; : > f; ls -l f | cut -c1-10; umask 022; : > g; ls -l g | cut -c1-10; umask 0; : > h; ls -l h | cut -c1-10'
+~ unix -- no file modes or umask on Windows
+== umask: dir mode
+$ sh -c 'umask 027; mkdir d; ls -ld d | cut -c1-10'
+~ unix -- no file modes or umask on Windows
+== umask: bad
+$ sh -c 'umask 999; echo $?; umask xyz; echo $?'
+== times: prints
+$ sh -c 'times | wc -l'
+== alias: list empty
+$ sh -c 'alias; echo $?'
+== alias: set and list
+$ sh -c 'alias a="echo hi" b=ls; alias; alias a'
+== alias: missing
+$ sh -c 'alias nonesuch; echo st=$?'
+== alias: not expanded
+$ sh -c 'alias e=echo; e hi; echo st=$?'
+== unalias: basic
+$ sh -c 'alias a=b; unalias a; alias; echo st=$?'
+== unalias: missing
+$ sh -c 'unalias nonesuch; echo st=$?'
+== unalias: all
+$ sh -c 'alias a=b c=d; unalias -a; alias; echo st=$?'
+== jobs: nothing
+$ sh -c 'jobs; echo st=$?'
+== pwd: basic
+$ sh -c 'cd /; pwd; cd /tmp; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== pwd: -P
+$ sh -c 'cd /; pwd -P; pwd -L'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== pwd: PWD variable
+$ sh -c 'cd /; echo $PWD; cd /tmp; echo $PWD; echo $OLDPWD'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: relative
+$ sh -c 'mkdir -p a/b; cd a; cd b; cd ../..; ls; cd a/b/..; ls'
+== cd: dot dot
+$ sh -c 'cd /; mkdir x; cd x; cd ..; pwd; cd ..; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: dash prints
+$ sh -c 'cd /tmp; cd /; cd -'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: dash twice
+$ sh -c 'cd /tmp; cd /; cd -; cd -; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: HOME
+$ sh -c 'mkdir h; cd h; echo in; cd /; cd; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+% HOME=/tmp
+== cd: HOME unset
+$ sh -c 'unset HOME; cd; echo $?'
+== cd: missing
+$ sh -c 'cd /nonexistent-dir-zz; echo st=$?; pwd | wc -l'
+== cd: file
+$ sh -c 'echo x > f; cd f; echo st=$?'
+== cd: empty
+$ sh -c 'cd ""; echo st=$?'
+== cd: too many
+$ sh -c 'cd / /tmp; echo st=$?; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: options
+$ sh -c 'cd -L /; pwd; cd -P /; pwd; cd -- /tmp; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: bad option
+$ sh -c 'cd -z /; echo st=$?'
+== cd: symlink
+$ sh -c 'mkdir real; ln -s real lnk; cd lnk; echo ${PWD##*/}; cd -P .; echo ${PWD##*/}'
+== cd: symlink dotdot logical
+$ sh -c 'mkdir -p real/sub; ln -s real/sub lnk; cd lnk; cd ..; ls'
+== cd: symlink dotdot physical
+$ sh -c 'mkdir -p real/sub; ln -s real/sub lnk; cd -P lnk; cd ..; ls'
+== cd: CDPATH
+$ sh -c 'mkdir -p base/sub; CDPATH=base; cd sub > /dev/null; echo ${PWD##*/}'
+== cd: CDPATH empty entry
+$ sh -c 'mkdir sub; CDPATH=:; cd sub; echo ${PWD##*/}'
+~ unix -- PATH and CDPATH are split at ';' on Windows (':' is part of a drive name)
+== cd: CDPATH absolute unaffected
+$ sh -c 'mkdir -p base/sub; CDPATH=/nonexistent; cd ./base; echo ${PWD##*/}'
+== cd: in subshell
+$ sh -c 'mkdir d; (cd d; echo ${PWD##*/}); echo ${PWD##*/} | wc -c | tr -d " " > /dev/null; ls'
+== cd: then relative file
+$ sh -c 'mkdir d; echo x > d/f; cd d; cat f; ls'
+== cd: and redirect
+$ sh -c 'mkdir d; cd d; echo hi > out; cd ..; cat d/out'
+== cd: and external relative
+$ sh -c 'mkdir d; echo x > d/f; cd d; cp f g; ls'
+== cd: in function
+$ sh -c 'mkdir d; f() { cd d; }; f; ls ..; ls'
+== cd: trailing slash
+$ sh -c 'mkdir d; cd d/; echo ${PWD##*/}; cd /; cd /tmp//; pwd'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: dot
+$ sh -c 'mkdir d; cd d; cd .; echo ${PWD##*/}; cd ./.; echo ${PWD##*/}'
+== cd: OLDPWD
+$ sh -c 'cd /; cd /tmp; echo $OLDPWD; cd -; echo $OLDPWD'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== cd: status
+$ sh -c 'cd /; echo $?; cd /nonexistent; echo $?'
+== wait: none
+$ sh -c 'wait; echo $?'
+== wait: unknown pid
+$ sh -c 'wait 99999; echo $?'
+== wait: background
+$ sh -c 'sleep 0 & wait; echo $?'
+== wait: pid
+$ sh -c '(exit 3) & wait $!; echo $?'
+== wait: pid status 0
+$ sh -c 'true & wait $!; echo $?'
+== wait: twice
+$ sh -c '(exit 4) & p=$!; wait $p; echo $?; wait $p; echo $?'
+== wait: bg output
+$ sh -c '(echo from bg) & wait; echo after'
+== kill: list
+$ sh -c 'kill -l | wc -l | tr -d " " > /dev/null; echo ok'
+== kill: no args
+$ sh -c 'kill; echo $?'
+== kill: bad signal
+$ sh -c 'kill -s NONESUCH 1; echo $?'
+== kill: nonexistent pid
+$ sh -c 'kill 99999999 2>/dev/null; echo $?'
+== bg: dollar bang
+$ sh -c 'true & echo "[$!]" | tr -d "0-9"'
+== bg: status of & is 0
+$ sh -c 'false & echo $?; wait'
+== bg: group
+$ sh -c '{ echo a; echo b; } & wait'
+== exec: replace with builtin
+$ sh -c 'exec echo replaced; echo no'
+== exec: not found
+$ sh -c 'exec nonesuch-cmd 2>/dev/null; echo no'
+== exec: no command redirections
+$ sh -c 'exec 3>f; echo a >&3; exec 3>&-; cat f'
+== exec: in subshell
+$ sh -c '(exec echo sub); echo parent'
+== exec: status
+$ sh -c 'exec sh -c "exit 7"; echo no'
+== builtin: assignments before
+$ sh t.sh
+@ t.sh
+| IFS=: read a b <<EOF
+| 1:2
+| EOF
+| echo "$a$b [$IFS]" | wc -c | tr -d " " > /dev/null; echo "$a $b"
+== builtin: names with slash are not builtins
+$ sh -c '/nonexistent/echo hi; echo $?'
+== builtin: exit statuses 127 126
+$ sh -c 'nonesuch 2>/dev/null; echo $?; echo "echo x" > f; ./f 2>/dev/null; echo $?'
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+== builtin: command not found message is on stderr
+$ sh -c 'nonesuch; echo st=$?'
+== builtin: break outside loop
+$ sh -c 'break; echo after'
+== builtin: continue outside loop
+$ sh -c 'continue; echo after'
+== special: redirect error ends the shell
+$ sh -c ': > /nonexistent-dir/f; echo after'
+== special: redirect error exec
+$ sh -c 'exec 3< /nonexistent-file; echo after'
+== special: redirect error eval
+$ sh -c 'eval echo hi > /nonexistent-dir/x; echo after'
+== special: redirect error set
+$ sh -c 'set -- a > /nonexistent-dir/x; echo after'
+== special: redirect error export
+$ sh -c 'export x=1 > /nonexistent-dir/x; echo after'
+== special: redirect error on command special
+$ sh -c 'command : > /nonexistent-dir/x; echo after'
+== special: redirect error on regular builtin
+$ sh -c 'true > /nonexistent-dir/x; echo after'
+== special: redirect error on function
+$ sh -c 'f() { :; }; f > /nonexistent-dir/x; echo after'
+== special: redirect error on group
+$ sh -c '{ :; } > /nonexistent-dir/x; echo after'
+== special: assignment before special persists
+$ sh -c 'x=1 : ; echo $x'
+== special: readonly assignment prefix
+$ sh -c 'readonly r=1; r=2 true; echo after'
+== special: readonly assignment in group
+$ sh -c 'readonly r=1; { r=2; }; echo after'
+== special: assignment prefix of eval
+$ sh -c 'a=1 b=2 eval echo \$a\$b; echo "[$a][$b]"'
+== special: cmdsub status in dquote
+$ sh -c 'echo "$(exit 3)$?"'
+== special: ${#:-x}
+$ sh -c 'echo ${#:-x}'
+== special: ${1+"$@"}
+$ sh -c 'echo "${1+"$@"}"; set -- a b; echo "${1+"$@"}"'
+== decl: export of a command substitution is not split
+$ sh -c 'export A=`echo -g -O2`; echo "[$A]"; printenv A'
+== decl: export value with variables
+$ sh -c 'x="a b  c"; export A=$x B="$x" C=${x}; echo "[$A][$B][$C]"'
+== decl: export several
+$ sh -c 'export A=1 B=$((2+3)) C=$(echo x y); echo "$A $B $C"'
+== decl: export mixed names and assignments
+$ sh -c 'B=2; export A=1 B; printenv A; printenv B'
+== decl: readonly not split
+$ sh -c 'readonly R=$(echo a   b); echo "[$R]"'
+== decl: local not split
+$ sh -c 'f() { local L=$(echo a   b); echo "[$L]"; }; f'
+== decl: glob not expanded
+$ sh -c 'touch a1 a2; export G=a*; echo "$G"'
+== decl: only for the literal name
+$ sh -c 'x=export; $x A=`echo p q`; echo "[$A]"'
+== decl: bad name after assignment
+$ sh -c 'export A=-g -O2; echo no'
+== decl: quoted equals is not an assignment word
+$ sh -c 'export "A=`echo p   q`"; echo "[$A]"'
+== decl: command prefix
+$ sh -c 'x=1 export A=`echo u   v`; echo "[$A]"'

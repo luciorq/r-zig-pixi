@@ -1,0 +1,1098 @@
+b	0	abc	xxabcxx	M	2,5
+b	0	abc	ab	-
+b	0	a.c	abc	M	0,3
+b	0	a.c	ac	-
+b	0	a*	aaa	M	0,3
+b	0	a*	baaa	M	0,0
+b	0	ba*	baaa	M	0,4
+b	0	a*b	aaab	M	0,4
+b	0	x*		M	0,0
+b	0	.*	hello world	M	0,11
+b	0	.		-
+b	0	a\.b	a.b	M	0,3
+b	0	a\.b	axb	-
+b	0	\.	a.	M	1,2
+b	0	a\*	a*	M	0,2
+b	0	a\\b	a\\b	M	0,3
+b	0	a+	aa+	M	1,3
+b	0	a?	a?	M	0,2
+b	0	a|b	a|b	M	0,3
+b	0	(a)	(a)	M	0,3
+b	0	a{1}	a{1}	M	0,4
+b	0	a{1,2}	a{1,2}	M	0,6
+b	0	\q	q	M	0,1
+b	0	\-	a-	M	1,2
+b	0	\}	a}	M	1,2
+b	0	a\}	a}	M	0,2
+b	0	ab	ababab	M	0,2
+b	0	.*	a\x00b	M	0,3
+b	0	a.b	a\x00b	M	0,3
+b	0	.	\x00	M	0,1
+b	0	[^a]	\x00	M	0,1
+b	0	.*c	ab\tc\x03d	M	0,4
+b	0	a.*b	a1b2b3	M	0,5
+b	0	a.*b	a1b2c	M	0,3
+b	0	.\{3\}	abcdef	M	0,3
+b	2	\(.\)\(.\)	xy	M	0,2	x	y
+b	0	^a	ab	M	0,1
+b	0	^a	ba	-
+b	0	a$	ba	M	1,2
+b	0	a$	ab	-
+b	0	^$		M	0,0
+b	0	^$	a	-
+b	0	^	abc	M	0,0
+b	0	$	abc	M	3,3
+b	0	^abc$	abc	M	0,3
+b	0	^abc$	abcd	-
+b	0	a^b	a^b	M	0,3
+b	0	a$b	a$b	M	0,3
+b	0	^^a	^a	M	0,2
+b	0	a$$	a$	M	0,2
+b	0	^$a	$a	M	0,2
+b	1	\(^a\)	ab	M	0,1	a
+b	1	\(a$\)	ba	M	1,2	a
+b	1	\(^a\)	ba	-
+b	1	\(a$\)	ab	-
+b	0	x\|^b	b	M	0,1
+b	0	x\|^b	ab	-
+b	0	a\|b$	ab	M	0,1
+b	0	a$\|b	ab	M	1,2
+b	0	^*	*	M	0,1
+b	0	^*a	*a	M	0,2
+b	0	$*	$	M	0,1
+b	1	\(^*\)	*	M	0,1	*
+b	0	x*^a	a	-
+b	1	x\(^a\)	xa	-
+b	1	a\(b$\)	ab	M	0,2	b
+b	1	a\(b$\)c	ab	-
+b	1	\($\)	a	M	1,1	
+b	1	a\($\)	a	M	0,1	
+b	1	^\(^a\)	a	M	0,1	a
+b	1	\(^\)*a	a	M	0,1	
+b	0	^\{1\}	a	E	Invalid preceding regular expression
+e	0	^a	ab	M	0,1
+e	0	a$	ba	M	1,2
+e	0	a^b	a^b	-
+e	0	a$b	a$b	-
+e	0	^^a	a	M	0,1
+e	1	(^a)	a	M	0,1	a
+e	1	(a$)	a	M	0,1	a
+e	1	(a$)b	ab	-
+e	0	a$|b	ab	M	1,2
+e	1	a(^b)	ab	-
+e	0	x*^a	a	M	0,1
+e	0	^|a	ba	M	0,0
+e	0	a|$	b	M	1,1
+e	0	^$		M	0,0
+e	1	(^|x)a	xa	M	0,2	x
+e	1	(^|x)a	a	M	0,1	
+e	1	(a|$)	b	M	1,1	
+e	0	^*	a	E	Invalid preceding regular expression
+e	0	$*	a	E	Invalid preceding regular expression
+e	0	^+	a	E	Invalid preceding regular expression
+e	0	^{1}	a	E	Invalid preceding regular expression
+e	0	a|^*	a	E	Invalid preceding regular expression
+e	1	(^)*	a	M	0,0	
+e	1	(^)+a	a	M	0,1	
+e	1	(^a|b$)	ab	M	0,1	a
+b	0	a\+	baaac	M	1,4
+b	0	a\?	aa	M	0,1
+b	0	a\?b	aab	M	1,3
+b	0	ab\?c	ac	M	0,2
+b	0	ab\?c	abc	M	0,3
+b	0	a\{2\}	aaa	M	0,2
+b	0	a\{2,\}	aaaa	M	0,4
+b	0	a\{,2\}	aaaa	M	0,2
+b	0	a\{2,3\}	aaaa	M	0,3
+b	0	a\{2,3\}	a	-
+b	0	a\{0\}	a	M	0,0
+b	0	a\{0,0\}b	ab	M	1,2
+b	0	a\{,\}	aa	M	0,2
+b	0	a\{0,1\}	aa	M	0,1
+b	1	\(ab\)\{2\}	ababab	M	0,4	ab
+b	0	ba\{2\}	baaa	M	0,3
+b	0	a\{1\}\+	aaa	M	0,3
+b	0	a\+\+	aaa	M	0,3
+b	0	a*\+	aaa	M	0,3
+b	0	a\?\*	aaa	-
+b	0	\*a	*a	M	0,2
+b	0	\+a	+a	M	0,2
+b	0	\?a	?a	M	0,2
+b	1	\(*a\)	*a	M	0,2	*a
+b	0	a\|\+b	+b	M	0,2
+b	1	\(\)*	a	M	0,0	
+b	0	a\{32767\}	a	-
+b	0	.\{0,3\}x	abcxabx	M	0,4
+b	0	[ab]*c	abbac	M	0,5
+b	0	[a-c]\{2,\}	xabcabx	M	1,6
+e	0	a+	baaac	M	1,4
+e	0	a?	aa	M	0,1
+e	0	a?b	aab	M	1,3
+e	0	a{2}	aaa	M	0,2
+e	0	a{2,}	aaaa	M	0,4
+e	0	a{,2}	aaaa	M	0,2
+e	0	a{2,3}	aaaa	M	0,3
+e	0	a{0}	a	M	0,0
+e	0	a{,}	aa	M	0,2
+e	0	a{1}{2}	aaaaa	M	0,2
+e	0	a{1,2}{2}	aaaaa	M	0,4
+e	0	a**	aaa	M	0,3
+e	0	a+*	aaa	M	0,3
+e	0	a*+	aaa	M	0,3
+e	0	a?*	aaa	M	0,3
+e	0	a+?	aaa	M	0,3
+e	0	a??	aaa	M	0,1
+e	1	(ab){2}	ababab	M	0,4	ab
+e	1	(ab)+	ababab	M	0,6	ab
+e	1	(ab)*c	ababc	M	0,5	ab
+e	1	(a|b)+c	abbac	M	0,5	a
+e	0	a{1,2}b	aaab	M	1,4
+e	0	x{3}	xx	-
+e	1	(x{2}){2}	xxxxx	M	0,4	xx
+e	0	a{1,2}{2,3}	aaaaaaa	M	0,6
+e	0	\{	{	M	0,1
+e	0	a\{1\}	a{1}	M	0,4
+e	0	a}	a}	M	0,2
+e	0	a{1,2}}	aa}	M	0,3
+e	0	a{1}}	a}	M	0,2
+e	0	a\+	a+	M	0,2
+e	0	a\?	a?	M	0,2
+e	0	a\|b	a|b	M	0,3
+e	0	\(a\)	(a)	M	0,3
+e	0	a\.	a.	M	0,2
+b	0	a\|b	b	M	0,1
+b	0	a\|b	c	-
+b	0	ab\|cd	xcd	M	1,3
+b	0	a\|ab	ab	M	0,2
+b	0	ab\|a	ab	M	0,2
+b	0	a\|ab\|abc	abcd	M	0,3
+b	1	\(a\|b\)*c	abac	M	0,4	a
+b	1	x\(a\|\)y	xy	M	0,2	
+b	0	\|a	a	M	0,1
+b	0	a\|	b	M	0,0
+b	0	a\|\|b	b	M	0,1
+e	0	a|b	b	M	0,1
+e	0	a|b|c	c	M	0,1
+e	0	a|ab	ab	M	0,2
+e	0	ab|a	ab	M	0,2
+e	0	|a	a	M	0,1
+e	0	a|	b	M	0,0
+e	0	a||b	b	M	0,1
+e	1	(a|b)	b	M	0,1	b
+e	1	(|a)	a	M	0,1	a
+e	1	(a|)	a	M	0,1	a
+e	1	(|)	a	M	0,0	
+e	1	()	abc	M	0,0	
+e	0	foo|foobar	foobar	M	0,6
+e	0	foobar|foo	foobar	M	0,6
+e	1	(foo|foobar)baz	foobarbaz	M	0,9	foobar
+e	2	x(a|ab)(c|bcd)y	xabcdy	M	0,6	a	bcd
+e	0	a|b$	ab	M	0,1
+e	0	^a|b	ba	M	0,1
+e	0	abcd|c	abcd	M	0,4
+e	0	c|abcd	abcd	M	0,4
+e	2	(a|b)(c|d)	bd	M	0,2	b	d
+b	1	\(a*\)*	b	M	0,0	
+b	1	\(a*\)*b	b	M	0,1	
+b	1	\(a*\)*b	aab	M	0,3	aa
+b	1	\(a\)	a	M	0,1	a
+b	2	\(a\)\(b\)	ab	M	0,2	a	b
+b	2	\(a\|ab\)\(b*\)	abb	M	0,3	a	bb
+b	2	\(a\|ab\)\(b*\)	abb	M	0,3	a	bb
+b	1	\(.*\)x	axbxc	M	0,4	axb
+b	2	\(.*\)\(x.*\)	axbxc	M	0,5	axb	xc
+b	2	\(a*\)\(a*\)	aaa	M	0,3	aaa	
+b	2	\(.*\)\(.*\)	abc	M	0,3	abc	
+b	1	\(a\)*	aaa	M	0,3	a
+b	1	\(a\)\{2\}	aaa	M	0,2	a
+b	2	\(a\)\(b\)*	ac	M	0,1	a	
+b	2	\(a\)\(b\)\?c	abc	M	0,3	a	b
+b	2	\(a\)\(b\)\?c	ac	M	0,2	a	
+b	1	\(\)	a	M	0,0	
+b	1	\(\)*	a	M	0,0	
+b	3	\(a\)\(b\(c\)\)	abc	M	0,3	a	bc	c
+b	2	\(a\(b\)\)*	abab	M	0,4	ab	b
+b	2	\(a\(b\)\?\)\+	aba	M	0,3	a	b
+b	2	\(a\(b\)\?\)\+	abab	M	0,4	ab	b
+b	1	\(a\|b\)*	abab	M	0,4	b
+b	1	\(ab*\)*	abbab	M	0,5	ab
+e	1	(a*)*	b	M	0,0	
+e	1	(a*)+	b	M	0,0	
+e	1	(a*)+b	aab	M	0,3	aa
+e	2	(a|ab)(b*)	abb	M	0,3	a	bb
+e	2	(a|ab)(c|bcd)	abcd	M	0,4	a	bcd
+e	3	(a|ab)(c|bcd)(d*)	abcd	M	0,4	a	bcd	
+e	2	(a*)(a*)	aaa	M	0,3	aaa	
+e	3	(a*)(ab)*(b*)	abb	M	0,3	a		bb
+e	3	(a*)(ab)*(b*)	aab	M	0,3	aa		b
+e	2	(a+)(b+)?	aab	M	0,3	aa	b
+e	1	(a|b)*	abab	M	0,4	b
+e	1	(a|b)*c	ababc	M	0,5	b
+e	2	((a)|b)*	ab	M	0,2	b	a
+e	2	((a)|b)*	ba	M	0,2	a	a
+e	2	(a)|(b)	b	M	0,1		b
+e	2	(a)|(b)	a	M	0,1	a	
+e	1	(.*)x	axbxc	M	0,4	axb
+e	2	(.*)(x.*)	axbxc	M	0,5	axb	xc
+e	2	(.*)(.*)	abc	M	0,3	abc	
+e	2	(.*)x(.*)	axbxc	M	0,5	axb	c
+e	2	(a?)(a?)	a	M	0,1	a	
+e	2	(a?)(ab?)	ab	M	0,2		ab
+e	2	(ab?)(b?)	ab	M	0,2	ab	
+e	1	(a{2})	aaa	M	0,2	aa
+e	1	(a){2}	aaa	M	0,2	a
+e	1	(a|b){2}	ab	M	0,2	b
+e	1	(a|b){1,3}	abab	M	0,3	a
+e	2	(a)(b)?	ac	M	0,1	a	
+e	2	(a)(b)?c	ac	M	0,2	a	
+e	2	(a)(b)?c	abc	M	0,3	a	b
+e	2	(a(b)?)+	aba	M	0,3	a	b
+e	2	(a(b)?)+	abab	M	0,4	ab	b
+e	3	(a(b)?)+(c)	abac	M	0,4	a	b	c
+e	1	(abc|ab)*	ababc	M	0,5	abc
+e	1	(abc|ab)*c	ababc	M	0,5	ab
+e	2	(a*)(b|abc)	abc	M	0,3		abc
+e	2	(a*)(b|abc)	aabc	M	0,4	a	abc
+e	3	((a)|(b))+	ab	M	0,2	b	a	b
+e	3	((a)|(b))+	ba	M	0,2	a	a	b
+e	2	(a|(b))+	ab	M	0,2	b	b
+e	2	(a|(b))+	ba	M	0,2	a	b
+e	1	(a*)+	aa	M	0,2	aa
+e	1	(a*)+	baa	M	0,0	
+e	1	(a*)*	baa	M	0,0	
+e	1	(a*){2}	aa	M	0,2	
+e	1	(a*){2}	a	M	0,1	
+e	2	(a*)(b*)	c	M	0,0		
+e	1	(a?)*	aa	M	0,2	a
+e	1	(a?)+	b	M	0,0	
+e	1	(a?){3}	a	M	0,1	
+e	2	(ab|a)(bc|c)?	abc	M	0,3	ab	c
+e	2	(a|ab)(bc|c)?	abc	M	0,3	a	bc
+e	2	(a*)(b*)c*	aabbcc	M	0,6	aa	bb
+e	1	a*(b*)	aabb	M	0,4	bb
+e	2	(x*)(y*)	xxyy	M	0,4	xx	yy
+e	1	(foo|foobar)	foobar	M	0,6	foobar
+e	2	((a))	a	M	0,1	a	a
+e	2	((a))	a	M	0,1	a	a
+e	1	(a)*		M	0,0	
+e	1	(a)*b	b	M	0,1	
+e	1	(a)?b	b	M	0,1	
+e	2	(a)|b|(c)	b	M	0,1		
+e	1	(a+|b+)*	aabbb	M	0,5	bbb
+e	1	(a+|b+)*c	aabbbc	M	0,6	bbb
+e	2	(.)(.)	ab	M	0,2	a	b
+e	3	(.)(.)(.)	abcd	M	0,3	a	b	c
+e	2	([a-z]+)@([a-z]+)	mail bob@example now	M	5,16	bob	example
+e	3	([0-9]+)-([0-9]+)-([0-9]+)	on 2024-05-17.	M	3,13	2024	05	17
+e	2	^(.*)=(.*)$	key=val=more	M	0,12	key=val	more
+e	2	^([^=]*)=(.*)$	key=val=more	M	0,12	key	val=more
+e	2	(a*)(a)	aaa	M	0,3	aa	a
+e	1	(\w+)	  hello world	M	2,7	hello
+e	2	(\w+) (\w+)	hello big world	M	0,9	hello	big
+b	0	[]a]*	]a]b	M	0,3
+b	0	[^]a]*	b]a	M	0,1
+b	0	[a-]*	a-a-b	M	0,4
+b	0	[--/]*	-./0	M	0,3
+b	0	[ab-]*	ab-c	M	0,3
+b	0	[%--]	-	M	0,1
+b	0	[[:alpha:]]*	ab1	M	0,2
+b	0	[[:digit:]]*	12a	M	0,2
+b	0	[[:alnum:]]*	a1_	M	0,2
+b	0	[[:upper:]]*	ABcd	M	0,2
+b	0	[[:lower:]]*	abCD	M	0,2
+b	0	[[:space:]]*	 \t\x0b\x0c\rx	M	0,5
+b	0	[[:blank:]]*	 \tx	M	0,2
+b	0	[[:punct:]]*	!@#a	M	0,3
+b	0	[[:xdigit:]]*	0aFg	M	0,3
+b	0	[[:cntrl:]]*	\x03\x04a	M	0,2
+b	0	[[:print:]]*	ab c\x03	M	0,4
+b	0	[[:graph:]]*	ab c	M	0,2
+b	0	[a[:digit:]]*	a1x	M	0,2
+b	0	[[:digit:]-]*	1-2	M	0,3
+b	0	[[:alpha:][:digit:]]*	a1-	M	0,2
+b	0	[[:alpha:]-]*	a-	M	0,2
+b	0	[^[:alpha:]]*	12a	M	0,2
+b	0	[^[:space:]]*	ab c	M	0,2
+b	0	[[.a.]]	a	M	0,1
+b	0	[[.-.]]	-	M	0,1
+b	0	[[=a=]]	a	M	0,1
+b	0	[[=a=]b]*	abab	M	0,4
+b	0	[a-[.z.]]*	mz	M	0,2
+b	0	[[.a.]-c]*	abcd	M	0,3
+b	0	[[.].]]	]	M	0,1
+b	0	[^a-c]*	xyabc	M	0,2
+b	0	[a-a]	a	M	0,1
+b	0	[*]*	**a	M	0,2
+b	0	[.]	a.	M	1,2
+b	0	[$]	a$	M	1,2
+b	0	[a\]b]	a]b	-
+b	0	[a\]	\\	M	0,1
+b	0	[a\]b]	ab]	M	0,3
+b	0	[\.]*	\\.	M	0,2
+b	0	[+-]*	+-x	M	0,2
+b	0	[a-cx-z]*	azbyq	M	0,4
+b	0	[0-9a-f]*	09afg	M	0,4
+b	0	[ -~]*	ab c\x7f	M	0,4
+b	0	[^^]	^a	M	1,2
+b	0	[a^]*	a^b	M	0,2
+b	0	[]]	a]	M	1,2
+b	0	[^]]*	ab]	M	0,2
+b	0	[[:alpha:]_][[:alnum:]_]*	  _x1 y	M	2,5
+b	0	[][]*	[]x	M	0,2
+b	0	[[]*	[[x	M	0,2
+b	0	[a-z]\+	ABabC	M	2,4
+b	0	[[:upper:][:digit:]]\+	abC1d	M	2,4
+b	0	\w*	ab_1-	M	0,4
+b	0	\W*	-+a	M	0,2
+b	0	\s*	 \tx	M	0,2
+b	0	\S*	ab c	M	0,2
+b	0	\w\+	--foo_bar9--	M	2,10
+bz	0	\s\+	a \t\nb	M	1,4
+e	0	[a-z]+	AbC	M	1,2
+e	0	[|]	|	M	0,1
+e	0	[(]	(	M	0,1
+e	0	[{]	{	M	0,1
+e	0	[.]	a.	M	1,2
+e	0	[a|b]+	x|ab	M	1,4
+e	0	[^|]+	a|b	M	0,1
+e	0	\w+	ab_1-	M	0,4
+e	0	\W+	-+a	M	0,2
+e	0	[[:alpha:]]+	123abc	M	3,6
+e	0	[[:digit:]]{2,3}	1 12 1234	M	2,4
+e	0	\s+	a  b	M	1,3
+e	0	\S+	  ab 	M	2,4
+e	0	[\w]+	a\\w	M	1,3
+e	0	[\]+	a\\	M	1,2
+e	0	[^\]+	ab\\	M	0,2
+e	0	[[:alpha:]]+@[[:alpha:]]+\.com	x bob@example.com y	M	2,17
+b	1	\(a\)\1	aa	M	0,2	a
+b	1	\(a\)\1	ab	-
+b	1	\(a*\)\1	aaaa	M	0,4	aa
+b	1	\(a*\)\1	aaa	M	0,2	a
+b	1	\(.\)\1	abccd	M	2,4	c
+b	1	\(.*\)\1	abcabc	M	0,6	abc
+b	1	\(.*\)\1	abcabd	M	0,0	
+b	1	\(a\)\1\1	aaaa	M	0,3	a
+b	1	\(ab\)\1	ababab	M	0,4	ab
+b	2	\(a\)\(b\)\2\1	abba	M	0,4	a	b
+b	2	\(a\)\(b\)\1\2	abab	M	0,4	a	b
+b	1	\(a\|b\)\1	abba	M	1,3	b
+b	2	^\(.\)\(.\).\2\1$	abcba	M	0,5	a	b
+b	1	^\(.*\)\1$	abab	M	0,4	ab
+b	1	^\(.*\)\1$	aba	-
+b	1	\(x\)*\1	y	-
+b	1	\([a-z]*\) \1	say say hey	M	0,7	say
+b	1	\(a\)\{2\}\1	aaa	M	0,3	a
+b	1	\(.\).*\1	abcab	M	0,4	a
+b	1	\(a\)\|b	b	M	0,1	
+b	1	a\(b*\)c\1d	abbcbbd	M	0,7	bb
+b	1	a\(b*\)c\1d	abbcbd	-
+e	1	(a*)b\1	aabaa	M	0,5	aa
+e	1	(a*)b\1	aaba	M	1,4	a
+e	1	(a*)\1	aaaa	M	0,4	aa
+e	1	(a|b)\1	abba	M	1,3	b
+e	1	(a)\1+	aaa	M	0,3	a
+e	2	(a)(b)\2\1	abba	M	0,4	a	b
+e	1	(.)\1	xabbc	M	2,4	b
+e	1	(.+)\1	xyzxyz	M	0,6	xyz
+e	2	(.)(.)\2\1	abba	M	0,4	a	b
+e	2	(.)(.)\2\1	abba	M	0,4	a	b
+e	1	(a+)\1b	aaaab	M	0,5	aa
+e	1	(a+)\1b	aaab	M	1,4	a
+e	2	(a)(b)?\2	a	-
+e	2	(a)(b)?\2	abb	M	0,3	a	b
+e	1	(a)\1|b	b	M	0,1	
+e	2	(a)|(b)\2	bb	M	0,2		b
+e	1	(\w+) \1	say say hey	M	0,7	say
+bi	1	\(a\)\1	aA	M	0,2	a
+ei	1	(a)\1	Aa	M	0,2	A
+ei	1	(ab)\1	abAB	M	0,4	ab
+ei	1	(a)\1	ab	-
+b	0	\<a	 a	M	1,2
+b	0	\<a	ba	-
+b	0	a\>	a 	M	0,1
+b	0	a\>	ab	-
+b	0	\bb	a b	M	2,3
+b	0	a\b	a b	M	0,1
+b	0	a\b	ab	-
+b	0	\Bb	ab	M	1,2
+b	0	\Bb	 b	-
+b	0	a\B	ab	M	0,1
+b	0	a\B	a 	-
+b	0	\B		M	0,0
+b	0	\b		-
+b	0	\<	a	M	0,0
+b	0	\>	a	M	1,1
+b	0	\<\>	a	-
+b	0	\<	 	-
+b	0	\>	 	-
+b	0	\b	ab	M	0,0
+b	0	\B	ab	M	1,1
+b	0	\<.	  ab	M	2,3
+b	0	.\>	ab  	M	1,2
+b	0	\<[a-z]*\>	  foo bar	M	2,5
+b	0	\<foo\>	foobar foo	M	7,10
+b	0	\bfoo\b	foo_x foo.	M	6,9
+b	0	\<_	-_a	M	1,2
+b	0	\<1	a1 1	M	3,4
+b	0	\`a	a	M	0,1
+b	0	\`a	ba	-
+b	0	a\'	a	M	0,1
+b	0	a\'	ab	-
+b	0	\`	abc	M	0,0
+b	0	\'	abc	M	3,3
+b	0	\`\'		M	0,0
+b	0	\`\'	a	-
+bz	0	\`a	b\na	-
+bz	0	a\'	a\nb	-
+bz	0	a\'	b\na	M	2,3
+e	0	\<a	ba a	M	3,4
+e	0	a\>	ab a	M	3,4
+e	0	\bfoo\b	foobar foo	M	7,10
+e	0	\Boo\B	foo food	M	5,7
+e	0	\b	  ab	M	2,2
+e	0	\<	a	M	0,0
+e	1	(\<a|b\>)	xb	M	1,2	b
+e	1	(\<a|b\>)	xb	M	1,2	b
+e	0	\w+\>	ab cd	M	0,2
+e	0	\<\w	 ab	M	1,2
+bi	0	abc	xABC	M	1,4
+bi	0	ABC	xabc	M	1,4
+bi	0	a.c	ABC	M	0,3
+bi	0	[a-c]*	ABCd	M	0,3
+bi	0	[^a]	AB	M	1,2
+bi	0	[[:upper:]]*	ABcd	M	0,4
+bi	0	[[:lower:]]*	ABcd	M	0,4
+bi	0	[A-C]*	abcD	M	0,3
+bi	0	[^a-z]	AB1	M	2,3
+bi	0	x\{2\}	XX	M	0,2
+bi	0	1a	1A	M	0,2
+bi	0	[0-9a-f]*	0AfG	M	0,3
+ei	1	(foo|bar)+	FooBAR	M	0,6	BAR
+ei	2	(a)(B)	Ab	M	0,2	A	b
+ei	0	\w+	Ab_1	M	0,4
+ei	0	[[:alpha:]]+	aBc1	M	0,3
+ei	0	a|B	xb	M	1,2
+ei	0	é	é	M	0,2
+bi	0	é	é	M	0,2
+b	0	.	é	M	0,1
+b	0	..	é	M	0,2
+b	0	[é]	é	M	0,1
+b	0	[é]*	éé	M	0,4
+bm	0	^a	b\na	M	2,3
+bm	0	a$	a\nb	M	0,1
+bm	0	a.b	a\nb	-
+bm	0	a[^x]b	a\nb	-
+bm	0	^$	a\n\nb	M	2,2
+bm	0	^	a\nb	M	0,0
+bm	0	$	a\nb	M	1,1
+bm	0	x\|^b	a\nb	M	2,3
+bm	1	\(^b\)	a\nb	M	2,3	b
+bm	0	\s\+	a \nb	M	1,3
+bm	0	[[:space:]]	a\nb	M	1,2
+bm	0	[^a]	\n	-
+bm	0	.*	a\nb	M	0,1
+bm	0	a$	a\n	M	0,1
+bm	0	^b	a\n\nb	M	3,4
+bm	0	a*	\naa	M	0,0
+bm	0	\<b	a\nb	M	2,3
+bm	0	a\>	a\nb	M	0,1
+bm	0	\`a	b\na	-
+bm	0	a\'	a\nb	-
+bm	0	^a$	b\na\nc	M	2,3
+bm	0	.*$	ab\ncd	M	0,2
+bm	0	^.*$	ab\ncd	M	0,2
+bz	0	a.b	a\nb	M	0,3
+bz	0	a[^x]b	a\nb	M	0,3
+bz	0	^a	b\na	-
+bz	0	a$	a\nb	-
+bz	0	.*	a\nb	M	0,3
+bz	0	[^x]*	a\nb	M	0,3
+bz	0	\W	a\nb	M	1,2
+bm	0	\W	a\nb	M	1,2
+bm	0	\S	\n x	M	2,3
+em	0	a$|^b	a\nb\nb	M	0,1
+em	0	^a|b$	ab\na\nb	M	0,1
+bg	0	b*	abc	G	[]a[b]c[]
+bg	0	x*	abc	G	[]a[]b[]c[]
+bg	0	a	banana	G	b[a]n[a]n[a]
+bg	0	a*	baaac	G	[]b[aaa]c[]
+bg	0	^a	aaa	G	[a]aa
+bg	0	a$	aaa	G	aa[a]
+bg	0	^	abc	G	[]abc
+bg	0	$	abc	G	abc[]
+bg	0	\b	ab cd	G	[]ab[] []cd[]
+bg	0	\<	ab cd	G	[]ab []cd
+bg	0	\>	ab cd	G	ab[] cd[]
+bg	0	\B	ab cd	G	a[]b c[]d
+bg	0	[0-9]\+	a1b22c333	G	a[1]b[22]c[333]
+bg	0	.	abc	G	[a][b][c]
+bg	0	aa	aaaaa	G	[aa][aa]a
+bg	0	a\|b	cabc	G	c[a][b]c
+bg	1	\(a\)\1	aaaaa	G	[aa][aa]a
+bg	0	\w\+	foo bar_baz  qux	G	[foo] [bar_baz]  [qux]
+bg	0	^*	**a	G	[*]*a
+bg	0	a*		G	[]
+bg	0	a*	b	G	[]b[]
+bg	0	\`a	aaa	G	[a]aa
+bg	0	a\'	aaa	G	aa[a]
+eg	1	(^|,)a	a,a,a	G	[a][,a][,a]
+eg	0	a|	bab	G	[]b[a]b[]
+eg	0	a?	baab	G	[]b[a][a]b[]
+eg	0	[a-c]+|d	abdcde	G	[ab][d][c][d]e
+eg	0	\<.	one two  three	G	[o]ne [t]wo  [t]hree
+eg	0	.\>	one two	G	on[e] tw[o]
+bgm	0	^a	a\na	G	[a]\n[a]
+bgm	0	a$	a\na	G	[a]\n[a]
+bgm	0	^	a\nb	G	[]a\n[]b
+bgm	0	$	a\nb	G	a[]\nb[]
+bgm	0	^$	\n\n	G	[]\n[]\n[]
+e	0	a|ab|abc	xabcd	M	1,4
+e	2	(a|ab)(c|bcd)	abcd	M	0,4	a	bcd
+e	0	b*|a	ab	M	0,1
+e	0	a*|b	ba	M	0,1
+e	0	x*|y	y	M	0,1
+e	1	(a*)*	aaa	M	0,3	aaa
+e	1	(a*)+	aaa	M	0,3	aaa
+e	1	(a|aa)*	aaa	M	0,3	a
+e	1	(aa|a)*	aaa	M	0,3	a
+e	1	(a|ab|abc)*d	abcabd	M	0,6	ab
+e	0	a+b|a	aaa	M	0,1
+e	0	a*ab	aaab	M	0,4
+e	0	[ab]*b	abab	M	0,4
+e	0	.*b.*	abcbd	M	0,5
+e	3	(.*)(.*)(.*)	abc	M	0,3	abc		
+e	1	a(b|bc)*d?	abcbd	M	0,5	b
+e	0	cat|category	categories	M	0,3
+e	2	(wi|win|wind)(ow|d)	window	M	0,6	wind	ow
+e	2	(wi|win|wind)(ow|d)	wind	M	0,4	win	d
+e	0	a{2}|a{3}	aaaa	M	0,3
+e	2	(ab|a)(bc|c)	abc	M	0,3	ab	c
+e	0	x*y*z*	xxzzz	M	0,5
+e	3	(x*)(y*)(z*)	xxzzz	M	0,5	xx		zzz
+e	3	(.)(.)?(.)?	a	M	0,1	a		
+e	0	b|bc|abcd	abcd	M	0,4
+b	0	x*	aaa	M	0,0
+b	0	ab*	abbbc	M	0,4
+b	1	\(ab\)*	ababx	M	0,4	ab
+b	0	a*b*c*	aabbccd	M	0,6
+b	0	.*		M	0,0
+b	0	.*x	xaxbx	M	0,5
+b	1	a\(b\|bc\)d*	abcdd	M	0,5	bc
+b	0	[0-9]*\.[0-9]*	pi=3.14159.	M	3,10
+b	0	[0-9]\+\.[0-9]\+	v1.2.3	M	1,4
+e	1	[0-9]+(\.[0-9]+)?	x 12.5.3	M	2,6	.5
+e	2	([0-9]+)(\.[0-9]+)?	x 12 	M	2,4	12	
+e	0	[A-Za-z_][A-Za-z0-9_]*	9 _foo1 bar	M	2,7
+e	0	\$\{[A-Z]+\}	x ${HOME}/y	M	2,9
+e	0	"[^"]*"	say "hi there" now	M	4,14
+e	2	^([A-Za-z_]+)=(.*)$	CC=zig cc	M	0,9	CC	zig cc
+e	1	-I([^ ]+)	cc -I/usr/include -c	M	3,17	/usr/include
+e	1	^ *([^ ]+)	   word rest	M	0,7	word
+e	0	[[:space:]]+$	ab  \t	M	2,5
+e	1	(.*[^\\])?"	a\\"b"	M	0,5	a\\"b
+e	2	^(.*)/([^/]*)$	/usr/lib/libz.so	M	0,16	/usr/lib	libz.so
+e	2	^(.*)\.([^.]*)$	a.b.c	M	0,5	a.b	c
+e	1	^(.*)\.	a.b.c	M	0,4	a.b
+b	0	a**	a	E	Invalid preceding regular expression
+b	0	a*\{2\}	a	E	Invalid preceding regular expression
+b	0	a\{1\}\{2\}	a	E	Invalid preceding regular expression
+b	0	a\{1,2\}*	a	E	Invalid preceding regular expression
+b	0	a\{2,1\}	a	E	Invalid content of \{\}
+b	0	a\{1	a	E	Unmatched \{
+b	0	\{1\}	a	E	Invalid preceding regular expression
+b	0	a\{x\}	a	E	Invalid content of \{\}
+b	0	a\{1,x\}	a	E	Invalid content of \{\}
+b	0	a\{\}	a	E	Invalid content of \{\}
+b	0	a\{1a	a	E	Unmatched \{
+b	0	a\{1,2	a	E	Unmatched \{
+b	0	a\{-1\}	a	E	Invalid content of \{\}
+b	0	a\{1 \}	a	E	Invalid content of \{\}
+b	0	a\{99999\}	a	E	Regular expression too big
+b	0	a\{32768\}	a	E	Regular expression too big
+b	0	a\{1,32768\}	a	E	Regular expression too big
+b	0	a\{1,2,3\}	a	E	Invalid content of \{\}
+b	1	\(	a	E	Unmatched ( or \(
+b	0	\)	a	E	Unmatched ) or \)
+b	1	\(a	a	E	Unmatched ( or \(
+b	0	a\)	a	E	Unmatched ) or \)
+b	2	\(\(a\)	a	E	Unmatched ( or \(
+b	0	\1	a	E	Invalid back reference
+b	1	\(a\)\2	a	E	Invalid back reference
+b	1	\(a\1\)	a	E	Invalid back reference
+b	1	\1\(a\)	a	E	Invalid back reference
+b	1	\(a\)\|b\1	a	E	Invalid back reference
+b	0	[[:foo:]]	a	E	Invalid character class name
+b	0	[[.space.]]	a	E	Invalid collation character
+b	0	[[.ab.]]	a	E	Invalid collation character
+b	0	[z-a]	a	E	Invalid range end
+b	0	[a-c-e]	a	E	Invalid range end
+b	0	[[:alpha:]-z]	a	E	Invalid range end
+b	0	[a-[:alpha:]]	a	E	Invalid range end
+b	0	[a--]	a	E	Invalid range end
+b	0	[[..]]	a	E	Invalid collation character
+b	0	[[==]]	a	E	Invalid collation character
+b	0	a\\	a	-
+e	0	*a	a	E	Invalid preceding regular expression
+e	0	+a	a	E	Invalid preceding regular expression
+e	0	?a	a	E	Invalid preceding regular expression
+e	0	a|*b	a	E	Invalid preceding regular expression
+e	1	(*a)	a	E	Invalid preceding regular expression
+e	1	(+a)	a	E	Invalid preceding regular expression
+e	0	a|?b	a	E	Invalid preceding regular expression
+e	0	{1}	a	E	Invalid preceding regular expression
+e	0	{	a	E	Invalid preceding regular expression
+e	0	a{	a	E	Unmatched \{
+e	0	a{x	a	E	Unmatched \{
+e	0	a{x}	a	E	Invalid content of \{\}
+e	0	a{1	a	E	Unmatched \{
+e	0	a{1,2	a	E	Unmatched \{
+e	0	a{}	a	E	Invalid content of \{\}
+e	0	a{2,1}	a	E	Invalid content of \{\}
+e	0	a{-1}	a	E	Invalid content of \{\}
+e	0	a{99999}	a	E	Regular expression too big
+e	0	a{1,2,3}	a	E	Invalid content of \{\}
+e	1	(	a	E	Unmatched ( or \(
+e	0	)	a	E	Unmatched ) or \)
+e	0	a)	a	E	Unmatched ) or \)
+e	1	(a	a	E	Unmatched ( or \(
+e	2	((a)	a	E	Unmatched ( or \(
+e	1	(a))	a	E	Unmatched ) or \)
+e	0	\1	a	E	Invalid back reference
+e	1	(a)\2	a	E	Invalid back reference
+e	1	(a\1)	a	E	Invalid back reference
+e	1	\1(a)	a	E	Invalid back reference
+e	1	(a)|b\1	a	E	Invalid back reference
+e	1	(|*)	a	E	Invalid preceding regular expression
+e	1	(a|+)	a	E	Invalid preceding regular expression
+e	0	[[:foo:]]	a	E	Invalid character class name
+e	0	[z-a]	a	E	Invalid range end
+e	0	a**{	a	E	Unmatched \{
+e	2	(a|(b))\2	bb	M	0,2	b	b
+e	2	(a)(b)\1\2	abab	M	0,4	a	b
+e	2	(a)(b\1)	aba	M	0,3	a	ba
+e	2	(a)|(b)\1	b	E	Invalid back reference
+e	2	((a)\2)	aa	M	0,2	aa	a
+e	1	(a)\1\1\1\1\1\1\1\1	aaaaaaaaa	M	0,9	a
+e	0	\0	0	M	0,1
+b	0	\0	0	M	0,1
+e	1	(a)\10	aa0	M	0,3	a
+e	0	^[ ]*#	  # c	M	0,3
+e	2	(a*)(ab)*b*	abb	M	0,3	a	
+e	2	(a|ab)(bc|c)?	abc	M	0,3	a	bc
+e	1	(a*)*	b	M	0,0	
+e	1	(a*)+	b	M	0,0	
+e	1	(a*)+	aab	M	0,2	aa
+e	1	(a|b)*	abab	M	0,4	b
+e	2	(a*)*(b)	aab	M	0,3	aa	b
+b	2	\(a*\)*\(b\)	aab	M	0,3	aa	b
+e	2	(a*)(a*)	aaa	M	0,3	aaa	
+e	3	((a)|(b))*	abab	M	0,4	b	a	b
+e	3	((a)|(b))*	ba	M	0,2	a	a	b
+e	2	(a+)(b+)?	aab	M	0,3	aa	b
+e	2	(a+)(b+)?	aac	M	0,2	aa	
+e	2	(.*)(.*)	abc	M	0,3	abc	
+e	3	(a?)(a?)(a?)a	aa	M	0,2	a		
+e	3	(a?)(a?)(a?)a	a	M	0,1			
+e	2	(a|ab)(c|bcd)	abcd	M	0,4	a	bcd
+e	2	(ab|a)(bcd|c)	abcd	M	0,4	a	bcd
+e	1	(a|ab|abc)	abcd	M	0,3	abc
+e	1	(abc|ab|a)	abcd	M	0,3	abc
+e	2	(a*)(b|abc)	abc	M	0,3		abc
+e	1	(a*|b)*	ab	M	0,2	b
+e	1	(a|b*)*	abb	M	0,3	bb
+e	1	(a*)*c	aac	M	0,3	aa
+e	2	(a*)(b*)	aabb	M	0,4	aa	bb
+e	2	(a*)(a*)b	aab	M	0,3	aa	
+e	1	(ab)*	ababab	M	0,6	ab
+e	1	(ab)*c	ababc	M	0,5	ab
+e	1	(ab)+	aba	M	0,2	ab
+e	2	(x|xy)(z|yz)?	xyz	M	0,3	x	yz
+e	3	(a)(b)?(c)	ac	M	0,2	a		c
+e	3	(a)(b)?(c)	abc	M	0,3	a	b	c
+e	2	(a)|(b)	b	M	0,1		b
+e	2	(a)|(b)	xab	M	1,2	a	
+e	1	(a|b)\1	abba	M	1,3	b
+e	1	(a|b)\1	xbbx	M	1,3	b
+e	1	(.)\1	abccd	M	2,4	c
+e	1	(.)\1	abcd	-
+e	1	(a*)\1	aaaa	M	0,4	aa
+e	1	(a*)\1	aaa	M	0,2	a
+e	1	(a*)b\1	aabaa	M	0,5	aa
+e	1	(a+)b\1	aabaaa	M	0,5	aa
+e	2	(a)(b)\2\1	abba	M	0,4	a	b
+e	2	(a)\2	aa	E	Invalid back reference
+e	2	(a)|b\1	aa	E	Invalid back reference
+e	1	(a)\1\1	aaaa	M	0,3	a
+ei	1	(a)\1	aA	M	0,2	a
+e	1	(a)\1	aA	-
+b	1	\(.\)\1	xyzzy	M	2,4	z
+b	1	\(.*\)\1	abcabc	M	0,6	abc
+b	1	\(.*\)\1	abab	M	0,4	ab
+b	1	\(a\|b\)*\1	abb	M	0,3	b
+b	2	\(a*\)\(b*\)\2\1	aabbbbaa	M	0,8	aa	bb
+b	1	^\(.*\)\n\1$	a	-
+b	1	\([a-c]\)\1*	xaaab	M	1,4	a
+b	1	\(ab*\)\1	abbabb	M	0,6	abb
+b	0	a\{0\}	aa	M	0,0
+b	0	a\{0,0\}b	aab	M	2,3
+b	0	a\{,2\}	aaa	M	0,2
+b	0	a\{2,\}	aaaa	M	0,4
+b	0	a\{2,3\}	aaaa	M	0,3
+b	1	\(ab\)\{2\}	ababab	M	0,4	ab
+b	0	a\{1\}	a	M	0,1
+e	0	a{0}	a	M	0,0
+e	0	a{0}b	ab	M	1,2
+e	1	(a|b){2,3}	abab	M	0,3	a
+e	0	a{2}*	aaaaa	M	0,4
+e	0	a{1}{2}	aaa	M	0,2
+e	0	a{,}	aaa	M	0,3
+e	0	a{2,1}	aa	E	Invalid content of \{\}
+e	0	a{1,2,3}	aa	E	Invalid content of \{\}
+e	0	a{x}	aa	E	Invalid content of \{\}
+e	0	a{	a{	E	Unmatched \{
+e	0	a{1	a	E	Unmatched \{
+e	0	a{1,	a	E	Unmatched \{
+e	0	{	{	E	Invalid preceding regular expression
+e	0	a|{	a	E	Invalid preceding regular expression
+b	0	a\{1	a	E	Unmatched \{
+b	0	a\{1,2	a	E	Unmatched \{
+b	0	a\{1a\}	a	E	Invalid content of \{\}
+b	0	a\{-1\}	a	E	Invalid content of \{\}
+b	0	a\{3,1\}	a	E	Invalid content of \{\}
+b	0	a\{32767\}	a	-
+b	0	a\{32768\}	a	E	Regular expression too big
+b	0	a{1}	a{1}	M	0,4
+b	0	a\{1,2\}\{2\}	aaa	E	Invalid preceding regular expression
+e	0	a{1,2}{2}	aaa	M	0,3
+e	0	a+*	aaa	M	0,3
+e	0	a*+	aaa	M	0,3
+e	0	a?*	aaa	M	0,3
+e	0	a**	aaa	M	0,3
+b	0	a*\+	aaa	M	0,3
+b	0	a\+\?	aaa	M	0,3
+b	0	a\?\?	aaa	M	0,1
+b	0	a\{2\}\+	aaaa	M	0,4
+b	0	a\+*	aaa	E	Invalid preceding regular expression
+e	1	(a*?)b	aab	M	0,3	aa
+e	1	(a+|b+)*c	aabbc	M	0,5	bb
+e	1	(a*)**	aaa	M	0,3	aaa
+b	0	a^b	a^b	M	0,3
+b	0	a$b	a$b	M	0,3
+b	0	^*ab	*ab	M	0,3
+b	1	\(^a\)	ab	M	0,1	a
+b	1	x\(^a\)	xa	-
+b	0	a\|^b	cb	-
+b	0	a\|^b	bc	M	0,1
+b	0	^^	^a	M	0,1
+b	0	$$	a$	M	1,2
+b	1	\(a$\)	a	M	0,1	a
+b	1	\(a$\)b	a$b	-
+b	0	^$		M	0,0
+b	0	^$	a	-
+b	0	^\*	*	M	0,1
+b	0	\^a	^a	M	0,2
+b	0	a\$	a$	M	0,2
+b	0	a$\|b	xb	M	1,2
+b	0	^a\|b$	xb	M	1,2
+b	1	\(^\|x\)a	xa	M	0,2	x
+b	1	\(\)	a	M	0,0	
+b	1	a\(\)b	ab	M	0,2	
+b	0	a\|	b	M	0,0
+b	0	\|a	b	M	0,0
+b	0	a\|\|b	b	M	0,1
+b	1	\(a\|\)b	b	M	0,1	
+e	0	a|	b	M	0,0
+e	0	|a	b	M	0,0
+e	0	a||b	b	M	0,1
+e	1	(|a)b	ab	M	0,2	a
+e	1	(a|)b	b	M	0,1	
+e	1	()	a	M	0,0	
+e	1	()*	a	M	0,0	
+e	1	(a|b|)+	ab	M	0,2	b
+e	0	^^	a	M	0,0
+e	0	$$	a	M	1,1
+e	0	a^b	a^b	-
+e	0	a$b	a$b	-
+e	0	^*	a	E	Invalid preceding regular expression
+e	0	a|*b	b	E	Invalid preceding regular expression
+e	1	(*a)	a	E	Invalid preceding regular expression
+e	1	(^a)	a	M	0,1	a
+e	1	(a$)	a	M	0,1	a
+e	0	^+	a	E	Invalid preceding regular expression
+e	0	\<*	a	E	Invalid preceding regular expression
+e	0	\b*	a	E	Invalid preceding regular expression
+b	0	\<*a	a	-
+b	0	\b*a	*a	-
+b	0	[]a]	]	M	0,1
+b	0	[^]a]	a]b	M	2,3
+b	0	[a-]	-	M	0,1
+b	0	[-a]	-	M	0,1
+b	0	[%--]	+	M	0,1
+b	0	[--/]	.	M	0,1
+b	0	[a-a]	a	M	0,1
+b	0	[[:alpha:][:digit:]]\+	--ab12--	M	2,6
+b	0	[[.-.]]	a-	M	1,2
+b	0	[[.a.]-c]	b	M	0,1
+b	0	[[=a=]b]\+	xabx	M	1,3
+b	0	[[.space.]]	a	E	Invalid collation character
+b	0	[[:foo:]]	a	E	Invalid character class name
+b	0	[[:alpha:]-z]	a	E	Invalid range end
+b	0	[z-a]	a	E	Invalid range end
+b	0	[a-c-e]	a	E	Invalid range end
+b	0	[a-[:alpha:]]	a	E	Invalid range end
+b	0	[[:upper:]]\+	abCDe	M	2,4
+b	0	[^[:space:]]\+	  ab  	M	2,4
+b	0	[[:blank:]]	a\tb	M	1,2
+b	0	[[:punct:]]\+	a!?b	M	1,3
+b	0	[[:cntrl:]]	a\x01	M	1,2
+b	0	[[:xdigit:]]\+	xyz09afAFg	M	3,9
+b	0	[[:graph:]]\+	 ab c	M	1,3
+b	0	[[:alnum:]_]\+	-a_1-	M	1,4
+b	0	[.]	a.	M	1,2
+b	0	[*]	a*	M	1,2
+b	0	[$]	a$	M	1,2
+b	0	[[]	a[	M	1,2
+b	0	[][]\+	a[]b	M	1,3
+b	0	[^^]	^a	M	1,2
+b	0	[a^]\+	^a^	M	0,3
+bi	0	[a-c]\+	xABCx	M	1,4
+bi	0	[^a]	A	-
+bi	0	[^a]	Ab	M	1,2
+bi	0	[[:upper:]]\+	abC	M	0,3
+bi	0	[[:lower:]]\+	ABc	M	0,3
+bi	0	[^[:upper:]]	AbC	-
+bi	0	a\+	AaAb	M	0,3
+bi	1	\(a\)\1	aA	M	0,2	a
+bi	0	É	é	-
+ei	2	(A)(b)	ab	M	0,2	a	b
+ei	0	[A-C]+	xabcx	M	1,4
+b	0	[a\]	x\\	M	1,2
+b	0	[a\]b	a\\b	M	1,3
+b	0	[[:print:]]\+	\x03ab c\x7f	M	1,5
+b	0	[[:graph:]]\+	\x03ab\x7f	M	1,3
+b	0	\bfoo\b	a foo b	M	2,5
+b	0	\bfoo\b	afoo b	-
+b	0	\Boo	foo	M	1,3
+b	0	\Boo	 oo	-
+b	0	\<a	ba a	M	3,4
+b	0	a\>	ab a	M	3,4
+b	0	\<\>	a b	-
+b	0	\b		-
+b	0	\B		M	0,0
+b	0	\B	a	-
+b	0	\b	a	M	0,0
+b	0	\b	 a	M	1,1
+b	0	\B	 a	M	0,0
+b	0	\w\+	  ab_1-	M	2,6
+b	0	\W\+	ab--cd	M	2,4
+b	0	\s\+	a \t b	M	1,4
+b	0	\S\+	  ab c	M	2,4
+b	0	\w*\>	ab cd	M	0,2
+b	0	\<\w	-a	M	1,2
+e	0	\w+\s\w+	xx yy zz	M	0,5
+e	0	\<[0-9]+\>	a1 22 b3	M	3,5
+e	0	\bx|y\b	xy	M	0,1
+e	0	\Bx\B	axb	M	1,2
+bi	0	\bFOO\b	a foo	M	2,5
+b	0	\`a	ba	-
+b	0	\`a	ab	M	0,1
+b	0	a\'	ba	M	1,2
+b	0	a\'	ab	-
+e	0	\(	a(	M	1,2
+e	0	\)	a)	M	1,2
+e	0	\{	a{	M	1,2
+e	0	a\|b	a|b	M	0,3
+e	0	\.	a.	M	1,2
+e	0	\*	a*	M	1,2
+e	0	\+	a+	M	1,2
+e	0	\?	a?	M	1,2
+e	0	\^\$	^$	M	0,2
+e	0	\/	a/	M	1,2
+e	0	\-	-	M	0,1
+e	0	\y	y	M	0,1
+e	0	\0	0	M	0,1
+b	0	\0	0	M	0,1
+b	1	\(a\)\10	aa0	M	0,3	a
+e	1	(a)\10	aa0	M	0,3	a
+e	0	(	(	E	Unmatched ( or \(
+e	0	)	)	E	Unmatched ) or \)
+e	0	a)	a)	E	Unmatched ) or \)
+e	0	(a	(a	E	Unmatched ( or \(
+e	0	((a)	a	E	Unmatched ( or \(
+e	0	(a))	a	E	Unmatched ) or \)
+b	0	\(a	a	E	Unmatched ( or \(
+b	0	a\)	a	E	Unmatched ) or \)
+b	0	\(\(a\)	a	E	Unmatched ( or \(
+b	0	)	)	M	0,1
+b	0	(	(	M	0,1
+b	0	\1	a	E	Invalid back reference
+b	1	\(a\1\)	a	E	Invalid back reference
+b	1	\(a\)\2	aa	E	Invalid back reference
+b	0	a\{1	a	E	Unmatched \{
+b	0	\{1\}	a	E	Invalid preceding regular expression
+b	1	\(\{1\}\)	a	E	Invalid preceding regular expression
+b	1	\(*a\)	*a	M	0,2	*a
+b	0	a\|*b	*b	M	0,2
+b	0	\+a	+a	M	0,2
+b	0	\?a	?a	M	0,2
+b	0	x\|\+a	+a	M	0,2
+b	0	+a	+a	M	0,2
+b	0	a+	a+	M	0,2
+b	0	a?	a?	M	0,2
+b	0	a|b	a|b	M	0,3
+b	0	\(a\)\|\1	a	E	Invalid back reference
+b	2	\(a\)\(b\)\2\1	abba	M	0,4	a	b
+b	1	\(a*\)\1*	aaaaa	M	0,5	aaaaa
+b	2	\(a\|b\)\(\1\)	xaax	M	1,3	a	a
+e	1	(a|b)*\1	abab	-
+e	1	((a)|(b))\2	bb	-
+e	3	((a)|(b))\2	aa	M	0,2	a	a	
+b	2	\(\(*a\)\)	*a	M	0,2	*a	*a
+b	1	\([^ ]*\) \1	ab ab	M	0,5	ab
+bm	0	^$	a\n\nb	M	2,2
+bm	0	a$	a\nb	M	0,1
+bm	0	^b	a\nb	M	2,3
+bm	0	\`b	a\nb	-
+bm	0	a\'	a\nb\na	M	4,5
+bm	0	a.b	a\nb	-
+bm	0	a[^x]b	a\nb	-
+bm	0	a[[:space:]]b	a\nb	M	0,3
+bm	0	a\sb	a\nb	M	0,3
+bm	0	a\Wb	a\nb	M	0,3
+bm	0	.*	ab\ncd	M	0,2
+bm	0	[^x]*	ab\ncd	M	0,2
+bm	0	^.*$	ab\ncd	M	0,2
+bm	0	$	ab\ncd	M	2,2
+bm	0	^	ab\ncd	M	0,0
+bm	1	\(^a\|b$\)	b\na	M	0,1	b
+bmg	0	^	a\nb	G	[]a\n[]b
+bmg	0	$	a\nb	G	a[]\nb[]
+bmg	0	^.	ab\ncd	G	[a]b\n[c]d
+bmg	0	.$	ab\ncd	G	a[b]\nc[d]
+ez	0	a.b	a\nb	M	0,3
+bz	0	a[^x]b	a\nb	M	0,3
+bz	0	^b	a\nb	-
+bz	0	a$	a\nb	-
+bg	0	b*	abbc	G	[]a[bb]c[]
+bg	0	a*	baaac	G	[]b[aaa]c[]
+bg	0	^	abc	G	[]abc
+bg	0	$	abc	G	abc[]
+bg	0	\b	ab cd	G	[]ab[] []cd[]
+bg	0	\B	ab cd	G	a[]b c[]d
+bg	0	\<	ab cd	G	[]ab []cd
+bg	0	\>	ab cd	G	ab[] cd[]
+bg	0	x*		G	[]
+bg	0	a\|b	cab	G	c[a][b]
+bg	0	a*\|b	bab	G	[b][a][b]
+eg	0	(a|b)*	abxba	G	[ab]x[ba]
+eg	0	a|ab|abc	abcab	G	[abc][ab]
+eg	0	[a-c]+|[b-d]+	abcde	G	[abc][d]e
+eg	0	a*?	aab	G	[aa]b[]
+eg	0	\w+	ab cd_e  f	G	[ab] [cd_e]  [f]
+bg	1	\(ab*\)\1	abbabbab	G	[abbabb]ab
+bg	0	ab*	abbbabab	G	[abbb][ab][ab]
+bgi	0	a	AaBb	G	[A][a]Bb
+bg	0	\(^\|,\)[^,]*	a,b,c	G	[a][,b][,c]
+bg	0	[0-9]\{1,3\}	12345678	G	[123][456][78]
+eg	0	[0-9]{1,3}	12345678	G	[123][456][78]
+bg	0	 *	a  b c	G	[]a[  ]b[ ]c[]
+bg	0	\.	a.b.c	G	a[.]b[.]c
+bg	0	[.]\{2\}	a..b...c	G	a[..]b[..].c
+bg	0	^a\|a$	aba	G	[a]b[a]
+b	0	ab\|b	xabx	M	1,3
+b	0	b\|ab	xabx	M	1,3
+b	0	a\|ab\|abc	xabcx	M	1,4
+b	0	a*\|b*	bbb	M	0,3
+e	0	x*|y	y	M	0,1
+e	0	a*ab	aaab	M	0,4
+e	1	(a|aa)*b	aaaab	M	0,5	a
+e	1	(a|aa)*	aaaa	M	0,4	a
+e	1	(aa|a)*	aaaaa	M	0,5	a
+e	1	(a|aa)+	aaa	M	0,3	a
+e	2	(.?)(.*)	abc	M	0,3	a	bc
+e	2	(.?)(.+)	a	M	0,1		a
+e	2	(.*)(.?)	abc	M	0,3	abc	
+e	3	(a*)(b*)(c*)	abc	M	0,3	a	b	c
+e	3	(a*)(b*)(c*)	xyz	M	0,0			
+e	2	(a(b)?)+	aba	M	0,3	a	b
+e	2	(a(b)?)+	abab	M	0,4	ab	b
+e	2	(a(b)?)*c	abac	M	0,4	a	b
+e	1	(a{2}){2}	aaaaa	M	0,4	aa
+e	1	(a{2,3}){2}	aaaaaaa	M	0,6	aaa
+e	1	(ab|a){2}	abaab	M	0,3	a
+e	1	(a|b){0,2}c	abc	M	0,3	b
+e	1	(a){0,}b	aab	M	0,3	a
+e	2	(a)?(b)?	b	M	0,1		b
+e	2	(a)?(b)?	c	M	0,0		
+e	1	(a?)+	aa	M	0,2	a
+e	1	(a?)*	aa	M	0,2	a
+e	1	(a?)*b	aab	M	0,3	a
+e	1	(a*)+b	aab	M	0,3	aa
+e	1	(a|)+b	aab	M	0,3	a
+e	1	(a?){3}	aa	M	0,2	
+bg	0	.	a\x80b	G	[a][�][b]
+bg	0	[^a]	a\xffb	G	a[�][b]
+b	0	\w\+	\xe9ab	M	1,3
+bi	0	a	\xc1\xe1A	M	2,3
+bg	0	[[:alpha:]]	a\xe9b	G	[a]�[b]
+b	0	[[:print:]]	\x80	-
+e	2	(a|b)*c|(a|ab)*c	abc	M	0,3	b	
+e	1	(a|aa)*b	aaaab	M	0,5	a
+e	2	((a)|b)+	aba	M	0,3	a	a
+b	0	[a\-z]\+	x\\a-z^	M	0,3
+b	0	[--a]\+	-.a	M	0,3
+b	0	[!-]\+	a!-	M	1,3
+b	0	[a-z-]\+	A-b	M	1,3
+b	0	[+--]\+	a+,-	M	1,4
+b	0	[a-]\+	b-a	M	1,3
+b	0	[-]	-	M	0,1
+b	0	[^-]	-a	M	1,2
+b	0	[]-a]\+	x]^a	M	1,4
+b	0	[%-%]	%	M	0,1
+b	0	[[:alpha:]-]\+	1a-b	M	1,4
+b	0	[[=a=]-c]	b	E	Invalid range end
+b	0	[[.-.]-0]\+	-./0	M	0,4
+b	0	[[:digit:][:alpha:]_]*	ab_1-	M	0,4
+b	0	[^[:alnum:]]	ab-	M	2,3
+b	0	[^[:alpha:][:digit:]]\+	ab-+1	M	2,4
+e	0	[[:alpha:]]{2}	a1bc	M	2,4
+e	0	[a-z]+	ABCdef	M	3,6
+e	0	^[[:space:]]*$	  	M	0,2
+e	0	^[[:space:]]*$	 a	-
+e	0	^(a|b)*$	abca	-
+e	0	^$|^a$	a	M	0,1
+e	0	^[0-9]+(\.[0-9]+)?$	3.	-
+e	2	^([^=]*)=(.*)$	key=va=lue	M	0,10	key	va=lue
+e	2	^([^=]*)=(.*)$	novalue	-
+e	1	^ *([^ ]+) *$	  tok  	M	0,7	tok
+e	2	([0-9]+)\.([0-9]+)	R 4.6.1	M	2,5	4	6
+e	3	([0-9]+)\.([0-9]+)\.([0-9]+)	version 12.34.5-rc	M	8,15	12	34	5
+b	1	^\([^:]*\):.*$	root:x:0:0	M	0,10	root
+b	2	^\(.*\)/\([^/]*\)$	/usr/lib/libz.so	M	0,16	/usr/lib	libz.so
+b	2	^\(.*\)/\([^/]*\)$	file	-
+b	1	\([^.]*\)\.[a-z]*$	a.b.tar.gz	M	4,10	tar
+b	1	^[ ]*\(#.*\)$	  # comment	M	0,11	# comment
+b	1	-I\(.*\)	-I/usr/include	M	0,14	/usr/include
+b	1	^\(.\{3\}\)	abcdef	M	0,3	abc
+b	1	^\(.\{3\}\)	ab	-
+b	1	\(.\{2,4\}\)$	abcdef	M	2,6	cdef
+b	2	\(.*\)\.\(.*\)	a.b.c	M	0,5	a.b	c
+b	1	\$\(\w\+\)	x=$HOME/y	M	2,7	HOME
+b	1	^\s*\(\S\+\)	  foo bar	M	0,5	foo
+b	0	^[^#]*$	abc	M	0,3
+b	0	\.\./	a/../b	M	2,5
+b	0	^-\{2,\}$	-----	M	0,5
+e	1	^(-)\1$	--	M	0,2	-
+e	1	(["'])[^"']*\1	x="a b" y	M	2,7	"
+e	1	(["'])[^"']*\1	x='a "b"' y	M	5,8	"
+e	1	<([a-z]+)>.*</\1>	<b>x</b>	M	0,8	b
+e	1	<([a-z]+)>.*</\1>	<b>x</i>	-
+e	1	\b([a-z]+) \1\b	the the cat	M	0,7	the
+e	1	\b([a-z]+) \1\b	the them	-
+e	1	^(a|b)*$	abba	M	0,4	a
+e	2	^(ab|a)(bc|c)?$	abc	M	0,3	ab	c
+e	2	^(ab|a)(bc|c)?$	abcc	-
+e	1	^[0-9]+(\.[0-9]+)?$	3.14	M	0,4	.14
+e	1	^[0-9]+(\.[0-9]+)?$	314	M	0,3	
+b	1	^\(-\)\{2\}$	--	M	0,2	-

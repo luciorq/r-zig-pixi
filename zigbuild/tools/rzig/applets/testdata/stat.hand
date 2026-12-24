@@ -1,0 +1,72 @@
+
+== -f is not here
+# hand: the real tool prints the file system; here it is an option the applet does not take
+$ stat -f f
+@ f
+| x
+?= 2
+? 2
+!
+
+== --file-system is not here
+# hand: as above
+$ stat --file-system f
+@ f
+| x
+? 2
+!
+
+== %m is not here
+# hand: the mount point is not worked out; the applet says so and exits 2
+$ stat -c %m f
+@ f
+| x
+? 2
+!
+
+== --cached is not here
+# hand: as above
+$ stat --cached=never -c %n f
+@ f
+| x
+? 2
+!
+
+== the last of --printf and -c wins (c)
+# hand: uutils lets --printf win whatever the order; GNU takes the last, as for every option
+$ stat --printf %s -c %n f
+@ f
+| hello
+> f
+
+== --printf then -c: the last wins
+# hand: GNU takes the last of -c and --printf (uutils ignores the order)
+$ stat --printf %n -c %s f
+@ f
+| abcd
+> 5
+
+== -c then --printf: the last wins
+# hand: as above
+$ stat -c %s --printf %n f
+@ f
+| abcd
+> f\c
+
+== --printf: \e is the escape byte
+# hand: uutils prints the letter e
+$ stat --printf 'a\eb' f
+@ f
+> a\x1bb\c
+
+== %N of a name with a non-ASCII byte
+# hand: GNU in the C locale quotes the bytes as $'\303\251' pieces; uutils prints them raw
+@ hé
+$ stat -c %N hé
+> 'h'$'\\303\\251'
+
+== %N of a name made only of high bytes
+# hand: a run of bytes shares one $'...' group, as GNU's shell quoting writes them
+@ é
+$ stat -c %N é
+> $'\\303\\251'

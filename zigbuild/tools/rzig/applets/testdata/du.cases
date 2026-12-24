@@ -1,0 +1,1752 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== apparent size of an empty file
+$ du -b k0
+@ k0
+> 0\tk0
+
+== disk usage of an empty file is 0
+$ du k0
+@ k0
+> 0\tk0
+
+== -b of one byte
+$ du -b k1
+@ k1
+| x\c
+> 1\tk1
+
+== -b several files, in the order given
+$ du -b k1025 k1 k0
+@ k0
+@ k1
+| x\c
+@ k1025
+| x\*1025;\c
+> 1025\tk1025
+> 1\tk1
+> 0\tk0
+
+== -b through --bytes
+$ du --bytes k1025
+@ k1025
+| x\*1025;\c
+> 1025\tk1025
+
+== --apparent-size rounds up in 1K units
+$ du --apparent-size k1 k1023 k1024 k1025 k2048 k0
+@ k0
+@ k1
+| x\c
+@ k1023
+| x\*1023;\c
+@ k1024
+| x\*1024;\c
+@ k1025
+| x\*1025;\c
+@ k2048
+| x\*2048;\c
+> 1\tk1
+> 1\tk1023
+> 1\tk1024
+> 2\tk1025
+> 2\tk2048
+> 0\tk0
+
+== --apparent-size -k
+$ du --apparent-size -k k1025
+@ k1025
+| x\*1025;\c
+> 2\tk1025
+
+== --apparent-size -m
+$ du --apparent-size -m k1500000 k2500000 k1
+@ k1
+| x\c
+@ k1500000
+| x\*1500000;\c
+@ k2500000
+| x\*2500000;\c
+> 2\tk1500000
+> 3\tk2500000
+> 1\tk1
+
+== --apparent-size in 512-byte blocks
+$ du --apparent-size -B 512 k1 k1024 k1025
+@ k1
+| x\c
+@ k1024
+| x\*1024;\c
+@ k1025
+| x\*1025;\c
+> 1\tk1
+> 2\tk1024
+> 3\tk1025
+
+== -B with a number
+$ du -b -B 1000 k1 k5000 k100000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+@ k100000
+| x\*100000;\c
+> 1\tk1
+> 5\tk5000
+> 100\tk100000
+
+== -B K
+$ du -b -B K k1025 k2048
+@ k1025
+| x\*1025;\c
+@ k2048
+| x\*2048;\c
+> 2\tk1025
+> 2\tk2048
+
+== -B 1K
+$ du -b -B 1K k1025
+@ k1025
+| x\*1025;\c
+> 2\tk1025
+
+== -B KiB
+$ du -b -B 1KiB k1025
+@ k1025
+| x\*1025;\c
+> 2\tk1025
+
+== -B KB is 1000
+$ du -b -B KB k1025 k5000
+@ k1025
+| x\*1025;\c
+@ k5000
+| x\*5000;\c
+> 2\tk1025
+> 5\tk5000
+
+== -B M
+$ du -b -B M k1500000 k2500000
+@ k1500000
+| x\*1500000;\c
+@ k2500000
+| x\*2500000;\c
+> 2\tk1500000
+> 3\tk2500000
+
+== -B MB
+$ du -b -B MB k1500000 k2500000
+@ k1500000
+| x\*1500000;\c
+@ k2500000
+| x\*2500000;\c
+> 2\tk1500000
+> 3\tk2500000
+
+== -BM joined
+$ du -b -BM k2500000
+@ k2500000
+| x\*2500000;\c
+> 3\tk2500000
+
+== --block-size=
+$ du -b --block-size=2K k5000
+@ k5000
+| x\*5000;\c
+> 3\tk5000
+
+== --block-size as the next word
+$ du -b --block-size 2K k5000
+@ k5000
+| x\*5000;\c
+> 3\tk5000
+
+== -B 1 is bytes
+$ du -b -B 1 k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -B 0 is an error
+$ du -b -B 0 k5000
+@ k5000
+| x\*5000;\c
+? 1
+!
+
+== -B with a bad number
+$ du -b -B x k5000
+@ k5000
+| x\*5000;\c
+? 1
+!
+
+== -B with a bad suffix
+$ du -b -B 1Q k5000
+@ k5000
+| x\*5000;\c
+? 1
+!
+
+== -bh human
+$ du -bh k0 k1 k1023 k1024 k1025 k5000 k100000 k1500000 k2500000
+@ k0
+@ k1
+| x\c
+@ k1023
+| x\*1023;\c
+@ k1024
+| x\*1024;\c
+@ k1025
+| x\*1025;\c
+@ k5000
+| x\*5000;\c
+@ k100000
+| x\*100000;\c
+@ k1500000
+| x\*1500000;\c
+@ k2500000
+| x\*2500000;\c
+> 0\tk0
+> 1\tk1
+> 1023\tk1023
+> 1.0K\tk1024
+> 1.1K\tk1025
+> 4.9K\tk5000
+> 98K\tk100000
+> 1.5M\tk1500000
+> 2.4M\tk2500000
+
+== -b --human-readable
+$ du -b --human-readable k5000
+@ k5000
+| x\*5000;\c
+> 4.9K\tk5000
+
+== --si on bytes
+$ du -b --si k0 k1 k1023 k5000 k100000 k1500000 k2500000
+@ k0
+@ k1
+| x\c
+@ k1023
+| x\*1023;\c
+@ k5000
+| x\*5000;\c
+@ k100000
+| x\*100000;\c
+@ k1500000
+| x\*1500000;\c
+@ k2500000
+| x\*2500000;\c
+> 0\tk0
+> 1\tk1
+> 1.1k\tk1023
+> 5.0k\tk5000
+> 100k\tk100000
+> 1.5M\tk1500000
+> 2.5M\tk2500000
+
+== --si then -h: powers of 1024 again
+$ du -b --si -h k5000
+@ k5000
+| x\*5000;\c
+> 4.9K\tk5000
+
+== -h then --si: powers of 1000
+$ du -b -h --si k5000
+@ k5000
+| x\*5000;\c
+> 5.0k\tk5000
+
+== -h then -b: bytes again
+$ du -h -b k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -b then -k: kilobytes (last wins)
+$ du -b -k k5000
+@ k5000
+| x\*5000;\c
+> 5\tk5000
+
+== -k then -b: bytes (last wins)
+$ du -k -b k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -m after --apparent-size
+$ du --apparent-size -m k5000
+@ k5000
+| x\*5000;\c
+> 1\tk5000
+
+== -bk clustered
+$ du -bk k5000
+@ k5000
+| x\*5000;\c
+> 5\tk5000
+
+== -bs on a file
+$ du -bs k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -sb on a file
+$ du -sb k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -a on a file operand
+$ du -ab k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -d 0 on a file
+$ du -b -d 0 k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -d 5 on a file
+$ du -b -d 5 k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --max-depth=0
+$ du -b --max-depth=0 k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -d0 joined
+$ du -b -d0 k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -c adds a total
+$ du -bc k1 k5000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+> 1\tk1
+> 5000\tk5000
+> 5001\ttotal
+
+== -c with one file
+$ du -bc k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+> 5000\ttotal
+
+== --total
+$ du -b --total k1 k5000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+> 1\tk1
+> 5000\tk5000
+> 5001\ttotal
+
+== -sc
+$ du -bsc k1 k5000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+> 1\tk1
+> 5000\tk5000
+> 5001\ttotal
+
+== -c -h
+$ du -bch k1 k5000 k100000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+@ k100000
+| x\*100000;\c
+> 1\tk1
+> 4.9K\tk5000
+> 98K\tk100000
+> 103K\ttotal
+
+== -c with a missing file: the total of the others, status 1
+$ du -bc nope k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+> 5000\ttotal
+? 1
+!
+
+== -c with only missing files
+$ du -bc nope nope2
+> 0\ttotal
+? 1
+!
+
+== a missing file
+$ du -b nope
+? 1
+!
+
+== a missing file between others
+$ du -b k1 nope k5000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+> 1\tk1
+> 5000\tk5000
+? 1
+!
+
+== an empty name
+$ du -b ""
+? 1
+!
+
+== -0 ends with NUL
+$ du -b -0 k1 k5000
+@ k1
+| x\c
+@ k5000
+| x\*5000;\c
+> 1\tk1\05000\tk5000\0\c
+
+== --null
+$ du -b --null k1
+@ k1
+| x\c
+> 1\tk1\0\c
+
+== -0 and -c
+$ du -bc0 k1
+@ k1
+| x\c
+> 1\tk1\01\ttotal\0\c
+
+== -s -a conflict
+$ du -sa k1
+@ k1
+| x\c
+? 1
+!
+
+== -a -s conflict
+$ du -as k1
+@ k1
+| x\c
+? 1
+!
+
+== -s with -d 1 conflict
+$ du -s -d 1 k1
+@ k1
+| x\c
+? 1
+!
+
+== -d 1 with -s conflict
+$ du -d 1 -s k1
+@ k1
+| x\c
+? 1
+!
+
+== -d with a bad number
+$ du -d x k1
+@ k1
+| x\c
+? 1
+!
+
+== -d with a negative number
+$ du -d -1 k1
+@ k1
+| x\c
+? 1
+!
+
+== -d without a number
+$ du -d
+?= 2
+? 2
+!
+
+== -L on a file
+$ du -bL k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -P on a file
+$ du -bP k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -H on a file
+$ du -bH k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -D on a file
+$ du -bD k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -x on a file
+$ du -bx k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -l on a file
+$ du -bl k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -S on a file
+$ du -bS k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --dereference
+$ du -b --dereference k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --no-dereference
+$ du -b --no-dereference k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --dereference-args
+$ du -b --dereference-args k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --count-links
+$ du -b --count-links k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --separate-dirs
+$ du -b --separate-dirs k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --one-file-system
+$ du -b --one-file-system k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --all
+$ du -b --all k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --summarize
+$ du -b --summarize k5000
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== --max-depth with a missing value
+$ du --max-depth
+?= 2
+? 2
+!
+
+== a symlink operand is measured as itself
+$ du -b l
+@ k5000
+| x\*5000;\c
+@l l -> k5000
+> 5\tl
+
+== a symlink operand with -L is measured as the file
+$ du -bL l
+@ k5000
+| x\*5000;\c
+@l l -> k5000
+> 5000\tl
+
+== a symlink operand with -H is measured as the file
+$ du -bH l
+@ k5000
+| x\*5000;\c
+@l l -> k5000
+> 5000\tl
+
+== a dangling symlink with -L is an error
+$ du -bL dang
+@l dang -> nowhere
+? 1
+!
+
+== a dangling symlink is measured as itself
+$ du -b dang
+@l dang -> nowhere
+> 7\tdang
+
+== options after operands
+$ du k5000 -b
+@ k5000
+| x\*5000;\c
+> 5000\tk5000
+
+== -- ends the options
+$ du -b -- -x
+@ -x
+| abc\c
+> 3\t-x
+
+== an unknown option
+$ du -Z k1
+@ k1
+| x\c
+?= 2
+? 2
+!
+
+== an unknown long option
+$ du --bogus k1
+@ k1
+| x\c
+?= 2
+? 2
+!
+
+== --files0-from is not here
+$ du --files0-from=x
+?= 2
+? 2
+!
+
+== -X is not here
+$ du -X x k1
+@ k1
+| x\c
+?= 2
+? 2
+!
+
+== second pass: apparent sizes as given
+$ du -b s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1023\ts1023
+> 1024\ts1024
+> 1025\ts1025
+> 1536\ts1536
+> 2047\ts2047
+> 2048\ts2048
+> 2049\ts2049
+> 5000\ts5000
+
+== apparent sizes in K
+$ du --apparent-size -k s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1\ts1023
+> 1\ts1024
+> 2\ts1025
+> 2\ts1536
+> 2\ts2047
+> 2\ts2048
+> 3\ts2049
+> 5\ts5000
+
+== apparent sizes in M
+$ du --apparent-size -m s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1\ts1023
+> 1\ts1024
+> 1\ts1025
+> 1\ts1536
+> 1\ts2047
+> 1\ts2048
+> 1\ts2049
+> 1\ts5000
+
+== apparent sizes human, rounded up
+$ du --apparent-size -h s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1023\ts1023
+> 1.0K\ts1024
+> 1.1K\ts1025
+> 1.5K\ts1536
+> 2.0K\ts2047
+> 2.0K\ts2048
+> 2.1K\ts2049
+> 4.9K\ts5000
+
+== apparent sizes in SI units
+$ du --apparent-size --si s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1.1k\ts1023
+> 1.1k\ts1024
+> 1.1k\ts1025
+> 1.6k\ts1536
+> 2.1k\ts2047
+> 2.1k\ts2048
+> 2.1k\ts2049
+> 5.0k\ts5000
+
+== -bh
+$ du -bh s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1023\ts1023
+> 1.0K\ts1024
+> 1.1K\ts1025
+> 1.5K\ts1536
+> 2.0K\ts2047
+> 2.0K\ts2048
+> 2.1K\ts2049
+> 4.9K\ts5000
+
+== -B1K
+$ du --apparent-size -B1K s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1\ts1023
+> 1\ts1024
+> 2\ts1025
+> 2\ts1536
+> 2\ts2047
+> 2\ts2048
+> 3\ts2049
+> 5\ts5000
+
+== -BK
+$ du --apparent-size -BK s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1\ts1023
+> 1\ts1024
+> 2\ts1025
+> 2\ts1536
+> 2\ts2047
+> 2\ts2048
+> 3\ts2049
+> 5\ts5000
+
+== -BKB (1000)
+$ du --apparent-size -BKB s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 2\ts1023
+> 2\ts1024
+> 2\ts1025
+> 2\ts1536
+> 3\ts2047
+> 3\ts2048
+> 3\ts2049
+> 5\ts5000
+
+== -B1KiB
+$ du --apparent-size -B1KiB s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1\ts1023
+> 1\ts1024
+> 2\ts1025
+> 2\ts1536
+> 2\ts2047
+> 2\ts2048
+> 3\ts2049
+> 5\ts5000
+
+== -B 512
+$ du --apparent-size -B 512 s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 2\ts1023
+> 2\ts1024
+> 3\ts1025
+> 3\ts1536
+> 4\ts2047
+> 4\ts2048
+> 5\ts2049
+> 10\ts5000
+
+== -B 1000
+$ du --apparent-size -B 1000 s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 2\ts1023
+> 2\ts1024
+> 2\ts1025
+> 2\ts1536
+> 3\ts2047
+> 3\ts2048
+> 3\ts2049
+> 5\ts5000
+
+== -B1
+$ du --apparent-size -B1 s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1023\ts1023
+> 1024\ts1024
+> 1025\ts1025
+> 1536\ts1536
+> 2047\ts2047
+> 2048\ts2048
+> 2049\ts2049
+> 5000\ts5000
+
+== --block-size=2K
+$ du --apparent-size --block-size=2K s0 s1 s1023 s1024 s1025 s1536 s2047 s2048 s2049 s5000
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 0\ts0
+> 1\ts1
+> 1\ts1023
+> 1\ts1024
+> 1\ts1025
+> 1\ts1536
+> 1\ts2047
+> 1\ts2048
+> 2\ts2049
+> 3\ts5000
+
+== -c adds a total
+$ du -bc s1 s1023 s2049
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+> 1023\ts1023
+> 2049\ts2049
+> 3073\ttotal
+
+== -s with files is the same as no option
+$ du -bs s1 s1023
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+> 1023\ts1023
+
+== -a with files
+$ du -ab s1 s1023
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+> 1023\ts1023
+
+== -d 0 on a file
+$ du -b -d 0 s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+
+== -d 5 on a file
+$ du -b -d 5 s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+
+== a missing file among others
+$ du -b s1 nope s1023
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+> 1023\ts1023
+? 1
+!
+
+== -0 ends lines with NUL
+$ du -b0 s1 s1023
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1\01023\ts1023\0\c
+
+== -- before a file named like an option
+$ du -b -- -x
+@ -x
+| xyz
+> 4\t-x
+
+== options after the operands
+$ du s1 -b
+@ s1
+| xyz
+> 4\ts1
+
+== -S is accepted
+$ du -bS s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+
+== -x is accepted
+$ du -bx s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+
+== -l is accepted
+$ du -bl s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+
+== -P -L -H -D are accepted
+$ du -bPLHD s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts1
+
+== -m after -k
+$ du --apparent-size -k -m s2049
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 1\ts2049
+
+== -k after -h
+$ du --apparent-size -h -k s2049
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 3\ts2049
+
+== -h after -B
+$ du --apparent-size -B1K -h s2049
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 2.1K\ts2049
+
+== --si after -h
+$ du --apparent-size -h --si s2049
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 2.1k\ts2049
+
+== -h after --si
+$ du --apparent-size --si -h s2049
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+> 2.1K\ts2049
+
+== a bad block size
+$ du -Bx s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+? 1
+!
+
+== a bad depth
+$ du -d x s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+? 1
+!
+
+== a negative depth
+$ du -d -1 s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+? 1
+!
+
+== the empty operand
+$ du -b ''
+? 1
+!
+
+== -B without its argument
+$ du -B
+?= 2
+? 2
+!
+
+== -d without its argument
+$ du -d
+?= 2
+? 2
+!
+
+== an unknown option
+$ du -y s1
+@ s0
+@ s1
+| 
+@ s1023
+| x\*1022;
+@ s1024
+| x\*1023;
+@ s1025
+| x\*1024;
+@ s1536
+| x\*1535;
+@ s2047
+| x\*2046;
+@ s2048
+| x\*2047;
+@ s2049
+| x\*2048;
+@ s5000
+| x\*4999;
+?= 2
+? 2
+!
+
+== a link counts as its own size without -L
+$ du -b ln
+@ f
+| 0123456789
+@l ln -> f
+> 1\tln
+
+== -L follows the link
+$ du -bL ln
+@ f
+| 0123456789
+@l ln -> f
+> 11\tln
+
+== -D follows a link given as an operand
+$ du -bD ln
+@ f
+| 0123456789
+@l ln -> f
+> 11\tln
+
+== -H the same
+$ du -bH ln
+@ f
+| 0123456789
+@l ln -> f
+> 11\tln
+
+== --dereference-args
+$ du -b --dereference-args ln
+@ f
+| 0123456789
+@l ln -> f
+> 11\tln
+
+== --no-dereference
+$ du -b --no-dereference ln
+@ f
+| 0123456789
+@l ln -> f
+> 1\tln
+
+== --count-links
+$ du -bc --count-links a zz
+@ a
+| xyz
+@ zz
+| xyz
+> 4\ta
+> 4\tzz
+> 8\ttotal
+
+== -s with -d 0 is fine
+# hand: uutils refuses it; GNU only objects when -d is not 0
+$ du -b -s -d 0 k1
+@ k1
+| x\c
+> 1\tk1
+
+== --exclude is not here
+# hand: an option the real du has and the applet does not: exit 2, nothing printed
+$ du --exclude=k1 k1
+@ k1
+| x\c
+? 2
+!
+
+== -t is not here
+# hand: as above
+$ du -t 1 k1
+@ k1
+| x\c
+? 2
+!
+
+== --time is not here
+# hand: as above
+$ du --time k1
+@ k1
+| x\c
+? 2
+!
+
+== --threshold is not here
+# hand: as above
+$ du --threshold=1 k1
+@ k1
+| x\c
+? 2
+!
+
+== second pass: the same file twice is listed twice
+# hand: GNU dedupes only files with more than one link; uutils drops every file it has seen
+$ du -b s1 s1
+@ s1
+| xyz
+> 4\ts1
+> 4\ts1
+
+== the same file twice and -c counts it twice
+# hand: as above
+$ du -bc s1 s1
+@ s1
+| xyz
+> 4\ts1
+> 4\ts1
+> 8\ttotal
+
+== --exclude is not here
+# hand: the applet has no --exclude, and says so
+$ du --exclude=x s1
+@ s1
+| xyz
+? 2
+!
+
+== -X is not here
+# hand: as above
+$ du -X x s1
+@ s1
+| xyz
+? 2
+!
+
+== -t is not here
+# hand: as above
+$ du -t 1 s1
+@ s1
+| xyz
+? 2
+!
+
+== --time is not here
+# hand: as above
+$ du --time s1
+@ s1
+| xyz
+? 2
+!
+
+== --files0-from is not here
+# hand: as above
+$ du --files0-from=x
+@ x
+? 2
+!

@@ -1,0 +1,89 @@
+# += on scalars, let, source (bash 5.3 is the reference; every case also runs under the name sh)
+== assign: NAME+=value appends to a scalar
+$ bash t.sh
+@ t.sh
+| x=a; x+=b; echo $x
+| x+=c d; echo $x
+| y+=first; echo $y
+| z=; z+=1; echo [$z]
+| x=1 x+=2 true; echo $x
+| w=a w+=b printenv w
+| x+="; echo q"; echo "$x"
+| x+=$(echo sub); echo $x
+| n=1; n+=1; echo $n
+| p=a; p+=; echo $p
+== assign: += in the environment of a command and with quoting
+$ bash t.sh
+@ t.sh
+| v=1; v+=2 printenv v; echo $v
+| s=a; s+='b c'; echo "$s"
+| s+="$s"; echo "$s"
+== assign: += with readonly and in functions
+$ bash t.sh
+@ t.sh
+| f() { local l=a; l+=b; echo $l; }; f
+| g() { acc+=x; }; g; g; echo $acc
+== let: arithmetic arguments
+$ bash t.sh
+@ t.sh
+| let x=1 y=x+1; echo $x $y
+| let "z = x + y * 2"; echo $z
+| let 'a = 3, b = 4'; echo $a $b
+| let x++ y--; echo $x $y
+| let 1; echo $?
+| let 0; echo $?
+| let 1 0; echo $?
+| let 0 1; echo $?
+| let "t = 5 > 3"; echo $t
+| let x+=10; echo $x
+== let: errors
+$ bash t.sh
+@ t.sh
+| let 2>/dev/null; echo $?
+| let "1 +" 2>/dev/null; echo $?
+| let "1/0" 2>/dev/null; echo $?
+| echo after
+== source: the same as .
+$ bash t.sh
+@ t.sh
+| echo 'echo sourced $1 $#; x=from-file' > lib.sh
+| source ./lib.sh a b
+| echo $x
+| source lib.sh 2>/dev/null; echo $?
+| PATH=.:$PATH; source lib.sh d
+| source ./nonesuch 2>/dev/null; echo $?
+== source: return, functions and positional parameters
+$ bash t.sh
+@ t.sh
+| printf 'f() { echo in-f; }\\nreturn 3\\necho not-reached\\n' > lib.sh
+| source ./lib.sh; echo $?; f
+| set -- 1 2; echo 'echo "$@"; set -- x' > p.sh; source ./p.sh; echo "$@"
+| echo 'echo "$@"' > q.sh; source ./q.sh a b; echo "$@"
+== source: with no argument
+$ bash t.sh
+@ t.sh
+| bash -c 'source' 2>/dev/null; echo $?
+
+== brace expansion: text that is not one stays as it is
+$ bash t.sh
+@ t.sh
+| echo {} {a} {a,b {a..} {1..} a{b} '{a,b}' "{a,b}" \\{a,b\\} {a\\,b} {a,b\\}
+| x='{a,b}'; echo $x "$x" ${x}
+| echo ${unset:-{a,b}} 2>/dev/null
+| echo }{ a}b {{ }}
+
+== ansi-c: escaped quotes
+$ bash t.sh
+@ t.sh
+| echo $'it\\'s' $'say \\"hi\\"'
+| echo $'single \\'quote\\' inside'
+== ansi-c: with here-strings, in assignments and as command names
+$ bash t.sh
+@ t.sh
+| cat <<< $'in\\nhere'
+| IFS=$'\\n'; set -- $'a b\\nc d'; echo $#
+| tr $'\\n' ,  <<< $'1\\n2'; echo
+== ansi-c: in the operands of ${v/p/r} and ${v:-w}
+$ bash t.sh
+@ t.sh
+| x=a.b; echo ${x/$'.'/-} ${x:-$'d\\te'}

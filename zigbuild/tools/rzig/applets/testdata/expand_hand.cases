@@ -1,0 +1,42 @@
+# hand: the reference tool (uutils) rejects -t 3,+2, which GNU expand takes (the stops are 3, then every 2 columns after the last one: 5, 7, 9, ...); it counts a UTF-8 character as one column even under LC_ALL=C, where a byte is a column; and it ignores a `-` after a file name
+
+== -t 3,+2: every 2 after the last stop
+$ expand -t 3,+2
+< \t\t\t\tx
+>          x
+
+== -t +4 alone: every 4 columns
+$ expand -t +4
+< a\tb\t\tc
+> a   b       c
+
+== -t 2,+3: stops 2, 5, 8
+$ expand -t 2,+3
+< \t\t\t\tx
+>            x
+
+== --tabs=1,+8
+$ expand --tabs=1,+8
+< \t\t\tx
+>                  x
+
+== bytes above 127 are columns
+$ expand
+< \xc3\xa9\tx
+> \xc3\xa9      x
+
+== a file and stdin
+$ expand a -
+< c\td
+@ a
+| a\tb
+> a       b
+> c       d
+
+== stdin, then a file
+$ expand - a
+< c\td
+@ a
+| a\tb
+> c       d
+> a       b

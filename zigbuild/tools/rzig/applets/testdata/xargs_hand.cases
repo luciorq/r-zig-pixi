@@ -1,0 +1,30 @@
+# hand: options GNU xargs has and this xargs does not: exit 2 with a message, nothing printed (the reference prints its text and goes on, or asks on the terminal)
+
+== --show-limits is not here
+$ xargs --show-limits echo
+< a
+? 2
+!
+
+== --help is not here
+$ xargs --help
+? 2
+!
+
+== --version is not here
+$ xargs --version
+? 2
+!
+
+== --process-slot-var is not here
+$ xargs --process-slot-var=X echo
+< a
+? 2
+!
+
+# hand: the reference reads a directory given to -a as an empty input (the read fails and is not reported), runs echo once and exits 0; this xargs reports "Cannot open input file" and exits 1, as for any file it cannot read
+== -a with a directory
+$ xargs -a d echo
+@d d
+? 1
+!

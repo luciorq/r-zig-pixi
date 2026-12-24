@@ -1,0 +1,76 @@
+# hand
+
+== hello
+$ awk 'BEGIN{print "hi"}'
+> hi
+
+== gawk long option --posix exits 2
+$ awk --posix 'BEGIN { print 1 }'
+? 2
+!
+
+== gawk long option --lint exits 2
+$ awk --lint 'BEGIN { print 1 }'
+? 2
+!
+
+== gawk long option --re-interval exits 2
+$ awk --re-interval 'BEGIN { print 1 }'
+? 2
+!
+
+== a gawk function that is not here is a syntax error
+$ awk 'BEGIN { print patsplit("a b", x) }'
+? 2
+!~ patsplit
+
+== asort with a sorting rule is not here
+$ awk 'BEGIN { n = asort(a, b, "@val_str_desc") }'
+? 2
+!~ asort
+
+== split with four arguments is not here
+$ awk 'BEGIN { n = split("a b", x, " ", seps) }'
+? 2
+!
+
+== --version prints one line naming this awk
+$ awk --version
+> rzig awk 1.0 (POSIX awk with gawk extensions)
+
+== -V is the same
+$ awk -V
+> rzig awk 1.0 (POSIX awk with gawk extensions)
+
+== recursion too deep is a fatal error, not a crash
+$ awk 'function d(n) { return d(n + 1) } BEGIN { d(1) }'
+? 2
+!~ nesting
+
+== a gawk-only variable is a syntax error
+$ awk 'BEGIN { IGNORECASE = 1 }'
+? 2
+!~ IGNORECASE
+
+== PROCINFO is a syntax error
+$ awk 'BEGIN { PROCINFO["sorted_in"] = "@ind_str_asc" }'
+? 2
+!~ PROCINFO
+
+== BEGINFILE is a syntax error
+$ awk 'BEGINFILE { print FILENAME }' f1
+@ f1
+| a
+? 2
+!~ BEGINFILE
+
+== RT is a syntax error
+$ awk '{ print RT }'
+< a
+? 2
+!~ RT
+
+== -W is not supported
+$ awk -W version 'BEGIN { }'
+? 2
+!

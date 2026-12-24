@@ -1,0 +1,66 @@
+# hand: the reference tool (uutils) counts a UTF-8 character as one column even under LC_ALL=C and gives control characters no width; GNU fold and busybox count every byte but backspace, carriage return and tab as one column
+
+== bytes above 127 are a column each
+$ fold -w 3
+< \xc3\xa9\xc3\xa9
+> \xc3\xa9\xc3
+> \xa9
+
+== bytes above 127 in the C locale, width 2
+$ fold -w 2
+< \xc3\xa9\xc3\xa9\xc3\xa9
+> \xc3\xa9
+> \xc3\xa9
+> \xc3\xa9
+
+== -s with bytes above 127
+$ fold -s -w 4
+< \xc3\xa9 \xc3\xa9\xc3\xa9
+> \xc3\xa9 
+> \xc3\xa9\xc3\xa9
+
+== -w 8 and a tab after high bytes
+$ fold -w 8
+< \xc3\xa9\tx
+> \xc3\xa9\t
+> x
+
+== NUL bytes are a column each
+$ fold -w 2
+< a\0b\0c
+> a\0
+> b\0
+> c
+
+== control bytes are a column each
+$ fold -w 2
+< a\x01b\x1bc\x7fd
+> a\x01
+> b\x1b
+> c\x7f
+> d
+
+== a vertical tab and a form feed are a column each
+$ fold -w 3
+< a\x0bb\x0cc
+> a\x0bb
+> \x0cc
+
+== a NUL byte is a column
+$ fold -w 3
+< a\0b\0c
+> a\0b
+> \0c
+
+== bytes above 127 are a column each
+$ fold -w 3
+< \xc3\xa9\xc3\xa9
+> \xc3\xa9\xc3
+> \xa9
+
+== -w twice: the last one wins
+# hand: the reference tool (uutils) rejects the second -w; GNU and busybox take the last
+$ fold -w 2 -w 4
+< abcdefgh
+> abcd
+> efgh

@@ -1,0 +1,817 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== the default is every 8
+$ expand t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a       b               c
+>         x
+> 12345678        y
+> no tabs
+>                 z       
+
+== stdin
+$ expand
+< a\tb
+< \tc
+> a       b
+>         c
+
+== - is stdin
+$ expand -
+< a\tb
+> a       b
+
+== -t 4
+$ expand -t 4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a   b       c
+>     x
+> 12345678    y
+> no tabs
+>         z   
+
+== -t4 joined
+$ expand -t4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a   b       c
+>     x
+> 12345678    y
+> no tabs
+>         z   
+
+== -t 1
+$ expand -t 1 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a b  c
+>  x
+> 12345678 y
+> no tabs
+>       z 
+
+== -t 2,5
+$ expand -t 2,5 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a b   c
+>   x
+> 12345678 y
+> no tabs
+>         z 
+
+== -t 3,6,9
+$ expand -t 3,6,9 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a  b     c
+>    x
+> 12345678 y
+> no tabs
+>       z  
+
+== -t a list with a blank
+$ expand -t '3 5' t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a  b  c
+>    x
+> 12345678 y
+> no tabs
+>       z 
+
+== -t 3,/5
+$ expand -t 3,/5 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a  b      c
+>    x
+> 12345678  y
+> no tabs
+>           z    
+
+== -t /5
+$ expand -t /5 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a    b         c
+>      x
+> 12345678  y
+> no tabs
+>           z    
+
+== --tabs=4
+$ expand --tabs=4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a   b       c
+>     x
+> 12345678    y
+> no tabs
+>         z   
+
+== --tabs 4
+$ expand --tabs 4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a   b       c
+>     x
+> 12345678    y
+> no tabs
+>         z   
+
+== -4 is -t 4
+$ expand -4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a   b       c
+>     x
+> 12345678    y
+> no tabs
+>         z   
+
+== -2,6 is -t 2,6
+$ expand -2,6 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a b    c
+>   x
+> 12345678 y
+> no tabs
+>          z 
+
+== -i leaves the tabs after the first text
+$ expand -i t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a\tb\t\tc
+>         x
+> 12345678\ty
+> no tabs
+>                 z\t
+
+== -i with -t
+$ expand -i -t 4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a\tb\t\tc
+>     x
+> 12345678\ty
+> no tabs
+>         z\t
+
+== -it joined
+$ expand -it4 t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a\tb\t\tc
+>     x
+> 12345678\ty
+> no tabs
+>         z\t
+
+== --initial
+$ expand --initial t
+@ t
+| a\tb\t\tc
+| \tx
+| 12345678\ty
+| no tabs
+|   \t  \tz\t
+> a\tb\t\tc
+>         x
+> 12345678\ty
+> no tabs
+>                 z\t
+
+== -i: blanks then a tab then text
+$ expand -i
+<   \ta\tb
+< \t \tc\t
+>         a\tb
+>                 c\t
+
+== a backspace goes back a column
+$ expand
+< ab\x08c\td
+> ab\x08c      d
+
+== a backspace at the start of the line
+$ expand
+< \x08\tx
+> \x08        x
+
+== a CR is a column
+$ expand
+< a\r\tb
+> a\r      b
+
+== NUL bytes are columns
+$ expand
+< a\0b\tx
+> a\0b     x
+
+== the column starts again after a newline
+$ expand
+< abc\td
+< e\tf
+> abc     d
+> e       f
+
+== no last newline
+$ expand
+< a\tb\c
+> a       b\c
+
+== a tab at the very end
+$ expand
+< a\t\c
+> a       \c
+
+== only tabs
+$ expand
+< \t\t\t
+>                         
+
+== empty file
+$ expand a
+@ a
+
+== empty stdin
+$ expand
+
+== a line of exactly the tab width
+$ expand
+< 12345678\tx
+> 12345678        x
+
+== a line past the last stop of the list
+$ expand -t 2,4
+< 12345\tx
+< \t\t\t\tx
+> 12345 x
+>       x
+
+== a plain list: a tab past the last stop is a blank
+$ expand -t 4,8
+< \t\t\tx
+>          x
+
+== two files
+$ expand a b
+@ a
+| a\tb
+@ b
+| c\td
+> a       b
+> c       d
+
+== the column starts again with the next file
+$ expand a b
+@ a
+| abc\c
+@ b
+| \tx
+> abc        x
+
+== a missing file, the others still come
+$ expand a nope b
+@ a
+| a\tb
+@ b
+| c\td
+> a       b
+> c       d
+? 1
+!
+
+== only a missing file
+$ expand nope
+? 1
+!
+
+== a directory
+$ expand d
+@d d
+? 1
+!
+
+== -t 0
+$ expand -t 0 a
+@ a
+| a
+? 1
+!
+
+== -t x
+$ expand -t x a
+@ a
+| a
+? 1
+!
+
+== -t 4,2: not ascending
+$ expand -t 4,2 a
+@ a
+| a
+? 1
+!
+
+== -t 4,4: not ascending
+$ expand -t 4,4 a
+@ a
+| a
+? 1
+!
+
+== -t with a minus
+$ expand -t -4 a
+@ a
+| a
+? 1
+!
+
+== -t '/5,10': the specifier only on the last
+$ expand -t '/5,10' a
+@ a
+| a
+? 1
+!
+
+== an unknown option
+$ expand -Z a
+?= 2
+@ a
+| a
+? 2
+!
+
+== an unknown long option
+$ expand --bogus a
+?= 2
+@ a
+| a
+? 2
+!
+
+== a missing -t argument
+$ expand a -t
+?= 2
+@ a
+| a
+? 2
+!
+
+== -- ends the options
+$ expand -- -odd
+@ -odd
+| a\tb
+> a       b
+
+== options after the operand
+$ expand a -t 4
+@ a
+| a\tb
+> a   b
+
+== a long line
+$ expand a
+@ a
+| x\*17000;\tend
+| next\tx
+> x\*17000;        end
+> next    x
+
+== a long line of tabs
+$ expand -t 3 a
+@ a
+| \t\*5000;
+>  \*15000;
+
+== empty stdin
+$ expand
+
+== one tab
+$ expand
+< \t\c
+>         \c
+
+== tab at start
+$ expand
+< \tx
+>         x
+
+== tab after text
+$ expand
+< ab\tx
+> ab      x
+
+== tab at column 7
+$ expand
+< 1234567\tx
+> 1234567 x
+
+== tab at column 8
+$ expand
+< 12345678\tx
+> 12345678        x
+
+== two tabs
+$ expand
+< a\t\tb
+> a               b
+
+== no final newline
+$ expand
+< a\tb\c
+> a       b\c
+
+== tabs on several lines reset
+$ expand
+< abc\tx
+< \ty
+> abc     x
+>         y
+
+== NUL bytes count as a column
+$ expand
+< a\0\tb
+> a\0      b
+
+== high bytes one column each
+$ expand
+< \xff\xfe\tb
+> \xff\xfe      b
+
+== backspace
+$ expand
+< abc\x08\tx
+> abc\x08      x
+
+== backspace at 0
+$ expand
+< \x08\tx
+> \x08        x
+
+== CR is a column
+$ expand
+< ab\r\tx
+> ab\r     x
+
+== -t 4
+$ expand -t 4
+< a\tb\t\tc
+> a   b       c
+
+== -t4 joined
+$ expand -t4
+< a\tb
+> a   b
+
+== -t 1
+$ expand -t 1
+< a\tb
+> a b
+
+== -t 0
+$ expand -t 0
+< a\tb
+? 1
+!
+
+== -t big
+$ expand -t 100
+< a\tb
+> a                                                                                                   b
+
+== -t list
+$ expand -t 2,5,9
+< \ta\tb\tc\td
+>   a  b   c d
+
+== -t list past the end
+$ expand -t 2,5
+< \t\t\t\tx
+>        x
+
+== -t list with spaces
+$ expand -t '2 5 9'
+< \ta\tb\tc
+>   a  b   c
+
+== -t list not ascending
+$ expand -t 5,3
+< \ta
+? 1
+!
+
+== -t list equal
+$ expand -t 3,3
+< \ta
+? 1
+!
+
+== -t slash
+$ expand -t 2,/4
+< \ta\tb\tc\td
+>   a b   c   d
+
+== -t plus
+$ expand -t 2,+4
+< \ta\tb\tc\td
+>   a   b   c   d
+
+== -t slash not last
+$ expand -t /4,8
+< \ta
+? 1
+!
+
+== -t bad
+$ expand -t x
+< \ta
+? 1
+!
+
+== -t empty
+$ expand -t ''
+< \ta
+>         a
+
+== -t negative
+$ expand -t -3
+< \ta
+? 1
+!
+
+== -t huge
+$ expand -t 99999999999999999999
+< a\tb
+? 1
+!
+
+== --tabs=4
+$ expand --tabs=4
+< a\tb
+> a   b
+
+== --tabs 4
+$ expand --tabs 4
+< a\tb
+> a   b
+
+== --tab prefix
+$ expand --tab=4
+< a\tb
+> a   b
+
+== old form -4
+$ expand -4
+< a\tb
+> a   b
+
+== old form -2,6
+$ expand -2,6
+< \ta\tb\tc
+>   a   b c
+
+== old form with file
+$ expand -3 a
+@ a
+| a\tb
+> a  b
+
+== -i
+$ expand -i
+< \t\tx\ty
+>                 x\ty
+
+== -i spaces then tab
+$ expand -i
+<   \tx\ty
+>         x\ty
+
+== -i no leading blanks
+$ expand -i
+< x\ty
+> x\ty
+
+== -i -t 4
+$ expand -i -t 4
+< \tx\ty
+>     x\ty
+
+== --initial
+$ expand --initial
+< \tx\ty
+>         x\ty
+
+== -i backspace
+$ expand -i
+< \x08\tx
+> \x08\tx
+
+== -it4 clustered
+$ expand -it4
+< \tx\ty
+>     x\ty
+
+== -i NUL then tab
+$ expand -i
+< \0\tx
+> \0\tx
+
+== long line
+$ expand
+< x\*70000;\ty
+> x\*70000;        y
+
+== long line of tabs
+$ expand
+< \t\*20000;
+>  \*160000;
+
+== long line of tabs -t 3
+$ expand -t 3
+< \t\*30000;x
+>  \*90000;x
+
+== -t 1,2,3 many tabs
+$ expand -t 1,2,3
+< \t\t\t\t\tx
+>      x
+
+== two files
+$ expand a b
+@ a
+| a\tb
+@ b
+| \tc
+> a       b
+>         c
+
+== column carries over no newline between files
+$ expand a b
+@ a
+| ab\c
+@ b
+| \tc
+> ab        c
+
+== stdin twice
+$ expand - -
+< s\tx
+> s       x
+
+== missing file
+$ expand nope
+? 1
+!
+
+== missing among files
+$ expand a nope b
+@ a
+| a\tb
+@ b
+| \tc
+> a       b
+>         c
+? 1
+!
+
+== directory
+$ expand d
+@d d
+? 1
+!
+
+== -- ends options
+$ expand -- a
+@ a
+| a\tb
+> a       b
+
+== file named -i after --
+$ expand -- -i
+@ -i
+| a\tb
+> a       b
+
+== option after operand
+$ expand a -t 4
+@ a
+| a\tb
+> a   b
+
+== unknown option
+$ expand -x
+?= 2
+< a
+? 2
+!
+
+== unknown long
+$ expand --nope
+?= 2
+< a
+? 2
+!
+
+== -t without argument
+$ expand -t
+?= 2
+? 2
+!
+
+== CRLF
+$ expand
+< a\tb\r
+> a       b\r
+
+== no tabs unchanged
+$ expand
+< hello world
+<   two
+> hello world
+>   two
+
+== tab in the middle of a word run
+$ expand -t 3
+< abcd\te\tf
+> abcd  e  f
+
+== trailing tab
+$ expand -t 4
+< abc\t
+> abc 
+
+== -t 8,16,24
+$ expand -t 8,16,24
+< \t\t\t\tx
+>                          x

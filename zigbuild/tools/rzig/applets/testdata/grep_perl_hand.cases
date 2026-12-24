@@ -1,0 +1,302 @@
+# -P's refusals: written by hand, since PCRE2 reads each of these. Each is status 2 and
+# "grep: -P: not supported: WHAT" on stderr, with no output.
+
+== an atomic group
+$ grep -P '(?>a+)b'
+? 2
+!~ -P: not supported: 
+!~ atomic group
+< ab
+
+== a possessive star
+$ grep -P 'a*+'
+? 2
+!~ -P: not supported: 
+!~ possessive quantifier
+< ab
+
+== a possessive plus
+$ grep -P 'a++'
+? 2
+!~ -P: not supported: 
+!~ possessive quantifier
+< ab
+
+== a possessive question mark
+$ grep -P 'a?+'
+? 2
+!~ -P: not supported: 
+!~ possessive quantifier
+< ab
+
+== a possessive interval
+$ grep -P 'a{1,2}+'
+? 2
+!~ -P: not supported: 
+!~ possessive quantifier
+< ab
+
+== recursion of the whole pattern
+$ grep -P 'a(?R)?b'
+? 2
+!~ -P: not supported: 
+!~ recursion
+< ab
+
+== a numbered subroutine call
+$ grep -P '(a)(?1)'
+? 2
+!~ -P: not supported: 
+!~ recursion
+< ab
+
+== a relative subroutine call
+$ grep -P '(a)(?-1)'
+? 2
+!~ -P: not supported: 
+!~ recursion
+< ab
+
+== a named subroutine call
+$ grep -P '(?<n>a)(?&n)'
+? 2
+!~ -P: not supported: 
+!~ recursion
+< ab
+
+== a (?P>n) subroutine call
+$ grep -P '(?<n>a)(?P>n)'
+? 2
+!~ -P: not supported: 
+!~ recursion
+< ab
+
+== a \g<1> subroutine call
+$ grep -P '(a)\g<1>'
+? 2
+!~ -P: not supported: 
+!~ subroutine call
+< ab
+
+== a conditional group
+$ grep -P '(a)?(?(1)b|c)'
+? 2
+!~ -P: not supported: 
+!~ conditional
+< ab
+
+== a branch reset group
+$ grep -P '(?|(a)|(b))'
+? 2
+!~ -P: not supported: 
+!~ branch reset
+< ab
+
+== a callout
+$ grep -P 'a(?C1)b'
+? 2
+!~ -P: not supported: 
+!~ callout
+< ab
+
+== a verb
+$ grep -P 'a(*FAIL)'
+? 2
+!~ -P: not supported: 
+!~ VERB
+< ab
+
+== a leading verb
+$ grep -P '(*UTF)a'
+? 2
+!~ -P: not supported: 
+!~ VERB
+< ab
+
+== a Unicode property
+$ grep -P '\p{L}'
+? 2
+!~ -P: not supported: 
+!~ Unicode property
+< ab
+
+== a negated Unicode property
+$ grep -P '\P{L}'
+? 2
+!~ -P: not supported: 
+!~ Unicode property
+< ab
+
+== a one-letter Unicode property
+$ grep -P '\pL'
+? 2
+!~ -P: not supported: 
+!~ Unicode property
+< ab
+
+== a Unicode property in a class
+$ grep -P '[\p{L}]'
+? 2
+!~ -P: not supported: 
+!~ Unicode property
+< ab
+
+== \R
+$ grep -P 'a\Rb'
+? 2
+!~ -P: not supported: 
+!~ \R
+< ab
+
+== \X
+$ grep -P '\X'
+? 2
+!~ -P: not supported: 
+!~ \X
+< ab
+
+== \C
+$ grep -P '\C'
+? 2
+!~ -P: not supported: 
+!~ \C
+< ab
+
+== \G
+$ grep -P '\Ga'
+? 2
+!~ -P: not supported: 
+!~ \G
+< ab
+
+== \o{}
+$ grep -P '\o{101}'
+? 2
+!~ -P: not supported: 
+!~ \o{}
+< ab
+
+== the x flag
+$ grep -P '(?x)a b'
+? 2
+!~ -P: not supported: 
+!~ inline option 'x'
+< ab
+
+== the n flag
+$ grep -P '(?n)(a)'
+? 2
+!~ -P: not supported: 
+!~ inline option 'n'
+< ab
+
+== the U flag
+$ grep -P '(?U)a+'
+? 2
+!~ -P: not supported: 
+!~ inline option 'U'
+< ab
+
+== the J flag
+$ grep -P '(?J)(?<n>a)'
+? 2
+!~ -P: not supported: 
+!~ inline option 'J'
+< ab
+
+== a {,n} quantifier
+$ grep -P 'a{,2}'
+? 2
+!~ -P: not supported: 
+!~ {,n} quantifier
+< ab
+
+== spaces in a quantifier
+$ grep -P 'a{ 1,2 }'
+? 2
+!~ -P: not supported: 
+!~ spaces
+< ab
+
+== \K in a look-ahead
+$ grep -P 'a(?=b\K)'
+? 2
+!~ -P: not supported: 
+!~ \K inside a look-around
+< ab
+
+== \K in a look-behind
+$ grep -P '(?<=a\K)b'
+? 2
+!~ -P: not supported: 
+!~ \K inside a look-around
+< ab
+
+== a quantifier after \b
+$ grep -P '\b+a'
+? 2
+!~ -P: not supported: 
+!~ quantifier after an assertion
+< ab
+
+== a quantifier after ^
+$ grep -P '^*a'
+? 2
+!~ -P: not supported: 
+!~ quantifier after an assertion
+< ab
+
+== a quantifier after a look-ahead
+$ grep -P '(?=a)*b'
+? 2
+!~ -P: not supported: 
+!~ quantifier after an assertion
+< ab
+
+== a quantifier after a quantifier
+$ grep -P 'a{2}{3}'
+? 2
+!~ -P: not supported: 
+!~ repeated quantifier
+< ab
+
+== a star after a plus
+$ grep -P 'a+*'
+? 2
+!~ -P: not supported: 
+!~ repeated quantifier
+< ab
+
+== a back reference of two digits
+$ grep -P '(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10'
+? 2
+!~ -P: not supported: 
+!~ two digits
+< ab
+
+== a relative forward reference
+$ grep -P '(a)\g{+1}(b)'
+? 2
+!~ -P: not supported: 
+!~ relative forward
+< ab
+
+== \Q in a class
+$ grep -P '[\Qa]'
+? 2
+!~ -P: not supported: 
+!~ \Q inside a character class
+< ab
+
+== \8 in a class
+$ grep -P '[\8]'
+? 2
+!~ -P: not supported: 
+!~ \8 or \9
+< ab
+
+== a pattern that backtracks without end stops with the limit
+$ grep -P '(a|aa)+$'
+? 2
+!~ exceeded PCRE's backtracking limit
+< aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab

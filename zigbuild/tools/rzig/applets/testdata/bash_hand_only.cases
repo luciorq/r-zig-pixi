@@ -1,0 +1,19 @@
+# written by hand: what the name decides (the reference of the sh cases is dash)
+== brace expansion under sh is dash's: the text stays
+$ sh t.sh
+@ t.sh
+| echo {a,b} {1..3} pre{a,b}post
+> {a,b} {1..3} pre{a,b}post
+
+== {fd} redirections are not implemented yet
+$ bash t.sh
+@ t.sh
+| exec {fd}>out
+? 2
+!~ not implemented yet: {fd}
+
+== {fd} under sh is dash's: a word, and a redirection
+$ sh t.sh
+@ t.sh
+| echo {fd}>out; cat out
+> {fd}

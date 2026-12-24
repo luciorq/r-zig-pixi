@@ -1,0 +1,34 @@
+# hand-written: the commands are the stand-in sh's words (awk.zig)
+
+== system runs the command and gives its status
+$ awk 'BEGIN { print "a"; r = system("hello"); print "r=" r; print system("fail") }'
+> a
+> hello
+> world
+> r=0
+> 3
+
+== a command read through getline
+$ awk 'BEGIN { while (("hello" | getline l) > 0) print "got " l; print close("hello") }'
+> got hello
+> got world
+> 0
+
+== a command that fails gives its status at close
+$ awk 'BEGIN { "fail" | getline x; print close("fail") }'
+> 3
+
+== print to a command gives it the text at close
+$ awk 'BEGIN { print "abc" | "upper"; print close("upper"); print "after" }'
+> ABC
+> 0
+> after
+
+== print to a command is run at the end, before the buffered output
+$ awk 'BEGIN { print "x" | "upper"; print "last" }'
+> X
+> last
+
+== an unknown command is status 127
+$ awk 'BEGIN { print system("nosuch") }'
+> 127

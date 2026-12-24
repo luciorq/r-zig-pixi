@@ -1,0 +1,173 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# pushd, popd, dirs and DIRSTACK (bash 5.3 is the reference; every case also runs under the name sh)
+
+== pushd and popd: the stack after each
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| pp pushd a
+| pp pushd ../b
+| pp pushd ../c
+| show
+| pp popd
+| show
+| pp popd
+| pp popd
+| pwd | sed "s|$top|T|g"
+| pp popd
+> T/a T
+> T/b T/a T
+> T/c T/b T/a T
+> T/c T/b T/a T
+> T/b T/a T
+> T/b T/a T
+> T/a T
+> T
+> T
+> popd: directory stack empty
+
+== pushd with no argument exchanges the top two
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| pushd a >/dev/null; pushd ../b >/dev/null
+| show
+| pp pushd
+| show
+| pushd >/dev/null; show
+| cd "$top"; dirs -c; pushd 2>&1 | sed "s|^.*: ||"
+> T/b T/a T
+> T/a T/b T
+> T/a T/b T
+> T/b T/a T
+> no other directory
+
+== pushd +N and -N rotate; popd +N and -N remove
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| pushd a >/dev/null; pushd ../b >/dev/null; pushd ../c >/dev/null
+| show
+| pushd +1 >/dev/null; show
+| pushd -0 >/dev/null; show
+| pushd +2 >/dev/null; show
+| popd +1 >/dev/null; show
+| popd -0 >/dev/null; show
+| pp pushd +5
+> T/c T/b T/a T
+> T/b T/a T T/c
+> T/c T/b T/a T
+> T/a T T/c T/b
+> T/a T/c T/b
+> T/a T/c
+> pushd: +5: directory stack index out of range
+
+== pushd -n and popd -n do not change the directory
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| pushd -n a >/dev/null; show; pwd | sed "s|$top|T|g"
+| pushd -n b >/dev/null; show
+| popd -n >/dev/null; show; pwd | sed "s|$top|T|g"
+| popd -n >/dev/null; show
+> T a
+> T
+> T b a
+> T a
+> T
+> T
+
+== dirs: -l -p -v +N -N -c
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| cd "$top"
+| pushd a >/dev/null; pushd ../b >/dev/null
+| dirs -p | sed "s|$top|T|g"
+| dirs -v | sed "s|$top|T|g"
+| dirs -l | sed "s|$top|T|g"
+| dirs +1 | sed "s|$top|T|g"
+| dirs -0 | sed "s|$top|T|g"
+| dirs -l -p | sed "s|$top|T|g"
+| dirs -lp 2>/dev/null; echo "st=$?"
+| dirs +9 2>&1 | sed "s|^.*: ||"
+| dirs -c; show
+> T/b
+> T/a
+> T
+>  0  T/b
+>  1  T/a
+>  2  T
+> T/b T/a T
+> T/a
+> T
+> T/b
+> T/a
+> T
+> st=2
+> directory stack index out of range
+> T/b
+
+== dirs shows ~ for HOME
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| HOME=$top/a
+| pushd a >/dev/null
+| dirs | sed "s|$top|T|g"
+| dirs -l | sed "s|$top|T|g"
+| cd "$top"; pushd "$top/a" >/dev/null; pushd "$top/b" >/dev/null
+| dirs | sed "s|$top|T|g"
+> ~ T
+> T/a T
+> T/b ~ T T
+
+== pushd of a missing directory and of a file
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| touch f
+| pushd nosuch 2>&1 | sed "s|^.*: ||"
+| pushd f 2>&1 | sed "s|^.*: ||"
+| show
+| echo "st=$(pushd nosuch >/dev/null 2>&1; echo $?)"
+> No such file or directory
+> Not a directory
+> T
+> st=1
+
+== pushd and popd in a subshell and a function
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| ( pushd a >/dev/null; show )
+| show
+| f() { pushd b >/dev/null; show; popd >/dev/null; }
+| f; show
+> T/a T
+> T
+> T/b T
+> T
+
+== the idiom: pushd, do something, popd
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| echo x > a/file
+| pushd a > /dev/null
+| cat file
+| popd > /dev/null
+| pwd | sed "s|$top|T|g"
+| (cd a && ls)
+> x
+> T
+> file

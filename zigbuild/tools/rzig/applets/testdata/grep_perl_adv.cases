@@ -1,0 +1,465 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== alternation is leftmost first
+$ grep -oP 'a|ab|abc'
+< abc ab a
+> a
+> a
+> a
+
+== alternation with anchors
+$ grep -oP '^(foo|foobar)$'
+< foo
+< foobar
+< foob
+> foo
+> foobar
+
+== lazy vs greedy
+$ grep -oP '<.+?>'
+< <a><b>c<d>
+> <a>
+> <b>
+> <d>
+
+== greedy tag
+$ grep -oP '<.+>'
+< <a><b>c<d>
+> <a><b>c<d>
+
+== lazy range
+$ grep -oP 'a{2,3}?'
+< aaaa
+> aa
+> aa
+
+== greedy range
+$ grep -oP 'a{2,3}'
+< aaaaaaa
+> aaa
+> aaa
+
+== capture and backref
+$ grep -P '(\w)\1'
+< hello
+< world
+< aabb
+< abab
+> hello
+> aabb
+
+== named group backref
+$ grep -oP '(?<q>[\x22\x27])[^\x22\x27]*\k<q>'
+< say "hi" and 'yo' and "mixed'
+> "hi"
+> 'yo'
+
+== lookahead positive
+$ grep -oP '\w+(?=@)'
+< user@host a@b nohost
+> user
+> a
+
+== lookahead negative
+$ grep -oP '\b\w+\b(?!@)'
+< user@host x
+> host
+> x
+
+== lookbehind positive
+$ grep -oP '(?<=\$)\d+'
+< cost $15 or $200, 30
+> 15
+> 200
+
+== lookbehind negative
+$ grep -oP '(?<!\$)\b\d+'
+< cost $15 or 200, 30
+> 200
+> 30
+
+== keep out with K
+$ grep -oP 'key=\K\w+'
+< key=abc other=def key=xyz
+> abc
+> xyz
+
+== case insensitive flag
+$ grep -P '(?i)hello'
+< Hello
+< HELLO
+< help
+> Hello
+> HELLO
+
+== inline flag group
+$ grep -oP 'a(?i:b)c'
+< aBc aBC abc
+> aBc
+> abc
+
+== -i option
+$ grep -iP '^[a-c]+$'
+< ABC
+< abd
+< cab
+> ABC
+> cab
+
+== word boundary
+$ grep -oP '\bcat\b'
+< cat concat cat. scatter cat
+> cat
+> cat
+> cat
+
+== non-word boundary
+$ grep -oP '\Bat'
+< cat at bat
+> at
+> at
+
+== digits and spaces
+$ grep -oP '\d+\s+\d+'
+< 12 34 5   6 7
+> 12 34
+> 5   6
+
+== tab and non-space
+$ grep -oP '\S+'
+< a b	c
+> a
+> b
+> c
+
+== hex escapes
+$ grep -P '\x41\x{42}'
+< AB
+< ab
+< A
+> AB
+
+== octal and control
+$ grep -cP '\101'
+< A
+< B
+> 1
+
+== class with escapes
+$ grep -oP '[\d.]+'
+< v1.2.3-rc4
+> 1.2.3
+> 4
+
+== class negation
+$ grep -oP '[^a-z\s]+'
+< abc 123 DEF x
+> 123
+> DEF
+
+== posix class
+$ grep -oP '[[:upper:]]+[[:digit:]]'
+< ABC1 abc2 DEF3
+> ABC1
+> DEF3
+
+== negated posix class
+$ grep -oP '[[:^alpha:]]+'
+< ab12cd--ef
+> 12
+> --
+
+== dot does not match newline by default
+$ grep -cP 'a.b'
+< a b
+< ab
+> 1
+
+== optional group
+$ grep -oP 'colou?r'
+< color colour colr
+> color
+> colour
+
+== nested groups
+$ grep -oP '((a|b)+c)+'
+< abcbacxabc
+> abcbac
+> abc
+
+== quantified group backtracking
+$ grep -oP '(a+)+b'
+< aaab aaa
+> aaab
+
+== empty alternative
+$ grep -oP 'x(a|)y'
+< xay xy xby
+> xay
+> xy
+
+== dollar and caret
+$ grep -P '^$'
+< 
+< x
+< 
+>
+>
+
+== count empty
+$ grep -cP '^'
+< a
+< 
+< b
+> 3
+
+== -v with -P
+$ grep -vP '^\s*#'
+< # c
+< code
+<   # indented
+< x # trailing
+> code
+> x # trailing
+
+== -n and -o
+$ grep -noP '\d+'
+< a1
+< b
+< c22 d3
+> 1:1
+> 3:22
+> 3:3
+
+== -w option
+$ grep -wP 'ab'
+< ab
+< abc
+< x ab y
+< ab_c
+> ab
+> x ab y
+
+== -x option
+$ grep -xP 'a|ab'
+< a
+< ab
+< abc
+> a
+> ab
+
+== -c count
+$ grep -cP '^\w+$'
+< a
+< b c
+< d
+> 2
+
+== -l list
+$ grep -lP 'x'
+< xyz
+> (standard input)
+
+== -q silent
+$ grep -qP 'z'
+< abc
+? 1
+
+== -m max
+$ grep -P -m2 a
+< a
+< a
+< a
+> a
+> a
+
+== -A context
+$ grep -A1 -P 'b'
+< a
+< b
+< c
+< d
+> b
+> c
+
+== -o with empty match
+$ grep -oP 'x*'
+< abc
+< xxa
+> xx
+
+== -b byte offset
+$ grep -boP 'b'
+< abcb
+> 1:b
+> 3:b
+
+== -H filename
+$ grep -HP 'a' -
+< a
+> (standard input):a
+
+== multiple -e is refused
+$ grep -P -e a -e b
+< a
+? 2
+!
+
+== unicode bytes as bytes
+$ grep -oP '\w+'
+< cafÃ© ok
+> caf
+> ok
+
+== long line
+$ grep -cP 'a+b'
+< aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab
+> 1
+
+== backtracking limit shape
+$ grep -cP '^(a|aa)+$'
+< aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+> 1
+
+== quantifier on class
+$ grep -oP '[0-9a-f]{4,6}'
+< dead beef 12 cafe00 abcdef01
+> dead
+> beef
+> cafe00
+> abcdef
+
+== ipv4 shape
+$ grep -oP '(\d{1,3}\.){3}\d{1,3}'
+< host 192.168.0.1 and 10.0.0.255 x
+> 192.168.0.1
+> 10.0.0.255
+
+== email shape
+$ grep -oP '[\w.+-]+@[\w-]+\.[\w.]+'
+< mail a.b+c@ex-ample.co.uk now
+> a.b+c@ex-ample.co.uk
+
+== url shape
+$ grep -oP 'https?://[^\s/]+'
+< see http://a.org/x and https://b.com
+> http://a.org
+> https://b.com
+
+== version number with K
+$ grep -oP 'version\s+\K[\d.]+'
+< Package version 1.2.3-4
+> 1.2.3
+
+== key value split
+$ grep -oP '^[^=]+(?==)'
+< a=1
+< b==2
+< c
+> a
+> b
+
+== value after equals
+$ grep -oP '(?<==).*'
+< a=1
+< b=x=y
+< c
+> 1
+> x=y
+
+== quoted string content
+$ grep -oP '"\K[^"]*(?=")'
+< say "hi there" now
+> hi there
+
+== not followed by
+$ grep -oP 'foo(?!bar)'
+< foobar foobaz foo
+> foo
+> foo
+
+== bad pattern
+$ grep -P '(abc'
+< abc
+? 2
+!
+
+== nothing to repeat
+$ grep -P '*a'
+< a
+? 2
+!
+
+== backref to missing group
+$ grep -P '\2(a)'
+< aa
+? 2
+!
+
+== anchor in middle
+$ grep -cP 'a^b'
+< a^b
+< ab
+> 0
+? 1
+
+== \A and \z
+$ grep -P '\Aab\z'
+< ab
+< abc
+> ab
+
+== dot star greedy then literal
+$ grep -oP '.*b'
+< aabaab
+> aabaab
+
+== backref with quantifier
+$ grep -oP '(\w)\1+'
+< aaabbc dd
+> aaa
+> bb
+> dd
+
+== alternation of anchors
+$ grep -P '^a|b$'
+< ax
+< xb
+< xx
+> ax
+> xb
+
+== whitespace class in brackets
+$ grep -oP '[\s,]+'
+< a, b ,c
+> , 
+>  ,
+
+== repeat of group with capture reused
+$ grep -oP '(\d)(\d)\2\1'
+< 1221 1234 5665
+> 1221
+> 5665
+
+== octal escapes are octal when no group has that number
+$ grep -oP '\101\102'
+< xABy
+> AB
+
+== octal with a group of that number is a reference
+$ grep -P '(a)\1'
+< aa
+< ab
+> aa
+
+== octal too large
+$ grep -P '\777'
+< a
+? 2
+!
+
+== octal three digits in a class-free pattern
+$ grep -cP '\060\061'
+< 01
+< 0
+> 1

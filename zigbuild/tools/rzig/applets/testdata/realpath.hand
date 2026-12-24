@@ -1,0 +1,38 @@
+
+== -q hides the message, the status is still 1
+# hand: uutils exits 0 here; GNU realpath's status is 1 whenever a path failed, -q or not
+$ realpath -q nodir/x
+? 1
+
+== -q with a good operand after the bad one
+# hand: as above
+$ realpath -q --relative-to=. nodir/x d
+@d d
+> d
+? 1
+
+== an empty operand is an error
+# hand: uutils refuses the option parse; gnulib's realpath says ENOENT for an empty name
+$ realpath ''
+? 1
+!
+
+== an empty operand is an error with -m
+# hand: as above
+$ realpath -m ''
+? 1
+!
+
+== an empty operand with others
+# hand: as above
+$ realpath --relative-to=. '' d
+@d d
+> d
+? 1
+!
+
+== second pass: -q hides the message, the status stays 1
+# hand: GNU's realpath -q exits 1 for a failure, uutils 0
+$ realpath --relative-to=. -q nope/x
+@d d
+? 1

@@ -1,0 +1,169 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# $'...' and $"..." are bash's; under the name sh (dash) a "$" and a quoted string
+
+== ansi-c: the simple escapes [bash]
+$ bash t.sh
+@ t.sh
+| printf '%s|' $'a\\nb' $'a\\tb' $'\\a' $'\\b' $'\\e' $'\\E' $'\\f' $'\\r' $'\\v' $'a\\\\b' $'\\?' | od -c | head -3
+> 0000000   a  \\n   b   |   a  \\t   b   |  \\a   |  \\b   | 033   | 033   |
+> 0000020  \\f   |  \\r   |  \\v   |   a   \\   b   |   ?   |
+> 0000034
+
+== ansi-c: the simple escapes [sh]
+$ sh t.sh
+@ t.sh
+| printf '%s|' $'a\\nb' $'a\\tb' $'\\a' $'\\b' $'\\e' $'\\E' $'\\f' $'\\r' $'\\v' $'a\\\\b' $'\\?' | od -c | head -3
+> 0000000   $   a   \\   n   b   |   $   a   \\   t   b   |   $   \\   a   |
+> 0000020   $   \\   b   |   $   \\   e   |   $   \\   E   |   $   \\   f   |
+> 0000040   $   \\   r   |   $   \\   v   |   $   a   \\   \\   b   |   $   \\
+
+== ansi-c: octal, hex and unicode escapes [bash]
+$ bash t.sh
+@ t.sh
+| printf '%s|' $'\\101' $'\\1011' $'\\0' $'a\\0b' $'\\x41' $'\\x4' $'\\x414' $'\\xZ' $'\\u00e9' $'\\u20AC' $'\\U0001F600' $'\\u' $'\\U' | od -c | head -5
+> 0000000   A   |   A   1   |   |   a   |   A   | 004   |   A   4   |   \\
+> 0000020   x   Z   |   \\   u   0   0   E   9   |   \\   u   2   0   A   C
+> 0000040   |   \\   U   0   0   0   1   F   6   0   0   |   \\   u   |   \\
+> 0000060   U   |
+> 0000062
+
+== ansi-c: octal, hex and unicode escapes [sh]
+$ sh t.sh
+@ t.sh
+| printf '%s|' $'\\101' $'\\1011' $'\\0' $'a\\0b' $'\\x41' $'\\x4' $'\\x414' $'\\xZ' $'\\u00e9' $'\\u20AC' $'\\U0001F600' $'\\u' $'\\U' | od -c | head -5
+> 0000000   $   \\   1   0   1   |   $   \\   1   0   1   1   |   $   \\   0
+> 0000020   |   $   a   \\   0   b   |   $   \\   x   4   1   |   $   \\   x
+> 0000040   4   |   $   \\   x   4   1   4   |   $   \\   x   Z   |   $   \\
+> 0000060   u   0   0   e   9   |   $   \\   u   2   0   A   C   |   $   \\
+> 0000100   U   0   0   0   1   F   6   0   0   |   $   \\   u   |   $   \\
+
+== ansi-c: control characters and unknown escapes [bash]
+$ bash t.sh
+@ t.sh
+| printf '%s|' $'\\cA' $'\\ca' $'\\c?' $'\\c@' $'\\q' $'\\ ' $'\\8' | od -c | head -3
+> 0000000 001   | 001   | 177   |   |   \\   q   |   \\       |   \\   8   |
+> 0000020
+
+== ansi-c: control characters and unknown escapes [sh]
+$ sh t.sh
+@ t.sh
+| printf '%s|' $'\\cA' $'\\ca' $'\\c?' $'\\c@' $'\\q' $'\\ ' $'\\8' | od -c | head -3
+> 0000000   $   \\   c   A   |   $   \\   c   a   |   $   \\   c   ?   |   $
+> 0000020   \\   c   @   |   $   \\   q   |   $   \\       |   $   \\   8   |
+> 0000040
+
+== ansi-c: quoting and joining [bash]
+$ bash t.sh
+@ t.sh
+| x=1; echo $'a'b$'c'"$x"$'d'
+| echo $'$x \\$x'
+| echo $'a b' $'c  d'
+| echo "$'not special in double quotes'"
+| echo '$'"'"'x'"'"
+| echo $'multi
+| line'
+> abc1d
+> $x \\$x
+> a b c  d
+> $'not special in double quotes'
+> $'x'
+> multi
+> line
+
+== ansi-c: quoting and joining [sh]
+$ sh t.sh
+@ t.sh
+| x=1; echo $'a'b$'c'"$x"$'d'
+| echo $'$x \\$x'
+| echo $'a b' $'c  d'
+| echo "$'not special in double quotes'"
+| echo '$'"'"'x'"'"
+| echo $'multi
+| line'
+> $ab$c1$d
+> $$x \\$x
+> $a b $c  d
+> $'not special in double quotes'
+> $'x'
+> $multi
+> line
+
+== ansi-c: in assignments and case words [bash]
+$ bash t.sh
+@ t.sh
+| v=$'a\\tb'; echo "$v"
+| case $'x\\ty' in $'x\\ty') echo match;; esac
+| case $'x\\ty' in 'x	y') echo tab;; *) echo other;; esac
+| $'echo' hi 2>/dev/null; echo $?
+| for i in $'a\\tb' c; do printf '[%s]' "$i"; done; echo
+> a\tb
+> match
+> tab
+> hi
+> 0
+> [a\tb][c]
+
+== ansi-c: in assignments and case words [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| v=$'a\\tb'; echo "$v"
+| case $'x\\ty' in $'x\\ty') echo match;; esac
+| case $'x\\ty' in 'x	y') echo tab;; *) echo other;; esac
+| $'echo' hi 2>/dev/null; echo $?
+| for i in $'a\\tb' c; do printf '[%s]' "$i"; done; echo
+> $a\tb
+> match
+> other
+> 127
+> [$a\\tb][c]
+
+== ansi-c: in the operands of a ${ } [bash]
+$ bash t.sh
+@ t.sh
+| x=a.b; echo ${x#*$'.'}
+| echo ${unset-$'u\\tv'}
+> b
+> u\tv
+
+== ansi-c: in the operands of a ${ } [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| x=a.b; echo ${x#*$'.'}
+| echo ${unset-$'u\\tv'}
+> a.b
+> $u\tv
+
+== dollar-double-quote: a double-quoted string [bash]
+$ bash t.sh
+@ t.sh
+| x=1; echo $"hello $x"
+| echo $"a\\tb" $"say \\"x\\""
+| echo $"" "$"
+| echo $"$x$x"
+| echo "$"
+| echo $"${x:-d}" $"$(echo sub)"
+> hello 1
+> a\\tb say "x"
+>  $
+> 11
+> $
+> 1 sub
+
+== dollar-double-quote: a double-quoted string [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| x=1; echo $"hello $x"
+| echo $"a\\tb" $"say \\"x\\""
+| echo $"" "$"
+| echo $"$x$x"
+| echo "$"
+| echo $"${x:-d}" $"$(echo sub)"
+> $hello 1
+> $a\tb $say "x"
+> $ $
+> $11
+> $
+> $1 $sub

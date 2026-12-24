@@ -1,0 +1,135 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# read, mapfile, readarray with arrays and REPLY (bash 5.3 is the reference; every case also runs under the name sh)
+
+== read: REPLY and no name
+$ bash t.sh
+@ t.sh
+| printf ' x  y \\n' | { read; echo "[$REPLY]"; }
+| printf 'a\\tb\\n' | { read -r; echo "[$REPLY]"; }
+| printf 'a\\tb\\n' | { read; echo "[$REPLY]"; }
+| printf 'one\\ntwo\\n' | { read; read x; echo "[$REPLY] [$x]"; }
+| printf 'last' | { read; echo "st=$? [$REPLY]"; }
+| printf '' | { read; echo "st=$? [$REPLY]"; }
+| printf 'a\\\\nb\\n' | { read; echo "[$REPLY]"; }
+> [ x  y ]
+> [a\tb]
+> [a\tb]
+> [one] [two]
+> st=1 [last]
+> st=1 []
+> [anb]
+
+== read: -a
+$ bash t.sh
+@ t.sh
+| printf 'a b  c\\n' | { read -a arr; declare -p arr; }
+| printf 'a:b:c\\n' | { IFS=: read -a arr; declare -p arr; }
+| printf ' a  b \\n' | { read -a arr; echo ${#arr[@]} "${arr[0]}"; }
+| printf '\\n' | { read -a arr; declare -p arr; }
+| printf 'a::b\\n' | { IFS=: read -r -a arr; declare -p arr; }
+| printf 'a b\\n' | { arr=(old1 old2 old3); read -a arr; declare -p arr; }
+| printf 'x y\\n' | { read -ra arr; echo ${arr[1]}; }
+| printf '1 2 3\\n' | { read -a 'arr[0]' 2>/dev/null; echo $? ; }
+> declare -a arr=([0]="a" [1]="b" [2]="c")
+> declare -a arr=([0]="a" [1]="b" [2]="c")
+> 2 a
+> declare -a arr=()
+> declare -a arr=([0]="a" [1]="" [2]="b")
+> declare -a arr=([0]="a" [1]="b")
+> y
+> 1
+
+== read: -d, -n, -N, -u, -t, -s, -p and the names
+$ bash t.sh
+@ t.sh
+| printf 'a,b;c' | { read -d ';' x; echo "[$x]"; }
+| printf 'abc\\ndef' | { read -d '' x; echo "[$x]"; }
+| printf 'abcdef' | { read -n 3 x; echo "[$x]"; }
+| printf 'ab\\ncd' | { read -n 5 x; echo "[$x]"; }
+| printf 'ab\\ncd' | { read -N 5 x; echo "[$x]"; }
+| printf 'abcdef' | { read -N 3 x y; echo "[$x][$y]"; }
+| printf 'a b c\\n' | { read -t 1 -s -p 'prompt> ' x y; echo "[$x][$y]"; }
+| printf 'line\\n' > f; exec 7< f; read -u 7 v; echo "[$v]"; exec 7<&-
+| printf 'a b\\n' | { read x; echo "[$x]"; }
+| printf 'k=v\\n' | { IFS== read k v; echo "$k|$v"; }
+| printf 'a b c d\\n' | { read x y; echo "[$x][$y]"; }
+| printf 'a b\\n' | { read -r x y z; echo "[$x][$y][$z]"; }
+> [a,b]
+> [abc
+> def]
+> [abc]
+> [ab]
+> [ab
+> cd]
+> [abc][]
+> [a][b c]
+> [line]
+> [a b]
+> k|v
+> [a][b c d]
+> [a][b][]
+
+== mapfile: lines, -t, -n, -s, -O, -d and the default array
+$ bash t.sh
+@ t.sh
+| printf 'line1\\nline2\\n' | { mapfile -t L; declare -p L; }
+| printf 'l1\\nl2\\nl3\\n' | { mapfile -n 2 -s 1 L; declare -p L; }
+| printf 'a\\0b\\0' | { mapfile -d '' -t L; declare -p L; }
+| printf 'x\\ny\\n' | { readarray L; declare -p L; echo "${#L[@]}"; }
+| printf 'x\\ny\\n' | { mapfile -t -O 3 L; declare -p L; }
+| printf 'x\\ny' | { mapfile -t; declare -p MAPFILE; }
+| printf '' | { mapfile -t E; declare -p E; }
+| printf '\\n\\n' | { mapfile -t E; declare -p E; }
+| printf 'a;b;c' | { mapfile -d ';' -t E; declare -p E; }
+| printf 'a\\nb\\nc\\nd\\n' | { mapfile -t -s 1 -n 2 E; echo "${E[@]}"; }
+| printf 'a\\nb\\n' > f; mapfile -t F < f; echo "${F[@]}"
+| exec 6< f; mapfile -t -u 6 G; exec 6<&-; echo "${G[@]}"
+| printf 'p\\nq\\n' | { A=(old1 old2 old3); mapfile -t A; echo "${#A[@]} ${A[0]}"; }
+| printf 'p\\nq\\n' | { A=(old1 old2 old3 old4); mapfile -t -O 1 A; declare -p A; }
+> declare -a L=([0]="line1" [1]="line2")
+> declare -a L=([0]=$'l2\\n' [1]=$'l3\\n')
+> declare -a L=([0]="a" [1]="b")
+> declare -a L=([0]=$'x\\n' [1]=$'y\\n')
+> 2
+> declare -a L=([3]="x" [4]="y")
+> declare -a MAPFILE=([0]="x" [1]="y")
+> declare -a E=()
+> declare -a E=([0]="" [1]="")
+> declare -a E=([0]="a" [1]="b" [2]="c")
+> b c
+> a b
+> a b
+> 2 p
+> declare -a A=([0]="old1" [1]="p" [2]="q" [3]="old4")
+
+== mapfile: bad uses
+$ bash t.sh
+@ t.sh
+| mapfile -Z 2>/dev/null </dev/null; echo $?
+| mapfile -t 1x 2>/dev/null </dev/null; echo $?
+| readonly ro=(1); mapfile -t ro 2>/dev/null </dev/null; echo $?
+| mapfile -n x A 2>/dev/null </dev/null; echo $?
+> 2
+> 1
+> 1
+> 1
+
+== read with an array and a loop
+$ bash t.sh
+@ t.sh
+| printf 'a 1\\nb 2\\n' > data
+| while read -r name val; do echo "$name=$val"; done < data
+| while read -ra f; do echo "${#f[@]}:${f[1]}"; done < data
+| while IFS= read -r line; do printf '[%s]\\n' "$line"; done < data
+| n=0; while read -r; do n=$((n+1)); done < data; echo $n
+| IFS=, read -r -a parts <<< "x,y,,z"; declare -p parts
+| read -r -a w <<< "  lead trail  "; declare -p w
+> a=1
+> b=2
+> 2:1
+> 2:2
+> [a 1]
+> [b 2]
+> 2
+> declare -a parts=([0]="x" [1]="y" [2]="" [3]="z")
+> declare -a w=([0]="lead" [1]="trail")

@@ -1,0 +1,51 @@
+# reference: host
+== an operand
+$ whoami x
+== an unknown option
+$ whoami -x
+?= 2
+== an unknown long option
+$ whoami --nope
+?= 2
+# second pass
+== x
+$ whoami x
+== -x
+$ whoami -x
+?= 2
+== --nope
+$ whoami --nope
+?= 2
+== ''
+$ whoami ''
+== -- x
+$ whoami -- x
+== a b c
+$ whoami a b c
+== -u
+$ whoami -u
+?= 2
+== -n
+$ whoami -n
+?= 2
+== - 
+$ whoami - 
+== -- -x
+$ whoami -- -x
+== --user
+$ whoami --user
+?= 2
+== 0
+$ whoami 0
+== whoami with a dash operand
+$ whoami -- -
+== whoami with two empty operands
+$ whoami '' ''
+== whoami with a long option and a value
+$ whoami --user=x
+?= 2
+== whoami with a number option
+$ whoami -5
+?= 2
+== whoami with a number operand
+$ whoami 1 2 3

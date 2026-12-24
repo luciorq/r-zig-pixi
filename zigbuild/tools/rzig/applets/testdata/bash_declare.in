@@ -1,0 +1,37 @@
+# declare, typeset, local, export, readonly with attributes (bash 5.3 is the reference; every case also runs under the name sh)
+== declare: attributes -i -l -u and their assignments
+$ bash t.sh
+@ t.sh
+| declare -i n=3; n+=4; echo $n; n=2+5; echo $n; n="3*4"; echo $n; n=abc; echo $n
+| declare -i m; m=5; m+=1; echo $m; m++; echo $m; ((m+=10)); echo $m
+| declare -l lo=ABC; echo $lo; lo+=XyZ; echo $lo
+| declare -u up=abc; echo $up; up+=def; echo $up; up=lower; echo $up
+| declare +i n; n=1+1; echo $n
+| declare -i arr=(1 2+2); declare -p arr
+== declare: -p output for scalars, flags and quoting
+$ bash t.sh
+@ t.sh
+| declare s=plain; declare -x ex=1; declare -r ro=2; declare -i in=3; declare -xr both=4
+| declare -p s ex ro in both
+| declare -p nosuch 2>/dev/null; echo st=$?
+| v=$(printf 'a\\nb"c$d`e\\\\f'); declare -p v
+| e=; declare -p e
+| declare -x nov; declare -p nov
+| w='it'"'"'s'; declare -p w
+== declare: arrays, -a, -A, bare declarations
+$ bash t.sh
+@ t.sh
+| declare -a a1; declare -p a1
+| declare -a a2=(1 "2 3"); declare -p a2
+| declare -A h1; declare -p h1
+| declare -A h2=([k]=v); declare -p h2
+| declare -a a3; a3[2]=x; declare -p a3
+| s=scalar; declare -a s; declare -p s
+| declare -ar ro=(1 2); declare -p ro
+| echo ${#a1[@]} ${#h1[@]}
+== typeset is declare
+$ bash t.sh
+@ t.sh
+| typeset -i n=2*3; echo $n
+| typeset -a a=(1 2); typeset -p a
+| typeset -r t=1; typeset -p t

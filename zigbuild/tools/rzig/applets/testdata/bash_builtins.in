@@ -1,0 +1,34 @@
+# the built-ins a script meets: type, command, builtin, enable, hash, caller, getopts, wait, exec, ... (bash 5.3 is the reference; every case also runs under the name sh)
+== builtin
+$ bash t.sh
+@ t.sh
+| mkdir d; builtin echo hi; builtin cd d; builtin pwd | sed 's,.*/,,'
+| builtin nosuch 2>/dev/null; echo "st=$?"
+| builtin; echo "st=$?"
+| builtin -x 2>/dev/null; echo "st=$?"
+| echo() { builtin echo "function"; }
+| builtin echo "real"
+| command echo "real2"
+| f() { echo f; }
+| builtin f 2>/dev/null; echo "st=$?"
+| builtin builtin echo nested
+== enable: the list and the answers
+$ bash t.sh
+@ t.sh
+| enable | wc -l | tr -d ' '
+| enable -n | wc -l | tr -d ' '
+| enable -a | head -2
+| enable -s | tr '\\n' ' '; echo
+| enable -p | head -3
+| enable echo; echo "st=$?"
+| enable nosuch 2>/dev/null; echo "st=$?"
+| enable -d cd 2>/dev/null; echo "st=$?"
+| enable -z 2>/dev/null; echo "st=$?"
+== caller
+$ bash t.sh
+@ t.sh
+| caller; echo "st=$?"
+| f() { caller; echo "st=$?"; caller 0; echo "st=$?"; caller 1; echo "st=$?"; }
+| f
+| g() { f; }
+| g

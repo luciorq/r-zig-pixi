@@ -1,0 +1,164 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x11-z1: interleave 2>&1 pipe
+$ sh t.sh a b
+@ t.sh
+| { echo a; echo b >&2; echo c; echo d >&2; } 2>&1 | cat
+== x11-z2: interleave files
+$ sh t.sh a b
+@ t.sh
+| { echo a; echo b >&2; echo c; } > f 2>&1; cat f
+== x11-z3: interleave applet
+$ sh t.sh a b
+@ t.sh
+| { echo a; ls nonex 2>&1; echo c; } | cat
+== x11-z4: stdout of both to same buffer
+$ sh t.sh a b
+@ t.sh
+| f() { echo out; echo err >&2; }; x=$(f 2>&1); echo "$x"
+== x11-z5: stderr only
+$ sh t.sh a b
+@ t.sh
+| x=$(f() { echo err >&2; }; f 2>&1 >/dev/null); echo "[$x]"
+== x11-z6: pipe stderr
+$ sh t.sh a b
+@ t.sh
+| { echo o; echo e >&2; } 2>&1 >/dev/null | cat
+== x11-z7: nested subst pipeline
+$ sh t.sh a b
+@ t.sh
+| echo $(echo a | tr a b | tr b c)
+== x11-z8: pipeline of subshells
+$ sh t.sh a b
+@ t.sh
+| ( echo 1; echo 2 ) | ( cat; echo 3 )
+== x11-z9: pipeline reading twice
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' | { cat; cat; }; echo end
+== x11-z10: while read with cat inside
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; printf 'X\\nY\\n' | while read l; do echo "$l:$(cat f | head -1)"; done
+== x11-z11: loop reading file with commands reading stdin
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; while read l; do echo "$l"; echo inner | cat; done < f
+== x11-z12: loop reading file and read from tty absent
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; while read l; do read m < f; echo "$l$m"; done < f
+== x11-z13: redirect loop output and read same
+$ sh t.sh a b
+@ t.sh
+| seq 1 3 > f; while read l; do echo $l; done < f > g; cat g
+== x11-z14: cat file into itself via pipe
+$ sh t.sh a b
+@ t.sh
+| seq 1 3 > f; cat f | cat > g; cat g
+== x11-z15: append in loop
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2 3; do echo $i >> f; done; cat f
+== x11-z16: overwriting while reading
+$ sh t.sh a b
+@ t.sh
+| seq 1 3 > f; cat f > g; cat g f | sort | uniq -c | wc -l | tr -d ' '
+== x11-z17: tee into pipe
+$ sh t.sh a b
+@ t.sh
+| seq 1 3 | tee f | tail -1; cat f | wc -l | tr -d ' '
+== x11-z18: function in pipeline middle
+$ sh t.sh a b
+@ t.sh
+| up() { tr a-z A-Z; }; echo hi | up | cat
+== x11-z19: function reading stdin loop
+$ sh t.sh a b
+@ t.sh
+| f() { while read x; do echo "<$x>"; done; }; printf 'a\\nb\\n' | f; f < /dev/null; echo end
+== x11-z20: builtin read in pipeline stage and var
+$ sh t.sh a b
+@ t.sh
+| echo x | { read v; echo $v; }; echo "[$v]"
+== x11-z21: here-doc to function
+$ sh t.sh a b
+@ t.sh
+| f() { cat; }; f <<E
+| doc
+| E
+== x11-z22: here-doc to loop
+$ sh t.sh a b
+@ t.sh
+| while read a b; do echo "$b $a"; done <<E
+| 1 2
+| 3 4
+| E
+== x11-z23: here-doc and pipe
+$ sh t.sh a b
+@ t.sh
+| cat <<E | tr a-z A-Z | cat
+| low
+| E
+== x11-z24: exec redirect then pipeline
+$ sh t.sh a b
+@ t.sh
+| exec 3>f; echo a | cat >&3; exec 3>&-; cat f
+== x11-z25: redirect fd in pipeline stage
+$ sh t.sh a b
+@ t.sh
+| echo a | cat 1>&2 2>/dev/null; echo b
+== x11-z26: compound redirect nested
+$ sh t.sh a b
+@ t.sh
+| { { echo a; echo b >&2; } 2>&1 | tr a-z A-Z; } 2>/dev/null
+== x11-z27: subshell redirect
+$ sh t.sh a b
+@ t.sh
+| ( echo a; echo b >&2 ) > f 2>&1; cat f
+== x11-z29: output to /dev/null in the middle
+$ sh t.sh a b
+@ t.sh
+| echo a | cat > /dev/null | cat; echo st=$?
+== x11-z30: no output stage feeding
+$ sh t.sh a b
+@ t.sh
+| true | cat; false | cat; echo st=$?
+== x11-z31: stdin of first stage
+$ sh t.sh a b
+@ t.sh
+| cat | cat < /dev/null; echo st=$?
+== x11-z32: shared stdin between sequential cats
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' | { cat; cat; }
+== x11-z33: read then external-like applet reading
+$ sh t.sh a b
+@ t.sh
+| printf 'l1\\nl2\\nl3\\n' | { read a; head -n 1; echo "a=$a"; }
+== x11-z34: sort stable multi
+$ sh t.sh a b
+@ t.sh
+| printf 'b 2\\na 1\\nb 1\\n' | sort | while read k v; do echo "$k=$v"; done
+== x11-z35: wc in pipe from loop
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2 3; do echo $i; done | wc -l | tr -d ' '
+== x11-z36: if in pipe
+$ sh t.sh a b
+@ t.sh
+| if true; then echo yes; fi | cat
+== x11-z37: case in pipe
+$ sh t.sh a b
+@ t.sh
+| case a in a) echo A;; esac | tr A a
+== x11-z38: braces output to file then read
+$ sh t.sh a b
+@ t.sh
+| { echo 1; echo 2; } > f; { read a; read b; } < f; echo $a$b
+== x11-z39: two redirects same file
+$ sh t.sh a b
+@ t.sh
+| echo a > f; echo b >> f; cat f f | wc -l | tr -d ' '
+== x11-z40: redirect to same file as read (truncate)
+$ sh t.sh a b
+@ t.sh
+| echo data > f; cat f > f 2>/dev/null; cat f | wc -c | tr -d ' '

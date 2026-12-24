@@ -1,0 +1,207 @@
+# bash 5.3's words for what goes wrong (the stage of bash's messages): `NAME: line N: ...` for a command that is nowhere, a redirection,
+# cd, a set -u variable, a file that cannot be run, and the two lines of a syntax error. Generated from bash; the stderr lines are its own (!~).
+== msg: nosuch
+$ bash t.sh
+@ t.sh
+| nosuch
+== msg: echo a (...)
+$ bash t.sh
+@ t.sh
+| echo a
+| nosuch arg
+| echo b
+== msg: cd nodir
+$ bash t.sh
+@ t.sh
+| cd nodir
+== msg: cd nodir; echo after
+$ bash t.sh
+@ t.sh
+| cd nodir; echo after
+== msg: cat < nofile
+$ bash t.sh
+@ t.sh
+| cat < nofile
+== msg: echo x > /nodir/x
+$ bash t.sh
+@ t.sh
+| echo x > /nodir/x
+== msg: echo x >> /nodir/x
+$ bash t.sh
+@ t.sh
+| echo x >> /nodir/x
+== msg: : < nofile; echo $?
+$ bash t.sh
+@ t.sh
+| : < nofile; echo $?
+== msg: set -u (...)
+$ bash t.sh
+@ t.sh
+| set -u
+| echo $x
+== msg: set -u (...)
+$ bash t.sh
+@ t.sh
+| set -u
+| echo ${x}
+== msg: echo )
+$ bash t.sh
+@ t.sh
+| echo )
+== msg: if
+$ bash t.sh
+@ t.sh
+| if
+== msg: if true; then
+$ bash t.sh
+@ t.sh
+| if true; then
+== msg: echo a;; echo b
+$ bash t.sh
+@ t.sh
+| echo a;; echo b
+== msg: echo "unterminated
+$ bash t.sh
+@ t.sh
+| echo "unterminated
+== msg: fi
+$ bash t.sh
+@ t.sh
+| fi
+== msg: x=(1 2
+$ bash t.sh
+@ t.sh
+| x=(1 2
+== msg: case x in
+$ bash t.sh
+@ t.sh
+| case x in
+== msg: while true; do
+$ bash t.sh
+@ t.sh
+| while true; do
+== msg: { echo a
+$ bash t.sh
+@ t.sh
+| { echo a
+== msg: echo a &&
+$ bash t.sh
+@ t.sh
+| echo a &&
+== msg: echo a | | b
+$ bash t.sh
+@ t.sh
+| echo a | | b
+== msg: >
+$ bash t.sh
+@ t.sh
+| >
+== msg: f() {
+$ bash t.sh
+@ t.sh
+| f() {
+== msg: echo ${x
+$ bash t.sh
+@ t.sh
+| echo ${x
+== msg: ./noexec
+~ unix -- a mode and a directory as a program are unix's
+$ bash t.sh
+@ t.sh
+| ./noexec
+@ noexec
+| #!/bin/sh
+== msg: ./dd
+~ unix -- a mode and a directory as a program are unix's
+$ bash t.sh
+@ t.sh
+| ./dd
+@d dd
+== msg: /nonexistent/prog
+$ bash t.sh
+@ t.sh
+| /nonexistent/prog
+== msg: ./nofile.sh
+$ bash t.sh
+@ t.sh
+| ./nofile.sh
+== msg: exec nosuch
+$ bash t.sh
+@ t.sh
+| exec nosuch
+== msg: command nosuch
+$ bash t.sh
+@ t.sh
+| command nosuch
+== msg: readonly r=1; r=2
+$ bash t.sh
+@ t.sh
+| readonly r=1; r=2
+== msg: unset -v 1x
+$ bash t.sh
+@ t.sh
+| unset -v 1x
+== msg: export 1x=1
+$ bash t.sh
+@ t.sh
+| export 1x=1
+== msg: shift 5
+$ bash t.sh
+@ t.sh
+| shift 5
+== msg: source nofile
+$ bash t.sh
+@ t.sh
+| source nofile
+== msg: . nofile
+$ bash t.sh
+@ t.sh
+| . nofile
+== msg: x=$(nosuch); echo $?
+$ bash t.sh
+@ t.sh
+| x=$(nosuch); echo $?
+== msg: nosuch | cat
+$ bash t.sh
+@ t.sh
+| nosuch | cat
+== msg: cd /nonexistent
+$ bash t.sh
+@ t.sh
+| cd /nonexistent
+== msg: umask 999
+$ bash t.sh
+@ t.sh
+| umask 999
+== msg: exit abc
+$ bash t.sh
+@ t.sh
+| exit abc
+== msg: a=1 nosuch
+$ bash t.sh
+@ t.sh
+| a=1 nosuch
+== msg: $(echo nosuch)
+$ bash t.sh
+@ t.sh
+| $(echo nosuch)
+== msg: -c: nosuch
+$ bash -c 'nosuch'
+== msg: -c: cat < nofile
+$ bash -c 'cat < nofile'
+== msg: -c: echo )
+$ bash -c 'echo )'
+== msg: -c: if
+$ bash -c 'if'
+== msg: -c: set -u; echo $x
+$ bash -c 'set -u; echo $x'
+== msg: -c: cd nodir
+$ bash -c 'cd nodir'
+== msg: -c: /nonexistent
+$ bash -c '/nonexistent'
+== msg: -c: ./dd
+~ unix -- a mode and a directory as a program are unix's
+$ bash -c './dd'
+@d dd
+== msg: -c: echo "x
+$ bash -c 'echo "x'

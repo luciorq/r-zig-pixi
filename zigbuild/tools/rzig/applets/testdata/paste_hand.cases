@@ -1,0 +1,15 @@
+# hand: where the reference tool (uutils) differs from GNU paste: in the serial form a file that cannot be opened gets a message and the other files are still done
+
+== -s with a missing file in the middle
+$ paste -s a nope b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+> 1\t2\t3
+> x\ty
+? 1
+!

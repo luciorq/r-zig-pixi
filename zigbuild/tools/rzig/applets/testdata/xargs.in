@@ -1,0 +1,1884 @@
+# reference: host
+
+== the default command is echo; blanks and newlines separate
+$ xargs
+< a b
+< c  d	e
+
+== -n makes batches
+$ xargs -n2 echo
+< a b c d e
+
+== -n larger than the items
+$ xargs -n 10 echo
+< a b
+
+== -n with initial arguments
+$ xargs -n2 echo x y
+< a b c
+
+== no input: the command runs once
+$ xargs echo hi
+
+== no input with -r: it does not
+$ xargs -r echo hi
+
+== only blanks: no items, runs once
+$ xargs echo hi
+<
+<   
+
+== only blanks with -r
+$ xargs -r echo hi
+<
+<   
+
+== --no-run-if-empty
+$ xargs --no-run-if-empty echo hi
+
+== empty input, no command
+$ xargs
+
+== quotes and backslashes
+$ xargs -n1 printf '[%s]\n'
+< 'a b' "c d" e\\ f g\\"h
+< 'x"y' "it's" ab'c d'ef
+
+== a backslash in quotes is an ordinary byte
+$ xargs -n1 printf '[%s]\n'
+< "a\\nb" 'c\\d'
+
+== empty quoted items
+$ xargs -n1 printf '[%s]\n'
+< '' "" a
+
+== backslash then newline is a newline in the item
+$ xargs -n1 printf '[%s]\n'
+< a\\
+< b c
+
+== a backslash at the end of the input
+$ xargs -n1 printf '[%s]\n'
+< a\\\c
+
+== a CR is an ordinary byte
+$ xargs -n1 printf '[%s]\n'
+< a\r
+< b
+
+== vertical tab and form feed are ordinary bytes too
+$ xargs -n1 printf '[%s]\n'
+< a\x0bb\x0cc d
+
+== an unmatched single quote
+$ xargs echo
+< 'abc
+? 1
+!
+
+== an unmatched double quote
+$ xargs echo
+< "abc
+? 1
+!
+
+== an unmatched quote: the items before it still run
+$ xargs -n5 echo
+< a b "c
+? 1
+!
+
+== a quote does not span lines
+$ xargs -n1 printf '[%s]\n'
+< a
+< "b
+< c"
+> [a]
+? 1
+!
+
+== -0 splits on NUL only
+$ xargs -0 -n1 printf '[%s]\n'
+< a b\0c
+< d\0\c
+
+== -0 and quotes are ordinary
+$ xargs -0 -n1 printf '[%s]\n'
+< 'a "b\0\c
+
+== -0 empty items
+$ xargs -0 -n1 printf '[%s]\n'
+< a\0\0b\0\c
+
+== -0 with no final NUL
+$ xargs -0 -n1 printf '[%s]\n'
+< a\0b\c
+
+== -0 on a lone NUL: one empty item
+$ xargs -0 printf '[%s]'
+< \0\c
+
+== -0 on empty input: runs once
+$ xargs -0 printf '[%s]'
+
+== --null
+$ xargs --null -n1 printf '[%s]\n'
+< a\0b\0\c
+
+== -d with a comma; the newline stays in the last item
+$ xargs -d, -n1 printf '[%s]\n'
+< a,b c,d
+
+== -d with \n
+$ xargs -d '\n' -n1 printf '[%s]\n'
+< a b
+< c d
+
+== -d with \t
+$ xargs -d '\t' -n1 printf '[%s]\n'
+< a\tb\tc\c
+
+== -d with \x3b
+$ xargs -d '\x3b' -n1 echo
+< a;b;c\c
+
+== -d with an octal escape
+$ xargs -d '\073' -n1 echo
+< a;b;c\c
+
+== -d with \0
+$ xargs -d '\0' -n1 printf '[%s]\n'
+< a\0b\0\c
+
+== --delimiter
+$ xargs --delimiter , --max-args 1 echo
+< a,b\c
+
+== -d empty lines between delimiters
+$ xargs -d '\n' printf '[%s]'
+< a
+<
+< b
+
+== -d more than one character
+$ xargs -d ab echo
+< a
+? 1
+!
+
+== -d empty
+$ xargs -d '' echo
+< a
+? 1
+!
+
+== -d bad escape
+$ xargs -d '\q' echo
+< a
+? 1
+!
+
+== -E stops at an item
+$ xargs -E STOP echo
+< a b STOP c d
+
+== -E on a line of its own
+$ xargs -E STOP echo
+< a b
+< STOP
+< c d
+
+== -E the quoted item counts as well
+$ xargs -E STOP echo
+< a "STOP" c
+
+== -E first: no items, the command runs once
+$ xargs -E STOP echo x
+< STOP a
+
+== -E first with -r
+$ xargs -r -E STOP echo x
+< STOP a
+
+== -E part of an item is not the string
+$ xargs -E STOP echo
+< a STOPS c
+
+== -ESTR joined
+$ xargs -eSTOP echo
+< a b STOP c d
+
+== -e without a string: no end string
+$ xargs -e echo
+< a b STOP c d
+
+== -E empty: no end string
+$ xargs -E '' echo
+< a b STOP c d
+
+== --eof=
+$ xargs --eof=b echo
+< a b c
+
+== -E has no effect with -0
+$ xargs -0 -E STOP printf '[%s]'
+< a\0STOP\0c\0\c
+!
+
+== -E with -L
+$ xargs -L1 -E STOP echo
+< a
+< STOP
+< b
+
+== -E inside a line with -L
+$ xargs -L1 -E STOP echo
+< a STOP b
+< c
+
+== -E with -I
+$ xargs -I{} -E STOP echo [{}]
+< a
+< STOP
+< b
+
+== no end string by default
+$ xargs echo
+< a _ c
+
+== -L1
+$ xargs -L1 echo
+< a b
+< c
+< d e f
+
+== -L2
+$ xargs -L2 echo
+< a b
+< c
+< d e f
+
+== -L: a trailing blank continues the line
+$ xargs -L1 echo
+< a b 
+< c
+< d
+
+== -L: a trailing tab continues it too
+$ xargs -L1 echo
+< a b\t
+< c
+< d
+
+== -L: blank lines do not count
+$ xargs -L1 echo
+< a
+<
+<
+< b
+
+== -l is -L1
+$ xargs -l echo
+< a
+< b
+< c
+
+== -l2
+$ xargs -l2 echo
+< a
+< b
+< c
+
+== -l3
+$ xargs -l3 echo
+< a
+< b
+< c
+
+== -l 2: the 2 is the command
+$ xargs -l 2 echo
+< a
+< b
+? 127
+!
+
+== --max-lines=2
+$ xargs --max-lines=2 echo
+< a
+< b
+< c
+
+== --max-lines alone is one line
+$ xargs --max-lines echo
+< a
+< b
+< c
+
+== -L with -0: items are lines
+$ xargs -0 -L2 echo
+< a\0b\0c\0\c
+
+== -L 0
+$ xargs -L 0 echo
+< a
+? 1
+!
+
+== -L x
+$ xargs -L x echo
+< a
+? 1
+!
+
+== -n 0
+$ xargs -n 0 echo
+< a
+? 1
+!
+
+== -n x
+$ xargs -n x echo
+< a
+? 1
+!
+
+== -L then -n: -n wins, a warning
+$ xargs -L1 -n1 echo
+< a b
+< c d
+!
+
+== -n then -L: -L wins, a warning
+$ xargs -n1 -L1 echo
+< a b
+< c d
+!
+
+== -n2 -L2
+$ xargs -n2 -L2 echo
+< a b c
+< d e f
+!
+
+== -I replaces in every argument
+$ xargs -I{} echo [{}] {}x
+< a b
+< c
+
+== -I: leading blanks go, trailing blanks stay
+$ xargs -I{} echo "[{}]"
+<   a b  
+< 	c
+
+== -I: quotes are taken out, blanks inside stay
+$ xargs -I{} echo "[{}]"
+< 'a b' "c" d\\ e
+
+== -I on empty input: nothing runs
+$ xargs -I{} echo "[{}]"
+
+== -I on blank lines: nothing runs
+$ xargs -I{} echo "[{}]"
+<
+<
+
+== -I with no command: echo with nothing
+$ xargs -I{}
+< a
+
+== -I without the string in the command
+$ xargs -I{} echo hi
+< a
+< b
+
+== -I several occurrences
+$ xargs -I{} echo {}{} {}
+< a
+
+== -I in the command name
+$ xargs -I@ @ x
+< echo
+
+== -I another string
+$ xargs -IZZ echo [ZZ]
+< a
+< b
+
+== -I as separate arguments
+$ xargs -I ZZ echo [ZZ]
+< a
+
+== -i is -I{}
+$ xargs -i echo [{}]
+< a
+< b
+
+== -iZZ
+$ xargs -iZZ echo [ZZ]
+< a
+
+== --replace
+$ xargs --replace echo [{}]
+< a
+
+== --replace=Z
+$ xargs --replace=Z echo [Z]
+< a
+
+== -i with no command
+$ xargs -i
+< a
+
+== -I then -n: -n wins, a warning
+$ xargs -I{} -n2 echo {}
+< a
+< b
+!
+
+== -n then -I: -I wins, a warning
+$ xargs -n2 -I{} echo {}
+< a
+< b
+!
+
+== -L then -I: -I wins, a warning
+$ xargs -L2 -I{} echo {}
+< a
+< b
+!
+
+== -I and -t
+$ xargs -t -I{} echo {}
+< a
+!
+
+== -I with -0
+$ xargs -0 -I{} echo [{}]
+< a b\0c d\0\c
+
+== -s: the size counts the words and a byte each
+$ xargs -s 13 echo
+< aaa bbb ccc ddd
+
+== -s one less
+$ xargs -s 12 echo
+< aaa bbb ccc ddd
+
+== -s 14
+$ xargs -s 14 echo
+< aaa bbb ccc ddd
+
+== -s 15
+$ xargs -s 15 echo
+< aaa bbb ccc ddd
+
+== -s 20 and -n larger
+$ xargs -n 1000 -s 20 echo
+< 1 2 3 4 5 6 7 8 9 10
+
+== -s too small for the command and one item
+$ xargs -s 8 echo
+< aaa
+? 1
+!
+
+== -s too small by one
+$ xargs -s 9 echo
+< aaaa
+? 1
+!
+
+== -s exactly enough
+$ xargs -s 10 echo
+< aaaa
+
+== -s 0
+$ xargs -s 0 echo
+< a
+? 1
+!
+
+== -s x
+$ xargs -s x echo
+< a
+? 1
+!
+
+== -s -1
+$ xargs -s -1 echo
+< a
+? 1
+!
+
+== -x with -n that fits
+$ xargs -x -n2 -s 9 echo
+< a b c d
+
+== -x with -n that does not fit
+$ xargs -x -n2 -s 7 echo
+< a b c d
+? 1
+!
+
+== -x alone splits by size
+$ xargs -x -s 14 echo
+< aaa bbb ccc ddd
+
+== -n alone makes the batch smaller
+$ xargs -n3 -s 9 echo
+< a b c d
+
+== -L means -x: a line that does not fit
+$ xargs -L2 -s 9 echo
+< a b
+< c d e
+? 1
+!
+
+== -L: lines that fit
+$ xargs -L1 -s 11 echo
+< a b
+< c d e
+
+== -I means -x
+$ xargs -I{} -s 12 echo {}
+< abcdefghij
+? 1
+!
+
+== -I that fits
+$ xargs -I{} -s 12 echo {}-{}
+< ab
+
+== -I: the replaced line is too long
+$ xargs -I{} -s 12 echo {}-{}
+< abcd
+? 1
+!
+
+== -t writes the command to stderr
+$ xargs -t echo x
+< a b
+!
+
+== -t, one command per batch
+$ xargs -t -n1 echo
+< a b
+!
+
+== -t quotes
+$ xargs -t echo
+< a\\ b
+!
+
+== --verbose
+$ xargs --verbose echo
+< a
+!
+
+== -a reads a file
+$ xargs -a in -n1 echo
+< ignored
+@ in
+| x
+| y
+
+== -a with a missing file
+$ xargs -a nofile echo
+< q
+? 1
+!
+
+== -a with an empty file runs once
+$ xargs -a empty echo r
+< q
+@ empty
+
+== -a - is standard input
+$ xargs -a - echo r
+< q
+
+== --arg-file=
+$ xargs --arg-file=in echo
+< ignored
+@ in
+| x y
+
+== the command's input is empty
+$ xargs cat -
+< x
+@ x
+| content
+
+== a command that fails: status 123
+$ xargs false
+< a
+? 123
+
+== a failing command in a later batch: 123, all batches run
+$ xargs -n1 cat
+< x nofile y
+@ x
+| one
+@ y
+| two
+? 123
+!
+
+== the command is not found: status 127
+$ xargs no-such-command-rzig
+< a
+? 127
+!
+
+== a command that works
+$ xargs true
+< a
+
+== --max-args --no-run-if-empty
+$ xargs --max-args=1 --no-run-if-empty echo
+< a b
+
+== --max-procs and -P are accepted
+$ xargs --max-procs=2 -n1 echo
+< a b
+
+== -P 1
+$ xargs -P1 -n1 echo
+< a b c
+
+== -P x
+$ xargs -P x echo
+< a
+? 1
+!
+
+== -P -1
+$ xargs -P -1 echo
+< a
+? 1
+!
+
+== --max-chars
+$ xargs --max-chars=100 echo
+< a b
+
+== --exit
+$ xargs --exit echo
+< a b
+
+== -- ends the options
+$ xargs -- echo -n
+< a b
+
+== the command's own options are its own
+$ xargs echo -n
+< a b
+
+== -n 1 -r with only blanks
+$ xargs -n1 -r echo hi
+<  
+
+== initial arguments and no items
+$ xargs echo a b
+
+== unique long prefix
+$ xargs --nu -n1 echo
+< a\0b\0\c
+
+== an unknown option
+$ xargs -z echo
+< a
+?= 2
+!
+
+== an unknown long option
+$ xargs --foo echo
+< a
+?= 2
+!
+
+== an ambiguous long option
+$ xargs --ma echo
+< a
+?= 2
+!
+
+== a missing argument
+$ xargs -n
+?= 2
+!
+
+== a missing argument, long
+$ xargs --max-args
+?= 2
+!
+
+== -p is not here
+$ xargs -p echo
+< a
+?= 2
+!
+
+== -o is not here
+$ xargs -o echo
+< a
+?= 2
+!
+
+== a long option with a value it does not take
+$ xargs --null=1 echo
+?= 2
+!
+
+== -0 -d: the last wins
+$ xargs -0 -d x echo
+< axb
+
+== -d -0: the last wins
+$ xargs -d x -0 printf '[%s]'
+< a\0b\0\c
+
+# second pass
+
+== sp: basename of each item
+$ xargs -n1 basename
+< /usr/lib/libR.so
+< a/b/c.txt
+< plain
+
+== sp: basename with a suffix argument
+$ xargs basename -s .txt -a
+< a/b/c.txt
+< d.txt
+
+== sp: dirname of several items
+$ xargs dirname
+< /usr/lib/libR.so
+< a/b/c.txt
+< plain
+
+== sp: rm of listed files
+$ xargs rm -f
+@ a
+| 1
+@ b
+| 2
+@ c
+| 3
+< a b
+< nofile
+=- a
+=- b
+= c
+
+== sp: rm -f with a missing name
+$ xargs rm
+@ a
+| 1
+< a nosuch
+=- a
+? 123
+!
+
+== sp: -0 rm with names that hold blanks
+$ xargs -0 rm
+@ sp ace
+| 1
+@ tab	name
+| 2
+@ keep
+| 3
+< sp ace\0tab\tname\0\c
+=- sp ace
+=- tab	name
+= keep
+
+== sp: -I{} cp each file
+$ xargs -I{} cp {} {}.bak
+@ a
+| 1
+@ b
+| 2
+< a
+< b
+= a.bak
+= b.bak
+
+== sp: -I with a destination directory
+$ xargs -I% cp % dest/
+@d dest
+@ a.c
+| 1
+@ b.c
+| 2
+< a.c
+< b.c
+= dest/a.c
+= dest/b.c
+
+== sp: cp with the directory first, items appended (-t is cp's)
+$ xargs cp -t dest
+@d dest
+@ a
+| x
+@ b
+| y
+< a b
+= dest/a
+= dest/b
+
+== sp: mkdir -p of listed directories
+$ xargs mkdir -p
+< a/b/c d/e
+= a/b/c/.keep
+
+== sp: touch a list
+$ xargs touch
+< one two three
+= one
+= two
+= three
+
+== sp: wc -l over files
+$ xargs wc -l
+@ a
+| 1
+| 2
+@ b
+| 3
+< a b
+
+== sp: cat a list
+$ xargs cat
+@ a
+| A
+@ b
+| B
+< a
+< b
+
+== sp: head -n1 for each file
+$ xargs -n1 head -n1
+@ a
+| A1
+| A2
+@ b
+| B1
+< a b
+
+== sp: chmod +x on a list
+$ xargs chmod +x
+@ a
+| 1
+@ b
+| 2
+< a b
+
+== sp: ls -d
+$ xargs ls -d
+@ a
+| 1
+@ b
+| 2
+< b a
+
+== sp: sort the items as arguments of seq
+$ xargs seq
+< 3
+
+== sp: seq with two items
+$ xargs seq
+< 2 4
+
+== sp: test -f over items, all true
+$ xargs -n1 test -f
+@ a
+| 1
+< a
+
+== sp: test -f with a missing file, 123
+$ xargs -n1 test -f
+@ a
+| 1
+< a b
+? 123
+
+
+== sp: echo with a double quoted item
+$ xargs echo
+< "a b" c
+
+== sp: echo with a single quoted item
+$ xargs echo
+< 'a b' c
+
+== sp: echo with a backslash blank
+$ xargs echo
+< a\\ b c
+
+== sp: echo with a backslash newline
+$ xargs echo
+< a\\
+< b
+
+== sp: echo with a quote inside a word
+$ xargs echo
+< a"b c"d e
+
+== sp: echo with an empty quoted item
+$ xargs -n1 printf '[%s]\n'
+< "" ''
+
+== sp: echo with the other quote inside quotes
+$ xargs -n1 printf '[%s]\n'
+< "it's" 'say "hi"'
+
+== sp: a backslash inside double quotes
+$ xargs -n1 printf '[%s]\n'
+< "a\\\\b" "c\\"d"
+
+== sp: a backslash before an ordinary byte
+$ xargs -n1 printf '[%s]\n'
+< a\\b\\c
+
+== sp: a trailing backslash at the end of input
+$ xargs -n1 printf '[%s]\n'
+< abc\\\c
+
+== sp: a quote that is not closed on the line
+$ xargs -n1 printf '[%s]\n'
+< a "b
+< c
+? 1
+!
+
+== sp: an unclosed single quote at the end of input
+$ xargs -n1 printf '[%s]\n'
+< a 'b c
+? 1
+!
+
+== sp: tabs and several blanks separate
+$ xargs -n1 printf '[%s]\n'
+< a	b   c		d
+
+== sp: carriage returns are ordinary
+$ xargs -n1 printf '[%s]\n'
+< a\r
+< b\r
+
+== sp: form feed and vertical tab are ordinary
+$ xargs -n1 printf '[%s]\n'
+< a\x0cb\x0bc
+
+== sp: NUL bytes in blank mode are ordinary or cut
+$ xargs -n1 printf '[%s]\n'
+< a\0b c
+
+== sp: high bytes
+$ xargs -n1 printf '[%s]\n'
+< \xc3\xa9 \xff\xfe
+
+== sp: a very long item
+$ xargs -n1 wc -c
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+
+== sp: -n1 and many items
+$ xargs -n1 echo
+< 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+
+== sp: -n3 with seven items
+$ xargs -n3 echo
+< 1 2 3 4 5 6 7
+
+== sp: -n3 with six items
+$ xargs -n3 echo
+< 1 2 3 4 5 6
+
+== sp: -n3 with one item
+$ xargs -n3 echo
+< 1
+
+== sp: -n2 with initial args and the command printed
+$ xargs -n2 -t echo a
+< 1 2 3
+!
+
+== sp: -n 1 -r with only blanks
+$ xargs -n 1 -r echo x
+<   
+
+== sp: -n1 no input without -r
+$ xargs -n1 echo x
+
+== sp: -n 0 is an error
+$ xargs -n 0 echo
+< a
+? 1
+!
+
+== sp: -n -1 is an error
+$ xargs -n -1 echo
+< a
+? 1
+!
+
+== sp: -n2 --max-args=3 the last wins
+$ xargs -n2 --max-args=3 echo
+< 1 2 3 4 5 6 7
+
+== sp: -L1 with several words per line
+$ xargs -L1 echo
+< a b
+< c
+< d e f
+
+== sp: -L2 with a blank line between
+$ xargs -L2 echo
+< a
+<
+< b
+< c
+
+== sp: -L1 trailing blank joins the next line
+$ xargs -L1 echo
+< a 
+< b
+< c
+
+== sp: -L1 trailing tab joins the next line
+$ xargs -L1 echo
+< a	
+< b
+< c
+
+== sp: -L3 on five lines
+$ xargs -L3 echo
+< 1
+< 2
+< 3
+< 4
+< 5
+
+== sp: -l with attached 2
+$ xargs -l2 echo
+< 1
+< 2
+< 3
+
+== sp: -L1 with the last line without a newline
+$ xargs -L1 echo
+< a
+< b\c
+
+== sp: -L with quotes
+$ xargs -L1 printf '[%s]'
+< "a b" c
+< d
+
+== sp: -I{} with spaces kept
+$ xargs -I{} echo "<{}>"
+< a  b   c
+< d
+
+== sp: -I{} with leading blanks removed
+$ xargs -I{} echo "<{}>"
+<    lead
+< trail   
+
+== sp: -I{} with quotes in the line
+$ xargs -I{} echo "<{}>"
+< "q uoted" x
+< 'sing le'
+
+== sp: -I{} the item twice and text around
+$ xargs -I{} echo pre{}mid{}post
+< x
+< y
+
+== sp: -I{} in the command's name
+$ xargs -I{} {} hello
+< echo
+
+== sp: -I with no occurrence appends nothing
+$ xargs -I{} echo none
+< a
+< b
+
+== sp: -I with an empty line is skipped
+$ xargs -I{} echo "<{}>"
+< a
+<
+< b
+
+== sp: -I with a blank-only line
+$ xargs -I{} echo "<{}>"
+< a
+<    
+< b
+
+== sp: -I{} with -r on empty input
+$ xargs -r -I{} echo "<{}>"
+
+== sp: -I{} with -0
+$ xargs -0 -I{} echo "<{}>"
+< a b\0c\x0ad\0\c
+
+== sp: -I with a long replacement string
+$ xargs -I @@LONGSTRING@@ echo "[@@LONGSTRING@@]"
+< v
+
+== sp: -I with a replacement string that is part of the command's data
+$ xargs -I{} echo {}{}{}
+< ab
+
+== sp: -I then -n
+$ xargs -I{} -n1 echo {}
+< a
+
+== sp: -i attached to nothing
+$ xargs -i echo "<{}>"
+< a
+
+== sp: -i with a string
+$ xargs -iXX echo "<XX>"
+< a
+
+== sp: -t prints the command to stderr
+$ xargs -t echo
+< a b
+!
+
+== sp: -t with -I
+$ xargs -t -I{} echo [{}]
+< a
+< b
+!
+
+== sp: -t quotes nothing
+$ xargs -t printf '[%s]'
+< 'a b'
+!
+
+== sp: -x with a fitting line
+$ xargs -x -n2 echo
+< 1 2 3 4
+
+== sp: -s big enough
+$ xargs -s 1000 echo
+< 1 2 3 4 5
+
+== sp: -s too small for one item
+$ xargs -s 3 echo
+< abcdefgh
+? 1
+!
+
+== sp: -s exactly the command alone
+$ xargs -s 5 echo
+< a
+
+== sp: -s with the initial args
+$ xargs -s 20 echo hello world
+< 1 2 3 4 5 6 7 8 9
+
+== sp: -s with an initial arg that does not fit
+$ xargs -s 6 echo hello world
+< 1
+? 1
+!
+
+== sp: --max-chars
+$ xargs --max-chars=12 echo
+< aa bb cc dd ee ff
+
+== sp: -E stops
+$ xargs -E end echo
+< a b end c d
+
+== sp: -E on a later line
+$ xargs -E end echo
+< a b
+< end
+< c
+
+== sp: -E with the item first
+$ xargs -E end echo x
+< end a b
+
+== sp: -E not matching a part
+$ xargs -E end echo
+< a ending end
+
+== sp: -E and -n
+$ xargs -n2 -E end echo
+< 1 2 3 end 4 5
+
+== sp: -E and quoted
+$ xargs -E 'a b' echo
+< x "a b" y
+
+== sp: -E and -I
+$ xargs -I{} -E stop echo [{}]
+< a
+< stop
+< b
+
+== sp: -0 -E
+$ xargs -0 -E stop echo
+< a\0stop\0b\0\c
+
+== sp: -r with items
+$ xargs -r echo
+< a
+
+== sp: -r with a newline only
+$ xargs -r echo
+<
+
+== sp: no -r with a newline only
+$ xargs echo
+<
+
+== sp: -a file
+$ xargs -a list echo
+@ list
+| a b
+| c
+
+== sp: -a file with -n
+$ xargs -a list -n1 echo
+@ list
+| a b
+| c
+
+== sp: --arg-file with a path
+$ xargs --arg-file d/list echo
+@ d/list
+| x y
+
+== sp: -a with an empty file and -r
+$ xargs -a list -r echo
+@ list
+
+== sp: -a -
+$ xargs -a - echo
+< q w
+
+== sp: -a is cut off by the later -a
+$ xargs -a one -a two echo
+@ one
+| 1
+@ two
+| 2
+
+== sp: -a with -0
+$ xargs -0 -a list -n1 printf '[%s]'
+@ list
+| a\0b\0c
+
+== sp: -d with a newline name only
+$ xargs -d '\n' -n1 printf '[%s]'
+< a b
+< c d
+
+== sp: -d with a letter
+$ xargs -d x -n1 printf '[%s]\n'
+< 1x2x3
+
+== sp: -d with a space
+$ xargs -d ' ' -n1 printf '[%s]\n'
+< a  b
+
+== sp: -d with a colon, path-like
+$ xargs -d : -n1 printf '[%s]\n'
+< /usr/bin:/bin:/usr/local/bin
+
+== sp: -d with an empty item at the front
+$ xargs -d , -n1 printf '[%s]\n'
+< ,a,b
+
+== sp: -d with the quote characters being ordinary
+$ xargs -d , -n1 printf '[%s]\n'
+< "a,'b
+
+== sp: -d with backslash being ordinary
+$ xargs -d , -n1 printf '[%s]\n'
+< a\\b,c\\\\d
+
+== sp: -d with a trailing newline stays in the last item
+$ xargs -d , -n1 printf '[%s]'
+< a,b
+
+== sp: -d \x2c
+$ xargs -d '\x2c' -n1 printf '[%s]\n'
+< a,b
+
+== sp: -d too long
+$ xargs -d ab echo
+< x
+? 1
+!
+
+== sp: --delimiter=
+$ xargs --delimiter=, -n1 echo
+< p,q
+
+== sp: -0 with -n2
+$ xargs -0 -n2 printf '[%s]'
+< a\0b\0c\0d\0e\0\c
+
+== sp: -0 with newline in an item
+$ xargs -0 printf '[%s]'
+< a\x0ab\0c\0\c
+
+== sp: -0 with no final NUL
+$ xargs -0 printf '[%s]'
+< a\0b\c
+
+== sp: -0 with an empty item
+$ xargs -0 printf '[%s]'
+< a\0\0b\0\c
+
+== sp: -0 with only a NUL
+$ xargs -0 printf '[%s]'
+< \0\c
+
+== sp: -0 with empty input and -r
+$ xargs -0 -r echo x
+
+== sp: -0 with empty input
+$ xargs -0 echo x
+
+== sp: -0 -I
+$ xargs -0 -I{} printf '<%s>' {}
+< a b\0c\0\c
+
+== sp: -0 does not special the quotes
+$ xargs -0 printf '[%s]'
+< "a b"\0'c'\0\c
+
+== sp: exit status 1 maps to 123
+$ xargs false
+< a
+? 123
+
+== sp: exit status of the last command wins as 123 even if later ones succeed
+$ xargs -n1 test -f
+@ a
+| 1
+< nosuch a
+? 123
+
+== sp: all fine with -n1 true
+$ xargs -n1 true
+< a b c
+
+== sp: a command that does not exist
+$ xargs nosuchcmd-rzig
+< a
+? 127
+!
+
+== sp: a command that does not exist, no input
+$ xargs nosuchcmd-rzig
+? 127
+!
+
+== sp: -r and a command that does not exist, no input
+$ xargs -r nosuchcmd-rzig
+
+== sp: the command option-like args are the command's
+$ xargs echo -e -n
+< x
+
+== sp: -- ends xargs's options
+$ xargs -- echo -x
+< a
+
+== sp: option -n after the command is the command's
+$ xargs echo -n 2
+< a
+
+== sp: option letters clustered
+$ xargs -rt echo
+< a
+!
+
+== sp: option letters clustered with a value
+$ xargs -rn1 echo
+< a b
+
+== sp: option value joined
+$ xargs -n2 -s100 echo
+< 1 2 3
+
+== sp: long options by prefix
+$ xargs --max-a=2 --no-r echo
+< 1 2 3
+
+== sp: --verbose
+$ xargs --verbose echo
+< a
+!
+
+== sp: --null with -n
+$ xargs --null --max-args=1 printf '[%s]'
+< a\0b\0\c
+
+== sp: --exit with -s
+$ xargs --exit -s 12 echo
+< aaaa bbbb cccc
+
+== sp: --max-lines=1
+$ xargs --max-lines=1 echo
+< a b
+< c
+
+== sp: --replace=%
+$ xargs --replace=% echo [%]
+< a
+
+== sp: --eof=x
+$ xargs --eof=x echo
+< a x b
+
+== sp: -e with no argument is the old form
+$ xargs -e echo
+< a
+
+== sp: --max-procs 1
+$ xargs --max-procs 1 -n1 echo
+< a b
+
+== sp: -P 0
+$ xargs -P 0 -n1 echo
+< a b
+
+== sp: -P 4 -n1 with ordered output of applets
+$ xargs -P 4 -n1 echo
+< 1 2 3 4 5 6 7 8
+
+== sp: -P with a failing command
+$ xargs -P 2 -n1 false
+< 1 2
+? 123
+
+== sp: 1000 items with -n 100
+$ xargs -n 100 echo
+< 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50
+< 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100
+< 101 102 103
+
+== sp: autoconf style, configure files list
+$ xargs -n1 basename
+< ./config.h
+< ./src/Makevars
+< ./R/zzz.R
+
+== sp: R CMD style, a list of source files to compile check
+$ xargs -n2 printf '%s+%s\n'
+< a.c b.c c.c d.c e.c
+
+== sp: -n1 with a trailing line without newline
+$ xargs -n1 echo
+< a b\c
+
+== sp: the command with a missing item between quotes
+$ xargs -n1 printf '[%s]'
+< a "" b
+
+== sp: empty command name is not found
+$ xargs ''
+< a
+? 127
+!
+
+== sp: -I with replacement in the middle of an argument
+$ xargs -I{} printf '%s\n' --file={} -o{}.o
+< a.c
+
+== sp: ls on an empty directory arg list
+$ xargs mkdir
+< d1 d2
+= d1/.x
+
+== sp: xargs mv -t
+$ xargs mv -t d
+@d d
+@ a
+| 1
+@ b
+| 2
+< a b
+=- a
+= d/b
+
+== sp: -I{} mv
+$ xargs -I{} mv {} {}.old
+@ a
+| 1
+< a
+=- a
+= a.old
+
+== sp: tee-like cat into a file via -I
+$ xargs -I{} cat {}
+@ a
+| in a
+@ b
+| in b
+< a
+< b
+
+== sp: blank only before text, blanks ignored
+$ xargs echo
+<    leading and trailing    
+
+== sp: two empty lines then text
+$ xargs echo
+<
+<
+< x
+
+== sp: very many short lines with -L2
+$ xargs -L2 echo
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+< 11
+
+== sp: -L with -E on a line
+$ xargs -L2 -E STOP echo
+< a
+< b
+< STOP
+< c
+
+== sp: -L 1 with a continuation and quote
+$ xargs -L1 printf '[%s]'
+< "a b"  
+< c
+
+== sp: -s boundary: exactly fits two items
+$ xargs -s 10 echo
+< ab cd ef
+
+== sp: -s boundary: one byte short
+$ xargs -s 9 echo
+< ab cd ef
+
+== sp: -s with -n smaller than fits
+$ xargs -s 100 -n2 echo
+< 1 2 3 4 5
+
+== sp: -n smaller than -s allows, then -s binds
+$ xargs -s 13 -n5 echo
+< aa bb cc dd ee ff gg
+
+== sp: -s with -I that makes the line too long
+$ xargs -s 12 -I{} echo {}{}{}
+< abcd
+? 1
+!
+
+== sp: -s with -I that fits
+$ xargs -s 14 -I{} echo [{}]
+< abcd
+
+== sp: -x with -n that cannot fit
+$ xargs -x -n3 -s 12 echo
+< aaaa bbbb cccc dddd
+? 1
+!
+
+== sp: -x without -n, -s splits
+$ xargs -x -s 12 echo
+< aaaa bbbb cccc dddd
+
+== sp: -L with -s too small for the lines
+$ xargs -L2 -s 12 echo
+< aaaa bbbb
+< cccc dddd
+? 1
+!
+
+== sp: -E and only the EOF item with -r
+$ xargs -r -E STOP echo x
+< STOP a
+
+== sp: -E and only the EOF item without -r
+$ xargs -E STOP echo x
+< STOP a
+
+== sp: -E in -L mode, EOF mid line
+$ xargs -L2 -E STOP echo
+< a b
+< c STOP d
+< e
+
+== sp: -E equal to an item that is a prefix
+$ xargs -E ST echo
+< a STOP ST b
+
+== sp: -E with an empty string is no eof
+$ xargs -E '' echo
+< a b
+
+== sp: -I with an empty replacement string
+$ xargs -I '' echo x
+< a
+? 1
+!
+
+== sp: -I twice, the last wins
+$ xargs -I{} -I@ echo {}@
+< a
+
+== sp: -i twice
+$ xargs -i -iQ echo {}Q
+< a
+
+== sp: -I and -i
+$ xargs -I Q -i echo {}Q
+< a
+
+== sp: -L0 is an error
+$ xargs -L0 echo
+< a
+? 1
+!
+
+== sp: -l0
+$ xargs -l0 echo
+< a
+? 1
+!
+
+== sp: -P abc
+$ xargs -P abc echo
+< a
+? 1
+!
+
+== sp: -P -1
+$ xargs -P -1 echo
+< a
+? 1
+!
+
+== sp: -s 0
+$ xargs -s 0 echo
+< a
+? 1
+!
+
+== sp: -n 1x
+$ xargs -n 1x echo
+< a
+? 1
+!
+
+== sp: -n with a plus sign
+$ xargs -n +2 echo
+< a b c
+
+== sp: -n with a leading blank
+$ xargs -n ' 2' echo
+< a b c
+
+== sp: -n 007
+$ xargs -n 007 echo
+< 1 2 3 4 5 6 7 8
+
+== sp: -n huge
+$ xargs -n 99999999999999999999 echo
+< a b
+? 1
+!
+
+== sp: -n empty
+$ xargs -n '' echo
+< a
+? 1
+!
+
+== sp: -0 with -L is lines of NUL items
+$ xargs -0 -L1 printf '[%s]'
+< a\0b\0\c
+
+== sp: -d newline with -L
+$ xargs -d '\n' -L1 printf '[%s]'
+< a b
+< c d
+
+== sp: -d newline with -I
+$ xargs -d '\n' -I{} echo "<{}>"
+< a  b
+< "c d"
+
+== sp: -d space with -I
+$ xargs -d ' ' -I{} echo "<{}>"
+< a b c
+
+== sp: -0 -I with an empty item
+$ xargs -0 -I{} echo "<{}>"
+< a\0\0b\0\c
+
+== sp: -0 with -x
+$ xargs -0 -x printf '[%s]'
+< a\0b\0\c
+
+== sp: -0 and -t
+$ xargs -0 -t printf '[%s]'
+< a b\0c\0\c
+!
+
+== sp: -t with an item with a single quote
+$ xargs -t echo
+< "it's"
+!
+
+== sp: backslash-newline in -I mode
+$ xargs -I{} echo "<{}>"
+< a\\
+< b
+
+== sp: a line of only a backslash
+$ xargs echo
+< \\
+< x
+
+== sp: lines of only blanks with -L
+$ xargs -L1 echo
+< a
+<  
+< \t
+< b
+
+== sp: very long line item with -I
+$ xargs -I{} printf '%s\n' {}
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+
+== sp: a lot of items with -n
+$ xargs -n 7 echo
+< 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70
+
+== sp: command with options and -n
+$ xargs -n2 printf '%s-%s\n'
+< a b c d
+
+== sp: -- before the command
+$ xargs -n1 -- echo x
+< a b
+
+== sp: the command is -n (after --)
+$ xargs -- -n
+< a
+? 127
+!
+
+== sp: a long option with = and a missing value
+$ xargs --max-args= echo
+< a
+? 1
+!
+
+== sp: --max-args 2 with a separate value
+$ xargs --max-args 2 echo
+< a b c
+
+== sp: --delimiter with an escape
+$ xargs --delimiter='\n' -n1 echo
+< a b
+< c
+
+== sp: --eof alone is -e
+$ xargs --eof echo
+< a
+
+== sp: -e1 is the eof string 1
+$ xargs -e1 echo
+< a 1 b
+
+== sp: --replace alone
+$ xargs --replace echo "{}!"
+< a
+
+== sp: --max-lines alone
+$ xargs --max-lines echo
+< a
+< b
+
+== sp: -a file plus stdin ignored
+$ xargs -a f echo
+@ f
+| from file
+< from stdin
+
+== sp: -a file with the final line lacking a newline
+$ xargs -a f -n1 echo
+@ f
+| a
+| b\c
+
+== sp: -a two items on the file with quotes
+$ xargs -a f -n1 printf '[%s]'
+@ f
+| "a b" 'c d'
+
+== sp: stdin is the commands' input, an applet gets none
+$ xargs cat
+< -
+
+== sp: items starting with dash are passed
+$ xargs echo
+< -n -e -- x
+
+== sp: items looking like options for printf after a format
+$ xargs printf '%s,'
+< -a -b
+
+== sp: only the program name when no args
+$ xargs -r pwd
+
+== sp: the status is 123 when only some fail
+$ xargs -n1 test -d
+@d d
+< d nodir d
+? 123
+
+== sp: stop at the first not-found command name
+$ xargs -n1 nosuchcmd-rzig
+< a b
+? 127
+!
+
+== sp: --no-run-if-empty with items
+$ xargs --no-run-if-empty -n1 echo
+< a b
+
+== sp: -rn1
+$ xargs -rn1 echo
+< a b
+
+== sp: -rt
+$ xargs -rt echo
+<
+
+== sp: -rtn2 echo
+$ xargs -rtn2 echo
+< 1 2 3
+!
+
+== sp: ordinary command that reads no input, wide characters
+$ xargs -n1 echo
+< \xe2\x82\xac \xf0\x9f\x98\x80

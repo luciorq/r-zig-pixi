@@ -1,0 +1,2976 @@
+# vectors recorded from the build host's tools (see fsvec.zig); do not edit by hand except marked cases
+== chmod 644 on dir 0755
++ d x
++ m x 0755
+$ chmod	644	x
+? 0
+O 
+T x	d	644	1	
+== chmod 644 on file 0000
++ f x A
++ m x 0000
+$ chmod	644	x
+? 0
+O 
+T x	f	644	1	41
+== chmod 644 on dir 2755
++ d x
++ m x 2755
+$ chmod	644	x
+? 0
+O 
+T x	d	2644	1	
+== chmod 755 on file 0666
++ f x A
++ m x 0666
+$ chmod	755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 755 on file 0644
++ f x A
++ m x 0644
+$ chmod	755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 755 on file 0755
++ f x A
++ m x 0755
+$ chmod	755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 0 on dir 1777
++ d x
++ m x 1777
+$ chmod	0	x
+? 0
+O 
+T x	d	0	1	
+== chmod 0 on file 0755
++ f x A
++ m x 0755
+$ chmod	0	x
+? 0
+O 
+T x	f	0	1	
+== chmod 0 on dir 0755
++ d x
++ m x 0755
+$ chmod	0	x
+? 0
+O 
+T x	d	0	1	
+== chmod 000 on dir 0000
++ d x
++ m x 0000
+$ chmod	000	x
+? 0
+O 
+T x	d	0	1	
+== chmod 000 on file 0644
++ f x A
++ m x 0644
+$ chmod	000	x
+? 0
+O 
+T x	f	0	1	
+== chmod 000 on dir 1777
++ d x
++ m x 1777
+$ chmod	000	x
+? 0
+O 
+T x	d	0	1	
+== chmod 7777 on file 4755
++ f x A
++ m x 4755
+$ chmod	7777	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod 7777 on file 0644
++ f x A
++ m x 0644
+$ chmod	7777	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod 7777 on file 0755
++ f x A
++ m x 0755
+$ chmod	7777	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod 0755 on dir 2755
++ d x
++ m x 2755
+$ chmod	0755	x
+? 0
+O 
+T x	d	2755	1	
+== chmod 0755 on file 7777
++ f x A
++ m x 7777
+$ chmod	0755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 0755 on file 0755
++ f x A
++ m x 0755
+$ chmod	0755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 00755 on file 4755
++ f x A
++ m x 4755
+$ chmod	00755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 00755 on file 0755
++ f x A
++ m x 0755
+$ chmod	00755	x
+? 0
+O 
+T x	f	755	1	41
+== chmod 00755 on dir 1777
++ d x
++ m x 1777
+$ chmod	00755	x
+? 0
+O 
+T x	d	755	1	
+== chmod u+x on dir 2755
++ d x
++ m x 2755
+$ chmod	u+x	x
+? 0
+O 
+T x	d	2755	1	
+== chmod u+x on file 0644
++ f x A
++ m x 0644
+$ chmod	u+x	x
+? 0
+O 
+T x	f	744	1	41
+== chmod u+x on dir 0000
++ d x
++ m x 0000
+$ chmod	u+x	x
+? 0
+O 
+T x	d	100	1	
+== chmod u-x on file 0755
++ f x A
++ m x 0755
+$ chmod	u-x	x
+? 0
+O 
+T x	f	655	1	41
+== chmod u-x on file 4755
++ f x A
++ m x 4755
+$ chmod	u-x	x
+? 0
+O 
+T x	f	4655	1	41
+== chmod u-x on dir 0000
++ d x
++ m x 0000
+$ chmod	u-x	x
+? 0
+O 
+T x	d	0	1	
+== chmod g+w on file 0644
++ f x A
++ m x 0644
+$ chmod	g+w	x
+? 0
+O 
+T x	f	664	1	41
+== chmod g+w on dir 0000
++ d x
++ m x 0000
+$ chmod	g+w	x
+? 0
+O 
+T x	d	20	1	
+== chmod g+w on file 0666
++ f x A
++ m x 0666
+$ chmod	g+w	x
+? 0
+O 
+T x	f	666	1	41
+== chmod o+w on dir 2755
++ d x
++ m x 2755
+$ chmod	o+w	x
+? 0
+O 
+T x	d	2757	1	
+== chmod o+w on file 0644
++ f x A
++ m x 0644
+$ chmod	o+w	x
+? 0
+O 
+T x	f	646	1	41
+== chmod o+w on file 4755
++ f x A
++ m x 4755
+$ chmod	o+w	x
+? 0
+O 
+T x	f	4757	1	41
+== chmod a+x on file 0644
++ f x A
++ m x 0644
+$ chmod	a+x	x
+? 0
+O 
+T x	f	755	1	41
+== chmod a+x on dir 1777
++ d x
++ m x 1777
+$ chmod	a+x	x
+? 0
+O 
+T x	d	1777	1	
+== chmod a+x on file 0000
++ f x A
++ m x 0000
+$ chmod	a+x	x
+? 0
+O 
+T x	f	111	1	
+== chmod a-x on file 0100
++ f x A
++ m x 0100
+$ chmod	a-x	x
+? 0
+O 
+T x	f	0	1	
+== chmod a-x on dir 2755
++ d x
++ m x 2755
+$ chmod	a-x	x
+? 0
+O 
+T x	d	2644	1	
+== chmod a-x on file 0000
++ f x A
++ m x 0000
+$ chmod	a-x	x
+? 0
+O 
+T x	f	0	1	
+== chmod +x on dir 1777
++ d x
++ m x 1777
+$ chmod	+x	x
+? 0
+O 
+T x	d	1777	1	
+== chmod +x on file 0755
++ f x A
++ m x 0755
+$ chmod	+x	x
+? 0
+O 
+T x	f	755	1	41
+== chmod +x on dir 0000
++ d x
++ m x 0000
+$ chmod	+x	x
+? 0
+O 
+T x	d	111	1	
+== chmod -x on file 0100
++ f x A
++ m x 0100
+$ chmod	--	-x	x
+? 0
+O 
+T x	f	0	1	
+== chmod -x on dir 1777
++ d x
++ m x 1777
+$ chmod	--	-x	x
+? 0
+O 
+T x	d	1666	1	
+== chmod -x on file 0000
++ f x A
++ m x 0000
+$ chmod	--	-x	x
+? 0
+O 
+T x	f	0	1	
+== chmod +w on file 0755
++ f x A
++ m x 0755
+$ chmod	+w	x
+? 0
+O 
+T x	f	755	1	41
+== chmod +w on dir 0000
++ d x
++ m x 0000
+$ chmod	+w	x
+? 0
+O 
+T x	d	200	1	
+== chmod +w on file 0666
++ f x A
++ m x 0666
+$ chmod	+w	x
+? 0
+O 
+T x	f	666	1	41
+== chmod -w on file 4755
++ f x A
++ m x 4755
+$ chmod	--	-w	x
+? 0
+O 
+T x	f	4555	1	41
+== chmod -w on dir 0755
++ d x
++ m x 0755
+$ chmod	--	-w	x
+? 0
+O 
+T x	d	555	1	
+== chmod =r on file 0755
++ f x A
++ m x 0755
+$ chmod	=r	x
+? 0
+O 
+T x	f	444	1	41
+== chmod =r on dir 1777
++ d x
++ m x 1777
+$ chmod	=r	x
+? 0
+O 
+T x	d	444	1	
+== chmod =r on file 7777
++ f x A
++ m x 7777
+$ chmod	=r	x
+? 0
+O 
+T x	f	444	1	41
+== chmod =rw on dir 0000
++ d x
++ m x 0000
+$ chmod	=rw	x
+? 0
+O 
+T x	d	644	1	
+== chmod =rw on file 0644
++ f x A
++ m x 0644
+$ chmod	=rw	x
+? 0
+O 
+T x	f	644	1	41
+== chmod =rw on file 7777
++ f x A
++ m x 7777
+$ chmod	=rw	x
+? 0
+O 
+T x	f	644	1	41
+== chmod u=rwx on file 4755
++ f x A
++ m x 4755
+$ chmod	u=rwx	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u=rwx on dir 6755
++ d x
++ m x 6755
+$ chmod	u=rwx	x
+? 0
+O 
+T x	d	6755	1	
+== chmod u=rwx on dir 1777
++ d x
++ m x 1777
+$ chmod	u=rwx	x
+? 0
+O 
+T x	d	1777	1	
+== chmod go= on dir 2755
++ d x
++ m x 2755
+$ chmod	go=	x
+? 0
+O 
+T x	d	2700	1	
+== chmod go= on dir 0755
++ d x
++ m x 0755
+$ chmod	go=	x
+? 0
+O 
+T x	d	700	1	
+== chmod go= on dir 6755
++ d x
++ m x 6755
+$ chmod	go=	x
+? 0
+O 
+T x	d	6700	1	
+== chmod go=u on dir 0000
++ d x
++ m x 0000
+$ chmod	go=u	x
+? 0
+O 
+T x	d	0	1	
+== chmod go=u on dir 6755
++ d x
++ m x 6755
+$ chmod	go=u	x
+? 0
+O 
+T x	d	6777	1	
+== chmod go=u on dir 0755
++ d x
++ m x 0755
+$ chmod	go=u	x
+? 0
+O 
+T x	d	777	1	
+== chmod g=u on file 0100
++ f x A
++ m x 0100
+$ chmod	g=u	x
+? 0
+O 
+T x	f	110	1	
+== chmod g=u on file 4755
++ f x A
++ m x 4755
+$ chmod	g=u	x
+? 0
+O 
+T x	f	4775	1	41
+== chmod g=u on file 0000
++ f x A
++ m x 0000
+$ chmod	g=u	x
+? 0
+O 
+T x	f	0	1	
+== chmod o=g on file 7777
++ f x A
++ m x 7777
+$ chmod	o=g	x
+? 0
+O 
+T x	f	6777	1	41
+== chmod o=g on file 4755
++ f x A
++ m x 4755
+$ chmod	o=g	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod o=g on file 0755
++ f x A
++ m x 0755
+$ chmod	o=g	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u=g on dir 0000
++ d x
++ m x 0000
+$ chmod	u=g	x
+? 0
+O 
+T x	d	0	1	
+== chmod u=g on file 0100
++ f x A
++ m x 0100
+$ chmod	u=g	x
+? 0
+O 
+T x	f	0	1	
+== chmod u=g on dir 1777
++ d x
++ m x 1777
+$ chmod	u=g	x
+? 0
+O 
+T x	d	1777	1	
+== chmod a=u on dir 6755
++ d x
++ m x 6755
+$ chmod	a=u	x
+? 0
+O 
+T x	d	6777	1	
+== chmod a=u on dir 0755
++ d x
++ m x 0755
+$ chmod	a=u	x
+? 0
+O 
+T x	d	777	1	
+== chmod a=u on file 7777
++ f x A
++ m x 7777
+$ chmod	a=u	x
+? 0
+O 
+T x	f	777	1	41
+== chmod a=rx,u+w on file 0100
++ f x A
++ m x 0100
+$ chmod	a=rx,u+w	x
+? 0
+O 
+T x	f	755	1	41
+== chmod a=rx,u+w on dir 0000
++ d x
++ m x 0000
+$ chmod	a=rx,u+w	x
+? 0
+O 
+T x	d	755	1	
+== chmod a=rx,u+w on file 0755
++ f x A
++ m x 0755
+$ chmod	a=rx,u+w	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u+s on file 0755
++ f x A
++ m x 0755
+$ chmod	u+s	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod u+s on dir 1777
++ d x
++ m x 1777
+$ chmod	u+s	x
+? 0
+O 
+T x	d	5777	1	
+== chmod u+s on dir 2755
++ d x
++ m x 2755
+$ chmod	u+s	x
+? 0
+O 
+T x	d	6755	1	
+== chmod g+s on file 0000
++ f x A
++ m x 0000
+$ chmod	g+s	x
+? 0
+O 
+T x	f	2000	1	
+== chmod g+s on dir 0755
++ d x
++ m x 0755
+$ chmod	g+s	x
+? 0
+O 
+T x	d	2755	1	
+== chmod g+s on file 7777
++ f x A
++ m x 7777
+$ chmod	g+s	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod o+t on dir 6755
++ d x
++ m x 6755
+$ chmod	o+t	x
+? 0
+O 
+T x	d	7755	1	
+== chmod o+t on dir 2755
++ d x
++ m x 2755
+$ chmod	o+t	x
+? 0
+O 
+T x	d	3755	1	
+== chmod o+t on file 0644
++ f x A
++ m x 0644
+$ chmod	o+t	x
+? 0
+O 
+T x	f	1644	1	41
+== chmod +t on file 0666
++ f x A
++ m x 0666
+$ chmod	+t	x
+? 0
+O 
+T x	f	1666	1	41
+== chmod +t on file 0755
++ f x A
++ m x 0755
+$ chmod	+t	x
+? 0
+O 
+T x	f	1755	1	41
+== chmod +t on dir 1777
++ d x
++ m x 1777
+$ chmod	+t	x
+? 0
+O 
+T x	d	1777	1	
+== chmod a+t on dir 0000
++ d x
++ m x 0000
+$ chmod	a+t	x
+? 0
+O 
+T x	d	1000	1	
+== chmod a+t on dir 0755
++ d x
++ m x 0755
+$ chmod	a+t	x
+? 0
+O 
+T x	d	1755	1	
+== chmod a+t on file 0666
++ f x A
++ m x 0666
+$ chmod	a+t	x
+? 0
+O 
+T x	f	1666	1	41
+== chmod u+t on file 7777
++ f x A
++ m x 7777
+$ chmod	u+t	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod u+t on dir 0755
++ d x
++ m x 0755
+$ chmod	u+t	x
+? 0
+O 
+T x	d	755	1	
+== chmod u+t on dir 0000
++ d x
++ m x 0000
+$ chmod	u+t	x
+? 0
+O 
+T x	d	0	1	
+== chmod u-s on dir 6755
++ d x
++ m x 6755
+$ chmod	u-s	x
+? 0
+O 
+T x	d	2755	1	
+== chmod u-s on dir 0000
++ d x
++ m x 0000
+$ chmod	u-s	x
+? 0
+O 
+T x	d	0	1	
+== chmod u-s on file 7777
++ f x A
++ m x 7777
+$ chmod	u-s	x
+? 0
+O 
+T x	f	3777	1	41
+== chmod g-s on file 0755
++ f x A
++ m x 0755
+$ chmod	g-s	x
+? 0
+O 
+T x	f	755	1	41
+== chmod g-s on file 7777
++ f x A
++ m x 7777
+$ chmod	g-s	x
+? 0
+O 
+T x	f	5777	1	41
+== chmod g-s on file 0100
++ f x A
++ m x 0100
+$ chmod	g-s	x
+? 0
+O 
+T x	f	100	1	
+== chmod o-t on dir 6755
++ d x
++ m x 6755
+$ chmod	o-t	x
+? 0
+O 
+T x	d	6755	1	
+== chmod o-t on file 0666
++ f x A
++ m x 0666
+$ chmod	o-t	x
+? 0
+O 
+T x	f	666	1	41
+== chmod o-t on file 0755
++ f x A
++ m x 0755
+$ chmod	o-t	x
+? 0
+O 
+T x	f	755	1	41
+== chmod +s on file 0644
++ f x A
++ m x 0644
+$ chmod	+s	x
+? 0
+O 
+T x	f	6644	1	41
+== chmod +s on file 0100
++ f x A
++ m x 0100
+$ chmod	+s	x
+? 0
+O 
+T x	f	6100	1	
+== chmod +s on dir 0000
++ d x
++ m x 0000
+$ chmod	+s	x
+? 0
+O 
+T x	d	6000	1	
+== chmod =s on file 0666
++ f x A
++ m x 0666
+$ chmod	=s	x
+? 0
+O 
+T x	f	6000	1	
+== chmod =s on dir 6755
++ d x
++ m x 6755
+$ chmod	=s	x
+? 0
+O 
+T x	d	6000	1	
+== chmod =s on file 0100
++ f x A
++ m x 0100
+$ chmod	=s	x
+? 0
+O 
+T x	f	6000	1	
+== chmod u=s on file 7777
++ f x A
++ m x 7777
+$ chmod	u=s	x
+? 0
+O 
+T x	f	7077	1	
+== chmod u=s on dir 2755
++ d x
++ m x 2755
+$ chmod	u=s	x
+? 0
+O 
+T x	d	6055	1	
+== chmod u=s on dir 0755
++ d x
++ m x 0755
+$ chmod	u=s	x
+? 0
+O 
+T x	d	4055	1	
+== chmod a= on file 0644
++ f x A
++ m x 0644
+$ chmod	a=	x
+? 0
+O 
+T x	f	0	1	
+== chmod a= on dir 6755
++ d x
++ m x 6755
+$ chmod	a=	x
+? 0
+O 
+T x	d	6000	1	
+== chmod a= on dir 0755
++ d x
++ m x 0755
+$ chmod	a=	x
+? 0
+O 
+T x	d	0	1	
+== chmod a+X on file 0000
++ f x A
++ m x 0000
+$ chmod	a+X	x
+? 0
+O 
+T x	f	0	1	
+== chmod a+X on dir 0000
++ d x
++ m x 0000
+$ chmod	a+X	x
+? 0
+O 
+T x	d	111	1	
+== chmod a+X on file 0755
++ f x A
++ m x 0755
+$ chmod	a+X	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u+X on dir 6755
++ d x
++ m x 6755
+$ chmod	u+X	x
+? 0
+O 
+T x	d	6755	1	
+== chmod u+X on file 0644
++ f x A
++ m x 0644
+$ chmod	u+X	x
+? 0
+O 
+T x	f	644	1	41
+== chmod u+X on file 4755
++ f x A
++ m x 4755
+$ chmod	u+X	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod +X on file 0100
++ f x A
++ m x 0100
+$ chmod	+X	x
+? 0
+O 
+T x	f	111	1	
+== chmod +X on file 0000
++ f x A
++ m x 0000
+$ chmod	+X	x
+? 0
+O 
+T x	f	0	1	
+== chmod +X on file 4755
++ f x A
++ m x 4755
+$ chmod	+X	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod go-w on dir 2755
++ d x
++ m x 2755
+$ chmod	go-w	x
+? 0
+O 
+T x	d	2755	1	
+== chmod go-w on file 7777
++ f x A
++ m x 7777
+$ chmod	go-w	x
+? 0
+O 
+T x	f	7755	1	41
+== chmod go-w on dir 6755
++ d x
++ m x 6755
+$ chmod	go-w	x
+? 0
+O 
+T x	d	6755	1	
+== chmod ug+rx,o-rwx on file 0755
++ f x A
++ m x 0755
+$ chmod	ug+rx,o-rwx	x
+? 0
+O 
+T x	f	750	1	41
+== chmod ug+rx,o-rwx on file 0000
++ f x A
++ m x 0000
+$ chmod	ug+rx,o-rwx	x
+? 0
+O 
+T x	f	550	1	41
+== chmod ug+rx,o-rwx on dir 6755
++ d x
++ m x 6755
+$ chmod	ug+rx,o-rwx	x
+? 0
+O 
+T x	d	6750	1	
+== chmod u+rwx,g+rx,o+r on dir 2755
++ d x
++ m x 2755
+$ chmod	u+rwx,g+rx,o+r	x
+? 0
+O 
+T x	d	2755	1	
+== chmod u+rwx,g+rx,o+r on dir 1777
++ d x
++ m x 1777
+$ chmod	u+rwx,g+rx,o+r	x
+? 0
+O 
+T x	d	1777	1	
+== chmod u+rwx,g+rx,o+r on file 0100
++ f x A
++ m x 0100
+$ chmod	u+rwx,g+rx,o+r	x
+? 0
+O 
+T x	f	754	1	41
+== chmod a=rw,a-w on file 0000
++ f x A
++ m x 0000
+$ chmod	a=rw,a-w	x
+? 0
+O 
+T x	f	444	1	41
+== chmod a=rw,a-w on dir 2755
++ d x
++ m x 2755
+$ chmod	a=rw,a-w	x
+? 0
+O 
+T x	d	2444	1	
+== chmod a=rw,a-w on dir 1777
++ d x
++ m x 1777
+$ chmod	a=rw,a-w	x
+? 0
+O 
+T x	d	444	1	
+== chmod u=rwx,u-w on file 0100
++ f x A
++ m x 0100
+$ chmod	u=rwx,u-w	x
+? 0
+O 
+T x	f	500	1	41
+== chmod u=rwx,u-w on dir 2755
++ d x
++ m x 2755
+$ chmod	u=rwx,u-w	x
+? 0
+O 
+T x	d	2555	1	
+== chmod u=rwx,u-w on dir 0755
++ d x
++ m x 0755
+$ chmod	u=rwx,u-w	x
+? 0
+O 
+T x	d	555	1	
+== chmod u+w,u-w on file 0666
++ f x A
++ m x 0666
+$ chmod	u+w,u-w	x
+? 0
+O 
+T x	f	466	1	41
+== chmod u+w,u-w on dir 2755
++ d x
++ m x 2755
+$ chmod	u+w,u-w	x
+? 0
+O 
+T x	d	2555	1	
+== chmod u+w,u-w on file 4755
++ f x A
++ m x 4755
+$ chmod	u+w,u-w	x
+? 0
+O 
+T x	f	4555	1	41
+== chmod uo+x on file 0000
++ f x A
++ m x 0000
+$ chmod	uo+x	x
+? 0
+O 
+T x	f	101	1	
+== chmod uo+x on file 0755
++ f x A
++ m x 0755
+$ chmod	uo+x	x
+? 0
+O 
+T x	f	755	1	41
+== chmod uo+x on file 7777
++ f x A
++ m x 7777
+$ chmod	uo+x	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod gu+x on file 0000
++ f x A
++ m x 0000
+$ chmod	gu+x	x
+? 0
+O 
+T x	f	110	1	
+== chmod gu+x on file 4755
++ f x A
++ m x 4755
+$ chmod	gu+x	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod gu+x on file 0666
++ f x A
++ m x 0666
+$ chmod	gu+x	x
+? 0
+O 
+T x	f	776	1	41
+== chmod ugo+x on file 0644
++ f x A
++ m x 0644
+$ chmod	ugo+x	x
+? 0
+O 
+T x	f	755	1	41
+== chmod ugo+x on dir 6755
++ d x
++ m x 6755
+$ chmod	ugo+x	x
+? 0
+O 
+T x	d	6755	1	
+== chmod ugo+x on dir 0000
++ d x
++ m x 0000
+$ chmod	ugo+x	x
+? 0
+O 
+T x	d	111	1	
+== chmod ugoa+x on file 0000
++ f x A
++ m x 0000
+$ chmod	ugoa+x	x
+? 0
+O 
+T x	f	111	1	
+== chmod ugoa+x on file 0100
++ f x A
++ m x 0100
+$ chmod	ugoa+x	x
+? 0
+O 
+T x	f	111	1	
+== chmod ugoa+x on file 0666
++ f x A
++ m x 0666
+$ chmod	ugoa+x	x
+? 0
+O 
+T x	f	777	1	41
+== chmod a+r-w on file 0644
++ f x A
++ m x 0644
+$ chmod	a+r-w	x
+? 0
+O 
+T x	f	444	1	41
+== chmod a+r-w on file 0000
++ f x A
++ m x 0000
+$ chmod	a+r-w	x
+? 0
+O 
+T x	f	444	1	41
+== chmod a+r-w on dir 2755
++ d x
++ m x 2755
+$ chmod	a+r-w	x
+? 0
+O 
+T x	d	2555	1	
+== chmod u+r-w+x on dir 1777
++ d x
++ m x 1777
+$ chmod	u+r-w+x	x
+? 0
+O 
+T x	d	1577	1	
+== chmod u+r-w+x on dir 0755
++ d x
++ m x 0755
+$ chmod	u+r-w+x	x
+? 0
+O 
+T x	d	555	1	
+== chmod u+r-w+x on dir 0000
++ d x
++ m x 0000
+$ chmod	u+r-w+x	x
+? 0
+O 
+T x	d	500	1	
+== chmod g=rwx,g-x on dir 0000
++ d x
++ m x 0000
+$ chmod	g=rwx,g-x	x
+? 0
+O 
+T x	d	60	1	
+== chmod g=rwx,g-x on dir 0755
++ d x
++ m x 0755
+$ chmod	g=rwx,g-x	x
+? 0
+O 
+T x	d	765	1	
+== chmod g=rwx,g-x on file 0000
++ f x A
++ m x 0000
+$ chmod	g=rwx,g-x	x
+? 0
+O 
+T x	f	60	1	
+== chmod u= on file 7777
++ f x A
++ m x 7777
+$ chmod	u=	x
+? 0
+O 
+T x	f	3077	1	
+== chmod u= on dir 1777
++ d x
++ m x 1777
+$ chmod	u=	x
+? 0
+O 
+T x	d	1077	1	
+== chmod u= on dir 0000
++ d x
++ m x 0000
+$ chmod	u=	x
+? 0
+O 
+T x	d	0	1	
+== chmod o= on file 0666
++ f x A
++ m x 0666
+$ chmod	o=	x
+? 0
+O 
+T x	f	660	1	41
+== chmod o= on file 7777
++ f x A
++ m x 7777
+$ chmod	o=	x
+? 0
+O 
+T x	f	6770	1	41
+== chmod o= on file 0644
++ f x A
++ m x 0644
+$ chmod	o=	x
+? 0
+O 
+T x	f	640	1	41
+== chmod g= on dir 6755
++ d x
++ m x 6755
+$ chmod	g=	x
+? 0
+O 
+T x	d	6705	1	
+== chmod g= on file 0666
++ f x A
++ m x 0666
+$ chmod	g=	x
+? 0
+O 
+T x	f	606	1	41
+== chmod g= on dir 1777
++ d x
++ m x 1777
+$ chmod	g=	x
+? 0
+O 
+T x	d	1707	1	
+== chmod a=,u+r on dir 2755
++ d x
++ m x 2755
+$ chmod	a=,u+r	x
+? 0
+O 
+T x	d	2400	1	
+== chmod a=,u+r on file 7777
++ f x A
++ m x 7777
+$ chmod	a=,u+r	x
+? 0
+O 
+T x	f	400	1	41
+== chmod a=,u+r on file 0666
++ f x A
++ m x 0666
+$ chmod	a=,u+r	x
+? 0
+O 
+T x	f	400	1	41
+== chmod u+ on dir 2755
++ d x
++ m x 2755
+$ chmod	u+	x
+? 0
+O 
+T x	d	2755	1	
+== chmod u+ on file 0755
++ f x A
++ m x 0755
+$ chmod	u+	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u+ on dir 6755
++ d x
++ m x 6755
+$ chmod	u+	x
+? 0
+O 
+T x	d	6755	1	
+== chmod u- on file 0666
++ f x A
++ m x 0666
+$ chmod	u-	x
+? 0
+O 
+T x	f	666	1	41
+== chmod u- on dir 2755
++ d x
++ m x 2755
+$ chmod	u-	x
+? 0
+O 
+T x	d	2755	1	
+== chmod u- on file 0644
++ f x A
++ m x 0644
+$ chmod	u-	x
+? 0
+O 
+T x	f	644	1	41
+== chmod u=,g= on file 4755
++ f x A
++ m x 4755
+$ chmod	u=,g=	x
+? 0
+O 
+T x	f	5	1	
+== chmod u=,g= on file 0755
++ f x A
++ m x 0755
+$ chmod	u=,g=	x
+? 0
+O 
+T x	f	5	1	
+== chmod u=,g= on file 7777
++ f x A
++ m x 7777
+$ chmod	u=,g=	x
+? 0
+O 
+T x	f	1007	1	
+== chmod + on dir 6755
++ d x
++ m x 6755
+$ chmod	+	x
+? 0
+O 
+T x	d	6755	1	
+== chmod + on file 0000
++ f x A
++ m x 0000
+$ chmod	+	x
+? 0
+O 
+T x	f	0	1	
+== chmod + on file 0755
++ f x A
++ m x 0755
+$ chmod	+	x
+? 0
+O 
+T x	f	755	1	41
+== chmod - on dir 0755
++ d x
++ m x 0755
+$ chmod	--	-	x
+? 0
+O 
+T x	d	755	1	
+== chmod - on dir 0000
++ d x
++ m x 0000
+$ chmod	--	-	x
+? 0
+O 
+T x	d	0	1	
+== chmod - on file 0644
++ f x A
++ m x 0644
+$ chmod	--	-	x
+? 0
+O 
+T x	f	644	1	41
+== chmod = on file 0755
++ f x A
++ m x 0755
+$ chmod	=	x
+? 0
+O 
+T x	f	0	1	
+== chmod = on file 0644
++ f x A
++ m x 0644
+$ chmod	=	x
+? 0
+O 
+T x	f	0	1	
+== chmod = on dir 0000
++ d x
++ m x 0000
+$ chmod	=	x
+? 0
+O 
+T x	d	0	1	
+== chmod u on file 0000
++ f x A
++ m x 0000
+$ chmod	u	x
+? 1
+O 
+T x	f	0	1	
+== chmod u on dir 1777
++ d x
++ m x 1777
+$ chmod	u	x
+? 1
+O 
+T x	d	1777	1	
+== chmod u on file 0755
++ f x A
++ m x 0755
+$ chmod	u	x
+? 1
+O 
+T x	f	755	1	41
+== chmod go on dir 0755
++ d x
++ m x 0755
+$ chmod	go	x
+? 1
+O 
+T x	d	755	1	
+== chmod go on dir 0000
++ d x
++ m x 0000
+$ chmod	go	x
+? 1
+O 
+T x	d	0	1	
+== chmod go on file 0644
++ f x A
++ m x 0644
+$ chmod	go	x
+? 1
+O 
+T x	f	644	1	41
+== chmod 644, on file 0755
++ f x A
++ m x 0755
+$ chmod	644,	x
+? 1
+O 
+T x	f	755	1	41
+== chmod 644, on file 4755
++ f x A
++ m x 4755
+$ chmod	644,	x
+? 1
+O 
+T x	f	4755	1	41
+== chmod 644, on dir 0000
++ d x
++ m x 0000
+$ chmod	644,	x
+? 1
+O 
+T x	d	0	1	
+== chmod a+x, on dir 2755
++ d x
++ m x 2755
+$ chmod	a+x,	x
+? 1
+O 
+T x	d	2755	1	
+== chmod a+x, on file 0000
++ f x A
++ m x 0000
+$ chmod	a+x,	x
+? 1
+O 
+T x	f	0	1	
+== chmod a+x, on file 0100
++ f x A
++ m x 0100
+$ chmod	a+x,	x
+? 1
+O 
+T x	f	100	1	
+== chmod ,a+x on dir 0755
++ d x
++ m x 0755
+$ chmod	,a+x	x
+? 1
+O 
+T x	d	755	1	
+== chmod ,a+x on dir 0000
++ d x
++ m x 0000
+$ chmod	,a+x	x
+? 1
+O 
+T x	d	0	1	
+== chmod ,a+x on file 7777
++ f x A
++ m x 7777
+$ chmod	,a+x	x
+? 1
+O 
+T x	f	7777	1	41
+== chmod u+x,,g+x on dir 6755
++ d x
++ m x 6755
+$ chmod	u+x,,g+x	x
+? 1
+O 
+T x	d	6755	1	
+== chmod u+x,,g+x on file 0755
++ f x A
++ m x 0755
+$ chmod	u+x,,g+x	x
+? 1
+O 
+T x	f	755	1	41
+== chmod u+x,,g+x on file 0666
++ f x A
++ m x 0666
+$ chmod	u+x,,g+x	x
+? 1
+O 
+T x	f	666	1	41
+== chmod u%x on dir 6755
++ d x
++ m x 6755
+$ chmod	u%x	x
+? 1
+O 
+T x	d	6755	1	
+== chmod u%x on file 7777
++ f x A
++ m x 7777
+$ chmod	u%x	x
+? 1
+O 
+T x	f	7777	1	41
+== chmod u%x on file 0666
++ f x A
++ m x 0666
+$ chmod	u%x	x
+? 1
+O 
+T x	f	666	1	41
+== chmod u+y on dir 6755
++ d x
++ m x 6755
+$ chmod	u+y	x
+? 1
+O 
+T x	d	6755	1	
+== chmod u+y on file 0100
++ f x A
++ m x 0100
+$ chmod	u+y	x
+? 1
+O 
+T x	f	100	1	
+== chmod u+y on file 0755
++ f x A
++ m x 0755
+$ chmod	u+y	x
+? 1
+O 
+T x	f	755	1	41
+== chmod uz+x on file 0000
++ f x A
++ m x 0000
+$ chmod	uz+x	x
+? 1
+O 
+T x	f	0	1	
+== chmod uz+x on file 0755
++ f x A
++ m x 0755
+$ chmod	uz+x	x
+? 1
+O 
+T x	f	755	1	41
+== chmod uz+x on dir 0755
++ d x
++ m x 0755
+$ chmod	uz+x	x
+? 1
+O 
+T x	d	755	1	
+== chmod u+rr on file 7777
++ f x A
++ m x 7777
+$ chmod	u+rr	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod u+rr on file 0100
++ f x A
++ m x 0100
+$ chmod	u+rr	x
+? 0
+O 
+T x	f	500	1	41
+== chmod u+rr on dir 6755
++ d x
++ m x 6755
+$ chmod	u+rr	x
+? 0
+O 
+T x	d	6755	1	
+== chmod u+rwxrwx on file 7777
++ f x A
++ m x 7777
+$ chmod	u+rwxrwx	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod u+rwxrwx on file 0000
++ f x A
++ m x 0000
+$ chmod	u+rwxrwx	x
+? 0
+O 
+T x	f	700	1	41
+== chmod u+rwxrwx on dir 1777
++ d x
++ m x 1777
+$ chmod	u+rwxrwx	x
+? 0
+O 
+T x	d	1777	1	
+== chmod u=u on file 0644
++ f x A
++ m x 0644
+$ chmod	u=u	x
+? 0
+O 
+T x	f	644	1	41
+== chmod u=u on file 4755
++ f x A
++ m x 4755
+$ chmod	u=u	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u=u on dir 1777
++ d x
++ m x 1777
+$ chmod	u=u	x
+? 0
+O 
+T x	d	1777	1	
+== chmod u+u on dir 0755
++ d x
++ m x 0755
+$ chmod	u+u	x
+? 0
+O 
+T x	d	755	1	
+== chmod u+u on file 0000
++ f x A
++ m x 0000
+$ chmod	u+u	x
+? 0
+O 
+T x	f	0	1	
+== chmod u+u on dir 1777
++ d x
++ m x 1777
+$ chmod	u+u	x
+? 0
+O 
+T x	d	1777	1	
+== chmod o+g on file 0644
++ f x A
++ m x 0644
+$ chmod	o+g	x
+? 0
+O 
+T x	f	644	1	41
+== chmod o+g on dir 1777
++ d x
++ m x 1777
+$ chmod	o+g	x
+? 0
+O 
+T x	d	1777	1	
+== chmod o+g on file 0100
++ f x A
++ m x 0100
+$ chmod	o+g	x
+? 0
+O 
+T x	f	100	1	
+== chmod u+o on file 0666
++ f x A
++ m x 0666
+$ chmod	u+o	x
+? 0
+O 
+T x	f	666	1	41
+== chmod u+o on file 0755
++ f x A
++ m x 0755
+$ chmod	u+o	x
+? 0
+O 
+T x	f	755	1	41
+== chmod u+o on file 0100
++ f x A
++ m x 0100
+$ chmod	u+o	x
+? 0
+O 
+T x	f	100	1	
+== chmod a-u on dir 1777
++ d x
++ m x 1777
+$ chmod	a-u	x
+? 0
+O 
+T x	d	1000	1	
+== chmod a-u on dir 0755
++ d x
++ m x 0755
+$ chmod	a-u	x
+? 0
+O 
+T x	d	0	1	
+== chmod a-u on file 0000
++ f x A
++ m x 0000
+$ chmod	a-u	x
+? 0
+O 
+T x	f	0	1	
+== chmod g-g on dir 0755
++ d x
++ m x 0755
+$ chmod	g-g	x
+? 0
+O 
+T x	d	705	1	
+== chmod g-g on file 4755
++ f x A
++ m x 4755
+$ chmod	g-g	x
+? 0
+O 
+T x	f	4705	1	41
+== chmod g-g on dir 1777
++ d x
++ m x 1777
+$ chmod	g-g	x
+? 0
+O 
+T x	d	1707	1	
+== chmod 4755 on dir 1777
++ d x
++ m x 1777
+$ chmod	4755	x
+? 0
+O 
+T x	d	4755	1	
+== chmod 4755 on file 7777
++ f x A
++ m x 7777
+$ chmod	4755	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod 4755 on dir 0755
++ d x
++ m x 0755
+$ chmod	4755	x
+? 0
+O 
+T x	d	4755	1	
+== chmod 2755 on file 0666
++ f x A
++ m x 0666
+$ chmod	2755	x
+? 0
+O 
+T x	f	2755	1	41
+== chmod 2755 on file 4755
++ f x A
++ m x 4755
+$ chmod	2755	x
+? 0
+O 
+T x	f	2755	1	41
+== chmod 2755 on dir 0000
++ d x
++ m x 0000
+$ chmod	2755	x
+? 0
+O 
+T x	d	2755	1	
+== chmod 1777 on file 4755
++ f x A
++ m x 4755
+$ chmod	1777	x
+? 0
+O 
+T x	f	1777	1	41
+== chmod 1777 on file 7777
++ f x A
++ m x 7777
+$ chmod	1777	x
+? 0
+O 
+T x	f	1777	1	41
+== chmod 1777 on dir 2755
++ d x
++ m x 2755
+$ chmod	1777	x
+? 0
+O 
+T x	d	3777	1	
+== chmod 6755 on file 7777
++ f x A
++ m x 7777
+$ chmod	6755	x
+? 0
+O 
+T x	f	6755	1	41
+== chmod 6755 on file 4755
++ f x A
++ m x 4755
+$ chmod	6755	x
+? 0
+O 
+T x	f	6755	1	41
+== chmod 6755 on file 0666
++ f x A
++ m x 0666
+$ chmod	6755	x
+? 0
+O 
+T x	f	6755	1	41
+== chmod 7000 on dir 1777
++ d x
++ m x 1777
+$ chmod	7000	x
+? 0
+O 
+T x	d	7000	1	
+== chmod 7000 on dir 6755
++ d x
++ m x 6755
+$ chmod	7000	x
+? 0
+O 
+T x	d	7000	1	
+== chmod 7000 on dir 0755
++ d x
++ m x 0755
+$ chmod	7000	x
+? 0
+O 
+T x	d	7000	1	
+== chmod u=rwxs on file 7777
++ f x A
++ m x 7777
+$ chmod	u=rwxs	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod u=rwxs on file 0644
++ f x A
++ m x 0644
+$ chmod	u=rwxs	x
+? 0
+O 
+T x	f	4744	1	41
+== chmod u=rwxs on file 0666
++ f x A
++ m x 0666
+$ chmod	u=rwxs	x
+? 0
+O 
+T x	f	4766	1	41
+== chmod g=rxs on file 0100
++ f x A
++ m x 0100
+$ chmod	g=rxs	x
+? 0
+O 
+T x	f	2150	1	
+== chmod g=rxs on dir 6755
++ d x
++ m x 6755
+$ chmod	g=rxs	x
+? 0
+O 
+T x	d	6755	1	
+== chmod g=rxs on file 7777
++ f x A
++ m x 7777
+$ chmod	g=rxs	x
+? 0
+O 
+T x	f	7757	1	41
+== chmod a=rwxt on file 4755
++ f x A
++ m x 4755
+$ chmod	a=rwxt	x
+? 0
+O 
+T x	f	1777	1	41
+== chmod a=rwxt on dir 0000
++ d x
++ m x 0000
+$ chmod	a=rwxt	x
+? 0
+O 
+T x	d	1777	1	
+== chmod a=rwxt on dir 0755
++ d x
++ m x 0755
+$ chmod	a=rwxt	x
+? 0
+O 
+T x	d	1777	1	
+== chmod o=rwxt on dir 6755
++ d x
++ m x 6755
+$ chmod	o=rwxt	x
+? 0
+O 
+T x	d	7757	1	
+== chmod o=rwxt on dir 0755
++ d x
++ m x 0755
+$ chmod	o=rwxt	x
+? 0
+O 
+T x	d	1757	1	
+== chmod o=rwxt on file 0666
++ f x A
++ m x 0666
+$ chmod	o=rwxt	x
+? 0
+O 
+T x	f	1667	1	41
+== chmod u+s,g-s on file 0755
++ f x A
++ m x 0755
+$ chmod	u+s,g-s	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod u+s,g-s on file 4755
++ f x A
++ m x 4755
+$ chmod	u+s,g-s	x
+? 0
+O 
+T x	f	4755	1	41
+== chmod u+s,g-s on file 7777
++ f x A
++ m x 7777
+$ chmod	u+s,g-s	x
+? 0
+O 
+T x	f	5777	1	41
+== chmod uga+rwx on file 4755
++ f x A
++ m x 4755
+$ chmod	uga+rwx	x
+? 0
+O 
+T x	f	4777	1	41
+== chmod uga+rwx on dir 6755
++ d x
++ m x 6755
+$ chmod	uga+rwx	x
+? 0
+O 
+T x	d	6777	1	
+== chmod uga+rwx on file 7777
++ f x A
++ m x 7777
+$ chmod	uga+rwx	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod a+rwx-rwx on dir 0755
++ d x
++ m x 0755
+$ chmod	a+rwx-rwx	x
+? 0
+O 
+T x	d	0	1	
+== chmod a+rwx-rwx on file 4755
++ f x A
++ m x 4755
+$ chmod	a+rwx-rwx	x
+? 0
+O 
+T x	f	4000	1	
+== chmod a+rwx-rwx on dir 6755
++ d x
++ m x 6755
+$ chmod	a+rwx-rwx	x
+? 0
+O 
+T x	d	6000	1	
+== chmod a=rwx-w on dir 0000
++ d x
++ m x 0000
+$ chmod	a=rwx-w	x
+? 0
+O 
+T x	d	555	1	
+== chmod a=rwx-w on file 7777
++ f x A
++ m x 7777
+$ chmod	a=rwx-w	x
+? 0
+O 
+T x	f	555	1	41
+== chmod a=rwx-w on file 0644
++ f x A
++ m x 0644
+$ chmod	a=rwx-w	x
+? 0
+O 
+T x	f	555	1	41
+== chmod 0x1 on dir 6755
++ d x
++ m x 6755
+$ chmod	0x1	x
+? 1
+O 
+T x	d	6755	1	
+== chmod 0x1 on file 0666
++ f x A
++ m x 0666
+$ chmod	0x1	x
+? 1
+O 
+T x	f	666	1	41
+== chmod 0x1 on dir 0755
++ d x
++ m x 0755
+$ chmod	0x1	x
+? 1
+O 
+T x	d	755	1	
+== chmod 08 on file 0666
++ f x A
++ m x 0666
+$ chmod	08	x
+? 1
+O 
+T x	f	666	1	41
+== chmod 08 on file 0755
++ f x A
++ m x 0755
+$ chmod	08	x
+? 1
+O 
+T x	f	755	1	41
+== chmod 08 on file 7777
++ f x A
++ m x 7777
+$ chmod	08	x
+? 1
+O 
+T x	f	7777	1	41
+== chmod 99999 on dir 2755
++ d x
++ m x 2755
+$ chmod	99999	x
+? 1
+O 
+T x	d	2755	1	
+== chmod 99999 on file 4755
++ f x A
++ m x 4755
+$ chmod	99999	x
+? 1
+O 
+T x	f	4755	1	41
+== chmod 99999 on dir 6755
++ d x
++ m x 6755
+$ chmod	99999	x
+? 1
+O 
+T x	d	6755	1	
+== chmod 10000 on file 0000
++ f x A
++ m x 0000
+$ chmod	10000	x
+? 1
+O 
+T x	f	0	1	
+== chmod 10000 on dir 2755
++ d x
++ m x 2755
+$ chmod	10000	x
+? 1
+O 
+T x	d	2755	1	
+== chmod 10000 on dir 0755
++ d x
++ m x 0755
+$ chmod	10000	x
+? 1
+O 
+T x	d	755	1	
+== chmod 7777777 on file 0755
++ f x A
++ m x 0755
+$ chmod	7777777	x
+? 1
+O 
+T x	f	755	1	41
+== chmod 7777777 on dir 2755
++ d x
++ m x 2755
+$ chmod	7777777	x
+? 1
+O 
+T x	d	2755	1	
+== chmod 7777777 on dir 6755
++ d x
++ m x 6755
+$ chmod	7777777	x
+? 1
+O 
+T x	d	6755	1	
+== chmod 0644 on dir 2755
++ d x
++ m x 2755
+$ chmod	0644	x
+? 0
+O 
+T x	d	2644	1	
+== chmod 0644 on file 0755
++ f x A
++ m x 0755
+$ chmod	0644	x
+? 0
+O 
+T x	f	644	1	41
+== chmod 0644 on file 0000
++ f x A
++ m x 0000
+$ chmod	0644	x
+? 0
+O 
+T x	f	644	1	41
+== chmod 00000 on file 0000
++ f x A
++ m x 0000
+$ chmod	00000	x
+? 0
+O 
+T x	f	0	1	
+== chmod 00000 on file 7777
++ f x A
++ m x 7777
+$ chmod	00000	x
+? 0
+O 
+T x	f	0	1	
+== chmod 00000 on file 0644
++ f x A
++ m x 0644
+$ chmod	00000	x
+? 0
+O 
+T x	f	0	1	
+== chmod 007777 on file 0000
++ f x A
++ m x 0000
+$ chmod	007777	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod 007777 on dir 0000
++ d x
++ m x 0000
+$ chmod	007777	x
+? 0
+O 
+T x	d	7777	1	
+== chmod 007777 on dir 6755
++ d x
++ m x 6755
+$ chmod	007777	x
+? 0
+O 
+T x	d	7777	1	
+== chmod u=rw,g=r,o=r on file 0666
++ f x A
++ m x 0666
+$ chmod	u=rw,g=r,o=r	x
+? 0
+O 
+T x	f	644	1	41
+== chmod u=rw,g=r,o=r on file 0000
++ f x A
++ m x 0000
+$ chmod	u=rw,g=r,o=r	x
+? 0
+O 
+T x	f	644	1	41
+== chmod u=rw,g=r,o=r on dir 0000
++ d x
++ m x 0000
+$ chmod	u=rw,g=r,o=r	x
+? 0
+O 
+T x	d	644	1	
+== chmod ug=rw on dir 0000
++ d x
++ m x 0000
+$ chmod	ug=rw	x
+? 0
+O 
+T x	d	660	1	
+== chmod ug=rw on dir 6755
++ d x
++ m x 6755
+$ chmod	ug=rw	x
+? 0
+O 
+T x	d	6665	1	
+== chmod ug=rw on dir 0755
++ d x
++ m x 0755
+$ chmod	ug=rw	x
+? 0
+O 
+T x	d	665	1	
+== chmod a= on file 0000
++ f x A
++ m x 0000
+$ chmod	a=	x
+? 0
+O 
+T x	f	0	1	
+== chmod a= on dir 1777
++ d x
++ m x 1777
+$ chmod	a=	x
+? 0
+O 
+T x	d	0	1	
+== chmod a= on file 0666
++ f x A
++ m x 0666
+$ chmod	a=	x
+? 0
+O 
+T x	f	0	1	
+== chmod o-rwx on file 0000
++ f x A
++ m x 0000
+$ chmod	o-rwx	x
+? 0
+O 
+T x	f	0	1	
+== chmod o-rwx on file 0644
++ f x A
++ m x 0644
+$ chmod	o-rwx	x
+? 0
+O 
+T x	f	640	1	41
+== chmod o-rwx on file 0666
++ f x A
++ m x 0666
+$ chmod	o-rwx	x
+? 0
+O 
+T x	f	660	1	41
+== chmod go+rx,u+w on file 7777
++ f x A
++ m x 7777
+$ chmod	go+rx,u+w	x
+? 0
+O 
+T x	f	7777	1	41
+== chmod go+rx,u+w on file 0666
++ f x A
++ m x 0666
+$ chmod	go+rx,u+w	x
+? 0
+O 
+T x	f	677	1	41
+== chmod go+rx,u+w on file 0755
++ f x A
++ m x 0755
+$ chmod	go+rx,u+w	x
+? 0
+O 
+T x	f	755	1	41
+== chmod -R 755 tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	755	d
+? 0
+O 
+T d	d	755	1	
+T d/a	f	755	1	41
+T d/e	d	755	1	
+T d/e/b	f	755	1	42
+T d/f	d	755	1	
+T d/l	l	-	1	61
+== chmod -R u+x tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	u+x	d
+? 0
+O 
+T d	d	700	1	
+T d/a	f	744	1	41
+T d/e	d	755	1	
+T d/e/b	f	755	1	42
+T d/f	d	755	1	
+T d/l	l	-	1	61
+== chmod -R a-w tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	a-w	d
+? 0
+O 
+T d	d	500	1	
+T d/a	f	444	1	41
+T d/e	d	555	1	
+T d/e/b	f	555	1	42
+T d/f	d	555	1	
+T d/l	l	-	1	61
+== chmod -R go-rwx tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	go-rwx	d
+? 0
+O 
+T d	d	700	1	
+T d/a	f	600	1	41
+T d/e	d	700	1	
+T d/e/b	f	700	1	42
+T d/f	d	700	1	
+T d/l	l	-	1	61
+== chmod -R u=rwx,go=rx tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	u=rwx,go=rx	d
+? 0
+O 
+T d	d	755	1	
+T d/a	f	755	1	41
+T d/e	d	755	1	
+T d/e/b	f	755	1	42
+T d/f	d	755	1	
+T d/l	l	-	1	61
+== chmod -R a+X tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	a+X	d
+? 0
+O 
+T d	d	711	1	
+T d/a	f	644	1	41
+T d/e	d	755	1	
+T d/e/b	f	755	1	42
+T d/f	d	755	1	
+T d/l	l	-	1	61
+== chmod -R u+s tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	u+s	d
+? 0
+O 
+T d	d	4700	1	
+T d/a	f	4644	1	41
+T d/e	d	4755	1	
+T d/e/b	f	4755	1	42
+T d/f	d	4755	1	
+T d/l	l	-	1	61
+== chmod -R 0 tree
++ d d
++ m d 0700
++ f d/a A
++ m d/a 0644
++ d d/e
++ f d/e/b B
++ m d/e/b 0755
++ l d/l a
++ d d/f
+$ chmod	-R	0	d
+? 1
+O 
+T d	d	0	1	
+== chmod -R through a link on the command line
++ d d
++ f d/a A
++ l ld d
+$ chmod	-R	700	ld
+? 0
+O 
+T d	d	700	1	
+T d/a	f	700	1	41
+T ld	l	-	1	64
+== chmod on a link changes the file
++ f a A
++ l l a
+$ chmod	600	l
+? 0
+O 
+T a	f	600	1	41
+T l	l	-	1	61
+== chmod several
++ f a A
++ f b B
+$ chmod	600	a	b
+? 0
+O 
+T a	f	600	1	41
+T b	f	600	1	42
+== chmod one missing
++ f a A
++ f b B
+$ chmod	600	a	nosuch	b
+? 1
+O 
+T a	f	600	1	41
+T b	f	600	1	42
+== chmod -f one missing
++ f a A
++ f b B
+$ chmod	-f	600	nosuch	b
+? 1
+O 
+T a	f	644	1	41
+T b	f	600	1	42
+== chmod -v retained
++ f a A
++ m a 0644
+$ chmod	-v	644	a
+? 0
+O 6d6f6465206f66202761272072657461696e65642061732030363434202872772d722d2d722d2d290a
+T a	f	644	1	41
+== chmod -v changed
++ f a A
++ m a 0644
+$ chmod	-v	600	a
+? 0
+O 6d6f6465206f6620276127206368616e6765642066726f6d2030363434202872772d722d2d722d2d2920746f2030363030202872772d2d2d2d2d2d2d290a
+T a	f	600	1	41
+== chmod -c retained prints nothing
++ f a A
++ m a 0644
+$ chmod	-c	644	a
+? 0
+O 
+T a	f	644	1	41
+== chmod -c changed
++ f a A
++ m a 0644
+$ chmod	-c	u+x	a
+? 0
+O 6d6f6465206f6620276127206368616e6765642066726f6d2030363434202872772d722d2d722d2d2920746f20303734342028727778722d2d722d2d290a
+T a	f	744	1	41
+== chmod -R on dir 000
++ d d
++ m d 0000
+$ chmod	-R	755	d
+? 0
+O 
+T d	d	755	1	
+== mkdir -m 755
+$ mkdir	-m	755	d
+? 0
+O 
+T d	d	755	1	
+== mkdir -m 700
+$ mkdir	-m	700	d
+? 0
+O 
+T d	d	700	1	
+== mkdir -m 0
+$ mkdir	-m	0	d
+? 0
+O 
+T d	d	0	1	
+== mkdir -m 777
+$ mkdir	-m	777	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m u=rwx,go=
+$ mkdir	-m	u=rwx,go=	d
+? 0
+O 
+T d	d	700	1	
+== mkdir -m a=rx
+$ mkdir	-m	a=rx	d
+? 0
+O 
+T d	d	555	1	
+== mkdir -m +x
+$ mkdir	-m	+x	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m g-w
+$ mkdir	-m	g-w	d
+? 0
+O 
+T d	d	757	1	
+== mkdir -m o=u
+$ mkdir	-m	o=u	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m u+x
+$ mkdir	-m	u+x	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m a+x
+$ mkdir	-m	a+x	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m go-w
+$ mkdir	-m	go-w	d
+? 0
+O 
+T d	d	755	1	
+== mkdir -m u=rwx,g=rx,o=r
+$ mkdir	-m	u=rwx,g=rx,o=r	d
+? 0
+O 
+T d	d	754	1	
+== mkdir -m 0700
+$ mkdir	-m	0700	d
+? 0
+O 
+T d	d	700	1	
+== mkdir -m 775
+$ mkdir	-m	775	d
+? 0
+O 
+T d	d	775	1	
+== mkdir -m u=rx
+$ mkdir	-m	u=rx	d
+? 0
+O 
+T d	d	577	1	
+== mkdir -m a=r
+$ mkdir	-m	a=r	d
+? 0
+O 
+T d	d	444	1	
+== mkdir -m a=
+$ mkdir	-m	a=	d
+? 0
+O 
+T d	d	0	1	
+== mkdir -m g=u
+$ mkdir	-m	g=u	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m o+w
+$ mkdir	-m	o+w	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -m ug+w
+$ mkdir	-m	ug+w	d
+? 0
+O 
+T d	d	777	1	
+== mkdir -p -m 700 a/b/c
+$ mkdir	-p	-m	700	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	700	1	
+== mkdir -p -m 755 a/b/c
+$ mkdir	-p	-m	755	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+== mkdir -p -m 0700 a/b/c
+$ mkdir	-p	-m	0700	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	700	1	
+== mkdir -p -m u=rwx,go= a/b/c
+$ mkdir	-p	-m	u=rwx,go=	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	700	1	
+== mkdir -p -m a=rx a/b/c
+$ mkdir	-p	-m	a=rx	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	555	1	
+== mkdir -p -m 500 a/b/c
+$ mkdir	-p	-m	500	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	500	1	
+== mkdir -p -m 300 a/b/c
+$ mkdir	-p	-m	300	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	300	1	
+== mkdir -p -m on existing parent
++ d a
+$ mkdir	-p	-m	700	a/b
+? 0
+O 
+T a	d	755	1	
+T a/b	d	700	1	
+== mkdir -m two dirs
+$ mkdir	-m	750	a	b
+? 0
+O 
+T a	d	750	1	
+T b	d	750	1	
+== mkdir bad mode
+$ mkdir	-m	999	a
+? 1
+O 
+== install -m 755
++ f a A
+$ install	-m	755	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	755	1	41
+== install -m 644
++ f a A
+$ install	-m	644	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	644	1	41
+== install -m 700
++ f a A
+$ install	-m	700	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	700	1	41
+== install -m 0
++ f a A
+$ install	-m	0	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	0	1	
+== install -m 777
++ f a A
+$ install	-m	777	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	777	1	41
+== install -m 600
++ f a A
+$ install	-m	600	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	600	1	41
+== install -m u=rw,go=r
++ f a A
+$ install	-m	u=rw,go=r	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	644	1	41
+== install -m a=rx
++ f a A
+$ install	-m	a=rx	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	555	1	41
+== install -m u+x
++ f a A
+$ install	-m	u+x	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	100	1	
+== install -m g+w
++ f a A
+$ install	-m	g+w	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	20	1	
+== install -m o-r
++ f a A
+$ install	-m	o-r	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	0	1	
+== install -m a+x
++ f a A
+$ install	-m	a+x	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	111	1	
+== install -m a-x
++ f a A
+$ install	-m	a-x	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	0	1	
+== install -m 0644
++ f a A
+$ install	-m	0644	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	644	1	41
+== install -m 555
++ f a A
+$ install	-m	555	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	555	1	41
+== install -m u=rwx,g=rx,o=
++ f a A
+$ install	-m	u=rwx,g=rx,o=	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	750	1	41
+== install -m ug=rw
++ f a A
+$ install	-m	ug=rw	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	660	1	41
+== install -m go-rwx
++ f a A
+$ install	-m	go-rwx	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	0	1	
+== install -m =rw
++ f a A
+$ install	-m	=rw	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	666	1	41
+== install default mode
++ f a A
++ m a 0600
+$ install	a	b
+? 0
+O 
+T a	f	600	1	41
+T b	f	755	1	41
+== install over existing keeps no old mode
++ f a A
++ f b OLD
++ m b 0600
+$ install	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	755	1	41
+== install -m into dir
++ f a A
++ f c C
++ d e
+$ install	-m	640	a	c	e
+? 0
+O 
+T a	f	644	1	41
+T c	f	644	1	43
+T e	d	755	1	
+T e/a	f	640	1	41
+T e/c	f	640	1	43
+== install -d
+$ install	-d	x/y/z
+? 0
+O 
+T x	d	755	1	
+T x/y	d	755	1	
+T x/y/z	d	755	1	
+== install -d -m 700
+$ install	-d	-m	700	x/y
+? 0
+O 
+T x	d	755	1	
+T x/y	d	700	1	
+== install -d -m 750 two
+$ install	-d	-m	750	x	y/z
+? 0
+O 
+T x	d	750	1	
+T y	d	755	1	
+T y/z	d	750	1	
+== install -d existing
++ d x
+$ install	-d	x
+? 0
+O 
+T x	d	755	1	
+== install -d existing with mode
++ d x
++ m x 0700
+$ install	-d	-m	755	x
+? 0
+O 
+T x	d	755	1	
+== install -D
++ f a A
+$ install	-D	a	x/y/b
+? 0
+O 
+T a	f	644	1	41
+T x	d	755	1	
+T x/y	d	755	1	
+T x/y/b	f	755	1	41
+== install -D -m 600
++ f a A
+$ install	-D	-m	600	a	x/y/b
+? 0
+O 
+T a	f	644	1	41
+T x	d	755	1	
+T x/y	d	755	1	
+T x/y/b	f	600	1	41
+== install -Dt
++ f a A
++ f c C
+$ install	-D	-t	x/y	a	c
+? 0
+O 
+T a	f	644	1	41
+T c	f	644	1	43
+T x	d	755	1	
+T x/y	d	755	1	
+T x/y/a	f	755	1	41
+T x/y/c	f	755	1	43
+== install -t
++ f a A
++ f c C
++ d e
+$ install	-t	e	a	c
+? 0
+O 
+T a	f	644	1	41
+T c	f	644	1	43
+T e	d	755	1	
+T e/a	f	755	1	41
+T e/c	f	755	1	43
+== install -T
++ f a A
++ f b B
+$ install	-T	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	755	1	41
+== install into existing dir
++ f a A
++ d e
+$ install	a	e
+? 0
+O 
+T a	f	644	1	41
+T e	d	755	1	
+T e/a	f	755	1	41
+== install -p
++ f a A
++ t a 5000
+$ install	-p	a	b
+? 0
+O 
+T a	f	644	1	41	5000
+T b	f	755	1	41	5000
+== install -C same
++ f a A
++ f b A
+$ install	-C	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	755	1	41
+== install missing source
+$ install	nosuch	b
+? 1
+O 
+== install dir source
++ d d
+$ install	d	b
+? 1
+O 
+T d	d	755	1	
+== install file onto dir name with -T
++ f a A
++ d b
+$ install	-T	a	b
+? 1
+O 
+T a	f	644	1	41
+T b	d	755	1	
+== install two to a file
++ f a A
++ f b B
++ f c C
+$ install	a	b	c
+? 1
+O 
+T a	f	644	1	41
+T b	f	644	1	42
+T c	f	644	1	43

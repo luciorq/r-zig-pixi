@@ -1,0 +1,3890 @@
+# reference: host
+
+== print a field
+$ awk '{print $2}'
+< a b c
+< d e f
+== print the whole record and the empty pattern
+$ awk '{print}'
+< a b c
+< 
+< x
+== print $0 explicit
+$ awk '{print $0}'
+< one two
+== NF and the last field
+$ awk '{print NF, $NF}'
+< a b c
+< x
+<
+< p q r s t
+== NR and FNR over two files
+$ awk '{print FILENAME, NR, FNR, $0}' f1 f2
+@ f1
+| a
+| b
+@ f2
+| c
+| d
+== pattern with comparison
+$ awk '$1 > 4'
+< 5 apples
+< 3 pears
+< 10 plums
+== pattern regex
+$ awk '/ea/'
+< 5 apples
+< 3 pears
+< 10 plums
+== pattern negated regex
+$ awk '!/ea/ {print NR}'
+< 5 apples
+< 3 pears
+< 10 plums
+== field regex match
+$ awk '$2 ~ /^p/ {print $1}'
+< 5 apples
+< 3 pears
+< 10 plums
+== field regex nomatch
+$ awk '$2 !~ /^p/ {print $1}'
+< 5 apples
+< 3 pears
+< 10 plums
+== BEGIN only does not read input
+$ awk 'BEGIN { print "hello" }'
+== BEGIN only with stdin present
+$ awk 'BEGIN { print "hello" }'
+< ignored
+== END only counts lines
+$ awk 'END { print NR }'
+< a
+< b
+< c
+== END sees the last record
+$ awk 'END { print $0, NF }'
+< a b
+< c d e
+== several BEGIN and END
+$ awk 'BEGIN { print "b1" } END { print "e1" } BEGIN { print "b2" } END { print "e2" }'
+< x
+== pattern range
+$ awk 'NR==2,NR==4'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range regex
+$ awk '/b/,/d/ {print NR ": " $0}'
+< a
+< b
+< c
+< d
+< e
+< b
+== range that never ends
+$ awk '/c/,/zzz/'
+< a
+< b
+< c
+< d
+== range on a single line
+$ awk '/2/,/2/ { print "r" $0 }'
+< 1
+< 2
+< 3
+== two ranges
+$ awk 'NR==1,NR==2 {print "A" $0} NR==2,NR==3 {print "B" $0}'
+< 1
+< 2
+< 3
+== missing action prints the record
+$ awk 'NR % 2'
+< 1
+< 2
+< 3
+< 4
+== several rules in order
+$ awk '/a/ {print "A"} /b/ {print "B"} {print "all"}'
+< ab
+< b
+== patterns separated by semicolons
+$ awk '/a/ {print "A"}; /b/ {print "B"}'
+< ab
+== a rule after } on the same line
+$ awk '/a/{print "A"} /b/{print "B"}'
+< ab
+== next skips the rest
+$ awk 'NR==1 { next } { print } END { print NR }'
+< a
+< b
+< c
+== nextfile
+$ awk 'FNR==2 { nextfile } { print FILENAME ": " $0 }' f1 f2
+@ f1
+| a
+| b
+| c
+@ f2
+| d
+| e
+| f
+== exit in a rule runs END
+$ awk 'NR==2 { exit } { print } END { print "end", NR }'
+< a
+< b
+< c
+== exit status
+$ awk 'BEGIN { exit 3 }'
+? 3
+== exit status from a rule
+$ awk '{ exit 5 } END { print "e" }'
+< x
+== exit in END keeps the status
+$ awk '{ exit 5 } END { exit }'
+< x
+== exit in BEGIN still runs END
+$ awk 'BEGIN { print 1; exit; print 2 } END { print "e" }'
+== exit in END
+$ awk 'END { print NR; exit 3 }'
+< a
+< b
+== exit with expression
+$ awk 'BEGIN { exit 1 + 1 }'
+== exit then END exits too
+$ awk 'BEGIN { exit 1 } END { exit 4 }'
+== print with commas and OFS
+$ awk 'BEGIN { OFS = "-" } { print $1, $2 }'
+< a b c
+== print without commas concatenates
+$ awk '{ print $1 $2 }'
+< a b c
+== print with ORS
+$ awk 'BEGIN { ORS = ";" } { print $1 } END { printf "\n" }'
+< a b
+< c d
+== printf does not add a newline
+$ awk '{ printf "%s|", $1 } END { print "" }'
+< a b
+< c d
+== parenthesised print arguments
+$ awk '{ print($1, $2) }'
+< a b c
+== parenthesised printf arguments
+$ awk '{ printf("%s-%s\n", $1, $2) }'
+< a b c
+== print a parenthesised expression then another
+$ awk '{ print ($1)($2) }'
+< a b c
+== comments and blank lines in a program
+$ awk -f p.awk
+@ p.awk
+| # a comment
+| BEGIN { # another
+|     x = 1
+|
+|     print x # trailing
+| }
+== backslash continues a line
+$ awk -f p.awk
+@ p.awk
+| BEGIN { x = 1 + \\
+| 2; print x }
+== newline after && and ||
+$ awk -f p.awk
+@ p.awk
+| BEGIN { if (1 &&
+|  1 ||
+|  0) print "ok" }
+== newline after comma in print
+$ awk -f p.awk
+@ p.awk
+| BEGIN { print 1,
+|  2 }
+== semicolon-less statements on separate lines
+$ awk -f p.awk
+@ p.awk
+| BEGIN {
+|  x = 1
+|  y = 2
+|  print x + y
+| }
+== if else on separate lines
+$ awk -f p.awk
+@ p.awk
+| BEGIN {
+|  if (0)
+|    print "a"
+|  else
+|    print "b"
+| }
+== if semicolon else
+$ awk 'BEGIN { if (0) print "a"; else print "b" }'
+== else if chain
+$ awk '{ if ($1 < 0) print "neg"; else if ($1 == 0) print "zero"; else print "pos" }'
+< -1
+< 0
+< 5
+== while loop
+$ awk 'BEGIN { while (i < 3) { i++; print i } }'
+== do while loop
+$ awk 'BEGIN { do { i++; print i } while (i < 3) }'
+== do while runs once
+$ awk 'BEGIN { do print "once"; while (0) }'
+== for loop
+$ awk 'BEGIN { for (i = 1; i <= 3; i++) print i }'
+== for with empty parts
+$ awk 'BEGIN { for (;;) { if (++n > 3) break }; print n }'
+== for with empty body
+$ awk 'BEGIN { for (i = 0; i < 5; i++); print i }'
+== while with empty body
+$ awk 'BEGIN { while (i++ < 5); print i }'
+== break and continue
+$ awk 'BEGIN { for (i = 1; i <= 6; i++) { if (i == 2) continue; if (i == 5) break; print i } }'
+== nested loops with break
+$ awk 'BEGIN { for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) { if (j == 1) break; print i, j } }'
+== continue in while
+$ awk 'BEGIN { while (i < 5) { i++; if (i % 2) continue; print i } }'
+== loop over fields
+$ awk '{ for (i = 1; i <= NF; i++) print i ": " $i }'
+< x y z
+== loop backwards
+$ awk '{ for (i = NF; i > 0; i--) printf "%s%s", $i, (i > 1 ? " " : "\n") }'
+< a b c d
+== sum a column
+$ awk '{ s += $1 } END { print s }'
+< 1
+< 2
+< 3.5
+== average
+$ awk '{ s += $1; n++ } END { print s / n }'
+< 1
+< 2
+< 4
+== sum of nothing
+$ awk '{ s += $1 } END { print s + 0 }'
+== max and min
+$ awk 'NR == 1 { max = min = $1 } { if ($1 > max) max = $1; if ($1 < min) min = $1 } END { print min, max }'
+< 5
+< 10
+< 9
+< -2
+== count with an array
+$ awk '{ c[$1]++ } END { for (k in c) n++; print n, c["a"], c["b"], c["z"] + 0 }'
+< a
+< b
+< a
+< a
+== column swap
+$ awk '{ t = $1; $1 = $2; $2 = t; print }'
+< 1 2 3
+< a b c
+== print last field with $NF and the one before
+$ awk '{ print $NF, $(NF-1) }'
+< a b c d
+== field number from variable
+$ awk '{ i = 2; print $i, $(i+1), $i+1 }'
+< 10 20 30
+== field out of range is empty
+$ awk '{ print "[" $5 "]", NF }'
+< a b
+== negative field is an error
+$ awk '{ print $(-1) }'
+< a
+? 2
+!
+== field zero equals the record
+$ awk '{ print ($0 == $1 " " $2) }'
+< a b
+== assign to $0 resplits
+$ awk '{ $0 = "x y z"; print NF, $2 }'
+< a
+== assign to a field rebuilds the record
+$ awk '{ $2 = "X"; print; print NF }'
+< a b c
+== assign to a field beyond NF
+$ awk '{ $5 = "e"; print; print NF }'
+< a b
+== assign to NF shrinks
+$ awk '{ NF = 2; print; print NF }'
+< a b c d
+== assign to NF grows
+$ awk 'BEGIN { OFS = "-" } { NF = 4; print }'
+< a b
+== NF zero
+$ awk '{ NF = 0; print "[" $0 "]", NF }'
+< a b
+== empty field assignment keeps the field
+$ awk '{ $2 = ""; print; print NF }'
+< a b c
+== OFS used on rebuild only
+$ awk 'BEGIN { OFS = ":" } { print $1, $2; print; $1 = $1; print }'
+< a b c
+== OFS at the time of the assignment
+$ awk '{ $1 = $1; OFS = "-"; print; $1 = $1; print }'
+< a b
+== field increments
+$ awk '{ $1++; $2 += 5; print }'
+< 1 2 3
+== field of a number assignment
+$ awk '{ $2 = 3.0 * 2; print; $3 = 1/4; print }'
+< a b c
+== modify NR
+$ awk 'NR == 2 { NR = 10 } { print NR }'
+< a
+< b
+< c
+== assign to $0 in END
+$ awk 'END { $0 = "p q"; print NF, $1 }'
+< a
+== getline updates NF
+$ awk 'BEGIN { "echo a b c" | getline; print NF, $2 }'
+== uninitialised $0 in BEGIN
+$ awk 'BEGIN { print "[" $0 "]", NF; $0 = "a b"; print $2 }'
+== fields with leading and trailing blanks
+$ awk '{ print NF; print $1 }'
+<   lead and trail   
+== tabs separate too
+$ awk '{ print NF, $2 }'
+< a\tb\t\tc
+== fields keep strnum type
+$ awk '{ print ($1 < $2), ($1 < "9") }'
+< 10 9
+== field compares as a number with 1e3
+$ awk '{ print ($1 == 1000), $1 + 0 }'
+< 1e3
+== field with leading plus
+$ awk '{ print ($1 == 5), $1 + 1 }'
+< +5
+== field with spaces around in a tab separated line
+$ awk -F'\t' '{ print ($1 == 12), ($1 < 5) }'
+<  12 \tx
+== non numeric field compares as a string
+$ awk '{ print ($1 == 0), ($1 < "b") }'
+< abc
+== hex-looking field is a string
+$ awk '{ print ($1 == 16), $1 + 0 }'
+< 0x10
+== uninitialised compares both ways
+$ awk 'BEGIN { print (x == 0), (x == ""), length(x) }'
+== uninitialised in arithmetic and concatenation
+$ awk 'BEGIN { print x + 1, "[" x "]", -x, !x }'
+== array element uninitialised
+$ awk 'BEGIN { print (a[1] == 0), (a[1] == ""), length(a) }'
+== string constant is a string
+$ awk 'BEGIN { print ("10" < "9"), (10 < 9), ("10" < 9), (10 < "9") }'
+== numeric strings via -v compare as numbers
+$ awk -v a=10 -v b=9 'BEGIN { print (a < b), (a > b), (a == 10), (a == "10") }'
+== string from concatenation is a string
+$ awk 'BEGIN { x = 1 ""; y = 2; print (x < y), (x "" < y "") }'
+== getline var is a strnum
+$ awk 'BEGIN { "echo 10" | getline a; "echo 9" | getline b; print (a < b), (a > b) }'
+== split elements are strnum
+$ awk 'BEGIN { split("10 9", p); print (p[1] < p[2]), (p[1] > p[2]) }'
+== ARGV elements are strnum
+$ awk 'BEGIN { print (ARGV[1] < ARGV[2]), (ARGV[1] > ARGV[2]) }' 10 9
+== ENVIRON values are strnum
+$ awk 'BEGIN { print (ENVIRON["A"] < ENVIRON["B"]), ENVIRON["A"] + ENVIRON["B"] }'
+% A=10
+% B=9
+== a field assigned from a string constant is a string
+$ awk '{ x = "10"; print (x < $2) }'
+< 1 9
+== comparison of equal strings and numbers
+$ awk 'BEGIN { print (1 == 1.0), ("a" == "a"), ("a" == "A"), ("1" == 1), ("1.0" == 1) }'
+== comparison operators
+$ awk 'BEGIN { print (1 < 2), (2 <= 2), (3 > 2), (2 >= 3), (1 != 1), (1 == 1) }'
+== string comparison is bytewise
+$ awk 'BEGIN { print ("B" < "a"), ("a" < "b"), ("ab" < "abc"), ("" < "a") }'
+== comparison result in arithmetic
+$ awk 'BEGIN { x = (1 < 2) + (2 < 3); print x }'
+== comparison without parentheses in assignment
+$ awk 'BEGIN { x = 1 < 2; y = 2 < 1; print x, y }'
+== chained comparison is a syntax error
+$ awk 'BEGIN { print (1 < 2 < 3) }'
+?= 2
+!
+== -F with a single character
+$ awk -F: '{ print $2 }'
+< a:b:c
+== -F joined and apart
+$ awk -F : '{ print $3 }'
+< a:b:c
+== -F with a tab escape
+$ awk -F'\t' '{ print $2 }'
+< a b\tc d\te
+== -F with a regular expression
+$ awk -F'[,;]' '{ print $2, NF }'
+< a,b;c
+== -F with a string of two characters
+$ awk -F'ab' '{ print NF, $2 }'
+< 1ab2ab3
+== -F with a vertical bar is literal
+$ awk -F'|' '{ print $2 }'
+< a|b|c
+== -F with a dot is literal
+$ awk -F. '{ print $2 }'
+< a.b.c
+== -F with a backslash and bar
+$ awk -F'\\|' '{ print $2 }'
+< a|b|c
+== -F with a space is the default
+$ awk -F' ' '{ print $2, NF }'
+<   a   b  
+== -F empty splits every byte
+$ awk -F '' '{ print NF, $2 }'
+< abc
+== -F t is the letter t
+$ awk -Ft '{ print $1 }'
+< atb
+== -F regex with leading and trailing separators
+$ awk -F' +' '{ print NF }'
+<  a  b 
+== -F one blank in brackets is literal
+$ awk -F'[ ]' '{ print NF }'
+<  a  b 
+== --field-separator
+$ awk --field-separator=: '{ print $2 }'
+< a:b
+== -v assignment
+$ awk -v x=5 'BEGIN { print x + 1 }'
+== -v with escapes
+$ awk -v 'a=x\ty' 'BEGIN { print a }'
+== -v several
+$ awk -v a=1 -v b=2 'BEGIN { print a + b }'
+== -v joined to the option
+$ awk -va=7 'BEGIN { print a }'
+== -v string with spaces
+$ awk -v 's=hello world' 'BEGIN { print s }'
+== -v empty value
+$ awk -v e= 'BEGIN { print "[" e "]", length(e) }'
+== -v with an equals sign in the value
+$ awk -v 'e=a=b' 'BEGIN { print e }'
+== -v sets FS
+$ awk -v FS=: '{ print $2 }'
+< a:b
+== -v sets OFS
+$ awk -v OFS=- '{ $1 = $1; print }'
+< a b c
+== -v numeric string is a number
+$ awk -v n=010 'BEGIN { print n + 0, (n == 10), (n == "010"), (n < 9) }'
+== -v before BEGIN
+$ awk -v n=3 'BEGIN { print n * 2 } END { print n }'
+< x
+== --assign
+$ awk --assign=n=4 'BEGIN { print n }'
+== -v bad argument is a usage error
+$ awk -v 5=x 'BEGIN { print 1 }'
+?= 2
+!
+== -v without an equals sign is a usage error
+$ awk -v x 'BEGIN { print 1 }'
+?= 2
+!
+== -f program file
+$ awk -f prog.awk
+@ prog.awk
+| BEGIN { print "from file" }
+== -f program file with input
+$ awk -f prog.awk f1
+@ prog.awk
+| { print NR ": " $0 }
+@ f1
+| a
+| b
+== -f several files
+$ awk -f p1.awk -f p2.awk f1
+@ p1.awk
+| function dbl(x) { return 2 * x }
+@ p2.awk
+| { print dbl($1) }
+@ f1
+| 3
+| 4
+== -f and --file
+$ awk --file=prog.awk
+@ prog.awk
+| BEGIN { print "long" }
+== -f with the program on stdin
+$ awk -f - f1
+< { print "p:" $0 }
+@ f1
+| z
+== -f missing file
+$ awk -f nothere.awk
+? 2
+!
+== -f means the first operand is data
+$ awk -f prog.awk f1
+@ prog.awk
+| END { print NR }
+@ f1
+| 1
+| 2
+| 3
+== double dash ends the options
+$ awk -- '{ print $1 }'
+< a b
+== double dash after options
+$ awk -F: -- '{ print $2 }'
+< a:b
+== no program is a usage error
+$ awk
+?= 2
+!
+== unknown option is a usage error
+$ awk -Z 'BEGIN { print 1 }'
+?= 2
+!
+== -F without an argument
+$ awk -F
+?= 2
+!
+== file operand
+$ awk '{ print FILENAME ": " $0 }' f1
+@ f1
+| x
+| y
+== several file operands
+$ awk 'END { print NR, FNR }' f1 f2
+@ f1
+| 1
+| 2
+@ f2
+| 3
+== dash is standard input
+$ awk '{ print FILENAME, $0 }' f1 - f2
+< from stdin
+@ f1
+| one
+@ f2
+| two
+== stdin by default and FILENAME
+$ awk '{ print "[" FILENAME "]" }'
+< x
+== FILENAME in BEGIN is empty
+$ awk 'BEGIN { print "[" FILENAME "]" }' f1
+@ f1
+| a
+== FILENAME in END is the last file
+$ awk 'END { print FILENAME }' f1 f2
+@ f1
+| a
+@ f2
+| b
+== empty file operand is skipped
+$ awk '{ print }' "" f1
+@ f1
+| a
+== assignment operand before a file
+$ awk '{ print v, $0 }' v=1 f1 v=2 f1
+@ f1
+| a
+| b
+== assignment operand after the last file
+$ awk 'END { print v }' f1 v=7
+@ f1
+| a
+== assignment operand only reads stdin
+$ awk '{ print v, $0 }' v=7
+< a
+== assignment operand with escapes
+$ awk 'END { print v }' 'v=a\tb' f1
+@ f1
+| a
+== assignment to FS between files
+$ awk '{ print $1 }' FS=: f1 FS=, f2
+@ f1
+| a:b
+@ f2
+| c,d
+== a name that looks like an assignment but is not
+$ awk '{ print }' ./a=b
+@ ./a=b
+| in file
+== ARGC and ARGV
+$ awk 'BEGIN { print ARGC; for (i = 0; i < ARGC; i++) print i, ARGV[i] }' a b=c 'd e'
+== ARGV changed in BEGIN removes a file
+$ awk 'BEGIN { ARGV[1] = "" } { print FILENAME, $0 }' f1 f2
+@ f1
+| a
+@ f2
+| b
+== ARGV extended in BEGIN adds a file
+$ awk 'BEGIN { ARGV[ARGC++] = "f2" } { print FILENAME, $0 }' f1
+@ f1
+| a
+@ f2
+| b
+== ARGC lowered ignores files
+$ awk 'BEGIN { ARGC = 2 } { print FILENAME, $0 }' f1 f2
+@ f1
+| a
+@ f2
+| b
+== ARGV[0] is awk
+$ awk 'BEGIN { print ARGV[0] }'
+== gawk is the same applet
+$ gawk 'BEGIN { print "gawk" }'
+== ENVIRON
+$ awk 'BEGIN { print ENVIRON["FOO"], length(ENVIRON["NOPE"]) }'
+% FOO=bar
+== missing file operand is fatal
+$ awk '{ print }' nothere
+? 2
+!
+== missing file after a good one
+$ awk '{ print }' f1 nothere
+? 2
+!
+@ f1
+| a
+== directory operand is skipped
+$ awk '{ print }' d f1
+@d d
+@ f1
+| a
+== syntax error status
+$ awk 'BEGIN { print 1'
+?= 2
+!
+== syntax error unexpected token
+$ awk 'BEGIN { x = }'
+?= 2
+!
+== syntax error unterminated string
+$ awk 'BEGIN { print "abc }'
+?= 2
+!
+== syntax error in a later line
+$ awk -f p.awk
+@ p.awk
+| BEGIN {
+|   x = 1
+|   y = = 2
+| }
+?= 2
+!
+== undefined function
+$ awk 'BEGIN { nosuch(1) }'
+? 2
+!
+== unknown regexp is fatal at parse
+$ awk 'BEGIN { print "a" ~ /(/ }'
+?= 2
+!
+== bad dynamic regexp is fatal
+$ awk 'BEGIN { r = "("; print "a" ~ r }'
+? 2
+!
+== division by a constant zero is an error before the run
+$ awk 'BEGIN { print "a"; print 1 / 0 }'
+?= 2
+!
+== modulo by a constant zero
+$ awk 'BEGIN { print 1 % 0 }'
+?= 2
+!
+== division by zero stops the program
+$ awk 'BEGIN { print "a"; z = 0; x = 1 / z; print "b" } END { print "end" }'
+!
+== modulo by zero
+$ awk 'BEGIN { z = 0; print 5 % z }'
+!
+== division by zero in an assignment operator
+$ awk 'BEGIN { z = 0; z /= 0 }'
+!
+== division by a computed zero
+$ awk 'BEGIN { x = 5; print x / (x - 5) }'
+!
+== division by the string zero
+$ awk 'BEGIN { print 1 / "0" }'
+!
+== scalar used as array
+$ awk 'BEGIN { x = 1; x[1] = 2 }'
+? 2
+!
+== array used as scalar
+$ awk 'BEGIN { x[1] = 1; print x }'
+? 2
+!
+== getline from a missing file is minus one
+$ awk 'BEGIN { print (getline x < "nothere"); print "ok" }'
+== too many function arguments warns
+$ awk 'function f(a) { return a } BEGIN { print f(1, 2) }'
+!
+== break outside a loop
+$ awk 'BEGIN { break }'
+?= 2
+!
+== next in BEGIN
+$ awk 'BEGIN { next }'
+?= 2
+!
+== return outside a function
+$ awk 'BEGIN { return 1 }'
+?= 2
+!
+== printf with too few arguments
+$ awk 'BEGIN { printf "%s %s\n", "a" }'
+? 2
+!
+== negative NF
+$ awk '{ NF = -1 }'
+< a
+? 2
+!
+== arithmetic basics
+$ awk 'BEGIN { print 1 + 2, 5 - 7, 3 * 4, 7 / 2, 7 % 3, -7 % 3, 7.5 % 2 }'
+== exponent
+$ awk 'BEGIN { print 2 ^ 10, 2 ** 3, 2 ^ 0.5, 2 ^ -1, (-8) ^ 2, 0 ^ 0 }'
+== exponent is right associative
+$ awk 'BEGIN { print 2 ^ 3 ^ 2, 2 ** 3 ** 2 }'
+== unary minus below exponent
+$ awk 'BEGIN { print -2 ^ 2, (-2) ^ 2, 2 ^ -2 }'
+== precedence of multiplication
+$ awk 'BEGIN { print 1 + 2 * 3, (1 + 2) * 3, 10 - 4 - 3, 100 / 10 / 5, 2 * 3 % 4 }'
+== unary operators
+$ awk 'BEGIN { print -3, +3, - -3, !0, !1, !"", !"a", !!5, -"3x", +"3x" }'
+== not binds tighter than comparison
+$ awk 'BEGIN { x = 0; print !x + 1, !x == 1, !(x == 1) }'
+== not and match
+$ awk 'BEGIN { print !"a" ~ "0", !("a" ~ "0") }'
+== increment and decrement
+$ awk 'BEGIN { x = 5; print x++, x, ++x, x, x--, x, --x, x }'
+== increment of an uninitialised variable
+$ awk 'BEGIN { print x++, x, ++y, y }'
+== increment of a string
+$ awk 'BEGIN { x = "a"; x++; print x; y = "3z"; y++; print y }'
+== post increment as an operand
+$ awk 'BEGIN { x = 3; print x++ + x++, x; y = 3; print y-- - --y, y }'
+== increment of a field and an element
+$ awk '{ $1++; a["k"]++; a["k"] += 2; print $1, a["k"] }'
+< 5
+== compound assignment operators
+$ awk 'BEGIN { x = 10; x += 5; print x; x -= 3; print x; x *= 2; print x; x /= 4; print x; x %= 4; print x; x ^= 3; print x; x **= 2; print x }'
+== assignment is an expression
+$ awk 'BEGIN { x = y = 3; print x, y; print (z = 4) + 1, z }'
+== assignment is right associative
+$ awk 'BEGIN { a = b = c = 7; print a b c }'
+== assignment value in a condition
+$ awk 'BEGIN { if ((n = 5) > 3) print "big", n }'
+== ternary
+$ awk 'BEGIN { print 1 ? "a" : "b", 0 ? "a" : "b", "" ? "a" : "b", "0" ? "a" : "b" }'
+== nested ternary
+$ awk '{ print ($1 < 0 ? "neg" : $1 == 0 ? "zero" : "pos") }'
+< -1
+< 0
+< 3
+== ternary with assignments
+$ awk 'BEGIN { x = 1; x ? y = 5 : z = 6; print y, z + 0 }'
+== logical operators
+$ awk 'BEGIN { print (1 && 1), (1 && 0), (0 || 1), (0 || 0), (1 || x++), x + 0, (0 && x++), x + 0 }'
+== logical operators on strings
+$ awk 'BEGIN { print ("a" && "b"), ("" || "c"), ("0" && 1), (0 || "") }'
+== logical short circuit with side effects
+$ awk 'function f() { n++; return 1 } BEGIN { if (0 && f()) print "x"; if (1 || f()) print "y"; print n + 0 }'
+== concatenation
+$ awk 'BEGIN { print 1 2, "a" "b" "c", 1 + 1 "x", "x" 1 + 1 }'
+== concatenation and unary minus
+$ awk 'BEGIN { print 1 " " -1; print -12 " " -24 }'
+== concatenation of numbers formats them
+$ awk 'BEGIN { print 0.1 + 0.2 "", 1e6 "", 1e-5 "", 100 / 3 "" }'
+== concatenation with a comparison
+$ awk 'BEGIN { print ("a" "b" == "ab"), ("a" < "b" "c") }'
+== concatenation of assignment results
+$ awk 'BEGIN { print (x = 1) (y = 2), x y }'
+== string to number conversions
+$ awk 'BEGIN { print "3x" + 1, "x3" + 1, " 12 " + 1, ".5" + 1, "5." + 1, "1e2" + 0, "1e" + 0, "+4" + 0, "-4" + 0, "0x1A" + 0 }'
+== numbers from program text
+$ awk 'BEGIN { print 011, 0x11, 1e3, .5, 5., 1.5e-1, 08, 1e+2 }'
+== integer output
+$ awk 'BEGIN { print 3.0, 1e3, 100000 * 100000, 2^31, 2^53, 1e15, 1e16 }'
+== large integers print in full
+$ awk 'BEGIN { print 1e18, 2^63, 2^64, 1e30, -1e30 }'
+== non integers use OFMT
+$ awk 'BEGIN { print 3.14159265, 1/3, 100/3, 1e-7, 123456.789, 1234567.89 }'
+== OFMT
+$ awk 'BEGIN { OFMT = "%.2f"; print 3.14159, 2, 2.5, 1e6 + 0.5; x = 3.14159; print x ""; print (x "") + 0 }'
+== CONVFMT
+$ awk 'BEGIN { CONVFMT = "%.3f"; x = 3.14159; y = x ""; print y; a[x] = 1; for (k in a) print k; print 12 "" }'
+== CONVFMT for integers is ignored
+$ awk 'BEGIN { CONVFMT = "%.2f"; x = 12; print x "" }'
+== negative zero
+$ awk 'BEGIN { x = -0; print x, 0 * -1, -0 "" }'
+== infinity and nan
+$ awk 'BEGIN { x = 2 ^ 1024; print x, -x; y = log(0); print y }'
+== nan comparisons
+$ awk 'BEGIN { x = log(-1); print (x == x), (x != x), (x < 1), (x > 1) }'
+== printing nan
+$ awk 'BEGIN { x = log(-1); print x, -x }'
+!
+== int function
+$ awk 'BEGIN { print int(3.9), int(-3.9), int("4.7abc"), int(""), int(1e20), int(0.999999), int(-0.5) }'
+== math functions
+$ awk 'BEGIN { print sqrt(16), exp(0), log(1), sin(0), cos(0), atan2(0, -1), exp(1), log(exp(2)) }'
+== sqrt of a negative warns
+$ awk 'BEGIN { print sqrt(-1) }'
+!
+== log of a negative warns
+$ awk 'BEGIN { print log(-1) }'
+!
+== exp overflow warns
+$ awk 'BEGIN { print exp(1000) }'
+!
+== atan2 quadrants
+$ awk 'BEGIN { printf "%.4f %.4f %.4f %.4f\n", atan2(1, 1), atan2(1, -1), atan2(-1, -1), atan2(-1, 1) }'
+== rand is in range and repeatable after srand
+$ awk 'BEGIN { srand(1); a = rand(); srand(1); b = rand(); print (a == b), (a >= 0 && a < 1) }'
+== srand returns the previous seed
+$ awk 'BEGIN { srand(5); print srand(7), srand(9) }'
+== srand with no argument
+$ awk 'BEGIN { srand(); x = srand(); print (x > 1000000) }'
+== rand varies
+$ awk 'BEGIN { a = rand(); b = rand(); print (a != b) }'
+== int of rand scales
+$ awk 'BEGIN { for (i = 0; i < 100; i++) { r = int(rand() * 10); if (r < 0 || r > 9) bad = 1 } print bad + 0 }'
+== length of strings and numbers
+$ awk 'BEGIN { print length("hello"), length(""), length(12345), length(0.1 + 0.2), length(1/3) }'
+== length without parentheses
+$ awk '{ print length, length $0 }'
+< hello
+== length of the record with and without parentheses
+$ awk '{ print length(), length($1) }'
+< abc de
+== length of an array
+$ awk 'BEGIN { a[1]; a[2]; a["x"]; print length(a); delete a[1]; print length(a); delete a; print length(a) }'
+== length of NUL bytes
+$ awk '{ print length($0) }'
+< a\0b
+== substr
+$ awk 'BEGIN { print substr("hello", 2), substr("hello", 2, 3), substr("hello", 1, 1), substr("hello", 5), substr("hello", 6) "|" }'
+== substr with out of range arguments
+$ awk 'BEGIN { print "[" substr("hello", 0) "][" substr("hello", -1, 3) "][" substr("hello", 2, 100) "][" substr("hello", 10) "][" substr("hello", 2, 0) "][" substr("hello", 2, -1) "]" }'
+== substr with fractions
+$ awk 'BEGIN { print "[" substr("hello", 1.5) "][" substr("hello", 2.7, 1.9) "][" substr("hello", 0.5, 2) "]" }'
+== substr of numbers
+$ awk 'BEGIN { print substr(12345, 2, 3), substr(1/4, 1, 3) }'
+== substr of a field
+$ awk '{ print substr($2, 2) }'
+< a bcd e
+== index
+$ awk 'BEGIN { print index("foobar", "o"), index("foobar", "bar"), index("foobar", "z"), index("", "a"), index("abc", "abc"), index("abc", "abcd") }'
+== index with numbers
+$ awk 'BEGIN { print index(12345, 34), index(1e3, 0) }'
+== tolower and toupper
+$ awk 'BEGIN { print tolower("ABC def"), toupper("abc DEF"), toupper(1.5e3), tolower("") "|" }'
+== tolower leaves other bytes alone
+$ awk '{ print toupper($0) }'
+< ab\xc3\xa9\x01z
+== match sets RSTART and RLENGTH
+$ awk 'BEGIN { print match("foobar", /o+/), RSTART, RLENGTH; print match("foobar", /z/), RSTART, RLENGTH; print match("foobar", /^/), RSTART, RLENGTH; print match("foobar", /$/), RSTART, RLENGTH }'
+== match with a string regex
+$ awk 'BEGIN { print match("a.b", "\\."), RSTART; print match("axb", "a.b"), RLENGTH }'
+== match is leftmost longest
+$ awk 'BEGIN { match("xabcabcy", /(abc)+/); print RSTART, RLENGTH; match("aab", /a|aa|aab/); print RLENGTH }'
+== match on empty string
+$ awk 'BEGIN { print match("", /^$/), RSTART, RLENGTH; print match("", /a/), RSTART, RLENGTH }'
+== substr with match
+$ awk 'BEGIN { s = "key=value"; if (match(s, /=/)) print substr(s, 1, RSTART - 1), substr(s, RSTART + 1) }'
+== split with default separator
+$ awk 'BEGIN { n = split(" a  b\tc\nd ", p); print n, p[1], p[4] }'
+== split with a string separator
+$ awk 'BEGIN { n = split("a:b:c", p, ":"); print n, p[1], p[2], p[3] }'
+== split with a regex separator
+$ awk 'BEGIN { n = split("a1b22c333d", p, /[0-9]+/); print n, p[1], p[2], p[3], p[4] }'
+== split with a string regex
+$ awk 'BEGIN { n = split("a1b22c", p, "[0-9]+"); print n, p[3] }'
+== split with a single space string
+$ awk 'BEGIN { n = split("  a  b  ", p, " "); print n, p[1], p[2] }'
+== split with a space regex
+$ awk 'BEGIN { n = split("a  b", p, / /); print n, "[" p[2] "]", p[3] }'
+== split with empty separator
+$ awk 'BEGIN { n = split("abc", p, ""); print n, p[1], p[2], p[3] }'
+== split with empty regex
+$ awk 'BEGIN { n = split("abc", p, //); print n, p[3] }'
+== split of an empty string
+$ awk 'BEGIN { p[1] = "x"; n = split("", p); print n, length(p) }'
+== split clears the array
+$ awk 'BEGIN { p["old"] = 1; p[9] = 2; n = split("a b", p); print n, length(p), ("old" in p), (9 in p) }'
+== split uses FS
+$ awk 'BEGIN { FS = ":"; n = split("a:b c", p); print n, p[2] }'
+== split with a dot string is literal
+$ awk 'BEGIN { n = split("a.b.c", p, "."); print n, p[2] }'
+== split with a bar is literal
+$ awk 'BEGIN { n = split("a|b", p, "|"); print n, p[2] }'
+== split with a long string separator
+$ awk 'BEGIN { n = split("a--b--c", p, "--"); print n, p[2] }'
+== split into the string it splits
+$ awk 'BEGIN { a[1] = "x y z"; n = split(a[1], a); print n, a[1], a[3] }'
+== split elements are numeric strings
+$ awk 'BEGIN { split("10 9 abc", p); print (p[1] > p[2]), (p[3] > p[1]) }'
+== split trailing separator
+$ awk 'BEGIN { n = split("a,b,", p, ","); print n, "[" p[3] "]" }'
+== split leading separator
+$ awk 'BEGIN { n = split(",a", p, ","); print n, "[" p[1] "]" }'
+== sub replaces the first match
+$ awk 'BEGIN { s = "aaa"; n = sub(/a/, "b", s); print n, s }'
+== gsub replaces all
+$ awk 'BEGIN { s = "aaa"; n = gsub(/a/, "b", s); print n, s }'
+== sub with no match
+$ awk 'BEGIN { s = "xyz"; n = sub(/a/, "b", s); print n, s }'
+== sub on the record
+$ awk '{ n = sub(/b/, "X"); print n, $0, NF }'
+< a b c
+== gsub on the record resplits
+$ awk '{ gsub(/ /, ""); print NF, $0 }'
+< a b c
+== gsub on a field
+$ awk '{ gsub(/b/, "X", $2); print; print NF }'
+< a b c
+== sub on an array element
+$ awk 'BEGIN { a["k"] = "hello"; sub(/l+/, "L", a["k"]); print a["k"] }'
+== sub on a number target
+$ awk 'BEGIN { x = 12345; sub(/3/, "x", x); print x }'
+== sub with an ampersand
+$ awk 'BEGIN { s = "hello"; sub(/l+/, "[&]", s); print s }'
+== sub with an escaped ampersand
+$ awk 'BEGIN { s = "hello"; sub(/l+/, "\\&", s); print s }'
+== sub with a double backslash and ampersand
+$ awk 'BEGIN { s = "hello"; sub(/l+/, "\\\\&", s); print s }'
+== sub with three backslashes and ampersand
+$ awk 'BEGIN { s = "hello"; sub(/l+/, "\\\\\\&", s); print s }'
+== sub with a lone backslash
+$ awk 'BEGIN { s = "a.b"; sub(/\./, "\\", s); print s }'
+== sub with backslash before other characters
+$ awk 'BEGIN { s = "ab"; sub(/a/, "x\\y", s); print s; t = "ab"; sub(/a/, "\\\\", t); print t; u = "ab"; sub(/a/, "\\/", u); print u }'
+== gsub with ampersand twice
+$ awk 'BEGIN { s = "banana"; gsub(/an/, "<&&>", s); print s }'
+== gsub with empty matches
+$ awk 'BEGIN { s = "abc"; gsub(/x*/, "-", s); print s }'
+== gsub with a pattern that can be empty
+$ awk 'BEGIN { s = "abxc"; n = gsub(/x*/, "-", s); print n, s }'
+== gsub with an anchor at the start
+$ awk 'BEGIN { s = "aaa"; gsub(/^a/, "b", s); print s }'
+== gsub with an anchor at the end
+$ awk 'BEGIN { s = "abc"; gsub(/$/, "!", s); print s; t = "abc"; gsub(/^/, ">", t); print t }'
+== gsub with the empty regex
+$ awk 'BEGIN { s = "abc"; gsub(//, "-", s); print s }'
+== gsub on the empty string
+$ awk 'BEGIN { s = ""; n = gsub(/x*/, "-", s); print n, s }'
+== gsub overlapping candidates
+$ awk 'BEGIN { s = "aaa"; n = gsub(/aa/, "b", s); print n, s }'
+== gsub with a string pattern
+$ awk 'BEGIN { s = "a.b.c"; gsub(".", "x", s); print s; t = "a.b.c"; gsub("\\.", "x", t); print t; u = "a.b.c"; gsub(/\./, "x", u); print u }'
+== gsub with special characters in the replacement
+$ awk 'BEGIN { s = "a b"; gsub(/ /, "\\ ", s); print s; t = "a/b"; gsub("/", "\\/", t); print t }'
+== gsub with brackets and classes
+$ awk 'BEGIN { s = "a1b22"; gsub(/[0-9]+/, "#", s); print s; t = "Hello World"; gsub(/[[:upper:]]/, "_", t); print t }'
+== gsub trims blanks
+$ awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); print "[" $0 "]" }'
+<   padded text  
+== gsub counts
+$ awk '{ n = gsub(/a/, "A"); t += n } END { print t }'
+< banana
+< apple
+== gsub with the target a number
+$ awk 'BEGIN { x = 1000; n = gsub(/0/, "o", x); print n, x }'
+== sub whose replacement has the match
+$ awk 'BEGIN { s = "price 5"; sub(/[0-9]+/, "$&.00", s); print s }'
+== sub on a non lvalue
+$ awk 'BEGIN { n = sub(/a/, "b", "abc"); print n }'
+!
+== gensub basic
+$ gawk 'BEGIN { print gensub(/a(b)c/, "[\\1]", "g", "abcabc"); print gensub(/x/, "y", 1, "xxx"); print gensub(/x/, "y", 2, "xxx") }'
+== gensub with whole match
+$ gawk 'BEGIN { print gensub(/b+/, "<&>", "g", "abbc"), gensub(/b+/, "<\\0>", "g", "abbc") }'
+== gensub on the record
+$ gawk '{ print gensub(/o/, "0", "g") }'
+< foo boo
+== sprintf basic
+$ awk 'BEGIN { x = sprintf("%d-%s-%5.2f", 42, "str", 3.14159); print x; print length(x) }'
+== sprintf with no conversion
+$ awk 'BEGIN { print sprintf("plain") }'
+== sprintf with percent
+$ awk 'BEGIN { print sprintf("%d%%", 50) }'
+== sprintf with extra arguments
+$ awk 'BEGIN { print sprintf("%s", "a", "b", "c") }'
+== printf integer conversions
+$ awk 'BEGIN { printf "%d %i %5d|%-5d|%05d|%+d|% d|%.3d\n", 42, 42, 42, 42, 42, 42, 42, 7 }'
+== printf integer conversion of strings and fractions
+$ awk 'BEGIN { printf "%d %d %d %d\n", "12abc", 3.9, -3.9, "abc" }'
+== printf large and negative integers
+$ awk 'BEGIN { printf "%d %d %d\n", 2147483648, -2147483649, 2^53 }'
+== printf huge numbers as integers
+$ awk 'BEGIN { printf "%d %d\n", 1e30, -1e30 }'
+== printf octal and hex
+$ awk 'BEGIN { printf "%o %x %X %#o %#x %#X\n", 8, 255, 255, 8, 255, 255 }'
+== printf unsigned and negative
+$ awk 'BEGIN { printf "%u %x %o\n", -1, -1, -1 }'
+== printf floats
+$ awk 'BEGIN { printf "%f %.2f %10.3f|%-10.1f|%e %E %g %G\n", 3.14159, 3.14159, 3.14159, 3.14159, 1234.5, 0.000123, 0.0000123, 1e20 }'
+== printf %g forms
+$ awk 'BEGIN { printf "%g %g %g %g %g %g\n", 100000, 1000000, 0.0001, 0.00001, 123456789, 1.5 }'
+== printf %g with precision
+$ awk 'BEGIN { printf "%.3g %.10g %#g %g\n", 1234.5678, 1/3, 1, 0 }'
+== printf rounding
+$ awk 'BEGIN { printf "%.0f %.0f %.0f %.0f %.1f %.2f\n", 0.5, 1.5, 2.5, -0.5, 0.25, 2.675 }'
+== printf strings
+$ awk 'BEGIN { printf "%s|%10s|%-10s|%.2s|%5.1s|\n", "abc", "abc", "abc", "abc", "abc" }'
+== printf string of a number
+$ awk 'BEGIN { printf "%s %s %s\n", 12.50, 1e6, 0.1 + 0.2 }'
+== printf characters
+$ awk 'BEGIN { printf "%c%c%c|%c|%c|%3c|%-3c|\n", 72, 105, 33, "hello", "", "x", "y" }'
+== printf character of a number above 255
+$ awk 'BEGIN { printf "%c", 256 + 65 }'
+== printf character from a numeric field
+$ awk '{ printf "%c%c\n", $1, $2 }'
+< 65 abc
+== printf star width and precision
+$ awk 'BEGIN { printf "%*d|%-*d|%.*f|%*.*f|\n", 5, 42, 5, 42, 2, 3.14159, 8, 3, 2.71828 }'
+== printf negative star width
+$ awk 'BEGIN { printf "%*d|\n", -5, 42 }'
+== printf percent forms
+$ awk 'BEGIN { printf "100%%\n"; printf "%5%|\n" }'
+== printf unknown conversion
+$ awk 'BEGIN { printf "%y|%w|%k\n", 1, 2 }'
+== printf with length modifiers
+$ awk 'BEGIN { printf "%ld %hd %5ld|\n", 5, 6, 7 }'
+== printf reuses nothing
+$ awk 'BEGIN { printf "%s\n", "a", "b" }'
+== printf with only a format
+$ awk 'BEGIN { printf "just text\n" }'
+== printf format from a variable
+$ awk 'BEGIN { f = "%s=%d\n"; printf f, "x", 5 }'
+== printf trailing percent
+$ awk 'BEGIN { printf "50%" ; print "" }'
+== printf infinity and nan
+$ awk 'BEGIN { x = 2 ^ 1024; y = -x; z = log(-1); printf "%f %d %5.1f|%-6e|%s\n", x, y, x, x, z }'
+!
+== printf with a number as format
+$ awk 'BEGIN { printf 5; print "" }'
+== printf alignment table
+$ awk '{ printf "%-8s %5d %7.2f\n", $1, $2, $3 }'
+< apple 5 1.5
+< banana 12 22.333
+< kiwi 100 0.5
+== printf with redirection
+$ awk 'BEGIN { printf "%s\n", "to file" > "out.txt"; close("out.txt"); while ((getline l < "out.txt") > 0) print "got", l }'
+== array basics
+$ awk 'BEGIN { a["x"] = 1; a["y"] = 2; print a["x"] + a["y"], length(a), ("x" in a), ("z" in a) }'
+== reference creates the element
+$ awk 'BEGIN { if (a["k"] == "") print "empty"; print length(a), ("k" in a) }'
+== in does not create
+$ awk 'BEGIN { if ("k" in a) print "yes"; print length(a) }'
+== delete one element
+$ awk 'BEGIN { a[1]; a[2]; a[3]; delete a[2]; print length(a), (1 in a), (2 in a), (3 in a) }'
+== delete a missing element
+$ awk 'BEGIN { a[1]; delete a[5]; print length(a) }'
+== delete the whole array
+$ awk 'BEGIN { a[1]; a[2]; delete a; print length(a); a[3] = 1; print length(a) }'
+== numeric subscripts are converted to strings
+$ awk 'BEGIN { a[1] = "one"; print a["1"], a[1.0], a[01], a[0.1 + 0.9] }'
+== subscripts from fractions use CONVFMT
+$ awk 'BEGIN { a[0.1 + 0.2] = 1; for (k in a) print k; print (0.3 in a) }'
+== multi dimensional arrays
+$ awk 'BEGIN { a[1, 2] = "x"; a[3, 4] = "y"; print a[1, 2], a[3, 4], ((1, 2) in a), ((2, 1) in a); for (k in a) { split(k, p, SUBSEP); n += p[1] + p[2] } print n }'
+== SUBSEP changed
+$ awk 'BEGIN { SUBSEP = ":"; a["x", "y"] = 1; for (k in a) print k }'
+== SUBSEP default is 034
+$ awk 'BEGIN { a["x", "y"] = 1; for (k in a) print length(k), (k == "x" SUBSEP "y") }'
+== for in over integers is ascending
+$ awk 'BEGIN { a[10]; a[9]; a[100]; a[1]; for (k in a) printf "%s ", k; print "" }'
+== for in over split result
+$ awk 'BEGIN { n = split("a b c d e f g h i j k l", p); for (k in p) printf "%s ", p[k]; print "" }'
+== for in loop variable is a string
+$ awk 'BEGIN { a[10]; a[9]; for (k in a) print k, (k < 5) }'
+== for in with delete inside
+$ awk 'BEGIN { a[1]; a[2]; a[3]; for (k in a) delete a[k]; print length(a) }'
+== for in with insertion inside
+$ awk 'BEGIN { a[1]; a[2]; for (k in a) { n++; if (n < 10) a[k + 10] } print n >= 2 }'
+== for in with break
+$ awk 'BEGIN { a[1]; a[2]; a[3]; for (k in a) { n++; break } print n }'
+== for in on an empty array
+$ awk 'BEGIN { for (k in a) print "never"; print length(a) }'
+== array element as loop variable
+$ awk 'BEGIN { a[1]; for (b["x"] in a) print b["x"] }'
+?= 2
+== sorting with an array and loops
+$ awk '{ v[NR] = $1 } END { for (i = 1; i <= NR; i++) for (j = i + 1; j <= NR; j++) if (v[j] < v[i]) { t = v[i]; v[i] = v[j]; v[j] = t } for (i = 1; i <= NR; i++) print v[i] }'
+< 5
+< 3
+< 10
+< 1
+== word frequency through sort
+$ awk '{ for (i = 1; i <= NF; i++) c[$i]++ } END { for (w in c) print w, c[w] | "sort" }'
+< the cat the dog
+< the end
+== output before sort output
+$ awk 'BEGIN { print "first"; print "z" | "sort"; print "a" | "sort"; print "last" }'
+== close sort flushes it
+$ awk 'BEGIN { print "z" | "sort"; print "a" | "sort"; close("sort"); print "after" }'
+== reverse with an array
+$ awk '{ l[NR] = $0 } END { for (i = NR; i >= 1; i--) print l[i] }'
+< 1
+< 2
+< 3
+== unique lines
+$ awk '!seen[$0]++'
+< a
+< b
+< a
+< c
+< b
+== join two files by key
+$ awk 'NR == FNR { m[$1] = $2; next } $1 in m { print $1, m[$1], $2 }' f1 f2
+@ f1
+| a 1
+| b 2
+@ f2
+| b x
+| c y
+| a z
+== array passed to a function
+$ awk 'function fill(arr, n,   i) { for (i = 1; i <= n; i++) arr[i] = i * i } BEGIN { fill(sq, 4); print sq[1], sq[2], sq[3], sq[4], length(sq) }'
+== function with a local array
+$ awk 'function f(   loc) { loc[1] = 5; return loc[1] } BEGIN { print f(), f(); print length(loc) }'
+== uninitialised variable passed as array
+$ awk 'function f(a) { a["k"] = "v" } BEGIN { f(x); print x["k"] }'
+== uninitialised local passed down as array
+$ awk 'function g(a) { a[1] = "deep" } function f(   loc) { g(loc); return loc[1] } BEGIN { print f() }'
+== scalar parameter is a copy
+$ awk 'function f(a) { a = 5; return a } BEGIN { x = 1; print f(x), x }'
+== function with recursion
+$ awk 'function fact(n) { return n <= 1 ? 1 : n * fact(n - 1) } BEGIN { print fact(5), fact(10), fact(20) }'
+== fibonacci
+$ awk 'function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2) } BEGIN { for (i = 0; i <= 15; i++) printf "%d ", fib(i); print "" }'
+== mutual recursion
+$ awk 'function even(n) { return n == 0 ? 1 : odd(n - 1) } function odd(n) { return n == 0 ? 0 : even(n - 1) } BEGIN { print even(10), odd(7), even(7) }'
+== function defined after use
+$ awk 'BEGIN { print twice(4) } function twice(x) { return 2 * x }'
+== func keyword
+$ awk 'func f(x) { return x + 1 } BEGIN { print f(1) }'
+== function without return value
+$ awk 'function f() { x = 1 } BEGIN { y = f(); print "[" y "]", length(y), x }'
+== return without a value
+$ awk 'function f() { return } BEGIN { print "[" f() "]" }'
+== function locals shadow globals
+$ awk 'function f(x) { x = 9; return x } BEGIN { x = 1; print f(2), x }'
+== function with fewer arguments
+$ awk 'function f(a, b, c) { return a "-" b "-" c "|" length(c) } BEGIN { print f(1, 2), f(1) }'
+== function modifies a global
+$ awk 'function inc() { n++ } BEGIN { inc(); inc(); print n }'
+== function using fields
+$ awk 'function first() { return $1 } { print first() }'
+< a b
+== function call in a pattern
+$ awk 'function big(x) { return x > 5 } big($1)'
+< 3
+< 7
+< 10
+== function with getline
+$ awk 'function rd(f,   l) { getline l < f; return l } BEGIN { print rd("f1") }'
+@ f1
+| first
+== function returning a string
+$ awk 'function rep(s, n,   r) { while (n-- > 0) r = r s; return r } BEGIN { print rep("ab", 3) "|" rep("x", 0) "|" }'
+== function call on newline separated arguments
+$ awk -f p.awk
+@ p.awk
+| function f(a,
+|  b) { return a + b } BEGIN { print f(1,
+|  2) }
+== deep recursion
+$ awk 'function d(n) { return n == 0 ? 0 : 1 + d(n - 1) } BEGIN { print d(200) }'
+== function name clash with a variable
+$ awk 'function f(x) { return x } BEGIN { f = 1 }'
+?= 2
+!
+== nextfile and next inside a function
+$ awk 'function skip() { next } NR == 2 { skip() } { print }'
+< a
+< b
+< c
+== exit inside a function
+$ awk 'function bail() { exit 7 } BEGIN { bail(); print "not" } END { print "end" }'
+== getline from a file
+$ awk 'BEGIN { while ((getline line < "f1") > 0) print "got", line; print "done" }'
+@ f1
+| one
+| two
+== getline into $0
+$ awk 'BEGIN { getline < "f1"; print $0, NF; getline < "f1"; print $2 }'
+@ f1
+| a b
+| c d e
+== getline return values
+$ awk 'BEGIN { print (getline x < "f1"), (getline x < "f1"), (getline x < "f1"), (getline x < "nothere") }'
+@ f1
+| a
+| b
+== getline does not change NR from a file
+$ awk 'BEGIN { getline x < "f1"; print NR, FNR }'
+@ f1
+| a
+== plain getline reads the next record
+$ awk 'NR == 1 { getline; print "got", $0, NR } END { print NR }'
+< a
+< b
+< c
+== plain getline into a variable
+$ awk 'NR == 1 { getline x; print x, $0, NR }'
+< a
+< b
+< c
+== getline at end of input
+$ awk '{ r = getline; print r, $0 }'
+< only
+== getline in a loop reads the rest
+$ awk 'NR == 1 { while ((getline l) > 0) last = l; print last, NR }'
+< a
+< b
+< c
+== getline from a command
+$ awk 'BEGIN { "echo hello" | getline x; print x }'
+== getline command output many lines
+$ awk 'BEGIN { cmd = "printf \"1\\n2\\n3\\n\""; while ((cmd | getline v) > 0) s += v; close(cmd); print s }'
+== getline command into $0
+$ awk 'BEGIN { "echo a b c" | getline; print NF, $2, NR }'
+== getline command reopened after close
+$ awk 'BEGIN { c = "echo x"; c | getline a; close(c); c | getline b; print a, b }'
+== getline same command continues
+$ awk 'BEGIN { c = "echo 1; echo 2"; c | getline a; c | getline b; print a, b }'
+== getline command that fails
+$ awk 'BEGIN { r = ("exit 1" | getline x); print r }'
+== getline from standard input
+$ awk 'BEGIN { getline x < "-"; print "x=" x }'
+< from stdin
+== getline concatenation parses as expected
+$ awk 'BEGIN { "echo a" | getline x; print x "b" }'
+== getline with unparenthesised comparison
+$ awk 'BEGIN { while ("echo 1; echo 2" | getline > 0) n++; print n }'
+== getline var from a file with fields
+$ awk 'BEGIN { getline x < "f1"; print x, NF }'
+@ f1
+| p q r
+== getline var is a numeric string
+$ awk 'BEGIN { getline x < "f1"; print (x < 10), (x == 5) }'
+@ f1
+| 5
+== print to a file
+$ awk 'BEGIN { print "hello" > "out.txt"; print "world" > "out.txt" }'
+= out.txt
+== append to a file
+$ awk 'BEGIN { print "new" >> "out.txt" }'
+@ out.txt
+| old
+= out.txt
+== truncate a file on first open only
+$ awk 'BEGIN { print "a" > "o"; print "b" > "o" }'
+@ o
+| old
+= o
+== redirect with concatenated name
+$ awk 'BEGIN { f = "o"; print "x" > f ".txt" }'
+= o.txt
+== print many records to files by key
+$ awk '{ print $2 > $1 ".out" }'
+< a 1
+< b 2
+< a 3
+= a.out
+= b.out
+== printf to a file
+$ awk 'BEGIN { printf "%d\n", 5 > "o" }'
+= o
+== print to a file with parenthesised arguments
+$ awk 'BEGIN { print("x", "y") > "o" }'
+= o
+== print comparison needs parentheses
+$ awk 'BEGIN { print (1 > 2) }'
+== print greater than goes to a file
+$ awk 'BEGIN { print 1 > 2 }'
+= 2
+== print to stdout explicitly
+$ awk 'BEGIN { print "a" > "/dev/stdout"; print "b" }'
+== print to stderr
+$ awk 'BEGIN { print "e" > "/dev/stderr"; print "o" }'
+!
+== print to a pipe
+$ awk 'BEGIN { print "b\na" | "sort" }'
+== print to cat pipe
+$ awk 'BEGIN { print "via cat" | "cat" }'
+== pipe output after normal output
+$ awk 'BEGIN { print "first"; print "piped" | "cat"; print "second" }'
+== pipe closed explicitly keeps order
+$ awk 'BEGIN { print "first"; print "piped" | "cat"; close("cat"); print "second" }'
+== close return values
+$ awk 'BEGIN { print "x" > "o"; print close("o"); print close("o"); print close("never") }'
+== close of a pipe gives its status
+$ awk 'BEGIN { print "x" | "cat >/dev/null; exit 3"; print close("cat >/dev/null; exit 3") }'
+== close of a command being read
+$ awk 'BEGIN { "exit 2" | getline; print close("exit 2") }'
+== read a file written by the same run
+$ awk 'BEGIN { print "line" > "t"; close("t"); getline x < "t"; print x }'
+== system
+$ awk 'BEGIN { r = system("echo from system"); print r }'
+== system status
+$ awk 'BEGIN { print system("exit 3"), system("true"), system("false") }'
+== system output ordering
+$ awk 'BEGIN { print "before"; system("echo during"); print "after" }'
+== system reads the environment
+$ awk 'BEGIN { system("echo $FOO") }'
+% FOO=env value
+== system in the directory
+$ awk 'BEGIN { system("cat data") }'
+@ data
+| file content
+== fflush
+$ awk 'BEGIN { print "a"; fflush(); print "b"; fflush("/dev/stdout") }'
+== fflush of an unknown name
+$ awk 'BEGIN { print fflush("nothere") }'
+== output file visible after close
+$ awk 'BEGIN { print "x" > "o"; close("o"); system("cat o") }'
+== redirect to a bad path is fatal
+$ awk 'BEGIN { print "x" > "no/such/dir/f" }'
+? 2
+!
+== RS single character
+$ awk 'BEGIN { RS = ";" } { print NR ": " $0 }'
+< a;b;c
+== RS single character with trailing separator
+$ awk 'BEGIN { RS = ";" } { print NR ": [" $0 "]" }'
+< a;b;c;\c
+== RS single character keeps the final newline
+$ awk 'BEGIN { RS = ";" } { print NR ": [" $0 "]" }'
+< a;b
+== RS with a letter
+$ awk 'BEGIN { RS = "o" } { print NR ": [" $0 "]" }'
+< one two
+== RS paragraph mode
+$ awk 'BEGIN { RS = "" } { print NR ": " $1 "|" $NF "|" NF }'
+< a b
+< c d
+<
+<
+< e f
+< g
+== RS paragraph mode leading blank lines
+$ awk 'BEGIN { RS = "" } { print NR ": [" $0 "]" }'
+<
+<
+< a
+< b
+<
+< c
+<
+<
+== RS paragraph with FS newline
+$ awk 'BEGIN { RS = ""; FS = "\n" } { print NF ": " $1 "|" $2 }'
+< a b
+< c d
+<
+< e
+== RS paragraph with another FS
+$ awk 'BEGIN { RS = ""; FS = ":" } { print NF; for (i = 1; i <= NF; i++) printf "[%s]", $i; print "" }'
+< a:b
+< c:d
+<
+< e
+== RS regular expression
+$ awk 'BEGIN { RS = "[0-9]+" } { print NR ": [" $0 "]" }'
+< a1b22c
+== RS regular expression with alternatives
+$ awk 'BEGIN { RS = "\n|;" } { print NR ": " $0 }'
+< a;b
+< c
+== RS two characters
+$ awk 'BEGIN { RS = "--" } { print NR ": [" $0 "]" }'
+< a--b-c--d
+== RS set from -v
+$ awk -v RS=, '{ print NR ": " $0 }'
+< x,y,z
+== RS changed mid stream
+$ awk 'NR == 1 { RS = ";" } { print NR ": [" $0 "]" }'
+< a
+< b;c
+== empty input has no records
+$ awk '{ n++ } END { print n + 0, NR }'
+== a single line without newline
+$ awk '{ print NR ": " $0 }'
+< no newline\c
+== blank lines are records
+$ awk '{ print NR ": [" $0 "] " NF }'
+<
+< a
+<
+== NUL bytes in the data
+$ awk '{ print length($0), NF }'
+< a\0b c
+== NUL byte in the output
+$ awk 'BEGIN { printf "a%cb\n", 0 }'
+== CRLF stays in the record
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ awk '{ print length($0), NF, $NF }'
+< a b\r
+== long line
+$ awk '{ print length($0) }'
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+== FS assignment takes effect on the next record
+$ awk '{ FS = ","; print $1 }'
+< a,b c
+< d,e f
+== FS in BEGIN
+$ awk 'BEGIN { FS = "," } { print $2 }'
+< a,b
+== FS single space regex differs from default
+$ awk 'BEGIN { FS = "[ ]" } { print NF }'
+<  a  b
+== FS tab keeps empty fields
+$ awk 'BEGIN { FS = "\t" } { print NF, "[" $2 "]" }'
+< a\t\tc
+== FS single character is not a regex
+$ awk 'BEGIN { FS = "*" } { print NF, $2 }'
+< a*b*c
+== FS bracket class
+$ awk 'BEGIN { FS = "[0-9]" } { print NF, $2 }'
+< a1b2c
+== FS alternation
+$ awk 'BEGIN { FS = "ab|cd" } { print NF, $2 }'
+< 1ab2cd3
+== FS regex that can match empty
+$ awk 'BEGIN { FS = "x*" } { print NF, $1 }'
+< abxc
+== FS empty is one field per byte
+$ awk 'BEGIN { FS = "" } { print NF, $1, $3 }'
+< abc
+== FS set after the record was read
+$ awk '{ FS = ":"; $0 = $0; print $1 }'
+< a:b c
+== FS change does not affect an already split record
+$ awk '{ x = $1; FS = ":"; print $1 }'
+< a:b c
+== default FS skips leading and trailing blanks
+$ awk '{ print NF, "[" $1 "]", "[" $NF "]" }'
+<  	 a  b 	
+== newline is whitespace under default FS in a paragraph
+$ awk 'BEGIN { RS = "" } { print NF }'
+< a b
+< c
+== OFS between fields on print
+$ awk 'BEGIN { OFS = "|" } { print $1, $2, $3 }'
+< a b c
+== OFS multiple characters
+$ awk 'BEGIN { OFS = ", " } { $1 = $1; print }'
+< a b c
+== ORS multiple characters
+$ awk 'BEGIN { ORS = "\r\n" } { print }'
+< a
+== NR assignment
+$ awk 'BEGIN { NR = 5 } { print NR }'
+< a
+< b
+== FNR resets per file
+$ awk 'FNR == 1 { print FILENAME } { n++ } END { print n }' f1 f2
+@ f1
+| a
+| b
+@ f2
+| c
+== RSTART and RLENGTH start values
+$ awk 'BEGIN { print RSTART, RLENGTH }'
+== special variable defaults
+$ awk 'BEGIN { printf "[%s][%s][%s][%d][%s][%s]\n", FS, OFS, SUBSEP == "\034", NR, CONVFMT, OFMT }'
+== regex dot and star
+$ awk '/a.c/ { print "dot" } /ab*c/ { print "star" } /^abc$/ { print "exact" }'
+< abc
+< ac
+< abbc
+< xabcx
+== regex plus question
+$ awk '/ab+c/ { print "plus" } /ab?c/ { print "opt" }'
+< ac
+< abc
+< abbc
+== regex alternation and groups
+$ awk '/^(cat|dog)s?$/'
+< cat
+< dogs
+< bird
+< cats!
+== regex intervals
+$ awk '/^a{2,3}$/ { print "ok:" $0 }'
+< a
+< aa
+< aaa
+< aaaa
+== regex interval exact
+$ awk '/^[0-9]{3}-[0-9]{4}$/'
+< 555-1234
+< 55-1234
+== regex bracket expressions
+$ awk '/^[a-c]+$/ { print "abc:" $0 } /^[^a-c]+$/ { print "not:" $0 }'
+< abcabc
+< xyz
+< abx
+== regex classes
+$ awk '{ print /[[:digit:]]/, /[[:alpha:]]/, /[[:space:]]/, /[[:upper:]]/, /[[:punct:]]/, /^[[:alnum:]_]+$/ }'
+< a1 B!
+< 12
+== regex with a bracket containing a slash
+$ awk '/[/]/ { print "slash" }'
+< a/b
+< ab
+== regex slash escaped
+$ awk '/a\/b/ { print "esc" }'
+< a/b
+== regex dot literal
+$ awk '/a\.b/ { print "lit" }'
+< a.b
+< axb
+== regex special characters escaped
+$ awk '/\$\^\*\+\?\(\)\[\]\{\}\|\\/ { print "all" }'
+< $^*+?()[]{}|\\
+== regex anchors inside alternation
+$ awk '/^a|b$/ { print }'
+< ax
+< xb
+< xx
+== regex with escapes for tab and newline
+$ awk '/\t/ { print "tab" } /\\n/ { print "bsn" }'
+< a\tb
+< a\\nb
+== regex octal and hex escapes
+$ awk '/\101/ { print "oct" } /\x42/ { print "hex" }'
+< A
+< B
+< C
+== regex bracket with backslash escapes
+$ awk '/[\]]/ { print "rb" } /[\\]/ { print "bs" } /[a\-z]/ { print "dash" }'
+< ]
+< \\
+< -
+== regex bracket with close bracket first
+$ awk '/[]x]/ { print "m:" $0 }'
+< ]
+< x
+< y
+== regex negated bracket with close bracket first
+$ awk '/^[^]x]$/ { print "m:" $0 }'
+< ]
+< y
+== regex dynamic from a string
+$ awk '$0 ~ "^a.c$" { print "dyn" }'
+< abc
+< abcd
+== regex dynamic with escapes in the string
+$ awk '{ print ($0 ~ "a\\.c"), ($0 ~ /a\.c/) }'
+< a.c
+< abc
+== regex dynamic from a variable
+$ awk 'BEGIN { re = "^[0-9]+$" } $0 ~ re { print "num:" $0 }'
+< 123
+< 12a
+== regex match operator on a number
+$ awk 'BEGIN { print (123 ~ 2), (123 ~ /^1/), (1e3 ~ "^1000$") }'
+== regex as value
+$ awk '{ x = /a/; print x }'
+< a
+< b
+== regex in a function argument
+$ awk 'function m(x) { return x } { print m(/a/) }'
+< a
+< b
+== regex word boundary
+$ awk '/\yfoo\y/ { print "word:" $0 }'
+< a foo b
+< foobar
+== regex with caret and dollar in the middle
+$ awk '{ print ($0 ~ /a^b/), ($0 ~ /a$b/) }'
+< a^b
+== regex empty matches everything
+$ awk '// { n++ } END { print n }'
+< a
+< b
+== regex case sensitivity
+$ awk '/abc/ { print "lower" } /ABC/ { print "upper" }'
+< abc
+< ABC
+== regex tolower trick
+$ awk 'tolower($0) ~ /abc/'
+< xABCx
+< zzz
+== regex on a field
+$ awk '$1 ~ /^[0-9]+$/ { s += $1 } END { print s }'
+< 1
+< a
+< 22
+== regex star at the start is a literal
+$ awk '/*a/ { print "star" }'
+< *a
+< a
+== regex nested groups with alternation
+$ awk '/^((a|b)c)+$/ { print "ok:" $0 }'
+< acbc
+< acb
+== regex backslash at the end of a dynamic regex
+$ awk 'BEGIN { print ("a\\" ~ "\\\\$") }'
+== regex bracket range with escapes
+$ awk '/^[\x41-\x43]+$/ { print "range" }'
+< ABC
+< ABD
+== regex negated class
+$ awk '{ print ($0 ~ /^[^0-9]+$/) }'
+< abc
+< a1
+== regex backreference-like text is literal
+$ awk '/a\1/ { print "x" }'
+< a1
+== the word the in a script
+$ awk '{ n += gsub(/the/, "THE") } END { print n }'
+< the other the
+< theater
+== counting characters
+$ awk '{ n += length($0) + 1 } END { print n }'
+< ab
+< cde
+== version extraction like a Makefile
+$ awk '/^Version:/ { print $2 }' DESCRIPTION
+@ DESCRIPTION
+| Package: foo
+| Version: 1.2.3
+| Title: Foo
+== config style key value parsing
+$ awk -F= '!/^#/ && NF == 2 { print $1 " -> " $2 }' conf
+@ conf
+| # comment
+| a=1
+| b = two
+|
+| bad
+== sum a column of a CSV
+$ awk -F, 'NR > 1 { s += $2 } END { print s }' data.csv
+@ data.csv
+| name,qty
+| a,5
+| b,7
+== print selected columns with tab output
+$ awk -F, 'BEGIN { OFS = "\t" } { print $1, $3 }'
+< a,b,c
+< d,e,f
+== field count check
+$ awk 'NF != 3 { print NR ": " NF }'
+< a b c
+< a b
+< a b c d
+== line numbers
+$ awk '{ print NR ": " $0 }'
+< x
+< y
+== print lines longer than ten
+$ awk 'length($0) > 10'
+< short
+< a much longer line
+== print last line
+$ awk 'END { print }'
+< a
+< b
+< c
+== print line count and word count
+$ awk '{ w += NF } END { print NR, w }'
+< a b c
+< d e
+== extract between markers
+$ awk '/BEGIN/{f=1; next} /END/{f=0} f'
+< x
+< BEGIN
+< a
+< b
+< END
+< y
+== swap first two fields with OFS
+$ awk 'BEGIN { OFS = FS } { t = $1; $1 = $2; $2 = t } 1'
+< 1 2 3
+== trim and print with brackets
+$ awk '{ sub(/^ +/, ""); sub(/ +$/, ""); print "[" $0 "]" }'
+<    both   
+== substitute in a file like sed
+$ awk '{ gsub(/foo/, "bar"); print }'
+< foo foo
+< fo
+== case conversion
+$ awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }'
+< hello
+< world
+== repeat a string
+$ awk 'BEGIN { s = sprintf("%5s", ""); gsub(/ /, "-", s); print s }'
+== a pattern with a comma operator inside parentheses
+$ awk 'BEGIN { x = (1, 2) in a; print x }'
+== number to string round trip
+$ awk 'BEGIN { x = 0.1; y = x ""; print (y == x), y + 0 }'
+== uninitialised variables in output and numeric context
+$ awk 'BEGIN { print length(u), u + 0, "[" u "]", (u == 0), (u == "") }'
+== string multiplication
+$ awk 'BEGIN { print "3" * "4", "3" + "4", "3" "4" }'
+== getline loop over a file with close
+$ awk 'BEGIN { f = "f1"; while ((getline l < f) > 0) n++; close(f); while ((getline l < f) > 0) n++; print n }'
+@ f1
+| a
+| b
+== delete during a getline loop
+$ awk 'BEGIN { while (("echo a; echo b" | getline x) > 0) arr[x]; n = 0; for (k in arr) n++; print n }'
+== semicolon after closing brace
+$ awk 'BEGIN { if (1) { print "a" }; print "b" }'
+== empty statements
+$ awk 'BEGIN { ;; print "x";; }'
+== print with parenthesised comparison list
+$ awk 'BEGIN { print (1 < 2), (2 < 1) }'
+== multiple assignments in for init
+$ awk 'BEGIN { for (i = 0; i < 3; i++) s = s i; print s }'
+== while with getline condition
+$ awk 'BEGIN { while ((getline l < "f1") > 0 && n < 1) n++; print n }'
+@ f1
+| a
+| b
+== do while with break
+$ awk 'BEGIN { do { n++; if (n == 3) break } while (1); print n }'
+== integer output of computed values
+$ awk 'BEGIN { x = 0.1 * 3; y = 1e300 * 1e10; print x, y, 7 / 7, 2 ^ 0.5 * 2 ^ 0.5 }'
+== unary plus on a string
+$ awk 'BEGIN { print +"12abc" + 1, +"" + 1 }'
+== long string concatenation loop
+$ awk 'BEGIN { for (i = 0; i < 1000; i++) s = s "x"; print length(s) }'
+== big loop
+$ awk 'BEGIN { for (i = 0; i < 100000; i++) s += i; print s }'
+== many array elements
+$ awk 'BEGIN { for (i = 0; i < 5000; i++) a[i] = i; n = 0; for (k in a) n += a[k]; print n, length(a) }'
+== string repeat growth and substr loop
+$ awk 'BEGIN { s = "abcdefghij"; for (i = 1; i <= length(s); i++) r = substr(s, i, 1) r; print r }'
+== printf in a loop with accumulated output
+$ awk 'BEGIN { for (i = 1; i <= 3; i++) printf "%d%s", i, (i < 3 ? "," : "\n") }'
+== nested function and array of arrays style
+$ awk 'BEGIN { for (i = 1; i <= 2; i++) for (j = 1; j <= 2; j++) m[i, j] = i * j; for (i = 1; i <= 2; i++) print m[i, 1], m[i, 2] }'
+== dollar of increment expression
+$ awk '{ i = 1; print $i++, i; print $++i, i }'
+< a b c
+== dollar of a negative expression is an error
+$ awk '{ print $(1 - 2) }'
+< a
+? 2
+!
+== field with a huge index is an error
+$ awk '{ print $100000000000 }'
+< a
+? 2
+!
+== NF in a condition
+$ awk 'NF' 
+< a
+<
+< b
+== NF assignment through increment
+$ awk '{ NF++; $NF = "new"; print }'
+< a b
+== decrement NF drops the last field
+$ awk '{ NF--; print }'
+< a b c
+== modifying a field via sub then NF
+$ awk '{ sub(/ /, "_"); print NF }'
+< a b
+== strtonum
+$ gawk 'BEGIN { print strtonum("0x1F"), strtonum("017"), strtonum("12abc"), strtonum("1e2"), strtonum(" 5"), strtonum("-0x10"), strtonum("") }'
+== bit operations
+$ gawk 'BEGIN { print and(12, 10), or(12, 10), xor(12, 10), lshift(1, 4), rshift(256, 4), and(7, 3, 1), or(1, 2, 4) }'
+== compl
+$ gawk 'BEGIN { print compl(0), and(compl(5), 7) }'
+== systime is a recent number
+$ gawk 'BEGIN { t = systime(); print (t > 1700000000), (t == int(t)) }'
+== gensub with a group and a number
+$ gawk 'BEGIN { print gensub(/(a)(b)/, "\\2\\1", "g", "abab"); print gensub(/a/, "X", 2, "aaaa"); print gensub(/z/, "X", "g", "abc") }'
+== gensub with an escaped ampersand
+$ gawk 'BEGIN { print gensub(/b/, "[\\&]", "g", "abc"), gensub(/b/, "[&]", "g", "abc") }'
+== gensub with empty matches
+$ gawk 'BEGIN { print gensub(/x*/, "-", "g", "abc") }'
+== gensub with a target expression
+$ gawk 'BEGIN { s = "hello"; print gensub(/l+/, "L", 1, s), s }'
+== main input read in BEGIN
+$ awk 'BEGIN { while ((getline line) > 0) n++; print n, NR }'
+< a
+< b
+< c
+== getline in BEGIN then main loop continues
+$ awk 'BEGIN { getline; print "first:", $0 } { print "rest:", $0 }'
+< a
+< b
+== getline from the same file as the main input
+$ awk 'NR == 1 { getline x < FILENAME; print "peek", x } { print }' f1
+@ f1
+| a
+| b
+== getline in END from a file
+$ awk 'END { while ((getline l < "f2") > 0) print "e:" l }' f1
+@ f1
+| a
+@ f2
+| x
+| y
+== ARGV used with getline
+$ awk 'BEGIN { while ((getline l < ARGV[1]) > 0) n++; print n }' f1
+@ f1
+| a
+| b
+| c
+== uninitialised variable as array in in
+$ awk 'BEGIN { if (!(1 in u)) print "no"; u[1]; if (1 in u) print "yes" }'
+== key "01" differs from key 1
+$ awk 'BEGIN { a["01"] = "s"; a[1] = "n"; print length(a), a["01"], a[1] }'
+== split on plus is literal
+$ awk 'BEGIN { n = split("a+b+c", p, "+"); print n, p[2] }'
+== split on backslash
+$ awk 'BEGIN { n = split("a\\b", p, "\\"); print n, p[2] }'
+== field compared to string constants
+$ awk '$1 == "abc" { print "eq" } $1 != "abc" { print "ne" } $2 == 10 { print "ten" }'
+< abc 10
+< abd 10.0
+== fields equal numerically but not as strings
+$ awk '{ print ($1 == $2), ($1 "" == $2 "") }'
+< 1 1.0
+< a a
+== unary minus of a field
+$ awk '{ print -$1, -$2, +$2 }'
+< 5 abc
+== tiny and huge numbers
+$ awk 'BEGIN { print 1e-300, 1e300, 123456789012345678, 0.1234567890123, 1e-300 * 1e-300 }'
+== thirds and sevenths
+$ awk 'BEGIN { print 1/3, 2/3, 1/7, 22/7, 100/7 }'
+== exit code wraps
+$ awk 'BEGIN { exit 258 }'
+== negative exit code
+$ awk 'BEGIN { exit -1 }'
+== exit with a string
+$ awk 'BEGIN { exit "3" }'
+== -v on an array name is an error
+$ awk -v a=1 'BEGIN { a[1] = 2 }'
+? 2
+!
+== long printf width
+$ awk 'BEGIN { s = sprintf("%100d", 1); print length(s) }'
+== printf string wider than width
+$ awk 'BEGIN { printf "%3s|%-3s|\n", "abcdef", "abcdef" }'
+== printf character of byte values
+$ awk 'BEGIN { printf "%c%c%c", 195, 169, 10 }'
+== printf zero flag with strings
+$ awk 'BEGIN { printf "%05s|%-05d|%+5s|\n", "ab", 3, "x" }'
+== printf plus and space with floats
+$ awk 'BEGIN { printf "%+.1f % .1f %+d %+d\n", 1.25, 1.25, 0, -3 }'
+== printf alternate forms
+$ awk 'BEGIN { printf "%#.0f %#x %#o %#g\n", 3, 0, 0, 3 }'
+== printf rounding half to even
+$ awk 'BEGIN { printf "%.1f %.1f %.1f %.1f\n", 0.05, 0.15, 0.25, 0.35 }'
+== printf with many arguments
+$ awk 'BEGIN { printf "%s %s %s %s %s %s %s %s\n", 1, 2, 3, 4, 5, 6, 7, 8 }'
+== uninitialised variable as printf argument
+$ awk 'BEGIN { printf "[%s][%d][%c]\n", u, u, u }' | cat -v
+== print numbers with OFMT but integers plain
+$ awk 'BEGIN { OFMT = "%.1f"; print 1.55, 2, 3.0, 1e3, 12345678.9 }'
+== print uses CONVFMT for concatenation only
+$ awk 'BEGIN { OFMT = "%.1f"; CONVFMT = "%.4f"; x = 3.14159265; print x, x "" }'
+== integer valued float keys
+$ awk 'BEGIN { a[2.0] = "two"; a[4 / 2] = "also"; print length(a), a[2] }'
+== comparison of a number with a numeric string constant
+$ awk 'BEGIN { print (10 == "10"), (10 == "10.0"), ("a" == 0), ("" == 0) }'
+== assignment of a field to a variable keeps numeric string
+$ awk '{ x = $1; y = $2; print (x < y), (x "" < y "") }'
+< 10 9
+== numeric string with trailing blanks
+$ awk -F, '{ print ($1 == 5), ($1 < 10) }'
+< 5  ,x
+== numeric strings with leading zeros
+$ awk '{ print ($1 == 7), ($1 == "007"), $1 + 0 }'
+< 007
+== plus and minus signs in fields
+$ awk '{ print ($1 == -3), ($2 == 3), ($3 == 0) }'
+< -3 +3 -0
+== dot only is not numeric
+$ awk '{ print ($1 == 0), ($1 == ".") }'
+< .
+== exponent forms in fields
+$ awk '{ print ($1 == 100), ($2 == 0.01), ($3 == 5) }'
+< 1E2 1e-2 5e0
+== inf and nan strings in fields are not numbers
+$ awk '{ print ($1 == 0), $1 + 0, ($2 == 0), $2 + 0 }'
+< inf nan
+== signed inf is a number
+$ awk '{ print ($1 + 0), ($2 + 0) }'
+< +inf -inf
+== NF as loop bound after field assignment
+$ awk '{ $(NF + 1) = "x"; for (i = 1; i <= NF; i++) printf "%s,", $i; print "" }'
+< a b
+== delete the loop array while splitting again
+$ awk 'BEGIN { for (r = 1; r <= 3; r++) { n = split("a b c d", p); delete p[r]; m = 0; for (k in p) m++; printf "%d ", m } print "" }'
+== regex dynamic from a field value with a dot
+$ awk '{ print ($2 ~ $1) }'
+< a.c abc
+< a.c a.c
+== regex dynamic with brackets
+$ awk 'BEGIN { r = "[[:digit:]]+"; s = "ab123cd"; sub(r, "N", s); print s }'
+== regex literal with equals first
+$ awk '$0 ~ /=/ { print "eq" } /=x/ { print "eqx" }'
+< a=x
+< a
+== division after a regex-looking slash
+$ awk 'BEGIN { a = 8; b = 2; print a / b / 2; print a /b/ 2 }'
+== regex after a comma and parenthesis
+$ awk 'BEGIN { print match("abc", /b/), (1, 2) in x; print length() }'
+== division of fields
+$ awk '{ print $1 / $2 }'
+< 6 4
+== slash in a string
+$ awk 'BEGIN { print "a/b", "a" / 2 }'
+== comment at the end without newline
+$ awk 'BEGIN { print "x" } # end'
+== a program that is only a comment
+$ awk '# nothing'
+< a
+== an empty program
+$ awk ''
+< a
+== semicolons only
+$ awk ';'
+< a
+?= 2
+!
+== program with a pattern only and a comment
+$ awk '1 # print all'
+< a
+== a regex alone as a program
+$ awk '/a/'
+< a
+< b
+== a string alone as a pattern
+$ awk '"x"'
+< a
+== zero pattern
+$ awk '0'
+< a
+== negative pattern is true
+$ awk '-1'
+< a
+?= 2
+!
+== number string pattern
+$ awk '"0"'
+< a
+== pattern on a field that is zero
+$ awk '$1'
+< 0
+< 1
+< a
+< 0.0
+< 
+== assignment as a pattern
+$ awk '(x = $1) > 1 { print x }'
+< 1
+< 2
+< 3
+== assignment pattern with string
+$ awk 'x = $1'
+< 0
+< a
+< 1
+== bang pattern
+$ awk '!x'
+< a
+== comparison patterns with ranges and fields
+$ awk '$1 == 2, $1 == 4 { print "r" $1 }'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range ends on the same record as it starts
+$ awk '$1 > 2, $1 > 2 { print "r" $1 }'
+< 1
+< 3
+< 4
+== range with next inside
+$ awk '/a/,/b/ { print "in:" $0; next } { print "out:" $0 }'
+< x
+< a
+< m
+< b
+< y
+== range restarts
+$ awk '/a/,/b/ { print NR }'
+< a
+< b
+< a
+< x
+< b
+== BEGIN with getline var from a command and printf
+$ awk 'BEGIN { "echo 3 4" | getline x; split(x, p); printf "%d\n", p[1] * p[2] }'
+== two files with NR==FNR idiom
+$ awk 'NR == FNR { a[$1]; next } !($1 in a)' f1 f2
+@ f1
+| 1
+| 2
+@ f2
+| 2
+| 3
+| 4
+== print and printf with parenthesised redirect list
+$ awk 'BEGIN { printf("%s %s\n", "a", "b") > "/dev/stdout" }'
+== print the number of fields of each of several files
+$ awk 'FNR == 1 { n++ } END { print n }' f1 f2 f3
+@ f1
+| a
+@ f2
+| b
+@ f3
+| c
+== end of file handling with FNR and next
+$ awk 'FNR == 1 { next } { print FILENAME, $0 }' f1 f2
+@ f1
+| h1
+| a
+@ f2
+| h2
+| b
+== read from stdin only once with dash twice
+$ awk '{ print FILENAME ":" $0 }' - -
+< x
+== uninitialised NF in BEGIN
+$ awk 'BEGIN { print NF; $3 = "z"; print NF, $0 }'
+== NR in BEGIN and END with no input
+$ awk 'BEGIN { print NR } END { print NR }'
+== string comparisons with the empty string
+$ awk '{ print ($1 == ""), ($1 != ""), length($1) }'
+< 
+== fields beyond NF compare as empty and zero
+$ awk '{ print ($3 == ""), ($3 == 0), length($3) }'
+< a b
+== concatenate fields without separators
+$ awk '{ s = ""; for (i = 1; i <= NF; i++) s = s $i; print s }'
+< a b c
+== accumulate a string with separators
+$ awk '{ s = s (NR > 1 ? "," : "") $1 } END { print s }'
+< a
+< b
+< c
+== append in a loop keeps other copies intact
+$ awk 'BEGIN { s = "ab"; t = s; s = s "c"; u = s; s = s "d"; print s, t, u }'
+== append to a copy of a field
+$ awk '{ x = $1; x = x "!"; print x, $1 }'
+< hi
+== append an expression involving the variable
+$ awk 'BEGIN { s = "a"; s = s s; s = s s; print s; s = s length(s); print s }'
+== append in a function to a parameter
+$ awk 'function f(p) { p = p "x"; return p } BEGIN { s = "a"; print f(s), s; s = f(s); print s }'
+== append numbers
+$ awk 'BEGIN { for (i = 1; i <= 5; i++) s = s i; print s }'
+== append to a local
+$ awk 'function f(n,   s, i) { for (i = 0; i < n; i++) s = s "ab"; return s } BEGIN { print f(3) }'
+== a million appends is not quadratic
+$ awk 'BEGIN { for (i = 0; i < 200000; i++) s = s "ab"; print length(s) }'
+== regex with intervals as a dynamic string
+$ awk 'BEGIN { print ("aaa" ~ "^a{3}$"), ("aa" ~ "^a{3}$") }'
+== brace literal when not an interval
+$ awk 'BEGIN { print ("a{" ~ /a{/), ("{x}" ~ /{x}/) }'
+== the printf percent c with a string number
+$ awk 'BEGIN { printf "%c|%c|%c\n", "65", 65, "ABC" }'
+== substr with huge length
+$ awk 'BEGIN { print substr("abc", 2, 1e30), substr("abc", -1e30, 1e30) }'
+== substr with nan and inf
+$ awk 'BEGIN { x = log(-1); print "[" substr("abc", x) "][" substr("abc", 1, x) "][" substr("abc", 2, 2^1024) "]" }'
+!
+== index of empty strings
+$ awk 'BEGIN { print index("abc", ""), index("", "") }'
+== toupper of numbers and empty
+$ awk 'BEGIN { print toupper(1e3) tolower("") "|" }'
+== system with output redirected inside the command
+$ awk 'BEGIN { system("echo hi > sysout"); getline x < "sysout"; print x }'
+== command with a pipeline in getline
+$ awk 'BEGIN { "echo abc | tr a-c A-C" | getline x; print x }'
+== close of the same command twice
+$ awk 'BEGIN { "echo 1" | getline x; print close("echo 1"), close("echo 1") }'
+== output pipe to a failing command
+$ awk 'BEGIN { print "x" | "cat > /dev/null; exit 4"; r = close("cat > /dev/null; exit 4"); print r }'
+== reading from a command twice keeps the cursor
+$ awk 'BEGIN { c = "echo a; echo b; echo c"; c | getline x; c | getline y; c | getline z; r = (c | getline w); print x y z, r }'
+== process substitution of input through cat
+$ awk '{ print | "cat" }'
+< a
+< b
+== print to two pipes
+$ awk 'BEGIN { print "b" | "sort"; print "x" | "cat"; print "a" | "sort" }'
+== sort with pipe and END output
+$ awk '{ print $1 | "sort -n" } END { close("sort -n"); print "done" }'
+< 10
+< 9
+< 100
+== printf to a pipe
+$ awk 'BEGIN { printf "%s\n", "from printf" | "cat" }'
+== getline from a file named by a field
+$ awk '{ while ((getline l < $1) > 0) print $1 ": " l }' 
+< f1
+@ f1
+| inside
+== two getline streams interleaved
+$ awk 'BEGIN { while ((getline a < "f1") > 0 && (getline b < "f2") > 0) print a, b }'
+@ f1
+| 1
+| 2
+| 3
+@ f2
+| x
+| y
+== getline updates $0 only
+$ awk '{ getline x < "f1"; print $0, x }'
+< main
+@ f1
+| aux
+== assignment in the middle of pattern list
+$ awk 'BEGIN { x = 1 } x { print "x" } END { x = 0 }'
+< a
+== sub gsub on separate fields
+$ awk '{ sub(/a/, "A", $1); gsub(/b/, "B", $2); print }'
+< aa bb
+== modify record inside END via getline var
+$ awk 'END { "echo z" | getline $0; print $1 }'
+< a
+== getline into a field
+$ awk '{ "echo new" | getline $2; print; print NF }'
+< a b c
+== getline into an array element
+$ awk 'BEGIN { "echo v" | getline a["k"]; print a["k"] }'
+== getline into NF-referenced field
+$ awk '{ "echo last" | getline $NF; print }'
+< a b
+== increment in subscript
+$ awk 'BEGIN { a[i++] = "x"; a[i++] = "y"; print i, a[0], a[1] }'
+== assignment evaluation order with side effects
+$ awk 'BEGIN { i = 1; a[i] = i++; for (k in a) print k, a[k] }'
+== compound assignment with side effect in subscript
+$ awk 'BEGIN { i = 0; a[i++] += 5; a[i++] += 6; print i, a[0], a[1] }'
+== length of a number after arithmetic
+$ awk 'BEGIN { print length(1 + 1), length(10 / 4), length(-5) }'
+== very deep nesting of parentheses
+$ awk 'BEGIN { print ((((((((((1 + 2)))))))))) }'
+== unary chain
+$ awk 'BEGIN { print - - - 1, ! ! ! 0, - + - 2 }'
+== logical not of a regex
+$ awk '!/a/ { print "no a:" $0 }'
+< a
+< b
+== regexp operators combined with logic
+$ awk '/a/ && !/b/ || /c/ { print }'
+< a
+< ab
+< c
+< abc
+== ternary chain in print with parentheses
+$ awk '{ print (NR == 1 ? "first" : NR == 2 ? "second" : "other") }'
+< x
+< y
+< z
+== numeric string equality for large integers
+$ awk '{ print ($1 == $2) }'
+< 12345678901234567 12345678901234568
+== very long field
+$ awk '{ print length($2) }'
+< a 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+== many fields
+$ awk '{ print NF, $NF }'
+< 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50
+== assign far field
+$ awk '{ $20 = "x"; print NF; print }'
+< a
+== bytes above 127 pass through
+$ awk '{ print length($0), toupper($0) }'
+< caf\xc3\xa9
+== high bytes in regex bracket
+$ awk '{ print ($0 ~ /[\x80-\xff]/) }'
+< a\xc3b
+< abc
+== printf %s of a high byte string
+$ awk '{ printf "%s|%5s|%-5s|\n", $0, $0, $0 }'
+< \xc3\xa9
+== tab in output separators
+$ awk 'BEGIN { OFS = "\t" } { $1 = $1; print }'
+< a b c
+== assign to a field then NF stays
+$ awk '{ $1 = ""; print NF, "[" $0 "]" }'
+< a b
+== zero fields input with assignment to $0
+$ awk '{ $0 = ""; print NF }'
+< a b
+== NF modification and $0 consistency
+$ awk '{ NF = 3; $2 = "mid"; print; print $3 "|" }'
+< a
+== printing $0 after $0 assignment with OFS change
+$ awk '{ OFS = "-"; $0 = "x y z"; print $1, $2; print }'
+< a
+== record with only a separator
+$ awk -F, '{ print NF, "[" $1 "][" $2 "]" }'
+< ,
+== regex FS with anchors
+$ awk -F'^a|b$' '{ print NF }'
+< axb
+== FS as a single space inside brackets of regex
+$ awk -F'[ \t]+' '{ print NF }'
+< a  b	c
+== FS with leading separator
+$ awk -F: '{ print NF, "[" $1 "]" }'
+< :a
+== FS equals comma with spaces around fields
+$ awk -F, '{ print "[" $2 "]" }'
+< a, b ,c
+== FS a letter
+$ awk -Fx '{ print $2 }'
+< axbxc
+== FS uppercase letter with lowercase data
+$ awk -FX '{ print NF }'
+< axbxc
+== sub replacement with runs of backslashes
+$ awk 'BEGIN { for (n = 1; n <= 8; n++) { split("|X|&|&X", T, "|"); for (k = 1; k <= 4; k++) { bs = ""; for (i = 0; i < n; i++) bs = bs "\\"; s = "m"; sub(/m/, bs T[k], s); printf "%d,%d:[%s] ", n, k, s } print "" } }'
+== gsub replacement with runs of backslashes
+$ awk 'BEGIN { for (n = 1; n <= 5; n++) { bs = ""; for (i = 0; i < n; i++) bs = bs "\\"; s = "aXa"; gsub(/a/, bs "&", s); print n, s } }'
+== printf positional arguments
+$ gawk 'BEGIN { printf "%2$s %1$s %2$s\n", "a", "b" }'
+== printf hex float
+$ gawk 'BEGIN { printf "%a %a %A %.2a %a\n", 1, 0.5, 255, 3.14159, -2 }'
+== special numeric strings must stand alone
+$ awk 'BEGIN { print +"+inf", +"-inf", +"+infinity", +"+inf x", +"+nan" }'
+== srand returns the first previous seed
+$ awk 'BEGIN { print srand(1), srand(2), srand() }'
+== srand before anything
+$ awk 'BEGIN { print srand() }'
+== in with a comparison
+$ awk 'BEGIN { a[1] = 1; print 1 in a == 1, 2 in a == 0, 1 in a != 1 }'
+== two semicolons between items are a syntax error
+$ awk 'BEGIN { print "a" } ; ; BEGIN { print "b" }'
+?= 2
+!
+== one semicolon between items
+$ awk 'BEGIN { print "a" } ; BEGIN { print "b" }'
+== semicolon and newlines between items
+$ awk -f p.awk
+@ p.awk
+| BEGIN { print "a" } ;
+|
+| BEGIN { print "b" }
+== strftime with a fixed time
+$ gawk 'BEGIN { print strftime("%Y-%m-%d %H:%M:%S", 86400 * 365 + 3661) }'
+% TZ=UTC
+== strftime with more conversions
+$ gawk 'BEGIN { print strftime("%a %A %b %B %d %e %j %U %w %y %Z %%", 1700000000) }'
+% TZ=UTC
+== strftime utc flag
+$ gawk 'BEGIN { print strftime("%H:%M %Z", 1700000000, 1) }'
+% TZ=UTC
+== strftime negative and zero
+$ gawk 'BEGIN { print strftime("%Y-%m-%d", 0), strftime("%Y-%m-%d", -86400) }'
+% TZ=UTC
+== strftime with a zone from TZ
+$ gawk 'BEGIN { print strftime("%Y-%m-%d %H:%M:%S %Z", 1700000000) }'
+~ unix -- a zone name such as America/New_York needs the zoneinfo files, which Windows does not have (TZ is a POSIX string there)
+% TZ=America/New_York
+== strftime default format has the year
+$ gawk 'BEGIN { s = strftime(); print (length(s) > 15), (s ~ /20[0-9][0-9]$/) }'
+% TZ=UTC
+== mktime
+$ gawk 'BEGIN { print mktime("2023 11 14 22 13 20"), mktime("1970 01 01 00 00 00"), mktime("1970 1 2 0 0 0") }'
+% TZ=UTC
+== mktime normalises
+$ gawk 'BEGIN { print mktime("2023 13 1 0 0 0"), mktime("2023 1 32 0 0 0"), mktime("2023 1 1 25 61 61") }'
+% TZ=UTC
+== mktime bad input
+$ gawk 'BEGIN { print mktime("garbage"), mktime("2023 1 1"), mktime("") }'
+% TZ=UTC
+== mktime with a zone
+$ gawk 'BEGIN { print mktime("2023 11 14 22 13 20") }'
+~ unix -- a zone name such as America/New_York needs the zoneinfo files, which Windows does not have (TZ is a POSIX string there)
+% TZ=Asia/Tokyo
+== mktime then strftime round trip
+$ gawk 'BEGIN { t = mktime("2024 02 29 12 30 45"); print t, strftime("%F %T", t) }'
+% TZ=UTC
+
+# second pass
+
+== sp: print fields reordered with OFS tab
+$ awk 'BEGIN { OFS = "\t" } { print $3, $1 }'
+< a b c
+< d e f
+== sp: dedupe idiom
+$ awk '!seen[$0]++'
+< a
+< b
+< a
+< c
+< b
+== sp: every other line
+$ awk 'NR % 2 == 1'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp: range by line numbers
+$ awk 'NR==2,NR==4'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp: dollar-one assign rebuilds with OFS
+$ awk -v OFS=, '{ $1 = $1 } 1'
+<   a   b    c  
+< x y
+== sp: blank a field
+$ awk '{ $2 = ""; print }'
+< a b c
+== sp: blank the last field
+$ awk '{ $NF = ""; print; print NF }'
+< a b c
+== sp: strip leading blanks
+$ awk '{ sub(/^[ \t]+/, ""); print "[" $0 "]" }'
+<    lead
+<  	 tab
+== sp: trim both ends
+$ awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); print "[" $0 "]" }'
+<   both   
+== sp: strip carriage returns
+$ awk '{ sub(/\r$/, ""); print }'
+< a\r
+< b\r
+== sp: longest line
+$ awk 'length($0) > max { max = length($0); line = $0 } END { print max, line }'
+< ab
+< abcde
+< abc
+== sp: length without parens as a pattern
+$ awk 'length > 3'
+< abc
+< abcd
+< abcde
+== sp: join lines with commas
+$ awk '{ if (NR > 1) printf ","; printf "%s", $0 } END { print "" }'
+< a
+< b
+< c
+== sp: passwd style fields
+$ awk -F: '$3 >= 1000 { print $1 }'
+< root:x:0:0
+< luc:x:1000:1000
+< nobody:x:65534:65534
+== sp: count lines matching
+$ awk '/a/ { n++ } END { print n + 0 }'
+< b
+< c
+== sp: sum with printf
+$ awk '{ s += $1 } END { printf "%.2f\n", s }'
+< 1.5
+< 2.25
+< 3
+== sp: average of empty input
+$ awk '{ s += $1; n++ } END { if (n) print s / n; else print "none" }'
+== sp: print selected with substr
+$ awk '{ print substr($0, index($0, $3)) }'
+< a b c d e
+< 1 2 3
+== sp: capitalise first letter
+$ awk '{ print toupper(substr($1,1,1)) substr($1,2) }'
+< hello
+< world
+== sp: key value config
+$ awk -F= '/^[^#]/ && NF == 2 { print $1 " -> " $2 }'
+< # comment
+< a=1
+< b=two
+< bad
+< c=3
+== sp: version compare
+$ awk -v v1=1.2.3 -v v2=1.10 'BEGIN { n = split(v1, a, "."); m = split(v2, b, "."); for (i = 1; i <= (n > m ? n : m); i++) { if (a[i] + 0 < b[i] + 0) { print "lt"; exit } if (a[i] + 0 > b[i] + 0) { print "gt"; exit } } print "eq" }'
+== sp: major minor from a version string
+$ awk '{ split($1, v, "."); printf "%d.%d\n", v[1], v[2] }'
+< 4.4.2
+< 10.0.1
+== sp: ps style sum by key with integer keys
+$ awk '{ a[$1] += $2 } END { for (i = 1; i <= 3; i++) print i, a[i] }'
+< 1 10
+< 2 20
+< 1 5
+< 3 1
+== sp: precedence of unary minus and power
+$ awk 'BEGIN { print -2^2, 2^-1, (-2)^2, -2^-2 }'
+== sp: power right assoc and star star
+$ awk 'BEGIN { print 2^3^2, 2**3**2; x = 3; x **= 2; print x; x ^= 0.5; print x }'
+== sp: increments in expressions
+$ awk 'BEGIN { i = 5; print i++ + ++i, i; print i-- - --i, i }'
+== sp: modulo signs
+$ awk 'BEGIN { print 10 % 3, -10 % 3, 10 % -3, 5.5 % 2, -5.5 % 2 }'
+== sp: minus and concatenation
+$ awk 'BEGIN { print 1 -1; print 1 " " -1; print 1 - 1 " x"; x = 3; print x -1 }'
+== sp: not and concatenation
+$ awk 'BEGIN { print !0 !1; print !"" , !"a", !"0", !0 }'
+== sp: comparison of constants
+$ awk 'BEGIN { print ("10" < "9"), (10 < 9), ("a" < "b"), (1 == 1.0), ("1" == 1), ("1.0" == 1) }'
+== sp: string constant versus number is a string compare
+$ awk 'BEGIN { x = "10"; y = 9; print (x < y); z = 10; print (z < y) }'
+== sp: match operator precedence with concatenation
+$ awk '{ print ($1 ~ "^" $2) }'
+< abc a
+< abc b
+== sp: in operator forms
+$ awk 'BEGIN { a[1]; a["x"]; b[1,2]; print (1 in a), ("x" in a), (2 in a), ((1,2) in b), !(3 in a), (1 in a ? "y" : "n") }'
+== sp: in with SUBSEP key
+$ awk 'BEGIN { a["p" SUBSEP "q"] = 1; print (("p","q") in a) }'
+== sp: ternary right associative
+$ awk 'BEGIN { x = 5; print x < 3 ? "lt3" : x < 10 ? "lt10" : "big" }'
+== sp: regex as a value
+$ awk '{ x = /b/; print x }'
+< abc
+< xyz
+== sp: regex in a boolean context with and or
+$ awk '/a/ && !/b/ || /z/'
+< ab
+< a
+< z
+< q
+== sp: assignment returns value used in condition
+$ awk 'BEGIN { if ((x = 3) > 2) print "yes", x }'
+== sp: chained string and number assignment
+$ awk 'BEGIN { a = b = c = "x"; print a b c }'
+== sp: uninit string and number
+$ awk 'BEGIN { print length(u), (u == 0), (u == ""), u + 0, "[" u "]" }'
+== sp: increment of an element creates it
+$ awk 'BEGIN { c["a"]++; c["a"]++; c["b"]--; print c["a"], c["b"], length(c) }'
+== sp: dollar with increment
+$ awk '{ i = 1; print $i++, i; print $++i, i }'
+< a b c
+== sp: field arithmetic forms
+$ awk '{ print $NF-1, $(NF-1), $NF - 1, NF-1 }'
+< 5 6 7
+== sp: dollar with parens and spaces
+$ awk '{ print $(1), $ 2, $(1+1) }'
+< a b c
+== sp: assigning to a field past the end pads
+$ awk '{ $6 = "z"; print; print NF }'
+< a b
+== sp: NF decrement then print
+$ awk '{ NF--; print }'
+< a b c d
+== sp: NF assignment to zero
+$ awk '{ NF = 0; print "[" $0 "]" }'
+< a b
+== sp: newline between pattern and action means two rules
+$ awk -f p.awk
+@ p.awk
+| /a/
+| { print "act" }
+< a
+< b
+== sp: function with newline before brace
+$ awk -f p.awk
+@ p.awk
+| function f(x)
+| { return x * 2 }
+| BEGIN { print f(4) }
+== sp: function parameters over lines
+$ awk -f p.awk
+@ p.awk
+| function f(a,
+|  b) { return a + b } BEGIN { print f(1, 2) }
+== sp: call with a space before paren of a defined function
+$ awk 'function f(x) { return x + 1 } BEGIN { print f (1) }'
+?= 2
+!
+== sp: recursion factorial
+$ awk 'function fact(n) { return n <= 1 ? 1 : n * fact(n - 1) } BEGIN { print fact(10), fact(20) }'
+== sp: array parameter modified
+$ awk 'function fill(a, n,   i) { for (i = 1; i <= n; i++) a[i] = i * i } BEGIN { fill(sq, 4); print sq[1], sq[2], sq[3], sq[4], length(sq) }'
+== sp: function returns nothing used as value
+$ awk 'function f() { x = 1 } BEGIN { v = f(); print "[" v "]", x }'
+== sp: hex octal in source
+$ awk 'BEGIN { print 0x10, 011, 1e2, .5, 5., 1.e1, 0x }'
+== sp: numeric strings from text are not hex
+$ awk 'BEGIN { print "0x10" + 0, "011" + 0, "1e2" + 0, " 12 " + 0, "+5" + 0, ".5." + 0 }'
+== sp: number output forms
+$ awk 'BEGIN { print 0.1 + 0.2, 1e6, 1e16, 123456789012, 2^53, 2^53 + 1, 1 / 3, 100000 * 100000, 1e-5 }'
+== sp: OFMT with print only
+$ awk 'BEGIN { OFMT = "%.2f"; x = 3.14159; print x, x ""; CONVFMT = "%.3f"; print x "" }'
+== sp: integer-valued floats print as integers
+$ awk 'BEGIN { print 3.0, 3.0 "", 1e3, 2^31, -2^31, 2^63, 1e18 }'
+== sp: printf rounding to even and flags
+$ awk 'BEGIN { printf "%.0f %.0f %.0f %.0f|%5.1f|%-8.3f|%+d|% d|%05d|%x|%X|%o|%e|%E|%G\n", 0.5, 1.5, 2.5, 3.5, 2.25, 3.14159, 5, 5, 42, 255, 255, 8, 12345.678, 0.00012, 1e-10 }'
+== sp: printf strings with precision and width
+$ awk 'BEGIN { printf "[%.3s][%10s][%-10s][%.0s][%5.2s]\n", "abcdef", "right", "left", "gone", "xyz" }'
+== sp: printf percent c variants
+$ awk 'BEGIN { printf "%c%c%c|%5c|%-3c|\n", 72, "ello", 33, "x", "y" }'
+== sp: printf star width
+$ awk 'BEGIN { printf "[%*d][%-*d][%.*f][%*.*f]\n", 5, 42, 5, 42, 2, 3.14159, 8, 3, 2.71828 }'
+== sp: printf i and u and negative
+$ awk 'BEGIN { printf "%i %i %u %d\n", 3.9, -3.9, 3, "12abc" }'
+== sp: printf with no args and percent at end of a field
+$ awk '{ printf "%5.1f%%\n", $1 }'
+< 12.345
+< 100
+== sp: printf from a variable format
+$ awk 'BEGIN { fmt = "%s=%d\n"; printf fmt, "a", 1; printf(fmt, "b", 2) }'
+== sp: printf with a field containing percent as the format
+$ awk '{ printf $0; print "" }'
+< 100%% sure
+== sp: sprintf into a variable and length
+$ awk 'BEGIN { s = sprintf("%05.1f|%s", 3.14159, "x"); print s, length(s) }'
+== sp: substr corner cases
+$ awk 'BEGIN { s = "hello"; print substr(s, 2), substr(s, 2, 3), substr(s, 0), substr(s, -1, 3), substr(s, 5, 10), substr(s, 6), substr(s, 3, 0) "|", substr(s, 1.5, 2.5) }'
+== sp: index and length of numbers
+$ awk 'BEGIN { print index("foobar", "bar"), index("foobar", "x"), index(12345, 34), length(12345), length(1/4) }'
+== sp: split on regex and count
+$ awk 'BEGIN { n = split("a1b22c333d", p, /[0-9]+/); print n, p[1], p[2], p[3], p[4] }'
+== sp: split into characters
+$ awk 'BEGIN { n = split("abc", c, ""); print n, c[1], c[2], c[3] }'
+== sp: split with default FS drops blanks
+$ awk 'BEGIN { n = split("  a  b\tc\n", p); print n, p[1], p[3] }'
+== sp: split with single char separator keeps empties
+$ awk 'BEGIN { n = split(",a,,b,", p, ","); print n; for (i = 1; i <= n; i++) printf "[%s]", p[i]; print "" }'
+== sp: match with substr extraction
+$ awk '{ if (match($0, /[0-9]+/)) print substr($0, RSTART, RLENGTH), RSTART, RLENGTH; else print "no", RSTART, RLENGTH }'
+< abc 123 def
+< none
+== sp: gsub with dot string versus regex
+$ awk 'BEGIN { s = "a.b.c"; t = s; gsub(".", "-", t); print t; t = s; gsub("\\.", "-", t); print t; t = s; gsub(/\./, "-", t); print t; t = s; gsub("[.]", "-", t); print t }'
+== sp: gsub ampersand wraps
+$ awk '{ n = gsub(/[0-9]+/, "<&>"); print n, $0 }'
+< a1 b22 c333
+== sp: sub anchors
+$ awk '{ s = $0; sub(/^/, ">", s); t = $0; sub(/$/, "<", t); print s, t }'
+< mid
+== sp: gsub on a field then record
+$ awk '{ gsub(/a/, "A", $2); print; print NF }'
+< a a a
+== sp: sub with slash in replacement
+$ awk '{ sub(/x/, "/usr/bin"); print }'
+< a x b
+== sp: gsub with a path in the regex
+$ awk '{ gsub("/", "_"); print }'
+< a/b/c
+== sp: gsub with brackets
+$ awk '{ gsub(/[][]/, "|"); print }'
+< a[b]c
+== sp: gsub return value zero
+$ awk '{ print gsub(/q/, "z"), $0 }'
+< abc
+== sp: tolower toupper on the record
+$ awk '{ $0 = tolower($0); print; print toupper($1) }'
+< Hello WORLD
+== sp: pipe into getline loop over command output
+$ awk 'BEGIN { while (("echo a; echo b; echo c" | getline l) > 0) n = n l; print n }'
+== sp: getline from file into var loop with close
+$ awk 'BEGIN { while ((getline l < "d.txt") > 0) s += l; close("d.txt"); while ((getline l < "d.txt") > 0) s += l; print s }'
+@ d.txt
+| 1
+| 2
+| 3
+== sp: getline into fields via split
+$ awk 'BEGIN { "echo a b c" | getline; print NF, $2 }'
+== sp: command getline into array element
+$ awk 'BEGIN { "echo hello" | getline a["x"]; print a["x"] }'
+== sp: ARGV loop
+$ awk 'BEGIN { for (i = 0; i < ARGC; i++) print i, ARGV[i] }' a b=1 c
+== sp: operand assignment visible in file but not in BEGIN
+$ awk 'BEGIN { print "[" x "]" } { print x, $0 } END { print x }' x=1 f1 x=2 f2
+@ f1
+| a
+@ f2
+| b
+== sp: operand FS assignment
+$ awk '{ print $2 }' FS=: f1
+@ f1
+| a:b:c
+== sp: dev stdin as an operand
+$ awk '{ print "got", $0 }' /dev/stdin
+< hello
+== sp: dev stdout and stderr
+$ awk 'BEGIN { print "o" > "/dev/stdout"; print "e" > "/dev/stderr"; print "o2" }'
+!
+== sp: dev null output
+$ awk 'BEGIN { print "x" > "/dev/null"; print "ok" }'
+== sp: printf to dev stderr with parens
+$ awk 'BEGIN { printf("%s\n", "err") > "/dev/stderr" }'
+!
+== sp: redirect with concatenated expression
+$ awk 'BEGIN { n = "out"; print "x" > n ".txt"; close(n ".txt"); getline l < "out.txt"; print l }'
+== sp: print to several files and read back
+$ awk '{ print $2 > $1 ".out" } END { close("a.out"); close("b.out"); while ((getline l < "a.out") > 0) print "a:" l; while ((getline l < "b.out") > 0) print "b:" l }'
+< a 1
+< b 2
+< a 3
+== sp: sort pipe with header kept first
+$ awk 'NR == 1 { print; next } { print | "sort" }'
+< head
+< c
+< a
+< b
+== sp: sort with close in END
+$ awk '{ print $1 | "sort -n" } END { close("sort -n"); print "done" }'
+< 10
+< 9
+< 100
+== sp: system return values
+$ awk 'BEGIN { r = system("exit 3"); print r; r = system("true"); print r; r = system(""); print r }'
+== sp: system output goes to stdout in order
+$ awk 'BEGIN { print "a"; system("echo b"); print "c" }'
+== sp: environment through ENVIRON
+$ awk 'BEGIN { print ENVIRON["ZZ"], length(ENVIRON["NOPE"]) }'
+% ZZ=hello
+== sp: -v with escape and numeric
+$ awk -v 's=a\tb' -v n=010 'BEGIN { print s; print n + 1, (n == 10) }'
+== sp: -F with various separators
+$ awk -F'|' '{ print $2 }'
+< a|b|c
+== sp: -F comma space regex
+$ awk -F', *' '{ print $2 "/" NF }'
+< a,  b,c
+== sp: -F semicolon or comma bracket
+$ awk -F'[;,]' '{ print NF, $3 }'
+< a;b,c
+== sp: -F tab with backslash t and with a real tab
+$ awk -F'\t' '{ print $2 }'
+< a\tb c\td
+== sp: -Ft means tab in POSIX awk
+$ awk -Ft '{ print $1 }'
+< atb
+== sp: FS single space string in -v
+$ awk -v 'FS= ' '{ print $2 }'
+<   a   b
+== sp: RS paragraph mode records and fields
+$ awk 'BEGIN { RS = "" } { print NR ": " $1 "/" $NF "/" NF }'
+< a b
+< c
+< 
+< 
+< d
+< 
+< e f
+== sp: RS paragraph mode with FS newline
+$ awk 'BEGIN { RS = ""; FS = "\n" } { print NF ":" $1 }'
+< l1 x
+< l2
+< 
+< m1
+== sp: RS single character semicolon
+$ awk -v RS=';' '{ print NR ":" $0 }'
+< a;b;c
+== sp: RS regex
+$ awk -v 'RS=[,;]+' '{ print NR ":" $0 }'
+< a,;b;;c
+== sp: RS newline newline as regex
+$ awk 'BEGIN { RS = "\n\n+" } { print NR ":" $0 }'
+< a
+< b
+< 
+< 
+< c
+== sp: ORS and OFS change in the middle
+$ awk '{ OFS = "-"; ORS = "|"; print $1, $2 } END { printf "\n" }'
+< a b
+< c d
+== sp: NR FNR with several files and nextfile
+$ awk 'FNR == 2 { nextfile } { print FILENAME, FNR, NR }' f1 f2
+@ f1
+| a
+| b
+| c
+@ f2
+| d
+| e
+== sp: uninitialised in END after no input
+$ awk 'END { print NR, NF, "[" $0 "]" }'
+== sp: $0 in END keeps the last record
+$ awk 'END { print $0, NF }'
+< a b
+< c d e
+== sp: getline in END from stdin has nothing
+$ awk 'END { r = (getline x); print r }'
+< a
+== sp: exit code from expression
+$ awk 'BEGIN { exit 3 } END { print "end" }'
+? 3
+== sp: exit inside END overrides
+$ awk 'BEGIN { exit 3 } END { exit }'
+? 3
+== sp: exit code above 255 wraps
+$ awk 'BEGIN { exit 256 + 7 }'
+? 7
+== sp: next in function is rejected or works as gawk
+$ awk 'function f() { next } { f(); print "no" } END { print NR }'
+< a
+< b
+== sp: delete whole array in function
+$ awk 'function clear(a) { delete a } BEGIN { x[1]; x[2]; clear(x); print length(x) }'
+== sp: multi dim for in split
+$ awk 'BEGIN { a[1,2] = 3; a[4,5] = 6; for (k in a) { split(k, p, SUBSEP); s += p[1] * p[2] } print s }'
+== sp: delete in a for in loop
+$ awk 'BEGIN { for (i = 1; i <= 5; i++) a[i]; for (k in a) delete a[k]; print length(a) }'
+== sp: array numeric subscripts normalise
+$ awk 'BEGIN { a[1] = "x"; a["1"] = "y"; a[1.0] = "z"; a[01] = "w"; print length(a), a[1] }'
+== sp: string subscripts with leading zero are distinct
+$ awk 'BEGIN { a["01"] = 1; a[1] = 2; print length(a), a["01"], a[1] }'
+== sp: reverse lines with array
+$ awk '{ l[NR] = $0 } END { for (i = NR; i >= 1; i--) print l[i] }'
+< a
+< b
+< c
+== sp: transpose
+$ awk '{ for (i = 1; i <= NF; i++) m[NR, i] = $i; if (NF > nf) nf = NF } END { for (i = 1; i <= nf; i++) { r = ""; for (j = 1; j <= NR; j++) r = r (j > 1 ? " " : "") m[j, i]; print r } }'
+< 1 2 3
+< 4 5 6
+== sp: join with comma from fields
+$ awk '{ r = ""; for (i = 1; i <= NF; i++) r = r (i > 1 ? "," : "") $i; print r }'
+< a b c
+== sp: strnum compare of fields
+$ awk '{ print ($1 < $2), ($1 == $3) }'
+< 10 9 10.0
+< abc abd abc
+== sp: field that is empty compares as string
+$ awk -F, '{ print ($2 == 0), ($2 == "") }'
+< a,,c
+== sp: numeric string with spaces from -F
+$ awk -F, '{ print ($1 == 5), ($1 < 10) }'
+<  5 ,x
+== sp: getline var is strnum
+$ awk 'BEGIN { "echo 10" | getline v; print (v < 9) }'
+== sp: substitution count in a loop
+$ awk '{ while (sub(/aa/, "a")) n++; print $0, n }'
+< aaaa
+== sp: nested quotes via octal escape
+$ awk 'BEGIN { print "say \"hi\" \047x\047 \\ \/ \x41 \101" }'
+== sp: strings with unknown escape warn
+$ awk 'BEGIN { print "a\qb" }'
+!
+== sp: comments and strings with hash
+$ awk -f p.awk
+@ p.awk
+| BEGIN { print "a#b" # comment
+| print "c" }
+== sp: regex containing hash and quote
+$ awk '/#/ { print "hash" } /"/ { print "quote" }'
+< a#b
+< say "x"
+== sp: backslash newline inside a string
+$ awk -f p.awk
+@ p.awk
+| BEGIN { print "abc\\
+| def" }
+== sp: backslash newline inside an expression
+$ awk -f p.awk
+@ p.awk
+| BEGIN { x = 1 + \\
+| 2; print x }
+== sp: several -f files with functions
+$ awk -f lib.awk -f main.awk
+@ lib.awk
+| function dbl(x) { return 2 * x }
+@ main.awk
+| BEGIN { print dbl(21) }
+== sp: -f with -v and operands
+$ awk -v k=5 -f p.awk f1
+@ p.awk
+| { print k, $0 }
+@ f1
+| row
+== sp: program with CRLF line endings is not accepted as blank
+$ awk -f p.awk
+@ p.awk
+| BEGIN { print "a" }\r
+| BEGIN { print "b" }\r
+? 2
+!
+== sp: unterminated regex
+$ awk '/abc { print }'
+?= 2
+!
+== sp: missing closing brace
+$ awk 'BEGIN { print 1'
+?= 2
+!
+== sp: unbalanced paren
+$ awk 'BEGIN { print (1 }'
+?= 2
+!
+== sp: function call to undefined function
+$ awk 'BEGIN { nothere(1) }'
+?= 2
+!
+== sp: duplicate function
+$ awk 'function f() {} function f() {} BEGIN {}'
+?= 2
+!
+== sp: parameter and function with the same name
+$ awk 'function f(f) {} BEGIN {}'
+?= 2
+!
+== sp: reserved word as a variable
+$ awk 'BEGIN { if = 1 }'
+?= 2
+!
+== sp: getline parse forms
+$ awk 'BEGIN { while ((getline line < "f1") > 0) n++; print n; print (getline line < "nothere") }'
+@ f1
+| a
+| b
+== sp: unparenthesised getline from file with concatenation
+$ awk 'BEGIN { f = "f"; while ((getline l < (f "1")) > 0) print "got " l }'
+@ f1
+| z
+== sp: uninitialised var as file name for getline is an error value
+$ awk 'BEGIN { r = (getline l < "") ; print r }'
+== sp: print redirect precedence with comparison in parens
+$ awk 'BEGIN { print (1 > 2) ? "y" : "n" }'
+== sp: print with a greater than inside parentheses and string
+$ awk 'BEGIN { print("a" > "b" ? "y" : "n") }'
+== sp: dynamic regex from a variable with anchors
+$ awk -v p='^a.c$' '$0 ~ p'
+< abc
+< abcd
+< a.c
+== sp: dynamic regex with a backslash dot in a string
+$ awk '$0 ~ "a\\.b"'
+< a.b
+< axb
+== sp: regex classes
+$ awk '/^[[:upper:]][[:lower:]]+[[:digit:]]*$/'
+< Abc12
+< abc
+< ABC
+< Ab
+== sp: regex interval
+$ awk '/^a{2,3}$/'
+< a
+< aa
+< aaa
+< aaaa
+== sp: regex alternation with groups and plus
+$ awk '/^(ab|cd)+$/'
+< abcd
+< abc
+< cdab
+< 
+== sp: regex escapes of metacharacters
+$ awk '/\$[0-9]+\.[0-9][0-9]/ { print }'
+< cost $12.50
+< cost 12.50
+== sp: regex with bracket and slash
+$ awk '/[/]/ { print "has slash" }'
+< a/b
+< ab
+== sp: regex escaped slash
+$ awk '/a\/b/ { print "m" }'
+< a/b
+== sp: regex parentheses literal
+$ awk '/\(x\)/ { print "m" } /[(]y[)]/ { print "n" }'
+< (x)
+< (y)
+== sp: regex dot matches any byte
+$ awk '/^a.c$/ { print "m" }'
+< a c
+< a	c
+< ac
+== sp: regex case insensitive trick
+$ awk 'tolower($0) ~ /hello/'
+< HeLLo there
+< nope
+== sp: regex or in pattern with a range
+$ awk '/start/,/end/ { print NR ": " $0 }'
+< x
+< start
+< y
+< end
+< z
+< start
+< q
+== sp: range pattern with the same line starting and ending
+$ awk '/a/,/a/ { print }'
+< a
+< b
+< a
+== sp: configure style define extraction
+$ awk '/^#define[ \t]+[A-Z_]+[ \t]/ { print $2 "=" $3 }'
+< #define FOO 1
+< #define BAR_BAZ "x"
+< #undef FOO
+< #define lower 2
+== sp: makefile variable extraction
+$ awk -F'[ \t]*=[ \t]*' '/^[A-Z_]+[ \t]*=/ { print $1 ":" $2 }'
+< CC = gcc
+< CFLAGS=-O2 -g
+< foo: bar
+== sp: pkg-config style flags
+$ awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^-l/) printf "%s ", substr($i, 3); print "" }'
+< -L/opt/lib -lfoo -lbar -pthread
+== sp: sum with a header skip
+$ awk 'NR > 1 { s += $2 } END { print s }'
+< name n
+< a 3
+< b 4
+== sp: csv with quoted commas naive
+$ awk -F, '{ print NF }'
+< a,"b,c",d
+== sp: word count per line
+$ awk '{ w += NF; c += length($0) + 1 } END { print NR, w, c }'
+< one two
+< three
+== sp: tab separated with empty fields
+$ awk -F'\t' -v OFS='\t' '{ $2 = "X"; print }'
+< a\t\tc
+== sp: a rule with only a regex and semicolon
+$ awk '/a/; /b/'
+< ab
+< b
+== sp: while getline from the main input in BEGIN
+$ awk 'BEGIN { while ((getline l) > 0) n++; print n }'
+< a
+< b
+== sp: getline plain updates NR
+$ awk 'NR == 1 { getline; print "after:", $0, NR }'
+< a
+< b
+< c
+== sp: getline var does not touch the record
+$ awk 'NR == 1 { getline x; print $0, x, NR }'
+< a
+< b
+== sp: printf %c of zero-ish and large values
+$ awk 'BEGIN { printf "%c", 256 + 65; printf "%c", "" ; print "" }'
+== sp: assigning NF then field
+$ awk '{ NF = 5; $5 = "e"; print; print NF }'
+< a b
+== sp: decrement and string number mix
+$ awk 'BEGIN { x = "5abc"; x++; print x; y = "abc"; y += 2; print y }'
+== sp: integer division results and int
+$ awk 'BEGIN { print int(7/2), int(-7/2), int("3.9abc"), int(""), 7/2 }'
+== sp: srand and rand integer range
+$ awk 'BEGIN { srand(1); for (i = 0; i < 100; i++) { r = int(rand() * 10); if (r < 0 || r > 9) bad = 1 } print bad + 0 }'
+== sp: math functions
+$ awk 'BEGIN { printf "%.4f %.4f %.4f %.4f %.4f %.4f\n", sin(1), cos(1), atan2(1, 2), exp(1), log(10), sqrt(2) }'
+== sp: exp and log round trip
+$ awk 'BEGIN { print exp(0), log(1), sqrt(16), atan2(0, -1) * 2 == 6.283185307179586 }'
+== sp: large loop with string building
+$ awk 'BEGIN { for (i = 0; i < 1000; i++) s = s "ab"; print length(s), substr(s, 1999) }'
+== sp: tolower on bytes above 127
+$ awk '{ print toupper($0) }'
+< caf\xc3\xa9 \xe9
+== sp: length of bytes above 127 in the C locale
+$ awk '{ print length($0) }'
+< caf\xc3\xa9
+== sp: bitwise functions and strtonum
+$ gawk 'BEGIN { print and(12, 10), or(12, 10), xor(12, 10), lshift(1, 4), rshift(256, 4), (compl(0) > 0), strtonum("0x1f"), strtonum("017"), strtonum("12abc") }'
+== sp: gensub with groups
+$ gawk '{ print gensub(/([a-z]+)-([0-9]+)/, "\\2:\\1", "g") }'
+< ab-12 cd-34
+== sp: gensub specific occurrence
+$ gawk 'BEGIN { print gensub(/a/, "X", 2, "banana") }'
+== sp: stdin dash twice reads once
+$ awk '{ print FILENAME ":" $0 }' - -
+< x
+== sp: file with no trailing newline
+$ awk '{ print NR ":" $0 }' f1
+@ f1
+| a
+| b\c
+== sp: files with CR LF
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ awk '{ print length($0) }'
+< ab\r
+== sp: NUL in a field
+$ awk '{ print length($1), length($0) }'
+< a\0b c
+== sp: printf %s with NUL in a string via sprintf %c
+$ awk 'BEGIN { s = sprintf("a%cb", 0); print length(s) }'
+== sp: a very long record
+$ awk 'BEGIN { for (i = 0; i < 20000; i++) s = s "x "; n = split(s, a); print n, length(s) }'
+== sp: -- then program starting with dash-free text
+$ awk -- 'BEGIN { print "dd" }'
+== sp: -F multi-char string with escapes
+$ awk -F'\\|\\|' '{ print $2 }'
+< a||b||c
+== sp: -F single backslash
+$ awk -F'\\' '{ print $2 }'
+< a\\b
+== sp: not as a concatenation operand
+$ awk 'BEGIN { print 1 !2, "a" !x, 1 !0 "z"; y = 3; print y !y; print 2 -!0 }'
+
+== sp2: gawk regex operators word and space classes
+$ gawk '{ n = gsub(/\w+/, "W"); m = gsub(/\s+/, "_"); print n, m, $0 }'
+< foo bar  baz-qux
+== sp2: gawk word boundaries
+$ gawk '{ gsub(/\<a/, "[a"); gsub(/z\>/, "z]"); print }'
+< abc az za zaz
+== sp2: gawk not word and not space
+$ gawk '{ gsub(/\W/, "."); print; gsub(/\S/, "x"); print }'
+< a b-c
+== sp2: posix classes extra
+$ awk '{ gsub(/[[:punct:]]/, "P"); gsub(/[[:blank:]]/, "B"); gsub(/[[:xdigit:]]/, "H"); print }'
+< a1;b 2,zz
+== sp2: bracket oddities
+$ awk '{ gsub(/[a\-c]/, "X"); print } /[]a]/ { print "br" } /[^]a]/ { print "nbr" }'
+< a-b]c
+== sp2: interval forms
+$ awk '/^(ab){2}$/ { print "ab2" } /^a{0}b$/ { print "a0b" } /^a{1,}$/ { print "a1+" }'
+< abab
+< b
+< aaa
+== sp2: brace not an interval stays literal
+$ awk '/a{/ { print "lit1" } /{b}/ { print "lit2" } /a{,2}/ { print "lit3" }'
+< a{
+< x{b}x
+< a{,2}
+== sp2: backtracking does not explode
+$ awk 'BEGIN { s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; print (s ~ /^(a|aa)+$/), (s "b" ~ /^(a|aa)+$/), (s "b" ~ /^(a*)*$/) }'
+== sp2: leftmost longest in sub
+$ awk 'BEGIN { s = "baaac"; sub(/a*|b/, "X", s); print s; t = "abcd"; sub(/b|bc|bcd/, "<&>", t); print t }'
+== sp2: match with alternation longest
+$ awk 'BEGIN { match("xabcdy", /ab|abcd|abc/); print RSTART, RLENGTH }'
+== sp2: match with empty regex result
+$ awk 'BEGIN { print match("abc", /x*/), RSTART, RLENGTH; print match("abc", /$/), RSTART, RLENGTH }'
+== sp2: match returns zero and RSTART zero RLENGTH minus one
+$ awk 'BEGIN { print match("abc", /z/), RSTART, RLENGTH }'
+== sp2: split with a regex that can match empty
+$ awk 'BEGIN { n = split("abc", a, "x*"); print n, a[1] }'
+== sp2: split with single space regex string
+$ awk 'BEGIN { n = split(" a  b ", a, " "); print n, a[1], a[2]; m = split(" a  b ", b, / /); print m }'
+== sp2: split limited by the separator being a special char string
+$ awk 'BEGIN { n = split("a*b*c", p, "*"); print n, p[2]; n = split("a?b", q, "?"); print n; n = split("a+b", r, "+"); print n; n = split("a^b", s, "^"); print n; n = split("a$b", t, "$"); print n }'
+== sp2: split with tab and newline separators
+$ awk 'BEGIN { n = split("a\tb\nc", p, "\t"); print n, p[2]; n = split("a\nb", q, "\n"); print n, q[2] }'
+== sp2: NF assign rebuild with changed OFS
+$ awk '{ OFS = "-"; NF = NF; print; $1 = $1; print }'
+< a b c
+== sp2: NF increment adds an empty field
+$ awk '{ NF++; print; print NF }' OFS=,
+< a b
+== sp2: empty record assign far field
+$ awk 'BEGIN { $0 = ""; $3 = "x"; print "[" $0 "]", NF }'
+== sp2: NF set in BEGIN builds a record
+$ awk 'BEGIN { NF = 3; print "[" $0 "]"; $2 = "m"; print "[" $0 "]" }'
+== sp2: NR assigned then incremented
+$ awk 'NR == 1 { NR = 10 } { print NR, $0 }'
+< a
+< b
+< c
+== sp2: printf s of a number uses CONVFMT or integer
+$ awk 'BEGIN { CONVFMT = "%.2g"; printf "%s %s %s\n", 3.14159265, 42, 1e20 }'
+== sp2: string to number prefixes
+$ awk 'BEGIN { print "  +1e3x" + 0, ".e3" + 0, "1e+" + 0, "0x" + 0, "1_0" + 0, "-.5e1" + 0, "- 3" + 0, "+-3" + 0, "1e400" + 0 }'
+== sp2: printf percent d forms
+$ awk 'BEGIN { printf "[%.3d][%+.3d][%.0d][%#x][%#o][%-+5d][%#.3g][%08.3f][% 05d]\n", 5, 5, 0, 0, 8, 7, 1, 3.14159, 42 }'
+== sp2: printf c on high values and strings
+$ awk 'BEGIN { printf "%c%c|%c|%c\n", 128, 255, "é", 321 }'
+== sp2: printf hh and l modifiers
+$ awk 'BEGIN { printf "%ld %hd %lld %5.2lf %Lf\n", 1, 2, 3, 4.5, 5.5 }'
+== sp2: printf too few arguments is fatal
+$ awk 'BEGIN { printf "%s %s\n", "only" }'
+? 2
+!
+== sp2: printf no argument for a percent d
+$ awk 'BEGIN { x = sprintf("%d"); print x }'
+? 2
+!
+== sp2: sprintf with no arguments
+$ awk 'BEGIN { x = sprintf(); print x }'
+?= 2
+!
+== sp2: getline file concatenation
+$ awk 'BEGIN { getline line < "f" ".txt"; print line }'
+@ f
+| from f
+@ f.txt
+| from f.txt
+== sp2: getline directory is minus one
+$ awk 'BEGIN { r = (getline l < "d"); print r }'
+@d d
+== sp2: close of an unopened name
+$ awk 'BEGIN { print close("never"), close("") }'
+== sp2: fflush forms
+$ awk 'BEGIN { print "a"; fflush(); print "b"; fflush(""); print fflush("zz") }'
+== sp2: system with a signal status
+$ awk 'BEGIN { r = system("kill -TERM $$"); print r }'
+~ unix -- a process killed by a signal has status 256 + n in gawk; Windows has no signals
+== sp2: system stderr passes through
+$ awk 'BEGIN { system("echo err >&2") }'
+!
+== sp2: command per record with close
+$ awk '{ cmd = "echo " $1; cmd | getline r; close(cmd); print r }'
+< a
+< b
+== sp2: getline var from command leaves NF
+$ awk 'BEGIN { $0 = "p q r"; "echo a b" | getline x; print NF, x }'
+== sp2: output pipe to cat stderr
+$ awk 'BEGIN { print "x" | "cat >&2" }'
+!
+== sp2: printf to a pipe and close status
+$ awk 'BEGIN { printf "b\na\n" | "sort"; r = close("sort"); print "closed", r }'
+== sp2: pipe to a command that exits non zero
+$ awk 'BEGIN { print "x" | "cat >/dev/null; exit 5"; print close("cat >/dev/null; exit 5") }'
+== sp2: RS dot is literal single char
+$ awk -v RS=. '{ print NR ":" $0 }'
+< a.b.c
+== sp2: RS pipe is literal single char
+$ awk -v 'RS=|' '{ print NR ":" $0 }'
+< a|b
+== sp2: RS space
+$ awk -v 'RS= ' '{ print NR ":" $0 }'
+< a b  c
+== sp2: RS regex alternation of letters
+$ awk -v 'RS=x|y' '{ print NR ":" $0 }'
+< 1x2y3
+== sp2: RS paragraph with comma FS
+$ awk 'BEGIN { RS = ""; FS = "," } { print NF; for (i = 1; i <= NF; i++) printf "[%s]", $i; print "" }'
+< a,b
+< c,d
+<
+< e
+== sp2: RS paragraph trailing blank lines at EOF
+$ awk 'BEGIN { RS = "" } { print NR ":" $0 } END { print NR }'
+< a
+< 
+< 
+< 
+== sp2: RS paragraph single record without trailing newline
+$ awk 'BEGIN { RS = "" } { print NR ":" $0 }'
+< a
+< b\c
+== sp2: RS regex across a big file
+$ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "rec%d;;", i > "big"; close("big"); RS = ";+"; while ((getline l < "big") > 0) { n++; if (l != "rec" (n - 1)) bad++ } print n, bad + 0 }'
+== sp2: RS single char big file
+$ awk 'BEGIN { for (i = 0; i < 50000; i++) printf "line %d\n", i > "big"; close("big"); while ((getline l < "big") > 0) { n++; s += $2 } print n, length(l) }'
+== sp2: main input of many records and fields
+$ awk 'BEGIN { for (i = 0; i < 30000; i++) printf "%d %d %d\n", i, i * 2, i % 7 > "big"; close("big"); while ((getline < "big") > 0) { s += $2; t += $3 } print NR, s, t }'
+== sp2: large array
+$ awk 'BEGIN { for (i = 0; i < 100000; i++) a[i] = i; n = 0; for (k in a) n++; for (i = 0; i < 100000; i += 2) delete a[i]; print n, length(a) }'
+== sp2: many string keys
+$ awk 'BEGIN { for (i = 0; i < 50000; i++) a["k" i] = i; s = 0; for (i = 0; i < 50000; i++) s += a["k" i]; print s, length(a) }'
+== sp2: local array in recursion
+$ awk 'function f(n,   loc) { loc[n] = n; if (n > 0) f(n - 1); return length(loc) } BEGIN { print f(5) }'
+== sp2: scalar param assigned stays local
+$ awk 'function f(x) { x = 5 } BEGIN { y = 1; f(y); print y; f(z); print "[" z "]" }'
+== sp2: return in nested loops
+$ awk 'function find(n,   i, j) { for (i = 1; i < 10; i++) for (j = 1; j < 10; j++) if (i * j == n) return i "x" j; return "none" } BEGIN { print find(12), find(97) }'
+== sp2: function name called before definition inside another
+$ awk 'function a(n) { return n > 0 ? b(n - 1) : "done" } function b(n) { return a(n) } BEGIN { print a(5) }'
+== sp2: do while without braces
+$ awk 'BEGIN { do print i++; while (i < 3) }'
+== sp2: do while newline forms
+$ awk -f p.awk
+@ p.awk
+| BEGIN {
+|   do
+|     i++
+|   while (i < 5)
+|   print i
+|   do { j++ }
+|   while (j < 3)
+|   print j
+| }
+== sp2: else on a new line after a brace
+$ awk -f p.awk
+@ p.awk
+| BEGIN {
+|   if (0) { print "a" }
+|   else { print "b" }
+|   if (1)
+|     print "c"
+|   else
+|     print "d"
+| }
+== sp2: for without braces and nested if else dangling
+$ awk 'BEGIN { for (i = 0; i < 3; i++) if (i == 1) print "one"; else print "other", i }'
+== sp2: while with newline body
+$ awk -f p.awk
+@ p.awk
+| BEGIN { while (i < 3)
+|   i++
+|   print i }
+== sp2: statements separated by semicolons and newlines in a block
+$ awk -f p.awk
+@ p.awk
+| BEGIN { ; ; x = 1;
+| ;
+| print x ; }
+== sp2: pattern action with comment lines between rules
+$ awk -f p.awk
+@ p.awk
+| # leading comment
+| BEGIN { print "b" }  # trailing
+| 
+| # between
+| END { print "e" }
+== sp2: regex or division ambiguity
+$ awk '{ print $1 / 2 / 2; a = 8; b = 2; print a / b / 2; print a /b/ 2 }'
+< 16
+== sp2: regex after parenthesis in condition
+$ awk '{ if (/x/) print "x"; if ($1 ~ /y/ && /z/) print "yz" }'
+< xyz
+== sp2: print with unary minus first
+$ awk 'BEGIN { print -1, - 2, -"3" }'
+== sp2: unary plus string and double negative
+$ awk 'BEGIN { print + "3x", - -4, !-1, 2 - - 2, 1 + +1 }'
+== sp2: compound assignment right to left
+$ awk 'BEGIN { x = 1; x += x += 2; print x; y = 2; y *= y += 1; print y }'
+== sp2: comparison of mixed constants
+$ awk 'BEGIN { print ("a" < 1), (1 < "a"), ("3.0" == 3), (3 == "3"), ("abc" < "abd"), ("" < "a"), (0 == ""), ("" == 0) }'
+== sp2: field comparisons zero forms
+$ awk '{ print ($1 == 0), ($1 == "0"), ($1 == ""), ($1 < 1) }'
+< 0.0
+< 0
+< abc
+< 
+== sp2: print parenthesised pair then concatenation
+$ awk 'BEGIN { print (1)(2); print (1) (2) + 3; print(1)+1 }'
+== sp2: print in a pattern action list with commas and parens
+$ awk 'BEGIN { print("a", "b"); print ("c")("d"), "e" }'
+== sp2: print to stdout redirect then the same file read by name dev stdout
+$ awk 'BEGIN { print "a" > "/dev/stdout"; print "b" }'
+== sp2: delete of ARGV element skips the file
+$ awk 'BEGIN { delete ARGV[1] } { print FILENAME ":" $0 }' f1 f2
+@ f1
+| one
+@ f2
+| two
+== sp2: ARGV blank skips
+$ awk 'BEGIN { ARGV[1] = "" } { print FILENAME ":" $0 }' f1 f2
+@ f1
+| one
+@ f2
+| two
+== sp2: ARGC larger than ARGV count with a hole
+$ awk 'BEGIN { ARGC = 4; ARGV[3] = "f2" } { print FILENAME ":" $0 }' f1
+@ f1
+| one
+@ f2
+| two
+== sp2: stdin dash then a file
+$ awk '{ print FILENAME ":" $0 }' - f1
+< from stdin
+@ f1
+| one
+== sp2: assignment operand escapes in value
+$ awk 'END { print x }' x='a\nb\tc' f1
+@ f1
+| z
+== sp2: assignment operand makes a numeric string
+$ awk 'END { print (x == 10), (x < 9) }' x=10.0 f1
+@ f1
+| z
+== sp2: -v repeated last wins
+$ awk -v a=1 -v a=2 'BEGIN { print a }'
+== sp2: -v with special variables
+$ awk -v NR=5 -v OFS=: 'BEGIN { print NR, "a", "b" }'
+== sp2: -v value with a regex and a dollar
+$ awk -v 're=^a$' '$0 ~ re' f1
+@ f1
+| a
+| ab
+== sp2: -F and FS in BEGIN override order
+$ awk -F: 'BEGIN { FS = "," } { print $1 }'
+< a:b,c
+== sp2: -F override by -v FS
+$ awk -F: -v FS=, '{ print $1 }'
+< a:b,c
+== sp2: tab-separated header skip and column sums
+$ awk -F'\t' 'NR > 1 { for (i = 2; i <= NF; i++) s[i] += $i } END { for (i = 2; i <= 3; i++) printf "%s%s", s[i], (i < 3 ? "\t" : "\n") }'
+< h\ta\tb
+< x\t1\t2
+< y\t3\t4
+== sp2: field splitting with FS of two characters
+$ awk -F'::' '{ print $2, NF }'
+< a::b:::c
+== sp2: FS regex with plus
+$ awk -F' +' '{ print NF ":" $1 ":" $2 }'
+<  a  b
+== sp2: FS single char that is regex special
+$ awk -F'+' '{ print $2 } '
+< a+b
+== sp2: FS asterisk and question and caret
+$ awk -F'*' '{ print $2 }' ; awk -F'^' '{ print $2 }'
+< a*b
+== sp2: FS dollar sign
+$ awk -F'$' '{ print $2 }'
+< a$b
+== sp2: FS brackets class of whitespace
+$ awk -F'[ \t]+' '{ print NF ":" $1 }'
+<  a b
+== sp2: FS empty string between fields count
+$ awk -F, '{ print NF }'
+< ,
+< 
+< ,,
+== sp2: tolower toupper non letters and length of results
+$ awk 'BEGIN { print toupper("abc-1é"), tolower("ÀBC"), length(toupper("")) }'
+== sp2: substr past a number of digits
+$ awk 'BEGIN { print substr(12345, 2, 3) + 1, substr("abc", 2^31), substr("abc", -2^31, 2^31 + 2) }'
+== sp2: index with the same string and longer
+$ awk 'BEGIN { print index("abc", "abc"), index("abc", "abcd"), index("", "a"), index("abc", "") }'
+== sp2: sprintf padding built list
+$ awk 'BEGIN { for (i = 1; i <= 3; i++) s = s sprintf("%03d,", i); print s }'
+== sp2: number formatting of results in concatenation
+$ awk 'BEGIN { x = 0.1 * 3; y = x ""; print y, (x == 0.3), 1e6 "", 1e-6 "", 123456789 "" , 0.000001234 "", 1234567.891 "" }'
+== sp2: integer conversion limits in print
+$ awk 'BEGIN { print 2^31, 2^32, 2^53, 2^62, 2^63, 2^64, -2^63, 1e15, 1e17, 1e19, 1e30 }'
+== sp2: modulo of large and fractional
+$ awk 'BEGIN { print 2^40 % 7, 7.5 % 2.5, 1e18 % 1000, -7 % 4 }'
+== sp2: int on large and negative
+$ awk 'BEGIN { print int(2^53 + 0.5), int(-0.9), int(1e30), int("  42abc"), int(-1e-300) }'
+== sp2: logical operators return numbers
+$ awk 'BEGIN { print (1 && 2), (0 || ""), ("a" && 0), !(1 && 1), (1 || 1/0) }'
+?= 2
+!
+== sp2: uninit variable types in conditions
+$ awk 'BEGIN { if (!x) print "false"; if (x == "") print "empty"; if (x == 0) print "zero"; x = "0"; if (x) print "str0 true"; y = 0; if (!y) print "num0 false" }'
+== sp2: field string zero is true or false
+$ awk '{ if ($1) print "t"; else print "f" }'
+< 0
+< 0.0
+< a
+< 
+< 00
+< -0
+< +0
+< 0x0
+< .0
+< 1e-400
+== sp2: getline sets strnum for conditions
+$ awk 'BEGIN { "echo 0" | getline v; if (v) print "t"; else print "f"; "echo 0.0" | getline w; if (w) print "t"; else print "f" }'
+== sp2: concatenation in condition and comparison precedence
+$ awk 'BEGIN { x = "a" "b" == "ab"; print x; print ("a" "b" == "ab") }'
+== sp2: regex match with concatenation on the right
+$ awk 'BEGIN { s = "foobar"; print s ~ "foo" "bar"; print (s ~ "foo") "bar" }'
+== sp2: assignment in a regex match target
+$ awk 'BEGIN { if ((s = "abc") ~ /b/) print s }'
+== sp2: in operator in loops and conditions
+$ awk 'BEGIN { split("a b c", arr); for (i = 1; i <= 4; i++) print i, (i in arr) ? "in" : "out"; for (k in arr) if (!(k + 1 in arr)) print "last", k }'
+== sp2: array subscripts from expressions with concatenation
+$ awk 'BEGIN { a["x" 1] = 1; a[1 + 1] = 2; a[1 " " 2] = 3; for (k in a) n++; print n, a["x1"], a[2], a["1 2"] }'
+== sp2: nested subscript arrays
+$ awk 'BEGIN { a[1] = 2; a[2] = 3; print a[a[1]] + a[a[a[1]] - 1] }'
+== sp2: SUBSEP in keys and split of keys
+$ awk 'BEGIN { SUBSEP = ":"; a["x", "y"] = 1; for (k in a) print k; print (("x", "y") in a) }'
+== sp2: getline in a while with a regular file twice
+$ awk 'BEGIN { while ((getline l < ARGV[1]) > 0) n++; close(ARGV[1]); while ((getline l < ARGV[1]) > 0) m++; print n, m }' f1
+@ f1
+| a
+| b
+== sp2: uninitialised ARGV usage when no operands
+$ awk 'BEGIN { print ARGC, length(ARGV) }'
+== sp2: exit inside a function inside BEGIN
+$ awk 'function f() { exit 4 } BEGIN { f(); print "no" } END { print "end" }'
+? 4
+== sp2: runtime error in END keeps earlier output
+$ awk 'END { print "before"; print 1 / z }' f1
+@ f1
+| a
+? 2
+!
+== sp2: next in BEGIN is an error
+$ awk 'BEGIN { next }'
+?= 2
+!
+== sp2: getline from a file that is also the output
+$ awk 'BEGIN { print "x" > "t.out"; close("t.out"); getline l < "t.out"; print l; print "y" >> "t.out"; close("t.out"); while ((getline l < "t.out") > 0) n++; print n }'
+== sp2: output to a file opened once truncates once
+$ awk 'BEGIN { print "a" > "o"; print "b" > "o"; close("o"); print "c" > "o"; close("o"); while ((getline l < "o") > 0) print l }'
+== sp2: unterminated string error
+$ awk 'BEGIN { print "abc }'
+?= 2
+!
+== sp2: invalid character
+$ awk 'BEGIN { print 1 @ 2 }'
+?= 2
+!
+== sp2: extra close brace
+$ awk 'BEGIN { print 1 } }'
+?= 2
+!
+== sp2: regex syntax error in a literal
+$ awk '/(/ { print }'
+?= 2
+!
+== sp2: pattern plus semicolon rule list
+$ awk 'NR == 1; NR == 2 { print "two" }; END { print "e" }'
+< a
+< b
+== sp2: sub on dollar zero keeps NF consistent
+$ awk '{ sub(/b/, "x y"); print NF ":" $0 }'
+< a b c
+== sp2: gsub on NF-affecting target
+$ awk '{ gsub(/ /, ""); print NF, $0 }'
+< a b c
+== sp2: gsub replacement from a field with ampersand
+$ awk '{ gsub(/x/, $2); print }'
+< axb &
+== sp2: gsub with special regex chars from a variable string
+$ awk -v 'p=a.b' '{ gsub(p, "-"); print }'
+< a.b axb
+== sp2: gsub over every position with a star class
+$ awk 'BEGIN { s = "abc"; n = gsub(/[a-z]*/, "X", s); print n, s; t = "a b"; n = gsub(/ */, "-", t); print n, t }'
+== sp2: sub with replacement made of the matched text in different cases
+$ awk '{ sub(/[a-z]+/, "<&&>"); print }'
+< xyz 12
+== sp2: toupper of a gsub result
+$ awk '{ n = gsub(/o/, "0", $0); print toupper($0), n }'
+< foo boo
+== sp2: srand twice returns the first seed
+$ awk 'BEGIN { srand(5); x = srand(7); y = srand(); print x, y }'
+== sp2: rand sequence repeatable after the same seed
+$ awk 'BEGIN { srand(3); a = rand(); b = rand(); srand(3); c = rand(); d = rand(); print (a == c), (b == d), (a != b) }'
+== sp2: systime and strftime fields
+$ gawk 'BEGIN { t = systime(); print (t > 1700000000), (strftime("%Y", t) + 0 >= 2023) }'
+% TZ=UTC
+== sp2: length of an array parameter
+$ awk 'function n(a) { return length(a) } BEGIN { x[1]; x[2]; print n(x) }'
+== sp2: tilde and bang tilde with a field and a string regex
+$ awk '$1 ~ "^[0-9]+$" { print "num", $1 } $1 !~ "^[0-9]+$" { print "non", $1 }'
+< 12
+< a1
+== sp2: append chain of several operands
+$ awk 'BEGIN { x = "a"; x = x x "b" x; print x; y = "p"; for (i = 0; i < 5; i++) y = y i "," (i * 2) ";"; print y; z = x; x = x "!" "?"; print z, x }'
+== sp2: append chain with the variable changed by an operand
+$ awk 'BEGIN { x = "a"; x = x (x = "z") "q"; print x; w = "m"; w = w length(w) w++ ; print w }'
+== sp2: append chain in a function local and many operands
+$ awk 'function f(n,   s, i) { s = "<"; for (i = 0; i < n; i++) s = s i "-" i "-" i; return s ">" } BEGIN { print f(4) }'
+== sp2: append with more than sixteen operands
+$ awk 'BEGIN { x = "s"; x = x 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0; print x }'
+== sp2: huge append chain is linear
+$ awk 'BEGIN { for (i = 0; i < 300000; i++) x = x i "," i ";"; print length(x) }'
+== sp3: match with an array
+$ gawk '{ n = match($0, /([a-z]+)-([0-9]+)/, m); print n, m[0], m[1], m[2], m[1, "start"], m[2, "length"], length(m) }'
+< xx ab-12 yy
+< none
+== sp3: match array cleared on failure and unmatched group
+$ gawk 'BEGIN { m["old"] = 1; print match("abc", /(x)?b/, m), length(m), "[" m[1] "]", m[0, "start"]; print match("abc", /z/, m), length(m) }'
+== sp3: match array in a function with a local
+$ gawk 'function f(s,   m) { if (match(s, /([0-9]+)\.([0-9]+)/, m)) return m[1] + m[2]; return -1 } BEGIN { print f("v 3.14 x"), f("none") }'
+== sp3: match array elements are numeric strings
+$ gawk 'BEGIN { match("a 10 b", /[0-9]+/, m); print (m[0] < 9), (m[0] == 10.0) }'
+== sp3: asort values
+$ gawk 'BEGIN { n = split("10 9 b a 100 B 2.5", a); print asort(a); for (i = 1; i <= n; i++) printf "%s ", a[i]; print "" }'
+== sp3: asort into another array leaves the source
+$ gawk 'BEGIN { x["p"] = 3; x["q"] = 1; x["r"] = 2; n = asort(x, d); for (i = 1; i <= n; i++) printf "%s ", d[i]; print length(x), x["p"] }'
+== sp3: asort mixed numbers and strings
+$ gawk 'BEGIN { x["10"] = "10"; x["9"] = "9"; x["b"] = "b"; x[1] = 3; x["z"] = 1.5; n = asort(x, d); for (i = 1; i <= n; i++) printf "%s ", d[i]; print "" }'
+== sp3: asorti indices
+$ gawk 'BEGIN { x["10"]; x["9"]; x["b"]; x["B"]; x[1]; n = asorti(x, d); for (i = 1; i <= n; i++) printf "%s ", d[i]; print n }'
+== sp3: asort of an empty array
+$ gawk 'BEGIN { print asort(e), length(e), asorti(e, f), length(f) }'
+== sp3: asort in place with the same array and a dest that had content
+$ gawk 'BEGIN { split("c b a", z); z["x"] = "d"; d["old"] = 1; n = asort(z, d); print n, length(d), d[1], d[2], d[3], d[4], ("old" in d) }'
+== sp3: isarray and typeof
+$ gawk 'BEGIN { a[1]; n = 5; s = "x"; print isarray(a), isarray(n), typeof(a), typeof(n), typeof(s), typeof(u), typeof(1.5), typeof("a" "b") }'
+== sp3: typeof of fields and getline values
+$ gawk '{ print typeof($1), typeof($2), typeof($9) }'
+< 12 ab
+
+== sp4: BEGIN getline reads the first record of the operand
+$ awk 'BEGIN { getline; print "B:" FILENAME, $0, NR } { print "M:" $0 } END { print NR }' f1
+@ f1
+| one
+| two
+== sp4: END getline of FILENAME again
+$ awk 'END { while ((getline l < FILENAME) > 0) n++; print n }' f1
+@ f1
+| a
+| b
+| c
+== sp4: getline file with no trailing newline
+$ awk 'BEGIN { while ((getline l < "f1") > 0) print "[" l "]" }'
+@ f1
+| a
+| b\c
+== sp4: getline into an array element from a file
+$ awk 'BEGIN { getline a[1] < "f1"; getline a[2] < "f1"; print a[1] a[2] }'
+@ f1
+| x
+| y
+== sp4: print redirect target with a field and concatenation
+$ awk '{ print $2 > $1 ".txt" } END { close("a.txt"); getline l < "a.txt"; print l }'
+< a hello
+== sp4: print redirect with parenthesised comparison first
+$ awk 'BEGIN { print (1 < 2) > "/dev/stdout" }'
+== sp4: printf many arguments redirected to stdout
+$ awk 'BEGIN { printf "%s %s %s\n", 1, 2, 3 > "/dev/stdout" }'
+== sp4: print minus one space minus one
+$ awk 'BEGIN { print -1 " " -1; print 2 " " 3 + 1 }'
+== sp4: CONVFMT d truncates for string conversion
+$ awk 'BEGIN { CONVFMT = "%d"; x = 3.7; y = x ""; print y; a[3.7] = 1; for (k in a) print k }'
+== sp4: field assignment of a float uses CONVFMT not OFMT
+$ awk '{ OFMT = "%.2f"; CONVFMT = "%.3g"; $1 = 3.14159265; print; print 3.14159265 }'
+< x y
+== sp4: array keys from floats
+$ awk 'BEGIN { a[0.1 + 0.2] = 1; a[1e6] = 2; a[1e-7] = 3; a[2^53] = 4; a[-0] = 5; a[1e300] = 6; n = 0; for (k in a) keys[++n] = k; for (i = 1; i <= n; i++) print keys[i] | "sort" }'
+== sp4: huge and tiny prints
+$ awk 'BEGIN { print 1e-7, 100000000000000000000, 2^1024, -2^1024, log(0), -log(0), 1e300 * 10, 2^-1074 }'
+== sp4: nan and inf strings
+$ awk 'BEGIN { print "nan" + 0, "+nan" + 0, "-nan" + 0, "inf" + 0, "+inf" + 0, "-inf" + 0, "infinity" + 0, "+infinity" + 0 }'
+== sp4: printf d of strings with exponents and spaces
+$ awk '{ printf "%d %d %d\n", $1, $2, $3 }'
+< 1e3 0x10 12abc
+< " 12 " -5.9 +7
+== sp4: split with consecutive tabs
+$ awk 'BEGIN { n = split("a\t\tb\t", p, "\t"); print n; for (i = 1; i <= n; i++) printf "[%s]", p[i]; print "" }'
+== sp4: split of empty string and delete
+$ awk 'BEGIN { x[1]; print split("", x), length(x); print split("abc", y, "b"), length(y) }'
+== sp4: while key in array
+$ awk 'BEGIN { a[1]; a[2]; a[3]; while (i + 1 in a) i++; print i }'
+== sp4: if with empty body and else
+$ awk 'BEGIN { if (1) ; else print "no"; if (0) ; else print "yes" }'
+== sp4: function with bare return and array local
+$ awk 'function f(a) { a[1] = 1; return } BEGIN { f(b); print length(b) }'
+== sp4: octal escapes in regex and strings
+$ awk '/\101\102/ { print "AB" } $0 ~ "\103" { print "C" }'
+< xABx
+< C
+== sp4: printf long string
+$ awk 'BEGIN { s = sprintf("%s", "x"); for (i = 0; i < 12; i++) s = s s; printf "%d %d\n", length(s), length(sprintf("%5000s|", s)) }'
+== sp4: dot star greedy sub
+$ awk '{ sub(/a.*b/, "X"); print }'
+< aXXbYYbZ
+== sp4: sub with an optional group longest
+$ awk '{ sub(/(ab)?abc/, "X"); print }'
+< ababc
+== sp4: gsub on tabs and newlines
+$ awk 'BEGIN { s = "a\tb\nc"; gsub(/[\t\n]/, "_", s); print s }'
+== sp4: gsub case table
+$ awk '{ gsub(/[A-Z]/, "<&>"); print }'
+< Hello World
+== sp4: uninitialised variable as regex
+$ awk '{ print ($0 ~ u) }'
+< anything
+== sp4: dynamic regex with a number
+$ awk '{ print ($0 ~ 1), ($1 ~ 2) }'
+< 12 21
+== sp4: string with embedded newline in a regex match
+$ awk 'BEGIN { s = "a\nb"; print (s ~ /a.b/), (s ~ /^b/), (s ~ /a$/), match(s, /b/) }'
+== sp4: toupper in gsub target field
+$ awk '{ $1 = toupper($1); print }'
+< abc def
+== sp4: nested function calls with arrays and recursion
+$ awk 'function sum(a, n,   i, s) { for (i = 1; i <= n; i++) s += a[i]; return s } function fill(a, n,   i) { for (i = 1; i <= n; i++) a[i] = i; return n } BEGIN { n = fill(v, 10); print sum(v, n), sum(v, fill(w, 3)) }'
+== sp4: recursion with string results
+$ awk 'function rev(s) { return length(s) <= 1 ? s : rev(substr(s, 2)) substr(s, 1, 1) } BEGIN { print rev("abcdef") }'
+== sp4: gcd and primes
+$ awk 'function gcd(a, b) { return b ? gcd(b, a % b) : a } BEGIN { print gcd(48, 18); for (n = 2; n < 30; n++) { p = 1; for (d = 2; d * d <= n; d++) if (n % d == 0) { p = 0; break } if (p) printf "%d ", n } print "" }'
+== sp4: sort an array with insertion sort function
+$ awk 'function isort(A, n,   i, j, t) { for (i = 2; i <= n; i++) { t = A[i]; for (j = i - 1; j > 0 && A[j] > t; j--) A[j + 1] = A[j]; A[j + 1] = t } } { v[NR] = $1 } END { isort(v, NR); for (i = 1; i <= NR; i++) printf "%s ", v[i]; print "" }'
+< 10
+< 9
+< 100
+< 2
+== sp4: sort strings and numbers mixed with insertion sort
+$ awk 'function isort(A, n,   i, j, t) { for (i = 2; i <= n; i++) { t = A[i]; for (j = i - 1; j > 0 && A[j] > t; j--) A[j + 1] = A[j]; A[j + 1] = t } } { v[NR] = $1 } END { isort(v, NR); for (i = 1; i <= NR; i++) printf "%s ", v[i]; print "" }'
+< b
+< 10
+< a
+< 9
+== sp4: field separator assigned in a rule applies to the next record
+$ awk '{ FS = ":"; print $1 }'
+< a:b c
+< d:e f
+== sp4: RS changes in a rule apply to the next read
+$ awk 'NR == 1 { RS = ";" } { print NR ":" $0 }'
+< a
+< b;c;d
+== sp4: uninitialised OFS ORS after set to empty
+$ awk 'BEGIN { OFS = ""; ORS = "" } { print $1, $2 } END { print "\n" }'
+< a b
+< c d
+== sp4: NF in loop condition after growing
+$ awk '{ for (i = 1; i <= NF; i++) if ($i == "x") $(NF + 1) = "y"; print NF }'
+< x a
+== sp4: dollar zero modification inside loop over fields
+$ awk '{ for (i = 1; i <= NF; i++) $i = $i * 2; print }'
+< 1 2 3
+== sp4: multiple assignments operand form
+$ awk '{ print a, b }' a=1 b=2 f1 a=3
+@ f1
+| z
+== sp4: assignment operand to NR is seen
+$ awk '{ print NR }' NR=10 f1
+@ f1
+| z
+== sp4: dash as a program operand after the program
+$ awk '{ print "[" $0 "]" }' -
+< line
+== sp4: empty regex dynamic from empty string
+$ awk '{ print ($0 ~ "") }'
+< x
+== sp4: printf octal escapes and backslash
+$ awk 'BEGIN { printf "a\101\x42\\\n" }'
+== sp4: print with a comma at the end is an error
+$ awk 'BEGIN { print 1, }'
+?= 2
+!
+== sp4: assignment to a constant is an error
+$ awk 'BEGIN { 1 = 2 }'
+?= 2
+!
+== sp4: assign to a function name is an error
+$ awk 'function f() {} BEGIN { f = 1 }'
+?= 2
+!
+== sp4: wrong argument count for a builtin
+$ awk 'BEGIN { print substr("a") }'
+?= 2
+!
+== sp4: delete of a scalar
+$ awk 'BEGIN { x = 1; delete x }'
+?= 2
+!
+== sp4: getline with no source parse
+$ awk 'BEGIN { getline < }'
+?= 2
+!
+== sp4: regex literal used as an array subscript target
+$ awk 'BEGIN { a[/x/] = 1; for (k in a) print k }'
+== sp4: in operator on a scalar
+$ awk 'BEGIN { x = 1; print (1 in x) }'
+?= 2
+!
+== sp4: field reference of a very large number
+$ awk '{ print $1e10 }'
+< a
+? 2
+!
+== sp4: reading many small files
+$ awk '{ n++ } END { print n, NR, FNR }' f1 f2 f3 f4
+@ f1
+| a
+@ f2
+| b
+@ f3
+@ f4
+| c
+| d
+== sp4: powers with integer exponents match bit for bit
+$ awk 'BEGIN { printf "%.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g\n", 1.1 ^ 50, 3 ^ -7, 10 ^ -30, 7 ^ 100, 0.1 ^ 20, 2 ^ -1074, 1.0000001 ^ 1000000, (-2) ^ 63 }'
+== sp4: powers with fractional and special exponents
+$ awk 'BEGIN { printf "%.17g %.17g %.17g %s %s %s\n", 2 ^ 0.5, 8 ^ (1/3), 0 ^ 0, (-8) ^ (1/3), 0 ^ -1, 2 ^ 1e10 }'
+== sp4: powers in compound assignment
+$ awk 'BEGIN { x = 1.5; x ^= 20; printf "%.17g\n", x; y = 3; y **= -2; printf "%.17g\n", y }'
+== sp4: fractional powers are correctly rounded
+$ awk 'BEGIN { printf "%.17g %.17g %.17g %.17g %.17g %.17g\n", 10 ^ 2.5, 27 ^ (1/3), 100 ^ 0.5, 2 ^ 0.1, 0.5 ^ 1.5, 1.0001 ^ 12345.5; print int(1000 ^ (1/3)), int(125 ^ (1/3)), 2 ^ 1023.5, 2 ^ -1074.5, 1e-300 ^ 1.5 }'
+== sp4: root by power in a loop
+$ awk 'BEGIN { for (i = 1; i <= 8; i++) printf "%d:%.15g ", i, i ^ 0.5 + i ^ (1/3) + exp(log(i) * 2.7) ; print "" }'
+== sp4: math functions over a sweep
+$ awk 'BEGIN { for (i = 1; i <= 400; i++) { x = i * 0.37 - 50; printf "%.12g %.12g %.12g %.12g %.12g %.12g\n", sin(x), cos(x), exp(x / 3), log(i * 1.7), atan2(x, i), sqrt(i * 2.3) } }'
+== sp4: math functions at awkward arguments
+$ awk 'BEGIN { printf "%.17g %.17g %.17g %.17g %.17g %.17g %.17g\n", sin(1e6), cos(1e10), sin(3.141592653589793), exp(700), exp(-700), log(1e-300), atan2(1e-300, 1); printf "%.17g %.17g %.17g\n", exp(1), log(2), atan2(1, 1) * 4 }'
+# hand: glibc's exp, sin and cos are not always the correctly rounded value, so sweeps are compared to 12 digits
+== sp4: exp sweep
+$ awk 'BEGIN { for (i = -300; i <= 300; i++) printf "%.12g\n", exp(i * 0.0771 + 0.013) }'
+== sp4: log sweep
+$ awk 'BEGIN { for (i = 1; i <= 300; i++) printf "%.12g %.12g\n", log(i * 0.0771 + 0.013), log(i * i * i * 1e-7) }'
+== sp4: trig sweep over a wide range
+$ awk 'BEGIN { for (i = 0; i < 300; i++) { x = i * 3.7 - 400; printf "%.12g %.12g\n", sin(x * x), cos(x * 1e3) } }'
+
+== sp5: config.status style substitution program
+$ awk -f subs.awk in.txt
+@ subs.awk
+| BEGIN {
+| S["CC"]="gcc"
+| S["LIBS"]="-lm -lz"
+| S["PACKAGE_NAME"]="r-zig"
+| for (key in S) S_is_set[key] = 1
+| FS = ""
+| }
+| {
+|   line = $ 0
+|   nfields = split(line, field, "@")
+|   substed = 0
+|   len = length(field[1])
+|   for (i = 2; i < nfields; i++) {
+|     key = field[i]
+|     keylen = length(key)
+|     if (S_is_set[key]) {
+|       value = S[key]
+|       line = substr(line, 1, len) "" value "" substr(line, len + keylen + 3)
+|       len += length(value) + length(field[++i])
+|       substed = 1
+|     } else
+|       len += 1 + keylen
+|   }
+|   print line
+| }
+@ in.txt
+| CC = @CC@
+| LIBS = @LIBS@ @NOPE@ end
+| name=@PACKAGE_NAME@
+| plain line
+== sp5: config.h style define extraction
+$ awk -f defs.awk in.h
+@ defs.awk
+| BEGIN {
+| D["HAVE_FOO"]=" 1"
+| D["VERSION"]=" \\"1.2\\""
+| }
+| /^[\\t ]*#[\\t ]*(define|undef)[\\t ]+[_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ][_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789]*([\\t (]|$)/ {
+|   line = $ 0
+|   macro = line
+|   sub(/^[\\t ]*#[\\t ]*(define|undef)[\\t ]+/, "", macro)
+|   sub(/[^_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789].*/, "", macro)
+|   if (D_is_set[macro]) {
+|     print "#define " macro D[macro]
+|     next
+|   } else {
+|     print "/* #undef " macro " */"
+|     next
+|   }
+| }
+| { print }
+@ in.h
+| #undef HAVE_FOO
+| #  define VERSION "x"
+| #define OTHER(x) x
+| int main;
+== sp5: config.status DEFS preload loop
+$ awk -f defs.awk in.h
+@ defs.awk
+| BEGIN {
+| D["HAVE_FOO"]=" 1"
+| for (key in D) D_is_set[key] = 1
+| FS = ""
+| }
+| /^[\\t ]*#[\\t ]*(define|undef)[\\t ]+[A-Z_]+([\\t (]|$)/ {
+|   split($0, parts, /[\\t ]+/)
+|   m = parts[2]
+|   if (m in D_is_set) print "#define " m D[m]; else print "/* #undef " m " */"
+|   next
+| }
+| { print }
+@ in.h
+| #undef HAVE_FOO
+| #undef HAVE_BAR
+| keep
+== sp5: makefile dependency extraction
+$ awk '/^[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:([^=]|$)/ { sub(/:.*/, ""); print }'
+< all: a b
+< a.o: a.c
+< CC = gcc
+< x = y:z
+< clean:
+== sp5: R package DESCRIPTION field parse
+$ awk -F': ' '$1 == "Version" { print $2; exit }'
+< Package: foo
+< Version: 1.2.3
+< Depends: R (>= 3.5)
+== sp5: R Makevars flags rewrite
+$ awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^-I/) { sub(/^-I/, "-isystem ", $i) } print }'
+< PKG_CPPFLAGS = -I/a -I../inst/include -DX
+== sp5: pkg-config like list filter and unique
+$ awk '{ for (i = 1; i <= NF; i++) if (!($i in seen)) { seen[$i]; out = out (out ? " " : "") $i } } END { print out }'
+< -lfoo -lbar -lfoo
+< -lbaz -lbar
+== sp5: sum du-like sizes with units
+$ awk '{ s = $1; u = substr(s, length(s)); n = s + 0; if (u == "K") n *= 1024; else if (u == "M") n *= 1048576; t += n } END { printf "%d bytes\n", t }'
+< 4K x
+< 2M y
+< 100 z
+== sp5: ldd like parse with arrow
+$ awk '$2 == "=>" && $3 ~ /^\// { n++; print $1 " -> " $3 } END { print n " libs" }'
+< 	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f)
+< 	linux-vdso.so.1 (0x00007ffd)
+< 	libm.so.6 => /lib/libm.so.6 (0x1)
+== sp5: ps like column headers and padding
+$ awk 'NR == 1 { for (i = 1; i <= NF; i++) h[i] = $i; next } { for (i = 1; i <= NF; i++) printf "%-6s %s\n", h[i], $i; print "--" }'
+< PID NAME
+< 12 foo
+< 7 bar
+== sp5: awk script from stdin with BEGIN getline of operand
+$ awk -f - f1
+< BEGIN { while ((getline l < ARGV[1]) > 0) print "pre:" l; ARGV[1] = "" }
+< END { print NR }
+@ f1
+| q
+== sp5: long option forms
+$ awk --assign=x=5 --field-separator=: --file=p.awk f1
+@ p.awk
+| { print x, $2 }
+@ f1
+| a:b
+== sp5: compact short option forms
+$ awk -F: -vx=7 -fp.awk f1
+@ p.awk
+| { print x, $1 }
+@ f1
+| a:b
+== sp5: operand named like an option after the program
+$ awk '{ print }' -- f1
+@ f1
+| z
+? 2
+!
+== sp5: dash e program text
+$ gawk -e 'BEGIN { print 1 }'
+== sp5: dash e several pieces with a file between
+$ gawk -e 'function f(x) { return x + 1 }' -f p.awk --source 'END { print f(NR) }' f1
+@ p.awk
+| { print "row", $0 }
+@ f1
+| a
+| b
+== sp5: dash e with the operand as data
+$ gawk -e '{ print FILENAME ":" $0 }' f1
+@ f1
+| z
+== sp5: ENVIRON passes into system
+$ awk 'BEGIN { system("echo $FOO") }'
+% FOO=fromenv
+== sp5: system sees the working directory files
+$ awk 'BEGIN { system("cat f1") }'
+@ f1
+| inside
+== sp5: output pipe sees the working directory
+$ awk 'BEGIN { print "x" | "cat > made.txt"; close("cat > made.txt"); getline l < "made.txt"; print l }'
+== sp5: in-place edit idiom through a temp file and mv
+$ awk '{ sub(/a/, "A"); print > "tmp.out" } END { close("tmp.out"); system("mv tmp.out f1"); while ((getline l < "f1") > 0) print l }' f1
+@ f1
+| banana
+| apple
+== sp5: wc like all in one
+$ awk '{ c += length($0) + 1; w += NF } END { printf "%7d %7d %7d\n", NR, w, c }'
+< a b
+< c d e
+== sp5: head and tail like
+$ awk 'NR <= 2' f1; awk '{ l[NR % 2] = $0 } END { print l[NR % 2] }' f1
+@ f1
+| 1
+| 2
+| 3
+== sp5: paste like with two files
+$ awk 'NR == FNR { a[FNR] = $0; next } { print a[FNR] "\t" $0 }' f1 f2
+@ f1
+| a
+| b
+@ f2
+| 1
+| 2
+== sp5: grep -c like and grep -v
+$ awk '/o/ { n++ } !/o/ { m++ } END { print n + 0, m + 0 }'
+< foo
+< bar
+< boo
+== sp5: tr like via gsub on whole record and toupper
+$ awk '{ gsub(/[aeiou]/, "*"); print toupper($0) }'
+< education
+== sp5: cut like fields with ranges
+$ awk -F, '{ print $1 "," $3 "-" $NF }'
+< a,b,c,d
+== sp5: uniq -c like
+$ awk '{ if ($0 == prev) n++; else { if (NR > 1) print n, prev; prev = $0; n = 1 } } END { print n, prev }'
+< a
+< a
+< b
+< a
+== sp5: join lines ending with backslash
+$ awk '{ while (sub(/\\\\$/, "")) { getline nxt; $0 = $0 nxt } print }'
+< a \\
+< b \\
+< c
+< d

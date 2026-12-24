@@ -1,0 +1,444 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# bash 5.3's words for what goes wrong (the stage of bash's messages): `NAME: line N: ...` for a command that is nowhere, a redirection,
+# cd, a set -u variable, a file that cannot be run, and the two lines of a syntax error. Generated from bash; the stderr lines are its own (!~).
+
+== msg: nosuch
+$ bash t.sh
+@ t.sh
+| nosuch
+? 127
+!~ t.sh: line 1: nosuch: command not found
+
+== msg: echo a (...)
+$ bash t.sh
+@ t.sh
+| echo a
+| nosuch arg
+| echo b
+> a
+> b
+!~ t.sh: line 2: nosuch: command not found
+
+== msg: cd nodir
+$ bash t.sh
+@ t.sh
+| cd nodir
+? 1
+!~ t.sh: line 1: cd: nodir: No such file or directory
+
+== msg: cd nodir; echo after
+$ bash t.sh
+@ t.sh
+| cd nodir; echo after
+> after
+!~ t.sh: line 1: cd: nodir: No such file or directory
+
+== msg: cat < nofile
+$ bash t.sh
+@ t.sh
+| cat < nofile
+? 1
+!~ t.sh: line 1: nofile: No such file or directory
+
+== msg: echo x > /nodir/x
+$ bash t.sh
+@ t.sh
+| echo x > /nodir/x
+? 1
+!~ t.sh: line 1: /nodir/x: No such file or directory
+
+== msg: echo x >> /nodir/x
+$ bash t.sh
+@ t.sh
+| echo x >> /nodir/x
+? 1
+!~ t.sh: line 1: /nodir/x: No such file or directory
+
+== msg: : < nofile; echo $?
+$ bash t.sh
+@ t.sh
+| : < nofile; echo $?
+> 1
+!~ t.sh: line 1: nofile: No such file or directory
+
+== msg: set -u (...)
+$ bash t.sh
+@ t.sh
+| set -u
+| echo $x
+? 1
+!~ t.sh: line 2: x: unbound variable
+
+== msg: set -u (...)
+$ bash t.sh
+@ t.sh
+| set -u
+| echo ${x}
+? 1
+!~ t.sh: line 2: x: unbound variable
+
+== msg: echo )
+$ bash t.sh
+@ t.sh
+| echo )
+? 2
+!~ t.sh: line 1: syntax error near unexpected token `)'
+!~ t.sh: line 1: `echo )'
+
+== msg: if
+$ bash t.sh
+@ t.sh
+| if
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file from `if' command on line 1
+
+== msg: if true; then
+$ bash t.sh
+@ t.sh
+| if true; then
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file from `if' command on line 1
+
+== msg: echo a;; echo b
+$ bash t.sh
+@ t.sh
+| echo a;; echo b
+? 2
+!~ t.sh: line 1: syntax error near unexpected token `;;'
+!~ t.sh: line 1: `echo a;; echo b'
+
+== msg: echo "unterminated
+$ bash t.sh
+@ t.sh
+| echo "unterminated
+? 2
+!~ t.sh: line 1: unexpected EOF while looking for matching `"'
+
+== msg: fi
+$ bash t.sh
+@ t.sh
+| fi
+? 2
+!~ t.sh: line 1: syntax error near unexpected token `fi'
+!~ t.sh: line 1: `fi'
+
+== msg: x=(1 2
+$ bash t.sh
+@ t.sh
+| x=(1 2
+? 1
+!~ t.sh: line 1: unexpected EOF while looking for matching `)'
+
+== msg: case x in
+$ bash t.sh
+@ t.sh
+| case x in
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file from `case' command on line 1
+
+== msg: while true; do
+$ bash t.sh
+@ t.sh
+| while true; do
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file from `while' command on line 1
+
+== msg: { echo a
+$ bash t.sh
+@ t.sh
+| { echo a
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file from `{' command on line 1
+
+== msg: echo a &&
+$ bash t.sh
+@ t.sh
+| echo a &&
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file
+
+== msg: echo a | | b
+$ bash t.sh
+@ t.sh
+| echo a | | b
+? 2
+!~ t.sh: line 1: syntax error near unexpected token `|'
+!~ t.sh: line 1: `echo a | | b'
+
+== msg: >
+$ bash t.sh
+@ t.sh
+| >
+? 2
+!~ t.sh: line 1: syntax error near unexpected token `newline'
+!~ t.sh: line 1: `>'
+
+== msg: f() {
+$ bash t.sh
+@ t.sh
+| f() {
+? 2
+!~ t.sh: line 2: syntax error: unexpected end of file from `{' command on line 1
+
+== msg: echo ${x
+$ bash t.sh
+@ t.sh
+| echo ${x
+? 2
+!~ t.sh: line 1: unexpected EOF while looking for matching `}'
+
+== msg: ./noexec
+~ unix -- a mode and a directory as a program are unix's
+$ bash t.sh
+@ t.sh
+| ./noexec
+@ noexec
+| #!/bin/sh
+? 126
+!~ t.sh: line 1: ./noexec: Permission denied
+
+== msg: ./dd
+~ unix -- a mode and a directory as a program are unix's
+$ bash t.sh
+@ t.sh
+| ./dd
+@d dd
+? 126
+!~ t.sh: line 1: ./dd: Is a directory
+
+== msg: /nonexistent/prog
+$ bash t.sh
+@ t.sh
+| /nonexistent/prog
+? 127
+!~ t.sh: line 1: /nonexistent/prog: No such file or directory
+
+== msg: ./nofile.sh
+$ bash t.sh
+@ t.sh
+| ./nofile.sh
+? 127
+!~ t.sh: line 1: ./nofile.sh: No such file or directory
+
+== msg: exec nosuch
+$ bash t.sh
+@ t.sh
+| exec nosuch
+? 127
+!~ t.sh: line 1: exec: nosuch: not found
+
+== msg: command nosuch
+$ bash t.sh
+@ t.sh
+| command nosuch
+? 127
+!~ t.sh: line 1: nosuch: command not found
+
+== msg: readonly r=1; r=2
+$ bash t.sh
+@ t.sh
+| readonly r=1; r=2
+? 1
+!~ t.sh: line 1: r: readonly variable
+
+== msg: unset -v 1x
+$ bash t.sh
+@ t.sh
+| unset -v 1x
+? 1
+!~ t.sh: line 1: unset: `1x': not a valid identifier
+
+== msg: export 1x=1
+$ bash t.sh
+@ t.sh
+| export 1x=1
+? 1
+!~ t.sh: line 1: export: `1x=1': not a valid identifier
+
+== msg: shift 5
+$ bash t.sh
+@ t.sh
+| shift 5
+? 1
+
+== msg: source nofile
+$ bash t.sh
+@ t.sh
+| source nofile
+? 1
+!~ t.sh: line 1: nofile: No such file or directory
+
+== msg: . nofile
+$ bash t.sh
+@ t.sh
+| . nofile
+? 1
+!~ t.sh: line 1: nofile: No such file or directory
+
+== msg: x=$(nosuch); echo $?
+$ bash t.sh
+@ t.sh
+| x=$(nosuch); echo $?
+> 127
+!~ t.sh: line 1: nosuch: command not found
+
+== msg: nosuch | cat
+$ bash t.sh
+@ t.sh
+| nosuch | cat
+!~ t.sh: line 1: nosuch: command not found
+
+== msg: cd /nonexistent
+$ bash t.sh
+@ t.sh
+| cd /nonexistent
+? 1
+!~ t.sh: line 1: cd: /nonexistent: No such file or directory
+
+== msg: umask 999
+$ bash t.sh
+@ t.sh
+| umask 999
+? 1
+!~ t.sh: line 1: umask: 999: octal number out of range
+
+== msg: exit abc
+$ bash t.sh
+@ t.sh
+| exit abc
+? 2
+!~ t.sh: line 1: exit: abc: numeric argument required
+
+== msg: a=1 nosuch
+$ bash t.sh
+@ t.sh
+| a=1 nosuch
+? 127
+!~ t.sh: line 1: nosuch: command not found
+
+== msg: $(echo nosuch)
+$ bash t.sh
+@ t.sh
+| $(echo nosuch)
+? 127
+!~ t.sh: line 1: nosuch: command not found
+
+== msg: -c: nosuch
+$ bash -c 'nosuch'
+? 127
+!~ bash: line 1: nosuch: command not found
+
+== msg: -c: cat < nofile
+$ bash -c 'cat < nofile'
+? 1
+!~ bash: line 1: nofile: No such file or directory
+
+== msg: -c: echo )
+$ bash -c 'echo )'
+? 2
+!~ bash: -c: line 1: syntax error near unexpected token `)'
+!~ bash: -c: line 1: `echo )'
+
+== msg: -c: if
+$ bash -c 'if'
+? 2
+!~ bash: -c: line 2: syntax error: unexpected end of file from `if' command on line 1
+
+== msg: -c: set -u; echo $x
+$ bash -c 'set -u; echo $x'
+? 127
+!~ bash: line 1: x: unbound variable
+
+== msg: -c: cd nodir
+$ bash -c 'cd nodir'
+? 1
+!~ bash: line 1: cd: nodir: No such file or directory
+
+== msg: -c: /nonexistent
+$ bash -c '/nonexistent'
+? 127
+!~ bash: line 1: /nonexistent: No such file or directory
+
+== msg: -c: ./dd
+~ unix -- a mode and a directory as a program are unix's
+$ bash -c './dd'
+@d dd
+? 126
+!~ bash: line 1: ./dd: Is a directory
+
+== msg: -c: echo "x
+$ bash -c 'echo "x'
+? 2
+!~ bash: -c: line 1: unexpected EOF while looking for matching `"'
+
+== sh keeps dash's words: a command that is nowhere
+$ sh t.sh
+@ t.sh
+| nosuch
+? 127
+!~ t.sh: 1: nosuch: not found
+
+== sh keeps dash's words: a command that is nowhere, -c
+$ sh -c nosuch
+? 127
+!~ sh: 1: nosuch: not found
+
+== sh keeps dash's words: a redirection that fails
+$ sh t.sh
+@ t.sh
+| cat < nofile
+? 2
+!~ t.sh: 1: cannot open nofile: No such file
+
+== sh keeps dash's words: cd to a missing directory
+$ sh t.sh
+@ t.sh
+| cd nodir
+? 2
+!~ t.sh: 1: cd: can't cd to nodir
+
+== sh keeps dash's words: a syntax error
+$ sh t.sh
+@ t.sh
+| echo )
+? 2
+!~ t.sh: 1: Syntax error: ")" unexpected
+
+== sh keeps dash's words: the end of a file inside an if
+$ sh t.sh
+@ t.sh
+| if true; then
+? 2
+!~ t.sh: 2: Syntax error: end of file unexpected
+
+== sh keeps dash's words: an unset variable under set -u
+$ sh t.sh
+@ t.sh
+| set -u
+| echo $x
+? 2
+!~ t.sh: 2: x: parameter not set
+
+== sh keeps dash's words: a missing script path
+$ sh t.sh
+@ t.sh
+| /nonexistent/prog
+? 127
+!~ t.sh: 1: /nonexistent/prog: not found
+
+== sh keeps dash's words: a directory as a program
+~ unix -- a directory as a program is unix's
+$ sh t.sh
+@ t.sh
+| ./dd
+@d dd
+? 126
+!~ t.sh: 1: ./dd: Permission denied
+
+== the strict sh (RZIG_SH_STRICT=1) keeps dash's words as well
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| nosuch
+? 127
+!~ t.sh: 1: nosuch: not found

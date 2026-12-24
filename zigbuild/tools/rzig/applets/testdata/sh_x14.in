@@ -1,0 +1,193 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x14-e1: 
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { false; echo in-f; }; f && echo ok; echo end
+== x14-e2: 
+$ sh t.sh a b
+@ t.sh
+| set -e; (false; echo a) && echo b; echo end
+== x14-e3: 
+$ sh t.sh a b
+@ t.sh
+| set -e; { false; echo a; } || echo b; echo end
+== x14-e4: 
+$ sh t.sh a b
+@ t.sh
+| set -e; false || false; echo no
+== x14-e5: 
+$ sh t.sh a b
+@ t.sh
+| set -e; if (false; echo x); then echo y; fi; echo end
+== x14-e6: 
+$ sh t.sh a b
+@ t.sh
+| set -e; a=$(false) || echo handled; echo end
+== x14-e7: 
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { return 1; }; f; echo no
+== x14-e8: 
+$ sh t.sh a b
+@ t.sh
+| set -e; eval false || echo r; echo end
+== x14-e9: 
+$ sh t.sh a b
+@ t.sh
+| set -e; trap 'echo exit' EXIT; f() { false; }; f; echo no
+== x14-e10: 
+$ sh t.sh a b
+@ t.sh
+| set -e; for i in 1 2; do false && echo; done; echo ok
+== x14-e11: 
+$ sh t.sh a b
+@ t.sh
+| set -e; (set +e; false; echo a); false; echo no
+== x14-e12: 
+$ sh t.sh a b
+@ t.sh
+| set -e; echo a | false | true; echo ok
+== x14-e13: 
+$ sh t.sh a b
+@ t.sh
+| set -e; true && false; echo no
+== x14-e14: 
+$ sh t.sh a b
+@ t.sh
+| set -e; { false; } && echo no2; echo end
+== x14-e15: 
+$ sh t.sh a b
+@ t.sh
+| set -e; echo $(false; echo x); echo end
+== x14-e16: 
+$ sh t.sh a b
+@ t.sh
+| set -e; x=$(echo a; false; echo b); echo "[$x]"; echo end
+== x14-e17: 
+$ sh t.sh a b
+@ t.sh
+| set -e; if false; then :; elif false; then :; else false; fi; echo no
+== x14-e18: 
+$ sh t.sh a b
+@ t.sh
+| set -e; while true; do false; echo no; done; echo no2
+== x14-e19: 
+$ sh t.sh a b
+@ t.sh
+| set -e; until false; do break; done; false || true; echo ok
+== x14-e20: 
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { if false; then :; fi; }; f; echo ok
+== x14-e21: 
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { ! true; }; f; echo ok
+== x14-e22: 
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { ! true; return 0; }; f; echo ok
+== x14-e23: 
+$ sh t.sh a b
+@ t.sh
+| set -e; (exit 3) || echo "st=$?"; echo ok
+== x14-e25: 
+$ sh t.sh a b
+@ t.sh
+| set -e; v=$(false) true; echo "ok $?"
+== x14-e26: 
+$ sh t.sh a b
+@ t.sh
+| set -e; readonly r=1; r=2; echo no
+== x14-e27: 
+$ sh t.sh a b
+@ t.sh
+| set -e; export x=$(false); echo ok
+== x14-e28: 
+$ sh t.sh a b
+@ t.sh
+| set -e; local x=$(false) 2>/dev/null; echo ok
+== x14-e29: 
+$ sh t.sh a b
+@ t.sh
+| set -e; x=1 false; echo no
+== x14-e30: 
+$ sh t.sh a b
+@ t.sh
+| set -e; . /nonexistent 2>/dev/null; echo no
+== x14-e31: 
+$ sh t.sh a b
+@ t.sh
+| set -e; command false; echo no
+== x14-e32: 
+$ sh t.sh a b
+@ t.sh
+| set -e; command -v nonexistent >/dev/null; echo no
+== x14-e33: 
+$ sh t.sh a b
+@ t.sh
+| set -e; test -f nonexistent; echo no
+== x14-e34: 
+$ sh t.sh a b
+@ t.sh
+| set -e; [ -f nonexistent ] && echo no; echo ok
+== x14-e35: 
+$ sh t.sh a b
+@ t.sh
+| set -e; [ -f nonexistent ] || echo ok; [ -f nonexistent ]; echo no
+== x14-e36: 
+$ sh t.sh a b
+@ t.sh
+| set -e; cmd=false; $cmd; echo no
+== x14-e37: 
+$ sh t.sh a b
+@ t.sh
+| set -e; set -- ; for x in "$@"; do false; done; echo ok
+== x14-e38: 
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { trap 'echo t' EXIT; false; }; f; echo no
+== x14-e39: 
+$ sh t.sh a b
+@ t.sh
+| set -e; ( trap 'echo sub-exit' EXIT; false ); echo no
+== x14-e40: 
+$ sh t.sh a b
+@ t.sh
+| set -e; { false; true; }; echo ok
+== x14-e41: nested if conditions with functions that fail inside
+$ sh t.sh a b
+@ t.sh
+| set -e; g() { false; true; }; if g; then echo yes; fi; echo end
+== x14-e42: errexit in && chain last position
+$ sh t.sh a b
+@ t.sh
+| set -e; true && true && false; echo no
+== x14-e43: errexit with || in function in cond
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { false || false; echo no-f; }; if f; then :; else echo else; fi; echo end
+== x14-e44: errexit set inside function
+$ sh t.sh a b
+@ t.sh
+| f() { set -e; false; echo no; }; f; echo no2
+== x14-e45: errexit set -e then +e
+$ sh t.sh a b
+@ t.sh
+| set -e; set +e; false; echo ok; set -e; false; echo no
+== x14-e47: -e and subshell exit status inherit
+$ sh t.sh a b
+@ t.sh
+| set -e; ( false ); echo no
+== x14-e48: -e and pipelines last
+$ sh t.sh a b
+@ t.sh
+| set -e; false | true; echo ok; true | false; echo no
+== x14-e49: -e and ! pipeline
+$ sh t.sh a b
+@ t.sh
+| set -e; ! false | true; echo ok; ! true | true; echo ok2
+== x14-e50: -e with arithmetic assignment false value
+$ sh t.sh a b
+@ t.sh
+| set -e; : $((0)); x=$((0)); echo ok

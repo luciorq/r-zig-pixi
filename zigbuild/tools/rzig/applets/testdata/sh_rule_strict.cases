@@ -1,0 +1,2150 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# the rule's two sides under RZIG_SH_STRICT=1: the shell is dash and nothing else, so every case of sh_rule.in (dash's text and what dash rejects) gives dash's answer; reference dash
+
+== strict rule 1: echo backslash t
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'a\\tb' | od -c
+> 0000000   a  \\t   b  \\n
+> 0000004
+
+== strict rule 2: echo -e is text
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -e 'a\\tb' | od -c
+> 0000000   -   e       a  \\t   b  \\n
+> 0000007
+
+== strict rule 3: echo -n
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -n a; echo b
+> ab
+
+== strict rule 4: echo -E is text
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -E 'a\\nb'
+> -E a
+> b
+
+== strict rule 5: echo -ne
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -ne 'a\\n'; echo
+> -ne a
+>
+>
+
+== strict rule 6: echo -en
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -en 'a\\n'; echo
+> -en a
+>
+>
+
+== strict rule 7: echo \c stops
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'ab\\cde'; echo x
+> abx
+
+== strict rule 8: echo octal
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo '\\0101\\101'
+> AA
+
+== strict rule 9: echo hex is text
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo '\\x41'
+> \\x41
+
+== strict rule 10: echo \u is text
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo '\\u0041'
+> \\u0041
+
+== strict rule 11: echo double dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -- x
+> -- x
+
+== strict rule 12: echo single dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo - n
+> - n
+
+== strict rule 13: echo -n -n
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -n -n x; echo
+> -n x
+
+== strict rule 14: echo -nn
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -nn x; echo
+> -nn x
+>
+
+== strict rule 15: echo -nx
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo -nx; echo -n -x; echo
+> -nx
+> -x
+
+== strict rule 16: echo backslash backslash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'a\\\\b'; echo "a\\\\b"; echo a\\\\b
+> a\\b
+> a\x08
+> a\x08
+
+== strict rule 17: echo \e \a \b
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'x\\ey\\az\\bw' | od -c
+> 0000000   x 033   y  \\a   z  \\b   w  \\n
+> 0000010
+
+== strict rule 18: echo \v \f \r
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo '\\v\\f\\r' | od -c
+> 0000000  \\v  \\f  \\r  \\n
+> 0000004
+
+== strict rule 19: echo $'x'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'x'
+> $x
+
+== strict rule 20: echo $'a\nb'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'a\\nb'
+> $a
+> b
+
+== strict rule 21: echo $'' 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'' end
+> $ end
+
+== strict rule 22: echo "$'x'"
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "$'x'"
+> $'x'
+
+== strict rule 23: echo $"x"
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $"x"
+> $x
+
+== strict rule 24: echo $ alone
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $; echo '$'; echo a$
+> $
+> $
+> a$
+
+== strict rule 25: $'x' as assignment value
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| v=$'x'; echo "$v"
+> $x
+
+== strict rule 26: $'..' in case pattern
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case '$x' in $'x') echo m;; *) echo n;; esac
+> m
+
+== strict rule 27: &> is & then >
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo hi &>f; wait; echo st=$?; cat f
+> hi
+> st=0
+
+== strict rule 28: &>> is & then >>
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo hi &>>f; cat f
+> hi
+
+== strict rule 29: cmd &>/dev/null runs echo in bg
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a &>/dev/null; wait; echo b
+> a
+> b
+
+== strict rule 30: 2>&1 normal
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| { echo o; echo e >&2; } 2>&1 | cat
+> o
+> e
+
+== strict rule 31: >&2 normal
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a >&2 2>/dev/null; echo b
+> b
+!
+
+== strict rule 32: {fd} is a word
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo {fd}>f; ls; cat f
+> f
+> t.sh
+> {fd}
+
+== strict rule 33: <<< is a syntax error in dash? (no: here-doc then <)
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<EOF
+| x
+| EOF
+> x
+
+== strict rule 34: here-doc with <<-
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<-EOF
+| 	x
+| 	EOF
+> x
+
+== strict rule 35: here-doc quoted
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| v=1; cat <<'EOF'
+| $v \\n
+| EOF
+> $v \\n
+
+== strict rule 36: here-doc unquoted backslash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| v=1; cat <<EOF
+| $v \\$v \\n \\\\ \\`
+| EOF
+> 1 $v \\n \\ `
+
+== strict rule 37: here-doc after a pipe
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<EOF | tr a b
+| aaa
+| EOF
+> bbb
+
+== strict rule 38: two here-docs
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<A; cat <<B
+| a
+| A
+| b
+| B
+> a
+> b
+
+== strict rule 39: here-doc then redirect
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<EOF >f
+| x
+| EOF
+| cat f
+> x
+
+== strict rule 40: <>
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a >f; cat 1<>f
+
+== strict rule 41: noclobber >|
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -C; echo a >f; echo b >|f; cat f; echo c >f; echo st=$?
+> b
+> st=2
+!
+
+== strict rule 42: brace list stays
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo {a,b}
+> {a,b}
+
+== strict rule 43: brace seq stays
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo {1..3}
+> {1..3}
+
+== strict rule 44: brace in assignment
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| v={a,b}; echo $v
+> {a,b}
+
+== strict rule 45: brace nested
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo x{a,b{c,d}}y
+> x{a,b{c,d}}y
+
+== strict rule 46: brace glob mix
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| touch a1 a2; echo a{1,2}; echo a[12]
+> a{1,2}
+> a1 a2
+
+== strict rule 47: brace with var
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; echo {$x,2}
+> {1,2}
+
+== strict rule 48: braces in for
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for i in {1..3}; do echo $i; done
+> {1..3}
+
+== strict rule 49: brace in redirect
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a > f{1,2}; ls
+> f{1,2}
+> t.sh
+
+== strict rule 50: brace group and word
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| { echo a; }; echo {}; echo {a}
+> a
+> {}
+> {a}
+
+== strict rule 51: brace is a command?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| { echo a;}
+> a
+
+== strict rule 52: RANDOM empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$RANDOM]"
+> []
+
+== strict rule 53: BASH_VERSION empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$BASH_VERSION]"; echo "[${BASH_VERSINFO-}]"
+> []
+> []
+
+== strict rule 54: BASHPID empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$BASHPID]"
+> []
+
+== strict rule 55: SECONDS empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$SECONDS]"
+> []
+
+== strict rule 56: HOSTNAME empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$HOSTNAME]"
+> []
+
+== strict rule 57: OSTYPE empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$OSTYPE][$MACHTYPE][$HOSTTYPE]"
+> [][][]
+
+== strict rule 58: UID EUID empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$UID][$EUID]"
+> [][]
+
+== strict rule 59: FUNCNAME empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { echo "[$FUNCNAME]"; }; f
+> []
+
+== strict rule 60: PIPESTATUS empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| true | false; echo "[${PIPESTATUS-}]"
+> []
+
+== strict rule 61: BASH_SOURCE empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[${BASH_SOURCE-}]"
+> []
+
+== strict rule 62: EPOCHSECONDS empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[$EPOCHSECONDS]"
+> []
+
+== strict rule 63: SHLVL not set by shell
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[${SHLVL-}]"
+> []
+
+== strict rule 64: assign RANDOM is plain
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| RANDOM=5; echo $RANDOM
+> 5
+
+== strict rule 65: assign SECONDS is plain
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| SECONDS=5; echo $SECONDS
+> 5
+
+== strict rule 66: PIPESTATUS plain var
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| PIPESTATUS=3; echo $PIPESTATUS
+> 3
+
+== strict rule 67: set shows no BASH vars
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set | grep -c '^BASH'
+> 0
+? 1
+
+== strict rule 68: BASH_REMATCH empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "[${BASH_REMATCH-}]"
+> []
+
+== strict rule 69: IFS default tabs
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo "$*"; IFS=,; echo "$*"; echo $*
+> a b c
+> a,b,c
+> a b c
+
+== strict rule 70: time as command name via function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| time() { echo mytime; }; time
+> mytime
+
+== strict rule 71: time as arg
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo time select function coproc declare local
+> time select function coproc declare local
+
+== strict rule 72: time as variable
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| time=5; echo $time
+> 5
+
+== strict rule 73: select as a function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| select() { echo sel; }; select
+> sel
+
+== strict rule 74: select as variable
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| select=1; echo $select
+> 1
+
+== strict rule 75: function as a function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function() { echo fn; }; function
+> fn
+
+== strict rule 76: function as variable
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function=1; echo $function
+> 1
+
+== strict rule 77: coproc as function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| coproc() { echo co; }; coproc
+> co
+
+== strict rule 78: coproc as variable
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| coproc=2; echo $coproc
+> 2
+
+== strict rule 79: declare not found
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare x=1 2>/dev/null; echo st=$?
+> st=127
+
+== strict rule 80: declare function overrides
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare() { echo mydecl "$@"; }; declare x=1
+> mydecl x=1
+
+== strict rule 81: local outside function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| local x=1 2>/dev/null; echo st=$?
+? 2
+
+== strict rule 82: local in function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local x=1; echo $x; }; f
+> 1
+
+== strict rule 83: local no value keeps
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; f() { local x; echo "[$x]"; }; f
+> [1]
+
+== strict rule 84: local as a variable name
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| local=3; echo $local
+> 3
+
+== strict rule 85: source defined as function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| source() { echo mysource "$@"; }; source a b
+> mysource a b
+
+== strict rule 86: pushd defined as function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| pushd() { echo mypushd "$@"; }; pushd /
+> mypushd /
+
+== strict rule 87: popd defined as function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| popd() { echo mypopd; }; popd
+> mypopd
+
+== strict rule 88: let as function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| let() { echo mylet "$@"; }; let 1+1
+> mylet 1+1
+
+== strict rule 89: shopt as function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| shopt() { echo myshopt; }; shopt -s x
+> myshopt
+
+== strict rule 90: declare function with args
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| typeset() { echo my "$@"; }; typeset -i x
+> my -i x
+
+== strict rule 91: mapfile function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mapfile() { echo mapf; }; mapfile
+> mapf
+
+== strict rule 92: readarray function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| readarray() { echo ra; }; readarray
+> ra
+
+== strict rule 93: printf -v dash illegal? function printf
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf() { echo myprintf; }; printf -v x
+> myprintf
+
+== strict rule 94: command -v of bash words
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| command -v '[[' >/dev/null; echo st=$?; command -v select; echo st=$?
+> st=127
+> st=127
+
+== strict rule 95: [[ as a command name (not found)
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| '[[' a ']]' 2>/dev/null; echo st=$?
+> st=127
+
+== strict rule 96: [[ as file in dir
+$ sh t.sh
+% RZIG_SH_STRICT=1
+~ unix -- PATH is split at ; on Windows and chmod +x makes a program only on unix (sh.zig's Windows section)
+@ t.sh
+| mkdir bin; printf '#!/bin/sh\\necho dbl "$@"\\n' > 'bin/[['; chmod +x 'bin/[['; PATH=$PWD/bin:$PATH; '[[' a ']]'
+> dbl a ]]
+
+== strict rule 97: [[ as a word
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo [[ a ]]
+> [[ a ]]
+
+== strict rule 98: [[ after command
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a; echo [[ b ]]
+> a
+> [[ b ]]
+
+== strict rule 99: [[ glob
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| touch '[[' x; echo [[*; ls
+> [[
+> [[
+> t.sh
+> x
+
+== strict rule 100: (( as subshell nest
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ( (echo a) )
+> a
+
+== strict rule 101: ((echo a))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ((echo a)); echo st=$?
+> a
+> st=0
+
+== strict rule 102: (( ) ) with spaces
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ( ( echo a ) )
+> a
+
+== strict rule 103: $(( )) dash arithmetic
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1+2)) $(( 3 * 4 ))
+> 3 12
+
+== strict rule 104: $(( ( )) )
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $(( (1+2)*3 ))
+> 9
+
+== strict rule 105: $((x+=1))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; echo $((x+=1)); echo $x
+> 2
+> 2
+
+== strict rule 106: $((x=y=3))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((x=y=3)) $x $y
+> 3 3 3
+
+== strict rule 107: $((--x))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=5; echo $((--x)); echo $x
+> 5
+> 5
+
+== strict rule 108: $((x--1))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=5; echo $((x--1))
+> 6
+
+== strict rule 109: $((1<<3))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1<<3)) $((16>>2)) $((7&3)) $((7|8)) $((7^2)) $((~1))
+> 8 4 3 15 5 -2
+
+== strict rule 110: $((1?2:3))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1?2:3)) $((0?2:3))
+> 2 3
+
+== strict rule 111: $((0x10 010))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((0x10)) $((010)) $((0X1f))
+> 16 8 31
+
+== strict rule 112: $(( 1/0 ))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1/0)); echo no
+? 2
+!
+
+== strict rule 113: $((2**3)) dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((2**3)); echo no
+? 2
+!
+
+== strict rule 114: $((1,2))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1,2)); echo no
+? 2
+!
+
+== strict rule 115: a[0] glob matches file a0
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| touch a0; echo a[0]; a=1; echo a[0]
+> a0
+> a0
+
+== strict rule 116: a[0]=1 is a command
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a[0]=1; echo st=$?
+> st=127
+!
+
+== strict rule 117: a=(1) in dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a=\\(1\\)
+> a=(1)
+
+== strict rule 118: array glob no match
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a[xyz]
+> a[xyz]
+
+== strict rule 119: [ == ] in test
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ a = a ] && echo eq
+> eq
+
+== strict rule 120: [ a == a ] dash error
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ a == a ] 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 121: test -a and -o
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ -n a -a -n b ] && echo and; [ -z a -o -n b ] && echo or
+> and
+> or
+
+== strict rule 122: [ ! ]
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ ! ] && echo t; [ ! x ] && echo t2; echo st=$?
+> t
+> st=1
+
+== strict rule 123: [ -eq ]
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ 1 -eq 1 ] && echo eq; [ 2 -gt 1 ] && echo gt
+> eq
+> gt
+
+== strict rule 124: [ < ] needs quoting
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ a '<' b ] && echo lt; [ b '>' a ] && echo gt
+> lt
+> gt
+
+== strict rule 125: [ -v x ] dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; [ -v x ]; echo st=$?
+> st=2
+!
+
+== strict rule 126: [ =~ ] error
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ a =~ a ] 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 127: test -nt -ot -ef
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| touch a; ln a b; [ a -ef b ] && echo ef; [ a -nt b ] || echo notnt
+> ef
+> notnt
+
+== strict rule 128: [ -R x ]
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ -R x ] 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 129: ${x:-(}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x:-(}; x=1; echo ${x:-(}
+> (
+> 1
+
+== strict rule 130: ${x:-a b}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "${x:-a b}"; echo ${x:-a b}
+> a b
+> a b
+
+== strict rule 131: ${#x}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${#x}; x=; echo ${#x}
+> 5
+> 0
+
+== strict rule 132: ${#}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo ${#}
+> 3
+
+== strict rule 133: ${#1}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- abc; echo ${#1}
+> 3
+
+== strict rule 134: ${x%%[0-9]*}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=ab12cd34; echo ${x%%[0-9]*} ${x%[0-9]*} ${x#*[0-9]} ${x##*[0-9]}
+> ab ab12cd3 2cd34
+
+== strict rule 135: ${x#pattern} with quotes
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x='a*b'; echo ${x#"a*"} ${x#a*}
+> b *b
+
+== strict rule 136: ${x:=v}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x:=v} $x; echo ${y=w} $y
+> v v
+> w w
+
+== strict rule 137: ${x:+set}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; echo ${x:+set} ${z:+set}x
+> set x
+
+== strict rule 138: ${x?msg} exits
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x?oops} 2>/dev/null; echo no
+? 2
+!
+
+== strict rule 139: ${x:?msg} subshell status
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ( echo ${x:?oops} ) 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 140: ${1:-d}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set --; echo ${1:-d}
+> d
+
+== strict rule 141: ${@:-d}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set --; echo ${@:-d}
+> d
+
+== strict rule 142: ${*}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b; echo ${*} ${@}
+> a b a b
+
+== strict rule 143: ${x:1} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x:1}
+? 2
+!
+
+== strict rule 144: ${x:1:2} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x:1:2}
+? 2
+!
+
+== strict rule 145: ${x/l/L} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x/l/L} ${x//l/L}
+? 2
+!
+
+== strict rule 146: ${x^} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x^} ${x^^} ${x,,}
+? 2
+!
+
+== strict rule 147: ${!x} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=y; y=z; echo ${!x}
+? 2
+!
+
+== strict rule 148: ${x@Q} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x='a b'; echo ${x@Q}
+? 2
+!
+
+== strict rule 149: ${#x[@]} is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=abc; echo ${#x[@]}
+? 2
+!
+
+== strict rule 150: ${x:-${y:-z}}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x:-${y:-z}}
+> z
+
+== strict rule 151: ${x-}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| unset x; echo "[${x-}]"; x=; echo "[${x-d}]" "[${x:-d}]"
+> []
+> [] [d]
+
+== strict rule 152: ${x#}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=abc; echo ${x#} ${x%}
+> abc abc
+
+== strict rule 153: $1 to $9 and ${10}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- 1 2 3 4 5 6 7 8 9 10 11; echo $10 ${10}
+> 10 10
+
+== strict rule 154: $* $@ in quotes
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- 'a b' c; for i in "$@"; do echo "[$i]"; done; for i in "$*"; do echo "[$i]"; done
+> [a b]
+> [c]
+> [a b c]
+
+== strict rule 155: special params
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $# $? $- | sed 's/[a-z]*$//'
+> 0 0
+
+== strict rule 156: ;& in case is an error in dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in a) echo 1 ;& b) echo 2 ;; esac
+? 2
+!
+
+== strict rule 157: case ;; normal
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case b in a) echo 1;; b|c) echo 2;; *) echo 3;; esac
+> 2
+
+== strict rule 158: case with ) in pattern quoted
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case ')' in ')') echo p;; esac
+> p
+
+== strict rule 159: case no ;; last
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in a) echo x
+| esac
+> x
+
+== strict rule 160: case (a)
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in (a) echo x;; esac
+> x
+
+== strict rule 161: for no in
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- 1 2; for i; do echo $i; done
+> 1
+> 2
+
+== strict rule 162: for ((;;)) is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for ((i=0;i<2;i++)); do echo $i; done
+? 2
+!
+
+== strict rule 163: while read
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf 'a b\\nc\\n' | while read x y; do echo "$x|$y"; done
+> a|b
+> c|
+
+== strict rule 164: until
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| i=0; until [ $i -ge 2 ]; do echo $i; i=$((i+1)); done
+> 0
+> 1
+
+== strict rule 165: function f() with body non-group
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() ( echo sub ); f
+> sub
+
+== strict rule 166: function name with dash is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f-g() { echo ok; }; f-g
+? 2
+!
+
+== strict rule 167: function name starts digit
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| 1f() { echo ok; }; 1f
+? 2
+!
+
+== strict rule 168: function keyword is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { echo kw; }; f
+? 2
+!
+
+== strict rule 169: function keyword with ()
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f() { echo kw2; }; f
+? 2
+!
+
+== strict rule 170: fn defines then unset -f
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { echo a; }; unset -f f; f 2>/dev/null; echo st=$?
+> st=127
+
+== strict rule 171: fn return value
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { return 3; }; f; echo $?
+> 3
+
+== strict rule 172: return outside fn
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| return 2>/dev/null; echo st=$?
+
+== strict rule 173: fn with redirect
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { echo a; } >f; f; cat f
+> a
+
+== strict rule 174: fn recursion
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { [ $1 -le 0 ] && return; echo $1; f $(($1-1)); }; f 3
+> 3
+> 2
+> 1
+
+== strict rule 175: local x=$x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; f() { local x=$x; x=2; }; f; echo $x
+> 1
+
+== strict rule 176: local multiple
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local a=1 b=2; echo $a$b; }; f
+> 12
+
+== strict rule 177: export -n is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| export -n x 2>/dev/null; echo st=$?
+? 2
+
+== strict rule 178: export x=1
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| export x=1; env | grep '^x='
+> x=1
+
+== strict rule 179: readonly
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| readonly r=1; r=2 2>/dev/null; echo st=$?
+? 2
+
+== strict rule 180: unset
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; unset x; echo "[$x]"
+> []
+
+== strict rule 181: set --
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b; shift; echo $1; set --; echo $#
+> b
+> 0
+
+== strict rule 182: shift too many
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a; shift 2 2>/dev/null; echo st=$?
+? 2
+
+== strict rule 183: getopts
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- -a -b x y; while getopts ab o; do echo $o; done; echo $OPTIND
+> a
+> b
+> 3
+
+== strict rule 184: read -r
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf 'a\\\\ b\\n' | { read -r x; echo "$x"; }; printf 'a\\\\\\nb\\n' | { read x; echo "$x"; }
+> a\\ b
+> ab
+
+== strict rule 185: read -p is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a | { read -p prompt x; echo $x; }
+> a
+
+== strict rule 186: read -a is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a b | { read -a arr; echo ${arr[1]}; }
+? 2
+!
+
+== strict rule 187: printf %q is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '%q\\n' 'a b'
+? 2
+!
+
+== strict rule 188: printf %b
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '%b\\n' 'a\\tb'
+> a\tb
+
+== strict rule 189: printf -- 
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf -- '%s\\n' x
+> x
+
+== strict rule 190: printf %s reuse
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '%s-' a b c; echo
+> a-b-c-
+
+== strict rule 191: printf %d bad
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '%d\\n' abc 2>/dev/null; echo st=$?
+> 0
+> st=1
+
+== strict rule 192: printf octal
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '%o %x %X\\n' 8 255 255
+> 10 ff FF
+
+== strict rule 193: trap EXIT
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'echo bye' EXIT; echo hi
+> hi
+> bye
+
+== strict rule 194: trap ERR is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -e; trap 'echo err' ERR; false; echo no
+? 1
+!
+
+== strict rule 195: eval
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| eval 'echo a; echo b'
+> a
+> b
+
+== strict rule 196: eval quoting
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x='a b'; eval "echo $x"; eval 'echo "$x"'
+> a b
+> a b
+
+== strict rule 197: dot with args is dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo "$@"' > s; set -- x; . ./s a b; echo "$@"
+> x
+> x
+
+== strict rule 198: dot of missing exits
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ( . ./nonesuch ) 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 199: dot missing continues? no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| sh -c '. ./nonesuch; echo after' 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 200: source is bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo src' > s; source ./s
+? 127
+!
+
+== strict rule 201: exec redirect
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| exec 3>f; echo a >&3; exec 3>&-; cat f
+> a
+
+== strict rule 202: command builtin
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| command echo a; command -v echo
+> a
+> echo
+
+== strict rule 203: alias
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| alias ll='echo L'; ll; alias ll
+> ll='echo L'
+!
+
+== strict rule 204: hash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| hash -r; echo st=$?
+> st=0
+
+== strict rule 205: umask
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| umask 022; umask
+> 0022
+
+== strict rule 206: wait
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| sleep 0 & wait; echo st=$?
+> st=0
+
+== strict rule 207: kill -l
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| kill -l | head -c 20 | wc -c
+> 20
+
+== strict rule 208: ulimit
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ulimit -c >/dev/null; echo st=$?
+> st=0
+
+== strict rule 209: cd -
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mkdir d; cd d; cd - >/dev/null; pwd | sed 's,.*/,,' | wc -c
+> 17
+
+== strict rule 210: cd -P
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mkdir d; ln -s d l; cd -P l; pwd | sed 's,.*/,,'
+> d
+
+== strict rule 211: pwd -L -P
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mkdir d; ln -s d l; cd l; pwd -L | sed 's,.*/,,'; pwd -P | sed 's,.*/,,'
+> l
+> d
+
+== strict rule 212: type output
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| type echo; type nonesuch 2>/dev/null; echo st=$?
+> echo is a shell builtin
+> nonesuch: not found
+> st=127
+
+== strict rule 213: which shape
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| type -p echo 2>/dev/null; echo st=$?
+> -p: not found
+> echo is a shell builtin
+> st=127
+
+== strict rule 214: test with parens
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ \\( a = a \\) ] && echo p
+> p
+
+== strict rule 215: && || chains
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| true && echo a || echo b; false && echo a || echo b; false || true && echo c
+> a
+> b
+> c
+
+== strict rule 216: ! pipeline
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ! false && echo ok; ! true || echo ko
+> ok
+> ko
+
+== strict rule 217: pipeline status
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| false | true; echo $?; true | false; echo $?
+> 0
+> 1
+
+== strict rule 218: subshell exit
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ( exit 3 ); echo $?
+> 3
+
+== strict rule 219: subshell var
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; ( x=2 ); echo $x
+> 1
+
+== strict rule 220: command substitution trailing newlines
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=$(printf 'a\\n\\n\\n'); echo "[$x]"
+> [a]
+
+== strict rule 221: backquote
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo `echo a` `echo b`
+> a b
+
+== strict rule 222: nested subst
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $(echo $(echo deep))
+> deep
+
+== strict rule 223: subst with case paren
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $(case a in a) echo p;; esac)
+> p
+
+== strict rule 224: arith in subst
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $(( $(echo 3) + 1 ))
+> 4
+
+== strict rule 225: glob star
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| touch a b .h; echo *; echo .[a-z]*
+> a b t.sh
+> .h
+
+== strict rule 226: glob class
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| touch a1 b2; echo [ab][12]; echo [!a]*
+> a1 b2
+> b2 t.sh
+
+== strict rule 227: glob quoted
+$ sh t.sh
+% RZIG_SH_STRICT=1
+~ unix -- Windows does not allow a * in a file name
+@ t.sh
+| touch 'a*'; echo 'a*' "a*" a\\*
+> a* a* a*
+
+== strict rule 228: tilde
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| HOME=/h; echo ~ ~/x; x=~; echo $x; echo a=~ ; y=a:~; echo $y
+> /h /h/x
+> /h
+> a=~
+> a:/h
+
+== strict rule 229: tilde after colon in assign
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| HOME=/h; PATH2=a:~/b:c; echo $PATH2
+> a:/h/b:c
+
+== strict rule 230: IFS split
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| IFS=:; x=a:b:c; set -- $x; echo $# $2
+> 3 b
+
+== strict rule 231: IFS whitespace
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| IFS=' '; x='  a   b '; set -- $x; echo $#
+> 2
+
+== strict rule 232: IFS empty
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| IFS=; x='a b'; set -- $x; echo $#
+> 1
+
+== strict rule 233: quote removal
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'a'"b"c\\d
+> abcd
+
+== strict rule 234: line continuation
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a\\
+| b
+> ab
+
+== strict rule 235: comment
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a # b
+| # c
+| echo d
+> a
+> d
+
+== strict rule 236: semicolon newline
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a;
+| echo b
+> a
+> b
+
+== strict rule 237: empty command
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ; echo a 2>/dev/null; echo st=$?
+? 2
+!
+
+== strict rule 238: syntax error status
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'if' > s; sh s 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 239: unterminated quote
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo "a' > s; sh s 2>/dev/null; echo st=$?
+> st=2
+
+== strict rule 240: sh -c name
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| sh -c 'echo $0 $1' a b
+> a b
+
+== strict rule 241: sh -c bash words stay dash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| sh -c 'echo ${BASH_VERSION-unset}'
+> unset
+
+== strict rule 242: bash -c shell var
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| bash -c 'echo ${BASH_VERSION%%.*}'
+> 5
+
+== strict rule 243: shebang sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '#!/bin/sh\\necho ${BASH_VERSION-unset}\\n' > s; chmod +x s; ./s
+> unset
+
+== strict rule 244: shebang bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '#!/bin/bash\\necho ${BASH_VERSION%%.*}\\n' > s; chmod +x s; ./s
+> 5.3
+
+== strict rule 245: shebang env bash
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '#!/usr/bin/env bash\\necho ${BASH_VERSION%%.*}\\n' > s; chmod +x s; ./s
+> 5.3
+
+== strict rule 246: shebang env sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '#!/usr/bin/env sh\\necho ${BASH_VERSION-unset}\\n' > s; chmod +x s; ./s
+> unset
+
+== strict rule 247: script no shebang inherits sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf 'echo ${BASH_VERSION-unset}\\n' > s; chmod +x s; sh s
+> unset
+
+== strict rule 248: [[ under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[ a == a ]] && echo y; [[ a < b ]] && echo lt
+? 2
+!
+
+== strict rule 249: [ == ] under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [ a == a ] && echo eq
+? 2
+!
+
+== strict rule 250: x=(1) under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=(1 2 3); echo ${x[1]} ${#x[@]}
+? 2
+!
+
+== strict rule 251: a+=(..) under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=(1); a+=(2); echo ${a[@]}
+? 2
+!
+
+== strict rule 252: <<< under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<< hi
+? 2
+!
+
+== strict rule 253: <<< with var
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| v='a b'; read x y <<< "$v"; echo $y
+? 2
+!
+
+== strict rule 254: <<< after a here-doc
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<EOF; cat <<< x
+| h
+| EOF
+? 2
+!
+
+== strict rule 255: function f { } under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { echo a; }; f
+? 2
+!
+
+== strict rule 256: source under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'echo s' > s; source s
+? 127
+!
+
+== strict rule 257: pushd under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mkdir d; pushd d >/dev/null; [ "$(pwd | sed 's,.*/,,')" = d ] && echo in-d || echo not-in-d; popd >/dev/null
+> not-in-d
+? 127
+!
+
+== strict rule 258: declare under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare -i n=3; n=n+1; echo $n
+> n+1
+!
+
+== strict rule 259: let under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| let x=1+2; echo $x
+>
+!
+
+== strict rule 260: (( under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| (( x = 3 )); echo $x; if (( x > 2 )); then echo big; fi
+>
+!
+
+== strict rule 261: (( first word is a command
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ((echo a); echo b)
+> a
+> b
+
+== strict rule 262: ${x:1:2} under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=hello; echo ${x:1:2} ${x/l/L}
+? 2
+!
+
+== strict rule 263: for (( under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for ((i=0;i<3;i++)); do echo $i; done
+? 2
+!
+
+== strict rule 264: |& under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| { echo o; echo e >&2; } |& tr a-z A-Z
+? 2
+!
+
+== strict rule 265: time prefix
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| PATH=/nonexistent; time echo a 2>/dev/null; echo st=$?
+> st=127
+
+== strict rule 266: select under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 1 | select x in a b; do echo $x; break; done 2>/dev/null
+? 2
+!
+
+== strict rule 267: case ;& under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in a) echo 1 ;& b) echo 2 ;; esac
+? 2
+!
+
+== strict rule 268: process subst under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <(echo a)
+? 2
+!
+
+== strict rule 269: function f-g under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f-g() { echo ok; }; f-g
+? 2
+!
+
+== strict rule 270: name 1f under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| 1f() { echo ok; }; 1f
+? 2
+!
+
+== strict rule 271: export -n under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; export x; export -n x; env | grep -c '^x='
+? 2
+!
+
+== strict rule 272: read -a under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a b | { read -a arr; echo ${arr[1]}; }
+? 2
+!
+
+== strict rule 273: printf -v under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf -v x '%s-%s' a b; echo $x
+>
+!
+
+== strict rule 274: trap ERR under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -e; trap 'echo err' ERR; false; echo no
+? 1
+!
+
+== strict rule 275: += scalar under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=a; x+=b; echo $x
+> a
+!
+
+== strict rule 276: assoc under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare -A m; m[k]=v; echo ${m[k]}
+? 2
+!
+
+== strict rule 277: [[ regex under sh
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[ abc123 =~ ^([a-z]+)([0-9]+)$ ]] && echo ${BASH_REMATCH[1]} ${BASH_REMATCH[2]}
+? 2
+!
+
+== strict rule 278: in-between: dash-valid first, bash-only later in same line
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'a' ; [[ 1 == 1 ]] && echo ok
+> $a
+? 127
+!
+
+== strict rule 279: syntax error in dash then bash: arith
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1+2)); x=(a b); echo ${x[@]}
+? 2
+!
+
+== strict rule 280: time function with parens
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| time() { echo mytime; }; time
+> mytime
+
+== strict rule 281: time function spaced
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| time ( ) { echo mytime2; }; time
+> mytime2
+
+== strict rule 282: coproc function
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| coproc() { echo co; }; coproc
+> co
+
+== strict rule 283: time word args
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo time -p x
+> time -p x

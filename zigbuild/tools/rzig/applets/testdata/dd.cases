@@ -1,0 +1,1316 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== a whole file
+$ dd if=in20 of=o1
+@ in20
+| 0123456789abcdefghij\c
+!
+= o1
+| 0123456789abcdefghij\c
+
+== to stdout
+$ dd if=in20
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+!
+
+== to stdout, status=none
+$ dd if=in20 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== status=noxfer
+$ dd if=in20 status=noxfer
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+!
+
+== status=progress
+$ dd if=in20 status=progress
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+!
+
+== bs=5
+$ dd if=in20 of=o bs=5
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== bs=7 has a short last block
+$ dd if=in20 of=o bs=7
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== bs=1 count=3
+$ dd if=in20 of=o bs=1 count=3
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 012\c
+
+== skip and count
+$ dd if=in20 of=o bs=4 count=2 skip=1
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 456789ab\c
+
+== iseek
+$ dd if=in20 of=o bs=4 count=2 iseek=1
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 456789ab\c
+
+== ibs and obs differ
+$ dd if=in20 of=o ibs=4 obs=8 count=3
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789ab\c
+
+== ibs larger than obs
+$ dd if=in20 of=o ibs=10 obs=3
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== bs overrides ibs and obs
+$ dd if=in20 of=o ibs=3 bs=10 obs=2
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== bs before ibs and obs
+$ dd if=in20 of=o bs=10 ibs=3 obs=2
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== skip and seek
+$ dd if=in20 of=o bs=5 skip=1 seek=2
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| \0\0\0\0\0\0\0\0\0\056789abcdefghij\c
+
+== oseek
+$ dd if=in20 of=o bs=5 skip=1 oseek=2
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| \0\0\0\0\0\0\0\0\0\056789abcdefghij\c
+
+== an existing output is cut off
+$ dd if=in20 of=out40 bs=10 count=1
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| 0123456789\c
+
+== conv=notrunc keeps the rest
+$ dd if=in20 of=out40 bs=10 count=1 conv=notrunc
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| 0123456789xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+
+== seek cuts off after the copy
+$ dd if=in20 of=out40 bs=5 seek=2 count=1
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| xxxxxxxxxx01234\c
+
+== seek with notrunc keeps the rest
+$ dd if=in20 of=out40 bs=5 seek=2 count=1 conv=notrunc
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| xxxxxxxxxx01234xxxxxxxxxxxxxxxxxxxxxxxxx\c
+
+== seek 0 with notrunc and a short input
+$ dd if=in20 of=out40 bs=3 count=1 conv=notrunc
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| 012xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+
+== skip beyond the end
+$ dd if=in20 of=o skip=100 bs=1
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+
+== skip to the last byte
+$ dd if=in20 bs=1 skip=19 status=none
+@ in20
+| 0123456789abcdefghij\c
+> j\c
+
+== count=0
+$ dd if=in20 of=o count=0
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+
+== count=0 to stdout
+$ dd if=in20 count=0 status=none
+@ in20
+| 0123456789abcdefghij\c
+
+== count larger than the input
+$ dd if=in20 bs=5 count=100 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== stdin to stdout
+$ dd
+< abc
+> abc
+!
+
+== stdin to a file
+$ dd of=o
+< abc
+!
+= o
+| abc
+
+== stdin with bs
+$ dd bs=3 status=none
+< abcdefgh
+> abcdefgh
+
+== stdin with skip and count
+$ dd ibs=3 skip=1 count=2 status=none
+< aaaabbbbcccc
+> abbbbc\c
+
+== stdin, ibs and obs
+$ dd ibs=4 obs=6 status=none
+< aaaabbbbcccc
+> aaaabbbbcccc
+
+== stdin with an input file given
+$ dd if=in20 status=none
+@ in20
+| 0123456789abcdefghij\c
+< ignored
+> 0123456789abcdefghij\c
+
+== conv=sync pads the last block
+$ dd if=in20 of=o conv=sync bs=7
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\0\c
+
+== conv=sync,notrunc
+$ dd if=in20 of=o conv=sync,notrunc bs=7 count=3
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\0\c
+
+== conv=sync on stdin
+$ dd conv=sync bs=5 status=none
+< abc
+> abc
+> \0\c
+
+== conv=sync with ibs and obs
+$ dd conv=sync ibs=5 obs=2 status=none
+< abc
+> abc
+> \0\c
+
+== conv=sync with an exact multiple
+$ dd if=in20 conv=sync bs=5 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== conv=noerror on a good file
+$ dd if=in20 of=o conv=noerror bs=3
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== conv=noerror,sync on a good file
+$ dd if=in20 of=o conv=noerror,sync bs=3
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\0\c
+
+== conv=fsync
+$ dd if=in20 of=o conv=fsync
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== conv=fdatasync
+$ dd if=in20 of=o conv=fdatasync
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== conv=ucase
+$ dd if=in20 of=o conv=ucase
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789ABCDEFGHIJ\c
+
+== conv=swab
+$ dd if=in20 of=o conv=swab bs=100
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 1032547698badcfehgji\c
+
+== conv=swab with an odd length
+$ dd if=in of=o conv=swab
+@ in
+| abc\c
+!
+= o
+| bac\c
+
+== conv=swab,ucase
+$ dd if=in of=o conv=swab,ucase
+@ in
+| abcd\c
+!
+= o
+| BADC\c
+
+== conv= with several lists
+$ dd if=in20 of=o conv=notrunc conv=fsync
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== conv=excl on a new file
+$ dd if=in20 of=o conv=excl
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== conv=excl on an existing file
+$ dd if=in20 of=out40 conv=excl
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+? 1
+!
+= out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+
+== conv=nocreat on a missing file
+$ dd if=in20 of=o conv=nocreat
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+=- o
+
+== conv=nocreat on an existing file
+$ dd if=in20 of=out40 conv=nocreat
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| 0123456789abcdefghij\c
+
+== iflag=skip_bytes
+$ dd if=in20 skip=3 iflag=skip_bytes status=none
+@ in20
+| 0123456789abcdefghij\c
+> 3456789abcdefghij\c
+
+== iflag=count_bytes
+$ dd if=in20 count=5 iflag=count_bytes status=none
+@ in20
+| 0123456789abcdefghij\c
+> 01234\c
+
+== iflag=count_bytes with bs
+$ dd if=in20 of=o count=7 bs=3 iflag=count_bytes
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456\c
+
+== oflag=seek_bytes
+$ dd if=in20 of=o seek=3 oflag=seek_bytes
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| \0\0\00123456789abcdefghij\c
+
+== iflag=fullblock
+$ dd if=in20 iflag=fullblock status=none count=1
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== oflag=append
+$ dd if=in20 of=out40 oflag=append conv=notrunc bs=100
+@ in20
+| 0123456789abcdefghij\c
+@ out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\c
+!
+= out40
+| xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx0123456789abcdefghij\c
+
+== oflag=dsync
+$ dd if=in20 of=o oflag=dsync
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== oflag=sync
+$ dd if=in20 of=o oflag=sync
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== flags that only hint
+$ dd if=in20 of=o iflag=noatime,nonblock oflag=nocache
+@ in20
+| 0123456789abcdefghij\c
+!
+= o
+| 0123456789abcdefghij\c
+
+== bs=1K
+$ dd if=in20 bs=1K count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== bs=1k
+$ dd if=in20 bs=1k count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== bs=1KB
+$ dd if=in20 bs=1KB count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== bs=1KiB
+$ dd if=in20 bs=1KiB count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== bs=1M
+$ dd if=in20 bs=1M count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== bs=1b is 512
+$ dd if=in20 bs=1b count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789abcdefghij\c
+
+== bs=1c
+$ dd if=in20 bs=1c count=3 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 012\c
+
+== bs=1w
+$ dd if=in20 bs=1w count=3 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 012345\c
+
+== bs=2x3
+$ dd if=in20 bs=2x3 count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 012345\c
+
+== bs=2x3x2
+$ dd if=in20 bs=2x3x2 count=1 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789ab\c
+
+== count=2x2
+$ dd if=in20 bs=3 count=2x2 status=none
+@ in20
+| 0123456789abcdefghij\c
+> 0123456789ab\c
+
+== bs=0 is an error
+$ dd if=in20 bs=0
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== ibs=0 is an error
+$ dd if=in20 ibs=0
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== obs=0 is an error
+$ dd if=in20 obs=0
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a negative bs
+$ dd if=in20 bs=-1
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a bad bs
+$ dd if=in20 bs=abc
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a bad bs suffix
+$ dd if=in20 bs=1x
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a bad count
+$ dd if=in20 count=abc
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a bad skip
+$ dd if=in20 skip=x
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a bad seek
+$ dd if=in20 of=o seek=x
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+=- o
+
+== a missing input file
+$ dd if=nope
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== an output in a missing directory
+$ dd if=in20 of=nodir/x
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== a directory as input
+$ dd if=d of=o
+@d d
+? 1
+!
+
+== a directory as output
+$ dd if=in20 of=d
+@ in20
+| 0123456789abcdefghij\c
+@d d
+? 1
+!
+
+== an unknown conversion
+$ dd if=in20 conv=bogus
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== an unknown status
+$ dd if=in20 status=bogus
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== an unknown operand
+$ dd if=in20 bogus=1
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== an operand without =
+$ dd bogus
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== an option-looking operand
+$ dd -x
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== conv=block is not here
+$ dd if=in20 conv=block
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== conv=unblock is not here
+$ dd if=in20 conv=unblock
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== conv=sparse is not here
+$ dd if=in20 of=o conv=sparse
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== iflag=directory is not here
+$ dd if=in20 iflag=directory
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== oflag=fullblock is not here
+$ dd if=in20 of=o oflag=fullblock
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== an unknown flag
+$ dd if=in20 iflag=bogus
+@ in20
+| 0123456789abcdefghij\c
+?= 2
+? 2
+!
+
+== operands in any order
+$ dd count=1 bs=5 of=o if=in20 status=none
+@ in20
+| 0123456789abcdefghij\c
+= o
+| 01234\c
+
+== the same file as input and output
+$ dd if=in20 of=in20 bs=1 count=1 conv=notrunc status=none
+@ in20
+| 0123456789abcdefghij\c
+= in20
+| 0123456789abcdefghij\c
+
+== a plain copy
+$ dd if=a of=o status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== a copy from stdin to stdout
+$ dd status=none
+< hello
+< world
+> hello
+> world
+
+== an empty input makes an empty output
+$ dd if=a of=o status=none
+@ a
+= o
+
+== NUL bytes
+$ dd if=a of=o status=none
+@ a
+| \0\0x\0\c
+= o
+| \0\0x\0\c
+
+== count of blocks
+$ dd if=a of=o bs=3 count=2 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdef\c
+
+== count=0 copies nothing
+$ dd if=a of=o count=0 status=none
+@ a
+| abcdefghij\c
+= o
+
+== skip blocks
+$ dd if=a of=o bs=3 skip=2 status=none
+@ a
+| abcdefghij\c
+= o
+| ghij\c
+
+== skip past the end
+$ dd if=a of=o bs=3 skip=100 status=none
+@ a
+| abcdefghij\c
+= o
+
+== skip and count
+$ dd if=a of=o bs=2 skip=1 count=3 status=none
+@ a
+| abcdefghij\c
+= o
+| cdefgh\c
+
+== seek leaves a hole of NULs
+$ dd if=a of=o bs=2 seek=3 status=none
+@ a
+| abcdefghij\c
+= o
+| \0\0\0\0\0\0abcdefghij\c
+
+== seek cuts an old file
+$ dd if=a of=o bs=2 seek=1 status=none
+@ a
+| XY\c
+@ o
+| 0123456789\c
+= o
+| 01XY\c
+
+== seek with notrunc keeps the tail
+$ dd if=a of=o bs=2 seek=1 conv=notrunc status=none
+@ a
+| XY\c
+@ o
+| 0123456789\c
+= o
+| 01XY456789\c
+
+== no seek: the old file is cut
+$ dd if=a of=o status=none
+@ a
+| XY\c
+@ o
+| 0123456789\c
+= o
+| XY\c
+
+== notrunc without seek overwrites the front
+$ dd if=a of=o conv=notrunc status=none
+@ a
+| XY\c
+@ o
+| 0123456789\c
+= o
+| XY23456789\c
+
+== ibs and obs differ
+$ dd if=a of=o ibs=3 obs=4 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== bs wins over ibs and obs
+$ dd if=a of=o ibs=1 obs=1 bs=4 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== count with ibs counts input blocks
+$ dd if=a of=o ibs=3 obs=2 count=2 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdef\c
+
+== sync pads the short block
+$ dd if=a of=o bs=4 conv=sync status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\0\0\c
+
+== sync with count
+$ dd if=a of=o ibs=4 count=3 conv=sync status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\0\0\c
+
+== ucase
+$ dd if=a of=o conv=ucase status=none
+@ a
+| abcdefghij\c
+= o
+| ABCDEFGHIJ\c
+
+== lcase
+$ dd if=a of=o conv=lcase status=none
+@ a
+| AbCdE\c
+= o
+| abcde\c
+
+== ucase and lcase together are refused
+$ dd if=a of=o conv=ucase,lcase status=none
+@ a
+| abcdefghij\c
+? 1
+!
+
+== swab with an even block
+$ dd if=a of=o conv=swab bs=4 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\c
+
+== swab with an odd input
+$ dd if=a of=o conv=swab status=none
+@ a
+| abcdefghi\c
+= o
+| badcfehgi\c
+
+== swab with an odd block size pairs across the blocks
+$ dd if=a of=o conv=swab ibs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\c
+
+== swab and sync
+$ dd if=a of=o conv=swab,sync ibs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\0\0\c
+
+== swab of one byte
+$ dd if=a of=o conv=swab status=none
+@ a
+| x\c
+= o
+| x\c
+
+== excl on an existing file
+$ dd if=a of=o conv=excl status=none
+@ a
+| x\c
+@ o
+| old\c
+? 1
+!
+= o
+| old\c
+
+== excl on a new file
+$ dd if=a of=o conv=excl status=none
+@ a
+| x\c
+= o
+| x\c
+
+== nocreat on a missing file
+$ dd if=a of=o conv=nocreat status=none
+@ a
+| x\c
+? 1
+!
+=- o
+
+== nocreat on an existing file
+$ dd if=a of=o conv=nocreat status=none
+@ a
+| x\c
+@ o
+| old\c
+= o
+| x\c
+
+== append cuts the old file first
+$ dd if=a of=o oflag=append status=none
+@ a
+| XY\c
+@ o
+| 0123456789\c
+= o
+| XY\c
+
+== append with notrunc adds
+$ dd if=a of=o oflag=append conv=notrunc status=none
+@ a
+| XY\c
+@ o
+| 0123456789\c
+= o
+| 0123456789XY\c
+
+== count_bytes
+$ dd if=a of=o iflag=count_bytes count=7 bs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefg\c
+
+== skip_bytes
+$ dd if=a of=o iflag=skip_bytes skip=4 bs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| efghij\c
+
+== seek_bytes
+$ dd if=a of=o oflag=seek_bytes seek=3 bs=4 status=none
+@ a
+| abcdefghij\c
+= o
+| \0\0\0abcdefghij\c
+
+== fullblock is accepted
+$ dd if=a of=o iflag=fullblock bs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== fsync and fdatasync are accepted
+$ dd if=a of=o conv=fsync,fdatasync status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== sizes with suffixes
+$ dd if=a of=o bs=1K count=1 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== sizes with a product
+$ dd if=a of=o bs=2x2 count=1 status=none
+@ a
+| abcdefghij\c
+= o
+| abcd\c
+
+== the b suffix is 512
+$ dd if=a of=o bs=1b count=1 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== the w suffix is 2
+$ dd if=a of=o bs=2w count=1 status=none
+@ a
+| abcdefghij\c
+= o
+| abcd\c
+
+== the c suffix is 1
+$ dd if=a of=o bs=3c count=1 status=none
+@ a
+| abcdefghij\c
+= o
+| abc\c
+
+== the report: counts
+$ dd if=a of=o bs=3
+@ a
+| abcdefghij\c
+!
+= o
+| abcdefghij\c
+
+== status=noxfer prints the counts only
+$ dd if=a of=o bs=3 status=noxfer
+@ a
+| abcdefghij\c
+!
+= o
+| abcdefghij\c
+
+== status=none is silent
+$ dd if=a of=o bs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== a missing input file
+$ dd if=nope of=o status=none
+? 1
+!
+
+== an input directory
+$ dd if=d of=o status=none
+@d d
+? 1
+!
+
+== an output in a missing directory
+$ dd if=a of=nodir/o status=none
+@ a
+| abcdefghij\c
+? 1
+!
+
+== an output that is a directory
+$ dd if=a of=d status=none
+@ a
+| abcdefghij\c
+@d d
+? 1
+!
+
+== bs=0 is refused
+$ dd bs=0 if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== a bad number
+$ dd bs=x if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== a negative count
+$ dd count=-1 if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== an empty value
+$ dd bs= if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== an operand without an equals sign
+$ dd foo
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== an unknown operand
+$ dd foo=1 if=a of=o
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== conv=ebcdic is not here
+$ dd conv=ebcdic if=a of=o
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== conv=block is not here
+$ dd conv=block if=a of=o
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== conv=sparse is not here
+$ dd conv=sparse if=a of=o
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== cbs= is not here
+$ dd cbs=4 if=a of=o
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== a bad conv word
+$ dd conv=nonsense if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== an empty conv word
+$ dd conv= if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== an empty conv item
+$ dd conv=sync, if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== a bad status
+$ dd status=loud if=a of=o
+@ a
+| abcdefghij\c
+? 1
+!
+
+== a bad iflag
+$ dd iflag=nonsense if=a of=o
+@ a
+| abcdefghij\c
+?= 2
+? 2
+!
+
+== iseek and oseek
+$ dd if=a of=o iseek=1 oseek=1 bs=2 status=none
+@ a
+| abcdefghij\c
+= o
+| \0\0cdefghij\c
+
+== the last operand of the same name wins
+$ dd if=a if=b of=o status=none
+@ a
+| aaa\c
+@ b
+| bbb\c
+= o
+| bbb\c
+
+== a large count is fine
+$ dd if=a of=o count=1000000 status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== a count in a larger unit
+$ dd if=a of=o bs=1 count=1K status=none
+@ a
+| abcdefghij\c
+= o
+| abcdefghij\c
+
+== a very long line through a small bs
+$ dd if=a of=o bs=7 status=none
+@ a
+| 012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+= o
+| 012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+
+== conv=lcase
+# hand: uutils refused an input that does not exist; here it is
+$ dd if=in of=o conv=lcase
+@ in
+| ABCdef\c
+!
+= o
+| abcdef\c
+
+== --help is not here
+# hand: the real dd prints a help text; the applet does not take options
+$ dd --help
+? 2
+!
+
+== --version is not here
+# hand: as above
+$ dd --version
+? 2
+!
+
+== conv=ascii is not here
+# hand: the real dd converts; the applet has no EBCDIC tables, exit status 2 and nothing written
+$ dd if=in20 conv=ascii
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== conv=ebcdic is not here
+# hand: as above
+$ dd if=in20 conv=ebcdic
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== conv=ibm is not here
+# hand: as above
+$ dd if=in20 conv=ibm
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== cbs= is not here
+# hand: block conversions are not done
+$ dd if=in20 cbs=5
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== iflag=append is not here
+# hand: append is an output flag; the real dd reads on, here it is refused
+$ dd if=in20 iflag=append
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== seek on standard output is an error
+# hand: uutils writes zeros into the pipe; GNU dd fails to seek on a pipe, and so does the applet (the output of a shell may be a file the applet cannot see)
+$ dd if=in20 seek=1
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== second pass: --help is not here
+# hand: dd takes operands only; the applet does not print help, and says so
+$ dd --help
+@ a
+| abc\c
+? 2
+!
+
+== swab with bs=3 pairs across the blocks too
+# hand: GNU holds an odd last byte for the next block (uutils swaps inside each block with bs= and across with ibs=)
+$ dd if=a of=o conv=swab bs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\c
+
+== swab with bs=1
+# hand: as above, the stream is swapped pair by pair whatever the block size
+$ dd if=a of=o conv=swab bs=1 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\c

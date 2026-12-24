@@ -1,0 +1,97 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== no arguments
+$ false
+? 1
+
+== arguments are ignored
+$ false a b c
+? 1
+
+== an option is ignored too
+$ false -x --unknown
+? 1
+
+== input is not read
+$ false
+< some input
+? 1
+
+== a file operand is not touched
+$ false nope
+? 1
+
+== -- is ignored
+$ false --
+? 1
+
+== false ignores --help
+# hand: GNU false prints help for a lone --help; the applet has no help text and ignores every argument, as POSIX says
+$ false --help
+? 1
+
+== false ignores --version
+# hand: GNU false prints its version for a lone --version; the applet ignores every argument
+$ false --version
+? 1
+
+== false ignores options
+$ false -x
+? 1
+
+== false ignores an empty argument
+$ false ''
+? 1
+
+== false ignores many arguments
+$ false a b c d e f g h
+? 1
+
+== false ignores stdin
+$ false
+< some input
+? 1
+
+== false ignores a missing file
+$ false nofile
+? 1
+
+== false after --
+$ false --
+? 1
+
+== false with a long option
+$ false --nope=1
+? 1
+
+== false with a number
+$ false 0
+? 1
+
+== false with a dash
+$ false -
+? 1
+
+== false with a word true
+$ false true
+? 1
+
+== false with a path
+$ false /nonexistent/x
+? 1
+
+== false with a very long argument
+$ false aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+? 1
+
+== false with an option and an operand
+$ false -n x
+? 1
+
+== false with a double dash and an option
+$ false -- -x
+? 1
+
+== false with a space in an argument
+$ false 'a b'
+? 1

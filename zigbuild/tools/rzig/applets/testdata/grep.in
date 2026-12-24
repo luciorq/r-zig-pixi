@@ -1,0 +1,6263 @@
+# reference: host
+== basic match, stdin
+$ grep b
+< a
+< b
+< abc
+== no match is status 1
+$ grep zzz
+< a
+< b
+? 1
+== file operand, no filename for one file
+$ grep one f
+@ f
+| one
+| two
+| one more
+== two files show names
+$ grep one f g
+@ f
+| one
+| two
+@ g
+| none
+| one
+== -h hides names
+$ grep -h one f g
+@ f
+| one
+@ g
+| one
+== -H shows names for one file
+$ grep -H one f
+@ f
+| one
+== stdin with -
+$ grep -H o -
+< one
+< two
+== stdin label
+$ grep --label=XYZ -H o
+< one
+== stdin among files
+$ grep -c o - f
+< one
+< two
+@ f
+| o
+== -n
+$ grep -n o f
+@ f
+| a
+| o
+| b
+| o
+== -b
+$ grep -b o f
+@ f
+| a
+| o
+| bb
+| xo
+== -nb with name
+$ grep -nbH o f
+@ f
+| a
+| o
+| bb
+| xo
+== -c
+$ grep -c o f
+@ f
+| a
+| o
+| b
+| o
+== -c no match
+$ grep -c zzz f
+@ f
+| a
+? 1
+== -c with two files
+$ grep -c o f g
+@ f
+| o
+| o
+@ g
+| x
+== -v
+$ grep -v o f
+@ f
+| a
+| o
+| b
+== -v -c
+$ grep -vc o f
+@ f
+| a
+| o
+| b
+== -v selects nothing
+$ grep -v . f
+@ f
+| a
+? 1
+== -l
+$ grep -l o f g h
+@ f
+| o
+@ g
+| x
+@ h
+| oo
+== -L
+$ grep -L o f g h
+@ f
+| o
+@ g
+| x
+@ h
+| oo
+== -L status when a line was selected
+$ grep -L o f
+@ f
+| o
+== -L status when none was
+$ grep -L zzz f
+@ f
+| o
+? 1
+== -l -c, the last list option wins over -c
+$ grep -lc o f
+@ f
+| o
+== -l then -L
+$ grep -lL o f g
+@ f
+| o
+@ g
+| x
+== -L then -l
+$ grep -Ll o f g
+@ f
+| o
+@ g
+| x
+== -q
+$ grep -q o f
+@ f
+| o
+== -q no match
+$ grep -q z f
+@ f
+| o
+? 1
+== -q with a missing file before a match
+$ grep -q o nofile f
+@ f
+| o
+!
+== -q with a missing file and no match
+$ grep -q z nofile f
+@ f
+| o
+? 2
+!
+== -s hides the missing-file message, status stays 2
+$ grep -s o nofile
+? 2
+== missing file
+$ grep o nofile
+? 2
+!
+== missing file and a matching one
+$ grep -n o nofile f
+@ f
+| o
+? 2
+!
+== several missing files
+$ grep o n1 n2
+? 2
+!
+== a directory is an error
+$ grep o d
+@d d
+? 2
+!
+== a directory with -c still gives its count
+$ grep -c o d
+@d d
+? 2
+!
+== a directory with -L is listed
+$ grep -L o d
+@d d
+? 2
+!
+== a directory with -s
+$ grep -s o d
+@d d
+? 2
+== -d skip
+$ grep -d skip o d f
+@d d
+@ f
+| o
+== -d read
+$ grep -d read o d
+@d d
+? 2
+!
+== -d bad action
+$ grep -d bogus o f
+?= 2
+@ f
+| o
+== -i
+$ grep -i foo
+< Foo
+< FOO
+< foo
+< bar
+== -y is -i
+$ grep -y foo
+< Foo
+< bar
+== -i with a bracket
+$ grep -i '[a-c]x'
+< Ax
+< Bx
+< dx
+== --no-ignore-case undoes -i
+$ grep -i --no-ignore-case foo
+< Foo
+< foo
+== -iF
+$ grep -iF 'fOo'
+< Foo
+< FOO
+< bar
+== -i -o keeps the text's case
+$ grep -io 'a.c'
+< xAbCx aBc
+== -w
+$ grep -nw foo
+< foo bar
+< foobar
+< bar foo.
+< xfoo foo
+< _foo
+< foo_
+<
+< foo
+== -wo
+$ grep -now foo
+< foo bar
+< foobar
+< bar foo.
+< xfoo foo
+== -w with a regular expression that can be shortened
+$ grep -nw 'foo.*'
+< foo bar
+< foobar
+< bar foo.
+< foo_
+== -ow with a regular expression that can be shortened
+$ grep -now 'foo.*'
+< foo bar
+< foobar
+< bar foo.
+< foo_
+== -w with the empty pattern
+$ grep -nw ''
+< foo bar
+< bar foo.
+<
+< foo
+== -w with an empty-matching pattern
+$ grep -nwo 'o*'
+< foo
+== -x
+$ grep -nx foo
+< foo
+< foo bar
+< xfoo
+== -x with the empty pattern
+$ grep -nx ''
+< a
+<
+< b
+== -x -E alternatives
+$ grep -nxE 'foo|foo bar'
+< foo bar
+< foo
+< foo barx
+== -x -F
+$ grep -nxF 'foo bar'
+< foo bar
+< foo bar x
+== -wF
+$ grep -nwF foo
+< foo bar
+< foobar
+< xfoo foo
+== -wF several patterns
+$ grep -nwF -e foo -e bar
+< foobar
+< foo-bar
+< xfoo
+== -x -w together
+$ grep -xw foo
+< foo
+< foo bar
+== -e twice
+$ grep -e a -e b
+< a
+< b
+< c
+== -e with -v
+$ grep -v -e a -e b
+< a
+< b
+< c
+== -e pattern starting with a dash
+$ grep -e -x
+< -x
+< x
+== pattern after --
+$ grep -- -x
+< -x
+< x
+== options after the operands (permuted)
+$ grep o f -n
+@ f
+| o
+== -f
+$ grep -f p f
+@ p
+| a
+| c
+@ f
+| a
+| b
+| c
+== -f with an empty file matches nothing
+$ grep -f p f
+@ p
+@ f
+| a
+? 1
+== -f with an empty file and -v
+$ grep -vc -f p f
+@ p
+@ f
+| a
+| b
+== -f with an empty line matches everything
+$ grep -c -f p f
+@ p
+|
+@ f
+| a
+| b
+== -f missing
+$ grep -f nofile f
+?= 2
+@ f
+| a
+== -f and -e together
+$ grep -c -e a -f p f
+@ p
+| b
+@ f
+| a
+| b
+| c
+== -f from stdin
+$ grep -f - f
+< b
+@ f
+| a
+| b
+== -F plain strings
+$ grep -F 'a.b'
+< a.b
+< axb
+== -F with metacharacters
+$ grep -F -e '[x]' -e 'a*'
+< [x]
+< a*
+< a
+== -F backslash
+$ grep -F 'a\'
+< a\\
+< a
+== -F empty pattern
+$ grep -cF ''
+< a
+< b
+== -F longest of several at one place
+$ grep -oF -e fo -e foo -e bar
+< foo bar
+== -E alternation and group
+$ grep -E 'a(b|c)d'
+< abd
+< acd
+< aed
+== -E plus and question
+$ grep -E 'ab+c?$'
+< abbc
+< abb
+< ac
+== -E interval
+$ grep -E '^a{2,3}$'
+< a
+< aa
+< aaa
+< aaaa
+== -E interval without a lower bound
+$ grep -E '^a{,2}$'
+< a
+< aaa
+== -E back-reference
+$ grep -E '(a)\1'
+< aa
+< ab
+== -G back-reference
+$ grep '\(a\)\1'
+< aa
+< ab
+== BRE: plus and question are literal
+$ grep 'a+'
+< a+
+< aa
+== BRE: \+ and \? and \|
+$ grep -c 'a\+b\?\|zz'
+< a
+< zz
+< b
+== BRE: interval
+$ grep '^a\{2\}$'
+< aa
+< aaa
+== BRE: star at the start is literal
+$ grep '*a'
+< *a
+< a
+== BRE: a star after \( is literal
+$ grep '\(*a\)'
+< *a
+< a
+== BRE: stacked stars
+$ grep -c 'a**'
+< a
+< b
+== BRE: stacked intervals
+$ grep 'a\{1\}\{2\}'
+< aa
+< a
+== BRE: a star after an interval
+$ grep -c 'a\{1\}*'
+< a
+< b
+== BRE: \{ with nothing before it is a brace
+$ grep '\{1\}'
+< {1}
+< 1
+== BRE: unmatched \{ is an error
+$ grep 'a\{1'
+?= 2
+< a
+== BRE: bad interval content
+$ grep 'a\{x\}'
+?= 2
+< a
+== BRE: interval out of order
+$ grep 'a\{2,1\}'
+?= 2
+< a
+== BRE: unmatched \)
+$ grep 'a\)'
+?= 2
+< a
+== BRE: unmatched \(
+$ grep '\(a'
+?= 2
+< a
+== BRE: dot, brackets and classes
+$ grep -c '[[:digit:]]\.[^a-c]'
+< 1.x
+< 1.a
+< x.1
+== ERE: a { that starts no interval is literal
+$ grep -E 'a{1'
+< a{1
+< a
+== ERE: a { with a bad interval is literal
+$ grep -E 'a{x}'
+< a{x}
+< a
+== ERE: { alone
+$ grep -E '{'
+< a{
+< b
+== ERE: a closing brace needs no opening
+$ grep -c -E 'a}'
+< a}
+< a
+== ERE: a leading star repeats nothing
+$ grep -E '*x'
+< x
+< *x
+< y
+== ERE: a leading plus
+$ grep -E '+y'
+< y
+< +y
+< x
+== ERE: a leading question mark
+$ grep -E '?x'
+< x
+< y
+== ERE: a leading interval
+$ grep -c -E '{1}x'
+< x
+< y
+== ERE: a star after an alternation bar
+$ grep -E 'a|*b'
+< a
+< b
+< c
+== ERE: a star after (
+$ grep -E '(*a)'
+< a
+< b
+== ERE: ^* repeats the anchor
+$ grep -E '^*x'
+< x
+< ax
+< ay
+== ERE: $* too
+$ grep -c -E '$*'
+< a
+< b
+== ERE: empty alternatives
+$ grep -c -E 'a||b'
+< a
+< c
+== ERE: empty group
+$ grep -c -E '()'
+< a
+== ERE: unmatched ) is literal
+$ grep -E 'a)'
+< a)
+< a
+== ERE: unmatched (
+$ grep -E '(a'
+?= 2
+< a
+== ERE: (*) is an error
+$ grep -E '(*)'
+?= 2
+< a
+== ERE: (a|+) is an error
+$ grep -E '(a|+)'
+?= 2
+< a
+== ERE: an empty interval is an error
+$ grep -E 'a{}'
+?= 2
+< a
+== ERE: an interval out of order
+$ grep -E 'a{2,1}'
+?= 2
+< a
+== ERE: an interval too big
+$ grep -E 'a{99999}'
+?= 2
+< a
+== ERE: three numbers in an interval
+$ grep -E 'a{1,2,3}'
+?= 2
+< a
+== ERE: stacked intervals
+$ grep -c -E 'a{2}{3}'
+< aaaaaa
+< aaaaa
+== ERE: back-reference to no group
+$ grep -E '(a)\2'
+?= 2
+< aa
+== ERE: \( is a literal paren
+$ grep -E '\(a\)'
+< (a)
+< a
+== ERE: trailing backslash
+$ grep -E 'a\'
+?= 2
+< a
+== unmatched bracket
+$ grep '[a'
+?= 2
+< a
+== bad class name
+$ grep '[[:foo:]]'
+?= 2
+< a
+== a class needs its own brackets
+$ grep '[:space:]'
+?= 2
+< a
+== bad range
+$ grep '[z-a]'
+?= 2
+< a
+== bracket with ] first
+$ grep '[]a]'
+< ]
+< a
+< b
+== negated bracket with ] first
+$ grep -c '[^]a]'
+< ]
+< a
+< b
+== a class in a bracket
+$ grep '[[:upper:]][[:lower:]]'
+< Ab
+< ab
+< AB
+== -i with a class
+$ grep -ic '[[:upper:]]'
+< a
+< B
+< 1
+== word operators
+$ grep '\<a'
+< a
+< ba
+< a b
+== \b and \B
+$ grep -o '\bx\w*'
+< ax x1 xy
+== \w and \W
+$ grep -c '\w\W\w'
+< a b
+< ab
+< a-b
+== \s and \S
+$ grep -c 'a\sb'
+< a b
+< ab
+== ^ and $ inside a pattern
+$ grep -c 'a^b'
+< a^b
+< ab
+== $ in the middle of a BRE is literal
+$ grep 'a$b'
+< a$b
+== ERE ^ in the middle is an anchor
+$ grep -c -E 'a^b'
+< a^b
+< ab
+== anchors in alternatives
+$ grep -E '^a|b$'
+< ab
+< ba
+< cc
+== empty pattern matches every line
+$ grep -c ''
+< a
+<
+< b
+== empty pattern with -v
+$ grep -vc ''
+< a
+== empty file
+$ grep -c a f
+@ f
+== empty file -v
+$ grep -v a f
+@ f
+? 1
+== empty file -L
+$ grep -L a f
+@ f
+? 1
+== -o prints each match
+$ grep -o 'o*'
+< foo boo
+== -o with a pattern that can be empty skips empty matches
+$ grep -o 'x*'
+< abc
+== -o with the empty pattern prints nothing
+$ grep -o ''
+< abc
+== -o -n
+$ grep -on b
+< abab
+< b
+== -o -b
+$ grep -ob b
+< abab
+< cb
+== -o -H
+$ grep -oH b f
+@ f
+| abab
+== -o -i
+$ grep -oi 'ab'
+< AB ab aB
+== -o with several patterns, longest at each place
+$ grep -on -e a -e ab
+< ab a
+== -o -v prints nothing but selects
+$ grep -ov b
+< a
+< b
+== -o -c counts lines
+$ grep -oc o
+< foo
+< oo
+< x
+== -o with an anchor matches once
+$ grep -o '^a'
+< aaa
+== -o -x
+$ grep -ox 'a*'
+< aaa
+< aab
+== -o with context prints the separators only
+$ grep -o -A1 b
+< b
+< b
+< c
+< c
+< b
+== -o with before context
+$ grep -o -B1 b
+< a
+< b
+< c
+< d
+< b
+== -c -o
+$ grep -co a
+< aa
+< b
+== -m
+$ grep -m2 a
+< a1
+< a2
+< a3
+< b
+== -m with -c
+$ grep -c -m2 a
+< a1
+< a2
+< a3
+== -m with -v
+$ grep -v -m1 a
+< a
+< b
+< c
+== -m0
+$ grep -m0 a
+< a
+? 1
+== -m 1 and trailing context
+$ grep -n -m1 -A2 a
+< a
+< a
+< b
+== -m 1, trailing context lines that would match are context
+$ grep -n -m1 -A2 a
+< a
+< b
+< a
+== -m with a negative number is no limit
+$ grep -m -1 a
+< a
+< a
+== -m with a bad number
+$ grep -m x a
+?= 2
+< a
+== -m after several files
+$ grep -m1 a f g
+@ f
+| a
+| a
+@ g
+| a
+| a
+== -A
+$ grep -A1 b
+< a
+< b
+< c
+< d
+< b
+== -A with groups far apart
+$ grep -A1 -e '^3$' -e '^4$' -e '^9$' n
+@ n
+| 1
+| 2
+| 3
+| 4
+| 5
+| 6
+| 7
+| 8
+| 9
+| 10
+== -B
+$ grep -B2 -e '^5$' -e '^6$' -e '^9$' n
+@ n
+| 1
+| 2
+| 3
+| 4
+| 5
+| 6
+| 7
+| 8
+| 9
+| 10
+== -C with line numbers
+$ grep -n -C1 -e '^3$' -e '^8$' n
+@ n
+| 1
+| 2
+| 3
+| 4
+| 5
+| 6
+| 7
+| 8
+| 9
+| 10
+== -NUM
+$ grep -2 '^5$' n
+@ n
+| 1
+| 2
+| 3
+| 4
+| 5
+| 6
+| 7
+| 8
+== -NUM with two digits
+$ grep -c -12 '^5$' n
+@ n
+| 4
+| 5
+== -NUM and -A
+$ grep -1 -A0 '^5$' n
+@ n
+| 4
+| 5
+| 6
+| 7
+== -A0 prints separators
+$ grep -A0 b
+< b
+< a
+< b
+== -C0
+$ grep -C0 b
+< b
+< a
+< b
+== adjacent groups merge
+$ grep -A1 -e a -e c
+< a
+< b
+< c
+< d
+== context with -b and -n
+$ grep -nb -C1 '^3$' n
+@ n
+| 1
+| 2
+| 3
+| 4
+| 5
+== context across files
+$ grep -A1 a f g
+@ f
+| a
+| x
+@ g
+| a
+| y
+== context with -v
+$ grep -v -A1 a
+< a
+< b
+< c
+< a
+< a
+< d
+== --group-separator
+$ grep --group-separator=XX -A0 b
+< b
+< a
+< b
+== --no-group-separator
+$ grep --no-group-separator -A0 b
+< b
+< a
+< b
+== empty group separator
+$ grep --group-separator= -A0 b
+< b
+< a
+< b
+== context and -c
+$ grep -c -A1 b
+< b
+< c
+== context and -l
+$ grep -l -A1 b
+< b
+== -A bad number
+$ grep -A x b
+?= 2
+< b
+== -A negative number
+$ grep -A -1 b
+?= 2
+< b
+== --context=N
+$ grep --context=1 '^3$' n
+@ n
+| 2
+| 3
+| 4
+| 5
+== --after-context and --before-context
+$ grep --after-context=1 --before-context=1 '^3$' n
+@ n
+| 2
+| 3
+| 4
+| 5
+== -A larger than the file
+$ grep -A 100 a
+< a
+< b
+== -B larger than the file
+$ grep -B 100 b
+< a
+< b
+== line without a final newline
+$ grep b
+< a
+< b\c
+== no final newline with -c
+$ grep -c b
+< a
+< b\c
+== no final newline and -v
+$ grep -v a
+< a
+< b\c
+== no final newline and -o
+$ grep -o b
+< a
+< b\c
+== a long line
+$ grep -c 'b$' f
+@ f
+| a\*111;b
+| a
+== CR is part of the line
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ grep -c 'a$'
+< a\r
+< a
+== high bytes
+$ grep -c 'x.y'
+< x\x80y
+< x\xffy
+== -a on a binary file prints the lines
+$ grep -a foo f
+@ f
+| foo\0bar
+| baz
+| foo
+== binary file: the message and no lines
+$ grep foo f
+@ f
+| foo\0bar
+| baz
+| foo
+!
+== binary file, no selected line
+$ grep zzz f
+@ f
+| foo\0bar
+? 1
+== binary file, -c counts pieces
+$ grep -c foo f
+@ f
+| foo\0bar
+| baz
+| foo
+== binary file: NUL ends a line for matching
+$ grep -c 'a.b' f
+@ f
+| a\0b
+== binary file: ^ after a NUL
+$ grep -c '^b' f
+@ f
+| a\0b
+== binary file: $ before a NUL
+$ grep -c 'a$' f
+@ f
+| a\0b
+== binary file -a: NUL is an ordinary byte
+$ grep -ac 'a.b' f
+@ f
+| a\0b
+== binary file -v
+$ grep -v zzz f
+@ f
+| a\0b
+!
+== binary file -o
+$ grep -o a f
+@ f
+| a\0b
+!
+== binary file -q
+$ grep -q a f
+@ f
+| a\0b
+== binary file -l
+$ grep -l a f
+@ f
+| a\0b
+== binary file -L
+$ grep -L zzz f
+@ f
+| a\0b
+? 1
+== binary file -I
+$ grep -I a f
+@ f
+| a\0b
+? 1
+== binary file -I -c
+$ grep -Ic a f
+@ f
+| a\0b
+? 1
+== binary file -I -L
+$ grep -IL a f
+@ f
+| a\0b
+? 1
+== binary file --binary-files=without-match
+$ grep --binary-files=without-match a f
+@ f
+| a\0b
+? 1
+== binary file --binary-files=text
+$ grep --binary-files=text a f
+@ f
+| a\0b
+== binary file --binary-files=binary
+$ grep --binary-files=binary a f
+@ f
+| a\0b
+!
+== --binary-files with a bad type
+$ grep --binary-files=bogus a f
+?= 2
+@ f
+| a
+== binary stdin
+$ grep a
+< a\0b
+!
+== binary file and a text file
+$ grep a f g
+@ f
+| a\0b
+@ g
+| a
+!
+== binary: -m1
+$ grep -m1 a f
+@ f
+| a\0a
+| a
+!
+== binary: -n
+$ grep -n a f
+@ f
+| a\0a
+!
+== binary: context
+$ grep -B1 y f
+@ f
+| x
+| y\0
+| z
+!
+== binary: -U is accepted
+$ grep -U a f
+@ f
+| a\0b
+!
+== -z lines end in NUL
+$ grep -z b
+< a\0b\0c\0
+== -z a newline is part of the record
+$ grep -zc 'a.b'
+< a\x0ab\0
+== -z ^ and $ are the record's
+$ grep -zc '^b'
+< a\x0ab\0
+== -z -x
+$ grep -zx a
+< a\x0ab\0a\0
+== -z -o
+$ grep -zo b
+< ab\x0aab\0
+== -z with no final NUL
+$ grep -z b
+< a\0b
+== -z does not make a NUL file binary
+$ grep -z a f
+@ f
+| a\0b\0
+== -z -n
+$ grep -zn b
+< a\0b\0
+== -Z with -l
+$ grep -lZ o f g
+@ f
+| o
+@ g
+| o
+== -Z with a line
+$ grep -HZ o f
+@ f
+| o
+== -Z with -c
+$ grep -cZ o f g
+@ f
+| o
+@ g
+| x
+== --null
+$ grep --null -l o f
+@ f
+| o
+== --color is accepted
+$ grep --color o
+< o
+== --colour is accepted
+$ grep --colour o
+< o
+== --color=never
+$ grep --color=never o
+< o
+== --color=auto
+$ grep --color=auto o
+< o
+== --line-buffered
+$ grep --line-buffered o
+< o
+== long options
+$ grep --ignore-case --line-number --with-filename --invert-match --count a f
+@ f
+| a
+| B
+| A
+== long options with arguments
+$ grep --regexp=a --max-count=1 f
+@ f
+| a
+| a
+== --file
+$ grep --file=p f
+@ p
+| b
+@ f
+| a
+| b
+== long option abbreviations
+$ grep --max=1 --line-n a f
+@ f
+| a
+| a
+== --extended-regexp --fixed-strings
+$ grep --fixed-strings 'a.' f
+@ f
+| a.
+| ab
+== --word-regexp --line-regexp
+$ grep --word-regexp a f
+@ f
+| a b
+| ab
+== --files-with-matches
+$ grep --files-with-matches a f
+@ f
+| a
+== --files-without-match
+$ grep --files-without-match a f
+@ f
+| b
+== --no-filename
+$ grep --no-filename a f g
+@ f
+| a
+@ g
+| a
+== --quiet
+$ grep --quiet a f
+@ f
+| a
+== --silent
+$ grep --silent a f
+@ f
+| a
+== --null-data
+$ grep --null-data a
+< a\0
+== --byte-offset
+$ grep --byte-offset b f
+@ f
+| a
+| b
+== --only-matching
+$ grep --only-matching b f
+@ f
+| abc
+== --invert-match
+$ grep --invert-match b f
+@ f
+| a
+| b
+== --count
+$ grep --count a f
+@ f
+| a
+== --no-messages
+$ grep --no-messages a nofile
+? 2
+== --binary-files=text
+$ grep --binary-files=text -c a f
+@ f
+| a\0a
+== --text
+$ grep --text -c a f
+@ f
+| a\0a
+== --recursive
+$ grep --recursive a d
+@ d/f
+| a
+== --directories=skip
+$ grep --directories=skip a d
+@d d
+? 1
+== --devices
+$ grep --devices=read a f
+@ f
+| a
+== an unknown option
+$ grep -Z2 -k a
+?= 2
+< a
+== an unknown long option
+$ grep --bogus a
+?= 2
+< a
+== a missing option argument
+$ grep -e
+?= 2
+== no pattern
+$ grep
+?= 2
+== only options
+$ grep -n
+?= 2
+== -E -F conflict
+$ grep -E -F a
+?= 2
+< a
+== -E -E is fine
+$ grep -E -E a
+< a
+== -G -E conflict
+$ grep -G -E a
+?= 2
+< a
+== -r in a directory
+$ grep -r hello d
+@ d/a.txt
+| hello
+== -r with a trailing slash
+$ grep -r hello d/
+@ d/a.txt
+| hello
+== -r with no operand uses the working directory
+$ grep -r hello
+@ a.txt
+| hello
+== -r with no operand, names have no ./
+$ grep -r hello
+@ sub/b.c
+| hello
+== -r on a file shows no name
+$ grep -r hello top
+@ top
+| hello
+== -r on two operands
+$ grep -r hello top d
+@ top
+| hello
+@ d/a.txt
+| hello
+== -rh
+$ grep -rh hello d
+@ d/a.txt
+| hello
+== -rH on a file
+$ grep -rH hello top
+@ top
+| hello
+== -rc
+$ grep -rc hello d
+@ d/a.txt
+| hello
+| x
+== -rl
+$ grep -rl hello d
+@ d/sub/a.txt
+| hello
+== -rL
+$ grep -rL hello d
+@ d/sub/a.txt
+| nope
+== -rn with context
+$ grep -rn -C1 hello d
+@ d/c.c
+| x
+| hello
+| y
+== -r on a symbolic link named on the command line
+$ grep -r hello lnk
+@ a.txt
+| hello
+@l lnk -> a.txt
+== -r on a link to a directory named on the command line
+$ grep -r hello lnk
+@ sub/b.c
+| hello
+@l lnk -> sub
+== -r missing operand
+$ grep -r hello nodir
+? 2
+!
+== -r -s missing operand
+$ grep -rs hello nodir
+? 2
+== -r with stdin operand
+$ grep -r hello -
+< hello
+== -d recurse
+$ grep -d recurse hello d
+@ d/a.txt
+| hello
+== --include
+$ grep -r --include='*.c' hello d
+@ d/b.c
+| hello
+== --include matches nothing
+$ grep -r --include='*.h' hello d
+@ d/b.c
+| hello
+? 1
+== --exclude
+$ grep -r --exclude='*.txt' hello d
+@ d/b.c
+| hello
+== --exclude-dir
+$ grep -r --exclude-dir=skip hello d
+@ d/skip/s.txt
+| hello
+== --exclude-dir with a slash
+$ grep -r --exclude-dir=skip/ hello d
+@ d/skip/s.txt
+| hello
+== --exclude-dir with a glob
+$ grep -r --exclude-dir='sk*' hello d
+@ d/skip/s.txt
+| hello
+== --exclude-dir names no path
+$ grep -r --exclude-dir=d/skip hello d
+@ d/skip/s.txt
+| hello
+== --exclude-dir on the command line
+$ grep -r --exclude-dir=skip hello d/skip
+@ d/skip/s.txt
+| hello
+== --exclude-dir=. with an explicit dot
+$ grep -r --exclude-dir=. hello .
+@ a.txt
+| hello
+== --exclude-dir=.* with an explicit dot
+$ grep -r --exclude-dir='.*' hello .
+@ a.txt
+| hello
+== --exclude-dir=.* with no operand
+$ grep -r --exclude-dir='.*' hello
+@ a.txt
+| hello
+== --include on files named on the command line
+$ grep --include='*.c' hello top f.c
+@ top
+| hello
+@ f.c
+| hello
+== --exclude on a file named on the command line
+$ grep --exclude='top' hello top
+@ top
+| hello
+? 1
+== --exclude on a command line path
+$ grep --exclude='d/a.txt' hello d/a.txt
+@ d/a.txt
+| hello
+? 1
+== --exclude matches a part of a command line path after a slash
+$ grep --exclude='a.txt' hello d/a.txt
+@ d/a.txt
+| hello
+? 1
+== --exclude without a glob matches the whole name
+$ grep --exclude='txt' hello d/a.txt
+@ d/a.txt
+| hello
+== --exclude with a slash matches no base name in a recursion
+$ grep -r --exclude='d/*' hello d
+@ d/a.txt
+| hello
+== --include then --exclude
+$ grep -r --include='*.txt' --exclude='a*' hello d
+@ d/a.txt
+| hello
+@ d/s.txt
+| hello
+@ d/b.c
+| hello
+== --include then an exclude that matches nothing
+$ grep -r --include='*.c' --exclude='zzz' hello d
+@ d/a.txt
+| hello
+@ d/b.c
+| hello
+== --include twice
+$ grep -r --include='*.txt' --include='*.c' hello d
+@ d/a.txt
+| hello
+== --exclude-from
+$ grep -r --exclude-from=ex hello d
+@ ex
+| *.txt
+@ d/a.txt
+| hello
+@ d/b.c
+| hello
+== -rl on one file per directory level
+$ grep -rl hello d
+@ d/e/f/g.txt
+| hello
+== -r -m1 counts per file
+$ grep -r -m1 hello d
+@ d/a.txt
+| hello
+| hello
+== -o: context lines after -m that match are not shown
+$ grep -o -m1 -A2 b
+< b
+< b
+< c
+== -o -v: the context lines show their matches
+$ grep -o -v -A1 b
+< a
+< b
+< c
+
+# second pass
+== sp1: grep beta
+$ grep beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp2: grep -i beta
+$ grep -i beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp3: grep -v beta
+$ grep -v beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp4: grep -c beta
+$ grep -c beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp5: grep -n beta
+$ grep -n beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp6: grep -vn beta
+$ grep -vn beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp7: grep -b gamma
+$ grep -b gamma
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp8: grep -ob a
+$ grep -ob a
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp9: grep -o '[a-z]*'
+$ grep -o '[a-z]*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp10: grep -o '[0-9]*'
+$ grep -o '[0-9]*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp11: grep -o '[0-9][0-9]*'
+$ grep -o '[0-9][0-9]*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp12: grep -on '[0-9]'
+$ grep -on '[0-9]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp13: grep -oi 'b[a-z]*'
+$ grep -oi 'b[a-z]*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp14: grep -w foo
+$ grep -w foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp15: grep -w bar
+$ grep -w bar
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp16: grep -w 'foo.bar'
+$ grep -w 'foo.bar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp17: grep -x foo
+$ grep -x foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp18: grep -x x
+$ grep -x x
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp19: grep -x ''
+$ grep -x ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp20: grep -c ''
+$ grep -c ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp21: grep -c '^$'
+$ grep -c '^$'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp22: grep -n '^$'
+$ grep -n '^$'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp23: grep -v '^$'
+$ grep -v '^$'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp24: grep -vc '^$'
+$ grep -vc '^$'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp25: grep '^'
+$ grep '^'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp26: grep '$'
+$ grep '$'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp27: grep -c '^'
+$ grep -c '^'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp28: grep 'foo.bar'
+$ grep 'foo.bar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp29: grep -F 'foo.bar'
+$ grep -F 'foo.bar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp30: grep 'foo\.bar'
+$ grep 'foo\.bar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp31: grep -E 'foo|abc'
+$ grep -E 'foo|abc'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp32: grep 'foo\|abc'
+$ grep 'foo\|abc'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp33: grep -E 'a{1}b'
+$ grep -E 'a{1}b'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp34: grep 'a\{1\}b'
+$ grep 'a\{1\}b'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp35: grep -E '(a)\1'
+$ grep -E '(a)\1'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp36: grep -E '(.)\1'
+$ grep -E '(.)\1'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp37: grep '\(.\)\1'
+$ grep '\(.\)\1'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp38: grep -E '^(alpha|gamma)'
+$ grep -E '^(alpha|gamma)'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp39: grep -E 'a+'
+$ grep -E 'a+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp40: grep 'a\+'
+$ grep 'a\+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp41: grep -E 'be?ta'
+$ grep -E 'be?ta'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp42: grep 'be\?ta'
+$ grep 'be\?ta'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp43: grep -E '[[:digit:]]+'
+$ grep -E '[[:digit:]]+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp44: grep '[[:upper:]]'
+$ grep '[[:upper:]]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp45: grep -E '[[:alpha:]]{5}'
+$ grep -E '[[:alpha:]]{5}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp46: grep '[[:space:]]'
+$ grep '[[:space:]]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp47: grep '[[:punct:]]'
+$ grep '[[:punct:]]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp48: grep -e alpha -e delta
+$ grep -e alpha -e delta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp49: grep -e alpha -e delta -c
+$ grep -e alpha -e delta -c
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp50: grep -E -e alpha -e 'x$'
+$ grep -E -e alpha -e 'x$'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp51: grep -f pats
+$ grep -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp52: grep -F -f pats
+$ grep -F -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp53: grep -x -F -f pats
+$ grep -x -F -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp54: grep -v -F -f pats
+$ grep -v -F -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp55: grep -c -F -f pats
+$ grep -c -F -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp56: grep -w -F -f pats
+$ grep -w -F -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp57: grep -i -F -f pats
+$ grep -i -F -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp58: grep '\w\+'
+$ grep '\w\+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp59: grep -E '\w+'
+$ grep -E '\w+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp60: grep -o '\w*'
+$ grep -o '\w*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp61: grep -o '\bfoo'
+$ grep -o '\bfoo'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp62: grep -o 'bar\b'
+$ grep -o 'bar\b'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp63: grep '\<foo'
+$ grep '\<foo'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp64: grep 'bar\>'
+$ grep 'bar\>'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp65: grep '\Bbar'
+$ grep '\Bbar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp66: grep '\Sbar'
+$ grep '\Sbar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp67: grep '\s'
+$ grep '\s'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp68: grep -E '\Wbar'
+$ grep -E '\Wbar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp69: grep -E '\W'
+$ grep -E '\W'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp70: grep -n -e '' 
+$ grep -n -e '' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp71: grep -A1 alpha
+$ grep -A1 alpha
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp72: grep -B1 gamma
+$ grep -B1 gamma
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp73: grep -C1 delta
+$ grep -C1 delta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp74: grep -A1 -B1 gamma
+$ grep -A1 -B1 gamma
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp75: grep -2 delta
+$ grep -2 delta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp76: grep -A0 gamma
+$ grep -A0 gamma
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp77: grep -C0 gamma
+$ grep -C0 gamma
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp78: grep -A1 foo
+$ grep -A1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp79: grep -A1 -n foo
+$ grep -A1 -n foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp80: grep -B2 -n abc
+$ grep -B2 -n abc
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp81: grep -A 1 -m 1 foo
+$ grep -A 1 -m 1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp82: grep -m1 foo
+$ grep -m1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp83: grep -m 2 foo
+$ grep -m 2 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp84: grep -m0 foo
+$ grep -m0 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp85: grep -m1 -c foo
+$ grep -m1 -c foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp86: grep -m1 -v foo
+$ grep -m1 -v foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp87: grep -m 2 -n -A1 foo
+$ grep -m 2 -n -A1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp88: grep --no-group-separator -A0 foo
+$ grep --no-group-separator -A0 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp89: grep --group-separator=XX -A0 foo
+$ grep --group-separator=XX -A0 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp90: grep --group-separator= -A0 foo
+$ grep --group-separator= -A0 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp91: grep -A0 -c foo
+$ grep -A0 -c foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp92: grep -A1 -v foo
+$ grep -A1 -v foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp93: grep -C1 -c foo
+$ grep -C1 -c foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp94: grep -A1 -o foo
+$ grep -A1 -o foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp95: grep -B1 -o foo
+$ grep -B1 -o foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp96: grep -A1 -b foo
+$ grep -A1 -b foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp97: grep -C1 -H -n foo
+$ grep -C1 -H -n foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp98: grep -q foo
+$ grep -q foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp99: grep -q nonesuch
+$ grep -q nonesuch
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp100: grep -qv foo
+$ grep -qv foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp101: grep -s foo
+$ grep -s foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp102: grep -H foo
+$ grep -H foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp103: grep -h foo
+$ grep -h foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp104: grep -l foo
+$ grep -l foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp105: grep -L foo
+$ grep -L foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp106: grep -L nonesuch
+$ grep -L nonesuch
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp107: grep -lc foo
+$ grep -lc foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp108: grep -cl foo
+$ grep -cl foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp109: grep -c -L foo
+$ grep -c -L foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp110: grep --count foo
+$ grep --count foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp111: grep --files-with-matches foo
+$ grep --files-with-matches foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp112: grep --files-without-match foo
+$ grep --files-without-match foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp113: grep --invert-match beta
+$ grep --invert-match beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp114: grep --word-regexp foo
+$ grep --word-regexp foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp115: grep --line-regexp x
+$ grep --line-regexp x
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp116: grep --ignore-case ALPHA
+$ grep --ignore-case ALPHA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp117: grep --only-matching ab
+$ grep --only-matching ab
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp118: grep --quiet foo
+$ grep --quiet foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp119: grep --no-messages foo
+$ grep --no-messages foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp120: grep --with-filename foo
+$ grep --with-filename foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp121: grep --no-filename foo
+$ grep --no-filename foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp122: grep --line-number foo
+$ grep --line-number foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp123: grep --byte-offset foo
+$ grep --byte-offset foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp124: grep --regexp=foo
+$ grep --regexp=foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp125: grep --regexp foo
+$ grep --regexp foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp126: grep --max-count=1 foo
+$ grep --max-count=1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp127: grep --after-context=1 alpha
+$ grep --after-context=1 alpha
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp128: grep --before-context=1 gamma
+$ grep --before-context=1 gamma
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp129: grep --context=1 delta
+$ grep --context=1 delta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp130: grep --extended-regexp 'a|x'
+$ grep --extended-regexp 'a|x'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp131: grep --fixed-strings 'o.b'
+$ grep --fixed-strings 'o.b'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp132: grep --basic-regexp 'a\|x'
+$ grep --basic-regexp 'a\|x'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp135: grep --color=auto foo
+$ grep --color=auto foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp136: grep --colour=never foo
+$ grep --colour=never foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp137: grep --color foo
+$ grep --color foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp139: grep --line-buffered foo
+$ grep --line-buffered foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp140: grep --colour foo
+$ grep --colour foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp142: grep -U foo
+$ grep -U foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp143: grep --binary foo
+$ grep --binary foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp144: grep -ie ALPHA
+$ grep -ie ALPHA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp145: grep -ve beta
+$ grep -ve beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp146: grep -nie BETA
+$ grep -nie BETA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp147: grep -inH beta
+$ grep -inH beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp148: grep -Hn beta
+$ grep -Hn beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp149: grep -cv beta
+$ grep -cv beta
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp150: grep -ci BETA
+$ grep -ci BETA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp151: grep -vci BETA
+$ grep -vci BETA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp152: grep -hc foo
+$ grep -hc foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp153: grep -on 'o'
+$ grep -on 'o'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp154: grep -ob 'o'
+$ grep -ob 'o'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp155: grep -obn 'o'
+$ grep -obn 'o'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp156: grep -oc o
+$ grep -oc o
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp157: grep -ov o
+$ grep -ov o
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp158: grep -ox x
+$ grep -ox x
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp159: grep -ow foo
+$ grep -ow foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp160: grep -o ''
+$ grep -o ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp161: grep -o 'x*'
+$ grep -o 'x*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp162: grep -on '^'
+$ grep -on '^'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp163: grep -E -o 'a|ab|abc'
+$ grep -E -o 'a|ab|abc'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp164: grep -E -o 'abc|ab|a'
+$ grep -E -o 'abc|ab|a'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp165: grep -o 'a*'
+$ grep -o 'a*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp166: grep -oE '(ab|a)(bc|c)?'
+$ grep -oE '(ab|a)(bc|c)?'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp167: grep -w 'a*'
+$ grep -w 'a*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp168: grep -w 'abc'
+$ grep -w 'abc'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp169: grep -w '123'
+$ grep -w '123'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp170: grep -w -o '[a-z0-9]*'
+$ grep -w -o '[a-z0-9]*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp171: grep -x -E 'a|abc123'
+$ grep -x -E 'a|abc123'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp172: grep -x 'a*'
+$ grep -x 'a*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp173: grep -x -v foo
+$ grep -x -v foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp174: grep -xc ''
+$ grep -xc ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp175: grep -wc ''
+$ grep -wc ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp176: grep -E 'foo|' 
+$ grep -E 'foo|' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp177: grep -E '|foo' 
+$ grep -E '|foo' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp178: grep -E '()'
+$ grep -E '()'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp179: grep -E 'a||b'
+$ grep -E 'a||b'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp180: grep -e foo -e ''
+$ grep -e foo -e ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp181: grep -E '(' 
+$ grep -E '(' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp182: grep -E ')' 
+$ grep -E ')' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp183: grep '\(' 
+$ grep '\(' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp184: grep '\)' 
+$ grep '\)' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp185: grep '[' 
+$ grep '[' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp186: grep '[a' 
+$ grep '[a' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp187: grep '\' 
+$ grep '\' 
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp188: grep -E 'a{2,1}'
+$ grep -E 'a{2,1}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp189: grep 'a\{2,1\}'
+$ grep 'a\{2,1\}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp190: grep -E 'a{1'
+$ grep -E 'a{1'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp191: grep -E 'a{x}'
+$ grep -E 'a{x}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp192: grep -E '{1}'
+$ grep -E '{1}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp193: grep -E '*a'
+$ grep -E '*a'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp194: grep -E '+a'
+$ grep -E '+a'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp195: grep '*a'
+$ grep '*a'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp196: grep '\(*a\)'
+$ grep '\(*a\)'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp197: grep -E 'a**'
+$ grep -E 'a**'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp198: grep -E 'a+*'
+$ grep -E 'a+*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp199: grep '[z-a]'
+$ grep '[z-a]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp200: grep '[[:foo:]]'
+$ grep '[[:foo:]]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp201: grep '[:alpha:]'
+$ grep '[:alpha:]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp202: grep '\1'
+$ grep '\1'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp203: grep '\(a\)\2'
+$ grep '\(a\)\2'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp204: grep -E '(a)\2'
+$ grep -E '(a)\2'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp205: grep -E 'a{99999}'
+$ grep -E 'a{99999}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp206: grep -E 'a{1,99999}'
+$ grep -E 'a{1,99999}'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp207: grep -F ''
+$ grep -F ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp208: grep -F -x ''
+$ grep -F -x ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp209: grep -F -c ''
+$ grep -F -c ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp210: grep -F -e a -e ab -o
+$ grep -F -e a -e ab -o
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp211: grep -F -e ab -e a -o
+$ grep -F -e ab -e a -o
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp212: grep -F -e a -e ab -e abc
+$ grep -F -e a -e ab -e abc
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp213: grep -Fw bar
+$ grep -Fw bar
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp214: grep -Fx foo
+$ grep -Fx foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp215: grep -Fi ALPHA
+$ grep -Fi ALPHA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp216: grep -F 'a\b'
+$ grep -F 'a\b'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp217: grep -F '\'
+$ grep -F '\'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp218: grep -F '[a]'
+$ grep -F '[a]'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp219: grep -F '*'
+$ grep -F '*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp220: grep -F -o 'o'
+$ grep -F -o 'o'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp221: grep -F -n -e foo -e abc
+$ grep -F -n -e foo -e abc
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp222: grep -Fv -e foo -e abc
+$ grep -Fv -e foo -e abc
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp223: grep -Fc a
+$ grep -Fc a
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp224: grep -F -w -o -e a -e alpha
+$ grep -F -w -o -e a -e alpha
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp225: grep
+$ grep
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp226: grep -e
+$ grep -e
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp227: grep -f
+$ grep -f
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp228: grep -A
+$ grep -A
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp229: grep -A x foo
+$ grep -A x foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp230: grep -A -1 foo
+$ grep -A -1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp231: grep -m x foo
+$ grep -m x foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp232: grep -m -1 foo
+$ grep -m -1 foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp233: grep -C foo
+$ grep -C foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp234: grep -z foo
+$ grep -z foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp235: grep -zc foo
+$ grep -zc foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp236: grep -zo 'a[a-z]*'
+$ grep -zo 'a[a-z]*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp237: grep -k foo
+$ grep -k foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp238: grep --nosuchoption foo
+$ grep --nosuchoption foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp240: grep --binary-files=bogus foo
+$ grep --binary-files=bogus foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp241: grep -E -F foo
+$ grep -E -F foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp242: grep -F -E foo
+$ grep -F -E foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp243: grep -G -E foo
+$ grep -G -E foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp244: grep -E -G foo
+$ grep -E -G foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp245: grep a
+$ grep a
+== sp246: grep -c a
+$ grep -c a
+== sp247: grep -v a
+$ grep -v a
+== sp248: grep -L a
+$ grep -L a
+== sp249: grep -c ''
+$ grep -c ''
+== sp250: grep -x ''
+$ grep -x ''
+< 
+== sp251: grep -c ''
+$ grep -c ''
+< 
+< 
+< 
+== sp252: grep -n '^$'
+$ grep -n '^$'
+< a
+< 
+< b
+< 
+== sp253: grep -c x
+$ grep -c x
+< x\c
+== sp254: grep x
+$ grep x
+< ax\c
+== sp255: grep -o x
+$ grep -o x
+< axbx\c
+== sp256: grep -v y
+$ grep -v y
+< ax\c
+== sp257: grep -A1 a
+$ grep -A1 a
+< a
+< b\c
+== sp258: grep -b b
+$ grep -b b
+< a
+< b
+< c
+== sp259: grep -ob 'b'
+$ grep -ob 'b'
+< abab
+< bb
+== sp260: grep CR
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ grep CR
+< CR\r
+< CR
+== sp261: grep -c 'R$'
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ grep -c 'R$'
+< CR\r
+< CR
+== sp262: grep -x CR
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ grep -x CR
+< CR\r
+< CR
+== sp263: grep -F -x CR
+~ unix -- on Windows the CR of a line's CR LF is not part of the line for grep, sed and awk (winpath.textLine), as MSYS2's tools and busybox for Windows; sh_win.cases has the Windows case
+$ grep -F -x CR
+< CR\r
+< CR
+== sp264: grep a
+$ grep a
+< a\0b
+< a
+< \0a
+== sp265: grep -c a
+$ grep -c a
+< a\0b
+< a
+< \0a
+== sp266: grep -a a
+$ grep -a a
+< a\0b
+< a
+< \0a
+== sp267: grep -ac a
+$ grep -ac a
+< a\0b
+< a
+< \0a
+== sp268: grep -I a
+$ grep -I a
+< a\0b
+< a
+== sp269: grep -v b
+$ grep -v b
+< a\0b
+< a
+== sp270: grep -a -o 'a.b'
+$ grep -a -o 'a.b'
+< a\0b
+== sp271: grep -c b
+$ grep -c b
+< x\0b
+< b
+< b\0
+== sp272: grep -l b
+$ grep -l b
+< x\0b
+== sp273: grep -q b
+$ grep -q b
+< x\0b
+== sp274: grep --binary-files=text b
+$ grep --binary-files=text b
+< x\0b
+== sp275: grep --binary-files=without-match b
+$ grep --binary-files=without-match b
+< x\0b
+== sp276: grep -n x
+$ grep -n x
+< \xff x
+< \xfe x
+< y
+== sp277: grep -i '\xe9'
+$ grep -i '\xe9'
+< \xc9
+< \xe9
+== sp278: grep -o '.'
+$ grep -o '.'
+< \xc3\xa9
+== sp279: grep -c '^.$'
+$ grep -c '^.$'
+< \xc3\xa9
+== sp280: grep -i 'É'
+$ grep -i 'É'
+< é
+< É
+== sp281: grep -w 'é'
+$ grep -w 'é'
+< é
+< aéa
+== sp282: grep -z 'b'
+$ grep -z 'b'
+< a\0b\0c\c
+== sp283: grep -zn 'b'
+$ grep -zn 'b'
+< a\0b\0c\c
+== sp284: grep -zo 'b.'
+$ grep -zo 'b.'
+< ab\0cb\0\c
+== sp285: grep -zx 'b'
+$ grep -zx 'b'
+< a\0b\0c\c
+== sp286: grep -z '^b'
+$ grep -z '^b'
+< a\0b\0c\c
+== sp287: grep -zc .
+$ grep -zc .
+< a\x0ab\0c\0\c
+== sp288: grep -z 'a.b'
+$ grep -z 'a.b'
+< a\x0ab\0\c
+== sp289: grep -zv a
+$ grep -zv a
+< a\0b\0\c
+== sp290: grep -zZ a
+$ grep -zZ a
+< a\0b\0\c
+== sp291: grep -Z -l a - f
+$ grep -Z -l a - f
+< a
+@ f
+| a
+== sp292: grep -c foo f g
+$ grep -c foo f g
+@ f
+| foo
+| bar
+| foo
+@ g
+| nothing
+== sp293: grep -l foo f g h
+$ grep -l foo f g h
+@ f
+| foo
+@ g
+| x
+@ h
+| foo
+== sp294: grep -L foo f g h
+$ grep -L foo f g h
+@ f
+| foo
+@ g
+| x
+@ h
+| foo
+== sp295: grep -h foo f g
+$ grep -h foo f g
+@ f
+| foo
+@ g
+| foo
+== sp296: grep -n foo f g
+$ grep -n foo f g
+@ f
+| foo
+@ g
+| a
+| foo
+== sp297: grep -nb foo f g
+$ grep -nb foo f g
+@ f
+| foo
+@ g
+| a
+| foo
+== sp298: grep foo nonexist f
+$ grep foo nonexist f
+@ f
+| foo
+== sp299: grep -s foo nonexist f
+$ grep -s foo nonexist f
+@ f
+| foo
+== sp300: grep -s foo nonexist
+$ grep -s foo nonexist
+@ f
+| foo
+== sp301: grep -q foo nonexist f
+$ grep -q foo nonexist f
+@ f
+| foo
+== sp302: grep -q foo f nonexist
+$ grep -q foo f nonexist
+@ f
+| foo
+== sp303: grep -q zzz f nonexist
+$ grep -q zzz f nonexist
+@ f
+| foo
+== sp304: grep -sq zzz nonexist
+$ grep -sq zzz nonexist
+== sp305: grep foo -
+$ grep foo -
+< foo
+== sp306: grep foo - f
+$ grep foo - f
+< foo
+@ f
+| foo
+== sp307: grep -H foo -
+$ grep -H foo -
+< foo
+== sp308: grep -c foo - -
+$ grep -c foo - -
+< foo
+== sp309: grep foo '' f
+$ grep foo '' f
+@ f
+| foo
+== sp310: grep -f pats f
+$ grep -f pats f
+@ pats
+| foo
+| bar
+@ f
+| foo
+| baz
+| bar
+== sp311: grep -f pats f
+$ grep -f pats f
+@ pats
+@ f
+| foo
+| baz
+| bar
+== sp312: grep -vf pats f
+$ grep -vf pats f
+@ pats
+@ f
+| foo
+| baz
+| bar
+== sp313: grep -f pats f
+$ grep -f pats f
+@ pats
+| 
+@ f
+| foo
+| baz
+| bar
+== sp314: grep -F -f pats f
+$ grep -F -f pats f
+@ pats
+| foo
+| 
+@ f
+| foo
+| baz
+== sp315: grep -f pats -e baz f
+$ grep -f pats -e baz f
+@ pats
+| foo
+@ f
+| foo
+| baz
+| bar
+== sp316: grep -f - f
+$ grep -f - f
+< baz
+< bar
+@ f
+| foo
+| baz
+| bar
+== sp317: grep -f nonexist f
+$ grep -f nonexist f
+@ f
+| foo
+== sp318: grep -e 'a\nb'
+$ grep -e 'a\nb'
+< a
+< b
+< c
+== sp319: grep 'a\nb'
+$ grep 'a\nb'
+< a
+< b
+< c
+== sp320: grep -F 'a\nb'
+$ grep -F 'a\nb'
+< a
+< b
+< c
+< a\\nb
+== sp321: grep -E 'a\nb' -c
+$ grep -E 'a\nb' -c
+< a
+< b
+< c
+== sp322: grep -e -foo
+$ grep -e -foo
+< -foo
+< foo
+== sp323: grep -- -foo
+$ grep -- -foo
+< -foo
+< foo
+== sp324: grep -F -- -foo f
+$ grep -F -- -foo f
+@ f
+| -foo
+| foo
+== sp325: grep foo -- f
+$ grep foo -- f
+@ f
+| foo
+== sp326: grep foo f -- g
+$ grep foo f -- g
+@ f
+| foo
+@ g
+| foo
+== sp327: grep -ce foo f
+$ grep -ce foo f
+@ f
+| foo
+| foo
+== sp328: grep -A1 foo f g
+$ grep -A1 foo f g
+@ f
+| foo
+| x
+@ g
+| y
+| foo
+| z
+== sp329: grep -B1 foo f g
+$ grep -B1 foo f g
+@ f
+| foo
+| x
+@ g
+| y
+| foo
+| z
+== sp330: grep -C1 -n foo f g
+$ grep -C1 -n foo f g
+@ f
+| a
+| foo
+| b
+| c
+| d
+| foo
+@ g
+| y
+| foo
+| z
+== sp331: grep -A1 foo f
+$ grep -A1 foo f
+@ f
+| foo
+| x
+| y
+| foo
+| z
+| w
+| q
+| foo
+== sp332: grep -B1 -n foo f
+$ grep -B1 -n foo f
+@ f
+| foo
+| x
+| y
+| foo
+| z
+| w
+| q
+| foo
+== sp333: grep -C1 foo f
+$ grep -C1 foo f
+@ f
+| foo
+| x
+| y
+| foo
+| z
+| w
+| q
+| foo
+== sp334: grep -C1 foo f
+$ grep -C1 foo f
+@ f
+| foo
+| x
+| y
+| z
+| foo
+== sp335: grep -A2 -m1 foo f
+$ grep -A2 -m1 foo f
+@ f
+| foo
+| x
+| foo
+| y
+== sp336: grep -A2 -m1 -c foo f
+$ grep -A2 -m1 -c foo f
+@ f
+| foo
+| x
+| foo
+| y
+== sp337: grep -cA1 foo f
+$ grep -cA1 foo f
+@ f
+| foo
+| x
+| foo
+| y
+== sp338: grep -A1 -v foo f
+$ grep -A1 -v foo f
+@ f
+| foo
+| x
+| foo
+| y
+| foo
+== sp339: grep -B1 -v foo f
+$ grep -B1 -v foo f
+@ f
+| foo
+| x
+| foo
+| y
+| foo
+== sp340: grep -e x -e y -A1 f
+$ grep -e x -e y -A1 f
+@ f
+| x
+| a
+| b
+| y
+| c
+== sp341: grep -n -A1 x f
+$ grep -n -A1 x f
+@ f
+| x
+| a
+| x
+| b
+== sp342: grep -nb -C1 b f
+$ grep -nb -C1 b f
+@ f
+| a
+| b
+| c
+== sp343: grep -H -c foo f
+$ grep -H -c foo f
+@ f
+| foo
+== sp362: grep foo d
+$ grep foo d
+@ d/a
+| foo
+== sp363: grep -s foo d
+$ grep -s foo d
+@ d/a
+| foo
+== sp364: grep -c foo d
+$ grep -c foo d
+@ d/a
+| foo
+== sp365: grep -d skip foo d f
+$ grep -d skip foo d f
+@ d/a
+| foo
+@ f
+| foo
+== sp367: grep -d read -l foo d
+$ grep -d read -l foo d
+@ d/a
+| foo
+== sp369: grep -D skip foo f
+$ grep -D skip foo f
+@ f
+| foo
+== sp375: grep --include='a*' foo a b
+$ grep --include='a*' foo a b
+@ a
+| foo
+@ b
+| foo
+== sp376: grep --exclude='a*' foo a b
+$ grep --exclude='a*' foo a b
+@ a
+| foo
+@ b
+| foo
+== sp377: grep --exclude='*' foo a
+$ grep --exclude='*' foo a
+@ a
+| foo
+== sp378: grep --label=lab -H foo
+$ grep --label=lab -H foo
+< foo
+== sp379: grep --label=lab -c foo - f
+$ grep --label=lab -c foo - f
+< foo
+@ f
+| foo
+== sp380: grep --null -l foo f g
+$ grep --null -l foo f g
+@ f
+| foo
+@ g
+| foo
+== sp381: grep -Z foo f g
+$ grep -Z foo f g
+@ f
+| foo
+@ g
+| foo
+== sp382: grep -ZL foo f g
+$ grep -ZL foo f g
+@ f
+| foo
+@ g
+| x
+== sp383: grep -Zc foo f g
+$ grep -Zc foo f g
+@ f
+| foo
+@ g
+| x
+== sp384: grep -ZH foo f
+$ grep -ZH foo f
+@ f
+| foo
+== sp385: grep -Zn foo f g
+$ grep -Zn foo f g
+@ f
+| foo
+@ g
+| foo
+== sp386: grep -ob foo f
+$ grep -ob foo f
+@ f
+| xfoo
+| foo foo
+== sp387: egrep 'a|x'
+$ egrep 'a|x'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp388: egrep -c 'a+'
+$ egrep -c 'a+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp389: egrep -o '[0-9]+'
+$ egrep -o '[0-9]+'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp390: egrep -w 'foo|x'
+$ egrep -w 'foo|x'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp391: egrep '(a)\1'
+$ egrep '(a)\1'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp392: egrep -v 'a|e'
+$ egrep -v 'a|e'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp393: egrep -n 'foo|abc'
+$ egrep -n 'foo|abc'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp394: egrep -x 'x|foo'
+$ egrep -x 'x|foo'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp395: egrep -e foo -e abc
+$ egrep -e foo -e abc
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp396: egrep -i 'ALPHA|DELTA'
+$ egrep -i 'ALPHA|DELTA'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp397: egrep -q foo
+$ egrep -q foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp398: egrep -F foo
+$ egrep -F foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp399: egrep -E foo
+$ egrep -E foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp400: egrep -G foo
+$ egrep -G foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp402: fgrep 'foo.bar'
+$ fgrep 'foo.bar'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp403: fgrep -o o
+$ fgrep -o o
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp404: fgrep -c o
+$ fgrep -c o
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp405: fgrep -x foo
+$ fgrep -x foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp406: fgrep -w bar
+$ fgrep -w bar
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp407: fgrep -i BETA
+$ fgrep -i BETA
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp408: fgrep -e foo -e abc
+$ fgrep -e foo -e abc
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp409: fgrep -v a
+$ fgrep -v a
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp410: fgrep -n a
+$ fgrep -n a
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp411: fgrep -E foo
+$ fgrep -E foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp412: fgrep -F foo
+$ fgrep -F foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp413: fgrep -G foo
+$ fgrep -G foo
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp414: fgrep '*'
+$ fgrep '*'
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp415: fgrep -f pats
+$ fgrep -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+@ pats
+| foo
+| gamma
+== sp416: fgrep -x -f pats
+$ fgrep -x -f pats
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+@ pats
+| foo
+| gamma
+== sp417: fgrep ''
+$ fgrep ''
+< alpha beta
+< Beta gamma
+< gamma delta
+< 
+< foo.bar
+< foo bar
+< fooXbar
+< abc123
+< 123abc
+< x
+== sp418: grep '^#define FOO' config.h
+$ grep '^#define FOO' config.h
+@ config.h
+| #define FOO 1
+| /* #undef BAR */
+| #define FOOBAR 2
+== sp419: grep -c '^processor' cpuinfo
+$ grep -c '^processor' cpuinfo
+@ cpuinfo
+| processor	: 0
+| model name	: x
+| 
+| processor	: 1
+== sp420: grep -E '^(CC|CXX)=' Makeconf
+$ grep -E '^(CC|CXX)=' Makeconf
+@ Makeconf
+| CC=gcc
+| CXX = g++
+| CXX=g++
+| FC=gfortran
+== sp421: grep -v '^ *+' err
+$ grep -v '^ *+' err
+@ err
+| + echo
+| real error
+|   + x
+| warn
+== sp422: grep -v '^$' err
+$ grep -v '^$' err
+@ err
+| a
+| 
+| b
+== sp423: grep -v -e '^ *+' -e '^$' err
+$ grep -v -e '^ *+' -e '^$' err
+@ err
+| + echo
+| real error
+| 
+| warn
+== sp424: grep '^[ 	]*$' f
+$ grep '^[ 	]*$' f
+@ f
+| a
+|  
+| \t
+| 
+| b
+== sp425: grep -e 'error' -e 'Error' f
+$ grep -e 'error' -e 'Error' f
+@ f
+| error
+| Error
+| ERROR
+== sp426: grep -i 'warning' log
+$ grep -i 'warning' log
+@ log
+| Warning: x
+| fine
+| WARNING y
+== sp427: grep -o '[0-9]*\.[0-9]*\.[0-9]*' v
+$ grep -o '[0-9]*\.[0-9]*\.[0-9]*' v
+@ v
+| R version 4.6.1 (2026)
+| gcc 12.2.0 and 3.4.5
+== sp428: grep -oE '[A-Za-z_][A-Za-z0-9_]*=' f
+$ grep -oE '[A-Za-z_][A-Za-z0-9_]*=' f
+@ f
+| CC=gcc CXX=g++
+|   X_1=2
+== sp429: grep -E '^[A-Za-z_][A-Za-z0-9_]*=' f
+$ grep -E '^[A-Za-z_][A-Za-z0-9_]*=' f
+@ f
+| CC=gcc
+| # c
+| 1X=2
+| _a=
+| a b=c
+== sp430: grep '^Package:' DESCRIPTION
+$ grep '^Package:' DESCRIPTION
+@ DESCRIPTION
+| Package: foo
+| Version: 1.0
+| Depends: R (>= 3.5)
+== sp431: grep -E 'R \(>= [0-9.]+\)' DESCRIPTION
+$ grep -E 'R \(>= [0-9.]+\)' DESCRIPTION
+@ DESCRIPTION
+| Package: foo
+| Depends: R (>= 3.5)
+== sp432: grep -F 'R (>= ' DESCRIPTION
+$ grep -F 'R (>= ' DESCRIPTION
+@ DESCRIPTION
+| Depends: R (>= 3.5)
+== sp433: grep -q '^#!' f
+$ grep -q '^#!' f
+@ f
+| #!/bin/sh
+| x
+== sp434: grep -q '^#!' f
+$ grep -q '^#!' f
+@ f
+| x
+| #!/bin/sh
+== sp435: grep 'ELF' bin
+$ grep 'ELF' bin
+@ bin
+| \x7fELF\0\x01\x01
+== sp436: grep -c ELF bin
+$ grep -c ELF bin
+@ bin
+| \x7fELF\0\x01\x01
+== sp437: grep -a ELF bin
+$ grep -a ELF bin
+@ bin
+| \x7fELF\0\x01\x01
+== sp438: grep -ao 'ELF.' bin
+$ grep -ao 'ELF.' bin
+@ bin
+| \x7fELF\0\x01\x01
+== sp439: grep -l -e a -e b f
+$ grep -l -e a -e b f
+@ f
+| xa
+| b
+== sp440: grep -x -e a -e b f
+$ grep -x -e a -e b f
+@ f
+| a
+| ab
+| b
+== sp441: grep -w -e a -e b f
+$ grep -w -e a -e b f
+@ f
+| a
+| ab
+| b c
+| c b d
+== sp442: grep -w 'a.b' f
+$ grep -w 'a.b' f
+@ f
+| a.b
+| xa.b
+| a.bx
+| a-b
+== sp443: grep -w 'foo' f
+$ grep -w 'foo' f
+@ f
+| foo_bar
+| foo-bar
+| foo bar
+| foobar
+| _foo
+| foo1
+== sp444: grep -ow 'a' f
+$ grep -ow 'a' f
+@ f
+| a aa a
+| aaa
+| a-a
+== sp445: grep -oi 'a' f
+$ grep -oi 'a' f
+@ f
+| aAbB
+== sp446: grep -c '^.\{3\}$' f
+$ grep -c '^.\{3\}$' f
+@ f
+| abc
+| ab
+| abcd
+|    
+== sp447: grep -c -E '^.{3}$' f
+$ grep -c -E '^.{3}$' f
+@ f
+| abc
+| ab
+| abcd
+|    
+== sp448: grep -E '^(a|b)*$' f
+$ grep -E '^(a|b)*$' f
+@ f
+| abab
+| abc
+| 
+| b
+== sp449: grep -E 'a{2,3}' f
+$ grep -E 'a{2,3}' f
+@ f
+| a
+| aa
+| aaa
+| aaaa
+== sp450: grep -oE 'a{2,3}' f
+$ grep -oE 'a{2,3}' f
+@ f
+| aaaaaaa
+== sp451: grep -o 'a\{2\}' f
+$ grep -o 'a\{2\}' f
+@ f
+| aaaaa
+== sp452: grep -E 'a|b|c' f
+$ grep -E 'a|b|c' f
+@ f
+| a
+| d
+| c
+== sp453: grep -E -x 'a|b' f
+$ grep -E -x 'a|b' f
+@ f
+| a
+| ab
+| b
+== sp454: grep -E -w 'a|ab' f
+$ grep -E -w 'a|ab' f
+@ f
+| ab
+| a b
+| abc
+== sp455: grep -o -w 'ab*' f
+$ grep -o -w 'ab*' f
+@ f
+| abb abbb ab_ a
+== sp456: grep -c . f
+$ grep -c . f
+@ f
+| a
+| 
+| b
+| 
+== sp457: grep -n . f
+$ grep -n . f
+@ f
+| a
+| 
+| b
+| 
+== sp458: grep -v . f
+$ grep -v . f
+@ f
+| a
+| 
+| b
+| 
+== sp459: grep -b '' f
+$ grep -b '' f
+@ f
+| a
+| bb
+| 
+| c
+== sp460: grep -c x f
+$ grep -c x f
+@ f
+| x
+| x
+| x
+== sp461: grep -m2 x f
+$ grep -m2 x f
+@ f
+| x
+| y
+| x
+| x
+== sp462: grep -m1 -A1 x f
+$ grep -m1 -A1 x f
+@ f
+| x
+| x
+| y
+== sp463: grep -m1 -B1 x f
+$ grep -m1 -B1 x f
+@ f
+| y
+| x
+| x
+== sp464: grep -ll a f
+$ grep -ll a f
+@ f
+| a
+== sp465: grep -lL a f g
+$ grep -lL a f g
+@ f
+| a
+@ g
+| b
+== sp466: grep -Ll a f g
+$ grep -Ll a f g
+@ f
+| a
+@ g
+| b
+== sp467: grep -lq a f
+$ grep -lq a f
+@ f
+| a
+== sp468: grep -ql a f
+$ grep -ql a f
+@ f
+| a
+== sp469: grep -l a - f
+$ grep -l a - f
+< a
+@ f
+| a
+== sp470: grep -L a -
+$ grep -L a -
+< b
+== sp471: grep -l a
+$ grep -l a
+< a
+== sp472: grep -lZ a
+$ grep -lZ a
+< a
+== sp473: grep -c a nonexist
+$ grep -c a nonexist
+== sp474: grep -v -c a f g
+$ grep -v -c a f g
+@ f
+| a
+| b
+@ g
+| a
+== sp475: grep -o -v a f
+$ grep -o -v a f
+@ f
+| a
+| b
+== sp476: grep -o -c a f
+$ grep -o -c a f
+@ f
+| aaa
+| b
+== sp477: grep -o -q a f
+$ grep -o -q a f
+@ f
+| aaa
+| b
+== sp478: grep -o -l a f
+$ grep -o -l a f
+@ f
+| aaa
+| b
+== sp479: grep -on a f g
+$ grep -on a f g
+@ f
+| aa
+@ g
+| ba
+== sp480: grep -i -o 'ab' f
+$ grep -i -o 'ab' f
+@ f
+| AB ab aB
+== sp481: grep -i '[a-c]' f
+$ grep -i '[a-c]' f
+@ f
+| A
+| D
+| c
+== sp482: grep -i '[^a]' f
+$ grep -i '[^a]' f
+@ f
+| A
+| B
+== sp483: grep -i -E '(a)\1' f
+$ grep -i -E '(a)\1' f
+@ f
+| aA
+| ab
+== sp484: grep -iF 'a.b' f
+$ grep -iF 'a.b' f
+@ f
+| A.B
+| AxB
+== sp485: grep -ix 'abc' f
+$ grep -ix 'abc' f
+@ f
+| ABC
+| abcd
+== sp486: grep -iw 'abc' f
+$ grep -iw 'abc' f
+@ f
+| x ABC y
+| xABC
+== sp487: grep --no-ignore-case -i a f
+$ grep --no-ignore-case -i a f
+@ f
+| A
+== sp488: grep -i --no-ignore-case a f
+$ grep -i --no-ignore-case a f
+@ f
+| A
+| a
+== sp489: grep -y a f
+$ grep -y a f
+@ f
+| A
+== sp490: grep --incl=x foo f
+$ grep --incl=x foo f
+@ f
+| foo
+== sp491: grep --inc=x foo f
+$ grep --inc=x foo f
+@ f
+| foo
+== sp492: grep --no-m foo f
+$ grep --no-m foo f
+@ f
+| foo
+== sp493: grep --co foo f
+$ grep --co foo f
+@ f
+| foo
+== sp494: grep -nA1 -e a -e c f
+$ grep -nA1 -e a -e c f
+@ f
+| a
+| b
+| c
+| d
+== sp495: grep -c -m1 -v x f
+$ grep -c -m1 -v x f
+@ f
+| a
+| b
+== sp503: grep -L foo d/a d/b
+$ grep -L foo d/a d/b
+@ d/a
+| foo
+@ d/b
+| bar
+== sp504: grep -zl a f
+$ grep -zl a f
+@ f
+| a\0b
+== sp505: grep -z -o '[a-z]*' f
+$ grep -z -o '[a-z]*' f
+@ f
+| ab\0cd\0\c
+== sp506: grep -x -z 'ab' f
+$ grep -x -z 'ab' f
+@ f
+| ab\0cd\0\c
+== sp507: grep -c '^$' f
+$ grep -c '^$' f
+@ f
+| \c
+== sp508: grep -c '^$' f
+$ grep -c '^$' f
+@ f
+| 
+| \c
+== sp509: grep -n '' f
+$ grep -n '' f
+@ f
+| a\c
+== sp510: grep -c a f
+$ grep -c a f
+@ f
+| a\c
+== sp511: grep -v a f
+$ grep -v a f
+@ f
+| b\c
+== sp512: grep -A1 a f
+$ grep -A1 a f
+@ f
+| a
+| b\c
+== sp513: grep -o '' f
+$ grep -o '' f
+@ f
+| a
+== sp514: grep -ow '' f
+$ grep -ow '' f
+@ f
+| a
+| 
+== sp515: grep -E -o 'x*' f
+$ grep -E -o 'x*' f
+@ f
+| axxb
+== sp516: grep -E -o 'x*|a' f
+$ grep -E -o 'x*|a' f
+@ f
+| axxb
+== sp517: grep -E -o '^a|b$' f
+$ grep -E -o '^a|b$' f
+@ f
+| ab
+== sp518: grep -o '^a' f
+$ grep -o '^a' f
+@ f
+| aaa
+== sp519: grep -o 'a$' f
+$ grep -o 'a$' f
+@ f
+| aaa
+== sp520: grep -ob '^a' f
+$ grep -ob '^a' f
+@ f
+| aaa
+| aa
+== sp521: grep -o '\<a' f
+$ grep -o '\<a' f
+@ f
+| a aa ba
+== sp522: grep -o 'a\>' f
+$ grep -o 'a\>' f
+@ f
+| a aa ab
+== sp523: grep -o '\ba' f
+$ grep -o '\ba' f
+@ f
+| a aa ba
+== sp524: grep -c '\Ba' f
+$ grep -c '\Ba' f
+@ f
+| a
+| ba
+== sp525: grep -o '\w*' f
+$ grep -o '\w*' f
+@ f
+| ab cd_1-x
+== sp526: grep -o '\W' f
+$ grep -o '\W' f
+@ f
+| a b-c
+== sp527: grep -o '\S*' f
+$ grep -o '\S*' f
+@ f
+| ab  cd
+== sp528: grep -o '[[:alpha:]]*' f
+$ grep -o '[[:alpha:]]*' f
+@ f
+| ab12cd
+== sp529: grep -o '[^[:alpha:]]*' f
+$ grep -o '[^[:alpha:]]*' f
+@ f
+| ab12cd
+== sp530: grep '[]a]' f
+$ grep '[]a]' f
+@ f
+| ]
+| a
+| b
+== sp531: grep '[^]a]' f
+$ grep '[^]a]' f
+@ f
+| ]
+| a
+| b
+== sp532: grep '[a-]' f
+$ grep '[a-]' f
+@ f
+| -
+| a
+| b
+== sp533: grep '[\]' f
+$ grep '[\]' f
+@ f
+| \\
+| a
+== sp534: grep '[.]' f
+$ grep '[.]' f
+@ f
+| .
+| a
+== sp535: grep '[[.hyphen.]]' f
+$ grep '[[.hyphen.]]' f
+@ f
+| -
+| a
+== sp536: grep '[[=a=]]' f
+$ grep '[[=a=]]' f
+@ f
+| a
+| b
+== sp537: grep -E 'a\.b|c' f
+$ grep -E 'a\.b|c' f
+@ f
+| a.b
+| axb
+| c
+== sp538: grep -E '\(' f
+$ grep -E '\(' f
+@ f
+| (
+| a
+== sp539: grep -E '\{' f
+$ grep -E '\{' f
+@ f
+| {
+| a
+== sp540: grep -E 'a\|b' f
+$ grep -E 'a\|b' f
+@ f
+| a|b
+| a
+== sp541: grep 'a|b' f
+$ grep 'a|b' f
+@ f
+| a|b
+| a
+== sp542: grep 'a+' f
+$ grep 'a+' f
+@ f
+| a+
+| aa
+== sp543: grep 'a?' f
+$ grep 'a?' f
+@ f
+| a?
+| a
+== sp544: grep '(a)' f
+$ grep '(a)' f
+@ f
+| (a)
+| a
+== sp545: grep 'a{2}' f
+$ grep 'a{2}' f
+@ f
+| a{2}
+| aa
+== sp546: grep '\.' f
+$ grep '\.' f
+@ f
+| .
+| a
+== sp547: grep '^*' f
+$ grep '^*' f
+@ f
+| *a
+| a
+== sp548: grep -E '^*' f
+$ grep -E '^*' f
+@ f
+| *a
+| a
+== sp549: grep -E 'a|*b' f
+$ grep -E 'a|*b' f
+@ f
+| a
+| *b
+| b
+== sp550: grep -E '(|a)b' f
+$ grep -E '(|a)b' f
+@ f
+| b
+| ab
+| a
+== sp551: grep -E 'a{,2}b' f
+$ grep -E 'a{,2}b' f
+@ f
+| b
+| aab
+| aaab
+== sp552: grep -oE 'a{,2}b' f
+$ grep -oE 'a{,2}b' f
+@ f
+| aaab
+== sp553: grep 'a\{,2\}b' f
+$ grep 'a\{,2\}b' f
+@ f
+| b
+| aab
+== sp554: grep -E 'a{1,2}{2}' f
+$ grep -E 'a{1,2}{2}' f
+@ f
+| a
+| aa
+| aaaa
+== sp555: grep -E '[0-9]{3}-[0-9]{4}' f
+$ grep -E '[0-9]{3}-[0-9]{4}' f
+@ f
+| 555-1234
+| 55-1234
+== sp556: grep -E '^[^#]' f
+$ grep -E '^[^#]' f
+@ f
+| # c
+| x
+| 
+|   # d
+== sp557: grep -v '^#' f
+$ grep -v '^#' f
+@ f
+| # c
+| x
+| 
+|   # d
+== sp558: grep -v '^\s*#' f
+$ grep -v '^\s*#' f
+@ f
+| # c
+| x
+| 
+|   # d
+== sp559: grep -vE '^\s*(#|$)' f
+$ grep -vE '^\s*(#|$)' f
+@ f
+| # c
+| x
+| 
+|   # d
+== sp560: grep -E '^\s*$' f
+$ grep -E '^\s*$' f
+@ f
+| 
+|   
+| x
+== sp561: grep -E '\bfoo\b' f
+$ grep -E '\bfoo\b' f
+@ f
+| foo
+| foobar
+| a foo b
+| a_foo
+== sp562: grep -E '(^|[^a-z])foo($|[^a-z])' f
+$ grep -E '(^|[^a-z])foo($|[^a-z])' f
+@ f
+| foo
+| foobar
+| a foo b
+| afoo
+== sp563: grep -E '(foo|bar)+' f
+$ grep -E '(foo|bar)+' f
+@ f
+| foobarfoo
+| fo
+== sp564: grep -oE '(foo|bar)+' f
+$ grep -oE '(foo|bar)+' f
+@ f
+| foobarfoo fo bar
+== sp565: grep -E '^(.*)\1$' f
+$ grep -E '^(.*)\1$' f
+@ f
+| abab
+| abc
+| aa
+| 
+== sp566: grep -E '(a*)\1b' f
+$ grep -E '(a*)\1b' f
+@ f
+| aab
+| ab
+| b
+| aaab
+== sp567: grep -w '\(a\)\1' f
+$ grep -w '\(a\)\1' f
+@ f
+| aa
+| aaa
+| a aa
+== sp568: grep -x '\(a*\)\1' f
+$ grep -x '\(a*\)\1' f
+@ f
+| aa
+| aaa
+| aaaa
+== sp569: grep -n -v -e a -e b f
+$ grep -n -v -e a -e b f
+@ f
+| a
+| c
+| b
+| d
+== sp570: grep -c -e a -e b f
+$ grep -c -e a -e b f
+@ f
+| a
+| c
+| b
+| d
+== sp571: grep -h -c a f g
+$ grep -h -c a f g
+@ f
+| a
+@ g
+| a
+| a
+== sp572: grep -H -h a f g
+$ grep -H -h a f g
+@ f
+| a
+@ g
+| a
+== sp573: grep -h -H a f g
+$ grep -h -H a f g
+@ f
+| a
+@ g
+| a
+== sp574: grep -l -h a f g
+$ grep -l -h a f g
+@ f
+| a
+@ g
+| a
+== sp575: grep -ln a f g
+$ grep -ln a f g
+@ f
+| a
+@ g
+| a
+== sp576: grep -A1 -h a f g
+$ grep -A1 -h a f g
+@ f
+| a
+| b
+@ g
+| c
+| a
+== sp577: grep -C1 a f g
+$ grep -C1 a f g
+@ f
+| a
+@ g
+| a
+== sp578: grep -A1 a f g
+$ grep -A1 a f g
+@ f
+| a
+| b
+@ g
+| a
+| c
+== sp579: grep -2 a f
+$ grep -2 a f
+@ f
+| 1
+| 2
+| 3
+| a
+| 4
+| 5
+| 6
+== sp580: grep -1 -n a f
+$ grep -1 -n a f
+@ f
+| 1
+| 2
+| 3
+| a
+| 4
+| 5
+| 6
+== sp581: grep -12 a f
+$ grep -12 a f
+@ f
+| 1
+| a
+== sp582: grep -A 1 -B 0 a f
+$ grep -A 1 -B 0 a f
+@ f
+| 1
+| a
+| 2
+== sp583: grep -B 1 -A 0 a f
+$ grep -B 1 -A 0 a f
+@ f
+| 1
+| a
+| 2
+== sp584: grep -C 1 -A 0 a f
+$ grep -C 1 -A 0 a f
+@ f
+| 1
+| a
+| 2
+== sp585: grep -A 0 -C 1 a f
+$ grep -A 0 -C 1 a f
+@ f
+| 1
+| a
+| 2
+== sp586: grep -A0 -B0 a f
+$ grep -A0 -B0 a f
+@ f
+| 1
+| a
+| 2
+| a
+== sp587: grep -A 99999999999999999999 a f
+$ grep -A 99999999999999999999 a f
+@ f
+| 1
+| a
+| 2
+== sp588: grep -m 99999999999999999999 a f
+$ grep -m 99999999999999999999 a f
+@ f
+| 1
+| a
+| 2
+== sp589: grep --max-count=-1 a f
+$ grep --max-count=-1 a f
+@ f
+| a
+| a
+== sp590: grep --context a f
+$ grep --context a f
+@ f
+| a
+== sp591: grep --no-filename a f g
+$ grep --no-filename a f g
+@ f
+| a
+@ g
+| a
+== sp592: grep --null-data a f
+$ grep --null-data a f
+@ f
+| a\0b\c
+== sp593: grep --text a f
+$ grep --text a f
+@ f
+| a\0b
+== sp594: grep --binary-files=text a f
+$ grep --binary-files=text a f
+@ f
+| a\0b
+== sp595: grep --binary-files=binary a f
+$ grep --binary-files=binary a f
+@ f
+| a\0b
+== sp597: grep --include=*.txt x f.txt g.log
+$ grep --include=*.txt x f.txt g.log
+@ f.txt
+| x
+@ g.log
+| x
+== sp601: grep -c x d1 d2
+$ grep -c x d1 d2
+@ d1/a
+| x
+@ d2/b
+| x

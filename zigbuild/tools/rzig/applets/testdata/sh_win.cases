@@ -1,0 +1,652 @@
+# Written by hand (there is no sh_win.in and no reference tool): what sh does
+# on Windows on purpose. Every case is marked `~ windows`, so that other
+# systems count them as skipped. The text of a case is the one the real tools
+# would give with a Windows rule applied, as sh.zig's header says: PATH is
+# split at ';', a name is found with the extensions of PATHEXT (or by its
+# "#!" line), /dev/null is the NUL device, the shell's variable names are
+# case sensitive and its exported ones are not, the working directory is
+# written with '/', and bytes are kept as they are in a pipe (a program's CR stays; a substitution drops the CR of its last CR LF).
+
+== win: PATH is split at ';' and PATHEXT makes a .cmd a program
+~ windows -- the PATH separator and PATHEXT are Windows rules
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| mkdir bin
+| printf '@echo off\\r\\necho from-cmd %%1\\r\\n' > bin/hello.cmd
+| PATH='nowhere;bin'
+| hello a; echo st=$?
+> from-cmd a\r
+> st=0
+
+== win: an applet is found before any file of PATH
+~ windows -- the PATH separator and PATHEXT are Windows rules
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| mkdir bin
+| printf '@echo off\\r\\necho cmd\\r\\n' > bin/cat.cmd
+| PATH=bin
+| echo hi | cat
+> hi
+
+== win: the name with its extension, and without; PATHEXT decides
+~ windows -- the PATH separator and PATHEXT are Windows rules
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| mkdir bin
+| printf '@echo off\\r\\necho bat\\r\\n' > bin/t.bat
+| PATH=bin
+| t.bat; t; PATHEXT=.CMD; t 2>/dev/null; echo st=$?
+> bat\r
+> bat\r
+> st=127
+
+== win: a script that starts with #! needs no extension to be found along PATH
+~ windows -- a #! line makes a file a command on Windows
+$ sh t.sh
+@ t.sh
+| mkdir bin
+| printf '#!/bin/sh\\necho script $1\\n' > bin/tool
+| PATH=bin
+| tool x; echo st=$?
+> script x
+> st=0
+
+== win: a #! interpreter other than a shell is looked up as a command
+~ windows -- a #! line makes a file a command on Windows
+$ sh t.sh
+@ t.sh
+| printf '#!/usr/bin/cat\\nline two\\n' > t
+| ./t; echo st=$?
+| printf '#!/usr/bin/env cat\\nline three\\n' > u
+| ./u; echo st=$?
+> #!/usr/bin/cat
+> line two
+> st=0
+> #!/usr/bin/env cat
+> line three
+> st=0
+
+== win: the shell's names are case sensitive
+~ windows -- environment names are case-insensitive there, the shell's are not
+$ sh -c 'Foo=1; foo=2; echo $Foo $foo; unset FOO; echo ${Foo-unset} ${foo-unset}'
+> 1 2
+> 1 2
+
+== win: Path of the environment is PATH in the shell
+~ windows -- environment names are case-insensitive there, the shell's are not
+% Path=bin
+$ sh -c 'echo $PATH; echo ${Path-unset}'
+> bin
+> unset
+
+== win: PATH wins over Path when both are exported
+~ windows -- environment names are case-insensitive there, the shell's are not
+$ sh -c 'export Path=a; export PATH=b; printenv Path; printenv PATH'
+> b
+> b
+
+== win: two other spellings: the later in byte order wins
+~ windows -- environment names are case-insensitive there, the shell's are not
+$ sh -c 'export Foo=1; export foo=2; printenv Foo; printenv FOO'
+> 2
+> 2
+
+== win: the working directory is written with slashes
+~ windows -- the working directory has no backslash in it
+$ sh t.sh
+@ t.sh
+| mkdir d
+| cd d
+| case $PWD in *\\\\*) echo backslash;; */d) echo ok;; esac
+| case $(pwd) in *\\\\*) echo backslash;; */d) echo ok;; esac
+| case $(pwd -P) in *\\\\*) echo backslash;; */d) echo ok;; esac
+> ok
+> ok
+> ok
+
+== win: cd takes both separators
+~ windows -- the working directory has no backslash in it
+$ sh t.sh
+@ t.sh
+| mkdir -p a/b
+| cd a\\\\b; echo ${PWD##*/}
+| cd ..\\\\..; cd a; echo ${PWD##*/}
+| cd '.\\b'; echo ${PWD##*/}
+> b
+> a
+> b
+
+== win: a program gets NUL for /dev/null, an applet and a built-in the device
+~ windows -- there is no /dev/null on Windows
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| printf '@echo off\\r\\necho arg=%%1\\r\\n' > p.cmd
+| ./p.cmd /dev/null
+| cat /dev/null; echo cat=$?
+| . /dev/null; echo dot=$?
+| [ -c /dev/null ] && echo chr
+> arg=NUL\r
+> cat=0
+> dot=0
+> chr
+
+== win: bytes are kept: a program's CR stays in a pipe, here-documents write LF; a substitution drops the CR of its last CR LF
+~ windows -- the shell translates no line ends, but for the end of a substitution (winpath.substEnd)
+$ sh t.sh
+@ t.sh
+| x=$(printf 'a\\r\\n'); printf '[%s]\\n' "$x"
+| cat <<EOF
+| one
+| EOF
+| printf 'p\\r\\nq\\r\\n' | cat
+> [a]
+> one
+> p\r
+> q\r
+
+== win: source and . search PATH split at ';'
+~ windows -- the PATH separator is ';' there
+$ bash t.sh
+@ t.sh
+| mkdir d; echo 'echo "from d"' > d/t.sh
+| PATH="$PWD/d;$PATH"
+| source t.sh
+| . t.sh
+> from d
+> from d
+
+== win: cd / is the root of the current drive, written with a slash
+~ windows -- cd / is the root of the current drive
+$ bash t.sh
+@ t.sh
+| cd /
+| case $PWD in ?:/) echo root;; *) echo "$PWD";; esac
+| builtin pwd | sed 's,^.:,X:,'
+| cd ..; echo "$PWD" | sed 's,^.:,X:,'
+> root
+> X:/
+> X:/
+
+== win: kill -0 of the shell's own process, PPID, UID and the bash variables
+~ windows -- there are no signals, ids or host calls behind these
+$ bash t.sh
+@ t.sh
+| kill -0 $$; echo "st=$?"
+| [ "$PPID" -gt 0 ] && echo ppid
+| echo "$UID $EUID"
+| echo "$OSTYPE"
+| [ -n "$HOSTNAME" ] && [ -n "$HOSTTYPE" ] && [ -n "$MACHTYPE" ] && echo names
+| [ "$BASHPID" = "$$" ] && echo pid
+| r=$RANDOM; [ "$r" -ge 0 ] && [ "$r" -le 32767 ] && echo random
+> st=0
+> ppid
+> 1000 1000
+> msys
+> names
+> pid
+> random
+
+== win: sourcepath: source finds a file on PATH split at ';'
+~ windows -- the PATH separator is ';' there
+$ bash t.sh
+@ t.sh
+| mkdir d; echo 'echo found-in-d' > d/f.sh
+| PATH="$PWD/d;$PATH"
+| source f.sh; echo "st=$?"
+| shopt -u sourcepath
+| source f.sh 2>/dev/null; echo "st=$?"
+| . f.sh 2>/dev/null; echo "st=$?"
+| shopt -s sourcepath
+| . f.sh; echo "st=$?"
+| echo 'echo here' > here.sh
+| source ./here.sh
+| shopt -u sourcepath; source here.sh 2>/dev/null; echo "st=$?"
+> found-in-d
+> st=0
+> st=1
+> st=1
+> found-in-d
+> st=0
+> here
+> here
+> st=0
+
+== win: type finds files of PATH split at ';' (a #! line makes a program)
+~ windows -- the PATH separator is ';' there
+$ bash t.sh
+@ t.sh
+| mkdir bin1 bin2; printf '#!/bin/sh\\necho 1\\n' > bin1/tool; cp bin1/tool bin2/tool
+| PATH="$PWD/bin1;$PWD/bin2;$PATH"
+| type -a tool | sed "s|$PWD|.|g"
+| type -p tool | sed "s|$PWD|.|g"
+| type -P tool | sed "s|$PWD|.|g"
+| type -t tool
+| type tool | sed "s|$PWD|.|g"
+| hash -r; hash tool; hash -t tool | sed "s|$PWD|.|g"
+> tool is ./bin1/tool
+> tool is ./bin2/tool
+> ./bin1/tool
+> ./bin1/tool
+> file
+> tool is ./bin1/tool
+> ./bin1/tool
+
+== win: type, command -v and a PATH entry in quotes find a .cmd by the name without its extension
+~ windows -- PATHEXT and the PATH separator are Windows rules
+$ bash t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| mkdir bin; printf '@echo off\\r\\necho hi\\r\\n' > bin/hello.cmd
+| PATH="\\"$PWD/bin\\";$PATH"
+| command -v hello | sed "s|$PWD|.|" | tr A-Z a-z
+| type -t hello
+| type -P hello | sed "s|$PWD|.|" | tr A-Z a-z
+| hello
+> ./bin/hello.cmd
+> file
+> ./bin/hello.cmd
+> hi\r
+
+== win: a command named by a drive path runs, and a native program gets drive paths converted
+~ windows -- /c/x is a drive path on Windows only
+$ sh t.sh
+% SystemRoot=C:\Windows
+@ t.sh
+| /c/Windows/System32/cmd.exe /c echo /c/x -I/c/y VAR=/c/z -Wl,/c/w --prefix=/c/p @/c/r /c/
+| /c/Windows/System32/cmd.exe /c echo /cc/x /c x=/c /usr/bin a:/c/x
+| /c/Windows/System32/cmd.exe /c echo -IC:/a/x -DF=-IC:/a -IC:/b C:/x
+| /c/Windows/System32/cmd.exe /c echo '/c/x*' '/c/x?y'
+> C:/x -IC:/y VAR=C:/z -Wl,C:/w --prefix=C:/p @C:/r C:/\r
+> /cc/x /c x=/c /usr/bin a:/c/x\r
+> -IC:/a/x -DF=-IC:/a -IC:/b C:/x\r
+> /c/x* /c/x?y\r
+
+== win: cmd //c is cmd /c, and nothing is converted under MSYS_NO_PATHCONV or MSYS2_ARG_CONV_EXCL
+~ windows -- /c/x is a drive path on Windows only
+$ sh t.sh
+% SystemRoot=C:\Windows
+@ t.sh
+| C=/c/Windows/System32/cmd.exe
+| $C //c echo /c/x
+| MSYS_NO_PATHCONV=1 $C /c echo /c/x -I/c/y
+| MSYS2_ARG_CONV_EXCL='*' $C /c echo /c/x
+| MSYS2_ARG_CONV_EXCL='-I;/d/' $C /c echo /c/x -I/c/y /d/z
+| ( export MSYS_NO_PATHCONV=1; $C /c echo /c/x )
+| $C /c echo /c/x
+> C:/x\r
+> /c/x -I/c/y\r
+> /c/x\r
+> C:/x -I/c/y /d/z\r
+> /c/x\r
+> C:/x\r
+
+== win: the applets that print their arguments get them as they are, the file applets read a drive path
+~ windows -- /c/x is a drive path on Windows only
+$ sh t.sh
+@ t.sh
+| l=$(printf %s "$PWD" | cut -c1 | tr A-Z a-z); p=/$l${PWD#??}
+| echo /c/x; printf '%s\\n' /c/x /d/; dirname /c/x; expr /c/x : '.*'
+| mkdir d1; echo data > $p/d1/f
+| cp $p/d1/f $p/g && cat g
+| ls $p/d1
+| test -f $p/g && echo test-f; [ -d $p/d1 ] && echo test-d; [ $p/g -nt $p/nonesuch ] && echo test-nt
+| [ "$p" = "$p" ] && [ "/c/x" = "/c/x" ] && [ ! -e /c/x/y ] && echo str-ok
+| echo 'echo sourced' > s.sh; . $p/s.sh
+| echo viaredir > $p/h; cat h; cat < $p/h
+| wc -l < $p/h
+| rm $p/h $p/g; ls
+> /c/x
+> /c/x
+> /d/
+> /c
+> 4
+> data
+> f
+> test-f
+> test-d
+> test-nt
+> str-ok
+> sourced
+> viaredir
+> viaredir
+> 1
+> d1
+> s.sh
+> t.sh
+
+== win: cd takes a drive path and the working directory is written C:/dir
+~ windows -- /c/x is a drive path on Windows only
+$ sh t.sh
+@ t.sh
+| cd /c/Windows && pwd && echo "$PWD"
+| cd /c && echo "$PWD"
+| cd /C/Windows/System32; echo "${PWD##*/}"
+| cd /cc 2>/dev/null; echo st=$?
+| cd C:/Windows; echo "$PWD"
+| cd 'C:\\Windows\\System32'; echo "${PWD##*/}"
+> C:/Windows
+> C:/Windows
+> C:/
+> System32
+> st=2
+> C:/Windows
+> System32
+
+== win: the names MSYS2's bash upper-cases are imported in upper case, the others as they are
+~ windows -- Windows spells these names in mixed case
+$ sh t.sh
+% Path=C:\Windows\System32
+% SystemRoot=C:\Windows
+% windir=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+% ProgramFiles=C:\Program Files
+% CommonProgramFiles=C:\Program Files\Common Files
+% SystemDrive=C:
+% Temp=C:\Temp
+% Tmp=C:\Tmp
+% ProgramData=C:\ProgramData
+% ProgramW6432=C:\Program Files
+% UserProfile=C:\Users\x
+% PathExt=.EXE
+@ t.sh
+| for n in PATH SYSTEMROOT WINDIR COMSPEC PROGRAMFILES COMMONPROGRAMFILES SYSTEMDRIVE TEMP TMP PATHEXT; do eval "v=\\${$n-unset}"; printf '%s=%s\\n' "$n" "$v"; done
+| for n in Path SystemRoot windir ComSpec ProgramFiles CommonProgramFiles SystemDrive Temp Tmp PathExt; do eval "v=\\${$n-unset}"; printf '%s=%s\\n' "$n" "$v"; done
+| for n in ProgramData ProgramW6432 UserProfile PROGRAMDATA USERPROFILE; do eval "v=\\${$n-unset}"; printf '%s=%s\\n' "$n" "$v"; done
+| temp=mine; echo "$temp $TEMP"
+| env | grep -i -c '^systemroot='
+> PATH=C:\\Windows\\System32
+> SYSTEMROOT=C:\\Windows
+> WINDIR=C:\\Windows
+> COMSPEC=C:\\Windows\\System32\\cmd.exe
+> PROGRAMFILES=C:\\Program Files
+> COMMONPROGRAMFILES=C:\\Program Files\\Common Files
+> SYSTEMDRIVE=C:
+> TEMP=C:\\Temp
+> TMP=C:\\Tmp
+> PATHEXT=.EXE
+> Path=unset
+> SystemRoot=unset
+> windir=unset
+> ComSpec=unset
+> ProgramFiles=unset
+> CommonProgramFiles=unset
+> SystemDrive=unset
+> Temp=unset
+> Tmp=unset
+> PathExt=unset
+> ProgramData=C:\\ProgramData
+> ProgramW6432=C:\\Program Files
+> UserProfile=C:\\Users\\x
+> PROGRAMDATA=unset
+> USERPROFILE=unset
+> mine C:\\Temp
+> 1
+
+== win: a temporary file of a process substitution is named with / like $PWD
+~ windows -- TEMP is written with backslashes on Windows
+$ bash t.sh
+% TEMP=tmpd\sub
+@d tmpd/sub
+@ t.sh
+| w=$(echo <(echo x))
+| case $w in tmpd/sub/rzsh_*) echo slash;; *) echo "[$w]";; esac
+| cat <(echo y)
+> slash
+> y
+
+== win: uname says what MSYS2's MINGW64 shell says, so that configure scripts know the system
+~ windows -- uname -s is MINGW64_NT-<major>.<minor>-<build> on Windows
+$ bash t.sh
+@ t.sh
+| s=$(uname -s); r=$(uname -r); v=$(uname -v)
+| [ "$s" = "MINGW64_NT-$r-$v" ] && echo "same numbers"
+| case $s in MINGW64_NT-[0-9]*.[0-9]*-[0-9]*) echo mingw64;; esac
+| [[ "$(uname -s)" =~ CYGWIN|MINGW|MSYS ]] && echo matched
+| case $(uname -m) in x86_64|aarch64) echo machine;; esac
+| uname | sed 's/-[0-9]*$//'
+| uname -o
+| [ "$(uname -a)" = "$s $(uname -n) $r $v $(uname -m) Msys" ] && echo all
+> same numbers
+> mingw64
+> matched
+> machine
+> MINGW64_NT-10.0
+> Msys
+> all
+
+== win: a script with CR LF line ends runs (GNU make's recipes, a file saved on Windows)
+~ windows -- CR LF is a line end of a script on Windows only
+$ sh t.sh
+@ t.sh
+| printf 'x=1\\r\\necho "[$x]"\\r\\n{ echo a; echo b; }\\r\\nif true; then\\r\\n  echo c\\r\\nfi\\r\\ncat <<E\\r\\nh\\r\\nE\\r\\necho end > out.txt\\r\\n' > c.sh
+| sh c.sh; ls out.txt
+| sh -c "$(printf 'echo one\\r\\necho two > o2.txt\\r')"; ls o2.txt
+| (. ./c.sh) | tail -1
+| printf 'echo in\\r\\necho in2 > o3.txt\\r' | sh; ls o3.txt
+| printf '#!/bin/sh\\r\\necho cmd > o4.txt\\r\\n' > d.sh; ./d.sh; ls o4.txt
+| sh -c "$(printf 'echo a\\rb')" | od -c | sed -n 1p
+> [1]
+> a
+> b
+> c
+> h
+> out.txt
+> one
+> o2.txt
+> h
+> in
+> o3.txt
+> o4.txt
+> 0000000   a  \\r   b  \\n
+
+== win: which, command -v, type and pwd print a path with / and an added extension in lower case
+~ windows -- as busybox for Windows prints them: the answer goes into a Makefile, where a shell reads it again
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| mkdir bin d
+| printf '@echo off\\r\\necho x\\r\\n' > bin/hello.cmd
+| q=$PWD; n=$(printf '%s' "$q" | tr / '\\\\')
+| PATH="$n\\\\bin"; export PATH
+| { which hello; command -v hello; type hello; which bin/hello 'bin\\hello'; command -v bin/hello; command -v 'bin\\hello'; } | sed "s|$q|Q|"
+| cd "$n\\\\d"; pwd | sed "s|$q|Q|"; printf '%s\\n' "$PWD" | sed "s|$q|Q|"
+> Q/bin/hello.cmd
+> Q/bin/hello.cmd
+> hello is Q/bin/hello.cmd
+> bin/hello.cmd
+> bin/hello.cmd
+> bin/hello.cmd
+> bin/hello.cmd
+> Q/d
+> Q/d
+
+== win: a glob below a directory that is quoted or written with backslashes
+~ windows -- a quoted character of the word is itself; a backslash that is text separates and stays as written
+$ sh t.sh
+@ t.sh
+| mkdir -p r-zig/e; : > r-zig/e/f1; : > r-zig/e/f2
+| printf '%s\\n' "r-zig"/e/*
+| printf '%s\\n' 'r-zig\\e'/*
+| printf '%s\\n' r-zig\\\\e/f*
+| n=$(printf '%s' "$PWD" | tr / '\\\\'); for f in "$n\\\\r-zig"/e/*; do printf '%s\\n' "$f"; done | sed 's|.*tmp.[^\\\\/]*||'
+| printf '%s\\n' "r-zig"/e/"f"* "no-such"/* 'r-zig\\e\\'*
+> r-zig/e/f1
+> r-zig/e/f2
+> r-zig\\e/f1
+> r-zig\\e/f2
+> r-zig\\e/f1
+> r-zig\\e/f2
+> \\r-zig/e/f1
+> \\r-zig/e/f2
+> r-zig/e/f1
+> r-zig/e/f2
+> no-such/*
+> r-zig\\e\\f1
+> r-zig\\e\\f2
+
+== win: a name is joined to a directory written with backslashes by a /, and dir/prog is dir/prog.cmd for env and xargs
+~ windows -- as MSYS2's tools and busybox for Windows do
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| mkdir -p 'd\\e' bin; echo a > g
+| cp -v g 'd\\e'
+| find 'd\\e' | sort
+| t=$(TMPDIR='d\\e' mktemp); case $t in 'd\\e/tmp.'*) echo joined-with-slash;; *) printf '%s\\n' "$t";; esac
+| printf '@echo off\\r\\necho ran %%1\\r\\n' > bin/p.cmd
+| env bin/p 1; env 'bin\\p' 2; echo x | xargs bin/p
+> 'g' -> 'd\\e/g'
+> d\\e
+> d\\e/g
+> joined-with-slash
+> ran 1\r
+> ran 2\r
+> ran x\r
+
+== win: sh's echo is bash's: a Windows path keeps its backslashes, -e and -E are options
+~ windows -- as the sh of MSYS2 and of busybox for Windows; dash's echo reads the \n, \t and \c of a path as escapes
+$ sh t.sh
+@ t.sh
+| echo 'C:\\new\\table\\code\\x'
+| x='C:\\temp\\new'; echo $x "$x"
+| echo -n 'a\\nb'; echo; echo -e 'a\\tb'; echo -E 'a\\tb'; echo -ne 'x\\n'
+> C:\\new\\table\\code\\x
+> C:\\temp\\new C:\\temp\\new
+> a\\nb
+> a\tb
+> a\\tb
+> x
+
+== win: the strict switch keeps dash's echo
+~ windows -- the strict switch is dash and nothing else, on every system
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo 'a\\tb'; echo -e x
+> a\tb
+> -e x
+
+== win: /bin/NAME and /usr/bin/NAME as a command are the applet NAME
+~ windows -- as busybox for Windows (MSYS2 has the files): a recipe's `/usr/bin/find . | xargs sed`, `/bin/sh -c`
+$ sh t.sh
+@ t.sh
+| echo a > f
+| /usr/bin/find . -name f; /bin/ls f; /usr/bin/env cat f; /sbin/cat f; /usr/sbin/cat f
+| /bin/sh -c 'echo hi'; env /usr/bin/find f; echo f | xargs /bin/cat; find f -exec /bin/cat {} \\;
+| (exec /bin/cat f); /usr/bin/sed s/a/b/ f
+| /usr/local/bin/find 2>/dev/null; echo "st $?"; /usr/bin/nosuch 2>/dev/null; echo "st $?"; /usr/bin/../bin/cat f 2>/dev/null; echo "st $?"
+| test -x /usr/bin/find; echo "x $?"
+> ./f
+> f
+> a
+> a
+> a
+> hi
+> f
+> a
+> a
+> a
+> b
+> st 127
+> st 127
+> st 127
+> x 1
+
+== win: the CR of a CR LF that a program wrote is gone in $( ) and for sed, grep and awk
+~ windows -- as MSYS2's bash and tools and busybox for Windows; cat, head, tr, wc keep every byte
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+@ t.sh
+| printf '@echo hi\\r\\n' > e.cmd
+| x=$(./e.cmd); [ "$x" = hi ] && echo eq; y=`./e.cmd`; case $y in hi) echo m;; esac
+| printf 'a\\r\\nb c\\r\\n' > f
+| v=$(cat f); printf '%s\\n' "$v" | tr '\\r' '@'
+| v=$(printf 'k\\r'); printf '%s\\n' "$v" | tr '\\r' '@'
+| sed 's/$/X/' f; grep -c 'a$' f; grep b f | tr '\\r' '@'; awk '{print length($0), $NF}' f
+| cp f f2; sed -i 's/a/A/' f2; tr '\\r' '@' < f2
+| cat f | tr '\\r' '@'; head -1 f | wc -c; wc -c < f
+| printf 'z\\r' > lone; sed -n '$p' lone | tr '\\r' '@'; echo
+> eq
+> m
+> a@
+> b c
+> k@
+> aX
+> b cX
+> 1
+> b c
+> 1 a
+> 3 c
+> A
+> b c
+> a@
+> b c@
+> 3
+> 8
+> z@
+
+== win: PATH written with colons is kept with ; (a drive's colon stays)
+~ windows -- as busybox for Windows does at the assignment: a script written for Rtools writes PATH="$HOME/.cargo/bin:$PATH"
+$ sh t.sh
+% SystemRoot=C:\Windows
+% ComSpec=C:\Windows\System32\cmd.exe
+% PATH=C:\Windows\System32
+@ t.sh
+| mkdir tt uu; printf '@echo ran-t\\r\\n' > tt/progt.cmd; printf '@echo ran-u\\r\\n' > uu/progu.cmd
+| P0=$PATH; N=$PWD
+| PATH="$N/tt:$P0"; printf '%s\\n' "$PATH" | sed "s|$N|ROOT|"; progt | tr -d '\\r'
+| PATH="$P0:$N/uu"; printf '%s\\n' "$PATH" | sed "s|$N|ROOT|"; progu | tr -d '\\r'
+| PATH=$P0; PATH="$N/uu:$P0" progu | tr -d '\\r'
+| PATH="tt:uu:$P0"; printf '%s\\n' "$PATH"; progt | tr -d '\\r'; progu | tr -d '\\r'
+| X="$N/tt:$N/uu"; printf '%s\\n' "$X" | sed "s|$N|ROOT|g"
+> ROOT/tt;C:\\Windows\\System32
+> ran-t
+> C:\\Windows\\System32;ROOT/uu
+> ran-u
+> ran-u
+> tt;uu;C:\\Windows\\System32
+> ran-t
+> ran-u
+> ROOT/tt:ROOT/uu
+
+== win: pwd -W is accepted and prints the path as pwd does
+~ windows -- MSYS2's pwd has -W for the Windows form of the path (`WIN_PWD=$(pwd -W)` in a configure.win); here every form is that one
+$ sh t.sh
+@ t.sh
+| mkdir d; cd d
+| a=$(pwd); b=$(pwd -W); c=$(pwd -LW); e=$(pwd -P -W)
+| [ "$a" = "$b" ] && [ "$a" = "$c" ] && [ "$a" = "$e" ] && echo same
+| case $b in ?:/*/d) echo drive-form;; esac
+| pwd -x 2>/dev/null; echo "st $?"
+> same
+> drive-form
+> st 2
+
+== win: awk reads a CR LF file longer than one read, and no line or paragraph is merged where a read ends
+~ windows -- awk takes a CR LF for a line feed there; a read that ended between the CR and its line feed merged two lines (seen on kappa: 39997 lines of 40000, both references give 40000; probe/awk2.sh)
+$ sh t.sh
+@ t.sh
+| i=0; while [ $i -lt 9000 ]; do printf 'abcdefg\\r\\n'; i=$((i+1)); done > big
+| awk 'length($0) != 7 { bad++ } END { print NR, bad+0 }' big
+| awk 'length($0) != 7 { bad++ } END { print NR, bad+0 }' < big
+| cat big | awk 'length($0) != 7 { bad++ } END { print NR, bad+0 }'
+| i=0; while [ $i -lt 9000 ]; do printf 'x\\r\\n\\r\\n'; i=$((i+1)); done > par
+| awk 'BEGIN { RS = "" } $0 != "x" { bad++ } END { print NR, bad+0 }' par
+| awk 'BEGIN { while (("cat big" | getline l) > 0) if (length(l) != 8) bad++; print bad+0 }'
+> 9000 0
+> 9000 0
+> 9000 0
+> 9000 0
+> 0

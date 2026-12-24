@@ -1,0 +1,1465 @@
+# reference: host
+== three columns
+$ comm a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress column 1
+$ comm -1 a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress column 2
+$ comm -2 a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress column 3
+$ comm -3 a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress 1 and 2: the common lines
+$ comm -12 a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress 1 and 3: only in file 2
+$ comm -13 a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress 2 and 3 as separate options
+$ comm -2 -3 a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== suppress all
+$ comm -123 a b
+@ a
+| a
+@ b
+| a
+== output delimiter
+$ comm --output-delimiter=: a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== output delimiter with a word argument
+$ comm --output-delimiter + a b
+@ a
+| a
+| b
+@ b
+| b
+| c
+== output delimiter of several bytes
+$ comm --output-delimiter=XX a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== output delimiter with suppressed column 1
+$ comm -1 --output-delimiter=: a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== output delimiter with suppressed column 2
+$ comm -2 --output-delimiter=: a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== output delimiter with columns 1 and 2 suppressed
+$ comm -12 --output-delimiter=: a b
+@ a
+| a
+| b
+@ b
+| b
+== empty output delimiter
+$ comm --output-delimiter= a b
+?= 2
+@ a
+| a
+| b
+@ b
+| b
+| c
+== identical files
+$ comm a a
+@ a
+| x
+| y
+== disjoint files
+$ comm a b
+@ a
+| a
+| b
+@ b
+| c
+| d
+== file 2 is a prefix of file 1
+$ comm a b
+@ a
+| a
+| b
+| c
+@ b
+| a
+== file 1 is a prefix of file 2
+$ comm a b
+@ a
+| a
+@ b
+| a
+| b
+| c
+== empty file 1
+$ comm a b
+@ a
+@ b
+| x
+| y
+== empty file 2
+$ comm a b
+@ a
+| x
+| y
+@ b
+== both empty
+$ comm a b
+@ a
+@ b
+== duplicates
+$ comm a b
+@ a
+| a
+| a
+| b
+@ b
+| a
+| b
+| b
+== stdin as file 1
+$ comm - b
+< a
+< b
+@ b
+| b
+| c
+== stdin as file 2
+$ comm a -
+< b
+< c
+@ a
+| a
+| b
+== no final newline in file 1
+$ comm a b
+@ a
+| a
+| b\c
+@ b
+| b
+| c
+== no final newline in both
+$ comm a b
+@ a
+| b\c
+@ b
+| b\c
+== no final newline in file 2 only
+$ comm a b
+@ a
+| a
+| b
+@ b
+| a
+| c\c
+== NUL bytes in lines
+$ comm a b
+@ a
+| a\0b
+| a\0c
+@ b
+| a\0b
+| a\0d
+== bytes above 127 sort after ascii in the C locale
+$ comm a b
+@ a
+| a
+| \xff
+@ b
+| b
+| \xff
+== uppercase before lowercase
+$ comm a b
+@ a
+| B
+| a
+@ b
+| B
+| b
+== empty lines
+$ comm a b
+@ a
+|
+| a
+@ b
+|
+| b
+== long lines
+$ comm a b
+@ a
+| 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+| 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789x
+@ b
+| 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+| 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789y
+== zero terminated
+$ comm -z a b
+@ a
+| a\0b\0d\0\c
+@ b
+| b\0c\0d\0\c
+== zero terminated with newlines inside the lines
+$ comm -z -12 a b
+@ a
+| a\x0ab\0c\0\c
+@ b
+| a\x0ab\0d\0\c
+== zero terminated, suppress and delimiter
+$ comm -z -3 --output-delimiter=: a b
+@ a
+| a\0c\0\c
+@ b
+| b\0c\0\c
+== zero terminated long name
+$ comm --zero-terminated a b
+@ a
+| a\0\c
+@ b
+| b\0\c
+== unsorted file 1, default: a warning and status 1
+$ comm a b
+@ a
+| b
+| a
+@ b
+| a
+| b
+| d
+== unsorted file 2, default
+$ comm a b
+@ a
+| a
+| b
+| d
+@ b
+| c
+| b
+== unsorted but all lines pair: no warning in default mode
+$ comm a a
+@ a
+| b
+| a
+== unsorted, --check-order stops at the disorder
+$ comm --check-order a b
+@ a
+| b
+| a
+@ b
+| a
+| b
+| d
+== unsorted, --check-order checks even when all lines pair
+$ comm --check-order a a
+@ a
+| b
+| a
+== unsorted file 2, --check-order
+$ comm --check-order a b
+@ a
+| a
+| b
+| d
+@ b
+| c
+| b
+== sorted, --check-order
+$ comm --check-order a b
+@ a
+| a
+| b
+@ b
+| b
+| c
+== unsorted, --nocheck-order
+$ comm --nocheck-order a b
+@ a
+| b
+| a
+@ b
+| a
+| b
+| d
+== unsorted in both files, default
+$ comm a b
+@ a
+| b
+| a
+@ b
+| d
+| c
+== total
+$ comm --total a b
+@ a
+| a
+| b
+| d
+@ b
+| b
+| c
+| d
+| e
+== total with a suppressed column
+$ comm --total -12 a b
+@ a
+| a
+| b
+@ b
+| b
+| c
+== total and delimiter
+$ comm --total --output-delimiter=, a b
+@ a
+| a
+| b
+@ b
+| b
+| c
+== total of empty files
+$ comm --total a b
+@ a
+@ b
+== missing file 1
+$ comm nope b
+? 1
+!
+@ b
+| a
+== missing file 2
+$ comm a nope
+? 1
+!
+@ a
+| a
+== a directory
+$ comm a d
+? 1
+!
+@ a
+| a
+@d d
+== missing operand
+$ comm a
+?= 2
+!
+@ a
+| a
+== no operands
+$ comm
+?= 2
+!
+== extra operand
+$ comm a b c
+?= 2
+!
+@ a
+| a
+@ b
+| a
+@ c
+| a
+== unknown option
+$ comm -x a b
+?= 2
+!
+@ a
+| a
+@ b
+| a
+== unknown long option
+$ comm --nope a b
+?= 2
+!
+@ a
+| a
+@ b
+| a
+== missing option argument
+$ comm a b --output-delimiter
+?= 2
+!
+@ a
+| a
+@ b
+| a
+== double dash
+$ comm -- a b
+@ a
+| a
+@ b
+| a
+== a file named like an option after double dash
+$ comm -- -1 b
+@ -1
+| a
+@ b
+| a
+== options after the operands
+$ comm a b -12
+@ a
+| a
+@ b
+| a
+== long option abbreviation
+$ comm --out=: --nocheck a b
+@ a
+| a
+@ b
+| a
+| b
+== unsorted, but the disorder is read before any line is unpaired
+$ comm a b
+@ a
+| b
+| a
+| c
+@ b
+| b
+| a
+| d
+== unsorted, check-order and the disorder met while still paired
+$ comm --check-order a b
+@ a
+| b
+| a
+| c
+@ b
+| b
+| a
+| d
+== unsorted tail in file 1 after the last unpaired line of file 2
+$ comm a b
+@ a
+| a
+| c
+| b
+@ b
+| a
+== unsorted, equal neighbours are in order
+$ comm a b
+@ a
+| a
+| a
+| b
+@ b
+| b
+== last operand is the same file as the first, three lines
+$ comm a a
+@ a
+| p
+| q
+| r
+
+== 2s: -1
+# second pass
+$ comm -1 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -2
+$ comm -2 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -3
+$ comm -3 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -12
+$ comm -12 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -13
+$ comm -13 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -23
+$ comm -23 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -123
+$ comm -123 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -21
+$ comm -21 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -1 -2
+$ comm -1 -2 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -3 -1
+$ comm -3 -1 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: --total
+$ comm --total a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: --total -3
+$ comm --total -3 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: --total -123
+$ comm --total -123 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: --total with delimiter
+$ comm --total --output-delimiter=, a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: --total empty inputs
+$ comm --total a b
+@ a
+@ b
+== 2s: delimiter ,
+$ comm --output-delimiter=, a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter multi
+$ comm --output-delimiter=:: a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter separate word
+$ comm --output-delimiter :: a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter and -1
+$ comm -1 --output-delimiter=: a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter and -2
+$ comm -2 --output-delimiter=: a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter and -3
+$ comm -3 --output-delimiter=: a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter and -12
+$ comm -12 --output-delimiter=: a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter space
+$ comm --output-delimiter=" " a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: delimiter missing value
+$ comm --output-delimiter
+?= 2
+== 2s: options after operands
+$ comm a b -12
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: options between operands
+$ comm a -3 b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -- before operands
+$ comm -- a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: -- operands with dash names
+$ comm -- -a -b
+@ -a
+| a
+@ -b
+| a
+| b
+== 2s: stdin first
+$ comm - b
+< a
+< b
+@ b
+| b
+| c
+== 2s: stdin second
+$ comm a -
+< b
+< c
+@ a
+| a
+| b
+== 2s: identical files
+$ comm a b
+@ a
+| a
+| b
+@ b
+| a
+| b
+== 2s: identical files -12
+$ comm -12 a b
+@ a
+| a
+| b
+@ b
+| a
+| b
+== 2s: disjoint
+$ comm a b
+@ a
+| a
+| b
+@ b
+| c
+| d
+== 2s: disjoint reverse
+$ comm a b
+@ a
+| c
+| d
+@ b
+| a
+| b
+== 2s: first empty
+$ comm a b
+@ a
+@ b
+| a
+| b
+== 2s: second empty
+$ comm a b
+@ a
+| a
+| b
+@ b
+== 2s: both empty
+$ comm a b
+@ a
+@ b
+== 2s: duplicates more in first
+$ comm a b
+@ a
+| a
+| a
+| a
+| b
+@ b
+| a
+| b
+| b
+== 2s: duplicates -3
+$ comm -3 a b
+@ a
+| a
+| a
+| a
+| b
+@ b
+| a
+| b
+| b
+== 2s: no final newline first
+$ comm a b
+@ a
+| a
+| b\c
+@ b
+| b
+| c
+== 2s: no final newline second
+$ comm a b
+@ a
+| a
+| b
+@ b
+| b
+| c\c
+== 2s: no final newline both same last
+$ comm a b
+@ a
+| a
+| b\c
+@ b
+| a
+| b\c
+== 2s: no final newline both different
+$ comm a b
+@ a
+| a\c
+@ b
+| b\c
+== 2s: empty lines
+$ comm a b
+@ a
+| 
+| 
+| a
+@ b
+| 
+| a
+== 2s: NUL in lines
+$ comm a b
+@ a
+| a\0b
+| a\0c
+@ b
+| a\0c
+| z
+== 2s: high bytes order
+$ comm a b
+@ a
+| a
+| \xff
+@ b
+| \x80
+| \xff
+== 2s: byte order uppercase first
+$ comm a b
+@ a
+| B
+| a
+@ b
+| B
+| a
+== 2s: long lines
+$ comm a b
+@ a
+| y\*70000;a
+@ b
+| y\*70000;a
+| z
+== 2s: long lines differing
+$ comm a b
+@ a
+| y\*70000;a
+@ b
+| y\*70000;b
+== 2s: missing first
+$ comm nope b
+@ b
+| a
+== 2s: missing second
+$ comm a nope
+@ a
+| a
+== 2s: directory operand
+$ comm d a
+@ a
+| a
+== 2s: one operand
+$ comm a
+@ a
+| a
+?= 2
+== 2s: no operand
+$ comm
+?= 2
+== 2s: three operands
+$ comm a a a
+@ a
+| a
+?= 2
+== 2s: unknown option
+$ comm -x a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+?= 2
+== 2s: unknown long option
+$ comm --bogus a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+?= 2
+== 2s: -z
+$ comm -z a b
+@ a
+| a\0b\0\c
+@ b
+| b\0c\0\c
+== 2s: -z newline in line
+$ comm -z a b
+@ a
+| a
+| b\0c\0\c
+@ b
+| a
+| b\0d\0\c
+== 2s: -z no final NUL
+$ comm -z a b
+@ a
+| a\0b\c
+@ b
+| b\0c\c
+== 2s: --zero-terminated
+$ comm --zero-terminated -3 a b
+@ a
+| a\0b\0\c
+@ b
+| b\0c\0\c
+== 2s: unsorted first, default
+$ comm a b
+@ a
+| b
+| a
+| c
+@ b
+| a
+| b
+| c
+== 2s: unsorted second, default
+$ comm a b
+@ a
+| a
+| b
+| c
+@ b
+| c
+| b
+== 2s: unsorted --check-order
+$ comm --check-order a b
+@ a
+| b
+| a
+| c
+@ b
+| a
+| b
+| c
+== 2s: unsorted --nocheck-order
+$ comm --nocheck-order a b
+@ a
+| b
+| a
+| c
+@ b
+| a
+| b
+| c
+== 2s: sorted --check-order
+$ comm --check-order a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: sorted --nocheck-order
+$ comm --nocheck-order a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: unsorted in common lines only default
+$ comm a b
+@ a
+| b
+| a
+@ b
+| b
+| a
+== 2s: abbreviation --check
+$ comm --check a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: abbreviation --no
+$ comm --no a b
+@ a
+| b
+| a
+@ b
+| a
+| b
+== 2s: --total -1 -2
+$ comm --total -12 a b
+@ a
+| a
+| b
+| c
+| d
+@ b
+| b
+| c
+| e
+| f
+== 2s: duplicates identical files
+$ comm -12 a b
+@ a
+| a
+| a
+| b
+@ b
+| a
+| a
+| b
+== 2s: single char files
+$ comm a b
+@ a
+| x\c
+@ b
+| x\c
+== 2s: big overlap many lines
+$ comm -12 a b
+@ a
+| 000
+| 002
+| 004
+| 006
+| 008
+| 010
+| 012
+| 014
+| 016
+| 018
+| 020
+| 022
+| 024
+| 026
+| 028
+| 030
+| 032
+| 034
+| 036
+| 038
+| 040
+| 042
+| 044
+| 046
+| 048
+| 050
+| 052
+| 054
+| 056
+| 058
+| 060
+| 062
+| 064
+| 066
+| 068
+| 070
+| 072
+| 074
+| 076
+| 078
+| 080
+| 082
+| 084
+| 086
+| 088
+| 090
+| 092
+| 094
+| 096
+| 098
+| 100
+| 102
+| 104
+| 106
+| 108
+| 110
+| 112
+| 114
+| 116
+| 118
+| 120
+| 122
+| 124
+| 126
+| 128
+| 130
+| 132
+| 134
+| 136
+| 138
+| 140
+| 142
+| 144
+| 146
+| 148
+| 150
+| 152
+| 154
+| 156
+| 158
+| 160
+| 162
+| 164
+| 166
+| 168
+| 170
+| 172
+| 174
+| 176
+| 178
+| 180
+| 182
+| 184
+| 186
+| 188
+| 190
+| 192
+| 194
+| 196
+| 198
+| 200
+| 202
+| 204
+| 206
+| 208
+| 210
+| 212
+| 214
+| 216
+| 218
+| 220
+| 222
+| 224
+| 226
+| 228
+| 230
+| 232
+| 234
+| 236
+| 238
+| 240
+| 242
+| 244
+| 246
+| 248
+| 250
+| 252
+| 254
+| 256
+| 258
+| 260
+| 262
+| 264
+| 266
+| 268
+| 270
+| 272
+| 274
+| 276
+| 278
+| 280
+| 282
+| 284
+| 286
+| 288
+| 290
+| 292
+| 294
+| 296
+| 298
+@ b
+| 000
+| 003
+| 006
+| 009
+| 012
+| 015
+| 018
+| 021
+| 024
+| 027
+| 030
+| 033
+| 036
+| 039
+| 042
+| 045
+| 048
+| 051
+| 054
+| 057
+| 060
+| 063
+| 066
+| 069
+| 072
+| 075
+| 078
+| 081
+| 084
+| 087
+| 090
+| 093
+| 096
+| 099
+| 102
+| 105
+| 108
+| 111
+| 114
+| 117
+| 120
+| 123
+| 126
+| 129
+| 132
+| 135
+| 138
+| 141
+| 144
+| 147
+| 150
+| 153
+| 156
+| 159
+| 162
+| 165
+| 168
+| 171
+| 174
+| 177
+| 180
+| 183
+| 186
+| 189
+| 192
+| 195
+| 198
+| 201
+| 204
+| 207
+| 210
+| 213
+| 216
+| 219
+| 222
+| 225
+| 228
+| 231
+| 234
+| 237
+| 240
+| 243
+| 246
+| 249
+| 252
+| 255
+| 258
+| 261
+| 264
+| 267
+| 270
+| 273
+| 276
+| 279
+| 282
+| 285
+| 288
+| 291
+| 294
+| 297

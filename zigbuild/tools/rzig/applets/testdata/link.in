@@ -1,0 +1,225 @@
+# reference: host
+== a hard link
+$ link a b
+@ a
+| A
+= a
+= b
+
+== the same content after the link
+$ link a b
+@ a
+| A
+| more
+= b
+
+== no last newline and NUL
+$ link a b
+@ a
+| x\0y\c
+= b
+
+== an empty file
+$ link a b
+@ a
+= b
+
+== the new name exists
+$ link a b
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== a missing source
+$ link nope b
+=- b
+
+== the new name in a missing directory
+$ link a d/b
+@ a
+| A
+= a
+
+== into a directory by its name
+$ link a d
+@ a
+| A
+@d d
+=- d/a
+
+== a directory as the source
+$ link d e
+@d d
+
+== a link as the source
+$ link l m
+@ a
+| A
+@l l -> a
+= m
+
+== a path in a directory
+$ link d/a e/b
+@ d/a
+| A
+@d e
+= e/b
+
+== a name with spaces
+$ link 'a b' 'c d'
+@ a b
+| A
+= c d
+
+== -- ends the options
+$ link -- -a -b
+@ -a
+| A
+= -b
+
+== no operand
+$ link
+?= 2
+
+== one operand
+$ link a
+?= 2
+@ a
+| A
+
+== three operands
+$ link a b c
+?= 2
+@ a
+| A
+
+== an unknown option
+$ link -x a b
+?= 2
+@ a
+| A
+=- b
+
+== a trailing slash on the new name
+$ link a b/
+@ a
+| A
+=- b
+
+== 2nd: a link to itself
+# second pass
+$ link a a
+@ a
+| A
+= a
+
+== 2nd: the name exists
+$ link a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: a directory source
+$ link d b
+@d d
+=- b
+
+== 2nd: a directory source with a slash
+$ link d/ b
+@d d
+
+== 2nd: a file source with a slash
+$ link a/ b
+@ a
+| A
+
+== 2nd: a file destination with a slash
+$ link a b/
+@ a
+| A
+
+== 2nd: empty names
+$ link '' b
+
+== 2nd: an empty destination
+$ link a ''
+@ a
+| A
+
+== 2nd: -- ends the options
+$ link -- a b
+@ a
+| A
+= b
+
+== 2nd: a name that starts with a dash after --
+$ link -- -a b
+@ -a
+| dash
+= b
+
+== 2nd: an option is not accepted
+$ link -a b
+?= 2
+@ -a
+| dash
+
+== 2nd: an operand then --
+$ link a b --
+@ a
+| A
+
+== 2nd: three operands
+$ link a b c
+?= 2
+@ a
+| A
+
+== 2nd: one operand
+$ link a
+?= 2
+@ a
+| A
+
+== 2nd: a link to a link is a link
+$ link l m
+@ a
+| A
+@l l -> a
+= m
+
+== 2nd: a dangling link source
+$ link l m
+@l l -> nowhere
+
+== 2nd: a missing destination directory
+$ link a nosuch/b
+@ a
+| A
+
+== 2nd: a source below a file
+$ link a/x b
+@ a
+| A
+
+== 2nd: no last newline and NUL bytes are kept
+$ link a b
+@ a
+| x\0y\xff\c
+= b
+
+== 2nd: into a subdirectory by a dot dot path
+$ link a d/../b
+@ a
+| A
+@d d
+= b
+
+== 2nd: the long form option
+$ link --help
+?= 2
