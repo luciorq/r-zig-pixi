@@ -31,6 +31,13 @@
 //!   patch, rzig patch  unified diffs by GNU patch's rules
 //!                     (patch_applet.zig; linux and macOS install it for
 //!                     R CMD only, wave 18 G7)
+//!   sh, bash, sed,    the POSIX applets (applets/, MIT, std only): one
+//!     awk, grep,      shell and the tools configure scripts and make
+//!     find, cat, ...  recipes run, 82 names (applets/table.zig); after
+//!                     rzig's own names, which no applet has.
+//!                     `<any name> --rzig-applet NAME
+//!                     [args...]` runs the applet NAME, as the shell
+//!                     starts itself for a script
 //!
 //! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
 //! rzig's own archiver beside them, which is how Go finds its archiver,
@@ -196,6 +203,7 @@ const ziglibs = @import("ziglibs.zig");
 const libcxx_guard = @import("libcxx_guard.zig");
 const zig_cache = @import("zig_cache.zig");
 const patch_applet = @import("patch_applet.zig");
+const applets = @import("applets/main.zig");
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
 pub const panic = crash.panic;
@@ -276,6 +284,8 @@ const usage =
     \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
     \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
     \\       patch|rzig patch [options] [file [patchfile]]   (patch --help)
+    \\       sh|sed|awk|grep|find|cat|... [args...]   (the POSIX applets, applets/table.zig)
+    \\       rzig --rzig-applet <applet> [args...]
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
     \\       rzig cross-install --library=DIR [--native-library=DIR] <package>...   (a cross R's rzig)
     \\
@@ -299,6 +309,10 @@ pub fn main(init: std.process.Init) !u8 {
     // program rzig execs or spawns, zig and flang, in every mode
     // (`rzig build` too). A refusal (seccomp) leaves ASLR on.
     _ = core.address_space.apply(init.environ_map.get("SOURCE_DATE_EPOCH"));
+    // `PROGRAM --rzig-applet NAME [ARG]...`: the POSIX applet NAME, whatever
+    // this program is called (applets/main.zig; the applets' shell starts
+    // itself so for a script that is a command, Ctx.self)
+    if (args.len >= 2 and mem.eql(u8, args[1], applets.flag)) return (try applets.runNamed(init, args)).?;
     // patch: the applet by its name (patch_applet.zig)
     if (mem.eql(u8, toolName(arg0), "patch")) return patch_applet.run(io, arena, init.environ_map, arg0, args[1..]);
     // the name without directory or extension (gcc.exe is gcc)
@@ -312,6 +326,11 @@ pub fn main(init: std.process.Init) !u8 {
     if (tool == null and builtin.os.tag == .windows) {
         if (selfExe(io, arena, arg0)) |p| tool = Tool.fromName(toolName(p));
     }
+    // rzig's own names first, then the POSIX applets' (sh, sed, awk, grep,
+    // find, coreutils: applets/): no applet
+    // has a name of rzig's, and patch stays patch_applet.zig. On Windows
+    // without case or .exe, an 8.3 name as its long form (applet.nameFor).
+    if (tool == null) if (try applets.runNamed(init, args)) |status| return status;
     if (tool == null and args.len > 1) {
         if (Subcommand.fromName(args[1])) |sub| {
             var ctx: Ctx = .{
@@ -907,6 +926,20 @@ test {
     _ = patch_applet;
     _ = @import("cross_install.zig");
     _ = @import("built.zig");
+}
+
+test "no applet has a name of rzig's: rzig's names come first, then the applets'" {
+    const table = @import("applets/table.zig");
+    for (table.entries) |e| {
+        try std.testing.expect(Tool.fromName(e.name) == null);
+        try std.testing.expect(Subcommand.fromName(e.name) == null);
+        try std.testing.expect(!mem.eql(u8, e.name, "patch"));
+    }
+    // and what the build tools keep elsewhere: busybox-w32's archivers
+    // and patch, make and cygpath
+    for ([_][]const u8{ "tar", "gzip", "gunzip", "zcat", "uncompress", "xz", "unzip", "patch", "cygpath", "make" }) |n|
+        try std.testing.expect(table.find(n) == null);
+    try std.testing.expect(table.find("sh") != null);
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {
