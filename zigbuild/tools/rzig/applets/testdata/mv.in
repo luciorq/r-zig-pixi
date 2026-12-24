@@ -788,3 +788,13 @@ $ mv a
 @ a
 | A
 = a
+
+== a `.` source: refused, the directory stays
+$ mv d/. b
+@d d
+=- b
+
+== a `..` source: refused
+$ mv d/.. b
+@d d
+=- b

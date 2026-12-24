@@ -107,6 +107,14 @@ const Mover = struct {
             m.bad("cannot move '{s}' to '{s}': Not a directory", .{ src, dst });
             return;
         }
+        // a rename of `.` or `..` fails: Linux says EBUSY, macOS EINVAL, which zig's std takes for
+        // a caller's bug and panics on; the answer is Linux's on every OS, and comes before the
+        // subdirectory check, as GNU mv's does (a `.` target that is there is refused above, as a
+        // directory)
+        if (dotName(src_path)) {
+            m.bad("cannot move '{s}' to '{s}': {s}", .{ src, dst, applet.errText(error.FileBusy) });
+            return;
+        }
         if (sst.kind == .directory and m.copier.isInside(src_path, dst)) {
             m.bad("cannot move '{s}' to a subdirectory of itself, '{s}'", .{ src, dst });
             return;
@@ -208,6 +216,21 @@ pub fn run(ctx: *applet.Ctx, args: []const []const u8) anyerror!u8 {
 fn isDir(ctx: *applet.Ctx, path: []const u8) bool {
     const st = ctx.cwd.statFile(ctx.io, path, .{}) catch return false;
     return st.kind == .directory;
+}
+
+/// The last name of the path is `.` or `..` (trailing separators aside).
+fn dotName(path: []const u8) bool {
+    var end = path.len;
+    while (end > 1 and std.fs.path.isSep(path[end - 1])) end -= 1;
+    var start = end;
+    while (start > 0 and !std.fs.path.isSep(path[start - 1])) start -= 1;
+    const last = path[start..end];
+    return std.mem.eql(u8, last, ".") or std.mem.eql(u8, last, "..");
+}
+
+test dotName {
+    for ([_][]const u8{ ".", "..", "d/.", "d/..", "./", "d/./", "/." }) |p| try testing.expect(dotName(p));
+    for ([_][]const u8{ "", "/", "a", ".a", "a.", "...", "d/.a", "./a", "../a" }) |p| try testing.expect(!dotName(p));
 }
 
 fn moveInto(m: *Mover, sources: []const []const u8, dir: []const u8) u8 {

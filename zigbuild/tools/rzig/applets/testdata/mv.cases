@@ -1006,3 +1006,17 @@ $ mv a
 !
 = a
 | A
+
+== a `.` source: refused, the directory stays
+$ mv d/. b
+@d d
+? 1
+!~ Device or resource busy
+=- b
+
+== a `..` source: refused
+$ mv d/.. b
+@d d
+? 1
+!~ Device or resource busy
+=- b
