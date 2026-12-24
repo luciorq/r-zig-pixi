@@ -41,7 +41,7 @@
 //! tool (zig ar) and step to make.
 //!
 //! The object also carries zig-toolchain-core's setjmp shim (register
-//! M-3; zigbuild/vendor/zig-toolchain-core, src/shim/setjmp.zig, linked
+//! M-3; core's src/shim/setjmp.zig, build.zig.zon's release, linked
 //! in by rzig's build.zig as the module setjmp_shim). conda-forge's zig
 //! compiles setjmp as a call to `_setjmp` (its libmingw32's), upstream
 //! zig as a call through the CRT import `__imp__setjmp`. A link by

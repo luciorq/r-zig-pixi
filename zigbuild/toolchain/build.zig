@@ -1026,7 +1026,7 @@ fn installRzigNames(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]con
     });
     mod.addOptions("build_options", options);
     mod.addAnonymousImport("macho_exports", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../macho_exports.zig", .{rzig_dir})) });
-    mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../vendor/zig-toolchain-core/src/root.zig", .{rzig_dir})) });
+    mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.dependency("zig_toolchain_core", .{}).path("src/root.zig") });
     mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../patcher/gnu.zig", .{rzig_dir})) });
     const bin = b.addExecutable(.{ .name = "rzig", .root_module = mod }).getEmittedBin();
     memo.* = bin;

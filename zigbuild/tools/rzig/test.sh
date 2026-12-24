@@ -50,16 +50,34 @@ fi
 # the table of packages that download prebuilt libraries (downloads.zig):
 # the Windows Makevars.site blocks, r-zig-packages.tsv, r-zig-downloads.txt
 (cd "$here/.." && "$ZIG" test downloads.zig)
-# the vendored zig-toolchain-core is its release unchanged (register
-# S-2): its tree hash against the one recorded beside it
-vendor="$here/../../vendor"
-want=$(sed -n 's/^tree-hash: //p' "$vendor/zig-toolchain-core.txt")
-got=$("$ZIG" run "$vendor/zig-toolchain-core/tools/tree-hash.zig" -- "$vendor/zig-toolchain-core")
-if [ "$got" != "$want" ]; then
-  echo "rzig-test: zigbuild/vendor/zig-toolchain-core differs from its release: tree hash $got, recorded $want" >&2
+# zig-toolchain-core's release (register S-2): the four manifests that
+# name it (the root, zigbuild/toolchain, zigbuild/tools/rzig and
+# zigbuild/conda) give the same url and hash; zig checks the package
+# against the hash when it fetches it. `zig build --fetch` puts it in
+# the root's zig-pkg/ (or ZIG_LOCAL_PKG_DIR's), where the module tests
+# below find its root.zig.
+root="$here/../../.."
+core_entry() { sed -n '/\.zig_toolchain_core = \.{/,/}/{s/^ *//;/^\.\(url\|hash\) = /p}' "$1"; }
+want=$(core_entry "$root/build.zig.zon")
+[ -n "$want" ] || { echo "rzig-test: build.zig.zon names no zig_toolchain_core url and hash" >&2; exit 1; }
+for m in zigbuild/toolchain/build.zig.zon zigbuild/tools/rzig/build.zig.zon zigbuild/conda/build.zig.zon; do
+  if [ "$(core_entry "$root/$m")" != "$want" ]; then
+    echo "rzig-test: $m names another zig_toolchain_core than build.zig.zon" >&2
+    exit 1
+  fi
+done
+core_hash=$(printf '%s\n' "$want" | sed -n 's/^\.hash = "\(.*\)",$/\1/p')
+# and the recipe's source of it, the same tarball in zig-pkg/<hash>
+core_url=$(printf '%s\n' "$want" | sed -n 's/^\.url = "\(.*\)",$/\1/p')
+recipe=$(tr -d '\r' < "$root/recipe/recipe.yaml")
+if ! grep -qxF "  - url: $core_url" <<< "$recipe" || ! grep -qxF "    target_directory: zig-pkg/$core_hash" <<< "$recipe"; then
+  echo "rzig-test: recipe/recipe.yaml's zig-toolchain-core source is not build.zig.zon's url in zig-pkg/$core_hash" >&2
   exit 1
 fi
-echo "rzig-test: zig-toolchain-core $(sed -n 's/^tag: //p' "$vendor/zig-toolchain-core.txt") tree hash ok"
+(cd "$root" && "$ZIG" build --fetch) || { echo "rzig-test: zig build --fetch failed" >&2; exit 1; }
+core_dir="${ZIG_LOCAL_PKG_DIR:-$root/zig-pkg}/$core_hash"
+[ -f "$core_dir/src/root.zig" ] || { echo "rzig-test: no $core_dir/src/root.zig after zig build --fetch" >&2; exit 1; }
+echo "rzig-test: zig-toolchain-core $core_hash"
 (cd "$here/.." && "$ZIG" test vendor.zig)
 # the tree's binary reader (runtime_manifest: verify-tree's closure
 # check and the glibc floor) and the host census (w18 G1, G3); its glibc
@@ -105,11 +123,11 @@ rm -rf "$gw"
 # every vendored config directory against the contract a config directory
 # meets, with build.zig's feature table and R version
 # (zigbuild/config/contract.zig). These three read the target table
-# (zigbuild/tools/rzig/targets.zig), which imports the vendored
-# zig-toolchain-core as the module zig_toolchain_core (wave 19 S11-D20;
-# in build.zig's build script build.zig.zon gives it, in rzig its
-# build.zig): here its root.zig, which exports the same `targets`
-core="-Mzig_toolchain_core=zigbuild/vendor/zig-toolchain-core/src/root.zig"
+# (zigbuild/tools/rzig/targets.zig), which imports zig-toolchain-core
+# as the module zig_toolchain_core (wave 19 S11-D20; in build.zig's
+# build script build.zig.zon gives it, in rzig its build.zig): here the
+# fetched release's root.zig, which exports the same `targets`
+core="-Mzig_toolchain_core=$core_dir/src/root.zig"
 (cd "$here/../../.." && "$ZIG" test --dep build -Mroot=zigbuild/config/contract.zig --dep zig_toolchain_core -Mbuild=build.zig "$core")
 # every place that writes the platform list out against the platform
 # table, with its recorded exceptions (zigbuild/tools/platforms.zig)

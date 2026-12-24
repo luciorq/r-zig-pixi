@@ -48,12 +48,21 @@ source:
   # them explicitly instead of relying on it.
   - path: ../build.zig
     target_directory: .
-  # build.zig.zon: its path dependency zig_toolchain_core (the vendored
-  # zigbuild/vendor/zig-toolchain-core, wave 19 S11-D20), whose build.zig
-  # the build script imports for the target table; without it beside
-  # build.zig, `zig build` has no such module
+  # build.zig.zon: its dependency zig_toolchain_core (wave 19 S11-D20),
+  # whose build.zig the build script imports for the target table; without
+  # it beside build.zig, `zig build` has no such module
   - path: ../build.zig.zon
     target_directory: .
+  # zig-toolchain-core's release, the tarball build.zig.zon names by url
+  # and hash, in zig-pkg/<hash>. The script's `zig build --system zig-pkg`
+  # and conda-stage's children (systemArgv) take it from there and never
+  # fetch. zig does not rehash a package it finds, so the sha256 here is
+  # the check that the bytes are the release's (a git tag can move). Keep
+  # the url, sha256 and directory in step with build.zig.zon (rzig-test
+  # checks the four manifests agree).
+  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
+    sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
+    target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
   - path: ../zigbuild
     target_directory: zigbuild
   # pkgconf's source, which the toolchain build compiles for
@@ -782,7 +791,9 @@ outputs:
       # and pkgconf too), the recommended packages and the licence texts,
       # each a child `zig build`. One line for every subdir: the build
       # env's zig starts it, with this step's cache in the work dir
-      # (conda-stage gives its children both of zig's caches there).
+      # (conda-stage gives its children both of zig's caches there);
+      # --system zig-pkg: build.zig.zon's packages from the source above,
+      # never fetched.
       # ZIG_BIN: the zig that builds R, upstream zig (scripts/conda-package.sh
       # fetches the sha256-pinned ziglang.org release; register M-17), a
       # secret: rattler-build gives the script a clean environment, so the
@@ -800,7 +811,7 @@ outputs:
       # secrets, so R took that and two builds of one commit differed
       # (register M-10).
       script:
-        content: zig build conda --cache-dir build/zig-cache/conda
+        content: zig build conda --cache-dir build/zig-cache/conda --system zig-pkg
         env:
           R_VERSION: ${{ version }}
         secrets:

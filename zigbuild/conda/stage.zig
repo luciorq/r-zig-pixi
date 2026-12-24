@@ -86,7 +86,8 @@ const Stage = struct {
 
     /// `argv` run with the stage's environment (or `env`); an error unless
     /// it exits 0.
-    fn run(s: *Stage, argv: []const []const u8, env: ?*const std.process.Environ.Map) Error!void {
+    fn run(s: *Stage, argv_in: []const []const u8, env: ?*const std.process.Environ.Map) Error!void {
+        const argv = try systemArgv(s.arena, argv_in, s.root);
         printCommand(argv);
         var child = std.process.spawn(s.io, .{ .argv = argv, .environ_map = env orelse &s.env }) catch |err|
             return fail("cannot run {s} ({t})", .{ argv[0], err });
@@ -102,6 +103,22 @@ const Stage = struct {
         return mem.trim(u8, r.stdout, " \r\n");
     }
 };
+
+/// A child `zig build` line with `--system <root>/zig-pkg` after `build`:
+/// zig takes build.zig.zon's packages (zig-toolchain-core) from the
+/// recipe's sha256-checked copy there and fetches nothing, so a package
+/// the recipe does not give stops the build ("package not found") where
+/// it would have gone to the network. Any other line is `argv`.
+fn systemArgv(a: mem.Allocator, argv: []const []const u8, root: []const u8) ![]const []const u8 {
+    if (argv.len < 2 or !mem.eql(u8, argv[1], "build")) return argv;
+    const out = try a.alloc([]const u8, argv.len + 2);
+    out[0] = argv[0];
+    out[1] = "build";
+    out[2] = "--system";
+    out[3] = try std.fmt.allocPrint(a, "{s}/zig-pkg", .{root});
+    @memcpy(out[4..], argv[2..]);
+    return out;
+}
 
 fn printCommand(argv: []const []const u8) void {
     std.debug.print("+", .{});
@@ -270,6 +287,13 @@ fn setEnvironment(s: *Stage) !void {
     const key = (try sha256File(s, s.zig))[0..16];
     try env.put("ZIG_GLOBAL_CACHE_DIR", try s.fmt("{s}/build/zig-cache/zig-{s}/global", .{ s.root, key }));
     try env.put("ZIG_LOCAL_CACHE_DIR", try s.fmt("{s}/build/zig-cache/zig-{s}/local", .{ s.root, key }));
+    // build.zig.zon's packages (zig-toolchain-core) for a `zig build`
+    // that a child starts itself: the recipe puts the release in the work
+    // dir's zig-pkg/, where the root build found it. The stage's own
+    // children also take `--system` there (systemArgv), which never
+    // fetches.
+    if (nonEmpty(env, "ZIG_LOCAL_PKG_DIR") == null)
+        try env.put("ZIG_LOCAL_PKG_DIR", try s.fmt("{s}/zig-pkg", .{s.root}));
 }
 
 /// <host prefix>/zig-libs/<triple>/bin when it holds xz, the first by name.
@@ -477,13 +501,14 @@ fn buildToolchain(s: *Stage) !void {
         if (st.kind != .directory) continue;
         try argv.append(s.arena, try s.fmt("-D{s}={s}", .{ name, dir }));
     }
+    const toolchain_argv = try systemArgv(s.arena, argv.items, s.root);
     // Up to three tries when zig's fetch of a build.zig.zon dependency
     // fails (a source the recipe did not pass), 30 s then 60 s apart; any
     // other failure, and a hash mismatch, ends the build at once.
     var attempt: u32 = 1;
     while (true) : (attempt += 1) {
-        printCommand(argv.items);
-        const r = try runWatched(s, argv.items);
+        printCommand(toolchain_argv);
+        const r = try runWatched(s, toolchain_argv);
         if (r.term.success()) return;
         if (attempt >= 3 or !r.fetch_failed or r.hash_mismatch)
             return fail("the toolchain build failed ({f})", .{fmtTerm(r.term)});
@@ -574,8 +599,8 @@ fn licences(s: *Stage, zig_version: []const u8) !void {
 
     const marker_path = try s.fmt("{s}/.complete", .{path.dirname(path.dirname(s.zig) orelse ".") orelse "."});
     const marker: ?[]const u8 = if (s.zig_from_env) cwd.readFileAlloc(s.io, marker_path, s.arena, .limited(1 << 20)) catch null else null;
-    const core = cwd.readFileAlloc(s.io, "zigbuild/vendor/zig-toolchain-core.txt", s.arena, .limited(1 << 20)) catch |err|
-        return fail("cannot read zigbuild/vendor/zig-toolchain-core.txt ({t})", .{err});
+    const core = cwd.readFileAlloc(s.io, "build.zig.zon", s.arena, .limited(1 << 20)) catch |err|
+        return fail("cannot read build.zig.zon ({t})", .{err});
     const text = try provenance(s.arena, .{
         .zig_version = zig_version,
         .zig_sha256 = try sha256File(s, s.zig),
@@ -685,12 +710,13 @@ const Provenance = struct {
     marker: ?[]const u8,
     /// the build env's zig package, <name>-<version>-<build>
     zig_package: []const u8,
-    /// zigbuild/vendor/zig-toolchain-core.txt
+    /// build.zig.zon, whose zig_toolchain_core entry names core's release
     core_record: []const u8,
 };
 
 /// PROVENANCE.txt: the zig that built R (register M-17) and the
-/// zig-toolchain-core release rzig vendors. No path and no time: the same
+/// zig-toolchain-core release rzig is built with (build.zig.zon's url and
+/// hash). No path and no time: the same
 /// text on every host.
 fn provenance(arena: mem.Allocator, p: Provenance) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
@@ -703,13 +729,25 @@ fn provenance(arena: mem.Allocator, p: Provenance) ![]const u8 {
             while (lines.next()) |line| try out.print(arena, "zig-{s}\n", .{mem.trimEnd(u8, line, "\r")});
         } else try out.appendSlice(arena, "zig-from: ZIG_BIN, with no fetch-zig.sh marker beside it\n");
     } else try out.print(arena, "zig-from: conda-forge {s}\n", .{p.zig_package});
-    var lines = mem.splitScalar(u8, p.core_record, '\n');
-    while (lines.next()) |raw| {
-        const line = mem.trimEnd(u8, raw, "\r");
-        if (mem.startsWith(u8, line, "tag: ") or mem.startsWith(u8, line, "tree-hash: "))
-            try out.print(arena, "zig-toolchain-core-{s}\n", .{line});
+    if (mem.indexOf(u8, p.core_record, ".zig_toolchain_core = .{")) |at| {
+        const entry = p.core_record[at..];
+        const end = mem.indexOf(u8, entry, "}") orelse entry.len;
+        for ([_][]const u8{ "url", "hash" }) |field| {
+            if (zonString(entry[0..end], field)) |value|
+                try out.print(arena, "zig-toolchain-core-{s}: {s}\n", .{ field, value });
+        }
     }
     return out.items;
+}
+
+/// The string after `.<field> = "` in one build.zig.zon entry.
+fn zonString(entry: []const u8, field: []const u8) ?[]const u8 {
+    var key_buf: [32]u8 = undefined;
+    const key = std.fmt.bufPrint(&key_buf, ".{s} = \"", .{field}) catch return null;
+    const at = mem.indexOf(u8, entry, key) orelse return null;
+    const rest = entry[at + key.len ..];
+    const end = mem.indexOfScalar(u8, rest, '"') orelse return null;
+    return rest[0..end];
 }
 
 const testing = std.testing;
@@ -718,33 +756,54 @@ test "provenance: upstream zig with a marker, ZIG_BIN without one, the env's zig
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const core = "name: zig-toolchain-core\ntag: v0.3.1\ncommit: abc\ntree-hash: 0123\n";
+    const core =
+        \\.{
+        \\    .dependencies = .{
+        \\        .zig_toolchain_core = .{
+        \\            .url = "https://example.org/core-v0.3.1.tar.gz",
+        \\            .hash = "zig_toolchain_core-0.3.1-AAAA",
+        \\        },
+        \\    },
+        \\}
+    ;
     try testing.expectEqualStrings(
         \\zig-version: 0.17.1
         \\zig-binary-sha256: aa
         \\zig-from: upstream (ziglang.org release, PyPI ziglang wheel)
         \\zig-url: https://example.org/ziglang.whl
         \\zig-sha256: bb
-        \\zig-toolchain-core-tag: v0.3.1
-        \\zig-toolchain-core-tree-hash: 0123
+        \\zig-toolchain-core-url: https://example.org/core-v0.3.1.tar.gz
+        \\zig-toolchain-core-hash: zig_toolchain_core-0.3.1-AAAA
         \\
     , try provenance(arena, .{ .zig_version = "0.17.1", .zig_sha256 = "aa", .from_env = true, .marker = "url: https://example.org/ziglang.whl\nsha256: bb\n", .zig_package = "zig-0.17.1-h1_0", .core_record = core }));
     try testing.expectEqualStrings(
         \\zig-version: 0.17.1
         \\zig-binary-sha256: aa
         \\zig-from: ZIG_BIN, with no fetch-zig.sh marker beside it
-        \\zig-toolchain-core-tag: v0.3.1
-        \\zig-toolchain-core-tree-hash: 0123
+        \\zig-toolchain-core-url: https://example.org/core-v0.3.1.tar.gz
+        \\zig-toolchain-core-hash: zig_toolchain_core-0.3.1-AAAA
         \\
     , try provenance(arena, .{ .zig_version = "0.17.1", .zig_sha256 = "aa", .from_env = true, .marker = "", .zig_package = "zig-0.17.1-h1_0", .core_record = core }));
     try testing.expectEqualStrings(
         \\zig-version: 0.17.1
         \\zig-binary-sha256: aa
         \\zig-from: conda-forge zig-0.17.1-h1_0
-        \\zig-toolchain-core-tag: v0.3.1
-        \\zig-toolchain-core-tree-hash: 0123
+        \\zig-toolchain-core-url: https://example.org/core-v0.3.1.tar.gz
+        \\zig-toolchain-core-hash: zig_toolchain_core-0.3.1-AAAA
         \\
     , try provenance(arena, .{ .zig_version = "0.17.1", .zig_sha256 = "aa", .from_env = false, .marker = "url: x\n", .zig_package = "zig-0.17.1-h1_0", .core_record = core }));
+}
+
+test "systemArgv: --system <root>/zig-pkg after build, nothing else changed" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const got = try systemArgv(a, &.{ "zig", "build", "--prefix", "/p" }, "/w");
+    const want = [_][]const u8{ "zig", "build", "--system", "/w/zig-pkg", "--prefix", "/p" };
+    try testing.expectEqual(want.len, got.len);
+    for (want, got) |w, g| try testing.expectEqualStrings(w, g);
+    const other = [_][]const u8{ "zig", "version" };
+    try testing.expectEqual(@as(usize, 2), (try systemArgv(a, &other, "/w")).len);
 }
 
 test "isFetchError: zig's build.zig.zon fetch report only" {

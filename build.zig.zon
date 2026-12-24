@@ -3,11 +3,19 @@
     .version = "0.0.0",
     .fingerprint = 0xe8d192d5c4624fd2,
     .minimum_zig_version = "0.17.0",
-    // the vendored zig-toolchain-core (zigbuild/vendor/zig-toolchain-core.txt):
-    // its build.zig exports the target table and the Emscripten values to
-    // this build script (zigbuild/tools/rzig/targets.zig, zigbuild/emscripten.zig)
+    // zig-toolchain-core's release, by url and hash: its build.zig exports
+    // the target table and the Emscripten values to this build script
+    // (zigbuild/tools/rzig/targets.zig, zigbuild/emscripten.zig), and its
+    // src/ gives rzig the shared rules and the shims. The same entry is in
+    // zigbuild/toolchain, zigbuild/tools/rzig and zigbuild/conda
+    // (rzig-test checks they agree). In development `zig build
+    // --fork=<core checkout>` takes a local core instead; a recipe build
+    // finds it offline through ZIG_LOCAL_PKG_DIR (recipe/recipe.yaml).
     .dependencies = .{
-        .zig_toolchain_core = .{ .path = "zigbuild/vendor/zig-toolchain-core" },
+        .zig_toolchain_core = .{
+            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz",
+            .hash = "zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "zigbuild" },
 }

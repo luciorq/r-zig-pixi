@@ -78,7 +78,7 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
     });
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
-    addCore(b, dir, mod);
+    addCore(b, mod);
     addPatcher(b, dir, mod);
     const exe = b.addExecutable(.{ .name = "rzig", .root_module = mod });
     var bin = exe.getEmittedBin();
@@ -134,13 +134,12 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
 /// baseline CPU, ReleaseSmall and stripped: no debug information, so no
 /// build path (C compiled for Windows carries CodeView's object-name
 /// record, the build machine's path, even at -g0; chore-release-11).
-/// zig-toolchain-core's setjmp shim in its vendored copy (the tag and
-/// tree hash beside it: zigbuild/vendor/zig-toolchain-core.txt), from
-/// rzig's directory.
-pub const setjmp_shim = "../../vendor/zig-toolchain-core/src/shim/setjmp.zig";
-/// zig-toolchain-core's finalization object for linux shared libraries
-/// (dso_fini.zig), in the same vendored copy, from rzig's directory.
-pub const dso_fini_shim = "../../vendor/zig-toolchain-core/src/shim/dso_fini.zig";
+/// zig-toolchain-core's release (build.zig.zon's zig_toolchain_core: the
+/// manifest of the project that runs this build names it by url and
+/// hash): a file of its source.
+pub fn core(b: *std.Build, sub_path: []const u8) std.Build.LazyPath {
+    return b.dependency("zig_toolchain_core", .{}).path(sub_path);
+}
 
 pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTarget) ?LinkObject {
     const t = target.result;
@@ -158,7 +157,7 @@ pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Reso
         std.debug.panic("rzig: link object target {s}: {t}", .{ triple, e });
     const resolved = b.resolveTargetQuery(query);
     const mod = b.createModule(.{
-        .root_source_file = dir.path(b, if (t.os.tag == .linux) dso_fini_shim else b.fmt("objects/{s}.zig", .{stem})),
+        .root_source_file = if (t.os.tag == .linux) core(b, "src/shim/dso_fini.zig") else dir.path(b, b.fmt("objects/{s}.zig", .{stem})),
         .target = resolved,
         .optimize = .ReleaseSmall,
         .strip = true,
@@ -166,9 +165,9 @@ pub fn linkObject(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Reso
         .pic = if (t.os.tag == .linux) true else null,
     });
     // x86_64 Windows: cfguard.o also carries zig-toolchain-core's setjmp
-    // shim (objects/cfguard.zig, register M-3), from the vendored release
+    // shim (objects/cfguard.zig, register M-3), from core's release
     if (t.os.tag == .windows and t.cpu.arch == .x86_64) mod.addImport("setjmp_shim", b.createModule(.{
-        .root_source_file = dir.path(b, setjmp_shim),
+        .root_source_file = core(b, "src/shim/setjmp.zig"),
         .target = resolved,
         .optimize = .ReleaseSmall,
         .strip = true,
@@ -217,14 +216,11 @@ fn addPatcher(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) vo
     mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = dir.path(b, "../../patcher/gnu.zig") });
 }
 
-/// The vendored zig-toolchain-core's root, beside setjmp_shim.
-pub const core_root = "../../vendor/zig-toolchain-core/src/root.zig";
-
-/// zig-toolchain-core (its vendored release, register S-2) as the module
+/// zig-toolchain-core (its release, register S-2) as the module
 /// `zig_toolchain_core`: the shared rules compiler.zig applies to every
 /// compile and link (compiler.sharedRules, Z-1).
-fn addCore(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) void {
-    mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = dir.path(b, core_root) });
+fn addCore(b: *std.Build, mod: *std.Build.Module) void {
+    mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = core(b, "src/root.zig") });
 }
 
 /// The marker object's name (compiler.zig's cxx_marker).
@@ -243,7 +239,7 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
     });
     mod.addOptions("build_options", options);
     addMachoExports(b, dir, mod);
-    addCore(b, dir, mod);
+    addCore(b, mod);
     addPatcher(b, dir, mod);
     // config.zig's tests read R's Windows Makeconf template as build.zig
     // installs it (its LOCAL_SOFT and R_TOOLS_SOFT lines)

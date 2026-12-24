@@ -1941,7 +1941,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // conda-forge zig's MinGW does not give an x86_64 link: the
         // shim rzig gives packages' links (register M-3, b18-shim)
         if (ctx.t.cpu == .x86_64) m.addObject(b.addObject(.{ .name = "setjmp_shim", .root_module = b.createModule(.{
-            .root_source_file = b.path("zigbuild/vendor/zig-toolchain-core/src/shim/setjmp.zig"),
+            .root_source_file = b.dependency("zig_toolchain_core", .{}).path("src/shim/setjmp.zig"),
             .target = m.resolved_target,
             .optimize = .ReleaseSmall,
         }) }));
