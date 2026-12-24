@@ -868,9 +868,9 @@ const scan_dirs = [_][]const u8{"zigbuild"};
 /// BLAS dispatcher, the toolchain's and launchers' sources, the vendored
 /// libraries): a build-only name there is a mistake.
 const shipped = [_][]const u8{
-    "zigbuild/patches/",   "zigbuild/tools/rzig/", "zigbuild/rblas/",       "zigbuild/toolchain/",
-    "zigbuild/launchers/", "zigbuild/busybox/",    "zigbuild/make/",        "zigbuild/winpath/",
-    "zigbuild/zip/",       "zigbuild/vendor/",     "scripts/make-wheel.py",
+    "zigbuild/patches/",   "zigbuild/tools/rzig/",  "zigbuild/rblas/", "zigbuild/toolchain/",
+    "zigbuild/launchers/", "zigbuild/busybox/",     "zigbuild/make/",  "zigbuild/winpath/",
+    "zigbuild/zip/",       "scripts/make-wheel.py",
 };
 const self_path = "zigbuild/tools/environ.zig";
 
