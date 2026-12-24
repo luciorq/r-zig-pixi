@@ -2216,6 +2216,7 @@ $ find a b -maxdepth 1 -name '[]x]'
 
 == sp: -name with backslash at the end
 $ find a -maxdepth 1 -name 'x\'
+~ unix -- a file name cannot end in a backslash, Windows' separator
 @ a/x\
 
 == sp: -name empty matches nothing
