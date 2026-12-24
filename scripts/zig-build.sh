@@ -65,7 +65,12 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # (zigbuild/toolchain/build.zig, installBase), after the build's vendor
 # step, on the tree as it ships. Nothing for the conda build, whose
 # packages keep their own.
-"$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase || exit 1
+# `--fork=<dir>` among this script's arguments (a local zig-toolchain-core
+# checkout in place of build.zig.zon's release) goes to the toolchain
+# build too, whose manifest names core as well.
+fork=()
+for a in "$@"; do case "$a" in --fork=*) fork+=("$a") ;; esac; done
+"$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase ${fork[@]+"${fork[@]}"} || exit 1
 
 # The conda build (conda-stage, zigbuild/conda/stage.zig, sets
 # R_ZIG_LINKED_RECORDS_DIR; Windows
@@ -77,5 +82,5 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # info/licenses (wave 17, D4). The standalone tree has them in
 # share/licenses already (the call above).
 if [ -n "${R_ZIG_LINKED_RECORDS_DIR:-}" ]; then
-  "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$R_ZIG_LINKED_RECORDS_DIR" "-Dprefix=$PREFIX" -Dbase -Dlinked-records
+  "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$R_ZIG_LINKED_RECORDS_DIR" "-Dprefix=$PREFIX" -Dbase -Dlinked-records ${fork[@]+"${fork[@]}"}
 fi
