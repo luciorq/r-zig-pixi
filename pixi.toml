@@ -351,7 +351,12 @@ flang-zig = { version = "==23.1.5", build-number = "==5" }
 # Build 7 (flang-pixi CI 50554064240): omp.h guards `match` with
 # push_macro/#undef/pop_macro, so Rinternals.h's `#define match
 # Rf_match` before omp.h no longer breaks -fopenmp C (cartogramR).
-flang-rt-zig = { version = "==23.1.5", build-number = "==7" }
+# Build 8 (flang-pixi feat/flang-rt-no-static-dtors): built with
+# -fno-c++-static-destructors on Apple. zig 0.17.1's Mach-O linker puts
+# ___dso_handle in __DATA, so dlclose skipped the image's __cxa_atexit
+# entries and R crashed at exit after dyn.unload of a Fortran package
+# (tweedie, rc 139); llvm-openmp 8's payload equals 7's.
+flang-rt-zig = { version = "==23.1.5", build-number = "==8" }
 # --- portable userland (extract tools; coreutils are per-target below) ---
 # No curl (2026-12-19, decision 2a): conda-forge's curl brought its libcurl,
 # OpenSSL, krb5 and libssh2 into every env, where the openssl R package's
@@ -527,7 +532,8 @@ tzdata = "*"
 # OMP Error #15 (runtime-capabilities RC-D11). recipe/recipe.yaml pins
 # the same, in host and in the packages' run dependencies.
 # Build 7: omp.h guards `match` (R's Rinternals.h macro), as flang-rt-zig's.
-llvm-openmp = { version = "==23.1.5", build = "zig_*_7" }
+# Build 8: the same files as 7, released with flang-rt-zig 8.
+llvm-openmp = { version = "==23.1.5", build = "zig_*_8" }
 # The fonts R's own devices draw sans, serif and mono in, on every OS
 # (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
 # (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
@@ -904,14 +910,17 @@ zig-mariadb-connector-c = { version = "*", build-number = ">=4" }  # RMariaDB, R
 zig-aom = "*"
 zig-brotli = "*"
 zig-bzip2 = "*"
+zig-c-ares = "*"
 zig-cmake = "*"
 zig-expat = "*"
 zig-fftw = "*"
 zig-glib = "*"
 zig-gpgme = "*"
+zig-grpc = "*"
 zig-hdf4 = "*"
 zig-hiredis = "*"
 zig-jq = "*"
+zig-lapack = "*"
 zig-lcms2 = "*"
 zig-libaec = "*"
 zig-libarchive = "*"

@@ -676,7 +676,7 @@ outputs:
         # three outputs, B28), which conda's default (libmamba) solver and
         # micromamba cannot parse.
         - flang-zig ==23.1.5 *_5
-        - flang-rt-zig ==23.1.5 *_7
+        - flang-rt-zig ==23.1.5 *_8
         - make >=4.4
         - pkg-config
         - if: linux
@@ -696,7 +696,7 @@ outputs:
         # Fortran runtime: linked into libR (statically for flang's
         # libflang_rt.runtime.a on every platform, see build.zig's
         # linkFortranRt), must be in host too; pinned as in build
-        - flang-rt-zig ==23.1.5 *_7
+        - flang-rt-zig ==23.1.5 *_8
         # one R (wave 17 unix, wave 18 Windows): libs-zig-pixi's static
         # zig-* archives (universe), as pixi.toml's r-libs feature;
         # build.zig links them by path into libR, internet, grDevices,
@@ -743,8 +743,9 @@ outputs:
         # win-arm64 libomp.dll breaks parallel regions with more than six
         # shared variables). Build 6: the first that runs beside another
         # OpenMP runtime in one process (runtime-capabilities RC-D11);
-        # build 7: omp.h guards `match` (Rinternals.h's macro).
-        - llvm-openmp ==23.1.5 zig_*_7
+        # build 7: omp.h guards `match` (Rinternals.h's macro); build 8:
+        # released with flang-rt-zig 8 (Apple exit fix), same files.
+        - llvm-openmp ==23.1.5 zig_*_8
         # libR on linux needs no C++ runtime with zig-libs (ICU on zig's
         # static libc++; build.zig linkCxxRuntime); libstdcxx and libgcc
         # stay for R_ZIG_ENV_LIBS=1 packages (rzig's libstdcxx.zig)
@@ -1468,7 +1469,7 @@ outputs:
         # nothing of ours runs lld-zig; flang-zig depends on its own build
         # of it (PHASE6 open point Q), so it is not named here.
         - flang-zig ==23.1.5 *_5
-        - flang-rt-zig ==23.1.5 *_7
+        - flang-rt-zig ==23.1.5 *_8
         # omp.h and libomp: r-zig-base already has them (B41's
         # exception); named here as B28 lists the group
         - llvm-openmp >=23.1.5 zig_*
