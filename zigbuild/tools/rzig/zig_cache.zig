@@ -27,6 +27,21 @@
 //! job: the others wait for its marker (`warm_dir`).
 //! What a link builds besides compiler_rt (libc stubs, libc++) is C and
 //! C++ through clang: the same on any CPU count.
+//!
+//! linux C++ links: zig's libc++, libc++abi and libunwind, which zig
+//! builds into the cache with debug info, also come from a fill of
+//! rzig's (`Warm.cxx`). Their DWARF names the working directory of the
+//! zig that built them (DW_AT_comp_dir), and zig's cache key does not
+//! hold it: every later link took the first link's directory, a package
+//! build directory, so the library depended on where and after what it
+//! was built (RcppParallel's libtbb.so.2 and libtbbmalloc_proxy.so.2,
+//! the only libraries of five packages that differed between two build
+//! paths on omega, 2026-12-25; a link with debug info keeps it, the core
+//! strips it from the others). The fill runs in `/`, the directory its
+//! DWARF then names on every machine, with all jobs: compiler_rt is
+//! filled single-job first, and libc++ is clang's C++. (Not zig's lib
+//! dir: build-lib panics there, "attempt to use null value", conda-forge
+//! zig 0.17.1 on omega.)
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
@@ -127,7 +142,18 @@ pub const Warm = struct {
     /// the last -mcpu=, null when there is none (zig's native CPU)
     cpu: ?[]const u8,
     kind: Kind,
+    /// linux: the link takes zig's libc++ (the file's head), filled too
+    cxx: bool = false,
 };
+
+/// A link of zig's libc++: zig c++ without -nostdlib, -nostdlib++ or
+/// -nodefaultlibs, or any -lc++ (`words` as for warmFor).
+fn takesLibcxx(words: []const []const u8) bool {
+    if (cmdline.anyWord(words, "-lc++")) return true;
+    if (words.len == 0 or !mem.eql(u8, words[0], "c++")) return false;
+    for ([_][]const u8{ "-nostdlib", "-nostdlib++", "-nodefaultlibs" }) |n| if (cmdline.anyWord(words, n)) return false;
+    return true;
+}
 
 /// The compiler_rt a zig cc command (`words`: zig's arguments after its
 /// own path, `cc` first) builds when it links; null for one that does
@@ -153,7 +179,7 @@ pub fn warmFor(ctx: *Ctx, words: []const []const u8) !?Warm {
             return null;
         }
     }
-    return .{ .target = t orelse return null, .cpu = cpu, .kind = kindOf(words) };
+    return .{ .target = t orelse return null, .cpu = cpu, .kind = kindOf(words), .cxx = ctx.target.os == .linux and takesLibcxx(words) };
 }
 
 /// An -m option that changes the CPU's features: -m<feature> and
@@ -167,11 +193,13 @@ fn cpuFeature(x: []const u8) bool {
 }
 
 /// `zig build-lib`'s arguments (after zig's own words) that fill `w`'s
-/// compiler_rt, writing `out` from `src`.
+/// compiler_rt, writing `out` from `src`; with `w.cxx` libc++ and all
+/// jobs (compiler_rt is in the cache then).
 pub fn buildLibArgs(ctx: *Ctx, w: Warm, src: []const u8, out: []const u8) ![]const []const u8 {
     var args: std.ArrayList([]const u8) = .empty;
     const a = ctx.arena;
-    try args.appendSlice(a, &.{ "build-lib", "-dynamic", "-lc", "-j1", "-target", w.target });
+    try args.appendSlice(a, if (w.cxx) &.{ "build-lib", "-dynamic", "-lc", "-lc++" } else &.{ "build-lib", "-dynamic", "-lc", "-j1" });
+    try args.appendSlice(a, &.{ "-target", w.target });
     if (w.cpu) |c| try args.append(a, try ctx.fmt("-mcpu={s}", .{c}));
     try args.appendSlice(a, w.kind.options());
     try args.appendSlice(a, &.{ try ctx.fmt("-femit-bin={s}", .{out}), src });
@@ -190,6 +218,7 @@ fn key(zig: []const []const u8, w: Warm) cache.Key {
     h.update(w.cpu orelse "(native)");
     h.update("\x00");
     h.update(@tagName(w.kind));
+    if (w.cxx) h.update("\x00c++");
     return cache.hexKey(h.finalResult());
 }
 
@@ -211,12 +240,22 @@ const stale_s = 30 * 60;
 /// itself.
 pub fn prewarm(ctx: *Ctx, zig: []const []const u8, words: []const []const u8, cache_dir: []const u8, trace: bool) void {
     prewarmWaiting(ctx, zig, words, cache_dir, trace, wait_ms) catch |err| {
-        if (trace) ctx.warn("note: zig cache: compiler_rt not filled single-job ({t}); the link builds it", .{err});
+        if (trace) ctx.warn("note: zig cache: compiler_rt or libc++ not filled by rzig ({t}); the link builds it", .{err});
     };
 }
 
 fn prewarmWaiting(ctx: *Ctx, zig: []const []const u8, words: []const []const u8, cache_dir: []const u8, trace: bool, max_ms: u64) !void {
     const w = (try warmFor(ctx, words)) orelse return;
+    // a libc++ fill after its compiler_rt's single-job one
+    if (w.cxx) {
+        var c = w;
+        c.cxx = false;
+        try warmOne(ctx, zig, c, cache_dir, trace, max_ms);
+    }
+    try warmOne(ctx, zig, w, cache_dir, trace, max_ms);
+}
+
+fn warmOne(ctx: *Ctx, zig: []const []const u8, w: Warm, cache_dir: []const u8, trace: bool, max_ms: u64) !void {
     const cwd = Io.Dir.cwd();
     const markers = try ctx.fmt("{s}/{s}", .{ cache_dir, warm_dir });
     try cwd.createDirPath(ctx.io, markers);
@@ -249,7 +288,8 @@ fn stale(ctx: *Ctx, lock: []const u8) bool {
     return age > stale_s;
 }
 
-/// The single-job build, in the lock's directory, then the marker.
+/// The single-job build, in the lock's directory (libc++'s: in `/`), then
+/// the marker.
 fn fill(ctx: *Ctx, zig: []const []const u8, w: Warm, cache_dir: []const u8, lock: []const u8, done: []const u8, trace: bool) !void {
     const cwd = Io.Dir.cwd();
     const src = try ctx.fmt("{s}/w.c", .{lock});
@@ -260,10 +300,11 @@ fn fill(ctx: *Ctx, zig: []const []const u8, w: Warm, cache_dir: []const u8, lock
     // the library's own objects there too, never in a .zig-cache that a
     // build.zig above the working directory would name
     try env.put("ZIG_LOCAL_CACHE_DIR", cache_dir);
-    if (trace) ctx.warn("zig cache: compiler_rt for {s} ({t}) single-job: {s}", .{ w.target, w.kind, try mem.join(ctx.arena, " ", argv) });
+    const run_in = if (w.cxx) "/" else lock;
+    if (trace) ctx.warn("zig cache: {s} for {s} ({t}) {s}: {s}", .{ if (w.cxx) "libc++" else "compiler_rt", w.target, w.kind, if (w.cxx) "in /" else "single-job", try mem.join(ctx.arena, " ", argv) });
     var child = try std.process.spawn(ctx.io, .{
         .argv = argv,
-        .cwd = .{ .path = lock },
+        .cwd = .{ .path = run_in },
         .environ_map = &env,
         .stdin = .ignore,
         .stdout = .ignore,
@@ -383,6 +424,25 @@ test "warmFor: links only, with R's target and CPU; none when build-lib could no
     }) |words| try testing.expectEqual(null, try warmFor(c, words));
 }
 
+test "warmFor: linux links of zig's libc++ fill it too; not with -nostdlib++, not on macOS" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const t: []const []const u8 = &.{ "-target", "x86_64-linux-gnu.2.17", "-O2", "-shared", "-o", "p.so", "a.o" };
+    try testing.expect((try warmFor(c, try mem.concat(c.arena, []const u8, &.{ &.{"c++"}, t }))).?.cxx);
+    try testing.expect((try warmFor(c, try mem.concat(c.arena, []const u8, &.{ &.{"cc"}, t, &.{"-lc++"} }))).?.cxx);
+    try testing.expect(!(try warmFor(c, try mem.concat(c.arena, []const u8, &.{ &.{"cc"}, t }))).?.cxx);
+    try testing.expect(!(try warmFor(c, try mem.concat(c.arena, []const u8, &.{ &.{ "c++", "-nostdlib++" }, t }))).?.cxx);
+    // a libc++ warm has a marker of its own
+    const w = (try warmFor(c, try mem.concat(c.arena, []const u8, &.{ &.{"c++"}, t }))).?;
+    var plain = w;
+    plain.cxx = false;
+    try testing.expect(!mem.eql(u8, &key(&.{"zig"}, w), &key(&.{"zig"}, plain)));
+    c.target.os = .macos;
+    try testing.expect(!(try warmFor(c, try mem.concat(c.arena, []const u8, &.{ &.{"c++"}, t }))).?.cxx);
+}
+
 test "buildLibArgs: the same target, CPU and kind, one job, libc, a shared library" {
     var f: testutil.Fixture = undefined;
     try f.init(.linux);
@@ -394,6 +454,11 @@ test "buildLibArgs: the same target, CPU and kind, one job, libc, a shared libra
     try expectArgs(
         &.{ "build-lib", "-dynamic", "-lc", "-j1", "-target", "x86_64-windows-gnu", "-OReleaseSmall", "-femit-bin=o", "s" },
         try buildLibArgs(&f.ctx, .{ .target = "x86_64-windows-gnu", .cpu = null, .kind = .small }, "s", "o"),
+    );
+    // libc++: all jobs
+    try expectArgs(
+        &.{ "build-lib", "-dynamic", "-lc", "-lc++", "-target", "x86_64-linux-gnu.2.17", "-mcpu=baseline", "-OReleaseFast", "-femit-bin=o", "s" },
+        try buildLibArgs(&f.ctx, .{ .target = "x86_64-linux-gnu.2.17", .cpu = "baseline", .kind = .fast, .cxx = true }, "s", "o"),
     );
     try expectArgs(&.{"-ODebug"}, Kind.debug.options());
     try expectArgs(&.{"-OReleaseFast"}, Kind.fast.options());
@@ -443,7 +508,7 @@ test "prewarm: one fill per kind and zig, its marker; a fill that fails leaves n
     try f.env.put("RZIG_FAKE_FAIL", "1");
     const debug_link: []const []const u8 = &.{ "cc", "-target", "x86_64-linux-gnu.2.17", "-o", "p", "a.o" };
     prewarm(c, &.{fake}, debug_link, zc, true);
-    try testing.expect(mem.find(u8, f.takeWarnings(), "not filled single-job (BuildLibFailed)") != null);
+    try testing.expect(mem.find(u8, f.takeWarnings(), "not filled by rzig (BuildLibFailed)") != null);
     _ = f.env.swapRemove("RZIG_FAKE_FAIL");
     prewarm(c, &.{fake}, debug_link, zc, false);
     const calls3 = try Io.Dir.cwd().readFileAlloc(c.io, log, c.arena, .limited(1 << 16));
@@ -460,4 +525,36 @@ test "prewarm: one fill per kind and zig, its marker; a fill that fails leaves n
     try prewarmWaiting(c, &.{fake}, fast_link, zc, false, 2 * poll_ms);
     const calls5 = try Io.Dir.cwd().readFileAlloc(c.io, log, c.arena, .limited(1 << 16));
     try testing.expectEqualStrings(calls4, calls5);
+}
+
+test "prewarm: a C++ link fills compiler_rt single-job, then libc++ in /, once" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest; // /bin/sh stand-in for zig
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const zc = f.path("zc");
+    const log = f.path("calls");
+    // a zig that records its directory too
+    const fake = f.path("zig");
+    try f.write("zig", f.fmt(
+        \\#!/bin/sh
+        \\echo "$PWD $*" >> '{s}'
+        \\for a; do case $a in -femit-bin=*) : > "${{a#-femit-bin=}}";; esac; done
+        \\
+    , .{log}), .fromMode(0o755));
+    const link: []const []const u8 = &.{ "c++", "-mcpu=baseline", "-target", "x86_64-linux-gnu.2.17", "-O2", "-shared", "-o", "p.so", "a.o" };
+    prewarm(c, &.{fake}, link, zc, false);
+    prewarm(c, &.{fake}, link, zc, false);
+    const calls = try Io.Dir.cwd().readFileAlloc(c.io, log, c.arena, .limited(1 << 16));
+    var lines = mem.splitScalar(u8, mem.trimEnd(u8, calls, "\n"), '\n');
+    const first = lines.next().?;
+    const second = lines.next().?;
+    try testing.expectEqual(null, lines.next());
+    try testing.expect(mem.find(u8, first, " build-lib -dynamic -lc -j1 -target x86_64-linux-gnu.2.17 -mcpu=baseline -OReleaseFast -femit-bin=") != null);
+    try testing.expect(mem.startsWith(u8, second, "/ build-lib -dynamic -lc -lc++ -target x86_64-linux-gnu.2.17 -mcpu=baseline -OReleaseFast -femit-bin="));
+    // a C link of the same kind after it: filled already
+    prewarm(c, &.{fake}, &.{ "cc", "-mcpu=baseline", "-target", "x86_64-linux-gnu.2.17", "-O2", "-shared", "-o", "q.so", "b.o" }, zc, false);
+    const calls2 = try Io.Dir.cwd().readFileAlloc(c.io, log, c.arena, .limited(1 << 16));
+    try testing.expectEqualStrings(calls, calls2);
 }

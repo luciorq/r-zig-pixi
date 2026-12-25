@@ -210,6 +210,9 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
             break;
         };
     }
+    // linux links: a run path into the package's directory as $ORIGIN's
+    // way to it (prefix_map.runPaths)
+    args = try prefix_map.runPaths(ctx, args);
     // zig-toolchain-core's shared rules, libs-zig-pixi's wrapper's too
     // (sharedRules): before the rest, so they see the caller's words
     args = try sharedRules(ctx, lang, args, em);

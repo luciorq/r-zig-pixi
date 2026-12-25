@@ -41,6 +41,15 @@
 //!
 //! flang has no such flag (feat-just-works F64 (6)): zig-fc's compiles
 //! get none, as `compiles` sees no C or C++ source there.
+//!
+//! linux links: a run path into the package's directory (`runPaths`)
+//! becomes $ORIGIN and the way from the output's directory to it. cmake
+//! writes its build tree as a run path into the libraries it links
+//! (RcppParallel's bundled libtbbmalloc_proxy.so.2:
+//! <package>/src/tbb/build-tbb/clang_..._relwithdebinfo, omega
+//! 2026-12-25), so the library named its build path. The relative form
+//! finds the same directory while the library stays where it was linked,
+//! and its own directory once installed beside the others.
 const std = @import("std");
 const builtin = @import("builtin");
 const mem = std.mem;
@@ -100,6 +109,93 @@ pub fn compiles(args: Args) bool {
         return true;
     }
     return false;
+}
+
+/// linux links under R CMD INSTALL or rzig build (R_PACKAGE_NAME set):
+/// each directory of a -Wl,-rpath list that is the package's directory
+/// or below it, as $ORIGIN[/<way from the output's directory>]. Other
+/// directories, other words and other OSes as they are.
+pub fn runPaths(ctx: *Ctx, args: Args) !Args {
+    if (ctx.target.os != .linux or ctx.getenv("R_PACKAGE_NAME") == null or cmdline.compileOnly(args)) return args;
+    for (args) |x| {
+        if (rpathList(x) != null) break;
+    } else return args;
+    const real = Io.Dir.cwd().realPathFileAlloc(ctx.io, ".", ctx.arena) catch return args;
+    return runPathsIn(ctx, args, real);
+}
+
+/// runPaths with `wd`, the working directory's real path.
+fn runPathsIn(ctx: *Ctx, args: Args, wd: []const u8) !Args {
+    const root = packageDir(ctx, wd) orelse return args;
+    const out_dir = try outputDir(ctx, args, wd);
+    const out = try ctx.arena.dupe([]const u8, args);
+    for (out) |*x| {
+        const at = rpathList(x.*) orelse continue;
+        var list: std.ArrayList(u8) = .empty;
+        var it = mem.splitScalar(u8, x.*[at..], ':');
+        var first = true;
+        while (it.next()) |d| {
+            if (!first) try list.append(ctx.arena, ':');
+            first = false;
+            try list.appendSlice(ctx.arena, (try originPath(ctx, d, root, out_dir)) orelse d);
+        }
+        x.* = try ctx.fmt("{s}{s}", .{ x.*[0..at], list.items });
+    }
+    return out;
+}
+
+/// Where a -Wl,-rpath word's list starts (-Wl,-rpath,<list>,
+/// -Wl,-rpath=<list>, the same with --rpath); null for any other word and
+/// for one with more linker words after a comma.
+fn rpathList(x: []const u8) ?usize {
+    for ([_][]const u8{ "-Wl,-rpath,", "-Wl,-rpath=", "-Wl,--rpath,", "-Wl,--rpath=" }) |p| {
+        if (!mem.startsWith(u8, x, p)) continue;
+        if (mem.findScalar(u8, x[p.len..], ',') != null) return null;
+        return p.len;
+    }
+    return null;
+}
+
+/// The real directory the link writes its output to: -o's, else the
+/// working directory's (a.out).
+fn outputDir(ctx: *Ctx, args: Args, wd: []const u8) ![]const u8 {
+    const i = cmdline.outputIndex(args) orelse return wd;
+    if (i + 1 >= args.len) return wd;
+    const o = args[i + 1];
+    const slash = mem.findScalarLast(u8, o, '/') orelse return wd;
+    const dir = if (slash == 0) "/" else o[0..slash];
+    const abs = if (dir[0] == '/') dir else try ctx.fmt("{s}/{s}", .{ wd, dir });
+    return Io.Dir.cwd().realPathFileAlloc(ctx.io, abs, ctx.arena) catch abs;
+}
+
+/// `dir` (as it resolves, when it exists) as $ORIGIN's way to it from
+/// `out_dir`, when it is `root` or below it; null otherwise.
+fn originPath(ctx: *Ctx, dir: []const u8, root: []const u8, out_dir: []const u8) !?[]const u8 {
+    if (dir.len == 0 or dir[0] != '/') return null;
+    const real = Io.Dir.cwd().realPathFileAlloc(ctx.io, dir, ctx.arena) catch dir;
+    const d = mem.trimEnd(u8, real, "/");
+    if (!mem.startsWith(u8, d, root) or (d.len > root.len and d[root.len] != '/')) return null;
+    const way = try relative(ctx, mem.trimEnd(u8, out_dir, "/"), d);
+    return if (way.len == 0) "$ORIGIN" else try ctx.fmt("$ORIGIN/{s}", .{way});
+}
+
+/// The way from the absolute directory `from` to the absolute directory
+/// `to`: `..` for each name of `from` below the two's common directory,
+/// then `to`'s names below it; "" for the same directory.
+fn relative(ctx: *Ctx, from: []const u8, to: []const u8) ![]const u8 {
+    var f = mem.tokenizeScalar(u8, from, '/');
+    var t = mem.tokenizeScalar(u8, to, '/');
+    var parts: std.ArrayList([]const u8) = .empty;
+    while (true) {
+        const a = f.peek();
+        const b = t.peek();
+        if (a == null or b == null or !mem.eql(u8, a.?, b.?)) break;
+        _ = f.next();
+        _ = t.next();
+    }
+    while (f.next()) |_| try parts.append(ctx.arena, "..");
+    while (t.next()) |n| try parts.append(ctx.arena, n);
+    return mem.join(ctx.arena, "/", parts.items);
 }
 
 /// isSource's extensions that clang does not preprocess.
@@ -309,6 +405,57 @@ test "maps: the package's directory, the nearest DESCRIPTION above the working d
     // a $PWD that is another directory adds nothing
     try f.env.put("PWD", f.path("other/src"));
     try testing.expectEqual(1, (try maps(c, wd)).len);
+}
+
+test "runPaths: a run path into the package's directory as $ORIGIN's way; others, other OSes and no R_PACKAGE_NAME as they are" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest; // absolute unix paths
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    try f.touch("pkg/DESCRIPTION");
+    try f.touch("pkg/src/tbb/build/rel/libtbbmalloc.so.2");
+    try f.touch("pkg/src/tbb/build/src/proxy/proxy.o");
+    try f.touch("env/lib/libz.so");
+    const wd = f.path("pkg/src/tbb/build/src/proxy");
+    const rel = f.path("pkg/src/tbb/build/rel");
+    const link: Args = &.{ "-shared", "-o", "../../rel/libtbbmalloc_proxy.so.2", "proxy.o", f.fmt("-Wl,-rpath,{s}:", .{rel}), f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")}) };
+    // the output's own directory: $ORIGIN; the list's empty entry and the
+    // environment's directory kept
+    try expectArgs(
+        &.{ "-shared", "-o", "../../rel/libtbbmalloc_proxy.so.2", "proxy.o", "-Wl,-rpath,$ORIGIN:", f.fmt("-Wl,-rpath,{s}", .{f.path("env/lib")}) },
+        try runPathsIn(c, link, wd),
+    );
+    // another directory of the package, from an output in the working
+    // directory; -Wl,-rpath= and a slash at the end
+    try expectArgs(
+        &.{ "-o", "t", "proxy.o", "-Wl,-rpath=$ORIGIN/../../rel", "-Wl,--rpath,$ORIGIN/../../../../..:/opt/x" },
+        try runPathsIn(c, &.{ "-o", "t", "proxy.o", f.fmt("-Wl,-rpath={s}/", .{rel}), f.fmt("-Wl,--rpath,{s}:/opt/x", .{f.path("pkg")}) }, wd),
+    );
+    // several linker words in one: as it is
+    const many: Args = &.{ "-o", "t", f.fmt("-Wl,-rpath,{s},-z,now", .{rel}) };
+    try expectArgs(many, try runPathsIn(c, many, wd));
+    // outside a package: as it is
+    try expectArgs(link, try runPathsIn(c, link, f.path("env/lib")));
+    // runPaths: not without R_PACKAGE_NAME, not on a compile, not on macOS
+    try expectArgs(link, try runPaths(c, link));
+    try f.env.put("R_PACKAGE_NAME", "RcppParallel");
+    const compile: Args = &.{ "-c", "a.c", f.fmt("-Wl,-rpath,{s}", .{rel}) };
+    try expectArgs(compile, try runPaths(c, compile));
+    c.target.os = .macos;
+    try expectArgs(link, try runPaths(c, link));
+}
+
+test "relative: the way between two absolute directories" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    try testing.expectEqualStrings("", try relative(c, "/a/b", "/a/b"));
+    try testing.expectEqualStrings("c/d", try relative(c, "/a/b", "/a/b/c/d"));
+    try testing.expectEqualStrings("../..", try relative(c, "/a/b/c/d", "/a/b"));
+    try testing.expectEqualStrings("../../x/y", try relative(c, "/a/b/c", "/a/x/y"));
+    try testing.expectEqualStrings("../bc", try relative(c, "/a/b", "/a/bc"));
 }
 
 test "maps: Windows: an environment's root without /Library" {
