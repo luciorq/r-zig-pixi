@@ -27,6 +27,8 @@ still lists as open, each with a change the user approved on
 | N-D4 | report | `(net)` in the table where `(!)` was, "Unexpected (!)" counts the others, a "Network (net): N, --strict allows L" count on the Targets line, a table of its own under "Network failures after their tries", and report.json's `network` column | the brief (2026-12-24) asks for the network rows in a section of their own; the gate reads the table row by row |
 | N-D5 | which silent end env.sh reruns | the watcher's child with a nonzero status and no child end line (its EXIT trap never ran), first run only, no signal forwarded by the watcher, not a death by HUP, INT, TERM or PIPE | set -e, `exit N` and any message a script prints run the EXIT trap, so a failure that printed its error is never rerun; RC-I33's record (`rc=1 how=killed ended=no`) is the shape left |
 | N-D6 | rerun's stdio | the watcher keeps the caller's stdin, stdout and stderr on fds of its own (bash's `{var}`, 10 and up) and gives them to the rerun's child; a fd the caller had closed is closed again in the child | the watcher had sent its own to /dev/null; a rerun of `zig="$(pixi run fetch-zig)"` must write to the same pipe |
+| N-D7 | reg-tests-1c: patch or rerun | a patch, 0031 (0030 is another session's) | the cause is the test's resolution, not the runner: a rerun only hides it; the patch changes a test file, nothing CRAN builds against |
+| N-D8 | how the check gets robust | R doubles from 50 (to at most 6400) until t1 is 0.1 s, about 6 ticks, and the factor run uses that R | keeps the check's meaning (t2/t1 < 30, the 600-850 regression still fails); skipping it below a few ticks would drop it on every fast machine |
 
 ## Findings
 
@@ -43,6 +45,9 @@ still lists as open, each with a change the user approved on
 - F3 (V) with stderr closed, bash opens the script on fd 2 (`bash
   x.sh 2>&-`: /proc/self/fd/2 is the script, plain bash too); env.sh's
   child, before and after this change, the same.
+- F4 (V) reg-tests-1c's str() runs: on omega (linux-64) replicate(50,
+  str(u)) takes 26 ms of CPU, the factor's 20 ms (ratio 0.8, not the
+  test comment's 5-10); 0.1 s is reached at R = 400 (t1 0.186 s).
 
 ## Tests
 
@@ -72,11 +77,21 @@ All on omega (linux-64), in a copy of this tree's tracked files.
   137. The records' end lines say runs=2 for the reruns.
   shellcheck 0.11.0: the same findings as before the change (11
   SC2034 for env.sh's exported names).
+- Patch 0031: `pixi run --locked fetch` applied the 27 patches of the
+  series (fetch.zig's patcher, no fuzz); `patch -p1 -F0` applies it to
+  the pristine file; reg-tests-1c.R run as tests/Makefile.common runs
+  it (`R --vanilla <`, LC_ALL=C, TZ=UTC) with a zig-built R 4.6.2 of
+  the same lock: exit 0 three times (R reached 400, 400 and 200). The
+  check under a simulated Windows timer (15.625 ms ticks floored to
+  0.01 s), 20 times each: the patched lines measured t1 0.10 to 0.21
+  s; the original lines 0.01 to 0.04 s. With 1/16 s ticks the
+  original read t1 0 (0.001) all 20 times, so any tick of t2 fails
+  it; the patched lines measured 0.12 to 0.18 s and passed.
 
 ## Not tested
 
-- Windows: env.sh's MSYS shape (how=killed), where the silent ends
-  happened (windows-11-arm); no Windows host was used.
+- Windows: env.sh's MSYS shape (how=killed) and patch 0031 on
+  windows-11-arm, where the failures were; no Windows host was used.
 - stress.yaml: no CI run; the workflow passes `--strict` and takes the
   default limit.
 - stress.R's `--conda` distribution: not run (the change is in the
