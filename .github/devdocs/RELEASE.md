@@ -136,6 +136,15 @@ excepted), and that every wheel says the same version.
    `run_constraints` line `- r-zig-slim ==${{ version }} *_N` in
    `recipe/recipe.yaml`: conda-package.sh stops otherwise.
 3. `pixi lock --check` passes; the lock's sha is in the release record.
+   The manifests of libraries on demand are the lock's: `pixi run
+   rzig-test` fails otherwise (zigbuild/tools/zig_libs_tables.zig's
+   check). After a relock that moves a zig-* package, write them again
+   from the repository's root, `zig run zigbuild/tools/zig_libs_tables.zig`
+   (it downloads the lock's zig-* packages into build/zig-libs-pkgs and
+   reads their file lists), and commit `zigbuild/libs/manifest-*.tsv`:
+   the release ships them as `R_HOME/etc/zig-libs-manifest.tsv`, so the
+   libraries a user's R fetches are the ones this release was tested
+   with (g36-libs-on-demand/PLAN.md).
 4. The publish preflight: disk space,
    lockfile, no gitignored recipe inputs. Hosted CI publishes through
    OIDC trusted publishing, so no token is needed there; a host that

@@ -1602,6 +1602,50 @@ on Windows on ARM). On macOS they do not: an osx-64 environment under
 Rosetta on an arm64 Mac is supported, and rzig names osx-64 as the
 target there.
 
+### Libraries on demand
+
+R's environment brings the zig-* libraries R itself links (zlib, curl,
+OpenSSL, libxml2, ICU, the cairo stack, ...). A package that needs
+another one (sf and terra: GDAL; arrow; magick; pdftools: poppler;
+ncdf4: netCDF; gert: libgit2; gmp; units: udunits2) gets it fetched
+before its `configure` runs, from a map that ships with R:
+
+- `R_HOME/etc/zig-libs-needs.tsv`: which zig-* packages (and tools,
+  such as cmake) an R package's build needs, made from build logs'
+  link lines. linux-64, both macOS and win-64 have one; on a platform
+  without a map (linux-aarch64, win-arm64) every package installs as
+  before.
+- `R_HOME/etc/zig-libs-manifest.tsv`: every zig-* package of the
+  release's lock with its file name, sha256 and dependencies, so each
+  release fetches exactly the libraries it was tested with.
+
+The install preflight (`R CMD INSTALL`, patch 0009, through rzig)
+looks the package up in the map, takes the zig-* packages and their
+dependencies that neither R's environment (nor `R_ZIG_EXTRA_ENV`'s) has,
+downloads each from the channel (universe), checks its sha256 and unpacks it into
+a per-user cache: `${XDG_CACHE_HOME:-~/.cache}/r-zig/zig-libs/<triple>`
+(Windows `%LOCALAPPDATA%\r-zig\zig-libs\<triple>`). rzig searches that
+directory right after R's own zig-libs, `R CMD` puts its `.pc` files
+there on `PKG_CONFIG_PATH`, and its `bin/` (cmake, nc-config) is first
+on `PATH` for that package's configure and build only. A second install
+finds the libraries in the cache; two installs at once share it (one
+fetches, the other waits). A fetch that fails stops the install with a
+line that names the zig-* package, instead of letting the package fall
+back to another library. A user `Makevars` or `R_ZIG_NO_PREFLIGHT=1`
+skips the preflight, and the fetch with it.
+
+```sh
+rzig libs need sf          # what the map says, and what would be fetched
+rzig libs want gdal        # fetch by package, pkg-config module or library
+rzig libs list             # what the cache holds; rzig libs dir: where
+```
+
+`R_ZIG_LIBS_FETCH=0` fetches nothing (the cache and the environments
+only); `R_ZIG_LIBS_CHANNEL` names another channel, or a directory with
+the channel's `<subdir>/<file>` layout (no network, or behind a proxy:
+zig's HTTP client cannot tunnel https through one). rzig is
+`R_HOME/bin/toolchain/rzig` (`rzig.exe` on Windows).
+
 ### zig-* libraries first, linux C++ with libc++, and R_ZIG_ENV_LIBS
 
 libs-zig-pixi's `zig-*` conda packages hold static libraries built with
