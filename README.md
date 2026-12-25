@@ -1686,6 +1686,8 @@ For users:
 | `R_ZIG_PKG_BUILDER` | `auto` (unset), `make` or `zig`: who builds a package's compiled code |
 | `R_ZIG_JOBS=<n>` | `rzig build`'s parallel jobs |
 | `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patches 0029 and 0032, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead) |
+| `R_ZIG_LIBS_FETCH=0` | fetch no zig-* library: a package the map says needs one that neither R's environment nor the cache has stops, naming it (libraries on demand, above) |
+| `R_ZIG_LIBS_CHANNEL=<url or dir>` | where the zig-* packages are fetched from: another channel's url, or a directory with the channel's `<subdir>/<file>` layout (offline, or behind a proxy) |
 | `R_ZIG_NO_PREFLIGHT=1` | skip the install preflight and the zig version check |
 | `R_ZIG_BLAS` | the BLAS provider (BLAS section) |
 | `R_ZIG_CA_BUNDLE` | the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`) |

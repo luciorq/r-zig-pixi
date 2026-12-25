@@ -84,6 +84,8 @@ pub const vars = [_]Var{
     .{ .name = "R_ZIG_PKG_BUILDER", .class = .user, .shown = "`R_ZIG_PKG_BUILDER`", .doc = "`auto` (unset), `make` or `zig`: who builds a package's compiled code" },
     .{ .name = "R_ZIG_JOBS", .class = .user, .shown = "`R_ZIG_JOBS=<n>`", .doc = "`rzig build`'s parallel jobs" },
     .{ .name = "R_ZIG_ALLOW_DOWNLOADS", .class = .user, .shown = "`R_ZIG_ALLOW_DOWNLOADS=1`", .doc = "let a package download a prebuilt library while it installs (patches 0029 and 0032, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead)" },
+    .{ .name = "R_ZIG_LIBS_FETCH", .class = .user, .shown = "`R_ZIG_LIBS_FETCH=0`", .doc = "fetch no zig-* library: a package the map says needs one that neither R's environment nor the cache has stops, naming it (libraries on demand, above)" },
+    .{ .name = "R_ZIG_LIBS_CHANNEL", .class = .user, .shown = "`R_ZIG_LIBS_CHANNEL=<url or dir>`", .doc = "where the zig-* packages are fetched from: another channel's url, or a directory with the channel's `<subdir>/<file>` layout (offline, or behind a proxy)" },
     .{ .name = "R_ZIG_NO_PREFLIGHT", .class = .user, .shown = "`R_ZIG_NO_PREFLIGHT=1`", .doc = "skip the install preflight and the zig version check" },
     .{ .name = "R_ZIG_BLAS", .class = .user, .shown = "`R_ZIG_BLAS`", .doc = "the BLAS provider (BLAS section)" },
     .{ .name = "R_ZIG_CA_BUNDLE", .class = .user, .shown = "`R_ZIG_CA_BUNDLE`", .doc = "the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`)" },
@@ -105,6 +107,8 @@ pub const vars = [_]Var{
     .{ .name = "R_ZIG_MACHO_BINDCHECK", .class = .debug, .shown = "`R_ZIG_MACHO_BINDCHECK=0`", .doc = "macOS: skip the bind check after a link" },
 
     .{ .name = "R_ZIG_LIBS", .class = .set, .doc = "etc/Rcmd_environ: the zig-libs directory of R's env, for rzig and pkg-config" },
+    .{ .name = "R_ZIG_LIBS_CACHE", .class = .set, .doc = "etc/Rcmd_environ: the zig-libs cache rzig fetches zig-* packages into (G36, libs.zig), for pkg-config" },
+    .{ .name = "R_ZIG_PACKAGE_PATH", .class = .set, .doc = "rzig to R CMD INSTALL (patch 0009): the zig-libs cache's bin, first on PATH for that package's configure and build" },
     .{ .name = "R_ZIG_CONFIGURE", .class = .set, .doc = "R CMD INSTALL (patch 0009) to rzig: whether a configure script runs" },
     .{ .name = "R_ZIG_C_STD", .class = .set, .doc = "R CMD INSTALL (patch 0009) to rzig: the package's C standard" },
     .{ .name = "R_ZIG_CMAKE_TOOLCHAIN_FILE", .class = .set, .doc = "value holder of CMAKE_TOOLCHAIN_FILE's default" },
@@ -253,6 +257,12 @@ pub const entries = [_]Entry{
     // Rcmd_environ's sh sets it (below).
     .{ .where = W, .form = .{ .note = "r-zig: libs-zig-pixi's zig-* static libraries (zig-libs), when installed." } },
     .{ .where = W, .form = .{ .set = .{ .name = "R_ZIG_LIBS", .value = "${R_HOME}/../../zig-libs/@triple@" } } },
+    // the zig-libs cache rzig fetches into (G36, libs.zig; cache.zig's
+    // root on Windows: XDG_CACHE_HOME, else LOCALAPPDATA), for pkgconf
+    // below; it may not exist yet when R CMD starts, and pkgconf skips a
+    // missing directory.
+    .{ .where = W, .form = .{ .note = "r-zig: the zig-libs cache, where rzig fetches the zig-* packages a package needs (libraries on demand)." } },
+    .{ .where = W, .form = .{ .set = .{ .name = "R_ZIG_LIBS_CACHE", .value = "${XDG_CACHE_HOME:-${LOCALAPPDATA}}/r-zig/zig-libs/@triple@", .quote = true } } },
     // PATH under Windows' R CMD: R's own installer line, which R's file
     // ships commented out with Rtools' directories (R_RTOOLS45_PATH),
     // with `tools_path` in Rtools' place, unless R_CUSTOM_TOOLS_PATH names
@@ -351,13 +361,13 @@ pub const entries = [_]Entry{
     .{ .where = W, .form = .{ .note = "r-zig: pkgconf's search path: zig-libs' .pc files first, always; then the" } },
     .{ .where = W, .form = .{ .note = "one set in the environment, else R's env's .pc files." } },
     .{ .where = W, .form = .{ .set = .{ .name = "R_ZIG_PKG_CONFIG_PATH", .value = "${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig" } } },
-    .{ .where = W, .form = .{ .set = .{ .name = "PKG_CONFIG_PATH", .value = "${R_ZIG_LIBS}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}", .quote = true } } },
+    .{ .where = W, .form = .{ .set = .{ .name = "PKG_CONFIG_PATH", .value = "${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}", .quote = true } } },
     // PKG_CONFIG_LIBDIR, searched after PKG_CONFIG_PATH: s2's Makevars.win
     // runs pkg-config with PKG_CONFIG_PATH set to its own tools/pkgconfig,
     // whose absl_s2.pc then finds zig-abseil's absl_*.pc there.
     .{ .where = W, .form = .{ .note = "r-zig: pkgconf's default path, unless set: zig-libs', then R's env's (what a" } },
     .{ .where = W, .form = .{ .note = "package that sets PKG_CONFIG_PATH itself still finds: s2's Makevars.win)." } },
-    .{ .where = W, .form = .{ .default = .{ .name = "PKG_CONFIG_LIBDIR", .helper = "R_ZIG_PKG_CONFIG_LIBDIR", .value = "${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}" } } },
+    .{ .where = W, .form = .{ .default = .{ .name = "PKG_CONFIG_LIBDIR", .helper = "R_ZIG_PKG_CONFIG_LIBDIR", .value = "${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}" } } },
     // R_TOOLS_SOFT: Makeconf.win has `R_TOOLS_SOFT ?= $(LOCAL_SOFT)`
     // (empty), so the environment's value wins, and sf, terra and
     // gdalraster copy $(R_TOOLS_SOFT)/share/gdal and share/proj, which
@@ -509,15 +519,31 @@ pub const entries = [_]Entry{
     // environment is build 15's plus R_ZIG_LIBS, exported always.
     .{ .where = UR, .form = .{ .note = "r-zig: R CMD's settings, sourced by bin/Rcmd after etc/Renviron for every R CMD (as Windows' Rcmd_environ); not plain R sessions." } },
     .{ .where = UR, .form = .{ .note = "zig-* static libraries (zig-libs) first, unless R_ZIG_ENV_LIBS is on (b16 T9, B16-D49)." } },
+    // The zig-libs cache (G36, libs.zig): cache.zig's root, the same
+    // rule (XDG_CACHE_HOME, else HOME/.cache, else ZIG_GLOBAL_CACHE_DIR;
+    // empty is unset), and its lib/pkgconfig right after R's own
+    // zig-libs', whether or not it exists yet: rzig fetches into it in
+    // the install preflight, after this file was read (pkgconf skips a
+    // missing directory).
+    .{ .where = UR, .form = .{ .note = "the zig-libs cache, where rzig fetches the zig-* packages a package needs (libraries on demand), right after them." } },
     .{ .where = UR, .form = .{ .sh =
     \\R_ZIG_LIBS="${R_HOME}/../../zig-libs/@triple@"
+    \\if test -n "${XDG_CACHE_HOME}"; then _rz_c="${XDG_CACHE_HOME}/r-zig"
+    \\elif test -n "${HOME}"; then _rz_c="${HOME}/.cache/r-zig"
+    \\elif test -n "${ZIG_GLOBAL_CACHE_DIR}"; then _rz_c="${ZIG_GLOBAL_CACHE_DIR}/r-zig"
+    \\else _rz_c=; fi
+    \\R_ZIG_LIBS_CACHE="${_rz_c:+${_rz_c}/zig-libs/@triple@}"
     \\_rz_on=
     \\for _rz_v in "${R_ZIG_ENV_LIBS}"; do
     \\  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac
     \\done
-    \\if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then
-    \\  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
-    \\  export PKG_CONFIG_PATH
+    \\if test -z "${_rz_on}"; then
+    \\  _rz_x="${R_ZIG_LIBS_CACHE:+${R_ZIG_LIBS_CACHE}/lib/pkgconfig}"
+    \\  test -d "${R_ZIG_LIBS}/lib/pkgconfig" && _rz_x="${R_ZIG_LIBS}/lib/pkgconfig${_rz_x:+:${_rz_x}}"
+    \\  if test -n "${_rz_x}"; then
+    \\    PKG_CONFIG_PATH="${_rz_x}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+    \\    export PKG_CONFIG_PATH
+    \\  fi
     \\fi
     \\
     } },
@@ -555,7 +581,7 @@ pub const entries = [_]Entry{
     .{ .where = UR, .form = .{ .sh =
     \\if test -z "${PKG_CONFIG_LIBDIR+x}"; then
     \\  _rz_x="${R_HOME}/../../lib/pkgconfig:${R_HOME}/../../share/pkgconfig${R_ZIG_EXTRA_ENV:+:${R_ZIG_EXTRA_ENV}/lib/pkgconfig:${R_ZIG_EXTRA_ENV}/share/pkgconfig}"
-    \\  test -n "${_rz_on}" || _rz_x="${R_ZIG_LIBS}/lib/pkgconfig${R_ZIG_EXTRA_ENV:+:${R_ZIG_EXTRA_ENV}/zig-libs/@triple@/lib/pkgconfig}:${_rz_x}"
+    \\  test -n "${_rz_on}" || _rz_x="${R_ZIG_LIBS}/lib/pkgconfig${R_ZIG_LIBS_CACHE:+:${R_ZIG_LIBS_CACHE}/lib/pkgconfig}${R_ZIG_EXTRA_ENV:+:${R_ZIG_EXTRA_ENV}/zig-libs/@triple@/lib/pkgconfig}:${_rz_x}"
     \\  PKG_CONFIG_LIBDIR="${_rz_x}"
     \\  export PKG_CONFIG_LIBDIR
     \\fi
@@ -596,8 +622,8 @@ pub const entries = [_]Entry{
     .{ .where = UR, .form = .{ .sh =
     \\_rz_x="${R_HOME}/@rcmd_tools@${R_ZIG_TOOLCHAIN_ENV:+:${R_ZIG_TOOLCHAIN_ENV}/lib/R/@rcmd_tools@}"
     \\case "${PATH}" in "${_rz_x}"|"${_rz_x}:"*) ;; *) PATH="${_rz_x}${PATH:+:${PATH}}"; export PATH ;; esac
-    \\unset _rz_on _rz_v _rz_x _rz_b _rz_t
-    \\export R_ZIG_LIBS
+    \\unset _rz_on _rz_v _rz_x _rz_b _rz_t _rz_c
+    \\export R_ZIG_LIBS R_ZIG_LIBS_CACHE
     \\
     } },
 

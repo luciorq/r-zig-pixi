@@ -523,8 +523,9 @@ if [ "$OS" = windows ]; then
     'R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe' \
     'R_ZIG_PKG_CONFIG_PATH=${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig' \
     "R_ZIG_LIBS=\${R_HOME}/../../zig-libs/$zl_triple" \
-    'PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}"' \
-    'R_ZIG_PKG_CONFIG_LIBDIR=${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}' \
+    "R_ZIG_LIBS_CACHE=\"\${XDG_CACHE_HOME:-\${LOCALAPPDATA}}/r-zig/zig-libs/$zl_triple\"" \
+    'PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}"' \
+    'R_ZIG_PKG_CONFIG_LIBDIR=${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}' \
     'PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR-${R_ZIG_PKG_CONFIG_LIBDIR}}"' \
     'R_TOOLS_SOFT="${R_TOOLS_SOFT-${R_ZIG_LIBS}}"' \
     'LOCAL_SOFT="${LOCAL_SOFT-${R_ZIG_LIBS}}"' \
@@ -535,6 +536,13 @@ if [ "$OS" = windows ]; then
     'CONFIG_SITE="${CONFIG_SITE-${R_ZIG_CONFIG_SITE}}"' 'PATH_SEPARATOR="${PATH_SEPARATOR-;}"'; do
     has_line "$TREE/$rh/etc/Rcmd_environ" "$l" || bad="$bad
   $rh/etc/Rcmd_environ lacks: $l"
+  done
+  # libraries on demand (G36): the manifest, and win-64's needs map
+  # (win-arm64 has none yet)
+  for f_ in zig-libs-manifest.tsv zig-libs-needs.tsv; do
+    [ "$PLAT" != win-64 ] && [ $f_ = zig-libs-needs.tsv ] && continue
+    [ -f "$TREE/$rh/etc/$f_" ] || bad="$bad
+  $rh/etc/$f_ is missing (libraries on demand, G36)"
   done
   # no variable of r-zig's whose unset value Renviron.c expands to "" in a
   # path (a bare ${R_ZIG_TOOLCHAIN_ENV} made /Library/usr/bin, a directory
@@ -599,8 +607,10 @@ else
   rz_for='for _rz_v in "${R_ZIG_ENV_LIBS}"; do'
   for l in "R_ZIG_LIBS=\"\${R_HOME}/../../zig-libs/$zl_triple\"" '_rz_on=' "$rz_for" \
     '  case "${_rz_v}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]) _rz_on=1 ;; esac' 'done' \
-    'if test -z "${_rz_on}" && test -d "${R_ZIG_LIBS}/lib/pkgconfig"; then' \
-    '  PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"' '  export PKG_CONFIG_PATH' \
+    "R_ZIG_LIBS_CACHE=\"\${_rz_c:+\${_rz_c}/zig-libs/$zl_triple}\"" \
+    'if test -n "${XDG_CACHE_HOME}"; then _rz_c="${XDG_CACHE_HOME}/r-zig"' \
+    '  test -d "${R_ZIG_LIBS}/lib/pkgconfig" && _rz_x="${R_ZIG_LIBS}/lib/pkgconfig${_rz_x:+:${_rz_x}}"' \
+    '    PKG_CONFIG_PATH="${_rz_x}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"' '    export PKG_CONFIG_PATH' \
     "_rz_x=\"\${R_ZIG_EXTRA_ENV:+\${R_ZIG_EXTRA_ENV}/zig-libs/$zl_triple/lib/pkgconfig}\"" \
     'if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then' \
     'if test -n "${_rz_on}" && test -x "${R_HOME}/bin/toolchain/rzig"; then' \
@@ -610,7 +620,7 @@ else
     '_rz_t="${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin"' \
     '    "") PATH="${_rz_b%:}" ;;' '    "${_rz_t}") PATH="${_rz_t}:${_rz_b%:}" ;;' \
     '    "${_rz_t}:"*) PATH="${_rz_t}:${_rz_b}${PATH#"${_rz_t}:"}" ;;' '    *) PATH="${_rz_b}${PATH}" ;;' \
-    'unset _rz_on _rz_v _rz_x _rz_b _rz_t' 'export R_ZIG_LIBS'; do
+    'unset _rz_on _rz_v _rz_x _rz_b _rz_t _rz_c' 'export R_ZIG_LIBS R_ZIG_LIBS_CACHE'; do
     has_line "$rce" "$l" || bad="$bad
   $rh/etc/Rcmd_environ lacks: $l"
   done
@@ -638,6 +648,27 @@ else
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
   [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_r:$rz_z/bin:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ gives R CMD '$rz_got'"
+  # the zig-libs cache (G36): cache.zig's rule, its .pc files right after
+  # R's own zig-libs', whether the directory exists yet or not; not under
+  # the switch; with no cache home none
+  rz_c="$rz_d/xdg/r-zig/zig-libs/$zl_triple"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc XDG_CACHE_HOME="$rz_d/xdg" HOME=/h "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS_CACHE|$PKG_CONFIG_PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_c|$rz_z/lib/pkgconfig:$rz_c/lib/pkgconfig:/pc" ] || bad="$bad
+  $rh/etc/Rcmd_environ with XDG_CACHE_HOME gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME=/R PATH=/p HOME=/h "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS_CACHE|$PKG_CONFIG_PATH"' sh "$rce")
+  [ "$rz_got" = "/h/.cache/r-zig/zig-libs/$zl_triple|/h/.cache/r-zig/zig-libs/$zl_triple/lib/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with HOME and no zig-libs of R's own gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME=/R PATH=/p ZIG_GLOBAL_CACHE_DIR=/z R_ZIG_ENV_LIBS=1 "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS_CACHE|${PKG_CONFIG_PATH-unset}"' sh "$rce")
+  [ "$rz_got" = "/z/r-zig/zig-libs/$zl_triple|unset" ] || bad="$bad
+  $rh/etc/Rcmd_environ with ZIG_GLOBAL_CACHE_DIR and R_ZIG_ENV_LIBS=1 gives R CMD '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p XDG_CACHE_HOME="$rz_d/xdg" "$rz_sh" -c '. "$1"; echo "$PKG_CONFIG_LIBDIR"' sh "$rce")
+  [ "$rz_got" = "$rz_z/lib/pkgconfig:$rz_c/lib/pkgconfig:$rz_d/lib/R/../../lib/pkgconfig:$rz_d/lib/R/../../share/pkgconfig" ] || bad="$bad
+  $rh/etc/Rcmd_environ with XDG_CACHE_HOME gives R CMD PKG_CONFIG_LIBDIR '$rz_got'"
+  for f_ in zig-libs-manifest.tsv zig-libs-needs.tsv; do
+    case "$PLAT:$f_" in linux-aarch64:zig-libs-needs.tsv) continue ;; esac
+    [ -f "$TREE/$rh/etc/$f_" ] || bad="$bad
+  $rh/etc/$f_ is missing (libraries on demand, G36)"
+  done
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=True "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|${PKG_CONFIG_PATH-unset}|$PATH"' sh "$rce")
   [ "$rz_got" = "$rz_z|unset|$rz_r:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with R_ZIG_ENV_LIBS=True gives R CMD '$rz_got'"

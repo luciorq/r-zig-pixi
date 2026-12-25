@@ -47,12 +47,21 @@ onoff.zig is the same rule). Four inputs differ from the hook's, and
 are recorded: CLINK_CPPFLAGS is set only after the preflight, the
 user-Makevars skip stays, and use_LTO and Windows' --debug are not
 passed [preflight-PF-7].
+Libraries on demand (G36): the check also fetches the zig-* libraries
+R_HOME/etc's map says the package needs into the zig-libs cache
+(rzig's libs.zig); a failed fetch exits 1 after a line naming the
+zig-* package, so the install stops with "this package cannot be
+built". Its stdout goes to a file (not intern = TRUE, under which 127
+is an error of R's own), and a line R_ZIG_PACKAGE_PATH=<dir> there
+(the cache's bin, for programs such as cmake or nc-config) is put
+first on PATH for this package's configure and build only, restored
+when do_install_source returns.
 feat-no-host-paths PLAN.md, phase T; feat-standalone-toolchain PLAN.md,
 B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 
 --- a/src/library/tools/R/install.R
 +++ b/src/library/tools/R/install.R
-@@ -1273,6 +1273,51 @@
+@@ -1273,6 +1273,70 @@
              }
  	}
  
@@ -86,8 +95,13 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 +            ## stdout, is not shown.
 +            Sys.setenv(R_ZIG_CONFIGURE = if (configure_runs) "1" else "0",
 +                       R_ZIG_C_STD = if (is.na(use_C)) "" else as.character(use_C))
-+            status <- suppressWarnings(system2(rzig, "--rzig-check=package", stdout = FALSE))
++            ## stdout to a file, not intern = TRUE (127 would be an error
++            ## there): its lines are read below
++            out_file <- tempfile("rzig-check")
++            status <- suppressWarnings(system2(rzig, "--rzig-check=package", stdout = out_file))
 +            Sys.unsetenv(c("R_ZIG_CONFIGURE", "R_ZIG_C_STD"))
++            out <- if (file.exists(out_file)) readLines(out_file, warn = FALSE) else character()
++            unlink(out_file)
 +            ## 127: a group is missing, and rzig named it above. Its stop
 +            ## gives either reason the package needs the toolchain, since
 +            ## an R-only package with a configure script stops here too
@@ -100,11 +114,25 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 +            }
 +            if (status != 0L)
 +                pkgerrmsg("this package cannot be built (see above)", pkg_name)
++            ## Libraries on demand (G36, rzig's libs.zig): when the check
++            ## fetched the zig-* libraries the package needs into the
++            ## zig-libs cache, or found them there, its line
++            ## R_ZIG_PACKAGE_PATH=<the cache's bin> puts their programs
++            ## (cmake, nc-config) first on PATH, for this package's
++            ## configure and build only.
++            zpath <- sub("^R_ZIG_PACKAGE_PATH=", "",
++                         grep("^R_ZIG_PACKAGE_PATH=", out, value = TRUE))
++            if (length(zpath)) {
++                old_path <- Sys.getenv("PATH")
++                on.exit(Sys.setenv(PATH = old_path), add = TRUE)
++                Sys.setenv(PATH = paste(c(zpath[1L], old_path),
++                                        collapse = .Platform$path.sep))
++            }
 +        }
          if (use_configure) {
              if (WINDOWS) {
                  if (file.exists(f <- "./configure.ucrt") ||
-@@ -2974,6 +3019,27 @@
+@@ -2974,6 +3038,27 @@
      res # probably a multiple of 256
  }
  

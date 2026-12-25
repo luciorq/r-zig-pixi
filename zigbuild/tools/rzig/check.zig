@@ -63,6 +63,15 @@
 //!                             the exit (the user's decision 3.1 a,
 //!                             2026-11-13: whether its build runs cmake is
 //!                             not known before it runs, so no stop).
+//!                             Then, all there, the zig-* libraries and
+//!                             tools R_HOME/etc's map says the package
+//!                             needs and neither R's environment nor the
+//!                             zig-libs cache has are fetched into the
+//!                             cache (libs.zig, G36): a failed fetch exits
+//!                             1 after a line naming the zig-* package; a
+//!                             package served from the cache gets a
+//!                             second stdout line, R_ZIG_PACKAGE_PATH=
+//!                             <the cache's bin/>, for its PATH.
 //!
 //! All there: one line on stdout, what it found, and exit 0. A tool
 //! missing: a line that says which, then its group's text (groups.zig), on
@@ -112,6 +121,7 @@ const libstdcxx = @import("libstdcxx.zig");
 const envlibs = @import("envlibs.zig");
 const pkgbuild = @import("pkgbuild.zig");
 const pkgplan = @import("pkgplan.zig");
+const libs = @import("libs.zig");
 
 pub const flag = "--rzig-check";
 
@@ -137,6 +147,11 @@ pub const Result = struct {
     code: u8,
     /// What it found, for stdout, when code is 0.
     line: []const u8 = "",
+    /// `=package`: the zig-libs cache's bin/ when the package's needs
+    /// came from the cache (libs.zig, G36), printed on stdout as one more
+    /// line, R_ZIG_PACKAGE_PATH=<dir>, which patch 0009 puts first on
+    /// PATH for that package's configure and build.
+    path: ?[]const u8 = null,
 };
 
 pub fn run(ctx: *Ctx, kind: Kind) !Result {
@@ -479,6 +494,12 @@ fn packageIn(ctx: *Ctx, r_home: []const u8, pkg_dir: []const u8) !Result {
     const res = try groupsFor(ctx, name, why, fortran, cxx);
     if (needs_make) try cmakeNote(ctx, name, pkg_dir);
     if (res.code != 0) return res;
+    // the zig-* libraries (and tools) the package's build needs, by
+    // R_HOME/etc's map: fetched into the zig-libs cache now, before its
+    // configure runs; a failed fetch stops, after a line that names the
+    // zig-* package (libs.zig, G36). A package not in the map: nothing.
+    const got = try libs.forPackage(ctx, r_home, name);
+    if (got.code != 0) return .{ .code = got.code };
     const tier: []const u8 = switch (d.tier) {
         .r_only => "no src/",
         .makevars => "tier 1 (rzig build)",
@@ -486,8 +507,8 @@ fn packageIn(ctx: *Ctx, r_home: []const u8, pkg_dir: []const u8) !Result {
         .make => "needs make",
     };
     const line = try ctx.fmt("package ok: {s} {s}", .{ name, tier });
-    if (needs_make) return .{ .code = 0, .line = try ctx.fmt("{s} ({s}); {s}", .{ line, why.?, res.line }) };
-    return .{ .code = 0, .line = try ctx.fmt("{s}; {s}", .{ line, res.line }) };
+    if (needs_make) return .{ .code = 0, .line = try ctx.fmt("{s} ({s}); {s}", .{ line, why.?, res.line }), .path = got.path };
+    return .{ .code = 0, .line = try ctx.fmt("{s}; {s}", .{ line, res.line }), .path = got.path };
 }
 
 /// The groups what `label` builds needs: the compilers (flang too when
