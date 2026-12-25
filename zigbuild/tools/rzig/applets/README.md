@@ -4,6 +4,19 @@ Small POSIX tools in Zig, one file each, that rzig runs under their own
 names, so that R's build tools need no shell, sed, awk, grep or
 coreutils from the host (unix) or from busybox (Windows). MIT, std only.
 
+Where they run in build 20 (`zigbuild/toolchain/kit.tsv`):
+
+- Windows: the build tools' `usr/bin` has rzig as `sh.exe` and
+  `bash.exe`, and r-zig's launcher under each of the other 80 names. The
+  launcher starts `sh.exe --rzig-applet NAME`. Inside the shell an
+  applet runs by its name in the shell's own process, without a file.
+- linux and macOS: no build installs rzig under these names. R and
+  package builds run the host's `/bin/sh` and POSIX tools there
+  (kit.tsv's `host` rows).
+- Every OS: `rzig --rzig-applet NAME [ARG]...` runs the applet NAME, and
+  rzig started under an applet's name (a copy or a link) runs that
+  applet. rzig's own names and `patch` come first.
+
 ## Rules
 
 1. **An applet is one function**: `pub fn run(ctx: *applet.Ctx, args:
@@ -54,7 +67,7 @@ coreutils from the host (unix) or from busybox (Windows). MIT, std only.
 | `g_<group>.zig` | a group's `entries` and a `test` block that imports its applets' files |
 | `e2e.zig` | scripts that chain applets (pipelines, here-documents, find -exec, sed -i, sort -o, cp -R): one expected output on every OS |
 | `table.zig` | the groups joined; `zig test table.zig` runs every test |
-| `main.zig` | the applets as a program of their own, for trying them |
+| `main.zig` | the applets as a program of their own, for trying them; and `runNamed`, the dispatch rzig's `main.zig` calls (`--rzig-applet NAME`, else the name the program was started by) |
 | `sh.zig`, `sh_*.zig` | the shell: `sh` is dash, `bash` is bash 5.3, one program under two names (the header of `sh.zig` is its design) |
 | `winpath.zig` | the Windows spellings: MSYS2 drive paths (`/c/x` is `C:/x`), the arguments of a native program, the names of the environment (pure functions, tested on every OS; the header says the rules) |
 | `exe_win.zig` | the tests of MSYS2's `.exe` rule (`prog` is `prog.exe` on Windows; the rule is `fsmode.exeFile`) and of paths past MAX_PATH: `testdata/exe_win.cases` and `testdata/longpath_win.cases` run through the shell on Windows (the `~ unix` cases pin that nothing changes elsewhere) |
@@ -71,6 +84,11 @@ id install join link ln ls md5sum mkdir mktemp mv nl nproc od paste printenv pri
 realpath rm rmdir sed seq sh sha1sum sha256sum sha384sum sha512sum sleep sort split stat sum tac
 tail tee test timeout touch tr true truncate tsort uname unexpand uniq unlink wc which whoami
 xargs yes `[`. A new applet is one file, one `entries` line in its group and a case file.
+It also needs its name in the `launcher` row of `zigbuild/toolchain/kit.tsv` (Windows' `usr/bin`):
+a test in rzig's `main.zig` fails when that row and the `applets` row do not hold every name of the
+table exactly once. Another test there fails when an applet has one of rzig's own tool or
+subcommand names, or the name `patch`. The main README's tool table is written from kit.tsv
+(`zig run zigbuild/toolchain/kit.zig -- readme`), and `pixi run toolchain-test` checks it.
 
 ## The shell's strict switch
 
@@ -102,6 +120,15 @@ the machine (dates, user names, sizes of directories), write the
 expectation by hand in the `.cases` after generating, with a comment,
 or test that function in a Zig `test` block instead.
 
+In the repository the applets' tests are part of rzig's unit tests (rzig's
+`main.zig` imports `applets/main.zig` and `applets/table.zig`). `pixi run
+rzig-test` runs them on this machine: it starts `zig build --build-file
+zigbuild/tools/rzig/build.zig test`. The repository's `zig build rzig-test`
+runs the same tests. CI runs `rzig-test` in every leg of
+`.github/workflows/build-r.yaml`. For a machine of another OS, the
+`test-bin` step of `zigbuild/tools/rzig/build.zig` installs the tests for
+`-Dtarget` as `bin/rzig-test`: copy that program there and run it.
+
 ## Tests on other OSes
 
 The `.cases` files hold what the reference tools printed on linux, and an
@@ -120,6 +147,10 @@ has holes on Windows: `Dir.setFilePermissions`, `Dir.setPermissions` and
 attribute, `File.setTimestamps` needs a handle opened for writing, and
 `Permissions.setReadOnly` does not compile; `fsmode.zig` has the
 replacements (`setMode`, `setPermsAt`, `setTimes`, `modeAt`, `winAttrs`).
+`mv d/. b` and `mv d/.. b` fail with "Device or resource busy" on every
+OS, Linux's answer and GNU mv's. macOS's rename(2) answers EINVAL there,
+which std takes for a caller's bug and panics on (`dotName` in
+`mv.zig`).
 Use `fsmode.joinPath` (not `std.fs.path.join`) to join a directory and a name
 that are shown to the user, and treat an empty path as "no such file":
 Windows' calls take "" as the current directory.
@@ -151,23 +182,27 @@ sets a file's times must use `fsmode.setTimes/setTimesAt`, never
 A case that runs `sh -c` (awk's `system`, pipes) gets the shell's table
 (`sh_testtab.zig`) on Windows, where there is no host sh.
 
-`gen NAME` rewrites `testdata/NAME.cases` from `NAME.in`; a case written by hand
-only in the `.cases` is lost. Where a `NAME.hand` file exists (dd, du, ls, readlink,
-realpath, stat, truncate) it holds those cases: append it to the generated `.cases`
+`gen NAME` rewrites `testdata/NAME.cases` from `NAME.in` (`gen`, the generator, is a
+development tool that is not in the repository); a case written by hand
+only in the `.cases` is lost. Where a `NAME.hand` file exists (bash_msg, dd, du, ls, readlink,
+realpath, stat, truncate; `mktemp.hand` exists too, but its cases are not in `mktemp.cases`)
+it holds those cases: append it to the generated `.cases`
 afterwards (ls.cases = generated + ls.hand; checked 2026-12-20: the generated part
 is byte-equal to the old one). For any other file, copy the `.cases` away first and
 `diff` after. `sh_win.cases` has no `.in` at all: never run `gen` for it.
 
 ## On Windows: what the applets do for scripts written for Rtools
 
-The shell and the tools stand in for Rtools' MSYS2 (and the project's former busybox-w32).
+The shell and the tools stand in for Rtools' MSYS2. Since build 20 they replace busybox-w32's shell
+and tools in the build tools' `usr/bin`; busybox-w32 stays there for tar, gzip, gunzip, zcat,
+uncompress, xz, unzip and patch (`zigbuild/toolchain/kit.tsv`).
 CRAN packages that install with Rtools must install here: where a rule below differs from
 MSYS2, it is in "Where we differ from MSYS2". Linux and macOS are not touched by any of it:
 `/c/x` is an ordinary path there, `prog` never means `prog.exe`, `uname -s` is the system's
 (Zig tests in `sh_exec.zig`, `exe_win.zig`, `winpath.zig` and `uname.zig` pin that).
 Where each rule lives: `winpath.zig` (pure functions, tested on every OS), `fsmode.zig` (the
 `.exe` rule and `\\?\` paths), `sh.zig`'s header ("Windows"), `testdata/sh_win.cases`,
-`exe_win.cases`, `longpath_win.cases` (run on the real machine through `xrun`).
+`exe_win.cases`, `longpath_win.cases` (their `~ windows` cases run only on a Windows machine, in rzig's unit tests).
 
 - **Drive paths.** `/c/dir` is `C:/dir` (any letter, upper-cased). The shell takes them for a
   command (`/c/Windows/System32/whoami.exe`), `cd`/`pushd` (`PWD` is then `C:/Windows`, the
@@ -208,6 +243,10 @@ Where each rule lives: `winpath.zig` (pure functions, tested on every OS), `fsmo
   characters (`fsmode.winPathW`), so `rm -Rf`, `chmod`, `touch`, `ln` work on a 300-character
   tree. `cd` there works in the shell; Windows starts no native program in a directory of 260
   characters or more, and the shell says so (status 126).
+- **Names Windows refuses.** A path with `*`, `?`, `<`, `>`, `"`, `|` or a control
+  character (past a `\\?\`, `\\.\` or `\??\` prefix) names no file. The access checks of `test`,
+  `find`, `which`, `env` and the shell's command search answer false, and an applet that opens
+  such a name says "No such file or directory" (`fsmode.winBadName`; std's access panics on it).
 - **Checksums**: the long options `--check --status --warn --binary --text --quiet --strict
   --ignore-missing --tag --zero` on all five names; a CR before the LF in a list ends the line.
 - **Messages.** Under the name `bash` the messages are bash 5.3's (`NAME: line N: ...`), under
@@ -250,7 +289,7 @@ Where each rule lives: `winpath.zig` (pure functions, tested on every OS), `fsmo
   command is read so (`applet.binName`): `test -x /usr/bin/find` and `cat /bin/sh` find no file,
   and a name that is no applet (`/usr/bin/cmd`) is not looked up along PATH.
 - **`dir/prog` is `dir/prog.exe`** (the extensions of PATHEXT) for the shell and for the
-  commands of `env`, `xargs`, `find -exec`, `timeout`, `nice`, `nohup`.
+  commands of `env`, `xargs`, `find -exec` and `timeout`.
 
 ### Where we differ from MSYS2, and why
 
@@ -278,12 +317,12 @@ Where each rule lives: `winpath.zig` (pure functions, tested on every OS), `fsmo
   unix, where the applets do too).
 - **The program under an applet's name** (a copy called `sh.exe`) starts itself again for a
   script that is a command as `PROGRAM --rzig-applet sh SCRIPT` (`main.zig`; `Ctx.self` holds the
-  two words), so that `sh.exe sh SCRIPT` is never read as the script `sh`. rzig's own dispatch
-  sets `Ctx.self` to its own words.
+  two words), so that `sh.exe sh SCRIPT` is never read as the script `sh`. rzig's dispatch
+  runs the same function (`runNamed`), so there `Ctx.self` is rzig's own path and the flag.
 - A checksum list with CR LF is accepted (MSYS2 fails with `a\r: FAILED open or read`).
 - `cp -l` and `cp -s` of a program succeed (MSYS2 refuses); `cp --parents` is not provided.
-- Of the device names only `/dev/null` is there (and `/dev/stdout`, `/dev/stderr` as a
-  redirection's target). `/dev/stdin`, `/dev/zero`, `/dev/urandom`, `/dev/fd/N`, `/dev/tty` and
+- Of the device names only `/dev/null` is there (and `/dev/stdin`, `/dev/stdout`, `/dev/stderr` as a
+  redirection's target). `/dev/stdin` as an operand, `/dev/zero`, `/dev/urandom`, `/dev/fd/N`, `/dev/tty` and
   `cp f /dev/null` work in MSYS2 and in busybox for Windows and not here. No shell script and no
   make file of CRAN's 5,751 compiled packages names one of them (scanned: the 424 Windows-only
   scripts and every `src/Makevars*`, `src/Makefile*`, `src/*.mk`).
@@ -293,14 +332,23 @@ Where each rule lives: `winpath.zig` (pure functions, tested on every OS), `fsmo
 
 ### Names the applets do not provide
 
-`tar`, `gzip`, `gunzip`, `zcat`, `uncompress`, `xz`, `unzip`, `patch`, `cygpath` and `make` stay with
-r-zig's other programs (the current Windows tools have them; the applets are 82 names).
-Not done on purpose: `cygpath` is r-zig's own small program beside the shell.
+`tar`, `gzip`, `gunzip`, `zcat`, `uncompress`, `xz`, `unzip`, `patch`, `cygpath` and `make` are not
+applets, on purpose (a test in rzig's `main.zig` holds it; the applets are 82 names). In Windows'
+`usr/bin` (`zigbuild/toolchain/kit.tsv`) the first eight names are r-zig's launcher, which starts
+busybox-w32 as `busybox.exe NAME`. `make` is GNU make. `cygpath` is r-zig's own small program beside
+the shell (`zigbuild/busybox/cygpath.zig`). On linux and macOS `patch` is rzig under that name
+(`zigbuild/tools/rzig/patch_applet.zig`), on `R CMD`'s PATH only.
 
 ## The checks before a release
 
-Nothing here runs a compiler on the machine that edits the files: `scripts/at DIR VERB` copies DIR
-to the build host. All of these must hold (measured 2026-12-20 on this tree, after the independent final check of the Windows round):
+The table is the record of the applets' own gates, measured 2026-12-20, after the independent final check
+of the Windows round and before the applets were joined to rzig. `at` in its commands is a development
+helper that is not in the repository: `at DIR VERB` copied the directory DIR to a build host and ran VERB
+there. The script sets of `corpus`, `corpus2`, `shcorpus`, `confhelp` and `shstrict` are not in the
+repository either. In the repository `pixi run rzig-test` runs the tests of the first row on this machine,
+and CI runs it on linux, macOS and Windows ("Tests" above). Tests were added after the measurement
+(`winBadName` in `fsmode.zig` and `dotName` in `mv.zig`, 2026-12-24), so the counts of the first three rows are not today's.
+All of these must hold:
 
 | check | command | result |
 |---|---|---|
@@ -315,5 +363,5 @@ to the build host. All of these must hold (measured 2026-12-20 on this tree, aft
 | the strict switch: `RZIG_SH_STRICT=1 sh -n` against `dash -n` | `at DIR build`, then `corpus` (1,768) and `shstrict` (2,028) | 0 differ |
 | size | `at DIR size` | ReleaseSmall stripped 1,553,784 bytes |
 
-In a `.cases` file `\n` is not an escape (only `\\ \t \r \0 \c \xHH` are, and `x\*N;`: the byte x N times, which the generator writes for a run of 100 or more and `scripts/rle.py` wrote into the files that were there): write `tr '\\n' ' '` for a newline in a script line; a bad escape is `BadCaseFile`, which fails the whole file's test. `xrun` returns the last 150 lines only: for a failure that scrolled out, run a small root file
+In a `.cases` file `\n` is not an escape (only `\\ \t \r \0 \c \xHH` are, and `x\*N;`: the byte x N times, which the generator writes for a run of 100 or more and a one-time script, not in the repository, wrote into the files that were there): write `tr '\\n' ' '` for a newline in a script line; a bad escape is `BadCaseFile`, which fails the whole file's test. `at`'s `xrun` returns the last 150 lines only: for a failure that scrolled out, run a small root file
 (`sh.zig`, `grep.zig`, `getconf.zig`...) and read the `casetest: FAILED line N: title` lines.

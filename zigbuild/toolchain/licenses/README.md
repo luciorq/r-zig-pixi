@@ -6,10 +6,17 @@ texts: each toolchain group directory in `LICENSES/<package>/`
 `share/licenses/<package>/` (Windows: `Library/share/licenses/`; the same
 build file's `-Dbase`, feat-standalone-toolchain B33 a, PHASE8). They come
 from the package's `info/licenses/`. A few packages ship none of the
-software's own: libgcc, libstdcxx and libfreetype6, whose libraries the
-linux R tree vendors, and libstdcxx-devel_linux-64 and
-libstdcxx-devel_linux-aarch64, whose C++ headers the linux compilers
-group copies into `R_HOME/bin/toolchain/libstdcxx` (feat-linux-libstdcxx).
+software's own. This directory holds the texts of five.
+libstdcxx-devel_linux-64 and libstdcxx-devel_linux-aarch64 are in use:
+the linux compilers group copies their C++ headers into
+`R_HOME/bin/toolchain/libstdcxx` (feat-linux-libstdcxx).
+libgcc and libstdcxx are for a linux R tree that vendors libgcc_s.so.1
+and libstdc++.so.6. libR links both only in a build without zig-libs
+(build.zig's linkCxxRuntime), and the vendor step then copies them into
+the tree. Every environment in pixi.toml that builds R has zig-libs, so
+its libR needs neither (scripts/verify-tree.sh checks it).
+libfreetype6 is unused: no environment in pixi.lock has the package,
+and R's cairo device links the static zig-freetype.
 For a package whose `info/licenses/` is missing, empty or holds only
 `recipe-scripts-license.txt` (conda-forge's BSD-3-Clause licence for a
 feedstock's recipe scripts, which every m2 package carries: build 14 on;
@@ -28,6 +35,10 @@ them from MSYS2's source archives. Build 15 builds every Windows build
 tool from source with zig (busybox-w32, GNU make, Info-ZIP zip, pkgconf;
 each directory's `LICENSES/` has its texts from its release tarball), so
 no m2 file ships and both are gone (b15 decision ND-D1 a, item ND-14).
+Since build 20 the shell and most tools in `usr/bin` are rzig's own
+applets (sh, bash, sed, awk, grep, find, coreutils; MIT,
+`LICENSES/r-zig/`). busybox-w32 stays for tar, gzip, gunzip, zcat,
+uncompress, xz, unzip and patch.
 The m2 packages' texts are in the repository's history (build 14).
 
 Each `<package>/` holds:
