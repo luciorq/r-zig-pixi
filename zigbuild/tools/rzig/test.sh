@@ -109,7 +109,7 @@ core_hash=$(printf '%s\n' "$want" | sed -n 's/^\.hash = "\(.*\)",$/\1/p')
 core_url=$(printf '%s\n' "$want" | sed -n 's/^\.url = "\(.*\)",$/\1/p')
 for r in recipe/recipe.yaml recipe/emscripten-wasm32/recipe.yaml; do
   recipe=$(tr -d '\r' < "$root/$r")
-  if ! grep -qxF "  - url: $core_url" <<< "$recipe" || ! grep -qxF "    target_directory: zig-pkg/$core_hash" <<< "$recipe" || ! grep -qF -- "--system zig-pkg" <<< "$recipe"; then
+  if ! grep -qxF "  - url: $core_url" <<< "$recipe" || ! grep -qxF "    target_directory: zig-pkg/$core_hash" <<< "$recipe" || ! grep -qE '^ *content: zig build conda .*--system zig-pkg( |$)' <<< "$recipe"; then
     echo "rzig-test: $r's zig-toolchain-core source is not build.zig.zon's url in zig-pkg/$core_hash, or its script lacks --system zig-pkg" >&2
     exit 1
   fi
