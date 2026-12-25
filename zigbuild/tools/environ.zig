@@ -373,7 +373,9 @@ pub const entries = [_]Entry{
     // gdalraster copy $(R_TOOLS_SOFT)/share/gdal and share/proj, which
     // zig-gdal and zig-proj ship. Without zig-* packages the directory
     // does not exist: pkgconf skips a missing directory, and R_TOOLS_SOFT
-    // was empty before.
+    // was empty before. A package whose zig-* libraries come from the
+    // zig-libs cache gets the cache instead, for its build only, while
+    // the value is still this default (rzig's libs.toolsSoft, patch 0009).
     .{ .where = W, .form = .{ .note = "r-zig: Makeconf's R_TOOLS_SOFT (?= LOCAL_SOFT), unless set: zig-libs" } },
     .{ .where = W, .form = .{ .note = "(sf, terra and gdalraster copy its share/gdal and share/proj)." } },
     .{ .where = W, .form = .{ .default = .{ .name = "R_TOOLS_SOFT", .value = "${R_ZIG_LIBS}" } } },

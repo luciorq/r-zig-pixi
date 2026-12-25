@@ -1627,7 +1627,10 @@ a per-user cache: `${XDG_CACHE_HOME:-~/.cache}/r-zig/zig-libs/<triple>`
 (Windows `%LOCALAPPDATA%\r-zig\zig-libs\<triple>`). rzig searches that
 directory right after R's own zig-libs, `R CMD` puts its `.pc` files
 there on `PKG_CONFIG_PATH`, and its `bin/` (cmake, nc-config) is first
-on `PATH` for that package's configure and build only. A second install
+on `PATH` for that package's configure and build only. On Windows the
+cache is also `R_TOOLS_SOFT` for such a package's build (sf, terra,
+gdalraster and udunits2 copy their data from `$(R_TOOLS_SOFT)/share`),
+unless you set `R_TOOLS_SOFT` yourself; `LOCAL_SOFT` stays. A second install
 finds the libraries in the cache; two installs at once share it (one
 fetches, the other waits). A fetch that fails stops the install with a
 line that names the zig-* package, instead of letting the package fall

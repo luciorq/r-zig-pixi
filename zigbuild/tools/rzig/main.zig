@@ -417,6 +417,7 @@ pub fn main(init: std.process.Init) !u8 {
             const r = try check.run(&ctx, k);
             if (r.code == 0) try printLine(io, .stdout(), ctx.name, r.line);
             if (r.code == 0) if (r.path) |p| stdio.writeAll(io, .stdout(), try ctx.fmt(libs.path_line ++ "{s}\n", .{p})) catch return 1;
+            if (r.code == 0) if (r.tools_soft) |p| stdio.writeAll(io, .stdout(), try ctx.fmt(libs.tools_soft_line ++ "{s}\n", .{p})) catch return 1;
             return r.code;
         }
     }

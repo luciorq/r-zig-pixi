@@ -1003,8 +1003,9 @@ fn ownRecord(b: *std.Build, io: std.Io, tc: []const u8, row: *const kit.Row, mem
 /// alone. rzig's build.zig is outside this build root, which cannot import
 /// it, so its module setup is repeated: main.zig with build_options'
 /// r_version and own_target (empty: native) and the macho_exports,
-/// zig_toolchain_core and patcher_gnu
-/// (zigbuild/patcher/gnu.zig, the patch applet's) modules. Its
+/// zig_toolchain_core, patcher_gnu (zigbuild/patcher/gnu.zig, the patch
+/// applet's) and download (zigbuild/tools/download.zig, the zig-libs
+/// cache's fetches, libs.zig, G36) modules. Its
 /// record is r-zig's own (`own`, ownRecord).
 fn installRzigNames(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]const u8, own: *const conda.Record, row: *const kit.Row, memo: *?std.Build.LazyPath) ![]const BuiltFile {
     if (memo.*) |bin| return installNames(b, row, own, "rzig.exe", bin, groupDir(b, tc, row));
@@ -1028,6 +1029,7 @@ fn installRzigNames(b: *std.Build, io: std.Io, tc: []const u8, r_version: ?[]con
     mod.addAnonymousImport("macho_exports", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../macho_exports.zig", .{rzig_dir})) });
     mod.addAnonymousImport("zig_toolchain_core", .{ .root_source_file = b.dependency("zig_toolchain_core", .{}).path("src/root.zig") });
     mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../../patcher/gnu.zig", .{rzig_dir})) });
+    mod.addAnonymousImport("download", .{ .root_source_file = b.graph.cwdRelativePath(b.fmt("{s}/../download.zig", .{rzig_dir})) });
     const bin = b.addExecutable(.{ .name = "rzig", .root_module = mod }).getEmittedBin();
     memo.* = bin;
     return installNames(b, row, own, "rzig.exe", bin, groupDir(b, tc, row));

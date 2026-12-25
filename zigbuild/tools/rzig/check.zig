@@ -71,7 +71,10 @@
 //!                             1 after a line naming the zig-* package; a
 //!                             package served from the cache gets a
 //!                             second stdout line, R_ZIG_PACKAGE_PATH=
-//!                             <the cache's bin/>, for its PATH.
+//!                             <the cache's bin/>, for its PATH, and on
+//!                             Windows, when its map row names a zig-*
+//!                             package the cache serves, a third,
+//!                             R_TOOLS_SOFT=<the cache> (libs.toolsSoft).
 //!
 //! All there: one line on stdout, what it found, and exit 0. A tool
 //! missing: a line that says which, then its group's text (groups.zig), on
@@ -152,6 +155,11 @@ pub const Result = struct {
     /// line, R_ZIG_PACKAGE_PATH=<dir>, which patch 0009 puts first on
     /// PATH for that package's configure and build.
     path: ?[]const u8 = null,
+    /// `=package`, Windows: the zig-libs cache, when the package's map row
+    /// names a zig-* package it serves (libs.toolsSoft), printed as one
+    /// more line, R_TOOLS_SOFT=<dir>, which patch 0009 sets for that
+    /// package's configure and build.
+    tools_soft: ?[]const u8 = null,
 };
 
 pub fn run(ctx: *Ctx, kind: Kind) !Result {
@@ -507,8 +515,8 @@ fn packageIn(ctx: *Ctx, r_home: []const u8, pkg_dir: []const u8) !Result {
         .make => "needs make",
     };
     const line = try ctx.fmt("package ok: {s} {s}", .{ name, tier });
-    if (needs_make) return .{ .code = 0, .line = try ctx.fmt("{s} ({s}); {s}", .{ line, why.?, res.line }), .path = got.path };
-    return .{ .code = 0, .line = try ctx.fmt("{s}; {s}", .{ line, res.line }), .path = got.path };
+    if (needs_make) return .{ .code = 0, .line = try ctx.fmt("{s} ({s}); {s}", .{ line, why.?, res.line }), .path = got.path, .tools_soft = got.tools_soft };
+    return .{ .code = 0, .line = try ctx.fmt("{s}; {s}", .{ line, res.line }), .path = got.path, .tools_soft = got.tools_soft };
 }
 
 /// The groups what `label` builds needs: the compilers (flang too when

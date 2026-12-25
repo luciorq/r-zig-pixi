@@ -64,6 +64,7 @@ const target = @import("target.zig");
 const find_zig = @import("find_zig.zig");
 const download = @import("download");
 const tables_mod = @import("libs_tables.zig");
+const windows = @import("windows.zig");
 
 pub const manifest_file = "zig-libs-manifest.tsv";
 pub const needs_file = "zig-libs-needs.tsv";
@@ -72,6 +73,11 @@ pub const channel_var = "R_ZIG_LIBS_CHANNEL";
 /// The stdout line of the install preflight (check.zig, patch 0009): the
 /// cache's bin/, first on PATH for this package's configure and build.
 pub const path_line = "R_ZIG_PACKAGE_PATH=";
+/// Windows: the stdout line of the install preflight that names the cache
+/// as Makeconf's R_TOOLS_SOFT for this package's configure and build
+/// (patch 0009), when the map row names a zig-* package the cache serves
+/// (`toolsSoft`).
+pub const tools_soft_line = "R_TOOLS_SOFT=";
 
 // ---------------------------------------------------------------------------
 // the tables (libs_tables.zig)
@@ -422,7 +428,29 @@ pub const ForPackage = struct {
     code: u8 = 0,
     /// the cache's bin/, for this package's PATH (`path_line`)
     path: ?[]const u8 = null,
+    /// Windows: the cache, for this package's R_TOOLS_SOFT
+    /// (`tools_soft_line`, `toolsSoft`)
+    tools_soft: ?[]const u8 = null,
 };
+
+/// Windows: the cache `prefix` (with `/`) as Makeconf's R_TOOLS_SOFT for
+/// a package whose map row names a zig-* package the cache serves (G36,
+/// just-works F117). Packages copy $(R_TOOLS_SOFT)/share/gdal, share/proj
+/// or share/udunits (sf, terra, gdalraster, udunits2, PROJ: some of them
+/// unquoted, so `/`), and Rcmd_environ defaults R_TOOLS_SOFT to R's own
+/// zig-libs, which then has no such directory. A value the user set is
+/// kept: R CMD has read Rcmd_environ by now, so the cache takes its place
+/// only when it is unset, empty or R_ZIG_LIBS (`windows.samePath`: case,
+/// `/` or `\`). LOCAL_SOFT stays. null on other OSes, where Makeconf has
+/// no R_TOOLS_SOFT.
+pub fn toolsSoft(ctx: *Ctx, prefix: []const u8) !?[]const u8 {
+    if (ctx.target.os != .windows) return null;
+    if (ctx.getenv("R_TOOLS_SOFT")) |cur| {
+        const own = ctx.getenv("R_ZIG_LIBS") orelse return null;
+        if (!try windows.samePath(ctx, cur, own)) return null;
+    }
+    return try mem.replaceOwned(u8, ctx.arena, prefix, "\\", "/");
+}
 
 /// The install preflight's step (check.zig, `--rzig-check=package`): what
 /// the map says `pkg` needs, fetched into the cache unless another
@@ -469,7 +497,20 @@ pub fn forPackage(ctx: *Ctx, r_home: []const u8, pkg: []const u8) !ForPackage {
     }
     if (p.from_cache.len == 0) return .{};
     const bin = try ctx.fmt("{s}/bin", .{prefix});
-    return .{ .path = if (ctx.isDir(bin)) bin else null };
+    // R_TOOLS_SOFT: when the row's own libraries (not only their depends
+    // or a tool) come from the cache, fetched now or before
+    const row_cached = for (need.libs) |l| {
+        if (inList(p.from_cache, l)) break true;
+    } else false;
+    return .{
+        .path = if (ctx.isDir(bin)) bin else null,
+        .tools_soft = if (row_cached) try toolsSoft(ctx, prefix) else null,
+    };
+}
+
+fn inList(list: []const []const u8, x: []const u8) bool {
+    for (list) |y| if (mem.eql(u8, x, y)) return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -667,6 +708,7 @@ test "forPackage: fetch from a directory channel, the closure, the record; again
     const got = try forPackage(&f.ctx, r, "pa");
     try testing.expectEqual(@as(u8, 0), got.code);
     try testing.expect(got.path == null); // no bin/ yet
+    try testing.expect(got.tools_soft == null); // linux: no R_TOOLS_SOFT
     for ([_][]const u8{ "lib/liba.a", "lib/libb.a", "lib/pkgconfig/a.pc", "include/a.h" }) |x| try testing.expect(f.ctx.isFile(f.fmt("{s}/{s}", .{ prefix, x })));
     const rec = try Io.Dir.cwd().readFileAlloc(testing.io, f.fmt("{s}/.rzlibs/zig-a.rec", .{prefix}), f.ctx.arena, .unlimited);
     try testing.expect(mem.startsWith(u8, rec, f.fmt("zig-a-1.0-zig_x_1.conda\t{s}\n", .{ch.shas[0]})));
@@ -719,6 +761,69 @@ test "forPackage: a package another zig-libs directory has is not fetched; a wro
     try testing.expect(mem.find(u8, w, "pb needs zig-b, which could not be fetched") != null);
     try testing.expect(!f.ctx.isFile(f.fmt("{s}/lib/libb.a", .{prefix})));
     try testing.expect(!f.ctx.isFile(f.fmt("{s}/.rzlibs/zig-b.rec", .{prefix})));
+}
+
+test "forPackage on Windows: R_TOOLS_SOFT names the cache for a row it serves, fetched or not; a user's value kept; not for a row of depends or tools only" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    f.ctx.target.arch = .x86_64;
+    _ = try TestChannel.make(&f, test_needs);
+    const r = f.path("R");
+    const prefix = f.path("cache/r-zig/zig-libs/x86_64-windows-gnu");
+    // Rcmd_environ's default: R_TOOLS_SOFT is R_ZIG_LIBS
+    try f.env.put("R_ZIG_LIBS", "C:/R/lib/R/../../zig-libs/x86_64-windows-gnu");
+    try f.env.put("R_TOOLS_SOFT", "C:/R/lib/R/../../zig-libs/x86_64-windows-gnu");
+    const got = try forPackage(&f.ctx, r, "pa");
+    try testing.expectEqual(@as(u8, 0), got.code);
+    try testing.expectEqualStrings(prefix, got.tools_soft.?);
+    try testing.expect(f.ctx.isFile(f.fmt("{s}/lib/liba.a", .{prefix})));
+    try testing.expect(mem.find(u8, f.takeWarnings(), "pa: fetched 2 zig-* packages") != null);
+    // again, nothing to fetch (the cache has it): the same line
+    const again = try forPackage(&f.ctx, r, "pa");
+    try testing.expectEqualStrings("", f.takeWarnings());
+    try testing.expectEqualStrings(prefix, again.tools_soft.?);
+    // a row of tools only: the cache's bin/, no R_TOOLS_SOFT
+    const pt = try forPackage(&f.ctx, r, "pt");
+    try testing.expectEqualStrings(f.fmt("{s}/bin", .{prefix}), pt.path.?);
+    try testing.expect(pt.tools_soft == null);
+    // a value the user set: kept (no line)
+    try f.env.put("R_TOOLS_SOFT", "D:/mysoft");
+    const mine = try forPackage(&f.ctx, r, "pa");
+    try testing.expectEqual(@as(u8, 0), mine.code);
+    try testing.expect(mine.tools_soft == null);
+    // R's own zig-libs has the row's package: nothing from the cache for
+    // it, no line, even though its depend comes from the cache
+    try f.env.put("R_TOOLS_SOFT", "C:/R/lib/R/../../zig-libs/x86_64-windows-gnu");
+    f.ctx.self_exe = f.path("env/Library/lib/R/bin/toolchain/gcc.exe");
+    try f.touch("env/Library/zig-libs/x86_64-windows-gnu/lib/liba.a");
+    try f.touch("env/Library/zig-libs/x86_64-windows-gnu/lib/pkgconfig/a.pc");
+    try testing.expect((try forPackage(&f.ctx, r, "pa")).tools_soft == null);
+}
+
+test "toolsSoft: unset, empty or R_ZIG_LIBS in any spelling is replaced, with `/`; a user's value is not; never on linux" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    const cache_dir = "C:\\Users\\me\\AppData\\Local/r-zig/zig-libs/x86_64-windows-gnu";
+    const want = "C:/Users/me/AppData/Local/r-zig/zig-libs/x86_64-windows-gnu";
+    try testing.expectEqualStrings(want, (try toolsSoft(&f.ctx, cache_dir)).?);
+    try f.env.put("R_TOOLS_SOFT", "");
+    try testing.expectEqualStrings(want, (try toolsSoft(&f.ctx, cache_dir)).?);
+    try f.env.put("R_ZIG_LIBS", "C:/pixi/env/Library/lib/R/../../zig-libs/x86_64-windows-gnu");
+    try f.env.put("R_TOOLS_SOFT", "c:\\PIXI\\env\\Library\\zig-libs\\x86_64-windows-gnu\\");
+    try testing.expectEqualStrings(want, (try toolsSoft(&f.ctx, cache_dir)).?);
+    // the user's tree: kept
+    try f.env.put("R_TOOLS_SOFT", "C:/rtools45/x86_64-w64-mingw32.static.posix");
+    try testing.expect(try toolsSoft(&f.ctx, cache_dir) == null);
+    // set, and no R_ZIG_LIBS to compare with: the user's
+    _ = f.env.swapRemove("R_ZIG_LIBS");
+    try f.env.put("R_TOOLS_SOFT", "C:/pixi/env/Library/zig-libs/x86_64-windows-gnu");
+    try testing.expect(try toolsSoft(&f.ctx, cache_dir) == null);
+    // linux and macOS: Makeconf has no R_TOOLS_SOFT
+    _ = f.env.swapRemove("R_TOOLS_SOFT");
+    f.ctx.target.os = .linux;
+    try testing.expect(try toolsSoft(&f.ctx, "/home/me/.cache/r-zig/zig-libs/x86_64-linux-gnu") == null);
 }
 
 test "the cache: a newer build replaces the old one's files; the lock is exclusive" {

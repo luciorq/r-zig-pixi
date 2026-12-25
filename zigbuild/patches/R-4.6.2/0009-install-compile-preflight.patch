@@ -55,13 +55,18 @@ built". Its stdout goes to a file (not intern = TRUE, under which 127
 is an error of R's own), and a line R_ZIG_PACKAGE_PATH=<dir> there
 (the cache's bin, for programs such as cmake or nc-config) is put
 first on PATH for this package's configure and build only, restored
-when do_install_source returns.
+when do_install_source returns. On Windows a line R_TOOLS_SOFT=<dir>
+(the cache, when the package's map row names a zig-* package the cache
+serves and R_TOOLS_SOFT is unset or still R's own zig-libs) sets
+R_TOOLS_SOFT the same way: sf, terra and udunits2 copy
+$(R_TOOLS_SOFT)/share/gdal, share/proj and share/udunits (just-works
+F117).
 feat-no-host-paths PLAN.md, phase T; feat-standalone-toolchain PLAN.md,
 B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 
 --- a/src/library/tools/R/install.R
 +++ b/src/library/tools/R/install.R
-@@ -1273,6 +1273,70 @@
+@@ -1273,6 +1273,84 @@
              }
  	}
  
@@ -128,11 +133,25 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 +                Sys.setenv(PATH = paste(c(zpath[1L], old_path),
 +                                        collapse = .Platform$path.sep))
 +            }
++            ## Windows: a line R_TOOLS_SOFT=<the cache> when the package's
++            ## map row names a zig-* package the cache serves (rzig's
++            ## libs.toolsSoft, only when R_TOOLS_SOFT is unset or still
++            ## Rcmd_environ's R_ZIG_LIBS), for this package's configure
++            ## and build only: sf, terra and udunits2 copy
++            ## $(R_TOOLS_SOFT)/share/gdal, share/proj, share/udunits.
++            tsoft <- sub("^R_TOOLS_SOFT=", "",
++                         grep("^R_TOOLS_SOFT=", out, value = TRUE))
++            if (length(tsoft)) {
++                old_soft <- Sys.getenv("R_TOOLS_SOFT", unset = NA)
++                on.exit(if (is.na(old_soft)) Sys.unsetenv("R_TOOLS_SOFT")
++                        else Sys.setenv(R_TOOLS_SOFT = old_soft), add = TRUE)
++                Sys.setenv(R_TOOLS_SOFT = tsoft[1L])
++            }
 +        }
          if (use_configure) {
              if (WINDOWS) {
                  if (file.exists(f <- "./configure.ucrt") ||
-@@ -2974,6 +3038,27 @@
+@@ -2974,6 +3052,27 @@
      res # probably a multiple of 256
  }
  
