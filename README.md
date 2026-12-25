@@ -168,6 +168,16 @@ exact `r-zig-base` build. To compile packages, add r-zig-toolchain
 pixi add r-zig-toolchain
 ```
 
+On Windows `install.packages()` builds from source by default
+(`getOption("pkgType")` is `"source"`). CRAN's Windows binaries are
+built with gcc and libstdc++, r-zig's packages with zig and libc++: a
+package compiled here against CRAN's binary Rcpp ends R at its first
+C++ error (units does at load). If you opt into binaries
+(`R_PLATFORM_PKGTYPE=win.binary`), install Rcpp from source first,
+`install.packages("Rcpp", type = "source")`; `R CMD INSTALL` warns
+when a package links to a gcc-built Rcpp (patch 0034; F-W2 in
+`.github/devdocs/g36-libs-on-demand/PLAN.md`).
+
 - `r-zig-compilers` (zig 0.17, LLVM flang 23.1.5, OpenMP; on linux also
   gcc's libstdc++ headers, from libstdcxx-devel_linux-*) alone installs
   packages that have no configure script and whose Makevars only sets

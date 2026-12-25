@@ -247,9 +247,14 @@ Findings (each seen in the logs named):
   same units installs and loads (`1000 [m]`). Not a G36 matter; the
   test below builds Rcpp from source. Logs: `w21vm/out/vm-dbg*.log`.
   Cause, build 19, options and patch 0034: section "F-W2: CRAN's
-  binary Rcpp under zig's libc++" below (the peer's build-19 run,
-  where units loaded beside a binary Rcpp zip, is not reproduced
-  there: build 19 crashes the same way).
+  binary Rcpp under zig's libc++" below. The peer's build-19 run, where
+  units loaded beside a binary Rcpp zip, is not the same case: that zip
+  was built by r-zig (build 19's compat/binary.R, Rcpp 1.1.2, sha256
+  a598203dc91f), not CRAN's. Together: units loads beside an Rcpp built
+  by r-zig, from source or from r-zig's own binaries, and ends R beside
+  CRAN's; a binary as such is not the problem, CRAN's gcc-built Rcpp.dll
+  is (a channel of r-zig's Windows binaries avoids F-W2 when Rcpp comes
+  from it too; just-works F117).
 - **Makevars.site (downloads.zig `windowsSite`)**: those blocks read
   only pkg-config (`--exists`, `--cflags`, `--static --libs`), never
   `R_TOOLS_SOFT`, and Windows' Rcmd_environ already puts the cache's
@@ -440,7 +445,7 @@ Findings (V: seen in the logs named; I: inferred):
 
 | ID | decision | options | why | who, date |
 |---|---|---|---|---|
-| G36-D17 | what to do about F-W2 now | (a) a warning at R CMD INSTALL when the package's LinkingTo Rcpp has a gcc-built Rcpp.dll (patch 0034); (b) the same as an error; (c) rebuild that Rcpp from source first, automatically; (d) a Windows branch of patch 0022 at load (needs rzig's libc++ marker in Windows packages and an immediate warning, since the crash comes in the same top-level call); (e) record only | (a): it changes no behaviour, names the cause and the way out before the build, and is the narrow part that is clearly right; (b) and (c) are policy (they block or replace what the user chose), (d) is wider (rzig and R, every C++ DLL) and also covers the reverse, F-W2.4. Left for the user: the menu below | session default, 2026-12-25 |
+| G36-D17 | what to do about F-W2 now | (a) a warning at R CMD INSTALL when the package's LinkingTo Rcpp has a gcc-built Rcpp.dll (patch 0034); (b) the same as an error; (c) rebuild that Rcpp from source first, automatically; (d) a Windows branch of patch 0022 at load (needs rzig's libc++ marker in Windows packages and an immediate warning, since the crash comes in the same top-level call); (e) record only | (a): it changes no behaviour, names the cause and the way out before the build, and is the narrow part that is clearly right; (b) and (c) are policy (they block or replace what the user chose), (d) is wider (rzig and R, every C++ DLL) and also covers the reverse, F-W2.4. Chosen: option 1 of the menu below (source stays the default, the warning, a README note); options 2 to 4 stay open for a later build | r-zig main session under the user's away mandate, 2026-12-25 |
 
 Policy menu for the user (not implemented):
 
