@@ -5672,11 +5672,12 @@ const config_shim =
     \\case "$n" in xml2) m=libxml-2.0 ;; freetype) m=freetype2 ;; *) m=$n ;; esac
     \\pc=${PKG_CONFIG:-pkg-config}
     \\if ! $pc --exists "$m"; then
-    \\  # not in zig-libs: the next $n-config on PATH, outside this directory
-    \\  self=$(cd "${0%/*}" 2>/dev/null && pwd -P)
+    \\  # not in zig-libs: the next $n-config on PATH that is not an r-zig
+    \\  # shim (this one, or another R's share/zig-config: two would run
+    \\  # each other for ever)
     \\  IFS=:; for d in $PATH; do
     \\    test -n "$d" && test -x "$d/$n-config" || continue
-    \\    test "$(cd "$d" 2>/dev/null && pwd -P)" = "$self" && continue
+    \\    grep -q '^# r-zig: <name>-config from pkg-config' "$d/$n-config" 2>/dev/null && continue
     \\    unset IFS; exec "$d/$n-config" "$@"
     \\  done; unset IFS
     \\  echo "$n-config: pkg-config finds no $m (PKG_CONFIG_PATH: ${PKG_CONFIG_PATH-unset}), and PATH has no other $n-config" >&2; exit 1
