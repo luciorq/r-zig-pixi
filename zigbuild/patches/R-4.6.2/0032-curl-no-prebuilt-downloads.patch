@@ -1,0 +1,56 @@
+The curl package's downloads refuse prebuilt libraries too
+
+r-zig (no-downloads, ND-D10). Patch 0029's download.file() refuses a
+URL that starts with a line of etc/r-zig-downloads.txt while R CMD
+INSTALL runs; a package that fetches with the curl R package does not
+call it. gert's configure on linux x86_64, without a usable libgit2.pc
+(and always on Ubuntu 22.04), runs
+  ${R_HOME}/bin/R -s -e 'curl::curl_download("https://r-lib.github.io/gert/get-libgit2-linux.sh", ...)' || true
+and sources that script, which downloads a static libgit2.
+
+The system profile (Common.R, read by every R start, --vanilla too,
+before any package; one file for every OS) now registers, when
+R_PACKAGE_NAME is set and R_ZIG_ALLOW_DOWNLOADS is empty, a hook on
+curl's onLoad event. It runs after curl's namespace is sealed and puts
+one line first in curl_download, curl_fetch_memory, curl_fetch_disk,
+curl_fetch_stream, curl_fetch_multi, multi_download (a vector) and
+curl() (a connection): utils:::.r_zig_no_prebuilt() on the URL, 0029's
+check, which reads the prefix list, stops with its error, and lets
+anything else through to curl's own code. A function the installed
+curl lacks, or whose first argument is not url/urls, is left alone.
+An R that never loads curl, or starts outside R CMD INSTALL, wraps
+nothing. Not in utils' .onLoad: utils need not be loaded
+(R_DEFAULT_PACKAGES=NULL) and curl does not import it. Handles a
+package sets up itself (multi_add) are not seen.
+
+--- a/src/library/profile/Common.R
++++ b/src/library/profile/Common.R
+@@ -133,3 +133,28 @@
+ 
+     makeActiveBinding(".Library.site", slfun, globalenv())
+ })
++
++## r-zig: no prebuilt library while R CMD INSTALL installs a package
++## (R_PACKAGE_NAME set, R_ZIG_ALLOW_DOWNLOADS empty). download.file()
++## refuses the URLs of etc/r-zig-downloads.txt (utils, patch 0029); a
++## configure that fetches with the curl package instead (gert's
++## R -s -e 'curl::curl_download(...)') meets the same check: when curl's
++## namespace loads, its download functions start with utils' check.
++if(nzchar(Sys.getenv("R_PACKAGE_NAME")) &&
++   !nzchar(Sys.getenv("R_ZIG_ALLOW_DOWNLOADS")))
++    setHook(packageEvent("curl", "onLoad"), function(...) {
++        ns <- asNamespace("curl")
++        for(f in c("curl_download", "curl_fetch_memory", "curl_fetch_disk",
++                   "curl_fetch_stream", "curl_fetch_multi", "multi_download",
++                   "curl")) {
++            fun <- get0(f, envir = ns, mode = "function", inherits = FALSE)
++            arg <- if(is.function(fun)) names(formals(fun))[1L]
++            if(!isTRUE(arg %in% c("url", "urls"))) next
++            arg <- as.name(arg)
++            body(fun) <- call("{", bquote(if(is.character(.(arg)))
++                utils:::.r_zig_no_prebuilt(.(arg))), body(fun))
++            unlockBinding(f, ns)
++            assign(f, fun, envir = ns)
++            lockBinding(f, ns)
++        }
++    })

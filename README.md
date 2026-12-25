@@ -665,10 +665,13 @@ the zig-* library instead, the same way on every OS
   (`etc/r-zig-downloads.txt`) while `R CMD INSTALL` runs, with an error
   that says so. On linux and macOS so does `R CMD`'s own `curl`, which a
   package's `configure` runs from the shell (rzig as `curl`): the
-  autobrew scripts and bundles of macOS packages.
-  `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through. A download through
-  the curl R package (`curl::curl_download()`, libcurl inside R) is not
-  refused.
+  autobrew scripts and bundles of macOS packages. The curl package's
+  download functions (`curl_download()`, `curl_fetch_*()`,
+  `multi_download()`, `curl()`) refuse the same URLs then (patch 0032):
+  gert's linux configure fetches its static libgit2 script with
+  `curl::curl_download()`, and then takes zig-libgit2 by pkg-config, or
+  stops with its own message when that is missing.
+  `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through.
 
 V8 (libv8) has no zig-* package yet, so it does not install from source
 with r-zig until libs-zig-pixi ships one; on Windows neither do
@@ -677,8 +680,8 @@ gifski on Windows takes zig-libgifski, gifski's Rust
 library built as a static C library. On macOS about 37
 packages fetch an autobrew bundle with the shell's curl when pkg-config
 finds nothing; `R CMD`'s curl refuses it, so such a package installs
-when pkg-config finds its zig-* library. On no OS does R's refusal see
-a package's own `curl::curl_download()` call
+when pkg-config finds its zig-* library. A package's own
+`curl::curl_download()` call is refused by patch 0032
 (`.github/devdocs/no-downloads/PLAN.md`, ND-D10).
 
 ### Install binary packages (linux)
@@ -1682,7 +1685,7 @@ For users:
 | `R_ZIG_ENV_LIBS=1` | unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above) |
 | `R_ZIG_PKG_BUILDER` | `auto` (unset), `make` or `zig`: who builds a package's compiled code |
 | `R_ZIG_JOBS=<n>` | `rzig build`'s parallel jobs |
-| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patch 0029, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead) |
+| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patches 0029 and 0032, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead) |
 | `R_ZIG_NO_PREFLIGHT=1` | skip the install preflight and the zig version check |
 | `R_ZIG_BLAS` | the BLAS provider (BLAS section) |
 | `R_ZIG_CA_BUNDLE` | the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`) |
