@@ -498,13 +498,14 @@ patterns <- c(
   toolchain = "unknown CPU: '|unrecognized file extension|Could NOT find Threads|thread [0-9]+ panic: |/bin/R(term\\.exe|script\\.exe)?: No such file or directory|is not a full path to an existing compiler tool|windres: command not found|Building for: NMake Makefiles|make: invalid option -- \\?|ar(\\.exe)?: [^ ]+\\.o: No such file or directory|unsupported linker arg: |-Werror,-Wdate-time|version script assignment of '[^']+' to symbol '[^']+' failed: symbol not defined|rzig: |(zig-cc|zig-cxx|zig-fc|zig-ar|zig-ranlib): (cannot |waiting for |could not |no flang|warning: no |warning: R_ZIG_EXTRA_ENV)|rzig build: (no zig|cannot |waiting for zig build)|R_HOME/share/zig/rpkg is not installed|r-zig toolchain (is|\\(compiled code or a configure script\\), which is) (incomplete|not installed)|this package cannot be built \\(see above\\)|zig: error|error: unable to (spawn|create|open|load|parse|emit)|LLVM ERROR|PLEASE submit a bug report|unknown target CPU|unsupported option|unsupported argument '[^']*' to option '|unknown argument|compiler cannot create executables|relocation R_[A-Z0-9_]+ .*against|(undefined (symbol|reference)|[Ss]ymbol not found)[^\n]*(__(u)?(div|mod|mul)ti3|___chkstk_ms|__extend|__trunc|__emutls|__guard_(dispatch|check)_icall|__clear_cache)|invalid symbol index in addrsig section",
   crash     = "\\*\\*\\* caught (segfault|bus error|illegal operation) \\*\\*\\*|R is aborting now|An irrecoverable exception occurred",
   upstream  = "Library not loaded: (/opt/homebrew|/usr/local/(opt|Cellar))/|(system library '|cannot find -l|library not found for -l|unable to find library -l)(debug|optimized)\\b|[Tt]he specified procedure could not be found|failed to solve the environment|Cannot solve the request|[Cc]ould not solve for environment specs",
-  sysdep    = "(?m)r-zig: package '[^']+' wants a prebuilt library|which zig-[a-z0-9-]+ provides and this R does not find|configure: error|was not found in the pkg-config search path|No package '[^']+' found|fatal error: '?[^ ']+\\.h(pp|xx)?'?( file)? not found|\\.h: No such file|cannot find -l|unable to find (dynamic |static )?system library|library not found for -l|command not found|: not found$|[Cc][Mm]ake.*not found|Could NOT find|The '(rustc|cargo)' compiler was not found on the PATH")
+  sysdep    = "(?m)r-zig: package '[^']+' wants a prebuilt library|which zig-[a-z0-9-]+ provides and this R does not find|configure: error|was not found in the pkg-config search path|No package '[^']+' found|fatal error: '?[^ ']+\\.h(pp|xx)?'?( file)? not found|\\.h: No such file|cannot find -l|unable to find (dynamic |static )?system library|library not found for -l|command not found|: not found$|[Cc][Mm]ake.*not found|Could NOT find|The '(rustc|cargo)' (compiler|command) was not found on the PATH")
 # sysdep's first two: no-downloads (patch 0029's download.file refusal,
 # Makevars.site's missing zig-* module), a library r-zig does not have
 # rather than a network failure. Its last: rextendr's msrv.R check
-# (clarabel, polyglotSQL) when no Rust is on PATH, which on Windows the
-# stress env has none of (Rust rows there take --rust): a missing tool,
-# not the package's code (build 20, build 19's win-64 tier)
+# (clarabel, polyglotSQL) when rustc or cargo is not on PATH, which on
+# Windows the stress env has none of (Rust rows there take --rust): a
+# missing tool, not the package's code (build 20, build 19's win-64
+# tier); with --rust their expect is `?` (below, where rec$expect is set)
 # a log's lines as valid UTF-8: one stray byte would stop trimws() and grep()
 read_log <- function(log) iconv(tryCatch(readLines(log, warn = FALSE), error = function(e) character()), "", "UTF-8", sub = "?")
 first_error <- function(log, after = NULL) {
@@ -1157,6 +1158,10 @@ for (i in seq_len(nrow(items))) {
   }
   rz <- if (it$target && !envlibs) row_zig(it$name) else character()
   if (length(intersect(rz, sysdeps_missing))) rec$expect <- "?"
+  # clarabel, polyglotSQL: windows' fail-sysdep is rextendr's "rustc not
+  # found", which --rust's rustc on PATH removes; their result with a Rust
+  # is unmeasured, so a run with --rust expects nothing of them
+  if (it$target && !is.null(rust_bin) && nrow(row) && identical(row$group, "g5") && identical(rec$expect, "fail-sysdep")) rec$expect <- "?"
   rec <- tryCatch({
     vlib <- if (nzchar(it$variant)) file.path(out, paste0("lib-", it$variant)) else lib
     dir.create(vlib, showWarnings = FALSE)
