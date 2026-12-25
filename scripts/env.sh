@@ -76,7 +76,10 @@ set -euo pipefail
 # on fds of its own (10 and up), and the rerun's child gets them again;
 # on that stderr one line says that it is a rerun and why (on GitHub
 # also a ::warning:: annotation), and the record gets a "== watch
-# rerun" line. A second failure is the result, whatever it is. Like
+# rerun" line. A second failure is the result, whatever it is. A
+# rerun may repeat what the first run already wrote to stdout, so a
+# caller that reads a script's stdout as data takes its last line
+# (`zig="$(pixi run fetch-zig | tail -n 1)"`). Like
 # the rest, on only with R_ZIG_ERRTRAP_DIR (the windows-11-arm legs).
 if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
   _rz_errtrap_dir="$R_ZIG_ERRTRAP_DIR"
@@ -120,15 +123,19 @@ if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
       set +eu
       # shellcheck disable=SC2031 # the watcher's LC_ALL, the caller's
       _rz_wlc="${LC_ALL-}" _rz_wlcset="${LC_ALL+set}"
-      _rz_wstart "$@"
       LC_ALL=C
       _rz_wf="$_rz_errtrap_dir/watch.$$.log"
       _rz_wsig=""
       TZ=UTC0 printf -v ts '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+      # the start line before the first child, whose own end line must
+      # come after it: a child that fails at once and writes its end line
+      # first would read as ended from outside and be run again
       {
-        printf '== watch start %s watcher=%s ppid=%s child=%s epoch=%s\n' "$ts" "$$" "$PPID" "$_rz_wchild" "${EPOCHREALTIME-}"
+        printf '== watch start %s watcher=%s ppid=%s epoch=%s\n' "$ts" "$$" "$PPID" "${EPOCHREALTIME-}"
         printf 'script: %s args: %s\npwd: %s bash: %s\n' "$0" "$*" "$PWD" "$BASH_VERSION"
       } >> "$_rz_wf"
+      _rz_wstart "$@"
+      printf 'child: %s\n' "$_rz_wchild" >> "$_rz_wf"
       # shellcheck disable=SC2329 # run by the traps below
       _rz_wfwd() {
         _rz_wsig="${_rz_wsig:+$_rz_wsig,}$1"

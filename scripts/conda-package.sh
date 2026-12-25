@@ -59,7 +59,7 @@ esac
 when="$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null || date -u -r "$epoch" +%Y-%m-%dT%H:%M:%SZ)"
 echo "conda-package: epoch $epoch ($when): the solve's --exclude-newer and the packages' times"
 
-zig_bin="$(bash scripts/fetch-zig.sh)"
+zig_bin="$(bash scripts/fetch-zig.sh | tail -n 1)"
 
 # r-zig-base's run_constraints hold r-zig-slim to this build by its number
 # (recipe.yaml, RC-I27): it is build.number's, checked before the build

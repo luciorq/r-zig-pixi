@@ -150,7 +150,7 @@ jobs:
         if: inputs.zig == 'upstream'
         shell: bash
         run: |
-          zig="$(pixi run -e ${{ inputs.env }} fetch-zig)"
+          zig="$(pixi run -e ${{ inputs.env }} fetch-zig | tail -n 1)"
           echo "ZIG_BIN=$zig" >> "$GITHUB_ENV"
       # rzig, the compilers zig build installs into R_HOME/bin/toolchain
       # (feat-no-host-paths F3): unit tests on this OS; on linux also
