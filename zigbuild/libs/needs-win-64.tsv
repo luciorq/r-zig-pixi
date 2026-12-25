@@ -1,17 +1,24 @@
 #rzig-needs	1	win-64
 # made from the link lines of compat/binary.R build logs (the ondemand
 # prototype's needs.py); tools by hand. Record: .github/devdocs/g36-libs-on-demand/PLAN.md
+# lwgeom by hand: it links GEOS and PROJ but copies share/gdal and
+# share/proj from R_TOOLS_SOFT, which link lines do not show.
 package	libs	tools
 curl	zig-libcurl	-
 data.table	zig-zlib	-
 fs	zig-libuv,zig-zlib	-
+gdalcubes	zig-gdal	-
+gdalraster	zig-gdal	-
 haven	zig-zlib	-
 httpuv	zig-libuv,zig-zlib	-
 igraph	zig-glpk,zig-libxml2	-
+lwgeom	zig-gdal	-
+ncdf4	zig-netcdf	-
 nloptr	zig-nlopt	cmake:zig-cmake
 openssl	zig-openssl	-
 pak	zig-libcurl	-
 png	zig-libpng	-
+PROJ	zig-proj	-
 ragg	zig-freetype,zig-libtiff	-
 RcppParallel	-	cmake:zig-cmake
 s2	zig-abseil,zig-openssl	cmake:zig-cmake
@@ -19,6 +26,8 @@ sf	zig-gdal	-
 systemfonts	zig-freetype	-
 terra	zig-gdal,zig-onetbb	-
 textshaping	zig-fribidi,zig-harfbuzz	-
+udunits2	zig-udunits2	-
 units	zig-udunits2	-
+vapour	zig-gdal	-
 writexl	zig-zlib	-
 xml2	zig-libxml2	-

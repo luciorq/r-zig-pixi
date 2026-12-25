@@ -20,14 +20,14 @@ units; all fail without one.
 | piece | where | what |
 |---|---|---|
 | manifest | `zigbuild/libs/manifest-<subdir>.tsv` -> `R_HOME/etc/zig-libs-manifest.tsv` | every `zig-*` package pixi.lock names for the subdir: name, version, build, file, sha256, size, zig-* depends; `pc` (module -> package), `lib` (archive -> package), `tool` rows. The prototype's format (`#rzlibs-manifest 1`) |
-| needs map | `zigbuild/libs/needs-<subdir>.tsv` -> `R_HOME/etc/zig-libs-needs.tsv` | `package libs tools`: the zig-* packages an R package's build links, and tools as `<program>:<zig-* package>` (`cmake:zig-cmake`). linux-64 (40 rows), osx-64 and osx-arm64 (22 rows each, the same), win-64 (20 rows) |
+| needs map | `zigbuild/libs/needs-<subdir>.tsv` -> `R_HOME/etc/zig-libs-needs.tsv` | `package libs tools`: the zig-* packages an R package's build links, and tools as `<program>:<zig-* package>` (`cmake:zig-cmake`). linux-64 (40 rows), osx-64 and osx-arm64 (22 rows each, the same), win-64 (27 rows: 20, and 7 of just-works F117) |
 | generator and check | `zigbuild/tools/zig_libs_tables.zig` | `zig run ... -- <subdir>...` writes the manifests from the lock (downloads the packages, reads `info/paths.json`); `zig test ...` (rzig-test) checks the committed tables against the lock, offline |
 | build | `build.zig` (`zig_libs_tables`, `zigLibsTable`) | copies the subdir's two files into `R_HOME/etc` (unix stage, Windows install step), each only when the repository has it |
 | `.conda` reader | `zigbuild/tools/rzig/conda.zig` | the prototype's zip member and zstd window reader; `extractPkg` (pkg member into a directory), `infoFile` (one info file) |
 | tables parser | `zigbuild/tools/rzig/libs_tables.zig` | std only, shared by rzig and the generator |
 | fetch and cache | `zigbuild/tools/rzig/libs.zig` | `forPackage` (the preflight's step), `plan`, `fetchAll`, the cache (`Cache`), `rzig libs want/need/list/dir` |
-| preflight | `check.zig` `packageIn`, `main.zig` | after the toolchain groups pass: `libs.forPackage`; exit 1 on a failed fetch; a second stdout line `R_ZIG_PACKAGE_PATH=<cache>/bin` |
-| R side | patch 0009 | the check's stdout to a file (not `intern`, where 127 is R's own error); `R_ZIG_PACKAGE_PATH` first on PATH for the package, restored by `on.exit` in `do_install_source` |
+| preflight | `check.zig` `packageIn`, `main.zig` | after the toolchain groups pass: `libs.forPackage`; exit 1 on a failed fetch; a second stdout line `R_ZIG_PACKAGE_PATH=<cache>/bin`; on Windows a third, `R_TOOLS_SOFT=<cache>` (`libs.toolsSoft`, G36-D11) |
+| R side | patch 0009 | the check's stdout to a file (not `intern`, where 127 is R's own error); `R_ZIG_PACKAGE_PATH` first on PATH for the package, restored by `on.exit` in `do_install_source`; `R_TOOLS_SOFT` set and restored the same way |
 | search order | `environment.zig` item 6, `list`, `cacheLibs` | the cache is one more zig-libs environment right after R's own zig-libs, before R's environment; only for an rzig installed in an R tree (the one in zig-out that builds R never takes a user's cache) |
 | link rules | `ziglibs.zig` `closure`, `missingArchives` | read the .pc files and archives of every zig-libs `-L` directory, in order, not only the first |
 | R CMD | `environ.zig` | unix Rcmd_environ: `R_ZIG_LIBS_CACHE` (cache.zig's rule in sh), its `lib/pkgconfig` right after R's own zig-libs' in `PKG_CONFIG_PATH` and `PKG_CONFIG_LIBDIR`, whether it exists yet or not; Windows Rcmd_environ: the same with `XDG_CACHE_HOME`, else `LOCALAPPDATA` |
@@ -78,6 +78,12 @@ evidence), open for the user to reverse.
 | G36-D8 | a tool fetched only when its program is not on PATH | (a) yes (the extras group's cmake, conda's cmake count); (b) always | (a) | session, 2026-12-24 |
 | G36-D9 | a platform without a map (linux-aarch64, win-arm64) | (a) installs as before; (b) reuse linux-64's or win-64's | (a): no logs measured there; a map is evidence | coordinator 2026-12-24 |
 | G36-D10 | downloads | (a) download.zig (a child process per try, three tries, the proxy rule), to `.rzlibs/dl/<file>`, where a file put by hand is taken when its sha256 matches; (b) the prototype's in-process std.http, in memory | (a): one download code; a panic in std.http ends a try, not the install | session, 2026-12-24 |
+| G36-D11 | Windows: what `R_TOOLS_SOFT` names for a package whose libraries come from the cache | (a) the cache, for that package's configure and build only, through a third stdout line of the check that patch 0009 sets and restores (as `R_ZIG_PACKAGE_PATH`); (b) R's own zig-libs, as before; (c) a cache with the whole closure | (a): measured, just-works F117 (build 19, win2025, the cache played by `R_ZIG_EXTRA_ENV`): with (a) 13 of 13 install and load; with (b) sf and udunits2 stop at `cp: can't stat .../share/gdal` (`share/udunits`); (c) was not needed (at most 11.4 MB more) | peer's measurement and proposal, 2026-12-25; session |
+| G36-D12 | when the line is printed | (a) when one of the map row's own libraries (not only a depend or a tool) comes from the cache, fetched now or before; (b) only after a download | (a): a second install found the cache full and failed otherwise (F117 point 2); a row of tools only (RcppParallel) or of libraries R brings needs no change | peer's proposal; session, 2026-12-25 |
+| G36-D13 | a user's `R_TOOLS_SOFT` | (a) kept: replaced only when unset, empty or equal to `R_ZIG_LIBS` (`windows.samePath`: case, `/` or `\`, `.` and `..`), since R CMD has read Rcmd_environ, whose default is `${R_ZIG_LIBS}`, before the check runs; (b) always replaced | (a) | peer's proposal; session, 2026-12-25 |
+| G36-D14 | the value's separators | (a) `/` (the cache root comes from `%LOCALAPPDATA%`, with `\`); (b) as cache.zig gives it | (a): udunits2's Makevars.ucrt has `cp -r $(R_TOOLS_SOFT)/share/udunits/*` unquoted, where sh drops a `\` | session, 2026-12-25 |
+| G36-D15 | `LOCAL_SOFT` | (a) unchanged (R's own zig-libs); (b) also the cache | (a): F117 found no package that needs a fetched library through it (at most eight packages read it) | peer's proposal, 2026-12-25 |
+| G36-D16 | the Windows map | (a) add the seven rows of `needs-win-64-more.tsv` (PROJ, gdalcubes, gdalraster, lwgeom, ncdf4, udunits2, vapour; its other six rows are the map's, unchanged); (b) keep 20 | (a): without a row nothing is fetched for them. lwgeom's row is by hand (`zig-gdal`): it links GEOS and PROJ but copies `share/gdal`, which link lines do not show, so a map made from logs must also read `cp .../zig-libs/<triple>/share/<x>` lines | peer, 2026-12-25; session |
 
 ## Deviations from the prototype, and why
 
@@ -208,22 +214,130 @@ library beyond R's and glibc's; `rzig libs list` lists the 16
 packages; `rzig libs need sf`: libs zig-gdal, 14 packages from the
 cache, nothing to fetch.
 
+## Windows (build 21, b21k-win)
+
+The peer session measured the question on win2025 with build 19
+(just-works/feat-just-works PLAN.md F117, files `just-works/winsoft/`,
+`just-works/rconda/win10/`): 45 CRAN packages name `R_TOOLS_SOFT` or
+`LOCAL_SOFT` in a Windows build file; what is left after the
+no-pkg-config branches are copies of data (`share/gdal`, `share/proj`,
+`share/udunits`). This series implements its proposal (G36-D11 to
+D16):
+
+| piece | where | what |
+|---|---|---|
+| the rule | `libs.zig` `toolsSoft`, `forPackage` | Windows only: when one of the map row's own libraries comes from the cache (fetched now or before), the cache prefix with `/`, unless `R_TOOLS_SOFT` is set to something other than `R_ZIG_LIBS` |
+| the line | `check.zig` `Result.tools_soft`, `main.zig` | a third stdout line of `--rzig-check=package`, `R_TOOLS_SOFT=<cache>` |
+| R side | patch 0009 | reads the line, sets `R_TOOLS_SOFT` and restores the old value (or unsets it) by `on.exit` in `do_install_source` |
+| map | `zigbuild/libs/needs-win-64.tsv` | 27 rows: PROJ, gdalcubes, gdalraster, lwgeom (by hand), ncdf4, udunits2, vapour added |
+| fix | `zigbuild/toolchain/build.zig` `installRzigNames` | the toolchain tree's rzig (usr/bin's sh.exe, bash.exe, dlltool.exe) gets the `download` module; without it `pixi run toolchain` failed on Windows since G36 (`main.zig:210: no module named 'download'`, F-W1) |
+
+Findings (each seen in the logs named):
+
+- **F-W1** the toolchain build on Windows did not compile rzig after
+  G36: zigbuild/toolchain/build.zig repeats rzig's module setup and
+  lacked `download`. The linux checks above never ran `toolchain` on
+  Windows. Run 1 on win2025: `toolchain rc=1` (152 s); runs 2 and 3
+  with the fix: rc 0 (182 s, 196 s); linux `pixi run toolchain` rc 0.
+- **F-W2** CRAN's Windows binary of Rcpp (installed from
+  `type = "win.binary"`) makes units (Rcpp, built here with zig's
+  libc++) end the R process at load: R CMD INSTALL's load test says
+  only `ERROR: loading failed`, `library(units)` exits 139, while
+  `dyn.load()` of units.dll works. With Rcpp installed from source the
+  same units installs and loads (`1000 [m]`). Not a G36 matter (the
+  peer's build-19 run used a binary Rcpp zip and units loaded there);
+  the test below builds Rcpp from source. Logs: `w21vm/out/vm-dbg*.log`.
+- **Makevars.site (downloads.zig `windowsSite`)**: those blocks read
+  only pkg-config (`--exists`, `--cflags`, `--static --libs`), never
+  `R_TOOLS_SOFT`, and Windows' Rcmd_environ already puts the cache's
+  `lib/pkgconfig` on `PKG_CONFIG_PATH` and `PKG_CONFIG_LIBDIR`. They
+  need no change for the cache, but their packages have no map row:
+  gert (zig-libgit2), magick (zig-imagemagick), rsvg (zig-librsvg),
+  ssh (zig-libssh), redux (zig-hiredis), tfevents (zig-protobuf) and
+  gifski (zig-libgifski) are in the win-64 manifest and are fetched
+  only with a row (curl's zig-libcurl is R's own). Until then they stop
+  in that block's message, as before; `rzig libs want <zig-*>` first
+  makes them install. Rows not added: not run on Windows (G36-D9's
+  rule, a map is evidence).
+
+### Checks
+
+| check | result |
+|---|---|
+| `zig fmt --check`, `zig ast-check` (libs.zig, check.zig, main.zig, environ.zig, toolchain/build.zig) | clean |
+| new unit tests (libs.zig): `forPackage on Windows: R_TOOLS_SOFT ...` (the line for a row the cache serves, again with nothing to fetch, none for a tools-only row, none for a user's value, none when R's own zig-libs has the row's package), `toolsSoft: ...` (unset, empty, R_ZIG_LIBS spelled with `\`, other case and `..` replaced, with `/`; a user's value and a value with no R_ZIG_LIBS kept; never on linux); the linux test asserts no line | pass |
+| `zig test zigbuild/tools/zig_libs_tables.zig` (the 27-row map against the manifest and lock) | 5 of 5 |
+| delta, linux-64, `pixi run --locked rzig-test` | rc 0, 432 s; rzig 983 of 1014 passed, 31 skipped, 0 failed |
+| delta, `pixi run --locked build`, `verify-tree`, `toolchain` | rc 0 (302 s), rc 0 (52 s), rc 0 (23 s) |
+| win2025 (delta's VM, golden reset before and after each take), CI layout, `pixi install --locked -e default`, `build -- --verbose`, `toolchain`, `compile-tree` | run 3: rc 0 (41 s), rc 0 (504 s), rc 0 (196 s), rc 0 (4 s) |
+
+End to end on win2025, run 3: the compile tree's R in the default env
+(`R_ZIG_EXTRA_ENV`: R's zig-* packages and zig-cmake, no zig-gdal,
+zig-proj, zig-netcdf, zig-udunits2); R CMD's `R_TOOLS_SOFT` and
+`LOCAL_SOFT` both equal `R_ZIG_LIBS` (the tree's
+`Library/zig-libs/x86_64-windows-gnu`); the cache
+`%LOCALAPPDATA%\r-zig\zig-libs\x86_64-windows-gnu`, absent at the
+start; the R dependencies as CRAN Windows binaries (17), Rcpp from
+source (F-W2); each package `R CMD INSTALL` from its CRAN source, then
+`library()` and a computation. units and udunits2 had been compiled
+once before in the same VM while F-W2 was looked into (zig's cache
+warm for them; their fetch below is from an empty cache all the same).
+
+**A, empty cache, one install after another:**
+
+| package | rc | s | fetched | `cp` from R_TOOLS_SOFT | result |
+|---|---|---|---|---|---|
+| units | 0 | 23 | 1 package, 120,637 B, 659 ms | - | `1000` |
+| udunits2 | 0 | 3 | nothing (units' zig-udunits2) | cache's `share/udunits/*` | `1000` |
+| ncdf4 | 0 | 8 | 4, 3,394,361 B, 2,658 ms | - | write and read back a variable |
+| sf | 0 | 133 | 10, 33,236,812 B, 10,368 ms | cache's `share/gdal`, `share/proj` | GDAL 3.12.4, PROJ 9.7.1, EPSG:4326 to 31983 x 615144; gdal/ and proj/ in the package |
+| terra | 0 | 300 | 1 (zig-onetbb), 619,055 B, 730 ms | cache's `share/gdal`, `share/proj` | GDAL 3.12.4, x 615144, a raster's sum 5050 |
+| gdalraster | 0 | 91 | nothing (sf's) | cache's `share/gdal`, `share/proj` | GDAL 3.12.4, x 615144 |
+
+The cache after: 16 packages, 37,370,865 B fetched (get 10.6 s, unpack
+3.7 s, log.tsv), 195 MB on disk. The check itself, run as
+`R CMD <gcc.exe> --rzig-check=package` in sf's and terra's sources:
+the `package ok` line, then
+`R_TOOLS_SOFT=C:/Users/runneradmin/AppData/Local/r-zig/zig-libs/x86_64-windows-gnu`
+(no `R_ZIG_PACKAGE_PATH`: the cache has no `bin/`); with
+`R_TOOLS_SOFT=D:/a/t/mysoft` no such line; with `R_TOOLS_SOFT` spelled
+as `R_ZIG_LIBS` with `\` and without `lib/R/../..`, the line.
+
+**B, a second install, cache filled** (udunits2 through
+`install.packages(<tarball>, repos = NULL, type = "source")`): rc 0,
+2 s, nothing fetched, 0 new log rows, `cp` from the cache's
+`share/udunits`, loads, `1000`.
+
+**C, `R_ZIG_LIBS_FETCH=0`, empty cache** (`XDG_CACHE_HOME` at an empty
+directory): units rc 1 in 1 s, one line, `zig-cc: error: units needs
+zig-udunits2 (zig-* libraries), which neither R's environment nor the
+cache D:/a/t/emptycache/r-zig/zig-libs/x86_64-windows-gnu has, and
+R_ZIG_LIBS_FETCH is off: unset it to fetch them, or install them into
+the environment`, then R's `ERROR: this package cannot be built (see
+above)`; no cache directory made.
+
+**D, a user's `R_TOOLS_SOFT`** (`D:/a/t/mysoft`, holding a copy of
+`share/udunits`): udunits2 rc 0, 3 s, `cp -r
+D:/a/t/mysoft/share/udunits/*`, loads, `1000`.
+
+VM time: three takes, 13.7 min (run 1, F-W1), 15.8 min (run 2: the
+test script ended at its first failed install under env.sh's `set -e`;
+units' load failure, F-W2), 29.9 min (run 3: build, F-W2 isolated, the
+test); every release golden reset, `check-golden` rc 0, lock removed.
+Logs on gamma in the session's `w21vm/` (`out/`, `out1/`, `out2/`).
+
 ## Not done, not run
 
-- **macOS, Windows, linux-aarch64 not run.** Their code paths are
-  written (the triple and cache root per OS; Windows' Rcmd_environ
-  lines; `Library/zig-libs/<triple>` inside a Windows package; patch
-  0009's PATH line with `.Platform$path.sep`) and rzig with its unit
-  tests cross-compiles for all of them. linux-aarch64 and win-arm64
-  have no map and install as before (G36-D9); the macOS maps are not
-  run.
-- **Windows risks to check first**: `R_TOOLS_SOFT` and `LOCAL_SOFT`
-  name R's own zig-libs only, so sf's and terra's `Makevars.ucrt`
-  copying `$(R_TOOLS_SOFT)/share/gdal` and `share/proj` would miss a
-  zig-gdal fetched into the cache; downloads.zig's Makevars.site blocks
-  should now find a fetched module through `PKG_CONFIG_PATH` (not run).
+- **macOS, linux-aarch64, win-arm64 not run.** win-64 ran (above).
+  linux-aarch64 and win-arm64 have no map and install as before
+  (G36-D9); the macOS maps are not run.
+- **Windows, not run**: the conda package (an installed r-zig in a
+  conda env, RELEASE.md Before 9) and the other F117 rows (PROJ,
+  gdalcubes, lwgeom, vapour, s2, nloptr, igraph) with this build;
+  the Makevars.site packages lack rows (above); a cache path with a
+  space (`R_TOOLS_SOFT` is used unquoted by udunits2, as with Rtools).
 - **No map for most of CRAN**: the maps hold the packages whose logs
-  linked a zig-* library (40 on linux-64, 20 on win-64). A package that
+  linked a zig-* library (40 on linux-64, 27 on win-64). A package that
   needs one and is not in the map fails as before.
 - **Certificates**: download.zig loads the system's roots and
   `SSL_CERT_FILE`; a host without system roots needs `SSL_CERT_FILE`
