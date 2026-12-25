@@ -1,0 +1,71 @@
+R CMD INSTALL: warn when a package links to a gcc-built Rcpp (Windows)
+
+r-zig F-W2 (2026-12-25; g36-libs-on-demand PLAN.md). On Windows this
+R builds C++ with zig's libc++, statically; CRAN's Windows binary of
+Rcpp (type = "win.binary", or the R_PLATFORM_PKGTYPE=win.binary opt-in)
+was built by Rtools' gcc 14.3.0 with gcc's libstdc++. The Rcpp headers
+a package compiles call Rcpp.dll's C callables (R_GetCCallable("Rcpp",
+...)); one of them, demangle(), takes and returns a std::string, and
+exception_to_condition_template calls it for every C++ exception that
+reaches END_RCPP (Rcpp::stop(), Rcpp's not_compatible, a
+std::exception). The two runtimes' std::string differ, so a package
+built here against that Rcpp ends R at its first such exception: an
+access violation, nothing printed (bash: status 139). Measured on
+win2025 with build 19 and build 21: units at load (its .onLoad's
+ud_is_parseable("B") is an Rcpp::stop caught as an R error), plyr at a
+failed conversion, a cppFunction against RcppArmadillo at Rcpp::stop.
+With Rcpp built here (the default type is "source") all of them work.
+
+install.R now looks, for each package it compiles, at the Rcpp its
+LinkingTo found (the paths it puts in CLINK_CPPFLAGS): when that
+Rcpp.dll carries mingw gcc's ident ("GCC: (GNU)": 148 in CRAN's Rcpp
+1.1.2, none in the one built here), an immediate warning names the
+package, the Rcpp, the cause and the way out (install.packages("Rcpp",
+type = "source")). The build goes on. Rcpp::sourceCpp() and
+cppFunction() build through R CMD SHLIB and get no warning. The reverse,
+CRAN's binary of a package on an Rcpp built here, is not covered and is
+undefined too (plyr's failed conversion: an R error on build 19, a CPU
+spin on build 21). linux and macOS are unchanged (patch 0022 is linux's
+runtime check at load).
+
+--- a/src/library/tools/R/install.R
++++ b/src/library/tools/R/install.R
+@@ -1464,6 +1464,8 @@
+                 ## but be cautious in case this changed.
+                 paths <- find.package(lpkgs, quiet = TRUE)
+                 bpaths <- basename(paths)
++                ## r-zig (F-W2): a gcc-built Rcpp under this R's libc++
++                if (WINDOWS) .rzig_rcpp_runtime(pkg_name, paths, rarch)
+                 if (length(paths)) {
+                     ## check any version requirements
+                     have_vers <-
+@@ -3120,6 +3122,29 @@
+ }
+ .rzig_warned <- new.env(parent = emptyenv())
+ 
++## r-zig (patch 0034, F-W2): on Windows this R builds C++ with zig's
++## libc++; CRAN's Windows binary of Rcpp was built by gcc, with gcc's
++## libstdc++. The Rcpp headers a package compiles call Rcpp.dll's C
++## callables with C++ objects: demangle() takes and returns a
++## std::string for every C++ exception that reaches END_RCPP, and the
++## two runtimes' std::string differ. A package built here against that
++## Rcpp ends R at its first such exception (units: at load). Say so
++## before the build, with the way out; the build goes on.
++.rzig_rcpp_runtime <- function(pkg, paths, rarch)
++{
++    for (p in paths[basename(paths) == "Rcpp"]) {
++        dll <- file.path(p, paste0("libs", rarch), "Rcpp.dll")
++        if (!file.exists(dll)) next
++        ## mingw gcc leaves its ident ("GCC: (GNU) 14.3.0") in every
++        ## object it compiles; zig's clang leaves none in a PE image
++        bytes <- readBin(dll, "raw", file.size(dll))
++        if (length(grepRaw("GCC: (GNU)", bytes, fixed = TRUE)))
++            warning(gettextf("package %s links to Rcpp in %s, a binary built by gcc (libstdc++, as CRAN's Windows binaries are), while this R builds C++ with zig's libc++: a C++ exception that reaches Rcpp (Rcpp::stop(), a failed conversion) will end R. Install Rcpp from source first: install.packages(\"Rcpp\", type = \"source\")",
++                             sQuote(pkg), sQuote(p)),
++                    call. = FALSE, immediate. = TRUE, domain = NA)
++    }
++}
++
+ 
+ ## called for base packages from src/Makefile[.win] and from
+ ## .install_packages in this file.  Really *help* indices.
