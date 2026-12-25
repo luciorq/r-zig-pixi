@@ -1,0 +1,60 @@
+# w20-noise
+
+## Goal
+
+Three hosted-CI noise sources that the build 20 noise table (the
+just-works lane's measure/ci/noise-r-zig-pixi-status.tsv, 2026-12-24)
+still lists as open, each with a change the user approved on
+2026-12-24:
+
+1. stress.R `--strict` fails on network rows only above a limit (runs
+   46824336896, 47328502384, 47328506721, 47471312904, 47471315907,
+   and the macOS part of 47158542943 and 47509672454).
+2. scripts/env.sh's watcher reruns a script once when it ended from
+   outside with no message, F-R3-1b (runs 47158575322, 47158542943,
+   47509672454; RC-I33's 50417057726).
+3. Patch 0031 makes reg-tests-1c's str() timing check robust to
+   Windows' 15.625 ms process-time ticks (runs 47328506373,
+   45219775112).
+
+## Decisions
+
+| # | question | chosen | reason |
+|---|---|---|---|
+| N-D1 | which rows are network rows | a target whose result differs from its expect with class `network` (download-failed after the 5 tries, install-failed classified network after the 3 install tries, a smoke classified network), or `skipped` when every failed dependency was a network row; not `unavailable` | the noise runs' rows were download failures and the targets skipped behind them (R6-N2, R6-N4, R6-N5); `unavailable` means the index lacks the package, which no retry changes |
+| N-D2 | the limit | 2, or 5% of the run's targets rounded down when that is more; `--network-limit=N` sets it, 0 restores the old rule | one or two lost downloads in a leg of about 100 targets is runner noise (R6-N4: 1, 47158542943's macOS leg: 2); R6-N5's 13 DNS rows still fail |
+| N-D3 | exit codes | unchanged: 1 for a strict failure of any kind (a `(!)` row, network rows above the limit, the libs smoke), 2 the harness; the reasons go to stderr as `strict:` lines | stress.yaml reads only zero or not; a new code would change no caller |
+| N-D4 | report | `(net)` in the table where `(!)` was, "Unexpected (!)" counts the others, a "Network (net): N, --strict allows L" count on the Targets line, a table of its own under "Network failures after their tries", and report.json's `network` column | the brief (2026-12-24) asks for the network rows in a section of their own; the gate reads the table row by row |
+
+## Findings
+
+- F1 (V) the strict tally before this change: `res$unexpected` was
+  any target differing from its expect, network or not
+  (stress/stress.R, write_report), so one lost download failed a
+  strict leg (the noise table: 46824336896, 47328502384,
+  47328506721, 47471312904, 47471315907).
+
+## Tests
+
+All on omega (linux-64), in a copy of this tree's tracked files.
+
+- stress.R, a file:// CRAN-like repository of six tiny packages
+  (rzOk; rzNetA, rzNetB, rzNetC whose configure prints R's "cannot
+  open URL" and fails, so classified network after 3 tries;
+  rzNetDep importing rzNetA; rzHard printing "configure: error"), all
+  expect ok, run with the compile tree and stress env of a build of
+  the same lock: `--strict rzOk rzNetA`: 1 network row, limit 2,
+  exit 0; `--strict rzOk rzNetA rzHard`: rzHard (!), exit 1;
+  `--strict rzOk rzNetA rzNetB rzNetC rzNetDep`: 4 network rows
+  (rzNetDep skipped behind rzNetA counts), above 2, exit 1; the same
+  with `--network-limit=4`: exit 0; `--strict --network-limit=0 rzOk
+  rzNetA`: exit 1; without `--strict`: exit 0; `--network-limit=abc`:
+  stops with its message. report.json of the 4-row run: 4 rows
+  `"network":true`, 1 false. `--help` prints the two options.
+
+## Not tested
+
+- stress.yaml: no CI run; the workflow passes `--strict` and takes the
+  default limit.
+- stress.R's `--conda` distribution: not run (the change is in the
+  report and the exit status, which both distributions share).

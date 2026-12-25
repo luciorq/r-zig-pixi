@@ -167,6 +167,23 @@ Useful options (`--help` lists them all):
   first is the default, the second is what the default does).
 - `--strict`: exit 1 when a result differs from its `expect`, or when
   `--libs-smoke` was given and its line is not "pass" (FAIL, or not run).
+  Since build 20 a target that failed for the network after its tries
+  (class `network`: a source's 5 downloads, an install's 3 tries; or
+  `skipped` because every failed dependency failed so) is a network
+  row: marked `(net)` in the table, not `(!)`, and listed again under
+  "Network failures after their tries". Network rows fail a strict run
+  only when there are more of them than `--network-limit` allows; a
+  `(!)` row fails it as before. An `unavailable` row (not in the index)
+  is no network row. The hosted macOS runners lose DNS or SSL for
+  longer than the 5 tries at times (runs 46824336896, 47328502384,
+  47328506721, 47471312904, 47471315907): one such row no longer fails
+  a strict leg that built everything else.
+- `--network-limit=N`: the network rows `--strict` tolerates. The
+  default is 2, or 5% of the run's targets rounded down when that is
+  more (a full packages.tsv leg of about 100 targets: 5); 0 makes every
+  network row fail the run, as before build 20. report.md's "Targets"
+  line gives the count and the limit, and report.json a `network`
+  column.
 - `--deadline=T` (or `STRESS_DEADLINE`): start no row after T, a Unix
   time in seconds; the rows left are "not run" with class `deadline`,
   which `--strict` counts as differing from their expect. stress.yaml
@@ -263,9 +280,9 @@ as before build 16),
 default; set, it passes `--libs-smoke=<ref>` on the Windows legs only:
 it tests the zig-* libraries only Windows links, and its terra check is
 Windows' TBB), `strict` (false by default; true passes `--strict`, so a
-row that differs from its expect, `?` never does, or an asked-for libs
-smoke that did not pass fails the leg; the report is uploaded either
-way), and `openblas` (false by default): the BLAS the tree legs' R runs
+row that differs from its expect, `?` never does, more network rows
+than `--network-limit`'s default, or an asked-for libs smoke that did
+not pass fails the leg; the report is uploaded either way), and `openblas` (false by default): the BLAS the tree legs' R runs
 with. There is one R per platform, which every tree leg builds in the
 default pixi env (`pixi run build`) and runs from its compile tree
 (`build/compile-tree/R-<ver>-zig`, which the stress task makes), in
@@ -341,7 +358,9 @@ dispatches, all six runners, `packages=all`, every
 table read row by row
 (a green leg is not enough). Strict legs must show 0 unexpected, or the
 row's expect changes, with the run id, before the release (decision
-U-S5 a, b15-stress ST6; critic gap 3, CI5).
+U-S5 a, b15-stress ST6; critic gap 3, CI5). A network row `(net)` is
+not unexpected: a green strict leg may have up to `--network-limit` of
+them; read them, and rerun the leg when a row the release needs is one.
 
 ```sh
 six='["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel","windows-latest","windows-11-arm"]'
