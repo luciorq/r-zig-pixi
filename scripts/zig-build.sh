@@ -33,7 +33,23 @@ echo "r-zig: zig = $ZIG ($("$ZIG" version); lib dir $zig_lib)"
 # configure of the whole build. `zig-build.sh fetch` (pixi's fetch task)
 # does only this. build.zig builds nothing from a tree whose stamp does
 # not name the series (rsource.zig).
-"$ZIG" build fetch -Dfetch-only || exit 1
+# `--fork=<dir>` or `--fork <dir>` among this script's arguments (a local
+# zig-toolchain-core checkout in place of build.zig.zon's release): every
+# zig build this script runs gets it, in the `=` form, the fetch step
+# included (build.zig.zon names core eagerly, so even -Dfetch-only
+# resolves it), and the toolchain builds below, whose manifest names core
+# as well; the main build gets "$@" as it is
+fork=()
+prev=
+for a in "$@"; do
+  if [ "$prev" = --fork ]; then fork+=("--fork=$a"); prev=; continue; fi
+  case "$a" in
+    --fork=*) fork+=("$a") ;;
+    --fork) prev=--fork ;;
+  esac
+done
+[ "$prev" = --fork ] && { echo "error: --fork needs a directory" >&2; exit 1; }
+"$ZIG" build fetch -Dfetch-only ${fork[@]+"${fork[@]}"} || exit 1
 if [ "${1:-}" = fetch ]; then exit 0; fi
 
 # libc++ is linked statically wherever zig links it (decided 2026-09-30):
@@ -65,11 +81,8 @@ if [ "${1:-}" = fetch ]; then exit 0; fi
 # (zigbuild/toolchain/build.zig, installBase), after the build's vendor
 # step, on the tree as it ships. Nothing for the conda build, whose
 # packages keep their own.
-# `--fork=<dir>` among this script's arguments (a local zig-toolchain-core
-# checkout in place of build.zig.zon's release) goes to the toolchain
-# build too, whose manifest names core as well.
-fork=()
-for a in "$@"; do case "$a" in --fork=*) fork+=("$a") ;; esac; done
+# the toolchain build gets the fork arguments collected before the fetch
+# step (`fork`)
 "$ZIG" build --build-file "$ROOT/zigbuild/toolchain/build.zig" --prefix "$PREFIX" "-Dprefix=$PREFIX" -Dbase ${fork[@]+"${fork[@]}"} || exit 1
 
 # The conda build (conda-stage, zigbuild/conda/stage.zig, sets
