@@ -19,7 +19,9 @@ platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-
 version = "0.1.0"
 
 # Everything needed to build R comes from conda-forge and `universe`
-# through this manifest.
+# through this manifest. zig build downloads R's source from CRAN
+# (`zig build fetch`) and zig-toolchain-core by the url and hash in
+# build.zig.zon.
 # No system compilers, no system shells, no system libraries.
 # C/C++ toolchain: zig (zig cc / zig c++ / zig ar / zig ranlib) on every platform.
 # Fortran: LLVM flang, flang-pixi's zig-built flang-zig + flang-rt-zig
@@ -75,6 +77,12 @@ fetch = "bash scripts/zig-build.sh fetch"
 # was kept as an explicit "-legacy" fallback for one release past
 # Milestone 5 (FINALIZATION.md's "Final" item), then retired — see
 # Milestone 7 in feat-legacy-retirement/.
+# zig-toolchain-core comes from build.zig.zon's release. To build against
+# a local checkout of it instead, pass zig's --fork:
+#   pixi run build -- --fork=<core checkout>
+# zig-build.sh passes it to R's build and to the toolchain build's -Dbase
+# step (the tree's records). `pixi run toolchain -- --fork=<core checkout>`
+# does the same for the toolchain tree.
 build = { cmd = "bash scripts/zig-build.sh", depends-on = ["fetch"] }
 # Upstream zig (feat-no-host-paths F4): R builds with this env's zig
 # (conda-forge's) and with upstream zig, the ziglang.org release, which
@@ -85,10 +93,11 @@ build = { cmd = "bash scripts/zig-build.sh", depends-on = ["fetch"] }
 # that zig:
 #   ZIG_BIN="$(pixi run fetch-zig)" pixi run build   (then verify-tree, ...)
 # PowerShell: $env:ZIG_BIN = pixi run fetch-zig. Each zig gets its own
-# build/zig-cache/zig-<cksum>/ (scripts/env.sh). conda-package does not:
-# rattler-build gives the recipe a clean environment, so the conda
-# package builds with its build env's zig; nor does wheel-test, which
-# compiles with the ziglang it installs. `toolchain` runs it too, for the
+# build/zig-cache/zig-<cksum>/ (scripts/env.sh). conda-package ignores a
+# ZIG_BIN of the caller's: it runs fetch-zig itself and passes that zig to
+# the recipe as the secret ZIG_BIN, so the conda package always builds
+# with upstream zig (scripts/conda-package.sh). wheel-test ignores it too:
+# it compiles with the ziglang it installs. `toolchain` runs it too, for the
 # toolchain tree's zig/ (feat-standalone-toolchain B4, phase 5).
 fetch-zig = "bash scripts/fetch-zig.sh"
 # R's regression suite (make check's Examples/Specific/Reg targets)
@@ -97,7 +106,7 @@ fetch-zig = "bash scripts/fetch-zig.sh"
 # (addCheckStepWindows, which lists what it leaves out and why). The
 # tree's own libraries and Tcl/Tk: build put them in it (F1.7).
 check = { cmd = "bash scripts/zig-build.sh check", depends-on = ["fetch"] }
-# The tasks below find the flavor's tree, dist/<flavor>/R-<ver>-zig, in
+# The tasks below find the R tree, dist/r/R-<ver>-zig, in
 # scripts/env.sh (feat-standalone-toolchain B36), so callers need not
 # know it.
 smoke = "bash scripts/zig-smoke.sh"
@@ -170,19 +179,28 @@ package = { cmd = "bash scripts/package-standalone.sh", depends-on = ["install"]
 verify-package = { cmd = "bash scripts/verify-bundle.sh", depends-on = ["package"] }
 # The toolchain tree (feat-standalone-toolchain B30): the toolchain
 # groups' third-party files, each directory with SOURCES and LICENSES/,
-# copied unchanged from this env by their own zig build
-# (zigbuild/toolchain/build.zig) into dist/toolchain/R-<ver>-zig: openmp/
-# (compilers); usr/ (build-tools: unix make and zip, Windows busybox-w32
-# with r-zig's applet launcher and cygpath, make, zip and pkgconf). Phase
-# 5 adds the compilers group's zig/, upstream zig from PyPI's ziglang
-# wheel, which it runs fetch-zig for (once per platform; B4), and phase 6
-# its flang/, from this env's flang-zig and flang-rt-zig (B9 a). Needs no
-# R source; one tree per platform serves every flavor. LICENSES come from
+# made by their own zig build (zigbuild/toolchain/build.zig; kit.tsv says
+# which directories each OS has) into dist/toolchain/R-<ver>-zig.
+# compilers, copied unchanged from this env or the wheel: zig/ (upstream
+# zig from PyPI's ziglang wheel, which `toolchain` runs fetch-zig for,
+# once per platform; B4), flang/ (this env's flang-zig and flang-rt-zig;
+# B9 a), openmp/ and, on linux, libstdcxx/. build-tools, compiled by that
+# build: usr/ (GNU make and zip from their release sources; Windows also
+# busybox-w32 for tar, gzip, xz, unzip and patch, and pkgconf, from
+# theirs, and rzig as sh and bash with its POSIX applets and as dlltool,
+# r-zig's applet launcher and cygpath) and, on linux and macOS, rcmd/
+# (pkgconf). extras: cmake/ (libs-zig-pixi's zig-cmake, copied from this
+# env). Needs no R source; one tree per platform. LICENSES come from
 # pixi's package cache, where the env was installed from, and zig/'s
 # from the wheel.
 toolchain = "bash scripts/zig-toolchain.sh"
-# That build's unit tests: the conda-meta and wheel readers and the
-# SOURCES writer (fetches nothing, so it runs offline). zig-toolchain.sh
+# That build's unit tests: the conda-meta and wheel readers, the SOURCES
+# writer, the kit table, the build tools' sources (make, zip, pkgconf and
+# busybox-w32: url, sha256, patches), r-zig's applet launcher and
+# cygpath, busybox's usage header writer, the zig-cmake pin, the add-on
+# table's reader, the release mirror, the download and patch code, and
+# the openblas-zen-check and ziptime tools (fetches nothing, so it runs
+# offline). zig-toolchain.sh
 # passes it no -Dprefix: its configure step stops before the tree's copies
 # and reads neither the env's conda-meta nor the package cache, nor asks
 # for build.zig.zon's archives (pkgconf).
@@ -198,7 +216,7 @@ package-toolchain = { cmd = "bash scripts/package-standalone.sh toolchain", depe
 # The toolchain tree again, from the group archives in dist/ (CI: the
 # toolchain job's artifact), after checking their sha256.
 unpack-toolchain = "bash scripts/unpack-toolchain.sh"
-# The compile tree, build/compile-tree/<flavor>/R-<ver>-zig (PHASE3 open
+# The compile tree, build/compile-tree/R-<ver>-zig (PHASE3 open
 # point B): a fresh copy of the installed tree with the toolchain tree's
 # group directories, but zig/ and flang/, in its R_HOME/bin/toolchain.
 # contract, pkg-parity and stress compile packages with it [phase3-P3-5]:
@@ -210,7 +228,7 @@ compile-tree = "bash scripts/compile-tree.sh"
 # the tarballs R's source carries, in the order of its
 # src/library/Recommended/Makefile.in, by their own zig build
 # (zigbuild/recommended/build.zig), installed by the compile tree's R
-# into dist/recommended/<flavor>/R-<ver>-zig: a tree of their own, never
+# into dist/recommended/R-<ver>-zig: a tree of their own, never
 # the R tree. Arguments go to zig build (`-- -Djobs=6`: one package's
 # compile jobs; `--summary all`: each package's time).
 recommended = { cmd = "bash scripts/zig-recommended.sh", depends-on = ["compile-tree"] }
@@ -232,8 +250,13 @@ package-recommended = "bash scripts/package-standalone.sh recommended"
 # `package` first.
 hermetic = "bash scripts/hermetic-check.sh"
 # rzig, the compilers in R_HOME/bin/toolchain (zigbuild/tools/rzig/): its
-# unit tests here, and on linux link-objects-test.sh (Windows links of CFG
-# code with rzig's link objects). Needs no R build. With an
+# unit tests here and those of other tools of the build (fetch, the
+# patcher, vendor, census, the config contract and more; test.sh's
+# header lists them), a check that the four build.zig.zon files and
+# recipe/recipe.yaml name the same zig-toolchain-core release (then `zig
+# build --fetch` into zig-pkg/), and on linux check-test.sh (`rzig build`
+# end to end) and link-objects-test.sh (Windows links of CFG code with
+# rzig's link objects). Needs no R build. With an
 # installed tree's prefix (`pixi run rzig-test dist/r/R-4.6.2-zig`),
 # linux also runs smoke-test.sh against it: packages installed through
 # that tree's R CMD INSTALL, rzig build [tests-T12].
@@ -254,7 +277,7 @@ configure = { cmd = "bash zigbuild/tools/configure-only.sh", depends-on = ["fetc
 
 [tasks]
 # --- CI (build.yaml, workflow build-r, on GitHub Actions; needs `gh auth login`) ---
-# The full tier on demand, on main: all 11 legs and conda-package on all
+# The full tier on demand, on main: all 12 legs and conda-package on all
 # 6 platforms; this dispatch is the only run that publishes (build.yaml's
 # conda-publish job, once, after all six conda-package legs passed), and
 # only while the repository variable CONDA_PUBLISH is `true` (a release
@@ -291,7 +314,7 @@ openblas-zen-check = "zig run zigbuild/tools/openblas_zen_check.zig --"
 #                libcurl, ICU, libdeflate, OpenMP, tzdata, the fonts, the
 #                cairo graphics stack with PNG, JPEG and TIFF, Tcl/Tk and
 #                (unix) readline.
-# default, openblas, pkg and stress take both ([environments]). The
+# default, openblas, pkg, stress and wasm take both ([environments]). The
 # default feature keeps R_VERSION and the CI tasks only.
 
 # --- toolchain ---
@@ -456,8 +479,9 @@ uutils-coreutils = "*"
 # (zig-build.sh, the verify and packaging scripts, and the tools they run;
 # unzip: fetch-zig.sh and the archives' checks; diff, cmp: the parity
 # checks; zip: the packaging). No R build runs it: R's build-tools group
-# copies none of it since build 15 (its usr/bin is busybox-w32, GNU make,
-# zip and pkgconf built with zig; b15 decision ND-D1; until build 14 it
+# copies none of it since build 15 (its usr/bin is built with zig: GNU
+# make, zip, pkgconf, busybox-w32 and, since build 20, rzig as sh and bash
+# with its POSIX applets; b15 decision ND-D1; until build 14 it
 # copied m2-bash, m2-make, m2-coreutils, m2-sed, m2-grep, m2-gawk,
 # m2-which, m2-findutils, m2-patch, m2-tar and m2-gzip's usr/bin, phase
 # 7), r-zig has no MSYS2 path for users (ND-D1 e), and the stress suite
@@ -645,9 +669,10 @@ R_ZIG_BLAS = "openblas"
 # vendored tree (`pixi run build`, dist/r/R-<ver>-zig) without the
 # translations and Tcl/Tk add-ons' files (RC-D8: the base and graphics;
 # zigbuild/addons.tsv), with rzig; r-zig-build-tools from the
-# toolchain tree's usr/, GNU make and zip (Windows: also busybox-w32,
-# r-zig's applet launcher and cygpath, pkgconf; b15-native WD11, ND-10)
-# (`pixi run toolchain`), dist/toolchain/R-<ver>-zig;
+# toolchain tree's usr/, GNU make and zip (Windows: also rzig as sh and
+# bash with its POSIX applets, r-zig's applet launcher, busybox-w32,
+# cygpath and pkgconf; linux and macOS: also its rcmd/ with pkgconf;
+# b15-native WD11, ND-10) (`pixi run toolchain`), dist/toolchain/R-<ver>-zig;
 # r-zig-recommended from dist/recommended/R-<ver>-zig (`pixi run
 # recommended`); r-zig-compilers requires ziglang and holds the OpenMP
 # files a package compiles with (omp.h; Windows also libomp.lib; on
@@ -656,7 +681,8 @@ R_ZIG_BLAS = "openblas"
 # reads the translations and Tcl/Tk archives' member lists, so `pixi run
 # package` comes first. Version <R>.post<build> (the recipe's
 # build number; b15-wheel W9). One R on every OS, OpenMP on: its libomp
-# registers no runtime (flang-pixi's llvm-openmp zig_*_6), so it runs
+# registers no runtime (flang-pixi's llvm-openmp zig_*_6 and later; r-libs
+# pins _8), so it runs
 # beside the LLVM libomp of macOS's torch and scikit-learn wheels and
 # beside MKL's (RC-D5; until build 19 the macOS and Windows wheels
 # wrapped a variant without OpenMP).
@@ -698,7 +724,7 @@ wheel-test = "bash scripts/wheel-test.sh"
 # (macOS; scikit-learn when pip has no torch), both load orders, each
 # runtime's file found among the loaded images and both computing on
 # threads. It passes only with a libomp that registers no runtime
-# (llvm-openmp zig_*_6). Skipped where PyPI has no second LLVM or Intel
+# (llvm-openmp zig_*_6 and later). Skipped where PyPI has no second LLVM or Intel
 # runtime: linux aarch64 and Windows ARM64.
 wheel-omp-test = "python scripts/wheel-omp-test.py"
 
@@ -727,7 +753,9 @@ python = ">=3.9"
 # rzig's dlltool is zig's now. Harmless on linux and macOS.
 # -c: rattler-build does not read the workspace channels; `universe`
 # first, as in [workspace] (strict priority), for flang-zig, flang-rt-zig,
-# lld-zig and the zig_* llvm-openmp on every platform.
+# lld-zig and the zig_* llvm-openmp on every platform; emscripten-forge
+# last, as the wasm feature has it, for the names no other channel has
+# (Emscripten, the emscripten-wasm32 libraries).
 # rm: every build starts from an empty dist/conda (scripts/conda-package.sh
 # says why; the staging cache's key ignores the recipe's `path:` sources,
 # register ZT-165, so this is the build-cache delete of register M-10).
@@ -746,6 +774,10 @@ python = ">=3.9"
 # --exclude-newer (the run's epoch), upstream zig (ZIG_BIN), and the
 # finish step after the build (zigbuild/conda/build.zig: the Mach-O
 # tripwire, canonicalize-conda, repodata.json): scripts/conda-package.sh.
+# The recipe's script runs `zig build conda ... --system zig-pkg`:
+# zig-toolchain-core is one of the recipe's sources, the release tarball
+# build.zig.zon names, unpacked in zig-pkg/<hash>, so that build never
+# fetches it (recipe/recipe.yaml).
 conda-package = "bash scripts/conda-package.sh"
 # The packages conda-package made, as a user installs them: a fresh pixi
 # workspace from dist/conda, one environment per group, and the recipe's

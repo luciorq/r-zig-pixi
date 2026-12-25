@@ -3,8 +3,8 @@ context:
   # R's recommended packages (share/make/vars.mk's R_PKGS_RECOMMENDED),
   # as one glob: r-zig-recommended's files, which r-zig-base leaves out
   # (feat-recommended-packages PLAN.md). zigbuild/recommended/ reads the
-  # list from R's source; test-recommended.R holds the package to R's own
-  # list, so a name missing here fails there.
+  # list from R's source; test-recommended.R checks the package against
+  # R's own list, so a name missing here fails there.
   recommended: "{MASS,lattice,Matrix,nlme,survival,boot,cluster,codetools,foreign,KernSmooth,rpart,class,nnet,spatial,mgcv}"
   # R's R_ARCH on Windows, the sub-architecture directory under bin, etc,
   # modules and each package's libs: /x64 on win-64 (gnuwin32's WIN=64),
@@ -17,10 +17,12 @@ recipe:
   version: ${{ version }}
 
 source:
-  # R sources from CRAN plus this repo's build scripts — the recipe is a
-  # consumer of the same scripts pixi tasks use. The compilers in
-  # R_HOME/bin/toolchain are rzig (zigbuild/tools/rzig/), built by zig
-  # build; configure-only.sh runs rzig too.
+  # R's source from CRAN plus this repo's build files: the recipe builds
+  # with the same build.zig and zigbuild/ that the pixi tasks use.
+  # scripts/ gives `zig build fetch` R's pinned sha256
+  # (scripts/checksums/) and r-zig-compilers' test its front end check.
+  # The compilers in R_HOME/bin/toolchain are rzig (zigbuild/tools/rzig/),
+  # built by zig build; zigbuild/tools/configure-only.sh runs rzig too.
   # CRAN, then its CDN, as `zig build fetch`: rattler-build tries each
   # url in turn (CRAN failed CI legs on 2026-11-11), against the one sha256.
   - url:
@@ -59,7 +61,11 @@ source:
   # fetch. zig does not rehash a package it finds, so the sha256 here is
   # the check that the bytes are the release's (a git tag can move). Keep
   # the url, sha256 and directory in step with build.zig.zon (rzig-test
-  # checks the four manifests agree).
+  # checks that the four manifests name one url and hash, and that this
+  # source has that url and directory). A recipe build always takes the
+  # release. In development `zig build --fork=<core checkout>` builds
+  # with a local core (scripts/zig-build.sh passes it on to the toolchain
+  # build).
   - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
     sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
     target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
@@ -93,7 +99,9 @@ source:
     sha256: dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
     target_directory: make-src
   # Windows: busybox-w32's source, which the toolchain build compiles into
-  # R_HOME/bin/toolchain/usr/bin/busybox.exe for r-zig-build-tools
+  # R_HOME/bin/toolchain/usr/bin/busybox.exe for r-zig-build-tools: since
+  # build 20 only for tar, gzip, gunzip, zcat, uncompress, xz, unzip and
+  # patch, as rzig's applets are sh and the other tools (kit.tsv)
   # (zigbuild/busybox/build.zig, zigbuild/toolchain/busybox.zig;
   # conda-stage passes the directory as -Dbusybox). The url and sha256
   # are busybox.zig's, as its test checks; this exact tarball with r-zig's
@@ -624,12 +632,13 @@ build:
           - "**/ld-linux-aarch64.so.1"
 
 outputs:
-  # One build (`zig build conda`: R, then the toolchain build), twelve
-  # packages (feat-standalone-toolchain B28 a; r-zig-extras and
-  # r-zig-recommended since build 11, r-zig-tcltk since build 13;
-  # r-zig-base, r-zig-graphics, r-zig-translations and r-zig since build
-  # 19, when r-zig-slim became a package with no files:
-  # runtime-capabilities RC-D6). One R is built, with everything the
+  # One build (`zig build conda`: R, then the toolchain build), thirteen
+  # packages, twelve off linux-64 (feat-standalone-toolchain B28 a;
+  # r-zig-extras and r-zig-recommended since build 11, r-zig-tcltk since
+  # build 13; r-zig-base, r-zig-graphics, r-zig-translations and r-zig
+  # since build 19, when r-zig-slim became a package with no files:
+  # runtime-capabilities RC-D6; r-zig-openblas and, on linux-64 only,
+  # r-zig-cross-emscripten-wasm32 since build 19). One R is built, with everything the
   # subdir can have, and its tree is cut by file lists
   # (zigbuild/addons.tsv is the table; scripts/conda-package.sh holds
   # the packages to it):
@@ -648,11 +657,13 @@ outputs:
   #                       that named the base of builds 4 to 18
   # R finds an add-on's files when they are installed, and
   # capabilities() answers from them (patch 0028). Each group package
-  # owns, or depends on, third-party software only: r-zig-compilers
+  # owns, or depends on, its group's tools: r-zig-compilers
   # depends on zig, flang and llvm-openmp; r-zig-build-tools owns
   # R_HOME/bin/toolchain/usr/, built from source on every OS (GNU make
-  # and zip; on Windows also busybox-w32 and pkgconf: b15 decision ND-D1,
-  # no MSYS2 file). No package depends on an m2 package (ND-D1 e: no
+  # and zip; on Windows also busybox-w32, pkgconf, rzig as sh and bash
+  # with its POSIX applets, r-zig's applet launcher, cygpath and rzig as
+  # dlltool: b15 decision ND-D1, no MSYS2 file), and on linux and macOS
+  # rcmd/'s pkgconf. No package depends on an m2 package (ND-D1 e: no
   # MSYS2 opt-in; R's own R_CUSTOM_TOOLS_PATH names another userland,
   # such as Rtools45's or Git for Windows' usr\bin).
   # Windows' binutils are rzig's own names, r-zig-base's
@@ -678,8 +689,9 @@ outputs:
         # lld-zig on macOS; build 5, flang-pixi 0a35a50: reproducible
         # packages, no compiler change; flang-rt-zig 6 with llvm-openmp
         # 6, the libomp that runs beside another OpenMP runtime, and
-        # flang-zig still 5; flang-zig pins its lld-zig
-        # elsewhere). The build string's `_N` suffix
+        # flang-zig still 5; flang-rt-zig 7 and 8 with llvm-openmp 7 and 8:
+        # omp.h guards `match`, then Apple's exit fix; flang-zig pins its
+        # lld-zig elsewhere). The build string's `_N` suffix
         # pins it: a `[build_number="==N"]` bracket would be copied into
         # r-zig-compilers' depends (r-zig-toolchain only pins the other
         # three outputs, B28), which conda's default (libmamba) solver and
@@ -699,8 +711,9 @@ outputs:
         # runs with the two prefixes, /usr/bin and /bin on PATH (unix:
         # /bin/sh for R's launchers and make's recipes, and the system's
         # base tools under them). No MSYS2 package: Windows' recommended
-        # packages build with the make and busybox sh the toolchain build
-        # just installed (R_HOME/bin/toolchain/usr/bin, first on R's PATH).
+        # packages build with the make and the sh (rzig's applets since
+        # build 20) the toolchain build just installed
+        # (R_HOME/bin/toolchain/usr/bin, first on R's PATH).
       host:
         # Fortran runtime: linked into libR (statically for flang's
         # libflang_rt.runtime.a on every platform, see build.zig's
@@ -787,8 +800,9 @@ outputs:
       # against build.zig's).
       # The script: `zig build conda`, the root build.zig's step, which
       # builds and runs conda-stage (zigbuild/conda/stage.zig): R's source
-      # patched, R, the toolchain build's make and zip (Windows: busybox
-      # and pkgconf too), the recommended packages and the licence texts,
+      # patched, R (on linux-64 also the cross R), the toolchain build's
+      # make, zip and pkgconf (Windows: busybox-w32 and rzig's applets too),
+      # the recommended packages and the licence texts,
       # each a child `zig build`. One line for every subdir: the build
       # env's zig starts it, with this step's cache in the work dir
       # (conda-stage gives its children both of zig's caches there);
@@ -826,7 +840,8 @@ outputs:
       # (feat-standalone-toolchain B20, B28): rzig's names and its link
       # object stay here (Windows: with the binutils, rzig's names too). Of
       # these, the conda build makes only usr/ (make and zip; Windows also
-      # busybox-w32 and pkgconf), which r-zig-build-tools owns; etc/ (the
+      # busybox-w32, pkgconf and rzig's applets), which r-zig-build-tools
+      # owns; etc/ (the
       # standalone tree's MSYS mount table until build 14, PHASE7 Cr5),
       # native/ (r-zig-native-tools' files in build 14) and binutils/
       # (feat-win-zig-binutils) are gone and stay excluded so no old
@@ -981,24 +996,15 @@ outputs:
           content:
             - if: win
               then:
-                # Neither %PREFIX% (verified via an `echo %PATH%` probe) nor
-                # $PREFIX (verified for real: a real CI run got this far and
-                # cmd.exe choked trying to literally run a program named
-                # "$PREFIX/Library/...", exit 9009 — bash syntax means
-                # nothing to cmd.exe) reliably expand in rattler-build's
-                # Windows test sandbox. Bare `Rscript` was never actually
-                # testing what its own comment used to claim either (PATH-
-                # based invocation of the Library/bin/{R,Rscript}.bat shims
-                # is covered by the separate fresh-env consume test instead —
-                # scripts/conda-consume.sh, which build.yaml runs — where PATH is
-                # genuinely expanded, against a real installed env). So: a
-                # relative path back to the test env root instead of any
-                # PREFIX substitution at all. The test's own cwd is always
-                # <test_run_env>/etc/conda/test-files/r-zig-base/0 (fixed —
-                # PKG_NAME is a constant "r-zig-base", "0" is the single
-                # test-script index rattler-build assigns), 5 levels below
-                # <test_run_env>, so 5 `..` reaches Library/lib/R directly,
-                # dialect-agnostic since it's plain relative path syntax.
+                # cmd.exe runs these lines, so the prefix is %PREFIX%:
+                # $PREFIX is bash syntax, and a CI run where cmd.exe tried
+                # to run a program literally named "$PREFIX/Library/..."
+                # stopped with exit 9009. Each line is a quoted YAML
+                # string, since a plain YAML scalar cannot start with %.
+                # The Library/bin/{R,Rscript}.bat shims on PATH are tested
+                # by the fresh-env consume test instead
+                # (scripts/conda-consume.sh, which build.yaml runs against
+                # a real installed env).
                 #
                 # A real .R file, not inline `-e '...'`: cmd.exe has NO
                 # concept of single quotes as a quoting mechanism — they're
@@ -1684,14 +1690,15 @@ outputs:
           source:
             - zigbuild/toolchain/kit.tsv
     about:
-      summary: The r-zig build tools for r-zig-base (GNU make, zip and pkgconf; on Windows also busybox-w32's sh and tools, cygpath and rzig's dlltool; all built from source with zig)
+      summary: The r-zig build tools for r-zig-base (GNU make, zip and pkgconf; on Windows also rzig's sh and POSIX applets, busybox-w32 for tar, gzip, xz, unzip and patch, cygpath and rzig's dlltool; all built from source with zig)
       # unix: GNU make (GPL-3.0-or-later: its complete source is the
       # release tarball usr/LICENSES/make/SOURCE names, with r-zig's
       # patches beside it), Info-ZIP zip (Info-ZIP) and pkgconf (ISC).
       # Windows also busybox-w32 (GPL-2.0-only: its complete source is the
       # release tarball usr/LICENSES/busybox-w32/SOURCE names, with r-zig's
-      # patches beside it), pkgconf (ISC), r-zig's applet launcher and
-      # cygpath (MIT), and the mingw-w64 CRT startup zig links into each
+      # patches beside it), pkgconf (ISC), rzig as sh and bash with its
+      # applets, r-zig's applet launcher and cygpath (MIT), and the
+      # mingw-w64 CRT startup zig links into each
       # exe (ZPL-2.1)
       license: ${{ "GPL-2.0-only AND GPL-3.0-or-later AND Info-ZIP AND ISC AND MIT AND ZPL-2.1" if win else "GPL-3.0-or-later AND Info-ZIP AND ISC" }}
       # the top level's, each tool's own, and zig's (compiler_rt and the
@@ -1859,13 +1866,13 @@ outputs:
 
   # The cross R for emscripten-wasm32 (wave 19 stage 11, S11-D14,
   # S11-D21, .github/devdocs/w19-wasm/PLAN.md): linux-64's R with an rzig
-  # that compiles for WebAssembly, installed beside r-zig-slim's R
+  # that compiles for WebAssembly, installed beside r-zig-base's R
   # (lib/R-emscripten-wasm32, launchers bin/R-emscripten-wasm32 and
   # bin/Rscript-emscripten-wasm32) by conda-stage's `zig build cross-r`.
   # Its `rzig cross-install` builds R packages for the wasm R: each one
   # installed by the environment's own R, then its native code compiled
   # for the target by this one (S11-D13, S11-D22). It pins the exact
-  # r-zig-slim (its R-level files are that R's) and needs the native
+  # r-zig-base (its R-level files are that R's) and needs the native
   # toolchain (r-zig-toolchain: the native install compiles too),
   # Emscripten (emscripten-forge's emscripten_emscripten-wasm32, from
   # https://prefix.dev/emscripten-forge/6x; the version zig-toolchain-core's
@@ -1931,7 +1938,8 @@ outputs:
 
   # R's 15 recommended packages (MASS, lattice, Matrix, ..., mgcv), from
   # the tarballs R's source carries, installed by conda-stage's last build
-  # (scripts/zig-recommended.sh, zigbuild/recommended/build.zig) with the
+  # (zigbuild/recommended/build.zig, which scripts/zig-recommended.sh runs
+  # outside conda) with the
   # R and the compilers this build made (feat-recommended-packages
   # PLAN.md). Opt-in: no other package depends on it (the user,
   # 2026-11-12: "Recommended packages need to ship on their own conda
@@ -2010,8 +2018,8 @@ about:
   # packages (r-zig, r-zig-slim, r-zig-compilers, r-zig-extras,
   # r-zig-toolchain) take these, their dependencies (zig, flang-zig,
   # cmake...) ship their own. r-zig-base, r-zig-graphics,
-  # r-zig-translations, r-zig-build-tools, r-zig-tcltk and
-  # r-zig-recommended list theirs.
+  # r-zig-translations, r-zig-openblas, r-zig-build-tools, r-zig-tcltk,
+  # r-zig-cross-emscripten-wasm32 and r-zig-recommended list theirs.
   license_file:
     - build/R-${{ version }}/COPYING
     - build/R-${{ version }}/share/licenses/{GPL-2,GPL-3}
