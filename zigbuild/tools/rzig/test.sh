@@ -7,7 +7,8 @@
 # runtime_manifest.zig and census.zig, and zigbuild/config/contract.zig:
 # every config directory against its contract, and platforms.zig: the
 # platform lists against one table, and environ.zig: R_ZIG_* names
-# against the environment table), then,
+# against the environment table, and zig_libs_tables.zig: the tables
+# of libraries on demand against pixi.lock), then,
 # on linux, check-test.sh: its check mode, `rzig build` and
 # `rzig build --shlib` end to end, the real binary in a fake installed
 # tree. Needs no R build: `pixi run rzig-test`. The repo's build.zig runs
@@ -176,6 +177,10 @@ core="-Mzig_toolchain_core=$core_dir/src/root.zig"
 # emitted environment files and the README's list of variables
 # (zigbuild/tools/environ.zig)
 (cd "$here/../../.." && "$ZIG" test --dep zig_toolchain_core -Mroot=zigbuild/tools/environ.zig "$core")
+# the tables of libraries on demand (G36, libs.zig): zigbuild/libs'
+# manifests against pixi.lock's zig-* records, the needs maps against
+# the manifests (zigbuild/tools/zig_libs_tables.zig; offline)
+(cd "$here/../../.." && "$ZIG" test zigbuild/tools/zig_libs_tables.zig)
 if [ "$OS" = linux ]; then
   ZIG="$ZIG" bash "$here/check-test.sh"
   ZIG="$ZIG" bash "$here/link-objects-test.sh"

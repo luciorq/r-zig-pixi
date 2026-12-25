@@ -1,0 +1,24 @@
+#rzig-needs	1	win-64
+# made from the link lines of compat/binary.R build logs (the ondemand
+# prototype's needs.py); tools by hand. Record: .github/devdocs/g36-libs-on-demand/PLAN.md
+package	libs	tools
+curl	zig-libcurl	-
+data.table	zig-zlib	-
+fs	zig-libuv,zig-zlib	-
+haven	zig-zlib	-
+httpuv	zig-libuv,zig-zlib	-
+igraph	zig-glpk,zig-libxml2	-
+nloptr	zig-nlopt	cmake:zig-cmake
+openssl	zig-openssl	-
+pak	zig-libcurl	-
+png	zig-libpng	-
+ragg	zig-freetype,zig-libtiff	-
+RcppParallel	-	cmake:zig-cmake
+s2	zig-abseil,zig-openssl	cmake:zig-cmake
+sf	zig-gdal	-
+systemfonts	zig-freetype	-
+terra	zig-gdal,zig-onetbb	-
+textshaping	zig-fribidi,zig-harfbuzz	-
+units	zig-udunits2	-
+writexl	zig-zlib	-
+xml2	zig-libxml2	-

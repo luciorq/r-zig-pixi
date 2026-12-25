@@ -1860,6 +1860,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const site = rcmd_env_wf.add("config.site", configSite(ctx.target.result.cpu.arch));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc"), "config.site").step);
 
+    // etc/zig-libs-manifest.tsv and etc/zig-libs-needs.tsv (libraries on
+    // demand, G36), as on unix
+    for (zig_libs_tables) |kind| if (zigLibsTable(ctx, io, kind)) |src|
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(src, ctx.rhomeInstallDir("etc"), b.fmt("zig-libs-{s}.tsv", .{kind})).step);
+
     try installWindowsCompilerContract(ctx, io);
     // The env's runtime data, for a tree that is not the env (the
     // bundled fonts, Tcl/Tk with its headers), and etc/Renviron.site (in
@@ -5273,6 +5278,12 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // download.file() refuses then (patch 0029, zigbuild/tools/downloads.zig)
     _ = stage.add("etc/r-zig-packages.tsv", try downloads.packagesTsv(b.allocator, if (ctx.t.os == .macos) .macos else .linux));
     _ = stage.add("etc/r-zig-downloads.txt", try downloads.downloadsTxt(b.allocator));
+    // libraries on demand (G36): the release's manifest of zig-* packages
+    // and the map of what R packages need, which rzig's install preflight
+    // reads (zigLibsTable)
+    for (zig_libs_tables) |kind| if (zigLibsTable(ctx, io, kind)) |src| {
+        _ = stage.addCopyFile(src, b.fmt("etc/zig-libs-{s}.tsv", .{kind}));
+    };
 
     // --- include/ (public headers) ---
     for (rspec.public_headers) |h| {
@@ -5637,6 +5648,24 @@ const makeconf_tar =
     \\endif
     \\
 ;
+
+/// Libraries on demand (G36; rzig's libs.zig, record
+/// .github/devdocs/g36-libs-on-demand/PLAN.md): R_HOME/etc/
+/// zig-libs-manifest.tsv, the zig-* packages pixi.lock names for this
+/// platform with their file names, sha256 and depends
+/// (zigbuild/libs/manifest-<subdir>.tsv, written by
+/// zigbuild/tools/zig_libs_tables.zig and checked against the lock by
+/// rzig-test), and R_HOME/etc/zig-libs-needs.tsv, the map from an R
+/// package to the zig-* packages its build needs (needs-<subdir>.tsv),
+/// each when the repository has it for the subdir: without a map every
+/// package installs as before, without a manifest rzig fetches nothing.
+const zig_libs_tables = [_][]const u8{ "manifest", "needs" };
+
+fn zigLibsTable(ctx: *const Ctx, io: std.Io, kind: []const u8) ?std.Build.LazyPath {
+    const rel = ctx.b.fmt("zigbuild/libs/{s}-{s}.tsv", .{ kind, ctx.t.subdir });
+    std.Io.Dir.cwd().access(io, rootPath(ctx.b, rel), .{}) catch return null;
+    return ctx.b.path(rel);
+}
 
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
 /// wave 17 needs libpng-config: CRAN png's Makevars calls it, and
