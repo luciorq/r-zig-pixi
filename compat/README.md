@@ -20,6 +20,7 @@ Design and decisions: `.github/devdocs/feat-just-works/PLAN.md`.
 | `causes.R` | What each cause of failure costs, from the causes read by hand (`causes.tsv`): `roots.tsv`, `causes.md` |
 | `binary.R` | Binary packages from source tarballs, built so that a second build at the same path gives the same bytes; `--check` builds twice and compares |
 | `channel.py` | The binaries of `binary.R` as a conda channel directory: one `.conda` per package, the conda index and R's `PACKAGES`; the same input gives the same bytes |
+| `conda-install-test.sh`, `conda-install-test.R` | Does an R install R packages from that directory by itself, and refuse the files it must refuse (R patch 0030) |
 | `results/<date>/` | A published table: `summary.md`, `table.tsv`, `failures.tsv`, `table.json`, `libraries.tsv`, `cran-checks.tsv`, `causes.tsv`, `roots.tsv`, `causes.md` |
 
 The R scripts are base R, as `stress.R` is.
@@ -167,9 +168,12 @@ Rscript compat/causes.R --dir=compat/results/2026-12-04
 
 ## Binary packages
 
-`binary.R` builds a binary of every source tarball in a directory, in the
-order of their dependencies, and writes the binaries with their sha256
-(`binaries.tsv`).
+`binary.R` builds a binary of every source tarball in a directory and
+writes the binaries with their sha256 (`binaries.tsv`). A package starts
+as soon as all it needs is installed and one of the `--jobs` workers is
+free, the longest remaining chain of code first, so one large package
+does not hold the others up. A package that fails leaves out those that
+need it, and no other.
 
 ```sh
 pixi run -e stress bash -c 'build/compile-tree/R-$R_VERSION-zig/bin/Rscript \
@@ -181,7 +185,8 @@ sources with the same R, at the same build path (`--work`, by default
 `/tmp/rz-bin`, on Windows `C:/rz-bin`), gives files with the same sha256.
 `--check` tests it: everything is built twice and compared, the names of
 the files that differ inside a binary are written to `check.tsv`, and the
-exit status is 1 when one differs.
+exit status is 1 when one differs. When nothing differs and a package was
+not built, the exit status is 2.
 
 What the script sets, and why (each measured, PLAN.md F64, F69):
 
@@ -216,46 +221,98 @@ library.
 
 ```sh
 python3 compat/channel.py --bin=<binary.R's out> --out=<dir> --subdir=linux-64 \
-  [--only=<file of package names>]
+  --abi=1 [--only=<file of package names>] [--base-url=<the channel's URL>]
 ```
 
 | Written | For |
 |---|---|
-| `<subdir>/rz-cran-<pkg>-<version>-r46_0.conda` | both |
+| `<subdir>/rz-cran-<pkg>-<version>-r46a1_0.conda` | both |
 | `<subdir>/repodata.json`, `noarch/repodata.json` | conda clients (pixi) |
 | `<subdir>/PACKAGES`, `PACKAGES.gz` | R, with `contriburl` the channel's URL and the subdir: each `File:` names the `.conda` beside it |
-| `channel.tsv`, `channel-info.txt` | each file's sha256 and the binary it came from; the zstd version |
+| `r/<subdir>/src/contrib/PACKAGES`, `PACKAGES.gz` | R, with `options(repos = "<channel>/r/<subdir>")`: the same index where a repository has it; each `File:` is the path back to the file (`../../../../<subdir>/<file>`), or with `--base-url` its full URL |
+| `channel-<subdir>.tsv`, `channel-info-<subdir>.txt` | each file's sha256 and the binary it came from; the zstd version, the build line |
 
 - **Names.** `rz-cran-<pkg>` in lower case; `rz-bioc-<pkg>` for the names
   in `--bioc=<file>`. The version is the package's with `-` written as
-  `.`; the build string is the R series and `--build-number`.
+  `.`; the build string is the R series, the build line (`--abi`) and
+  `--build-number`: `r46a1_0`.
+- **The build line** (`--abi=<number>`) says which line of r-zig's R the
+  binaries were built by. R checks it before it installs a file (below).
+  It is `tools:::.rzig_conda_line()` of the R that ran `binary.R`, the
+  number after the `a`. Without `--abi` the build string is `r46_0`,
+  which no R with the check installs.
 - **Dependencies** are the package's `Depends` and `Imports` with their
   version bounds, without base R's packages and without `LinkingTo`,
   which a binary does not need to run. `--r-dep=<spec>` adds one
-  dependency to every package (the R it was built by); none by default.
-- **`--only`** packs the named packages and stops when one of them
-  depends on a package that is left out.
+  dependency to every package (the R it was built by); none by default,
+  and then a conda client installs the binaries with no R, or beside any
+  R. For a channel, name the series and the first build of the build
+  line:
+  `--r-dep='r-zig-base >=4.6.2,<4.7.0a0[build_number=">=16"]'` for line 1.
+  pixi enforces both bounds; micromamba keeps the series and ignores the
+  build number (PLAN.md F110).
+- **Left out:** a row of `binaries.tsv` whose state is not `ok`, and R's
+  15 recommended packages (Matrix, MASS, ...). r-zig's own conda package
+  `r-zig-recommended` owns those; a dependency on one names
+  `r-zig-recommended`, without a version bound.
+- **`--only`** packs the named packages. It stops when a named package
+  is not among the built ones, or when one of them depends on a package
+  that is left out.
+- **`<out>/<subdir>`** must hold no `.conda` file at the start; the run
+  stops otherwise.
 - **The same input gives the same bytes.** Nothing is unpacked to disk,
   so no owner, time or file order of the machine gets in; every time is
-  the package's own (the `Built:` field); zstd runs on one thread at
-  level 19. Measured (PLAN.md F79): 148 packages twice, on two machines
-  and with zstd 1.5.7 and 1.6.0, every `.conda` and index the same.
-  Another zstd version can still give other bytes: `channel-info.txt`
+  the package's own (the `Built:` field); zstd runs with four worker
+  threads at level 19 (`--level`). The thread count is fixed in the
+  code. `--jobs` (default 4) is the number of packages packed at once
+  and does not change the bytes. Measured (PLAN.md F79): 148 packages
+  twice, on two machines and with zstd 1.5.7 and 1.6.0, every `.conda`
+  and index the same.
+  Another zstd version can still give other bytes: `channel-info-<subdir>.txt`
   names the one used.
-- **R's index is beside the files** because R joins the repository's URL
-  and `File:`, so `File:` cannot name another directory or host. An
-  unchanged R installs from it when `R_INSTALL_TAR` names a tar that
-  unpacks a `.conda` (PLAN.md F22).
+- **Every index row has the file's `SHA256`**, which R checks (below).
 
-It needs Python 3.14 or newer (`compression.zstd`) and nothing else, and
-runs on any machine: Windows binaries (`.zip`) are packed the same way
-(PLAN.md F80; macOS: F81).
+### What R does with it
+
+r-zig's R installs these files by itself (R patch
+`0030-install-conda-packages.patch`; PLAN.md P86, P87, F107, F108). It
+needs no tar program, no `R_INSTALL_TAR` and nothing of the system: the
+unpacking is R's own `unzip` and `untar`, the checksum R's own
+`tools::sha256sum`, the same code on every platform.
+
+```r
+options(repos = c(rzig = "<channel>/r/linux-64", CRAN = "https://cloud.r-project.org"))
+install.packages("tibble")           # the binary from the channel
+install.packages("somethingelse")    # not there, or newer on CRAN: from source
+```
+
+- A file whose sha256 is not the index's is not installed, and neither is
+  a `.conda` whose index row has no `SHA256`.
+- A file for another platform (its `subdir`) or of another build line
+  (its build string) is refused, with a message that names both.
+- `R CMD INSTALL <file>.conda` installs one file; the platform and build
+  line are checked, the sha256 is not (there is no index).
+- A `File:` field may be a bare name (the index beside the files), a
+  path that leaves the index's directory, or a full URL (the index on one
+  server, the files on another).
+
+`conda-install-test.sh <Rscript> <binary.R's out> <subdir>` runs all of
+this against an R and prints one `ok` or `FAIL` line a check; its exit
+status is 1 when a check failed. It also checks the name of R's user
+library against the build line. It makes its channels with `channel.py`
+(`PYTHON` names the Python, default `python3`). An R built without its
+recommended packages installs every binary but cannot load those that
+need one; `RECOMMENDED=<library>` names a library that has them.
+
+`channel.py` needs Python 3.14 or newer (`compression.zstd`) and nothing
+else, and runs on any machine: Windows binaries (`.zip`) are packed the
+same way (PLAN.md F80; macOS: F81).
 
 Two things to know when using the result with pixi (F80): a package name
-with a dot is quoted in `pixi.toml` (`"rz-cran-data.table" = "*"`), and a
-package that r-zig's own conda packages already ship (the recommended
-ones, Matrix for example) must not be installed from this channel beside
-them: both own the same files and pixi does not say so.
+with a dot is quoted in `pixi.toml` (`"rz-cran-data.table" = "*"`), and
+R's recommended packages (Matrix for example) are not in this channel:
+`r-zig-recommended` ships them, and a package that depends on one
+depends on `r-zig-recommended`.
 
 ## The result of 2026-12-04
 
