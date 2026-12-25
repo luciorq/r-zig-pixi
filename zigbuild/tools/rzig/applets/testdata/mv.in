@@ -798,3 +798,11 @@ $ mv d/. b
 $ mv d/.. b
 @d d
 =- b
+
+== a `.` target with -T: refused, the directory stays
+$ mv -T d .
+@d d
+
+== a `..` target with -T: refused
+$ mv -T d d/..
+@d d

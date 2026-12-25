@@ -107,11 +107,11 @@ const Mover = struct {
             m.bad("cannot move '{s}' to '{s}': Not a directory", .{ src, dst });
             return;
         }
-        // a rename of `.` or `..` fails: Linux says EBUSY, macOS EINVAL, which zig's std takes for
-        // a caller's bug and panics on; the answer is Linux's on every OS, and comes before the
-        // subdirectory check, as GNU mv's does (a `.` target that is there is refused above, as a
-        // directory)
-        if (dotName(src_path)) {
+        // a rename of or onto `.` or `..` fails: Linux says EBUSY, macOS EINVAL, which zig's std
+        // takes for a caller's bug and panics on; the answer is Linux's on every OS, and comes
+        // before the subdirectory check, as GNU mv's does (a non-directory onto a `.` target
+        // that is there is refused above, as a directory)
+        if (dotName(src_path) or dotName(dst)) {
             m.bad("cannot move '{s}' to '{s}': {s}", .{ src, dst, applet.errText(error.FileBusy) });
             return;
         }

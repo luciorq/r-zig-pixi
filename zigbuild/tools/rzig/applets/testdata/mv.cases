@@ -1020,3 +1020,15 @@ $ mv d/.. b
 ? 1
 !~ Device or resource busy
 =- b
+
+== a `.` target with -T: refused, the directory stays
+$ mv -T d .
+@d d
+? 1
+!~ Device or resource busy
+
+== a `..` target with -T: refused
+$ mv -T d d/..
+@d d
+? 1
+!~ Device or resource busy
