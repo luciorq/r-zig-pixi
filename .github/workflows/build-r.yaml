@@ -62,8 +62,11 @@ jobs:
       # pixi tasks there ended with status 1 and no message (round 3:
       # fetch-zig, verify-tree). R_ZIG_ERRTRAP_DIR turns on
       # scripts/env.sh's ERR trap, which writes a record of the command
-      # that ends a script into this directory and prints nothing; the
-      # last step uploads it when the job fails. Set by a step: job-level
+      # that ends a script into this directory; the last step uploads it
+      # when the job fails. With it set, env.sh also reruns a script once
+      # when it was ended from outside before its own exit step ran (the
+      # silent end of F-R3-1b), saying so on stderr and in the record; a
+      # script that failed by itself is never rerun. Set by a step: job-level
       # env cannot read the runner context. Also the volumes' file
       # systems, as D: (the workspace, RUNNER_TEMP) may be ReFS on newer
       # images.

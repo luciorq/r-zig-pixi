@@ -92,7 +92,7 @@ on:
         default: ''
       # b15-stress ST6 (decision U-S5 a): the release gate's dispatches
       strict:
-        description: 'stress.R --strict: the leg fails when a target''s result differs from its expect (? never does), or when an asked-for libs smoke did not pass; the report is uploaded either way'
+        description: 'stress.R --strict: the leg fails when a target''s result differs from its expect (? never does), when network failures exceed stress.R''s --network-limit (default 2 rows or 5%), or when an asked-for libs smoke did not pass; the report is uploaded either way'
         type: boolean
         default: false
       # b15-langs Q3 A: the Windows on ARM probe's Rust rows
