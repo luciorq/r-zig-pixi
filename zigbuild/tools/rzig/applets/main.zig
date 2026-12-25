@@ -26,7 +26,7 @@ pub fn main(init: std.process.Init) !u8 {
     const rest = args[1..];
     if (rest.len == 1 and std.mem.eql(u8, rest[0], "--list")) {
         var buf: [4096]u8 = undefined;
-        var w = Io.File.stdout().writerStreaming(init.io, &buf);
+        var w = applet.stdStream(.stdout()).writerStreaming(init.io, &buf);
         for (table.entries) |e| try w.interface.print("{s}\n", .{e.name});
         try w.interface.flush();
         return 0;
@@ -80,9 +80,11 @@ fn run(init: std.process.Init, entry: applet.Entry, args: []const []const u8) !u
     var in_buf: [65536]u8 = undefined;
     var out_buf: [65536]u8 = undefined;
     var err_buf: [1024]u8 = undefined;
-    var in = Io.File.stdin().readerStreaming(io, &in_buf);
-    var out = Io.File.stdout().writerStreaming(io, &out_buf);
-    var err = Io.File.stderr().writerStreaming(io, &err_buf);
+    // Windows: an asynchronous handle (an MSYS2 pipe) read and written as
+    // one (applet.stdStream)
+    var in = applet.stdStream(.stdin()).readerStreaming(io, &in_buf);
+    var out = applet.stdStream(.stdout()).writerStreaming(io, &out_buf);
+    var err = applet.stdStream(.stderr()).writerStreaming(io, &err_buf);
     const self_exe: ?[]const u8 = std.process.executablePathAlloc(io, arena) catch null;
     var ctx: applet.Ctx = .{
         .io = io,

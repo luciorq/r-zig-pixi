@@ -205,6 +205,79 @@ pub fn longModuleName(io: Io, arena: Allocator) ?[]const u8 {
     return std.unicode.wtf16LeToWtf8Alloc(arena, buf[0..n]) catch null;
 }
 
+/// The process's standard stream `f` (Io.File's stdin(), stdout() or
+/// stderr()) marked as std must use it. Windows: a handle opened for
+/// asynchronous I/O (an MSYS2 pipe: Git bash's `|`) answers a read or a
+/// write it cannot finish at once with STATUS_PENDING. std's blocking
+/// path (zig 0.17, std/Io/Threaded.zig) takes that for unreachable and
+/// panics; its nonblocking path waits for the operation's end. A
+/// contract run's `Rscript ... | tee` made the install log `cat` printed
+/// for install.packages(Ncpus > 1) such a write, larger than the pipe's
+/// buffer: "panic: reached unreachable code", make's target failed and
+/// R called the installed package failed (build 20's VM run). A handle
+/// the system cannot say this of stays as it is. Elsewhere `f`.
+pub fn stdStream(f: Io.File) Io.File {
+    if (builtin.os.tag != .windows) return f;
+    const w = std.os.windows;
+    var iosb: w.IO_STATUS_BLOCK = undefined;
+    var info: w.FILE.MODE.INFORMATION = undefined;
+    const status = w.ntdll.NtQueryInformationFile(f.handle, &iosb, &info, @sizeOf(w.FILE.MODE.INFORMATION), .Mode);
+    if (status != .SUCCESS) return f;
+    var g = f;
+    g.flags.nonblocking = info.Mode.IO == .ASYNCHRONOUS;
+    return g;
+}
+
+test "Windows: stdStream, an asynchronous pipe read and written past its buffer" {
+    if (builtin.os.tag != .windows) return error.SkipZigTest;
+    const w = std.os.windows;
+    const k32 = struct {
+        extern "kernel32" fn CreateNamedPipeW(name: [*:0]const u16, open_mode: u32, pipe_mode: u32, instances: u32, out_size: u32, in_size: u32, timeout: u32, sa: ?*anyopaque) callconv(.winapi) w.HANDLE;
+        extern "kernel32" fn CreateFileW(name: [*:0]const u16, access: u32, share: u32, sa: ?*anyopaque, disposition: u32, flags: u32, template: ?w.HANDLE) callconv(.winapi) w.HANDLE;
+    };
+    const overlapped: u32 = 0x40000000; // FILE_FLAG_OVERLAPPED, as MSYS2 opens both ends
+    const io = std.testing.io;
+    var name8: [64]u8 = undefined;
+    const name = try std.fmt.bufPrint(&name8, "\\\\.\\pipe\\rzig-stdstream-{d}", .{w.GetCurrentProcessId()});
+    var name16: [64:0]u16 = undefined;
+    const len = try std.unicode.utf8ToUtf16Le(&name16, name);
+    name16[len] = 0;
+    // a 4 KiB pipe: read end inbound, write end GENERIC_WRITE, OPEN_EXISTING
+    const rh = k32.CreateNamedPipeW(name16[0..len :0], 0x1 | overlapped, 0, 1, 4096, 4096, 0, null);
+    if (rh == w.INVALID_HANDLE_VALUE) return error.CreateNamedPipe;
+    const wh = k32.CreateFileW(name16[0..len :0], 0x40000000, 0, null, 3, overlapped, null);
+    if (wh == w.INVALID_HANDLE_VALUE) return error.CreateFile;
+    const rf = stdStream(.{ .handle = rh, .flags = .{ .nonblocking = false } });
+    const wf = stdStream(.{ .handle = wh, .flags = .{ .nonblocking = false } });
+    try std.testing.expect(rf.flags.nonblocking and wf.flags.nonblocking);
+    const data = try std.testing.allocator.alloc(u8, 1 << 20);
+    defer std.testing.allocator.free(data);
+    for (data, 0..) |*b, i| b.* = @truncate(i *% 7 +% i / 4096);
+    const Writer = struct {
+        fn run(f: Io.File, bytes: []const u8) void {
+            var buf: [65536]u8 = undefined;
+            var fw = f.writerStreaming(std.testing.io, &buf);
+            fw.interface.writeAll(bytes) catch {};
+            fw.interface.flush() catch {};
+            f.close(std.testing.io);
+        }
+    };
+    const t = try std.Thread.spawn(.{}, Writer.run, .{ wf, data });
+    var rbuf: [65536]u8 = undefined;
+    var fr = rf.readerStreaming(io, &rbuf);
+    const got = try fr.interface.allocRemaining(std.testing.allocator, .unlimited);
+    defer std.testing.allocator.free(got);
+    t.join();
+    rf.close(io);
+    try std.testing.expectEqualSlices(u8, data, got);
+    // a file opened by std is synchronous: blocking, as before
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const f = try tmp.dir.createFile(io, "f", .{});
+    defer f.close(io);
+    try std.testing.expect(!stdStream(f).flags.nonblocking);
+}
+
 test "errText, toolName" {
     try std.testing.expectEqualStrings("No such file or directory", errText(error.FileNotFound));
     try std.testing.expectEqualStrings("Unexpected", errText(error.Unexpected));
