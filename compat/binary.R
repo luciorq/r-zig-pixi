@@ -110,8 +110,8 @@ stamp_of <- function(d) {
   if (anyNA(p)) stop("no build time (Packaged, Date/Publication) for: ", paste(d$Package[is.na(p)], collapse = " "), "; give --stamp", call. = FALSE)
   format(p, "%Y-%m-%d %H:%M:%S")
 }
-# what each package needs from the set, and the order: levels, a package
-# one level above the highest of its dependencies
+# what each package needs from the set, and its level: one above the highest
+# of its dependencies
 plan <- function(d) {
   base <- rownames(utils::installed.packages(lib.loc = .Library))
   needs <- lapply(seq_len(nrow(d)), function(i) {
@@ -183,14 +183,39 @@ build_all <- function(dest) {
   logs <- file.path(dest, "logs"); dir.create(logs, recursive = TRUE, showWarnings = FALSE)
   d <- unpack(); d$stamp <- stamp_of(d); pl <- plan(d)
   todo <- names(pl$level); state <- stats::setNames(rep("", length(todo)), todo)
+  # The order: a package starts when all it needs is installed and a worker
+  # is free. Of those that can start, the one with the most code to build in
+  # itself and the longest chain of packages above it goes first, so that one
+  # large package (duckdb) runs beside the others and nothing waits for a
+  # whole level to end.
+  code <- vapply(todo, function(p) sum(file.size(list.files(file.path(work, "src", p, c("src", "R")), recursive = TRUE, full.names = TRUE))), 0)
+  weight <- code
+  for (p in todo[order(-pl$level)]) {
+    above <- todo[vapply(pl$needs[todo], function(n) p %in% n, NA)]
+    weight[p] <- code[p] + max(0, weight[above])
+  }
   say(length(todo), " packages in ", max(pl$level), " levels, ", jobs, " at once, build path ", work)
   cl <- parallel::makeCluster(jobs); on.exit(parallel::stopCluster(cl))
-  for (l in seq_len(max(pl$level))) {
-    lv <- todo[pl$level == l]
-    blocked <- vapply(lv, function(p) any(state[pl$needs[[p]]] != "ok"), NA)
-    state[lv[blocked]] <- "dependency failed"
-    js <- lapply(lv[!blocked], function(p) list(package = p, stamp = d[p, "stamp"], work = work, logs = logs, windows = windows, tar = tarprog))
-    if (length(js)) state[lv[!blocked]] <- ifelse(unlist(parallel::clusterApplyLB(cl, js, build_one)) == 0L, "ok", "failed")
+  running <- rep(NA_character_, length(cl))
+  repeat {
+    repeat {
+      lost <- todo[state == "" & vapply(pl$needs[todo], function(n) any(state[n] %in% c("failed", "dependency failed")), NA)]
+      if (!length(lost)) break
+      state[lost] <- "dependency failed"
+    }
+    ready <- setdiff(todo[state == "" & vapply(pl$needs[todo], function(n) all(state[n] == "ok"), NA)], running)
+    ready <- ready[order(-weight[ready], ready)]
+    free <- which(is.na(running))
+    for (i in seq_len(min(length(ready), length(free)))) {
+      p <- ready[i]; running[free[i]] <- p
+      job <- list(package = p, stamp = d[p, "stamp"], work = work, logs = logs, windows = windows, tar = tarprog)
+      parallel:::sendCall(cl[[free[i]]], build_one, list(job))
+    }
+    if (all(is.na(running))) break
+    r <- parallel:::recvOneResult(cl)
+    p <- running[r$node]; running[r$node] <- NA_character_
+    if (inherits(r$value, "try-error")) say(p, ": ", conditionMessage(attr(r$value, "condition")))
+    state[p] <- if (identical(as.integer(r$value), 0L)) "ok" else "failed"
   }
   made <- list.files(file.path(work, "out"))
   file.copy(file.path(work, "out", made), dest, overwrite = TRUE)

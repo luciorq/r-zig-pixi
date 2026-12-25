@@ -1,11 +1,11 @@
 #!/bin/bash
 # compat/conda-install-test.sh: does this R install R packages from conda
-# packages, and does it refuse the files it must refuse? (R patch 0030;
-# feat-just-works P86, P87.)
+# packages, refuse the files it must refuse, and name its user library by
+# its build line? (R patches 0001 and 0030; feat-just-works P86, P87.)
 #
 #   compat/conda-install-test.sh RSCRIPT BIN SUBDIR [WORK]
 #
-#   RSCRIPT  the Rscript of the R under test
+#   RSCRIPT  the Rscript of the R under test (the R beside it runs R CMD INSTALL)
 #   BIN      an output directory of compat/binary.R for this platform (a
 #            few packages are enough; every dependency must be in it or
 #            in the R's own library)
@@ -16,10 +16,12 @@
 # PYTHON names the Python that runs compat/channel.py and the test's http
 # server (3.14 or newer; default python3). Nothing else is needed: R unpacks
 # and checks the files with its own code.
-#
+# RECOMMENDED (optional) names a library that holds R's recommended
+# packages, for an R without them; else the packages that need one are
+# installed and counted, not loaded.
 # One line per check, "ok ..." or "FAIL ..."; exit status 1 when one failed.
 set -u
-[ $# -ge 3 ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 RS=$1; BIN=$2; SUB=$3
 WORK=${4:-$(mktemp -d "${TMPDIR:-/tmp}/conda-install-test.XXXXXX")}
@@ -61,8 +63,10 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 unset R_INSTALL_TAR TAR R_LIBS R_LIBS_USER R_PROFILE R_PROFILE_USER R_ENVIRON R_ENVIRON_USER
-for c in contriburl repos-file repos-http repos-url sha256-file sha256-http no-sha256 build-line; do
-  out=$("$RS" --vanilla "$here/conda-install-test.R" "$c" "$WORK" "$url" "$SUB" 2> "$WORK/$c.log" | grep -E '^(ok|FAIL) ' | tail -n 1)
+for c in contriburl repos-file repos-http repos-url file-index-url sha256-file sha256-http no-sha256 build-line; do
+  "$RS" --vanilla "$here/conda-install-test.R" "$c" "$WORK" "$url" "$SUB" > "$WORK/$c.out" 2> "$WORK/$c.log"
+  grep -E '^    ' "$WORK/$c.out"   # the packages a FAIL is about, with their errors
+  out=$(tr -d '\r' < "$WORK/$c.out" | grep -E '^(ok|FAIL) ' | tail -n 1)
   say "${out:-FAIL $c: no result (see $WORK/$c.log)}"
 done
 
@@ -83,6 +87,27 @@ single file-good "$WORK/chan1/$SUB/$one" 0 ""
 single file-build-line "$WORK/chan0/$SUB/$(cd "$WORK/chan0/$SUB" && ls | grep -F "${one%-*}" | head -n 1)" 1 "is of build line"
 single file-platform "$WORK/chanM/$OTHER/$one" 1 "is for $OTHER, this R is $SUB"
 single file-damaged "$WORK/chanT/$SUB/$one" 1 "error unpacking conda package"
+
+# The build line and the user library (R patches 0001 and 0030): line 1 keeps
+# the name R/<subdir>-zig/<x.y>; from line 2 on the name has the line, so an
+# R never loads what a line before it installed. Nothing at run time sets
+# the line, so the next line is tested by calling the functions with it.
+xy=$("$RS" --vanilla -e 'cat(R.version$major, sub("[.].*$", "", R.version$minor), sep = ".")' 2> /dev/null)
+own=$SUB; [ "$own" = win-arm64 ] && own=win-aarch64   # R's name for its library there
+want=$WORK/xdg/R/$own-zig/$xy
+[ "$abi" -gt 1 ] && want=$want-a$abi
+mkdir -p "$want"
+got=$(env XDG_DATA_HOME="$WORK/xdg" LOCALAPPDATA="$WORK/xdg" "$RS" --vanilla -e \
+  'a <- commandArgs(TRUE); cat(identical(normalizePath(.libPaths()[1L]), normalizePath(a[1L])))' "$want" 2> "$WORK/userlib-built.log")
+[ "$got" = TRUE ] && say "ok userlib-built: line $abi, the user library is R/$own-zig/${want##*/}" ||
+  say "FAIL userlib-built: R's first library is not $want (got '$got', see $WORK/userlib-built.log)"
+got=$("$RS" --vanilla -e 'cat(base:::.rzig_user_lib_name("4.6", 1L), base:::.rzig_user_lib_name("4.6", 2L), tools:::.rzig_conda_line(2L))' 2> "$WORK/userlib-next.log")
+case $got in
+  "4.6 4.6-a2 r"*"a2") say "ok userlib-next: line 1 gives 4.6, line 2 gives 4.6-a2 and ${got##* }" ;;
+  *) say "FAIL userlib-next: wanted '4.6 4.6-a2 r<XY>a2', got '$got' (see $WORK/userlib-next.log)" ;;
+esac
+out=$("$RS" --vanilla "$here/conda-install-test.R" line-arg "$WORK" "$url" "$SUB" 2> "$WORK/line-arg.log" | grep -E '^(ok|FAIL) ' | tail -n 1)
+say "${out:-FAIL line-arg: no result (see $WORK/line-arg.log)}"
 
 [ "$fails" = 0 ] && echo "conda-install-test: all checks passed ($SUB, build line $line)" || echo "conda-install-test: $fails checks FAILED ($SUB, build line $line)"
 [ "$fails" = 0 ]
