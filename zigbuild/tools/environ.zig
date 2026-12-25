@@ -562,13 +562,15 @@ pub const entries = [_]Entry{
     \\
     } },
     // zig-libs' bin after etc/Renviron's `tools_path` (_rz_t: that PATH's
-    // head, which this test matches), then the <name>-config shims
-    // (B16-D69; build.zig config_shims), after everything else, so a real
-    // one on PATH wins.
-    .{ .where = UR, .form = .{ .note = "zig-libs' tools (xz, which GNU tar runs for a .tar.xz; macOS has none; protoc), R's env's then R_ZIG_EXTRA_ENV's, each once, after R's own tools (etc/Renviron's) and before the rest of PATH; not under the switch, whose tools are the environments' (w18 M1 F3; as Windows' Rcmd_environ; wave 17, M2 b, D2)." } },
+    // head, which this test matches), with the <name>-config shims
+    // (B16-D69; build.zig config_shims) right after it, so zig-libs'
+    // library wins over a host's <name>-config (macOS's /usr/bin/xml2-config
+    // sent xml2 to autobrew's download, build 20); a shim whose module
+    // zig-libs lacks runs the next <name>-config on PATH.
+    .{ .where = UR, .form = .{ .note = "zig-libs' tools (xz, which GNU tar runs for a .tar.xz; macOS has none; protoc), R's env's then R_ZIG_EXTRA_ENV's, then the <name>-config shims (share/zig-config: libpng, gdal, geos, xml2, freetype from zig-libs' .pc files; a module zig-libs lacks runs the next <name>-config on PATH), each once, after R's own tools (etc/Renviron's) and before the rest of PATH; not under the switch, whose tools are the environments' (w18 M1 F3; as Windows' Rcmd_environ; wave 17, M2 b, D2)." } },
     .{ .where = UR, .form = .{ .sh =
     \\_rz_b=
-    \\for _rz_x in "${R_ZIG_LIBS}/bin" "${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/@triple@/bin}"; do
+    \\for _rz_x in "${R_ZIG_LIBS}/bin" "${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/@triple@/bin}" "${R_HOME}/share/zig-config"; do
     \\  if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then
     \\    case ":${PATH}:${_rz_b}" in *":${_rz_x}:"*) ;; *) _rz_b="${_rz_b}${_rz_x}:" ;; esac
     \\  fi
@@ -581,10 +583,6 @@ pub const entries = [_]Entry{
     \\    "${_rz_t}:"*) PATH="${_rz_t}:${_rz_b}${PATH#"${_rz_t}:"}" ;;
     \\    *) PATH="${_rz_b}${PATH}" ;;
     \\  esac
-    \\  export PATH
-    \\fi
-    \\if test -z "${_rz_on}" && test -d "${R_HOME}/share/zig-config"; then
-    \\  PATH="${PATH:+${PATH}:}${R_HOME}/share/zig-config"
     \\  export PATH
     \\fi
     \\

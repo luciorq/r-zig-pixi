@@ -5639,8 +5639,14 @@ const makeconf_tar =
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
 /// wave 17 needs libpng-config: CRAN png's Makevars calls it, and
 /// zig-libpng ships none): R_HOME/share/zig-config/<name>-config, one
-/// script (config_shim) under each name, on R CMD's PATH after
-/// everything else (etc/Rcmd_environ), so a real one on PATH wins.
+/// script (config_shim) under each name, on R CMD's PATH right after
+/// zig-libs' bin (etc/Rcmd_environ), so zig-libs' library wins over a
+/// host's <name>-config (macOS ships /usr/bin/xml2-config, whose SDK
+/// libxml2 sent xml2's configure to autobrew's prebuilt download and
+/// linked igraph to the system's; just-works, build 20). A module that
+/// zig-libs does not have falls through to the next <name>-config on
+/// PATH, so a host's GDAL still serves a package when no zig-gdal is in
+/// reach, as before.
 const config_shims = [_][]const u8{ "libpng", "gdal", "geos", "xml2", "freetype" };
 
 /// A <name>-config that answers from pkg-config over zig-libs' .pc files
@@ -5663,7 +5669,16 @@ const config_shim =
     \\n=${0##*/}; n=${n%-config}
     \\case "$n" in xml2) m=libxml-2.0 ;; freetype) m=freetype2 ;; *) m=$n ;; esac
     \\pc=${PKG_CONFIG:-pkg-config}
-    \\if ! $pc --exists "$m"; then echo "$n-config: pkg-config finds no $m (PKG_CONFIG_PATH: ${PKG_CONFIG_PATH-unset})" >&2; exit 1; fi
+    \\if ! $pc --exists "$m"; then
+    \\  # not in zig-libs: the next $n-config on PATH, outside this directory
+    \\  self=$(cd "${0%/*}" 2>/dev/null && pwd -P)
+    \\  IFS=:; for d in $PATH; do
+    \\    test -n "$d" && test -x "$d/$n-config" || continue
+    \\    test "$(cd "$d" 2>/dev/null && pwd -P)" = "$self" && continue
+    \\    unset IFS; exec "$d/$n-config" "$@"
+    \\  done; unset IFS
+    \\  echo "$n-config: pkg-config finds no $m (PKG_CONFIG_PATH: ${PKG_CONFIG_PATH-unset}), and PATH has no other $n-config" >&2; exit 1
+    \\fi
     \\test $# -gt 0 || set -- --help
     \\out=
     \\for a in "$@"; do

@@ -603,11 +603,10 @@ else
     'if test -n "${_rz_on}" && test -x "${R_HOME}/bin/toolchain/rzig"; then' \
     '  _rz_x=$("${R_HOME}/bin/toolchain/rzig" zlib-pc 2>/dev/null)' \
     '    case ":${PKG_CONFIG_PATH}:" in *":${_rz_x}:"*) ;; *) PKG_CONFIG_PATH="${_rz_x}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"; export PKG_CONFIG_PATH ;; esac' \
-    "for _rz_x in \"\${R_ZIG_LIBS}/bin\" \"\${R_ZIG_EXTRA_ENV:+\${R_ZIG_EXTRA_ENV}/zig-libs/$zl_triple/bin}\"; do" \
+    "for _rz_x in \"\${R_ZIG_LIBS}/bin\" \"\${R_ZIG_EXTRA_ENV:+\${R_ZIG_EXTRA_ENV}/zig-libs/$zl_triple/bin}\" \"\${R_HOME}/share/zig-config\"; do" \
     '_rz_t="${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin"' \
     '    "") PATH="${_rz_b%:}" ;;' '    "${_rz_t}") PATH="${_rz_t}:${_rz_b%:}" ;;' \
     '    "${_rz_t}:"*) PATH="${_rz_t}:${_rz_b}${PATH#"${_rz_t}:"}" ;;' '    *) PATH="${_rz_b}${PATH}" ;;' \
-    'if test -z "${_rz_on}" && test -d "${R_HOME}/share/zig-config"; then' '  PATH="${PATH:+${PATH}:}${R_HOME}/share/zig-config"' \
     'unset _rz_on _rz_v _rz_x _rz_b _rz_t' 'export R_ZIG_LIBS'; do
     has_line "$rce" "$l" || bad="$bad
   $rh/etc/Rcmd_environ lacks: $l"
@@ -675,10 +674,11 @@ else
   [ "$rz_got" = "$rz_r:$rz_z/bin" ] || bad="$bad
   $rh/etc/Rcmd_environ with an empty PATH gives R CMD PATH '$rz_got'"
   rm -rf "$rz_d/x/zig-libs/$zl_triple/bin"
-  # the *-config shims (B16-D69): last on R CMD's PATH, not under the switch
+  # the *-config shims (B16-D69): right after zig-libs' bin on R CMD's
+  # PATH, before a host's <name>-config (build 20), not under the switch
   mkdir -p "$rz_d/lib/R/share/zig-config"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
-  [ "$rz_got" = "$rz_r:$rz_z/bin:/p:$rz_d/lib/R/share/zig-config" ] || bad="$bad
+  [ "$rz_got" = "$rz_r:$rz_z/bin:$rz_d/lib/R/share/zig-config:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config gives R CMD PATH '$rz_got'"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
   [ "$rz_got" = "$rz_r:/p" ] || bad="$bad
@@ -729,6 +729,22 @@ else
   rz_got=$(PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/gdal-config" --dep-libs 2>&1)
   [ "$rz_got" = "-lgeos_c -lgeos" ] || bad="$bad
   $rh/share/zig-config/gdal-config --dep-libs gives '$rz_got'"
+  # a module zig-libs lacks: the next gdal-config on PATH answers, never
+  # the shim itself again; with none, one line and status 1 (build 20)
+  printf '#!/bin/sh\nexit 1\n' > "$rz_d/pc"
+  mkdir -p "$rz_d/host"
+  printf '#!/bin/sh\necho host-gdal-config "$@"\n' > "$rz_d/host/gdal-config"
+  chmod +x "$rz_d/pc" "$rz_d/host/gdal-config"
+  rz_got=$(PATH="$TREE/$rh/share/zig-config:$rz_d/host:/usr/bin:/bin" PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/gdal-config" --version 2>&1)
+  [ "$rz_got" = "host-gdal-config --version" ] || bad="$bad
+  $rh/share/zig-config/gdal-config without zig-gdal and with a host gdal-config gives '$rz_got'"
+  # (a PATH with grep alone beside the shims: a host's own gdal-config
+  # in /usr/bin would answer otherwise)
+  mkdir -p "$rz_d/tools" && ln -sf "$(command -v grep)" "$rz_d/tools/grep"
+  rz_rc=0
+  rz_got=$(PATH="$TREE/$rh/share/zig-config:$rz_d/tools" PKG_CONFIG="$rz_d/pc" "$TREE/$rh/share/zig-config/gdal-config" --version 2>&1) || rz_rc=$?
+  case "$rz_rc:$rz_got" in "1:gdal-config: pkg-config finds no gdal"*) ;; *) bad="$bad
+  $rh/share/zig-config/gdal-config without zig-gdal or a host one gives status $rz_rc: '$rz_got'" ;; esac
   rm -rf "$rz_d"
   rz_got=$(env -i R_HOME=/R PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
   [ "$rz_got" = "/R/../../zig-libs/$zl_triple|/pc|/R/bin/toolchain/rcmd:/p" ] || bad="$bad
