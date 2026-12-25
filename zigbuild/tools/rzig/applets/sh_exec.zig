@@ -1566,6 +1566,7 @@ const std_handle_ids = [3]u32{ 0xFFFFFFF6, 0xFFFFFFF5, 0xFFFFFFF4 }; // STD_INPU
 
 const win_k32 = if (win) struct {
     extern "kernel32" fn SetStdHandle(id: u32, h: std.os.windows.HANDLE) callconv(.winapi) i32;
+    extern "kernel32" fn DuplicateHandle(from_process: std.os.windows.HANDLE, h: std.os.windows.HANDLE, to_process: std.os.windows.HANDLE, to: *std.os.windows.HANDLE, access: u32, inherit: i32, options: u32) callconv(.winapi) i32;
 } else struct {};
 
 /// Windows: the child's standard descriptor `i` is the process's own handle `f`
@@ -1585,6 +1586,24 @@ fn winStd(swapped: *[3]?std.os.windows.HANDLE, i: usize, f: Io.File) std.process
     if (win_k32.SetStdHandle(std_handle_ids[i], f.handle) == 0) return .{ .file = f };
     swapped[i] = own;
     return .inherit;
+}
+
+/// Windows: a file of the shell's (a redirection's, a temporary one's) for
+/// the program's standard descriptor `i`, as a new inheritable handle on
+/// the same file object, which winStd hands over as it is (`dups` keeps it
+/// for closing after the spawn). std's `.file` opens the file again: a new
+/// file object, its own position at 0, one for each descriptor, so with
+/// `prog > f 2>&1` the program's standard output and error wrote over
+/// each other (R CMD INSTALL's log for install.packages(Ncpus > 1) lost
+/// its first lines and rzig build's own, build 20's VM run). One file
+/// object shares one position, as a duplicated descriptor does on unix.
+fn winFile(swapped: *[3]?std.os.windows.HANDLE, dups: *[3]?std.os.windows.HANDLE, i: usize, f: Io.File) std.process.SpawnOptions.StdIo {
+    const w = std.os.windows;
+    var dup: w.HANDLE = undefined;
+    // 2: DUPLICATE_SAME_ACCESS
+    if (win_k32.DuplicateHandle(w.current_process, f.handle, w.current_process, &dup, 0, 1, 2) == 0) return .{ .file = f };
+    dups[i] = dup;
+    return winStd(swapped, i, .{ .handle = dup, .flags = f.flags });
 }
 
 fn unswap(swapped: *const [3]?std.os.windows.HANDLE) void {
@@ -1744,6 +1763,13 @@ fn spawnProgram(sh: *Shell, path: []const u8, argv: []const []const u8, bg: bool
         // cannot outlive the buffers: run it to its end
         return spawnProgram(sh, path, argv, false);
     }
+    // Windows: each file as a handle on the shell's own file object (winFile)
+    var dups: [3]?std.os.windows.HANDLE = .{ null, null, null };
+    defer if (win) for (dups) |d| if (d) |h| std.os.windows.CloseHandle(h);
+    if (win) for (&plans, 0..) |*p, i| switch (p.mode) {
+        .file => |f| p.mode = winFile(&swapped, &dups, i, f),
+        else => {},
+    };
     g.ctx.out.flush() catch {};
     g.ctx.err.flush() catch {};
     g.flushAll();
@@ -1995,6 +2021,28 @@ test "Windows: a program gets its arguments with spaces, quotes and backslashes 
     const r = try tu.run(arena_state.allocator(), script, "");
     if (std.mem.eql(u8, r.out, "none\n")) return error.SkipZigTest;
     try std.testing.expectEqualStrings("[a b]\n[q\"uote]\n[back\\slash\\]\n[two\\\\]\n[tab\tx]\n[$HOME]\n[a*b]\n[x\"y z\"]\n", r.out);
+    try std.testing.expectEqual(@as(u8, 0), r.status);
+}
+
+test "Windows: a program's output and error into one file or buffer, none written over" {
+    if (!win) return error.SkipZigTest;
+    // cmd.exe writes out1, err1 (on its standard error), out2: in this order
+    // into the file of `> f 2>&1`, and into a command substitution's buffer
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const script =
+        \\C='C:\Windows\System32\cmd.exe'
+        \\[ -f "$C" ] || { echo none; exit 0; }
+        \\export SystemRoot='C:\Windows'
+        \\"$C" /c "echo out1&(echo err1)1>&2&echo out2" > f 2>&1
+        \\tr -d '\r ' < f
+        \\x=$("$C" /c "echo out1&(echo err1)1>&2&echo out2" 2>&1)
+        \\printf '%s\n' "$x" | tr -d '\r '
+        \\
+    ;
+    const r = try tu.run(arena_state.allocator(), script, "");
+    if (std.mem.eql(u8, r.out, "none\n")) return error.SkipZigTest;
+    try std.testing.expectEqualStrings("out1\nerr1\nout2\nout1\nerr1\nout2\n", r.out);
     try std.testing.expectEqual(@as(u8, 0), r.status);
 }
 
