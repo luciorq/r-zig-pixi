@@ -1,0 +1,298 @@
+# reference: host
+== one directory
+$ mkdir a
+
+== several directories
+$ mkdir a b c
+
+== a directory that exists
+$ mkdir a
+@d a
+
+== a directory that exists keeps its files
+$ mkdir a
+@ a/f
+| F
+= a/f
+
+== a file with that name
+$ mkdir a
+@ a
+| A
+= a
+
+== a missing parent
+$ mkdir a/b/c
+
+== an existing one among new ones: the rest are made
+$ mkdir a b c
+@d b
+@ x
+| X
+= x
+
+== a trailing slash
+$ mkdir a/
+
+== two trailing slashes
+$ mkdir a//
+
+== a name with spaces
+$ mkdir 'a b'
+
+== a long name
+$ mkdir aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+== a name too long
+$ mkdir aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+== a dot
+$ mkdir .
+
+== an empty name
+$ mkdir ''
+
+== -p makes the parents
+$ mkdir -p a/b/c
+
+== -p on an existing directory
+$ mkdir -p a
+@d a
+
+== -p on an existing tree keeps what is there
+$ mkdir -p a/b/c
+@ a/b/f
+| F
+= a/b/f
+
+== -p with a file as a parent
+$ mkdir -p a/b
+@ a
+| A
+= a
+
+== -p with a file as the last part
+$ mkdir -p a
+@ a
+| A
+= a
+
+== -p with several
+$ mkdir -p a/b c/d/e f
+
+== -p with a trailing slash
+$ mkdir -p a/b/
+
+== -p with many slashes
+$ mkdir -p a///b////c
+
+== -p with dots in the path
+$ mkdir -p a/./b/../c
+
+== -p on an empty name
+$ mkdir -p ''
+
+== --parents
+$ mkdir --parents a/b
+
+== -m with octal
+$ mkdir -m 700 a
+
+== -m with four digits
+$ mkdir -m 0755 a
+
+== -m with symbolic
+$ mkdir -m u=rwx,go=rx a
+
+== -m with setgid
+$ mkdir -m 2755 a
+
+== -m with a bad number
+$ mkdir -m 999 a
+
+== -m with a bad word
+$ mkdir -m xyz a
+
+== -m with an empty mode
+$ mkdir -m '' a
+
+== -m with -p
+$ mkdir -pm 711 a/b/c
+
+== -m joined to the option
+$ mkdir -m700 a
+
+== -m after the operand
+$ mkdir a -m 700
+
+== --mode
+$ mkdir --mode=700 a
+
+== --mode with a separate word
+$ mkdir --mode 700 a
+
+== -v one
+$ mkdir -v a
+> mkdir: created directory 'a'
+
+== -v several
+$ mkdir -v a b
+> mkdir: created directory 'a'
+> mkdir: created directory 'b'
+
+== -v on an existing one
+$ mkdir -v a
+@d a
+
+== -pv with parents
+$ mkdir -pv a/b/c
+> mkdir: created directory 'a'
+> mkdir: created directory 'a/b'
+> mkdir: created directory 'a/b/c'
+
+== -pv with some there
+$ mkdir -pv a/b/c
+@d a/b
+
+== -pv on one that is there
+$ mkdir -pv a
+@d a
+
+== -vp
+$ mkdir -vp a/b
+
+== --verbose
+$ mkdir --verbose a
+
+== -- ends the options
+$ mkdir -- -a
+
+== a name starting with a dash after --
+$ mkdir -p -- -p
+
+== options after operands
+$ mkdir a -p
+
+== no operand
+$ mkdir
+?= 2
+
+== -p and no operand
+$ mkdir -p
+?= 2
+
+== an unknown option
+$ mkdir -X a
+?= 2
+
+== an unknown long option
+$ mkdir --nope a
+?= 2
+
+== -m without an argument
+$ mkdir a -m
+?= 2
+
+== -Z is not implemented
+$ mkdir -Z a
+?= 2
+
+== 2nd: -pv names only the new ones
+# second pass
+$ mkdir -pv a/b/c
+@d a
+
+== 2nd: -vm
+$ mkdir -vm 700 d
+
+== 2nd: -pvm two levels
+$ mkdir -pvm 755 x/y
+
+== 2nd: an existing directory among new ones with -v
+$ mkdir -v a b c
+@d b
+
+== 2nd: -p and a name that is a file
+$ mkdir -p a
+@ a
+| A
+= a
+
+== 2nd: -p below a file
+$ mkdir -p a/b
+@ a
+| A
+= a
+
+== 2nd: -m with 8
+$ mkdir -m 8 d
+
+== 2nd: -m with a bad symbolic mode
+$ mkdir -m u=z d
+
+== 2nd: -m with five digits
+$ mkdir -m 77777 d
+
+== 2nd: --mode=symbolic with commas
+$ mkdir --mode=u=rwx,go= d
+
+== 2nd: a path with dot dot under -p
+$ mkdir -p a/b/../c
+
+== 2nd: --parent is a prefix of --parents
+$ mkdir --parent a/b/c
+
+== 2nd: a dash name after --
+$ mkdir -- -d
+
+== 2nd: -p of a link to a directory
+$ mkdir -p l
+@d d
+@l l -> d
+
+== 2nd: a dangling link is in the way
+$ mkdir l
+@l l -> nowhere
+
+== 2nd: -p of a dangling link is in the way
+$ mkdir -p l
+@l l -> nowhere
+
+== 2nd: -p through a link to a directory
+$ mkdir -p l/x
+@d d
+@l l -> d
+
+== 2nd: -p of the root
+$ mkdir -p /
+
+== 2nd: dot dot exists
+$ mkdir ..
+
+== 2nd: -p dot
+$ mkdir -p .
+
+== 2nd: --context is not implemented
+# hand: GNU mkdir --context sets the SELinux context; this applet has no such option: usage error, status 2
+$ mkdir --context d
+?= 2
+? 2
+!
+
+== 2nd: -m and -p and an existing parent
+$ mkdir -m 700 -p a/b
+@d a
+
+== 2nd: two operands, the first exists
+$ mkdir a b
+@d a
+
+== 2nd: the same operand twice
+$ mkdir a a
+
+== 2nd: -p the same operand twice
+$ mkdir -p a a
+
+== 2nd: a space and a tab in a name
+$ mkdir 'a b' 'c\td'
+~ unix -- the name has a backslash, a separator on Windows

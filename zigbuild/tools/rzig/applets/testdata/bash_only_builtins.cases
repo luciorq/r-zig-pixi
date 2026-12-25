@@ -1,0 +1,203 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# built-ins whose answers depend on the name (bash 5.3 and dash are the references; every case has its twin)
+
+== [bash] type -t and the other options
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| type -t f cd
+| echo "st=$?"
+| type f cd 2>&1 | sed 's/^.*: //'
+> function
+> builtin
+> st=0
+> f is a function
+> f () 
+> { 
+>     :
+> }
+> cd is a shell builtin
+
+== [sh] type -t and the other options
+$ sh t.sh
+@ t.sh
+| f() { :; }
+| type -t f cd
+| echo "st=$?"
+| type f cd 2>&1 | sed 's/^.*: //'
+> -t: not found
+> f is a shell function
+> cd is a shell builtin
+> st=127
+> f is a shell function
+> cd is a shell builtin
+
+== [bash] command -v with several names
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| command -v cd f nosuch; echo "st=$?"
+| command -V cd 2>&1 | sed 's/^.*: //'
+> cd
+> f
+> st=0
+> cd is a shell builtin
+
+== [sh] command -v with several names
+$ sh t.sh
+@ t.sh
+| f() { :; }
+| command -v cd f nosuch; echo "st=$?"
+| command -V cd 2>&1 | sed 's/^.*: //'
+> cd
+> st=0
+> cd is a shell builtin
+
+== [bash] hash
+$ bash t.sh
+@ t.sh
+| hash; echo "st=$?"
+| hash ls; echo "st=$?"
+| hash -r; echo "st=$?"
+| hash nosuchcmd 2>/dev/null; echo "st=$?"
+> hash: hash table empty
+> st=0
+> st=0
+> st=0
+> st=1
+
+== [sh] hash
+$ sh t.sh
+@ t.sh
+| hash; echo "st=$?"
+| hash ls; echo "st=$?"
+| hash -r; echo "st=$?"
+| hash nosuchcmd 2>/dev/null; echo "st=$?"
+> st=0
+> st=0
+> st=0
+> st=1
+
+== [bash] kill -l 9 and the status of a bad name
+$ bash t.sh
+@ t.sh
+| kill -l 9
+| kill -l NOSUCH 2>/dev/null; echo "st=$?"
+> KILL
+> st=1
+
+== [sh] kill -l 9 and the status of a bad name
+$ sh t.sh
+@ t.sh
+| kill -l 9
+| kill -l NOSUCH 2>/dev/null; echo "st=$?"
+> KILL
+> st=2
+
+== [bash] trap lists the names of the signals
+$ bash t.sh
+@ t.sh
+| trap 'x' INT; trap
+| trap 'y' EXIT; trap
+> trap -- 'x' SIGINT
+> trap -- 'y' EXIT
+> trap -- 'x' SIGINT
+!
+
+== [sh] trap lists the names of the signals
+$ sh t.sh
+@ t.sh
+| trap 'x' INT; trap
+| trap 'y' EXIT; trap
+> trap -- 'x' INT
+> trap -- 'y' EXIT
+> trap -- 'x' INT
+!
+
+== [bash] getopts OPTIND inside a cluster of options
+$ bash t.sh
+@ t.sh
+| set -- -ab -c
+| while getopts abc o 2>/dev/null; do echo "$o $OPTIND"; done
+> a 1
+> b 2
+> c 3
+
+== [sh] getopts OPTIND inside a cluster of options
+$ sh t.sh
+@ t.sh
+| set -- -ab -c
+| while getopts abc o 2>/dev/null; do echo "$o $OPTIND"; done
+> a 2
+> b 2
+> c 3
+
+== [bash] alias lists as `alias NAME='value'` in bash
+$ bash t.sh
+@ t.sh
+| alias ll='ls -l'; alias q2="it's"
+| alias ll
+| alias q2
+| unalias q2
+| alias
+| alias ll
+| alias nosuch; echo "st=$?"
+| unalias ll; alias
+> alias ll='ls -l'
+> alias q2='it'\\''s'
+> alias ll='ls -l'
+> alias ll='ls -l'
+> st=1
+!
+
+== [sh] alias lists as `alias NAME='value'` in bash
+$ sh t.sh
+@ t.sh
+| alias ll='ls -l'; alias q2="it's"
+| alias ll
+| alias q2
+| unalias q2
+| alias
+| alias ll
+| alias nosuch; echo "st=$?"
+| unalias ll; alias
+> ll='ls -l'
+> q2='it'"'"'s'
+> ll='ls -l'
+> ll='ls -l'
+> st=1
+!
+
+== [bash] fg and bg
+$ bash t.sh
+@ t.sh
+| fg 2>/dev/null; echo "st=$?"
+| bg 2>/dev/null; echo "st=$?"
+> st=1
+> st=1
+
+== [sh] fg and bg
+$ sh t.sh
+@ t.sh
+| fg 2>/dev/null; echo "st=$?"
+| bg 2>/dev/null; echo "st=$?"
+> st=2
+> st=2
+
+== [bash] a function, then $_ and BASH_COMMAND
+$ bash t.sh
+@ t.sh
+| echo a b; echo "[$_]"
+| echo "[$BASH_COMMAND]"
+> a b
+> [b]
+> [echo "[$BASH_COMMAND]"]
+
+== [sh] a function, then $_ and BASH_COMMAND
+$ sh t.sh
+@ t.sh
+| echo a b; echo "[$_]"
+| echo "[$BASH_COMMAND]"
+> a b
+> []
+> []

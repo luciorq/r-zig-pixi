@@ -1,0 +1,1846 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# the rule's two sides, adversarial: what dash runs without error stays dash's under sh ($ sh), what dash rejects is bash's ($ bash, run as sh)
+
+== rule 1: echo backslash t
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo 'a\\tb' | od -c
+> 0000000   a  \\t   b  \\n
+> 0000004
+
+== rule 2: echo -e is text
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -e 'a\\tb' | od -c
+> 0000000   -   e       a  \\t   b  \\n
+> 0000007
+
+== rule 3: echo -n
+$ sh t.sh
+@ t.sh
+| echo -n a; echo b
+> ab
+
+== rule 4: echo -E is text
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -E 'a\\nb'
+> -E a
+> b
+
+== rule 5: echo -ne
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -ne 'a\\n'; echo
+> -ne a
+>
+>
+
+== rule 6: echo -en
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -en 'a\\n'; echo
+> -en a
+>
+>
+
+== rule 7: echo \c stops
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo 'ab\\cde'; echo x
+> abx
+
+== rule 8: echo octal
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo '\\0101\\101'
+> AA
+
+== rule 9: echo hex is text
+$ sh t.sh
+@ t.sh
+| echo '\\x41'
+> \\x41
+
+== rule 10: echo \u is text
+$ sh t.sh
+@ t.sh
+| echo '\\u0041'
+> \\u0041
+
+== rule 11: echo double dash
+$ sh t.sh
+@ t.sh
+| echo -- x
+> -- x
+
+== rule 12: echo single dash
+$ sh t.sh
+@ t.sh
+| echo - n
+> - n
+
+== rule 13: echo -n -n
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -n -n x; echo
+> -n x
+
+== rule 14: echo -nn
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -nn x; echo
+> -nn x
+>
+
+== rule 15: echo -nx
+$ sh t.sh
+@ t.sh
+| echo -nx; echo -n -x; echo
+> -nx
+> -x
+
+== rule 16: echo backslash backslash
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo 'a\\\\b'; echo "a\\\\b"; echo a\\\\b
+> a\\b
+> a\x08
+> a\x08
+
+== rule 17: echo \e \a \b
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo 'x\\ey\\az\\bw' | od -c
+> 0000000   x 033   y  \\a   z  \\b   w  \\n
+> 0000010
+
+== rule 18: echo \v \f \r
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo '\\v\\f\\r' | od -c
+> 0000000  \\v  \\f  \\r  \\n
+> 0000004
+
+== rule 19: echo $'x'
+$ sh t.sh
+@ t.sh
+| echo $'x'
+> $x
+
+== rule 20: echo $'a\nb'
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo $'a\\nb'
+> $a
+> b
+
+== rule 21: echo $'' 
+$ sh t.sh
+@ t.sh
+| echo $'' end
+> $ end
+
+== rule 22: echo "$'x'"
+$ sh t.sh
+@ t.sh
+| echo "$'x'"
+> $'x'
+
+== rule 23: echo $"x"
+$ sh t.sh
+@ t.sh
+| echo $"x"
+> $x
+
+== rule 24: echo $ alone
+$ sh t.sh
+@ t.sh
+| echo $; echo '$'; echo a$
+> $
+> $
+> a$
+
+== rule 25: $'x' as assignment value
+$ sh t.sh
+@ t.sh
+| v=$'x'; echo "$v"
+> $x
+
+== rule 26: $'..' in case pattern
+$ sh t.sh
+@ t.sh
+| case '$x' in $'x') echo m;; *) echo n;; esac
+> m
+
+== rule 27: &> is & then >
+$ sh t.sh
+@ t.sh
+| echo hi &>f; wait; echo st=$?; cat f
+> hi
+> st=0
+
+== rule 28: &>> is & then >>
+$ sh t.sh
+@ t.sh
+| echo hi &>>f; cat f
+> hi
+
+== rule 29: cmd &>/dev/null runs echo in bg
+$ sh t.sh
+@ t.sh
+| echo a &>/dev/null; wait; echo b
+> a
+> b
+
+== rule 30: 2>&1 normal
+$ sh t.sh
+@ t.sh
+| { echo o; echo e >&2; } 2>&1 | cat
+> o
+> e
+
+== rule 31: >&2 normal
+$ sh t.sh
+@ t.sh
+| echo a >&2 2>/dev/null; echo b
+> b
+!
+
+== rule 32: {fd} is a word
+$ sh t.sh
+@ t.sh
+| echo {fd}>f; ls; cat f
+> f
+> t.sh
+> {fd}
+
+== rule 33: <<< is a syntax error in dash? (no: here-doc then <)
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| x
+| EOF
+> x
+
+== rule 34: here-doc with <<-
+$ sh t.sh
+@ t.sh
+| cat <<-EOF
+| 	x
+| 	EOF
+> x
+
+== rule 35: here-doc quoted
+$ sh t.sh
+@ t.sh
+| v=1; cat <<'EOF'
+| $v \\n
+| EOF
+> $v \\n
+
+== rule 36: here-doc unquoted backslash
+$ sh t.sh
+@ t.sh
+| v=1; cat <<EOF
+| $v \\$v \\n \\\\ \\`
+| EOF
+> 1 $v \\n \\ `
+
+== rule 37: here-doc after a pipe
+$ sh t.sh
+@ t.sh
+| cat <<EOF | tr a b
+| aaa
+| EOF
+> bbb
+
+== rule 38: two here-docs
+$ sh t.sh
+@ t.sh
+| cat <<A; cat <<B
+| a
+| A
+| b
+| B
+> a
+> b
+
+== rule 39: here-doc then redirect
+$ sh t.sh
+@ t.sh
+| cat <<EOF >f
+| x
+| EOF
+| cat f
+> x
+
+== rule 40: <>
+$ sh t.sh
+@ t.sh
+| echo a >f; cat 1<>f
+
+== rule 41: noclobber >|
+$ sh t.sh
+@ t.sh
+| set -C; echo a >f; echo b >|f; cat f; echo c >f; echo st=$?
+> b
+> st=2
+!
+
+== rule 42: brace list stays
+$ sh t.sh
+@ t.sh
+| echo {a,b}
+> {a,b}
+
+== rule 43: brace seq stays
+$ sh t.sh
+@ t.sh
+| echo {1..3}
+> {1..3}
+
+== rule 44: brace in assignment
+$ sh t.sh
+@ t.sh
+| v={a,b}; echo $v
+> {a,b}
+
+== rule 45: brace nested
+$ sh t.sh
+@ t.sh
+| echo x{a,b{c,d}}y
+> x{a,b{c,d}}y
+
+== rule 46: brace glob mix
+$ sh t.sh
+@ t.sh
+| touch a1 a2; echo a{1,2}; echo a[12]
+> a{1,2}
+> a1 a2
+
+== rule 47: brace with var
+$ sh t.sh
+@ t.sh
+| x=1; echo {$x,2}
+> {1,2}
+
+== rule 48: braces in for
+$ sh t.sh
+@ t.sh
+| for i in {1..3}; do echo $i; done
+> {1..3}
+
+== rule 49: brace in redirect
+$ sh t.sh
+@ t.sh
+| echo a > f{1,2}; ls
+> f{1,2}
+> t.sh
+
+== rule 50: brace group and word
+$ sh t.sh
+@ t.sh
+| { echo a; }; echo {}; echo {a}
+> a
+> {}
+> {a}
+
+== rule 51: brace is a command?
+$ sh t.sh
+@ t.sh
+| { echo a;}
+> a
+
+== rule 52: RANDOM empty
+$ sh t.sh
+@ t.sh
+| echo "[$RANDOM]"
+> []
+
+== rule 53: BASH_VERSION empty
+$ sh t.sh
+@ t.sh
+| echo "[$BASH_VERSION]"; echo "[${BASH_VERSINFO-}]"
+> []
+> []
+
+== rule 54: BASHPID empty
+$ sh t.sh
+@ t.sh
+| echo "[$BASHPID]"
+> []
+
+== rule 55: SECONDS empty
+$ sh t.sh
+@ t.sh
+| echo "[$SECONDS]"
+> []
+
+== rule 56: HOSTNAME empty
+$ sh t.sh
+@ t.sh
+| echo "[$HOSTNAME]"
+> []
+
+== rule 57: OSTYPE empty
+$ sh t.sh
+@ t.sh
+| echo "[$OSTYPE][$MACHTYPE][$HOSTTYPE]"
+> [][][]
+
+== rule 58: UID EUID empty
+$ sh t.sh
+@ t.sh
+| echo "[$UID][$EUID]"
+> [][]
+
+== rule 59: FUNCNAME empty
+$ sh t.sh
+@ t.sh
+| f() { echo "[$FUNCNAME]"; }; f
+> []
+
+== rule 60: PIPESTATUS empty
+$ sh t.sh
+@ t.sh
+| true | false; echo "[${PIPESTATUS-}]"
+> []
+
+== rule 61: BASH_SOURCE empty
+$ sh t.sh
+@ t.sh
+| echo "[${BASH_SOURCE-}]"
+> []
+
+== rule 62: EPOCHSECONDS empty
+$ sh t.sh
+@ t.sh
+| echo "[$EPOCHSECONDS]"
+> []
+
+== rule 63: SHLVL not set by shell
+$ sh t.sh
+@ t.sh
+| echo "[${SHLVL-}]"
+> []
+
+== rule 64: assign RANDOM is plain
+$ sh t.sh
+@ t.sh
+| RANDOM=5; echo $RANDOM
+> 5
+
+== rule 65: assign SECONDS is plain
+$ sh t.sh
+@ t.sh
+| SECONDS=5; echo $SECONDS
+> 5
+
+== rule 66: PIPESTATUS plain var
+$ sh t.sh
+@ t.sh
+| PIPESTATUS=3; echo $PIPESTATUS
+> 3
+
+== rule 67: set shows no BASH vars
+$ sh t.sh
+@ t.sh
+| set | grep -c '^BASH'
+> 0
+? 1
+
+== rule 68: BASH_REMATCH empty
+$ sh t.sh
+@ t.sh
+| echo "[${BASH_REMATCH-}]"
+> []
+
+== rule 69: IFS default tabs
+$ sh t.sh
+@ t.sh
+| set -- a b c; echo "$*"; IFS=,; echo "$*"; echo $*
+> a b c
+> a,b,c
+> a b c
+
+== rule 70: time as command name via function
+$ sh t.sh
+@ t.sh
+| time() { echo mytime; }; time
+> mytime
+
+== rule 71: time as arg
+$ sh t.sh
+@ t.sh
+| echo time select function coproc declare local
+> time select function coproc declare local
+
+== rule 72: time as variable
+$ sh t.sh
+@ t.sh
+| time=5; echo $time
+> 5
+
+== rule 73: select as a function
+$ sh t.sh
+@ t.sh
+| select() { echo sel; }; select
+> sel
+
+== rule 74: select as variable
+$ sh t.sh
+@ t.sh
+| select=1; echo $select
+> 1
+
+== rule 75: function as a function
+$ sh t.sh
+@ t.sh
+| function() { echo fn; }; function
+> fn
+
+== rule 76: function as variable
+$ sh t.sh
+@ t.sh
+| function=1; echo $function
+> 1
+
+== rule 77: coproc as function
+$ sh t.sh
+@ t.sh
+| coproc() { echo co; }; coproc
+> co
+
+== rule 78: coproc as variable
+$ sh t.sh
+@ t.sh
+| coproc=2; echo $coproc
+> 2
+
+== rule 79: declare not found
+$ bash t.sh
+@ t.sh
+| declare x=1 2>/dev/null; echo st=$?
+> st=0
+
+== rule 80: declare function overrides
+$ sh t.sh
+@ t.sh
+| declare() { echo mydecl "$@"; }; declare x=1
+> mydecl x=1
+
+== rule 81: local outside function
+$ sh t.sh
+@ t.sh
+| local x=1 2>/dev/null; echo st=$?
+? 2
+
+== rule 82: local in function
+$ sh t.sh
+@ t.sh
+| f() { local x=1; echo $x; }; f
+> 1
+
+== rule 83: local no value keeps
+$ sh t.sh
+@ t.sh
+| x=1; f() { local x; echo "[$x]"; }; f
+> [1]
+
+== rule 84: local as a variable name
+$ sh t.sh
+@ t.sh
+| local=3; echo $local
+> 3
+
+== rule 85: source defined as function
+$ sh t.sh
+@ t.sh
+| source() { echo mysource "$@"; }; source a b
+> mysource a b
+
+== rule 86: pushd defined as function
+$ sh t.sh
+@ t.sh
+| pushd() { echo mypushd "$@"; }; pushd /
+> mypushd /
+
+== rule 87: popd defined as function
+$ sh t.sh
+@ t.sh
+| popd() { echo mypopd; }; popd
+> mypopd
+
+== rule 88: let as function
+$ sh t.sh
+@ t.sh
+| let() { echo mylet "$@"; }; let 1+1
+> mylet 1+1
+
+== rule 89: shopt as function
+$ sh t.sh
+@ t.sh
+| shopt() { echo myshopt; }; shopt -s x
+> myshopt
+
+== rule 90: declare function with args
+$ sh t.sh
+@ t.sh
+| typeset() { echo my "$@"; }; typeset -i x
+> my -i x
+
+== rule 91: mapfile function
+$ sh t.sh
+@ t.sh
+| mapfile() { echo mapf; }; mapfile
+> mapf
+
+== rule 92: readarray function
+$ sh t.sh
+@ t.sh
+| readarray() { echo ra; }; readarray
+> ra
+
+== rule 93: printf -v dash illegal? function printf
+$ sh t.sh
+@ t.sh
+| printf() { echo myprintf; }; printf -v x
+> myprintf
+
+== rule 94: command -v of bash words
+$ bash t.sh
+@ t.sh
+| command -v '[[' >/dev/null; echo st=$?; command -v select; echo st=$?
+> st=0
+> select
+> st=0
+
+== rule 95: [[ as a command name (not found)
+$ sh t.sh
+@ t.sh
+| '[[' a ']]' 2>/dev/null; echo st=$?
+> st=127
+
+== rule 96: [[ as file in dir
+$ sh t.sh
+~ unix -- PATH is split at ; on Windows and chmod +x makes a program only on unix (sh.zig's Windows section)
+@ t.sh
+| mkdir bin; printf '#!/bin/sh\\necho dbl "$@"\\n' > 'bin/[['; chmod +x 'bin/[['; PATH=$PWD/bin:$PATH; '[[' a ']]'
+> dbl a ]]
+
+== rule 97: [[ as a word
+$ sh t.sh
+@ t.sh
+| echo [[ a ]]
+> [[ a ]]
+
+== rule 98: [[ after command
+$ sh t.sh
+@ t.sh
+| echo a; echo [[ b ]]
+> a
+> [[ b ]]
+
+== rule 99: [[ glob
+$ sh t.sh
+@ t.sh
+| touch '[[' x; echo [[*; ls
+> [[
+> [[
+> t.sh
+> x
+
+== rule 100: (( as subshell nest
+$ sh t.sh
+@ t.sh
+| ( (echo a) )
+> a
+
+== rule 101: ((echo a))
+$ sh t.sh
+@ t.sh
+| ((echo a)); echo st=$?
+> a
+> st=0
+
+== rule 102: (( ) ) with spaces
+$ sh t.sh
+@ t.sh
+| ( ( echo a ) )
+> a
+
+== rule 103: $(( )) dash arithmetic
+$ sh t.sh
+@ t.sh
+| echo $((1+2)) $(( 3 * 4 ))
+> 3 12
+
+== rule 104: $(( ( )) )
+$ sh t.sh
+@ t.sh
+| echo $(( (1+2)*3 ))
+> 9
+
+== rule 105: $((x+=1))
+$ sh t.sh
+@ t.sh
+| x=1; echo $((x+=1)); echo $x
+> 2
+> 2
+
+== rule 106: $((x=y=3))
+$ sh t.sh
+@ t.sh
+| echo $((x=y=3)) $x $y
+> 3 3 3
+
+== rule 107: $((--x))
+$ sh t.sh
+@ t.sh
+| x=5; echo $((--x)); echo $x
+> 5
+> 5
+
+== rule 108: $((x--1))
+$ sh t.sh
+@ t.sh
+| x=5; echo $((x--1))
+> 6
+
+== rule 109: $((1<<3))
+$ sh t.sh
+@ t.sh
+| echo $((1<<3)) $((16>>2)) $((7&3)) $((7|8)) $((7^2)) $((~1))
+> 8 4 3 15 5 -2
+
+== rule 110: $((1?2:3))
+$ sh t.sh
+@ t.sh
+| echo $((1?2:3)) $((0?2:3))
+> 2 3
+
+== rule 111: $((0x10 010))
+$ sh t.sh
+@ t.sh
+| echo $((0x10)) $((010)) $((0X1f))
+> 16 8 31
+
+== rule 112: $(( 1/0 ))
+$ sh t.sh
+@ t.sh
+| echo $((1/0)); echo no
+? 2
+!
+
+== rule 113: $((2**3)) dash
+$ bash t.sh
+@ t.sh
+| echo $((2**3)); echo no
+> 8
+> no
+
+== rule 114: $((1,2))
+$ bash t.sh
+@ t.sh
+| echo $((1,2)); echo no
+> 2
+> no
+
+== rule 115: a[0] glob matches file a0
+$ sh t.sh
+@ t.sh
+| touch a0; echo a[0]; a=1; echo a[0]
+> a0
+> a0
+
+== rule 116: a[0]=1 is a command
+$ bash t.sh
+@ t.sh
+| a[0]=1; echo st=$?
+> st=0
+
+== rule 117: a=(1) in dash
+$ sh t.sh
+@ t.sh
+| echo a=\\(1\\)
+> a=(1)
+
+== rule 118: array glob no match
+$ sh t.sh
+@ t.sh
+| echo a[xyz]
+> a[xyz]
+
+== rule 119: [ == ] in test
+$ sh t.sh
+@ t.sh
+| [ a = a ] && echo eq
+> eq
+
+== rule 120: [ a == a ] dash error
+$ bash t.sh
+@ t.sh
+| [ a == a ] 2>/dev/null; echo st=$?
+> st=0
+
+== rule 121: test -a and -o
+$ sh t.sh
+@ t.sh
+| [ -n a -a -n b ] && echo and; [ -z a -o -n b ] && echo or
+> and
+> or
+
+== rule 122: [ ! ]
+$ sh t.sh
+@ t.sh
+| [ ! ] && echo t; [ ! x ] && echo t2; echo st=$?
+> t
+> st=1
+
+== rule 123: [ -eq ]
+$ sh t.sh
+@ t.sh
+| [ 1 -eq 1 ] && echo eq; [ 2 -gt 1 ] && echo gt
+> eq
+> gt
+
+== rule 124: [ < ] needs quoting
+$ sh t.sh
+@ t.sh
+| [ a '<' b ] && echo lt; [ b '>' a ] && echo gt
+> lt
+> gt
+
+== rule 125: [ -v x ] dash
+$ sh t.sh
+@ t.sh
+| x=1; [ -v x ]; echo st=$?
+> st=2
+!
+
+== rule 126: [ =~ ] error
+$ sh t.sh
+@ t.sh
+| [ a =~ a ] 2>/dev/null; echo st=$?
+> st=2
+
+== rule 127: test -nt -ot -ef
+$ sh t.sh
+@ t.sh
+| touch a; ln a b; [ a -ef b ] && echo ef; [ a -nt b ] || echo notnt
+> ef
+> notnt
+
+== rule 128: [ -R x ]
+$ sh t.sh
+@ t.sh
+| [ -R x ] 2>/dev/null; echo st=$?
+> st=2
+
+== rule 129: ${x:-(}
+$ sh t.sh
+@ t.sh
+| echo ${x:-(}; x=1; echo ${x:-(}
+> (
+> 1
+
+== rule 130: ${x:-a b}
+$ sh t.sh
+@ t.sh
+| echo "${x:-a b}"; echo ${x:-a b}
+> a b
+> a b
+
+== rule 131: ${#x}
+$ sh t.sh
+@ t.sh
+| x=hello; echo ${#x}; x=; echo ${#x}
+> 5
+> 0
+
+== rule 132: ${#}
+$ sh t.sh
+@ t.sh
+| set -- a b c; echo ${#}
+> 3
+
+== rule 133: ${#1}
+$ sh t.sh
+@ t.sh
+| set -- abc; echo ${#1}
+> 3
+
+== rule 134: ${x%%[0-9]*}
+$ sh t.sh
+@ t.sh
+| x=ab12cd34; echo ${x%%[0-9]*} ${x%[0-9]*} ${x#*[0-9]} ${x##*[0-9]}
+> ab ab12cd3 2cd34
+
+== rule 135: ${x#pattern} with quotes
+$ sh t.sh
+@ t.sh
+| x='a*b'; echo ${x#"a*"} ${x#a*}
+> b *b
+
+== rule 136: ${x:=v}
+$ sh t.sh
+@ t.sh
+| echo ${x:=v} $x; echo ${y=w} $y
+> v v
+> w w
+
+== rule 137: ${x:+set}
+$ sh t.sh
+@ t.sh
+| x=1; echo ${x:+set} ${z:+set}x
+> set x
+
+== rule 138: ${x?msg} exits
+$ sh t.sh
+@ t.sh
+| echo ${x?oops} 2>/dev/null; echo no
+? 2
+!
+
+== rule 139: ${x:?msg} subshell status
+$ sh t.sh
+@ t.sh
+| ( echo ${x:?oops} ) 2>/dev/null; echo st=$?
+> st=2
+
+== rule 140: ${1:-d}
+$ sh t.sh
+@ t.sh
+| set --; echo ${1:-d}
+> d
+
+== rule 141: ${@:-d}
+$ sh t.sh
+@ t.sh
+| set --; echo ${@:-d}
+> d
+
+== rule 142: ${*}
+$ sh t.sh
+@ t.sh
+| set -- a b; echo ${*} ${@}
+> a b a b
+
+== rule 143: ${x:1} is bash
+$ bash t.sh
+@ t.sh
+| x=hello; echo ${x:1}
+> ello
+
+== rule 144: ${x:1:2} is bash
+$ bash t.sh
+@ t.sh
+| x=hello; echo ${x:1:2}
+> el
+
+== rule 145: ${x/l/L} is bash
+$ bash t.sh
+@ t.sh
+| x=hello; echo ${x/l/L} ${x//l/L}
+> heLlo heLLo
+
+== rule 146: ${x^} is bash
+$ bash t.sh
+@ t.sh
+| x=hello; echo ${x^} ${x^^} ${x,,}
+> Hello HELLO hello
+
+== rule 147: ${!x} is bash
+$ bash t.sh
+@ t.sh
+| x=y; y=z; echo ${!x}
+> z
+
+== rule 148: ${x@Q} is bash
+$ bash t.sh
+@ t.sh
+| x='a b'; echo ${x@Q}
+> 'a b'
+
+== rule 149: ${#x[@]} is bash
+$ bash t.sh
+@ t.sh
+| x=abc; echo ${#x[@]}
+> 1
+
+== rule 150: ${x:-${y:-z}}
+$ sh t.sh
+@ t.sh
+| echo ${x:-${y:-z}}
+> z
+
+== rule 151: ${x-}
+$ sh t.sh
+@ t.sh
+| unset x; echo "[${x-}]"; x=; echo "[${x-d}]" "[${x:-d}]"
+> []
+> [] [d]
+
+== rule 152: ${x#}
+$ sh t.sh
+@ t.sh
+| x=abc; echo ${x#} ${x%}
+> abc abc
+
+== rule 153: $1 to $9 and ${10}
+$ sh t.sh
+@ t.sh
+| set -- 1 2 3 4 5 6 7 8 9 10 11; echo $10 ${10}
+> 10 10
+
+== rule 154: $* $@ in quotes
+$ sh t.sh
+@ t.sh
+| set -- 'a b' c; for i in "$@"; do echo "[$i]"; done; for i in "$*"; do echo "[$i]"; done
+> [a b]
+> [c]
+> [a b c]
+
+== rule 155: special params
+$ sh t.sh
+@ t.sh
+| echo $# $? $- | sed 's/[a-z]*$//'
+> 0 0
+
+== rule 156: ;& in case is an error in dash
+$ bash t.sh
+@ t.sh
+| case a in a) echo 1 ;& b) echo 2 ;; esac
+> 1
+> 2
+
+== rule 157: case ;; normal
+$ sh t.sh
+@ t.sh
+| case b in a) echo 1;; b|c) echo 2;; *) echo 3;; esac
+> 2
+
+== rule 158: case with ) in pattern quoted
+$ sh t.sh
+@ t.sh
+| case ')' in ')') echo p;; esac
+> p
+
+== rule 159: case no ;; last
+$ sh t.sh
+@ t.sh
+| case a in a) echo x
+| esac
+> x
+
+== rule 160: case (a)
+$ sh t.sh
+@ t.sh
+| case a in (a) echo x;; esac
+> x
+
+== rule 161: for no in
+$ sh t.sh
+@ t.sh
+| set -- 1 2; for i; do echo $i; done
+> 1
+> 2
+
+== rule 162: for ((;;)) is bash
+$ bash t.sh
+@ t.sh
+| for ((i=0;i<2;i++)); do echo $i; done
+> 0
+> 1
+
+== rule 163: while read
+$ sh t.sh
+@ t.sh
+| printf 'a b\\nc\\n' | while read x y; do echo "$x|$y"; done
+> a|b
+> c|
+
+== rule 164: until
+$ sh t.sh
+@ t.sh
+| i=0; until [ $i -ge 2 ]; do echo $i; i=$((i+1)); done
+> 0
+> 1
+
+== rule 165: function f() with body non-group
+$ sh t.sh
+@ t.sh
+| f() ( echo sub ); f
+> sub
+
+== rule 166: function name with dash is bash
+$ bash t.sh
+@ t.sh
+| f-g() { echo ok; }; f-g
+> ok
+
+== rule 167: function name starts digit
+$ bash t.sh
+@ t.sh
+| 1f() { echo ok; }; 1f
+> ok
+
+== rule 168: function keyword is bash
+$ bash t.sh
+@ t.sh
+| function f { echo kw; }; f
+> kw
+
+== rule 169: function keyword with ()
+$ bash t.sh
+@ t.sh
+| function f() { echo kw2; }; f
+> kw2
+
+== rule 170: fn defines then unset -f
+$ sh t.sh
+@ t.sh
+| f() { echo a; }; unset -f f; f 2>/dev/null; echo st=$?
+> st=127
+
+== rule 171: fn return value
+$ sh t.sh
+@ t.sh
+| f() { return 3; }; f; echo $?
+> 3
+
+== rule 172: return outside fn
+$ sh t.sh
+@ t.sh
+| return 2>/dev/null; echo st=$?
+
+== rule 173: fn with redirect
+$ sh t.sh
+@ t.sh
+| f() { echo a; } >f; f; cat f
+> a
+
+== rule 174: fn recursion
+$ sh t.sh
+@ t.sh
+| f() { [ $1 -le 0 ] && return; echo $1; f $(($1-1)); }; f 3
+> 3
+> 2
+> 1
+
+== rule 175: local x=$x
+$ sh t.sh
+@ t.sh
+| x=1; f() { local x=$x; x=2; }; f; echo $x
+> 1
+
+== rule 176: local multiple
+$ sh t.sh
+@ t.sh
+| f() { local a=1 b=2; echo $a$b; }; f
+> 12
+
+== rule 177: export -n is bash
+$ bash t.sh
+@ t.sh
+| export -n x 2>/dev/null; echo st=$?
+> st=0
+
+== rule 178: export x=1
+$ sh t.sh
+@ t.sh
+| export x=1; env | grep '^x='
+> x=1
+
+== rule 179: readonly
+$ sh t.sh
+@ t.sh
+| readonly r=1; r=2 2>/dev/null; echo st=$?
+? 2
+
+== rule 180: unset
+$ sh t.sh
+@ t.sh
+| x=1; unset x; echo "[$x]"
+> []
+
+== rule 181: set --
+$ sh t.sh
+@ t.sh
+| set -- a b; shift; echo $1; set --; echo $#
+> b
+> 0
+
+== rule 182: shift too many
+$ sh t.sh
+@ t.sh
+| set -- a; shift 2 2>/dev/null; echo st=$?
+? 2
+
+== rule 183: getopts
+$ sh t.sh
+@ t.sh
+| set -- -a -b x y; while getopts ab o; do echo $o; done; echo $OPTIND
+> a
+> b
+> 3
+
+== rule 184: read -r
+$ sh t.sh
+@ t.sh
+| printf 'a\\\\ b\\n' | { read -r x; echo "$x"; }; printf 'a\\\\\\nb\\n' | { read x; echo "$x"; }
+> a\\ b
+> ab
+
+== rule 185: read -p is bash
+$ sh t.sh
+@ t.sh
+| echo a | { read -p prompt x; echo $x; }
+> a
+
+== rule 186: read -a is bash
+$ bash t.sh
+@ t.sh
+| echo a b | { read -a arr; echo ${arr[1]}; }
+> b
+
+== rule 187: printf %q is bash
+$ bash t.sh
+@ t.sh
+| printf '%q\\n' 'a b'
+> a\\ b
+
+== rule 188: printf %b
+$ sh t.sh
+@ t.sh
+| printf '%b\\n' 'a\\tb'
+> a\tb
+
+== rule 189: printf -- 
+$ sh t.sh
+@ t.sh
+| printf -- '%s\\n' x
+> x
+
+== rule 190: printf %s reuse
+$ sh t.sh
+@ t.sh
+| printf '%s-' a b c; echo
+> a-b-c-
+
+== rule 191: printf %d bad
+$ sh t.sh
+@ t.sh
+| printf '%d\\n' abc 2>/dev/null; echo st=$?
+> 0
+> st=1
+
+== rule 192: printf octal
+$ sh t.sh
+@ t.sh
+| printf '%o %x %X\\n' 8 255 255
+> 10 ff FF
+
+== rule 193: trap EXIT
+$ sh t.sh
+@ t.sh
+| trap 'echo bye' EXIT; echo hi
+> hi
+> bye
+
+== rule 194: trap ERR is bash
+$ bash t.sh
+@ t.sh
+| set -e; trap 'echo err' ERR; false; echo no
+> err
+? 1
+
+== rule 195: eval
+$ sh t.sh
+@ t.sh
+| eval 'echo a; echo b'
+> a
+> b
+
+== rule 196: eval quoting
+$ sh t.sh
+@ t.sh
+| x='a b'; eval "echo $x"; eval 'echo "$x"'
+> a b
+> a b
+
+== rule 197: dot with args is dash
+$ sh t.sh
+@ t.sh
+| echo 'echo "$@"' > s; set -- x; . ./s a b; echo "$@"
+> x
+> x
+
+== rule 198: dot of missing exits
+$ sh t.sh
+@ t.sh
+| ( . ./nonesuch ) 2>/dev/null; echo st=$?
+> st=2
+
+== rule 199: dot missing continues? no
+$ sh t.sh
+@ t.sh
+| sh -c '. ./nonesuch; echo after' 2>/dev/null; echo st=$?
+> st=2
+
+== rule 200: source is bash
+$ bash t.sh
+@ t.sh
+| echo 'echo src' > s; source ./s
+> src
+
+== rule 201: exec redirect
+$ sh t.sh
+@ t.sh
+| exec 3>f; echo a >&3; exec 3>&-; cat f
+> a
+
+== rule 202: command builtin
+$ sh t.sh
+@ t.sh
+| command echo a; command -v echo
+> a
+> echo
+
+== rule 203: alias
+$ sh t.sh
+@ t.sh
+| alias ll='echo L'; ll; alias ll
+> ll='echo L'
+!
+
+== rule 204: hash
+$ sh t.sh
+@ t.sh
+| hash -r; echo st=$?
+> st=0
+
+== rule 205: umask
+$ sh t.sh
+@ t.sh
+| umask 022; umask
+> 0022
+
+== rule 206: wait
+$ sh t.sh
+@ t.sh
+| sleep 0 & wait; echo st=$?
+> st=0
+
+== rule 207: kill -l
+$ sh t.sh
+@ t.sh
+| kill -l | head -c 20 | wc -c
+> 20
+
+== rule 208: ulimit
+$ sh t.sh
+@ t.sh
+| ulimit -c >/dev/null; echo st=$?
+> st=0
+
+== rule 209: cd -
+$ sh t.sh
+@ t.sh
+| mkdir d; cd d; cd - >/dev/null; pwd | sed 's,.*/,,' | wc -c
+> 17
+
+== rule 210: cd -P
+$ sh t.sh
+@ t.sh
+| mkdir d; ln -s d l; cd -P l; pwd | sed 's,.*/,,'
+> d
+
+== rule 211: pwd -L -P
+$ sh t.sh
+@ t.sh
+| mkdir d; ln -s d l; cd l; pwd -L | sed 's,.*/,,'; pwd -P | sed 's,.*/,,'
+> l
+> d
+
+== rule 212: type output
+$ sh t.sh
+@ t.sh
+| type echo; type nonesuch 2>/dev/null; echo st=$?
+> echo is a shell builtin
+> nonesuch: not found
+> st=127
+
+== rule 213: which shape
+$ sh t.sh
+@ t.sh
+| type -p echo 2>/dev/null; echo st=$?
+> -p: not found
+> echo is a shell builtin
+> st=127
+
+== rule 214: test with parens
+$ sh t.sh
+@ t.sh
+| [ \\( a = a \\) ] && echo p
+> p
+
+== rule 215: && || chains
+$ sh t.sh
+@ t.sh
+| true && echo a || echo b; false && echo a || echo b; false || true && echo c
+> a
+> b
+> c
+
+== rule 216: ! pipeline
+$ sh t.sh
+@ t.sh
+| ! false && echo ok; ! true || echo ko
+> ok
+> ko
+
+== rule 217: pipeline status
+$ sh t.sh
+@ t.sh
+| false | true; echo $?; true | false; echo $?
+> 0
+> 1
+
+== rule 218: subshell exit
+$ sh t.sh
+@ t.sh
+| ( exit 3 ); echo $?
+> 3
+
+== rule 219: subshell var
+$ sh t.sh
+@ t.sh
+| x=1; ( x=2 ); echo $x
+> 1
+
+== rule 220: command substitution trailing newlines
+$ sh t.sh
+@ t.sh
+| x=$(printf 'a\\n\\n\\n'); echo "[$x]"
+> [a]
+
+== rule 221: backquote
+$ sh t.sh
+@ t.sh
+| echo `echo a` `echo b`
+> a b
+
+== rule 222: nested subst
+$ sh t.sh
+@ t.sh
+| echo $(echo $(echo deep))
+> deep
+
+== rule 223: subst with case paren
+$ sh t.sh
+@ t.sh
+| echo $(case a in a) echo p;; esac)
+> p
+
+== rule 224: arith in subst
+$ sh t.sh
+@ t.sh
+| echo $(( $(echo 3) + 1 ))
+> 4
+
+== rule 225: glob star
+$ sh t.sh
+@ t.sh
+| touch a b .h; echo *; echo .[a-z]*
+> a b t.sh
+> .h
+
+== rule 226: glob class
+$ sh t.sh
+@ t.sh
+| touch a1 b2; echo [ab][12]; echo [!a]*
+> a1 b2
+> b2 t.sh
+
+== rule 227: glob quoted
+$ sh t.sh
+~ unix -- Windows does not allow a * in a file name
+@ t.sh
+| touch 'a*'; echo 'a*' "a*" a\\*
+> a* a* a*
+
+== rule 228: tilde
+$ sh t.sh
+@ t.sh
+| HOME=/h; echo ~ ~/x; x=~; echo $x; echo a=~ ; y=a:~; echo $y
+> /h /h/x
+> /h
+> a=~
+> a:/h
+
+== rule 229: tilde after colon in assign
+$ sh t.sh
+@ t.sh
+| HOME=/h; PATH2=a:~/b:c; echo $PATH2
+> a:/h/b:c
+
+== rule 230: IFS split
+$ sh t.sh
+@ t.sh
+| IFS=:; x=a:b:c; set -- $x; echo $# $2
+> 3 b
+
+== rule 231: IFS whitespace
+$ sh t.sh
+@ t.sh
+| IFS=' '; x='  a   b '; set -- $x; echo $#
+> 2
+
+== rule 232: IFS empty
+$ sh t.sh
+@ t.sh
+| IFS=; x='a b'; set -- $x; echo $#
+> 1
+
+== rule 233: quote removal
+$ sh t.sh
+@ t.sh
+| echo 'a'"b"c\\d
+> abcd
+
+== rule 234: line continuation
+$ sh t.sh
+@ t.sh
+| echo a\\
+| b
+> ab
+
+== rule 235: comment
+$ sh t.sh
+@ t.sh
+| echo a # b
+| # c
+| echo d
+> a
+> d
+
+== rule 236: semicolon newline
+$ sh t.sh
+@ t.sh
+| echo a;
+| echo b
+> a
+> b
+
+== rule 237: empty command
+$ sh t.sh
+@ t.sh
+| ; echo a 2>/dev/null; echo st=$?
+? 2
+!
+
+== rule 238: syntax error status
+$ sh t.sh
+@ t.sh
+| echo 'if' > s; sh s 2>/dev/null; echo st=$?
+> st=2
+
+== rule 239: unterminated quote
+$ sh t.sh
+@ t.sh
+| echo 'echo "a' > s; sh s 2>/dev/null; echo st=$?
+> st=2
+
+== rule 240: sh -c name
+$ sh t.sh
+@ t.sh
+| sh -c 'echo $0 $1' a b
+> a b
+
+== rule 241: sh -c bash words stay dash
+$ sh t.sh
+@ t.sh
+| sh -c 'echo ${BASH_VERSION-unset}'
+> unset
+
+== rule 242: bash -c shell var
+$ sh t.sh
+@ t.sh
+| bash -c 'echo ${BASH_VERSION%%.*}'
+> 5
+
+== rule 243: shebang sh
+$ sh t.sh
+@ t.sh
+| printf '#!/bin/sh\\necho ${BASH_VERSION-unset}\\n' > s; chmod +x s; ./s
+> unset
+
+== rule 244: shebang bash
+$ sh t.sh
+@ t.sh
+| printf '#!/bin/bash\\necho ${BASH_VERSION%%.*}\\n' > s; chmod +x s; ./s
+> 5.3
+
+== rule 245: shebang env bash
+$ sh t.sh
+@ t.sh
+| printf '#!/usr/bin/env bash\\necho ${BASH_VERSION%%.*}\\n' > s; chmod +x s; ./s
+> 5.3
+
+== rule 246: shebang env sh
+$ sh t.sh
+@ t.sh
+| printf '#!/usr/bin/env sh\\necho ${BASH_VERSION-unset}\\n' > s; chmod +x s; ./s
+> unset
+
+== rule 247: script no shebang inherits sh
+$ sh t.sh
+@ t.sh
+| printf 'echo ${BASH_VERSION-unset}\\n' > s; chmod +x s; sh s
+> unset
+
+== rule 248: [[ under sh
+$ bash t.sh
+@ t.sh
+| [[ a == a ]] && echo y; [[ a < b ]] && echo lt
+> y
+> lt
+
+== rule 249: [ == ] under sh
+$ bash t.sh
+@ t.sh
+| [ a == a ] && echo eq
+> eq
+
+== rule 250: x=(1) under sh
+$ bash t.sh
+@ t.sh
+| x=(1 2 3); echo ${x[1]} ${#x[@]}
+> 2 3
+
+== rule 251: a+=(..) under sh
+$ bash t.sh
+@ t.sh
+| a=(1); a+=(2); echo ${a[@]}
+> 1 2
+
+== rule 252: <<< under sh
+$ bash t.sh
+@ t.sh
+| cat <<< hi
+> hi
+
+== rule 253: <<< with var
+$ bash t.sh
+@ t.sh
+| v='a b'; read x y <<< "$v"; echo $y
+> b
+
+== rule 254: <<< after a here-doc
+$ bash t.sh
+@ t.sh
+| cat <<EOF; cat <<< x
+| h
+| EOF
+> h
+> x
+
+== rule 255: function f { } under sh
+$ bash t.sh
+@ t.sh
+| function f { echo a; }; f
+> a
+
+== rule 256: source under sh
+$ bash t.sh
+@ t.sh
+| echo 'echo s' > s; source s
+> s
+
+== rule 257: pushd under sh
+$ bash t.sh
+@ t.sh
+| mkdir d; pushd d >/dev/null; pwd | sed 's,.*/,,'; popd >/dev/null
+> d
+
+== rule 258: declare under sh
+$ bash t.sh
+@ t.sh
+| declare -i n=3; n=n+1; echo $n
+> 4
+
+== rule 259: let under sh
+$ bash t.sh
+@ t.sh
+| let x=1+2; echo $x
+> 3
+
+== rule 260: (( under sh
+$ bash t.sh
+@ t.sh
+| (( x = 3 )); echo $x; if (( x > 2 )); then echo big; fi
+> 3
+> big
+
+== rule 261: (( first word is a command
+$ bash t.sh
+@ t.sh
+| ((echo a); echo b)
+> a
+> b
+
+== rule 262: ${x:1:2} under sh
+$ bash t.sh
+@ t.sh
+| x=hello; echo ${x:1:2} ${x/l/L}
+> el heLlo
+
+== rule 263: for (( under sh
+$ bash t.sh
+@ t.sh
+| for ((i=0;i<3;i++)); do echo $i; done
+> 0
+> 1
+> 2
+
+== rule 264: |& under sh
+$ bash t.sh
+@ t.sh
+| { echo o; echo e >&2; } |& tr a-z A-Z
+> O
+> E
+
+== rule 265: time prefix
+$ bash t.sh
+@ t.sh
+| time echo a 2>/dev/null
+> a
+!
+
+== rule 266: select under sh
+$ bash t.sh
+@ t.sh
+| echo 1 | select x in a b; do echo $x; break; done 2>/dev/null
+> a
+
+== rule 267: case ;& under sh
+$ bash t.sh
+@ t.sh
+| case a in a) echo 1 ;& b) echo 2 ;; esac
+> 1
+> 2
+
+== rule 268: process subst under sh
+$ bash t.sh
+@ t.sh
+| cat <(echo a)
+> a
+
+== rule 269: function f-g under sh
+$ bash t.sh
+@ t.sh
+| f-g() { echo ok; }; f-g
+> ok
+
+== rule 270: name 1f under sh
+$ bash t.sh
+@ t.sh
+| 1f() { echo ok; }; 1f
+> ok
+
+== rule 271: export -n under sh
+$ bash t.sh
+@ t.sh
+| x=1; export x; export -n x; env | grep -c '^x='
+> 0
+? 1
+
+== rule 272: read -a under sh
+$ bash t.sh
+@ t.sh
+| echo a b | { read -a arr; echo ${arr[1]}; }
+> b
+
+== rule 273: printf -v under sh
+$ bash t.sh
+@ t.sh
+| printf -v x '%s-%s' a b; echo $x
+> a-b
+
+== rule 274: trap ERR under sh
+$ bash t.sh
+@ t.sh
+| set -e; trap 'echo err' ERR; false; echo no
+> err
+? 1
+
+== rule 275: += scalar under sh
+$ bash t.sh
+@ t.sh
+| x=a; x+=b; echo $x
+> ab
+
+== rule 276: assoc under sh
+$ bash t.sh
+@ t.sh
+| declare -A m; m[k]=v; echo ${m[k]}
+> v
+
+== rule 277: [[ regex under sh
+$ bash t.sh
+@ t.sh
+| [[ abc123 =~ ^([a-z]+)([0-9]+)$ ]] && echo ${BASH_REMATCH[1]} ${BASH_REMATCH[2]}
+> abc 123
+
+== rule 278: in-between: dash-valid first, bash-only later in same line
+$ bash t.sh
+@ t.sh
+| echo $'a' ; [[ 1 == 1 ]] && echo ok
+> a
+> ok
+
+== rule 279: syntax error in dash then bash: arith
+$ bash t.sh
+@ t.sh
+| echo $((1+2)); x=(a b); echo ${x[@]}
+> 3
+> a b
+
+== rule 280: time function with parens
+$ sh t.sh
+@ t.sh
+| time() { echo mytime; }; time
+> mytime
+
+== rule 281: time function spaced
+$ sh t.sh
+@ t.sh
+| time ( ) { echo mytime2; }; time
+> mytime2
+
+== rule 282: coproc function
+$ sh t.sh
+@ t.sh
+| coproc() { echo co; }; coproc
+> co
+
+== rule 283: time word args
+$ sh t.sh
+@ t.sh
+| echo time -p x
+> time -p x

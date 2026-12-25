@@ -1,0 +1,463 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== a command that finishes in time
+$ timeout 5 true
+
+== its status is kept
+$ timeout 5 false
+? 1
+
+== its output is kept
+$ timeout 5 echo hello world
+> hello world
+
+== its output without a newline
+$ timeout 5 echo -n hi
+> hi\c
+
+== its arguments are not options
+$ timeout 5 echo -n x -s
+> x -s\c
+
+== a command that runs out of time
+$ timeout 0.05 sleep 5
+? 124
+
+== the signal by name
+$ timeout -s TERM 0.05 sleep 5
+? 124
+
+== the signal with SIG
+$ timeout -s SIGTERM 0.05 sleep 5
+? 124
+
+== the signal in lower case
+$ timeout -s term 0.05 sleep 5
+? 124
+
+== the signal by number
+$ timeout -s 15 0.05 sleep 5
+? 124
+
+== KILL
+$ timeout -s KILL 0.05 sleep 5
+? 124
+
+== signal 9
+$ timeout -s 9 0.05 sleep 5
+? 124
+
+== HUP
+$ timeout -s HUP 0.05 sleep 5
+? 124
+
+== INT
+$ timeout -s INT 0.05 sleep 5
+? 124
+
+== USR1
+$ timeout -s USR1 0.05 sleep 5
+? 124
+
+== --signal=
+$ timeout --signal=KILL 0.05 sleep 5
+? 124
+
+== --signal apart
+$ timeout --signal KILL 0.05 sleep 5
+? 124
+
+== -sKILL joined
+$ timeout -sKILL 0.05 sleep 5
+? 124
+
+== -k after the time
+$ timeout -k 0.05 0.05 sleep 5
+? 124
+
+== --kill-after=
+$ timeout --kill-after=0.05 0.05 sleep 5
+? 124
+
+== -k 0 is no second signal
+$ timeout -k 0 0.05 sleep 5
+? 124
+
+== --preserve-status
+$ timeout --preserve-status 0.05 sleep 5
+? 143
+
+== --preserve-status and a quick command
+$ timeout --preserve-status 5 false
+? 1
+
+== -v
+$ timeout -v 0.05 sleep 5
+? 124
+!
+
+== --verbose
+$ timeout --verbose 0.05 sleep 5
+? 124
+!
+
+== -f
+$ timeout -f 0.05 sleep 5
+? 124
+
+== --foreground
+$ timeout --foreground 0.05 sleep 5
+? 124
+
+== a zero limit is no limit
+$ timeout 0 true
+
+== a zero limit and a failing command
+$ timeout 0 false
+? 1
+
+== a zero limit with a suffix
+$ timeout 0s true
+
+== minutes
+$ timeout 1m true
+
+== hours
+$ timeout 0.0001h sleep 5
+? 124
+
+== days
+$ timeout 0.0000001d sleep 5
+? 124
+
+== a decimal limit
+$ timeout .05 sleep 5
+? 124
+
+== an exponent limit
+$ timeout 5e-2 sleep 5
+? 124
+
+== a limit of two hundred thousandths with s
+$ timeout 0.05s sleep 5
+? 124
+
+== -- before the duration
+$ timeout -- 5 true
+
+== a command that is not there
+$ timeout 5 no-such-program-rzig-xyz
+? 127
+!
+
+== an empty command
+$ timeout 5 ''
+? 127
+!
+
+== a bad duration
+$ timeout abc true
+? 125
+!
+
+== a bad suffix
+$ timeout 1x true
+? 125
+!
+
+== a negative duration is an option
+$ timeout -1 true
+?= 2
+? 2
+!
+
+== a bad -k
+$ timeout -k abc 1 true
+? 125
+!
+
+== a bad signal
+$ timeout -s FOO 1 true
+? 125
+!
+
+== a bad signal number
+$ timeout -s 999 1 true
+? 125
+!
+
+== signal 0 sends nothing
+$ timeout -s 0 0.05 sleep 0
+
+== the duration only
+$ timeout 1
+?= 2
+? 2
+!
+
+== no operand
+$ timeout
+?= 2
+? 2
+!
+
+== an unknown option
+$ timeout -x 1 true
+?= 2
+? 2
+!
+
+== an unknown long option
+$ timeout --nope 1 true
+?= 2
+? 2
+!
+
+== -s without its argument
+$ timeout -s
+?= 2
+? 2
+!
+
+== -k without its argument
+$ timeout -k
+?= 2
+? 2
+!
+
+== timeout runs timeout
+$ timeout 5 timeout 5 true
+
+== timeout runs timeout that runs out
+$ timeout 5 timeout 0.05 sleep 5
+? 124
+
+== an outer limit over an inner command
+$ timeout 0.05 timeout 5 sleep 5
+? 124
+
+== 1 true
+$ timeout 1 true
+
+== 1 false
+$ timeout 1 false
+? 1
+
+== 0.2 sleep 5
+$ timeout 0.2 sleep 5
+? 124
+
+== 0.2 sleep 0.01
+$ timeout 0.2 sleep 0.01
+
+== 0 true
+$ timeout 0 true
+
+== 0 false
+$ timeout 0 false
+? 1
+
+== -s KILL 0.2 sleep 5
+$ timeout -s KILL 0.2 sleep 5
+? 124
+
+== -s 9 0.2 sleep 5
+$ timeout -s 9 0.2 sleep 5
+? 124
+
+== -s SIGKILL 0.2 sleep 5
+$ timeout -s SIGKILL 0.2 sleep 5
+? 124
+
+== -s HUP 0.2 sleep 5
+$ timeout -s HUP 0.2 sleep 5
+? 124
+
+== -s INT 0.2 sleep 5
+$ timeout -s INT 0.2 sleep 5
+? 124
+
+== -s USR1 0.2 sleep 5
+$ timeout -s USR1 0.2 sleep 5
+? 124
+
+== -s 0 0.2 sleep 1
+$ timeout -s 0 0.2 sleep 1
+? 124
+
+== -s FOO 1 true
+$ timeout -s FOO 1 true
+? 125
+!
+
+== -s 999 1 true
+$ timeout -s 999 1 true
+? 125
+!
+
+== --signal=KILL 0.2 sleep 5
+$ timeout --signal=KILL 0.2 sleep 5
+? 124
+
+== --signal KILL 0.2 sleep 5
+$ timeout --signal KILL 0.2 sleep 5
+? 124
+
+== -k 0.2 0.2 sleep 5
+$ timeout -k 0.2 0.2 sleep 5
+? 124
+
+== --preserve-status 0.2 sleep 5
+$ timeout --preserve-status 0.2 sleep 5
+? 143
+
+== --preserve-status -s KILL 0.2 sleep 5
+$ timeout --preserve-status -s KILL 0.2 sleep 5
+? 137
+
+== --preserve-status 1 false
+$ timeout --preserve-status 1 false
+? 1
+
+== -v 0.2 sleep 5
+$ timeout -v 0.2 sleep 5
+? 124
+!
+
+== -f 0.2 sleep 5
+$ timeout -f 0.2 sleep 5
+? 124
+
+== 1 nonexistent-cmd
+$ timeout 1 nonexistent-cmd
+? 127
+!
+
+== 0.2 nonexistent-cmd
+$ timeout 0.2 nonexistent-cmd
+? 127
+!
+
+== 1 ''
+$ timeout 1 ''
+? 127
+!
+
+== no arguments
+$ timeout
+?= 2
+? 2
+!
+
+== 1
+$ timeout 1
+?= 2
+? 2
+!
+
+== abc true
+$ timeout abc true
+? 125
+!
+
+== -1 true
+$ timeout -1 true
+?= 2
+? 2
+!
+
+== 1x true
+$ timeout 1x true
+? 125
+!
+
+== 1s true
+$ timeout 1s true
+
+== 0.001m true
+$ timeout 0.001m true
+
+== 1 echo hi
+$ timeout 1 echo hi
+> hi
+
+== 1 echo -n hi
+$ timeout 1 echo -n hi
+> hi\c
+
+== 1 -- echo hi
+# hand: uutils skips a -- after the duration; GNU timeout takes it as the command's name, which is not found (127)
+$ timeout 1 -- echo hi
+? 127
+!
+
+== -- 1 echo hi
+$ timeout -- 1 echo hi
+> hi
+
+== -x 1 true
+$ timeout -x 1 true
+?= 2
+? 2
+!
+
+== 1d true
+$ timeout 1d true
+
+== 0.2 timeout 5 sleep 3
+$ timeout 0.2 timeout 5 sleep 3
+? 124
+
+== 0.2 sleep 1
+$ timeout 0.2 sleep 1
+? 124
+
+== 0.2 test -f nope
+$ timeout 0.2 test -f nope
+? 1
+
+== -k abc 1 true
+$ timeout -k abc 1 true
+? 125
+!
+
+== -k 1 -s TERM 0.1 sleep 5
+$ timeout -k 1 -s TERM 0.1 sleep 5
+? 124
+
+== -vs KILL 0.1 sleep 5
+$ timeout -vs KILL 0.1 sleep 5
+? 124
+!
+
+== --kill-after=1 0.1 sleep 5
+$ timeout --kill-after=1 0.1 sleep 5
+? 124
+
+== --foreground 0.1 sleep 5
+$ timeout --foreground 0.1 sleep 5
+? 124
+
+== --verbose 0.1 sleep 5
+$ timeout --verbose 0.1 sleep 5
+? 124
+!
+
+== 1.5 true
+$ timeout 1.5 true
+
+== .5 true
+$ timeout .5 true
+
+== 0.5s true
+$ timeout 0.5s true
+
+== 5e-1 true
+$ timeout 5e-1 true
+
+== 0x1 true
+$ timeout 0x1 true
+
+== 1 echo '' ''
+$ timeout 1 echo '' ''
+>  

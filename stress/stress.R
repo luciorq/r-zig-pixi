@@ -46,7 +46,15 @@
 #                 (the selected ones and their dependencies' rows) and stop
 #   --strict      exit 1 when a target's result differs from its expect, or
 #                 when --libs-smoke was asked for and did not pass (FAIL, or
-#                 not run)
+#                 not run). A target that failed for the network after its
+#                 tries (class network: a source's 5 downloads, an
+#                 install's 3 tries; or skipped for dependencies that all
+#                 failed so) is a network row, marked (net), not (!): it
+#                 fails the run only when there are more network rows than
+#                 --network-limit
+#   --network-limit=N  the network rows --strict tolerates (default: 2 or
+#                 5% of the run's targets, rounded down, whichever is
+#                 larger; 0: every network row fails it, as before build 20)
 #   --rust=DIR    a Rust toolchain's bin directory (cargo, rustc) outside the
 #                 libraries env, first on the rows' PATH: the rows tagged
 #                 rustup run only with it (Windows on ARM: rustup's
@@ -105,7 +113,7 @@ opt <- function(name, default = NULL) {
 flag <- function(name) isTRUE(opt(name))
 known <- c("skip", "tree", "conda", "out", "jobs", "resume", "keep-path", "trace", "list",
            "sysdeps", "strict", "help", "libs-smoke", "rust", "tsv", "cran", "build", "cache", "fetch",
-           "deadline")
+           "deadline", "network-limit")
 bad <- setdiff(sub("=.*", "", sub("^--", "", grep("^--", argv, value = TRUE))), known)
 if (length(bad)) stop("unknown option: --", paste(bad, collapse = " --"), " (see --help)", call. = FALSE)
 ca <- commandArgs()                                             # Rscript passes --file=FILE (r-zig before build 14: -f FILE)
@@ -126,6 +134,11 @@ deadline <- if (isTRUE(deadline) || !nzchar(deadline)) NULL else {
   if (!grepl("^[0-9]+$", deadline)) stop("--deadline takes a Unix time in seconds, not ", deadline, call. = FALSE)
   as.POSIXct(as.numeric(deadline), origin = "1970-01-01", tz = "UTC")
 }
+# --network-limit (build 20): how many network rows --strict tolerates;
+# NULL: the default, set once the plan is known (info$network_limit)
+net_limit <- opt("network-limit")
+if (!is.null(net_limit) && (isTRUE(net_limit) || !grepl("^[0-9]+$", net_limit)))
+  stop("--network-limit takes a number of rows (0 or more), not ", if (isTRUE(net_limit)) "nothing" else net_limit, call. = FALSE)
 words <- function(x) { x <- unlist(strsplit(x, "[[:space:],]+")); x[nzchar(x) & x != "-"] }
 # JSON and Markdown table cells, for the reports
 js <- function(x) {
@@ -485,10 +498,14 @@ patterns <- c(
   toolchain = "unknown CPU: '|unrecognized file extension|Could NOT find Threads|thread [0-9]+ panic: |/bin/R(term\\.exe|script\\.exe)?: No such file or directory|is not a full path to an existing compiler tool|windres: command not found|Building for: NMake Makefiles|make: invalid option -- \\?|ar(\\.exe)?: [^ ]+\\.o: No such file or directory|unsupported linker arg: |-Werror,-Wdate-time|version script assignment of '[^']+' to symbol '[^']+' failed: symbol not defined|rzig: |(zig-cc|zig-cxx|zig-fc|zig-ar|zig-ranlib): (cannot |waiting for |could not |no flang|warning: no |warning: R_ZIG_EXTRA_ENV)|rzig build: (no zig|cannot |waiting for zig build)|R_HOME/share/zig/rpkg is not installed|r-zig toolchain (is|\\(compiled code or a configure script\\), which is) (incomplete|not installed)|this package cannot be built \\(see above\\)|zig: error|error: unable to (spawn|create|open|load|parse|emit)|LLVM ERROR|PLEASE submit a bug report|unknown target CPU|unsupported option|unsupported argument '[^']*' to option '|unknown argument|compiler cannot create executables|relocation R_[A-Z0-9_]+ .*against|(undefined (symbol|reference)|[Ss]ymbol not found)[^\n]*(__(u)?(div|mod|mul)ti3|___chkstk_ms|__extend|__trunc|__emutls|__guard_(dispatch|check)_icall|__clear_cache)|invalid symbol index in addrsig section",
   crash     = "\\*\\*\\* caught (segfault|bus error|illegal operation) \\*\\*\\*|R is aborting now|An irrecoverable exception occurred",
   upstream  = "Library not loaded: (/opt/homebrew|/usr/local/(opt|Cellar))/|(system library '|cannot find -l|library not found for -l|unable to find library -l)(debug|optimized)\\b|[Tt]he specified procedure could not be found|failed to solve the environment|Cannot solve the request|[Cc]ould not solve for environment specs",
-  sysdep    = "(?m)r-zig: package '[^']+' wants a prebuilt library|which zig-[a-z0-9-]+ provides and this R does not find|configure: error|was not found in the pkg-config search path|No package '[^']+' found|fatal error: '?[^ ']+\\.h(pp|xx)?'?( file)? not found|\\.h: No such file|cannot find -l|unable to find (dynamic |static )?system library|library not found for -l|command not found|: not found$|[Cc][Mm]ake.*not found|Could NOT find")
+  sysdep    = "(?m)r-zig: package '[^']+' wants a prebuilt library|which zig-[a-z0-9-]+ provides and this R does not find|configure: error|was not found in the pkg-config search path|No package '[^']+' found|fatal error: '?[^ ']+\\.h(pp|xx)?'?( file)? not found|\\.h: No such file|cannot find -l|unable to find (dynamic |static )?system library|library not found for -l|command not found|: not found$|[Cc][Mm]ake.*not found|Could NOT find|The '(rustc|cargo)' (compiler|command) was not found on the PATH")
 # sysdep's first two: no-downloads (patch 0029's download.file refusal,
 # Makevars.site's missing zig-* module), a library r-zig does not have
-# rather than a network failure
+# rather than a network failure. Its last: rextendr's msrv.R check
+# (clarabel, polyglotSQL) when rustc or cargo is not on PATH, which on
+# Windows the stress env has none of (Rust rows there take --rust): a
+# missing tool, not the package's code (build 20, build 19's win-64
+# tier); with --rust their expect is `?` (below, where rec$expect is set)
 # a log's lines as valid UTF-8: one stray byte would stop trimws() and grep()
 read_log <- function(log) iconv(tryCatch(readLines(log, warn = FALSE), error = function(e) character()), "", "UTF-8", sub = "?")
 first_error <- function(log, after = NULL) {
@@ -844,6 +861,12 @@ info <- list(
   # directory
   cran = cran_url, bioc = bioc, repos = paste(c(if (startsWith(index_from, "cache")) cache_url, repos_net), collapse = " "),
   cache = if (is.null(cache)) "" else cache, index = index_from, bin = if (is.null(bin)) "" else bin)
+# --strict's network rows (build 20): a run tolerates up to this many
+# targets that failed for the network after their tries (the hosted
+# macOS runners' DNS and SSL outages outlast the 5 tries at times; runs
+# 46824336896, 47328502384, 47328506721, 47471312904, 47471315907): 2,
+# or 5% of the targets when that is more, unless --network-limit says
+info$network_limit <- if (!is.null(net_limit)) as.integer(net_limit) else max(2L, as.integer(floor(0.05 * sum(items$target))))
 
 # --- the report (written after every package, so a killed run keeps one) ------
 # Each file whole or not at all: written beside itself, then renamed over
@@ -878,10 +901,14 @@ write_report <- function(final = FALSE) {
   info$not_run <- paste(left, collapse = " ")
   res <- if (length(results)) do.call(rbind, lapply(results, as.data.frame, stringsAsFactors = FALSE)) else
     data.frame(package = character(), role = character(), group = character(), status = character(), class = character(),
-               expect = character(), minutes = numeric(), size_mb = numeric(), first_error = character(), zig_libs = character())
+               expect = character(), minutes = numeric(), size_mb = numeric(), first_error = character(), zig_libs = character(),
+               network = logical())
   ok <- res$status %in% oks                                   # "ok (serial)" is ok against the expect (B16-D53)
   res$unexpected <- res$role == "target" & res$expect != "?" &
     ifelse(res$expect == "ok", !ok, ok | sub("^fail-", "", res$expect) != res$class)
+  # of those, the network rows (build 20): counted against
+  # info$network_limit under --strict, not as unexpected
+  res$network <- res$unexpected & res$network
   put(js(list(info = info, results = res)), file.path(out, "report.json"))
   tg <- res[res$role == "target", , drop = FALSE]
   deps <- res[res$role == "dependency", , drop = FALSE]
@@ -919,7 +946,8 @@ write_report <- function(final = FALSE) {
                                                        info$rzig_cache, info$rzig_cache_removed),
           if (nzchar(info$libs_smoke)) sprintf("libs smoke (`logs/libs-smoke.log`): %s.", info$libs_smoke),
           if (nzchar(info$error)) c("", sprintf("**The harness stopped: %s**", cell(info$error))), "",
-          sprintf("Targets: %s. Unexpected (!): %d. Dependencies: %s.", count(tg$status), sum(tg$unexpected), count(deps$status)),
+          sprintf("Targets: %s. Unexpected (!): %d. Network (net): %d, --strict allows %d. Dependencies: %s.", count(tg$status),
+                  sum(tg$unexpected & !tg$network), sum(tg$network), info$network_limit, count(deps$status)),
           if (length(left)) c("", sprintf("Still to run: %d of %d items, in order: %s.", length(left), nrow(items), info$not_run)),
           if (any(res$class == "deadline")) c("", sprintf("Not run (the deadline %s passed, --deadline): %d of %d items: %s.", info$deadline,
                                                          sum(res$class == "deadline"), nrow(items),
@@ -927,9 +955,16 @@ write_report <- function(final = FALSE) {
   # the zig-libs column on every OS (b16 T9: unix zig-libs)
   if (nrow(tg)) md <- c(md, "", "| package | group | status | class | expect | min | MB | zig-libs | first error |",
     "|---|---|---|---|---|---|---|---|---|",
-    sprintf("| %s%s | %s | %s | %s | %s | %s | %s | %s | %s |", tg$package, ifelse(tg$unexpected, " (!)", ""), tg$group, tg$status,
-            tg$class, tg$expect, tg$minutes, ifelse(is.na(tg$size_mb), "", tg$size_mb),
+    sprintf("| %s%s | %s | %s | %s | %s | %s | %s | %s | %s |", tg$package, ifelse(tg$network, " (net)", ifelse(tg$unexpected, " (!)", "")),
+            tg$group, tg$status, tg$class, tg$expect, tg$minutes, ifelse(is.na(tg$size_mb), "", tg$size_mb),
             cell(tg$zig_libs), cell(tg$first_error)))
+  # the network rows on their own (build 20): --strict fails on more
+  # than info$network_limit of them, and on any (!) row
+  nt <- tg[tg$network, , drop = FALSE]
+  if (nrow(nt)) md <- c(md, "", sprintf("Network failures after their tries: %d, --strict allows %d (--network-limit)%s.",
+                                        nrow(nt), info$network_limit, if (nrow(nt) > info$network_limit) ", so a strict run fails" else ""),
+    "", "| package | group | status | first error |", "|---|---|---|---|",
+    sprintf("| %s | %s | %s | %s |", nt$package, nt$group, nt$status, cell(nt$first_error)))
   bad <- deps[!deps$status %in% oks, , drop = FALSE]
   if (nrow(bad)) md <- c(md, "", "Dependencies that failed:", "",
     sprintf("- %s: %s, %s: %s", bad$package, bad$status, bad$class, cell(bad$first_error)))
@@ -1098,6 +1133,7 @@ copies <- function(log, lib, file) {
 # --- the run -----------------------------------------------------------------------
 message(sprintf("stress: %s %s, %s, %d items, jobs %d, run directory %s", os, arch, dist, nrow(items), jobs, out))
 failed <- character()
+failed_net <- character()                                     # those that failed for the network (build 20)
 for (i in seq_len(nrow(items))) {
   it <- items[i, ]
   row <- rows[rows$package == it$package, ]
@@ -1108,7 +1144,7 @@ for (i in seq_len(nrow(items))) {
               version = if (it$name %in% rownames(db)) unname(db[it$name, "Version"]) else "",
               expect = if (nrow(row)) expected(row$expect) else "ok",
               status = "", class = "", minutes = 0, size_mb = NA, first_error = "", log = paste0("logs/", id, ".log"),
-              loads = NA, zig_libs = "")
+              loads = NA, zig_libs = "", network = FALSE)
   serial <- FALSE                                             # B16-D53: set when only the serial retry installed it
   if (!is.null(cache)) rec$source <- ""                       # b16 T6: cache, download, reused or local
   if (!is.null(bin)) rec$binary <- ""                         # b16 T5: the file, or why there is none
@@ -1122,6 +1158,10 @@ for (i in seq_len(nrow(items))) {
   }
   rz <- if (it$target && !envlibs) row_zig(it$name) else character()
   if (length(intersect(rz, sysdeps_missing))) rec$expect <- "?"
+  # clarabel, polyglotSQL: windows' fail-sysdep is rextendr's "rustc not
+  # found", which --rust's rustc on PATH removes; their result with a Rust
+  # is unmeasured, so a run with --rust expects nothing of them
+  if (it$target && !is.null(rust_bin) && nrow(row) && identical(row$group, "g5") && identical(rec$expect, "fail-sysdep")) rec$expect <- "?"
   rec <- tryCatch({
     vlib <- if (nzchar(it$variant)) file.path(out, paste0("lib-", it$variant)) else lib
     dir.create(vlib, showWarnings = FALSE)
@@ -1139,6 +1179,7 @@ for (i in seq_len(nrow(items))) {
       rec$status <- "unavailable"; rec$class <- "network"; rec$first_error <- "not in CRAN or Bioconductor for this R"
     } else if (length(bad_deps)) {
       rec$status <- "skipped"; rec$class <- "dependency"; rec$first_error <- paste("failed dependency:", paste(bad_deps, collapse = " "))
+      rec$network <- all(bad_deps %in% failed_net)             # skipped only for the network: a network row
     } else if (is.na(src <- if (local_row) local_pkg(it$name) else tarball(it$name))) {
       rec$status <- "download-failed"; rec$class <- "network"
       rec$first_error <- "download failed (5 tries, 15, 60, 180, 300 s apart; or no index for a source the cache lacks)"
@@ -1274,6 +1315,11 @@ for (i in seq_len(nrow(items))) {
   # loaded (its smoke call, unload or exit failed); variants live in their
   # own library: nothing depends on them
   if (!rec$status %in% oks && !nzchar(it$variant) && !isTRUE(rec$loads)) failed <- c(failed, it$name)
+  # a network row (build 20): class network after its tries (a source's 5
+  # downloads, an install's 3), or skipped for network failures only. Not
+  # "unavailable": a package the index lacks was never downloaded
+  rec$network <- !rec$status %in% oks && (isTRUE(rec$network) || rec$class == "network" && rec$status != "unavailable")
+  if (rec$network) failed_net <- c(failed_net, it$name)
   message(sprintf("[%d/%d] %s: %s%s (%s min)", i, nrow(items), it$package, rec$status,
                   if (nzchar(rec$class) && !rec$status %in% oks) paste0(", ", rec$class) else "", rec$minutes))
   results[[i]] <- rec
@@ -1315,7 +1361,16 @@ res <- write_report(final = TRUE)
 writeLines(readLines(file.path(out, "report.md")))
 message("report: ", file.path(out, "report.md"))
 # --strict: a row against its expect, and an asked-for libs smoke that did
-# not pass (b14-review B8)
+# not pass (b14-review B8). Network rows fail it only above
+# info$network_limit (build 20). Exit 1 for any of these, 0 otherwise;
+# 2 stays the harness's own failure
 smoke_bad <- !is.null(ls_ref) && !startsWith(info$libs_smoke, "pass")
-if (flag("strict") && smoke_bad) message("strict: libs smoke ", info$libs_smoke)
-quit(status = if (flag("strict") && (any(res$unexpected) || smoke_bad)) 1 else 0)
+hard <- res$unexpected & !res$network
+net_over <- sum(res$network) > info$network_limit
+if (flag("strict")) {
+  if (smoke_bad) message("strict: libs smoke ", info$libs_smoke)
+  if (any(hard)) message(sprintf("strict: %d target(s) differ from their expect: %s", sum(hard), paste(res$package[hard], collapse = " ")))
+  if (any(res$network)) message(sprintf("strict: %d network row(s), %s the limit %d (--network-limit): %s", sum(res$network),
+                                        if (net_over) "above" else "within", info$network_limit, paste(res$package[res$network], collapse = " ")))
+}
+quit(status = if (flag("strict") && (any(hard) || net_over || smoke_bad)) 1 else 0)

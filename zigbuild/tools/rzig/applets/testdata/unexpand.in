@@ -1,0 +1,495 @@
+# reference: host
+== leading eight spaces
+$ unexpand
+<         a        b
+== -a all of them
+$ unexpand -a
+<         a        b
+== a run that ends at a stop, no -a
+$ unexpand
+< a       b
+== a run that ends at a stop, -a
+$ unexpand -a
+< a       b
+== a run that does not reach the stop
+$ unexpand -a
+< a      b
+== nine leading spaces
+$ unexpand
+<          x
+== sixteen leading spaces
+$ unexpand
+<                 x
+== five spaces only
+$ unexpand
+<      
+== eight spaces only
+$ unexpand -a
+<         
+== eight spaces only, no -a
+$ unexpand
+<         
+== a blank, a tab, a blank, a tab
+$ unexpand
+<  \t \tx
+== a tab alone is kept
+$ unexpand -a
+< a\tb
+== a space before a stop is not a tab
+$ unexpand -a
+< abcdefg x
+== two spaces before a stop are a tab
+$ unexpand -a
+< abcdef  x
+== a space after a stop
+$ unexpand -a
+< abcdefgh x
+== a long run after text
+$ unexpand -a
+< abcdefgh        x
+== a run in the middle: tabs and a space
+$ unexpand -a
+< a\tb        c
+== spaces and tabs mixed in a run
+$ unexpand -a
+< ab \t  c
+== -t 4 implies -a
+$ unexpand -t 4
+< a   b   c
+== -t 4 -a
+$ unexpand -a -t 4
+< a   b   c
+== -t 4 leading and later
+$ unexpand -t 4
+<     a   b  c
+== -t 4 --first-only
+$ unexpand -t 4 --first-only
+<     a   b  c
+== -t 4 -a --first-only: first-only wins
+$ unexpand -a -t 4 --first-only
+<     a   b  c
+== -a --first-only
+$ unexpand -a --first-only
+<         a        b
+== --all
+$ unexpand --all
+< a       b
+== --tabs=4
+$ unexpand --tabs=4
+< a   b
+== --tabs 4
+$ unexpand --tabs 4
+< a   b
+== -t4 joined
+$ unexpand -t4
+< a   b
+== -t 2,6
+$ unexpand -a -t 2,6
+<   a  b    c
+== -t 2,6: a run that does not reach the next stop
+$ unexpand -a -t 2,6
+< a  b
+== -t 2,6: past the last stop
+$ unexpand -t 2,6
+<           x
+== -t 3
+$ unexpand -t 3 -a
+<           x
+== -t 4,/8
+$ unexpand -a -t 4,/8
+< a   b   c
+== -t 4,/8 far out
+$ unexpand -a -t 4,/8
+<                         a     b
+== -t 3,/5
+$ unexpand -a -t 3,/5
+<    a    b
+== -t 4,8
+$ unexpand -a -t 4,8
+<     a   b
+== -t 1
+$ unexpand -a -t 1
+< a  b
+== a backspace
+$ unexpand -a
+< ab\x08c    x
+== the line ends in a run
+$ unexpand -a
+< abc     
+== the line ends in a run that does not reach
+$ unexpand -a
+< abc   
+== blank lines
+$ unexpand -a
+< 
+< 
+< x
+== a line of only spaces and a short one
+$ unexpand -a
+<    
+< a
+== NUL bytes are not blanks
+$ unexpand -a
+< a\0\0\0\0\0\0\0\0b
+== CR is not a blank
+$ unexpand -a
+< a\r      x
+== each line on its own
+$ unexpand -a
+<         a
+< a        b
+<         
+<   \t x
+== no last newline
+$ unexpand -a
+< a        b\c
+== no last newline, a run at the end
+$ unexpand -a
+< a       \c
+== empty stdin
+$ unexpand
+== empty file
+$ unexpand a
+@ a
+== - is stdin
+$ unexpand -a -
+< a       b
+== two files
+$ unexpand a b
+@ a
+|         x
+@ b
+|         y
+== a missing file, the others still come
+$ unexpand a nope b
+@ a
+|         x
+@ b
+|         y
+== only a missing file
+$ unexpand nope
+== a directory
+$ unexpand d
+@d d
+== -t 0
+$ unexpand -t 0 a
+@ a
+| a
+== -t x
+$ unexpand -t x a
+@ a
+| a
+== -t 4,2: not ascending
+$ unexpand -t 4,2 a
+@ a
+| a
+== -t 3/4
+$ unexpand -t 3/4 a
+@ a
+| a
+== -t with a minus
+$ unexpand -t -4 a
+@ a
+| a
+== an unknown option
+$ unexpand -Z a
+?= 2
+@ a
+| a
+== an unknown long option
+$ unexpand --bogus a
+?= 2
+@ a
+| a
+== a missing -t argument
+$ unexpand a -t
+?= 2
+@ a
+| a
+== -- ends the options
+$ unexpand -- -odd
+@ -odd
+|         x
+== options after the operand
+$ unexpand a -a
+@ a
+| a       b
+== a long line
+$ unexpand -a a
+@ a
+| x\*17000;        end
+| a       b
+== a long run of spaces
+$ unexpand a
+@ a
+|  \*17000;x
+== a long run of spaces, -a, past the end
+$ unexpand -a -t 3 a
+@ a
+| a \*17000;x
+== a tab past the last stop stays a tab
+$ unexpand -t 2,6
+< 0123456\tx
+== a tab and a space past the last stop
+$ unexpand -t 2,6
+< 012345\t \tx
+== tabs and spaces past the last stop, a run that ends there
+$ unexpand -t 3,5,9
+< 012345678 \t9
+== a space that reaches the last stop, then a tab past it
+$ unexpand -t 3,5,9
+< 01234567 \t   x
+== three tabs, the last one past the stops
+$ unexpand -t 3,5,9
+< 01 \t\t\t  x
+== blanks after the last stop
+$ unexpand -t 3,5,9
+< 0123456789a  \t x
+== leading blanks and tabs, tabs past the stops
+$ unexpand -t 3,5,9
+<   \t\t  x
+== five leading tabs, stops 3,5,9
+$ unexpand -t 3,5,9
+< \t\t\t\t\t  x
+== a space, a tab, a space, a tab: two tabs
+$ unexpand -a
+< abcdefg \tx
+== a tab then a space
+$ unexpand -a
+< abcdefg\t x
+== two spaces reaching a stop
+$ unexpand -a
+< abcdefg  x
+== three spaces reaching a stop
+$ unexpand -a
+< abcdefg   x
+== a space and a tab and a space before the stop
+$ unexpand -a
+< abcdef \t x
+== a lone leading space at every column is a tab
+$ unexpand -a -t 1
+<  x
+== two leading spaces, -t 1
+$ unexpand -t 1
+<   x
+== a lone space after text, -t 1
+$ unexpand -a -t 1
+< x y
+== a lone space at the end, -t 2
+$ unexpand -a -t 2
+< x 
+== a space then two, -t 3
+$ unexpand -a -t 3
+< ab  c
+== a single space, -t 1,2
+$ unexpand -t 1,2
+<  
+
+== empty stdin
+$ unexpand
+# second pass
+== 8 spaces at start
+$ unexpand
+<         x
+== 7 spaces at start
+$ unexpand
+<        x
+== 9 spaces at start
+$ unexpand
+<          x
+== 16 spaces at start
+$ unexpand
+<                 x
+== one space at start
+$ unexpand
+<  x
+== spaces only line
+$ unexpand
+<         
+== spaces only no newline
+$ unexpand
+<         \c
+== spaces after text without -a
+$ unexpand
+< ab      c
+== spaces after text -a
+$ unexpand -a
+< ab      c
+== -a text then 8 spaces
+$ unexpand -a
+< abcdefgh        i
+== -a single space before stop
+$ unexpand -a
+< abcdefg h
+== -a two spaces reaching stop
+$ unexpand -a
+< abcdef  h
+== -a two spaces not reaching
+$ unexpand -a
+< abcde  fgh
+== -a tab already
+$ unexpand -a
+< a\tb
+== -a tab then spaces
+$ unexpand -a
+< a\t        b
+== -a spaces then tab
+$ unexpand -a
+< a   \tb
+== mixed blanks at start
+$ unexpand
+<   \t  x
+== tab then spaces at start
+$ unexpand
+< \t        x
+== no final newline
+$ unexpand -a
+< a       b\c
+== NUL byte is a column
+$ unexpand -a
+< \0       b
+== high bytes columns
+$ unexpand -a
+< \xff       b
+== backspace
+$ unexpand -a
+< abc\x08       x
+== multiple lines
+$ unexpand -a
+< a       b
+<         c
+<   d
+== -t 4
+$ unexpand -t 4
+<     x
+<         y
+== -t4 implies -a
+$ unexpand -t4
+< ab  c
+== -a -t 4
+$ unexpand -a -t 4
+< ab  c   d
+== -t 2,6
+$ unexpand -t 2,6
+<   x   y
+== -t list past the end
+$ unexpand -t 2,4
+<       x
+== -t not ascending
+$ unexpand -t 4,2
+< x
+== -t zero
+$ unexpand -t 0
+< x
+== -t bad
+$ unexpand -t x
+< x
+== -t huge
+$ unexpand -t 99999999999999999999
+< x
+== --tabs=4
+$ unexpand --tabs=4
+<     x
+== --all
+$ unexpand --all
+< a       b
+== --first-only
+$ unexpand --first-only
+<         a       b
+== -a -f
+$ unexpand -a -f
+<         a       b
+== -f -a
+$ unexpand -f -a
+<         a       b
+== -t 4 -f
+$ unexpand -t 4 -f
+<     a   b
+== -f alone
+$ unexpand -f
+<         a       b
+== long line
+$ unexpand -a
+< x\*70000;        y
+== long run of spaces
+$ unexpand
+<  \*80000;x
+== long run of spaces -a
+$ unexpand -a
+< a \*80000;x
+== many tabs and spaces
+$ unexpand -a
+< \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t \t x
+== two files
+$ unexpand a b
+@ a
+|         x
+@ b
+|         y
+== stdin twice
+$ unexpand - -
+<         x
+== missing file
+$ unexpand nope
+== missing among files
+$ unexpand a nope b
+@ a
+|         x
+@ b
+|         y
+== directory
+$ unexpand d
+@d d
+== -- ends options
+$ unexpand -- a
+@ a
+|         x
+== file named -a after --
+$ unexpand -- -a
+@ -a
+|         x
+== option after operand
+$ unexpand a -a
+@ a
+| x       y
+== unknown option
+$ unexpand -x
+?= 2
+< a
+== unknown long
+$ unexpand --nope
+?= 2
+< a
+== -t without argument
+$ unexpand -t
+?= 2
+== CRLF
+$ unexpand -a
+< a       b\r
+== spaces before newline
+$ unexpand -a
+< abc     
+== trailing spaces to a stop
+$ unexpand -a
+< abcdefgh        
+== a lone space at 7 then text
+$ unexpand -a
+< abcdefg x
+== two blanks at 6
+$ unexpand -a
+< abcdef  x
+== spaces spanning two stops
+$ unexpand -a
+< abcdef          x
+== tab between spaces
+$ unexpand -a
+< abc  \t  d
+== -t 3 spaces
+$ unexpand -t 3
+<    a   b
+== -t 1
+$ unexpand -t 1
+<  a  b
+== -a -t 8,16
+$ unexpand -a -t 8,16
+<         a               b      c

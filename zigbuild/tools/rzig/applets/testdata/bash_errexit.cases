@@ -1,0 +1,241 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# set -o pipefail, set -e and its exceptions, ERR (bash 5.3 is the reference; every case also runs under the name sh)
+
+== pipefail: the last non-zero status
+$ bash t.sh
+@ t.sh
+| set -o pipefail
+| false | true; echo $?
+| true | false | true; echo $?
+| (exit 3) | (exit 4) | true; echo $?
+| true | true; echo $?
+| set +o pipefail
+| false | true; echo $?
+> 1
+> 1
+> 4
+> 0
+> 0
+
+== pipefail with set -e
+$ bash t.sh
+@ t.sh
+| set -eo pipefail
+| true | true; echo ok1
+| false | true; echo notreached
+> ok1
+? 1
+
+== pipefail: negated pipeline, && and ||
+$ bash t.sh
+@ t.sh
+| set -o pipefail
+| ! false | true; echo $?
+| false | true && echo yes || echo no
+| true | false || echo caught
+| if false | true; then echo then; else echo else; fi
+> 0
+> no
+> caught
+> else
+
+== pipefail through a function and a group
+$ bash t.sh
+@ t.sh
+| set -o pipefail
+| f() { false; return 0; }
+| f | true; echo $?
+| { false; true; } | true; echo $?
+| { true | false; } | cat; echo $?
+> 0
+> 0
+> 1
+
+== errexit: [[ ]] and (( )) that fail end the shell
+$ bash t.sh
+@ t.sh
+| set -e
+| echo a
+| [[ a == a ]]
+| (( 1 ))
+| [[ a == b ]]
+| echo notreached
+> a
+? 1
+
+== errexit: (( 0 ))
+$ bash t.sh
+@ t.sh
+| set -e
+| (( 0 ))
+| echo notreached
+? 1
+
+== errexit: ! , && and || exceptions
+$ bash t.sh
+@ t.sh
+| set -e
+| ! true
+| false && true
+| false || true
+| true && true
+| ! false
+| if false; then :; fi
+| while false; do :; done
+| until true; do :; done
+| test -f nonexistent || true
+| echo reached
+| true && false
+| echo notreached
+> reached
+? 1
+
+== errexit: the last of a && list
+$ bash t.sh
+@ t.sh
+| set -e
+| true && false
+| echo notreached
+? 1
+
+== errexit: a failing function
+$ bash t.sh
+@ t.sh
+| set -e
+| f() { false; echo in-f; }
+| f
+| echo notreached
+? 1
+
+== errexit: a function in a || list runs on
+$ bash t.sh
+@ t.sh
+| set -e
+| f() { false; echo in-f; }
+| f || echo handled
+| echo reached
+> in-f
+> reached
+
+== errexit: a function in an if condition runs on
+$ bash t.sh
+@ t.sh
+| set -e
+| f() { false; echo in-f; return 1; }
+| if f; then echo yes; else echo no; fi
+| echo reached
+> in-f
+> no
+> reached
+
+== errexit: a subshell
+$ bash t.sh
+@ t.sh
+| set -e
+| (false; echo a) || echo caught
+| (false; echo a)
+| echo notreached
+> a
+? 1
+
+== errexit: a group and a compound command
+$ bash t.sh
+@ t.sh
+| set -e
+| { false; echo a; } || echo caught
+| for i in 1 2; do [ $i = 1 ] && echo one; done
+| echo reached
+| { false; echo a; }
+| echo notreached
+> a
+> one
+> reached
+? 1
+
+== errexit: a failed assignment from a command substitution
+$ bash t.sh
+@ t.sh
+| set -e
+| x=$(false)
+| echo notreached
+? 1
+
+== errexit: the status of the substitution in a command's word does not count
+$ bash t.sh
+@ t.sh
+| set -e
+| echo $(false) ok
+| echo reached
+> ok
+> reached
+
+== errexit: exit status of the shell and the EXIT trap
+$ bash t.sh
+@ t.sh
+| trap 'echo trap $?' EXIT
+| set -e
+| false
+| echo notreached
+> trap 1
+? 1
+
+== errexit: return in a function that fails the caller
+$ bash t.sh
+@ t.sh
+| set -e
+| f() { return 3; }
+| f
+| echo notreached
+? 3
+
+== errexit: set -e in a function that is called in a condition
+$ bash t.sh
+@ t.sh
+| f() { set -e; false; echo in-f; }
+| if f; then echo yes; fi
+| echo reached
+> in-f
+> yes
+> reached
+
+== errexit: eval, source and the status of the last command
+$ bash t.sh
+@ t.sh
+| set -e
+| echo 'false; echo notreached-in-src' > s.sh
+| . ./s.sh
+| echo notreached
+? 1
+
+== errexit: negation of a compound and a pipeline status
+$ bash t.sh
+@ t.sh
+| set -e
+| ! { false; }
+| ! (false)
+| ! false | false
+| echo reached
+> reached
+
+== errexit: a signal-free exit through a trap that returns
+$ bash t.sh
+@ t.sh
+| set -e
+| trap 'echo caught' ERR
+| f() { false; echo notreached; }
+| f
+| echo notreached
+? 1
+
+== $? after a failure that is allowed
+$ bash t.sh
+@ t.sh
+| set -e
+| false || echo "st=$?"
+| ! true; echo "st=$?"
+| false && true; echo "st=$?"
+| echo done
+> st=1
+> st=1
+> st=1
+> done

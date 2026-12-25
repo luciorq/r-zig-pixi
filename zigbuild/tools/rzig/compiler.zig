@@ -45,7 +45,7 @@ pub fn command(ctx: *Ctx, lang: Lang, caller: Args) !Ctx.Command {
     return .{ .zig = try argv(ctx, lang, caller) };
 }
 
-/// zig-toolchain-core's shared rules (zigbuild/vendor/zig-toolchain-core,
+/// zig-toolchain-core's shared rules (build.zig.zon's release,
 /// register S-2; one call, Z-1), the call libs-zig-pixi's wrapper makes,
 /// so both give zig the same words: linker options zig cc cannot take out
 /// of -Wl, and -Xlinker (M-2); every -l as one word, `-l <name>` as

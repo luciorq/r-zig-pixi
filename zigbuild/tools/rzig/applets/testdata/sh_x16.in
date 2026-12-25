@@ -1,0 +1,144 @@
+# reference: dash (the build host's sh); the cases that run as `bash` have bash 5.3's answers (the shell under the name sh runs bash's constructs where dash has errors: the sh_x16 test block runs them under the name sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x16-se1: syntax err in cmd subst
+$ sh t.sh a b
+@ t.sh
+| x=$(if); echo after $?
+== x16-se2: syntax err in dot
+$ sh t.sh a b
+@ t.sh
+| printf 'echo in\\nif\\n' > s; . ./s; echo after $?
+== x16-se3: syntax err in dot after cmds
+$ sh t.sh a b
+@ t.sh
+| printf 'echo in\\nfi\\necho more\\n' > s; . ./s; echo after $?
+== x16-se4: syntax err in sh -c
+$ sh t.sh a b
+@ t.sh
+| sh -c 'echo a; if'; echo $?
+== x16-se5: syntax err second line of -c
+$ sh t.sh a b
+@ t.sh
+| sh -c 'echo a
+| fi
+| echo b'; echo $?
+== x16-se6: syntax err in nested script
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\n)\\necho b\\n' > s; sh s; echo $?
+== x16-se7: unterminated quote in script
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\necho "b\\n' > s; sh s; echo $?
+== x16-se8: unterminated single quote
+$ sh t.sh a b
+@ t.sh
+| printf "echo a\\necho 'b\\n" > s; sh s; echo $?
+== x16-se9: unterminated heredoc at eof
+$ sh t.sh a b
+@ t.sh
+| printf 'cat <<E\\nabc\\n' > s; sh s; echo $?
+== x16-se10: unterminated $(
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\necho $(echo b\\n' > s; sh s; echo $?
+== x16-se11: unterminated ${
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\necho ${x\\n' > s; sh s; echo $?
+== x16-se12: unterminated backtick
+$ sh t.sh a b
+@ t.sh
+| printf 'echo a\\necho `echo b\\n' > s; sh s; echo $?
+== x16-se13: bad substitution
+$ sh t.sh a b
+@ t.sh
+| echo ${x%} ${x#} ${x:} 2>&1; echo $?
+== x16-se14: bad ${} chars
+$ bash t.sh a b
+@ t.sh
+| echo ${x@Q} 2>/dev/null; echo st=$?
+== x16-se15: ${x:1} offset (not dash)
+$ bash t.sh a b
+@ t.sh
+| x=abc; echo ${x:1} 2>/dev/null; echo st=$?
+== x16-se16: ${!x}
+$ bash t.sh a b
+@ t.sh
+| x=y; echo ${!x} 2>/dev/null; echo st=$?
+== x16-se17: ${x/a/b}
+$ bash t.sh a b
+@ t.sh
+| x=abc; echo ${x/a/b} 2>/dev/null; echo st=$?
+== x16-se18: array
+$ bash t.sh a b
+@ t.sh
+| a=(1 2) 2>/dev/null; echo st=$?
+== x16-se19: [[
+$ bash t.sh a b
+@ t.sh
+| [[ a = a ]] 2>/dev/null; echo st=$?
+== x16-se20: function keyword
+$ bash t.sh a b
+@ t.sh
+| function f { echo f; } 2>/dev/null; echo st=$?
+== x16-se21: <<< here string
+$ bash t.sh a b
+@ t.sh
+| cat <<< hi 2>/dev/null; echo st=$?
+== x16-se23: |&
+$ bash t.sh a b
+@ t.sh
+| echo a |& cat 2>/dev/null; echo st=$?
+== x16-se24: process subst
+$ bash t.sh a b
+@ t.sh
+| cat <(echo a) 2>/dev/null; echo st=$?
+== x16-se25: brace expansion
+$ sh t.sh a b
+@ t.sh
+| echo {a,b} {1..3}
+== x16-se26: $'..'
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh a b
+@ t.sh
+| echo $'a\\tb'
+== x16-se27: (( ))
+$ bash t.sh a b
+@ t.sh
+| (( 1 + 1 )) 2>/dev/null; echo st=$?
+== x16-se28: let
+$ bash t.sh a b
+@ t.sh
+| let x=1 2>/dev/null; echo st=$?
+== x16-se29: source
+$ bash t.sh a b
+@ t.sh
+| echo 'echo s' > s; source ./s 2>/dev/null; echo st=$?
+== x16-se30: select
+$ bash t.sh a b
+@ t.sh
+| select x in a b; do break; done 2>/dev/null </dev/null; echo st=$?
+== x16-se32: coproc
+$ sh t.sh a b
+@ t.sh
+| coproc cat 2>/dev/null; echo st=$?
+== x16-se33: ;& in case
+$ bash t.sh a b
+@ t.sh
+| case a in a) echo 1;& b) echo 2;; esac 2>/dev/null; echo st=$?
+== x16-se34: += assignment
+$ bash t.sh a b
+@ t.sh
+| x=a; x+=b 2>/dev/null; echo "$x st=$?"
+== x16-se35: ** glob
+$ sh t.sh a b
+@ t.sh
+| mkdir -p a/b; touch a/b/f; echo **/f
+== x16-se36: extglob
+$ sh t.sh a b
+@ t.sh
+| touch a b; echo @(a|b) 2>/dev/null; echo st=$?
+== x16-se39: $_
+$ sh t.sh a b
+@ t.sh
+| echo hi >/dev/null; echo "[${_-unset}]"

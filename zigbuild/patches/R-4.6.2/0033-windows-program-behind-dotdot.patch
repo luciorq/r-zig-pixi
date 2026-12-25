@@ -1,0 +1,48 @@
+Windows: Sys.which() and system() find a program behind a ".." in PATH
+
+expandcmd() asks SearchPath() for the size of the path it found, adds 10
+and asks for the path. SearchPath() needs room for the PATH entry as it is
+written and reports the size without its "..", so for an entry with more
+than 10 characters of them the second call fails and the program is "not
+found"; a later PATH entry that holds it too is not looked at. Under R CMD
+r-zig's PATH has <env>/lib/R/../../zig-libs/<triple>/bin (etc/Rcmd_environ),
+where zig-cmake, zig-protobuf and zig-xz put their programs: RcppParallel's
+configure did not find cmake.
+
+--- a/src/gnuwin32/run.c
++++ b/src/gnuwin32/run.c
+@@ -125,15 +125,26 @@
+ 	   that number, otherwise SearchPath reports the path doesn't fit.
+ 	   When the number is increased, the path is returned correctly
+ 	   without the extra separators. */
+-	if (!(fn = (char *) malloc(d + 10))) {
+-	    strcpy(RunError, "Insufficient memory (expandcmd)");
+-	    return NULL;
+-	}
++	/* r-zig: not only separators. The buffer must hold the PATH entry as
++	   it is written, but the size reported is that of the path without
++	   its "..", so 10 more is too little for an entry such as
++	   <env>/lib/R/../../zig-libs/<triple>/bin, and the program was "not
++	   found" although it is there. Ask with a larger buffer until the
++	   path fits (its length is then below the size reported first). */
+ 	DWORD oldd = d;
+-	d = SearchPath(NULL, fl, NULL, d + 10, fn, &f);
+-	if (d >= oldd)
+-	    /* treat as error when path doesn't fit now */
+-	    d = 0;
++	for (DWORD size = oldd + 10; ; size *= 2) {
++	    if (!(fn = (char *) malloc(size))) {
++		strcpy(RunError, "Insufficient memory (expandcmd)");
++		return NULL;
++	    }
++	    d = SearchPath(NULL, fl, NULL, size, fn, &f);
++	    if (d < oldd) break; /* it fits, or 0: an error */
++	    if (size > 65536) { /* longer than any Windows path */
++		d = 0;
++		break;
++	    }
++	    free(fn);
++	}
+     }
+     if (!d)    {
+ 	if (fn) free(fn);

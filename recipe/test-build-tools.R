@@ -2,9 +2,11 @@
 ## 4; b15 decision ND-D1 a): the package's own tools, built from their
 ## release sources with zig into R_HOME/bin/toolchain/usr/bin on every OS:
 ## GNU make (backlog L7; Windows since build 15) and Info-ZIP zip (b14-l4
-## U4; linux and macOS since build 15, WD11 a); on Windows also
-## busybox-w32 (sh, sed, awk, grep and coreutils, one exe with a copy per
-## name; b14-l4) and pkgconf as pkgconf and pkg-config (B43), and no
+## U4; linux and macOS since build 15, WD11 a); on Windows also rzig's
+## applets (sh, sed, awk, grep, find and coreutils: rzig as sh and bash,
+## r-zig's launcher under the other names; build 20), busybox-w32 for
+## tar, gzip, unzip, xz and patch (b14-l4), and pkgconf as pkgconf and
+## pkg-config (B43), and no
 ## MSYS2 file (b15 ND-D1 e); on linux and macOS pkgconf as pkgconf and
 ## pkg-config in R_HOME/bin/toolchain/rcmd, R CMD's own tools (wave 19
 ## G12).
@@ -58,7 +60,7 @@ Sys.setenv(ZIG_GLOBAL_CACHE_DIR = Sys.getenv("R_ZIG_TEST_ZIG_CACHE", file.path(d
 ## the group's R_HOME/bin/toolchain/usr/bin (make_dir) first, as R puts it;
 ## on unix also the host's /usr/bin and /bin, after the env (B25), since
 ## GNU make runs a recipe line with no shell syntax, such as config.mk's
-## `@echo $($(VAR))`, from PATH itself (Windows: busybox's names in
+## `@echo $($(VAR))`, from PATH itself (Windows: the applets' names in
 ## make_dir, which make searches first)
 env_bin <- normalizePath(file.path(R.home(), "..", "..", "bin"))
 make_dir <- normalizePath(file.path(R.home(), "bin", "toolchain", "usr", "bin"))
@@ -158,8 +160,8 @@ cat("build tools: the kit table's", nrow(bt), "build-tools rows,", length(unlist
 ## usr/bin (make_dir). R's Sys.which looks in System32 before PATH on
 ## Windows, so a name System32 has too (find, sort, ...: PHASE7 amendment
 ## Am6) is checked by its file, as is one that starts with no letter or
-## digit (busybox's [); the paths compared normalised (8.3 names). gawk, a
-## name packages' makefiles use, is busybox's awk (b15 ND-4)
+## digit ([); the paths compared normalised (8.3 names). gawk, a name
+## packages' makefiles use, is rzig's applet of that name (b15 ND-4)
 on_path <- unlist(kit_names[bt$tool[bt$dir == "usr/bin"]])
 by_file <- (windows & file.exists(file.path(sys32, paste0(on_path, ".exe")))) | !grepl("^[A-Za-z0-9]", on_path)
 for (n in on_path[by_file])
@@ -226,7 +228,7 @@ cat("build tools: R's session finds the group's make: OK\n")
 ## the group's make is SOURCES' file, with its licence, r-zig's patch and
 ## the SOURCE note in LICENSES/make/ (GPL-3.0-or-later: the complete
 ## source), and runs a makefile with $(shell) and a recipe (Windows: a
-## line with a metacharacter through busybox's sh, make's batch file). A
+## line with a metacharacter through the group's sh, make's batch file). A
 ## line with none and no shell builtin first make starts itself, echo's
 ## too, so on Windows echo gets a backslash path whole, as from MSYS2's
 ## make (Rtools', build 14's), where unix make reads the backslashes as
@@ -281,13 +283,14 @@ if (windows) {
     ## table's gone rows, checked above)
     stopifnot(length(list.files(make_dir, pattern = "^msys-.*[.]dll$", ignore.case = TRUE)) == 0L)
 
-    ## busybox-w32 (b14-l4): busybox.exe and its copies (b15 ND-D6 a), the
-    ## kit row's names (busybox, sh, bash), and no other name, as usr/SOURCES
-    ## records them, its licence, r-zig's patches and the
-    ## SOURCE note in LICENSES/busybox-w32/ (GPL-2.0-only: the complete
-    ## source); sh runs with System32 alone and says MINGW64_NT-* as
-    ## MSYS2's MINGW64 shell (r-zig's patch 0005; b17 ND-8) and MS/Windows
-    ## for -o, which MSYS2's does not (Msys); make says Windows32
+    ## busybox-w32 (b14-l4): busybox.exe under its own name alone (build
+    ## 20: the shell and tools are rzig's applets; busybox keeps tar, gzip,
+    ## unzip, xz and patch through the launcher), as usr/SOURCES records
+    ## it, its licence, r-zig's patches and the SOURCE note in
+    ## LICENSES/busybox-w32/ (GPL-2.0-only: the complete source); rzig as
+    ## sh runs with System32 alone and says MINGW64_NT-* and Msys as
+    ## MSYS2's MINGW64 shell (busybox's said MS/Windows, b17 ND-8); make
+    ## says Windows32
     bb <- block("busybox-w32")
     names_bb <- sub("^file: busybox[.]exe -> bin/([^ ]+) .*$", "\\1", bb[startsWith(bb, "file: busybox.exe -> bin/")])
     lic <- file.path(ub, "LICENSES", "busybox-w32")
@@ -300,35 +303,37 @@ if (windows) {
     narrow(usr_bin = TRUE)
     cat(r$out, m$out[1:2], sep = "\n")
     stopifnot(r$status == 0L, length(r$out) == 2L, startsWith(r$out[1L], "MINGW64_NT-"),
-              identical(r$out[2L], "MS/Windows"),
+              identical(r$out[2L], "Msys"),
               m$status == 0L, any(grepl("Windows32", m$out, fixed = TRUE)))
-    cat("build tools: busybox-w32 (", length(names_bb), "names), its sh says MINGW64_NT and MS/Windows, make Windows32: OK\n")
+    cat("build tools: busybox-w32 (", length(names_bb), "name), rzig's sh says MINGW64_NT and Msys, make Windows32: OK\n")
 
-    ## busybox's sh started by R from a Windows environment, a mixed-case
-    ## ProgramData (R started from PowerShell, cmd or RStudio has one;
-    ## busybox-w32's windows_env): it upper-cases the names (the probe's)
-    ## and keeps every value as R holds it, a backslash path whole
-    ## (r-zig's patch 0001, b15-native ND-J6 a), as under any other parent.
+    ## the group's sh started by R from a Windows environment, a mixed-case
+    ## ProgramData (R started from PowerShell, cmd or RStudio has one):
+    ## rzig's sh keeps a name's spelling, as MSYS2's (busybox-w32's
+    ## windows_env upper-cased every name until build 20; the applets'
+    ## README, "On Windows"), and every value as R holds it, a backslash
+    ## path whole (b15-native ND-J6 a), as under any other parent.
     ## Then ProgramData as R had it: its spelling, or none
     pdn <- grep("^programdata$", names(Sys.getenv()), ignore.case = TRUE, value = TRUE)
     pd <- Sys.getenv("PROGRAMDATA", "C:\\ProgramData")
     Sys.unsetenv("PROGRAMDATA")
     Sys.setenv(ProgramData = pd, rzig_winenv = "1", RZIG_BS = "C:\\a\\b c\\d")
-    r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote('echo "$RZIG_WINENV|$RZIG_BS"')))
+    r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote('echo "$rzig_winenv|$RZIG_BS"')))
     Sys.unsetenv(c("ProgramData", "rzig_winenv", "RZIG_BS"))
     if (length(pdn)) do.call(Sys.setenv, structure(list(pd), names = pdn[1L]))
     cat(r$out, sep = "\n")
     stopifnot(r$status == 0L, identical(r$out, "1|C:\\a\\b c\\d"))
-    cat("build tools: busybox's sh started from a Windows environment keeps C:\\a\\b c\\d: OK\n")
+    cat("build tools: the group's sh started from a Windows environment keeps C:\\a\\b c\\d: OK\n")
 
-    ## r-zig's applet launcher under every other busybox name (b15 ND-D3
-    ## a, ND-D6 a: the hot names, the long tail and gawk), and cygpath
+    ## r-zig's applet launcher under every other applet name (b15 ND-D3
+    ## a, ND-D6 a; build 20: it starts sh.exe --rzig-applet NAME) and the
+    ## archivers' names (it starts busybox.exe NAME), and cygpath
     ## (ND-D5 a): usr/SOURCES' r-zig block (checked against the kit
     ## above), its MIT text; each started by R without sh (system2: CreateProcess), the
     ## launcher passing its arguments on unchanged (a separator with a
     ## space, quoted by shQuote) and by its 8.3 short name too (as R's
     ## Sys.which gives it, F-C11)
-    names_l <- kit_names[["applets"]]
+    names_l <- c(kit_names[["launcher"]], kit_names[["archivers"]])
     stopifnot(file.exists(file.path(ub, "LICENSES", "r-zig", "LICENSE")))
     owd <- setwd(d)
     writeBin(charToRaw("r-zig\n"), "ltail.txt")
@@ -344,7 +349,7 @@ if (windows) {
     stopifnot(identical(seq3, "1, 2, 3"), identical(awk, "42"), length(np) == 1L, np >= 1L,
               identical(sz, "6"), length(s384) == 1L, grepl("^[0-9a-f]{96}  ltail.txt$", s384),
               identical(cyg, c("C:/r z/x", "C:\\r\\x", "C:/r/x")))
-    cat("build tools: the launcher's", length(names_l), "names (gawk as awk, seq, nproc, stat, sha384sum by its 8.3 name) and cygpath from R: OK\n")
+    cat("build tools: the launcher's", length(names_l), "names (gawk, seq, nproc, stat, sha384sum by its 8.3 name) and cygpath from R: OK\n")
 
     ## under R CMD (Rcmd_environ): the group's sh and make first on PATH,
     ## CONFIG_SHELL sh and CMAKE_GENERATOR Unix Makefiles (their defaults,
@@ -405,8 +410,8 @@ if (windows) {
 
     ## a checksum check as packages run it from R, without sh: arrow's
     ## tools/nixlibs.R runs `sha512sum --status -c FILE` (b14-review F-C9:
-    ## busybox's long options, patch 0002), R starting it by its 8.3 name
-    ## (F-C11, patch 0003)
+    ## long options), R starting it by its 8.3 name (F-C11; rzig's
+    ## applet.nameFor and the launcher's long name)
     lf <- function(x, path) writeBin(charToRaw(paste0(x, "\n", collapse = "")), path)   # LF, as arrow ships them
     owd <- setwd(d)
     lf("r-zig", "sum.txt")
@@ -421,12 +426,13 @@ if (windows) {
     stopifnot(length(sums) == 1L, grepl("^[0-9a-f]{128}  sum.txt$", sums), good == 0L, bad == 1L, good256 == 0L)
     cat("build tools: sha512sum --status -c from R (as arrow's nixlibs.R): OK\n")
 
-    ## a tree past MAX_PATH (busybox patch 0004, b15-native ND-LP1): a
+    ## a tree past MAX_PATH (b15-native ND-LP1; rzig's applets, and
+    ## busybox's tar through the launcher, patch 0004): a
     ## cargo target directory's depth, as gifski's and tok's makefiles
     ## remove one under R's TMPDIR, made, changed, copied, moved, archived,
-    ## listed and removed by the group's busybox through sh, then removed
+    ## listed and removed by the group's tools through sh, then removed
     ## by its rm started by R (system2, as make starts a recipe line). Each
-    ## path is checked by busybox itself, which needs no LongPathsEnabled;
+    ## path is checked by those tools, which need no LongPathsEnabled;
     ## R's file functions would (R is longPathAware only).
     top <- file.path(shown(d), "lp")
     deep <- file.path(top, "target/x86_64-pc-windows-gnu/release/build/winapi-x86_64-pc-windows-gnu/e56ace1753eaea47/out")
@@ -447,7 +453,7 @@ if (windows) {
     r <- run_to(file.path(make_dir, "sh.exe"), c("-c", shQuote('test ! -e "$LP_TOP/target" && find "$LP_TOP" | wc -l')))
     Sys.unsetenv(c("LP_TOP", "LP_DEEP"))
     stopifnot(rm_st == 0L, r$status == 0L, identical(r$out, "2"))
-    cat("build tools: busybox makes, copies, moves, archives and removes a tree of", nchar(deep) + 6L, "characters: OK\n")
+    cat("build tools: the group's tools make, copy, move, archive and remove a tree of", nchar(deep) + 6L, "characters: OK\n")
 }
 
 ## pkgconf, built from source (zigbuild/toolchain/pkgconf.zig) under the

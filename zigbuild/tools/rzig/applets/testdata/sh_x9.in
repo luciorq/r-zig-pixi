@@ -1,0 +1,288 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x9-w5: alias output
+$ sh t.sh a b
+@ t.sh
+| alias a='echo hi' b="it's"; alias; alias a; alias nonex; echo st=$?
+== x9-w6: alias unalias -a
+$ sh t.sh a b
+@ t.sh
+| alias a=b; unalias -a; alias; echo st=$?; unalias nonex; echo st=$?
+== x9-w7: trap output quoting
+$ sh t.sh a b
+@ t.sh
+| trap "echo 'a b'" EXIT; trap
+== x9-w9: trap number names
+$ sh t.sh a b
+@ t.sh
+| trap 'echo x' 2 15; trap
+== x9-w12: async stdin
+$ sh t.sh a b
+@ t.sh
+| cat & wait; echo done
+== x9-w13: async stdin /dev/null
+$ sh t.sh a b
+@ t.sh
+| echo x | { cat & wait; }; echo done
+== x9-w21: reserved words positions
+$ sh t.sh a b
+@ t.sh
+| {echo a}; echo st=$? 2>/dev/null
+== x9-w22: brace as arg
+$ sh t.sh a b
+@ t.sh
+| echo { } {a} {a,b} }
+== x9-w23: bang in middle
+$ sh t.sh a b
+@ t.sh
+| echo a ! b; echo !
+== x9-w24: ! with no space
+$ sh t.sh a b
+@ t.sh
+| !true; echo st=$? 2>/dev/null
+== x9-w25: for as arg
+$ sh t.sh a b
+@ t.sh
+| echo for in do done case esac if then else elif fi while until
+== x9-w26: operators
+$ sh t.sh a b
+@ t.sh
+| echo a;echo b&&echo c;echo d||echo e
+== x9-w27: backslash newline in operator
+$ sh t.sh a b
+@ t.sh
+| echo a &\\
+| & echo b 2>/dev/null; echo st=$?
+== x9-w28: pipe newline after
+$ sh t.sh a b
+@ t.sh
+| echo a |
+| cat |
+| cat
+== x9-w29: && newline after
+$ sh t.sh a b
+@ t.sh
+| true &&
+| echo ok
+== x9-w31: ;; spacing
+$ sh t.sh a b
+@ t.sh
+| case a in a) echo 1 ;;esac
+== x9-w32: operator fragments in word
+$ sh t.sh a b
+@ t.sh
+| echo a\\&b a\\;b a\\|b a\\<b a\\>b a\\(b a\\)b
+== x9-w33: quote with operator
+$ sh t.sh a b
+@ t.sh
+| echo 'a&b' "a;b" 'a|b'
+== x9-w34: redirect adjacent word
+$ sh t.sh a b
+@ t.sh
+| echo hi>f&&cat f
+== x9-w35: fd redirect with variable
+$ sh t.sh a b
+@ t.sh
+| n=2; echo a >&$n
+== x9-w36: exec fd stuff
+$ sh t.sh a b
+@ t.sh
+| exec 4>f; echo a >&4; exec 4>&-; echo b >&4 2>/dev/null; echo st=$?
+== x9-w37: exec 3<&0
+$ sh t.sh a b
+@ t.sh
+| echo hi | { exec 3<&0; cat <&3; }
+== x9-w38: stdin redirect applies to cat but read?
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; { read x; read y; echo "$y$x"; } < f
+== x9-w39: loop reading file twice
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; n=0; while read l; do n=$((n+1)); done < f; while read l; do n=$((n+10)); done < f; echo $n
+== x9-w40: read from fd 3
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; exec 3< f; read x <&3; read y <&3; echo $x$y; exec 3<&-
+== x9-w41: nested read
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\nc\\n' | while read x; do read y; echo "$x$y"; done
+== x9-w42: cat consumes after read
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\nc\\n' | { read x; cat; }
+== x9-w45: here-doc consumed by read in loop
+$ sh t.sh a b
+@ t.sh
+| while read x; do echo "got $x"; done <<E
+| 1
+| 2
+| E
+== x9-w46: $0 in function
+$ sh t.sh a b
+@ t.sh
+| f() { echo $0; }; f
+== x9-w47: $@ in function
+$ sh t.sh a b
+@ t.sh
+| f() { for a in "$@"; do echo "[$a]"; done; }; f 'a b' '' c
+== x9-w48: $# in function and after
+$ sh t.sh a b
+@ t.sh
+| set -- 1 2; f() { echo $#; }; f a; echo $#
+== x9-w49: function sees globals
+$ sh t.sh a b
+@ t.sh
+| x=1; f() { echo $x; }; f; x=2; f
+== x9-w50: func defined in subshell not visible
+$ sh t.sh a b
+@ t.sh
+| ( f() { :; }; ); f 2>/dev/null; echo st=$?
+== x9-w51: func named like var
+$ sh t.sh a b
+@ t.sh
+| f=1; f() { echo fn; }; echo $f; f
+== x9-w52: dot returns last status
+$ sh t.sh a b
+@ t.sh
+| echo 'false' > s; . ./s; echo $?
+== x9-w53: dot sets vars
+$ sh t.sh a b
+@ t.sh
+| echo 'v=set' > s; . ./s; echo $v
+== x9-w54: dot func defs
+$ sh t.sh a b
+@ t.sh
+| echo 'g() { echo g; }' > s; . ./s; g
+== x9-w55: dot in function params
+$ sh t.sh a b
+@ t.sh
+| echo 'echo "$@"' > s; f() { . ./s "$@"; }; f a b; set -- x y; . ./s; . ./s p q; echo "$@"
+== x9-w56: dot nonexistent in func
+$ sh t.sh a b
+@ t.sh
+| f() { . ./nonex; }; f; echo st=$?
+== x9-w57: eval with redirect
+$ sh t.sh a b
+@ t.sh
+| eval 'echo a' > f; cat f; eval 'echo b >&2' 2>f; cat f
+== x9-w58: eval multiple args
+$ sh t.sh a b
+@ t.sh
+| eval echo a ';' echo b
+== x9-w59: eval empty string status
+$ sh t.sh a b
+@ t.sh
+| false; eval ''; echo $?; false; eval ' '; echo $?
+== x9-w60: eval in function return
+$ sh t.sh a b
+@ t.sh
+| f() { eval 'return 4'; echo no; }; f; echo $?
+== x9-w61: eval break
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do eval break; echo no; done; echo $i
+== x9-w63: exit in subshell in func
+$ sh t.sh a b
+@ t.sh
+| f() { ( exit 3 ); echo $?; }; f
+== x9-w65: return no number with $?
+$ sh t.sh a b
+@ t.sh
+| f() { (exit 6); return; }; f; echo $?
+== x9-w66: exit with $? in trap
+$ sh t.sh a b
+@ t.sh
+| trap 'echo trap-$?' EXIT; (exit 4)
+== x9-w67: status after assignment with cmd subst
+$ sh t.sh a b
+@ t.sh
+| x=$(exit 4); echo $?; x=$(exit 4) true; echo $?
+== x9-w68: status of function without commands
+$ sh t.sh a b
+@ t.sh
+| f() { :; }; false; f; echo $?
+== x9-w69: status of for with no iterations
+$ sh t.sh a b
+@ t.sh
+| false; for i in; do :; done; echo $?; false; while false; do :; done; echo $?
+== x9-w70: status of if no branch
+$ sh t.sh a b
+@ t.sh
+| false; if false; then :; fi; echo $?
+== x9-w71: status of case no match
+$ sh t.sh a b
+@ t.sh
+| false; case x in y) :;; esac; echo $?
+== x9-w72: status of pipeline in negation
+$ sh t.sh a b
+@ t.sh
+| ! true | false | true; echo $?
+== x9-w73: status of subshell
+$ sh t.sh a b
+@ t.sh
+| ( exit 9 ); echo $?; ( false; true ); echo $?
+== x9-w74: status of brace
+$ sh t.sh a b
+@ t.sh
+| { false; }; echo $?
+== x9-w75: status of until
+$ sh t.sh a b
+@ t.sh
+| until true; do :; done; echo $?
+== x9-w76: status after break
+$ sh t.sh a b
+@ t.sh
+| for i in 1; do false; break; done; echo $?
+== x9-w77: status of break in function
+$ sh t.sh a b
+@ t.sh
+| f() { for i in 1; do (exit 3); break; done; }; f; echo $?
+== x9-w78: $? after command not found
+$ sh t.sh a b
+@ t.sh
+| nonexcmd 2>/dev/null; echo $?
+== x9-w79: $? after redirect fail
+$ sh t.sh a b
+@ t.sh
+| true < /nonexistent 2>/dev/null; echo $?
+== x9-w80: $? in arith
+$ sh t.sh a b
+@ t.sh
+| false; echo $(($?+1))
+== x9-w81: $? unchanged by assignment-free
+$ sh t.sh a b
+@ t.sh
+| false; x=1; echo $?
+== x9-w82: $? after command sub in args
+$ sh t.sh a b
+@ t.sh
+| false; echo $(true) $?
+== x9-w88: wait without args
+$ sh t.sh a b
+@ t.sh
+| (exit 3) & wait; echo $?
+== x9-w95: background pipeline
+$ sh t.sh a b
+@ t.sh
+| echo a | cat & wait; echo done
+== x9-w96: getopts in function with local OPTIND
+$ sh t.sh a b
+@ t.sh
+| f() { local OPTIND=1 o; while getopts ab o; do echo $o; done; }; f -a -b; f -b
+== x9-w97: getopts leaves opt on end
+$ sh t.sh a b
+@ t.sh
+| set -- -a; getopts a o; getopts a o; echo "[$o] $?"
+== x9-w98: getopts invalid name
+$ sh t.sh a b
+@ t.sh
+| set -- -x; getopts a o; echo "[$o] [$OPTARG]"
+== x9-w99: getopts OPTARG unset on opt without arg
+$ sh t.sh a b
+@ t.sh
+| set -- -a -b x; getopts ab: o; echo "[$OPTARG]"; getopts ab: o; echo "[$OPTARG]"
+== x9-w100: getopts multiple calls
+$ sh t.sh a b
+@ t.sh
+| set -- -a -b; getopts ab o; echo $o; getopts ab o; echo $o; getopts ab o; echo st=$?

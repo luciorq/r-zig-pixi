@@ -1,0 +1,54 @@
+# select (bash 5.3 is the reference; every case also runs under the name sh)
+== select: the menu, the prompt, REPLY and NAME
+$ bash t.sh
+@ t.sh
+| select x in a b c; do echo "got $x r=$REPLY"; done <<< $'2\\n3\\n9\\n\\nx\\n'; echo end=$?
+== select: break, continue and the status
+$ bash t.sh
+@ t.sh
+| select x in a b; do echo $x; break; done <<< 2; echo "st=$?"
+| select x in a b; do echo $x; continue; done <<< $'1\\n2'; echo "st=$?"
+| select x in a b; do (exit 5); break; done <<< 1; echo "st=$?"
+| select x in a b; do echo $x; done < /dev/null; echo "st=$?"
+== select: PS3 and COLUMNS
+$ bash t.sh
+@ t.sh
+| PS3='pick> '; select x in "a b" c; do echo "[$x]"; break; done <<< 2
+| COLUMNS=40; select x in alpha beta gamma delta epsilon zeta; do echo $x; break; done <<< 5
+| COLUMNS=20; select x in alpha beta gamma delta epsilon zeta; do break; done <<< 5
+| unset COLUMNS PS3
+| select x in a b c d e f g h i j k l m n o p q r s t u v w x y z aaaaaaaaaaaaa bbbbbbbbbbbbbb; do echo "$x"; break; done <<< 28
+== select: the layout of the menu (standard error is standard output here)
+$ bash t.sh
+@ t.sh
+| exec 2>&1
+| select x in a b c; do break; done <<< 1
+| select x in a b c d e f g h i j k; do break; done <<< 1
+| COLUMNS=40; select x in alpha beta gamma delta epsilon zeta; do break; done <<< 1
+| COLUMNS=20; select x in alpha beta gamma delta epsilon zeta; do break; done <<< 1
+| COLUMNS=10; select x in alpha beta gamma; do break; done <<< 1
+| COLUMNS=100; select x in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do break; done <<< 1
+| COLUMNS=80; select x in "a longer item" b "another long item here" d e f g; do break; done <<< 1
+| PS3="choose: "; select x in a b; do break; done <<< 2
+| select x in a b; do echo $x; done <<< $'1\\n\\n2'
+== select: with no list it uses the parameters
+$ bash t.sh
+@ t.sh
+| select x; do echo "[$x]"; break; done <<< 1; echo "st=$?"
+| set -- p q; select x; do echo $x; break; done <<< 2
+| f() { select x; do echo "$x in f"; break; done <<< 1; }; f u v
+== select: an empty list, numbers out of range, the words with spaces
+$ bash t.sh
+@ t.sh
+| select x in; do echo no; done <<< 1; echo "st=$?"
+| select x in "one two" three; do echo "[$x] [$REPLY]"; done <<< $'0\\n3\\n1\\n 2 \\nabc\\n'
+== select in a function and in a command substitution; nested loops
+$ bash t.sh
+@ t.sh
+| f() { local x; select x in a b; do echo "f: $x"; break; done; }; f <<< 2
+| echo "$(select x in a b; do echo $x; break; done <<< 2)"
+| select x in a b; do for i in 1 2; do select y in c d; do echo "$x$y"; break; done <<< 1; done; break; done <<< 1
+== select reads from standard input only as far as it needs
+$ bash t.sh
+@ t.sh
+| printf '1\\nrest\\n' | { select x in a b; do echo $x; break; done; read line; echo "[$line]"; }

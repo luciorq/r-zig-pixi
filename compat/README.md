@@ -40,16 +40,22 @@ Rscript compat/make-list.R --from=compat/lists/2026-12-04 --out=/tmp/again
   Bioconductor's `config.yaml`. `stress.R` installs them from the
   Bioconductor version the R under test names (3.23 for R 4.6.2, while
   the list of 2026-12-04 was ranked from 3.24): the names are the
-  list's, the versions that R's. Annotation and data packages are not
-  resolved (`stress.R` reads CRAN and BioCsoft), so a package that
-  needs one is skipped.
+  list's, the versions that R's. `stress.R` reads CRAN and Bioconductor's
+  software, annotation and experiment repositories, so an annotation or
+  data package such as GO.db resolves. For the tables of 2026-12-04 and
+  2026-12-06 it read CRAN and BioCsoft only: GO.db was not found, and
+  GOSemSim was skipped.
 - **`core.tsv`** has CRAN ranks 1 to 500 and the Bioconductor packages.
   **`rest-NN.tsv`** deal the other ranks round-robin into 16 lists, so
   every list has the same mix of ranks.
 - **Rows.** A package with a row in `stress/packages.tsv` keeps that
   row's sysdeps, env, timeout, expect and smoke. Every other row has no
   sysdeps, `expect` `?` and the smoke `TRUE`: the package loads, unloads
-  and R exits cleanly. The group is the rank tier: `t0500`, `t1000`,
+  and R exits cleanly. One exception: a CRAN package whose
+  `SystemRequirements` name cargo or rustc gets the sysdeps
+  `rust@linux rust@macos` (97 packages in the lists of 2026-12-06), so
+  the linux and macOS legs have a Rust; the Windows stress env has none.
+  The group is the rank tier: `t0500`, `t1000`,
   `t2000`, `t9999`, or `bioc`.
   The row is the one of the day the list was written: after
   `stress/packages.tsv` changes, write the lists again (`--from`), or a
@@ -57,7 +63,8 @@ Rscript compat/make-list.R --from=compat/lists/2026-12-04 --out=/tmp/again
   and V8 on 2026-12-19 with the lists of 2026-12-06).
 - **Reproducible.** The script keeps what it read in `lists/<date>/raw/`
   (not in git: 13 MB) and their checksums in `INPUTS`; `--from` writes
-  the same lists from kept inputs. `rank.tsv` records each package's
+  the same lists from kept inputs. A fresh checkout has no `raw/`, so
+  `--from` stops there until the directory is copied in. `rank.tsv` records each package's
   version on the day.
 
 On 2026-12-04: 5,715 compiled CRAN packages; the first 500 carry 94.6%
@@ -73,6 +80,10 @@ build`, `pixi run toolchain` and `pixi run -e stress compile-tree`:
 pixi run -e stress bash -c 'build/compile-tree/R-$R_VERSION-zig/bin/Rscript \
   compat/run.R --lists=compat/lists/2026-12-04 --out=/big/disk/compat-run --parallel=16 --jobs=4'
 ```
+
+On Windows the compile tree's Rscript is
+`build/compile-tree/R-$R_VERSION-zig/Library/lib/R/bin/x64/Rscript.exe`;
+on win-arm64 it is in `Library/lib/R/bin/`, with no `x64`.
 
 - `core` runs first, alone. Every `rest` list then starts from a copy of
   core's library with `stress.R --resume`, so what core installed is not
@@ -94,6 +105,11 @@ pixi run -e stress bash -c 'build/compile-tree/R-$R_VERSION-zig/bin/Rscript \
   cache, which with one cache for all lists is what the others added.
 - Size: the full set is about 7,100 installs. Allow 2 GB per list for
   the library and as much again for zig's cache.
+- `run.R` reads `core.tsv` and `rest-NN.tsv` only. A `core-NN.tsv` shard
+  is one stress run, locally with `stress.R --tsv=<file>`
+  (`stress/README.md`, "Run it locally") or as a leg of
+  `.github/workflows/stress.yaml` (its `tsv` or `legs` input).
+  `aggregate.R` reads its run directory like any other.
 
 System libraries: a row without sysdeps compiles against whatever the
 libraries env holds (the `stress` env for the tree). A package that
@@ -181,7 +197,10 @@ sources with the same R, at the same build path (`--work`, by default
 `/tmp/rz-bin`, on Windows `C:/rz-bin`), gives files with the same sha256.
 `--check` tests it: everything is built twice and compared, the names of
 the files that differ inside a binary are written to `check.tsv`, and the
-exit status is 1 when one differs.
+exit status is 1 when one differs. When none differs, the status is 2
+when a package fails in the first build, and 1 when one fails in the
+second build only. The script empties the build path at the start and
+removes it at the end; `--keep-work` leaves it in place.
 
 What the script sets, and why (each measured, PLAN.md F64, F69):
 
@@ -233,13 +252,19 @@ python3 compat/channel.py --bin=<binary.R's out> --out=<dir> --subdir=linux-64 \
   version bounds, without base R's packages and without `LinkingTo`,
   which a binary does not need to run. `--r-dep=<spec>` adds one
   dependency to every package (the R it was built by); none by default.
+  R's 15 recommended packages are left out of the channel:
+  `r-zig-recommended` owns them. A dependency on one names that
+  package, without a version bound (wave18 W18-U2).
 - **`--only`** packs the named packages and stops when one of them
   depends on a package that is left out.
 - **The same input gives the same bytes.** Nothing is unpacked to disk,
   so no owner, time or file order of the machine gets in; every time is
-  the package's own (the `Built:` field); zstd runs on one thread at
-  level 19. Measured (PLAN.md F79): 148 packages twice, on two machines
-  and with zstd 1.5.7 and 1.6.0, every `.conda` and index the same.
+  the package's own (the `Built:` field); zstd runs with four worker
+  threads at level 19, the mode of zig-toolchain-core's
+  `canonicalize-conda` (wave18 W18-U6). Measured with no worker thread,
+  before that change (PLAN.md F79): 148 packages twice, on two machines
+  and with zstd 1.5.7 and 1.6.0, every `.conda` and index the same. Not
+  measured again with four workers.
   Another zstd version can still give other bytes: `channel-info.txt`
   names the one used.
 - **R's index is beside the files** because R joins the repository's URL
@@ -252,10 +277,10 @@ runs on any machine: Windows binaries (`.zip`) are packed the same way
 (PLAN.md F80; macOS: F81).
 
 Two things to know when using the result with pixi (F80): a package name
-with a dot is quoted in `pixi.toml` (`"rz-cran-data.table" = "*"`), and a
-package that r-zig's own conda packages already ship (the recommended
-ones, Matrix for example) must not be installed from this channel beside
-them: both own the same files and pixi does not say so.
+with a dot is quoted in `pixi.toml` (`"rz-cran-data.table" = "*"`), and
+R's 15 recommended packages (Matrix for example) are not in the channel.
+`r-zig-recommended` ships them. F80 found that pixi installs two owners
+of the same files without a word, so `channel.py` leaves them out.
 
 ## The result of 2026-12-04
 
@@ -279,3 +304,10 @@ once with conda-forge's zig and once with upstream zig
 A rate here is for an R that finds its system libraries in a conda
 environment: 413 of the packages that install link to one of its 70
 libraries (`libraries.tsv`).
+
+Later tables and runs. `results/2026-12-06-windows/` is the first tier
+on win-64, in five shards: 808 packages, 781 ok, 96.7% (PLAN.md F54).
+The first tier ran again on linux-64 on 2026-12-19, with the `zig-*`
+libraries in the stress env (PLAN.md F83): 537 of the 550 targets ok,
+and 5 of the installed packages link 7 library names. That run has no
+directory in `results/`.

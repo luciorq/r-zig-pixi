@@ -1,0 +1,466 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== x12-f11_0
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x=a:b;y="*";set -- "a b" c; for i in $((x+1))$IFS${v=m} $*[ab] ${u-d}${u:-d}${u:-"q r"} *''""; do printf '<%s>' "$i"; done; echo
+? 2
+!
+
+== x12-f11_1
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=abc;y="*";set -- a b c; echo ${u:-"q r"}\\$x$#
+> q r$x3
+
+== x12-f11_4
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=abc;y=:;set --; printf '[%s]' ${x%b*}${#x}${x:=n}; echo
+> [a3abc]
+
+== x12-f11_5
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=" a  b ";y=b;set --; echo ${x}$((x+1))
+? 2
+!
+
+== x12-f11_6
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=" a  b ";y="*";set -- :; case ${x:+p} in a*) echo m;; *) echo n;; esac
+> n
+
+== x12-f11_7
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=xbx;y=b;set -- a; for i in "*" ${u-d}${v=m}$1 ${#y}$z ${#y}a; do printf '<%s>' "$i"; done; echo
+> <*><dma><1><1a>
+
+== x12-f11_8
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=,\\ ;x=xbx;y="*";set -- a; echo $x
+> xbx
+
+== x12-f11_9
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=a:b;y="*";set -- a b c; for i in [ab]${u-d} ${v=m}"$y""$@"; do printf '<%s>' "$i"; done; echo
+> <[ab]d><m*a><b><c>
+
+== x12-f11_10
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=a:b;y="c d";set -- a; case $(( ${#y} * 2 ))${u:-"q r"} in a*) echo m;; *) echo n;; esac
+> n
+
+== x12-f11_11
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=" a  b ";y=:;set --; v='$x'; echo "[$v]"
+> [$x]
+
+== x12-f11_12
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=a:b;y="";set -- "a b" c; set -- `echo s t`$y $z '*'; echo $#
+> 2
+
+== x12-f11_13
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x=;y="c d";set -- "" b; for i in '*' "${u:-$y}""*" $(( ${#y} * 2 )) ${u:-d}''; do printf '<%s>' "$i"; done; echo
+> <*><c d*><6><d>
+
+== x12-f11_14
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=" a  b ";y="";set --; case a=b \\*${u-d}$1 in a*) echo m;; *) echo n;; esac
+? 2
+!
+
+== x12-f11_15
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=abc;y=:;set -- a; echo ${x}
+> abc
+
+== x12-f11_17
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x="a:b c";y=b;set --; set -- ${x:+p}"\\\\"; echo $#
+> 1
+
+== x12-f11_19
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=a:b;y=b;set -- "" b; echo x$IFSb "\\\\"$(echo q r)
+> x \\q r
+
+== x12-f11_20
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=;y="c d";set --; printf '[%s]' $y$-; echo
+> [c][d]
+
+== x12-f11_21
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=xbx;y=b;set -- a b c; v="$(echo q r)"a=bx a=b${2:-two}"$y" $(echo q r)$z *"\\$x"$y; echo "[$v]"
+> []
+!
+
+== x12-f11_22
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=abc;y=b;set --; printf '[%s]' ${1}`echo s t``echo s t`; echo
+> [s][ts][t]
+
+== x12-f11_23
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; unset IFS;x=" a  b ";y=" ";set -- :; v=\\$x"$@"; echo "[$v]"
+> [$x:]
+
+== x12-f11_26
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x="a b";y="*";set -- a; v=${1}${x%b*} '' ${u:-"q r"}${u:-"q r"}; echo "[$v]"
+> []
+!
+
+== x12-f11_27
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x="a:b c";y=b;set -- "a b" c; for i in "$y" ? "${u:-$y}""\\$x"; do printf '<%s>' "$i"; done; echo
+> <b><a><b><b$x>
+
+== x12-f11_28
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=xbx;y="*";set -- a b c; echo *${x##*b}
+> *x
+
+== x12-f11_29
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=abc;y=:;set -- "a b" c; echo ${#x}${2:-two}"${u:-$y}" $*${#x}$y ${x##*b} x$1${2:-two}
+> 3c: a b c3 c xa bc
+
+== x12-f11_30
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=a:b;y="a*";set -- "a b" c; for i in "$y"$((1+2))"$*"; do printf '<%s>' "$i"; done; echo
+> <a*3a bc>
+
+== x12-f11_31
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=:;x="a:b c";y="";set -- :; echo '' $*
+>  
+
+== x12-f11_32
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=xbx;y="*";set -- "" b; echo $1 ${u-d} ${x%b*}${u:-d}
+> d xd
+
+== x12-f11_33
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=xbx;y=:;set -- "" b; echo ${u:+p}
+>
+
+== x12-f11_34
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x="a:b c";y="*";set -- a; case $((x+1))"${x:-"q r"}" "\\$x"${u:+p}$z in a*) echo m;; *) echo n;; esac
+? 2
+!
+
+== x12-f11_35
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=,\\ ;x=;y=" ";set -- a; printf '[%s]' '' `echo s t` "*"${@:-w}\\$x "${x:-"q r"}"${u:-$y}${#y}; echo
+> [][s][t][*a$x][q r][1]
+
+== x12-f11_36
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=a:b;y=:;set -- "" b; set -- ${x#a}; echo $#
+> 1
+
+== x12-f11_37
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=" a  b ";y=b;set -- a; printf '[%s]' $((x+1))b$(echo q r) $zx$* \\*"$@"; echo
+? 2
+!
+
+== x12-f11_40
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=abc;y="*";set -- a; case `echo s t`$((x+1))$(( ${#y} * 2 )) ${x:+p}${y#?}$((x+1)) \\  in a*) echo m;; *) echo n;; esac
+? 2
+!
+
+== x12-f11_41
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=abc;y=b;set -- "" b; case a"a b"`echo s t` in a*) echo m;; *) echo n;; esac
+> m
+
+== x12-f11_42
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x=a:b;y="";set -- a b c; case $z$# in a*) echo m;; *) echo n;; esac
+> n
+
+== x12-f11_44
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=a:b;y=" ";set -- "a b" c; set -- $# x '$x'; echo $#
+> 3
+
+== x12-f11_45
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x="a:b c";y="c d";set -- :; v="" ${x}? '*'"$x"$((x+1)); echo "[$v]"
+? 2
+!
+
+== x12-f11_47
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x=;y="";set -- "a b" c; for i in "\\\\" ''${u:-"q r"}$(echo q r); do printf '<%s>' "$i"; done; echo
+> <\\><q rq><r>
+
+== x12-f11_48
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x="a b";y=" ";set --; set -- \\$x "$y"; echo $#
+> 2
+
+== x12-f11_49
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=:;x="a b";y="";set -- :; set -- $@ \\ "${x:-"q r"}" "$y"${u-d}$((1+2)) $1${u:-"q r"}b; echo $#
+> 5
+
+== x12-f11_50
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=:;x=" a  b ";y=b;set --; printf '[%s]' ${2:-two} ''${x:=n}${#y} $1"${u:-$y}"${u-d}; echo
+> [two][ a  b 1][bd]
+
+== x12-f11_51
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=:;x=abc;y=b;set -- a; echo ${u-d} "$x" ${u:-d} ${x%%b*}
+> d abc d a
+
+== x12-f11_52
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; unset IFS;x=a:b;y=" ";set -- :; printf '[%s]' ${x:=n} ${#x} "$*"$@ $(echo q r)$@${x:+p}; echo
+> [a:b][3][::][q][r:p]
+
+== x12-f11_53
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; unset IFS;x=" a  b ";y="c d";set -- "" b; for i in "$@" "$(echo q r)"a=b; do printf '<%s>' "$i"; done; echo
+> <><b><q ra=b>
+
+== x12-f11_54
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=:;x=xbx;y="a*";set -- :; echo "${x:-"q r"}"a${#x}
+> xbxa3
+
+== x12-f11_55
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x=xbx;y="*";set -- a; set -- "a b"${u-d}[ab] ${#y}${u:-"q r"}${x:=n} ${x##*b}"\\\\" a=b; echo $#
+> 4
+
+== x12-f11_56
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; unset IFS;x=;y="*";set --; printf '[%s]' ${x:=n}${u:-d} ${x:+p}$- $y; echo
+> [nd][p][a][ab][b][t.sh]
+
+== x12-f11_57
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=abc;y="c d";set -- "" b; printf '[%s]' "\\$x"""$x ${x##*b} ${y#?}${#y}${x:+p}; echo
+> [$xabc][c][ d3p]
+
+== x12-f11_58
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=;y="*";set -- a b c; v=?${@:-w}${x:+p} "$x"${x:=n}$((1+2)) b"$x""" a=b; echo "[$v]"
+> []
+!
+
+== x12-f11_59
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=a:b;y=b;set -- "a b" c; set -- ${@:-w}; echo $#
+> 2
+
+== x12-f11_61
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=" a  b ";y="c d";set -- a b c; v=$IFS${x:-d}; echo "[$v]"
+> [x a  b ]
+
+== x12-f11_62
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=abc;y="*";set -- "" b; set -- ?"$@"; echo $#
+> 3
+
+== x12-f11_63
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=a:b;y=b;set -- a; v=${x%%b*}*${@:-w} \\*$IFS ${1}${2:-two}; echo "[$v]"
+> []
+!
+
+== x12-f11_64
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=a:b;y=:;set -- :; case ${x:-d}"$@"${x:=n} in a*) echo m;; *) echo n;; esac
+> m
+
+== x12-f11_65
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=" a  b ";y=" ";set -- a b c; set -- $-${#x}$y; echo $#
+> 1
+
+== x12-f11_67
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=" a  b ";y=b;set -- a; printf '[%s]' ""; echo
+> []
+
+== x12-f11_68
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x="a:b c";y="";set -- :; case '$x'"$x""$(echo q r)" "$y"${1} "$*""a b" in a*) echo m;; *) echo n;; esac
+? 2
+!
+
+== x12-f11_70
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x="a b";y="c d";set -- "" b; echo ${x##*b}"" $-"*"$# ${u-d}''${x##*b}
+>  *2 d
+
+== x12-f11_71
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=" a  b ";y=b;set -- "" b; printf '[%s]' x''$x ${x##*b}; echo
+> [x][a][b]
+
+== x12-f11_72
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=a:b;y="a*";set --; echo \\ 
+>  
+
+== x12-f11_73
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=;y=:;set -- a b c; echo ${x#a}''"$(echo q r)" *$(echo q r)
+> q r *q r
+
+== x12-f11_74
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=" a  b ";y="*";set -- :; set -- ${u:-"q r"} $*; echo $#
+> 2
+
+== x12-f11_75
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x="a:b c";y=:;set -- "" b; printf '[%s]' "$(echo q r)" ${@:-w} ${#x}${x%%b*}\\* ${u:-$y}"\\\\"${u:-d}; echo
+> [q r][b][5a:*][:\\d]
+
+== x12-f11_76
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=a:b;y=:;set -- a; echo $z\\  $@ "*"?${u:-$y} "$*"${y#?}${u:-$y}
+>   a *?: a:
+
+== x12-f11_77
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; unset IFS;x=;y="c d";set -- a; set -- ${y#?}?$-; echo $#
+> 1
+
+== x12-f11_78
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" :";x=" a  b ";y="";set -- "a b" c; case "\\\\""$x" ${2:-two}$* "a b""\\\\""\\$x" in a*) echo m;; *) echo n;; esac
+? 2
+!
+
+== x12-f11_80
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=,\\ ;x=xbx;y=:;set --; for i in a=b "$(echo q r)"${u:-"q r"}`echo s t` '$x'"${u:-$y}"'*' ${u:-d}${u:-d}$z; do printf '<%s>' "$i"; done; echo
+> <a=b><q rq rs><t><$x:*><dd>
+
+== x12-f11_81
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x="a:b c";y="a*";set -- a b c; printf '[%s]' ${x:-d}"*"${x%%b*}; echo
+> [a:b][c*a:]
+
+== x12-f11_82
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x=a:b;y=" ";set -- :; case $z${#y}$z a=b${x} $zb in a*) echo m;; *) echo n;; esac
+? 2
+!
+
+== x12-f11_83
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=x;x=;y=:;set -- "a b" c; echo ${u:+p}?${x:=n} ${#y}${x:=n}"$*"
+> ?n 1na bxc
+
+== x12-f11_84
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; x=" a  b ";y="a*";set -- :; set -- ?\\  $y${2:-two}""; echo $#
+> 2
+
+== x12-f11_85
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=,\\ ;x=abc;y=" ";set --; v="${u:-$y}"$z; echo "[$v]"
+> [ ]
+
+== x12-f11_86
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=" ";x="a:b c";y="*";set -- :; for i in a${u:-"q r"}"$x" $IFS"$@" ${x#a}; do printf '<%s>' "$i"; done; echo
+> <aq ra:b c><:><:b><c>
+
+== x12-f11_88
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=,\\ ;x=a:b;y="";set -- a b c; printf '[%s]' "\\\\" ${x:=n}; echo
+> [\\][a:b]
+
+== x12-f11_89
+$ sh t.sh a b
+@ t.sh
+| touch a b ab; IFS=;x=abc;y=" ";set -- a b c; v=${u-d} $(echo q r) '*'; echo "[$v]"
+> []
+!

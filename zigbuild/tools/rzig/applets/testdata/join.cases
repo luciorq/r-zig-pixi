@@ -1,0 +1,3021 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== plain
+$ join f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== unpaired from 1
+$ join -a1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b
+> 3 c z
+
+== unpaired from 2
+$ join -a 2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+> 4 w
+
+== unpaired from both
+$ join -a1 -a2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b
+> 3 c z
+> 4 w
+
+== only unpaired from 1
+$ join -v1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 2 b
+
+== only unpaired from 2
+$ join -v2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 4 w
+
+== only unpaired from both
+$ join -v1 -v2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 2 b
+> 4 w
+
+== -v with a space and -a
+$ join -v 1 -a 2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 2 b
+> 4 w
+
+== -a1 and -v2
+$ join -a1 -v2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 2 b
+> 4 w
+
+== empty string
+$ join -a1 -e X -o 0,1.2,2.2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b X
+> 3 c z
+
+== empty string without -o
+$ join -a1 -e X f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b
+> 3 c z
+
+== -o auto
+$ join -a1 -o auto -e X f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b X
+> 3 c z
+
+== -o auto, unequal widths
+$ join -a1 -a2 -o auto f1 f2
+@ f1
+| a b c
+| b x
+@ f2
+| a 1 2 3
+| c 4
+> a b c 1 2 3
+> b x    
+> c   4  
+
+== -o auto with -e
+$ join -a1 -a2 -o auto -e Q f1 f2
+@ f1
+| a b c
+| b x
+@ f2
+| a 1 2 3
+| c 4
+> a b c 1 2 3
+> b x Q Q Q Q
+> c Q Q 4 Q Q
+
+== -o auto, join on field 2
+$ join -1 2 -2 2 -o auto f1 f2
+@ f1
+| x a p
+| y b q
+@ f2
+| m a 1 2
+| n b 3 4
+> a x p m 1 2
+> b y q n 3 4
+
+== -o with files and fields
+$ join -o 1.1,2.2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 x
+> 3 z
+
+== -o with the join field
+$ join -o 0 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1
+> 3
+
+== -o with a blank-separated list
+$ join -o '1.1 2.2' f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 x
+> 3 z
+
+== -o with a mixed list
+$ join -o '0,1.2 2.2' f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== -o repeating fields
+$ join -o 0,0,1.1,1.1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 1 1 1
+> 3 3 3 3
+
+== -o fields that are not there are empty
+$ join -o 0,1.5,2.9 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1  
+> 3  
+
+== -o fields that are not there, with -e
+$ join -e N -o 0,1.5,2.9 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 N N
+> 3 N N
+
+== -o with unpaired lines
+$ join -a1 -a2 -o 0,1.2,2.2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b 
+> 3 c z
+> 4  w
+
+== -o with unpaired lines from 2 only
+$ join -a2 -o 1.1,2.1 f1 f2
+@ f1
+| a b c
+| b x
+@ f2
+| a 1 2 3
+| c 4
+> a a
+>  c
+
+== -j 1
+$ join -j 1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== -j glued
+$ join -j1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== -1 and -2
+$ join -1 1 -2 1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== -1 and -2 glued
+$ join -11 -21 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== join on field 2 of file 1
+$ join -1 2 -2 1 f1 f2
+@ f1
+| x a
+| y b
+@ f2
+| a 1
+| b 2
+> a x 1
+> b y 2
+
+== join on field 2 of both
+$ join -j 2 f1 f2
+@ f1
+| x a q
+| y b r
+@ f2
+| m a 1
+| n c 2
+> a x q m 1
+
+== join field is missing in a line
+$ join -j 3 f1 f2
+@ f1
+| x a q
+| y b
+@ f2
+| m a q
+| n c
+> q x a m a
+>  y b n c
+
+== -a1 with the join field missing
+$ join -a1 -j 3 f1 f2
+@ f1
+| x a q
+| y b
+@ f2
+| m a q
+> q x a m a
+>  y b
+
+== separator comma
+$ join -t, f1 f2
+@ f1
+| a,1
+| b,2
+@ f2
+| a,x
+| b,y
+> a,1,x
+> b,2,y
+
+== separator with the argument apart
+$ join -t , -o 1.2,2.2 f1 f2
+@ f1
+| a,1
+| b,2
+@ f2
+| a,x
+| b,y
+> 1,x
+> 2,y
+
+== separator colon with spaces in the data
+$ join -t: f1 f2
+@ f1
+| a b:1 2
+| c:3
+@ f2
+| a b:x y
+| c:z
+> a b:1 2:x y
+> c:3:z
+
+== separator keeps empty fields
+$ join -t, f1 f2
+@ f1
+| a,,c
+| b,x,
+@ f2
+| a,1,
+| b,,2
+> a,,c,1,
+> b,x,,,2
+
+== separator keeps empty fields, -e
+$ join -t, -e Z f1 f2
+@ f1
+| a,,c
+| b,x,
+@ f2
+| a,1,
+| b,,2
+> a,Z,c,1,Z
+> b,x,Z,Z,2
+
+== separator, -a1 -e -o
+$ join -t, -a1 -e Z -o 0,1.2,2.2 f1 f2
+@ f1
+| a,,c
+| b,x,
+| c,1,2
+@ f2
+| a,1,
+| b,,2
+> a,Z,1
+> b,x,Z
+> c,1,Z
+
+== separator empty: the line is the field
+$ join -t '' f1 f2
+@ f1
+| a b
+| c d
+@ f2
+| a b
+| e f
+> a b
+
+== separator two characters
+$ join -t ab f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== separator pipe
+$ join -t'|' f1 f2
+@ f1
+| a|1
+| b|2
+@ f2
+| a|x
+| b|y
+> a|1|x
+> b|2|y
+
+== separator tab: two characters
+$ join -t '\t' f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== blank separated: runs of blanks
+$ join f1 f2
+@ f1
+| a   1
+@ f2
+| a\t2
+> a 1 2
+
+== blank separated: leading blanks
+$ join f1 f2
+@ f1
+|   a 1
+@ f2
+| \t a\t2
+> a 1 2
+
+== blank separated: trailing blanks make an empty field
+$ join f1 f2
+@ f1
+| a 1  
+@ f2
+| a 2\t
+> a 1  2 
+
+== blank separated with -t space keeps blanks
+$ join -t ' ' f1 f2
+@ f1
+| a  1
+@ f2
+| a  2
+> a  1  2
+
+== duplicates: cross product
+$ join f1 f2
+@ f1
+| a 1
+| a 2
+@ f2
+| a x
+| a y
+> a 1 x
+> a 1 y
+> a 2 x
+> a 2 y
+
+== duplicates in one file
+$ join f1 f2
+@ f1
+| a 1
+| a 2
+| b 3
+@ f2
+| a x
+| b y
+> a 1 x
+> a 2 x
+> b 3 y
+
+== duplicates, three by two
+$ join f1 f2
+@ f1
+| a 1
+| a 2
+| a 3
+| b 4
+@ f2
+| a x
+| a y
+| c z
+> a 1 x
+> a 1 y
+> a 2 x
+> a 2 y
+> a 3 x
+> a 3 y
+
+== duplicates with -a
+$ join -a1 -a2 f1 f2
+@ f1
+| a 1
+| a 2
+| c 3
+@ f2
+| a x
+| b y
+| b z
+> a 1 x
+> a 2 x
+> b y
+> b z
+> c 3
+
+== duplicates with -v
+$ join -v1 f1 f2
+@ f1
+| a 1
+| a 2
+| c 3
+@ f2
+| a x
+> c 3
+
+== empty lines
+$ join f1 f1
+@ f1
+| 
+| a b
+| c d
+>
+> a b b
+> c d d
+
+== empty line, -a1
+$ join -a1 f1 f2
+@ f1
+| 
+| a b
+@ f2
+| a x
+>
+> a b x
+
+== no final newline in file 1
+$ join f1 f2
+@ f1
+| 1 a
+| 2 b\c
+@ f2
+| 1 x
+| 2 y
+> 1 a x
+> 2 b y
+
+== no final newline in file 2
+$ join f1 f2
+@ f1
+| 1 a
+| 2 b
+@ f2
+| 1 x
+| 2 y\c
+> 1 a x
+> 2 b y
+
+== no final newline, -a1 unpaired last
+$ join -a1 f1 f2
+@ f1
+| 1 a
+| 9 b\c
+@ f2
+| 1 x
+> 1 a x
+> 9 b
+
+== empty file 1
+$ join f1 f2
+@ f1
+@ f2
+| a b
+
+== empty file 2
+$ join f1 f2
+@ f1
+| a b
+@ f2
+
+== empty file 2, -a1
+$ join -a1 f1 f2
+@ f1
+| a b
+| c d
+@ f2
+> a b
+> c d
+
+== both empty
+$ join f1 f2
+@ f1
+@ f2
+
+== both empty, -a1 -a2
+$ join -a1 -a2 f1 f2
+@ f1
+@ f2
+
+== same file
+$ join f1 f1
+@ f1
+| a 1
+| b 2
+> a 1 1
+> b 2 2
+
+== a line with only a key
+$ join f1 f2
+@ f1
+| a
+| b 1
+@ f2
+| a
+| b 2
+> a
+> b 1 2
+
+== keys of different length
+$ join f1 f2
+@ f1
+| a 1
+| ab 2
+| abc 3
+@ f2
+| a x
+| abc z
+> a 1 x
+> abc 3 z
+
+== long fields
+$ join f1 f2
+@ f1
+| k x\*300;
+@ f2
+| k y\*300;
+> k x\*300; y\*300;
+
+== NUL bytes in fields
+$ join f1 f2
+@ f1
+| a\0b 1
+| c 2
+@ f2
+| a\0b x
+| c y
+> a\0b 1 x
+> c 2 y
+
+== high bytes
+$ join f1 f2
+@ f1
+| \xe9 1
+| a 2
+@ f2
+| \xe9 x
+| a y
+> \xe9 1 x
+> a 2 y
+
+== stdin as file 1
+$ join - f2
+@ f2
+| 1 x
+| 3 z
+| 4 w
+< 1 a
+< 3 c
+> 1 a x
+> 3 c z
+
+== stdin as file 2
+$ join f1 -
+@ f1
+| 1 a
+| 2 b
+| 3 c
+< 1 x
+< 3 z
+> 1 a x
+> 3 c z
+
+== ignore case
+$ join -i f1 f2
+@ f1
+| A 1
+| b 2
+@ f2
+| a x
+| B y
+> A 1 x
+> b 2 y
+
+== ignore case long
+$ join --ignore-case f1 f2
+@ f1
+| A 1
+| b 2
+@ f2
+| a x
+| B y
+> A 1 x
+> b 2 y
+
+== case matters by default
+$ join f1 f2
+@ f1
+| A 1
+| b 2
+@ f2
+| a x
+| B y
+? 1
+!
+
+== ignore case, -a1 -a2
+$ join -i -a1 -a2 f1 f2
+@ f1
+| A 1
+| c 2
+@ f2
+| a x
+| B y
+> A 1 x
+> B y
+> c 2
+
+== ignore case: key printed is file 1's
+$ join -i f1 f2
+@ f1
+| a 1
+@ f2
+| A x
+> a 1 x
+
+== header
+$ join --header f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== header with -a
+$ join --header -a1 f1 f2
+@ f1
+| id name
+| a 1
+| b 2
+| c 3
+@ f2
+| id val
+| a x
+| d y
+> id name val
+> a 1 x
+> b 2
+> c 3
+
+== header with -o
+$ join --header -o 0,1.2,2.2 f1 f2
+@ f1
+| id name
+| a 1
+@ f2
+| id val
+| a x
+> id name val
+> a 1 x
+
+== header with a different key
+$ join --header f1 f2
+@ f1
+| k1 n
+| a 1
+@ f2
+| k2 v
+| a x
+> k1 n v
+> a 1 x
+
+== header in an empty file
+$ join --header f1 f2
+@ f1
+@ f2
+| id val
+> id val
+
+== zero terminated
+$ join -z f1 f2
+@ f1
+| a 1\0b 2\0\c
+@ f2
+| a x\0b y\0\c
+> a 1 x\0b 2 y\0\c
+
+== zero terminated, newline is a blank in a line
+$ join -z f1 f2
+@ f1
+| a 1\x0az\0\c
+@ f2
+| a x\x0ay\0\c
+> a 1 z x y\0\c
+
+== zero terminated, -a1
+$ join -z -a1 f1 f2
+@ f1
+| a 1\0b 2\0\c
+@ f2
+| a x\0\c
+> a 1 x\0b 2\0\c
+
+== zero terminated, long name
+$ join --zero-terminated f1 f2
+@ f1
+| a 1\0\c
+@ f2
+| a x\0\c
+> a 1 x\0\c
+
+== unsorted file 1: a message and status 1
+$ join f1 f2
+@ f1
+| b 1
+| a 2
+@ f2
+| a x
+| b y
+> b 1 y
+? 1
+!
+
+== unsorted file 2
+$ join f1 f2
+@ f1
+| a 1
+| b 2
+@ f2
+| b x
+| a y
+> b 2 x
+? 1
+!
+
+== unsorted, all lines pair: no message
+$ join f1 f1
+@ f1
+| b 1
+| a 2
+> b 1 1
+> a 2 2
+
+== unsorted, --check-order stops
+$ join --check-order f1 f2
+@ f1
+| a 1
+| b 2
+@ f2
+| b x
+| a y
+? 1
+!
+
+== unsorted, --check-order, all pair
+$ join --check-order f1 f1
+@ f1
+| b 1
+| a 2
+? 1
+!
+
+== unsorted, --nocheck-order
+$ join --nocheck-order f1 f2
+@ f1
+| a 1
+| b 2
+@ f2
+| b x
+| a y
+> b 2 x
+
+== unsorted with -a1
+$ join -a1 f1 f2
+@ f1
+| b 1
+| a 2
+@ f2
+| a x
+| b y
+> b 1 y
+> a 2
+? 1
+!
+
+== sorted, all unpaired: no message
+$ join -a1 -a2 f1 f2
+@ f1
+| a 1
+| c 2
+@ f2
+| b x
+| d y
+> a 1
+> b x
+> c 2
+> d y
+
+== unsorted tail after the last pair
+$ join f1 f2
+@ f1
+| a 1
+| c 2
+| b 3
+@ f2
+| a x
+| d y
+> a 1 x
+
+== unsorted in both
+$ join f1 f2
+@ f1
+| b 1
+| a 2
+@ f2
+| d x
+| c y
+? 1
+!
+
+== sorted by blanks but not by bytes
+$ join f1 f2
+@ f1
+| a b
+| a  c
+@ f2
+| a x
+> a b x
+> a c x
+
+== missing file 1
+$ join nope f2
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== missing file 2
+$ join f1 nope
+@ f1
+| 1 a
+| 2 b
+| 3 c
+? 1
+!
+
+== directory
+$ join d f2
+@ f2
+| 1 x
+| 3 z
+| 4 w
+@ d/x
+| y
+? 1
+!
+
+== one operand
+$ join f1
+?= 2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+? 2
+!
+
+== no operand
+$ join
+?= 2
+? 2
+!
+
+== three operands
+$ join f1 f2 f1
+?= 2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 2
+!
+
+== unknown option
+$ join -Z f1 f2
+?= 2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 2
+!
+
+== unknown long option
+$ join --nope f1 f2
+?= 2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 2
+!
+
+== missing option argument
+$ join f1 f2 -t
+?= 2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 2
+!
+
+== field number zero
+$ join -1 0 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== field number not a number
+$ join -1 x f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== field number negative
+$ join -2 -1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -j zero
+$ join -j 0 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -a with a bad number
+$ join -a 3 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -v with a bad number
+$ join -v 0 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -o with a bad file
+$ join -o 3.1 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -o with a bad field
+$ join -o 1.0 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -o with a bare number
+$ join -o 2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== -o with nonsense
+$ join -o x f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+? 1
+!
+
+== options after the operands
+$ join f1 f2 -a1
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 2 b
+> 3 c z
+
+== double dash
+$ join -- f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 a x
+> 3 c z
+
+== -e with empty string
+$ join -a1 -e '' -o 0,2.2 f1 f2
+@ f1
+| 1 a
+| 2 b
+| 3 c
+@ f2
+| 1 x
+| 3 z
+| 4 w
+> 1 x
+> 2 
+> 3 z
+
+== -e alone
+$ join -e X f1 f2
+@ f1
+| a 1
+@ f2
+| a
+> a 1
+
+== blank-only lines
+$ join f1 f2
+@ f1
+|    
+@ f2
+| a
+
+== blank-only lines pair
+$ join f1 f1
+@ f1
+|  
+>
+
+== trailing blank, -o of the empty field
+$ join -o 0,1.2,2.2,2.3 f1 f2
+@ f1
+| a b
+@ f2
+| a  c 
+> a b c 
+
+== an empty file 2 reads nothing more
+$ join f1 f2
+@ f1
+| c
+| b
+| a
+@ f2
+
+== an empty file 2 with -a1 prints all
+$ join -a1 f1 f2
+@ f1
+| c
+| b
+| a
+@ f2
+> c
+> b
+> a
+
+== an empty file 1 with -a2 prints all
+$ join -a2 f1 f2
+@ f1
+@ f2
+| c
+| b
+| a
+> c
+> b
+> a
+
+== unsorted rest is checked when it is printed
+$ join -v1 f1 f2
+@ f1
+| c
+| b
+| a
+@ f2
+| a
+> c
+> b
+> a
+? 1
+!
+
+== the first unpairable line does not turn checks on for the line after
+$ join f1 f2
+@ f1
+| a
+| c
+| b
+@ f2
+| a
+| z
+> a
+
+== check turns on after one unpaired line is passed
+$ join f1 f2
+@ f1
+| c
+| b
+| a
+@ f2
+| z
+? 1
+!
+
+== check, no -a: ends when file 2 is done
+$ join f1 f2
+@ f1
+| a
+| c
+| b
+@ f2
+| a
+> a
+
+== unsorted, --check-order, after a pair
+$ join --check-order f1 f2
+@ f1
+| a
+| c
+| b
+@ f2
+| a
+| z
+> a
+? 1
+!
+
+== unsorted, -a1 prints what it has
+$ join -a1 f1 f2
+@ f1
+| a
+| c
+| b
+@ f2
+| a
+| z
+> a
+> c
+> b
+
+== the rest of file 2 is checked after file 1 ends
+$ join f1 f2
+@ f1
+| a
+@ f2
+| d
+| c
+? 1
+!
+
+== the rest of file 2 is checked, -a1
+$ join -a1 f1 f2
+@ f1
+| b
+| a
+@ f2
+| d
+| c
+> b
+> a
+? 1
+!
+
+== the rest of file 1 is checked after file 2 ends
+$ join f1 f2
+@ f1
+| c
+| b
+| a
+@ f2
+| a
+? 1
+!
+
+== the rest is not checked if nothing was unpaired before
+$ join f1 f2
+@ f1
+| a
+| c
+| b
+@ f2
+| a
+> a
+
+== sorted rest, no message
+$ join f1 f2
+@ f1
+| b
+| a
+@ f2
+| c
+| d
+
+== a pair then disorder in the next group
+$ join f1 f2
+@ f1
+| b
+| a
+@ f2
+| a
+| b
+> b
+? 1
+!
+
+== unsorted in file 2 with a long tail
+$ join f1 f2
+@ f1
+| b
+| a
+@ f2
+| d
+| c
+| e
+? 1
+!
+== 2s: basic
+$ join a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: -a 1
+$ join -a 1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 3 c1 c2 c3
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: -a 2
+$ join -a 2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 4 z1
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: -a 1 -a 2
+$ join -a 1 -a 2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 3 c1 c2 c3
+> 4 z1
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: -v 1
+$ join -v 1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 3 c1 c2 c3
+
+== 2s: -v 2
+$ join -v 2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 4 z1
+
+== 2s: -v 1 -v 2
+$ join -v 1 -v 2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 3 c1 c2 c3
+> 4 z1
+
+== 2s: -a 1 -v 2
+$ join -a 1 -v 2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 3 c1 c2 c3
+> 4 z1
+
+== 2s: -a 3 invalid
+$ join -a 3 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -v 0 invalid
+$ join -v 0 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -e X -a 1 -o 1.1,2.2
+$ join -e X -a 1 -o 1.1,2.2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 x1
+> 2 y1
+> 3 X
+> 5 w1
+> 5 w3
+
+== 2s: -e with missing fields of existing lines
+$ join -e Z -o 0,1.3,2.2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a2 x1
+> 2 Z y1
+> 5 Z w1
+> 5 Z w3
+
+== 2s: -e empty string
+$ join -e "" -a 1 -o 1.1,2.2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 x1
+> 2 y1
+> 3 
+> 5 w1
+> 5 w3
+
+== 2s: -o 0
+$ join -o 0 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1
+> 2
+> 5
+> 5
+
+== 2s: -o 0,2.1
+$ join -o 0,2.1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 1
+> 2 2
+> 5 5
+> 5 5
+
+== 2s: -o blank separated
+$ join -o "1.1 2.2" a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 x1
+> 2 y1
+> 5 w1
+> 5 w3
+
+== 2s: -o mixed
+$ join -o "1.1,2.1 0" a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 1 1
+> 2 2 2
+> 5 5 5
+> 5 5 5
+
+== 2s: -o twice last wins or error
+$ join -o 1.1 -o 2.1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -o auto
+$ join -o auto a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1  y1
+> 5 e1  w1
+> 5 e1  w3
+
+== 2s: -o auto -a 1
+$ join -o auto -a 1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1  y1
+> 3 c1 c2 
+> 5 e1  w1
+> 5 e1  w3
+
+== 2s: -o auto -e
+$ join -o auto -e - -a 1 -a 2 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 - y1
+> 3 c1 c2 -
+> 4 - - z1
+> 5 e1 - w1
+> 5 e1 - w3
+
+== 2s: -o invalid
+$ join -o x a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -o 3.1 invalid file
+$ join -o 3.1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -o 1.0 invalid
+$ join -o 1.0 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -o 1. invalid
+$ join -o 1. a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -o empty list
+$ join -o "" a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -o field beyond line without -e
+$ join -o 1.9 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+>
+>
+>
+>
+
+== 2s: -1 2 -2 1
+$ join -1 2 -2 1 a b
+@ a
+| x 1 p
+| y 2 q
+| z 4 r
+@ b
+| 1 s
+| 2 t
+| 3 u
+> 1 x p s
+> 2 y q t
+
+== 2s: -j 2
+$ join -j 2 a b
+@ a
+| x 1
+| y 2
+@ b
+| p 1
+| q 3
+> 1 x p
+
+== 2s: -j2 glued
+$ join -j2 a b
+@ a
+| x 1
+| y 2
+@ b
+| p 1
+| q 3
+> 1 x p
+
+== 2s: -1 glued -2 glued
+$ join -11 -22 a b
+@ a
+| 1 x
+| 2 y
+@ b
+| p 1
+| q 2
+> 1 x p
+> 2 y q
+
+== 2s: -1 0 invalid
+$ join -1 0 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -j 0 invalid
+$ join -j 0 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -1 x invalid
+$ join -1 x a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -1 -3 invalid
+$ join -1 -3 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -j huge field
+$ join -j 99999 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+>  1 a1 a2 1 x1
+>  1 a1 a2 2 y1 y2
+>  1 a1 a2 4 z1
+>  1 a1 a2 5 w1 w2
+>  1 a1 a2 5 w3
+>  2 b1 1 x1
+>  2 b1 2 y1 y2
+>  2 b1 4 z1
+>  2 b1 5 w1 w2
+>  2 b1 5 w3
+>  3 c1 c2 c3 1 x1
+>  3 c1 c2 c3 2 y1 y2
+>  3 c1 c2 c3 4 z1
+>  3 c1 c2 c3 5 w1 w2
+>  3 c1 c2 c3 5 w3
+>  5 e1 1 x1
+>  5 e1 2 y1 y2
+>  5 e1 4 z1
+>  5 e1 5 w1 w2
+>  5 e1 5 w3
+
+== 2s: -j huge field -a 1
+$ join -j 99999 -a 1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+>  1 a1 a2 1 x1
+>  1 a1 a2 2 y1 y2
+>  1 a1 a2 4 z1
+>  1 a1 a2 5 w1 w2
+>  1 a1 a2 5 w3
+>  2 b1 1 x1
+>  2 b1 2 y1 y2
+>  2 b1 4 z1
+>  2 b1 5 w1 w2
+>  2 b1 5 w3
+>  3 c1 c2 c3 1 x1
+>  3 c1 c2 c3 2 y1 y2
+>  3 c1 c2 c3 4 z1
+>  3 c1 c2 c3 5 w1 w2
+>  3 c1 c2 c3 5 w3
+>  5 e1 1 x1
+>  5 e1 2 y1 y2
+>  5 e1 4 z1
+>  5 e1 5 w1 w2
+>  5 e1 5 w3
+
+== 2s: -t :
+$ join -t : a b
+@ a
+| 1:a:b
+| 2:c
+| 3:d::e
+@ b
+| 1:x
+| 3:y:z
+| 4:w
+> 1:a:b:x
+> 3:d::e:y:z
+
+== 2s: -t : empty fields as join keys
+$ join -t : a b
+@ a
+| :a
+| 1:b
+@ b
+| ::c
+| 1:d
+> :a::c
+> 1:b:d
+
+== 2s: -t: -o auto
+$ join -t : -o auto a b
+@ a
+| 1:a:b
+| 2:c
+@ b
+| 1:x
+| 2:y:z
+> 1:a:b:x
+> 2:c::y
+
+== 2s: -t : -e
+$ join -t : -e N -a 1 -o 0,2.2 a b
+@ a
+| 1:a
+| 2:c
+@ b
+| 1:x:y
+> 1:x
+> 2:N
+
+== 2s: -t tab real
+$ join -t "	" a b
+@ a
+| 1\tx y\tz
+@ b
+| 1\tp q
+> 1\tx y\tz\tp q
+
+== 2s: -t space keeps empty fields
+$ join -t " " a b
+@ a
+| 1  a
+| 2 b
+@ b
+| 1 x
+| 2  y
+> 1  a x
+> 2 b  y
+
+== 2s: -t empty
+$ join -t "" a b
+@ a
+| a b
+| c d
+@ b
+| a b
+| c e
+> a b
+
+== 2s: -t multichar invalid
+$ join -t ab a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+? 1
+!
+
+== 2s: -t missing arg
+$ join -t
+?= 2
+? 2
+!
+
+== 2s: -tX glued
+$ join -t: a b
+@ a
+| 1:a
+@ b
+| 1:b
+> 1:a:b
+
+== 2s: default separator blanks leading and runs
+$ join a b
+@ a
+|   1   a   b  
+| 2\tc
+@ b
+| 1 x
+| \t2   y
+> 1 a b  x
+> 2 c y
+
+== 2s: trailing blank gives trailing field?
+$ join a b
+@ a
+| 1 a 
+@ b
+| 1 b 
+> 1 a  b 
+
+== 2s: cross product
+$ join a b
+@ a
+| 1 a
+| 1 b
+| 1 c
+@ b
+| 1 x
+| 1 y
+> 1 a x
+> 1 a y
+> 1 b x
+> 1 b y
+> 1 c x
+> 1 c y
+
+== 2s: cross product -v1 none
+$ join -v 1 a b
+@ a
+| 1 a
+| 1 b
+@ b
+| 1 x
+
+== 2s: -i
+$ join -i a b
+@ a
+| a 1
+| B 2
+@ b
+| A x
+| b y
+> a 1 x
+> B 2 y
+
+== 2s: -i -a 1
+$ join -i -a 1 a b
+@ a
+| a 1
+| B 2
+| c 3
+@ b
+| A x
+| b y
+> a 1 x
+> B 2 y
+> c 3
+
+== 2s: without -i case differs sorted bytes
+$ join a b
+@ a
+| B 1
+| a 2
+@ b
+| B x
+| a y
+> B 1 x
+> a 2 y
+
+== 2s: empty first
+$ join a b
+@ a
+@ b
+| 1 x
+
+== 2s: empty second
+$ join a b
+@ a
+| 1 x
+@ b
+
+== 2s: empty second -a 1
+$ join -a 1 a b
+@ a
+| 1 x
+| 2 y
+@ b
+> 1 x
+> 2 y
+
+== 2s: empty both
+$ join a b
+@ a
+@ b
+
+== 2s: empty first -v 2
+$ join -v 2 a b
+@ a
+@ b
+| 1 x
+> 1 x
+
+== 2s: blank lines
+$ join a b
+@ a
+| 
+| 1 a
+@ b
+| 
+| 1 b
+>
+> 1 a b
+
+== 2s: blank lines -a 1 -a 2
+$ join -a 1 -a 2 a b
+@ a
+| 
+| 1 a
+@ b
+| 
+| 1 b
+>
+> 1 a b
+
+== 2s: single field lines
+$ join a b
+@ a
+| 1
+| 2
+@ b
+| 2
+| 3
+> 2
+
+== 2s: no final newline first
+$ join a b
+@ a
+| 1 a
+| 2 b\c
+@ b
+| 2 c
+> 2 b c
+
+== 2s: no final newline second
+$ join a b
+@ a
+| 2 b
+@ b
+| 2 c\c
+> 2 b c
+
+== 2s: no final newline both
+$ join a b
+@ a
+| 2 b\c
+@ b
+| 2 c\c
+> 2 b c
+
+== 2s: no final newline unpaired -a 1
+$ join -a 1 a b
+@ a
+| 2 b\c
+@ b
+| 3 c
+> 2 b
+
+== 2s: NUL bytes
+$ join a b
+@ a
+| a\0b 1
+@ b
+| a\0b 2
+> a\0b 1 2
+
+== 2s: high bytes
+$ join a b
+@ a
+| \xe9 1
+@ b
+| \xe9 2
+> \xe9 1 2
+
+== 2s: long lines
+$ join a b
+@ a
+| k y\*70000;
+@ b
+| k z\*70000;
+> k y\*70000; z\*70000;
+
+== 2s: long join key
+$ join a b
+@ a
+| k\*70000; 1
+@ b
+| k\*70000; 2
+> k\*70000; 1 2
+
+== 2s: stdin first
+$ join - b
+< 1 a
+< 2 b
+@ b
+| 2 x
+> 2 b x
+
+== 2s: stdin second
+$ join a -
+< 2 x
+@ a
+| 1 a
+| 2 b
+> 2 b x
+
+== 2s: stdin both
+$ join - -
+< 1 a
+< 2 b
+? 1
+!
+
+== 2s: missing first
+$ join nope b
+@ b
+| 1 a
+? 1
+!
+
+== 2s: missing second
+$ join a nope
+@ a
+| 1 a
+? 1
+!
+
+== 2s: directory
+$ join d a
+@ a
+| 1 a
+? 1
+!
+
+== 2s: one operand
+$ join a
+@ a
+| 1
+?= 2
+? 2
+!
+
+== 2s: three operands
+$ join a b c
+@ a
+| 1
+@ b
+| 1
+?= 2
+? 2
+!
+
+== 2s: options after operands
+$ join a b -a 1
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 3 c1 c2 c3
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: -- operands
+$ join -- a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: unknown option
+$ join -x a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+?= 2
+? 2
+!
+
+== 2s: --header
+$ join --header a b
+@ a
+| id x
+| 1 a
+| 2 b
+@ b
+| id y
+| 1 p
+| 3 q
+> id x y
+> 1 a p
+
+== 2s: --header -a 1
+$ join --header -a 1 a b
+@ a
+| id x
+| 1 a
+| 2 b
+@ b
+| id y
+| 1 p
+| 3 q
+> id x y
+> 1 a p
+> 2 b
+
+== 2s: --header empty first
+$ join --header a b
+@ a
+@ b
+| id y
+| 1 p
+> id y
+
+== 2s: -z
+$ join -z a b
+@ a
+| 1 a\02 b\0\c
+@ b
+| 1 x\02 y\0\c
+> 1 a x\02 b y\0\c
+
+== 2s: -z newline is blank
+$ join -z a b
+@ a
+| 1
+| a 2\0\c
+@ b
+| 1
+| b 3\0\c
+> 1 a 2 b 3\0\c
+
+== 2s: unsorted default
+$ join a b
+@ a
+| 2 a
+| 1 b
+@ b
+| 1 x
+| 2 y
+> 2 a y
+? 1
+!
+
+== 2s: unsorted --check-order
+$ join --check-order a b
+@ a
+| 2 a
+| 1 b
+@ b
+| 1 x
+| 2 y
+? 1
+!
+
+== 2s: unsorted --nocheck-order
+$ join --nocheck-order a b
+@ a
+| 2 a
+| 1 b
+@ b
+| 1 x
+| 2 y
+> 2 a y
+
+== 2s: sorted with --check-order
+$ join --check-order a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1 a1 a2 x1
+> 2 b1 y1 y2
+> 5 e1 w1 w2
+> 5 e1 w3
+
+== 2s: unsorted second only default
+$ join a b
+@ a
+| 1 a
+| 2 b
+| 3 c
+@ b
+| 3 x
+| 1 y
+> 3 c x
+? 1
+!
+
+== 2s: long names -i -a
+$ join --ignore-case a b
+@ a
+| a 1
+@ b
+| A 2
+> a 1 2
+
+== 2s: -a 1 -o auto missing in second
+$ join -a 1 -o auto a b
+@ a
+| 1 a b
+| 2 c d
+@ b
+| 1 x
+> 1 a b x
+> 2 c d 
+
+== 2s: -e X without -o has no effect on join output
+$ join -e X a b
+@ a
+| 1 a
+@ b
+| 1
+> 1 a
+
+== 2s: field spec -o 1.1 1.2 as separate args
+$ join -o 1.1 a b
+@ a
+| 1 a1 a2
+| 2 b1
+| 3 c1 c2 c3
+| 5 e1
+@ b
+| 1 x1
+| 2 y1 y2
+| 4 z1
+| 5 w1 w2
+| 5 w3
+> 1
+> 2
+> 5
+> 5
+
+== 2s: many lines merge
+$ join a b
+@ a
+| 000 a0
+| 001 a1
+| 002 a2
+| 003 a3
+| 004 a4
+| 005 a5
+| 006 a6
+| 007 a7
+| 008 a8
+| 009 a9
+| 010 a10
+| 011 a11
+| 012 a12
+| 013 a13
+| 014 a14
+| 015 a15
+| 016 a16
+| 017 a17
+| 018 a18
+| 019 a19
+| 020 a20
+| 021 a21
+| 022 a22
+| 023 a23
+| 024 a24
+| 025 a25
+| 026 a26
+| 027 a27
+| 028 a28
+| 029 a29
+| 030 a30
+| 031 a31
+| 032 a32
+| 033 a33
+| 034 a34
+| 035 a35
+| 036 a36
+| 037 a37
+| 038 a38
+| 039 a39
+| 040 a40
+| 041 a41
+| 042 a42
+| 043 a43
+| 044 a44
+| 045 a45
+| 046 a46
+| 047 a47
+| 048 a48
+| 049 a49
+| 050 a50
+| 051 a51
+| 052 a52
+| 053 a53
+| 054 a54
+| 055 a55
+| 056 a56
+| 057 a57
+| 058 a58
+| 059 a59
+| 060 a60
+| 061 a61
+| 062 a62
+| 063 a63
+| 064 a64
+| 065 a65
+| 066 a66
+| 067 a67
+| 068 a68
+| 069 a69
+| 070 a70
+| 071 a71
+| 072 a72
+| 073 a73
+| 074 a74
+| 075 a75
+| 076 a76
+| 077 a77
+| 078 a78
+| 079 a79
+| 080 a80
+| 081 a81
+| 082 a82
+| 083 a83
+| 084 a84
+| 085 a85
+| 086 a86
+| 087 a87
+| 088 a88
+| 089 a89
+| 090 a90
+| 091 a91
+| 092 a92
+| 093 a93
+| 094 a94
+| 095 a95
+| 096 a96
+| 097 a97
+| 098 a98
+| 099 a99
+| 100 a100
+| 101 a101
+| 102 a102
+| 103 a103
+| 104 a104
+| 105 a105
+| 106 a106
+| 107 a107
+| 108 a108
+| 109 a109
+| 110 a110
+| 111 a111
+| 112 a112
+| 113 a113
+| 114 a114
+| 115 a115
+| 116 a116
+| 117 a117
+| 118 a118
+| 119 a119
+| 120 a120
+| 121 a121
+| 122 a122
+| 123 a123
+| 124 a124
+| 125 a125
+| 126 a126
+| 127 a127
+| 128 a128
+| 129 a129
+| 130 a130
+| 131 a131
+| 132 a132
+| 133 a133
+| 134 a134
+| 135 a135
+| 136 a136
+| 137 a137
+| 138 a138
+| 139 a139
+| 140 a140
+| 141 a141
+| 142 a142
+| 143 a143
+| 144 a144
+| 145 a145
+| 146 a146
+| 147 a147
+| 148 a148
+| 149 a149
+@ b
+| 000 b0
+| 003 b3
+| 006 b6
+| 009 b9
+| 012 b12
+| 015 b15
+| 018 b18
+| 021 b21
+| 024 b24
+| 027 b27
+| 030 b30
+| 033 b33
+| 036 b36
+| 039 b39
+| 042 b42
+| 045 b45
+| 048 b48
+| 051 b51
+| 054 b54
+| 057 b57
+| 060 b60
+| 063 b63
+| 066 b66
+| 069 b69
+| 072 b72
+| 075 b75
+| 078 b78
+| 081 b81
+| 084 b84
+| 087 b87
+| 090 b90
+| 093 b93
+| 096 b96
+| 099 b99
+| 102 b102
+| 105 b105
+| 108 b108
+| 111 b111
+| 114 b114
+| 117 b117
+| 120 b120
+| 123 b123
+| 126 b126
+| 129 b129
+| 132 b132
+| 135 b135
+| 138 b138
+| 141 b141
+| 144 b144
+| 147 b147
+> 000 a0 b0
+> 003 a3 b3
+> 006 a6 b6
+> 009 a9 b9
+> 012 a12 b12
+> 015 a15 b15
+> 018 a18 b18
+> 021 a21 b21
+> 024 a24 b24
+> 027 a27 b27
+> 030 a30 b30
+> 033 a33 b33
+> 036 a36 b36
+> 039 a39 b39
+> 042 a42 b42
+> 045 a45 b45
+> 048 a48 b48
+> 051 a51 b51
+> 054 a54 b54
+> 057 a57 b57
+> 060 a60 b60
+> 063 a63 b63
+> 066 a66 b66
+> 069 a69 b69
+> 072 a72 b72
+> 075 a75 b75
+> 078 a78 b78
+> 081 a81 b81
+> 084 a84 b84
+> 087 a87 b87
+> 090 a90 b90
+> 093 a93 b93
+> 096 a96 b96
+> 099 a99 b99
+> 102 a102 b102
+> 105 a105 b105
+> 108 a108 b108
+> 111 a111 b111
+> 114 a114 b114
+> 117 a117 b117
+> 120 a120 b120
+> 123 a123 b123
+> 126 a126 b126
+> 129 a129 b129
+> 132 a132 b132
+> 135 a135 b135
+> 138 a138 b138
+> 141 a141 b141
+> 144 a144 b144
+> 147 a147 b147

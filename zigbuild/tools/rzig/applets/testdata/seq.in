@@ -1,0 +1,539 @@
+# reference: host
+== one operand
+$ seq 3
+== two operands
+$ seq 2 4
+== three operands
+$ seq 1 2 7
+== a negative step
+$ seq 5 -2 1
+== zero as LAST
+$ seq 0
+== a negative LAST
+$ seq -3
+== a negative FIRST
+$ seq -1 1
+== a negative FIRST and LAST
+$ seq -3 -1
+== FIRST above LAST is empty
+$ seq 3 1
+== a negative step with FIRST below LAST is empty
+$ seq 1 -1 3
+== FIRST equals LAST
+$ seq 5 5
+== a step that skips LAST
+$ seq 1 2 2
+== a step larger than the range
+$ seq 1 10 5
+== a zero step
+$ seq 1 0 3
+== a zero decimal step
+$ seq 1 0.0 3
+== decimals: step 0.1
+$ seq 0.1 0.1 0.5
+== decimals: 0.3 to 0.6
+$ seq 0.3 0.1 0.6
+== decimals: no accumulated error
+$ seq 0 0.1 1
+== decimals: the step sets the precision
+$ seq 1 0.5 3
+== decimals: FIRST sets the precision
+$ seq 1.0 3
+== decimals: LAST does not
+$ seq 1 3.0
+== decimals: both
+$ seq 1.00 0.5 2
+== decimals: the step with two places
+$ seq 2 1.50 5
+== decimals: a half
+$ seq 0.5 2
+== decimals: three places
+$ seq 0 0.001 0.003
+== decimals: six places
+$ seq 0.000001 0.000001 0.000003
+== decimals: negative step
+$ seq 1 -0.25 0
+== decimals: a point at the end
+$ seq 1. 3
+== decimals: a leading point
+$ seq .5 2
+== decimals: only a point as LAST is 0
+$ seq .5
+== exponent: 1e2
+$ seq 1e2 1e2 3e2
+== exponent: 1e0
+$ seq 1e0 3
+== exponent: negative
+$ seq 1e-1 0.1 .3
+== exponent: small steps
+$ seq 1e-7 3e-7 8e-7
+== exponent: capital E
+$ seq 1E1 1E1 3E1
+== exponent: positive sign
+$ seq 1e+1 1e+1 3e+1
+== hex: 0x10
+$ seq 0x10
+== hex: FIRST and LAST
+$ seq 0xa 0xc
+== hex: capital X and digits
+$ seq 0XfE 0XFF
+== hex: a fraction
+$ seq 0x1.8 3
+== a plus sign
+$ seq +1 3
+== leading zeros are decimal
+$ seq 08 10
+== leading zeros and -w
+$ seq -w 08 10
+== zeros
+$ seq 00 3
+== large numbers beyond 64 bits
+$ seq 18446744073709551615 18446744073709551616
+== large numbers beyond 2^53
+$ seq 9007199254740993 9007199254740995
+== 30 digits
+$ seq 999999999999999999999999999999 999999999999999999999999999999
+== -s a comma
+$ seq -s, 3
+== -s empty
+$ seq -s '' 3
+== -s several characters
+$ seq -s ' -> ' 3
+== -s one number
+$ seq -s: 1
+== -s joined to the option
+$ seq -s: 3
+== --separator=
+$ seq --separator=: 3
+== --separator apart
+$ seq --separator : 3
+== -s is not an escape
+$ seq -s '\n' 2
+== -s and a tab
+$ seq -s '\t' 2
+== -w pads to the widest
+$ seq -w 8 11
+== -w with FIRST and a step
+$ seq -w 1 10
+== -w width of LAST
+$ seq -w 1 5 10
+== -w width of LAST, more values
+$ seq -w 1 3 12
+== -w negative numbers
+$ seq -w -5 2
+== -w descending
+$ seq -w 10 -3 -5
+== -w decimals
+$ seq -w 1 0.5 3
+== -w decimals with a short FIRST
+$ seq -w 0.5 3
+== -w 2 decimals
+$ seq -w 1.5 0.25 2
+== -w and -s
+$ seq -w -s, 8 11
+== --equal-width
+$ seq --equal-width 9 11
+== -w one number
+$ seq -w 5
+== -w 100
+$ seq -w 98 101
+== -f %g
+$ seq -f %g 3
+== -f %03g
+$ seq -f %03g 3
+== -f %.2f
+$ seq -f %.2f 1 3
+== -f %f
+$ seq -f %f 1 2
+== -f %e
+$ seq -f %e 1 2
+== -f %E
+$ seq -f %E 1 2
+== -f %G
+$ seq -f %G 1e-5 2e-5 4e-5
+== -f with text around it
+$ seq -f 'x%gy' 2
+== -f with width
+$ seq -f '%5.1f|' 1 2
+== -f left-justified
+$ seq -f '%-5g|' 1 2
+== -f with a plus flag
+$ seq -f '%+g' 1 2
+== -f with a space flag
+$ seq -f '% g' 1 2
+== -f with zero padding
+$ seq -f '%08.3f' 1.5
+== -f with the alternate form
+$ seq -f '%#g' 1 2
+== -f with a literal percent
+$ seq -f '%g%%' 2
+== -f with a percent first
+$ seq -f '%%%g' 2
+== -f with the long modifier
+$ seq -f '%lf' 1 2
+== -f with the long double modifier
+$ seq -f '%Lf' 1 2
+== -f %g of a million
+$ seq -f %g 1000000 1000001
+== -f %g of decimals
+$ seq -f %g 0.1 0.1 0.3
+== -f %.3g
+$ seq -f %.3g 1 2
+== -f %.0f
+$ seq -f '%0.0f' 1 3
+== -f %.1f of exact ties goes to even
+$ seq -f %.1f 0.05 0.05 0.2
+== -f %.0f of halves goes to even
+$ seq -f %.0f 0.5 1 4.5
+== -f -s
+$ seq -s: -f '[%g]' 2 4
+== --format=
+$ seq --format=%g 2
+== --format apart
+$ seq --format %g 2
+== -f negative numbers
+$ seq -f %03.0f -2 2
+== -f %d is not a float conversion
+$ seq -f %d 2
+== -f %s
+$ seq -f %s 2
+== -f %x
+$ seq -f %x 10
+== -f %i
+$ seq -f %i 3
+== -f without a directive
+$ seq -f a 2
+== -f %% only
+$ seq -f '%%' 2
+== -f two directives
+$ seq -f '%f %f' 1 2
+== -f an incomplete directive
+$ seq -f '%5' 2
+== -f and -w
+$ seq -w -f %g 8 10
+== -f an empty format
+$ seq -f '' 2
+== --zero is unknown
+$ seq --zero 3
+?= 2
+== negative numbers after --
+$ seq -- -2 0
+== two numbers after --
+$ seq -- 1 3
+== -- and a negative LAST
+$ seq -- -3
+== options after the operands
+$ seq 3 -s,
+== -w after the operands
+$ seq 8 11 -w
+== -s after the operands
+$ seq 1 3 -s x
+== a negative number as -s argument
+$ seq -s -1 3
+== no operand
+$ seq
+?= 2
+== only options
+$ seq -w
+?= 2
+== a word
+$ seq abc
+== a bad FIRST
+$ seq abc 3
+== a bad LAST
+$ seq 1 abc
+== a bad step
+$ seq 1 abc 3
+== an empty operand
+$ seq ''
+== four operands
+$ seq 1 2 3 4
+== an unknown option
+$ seq -x 3
+?= 2
+== an unknown long option
+$ seq --nope 3
+?= 2
+== -s without its argument
+$ seq -s
+?= 2
+== -f without its argument
+$ seq -f
+?= 2
+== nan
+$ seq 1 nan
+== a bad exponent
+$ seq 1e 3
+== a bad hex
+$ seq 0x
+== two points
+$ seq 1.2.3
+== a double sign
+$ seq --1 3
+== a trailing letter
+$ seq 3x
+== a comma decimal
+$ seq 1,5
+== a long sequence
+$ seq 1 1000
+== a long sequence with -w
+$ seq -w 1 1000
+== a count of ten thousand with a step
+$ seq 0 0.01 100
+# second pass
+== 3
+$ seq 3
+== 0
+$ seq 0
+== -1
+$ seq -1
+== 1 3
+$ seq 1 3
+== 3 1
+$ seq 3 1
+== 3 -1 1
+$ seq 3 -1 1
+== 1 2 10
+$ seq 1 2 10
+== 10 -3 1
+$ seq 10 -3 1
+== 1 0 3
+$ seq 1 0 3
+== 0 1 0
+$ seq 0 1 0
+== 1.5 3
+$ seq 1.5 3
+== 1 0.5 3
+$ seq 1 0.5 3
+== 0.1 0.1 0.5
+$ seq 0.1 0.1 0.5
+== 1 .1 1.3
+$ seq 1 .1 1.3
+== 1e2
+$ seq 1e2
+== 1 1e1
+$ seq 1 1e1
+== 1e-1 1e-1 0.3
+$ seq 1e-1 1e-1 0.3
+== -s, 3
+$ seq -s, 3
+== -s '' 3
+$ seq -s '' 3
+== -s ', ' 1 3
+$ seq -s ', ' 1 3
+== -w 8 11
+$ seq -w 8 11
+== -w 1 10
+$ seq -w 1 10
+== -w 0 5 20
+$ seq -w 0 5 20
+== -w 1.5 3
+$ seq -w 1.5 3
+== -w -5 5
+$ seq -w -5 5
+== -w 05 10
+$ seq -w 05 10
+== -w 1 0.5 3
+$ seq -w 1 0.5 3
+== -f %g 3
+$ seq -f %g 3
+== -f %.2f 1 3
+$ seq -f %.2f 1 3
+== -f 'x%gy' 3
+$ seq -f 'x%gy' 3
+== -f %5.1f 1 3
+$ seq -f %5.1f 1 3
+== -f %e 2
+$ seq -f %e 2
+== -f %% 2
+$ seq -f %% 2
+== -f %d 3
+$ seq -f %d 3
+== -f %s 3
+$ seq -f %s 3
+== -f % 3
+$ seq -f % 3
+== -f a 3
+$ seq -f a 3
+== -f %g%g 3
+$ seq -f %g%g 3
+== -f %0.3f 1 2
+$ seq -f %0.3f 1 2
+== -f %+g 1 2
+$ seq -f %+g 1 2
+== -f '%-5g|' 1 2
+$ seq -f '%-5g|' 1 2
+== -f '% g' 1 2
+$ seq -f '% g' 1 2
+== -f %G 1e-5 1e-5 3e-5
+$ seq -f %G 1e-5 1e-5 3e-5
+== -f %E 1 2
+$ seq -f %E 1 2
+== -f %F 1 2
+$ seq -f %F 1 2
+== -s: -f %02g 1 3
+$ seq -s: -f %02g 1 3
+== -w -s: 1 3
+$ seq -w -s: 1 3
+== -s: -w 1 3
+$ seq -s: -w 1 3
+== 1 -1 3
+$ seq 1 -1 3
+== 5 5
+$ seq 5 5
+== 5 -1 5
+$ seq 5 -1 5
+== -5 -1
+$ seq -5 -1
+== -3 3
+$ seq -3 3
+== -- -3 -1
+$ seq -- -3 -1
+== 3 -- 1
+$ seq 3 -- 1
+== a
+$ seq a
+== 1 a
+$ seq 1 a
+== 1 2 a
+$ seq 1 2 a
+== 1 2 3 4
+$ seq 1 2 3 4
+== ''
+$ seq ''
+== 1 ''
+$ seq 1 ''
+== -x 3
+$ seq -x 3
+?= 2
+== 0x10
+$ seq 0x10
+== 0x1 0x3
+$ seq 0x1 0x3
+== 1e
+$ seq 1e
+== 1e1
+$ seq 1e1
+== 1.
+$ seq 1.
+== .5
+$ seq .5
+== 1 .
+$ seq 1 .
+== +3
+$ seq +3
+== +1 +3
+$ seq +1 +3
+== 3.0
+$ seq 3.0
+== 1.0 3.0
+$ seq 1.0 3.0
+== 1.00 3
+$ seq 1.00 3
+== 1 1.00 3
+$ seq 1 1.00 3
+== 1.0 1 3
+$ seq 1.0 1 3
+== 9 11
+$ seq 9 11
+== 99 101
+$ seq 99 101
+== 9999999999 10000000001
+$ seq 9999999999 10000000001
+== 18446744073709551614 18446744073709551616
+$ seq 18446744073709551614 18446744073709551616
+== 1 1000000 5000000
+$ seq 1 1000000 5000000
+== 0.1 0.1 1
+$ seq 0.1 0.1 1
+== 0 0.01 0.05
+$ seq 0 0.01 0.05
+== 1 0.001 1.003
+$ seq 1 0.001 1.003
+== 1e5 1e5 3e5
+$ seq 1e5 1e5 3e5
+== 123456789012345678901234567890 123456789012345678901234567892
+$ seq 123456789012345678901234567890 123456789012345678901234567892
+== -- 1 2
+$ seq -- 1 2
+== 1 -- 2
+$ seq 1 -- 2
+== nan (2)
+$ seq nan
+== --separator=: 3
+$ seq --separator=: 3
+== --separator : 3
+$ seq --separator : 3
+== --equal-width 3
+$ seq --equal-width 3
+== --format=%g 2
+$ seq --format=%g 2
+== --format %g 2
+$ seq --format %g 2
+== --sep=: 3
+$ seq --sep=: 3
+== --eq 3
+$ seq --eq 3
+== -s: 1 1
+$ seq -s: 1 1
+== -s ab 1 3
+$ seq -s ab 1 3
+== -w 1 1
+$ seq -w 1 1
+== -w 100 -1 98
+$ seq -w 100 -1 98
+== -w 0.5 1 3
+$ seq -w 0.5 1 3
+== -w -1 1
+$ seq -w -1 1
+== -w -0.5 0.5 1
+$ seq -w -0.5 0.5 1
+== 1 3 2
+$ seq 1 3 2
+== 3 2 1
+$ seq 3 2 1
+== -0
+$ seq -0
+== -0 2
+$ seq -0 2
+== 0 -0
+$ seq 0 -0
+== 0.0 0
+$ seq 0.0 0
+== -1 0
+$ seq -1 0
+== 1 1 0
+$ seq 1 1 0
+== -1 -1 -3
+$ seq -1 -1 -3
+== 1 -0.5 0
+$ seq 1 -0.5 0
+== 2.5 -1 -1
+$ seq 2.5 -1 -1
+== 1e0 3
+$ seq 1e0 3
+== 1E1
+$ seq 1E1
+== 1e+1
+$ seq 1e+1
+== 1e-0 3
+$ seq 1e-0 3
+== 5e-1 1
+$ seq 5e-1 1
+== 0.5e1
+$ seq 0.5e1
+== .5e1
+$ seq .5e1
+== 100000000000000000000 100000000000000000001
+$ seq 100000000000000000000 100000000000000000001
+== 0.000000000000000001 0.000000000000000001 0.000000000000000003
+$ seq 0.000000000000000001 0.000000000000000001 0.000000000000000003
+== no arguments
+$ seq
+?= 2
+== -s
+$ seq -s
+?= 2
+== -f
+$ seq -f
+?= 2

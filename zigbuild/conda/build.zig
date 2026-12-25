@@ -8,8 +8,8 @@
 //!   - check-macho-relocatable (zigbuild/tools/check_macho_relocatable.zig,
 //!     the M-13 tripwire): an absolute rpath or dylib path in a Mach-O
 //!     file fails the step (a package without Mach-O files passes);
-//!   - then canonicalize-conda, zig-toolchain-core's (its vendored copy,
-//!     tools/canonicalize-conda; README.md there has what it rewrites):
+//!   - then canonicalize-conda, zig-toolchain-core's (its release, named
+//!     in build.zig.zon here; tools/canonicalize-conda; README.md there has what it rewrites):
 //!     each package is rewritten in place, byte for byte the same on any
 //!     host for the same payload, with -Depoch as every time in it and
 //!     each -Dmap prefix replaced in about.json and the rendered recipe;
@@ -30,8 +30,6 @@
 //! scripts/conda-package.sh (pixi run -e pkg conda-package) runs `finish`.
 const std = @import("std");
 const mem = std.mem;
-
-const core = "../vendor/zig-toolchain-core";
 
 pub fn build(b: *std.Build) !void {
     const io = b.graph.io;
@@ -126,7 +124,7 @@ pub fn build(b: *std.Build) !void {
         const exe = b.addExecutable(.{
             .name = "canonicalize-conda",
             .root_module = b.createModule(.{
-                .root_source_file = b.path(core ++ "/tools/canonicalize-conda/main.zig"),
+                .root_source_file = b.dependency("zig_toolchain_core", .{}).path("tools/canonicalize-conda/main.zig"),
                 .target = target,
                 .optimize = .ReleaseSafe,
                 .link_libc = true,

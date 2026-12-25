@@ -29,7 +29,10 @@
 //!     `@zig_libs@` is R_ZIG_LIBS (etc/Rcmd_environ).
 //!   - etc/r-zig-downloads.txt (`downloadsTxt`): URL prefixes of prebuilt
 //!     libraries; download.file() refuses them during R CMD INSTALL
-//!     (patch 0029), unless R_ZIG_ALLOW_DOWNLOADS is set.
+//!     (patch 0029), and so does R CMD's own curl on linux and macOS,
+//!     rzig as curl (rzig/curl_applet.zig, ND-D10: the autobrew scripts
+//!     and bundles a configure fetches with the shell's curl), unless
+//!     R_ZIG_ALLOW_DOWNLOADS is set.
 const std = @import("std");
 const mem = std.mem;
 
@@ -206,7 +209,7 @@ pub fn packagesTsv(a: mem.Allocator, os: Os) ![]u8 {
 /// etc/r-zig-downloads.txt: a comment, then one URL prefix a line.
 pub fn downloadsTxt(a: mem.Allocator) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(a);
-    try out.writer.writeAll("# r-zig: download.file() refuses these during R CMD INSTALL (zigbuild/tools/downloads.zig); R_ZIG_ALLOW_DOWNLOADS=1 allows them\n");
+    try out.writer.writeAll("# r-zig: download.file() and R CMD's curl (linux, macOS) refuse these during R CMD INSTALL (zigbuild/tools/downloads.zig); R_ZIG_ALLOW_DOWNLOADS=1 allows them\n");
     for (prebuilt) |p| try out.writer.print("{s}\n", .{p});
     return out.toOwnedSlice();
 }

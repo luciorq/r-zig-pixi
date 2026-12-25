@@ -1,0 +1,45 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# options that the name decides: dash's echo and `.` have no option (bash 5.3 is the reference; run under the name bash)
+
+== xpg_echo: echo takes escapes
+$ bash t.sh
+@ t.sh
+| echo 'a\\tb' | od -c | head -1
+| shopt -s xpg_echo
+| echo 'a\\tb\\n' | od -c | head -1
+| echo -n 'x\\ty'; echo
+| echo 'a\\\\b'
+| shopt -u xpg_echo
+| echo -e 'a\\tb'
+| echo 'a\\tb'
+> 0000000   a   \\   t   b  \\n
+> 0000000   a  \\t   b  \\n  \\n
+> x\ty
+> a\\b
+> a\tb
+> a\\tb
+
+== sourcepath: source finds a file on PATH
+$ bash t.sh
+~ unix -- PATH is split at ; on Windows (a script writes ; there): sh_win.cases has the Windows case
+@ t.sh
+| mkdir d; echo 'echo found-in-d' > d/f.sh
+| PATH=$PWD/d:$PATH
+| source f.sh; echo "st=$?"
+| shopt -u sourcepath
+| source f.sh 2>/dev/null; echo "st=$?"
+| . f.sh 2>/dev/null; echo "st=$?"
+| shopt -s sourcepath
+| . f.sh; echo "st=$?"
+| echo 'echo here' > here.sh
+| source ./here.sh
+| shopt -u sourcepath; source here.sh 2>/dev/null; echo "st=$?"
+> found-in-d
+> st=0
+> st=1
+> st=1
+> found-in-d
+> st=0
+> here
+> here
+> st=0

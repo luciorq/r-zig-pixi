@@ -1,0 +1,25 @@
+
+== too few X, quiet
+# hand: uutils prints its message under -q; -q is "fail silently"
+$ mktemp -q abcXX
+? 1
+
+== too few X, --quiet
+# hand: as above
+$ mktemp --quiet abcXX
+? 1
+
+== --suffix with a slash, quiet
+# hand: as above
+$ mktemp -q --suffix=a/b abXXX
+? 1
+
+== -t with a slash, quiet
+# hand: as above
+$ mktemp -q -t a/bXXXXXX
+? 1
+
+== no template with -u, a TMPDIR that does not exist: the name is only printed (random, so only the status is checked by the Zig tests)
+# hand: nothing to compare; the status is 0 and the output is a random name, see the Zig tests
+$ mktemp -q -u abcXX
+? 1

@@ -1,0 +1,1034 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== rename a file
+$ mv a b
+@ a
+| A
+=- a
+= b
+| A
+
+== rename over an existing file
+$ mv a b
+@ a
+| new
+@ b
+| old
+=- a
+= b
+| new
+
+== an empty file, no last newline, NUL bytes
+$ mv a b
+@ a
+| x\0y\xff\c
+@ e
+=- a
+= b
+| x\0y\xff\c
+
+== into a directory
+$ mv a d
+@ a
+| A
+@d d
+=- a
+= d/a
+| A
+
+== into a directory with a slash
+$ mv a d/
+@ a
+| A
+@d d
+=- a
+= d/a
+| A
+
+== several files into a directory
+$ mv a b c d
+@ a
+| A
+@ b
+| B
+@ c
+| C
+@d d
+=- a
+=- b
+=- c
+= d/a
+| A
+= d/b
+| B
+= d/c
+| C
+
+== several files, the last is not a directory
+$ mv a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+? 1
+!
+= a
+| A
+= b
+| B
+= c
+| C
+
+== -t DIR
+$ mv -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+=- a
+=- b
+= d/a
+| A
+= d/b
+| B
+
+== -t with a missing directory
+$ mv -t nod a
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== -T onto a new name
+$ mv -T a b
+@ a
+| A
+=- a
+= b
+| A
+
+== -T onto a directory
+$ mv -T a d
+@ a
+| A
+@d d
+? 1
+!
+= a
+| A
+=- d/a
+
+== -T with three operands
+$ mv -T a b c
+?= 2
+@ a
+| A
+@ b
+| B
+@ c
+| C
+? 2
+!
+= a
+| A
+
+== -t and -T together
+$ mv -t d -T a b
+?= 2
+@ a
+| A
+@d d
+? 2
+!
+= a
+| A
+
+== a missing source
+$ mv nope b
+? 1
+!
+=- b
+
+== a missing source among others: the rest are moved
+$ mv a nope c d
+@ a
+| A
+@ c
+| C
+@d d
+? 1
+!
+=- a
+=- c
+= d/a
+| A
+= d/c
+| C
+
+== a directory is renamed
+$ mv d e
+@d d
+@ d/f
+| F
+@ d/s/g
+| G
+=- d/f
+= e/f
+| F
+= e/s/g
+| G
+
+== a directory into an existing directory
+$ mv d e
+@d d
+@ d/f
+| F
+@d e
+=- d/f
+= e/d/f
+| F
+
+== a directory onto an empty directory
+$ mv -T d e
+@d d
+@ d/f
+| F
+@d e
+=- d/f
+= e/f
+| F
+
+== a directory onto a directory that is not empty
+$ mv -T d e
+@d d
+@ d/f
+| F
+@ e/x
+| X
+? 1
+!
+= d/f
+| F
+= e/x
+| X
+
+== a directory onto a file
+$ mv d f
+@d d
+@ d/f
+| F
+@ f
+| file
+? 1
+!
+= d/f
+| F
+= f
+| file
+
+== a file onto a directory
+$ mv a d
+@ a
+| A
+@d d/a
+? 1
+!
+= a
+| A
+
+== a directory into itself
+$ mv d d/e
+@d d
+@ d/f
+| F
+? 1
+!
+= d/f
+| F
+
+== a directory into a subdirectory of itself
+$ mv d d/s/t
+@d d/s
+@ d/f
+| F
+? 1
+!
+= d/f
+| F
+
+== a file onto itself
+$ mv a a
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== a file onto itself through another name
+$ mv a ./a
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== a file onto a hard-link-free copy of the name in a directory
+$ mv d/a d/
+@d d
+@ d/a
+| A
+? 1
+!
+= d/a
+| A
+
+== a symbolic link is moved, not followed
+$ mv l m
+@ a
+| A
+@l l -> a
+=- l
+= m
+| A
+= a
+| A
+
+== a link to a directory is moved as a link
+$ mv l m
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+| F
+=- l
+= m/f
+| F
+
+== a dangling link
+$ mv l m
+@l l -> nowhere
+=- l
+
+== a link as the destination of a file: the link is replaced
+$ mv a l
+@ a
+| A
+@ t
+| T
+@l l -> t
+= t
+| T
+= l
+| A
+
+== a link to a directory as the destination: the file goes inside
+$ mv a l
+@ a
+| A
+@d d
+@l l -> d
+= d/a
+| A
+
+== -v one file
+$ mv -v a b
+@ a
+| A
+> renamed 'a' -> 'b'
+=- a
+= b
+| A
+
+== -v into a directory
+$ mv -v a b d
+@ a
+| A
+@ b
+| B
+@d d
+> renamed 'a' -> 'd/a'
+> renamed 'b' -> 'd/b'
+= d/a
+| A
+= d/b
+| B
+
+== -v -T
+$ mv -vT a b
+@ a
+| A
+@ b
+| B
+> renamed 'a' -> 'b'
+= b
+| A
+
+== -v a directory
+$ mv -v d e
+@d d
+@ d/f
+| F
+> renamed 'd' -> 'e'
+= e/f
+| F
+
+== -v with a failure prints nothing
+$ mv -v nope b
+? 1
+!
+
+== -n keeps the existing file and the source
+$ mv -n a b
+@ a
+| new
+@ b
+| old
+= a
+| new
+= b
+| old
+
+== -n moves when there is nothing
+$ mv -n a b
+@ a
+| new
+=- a
+= b
+| new
+
+== -n with several
+$ mv -n a b d
+@ a
+| A
+@ b
+| B
+@d d
+@ d/a
+| old A
+= a
+| A
+= d/a
+| old A
+=- b
+= d/b
+| B
+
+== -nv prints nothing for a skipped one
+$ mv -nv a b
+@ a
+| new
+@ b
+| old
+= b
+| old
+
+== --no-clobber
+$ mv --no-clobber a b
+@ a
+| new
+@ b
+| old
+= a
+| new
+= b
+| old
+
+== -u onto a missing file
+$ mv -u a b
+@ a
+| A
+=- a
+= b
+| A
+
+== -f is accepted
+$ mv -f a b
+@ a
+| A
+@ b
+| B
+=- a
+= b
+| A
+
+== -i is accepted
+$ mv -i a b
+@ a
+| A
+=- a
+= b
+| A
+
+== -fi and -if
+$ mv -if a b
+@ a
+| A
+=- a
+= b
+| A
+
+== -- ends the options
+$ mv -- -a b
+@ -a
+| dash
+=- -a
+= b
+| dash
+
+== a file named -
+$ mv - b
+@ -
+| dash
+=- -
+= b
+| dash
+
+== options after operands
+$ mv a b -v
+@ a
+| A
+> renamed 'a' -> 'b'
+=- a
+= b
+| A
+
+== a name with spaces
+$ mv 'a b' 'c d'
+@ a b
+| A
+=- a b
+= c d
+| A
+
+== a deep tree
+$ mv a z
+@ a/b/c/d/e/f
+| deep
+=- a/b/c/d/e/f
+= z/b/c/d/e/f
+| deep
+
+== the destination's parent is missing
+$ mv a nod/b
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== the destination directory is missing
+$ mv a b nod/
+@ a
+| A
+@ b
+| B
+? 1
+!
+= a
+| A
+= b
+| B
+
+== a trailing slash on a file source
+$ mv a/ b
+@ a
+| A
+? 1
+!
+= a
+| A
+=- b
+
+== a trailing slash on a directory source
+$ mv d/ e
+@d d
+@ d/f
+| F
+=- d/f
+= e/f
+| F
+
+== no operands
+$ mv
+?= 2
+? 2
+!
+
+== one operand
+$ mv a
+?= 2
+@ a
+| A
+? 2
+!
+= a
+| A
+
+== -t with no sources
+$ mv -t d
+?= 2
+@d d
+? 2
+!
+
+== an unknown option
+$ mv -X a b
+?= 2
+@ a
+| A
+? 2
+!
+= a
+| A
+=- b
+
+== an unknown long option
+$ mv --nope a b
+?= 2
+@ a
+| A
+? 2
+!
+= a
+| A
+=- b
+
+== -b is not implemented
+# hand: GNU mv -b makes backups; this applet has no -b: usage error, status 2
+$ mv -b a b
+?= 2
+@ a
+| A
+@ b
+| B
+? 2
+!
+= a
+| A
+= b
+| B
+
+== -t without an argument
+$ mv a -t
+?= 2
+@ a
+| A
+? 2
+!
+= a
+| A
+
+== --target-directory
+$ mv --target-directory=d a
+@ a
+| A
+@d d
+=- a
+= d/a
+| A
+
+== --no-target-directory
+$ mv --no-target-directory a b
+@ a
+| A
+=- a
+= b
+| A
+
+== --force --interactive --verbose --update
+$ mv --force --interactive --verbose --update a b
+@ a
+| A
+> renamed 'a' -> 'b'
+=- a
+= b
+| A
+
+== 2nd: a symbolic link onto the file it points to
+$ mv l a
+@ a
+| A
+@l l -> a
+? 1
+!
+= a
+| A
+
+== 2nd: a file onto the link that points to it
+$ mv a l
+@ a
+| A
+@l l -> a
+=- a
+
+== 2nd: two links to one file
+$ mv l1 l2
+@ a
+| A
+@l l1 -> a
+@l l2 -> a
+= a
+| A
+
+== 2nd: a link into a directory
+$ mv l d
+@ a
+| A
+@l l -> a
+@d d
+=- l
+
+== 2nd: a directory onto an empty directory
+$ mv d e
+@d d
+@ d/f
+| F
+@d e
+= e/d/f
+| F
+
+== 2nd: -T of a directory onto a non-empty directory
+$ mv -T d e
+@d d
+@ d/f
+| F
+@d e
+@ e/g
+| G
+? 1
+!
+= e/g
+| G
+
+== 2nd: -T of a directory onto an empty directory
+$ mv -T d e
+@d d
+@ d/f
+| F
+@d e
+= e/f
+| F
+
+== 2nd: a directory into itself
+$ mv d d
+@d d
+@ d/f
+| F
+? 1
+!
+= d/f
+| F
+
+== 2nd: a directory below itself
+$ mv d d/e
+@d d
+@ d/f
+| F
+? 1
+!
+= d/f
+| F
+
+== 2nd: a directory into its own subdirectory with a slash
+$ mv d/ d/e/f/
+@d d
+@d d/e
+? 1
+!
+=- d/e/f
+=- d/e/f/d
+
+== 2nd: a file with a trailing slash
+$ mv a/ b
+@ a
+| A
+? 1
+!
+= a
+| A
+=- b
+
+== 2nd: a trailing slash on the destination file
+$ mv a b/
+@ a
+| A
+? 1
+!
+= a
+| A
+=- b
+
+== 2nd: empty names
+$ mv '' b
+? 1
+!
+=- b
+
+== 2nd: a missing destination directory
+$ mv a nosuch/b
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== 2nd: several sources, one missing
+$ mv a nosuch b d
+@ a
+| A
+@ b
+| B
+@d d
+? 1
+!
+= d/a
+| A
+= d/b
+| B
+=- a
+=- b
+
+== 2nd: several sources, the target is a file
+$ mv a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+? 1
+!
+= a
+| A
+= c
+| C
+
+== 2nd: -t names a file
+$ mv -t b a
+@ a
+| A
+@ b
+| B
+? 1
+!
+= a
+| A
+= b
+| B
+
+== 2nd: -t with a missing directory
+$ mv -t nosuch a
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== 2nd: --target-directory with a space
+$ mv --target-directory d a
+@ a
+| A
+@d d
+= d/a
+| A
+
+== 2nd: -- and a name that starts with a dash
+$ mv -- -a b
+@ -a
+| dash
+= b
+| dash
+=- -a
+
+== 2nd: an option after the operands
+$ mv a b -v
+@ a
+| A
+> renamed 'a' -> 'b'
+= b
+| A
+
+== 2nd: -n keeps and succeeds
+$ mv -n a b
+@ a
+| new
+@ b
+| old
+= a
+| new
+= b
+| old
+
+== 2nd: -n of several
+$ mv -n a b d
+@ a
+| A
+@ b
+| B
+@d d
+@ d/a
+| old
+= a
+| A
+= d/a
+| old
+= d/b
+| B
+
+== 2nd: -f replaces
+$ mv -f a b
+@ a
+| A
+@ b
+| B
+= b
+| A
+
+== 2nd: -i is accepted and never asks
+# hand: GNU mv -i asks on the terminal and, with no answer, leaves both files (status 1); this applet never asks and replaces
+$ mv -i a b
+@ a
+| A
+@ b
+| B
+=- a
+= b
+| A
+
+== 2nd: no last newline, NUL bytes
+$ mv a b
+@ a
+| x\0y\xff\c
+= b
+| x\0y\xff\c
+
+== 2nd: a very long line
+$ mv a b
+@ a
+| y\*70000;
+= b
+| y\*70000;
+
+== 2nd: a tree with hidden files and an empty directory
+$ mv d e
+@d d
+@d d/empty
+@ d/.hid
+| H
+= e/.hid
+| H
+=- d
+
+== 2nd: -v of a directory with one file
+$ mv -v d e
+@d d
+@ d/f
+| F
+> renamed 'd' -> 'e'
+= e/f
+| F
+
+== 2nd: -b is not implemented
+# hand: GNU mv -b makes a backup; this applet has no -b: usage error, status 2, nothing moved
+$ mv -b a b
+?= 2
+@ a
+| A
+@ b
+| B
+? 2
+!
+= a
+| A
+= b
+| B
+
+== 2nd: --backup is not implemented
+# hand: GNU mv --backup makes a backup; this applet has none: usage error, status 2, nothing moved
+$ mv --backup a b
+?= 2
+@ a
+| A
+@ b
+| B
+? 2
+!
+= b
+| B
+
+== 2nd: -Z is not implemented
+# hand: GNU mv -Z sets the SELinux context; this applet has no -Z: usage error, status 2, nothing moved
+$ mv -Z a b
+?= 2
+@ a
+| A
+? 2
+!
+= a
+| A
+=- b
+
+== 2nd: a link to a directory renamed
+$ mv l m
+@d d
+@ d/f
+| F
+@l l -> d
+= m/f
+| F
+=- l
+
+== 2nd: a link to a directory with a slash is the directory
+$ mv l/ m
+@d d
+@l l -> d
+? 1
+!
+=- m
+
+== 2nd: only one operand
+$ mv a
+?= 2
+@ a
+| A
+? 2
+!
+= a
+| A
+
+== a `.` source: refused, the directory stays
+$ mv d/. b
+@d d
+? 1
+!~ Device or resource busy
+=- b
+
+== a `..` source: refused
+$ mv d/.. b
+@d d
+? 1
+!~ Device or resource busy
+=- b
+
+== a `.` target with -T: refused, the directory stays
+$ mv -T d .
+@d d
+? 1
+!~ Device or resource busy
+
+== a `..` target with -T: refused
+$ mv -T d d/..
+@d d
+? 1
+!~ Device or resource busy

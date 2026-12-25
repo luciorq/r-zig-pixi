@@ -1,0 +1,50 @@
+# reference: host
+== no arguments
+$ false
+== arguments are ignored
+$ false a b c
+== an option is ignored too
+$ false -x --unknown
+== input is not read
+$ false
+< some input
+== a file operand is not touched
+$ false nope
+== -- is ignored
+$ false --
+# second pass
+== false ignores --help
+$ false --help
+== false ignores --version
+$ false --version
+== false ignores options
+$ false -x
+== false ignores an empty argument
+$ false ''
+== false ignores many arguments
+$ false a b c d e f g h
+== false ignores stdin
+$ false
+< some input
+== false ignores a missing file
+$ false nofile
+== false after --
+$ false --
+== false with a long option
+$ false --nope=1
+== false with a number
+$ false 0
+== false with a dash
+$ false -
+== false with a word true
+$ false true
+== false with a path
+$ false /nonexistent/x
+== false with a very long argument
+$ false aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+== false with an option and an operand
+$ false -n x
+== false with a double dash and an option
+$ false -- -x
+== false with a space in an argument
+$ false 'a b'

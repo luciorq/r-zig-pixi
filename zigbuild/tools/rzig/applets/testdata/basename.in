@@ -1,0 +1,224 @@
+# reference: host
+== basename a/b 
+$ basename a/b
+== basename a/b/ 
+$ basename a/b/
+== basename / 
+$ basename /
+== basename // 
+$ basename //
+== basename /// 
+$ basename ///
+== basename a 
+$ basename a
+== basename /a 
+$ basename /a
+== basename /a/b 
+$ basename /a/b
+== a path with doubled and trailing slashes
+$ basename a//b//
+== ..
+$ basename ..
+== a/.
+$ basename a/.
+== an empty name
+$ basename ''
+== a path of one character
+$ basename x
+== a dot name
+$ basename .
+== a name with spaces
+$ basename 'a b/c d'
+== a suffix removed
+$ basename x.txt .txt
+== a suffix of a path
+$ basename a/b.c .c
+== a suffix equal to the name stays
+$ basename x.txt x.txt
+== a suffix that is the whole name after the dot
+$ basename .txt .txt
+== a suffix not at the end
+$ basename x.txt.bak .txt
+== a suffix longer than the name
+$ basename x .txtt
+== a suffix that is not there
+$ basename x.c .o
+== an empty suffix
+$ basename x.c ''
+== a suffix and a trailing slash
+$ basename a/b.c/ .c
+== a suffix that is a name tail with no dot
+$ basename ab b
+== the suffix is the last bytes only
+$ basename abab ab
+== slash only with a suffix
+$ basename / /
+== -a several names
+$ basename -a a/b c/d e
+== -a one name
+$ basename -a a/b
+== -a with an empty name
+$ basename -a '' x
+== -a and a suffix is not a suffix operand
+$ basename -a x.c .c
+== -s implies -a
+$ basename -s .c x.c y.c z
+== -s one name
+$ basename -s .c a/x.c
+== -s joined
+$ basename -s.c x.c y.c
+== -s the last one wins
+$ basename -s .c -s .o x.o y.c
+== --suffix=
+$ basename --suffix=.c x.c
+== --suffix apart
+$ basename --suffix .c x.c
+== --multiple
+$ basename --multiple a/b c/d
+== -as
+$ basename -as .c x.c y.c
+== -sa takes a as the suffix
+$ basename -sa xa ya
+== -s with an empty suffix
+$ basename -s '' a.c
+== -z ends with NUL
+$ basename -z a/b
+== -az several names
+$ basename -az a/b c/d
+== -z and a suffix
+$ basename -z x.c .c
+== --zero
+$ basename --zero a/b
+== -- ends the options
+$ basename -- -a
+== -- and a name starting with a dash and a suffix
+$ basename -- -x-y -y
+== a lone dash is a name
+$ basename -
+== a suffix as the first operand and options after
+$ basename x.c -s .c
+== -a after the name
+$ basename x/y -a
+== one more operand than basename takes
+$ basename a b c
+== an unknown option
+$ basename -x a
+?= 2
+== an unknown long option
+$ basename --nope a
+?= 2
+== no operand
+$ basename
+?= 2
+== no operand with -a
+$ basename -a
+?= 2
+== -s without its argument
+$ basename -s
+?= 2
+== -z -a no operand
+$ basename -z -a
+?= 2
+== many slashes between names
+$ basename a///b///c///
+== dots
+$ basename a/b/..
+== a very long name
+$ basename xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+== a name with NUL-free high bytes
+$ basename x
+# second pass
+== no operand is an error
+$ basename
+?= 2
+
+== -a with no operand is an error
+$ basename -a
+?= 2
+
+== -- with no operand is an error
+$ basename --
+?= 2
+
+== a rooted path
+$ basename /a/b
+== trailing slashes
+$ basename a/b//
+== only slashes
+$ basename //
+== one slash
+$ basename /
+== an empty string
+$ basename ''
+== suffix removed
+$ basename a.c .c
+== suffix without the dot
+$ basename a.c c
+== suffix equal to the name is kept
+$ basename .c .c
+== a double suffix loses one
+$ basename a.c.c .c
+== a suffix of a path (2)
+$ basename a/b.c .c
+== a suffix that is a whole component
+$ basename a/.c .c
+== a trailing slash before the suffix
+$ basename a.c/ .c
+== three operands is an error
+$ basename a b c
+== -a with three names
+$ basename -a a b c
+== -s with names
+$ basename -s .c a.c b.c
+== -s and -a
+$ basename -s .c -a a.c b.c
+== -as joined
+$ basename -as .c a.c b.c
+== -zs joined
+$ basename -zs .c a.c b.c
+== -z one name
+$ basename -z a b
+== -a -z paths
+$ basename -a -z a/b c/d
+== a name that looks like an option after --
+$ basename -- -a
+== an option word after the operand
+$ basename a -a
+== two names then -a
+$ basename a b -a
+== --suffix= (2)
+$ basename --suffix=.c a.c
+== --suffix apart (2)
+$ basename --suffix .c a.c
+== --multiple (2)
+$ basename --multiple a b
+== --zero (2)
+$ basename --zero a
+== -s needs an argument
+$ basename -s
+?= 2
+
+== an unknown option (2)
+$ basename -x a
+?= 2
+
+== an empty suffix (2)
+$ basename -s '' a.c
+== an empty suffix operand
+$ basename a.c ''
+== a space in the name
+$ basename 'a b/c d'
+== slashes around a name
+$ basename ///a///
+== -s with a slash suffix
+$ basename -s / a/
+== --s ambiguous or prefix
+$ basename --s .c a.c
+== --su prefix
+$ basename --su=.c a.c
+== --mu prefix
+$ basename --mu a b
+== --z prefix
+$ basename --z a
+== a name made of a dash
+$ basename -- -

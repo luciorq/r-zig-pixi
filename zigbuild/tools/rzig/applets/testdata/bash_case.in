@@ -1,0 +1,77 @@
+# case with ;& and ;;& (bash 5.3 is the reference; every case also runs under the name sh)
+== case: ;& runs the next arm's commands
+$ bash t.sh
+@ t.sh
+| case a in
+|   a) echo 1 ;&
+|   b) echo 2 ;&
+|   c) echo 3 ;;
+|   d) echo 4 ;;
+| esac
+== case: ;;& goes on testing the patterns
+$ bash t.sh
+@ t.sh
+| case abc in
+|   a*) echo 1 ;;&
+|   *b*) echo 2 ;;&
+|   x*) echo 3 ;;&
+|   *c) echo 4 ;;
+|   *) echo 5 ;;
+| esac
+== case: ;& and ;;& together
+$ bash t.sh
+@ t.sh
+| case x in
+|   x) echo a ;&
+|   y) echo b ;;&
+|   x) echo c ;&
+|   z) echo d ;;
+|   *) echo e ;;
+| esac
+== case: ;& at the last arm and a missing match
+$ bash t.sh
+@ t.sh
+| case a in a) echo only ;& esac
+| case a in b) echo no ;& a) echo yes ;& esac
+| case q in a) echo a ;;& b) echo b ;;& esac; echo $?
+| case q in a) echo a ;& esac; echo $?
+== case: the status of the last command run
+$ bash t.sh
+@ t.sh
+| case a in a) true ;& b) false ;; esac; echo $?
+| case a in a) false ;;& a) true ;; esac; echo $?
+| case a in a) false ;;& b) true ;; esac; echo $?
+== case: ;& with empty arms and several patterns
+$ bash t.sh
+@ t.sh
+| case b in
+|   a) ;&
+|   b | c) echo in-b ;&
+|   d) ;&
+|   e) echo in-e ;;
+| esac
+| case b in b) ;;& b|c) echo again ;; esac
+== case: terminators on one line, with newlines and comments
+$ bash t.sh
+@ t.sh
+| case 1 in 1) echo a;& 2) echo b;;& 3) echo c;; esac
+| case 2 in
+|   1) echo x ;&  # comment
+|   2) echo y ;;&
+|   # between
+|   *) echo z
+| esac
+== case: in functions, loops and with break and return
+$ bash t.sh
+@ t.sh
+| f() { case $1 in a) echo A; return 3 ;& b) echo B ;; esac; }
+| f a; echo $?
+| for i in a b c; do case $i in a) echo 1 ;& b) echo 2; continue ;; c) echo 3; break ;; esac; echo no; done
+== case: terminators are only for case
+$ bash t.sh
+@ t.sh
+| bash -c 'echo a ;& echo b' 2>/dev/null; echo $?
+| bash -c 'echo a ;;& echo b' 2>/dev/null; echo $?
+| bash -c 'case a in a) echo 1 ;& esac' ; echo $?
+| bash -c 'case a in a) echo 1 ; & b) echo 2 ;; esac' 2>/dev/null; echo $?
+| bash -c 'case a in a) echo 1 ;&&' 2>/dev/null; echo $?

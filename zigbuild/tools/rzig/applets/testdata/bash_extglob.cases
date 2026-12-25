@@ -1,0 +1,127 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# extended glob patterns (bash 5.3 is the reference; every case also runs under the name sh)
+
+== extglob: pathname expansion
+$ bash t.sh
+@ t.sh
+| touch a b c.txt d.log ab .h
+| shopt -s extglob
+| echo @(a|b) +(a|b) !(*.txt) ?(a)b *(a|b) @(*.txt|*.log) !(a|b|c.txt) x@(1|2)
+| echo !(.h|a) !(*) @(|a) ?(*.txt|a) +(!(a))
+| echo @(a|ab)@(b|) *@(txt|log)
+| echo [ab]+(b) +([a-z]).?(txt)
+> a b a ab b a ab b d.log t.sh ab b a ab b c.txt d.log ab d.log t.sh x@(1|2)
+> ab b c.txt d.log t.sh !(*) a a c.txt ab b c.txt d.log t.sh
+> a ab c.txt d.log
+> ab c.txt
+
+== extglob: case
+$ bash t.sh
+@ t.sh
+| shopt -s extglob
+| for w in abab ab "" x.txt xyz a.b; do
+|   case $w in
+|     +(ab)) echo "$w plus";;
+|     "") echo "empty";;
+|     *.@(txt|log)) echo "$w file";;
+|     !(x*)) echo "$w notx";;
+|     *) echo "$w other";;
+|   esac
+| done
+| case star in *(sta|r)) echo m1;; esac
+| case "" in *(ab)) echo star0;; esac
+| case ab in ?(a)b) echo no;; ?(a)?(b)) echo opt;; esac
+> abab plus
+> ab plus
+> empty
+> x.txt file
+> xyz other
+> a.b notx
+> m1
+> star0
+> no
+
+== extglob: [[ ]] works without shopt
+$ bash t.sh
+@ t.sh
+| [[ abc == @(abc|d) ]] && echo m1
+| [[ abc == !(abc) ]] || echo m2
+| [[ a.b == +([a-z]).?([a-z]) ]] && echo m3
+| [[ "a b" == @(a b|c) ]] && echo m4
+| [[ x == !(y) ]] && echo m5
+| [[ ab != +(a) ]] && echo m6
+| [[ abc == a@(b|x)c ]] && echo m7
+| [[ ab == @(a|ab)@(b|) ]] && echo m8
+> m1
+> m2
+> m3
+> m4
+> m5
+> m6
+> m7
+> m8
+
+== extglob: parameter expansion
+$ bash t.sh
+@ t.sh
+| shopt -s extglob
+| x=abab; echo ${x#@(a|b)} ${x##+(a|b)} ${x%@(b)} ${x%%+(ab)} ${x/@(a|b)/X} ${x//@(a|b)/X} ${x/#+(ab)/Y}
+| y=file.tar.gz; echo ${y%.@(gz|bz2)} ${y%%.*(tar|gz)} ${y#*(f)ile}
+| z=aaa; echo ${z//+(a)/-} ${z/!(a)/-}
+| a=(abc abd xyz); echo ${a[@]/@(ab|xy)/-} ${a[@]#?(a)b}
+> bab aba Xbab XXXX Y
+> file.tar file.tar .tar.gz
+> - -
+> -c -d -z c d xyz
+
+== extglob: quoting and escapes inside groups
+$ bash t.sh
+@ t.sh
+| shopt -s extglob
+| [[ "a|b" == @(a\\|b) ]] && echo esc
+| [[ "a|b" == @("a|b"|c) ]] && echo quoted
+| [[ a == @("a|b"|c) ]] || echo notsplit
+| v='a|b'; [[ a == @($v) ]] && echo viaVar
+| case 'a(b' in @(a\\(b)) echo paren;; esac
+| [[ x == @(x|y) ]] && echo plain
+| x='*'; [[ a == @("$x") ]] || echo literalstar
+> esc
+> quoted
+> notsplit
+> viaVar
+> paren
+> plain
+> literalstar
+
+== extglob: shopt and the parser
+$ bash t.sh
+@ t.sh
+| shopt -q extglob; echo $?
+| shopt -s extglob
+| shopt -q extglob; echo $?
+| shopt extglob
+| shopt -u extglob
+| shopt -q extglob; echo $?
+> 1
+> 0
+> extglob             \ton
+> 1
+
+== extglob: set -f, dotglob and nocaseglob with groups
+$ bash t.sh
+~ case-sensitive -- the files a and A are two files only on a file system that tells them apart (macOS and Windows keep one)
+@ t.sh
+| touch a b .h A
+| shopt -s extglob
+| echo !(a)
+| shopt -s dotglob; echo !(a) ; shopt -u dotglob
+| shopt -s nocaseglob; echo @(a|B); shopt -u nocaseglob
+| set -f; echo @(a|b); set +f
+| echo @(a|b) "@(a|b)" '@(a|b)' \\@\\(a\\|b\\)
+| shopt -s nullglob; echo @(zzz|yyy) [${#}]; shopt -u nullglob
+> A b t.sh
+> .h A b t.sh
+> A a b
+> @(a|b)
+> a b @(a|b) @(a|b) @(a|b)
+>

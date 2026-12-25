@@ -1,0 +1,253 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# -n on what bash reads (bash 5.3 is the reference; every case also runs under the name sh)
+
+== syntax: accepted
+$ bash -n t.sh
+@ t.sh
+| [[ a == b ]] && echo x
+| (( 1 + 1 ))
+| for ((i=0;i<3;i++)); do :; done
+| function f { :; }
+| function g() { :; }
+| g2-x() { :; }
+| cat <<< word
+| echo a |& cat
+| case a in a) ;& b) ;;& c) ;; esac
+| time true
+| time -p true
+| time
+| ! time false
+| a+=b
+| echo ${a:1:2} ${a/x/y} ${a^^} ${!a} ${a@Q}
+| echo $'x' $"x"
+| echo <(true) >(true)
+| true &> /dev/null
+| echo &> f
+| coproc cat
+| exec {fd}>f
+| coproc NAME { cat; }
+| select x in a b; do break; done
+| a=(1 2 3); a+=(4); a[1]=x; a[2]+=y
+| declare -a b=(1 2)
+| echo ${a[@]} ${#a[@]} ${!a[@]} ${a[1]}
+| [[ ( a == a ) && ! ( b == c ) || x ]]
+| [[ $x =~ ^a(b|c)+$ ]]
+
+== syntax: [[ ]] errors
+$ bash -n t.sh
+@ t.sh
+| [[ a == ]]
+? 2
+!
+
+== syntax: [[ errors 2
+$ bash -n t.sh
+@ t.sh
+| [[ ( a ]]
+? 2
+!
+
+== syntax: [[ errors 3
+$ bash -n t.sh
+@ t.sh
+| [[ a b ]]
+? 2
+!
+
+== syntax: [[ errors 4
+$ bash -n t.sh
+@ t.sh
+| [[ -f ]]
+? 2
+!
+
+== syntax: [[ errors 5
+$ bash -n t.sh
+@ t.sh
+| [[ a && ]]
+? 2
+!
+
+== syntax: [[ errors 6
+$ bash -n t.sh
+@ t.sh
+| [[ ]]
+? 2
+!
+
+== syntax: [[ errors 7
+$ bash -n t.sh
+@ t.sh
+| [[ a == b
+? 2
+!
+
+== syntax: (( errors
+$ bash -n t.sh
+@ t.sh
+| (( 1 + 1 )
+? 2
+!
+
+== syntax: (( errors 2
+$ bash -n t.sh
+@ t.sh
+| (( 1 + 1
+? 2
+!
+
+== syntax: for (( errors
+$ bash -n t.sh
+@ t.sh
+| for ((i=0;i<3)); do :; done
+? 2
+!
+
+== syntax: for (( errors 2
+$ bash -n t.sh
+@ t.sh
+| for ((i=0;i<3;i++)) :; done
+? 2
+!
+
+== syntax: function errors
+$ bash -n t.sh
+@ t.sh
+| function f
+? 2
+!
+
+== syntax: function errors 2
+$ bash -n t.sh
+@ t.sh
+| function f echo hi
+? 2
+!
+
+== syntax: function errors 3
+$ bash -n t.sh
+@ t.sh
+| function f() 
+? 2
+!
+
+== syntax: case terminator errors
+$ bash -n t.sh
+@ t.sh
+| echo a ;& echo b
+? 2
+!
+
+== syntax: |& errors
+$ bash -n t.sh
+@ t.sh
+| echo a |&
+? 2
+!
+
+== syntax: <<< errors
+$ bash -n t.sh
+@ t.sh
+| cat <<<
+? 2
+!
+
+== syntax: array errors
+$ bash -n t.sh
+@ t.sh
+| a=(1 2
+? 1
+!
+
+== syntax: array errors 2
+$ bash -n t.sh
+@ t.sh
+| echo a=(1 2)
+? 2
+!
+
+== syntax: array errors 3
+$ bash -n t.sh
+@ t.sh
+| a=(1 ; 2)
+? 1
+!
+
+== syntax: array errors 4
+$ bash -n t.sh
+@ t.sh
+| a=(1 | 2)
+? 1
+!
+
+== syntax: process substitution errors
+$ bash -n t.sh
+@ t.sh
+| cat <(echo a
+? 2
+!
+
+== syntax: ${} errors
+$ bash -n t.sh
+@ t.sh
+| echo ${a:1
+? 2
+!
+
+== syntax: ${} errors 2
+$ bash -n t.sh
+@ t.sh
+| echo ${a/x
+? 2
+!
+
+== syntax: $' errors
+$ bash -n t.sh
+@ t.sh
+| echo $'abc
+? 2
+!
+
+== syntax: coproc, select
+$ bash -n t.sh
+@ t.sh
+| select in a; do :; done
+? 2
+!
+
+== syntax: select 2
+$ bash -n t.sh
+@ t.sh
+| select x in a b
+? 2
+!
+
+== syntax: time errors
+$ bash -n t.sh
+@ t.sh
+| time -p
+| time |
+? 2
+!
+
+== syntax: extglob needs shopt
+$ bash -n t.sh
+@ t.sh
+| echo @(a|b)
+? 2
+!
+
+== syntax: extglob with shopt on a line before
+$ bash -n t.sh
+@ t.sh
+| shopt -s extglob
+| echo @(a|b) +(x) ?(y) *(z) !(w)
+? 2
+!
+
+== syntax: extglob on the same line as shopt is a syntax error
+$ bash -n t.sh
+@ t.sh
+| shopt -s extglob; echo @(a|b)
+? 2
+!

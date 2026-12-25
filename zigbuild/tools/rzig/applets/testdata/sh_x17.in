@@ -1,0 +1,112 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x17-tr1: trap and syntax error later
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; echo a
+| fi
+| echo b
+== x17-tr2: trap and ${x?}
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; echo ${x?msg}; echo b
+== x17-tr3: trap and set -u
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; set -u; echo $nope; echo b
+== x17-tr4: trap and arith error
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; echo $((1/0)); echo b
+== x17-tr5: trap and shift error
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; shift 5; echo b
+== x17-tr6: trap and readonly assign
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; readonly r=1; r=2; echo b
+== x17-tr7: trap and command not found
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; nonexcmd 2>/dev/null; echo b
+== x17-tr8: trap and set -e
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T:$?' EXIT; set -e; false; echo b
+== x17-tr9: trap in subshell from parent
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; ( echo sub ); echo main
+== x17-tr10: trap set in subshell
+$ sh t.sh a b
+@ t.sh
+| ( trap 'echo ST' EXIT; echo sub ); echo main
+== x17-tr11: trap in cmd subst
+$ sh t.sh a b
+@ t.sh
+| x=$(trap 'echo CT' EXIT; echo val); echo "[$x]"
+== x17-tr12: trap in pipeline stage
+$ sh t.sh a b
+@ t.sh
+| echo a | { trap 'echo PT' EXIT; cat; }; echo main
+== x17-tr13: exit trap exit code override
+$ sh t.sh a b
+@ t.sh
+| trap 'exit 7' EXIT; exit 3
+== x17-tr14: exit trap sees status
+$ sh t.sh a b
+@ t.sh
+| trap 'echo st=$?' EXIT; (exit 5)
+== x17-tr15: exit trap and exit in function in cmdsubst
+$ sh t.sh a b
+@ t.sh
+| f() { trap 'echo F' EXIT; exit 4; }; x=$(f); echo "[$x] $?"
+== x17-tr16: nested exit traps override
+$ sh t.sh a b
+@ t.sh
+| trap 'echo 1' EXIT; trap 'echo 2' EXIT; echo main
+== x17-tr17: trap EXIT reset in function
+$ sh t.sh a b
+@ t.sh
+| trap 'echo 1' EXIT; f() { trap - EXIT; }; f; echo main
+== x17-tr18: trap string with $vars evaluated at fire time
+$ sh t.sh a b
+@ t.sh
+| x=1; trap 'echo x=$x' EXIT; x=2
+== x17-tr19: trap with quotes
+$ sh t.sh a b
+@ t.sh
+| trap "echo 'a b' \\"c d\\"" EXIT
+== x17-tr20: trap with newline commands
+$ sh t.sh a b
+@ t.sh
+| trap 'echo one
+| echo two' EXIT
+== x17-tr22: trap redirect
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T > f' EXIT; exit 0
+== x17-tr23: eval trap
+$ sh t.sh a b
+@ t.sh
+| trap 'eval echo T-eval' EXIT
+== x17-tr25: trap syntax error in action
+$ sh t.sh a b
+@ t.sh
+| trap 'if' EXIT; echo a; echo st=$?
+== x17-tr26: exit trap runs in dot-sourced exit
+$ sh t.sh a b
+@ t.sh
+| echo 'exit 2' > s; trap 'echo T' EXIT; . ./s; echo no
+== x17-tr27: exit within trap function
+$ sh t.sh a b
+@ t.sh
+| trap 'f' EXIT; f() { echo in-f; exit 9; }; echo main
+== x17-tr29: trap with unset var -u
+$ sh t.sh a b
+@ t.sh
+| set -u; trap 'echo ${undefined-ok}' EXIT
+== x17-tr30: traps and $LINENO free: trap list after subshell
+$ sh t.sh a b
+@ t.sh
+| trap 'echo x' EXIT; ( trap ) ; ( trap 'echo y' EXIT; trap )

@@ -90,16 +90,17 @@ link_object() {
 # build.zig markerObject; b16 T9, B16-D54); none on Windows
 # (Windows' usr/bin/dlltool.exe, rzig for rustc, is the build-tools
 # group's since backlog N15-17: zigbuild/toolchain/build.zig's
-# installDlltool). On linux and macOS rzig's copy rcmd/patch, R CMD's
-# own tools, first on R CMD's PATH only (build.zig's rcmd_tools_dir; wave
-# 18 G7, decision D2 b). The checks that
+# installDlltool). On linux and macOS rzig's copies rcmd/patch and
+# rcmd/curl (no-downloads ND-D10), R CMD's own tools, first on R CMD's
+# PATH only (build.zig's rcmd_tools_dir; wave 18 G7, decision D2 b). The
+# checks that
 # the base holds nothing more (verify-tree.sh, verify-bundle.sh,
 # wheel-test.sh, the recipe's package_contents and test-preflight.R)
 # allow these and no other.
 base_extra_files() {
   case "$PLAT" in
-    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h rcmd/patch" ;;
-    osx-*) echo "rcmd/patch" ;;
+    linux-*) echo "cxx_libcxx.o libstdcxx-shim/bits/c++config.h libstdcxx-shim/sys/single_threaded.h rcmd/curl rcmd/patch" ;;
+    osx-*) echo "rcmd/curl rcmd/patch" ;;
   esac
 }
 

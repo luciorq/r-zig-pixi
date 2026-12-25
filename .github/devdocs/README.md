@@ -16,25 +16,30 @@ which are history.
 - A record cites another by its directory and its item id (`b13-fixes
   F14`, `chore-release-11 finding 23`). Code comments cite records the
   same way.
-- The newest release record says what is published. The newest `bNN-*`
-  directories are the work for the next build.
+- The "Release records" table says what is published. The first
+  section of "Branch records" is the work for the next build.
 
 ## Living documents
 
 | File | What it holds |
 | --- | --- |
 | [CONVENTIONS.md](CONVENTIONS.md) | The goals, the working principles and the commit rules |
-| [RELEASE.md](RELEASE.md) | The steps of every release to universe |
+| [RELEASE.md](RELEASE.md) | The steps of every release, on every channel: conda on universe, the GitHub Release, PyPI and the linux binary repository |
 | [CXX-STDLIB.md](CXX-STDLIB.md) | The C++ standard library on each OS, and why |
 | [../../README.md](../../README.md) | What users install and how; the CI tiers |
 | [../../stress/README.md](../../stress/README.md) | The stress suite: its rows, their expectations, how to read a run |
 | [../../repo/README.md](../../repo/README.md) | The linux binary package repository (experimental): its use, layout and build |
 | [../../zigbuild/toolchain/licenses/README.md](../../zigbuild/toolchain/licenses/README.md) | How the licence texts of packages that ship none are taken |
+| [../../CONTRIBUTING.md](../../CONTRIBUTING.md) | How to report a package that does not build, and how to change the code |
+| [../../compat/README.md](../../compat/README.md) | The compatibility table: how much of CRAN installs from source, per platform; its lists, runs and binary packages |
+| [../../zigbuild/tools/rzig/applets/README.md](../../zigbuild/tools/rzig/applets/README.md) | rzig's applets: the rules of an applet, the 82 names, their tests and what they do on Windows |
 
 ## Release records
 
 | Build | Published | Record |
 | --- | --- | --- |
+| 19 | 2026-12-22 | No release directory. Its records are `runtime-capabilities/IMPLEMENTATION.md`, `w19-wasm/` and `no-downloads/` (#95 merged as main e2ea61a, published by run 50922259226, conda only: six subdirs and emscripten-wasm32) |
+| 18 | 2026-12-17 | `wave19/` (published from #86, merged as main 292dd90, under the number 18, W19-NUM; conda only. Wave 18's own build 18, #84, was not released) |
 | 17 | 2026-12-12 | `chore-release-16/` (#78 merged as main be37986, published by dispatch run 48990738855, conda only) |
 | 16 | 2026-12-11 | `chore-release-16/` (publish run 48969460326, release-check 48980376263, conda only) |
 | 15 | 2026-12-07 | `chore-release-15/` (conda only; the GitHub Release and PyPI wait for the one-time setup, B16-D75) |
@@ -47,11 +52,37 @@ which are history.
 
 ## Branch records, newest first
 
-### Explorations (no build yet)
+### Build 20 (in progress)
+
+| Directory | Topic |
+| --- | --- |
+| `feat-applets/` | rzig's applets: 82 POSIX tools in Zig (sh, awk, sed, grep, find, diff and the coreutils that configure scripts and make recipes run), MIT, in `zigbuild/tools/rzig/applets/`, each tested against reference tools on linux, macOS and Windows with both zigs (AP-D1 to AP-D14, AP-F1 to AP-F14). The record is the branch's state of 2026-12-21, files only. Build 20 adds the swap: on Windows rzig is `sh.exe` and `bash.exe` in `usr/bin` and the launcher starts the other 80 names; busybox-w32 stays for tar, gzip, gunzip, zcat, uncompress, xz, unzip and patch; linux and macOS keep the host's `/bin/sh` and POSIX tools |
+| `w20-noise/` | Three hosted-CI noise sources (approved 2026-12-24): `stress.R --strict` fails on network rows only above a limit (2, or 5% of targets; `--network-limit=N`, 0 restores the old rule; `(net)` rows and their own report section), `scripts/env.sh`'s watcher reruns a script once after a silent end from outside (F-R3-1b), and patch 0031 makes reg-tests-1c's str() timing check robust to Windows' 15.625 ms timer ticks (N-D1 to N-D8) |
+
+Build 20 also takes zig-toolchain-core as a release that `build.zig.zon`
+names by url and hash. The vendored copy (`zigbuild/vendor/`) is gone.
+`zig build --fork=<core checkout>` builds with a local core, and
+`scripts/zig-build.sh` passes `--fork=<dir>` on to the toolchain build.
+The recipe takes the same tarball, checked by sha256, into
+`zig-pkg/<hash>` and runs `zig build conda` with `--system zig-pkg`,
+so the build fetches nothing. This change has no record directory: the
+comments in `build.zig.zon`, `scripts/zig-build.sh` and
+`recipe/recipe.yaml` hold it. Rows below that say a core version is
+"vendored" describe the copy that build 20 removed.
+
+### Lanes across builds
+
+| Directory | Topic |
+| --- | --- |
+| `feat-just-works/` | `install.packages()` works everywhere, with nothing installed (started 2026-12-03; PRs #64, #71, #81 and #94): the compatibility table (`compat/`), binary packages and their conda channel directory. `PLAN.md` opens with "State on 2026-12-19": which decisions stand, and which records replaced the others. `REPRODUCIBLE_BUILDS.md`: what stands between r-zig and reproducible builds, by owner. `ZIG_STD_HTTP_FAULTS.md`: two faults in Zig's std.http client (proxies and timeouts), documented and not reported |
+
+### Build 19 (published 2026-12-22)
 
 | Directory | Topic |
 | --- | --- |
 | `runtime-capabilities/` | `PLAN.md`: the answer, the decisions for the user, an outline and the findings; `NOTES.md`: every experiment and what failed; `prototypes/`: the patches and tests; `HANDOFF.md`: the brief for a session that explores one R per target with its capabilities as add-ons found at run time (graphics devices, tcltk, translations, readline, ICU, and OpenMP through a dispatcher as libRblas is for BLAS), in place of the slim, full and minimal builds; hypotheses, experiments and the plan it should return; `IMPLEMENTATION.md`: build 19's implementation of it (one R, `r-zig-base` and its add-ons), with its decisions, findings and the checks on six platforms |
+| `w19-wasm/` | Wave 19 stage 11: WebAssembly (`emscripten-wasm32`) as an r-zig target, built by build.zig: zig cc compiles R and emcc links; on linux-64 a cross R that builds packages for it; conda packages only. It builds on the `feat-wasm/` review below. `PROPOSAL-zig-toolchain-core.md`: Emscripten targets in zig-toolchain-core, done as v0.4.0 |
+| `no-downloads/` | No prebuilt library downloads while R installs a package: one table (`zigbuild/tools/downloads.zig`), from which build.zig writes Windows' `Makevars.site`, `etc/r-zig-packages.tsv` and `etc/r-zig-downloads.txt`; `download.file()` refuses the known prebuilt sources while `R CMD INSTALL` runs (patch 0029, `R_ZIG_ALLOW_DOWNLOADS`); ND-D1 to ND-D10 |
 
 ### Reviews (no build)
 
@@ -59,21 +90,22 @@ which are history.
 | --- | --- |
 | `feat-wasm/` | R on WebAssembly: what webR and emscripten-forge's R do, what r-zig would need (Emscripten stays the linker; our flang has no wasm target), where the three could share one patch set, one ABI and one package build path; toolchain checks of 2026-12-15; what the most restrictive target teaches the six (T1 to T14: abilities instead of OS names, each change proved by an unchanged tree); six decisions (all (a), 2026-12-15); spike W1 and W1.5 (R 4.6.2 built for emscripten-wasm32 from our source lists, run in node and Firefox with 22 CRAN packages and R's regression tests, next to emscripten-forge's packages; W-F10 on). Also `ZIG_URGENT_MILESTONE.md` and `ZIG_0_18_MILESTONE.md`: what Zig's "Urgent" (32349) and "0.18.0" (75630) milestones, read 2026-12-15, could change in r-zig |
 
-### Build 18 (in progress)
+### Build 18 (published 2026-12-17)
 
 | Directory | Topic |
 | --- | --- |
-| `wave18/` | Build 18 and the whole open backlog in one chain: `zig build conda` replaces build.sh (payload equal on linux-64, osx-arm64 and win-64), `.conda` files identical across path, time and CPU count on those three, one R on Windows (zig-cairo and zig-pango, zig-libiconv, no vendored DLL but libomp), long paths in make, busybox and zip, rzig's `patch` on unix, the census and run-time manifest tools, the libc++ mirror and R_ZIG_SYSTEM_LIBS removed; `MILESTONES.md` splits the tool work into building R, its run time and the package toolchain, with goals for waves 18 and 19 |
+| `wave19/` | Wave 19, released as build 18 from PR #86 (W19-REL, W19-NUM): pkgconf built from source on linux and macOS, win-arm64 without the x64 sub-architecture, target abilities in place of OS switches with one record per subdir, rzig's host and target apart, one environment table (`zigbuild/tools/environ.zig`) and one kit table (`zigbuild/toolchain/kit.tsv`), the stress env on libs-zig-pixi's zig-* libraries on every OS, flang-pixi's build 5. Stages 5 to 11 follow in later pull requests (stage 11 is `w19-wasm/`) |
+| `wave18/` | Wave 18 (PR #84): the recipe's first build 18, not released after its stress gate (wave19 W19-F4, W19-F5), and the whole open backlog in one chain: `zig build conda` replaces build.sh (payload equal on linux-64, osx-arm64 and win-64), `.conda` files identical across path, time and CPU count on those three, one R on Windows (zig-cairo and zig-pango, zig-libiconv, no vendored DLL but libomp), long paths in make, busybox and zip, rzig's `patch` on unix, the census and run-time manifest tools, the libc++ mirror and R_ZIG_SYSTEM_LIBS removed; `MILESTONES.md` splits the tool work into building R, its run time and the package toolchain, with goals for waves 18 and 19 |
 | `b18-wheel-blas/` | After one R: can the wheel be the same R as the standalone tree and conda (what one R removes from minimal's reasons, OpenMP in a Python process, the console scripts), and zig-openblas (shared, pthreads and OpenMP variants, Fortran LAPACK) with the benchmarks that choose its threading |
+| `b21-core3/` | zig-toolchain-core v0.3.0 vendored: every `-l <name>` as one word before rzig's -l rules, and Windows' -lsynchronization as the API set in the core for both wrappers (M-5); --exclude-libs dropped in -Wl,/-Xlinker; rzig's own rename gone |
+| `relock-flang3/` | flang-pixi's 4302f08 builds (flang-zig, flang-rt-zig, llvm-openmp 3; lld-zig 2): reproducible outputs, win-64 CRT objects built one way, macOS libomp with a pinned SDK, relative rpath and fixed UUID; pins and lock moved after a dev-lock test on five platforms |
+| `b20-core/` | Wave 18: zig-toolchain-core v0.2.0 vendored; rzig applies its shared rules in one call (linker options zig cc cannot take, the strip of unasked debug info, NOICF and -Brepro on Windows) instead of its own copies, so rzig and libs-zig-pixi give zig the same words |
+| `b19-trace/` | Wave 18's first item: rzig tries a failed write of its own output again on Windows (stdio.zig), and pkg-parity runs a package's zig path once more when its log lacks some of make's command lines and adds none (two compiles' trace lines lost on hosted runners; not a write race, F2) |
 
 ### Build 17 (published 2026-12-12)
 
 | Directory | Topic |
 | --- | --- |
-| `b21-core3/` | zig-toolchain-core v0.3.0 vendored: every `-l <name>` as one word before rzig's -l rules, and Windows' -lsynchronization as the API set in the core for both wrappers (M-5); --exclude-libs dropped in -Wl,/-Xlinker; rzig's own rename gone |
-| `relock-flang3/` | flang-pixi's 4302f08 builds (flang-zig, flang-rt-zig, llvm-openmp 3; lld-zig 2): reproducible outputs, win-64 CRT objects built one way, macOS libomp with a pinned SDK, relative rpath and fixed UUID; pins and lock moved after a dev-lock test on five platforms |
-| `b20-core/` | Wave 18: zig-toolchain-core v0.2.0 vendored; rzig applies its shared rules in one call (linker options zig cc cannot take, the strip of unasked debug info, NOICF and -Brepro on Windows) instead of its own copies, so rzig and libs-zig-pixi give zig the same words |
-| `b19-trace/` | Wave 18's first item: rzig tries a failed write of its own output again on Windows (stdio.zig), and pkg-parity runs a package's zig path once more when its log lacks some of make's command lines and adds none (two compiles' trace lines lost on hosted runners; not a write race, F2) |
 | `b18-shim/` | Build 17's first wave: rzig gives every Windows image link `-Wl,-Brepro` (a hash for the PE timestamp, ZT-112) and x86_64 links zig-toolchain-core's setjmp shim in cfguard.o (M-3, ZT-070), from the vendored v0.1.0 checked by its tree hash (S-2) |
 | `b17-oner/` | Build 17, "one R": on linux and macOS R links libs-zig-pixi's static zig-* archives (no conda-forge library in R's binaries but libomp), libR exports R's API only, rzig gives a bare -l its archive's closure and the libraries libR no longer exports, macOS package images drop the archives' names, collation-only ICU data in libR and no libstdc++, r-zig's fonts.conf for zig-fontconfig, the static libraries' licence records in the tree and the conda packages, zig-libs' tools on R CMD's PATH |
 | `b17-winac/` | Build 17, ND-8: autoconf configure scripts on Windows with no settings: busybox's uname answers MINGW64_NT (patch 0005), an R-shipped etc/config.site and PATH_SEPARATOR in Rcmd_environ; Rgraphviz, Rmpfr and Rduckhts install |

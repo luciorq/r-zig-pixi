@@ -83,7 +83,7 @@ pub const vars = [_]Var{
     .{ .name = "R_ZIG_ENV_LIBS", .class = .user, .shown = "`R_ZIG_ENV_LIBS=1`", .doc = "unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above)" },
     .{ .name = "R_ZIG_PKG_BUILDER", .class = .user, .shown = "`R_ZIG_PKG_BUILDER`", .doc = "`auto` (unset), `make` or `zig`: who builds a package's compiled code" },
     .{ .name = "R_ZIG_JOBS", .class = .user, .shown = "`R_ZIG_JOBS=<n>`", .doc = "`rzig build`'s parallel jobs" },
-    .{ .name = "R_ZIG_ALLOW_DOWNLOADS", .class = .user, .shown = "`R_ZIG_ALLOW_DOWNLOADS=1`", .doc = "let a package download a prebuilt library while it installs (patch 0029; r-zig gives it zig-* instead)" },
+    .{ .name = "R_ZIG_ALLOW_DOWNLOADS", .class = .user, .shown = "`R_ZIG_ALLOW_DOWNLOADS=1`", .doc = "let a package download a prebuilt library while it installs (patch 0029, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead)" },
     .{ .name = "R_ZIG_NO_PREFLIGHT", .class = .user, .shown = "`R_ZIG_NO_PREFLIGHT=1`", .doc = "skip the install preflight and the zig version check" },
     .{ .name = "R_ZIG_BLAS", .class = .user, .shown = "`R_ZIG_BLAS`", .doc = "the BLAS provider (BLAS section)" },
     .{ .name = "R_ZIG_CA_BUNDLE", .class = .user, .shown = "`R_ZIG_CA_BUNDLE`", .doc = "the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`)" },
@@ -278,14 +278,15 @@ pub const entries = [_]Entry{
     // the default, and the line also named R's env's own MSYS dir (PHASE7
     // F2 b). The native tools need no such entry: GNU make for Windows
     // starts a recipe's program from its own directory first, and
-    // busybox's sh runs its applets itself. Then zig-libs' bin
+    // rzig's sh runs its applets itself (busybox's until build 19). Then zig-libs' bin
     // (zig-protobuf's protoc, which protolite calls by name; b14 libs
     // request).
     .{ .where = W, .form = .{ .note = "r-zig: the build tools first on PATH (feat-standalone-toolchain B25): R's" } },
     .{ .where = W, .form = .{ .note = "installer line, with the build-tools group's usr/bin in Rtools' place" } },
-    .{ .where = W, .form = .{ .note = "(busybox-w32, GNU make, zip, pkgconf), then the extras group's cmake, then the" } },
-    .{ .where = W, .form = .{ .note = "build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty: R's own env's," } },
-    .{ .where = W, .form = .{ .note = "R_ZIG_ENV_ROOT); R_CUSTOM_TOOLS_PATH replaces the three (an MSYS2 userland)." } },
+    .{ .where = W, .form = .{ .note = "(rzig's sh and applets, GNU make, zip, pkgconf), then the extras group's cmake," } },
+    .{ .where = W, .form = .{ .note = "then the build tools of the env R_ZIG_TOOLCHAIN_ENV names (unset or empty:" } },
+    .{ .where = W, .form = .{ .note = "R's own env's, R_ZIG_ENV_ROOT); R_CUSTOM_TOOLS_PATH replaces the three (an" } },
+    .{ .where = W, .form = .{ .note = "MSYS2 userland)." } },
     .{ .where = W, .form = .{ .note = "Then zig-libs' bin (zig-protobuf's protoc, which protolite calls by name;" } },
     .{ .where = W, .form = .{ .note = "b14 libs request)." } },
     .{ .where = W, .form = .{ .set = .{ .name = "R_ZIG_ENV_ROOT", .value = "${R_HOME}/../../.." } } },
@@ -294,7 +295,8 @@ pub const entries = [_]Entry{
     .{ .where = W, .form = .{ .note = "package's own makefile that runs gcc or ar by name finds them (b16, B16-D57)." } },
     .{ .where = W, .form = .{ .set = .{ .name = "R_ZIG_TOOLS_PATH", .value = "@tools_path@;${R_HOME}/bin/toolchain", .quote = true } } },
     .{ .where = W, .form = .{ .set = .{ .name = "PATH", .value = "${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/", .quote = true } } },
-    // BB_OVERRIDE_APPLETS: busybox's sh runs an applet before a program of
+    // BB_OVERRIDE_APPLETS (build 20: rzig's sh has no ar applet and
+    // ignores it; kept for a tree that still runs busybox's sh): busybox's sh runs an applet before a program of
     // the same name on PATH, and its ar applet knows x, p, t and r only,
     // so a makefile line through sh (`cd d && ar rcs x.a x.o`) failed on
     // `rcs` with bin/toolchain on PATH too. busybox-w32 reads the variable
@@ -323,7 +325,7 @@ pub const entries = [_]Entry{
     .{ .where = W, .form = .{ .note = "r-zig: CMake for packages that build a bundled library with it: makefiles for" } },
     .{ .where = W, .form = .{ .note = "the build tools' make and sh (an MSYS2 userland wants MSYS Makefiles)." } },
     .{ .where = W, .form = .{ .default = .{ .name = "CMAKE_GENERATOR", .value = "Unix Makefiles" } } },
-    // CONFIG_SHELL: sh, the build tools' (busybox's), for autoconf
+    // CONFIG_SHELL: sh, the build tools' (rzig's; busybox's until build 19), for autoconf
     // configure scripts that look for a better shell (b14-l4 D5).
     .{ .where = W, .form = .{ .note = "r-zig: the build tools' sh for autoconf scripts that look for a better shell." } },
     .{ .where = W, .form = .{ .default = .{ .name = "CONFIG_SHELL", .value = "sh" } } },
@@ -560,13 +562,15 @@ pub const entries = [_]Entry{
     \\
     } },
     // zig-libs' bin after etc/Renviron's `tools_path` (_rz_t: that PATH's
-    // head, which this test matches), then the <name>-config shims
-    // (B16-D69; build.zig config_shims), after everything else, so a real
-    // one on PATH wins.
-    .{ .where = UR, .form = .{ .note = "zig-libs' tools (xz, which GNU tar runs for a .tar.xz; macOS has none; protoc), R's env's then R_ZIG_EXTRA_ENV's, each once, after R's own tools (etc/Renviron's) and before the rest of PATH; not under the switch, whose tools are the environments' (w18 M1 F3; as Windows' Rcmd_environ; wave 17, M2 b, D2)." } },
+    // head, which this test matches), with the <name>-config shims
+    // (B16-D69; build.zig config_shims) right after it, so zig-libs'
+    // library wins over a host's <name>-config (macOS's /usr/bin/xml2-config
+    // sent xml2 to autobrew's download, build 20); a shim whose module
+    // zig-libs lacks runs the next <name>-config on PATH.
+    .{ .where = UR, .form = .{ .note = "zig-libs' tools (xz, which GNU tar runs for a .tar.xz; macOS has none; protoc), R's env's then R_ZIG_EXTRA_ENV's, then the <name>-config shims (share/zig-config: libpng, gdal, geos, xml2, freetype from zig-libs' .pc files; a module zig-libs lacks runs the next <name>-config on PATH), each once, after R's own tools (etc/Renviron's) and before the rest of PATH; not under the switch, whose tools are the environments' (w18 M1 F3; as Windows' Rcmd_environ; wave 17, M2 b, D2)." } },
     .{ .where = UR, .form = .{ .sh =
     \\_rz_b=
-    \\for _rz_x in "${R_ZIG_LIBS}/bin" "${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/@triple@/bin}"; do
+    \\for _rz_x in "${R_ZIG_LIBS}/bin" "${R_ZIG_EXTRA_ENV:+${R_ZIG_EXTRA_ENV}/zig-libs/@triple@/bin}" "${R_HOME}/share/zig-config"; do
     \\  if test -z "${_rz_on}" && test -n "${_rz_x}" && test -d "${_rz_x}"; then
     \\    case ":${PATH}:${_rz_b}" in *":${_rz_x}:"*) ;; *) _rz_b="${_rz_b}${_rz_x}:" ;; esac
     \\  fi
@@ -581,18 +585,14 @@ pub const entries = [_]Entry{
     \\  esac
     \\  export PATH
     \\fi
-    \\if test -z "${_rz_on}" && test -d "${R_HOME}/share/zig-config"; then
-    \\  PATH="${PATH:+${PATH}:}${R_HOME}/share/zig-config"
-    \\  export PATH
-    \\fi
     \\
     } },
-    // Last, R CMD's own tools (rzig as patch, pkgconf as pkgconf and
-    // pkg-config), then the same directory of the env R_ZIG_TOOLCHAIN_ENV
-    // names (a base-only env whose build tools are another env's, as
-    // etc/Renviron's usr/bin), first on PATH (wave 18 G7, D2 b; wave 19
-    // G12).
-    .{ .where = UR, .form = .{ .note = "R CMD's own tools (rzig as patch, the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12)." } },
+    // Last, R CMD's own tools (rzig as patch and as curl, ND-D10; pkgconf
+    // as pkgconf and pkg-config), then the same directory of the env
+    // R_ZIG_TOOLCHAIN_ENV names (a base-only env whose build tools are
+    // another env's, as etc/Renviron's usr/bin), first on PATH (wave 18
+    // G7, D2 b; wave 19 G12).
+    .{ .where = UR, .form = .{ .note = "R CMD's own tools (rzig as patch and as curl, which refuses prebuilt libraries' URLs while a package installs, no-downloads ND-D10; the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12)." } },
     .{ .where = UR, .form = .{ .sh =
     \\_rz_x="${R_HOME}/@rcmd_tools@${R_ZIG_TOOLCHAIN_ENV:+:${R_ZIG_TOOLCHAIN_ENV}/lib/R/@rcmd_tools@}"
     \\case "${PATH}" in "${_rz_x}"|"${_rz_x}:"*) ;; *) PATH="${_rz_x}${PATH:+:${PATH}}"; export PATH ;; esac
@@ -866,9 +866,9 @@ const scan_dirs = [_][]const u8{"zigbuild"};
 /// BLAS dispatcher, the toolchain's and launchers' sources, the vendored
 /// libraries): a build-only name there is a mistake.
 const shipped = [_][]const u8{
-    "zigbuild/patches/",   "zigbuild/tools/rzig/", "zigbuild/rblas/",       "zigbuild/toolchain/",
-    "zigbuild/launchers/", "zigbuild/busybox/",    "zigbuild/make/",        "zigbuild/winpath/",
-    "zigbuild/zip/",       "zigbuild/vendor/",     "scripts/make-wheel.py",
+    "zigbuild/patches/",   "zigbuild/tools/rzig/",  "zigbuild/rblas/", "zigbuild/toolchain/",
+    "zigbuild/launchers/", "zigbuild/busybox/",     "zigbuild/make/",  "zigbuild/winpath/",
+    "zigbuild/zip/",       "scripts/make-wheel.py",
 };
 const self_path = "zigbuild/tools/environ.zig";
 

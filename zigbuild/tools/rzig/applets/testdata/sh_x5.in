@@ -1,0 +1,432 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x5-g2: glob nomatch
+$ sh t.sh a b
+@ t.sh
+| echo nomatch*; echo "a"*; echo [x]y
+== x5-g3: glob dirs
+$ sh t.sh a b
+@ t.sh
+| mkdir -p d/e; touch d/f d/e/g; echo */; echo d/*; echo */*; echo d/*/g; echo d/e/*
+== x5-g5: glob escaped
+$ sh t.sh a b
+~ unix -- a file name with * or [ in it cannot exist on Windows
+@ t.sh
+| touch 'a*' ab; echo a\\*; echo "a*"; echo 'a*'; echo a[*]
+== x5-g6: glob in var no split
+$ sh t.sh a b
+@ t.sh
+| x='*'; touch f1 f2; echo $x; echo "$x"; x='f*'; echo $x
+== x5-g7: glob quoted partially
+$ sh t.sh a b
+@ t.sh
+| touch 'a b' ab; echo a" "*; echo "a "*
+== x5-g8: glob sorted
+$ sh t.sh a b
+~ case-sensitive -- a and A, b and B are one file on a case-insensitive file system
+@ t.sh
+| touch c a b B A 1 _; echo *
+== x5-g9: glob slash patterns
+$ sh t.sh a b
+@ t.sh
+| mkdir d; touch d/x; echo d/[x]; echo d/x*; echo ./d/*; echo d//x
+== x5-g10: glob dir with pattern chars
+$ sh t.sh a b
+~ unix -- a file name with * or [ in it cannot exist on Windows
+@ t.sh
+| mkdir 'a[b]' ; touch 'a[b]/f'; echo a\\[b\\]/*
+== x5-g11: glob after cd
+$ sh t.sh a b
+@ t.sh
+| mkdir d; touch d/f; cd d; echo *
+== x5-g12: glob question
+$ sh t.sh a b
+@ t.sh
+| touch ab abc a; echo a?; echo ??; echo ???; echo ?
+== x5-g13: glob unreadable none
+$ sh t.sh a b
+@ t.sh
+| echo /nonexist*/x
+== x5-g15: glob in case not
+$ sh t.sh a b
+@ t.sh
+| touch f; case f in *) echo m;; esac; x=*; case f in $x) echo m2;; esac
+== x5-g16: glob assign
+$ sh t.sh a b
+@ t.sh
+| touch f1 f2; x=f*; echo "$x"
+== x5-g17: glob in for
+$ sh t.sh a b
+@ t.sh
+| touch a b; for f in *; do echo "[$f]"; done
+== x5-g18: glob pat with escape in brackets
+$ sh t.sh a b
+~ unix -- a file name with * or [ in it cannot exist on Windows
+@ t.sh
+| touch 'a-b' ab; echo a[\\-]b; echo a[a\\-z]b
+== x5-g19: glob double slash
+$ sh t.sh a b
+@ t.sh
+| mkdir d; touch d/f; echo d//*
+== x5-g20: glob special ranges
+$ sh t.sh a b
+@ t.sh
+| touch a z 5; echo [a-z]; echo [0-9]; echo [[:alpha:]]; echo [[:digit:]]; echo [![:alpha:]]
+== x5-g21: glob classes
+$ sh t.sh a b
+@ t.sh
+| touch A b 1 _; echo [[:upper:]]; echo [[:lower:]]; echo [[:alnum:]]; echo [[:punct:]]; echo [[:space:]]
+== x5-g22: glob brackets close first
+$ sh t.sh a b
+@ t.sh
+| touch ']' a; echo []]; echo [!]]; echo []a]
+== x5-g23: glob unterminated bracket
+$ sh t.sh a b
+@ t.sh
+| touch '[' a; echo [; echo [a; echo [a-
+== x5-g24: glob after expansion
+$ sh t.sh a b
+@ t.sh
+| touch ab; x=a; echo $x*; echo "$x"*; echo ${x}b*
+== x5-g25: $* glob
+$ sh t.sh a b
+@ t.sh
+| touch a1 b1; set -- '*1' x; echo $*; echo "$*"
+== x5-g26: tilde slash
+$ sh t.sh a b
+@ t.sh
+| HOME=/home/u; echo ~/a ~+ ~- 2>&1 | head -2
+== x5-g27: tilde in assignment colon
+$ sh t.sh a b
+@ t.sh
+| HOME=/h; x=a:~:~/b; echo $x; y=~:a; echo $y
+== x5-g28: tilde not first
+$ sh t.sh a b
+@ t.sh
+| HOME=/h; echo a~ x~/y
+== x5-g29: tilde in dquote param
+$ sh t.sh a b
+@ t.sh
+| HOME=/h; echo "${u-~}" ${u-~}x
+== x5-g30: tilde user unknown
+$ sh t.sh a b
+@ t.sh
+| echo ~nonexistentuser99 ~nonexistentuser99/x
+== x5-g31: tilde root
+$ sh t.sh a b
+~ linux -- ~root is /var/root on macOS (and not a home on Windows)
+@ t.sh
+| echo ~root
+== x5-g32: split mixed text
+$ sh t.sh a b
+@ t.sh
+| x="a b"; echo [$x]; echo "[$x]"; echo [$x$x]; echo [${x}c d]
+== x5-g33: split adjacent quote
+$ sh t.sh a b
+@ t.sh
+| x="a b"; set -- "$x"c $x; echo $#; echo "$1|$2|$3"
+== x5-g34: split empty unquoted
+$ sh t.sh a b
+@ t.sh
+| x=; set -- a$x b; echo $#; set -- $x$x; echo $#
+== x5-g35: split with literal IFS chars in text
+$ sh t.sh a b
+@ t.sh
+| IFS=:; echo a:b; set -- a:b; echo $#; x=a:b; set -- $x; echo $#
+== x5-g36: split newline IFS
+$ sh t.sh a b
+@ t.sh
+| IFS='
+| '; x="a b
+| c d"; set -- $x; echo $#; echo "$2"
+== x5-g37: split cmd subst
+$ sh t.sh a b
+@ t.sh
+| set -- $(printf 'a b\\nc\\n'); echo $#; set -- "$(printf 'a b\\nc\\n')"; echo $#
+== x5-g38: split IFS other
+$ sh t.sh a b
+@ t.sh
+| IFS='aeiou'; x=education; set -- $x; echo $# ; for i; do echo "[$i]"; done
+== x5-g39: split IFS ws and non-ws leading
+$ sh t.sh a b
+@ t.sh
+| IFS=' :'; x=": a"; set -- $x; echo $#; for i; do echo "[$i]"; done
+== x5-g40: split IFS ws between non-ws
+$ sh t.sh a b
+@ t.sh
+| IFS=' :'; x="a : b"; set -- $x; echo $#; for i; do echo "[$i]"; done
+== x5-g41: split trailing nonws ws
+$ sh t.sh a b
+@ t.sh
+| IFS=' :'; x="a: "; set -- $x; echo $#; for i; do echo "[$i]"; done
+== x5-g42: split IFS=: with only ws data
+$ sh t.sh a b
+@ t.sh
+| IFS=:; x=" a b "; set -- $x; echo $#; echo "[$1]"
+== x5-g43: split in assignment none
+$ sh t.sh a b
+@ t.sh
+| x="a  b"; y=$x; echo "$y"; z=$x$x; echo "$z"
+== x5-g44: split in case word none
+$ sh t.sh a b
+@ t.sh
+| x="a b"; case $x in "a b") echo m;; esac
+== x5-g45: split $@ in IFS change
+$ sh t.sh a b
+@ t.sh
+| set -- 'a b' c; IFS=,; for i in $@; do echo "[$i]"; done; echo "$*"
+== x5-g46: split var in here
+$ sh t.sh a b
+@ t.sh
+| x="a  b"; cat <<E
+| $x
+| E
+== x5-g47: split nonspace special in dquote
+$ sh t.sh a b
+@ t.sh
+| set -- a b; echo "$@" "$*"; IFS=; echo "$@" "$*"
+== x5-g48: empty $@ in quotes with prefix
+$ sh t.sh a b
+@ t.sh
+| set --; echo "x$@"; echo "$@x"; set -- a; echo "$@x"
+== x5-g49: $@ in assignment
+$ sh t.sh a b
+@ t.sh
+| set -- a b; x="$@"; echo "$x"; x=$@; echo "$x"
+== x5-g50: $* in assignment IFS
+$ sh t.sh a b
+@ t.sh
+| set -- a b; IFS=:; x="$*"; echo "$x"; x=$*; echo "$x"
+== x5-g51: ${#@} ${#*}
+$ sh t.sh a b
+@ t.sh
+| set -- a b c; echo ${#@} ${#*}
+== x5-g52: $@ expansion length arg
+$ sh t.sh a b
+@ t.sh
+| set -- ab cd; echo ${#1} "${#2}"
+== x5-g53: pattern removal on $@ ?
+$ sh t.sh a b
+@ t.sh
+| set -- ab cd; echo ${1%b} ${2#c}
+== x5-g54: ${x:-} empty
+$ sh t.sh a b
+@ t.sh
+| x=; echo "[${x:-}]" "[${x-}]" "[${u-}]" "[${u:-}]"
+== x5-g55: ${x#"$y"}
+$ sh t.sh a b
+@ t.sh
+| x=a.b; y=a.; echo ${x#"$y"} ${x#$y}
+== x5-g56: ${x%%$y*}
+$ sh t.sh a b
+@ t.sh
+| x=a.b.c; y=.; echo ${x%%$y*} ${x%$y*}
+== x5-g57: param with brace in word
+$ sh t.sh a b
+@ t.sh
+| x=; echo ${x:-a}b} ; echo ${x:-"}"}
+== x5-g58: param nested quotes
+$ sh t.sh a b
+@ t.sh
+| x=; echo "${x:-"a b"}" ${x:-"a b"} ${x:-'a b'}
+== x5-g59: ${x:-$y} splitting
+$ sh t.sh a b
+@ t.sh
+| y="1 2"; set -- ${u:-$y}; echo $#; set -- "${u:-$y}"; echo $#; set -- ${u:-"$y"}; echo $#
+== x5-g61: param ${a:=} assignment splitting
+$ sh t.sh a b
+@ t.sh
+| unset a; set -- ${a:=x y}; echo $# "$a"
+== x5-g62: ${x=$y}
+$ sh t.sh a b
+@ t.sh
+| unset a; y=1; echo ${a=$y$y}; echo $a
+== x5-g63: param with newline in value
+$ sh t.sh a b
+@ t.sh
+| x='a
+| b'; echo "$x"; echo $x; echo "${x#a}"
+== x5-g65: ${0}
+$ sh t.sh a b
+@ t.sh
+| echo ${0} $0
+== x5-g66: digits var
+$ sh t.sh a b
+@ t.sh
+| echo $1x ${1}x $11 ${11}
+== x5-g67: undefined name char
+$ sh t.sh a b
+@ t.sh
+| echo $a-b $a.b "$a_b" ${a}_b
+== x5-g68: positional beyond
+$ sh t.sh a b
+@ t.sh
+| set -- a; echo "[$2]" "[${2-d}]" "[${2:-d}]"
+== x5-g69: $ at end
+$ sh t.sh a b
+@ t.sh
+| echo a$; echo "a$"; echo $ x; echo '$'
+== x5-g70: $ before quote
+$ sh t.sh a b
+@ t.sh
+| echo $"a" $'b'
+== x5-g71: backslash-dollar
+$ sh t.sh a b
+@ t.sh
+| echo \\$x "\\$x" '\\$x'
+== x5-g72: dquote backtick
+$ sh t.sh a b
+@ t.sh
+| x=1; echo "`echo $x`" "`echo \\$x`" "a\\`b"
+== x5-g73: backtick backslash rules
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh a b
+@ t.sh
+| echo `echo 'a\\\\b'`; echo "`echo 'a\\\\b'`"; echo `echo \\\\\\\\`
+== x5-g74: backtick with dquote inside
+$ sh t.sh a b
+@ t.sh
+| echo `echo "a b"`; echo "`echo "a b"`"
+== x5-g75: backtick unclosed
+$ sh t.sh a b
+@ t.sh
+| echo `echo a; echo after
+== x5-g76: cmd subst nested quoting
+$ sh t.sh a b
+@ t.sh
+| echo "$(echo "$(echo "x y")")"
+== x5-g77: $( with unbalanced paren in quote
+$ sh t.sh a b
+@ t.sh
+| echo $(echo ")" ; echo '(')
+== x5-g78: $( case without paren
+$ sh t.sh a b
+@ t.sh
+| echo $(case x in x) echo m ;; esac)
+== x5-g79: $( (subshell) )
+$ sh t.sh a b
+@ t.sh
+| echo $( (echo a) ); echo $((echo a))
+== x5-g80: $(( ambiguity
+$ sh t.sh a b
+@ t.sh
+| echo $((echo a); (echo b)) 2>&1 | head -2
+== x5-g81: cmd subst alters nothing
+$ sh t.sh a b
+@ t.sh
+| x=1; echo $(x=2; echo $x); echo $x
+== x5-g82: cmd subst exit in
+$ sh t.sh a b
+@ t.sh
+| echo $(echo a; exit 3; echo b); echo $?
+== x5-g83: cmd subst stdin
+$ sh t.sh a b
+@ t.sh
+| echo in | echo $(cat)
+== x5-g84: cmd subst stderr
+$ sh t.sh a b
+@ t.sh
+| x=$(echo e >&2; echo o) 2>/dev/null; echo "$x"
+== x5-g85: cmd subst redirect inside
+$ sh t.sh a b
+@ t.sh
+| x=$(echo a >&2) 2>&1; echo "[$x]"
+== x5-g86: cmd subst large
+$ sh t.sh a b
+@ t.sh
+| x=$(seq 1 5000); echo ${#x}
+== x5-g87: cmd subst binary nul
+$ sh t.sh a b
+@ t.sh
+| x=$(printf 'a\\0b'); echo ${#x}
+== x5-g88: cmd subst only newlines
+$ sh t.sh a b
+@ t.sh
+| x=$(printf '\\n\\n'); echo "[$x]"; x=$(echo; echo a; echo); echo "[$x]"
+== x5-g89: cmd subst function
+$ sh t.sh a b
+@ t.sh
+| f() { echo in; return 3; }; x=$(f); echo "$x $?"
+== x5-g90: cmd subst here exit trap
+$ sh t.sh a b
+@ t.sh
+| x=$(trap 'echo T' EXIT; echo a); echo "$x"
+== x5-g91: arith nested paren spaces
+$ sh t.sh a b
+@ t.sh
+| echo $(( ( 1 + ( 2 * 3 ) ) )) $((((1))))
+== x5-g92: arith var with dollar braces
+$ sh t.sh a b
+@ t.sh
+| x=3; echo $(( ${x} + $((x)) ))
+== x5-g93: arith in assignment
+$ sh t.sh a b
+@ t.sh
+| y=$((1+1)); echo $y; z=$((y*y))$((y)); echo $z
+== x5-g94: arith big
+$ sh t.sh a b
+@ t.sh
+| echo $((1<<62)) $((0x7fffffffffffffff)) $((0xffffffffffffffff))
+== x5-g95: arith invalid digit
+$ sh t.sh a b
+@ t.sh
+| echo $((08)); echo after
+== x5-g96: arith invalid char
+$ sh t.sh a b
+@ t.sh
+| echo $((1 @ 2)); echo after
+== x5-g97: arith unbalanced
+$ sh t.sh a b
+@ t.sh
+| echo $((1 + (2)); echo after
+== x5-g98: arith ?: precedence
+$ bash t.sh a b
+@ t.sh
+| echo $((1 ? 2 : 3 ? 4 : 5)) $((0 ? 1 : 0 ? 2 : 3)) $((1,2,3))
+== x5-g99: arith precedence
+$ bash t.sh a b
+@ t.sh
+| echo $((2+3*4-1)) $((2*3%4)) $((1<<1+1)) $((8>>1>>1)) $((1|2&3^4)) $((5-3-1)) $((100/10/5)) $((2**3)) 2>&1
+== x5-g100: arith unary chain
+$ sh t.sh a b
+@ t.sh
+| echo $((!!3)) $((~~3)) $((-~3)) $((!-1))
+== x5-g101: arith relational chain
+$ sh t.sh a b
+@ t.sh
+| echo $((1<2<3)) $((3>2>1)) $((1==1==1))
+== x5-g102: arith assignment in cond
+$ bash t.sh a b
+@ t.sh
+| echo $((a=3, a>2 ? a*2 : 0))
+== x5-g103: arith var referencing var
+$ sh t.sh a b
+@ t.sh
+| a=b; b=3; echo $((a))
+== x5-g104: arith var empty
+$ sh t.sh a b
+@ t.sh
+| a=; echo $((a+1)); unset b; echo $((b+1))
+== x5-g105: arith var non-numeric
+$ sh t.sh a b
+@ t.sh
+| a=xyz; echo $((a+1)); echo after
+== x5-g106: arith var with space
+$ sh t.sh a b
+@ t.sh
+| a=' 5 '; echo $((a+1))
+== x5-g107: arith neg octal
+$ sh t.sh a b
+@ t.sh
+| a=-010; echo $((a)); echo $((-010))
+== x5-g108: arith hex var
+$ sh t.sh a b
+@ t.sh
+| a=0x10; echo $((a+1))
+== x5-g109: arith dollar in expr
+$ sh t.sh a b
+@ t.sh
+| x=2; echo $(($x+$x)) $((${x}0)) $(($x$x))
+== x5-g110: arith  cmd subst
+$ sh t.sh a b
+@ t.sh
+| echo $(($(echo 4)/2))

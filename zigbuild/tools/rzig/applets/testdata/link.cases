@@ -1,0 +1,293 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== a hard link
+$ link a b
+@ a
+| A
+= a
+| A
+= b
+| A
+
+== the same content after the link
+$ link a b
+@ a
+| A
+| more
+= b
+| A
+| more
+
+== no last newline and NUL
+$ link a b
+@ a
+| x\0y\c
+= b
+| x\0y\c
+
+== an empty file
+$ link a b
+@ a
+= b
+
+== the new name exists
+$ link a b
+@ a
+| A
+@ b
+| B
+? 1
+!
+= a
+| A
+= b
+| B
+
+== a missing source
+$ link nope b
+? 1
+!
+=- b
+
+== the new name in a missing directory
+$ link a d/b
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== into a directory by its name
+$ link a d
+@ a
+| A
+@d d
+? 1
+!
+=- d/a
+
+== a directory as the source
+$ link d e
+@d d
+? 1
+!
+
+== a link as the source
+$ link l m
+@ a
+| A
+@l l -> a
+= m
+| A
+
+== a path in a directory
+$ link d/a e/b
+@ d/a
+| A
+@d e
+= e/b
+| A
+
+== a name with spaces
+$ link 'a b' 'c d'
+@ a b
+| A
+= c d
+| A
+
+== -- ends the options
+$ link -- -a -b
+@ -a
+| A
+= -b
+| A
+
+== no operand
+$ link
+?= 2
+? 2
+!
+
+== one operand
+$ link a
+?= 2
+@ a
+| A
+? 2
+!
+
+== three operands
+$ link a b c
+?= 2
+@ a
+| A
+? 2
+!
+
+== an unknown option
+$ link -x a b
+?= 2
+@ a
+| A
+? 2
+!
+=- b
+
+== a trailing slash on the new name
+$ link a b/
+@ a
+| A
+? 1
+!
+=- b
+
+== 2nd: a link to itself
+$ link a a
+@ a
+| A
+? 1
+!
+= a
+| A
+
+== 2nd: the name exists
+$ link a b
+@ a
+| A
+@ b
+| B
+? 1
+!
+= b
+| B
+
+== 2nd: a directory source
+$ link d b
+@d d
+? 1
+!
+=- b
+
+== 2nd: a directory source with a slash
+$ link d/ b
+@d d
+? 1
+!
+
+== 2nd: a file source with a slash
+$ link a/ b
+@ a
+| A
+? 1
+!
+
+== 2nd: a file destination with a slash
+$ link a b/
+@ a
+| A
+? 1
+!
+
+== 2nd: empty names
+$ link '' b
+? 1
+!
+
+== 2nd: an empty destination
+$ link a ''
+@ a
+| A
+? 1
+!
+
+== 2nd: -- ends the options
+$ link -- a b
+@ a
+| A
+= b
+| A
+
+== 2nd: a name that starts with a dash after --
+$ link -- -a b
+@ -a
+| dash
+= b
+| dash
+
+== 2nd: an option is not accepted
+$ link -a b
+?= 2
+@ -a
+| dash
+? 2
+!
+
+== 2nd: an operand then --
+$ link a b --
+@ a
+| A
+
+== 2nd: three operands
+$ link a b c
+?= 2
+@ a
+| A
+? 2
+!
+
+== 2nd: one operand
+$ link a
+?= 2
+@ a
+| A
+? 2
+!
+
+== 2nd: a link to a link is a link
+$ link l m
+@ a
+| A
+@l l -> a
+= m
+| A
+
+== 2nd: a dangling link source
+$ link l m
+@l l -> nowhere
+
+== 2nd: a missing destination directory
+$ link a nosuch/b
+@ a
+| A
+? 1
+!
+
+== 2nd: a source below a file
+$ link a/x b
+@ a
+| A
+? 1
+!
+
+== 2nd: no last newline and NUL bytes are kept
+$ link a b
+@ a
+| x\0y\xff\c
+= b
+| x\0y\xff\c
+
+== 2nd: into a subdirectory by a dot dot path
+$ link a d/../b
+@ a
+| A
+@d d
+= b
+| A
+
+== 2nd: the long form option
+# hand: link --help prints a usage text in uutils; this applet has no options: usage error, status 2
+$ link --help
+?= 2
+? 2
+!

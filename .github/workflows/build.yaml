@@ -338,7 +338,8 @@ jobs:
         run: pixi run -e wasm unpack-toolchain
       - name: Upstream zig (ZIG_BIN)
         run: |
-          zig="$(pixi run -e wasm fetch-zig)"
+          set -o pipefail
+          zig="$(pixi run -e wasm fetch-zig | tail -n 1)"
           echo "ZIG_BIN=$zig" >> "$GITHUB_ENV"
       - name: Build linux-64 R (the host R)
         run: pixi run -e wasm build

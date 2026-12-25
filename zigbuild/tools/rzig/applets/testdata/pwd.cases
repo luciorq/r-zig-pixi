@@ -1,0 +1,103 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== an unknown option
+$ pwd -x
+?= 2
+? 2
+!
+
+== an unknown long option
+$ pwd --nope
+?= 2
+? 2
+!
+
+== -x after -L
+$ pwd -L -x
+?= 2
+? 2
+!
+
+== -Lx
+$ pwd -Lx
+?= 2
+? 2
+!
+
+== -Px
+$ pwd -Px
+?= 2
+? 2
+!
+
+== --logical=1
+$ pwd --logical=1
+?= 2
+? 2
+!
+
+== --physical=x
+$ pwd --physical=x
+?= 2
+? 2
+!
+
+== --nope=1
+$ pwd --nope=1
+?= 2
+? 2
+!
+
+== -LPx
+$ pwd -LPx
+?= 2
+? 2
+!
+
+== --l -x
+$ pwd --l -x
+?= 2
+? 2
+!
+
+== -1
+$ pwd -1
+?= 2
+? 2
+!
+
+== -- -x is fine, -x after is not
+$ pwd -x --
+?= 2
+? 2
+!
+
+== --lo -z
+$ pwd --lo -z
+?= 2
+? 2
+!
+
+== -L --bogus
+$ pwd -L --bogus
+?= 2
+? 2
+!
+
+== -P -P -q
+$ pwd -P -P -q
+?= 2
+? 2
+!
+
+== -LP -q
+$ pwd -LP -q
+?= 2
+? 2
+!
+
+== two bad options
+$ pwd -q -r
+?= 2
+? 2
+!

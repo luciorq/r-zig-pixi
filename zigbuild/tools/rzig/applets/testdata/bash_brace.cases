@@ -1,0 +1,140 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# brace expansion (bash 5.3 is the reference; the name sh does not expand: see bash_only_brace)
+
+== brace: lists, prefix, suffix, nesting
+$ bash t.sh
+@ t.sh
+| echo {a,b,c} x{a,b}y {a,b}{1,2} a{b,c{d,e}}f {a,{b,c}d,e}f {{a,b},c}
+| echo {a,b}{c,d}{e,f} | wc -w
+| echo {,a} {a,} {,} a{,}b {,}{,}x | od -c | head -3
+| echo pre{a,b}post-{c,d}-{e,f}
+> a b c xay xby a1 a2 b1 b2 abf acdf acef af bdf cdf ef a b c
+> 8
+> 0000000   a       a       a   b       a   b       x       x       x    
+> 0000020   x  \\n
+> 0000022
+> preapost-c-e preapost-c-f preapost-d-e preapost-d-f prebpost-c-e prebpost-c-f prebpost-d-e prebpost-d-f
+
+== brace: sequences of integers
+$ bash t.sh
+@ t.sh
+| echo {1..5} {5..1} {-3..3} {3..-3} {1..1} {0..0} {-1..-1}
+| echo {1..10..3} {10..1..3} {1..10..-3} {1..3..0} {0..10..5}
+| echo {01..05} {001..3} {1..03} {-01..1} {1..-01} {00..3} {09..11}
+| echo {+1..3} {1..+3}
+> 1 2 3 4 5 5 4 3 2 1 -3 -2 -1 0 1 2 3 3 2 1 0 -1 -2 -3 1 0 -1
+> 1 4 7 10 10 7 4 1 1 4 7 10 1 2 3 0 5 10
+> 01 02 03 04 05 001 002 003 01 02 03 -01 000 001 001 000 -01 00 01 02 03 09 10 11
+> 1 2 3 1 2 3
+
+== brace: sequences of letters
+$ bash t.sh
+@ t.sh
+| echo {a..e} {e..a} {a..e..2} {e..a..2} {a..a} {A..E} {a..f..3}
+| echo {x..z}{1..2}
+| echo {Z..a} | od -c | head -3
+> a b c d e e d c b a a c e e c a a A B C D E a d
+> x1 x2 y1 y2 z1 z2
+> 0000000   Z       [           ]       ^       _       `       a  \\n
+> 0000017
+
+== brace: what stays as it is
+$ bash t.sh
+@ t.sh
+| echo {} {a} {a,b {a,b{c} {1..a} {a..1} {1..} {..1} {1..2..} {a..b..z} {1..3..a}
+| echo { a,b} {a,b } {a, b} {a , b}
+| echo a{b}c {{a}} {a{b,c}} {a,b}}
+| echo ${x:-{a,b}} ${x:-a}{b,c}
+| echo {1..100000000000000000000}x
+> {} {a} {a,b {a,b{c} {1..a} {a..1} {1..} {..1} {1..2..} {a..b..z} {1..3..a}
+> { a,b} {a,b } {a, b} {a , b}
+> a{b}c {{a}} {ab} {ac} a} b}
+> {a,b} ab ac
+> {1..100000000000000000000}x
+
+== brace: quoting and escapes
+$ bash t.sh
+@ t.sh
+| echo "{a,b}" '{a,b}' \\{a,b\\} {a,b}\\ {c,d} "{"a,b"}" {a"b,c"d} {'a',"b"}
+| echo {a\\,b,c} {a,b\\}c}
+| echo a{"b c",d}e
+| x='{a,b}'; echo $x "$x"
+| echo {$HOME,x}y | head -c 0
+> {a,b} {a,b} {a,b} a c a d b c b d {a,b} {ab,cd} a b
+> a,b c a b}c
+> ab ce ade
+> {a,b} {a,b}
+
+== brace: with variables and other expansions
+$ bash t.sh
+@ t.sh
+| v=a; w=b; echo {$v,$w} {${v},${w}x} ${v}{1,2} $v{1,2} "$v"{1,2}
+| n=3; echo {1..$n} {$n..1}
+| echo {1..3}$v $(echo {a,b}) `echo {c,d}` $((1+1)){a,b}
+| p() { printf '<%s>' "$@"; echo; }; p {a,b}"c d" "e f"{g,h}
+| p {a,"b c"} $v{"x y",z}
+| set -- p q; echo {$1,$2}{1,2}
+> a b a bx a1 a2 a1 a2
+> {1..3} {3..1}
+> 1a 2a 3a a b c d 2a 2b
+> <ac d><bc d><e fg><e fh>
+> <a><b c><ax y>
+> p1 p2 q1 q2
+
+== brace: in the places words are expanded
+$ bash t.sh
+@ t.sh
+| for i in {1..3} {a,b}; do printf '%s,' $i; done; echo
+| case x in {x,y}) echo case-literal;; x) echo plain;; esac
+| a={x,y}; echo $a
+| a=({1,2}{a,b}); echo ${#a[@]} ${a[@]}
+| echo > {o1,o2} 2>/dev/null; ls | tr '\\n' ' '; echo
+| cat <<< {a,b}
+| [[ {a,b} == '{a,b}' ]] && echo dbracket-literal
+| echo ${#:-{a,b}}
+> 1,2,3,a,b,
+> plain
+> {x,y}
+> 4 1a 1b 2a 2b
+> t.sh 
+> {a,b}
+> dbracket-literal
+> 0}
+!
+
+== brace: with globbing and tilde
+$ bash t.sh
+@ t.sh
+| touch a.c a.h b.c
+| echo *.{c,h}
+| echo {a,b}.c {a,z}.c
+| echo {a,b,nomatch}.[ch]
+| echo ~{a,b} | sed 's/[^~ab ]//g'
+| echo {a..c}.c
+> a.c b.c a.h
+> a.c b.c a.c z.c
+> a.c a.h b.c nomatch.[ch]
+> ~a ~b
+> a.c b.c c.c
+
+== brace: sizes
+$ bash t.sh
+@ t.sh
+| echo {1..2000} | wc -w
+| echo {a,b}{a,b}{a,b}{a,b}{a,b}{a,b} | wc -w
+| echo {1..9}{1..9}{1..9} | wc -w
+| x=$(echo {1..5}); echo "$x"
+> 2000
+> 64
+> 729
+> 1 2 3 4 5
+
+== brace: the results are not expanded again
+$ bash t.sh
+@ t.sh
+| v='{x,y}'; echo {$v,z}
+| eval echo '{a,b}'
+| echo $(echo '{1,2}') {1,2}
+> {x,y} z
+> a b
+> {1,2} 1 2

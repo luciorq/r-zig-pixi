@@ -17,5 +17,6 @@ __pycache__/
 .venv/
 
 # zig fetches build.zig.zon dependencies here (zigbuild/toolchain: pkgconf,
-# Kitware's cmake archives; the root: cairo)
+# Kitware's cmake archives; the root: cairo; every manifest:
+# zig-toolchain-core)
 zig-pkg/

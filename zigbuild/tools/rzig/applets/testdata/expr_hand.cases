@@ -1,0 +1,72 @@
+# hand: expectations the host's expr (uutils coreutils 0.10) does not give, from GNU
+# coreutils expr and POSIX.1-2024: `==` is accepted; `0 | ""` is the empty string, not 0;
+# the longest alternative wins in a match; a bad bracket range is an error; substr's
+# operands must be integers; and a 64-bit overflow is an error (status 3), where uutils
+# computes with unbounded integers.
+
+== == is accepted
+$ expr 2 == 2
+> 1
+
+== == compares strings too
+$ expr a == b
+> 0
+? 1
+
+== 0 | "" is the empty string
+$ expr 0 \| ""
+>
+? 1
+
+== "" | "" is the empty string
+$ expr "" \| ""
+>
+? 1
+
+== match: alternation, longest
+$ expr abc : 'a\|ab'
+> 2
+
+== match: bad range
+$ expr abc : '[z-a]'
+? 2
+!
+
+== substr with a non-number
+$ expr substr abc x 1
+? 2
+!
+
+== overflow +
+$ expr 9223372036854775807 + 1
+? 3
+!
+
+== overflow -
+$ expr -9223372036854775807 - 2
+? 3
+!
+
+== overflow *
+$ expr 9223372036854775807 \* 2
+? 3
+!
+
+== overflow /
+$ expr -9223372036854775808 / -1
+? 3
+!
+
+== an operand too big for 64 bits
+$ expr 99999999999999999999 + 1
+? 3
+!
+
+== a result of exactly the lowest 64-bit number
+$ expr -9223372036854775807 - 1
+> -9223372036854775808
+
+== the lowest number modulo -1
+$ expr -9223372036854775808 % -1
+> 0
+? 1

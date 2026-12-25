@@ -1,0 +1,166 @@
+# what the name decides in the options (bash 5.3 and dash are the references; every case has its twin)
+== [bash] $- of a -c script and the letters of set
+$ bash t.sh
+@ t.sh
+| echo "$-" | tr -d 'c'
+| set -e; case $- in *e*) echo has-e;; esac
+| set +e; case $- in *e*) echo has-e;; *) echo no-e;; esac
+| set -u; case $- in *u*) echo has-u;; esac
+| set -f; case $- in *f*) echo has-f;; esac
+== [sh] $- of a -c script and the letters of set
+$ sh t.sh
+@ t.sh
+| echo "$-" | tr -d 'c'
+| set -e; case $- in *e*) echo has-e;; esac
+| set +e; case $- in *e*) echo has-e;; *) echo no-e;; esac
+| set -u; case $- in *u*) echo has-u;; esac
+| set -f; case $- in *f*) echo has-f;; esac
+== [bash] set -E: errtrace in bash, emacs in dash
+$ bash t.sh
+@ t.sh
+| set -E; echo "st=$?"
+| case $- in *E*) echo flag-E;; esac
+| set -o | grep -c . | tr -d ' '
+== [sh] set -E: errtrace in bash, emacs in dash
+$ sh t.sh
+@ t.sh
+| set -E; echo "st=$?"
+| case $- in *E*) echo flag-E;; esac
+| set -o | grep -c . | tr -d ' '
+== set -o: the 27 names of bash
+$ bash t.sh
+@ t.sh
+| set -o
+== set +o: the commands that restore the settings
+$ bash t.sh
+@ t.sh
+| set +o
+== set -o NAME and +o NAME, and their effect on set +o
+$ bash t.sh
+@ t.sh
+| set -o noclobber -o nounset
+| set +o | grep -E 'noclobber|nounset|errexit'
+| set +o noclobber
+| set -o | grep -E '^(noclobber|nounset|posix|physical|keyword|onecmd|hashall|braceexpand|history|histexpand|functrace|errtrace|interactive-comments)'
+== set -o with a name bash has not
+$ bash t.sh
+@ t.sh
+| set -o nonesuch; echo "st=$?"
+| set +o nonesuch; echo "st=$?"
+| echo after
+== set -o posix, set -T, set -B, set -H, set -P, set -h, set -k, set -t: accepted and shown in $- and SHELLOPTS
+$ bash t.sh
+@ t.sh
+| set -o posix; echo "st=$?"
+| set -T -H -P -k; echo "$-" | tr -d 'c'
+| echo $SHELLOPTS
+| set +T +H +P +k; echo "$-" | tr -d 'c'
+| echo $SHELLOPTS
+| set -o physical; set +o physical
+== set -B and +B: brace expansion
+$ bash t.sh
+@ t.sh
+| echo {a,b}
+| set +B; echo {a,b}
+| set -B; echo {a,b}
+| set +o braceexpand; echo {1..3}
+| set -o braceexpand; echo {1..3}
+== set -P: cd and pwd are physical
+$ bash t.sh
+@ t.sh
+| mkdir real; ln -s real link
+| cd link; pwd | sed 's|.*/||'; cd ..
+| set -P
+| cd link; pwd | sed 's|.*/||'; cd ..
+| set +P
+== set: a bad letter is an error and the usage, and the shell goes on
+$ bash t.sh
+@ t.sh
+| set -i 2>/dev/null; echo "st=$?"
+| set -z 2>/dev/null; echo "st=$?"
+| echo after
+== SHELLOPTS and BASHOPTS
+$ bash t.sh
+@ t.sh
+| echo $SHELLOPTS
+| set -e -u -o pipefail
+| echo $SHELLOPTS
+| echo $BASHOPTS
+| shopt -s extglob nullglob
+| echo $BASHOPTS
+== $- in a script file and with -s/-c letters
+$ bash t.sh
+@ t.sh
+| set -ex
+| echo "$-" | tr -d 'c' 
+== PIPESTATUS
+$ bash t.sh
+@ t.sh
+| true | false | (exit 7)
+| echo "${PIPESTATUS[@]} ${#PIPESTATUS[@]}"
+| false
+| echo "${PIPESTATUS[@]}"
+| true
+| echo $PIPESTATUS
+| (exit 3) | true
+| echo "${PIPESTATUS[*]}"
+| echo x | cat > /dev/null; echo ${PIPESTATUS[@]}
+| set -o pipefail; false | true | true; echo "$? ${PIPESTATUS[@]}"
+== [bash] errexit: a command substitution in bash does not inherit set -e
+$ bash t.sh
+@ t.sh
+| set -e
+| echo $(false; echo inside) reached
+| x=$(false; echo inside2; true); echo "$x"
+| echo done
+== [sh] errexit: a command substitution in bash does not inherit set -e
+$ sh t.sh
+@ t.sh
+| set -e
+| echo $(false; echo inside) reached
+| x=$(false; echo inside2; true); echo "$x"
+| echo done
+== inherit_errexit makes a command substitution keep set -e
+$ bash t.sh
+@ t.sh
+| set -e
+| shopt -s inherit_errexit
+| x=$(false; echo inside); echo "[$x] notreached-unless-no"
+| echo notreached
+== ERR trap and set -e
+$ bash t.sh
+@ t.sh
+| set -e
+| trap 'echo "err $?"' ERR
+| false
+| echo notreached
+== [bash] the status of a redirection that fails, and `exec` with one
+$ bash t.sh
+@ t.sh
+| true < /nonexistent 2>/dev/null; echo "st=$?"
+| echo x > /nonexistent/d 2>/dev/null; echo "st=$?"
+| set -C; echo a > f; echo b > f 2>/dev/null; echo "st=$?"; set +C
+| echo hi >&9 2>/dev/null; echo "st=$?"
+| exec 3< /nonexistent 2>/dev/null
+| echo "still here: $?"
+== [sh] the status of a redirection that fails, and `exec` with one
+$ sh t.sh
+@ t.sh
+| true < /nonexistent 2>/dev/null; echo "st=$?"
+| echo x > /nonexistent/d 2>/dev/null; echo "st=$?"
+| set -C; echo a > f; echo b > f 2>/dev/null; echo "st=$?"; set +C
+| echo hi >&9 2>/dev/null; echo "st=$?"
+| exec 3< /nonexistent 2>/dev/null
+| echo "still here: $?"
+== [bash] return at the top of a script
+$ bash t.sh
+@ t.sh
+| echo a
+| return 3
+| echo b
+== [sh] return at the top of a script
+$ sh t.sh
+@ t.sh
+| echo a
+| return 3
+| echo b

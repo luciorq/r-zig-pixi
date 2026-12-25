@@ -1,0 +1,688 @@
+# reference: host
+== a hard link
+$ ln a b
+@ a
+| A
+= a
+= b
+
+== a symbolic link reads through
+$ ln -s a b
+@ a
+| A
+= b
+
+== a symbolic link to a missing target is made
+$ ln -s nowhere b
+
+== a symbolic link with a long target
+$ ln -s ../../../../../../../../../../../not/there b
+
+== a hard link to a missing target
+$ ln nope b
+=- b
+
+== the link exists
+$ ln a b
+@ a
+| A
+@ b
+| B
+= b
+
+== a symbolic link where one exists
+$ ln -s a b
+@ a
+| A
+@ b
+| B
+= b
+
+== -f replaces a file
+$ ln -f a b
+@ a
+| A
+@ b
+| B
+= b
+
+== -sf replaces a file
+$ ln -sf a b
+@ a
+| A
+@ b
+| B
+= b
+
+== -sf replaces a link
+$ ln -sf a b
+@ a
+| A
+@ t
+| T
+@l b -> t
+= b
+= t
+
+== -f on the same file
+$ ln -f a a
+@ a
+| A
+= a
+
+== -sf onto itself
+$ ln -sf a a
+@ a
+| A
+
+== -f with a directory in the way
+$ ln -sf a d
+@ a
+| A
+@d d
+= a
+
+== a link into a directory
+$ ln a d
+@ a
+| A
+@d d
+= d/a
+
+== a symbolic link into a directory
+$ ln -s a d
+@ a
+| A
+@d d
+
+== several into a directory
+$ ln a b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== several symbolic into a directory
+$ ln -s a b d
+@ a
+| A
+@ b
+| B
+@d d
+
+== several, the last is not a directory
+$ ln a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= c
+
+== -t DIR
+$ ln -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== -st DIR
+$ ln -st d a
+@ a
+| A
+@d d
+
+== -t with a file
+$ ln -t f a
+@ a
+| A
+@ f
+| F
+= f
+
+== -t with a missing directory
+$ ln -t nod a
+@ a
+| A
+
+== -T makes the link with that name
+$ ln -T a b
+@ a
+| A
+= b
+
+== -T onto a directory fails
+$ ln -T a d
+@ a
+| A
+@d d
+=- d/a
+
+== -sT onto a directory fails
+$ ln -sT a d
+@ a
+| A
+@d d
+
+== -T with three operands
+$ ln -T a b c
+?= 2
+@ a
+| A
+
+== -T with one operand
+$ ln -T a
+?= 2
+@ a
+| A
+
+== one operand: a link in the current directory
+$ ln d/a
+@ d/a
+| A
+= a
+
+== one operand with -s
+$ ln -s d/a
+@ d/a
+| A
+= a
+
+== one operand that is in the current directory
+$ ln a
+@ a
+| A
+= a
+
+== one operand and -s that is in the current directory
+$ ln -s a
+@ a
+| A
+= a
+
+== a directory as the target of a hard link
+$ ln d e
+@d d
+
+== a directory as the target of a symbolic link
+$ ln -s d e
+@d d
+@ d/f
+| F
+= e/f
+
+== a link to a directory: ln -s goes inside
+$ ln -s a dl
+@ a
+| A
+@d d
+@l dl -> d
+
+== a link to a directory with -n is replaced... no, it exists
+$ ln -sn a dl
+@ a
+| A
+@d d
+@l dl -> d
+
+== a link to a directory with -sfn is replaced
+$ ln -sfn a dl
+@ a
+| A
+@d d
+@l dl -> d
+= dl
+
+== a link to a directory with -sf goes inside
+$ ln -sf a dl
+@ a
+| A
+@d d
+@l dl -> d
+
+== the same name inside a directory
+$ ln -s a d
+@ a
+| A
+@ d/a
+| inner
+= d/a
+
+== -v hard
+$ ln -v a b
+@ a
+| A
+> 'b' => 'a'
+
+== -sv
+$ ln -sv a b
+@ a
+| A
+> 'b' -> 'a'
+
+== -sfv
+$ ln -sfv a b
+@ a
+| A
+@ b
+| B
+> 'b' -> 'a'
+
+== -sv into a directory
+$ ln -sv a b d
+@ a
+| A
+@ b
+| B
+@d d
+> 'd/a' -> 'a'
+> 'd/b' -> 'b'
+
+== -v with a failure
+$ ln -sv a b
+@ b
+| B
+= b
+
+== --symbolic
+$ ln --symbolic a b
+@ a
+| A
+= b
+
+== --force
+$ ln --force a b
+@ a
+| A
+@ b
+| B
+= b
+
+== --symbolic --force --verbose
+$ ln --symbolic --force --verbose a b
+@ a
+| A
+@ b
+| B
+> 'b' -> 'a'
+
+== --no-dereference
+$ ln -s --no-dereference a dl
+@ a
+| A
+@d d
+@l dl -> d
+
+== --target-directory
+$ ln --target-directory=d a
+@ a
+| A
+@d d
+= d/a
+
+== --no-target-directory
+$ ln --no-target-directory a b
+@ a
+| A
+= b
+
+== --relative
+$ ln -s --relative a b
+@ a
+| A
+= b
+
+== -i is accepted
+$ ln -i a b
+@ a
+| A
+= b
+
+== -L and -P are accepted
+$ ln -L a b
+@ a
+| A
+= b
+
+== -P
+$ ln -P a b
+@ a
+| A
+= b
+
+== -sr with a link in a directory
+$ ln -sr a d/b
+@ a
+| A
+@d d
+= d/b
+
+== -sr with the target in a directory
+$ ln -sr d/a b
+@ d/a
+| A
+= b
+
+== -sr between directories
+$ ln -sr x/a y/b
+@ x/a
+| A
+@d y
+= y/b
+
+== -sr with a missing target
+$ ln -sr nope b
+
+== -sr into a directory
+$ ln -sr a d
+@ a
+| A
+@d d
+= d/a
+
+== -sr with -t
+$ ln -sr -t d a
+@ a
+| A
+@d d
+= d/a
+
+== -r without -s
+$ ln -r a b
+?= 2
+@ a
+| A
+=- b
+
+== -sr in the same directory
+$ ln -sr x/a x/b
+@ x/a
+| A
+= x/b
+
+== -sr to a directory
+$ ln -sr x y
+@ x/f
+| F
+= y/f
+
+== -sr to the current directory
+$ ln -sr . dot
+
+== a name with spaces
+$ ln -s 'a b' 'c d'
+@ a b
+| A
+= c d
+
+== -- ends the options
+$ ln -s -- -a b
+@ -a
+| A
+= b
+
+== options after operands
+$ ln a b -s
+@ a
+| A
+= b
+
+== a hard link keeps a symbolic link as it is
+$ ln s b
+@ a
+| A
+@l s -> a
+= b
+
+== no operand
+$ ln
+?= 2
+
+== -s and no operand
+$ ln -s
+?= 2
+
+== -t and no operand
+$ ln -t d
+?= 2
+@d d
+
+== an unknown option
+$ ln -X a b
+?= 2
+@ a
+| A
+=- b
+
+== an unknown long option
+$ ln --nope a b
+?= 2
+@ a
+| A
+=- b
+
+== -b is not implemented
+$ ln -b a b
+?= 2
+@ a
+| A
+=- b
+
+== -S is not implemented
+$ ln -S .bak a b
+?= 2
+@ a
+| A
+=- b
+
+== -t and -T
+$ ln -t d -T a b
+?= 2
+@ a
+| A
+@d d
+
+== an empty target
+$ ln -s '' b
+
+== an empty link name
+$ ln -s a ''
+@ a
+| A
+
+== 2nd: -sr links by a relative path and works
+# second pass
+$ ln -sr a b
+@ a
+| A
+= b
+
+== 2nd: -sr into a directory
+$ ln -sr a d/b
+@ a
+| A
+@d d
+= d/b
+
+== 2nd: -sr into a directory from inside it
+$ ln -sr d/x d/y
+@d d
+@ d/x
+| X
+= d/y
+
+== 2nd: the link's directory is missing
+$ ln -s a b/c
+@ a
+| A
+
+== 2nd: a hard link into a directory
+$ ln a d
+@ a
+| A
+@d d
+= d/a
+
+== 2nd: -T onto a directory
+$ ln -T a d
+@ a
+| A
+@d d
+
+== 2nd: three names, the last is a file
+$ ln a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= c
+
+== 2nd: -t with two targets
+$ ln -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== 2nd: -st with a relative target made to work
+$ ln -st d ../a
+@ a
+| A
+@d d
+= d/a
+
+== 2nd: -- and a dash name
+$ ln -s -- -a b
+@ -a
+| dash
+
+== 2nd: an option after the operands
+$ ln a b -s
+@ a
+| A
+
+== 2nd: --target-directory=d
+$ ln --target-directory=d a
+@ a
+| A
+@d d
+= d/a
+
+== 2nd: an empty link name
+$ ln -s a ''
+@ a
+| A
+
+== 2nd: an empty target name
+$ ln '' b
+=- b
+
+== 2nd: -f replaces a file with a hard link
+$ ln -f a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -sf replaces a file with a link
+$ ln -sf a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -sn onto a link to a directory is an error
+$ ln -sn a l
+@ a
+| A
+@d d
+@l l -> d
+
+== 2nd: -snf onto a link to a directory replaces the link
+$ ln -snf a l
+@ a
+| A
+@d d
+@l l -> d
+= l
+
+== 2nd: -sf into a link to a directory puts the new link inside
+$ ln -sf ../a l
+@ a
+| A
+@d d
+@l l -> d
+= d/a
+
+== 2nd: -sfT replaces the link itself
+$ ln -sfT a l
+@ a
+| A
+@d d
+@l l -> d
+= l
+
+== 2nd: no operand
+$ ln
+?= 2
+
+== 2nd: -b is not implemented
+# hand: GNU ln -b makes a backup; this applet has no -b: usage error, status 2
+$ ln -b a b
+?= 2
+@ a
+| A
+? 2
+!
+=- b
+
+== 2nd: -v of a hard link
+# hand: GNU ln -v prints 'b' => 'a' for a hard link (uutils prints ->)
+$ ln -v a b
+@ a
+| A
+> 'b' => 'a'
+= b
+
+== 2nd: -sv
+$ ln -sv a b
+@ a
+| A
+
+== 2nd: a directory cannot be hard linked
+$ ln d e
+@d d
+
+== 2nd: a missing target for a hard link
+$ ln nosuch b
+=- b
+
+== 2nd: a missing target for a symbolic link is fine
+$ ln -s nosuch b
+
+== 2nd: one operand links into the current directory
+$ ln d/x
+@d d
+@ d/x
+| X
+= x
+
+== 2nd: -s with one operand
+$ ln -s d/x
+@d d
+@ d/x
+| X

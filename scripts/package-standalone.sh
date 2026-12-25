@@ -8,7 +8,7 @@
 #   base (default; pixi run package): the installed R tree in $PREFIX,
 #     the tree that ships (feat-no-host-paths PLAN.md, F1 and F1.7), as
 #     the base and one archive for each add-on of env.sh's $ADDONS
-#     (zigbuild/addons.tsv: graphics, translations, tcltk):
+#     (zigbuild/addons.tsv: graphics, translations, tcltk, openblas):
 #       dist/R-<ver>-<platform>.tar.gz          the base: the tree
 #                                               without the add-ons' files
 #       dist/R-<ver>-<platform>-<addon>.tar.gz  the add-on's files

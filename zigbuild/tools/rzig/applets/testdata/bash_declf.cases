@@ -1,0 +1,302 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# declare -f, declare -F, export -f and how bash writes a function (bash 5.3 is the reference; every case also runs under the name sh)
+
+== declare -f: a body of simple commands
+$ bash t.sh
+@ t.sh
+| f() { echo a; echo b; }; declare -f f
+> f () 
+> { 
+>     echo a;
+>     echo b
+> }
+
+== declare -f: if, for, while, case
+$ bash t.sh
+@ t.sh
+| f() { if true; then echo a; else echo b; fi; for i in 1 2; do echo $i; done; while false; do :; done; case $x in a) echo 1;; b|c) echo 2;; esac; }; declare -f f
+> f () 
+> { 
+>     if true; then
+>         echo a;
+>     else
+>         echo b;
+>     fi;
+>     for i in 1 2;
+>     do
+>         echo $i;
+>     done;
+>     while false; do
+>         :;
+>     done;
+>     case $x in 
+>         a)
+>             echo 1
+>         ;;
+>         b | c)
+>             echo 2
+>         ;;
+>     esac
+> }
+
+== declare -f: elif, until, for ((;;)), select
+$ bash t.sh
+@ t.sh
+| f() { if a; then b; elif c; then d; fi; until x; do y; done; for ((i=0;i<3;i++)); do echo $i; done; select s in a b; do echo $s; done; }; declare -f f
+> f () 
+> { 
+>     if a; then
+>         b;
+>     else
+>         if c; then
+>             d;
+>         fi;
+>     fi;
+>     until x; do
+>         y;
+>     done;
+>     for ((i=0; i<3; i++))
+>     do
+>         echo $i;
+>     done;
+>     select s in a b;
+>     do
+>         echo $s;
+>     done
+> }
+
+== declare -f: words, redirections and assignments
+$ bash t.sh
+@ t.sh
+| f() { echo "a b" 'c d' $x ${y:-z} "$(date)" `ls` $((1+2)) a\\ b >out 2>&1 <in; x=1 y=2 cmd; }; declare -f f
+> f () 
+> { 
+>     echo "a b" 'c d' $x ${y:-z} "$(date)" `ls` $((1+2)) a\\ b > out 2>&1 < in;
+>     x=1 y=2 cmd
+> }
+
+== declare -f: pipelines and lists
+$ bash t.sh
+@ t.sh
+| f() { a | b | c; ! a; a && b || c; a & b; ( a; b ); { a; b; }; time a; }; declare -f f
+> f () 
+> { 
+>     a | b | c;
+>     ! a;
+>     a && b || c;
+>     a & b;
+>     ( a;
+>     b );
+>     { 
+>         a;
+>         b
+>     };
+>     time a
+> }
+
+== declare -f: [[ ]], (( )), [ ], nested functions
+$ bash t.sh
+@ t.sh
+| f() { [[ -f x && $a == b* ]]; (( i++ )); [ x = y ]; function g { :; }; g() { :; }; }; declare -f f
+> f () 
+> { 
+>     [[ -f x && $a == b* ]];
+>     (( i++ ));
+>     [ x = y ];
+>     function g () 
+>     { 
+>         :
+>     };
+>     function g () 
+>     { 
+>         :
+>     }
+> }
+
+== declare -f: arrays and declarations
+$ bash t.sh
+@ t.sh
+| f() { x=(a b c); y[1]=z; z+=1; a=(["k"]=v); local q=1 r; export w=2; }; declare -f f
+> f () 
+> { 
+>     x=(a b c);
+>     y[1]=z;
+>     z+=1;
+>     a=(["k"]=v);
+>     local q=1 r;
+>     export w=2
+> }
+
+== declare -f: case terminators
+$ bash t.sh
+@ t.sh
+| f() { case $1 in a) ;; b) echo x;& c) echo y;;& esac; }; declare -f f
+> f () 
+> { 
+>     case $1 in 
+>         a)
+>
+>         ;;
+>         b)
+>             echo x
+>         ;&
+>         c)
+>             echo y
+>         ;;&
+>     esac
+> }
+
+== declare -f: parameter expansions
+$ bash t.sh
+@ t.sh
+| f() { echo ${a:-b} ${a:=c} ${a:?d} ${a:+e} ${#a} ${a%x} ${a%%x} ${a#x} ${a##x} ${a:1:2} ${a/x/y} ${a//x/y} ${a^^} ${a,,} ${!a} ${a[@]} ${#a[@]} ${a[1]} "$@" $* $1 $#; }; declare -f f
+> f () 
+> { 
+>     echo ${a:-b} ${a:=c} ${a:?d} ${a:+e} ${#a} ${a%x} ${a%%x} ${a#x} ${a##x} ${a:1:2} ${a/x/y} ${a//x/y} ${a^^} ${a,,} ${!a} ${a[@]} ${#a[@]} ${a[1]} "$@" $* $1 $#
+> }
+
+== declare -f: a here-document and a here-string
+$ bash t.sh
+@ t.sh
+| f() { cat <<XX
+| text $x
+| XX
+| cat <<< hi; echo; }; declare -f f
+> f () 
+> { 
+>     cat <<XX
+> text $x
+> XX
+>
+>     cat <<< hi;
+>     echo
+> }
+
+== declare -f: declare -f with no name lists every function sorted
+$ bash t.sh
+@ t.sh
+| z() { :; }; a() { :; }; m() { echo m; }; declare -f
+> a () 
+> { 
+>     :
+> }
+> m () 
+> { 
+>     echo m
+> }
+> z () 
+> { 
+>     :
+> }
+
+== declare -f: declare -F and declare -f of unknown names
+$ bash t.sh
+@ t.sh
+| b() { :; }; a() { :; }; declare -F; declare -F a nosuch; echo "st=$?"; declare -f nosuch; echo "st=$?"; declare -f a nosuch; echo "st=$?"
+> declare -f a
+> declare -f b
+> a
+> st=1
+> st=1
+> a () 
+> { 
+>     :
+> }
+> st=1
+
+== declare -f: declare -p -f and type
+$ bash t.sh
+@ t.sh
+| f() { echo a; }; declare -p -f f
+> f () 
+> { 
+>     echo a
+> }
+
+== declare -f: a comment and an empty function
+$ bash t.sh
+@ t.sh
+| f() { echo $BASH_COMMAND; echo hi # comment
+| }; declare -f f
+| g() { :; }; declare -f g
+> f () 
+> { 
+>     echo $BASH_COMMAND;
+>     echo hi
+> }
+> g () 
+> { 
+>     :
+> }
+
+== declare -f: a function in a function that calls itself
+$ bash t.sh
+@ t.sh
+| f() { g() { echo in-g; }; g; f2; }; f2() { f; }; declare -f f f2
+> f () 
+> { 
+>     function g () 
+>     { 
+>         echo in-g
+>     };
+>     g;
+>     f2
+> }
+> f2 () 
+> { 
+>     f
+> }
+
+== declare -f: quotes and escapes survive
+$ bash t.sh
+@ t.sh
+| f() { echo 'it'"'"'s' "a\\$b" \\$x "\\"" 'a"b'; }; declare -f f
+> f () 
+> { 
+>     echo 'it'"'"'s' "a\\$b" \\$x "\\"" 'a"b'
+> }
+
+== declare -f: redirections on compound commands
+$ bash t.sh
+@ t.sh
+| f() { { echo a; } > out; ( echo b ) 2>/dev/null; while read l; do echo $l; done < in; for i in 1; do echo $i; done > o2; }; declare -f f
+> f () 
+> { 
+>     { 
+>         echo a
+>     } > out;
+>     ( echo b ) 2> /dev/null;
+>     while read l; do
+>         echo $l;
+>     done < in;
+>     for i in 1;
+>     do
+>         echo $i;
+>     done > o2
+> }
+
+== export -f: a bash child sees the function
+$ bash t.sh
+@ t.sh
+| f() { echo "from f: $1"; }
+| export -f f
+| bash -c 'f child'
+| bash -c 'type -t f'
+| env | grep -a '^BASH_FUNC_f' | head -1 | sed 's/=.*//'
+| export -f nosuch 2>/dev/null; echo "st=$?"
+| g() { echo g; }; export -f g; export -nf g 2>/dev/null; bash -c 'type -t g' 2>&1 | head -1
+> from f: child
+> function
+> BASH_FUNC_f%%
+> st=1
+
+== declare -ft and +ft, declare -f -t NAME
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| declare -ft f; echo "st=$?"
+| declare +ft f; echo "st=$?"
+| declare -ft nosuch 2>/dev/null; echo "st=$?"
+> st=0
+> st=0
+> st=1

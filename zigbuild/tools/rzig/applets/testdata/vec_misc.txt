@@ -1,0 +1,2395 @@
+# vectors recorded from the build host's tools (see fsvec.zig); do not edit by hand except marked cases
+== mv f h
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	h
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	47
+T h	f	644	1	46
+T ld	l	-	1	64
+== mv f empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	empty
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T empty/f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	d
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/f	f	644	1	46
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	46
+T ld	l	-	1	64
+== mv d e
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d	e
+? 0
+O 
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv ld e
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+== mv ld/ e
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	ld/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d/s d/t
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d/s	d/t
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/t	d	755	1	
+T d/t/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d/a d/b
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d/a	d/b
+? 0
+O 
+T d	d	755	1	
+T d/b	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv f d/a
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	d/a
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	46
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d	empty
+? 0
+O 
+T empty	d	755	1	
+T empty/d	d	755	1	
+T empty/d/a	f	644	1	41
+T empty/d/l	l	-	1	61
+T empty/d/s	d	755	1	
+T empty/d/s/c	f	644	1	43
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d	d/s
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d d/s/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d	d/s/x
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv f nosuch/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	nosuch/x
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv nosuch x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	nosuch	x
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d/ e/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d/	e/
+? 0
+O 
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv f g f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	g	f
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv l x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	l	x
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv d/l d/m
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	d/l	d/m
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/m	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv f ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	f	ld
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/f	f	644	1	46
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv ld f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	ld	f
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	l	-	1	64
+T g	f	644	1	47
+== mv -n f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-n	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -f f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-f	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	46
+T ld	l	-	1	64
+== mv -T d empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-T	d	empty
+? 0
+O 
+T empty	d	755	1	
+T empty/a	f	644	1	41
+T empty/l	l	-	1	61
+T empty/s	d	755	1	
+T empty/s/c	f	644	1	43
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -T f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-T	f	d
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -T f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-T	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	46
+T ld	l	-	1	64
+== mv -t d f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-t	d	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/f	f	644	1	46
+T d/g	f	644	1	47
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T ld	l	-	1	64
+== mv -t empty f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-t	empty	f
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T empty/f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -u f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-u	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -v f h
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-v	f	h
+? 0
+O 72656e616d656420276627202d3e202768270a
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T g	f	644	1	47
+T h	f	644	1	46
+T ld	l	-	1	64
+== mv -v d e
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-v	d	e
+? 0
+O 72656e616d656420276427202d3e202765270a
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -nv f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-nv	f	g
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -vt empty f g
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-vt	empty	f	g
+? 0
+O 72656e616d656420276627202d3e2027656d7074792f66270a72656e616d656420276727202d3e2027656d7074792f67270a
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T empty/f	f	644	1	46
+T empty/g	f	644	1	47
+T ld	l	-	1	64
+== mv -T d e
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-T	d	e
+? 0
+O 
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv -T d/s e
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l ld d
++ f f F
++ d empty
++ f g G
+$ mv	-T	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T e	d	755	1	
+T e/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T g	f	644	1	47
+T ld	l	-	1	64
+== mv keeps mode and mtime
++ f a A
++ m a 0751
++ t a 1234
+$ mv	a	b
+? 0
+O 
+T b	f	751	1	41	1234
+== mv dir keeps modes
++ d d
++ m d 0750
++ f d/a A
++ m d/a 0640
+$ mv	d	e
+? 0
+O 
+T e	d	750	1	
+T e/a	f	640	1	41
+== mv hard links
++ f a A
++ h b a
+$ mv	a	c
+? 0
+O 
+T b	f	644	2	41
+T c	f	644	2	41
+== mv onto hard link
++ f a A
++ h b a
+$ mv	a	b
+? 1
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+== mv link onto its target
++ f a A
++ l l a
+$ mv	l	a
+? 1
+O 
+T a	f	644	1	41
+T l	l	-	1	61
+== mv to ro dir
++ f a A
++ d e
++ m e 0555
+$ mv	a	e
+? 1
+O 
+T a	f	644	1	41
+T e	d	555	1	
+== mv from ro dir
++ d e
++ f e/a A
++ m e 0555
+$ mv	e/a	b
+? 1
+O 
+T e	d	555	1	
+T e/a	f	644	1	41
+== mv over ro file
++ f a A
++ f b B
++ m b 0444
+$ mv	a	b
+? 0
+O 
+T b	f	644	1	41
+== mkdir a
++ d d
++ f f F
+$ mkdir	a
+? 0
+O 
+T a	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir a/b
++ d d
++ f f F
+$ mkdir	a/b
+? 1
+O 
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir a/b/c
++ d d
++ f f F
+$ mkdir	a/b/c
+? 1
+O 
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p a/b/c
++ d d
++ f f F
+$ mkdir	-p	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p a//b///c
++ d d
++ f f F
+$ mkdir	-p	a//b///c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p a/../b
++ d d
++ f f F
+$ mkdir	-p	a/../b
+? 0
+O 
+T a	d	755	1	
+T b	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p .
++ d d
++ f f F
+$ mkdir	-p	.
+? 0
+O 
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir a/
++ d d
++ f f F
+$ mkdir	a/
+? 0
+O 
+T a	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -v a
++ d d
++ f f F
+$ mkdir	-v	a
+? 0
+O 6d6b6469723a2063726561746564206469726563746f7279202761270a
+T a	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -pv a/b
++ d d
++ f f F
+$ mkdir	-pv	a/b
+? 0
+O 6d6b6469723a2063726561746564206469726563746f7279202761270a6d6b6469723a2063726561746564206469726563746f72792027612f62270a
+T a	d	755	1	
+T a/b	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir a b
++ d d
++ f f F
+$ mkdir	a	b
+? 0
+O 
+T a	d	755	1	
+T b	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p a/b a/c
++ d d
++ f f F
+$ mkdir	-p	a/b	a/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/c	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -m 750 a
++ d d
++ f f F
+$ mkdir	-m	750	a
+? 0
+O 
+T a	d	750	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -m 750 -p a/b
++ d d
++ f f F
+$ mkdir	-m	750	-p	a/b
+? 0
+O 
+T a	d	755	1	
+T a/b	d	750	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir a a
++ d d
++ f f F
+$ mkdir	a	a
+? 1
+O 
+T a	d	755	1	
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p d
++ d d
++ f f F
+$ mkdir	-p	d
+? 0
+O 
+T d	d	755	1	
+T f	f	644	1	46
+== mkdir -p d/e
++ d d
++ f f F
+$ mkdir	-p	d/e
+? 0
+O 
+T d	d	755	1	
+T d/e	d	755	1	
+T f	f	644	1	46
+== rmdir a
++ d a/b/c
++ d z
++ f f F
+$ rmdir	a
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir a/
++ d a/b/c
++ d z
++ f f F
+$ rmdir	a/
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -p a/b/c
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-p	a/b/c
+? 0
+O 
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -p a/b
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-p	a/b
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir a/b
++ d a/b/c
++ d z
++ f f F
+$ rmdir	a/b
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir a/b/c
++ d a/b/c
++ d z
++ f f F
+$ rmdir	a/b/c
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -v a/b/c
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-v	a/b/c
+? 0
+O 726d6469723a2072656d6f76696e67206469726563746f72792c2027612f622f63270a
+T a	d	755	1	
+T a/b	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -pv a/b/c
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-pv	a/b/c
+? 0
+O 726d6469723a2072656d6f76696e67206469726563746f72792c2027612f622f63270a726d6469723a2072656d6f76696e67206469726563746f72792c2027612f62270a726d6469723a2072656d6f76696e67206469726563746f72792c202761270a
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir --ignore-fail-on-non-empty a
++ d a/b/c
++ d z
++ f f F
+$ rmdir	--ignore-fail-on-non-empty	a
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -p --ignore-fail-on-non-empty a/b
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-p	--ignore-fail-on-non-empty	a/b
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir a z
++ d a/b/c
++ d z
++ f f F
+$ rmdir	a	z
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+== rmdir z
++ d a/b/c
++ d z
++ f f F
+$ rmdir	z
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+== rmdir f
++ d a/b/c
++ d z
++ f f F
+$ rmdir	f
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir a/b/c/
++ d a/b/c
++ d z
++ f f F
+$ rmdir	a/b/c/
+? 0
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -p a/b/c/
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-p	a/b/c/
+? 0
+O 
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -p x
++ d a/b/c
++ d z
++ f f F
+$ rmdir	-p	x
+? 1
+O 
+T a	d	755	1	
+T a/b	d	755	1	
+T a/b/c	d	755	1	
+T f	f	644	1	46
+T z	d	755	1	
+== rmdir -p stops at non-empty
++ d a/b/c
++ f a/f F
+$ rmdir	-p	a/b/c
+? 1
+O 
+T a	d	755	1	
+T a/f	f	644	1	46
+== rmdir -p stops at non-empty sibling
++ d a/b/c
++ d a/d
+$ rmdir	-p	a/b/c
+? 1
+O 
+T a	d	755	1	
+T a/d	d	755	1	
+== rmdir non-empty
++ d a
++ f a/f F
+$ rmdir	a
+? 1
+O 
+T a	d	755	1	
+T a/f	f	644	1	46
+== rmdir link
++ d a
++ l l a
+$ rmdir	l
+? 1
+O 
+T a	d	755	1	
+T l	l	-	1	61
+== rmdir link slash
++ d a
++ l l a
+$ rmdir	l/
+? 1
+O 
+T a	d	755	1	
+T l	l	-	1	61
+== ln a b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	b
+? 0
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s a b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	l	-	1	61
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sf a b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sf	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	l	-	1	61
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -f a b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-f	a	b
+? 0
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s a d/b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	d/b
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/b	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln a d
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	d
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s a d
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	d
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s d x
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	d	x
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+T x	l	-	1	64
+== ln -s ../a d/x
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	../a	d/x
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T d/x	l	-	1	2e2e2f61
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sr a d/x
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	a	d/x
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T d/x	l	-	1	2e2e2f61
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sr d/s/c l
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	d/s/c	l
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T l	l	-	1	642f732f63
+T ln	l	-	1	64
+== ln -sr a l2
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	a	l2
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T l2	l	-	1	61
+T ln	l	-	1	64
+== ln -sT a d
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sT	a	d
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -T a b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-T	a	b
+? 0
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sT a b
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sT	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	l	-	1	61
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -t d a
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-t	d	a
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -st d a
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-st	d	a
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sf a g
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sf	a	g
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	l	-	1	61
+T ln	l	-	1	64
+== ln -f a g
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-f	a	g
+? 0
+O 
+T a	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	2	41
+T ln	l	-	1	64
+== ln -s a g
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	g
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln a g
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	g
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sn a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sn	a	ln
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -snf a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-snf	a	ln
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	61
+== ln -sfn a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sfn	a	ln
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	61
+== ln -sf a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sf	a	ln
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sfT a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sfT	a	ln
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	61
+== ln -snfT a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-snfT	a	ln
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	61
+== ln -s f
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	f
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T f	l	-	1	66
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s a f
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	f
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T f	l	-	1	61
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln a d/s
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	d/s
+? 0
+O 
+T a	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/a	f	644	2	41
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s a d/s
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	d/s
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/a	l	-	1	61
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln a ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	ln
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sfv a g
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sfv	a	g
+? 0
+O 276727202d3e202761270a
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	l	-	1	61
+T ln	l	-	1	64
+== hand: ln -v a h (GNU prints => for a hard link)
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-v	a	h
+? 0
+O 276827203d3e202761270a
+T a	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T h	f	644	2	41
+T ln	l	-	1	64
+== ln -sv a h
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sv	a	h
+? 0
+O 276827202d3e202761270a
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T h	l	-	1	61
+T ln	l	-	1	64
+== ln a dd
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	dd
+? 0
+O 
+T a	f	644	2	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T dd/a	f	644	2	41
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s dd dd2
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	dd	dd2
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T dd2	l	-	1	6464
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s ln
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	ln
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln a b g
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	a	b	g
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -s a b d
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	a	b	d
+? 1
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/b	l	-	1	62
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sr dd/s x
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	dd/s	x
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+T x	l	-	1	64642f73
+== ln -sr dd/s dd/z
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	dd/s	dd/z
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T dd/z	l	-	1	73
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sr nosuch/x y
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	nosuch/x	y
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+T y	l	-	1	6e6f737563682f78
+== ln -sr a y
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	a	y
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+T y	l	-	1	61
+== ln -sr a dd/y
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	a	dd/y
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T dd/y	l	-	1	2e2e2f61
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sr dd dd/self
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	dd	dd/self
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T dd/self	l	-	1	2e
+T g	f	644	1	47
+T ln	l	-	1	64
+== ln -sr . q
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-sr	.	q
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+T q	l	-	1	2e
+== ln -s . q
++ f a A
++ d d
++ f d/a DA
++ d d/s
++ f d/s/c C
++ f g G
++ l ln d
++ d dd
+$ ln	-s	.	q
+? 0
+O 
+T a	f	644	1	41
+T d	d	755	1	
+T d/a	f	644	1	4441
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T dd	d	755	1	
+T g	f	644	1	47
+T ln	l	-	1	64
+T q	l	-	1	2e
+== ln dir hard
++ d d
+$ ln	d	e
+? 1
+O 
+T d	d	755	1	
+== ln hard link to link copies link
++ f a A
++ l l a
+$ ln	l	m
+? 0
+O 
+T a	f	644	1	41
+T l	l	-	1	61
+T m	l	-	1	61
+== ln -L hard link to link
++ f a A
++ l l a
+$ ln	-L	l	m
+? 0
+O 
+T a	f	644	2	41
+T l	l	-	1	61
+T m	f	644	2	41
+== ln -P hard link to link
++ f a A
++ l l a
+$ ln	-P	l	m
+? 0
+O 
+T a	f	644	1	41
+T l	l	-	1	61
+T m	l	-	1	61
+== ln missing
+$ ln	nosuch	b
+? 1
+O 
+== ln -s missing ok
+$ ln	-s	nosuch	b
+? 0
+O 
+T b	l	-	1	6e6f73756368
+== link a b
++ f a A
+$ link	a	b
+? 0
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+== link existing
++ f a A
++ f b B
+$ link	a	b
+? 1
+O 
+T a	f	644	1	41
+T b	f	644	1	42
+== link dir
++ d a
+$ link	a	b
+? 1
+O 
+T a	d	755	1	
+== link missing
+$ link	a	b
+? 1
+O 
+== unlink a
++ f a A
+$ unlink	a
+? 0
+O 
+== unlink dir
++ d a
+$ unlink	a
+? 1
+O 
+T a	d	755	1	
+== unlink link
++ f a A
++ l l a
+$ unlink	l
+? 0
+O 
+T a	f	644	1	41
+== unlink missing
+$ unlink	a
+? 1
+O 
+== touch new
+$ touch	a
+? 0
+O 
+T a	f	644	1	
+== touch -c new
+$ touch	-c	a
+? 0
+O 
+== touch -d epoch
++ f a A
+$ touch	-d	@0	a
+? 0
+O 
+T a	f	644	1	41	0
+== touch -d @123456789
++ f a A
+$ touch	-d	@123456789	a
+? 0
+O 
+T a	f	644	1	41	123456789
+== touch -t
++ f a A
+$ touch	-t	202401021504	a
+? 0
+O 
+T a	f	644	1	41	1704207840
+== touch -t with seconds
++ f a A
+$ touch	-t	202401021504.07	a
+? 0
+O 
+T a	f	644	1	41	1704207847
+== touch -d iso
++ f a A
+$ touch	-d	2020-02-29 12:34:56	a
+? 0
+O 
+T a	f	644	1	41	1582979696
+== touch -d iso T Z
++ f a A
+$ touch	-d	2020-02-29T12:34:56Z	a
+? 0
+O 
+T a	f	644	1	41	1582979696
+== touch -d date only
++ f a A
+$ touch	-d	2001-09-09	a
+? 0
+O 
+T a	f	644	1	41	999993600
+== touch -r
++ f a A
++ t a 4444
++ f b B
++ t b 9
+$ touch	-r	a	b
+? 0
+O 
+T a	f	644	1	41	4444
+T b	f	644	1	42	4444
+== touch -a only
++ f a A
++ t a 4444
+$ touch	-m	-d	@777	a
+? 0
+O 
+T a	f	644	1	41	777
+== touch several
++ f a A
+$ touch	-d	@50	a	b	c
+? 0
+O 
+T a	f	644	1	41	50
+T b	f	644	1		50
+T c	f	644	1		50
+== touch -c missing among
++ f a A
+$ touch	-c	-d	@50	a	b
+? 0
+O 
+T a	f	644	1	41	50
+== touch dir
++ d d
++ t d 5
+$ touch	-d	@999	d
+? 0
+O 
+T d	d	755	1	
+== touch link follows
++ f a A
++ t a 5
++ l l a
+$ touch	-d	@999	l
+? 0
+O 
+T a	f	644	1	41	999
+T l	l	-	1	61
+== touch -h link
++ f a A
++ t a 5
++ l l a
+$ touch	-h	-d	@999	l
+? 0
+O 
+T a	f	644	1	41	5
+T l	l	-	1	61

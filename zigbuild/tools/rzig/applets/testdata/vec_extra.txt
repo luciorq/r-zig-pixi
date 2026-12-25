@@ -1,0 +1,224 @@
+# vectors recorded from the build host's tools (see fsvec.zig); do not edit by hand except marked cases
+== chmod --reference of mode 0600 onto 0644
++ f r R
++ m r 0600
++ f x X
++ m x 0644
+$ chmod	--reference=r	x
+? 0
+O 
+T r	f	600	1	52
+T x	f	600	1	58
+== chmod --reference of mode 0755 onto 0600
++ f r R
++ m r 0755
++ f x X
++ m x 0600
+$ chmod	--reference=r	x
+? 0
+O 
+T r	f	755	1	52
+T x	f	755	1	58
+== chmod --reference of mode 4755 onto 0644
++ f r R
++ m r 4755
++ f x X
++ m x 0644
+$ chmod	--reference=r	x
+? 0
+O 
+T r	f	4755	1	52
+T x	f	4755	1	58
+== chmod --reference of mode 0000 onto 0755
++ f r R
++ m r 0000
++ f x X
++ m x 0755
+$ chmod	--reference=r	x
+? 0
+O 
+T r	f	0	1	
+T x	f	0	1	
+== chmod --reference of mode 2775 onto 0600
++ f r R
++ m r 2775
++ f x X
++ m x 0600
+$ chmod	--reference=r	x
+? 0
+O 
+T r	f	2775	1	52
+T x	f	2775	1	58
+== chmod --reference onto two files
++ f r R
++ m r 0640
++ f x X
++ f y Y
+$ chmod	--reference=r	x	y
+? 0
+O 
+T r	f	640	1	52
+T x	f	640	1	58
+T y	f	640	1	59
+== chmod --reference of a directory onto a file
++ d r
++ m r 0750
++ f x X
+$ chmod	--reference=r	x
+? 0
+O 
+T r	d	750	1	
+T x	f	750	1	58
+== chmod --reference onto a directory
++ f r R
++ m r 0640
++ d d
+$ chmod	--reference=r	d
+? 0
+O 
+T d	d	640	1	
+T r	f	640	1	52
+== chmod -R follows a command-line link to a directory
++ d d
++ f d/a A
++ l ld d
+$ chmod	-R	700	ld
+? 0
+O 
+T d	d	700	1	
+T d/a	f	700	1	41
+T ld	l	-	1	64
+== chmod -R does not follow links inside
++ d d
++ f d/a A
++ l d/l ../o
++ f o O
++ m o 0644
+$ chmod	-R	700	d
+? 0
+O 
+T d	d	700	1	
+T d/a	f	700	1	41
+T d/l	l	-	1	2e2e2f6f
+T o	f	644	1	4f
+== touch --time=atime
++ f a A
++ t a 100
+$ touch	--time=atime	-d	@500	a
+? 0
+O 
+T a	f	644	1	41	100
+== touch --time=access
++ f a A
++ t a 100
+$ touch	--time=access	-d	@500	a
+? 0
+O 
+T a	f	644	1	41	100
+== touch --time=mtime
++ f a A
++ t a 100
+$ touch	--time=mtime	-d	@500	a
+? 0
+O 
+T a	f	644	1	41	500
+== touch --time=modify
++ f a A
++ t a 100
+$ touch	--time=modify	-d	@500	a
+? 0
+O 
+T a	f	644	1	41	500
+== touch - is standard output
+$ touch	-
+? 0
+O 
+== ln -sr to a missing directory
++ d d
+$ ln	-sr	nosuch/x	d/y
+? 0
+O 
+T d	d	755	1	
+T d/y	l	-	1	2e2e2f6e6f737563682f78
+== ln -sr to a missing file below an existing directory
++ d d
++ d e
+$ ln	-sr	d/nosuch	e/y
+? 0
+O 
+T d	d	755	1	
+T e	d	755	1	
+T e/y	l	-	1	2e2e2f642f6e6f73756368
+== ln -sr with dot dot in the missing part
++ d d
+$ ln	-sr	nosuch/../d/z	y
+? 0
+O 
+T d	d	755	1	
+T y	l	-	1	642f7a
+== ln -sr link made in a subdirectory to a missing top name
++ d d
+$ ln	-sr	top	d/y
+? 0
+O 
+T d	d	755	1	
+T d/y	l	-	1	2e2e2f746f70
+== rmdir -p with dot inside
++ d a/b/c
+$ rmdir	-p	a/./b/c
+? 0
+O 
+== mv link onto its target
++ f a A
++ l l a
+$ mv	l	a
+? 1
+O 
+T a	f	644	1	41
+T l	l	-	1	61
+== mv link onto another link of the same file
++ f a A
++ l l a
++ l m a
+$ mv	l	m
+? 0
+O 
+T a	f	644	1	41
+T m	l	-	1	61
+== rm -f file with trailing slash
++ f a A
+$ rm	-f	a/
+? 0
+O 
+T a	f	644	1	41
+== rm -f link to a dir with trailing slash
++ d d
++ f d/a A
++ l l d
+$ rm	-f	l/
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T l	l	-	1	64
+== cp special file read
++ f b OLD
+$ cp	/dev/null	b
+? 0
+O 
+T b	f	644	1	
+== install -v over an existing file
++ f a A
++ f b B
+$ install	-v	a	b
+? 0
+O 72656d6f766564202762270a276127202d3e202762270a
+T a	f	644	1	41
+T b	f	755	1	41
+== install -v into a new file
++ f a A
+$ install	-v	a	b
+? 0
+O 276127202d3e202762270a
+T a	f	644	1	41
+T b	f	755	1	41

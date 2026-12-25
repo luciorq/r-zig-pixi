@@ -1,0 +1,18 @@
+
+== the last -s wins
+# hand: uutils refuses -s twice; GNU takes the last, as every option
+$ truncate -s 5 -s 2 f
+@ f
+| abcdef\c
+= f
+| ab\c
+
+== second pass: hexadecimal is not read
+# hand: GNU reads decimal digits only; uutils reads 0x10 as 16
+$ truncate -s 0x10 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c

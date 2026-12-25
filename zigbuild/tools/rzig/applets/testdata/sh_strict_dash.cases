@@ -1,0 +1,904 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# what dash does with the text bash adds, under RZIG_SH_STRICT=1 (one script a case; the reference is dash): the shell is dash and nothing else
+
+== strict dash 1: x=ab; echo ${x:0:1}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=ab; echo ${x:0:1}
+? 2
+!
+
+== strict dash 2: [[ a ]]; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| [[ a ]]; echo after
+> after
+!
+
+== strict dash 3: source /dev/null; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| source /dev/null; echo after
+> after
+!
+
+== strict dash 4: let 1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| let 1; echo after
+> after
+!
+
+== strict dash 5: shopt -s extglob; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| shopt -s extglob; echo after
+> after
+!
+
+== strict dash 6: declare x=1; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| declare x=1; echo after
+> after
+!
+
+== strict dash 7: echo $((i++)); echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((i++)); echo no
+? 2
+!
+
+== strict dash 8: echo $((2**3)); echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((2**3)); echo no
+? 2
+!
+
+== strict dash 9: echo $((1,2)); echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((1,2)); echo no
+? 2
+!
+
+== strict dash 10: (( 1 )); echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| (( 1 )); echo after
+> after
+!
+
+== strict dash 11: a=(1 2); echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a=(1 2); echo no
+? 2
+!
+
+== strict dash 12: function f { :; }; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f { :; }; echo no
+? 2
+!
+
+== strict dash 13: echo a |& cat
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a |& cat
+? 2
+!
+
+== strict dash 14: cat <<< x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| cat <<< x
+? 2
+!
+
+== strict dash 15: echo <(true)
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo <(true)
+? 2
+!
+
+== strict dash 16: echo $'a\tb'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $'a\\tb'
+> $a\tb
+
+== strict dash 17: echo {a,b}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo {a,b}
+> {a,b}
+
+== strict dash 18: case a in a) echo 1;& b) echo 2;; esac
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in a) echo 1;& b) echo 2;; esac
+? 2
+!
+
+== strict dash 19: x=1; x+=2; echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=1; x+=2; echo $x
+> 1
+!
+
+== strict dash 20: for ((i=0;i<2;i++)); do echo $i; done
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for ((i=0;i<2;i++)); do echo $i; done
+? 2
+!
+
+== strict dash 21: select x in a b; do break; done
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| select x in a b; do break; done
+? 2
+!
+
+== strict dash 22: echo ${!x}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${!x}
+? 2
+!
+
+== strict dash 23: echo ${x/a/b}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x/a/b}
+? 2
+!
+
+== strict dash 24: mapfile -t a </dev/null
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| mapfile -t a </dev/null
+? 127
+!
+
+== strict dash 25: pushd /
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| pushd /
+? 127
+!
+
+== strict dash 26: echo hello >&2 &> /dev/null
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo hello >&2 &> /dev/null
+!
+
+== strict dash 27: f() { local -a x; }; f; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local -a x; }; f; echo ok
+? 2
+!
+
+== strict dash 28: read -t 1 x </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read -t 1 x </dev/null; echo st=$?
+> st=2
+!
+
+== strict dash 29: trap 'echo e' ERR; false; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'echo e' ERR; false; echo after
+> after
+!
+
+== strict dash 30: set -o pipefail; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -o pipefail; echo st=$?
+> st=0
+
+== strict dash 31: umask -p
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| umask -p
+? 2
+!
+
+== strict dash 32: kill -n 0 $$; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| kill -n 0 $$; echo st=$?
+> st=2
+!
+
+== strict dash 33: exec -c true; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| exec -c true; echo st=$?
+? 127
+!
+
+== strict dash 34: type [[
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| type [[
+> [[: not found
+? 127
+
+== strict dash 35: echo $RANDOM$UID$BASHPID$OSTYPE x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $RANDOM$UID$BASHPID$OSTYPE x
+> x
+
+== strict dash 36: printf -v x '%s' a; echo $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf -v x '%s' a; echo $x
+>
+!
+
+== strict dash 37: printf '%q\n' 'a b'
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| printf '%q\\n' 'a b'
+? 2
+!
+
+== strict dash 38: echo "$BASH_VERSION"
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo "$BASH_VERSION"
+>
+
+== strict dash 39: echo ${x@Q}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x@Q}
+? 2
+!
+
+== strict dash 40: function f() { :; }; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| function f() { :; }; echo ok
+? 2
+!
+
+== strict dash 41: alias a=b; alias a
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| alias a=b; alias a
+> a='b'
+
+== strict dash 42: wait -n; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| wait -n; echo st=$?
+> st=2
+!
+
+== strict dash 43: f-g() { echo ok; }; f-g
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f-g() { echo ok; }; f-g
+? 2
+!
+
+== strict dash 44: 1f() { :; }; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| 1f() { :; }; echo ok
+? 2
+!
+
+== strict dash 45: coproc cat; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| coproc cat; echo ok
+> ok
+!
+
+== strict dash 46: exec {fd}>/dev/null; echo ok
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| exec {fd}>/dev/null; echo ok
+? 127
+!
+
+== strict dash 47: echo a;; echo b
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a;; echo b
+? 2
+!
+
+== strict dash 48: unset a[1]; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| unset a[1]; echo st=$?
+? 2
+!
+
+== strict dash 49: export -n x; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| export -n x; echo st=$?
+? 2
+!
+
+== strict dash 50: local x=1; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| local x=1; echo st=$?
+? 2
+!
+
+== strict dash 51: type [[ source; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| type [[ source; echo st=$?
+> [[: not found
+> source: not found
+> st=127
+
+== strict dash 52: command -v source let [[; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| command -v source let [[; echo st=$?
+> st=127
+
+== strict dash 53: command -V source; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| command -V source; echo st=$?
+> source: not found
+> st=127
+
+== strict dash 54: trap 'echo e' DEBUG; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'echo e' DEBUG; echo st=$?
+> st=1
+!
+
+== strict dash 55: trap 'echo e' RETURN; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'echo e' RETURN; echo st=$?
+> st=1
+!
+
+== strict dash 56: trap 'echo e' ERR EXIT; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| trap 'echo e' ERR EXIT; echo st=$?
+> st=1
+!
+
+== strict dash 57: set -o nosuchname; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -o nosuchname; echo after
+? 2
+!
+
+== strict dash 58: set -o errtrace; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -o errtrace; echo st=$?
+? 2
+!
+
+== strict dash 59: set -E; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -E; echo st=$?
+> st=0
+
+== strict dash 60: set -B; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -B; echo after
+? 2
+!
+
+== strict dash 61: set -T; echo after
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -T; echo after
+? 2
+!
+
+== strict dash 62: set +o noclobber -o allexport; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set +o noclobber -o allexport; echo st=$?
+> st=0
+
+== strict dash 63: exec -a x true; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| exec -a x true; echo st=$?
+? 127
+!
+
+== strict dash 64: read -a x </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read -a x </dev/null; echo st=$?
+> st=2
+!
+
+== strict dash 65: read -p x y </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read -p x y </dev/null; echo st=$?
+> st=1
+
+== strict dash 66: read -d : x </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read -d : x </dev/null; echo st=$?
+> st=2
+!
+
+== strict dash 67: read -r -s x </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| read -r -s x </dev/null; echo st=$?
+> st=2
+!
+
+== strict dash 68: hash -t echo; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| hash -t echo; echo st=$?
+> st=2
+!
+
+== strict dash 69: hash -r; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| hash -r; echo st=$?
+> st=0
+
+== strict dash 70: help; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| help; echo st=$?
+> st=127
+!
+
+== strict dash 71: history; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| history; echo st=$?
+> st=127
+!
+
+== strict dash 72: fc -l; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| fc -l; echo st=$?
+> st=127
+!
+
+== strict dash 73: caller; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| caller; echo st=$?
+> st=127
+!
+
+== strict dash 74: complete; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| complete; echo st=$?
+> st=127
+!
+
+== strict dash 75: compgen -A function; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| compgen -A function; echo st=$?
+> st=127
+!
+
+== strict dash 76: disown; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| disown; echo st=$?
+> st=127
+!
+
+== strict dash 77: suspend; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| suspend; echo st=$?
+> st=127
+!
+
+== strict dash 78: logout; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| logout; echo st=$?
+> st=127
+!
+
+== strict dash 79: bind; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| bind; echo st=$?
+> st=127
+!
+
+== strict dash 80: enable -n echo; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| enable -n echo; echo st=$?
+> st=127
+!
+
+== strict dash 81: dirs; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| dirs; echo st=$?
+> st=127
+!
+
+== strict dash 82: popd; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| popd; echo st=$?
+> st=127
+!
+
+== strict dash 83: typeset -i n=3; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| typeset -i n=3; echo st=$?
+> st=127
+!
+
+== strict dash 84: readarray x </dev/null; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| readarray x </dev/null; echo st=$?
+> st=127
+!
+
+== strict dash 85: a[0]=1; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| a[0]=1; echo st=$?
+> st=127
+!
+
+== strict dash 86: echo $((2#101)); echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((2#101)); echo no
+? 2
+!
+
+== strict dash 87: echo ${#x[@]}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${#x[@]}; echo no
+? 2
+!
+
+== strict dash 88: echo ${x[1]}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x[1]}; echo no
+? 2
+!
+
+== strict dash 89: echo ${x^^}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x^^}; echo no
+? 2
+!
+
+== strict dash 90: echo ${x,,}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${x,,}; echo no
+? 2
+!
+
+== strict dash 91: echo ${!x*}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${!x*}; echo no
+? 2
+!
+
+== strict dash 92: echo ${@:2}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${@:2}; echo no
+? 2
+!
+
+== strict dash 93: echo ${*:1:2}; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo ${*:1:2}; echo no
+? 2
+!
+
+== strict dash 94: set -- a b c; echo "${!1}"; echo no
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| set -- a b c; echo "${!1}"; echo no
+? 2
+!
+
+== strict dash 95: case a in a) echo 1;;& b) echo 2;; esac
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| case a in a) echo 1;;& b) echo 2;; esac
+? 2
+!
+
+== strict dash 96: echo hi &>/dev/null; wait; echo done
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo hi &>/dev/null; wait; echo done
+> hi
+> done
+
+== strict dash 97: echo $"a"
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $"a"
+> $a
+
+== strict dash 98: (( x = 1 )); echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| (( x = 1 )); echo st=$?
+> st=127
+!
+
+== strict dash 99: ((1+1)); echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| ((1+1)); echo st=$?
+> st=127
+!
+
+== strict dash 100: echo $(( (1+1) * 3 )) $((1 ? 2 : 3))
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $(( (1+1) * 3 )) $((1 ? 2 : 3))
+> 6 2
+
+== strict dash 101: echo a; echo b |& cat
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo a; echo b |& cat
+? 2
+!
+
+== strict dash 102: for i in a b; do echo $i; done; echo ${i:-none}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| for i in a b; do echo $i; done; echo ${i:-none}
+> a
+> b
+> b
+
+== strict dash 103: x=ab; echo ${x#a} ${x%b} ${x##*} ${x%%*} ${#x} ${y:-d} ${y:=e} $y ${y:+f} ${y:?g}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| x=ab; echo ${x#a} ${x%b} ${x##*} ${x%%*} ${#x} ${y:-d} ${y:=e} $y ${y:+f} ${y:?g}
+> b a 2 d e e f e
+
+== strict dash 104: unset -v x; unset -f f; unset x[1]; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| unset -v x; unset -f f; unset x[1]; echo st=$?
+? 2
+!
+
+== strict dash 105: echo $((x+=2)) $((x*=3)) $x
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $((x+=2)) $((x*=3)) $x
+> 2 6 6
+
+== strict dash 106: local; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| local; echo st=$?
+? 2
+!
+
+== strict dash 107: f() { local x=1 y; echo $x ${y-unset}; }; f
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| f() { local x=1 y; echo $x ${y-unset}; }; f
+> 1 unset
+
+== strict dash 108: alias ll='ls -l'; alias; alias ll; unalias ll; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| alias ll='ls -l'; alias; alias ll; unalias ll; echo st=$?
+> ll='ls -l'
+> ll='ls -l'
+> st=0
+
+== strict dash 109: getopts ab o -a; echo $o $OPTIND
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| getopts ab o -a; echo $o $OPTIND
+> a 2
+
+== strict dash 111: kill -s 0 $$; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| kill -s 0 $$; echo st=$?
+> st=0
+
+== strict dash 112: umask 022; umask; umask -S
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| umask 022; umask; umask -S
+> 0022
+> u=rwx,g=rx,o=rx
+
+== strict dash 113: wait 99999; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| wait 99999; echo st=$?
+> st=127
+
+== strict dash 114: jobs -l; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| jobs -l; echo st=$?
+> st=0
+
+== strict dash 115: cd -P / && pwd -P; cd -L /; echo st=$?
+$ sh t.sh
+% RZIG_SH_STRICT=1
+~ unix -- / is the root of the current drive on Windows (C:/ there), not a unix path
+@ t.sh
+| cd -P / && pwd -P; cd -L /; echo st=$?
+> /
+> st=0
+
+== strict dash 116: echo $0 $# ${#@}
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| echo $0 $# ${#@}
+> t.sh 0 0

@@ -1,0 +1,385 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# echo, the variables and arithmetic forms that differ by the name: bash's under "bash", dash's under "sh"
+
+== echo: escapes are bash's only with -e [bash]
+$ bash t.sh
+@ t.sh
+| echo 'a\\tb' | od -c | head -2
+| echo -e 'a\\tb' | od -c | head -2
+| echo -E 'a\\tb' | od -c | head -2
+| echo -n 'a\\tb' | od -c | head -2
+| echo -ne 'a\\tb\\n' | od -c | head -2
+| echo -en 'x\\cy' | od -c | head -2
+> 0000000   a   \\   t   b  \\n
+> 0000005
+> 0000000   a  \\t   b  \\n
+> 0000004
+> 0000000   a   \\   t   b  \\n
+> 0000005
+> 0000000   a   \\   t   b
+> 0000004
+> 0000000   a  \\t   b  \\n
+> 0000004
+> 0000000   x
+> 0000001
+
+== echo: escapes are bash's only with -e [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo 'a\\tb' | od -c | head -2
+| echo -e 'a\\tb' | od -c | head -2
+| echo -E 'a\\tb' | od -c | head -2
+| echo -n 'a\\tb' | od -c | head -2
+| echo -ne 'a\\tb\\n' | od -c | head -2
+| echo -en 'x\\cy' | od -c | head -2
+> 0000000   a  \\t   b  \\n
+> 0000004
+> 0000000   -   e       a  \\t   b  \\n
+> 0000007
+> 0000000   -   E       a  \\t   b  \\n
+> 0000007
+> 0000000   a  \\t   b
+> 0000003
+> 0000000   -   n   e       a  \\t   b  \\n  \\n
+> 0000011
+> 0000000   -   e   n       x
+> 0000005
+
+== echo: options [bash]
+$ bash t.sh
+@ t.sh
+| echo -n a; echo b
+| echo -n -n x; echo
+| echo -nn x; echo
+| echo -e a; echo -ea; echo -x; echo -- x; echo - n; echo -n; echo -nx
+| echo -neE a; echo
+| echo -Ee 'a\\nb'
+> ab
+> x
+> x
+> a
+> -ea
+> -x
+> -- x
+> - n
+> -nx
+> a
+> a
+> b
+
+== echo: options [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -n a; echo b
+| echo -n -n x; echo
+| echo -nn x; echo
+| echo -e a; echo -ea; echo -x; echo -- x; echo - n; echo -n; echo -nx
+| echo -neE a; echo
+| echo -Ee 'a\\nb'
+> ab
+> -n x
+> -nn x
+>
+> -e a
+> -ea
+> -x
+> -- x
+> - n
+> -nx
+> -neE a
+>
+> -Ee a
+> b
+
+== echo: the escapes of -e [bash]
+$ bash t.sh
+@ t.sh
+| echo -e '\\a\\b\\e\\E\\f\\v\\r' | od -c | head -3
+| echo -e '\\101 \\0101 \\x41 \\x4g \\x \\q \\\\' | od -c | head -3
+| echo -e 'a\\0b' | od -c | head -2
+| echo -e '\\0' '\\00' '\\000' '\\0000' | od -c | head -2
+| echo -e '\\u41 \\u00e9 \\U00000041' | od -c | head -3
+| echo -e 'x\\c' 'never'; echo after
+| echo -e 'a\\\\nb'
+> 0000000  \\a  \\b 033 033  \\f  \\v  \\r  \\n
+> 0000010
+> 0000000   \\   1   0   1       A       A     004   g       \\   x       \\
+> 0000020   q       \\  \\n
+> 0000024
+> 0000000   a  \\0   b  \\n
+> 0000004
+> 0000000  \\0      \\0      \\0      \\0  \\n
+> 0000010
+> 0000000   A       \\   u   0   0   E   9       A  \\n
+> 0000013
+> xafter
+> a\\nb
+
+== echo: the escapes of -e [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -e '\\a\\b\\e\\E\\f\\v\\r' | od -c | head -3
+| echo -e '\\101 \\0101 \\x41 \\x4g \\x \\q \\\\' | od -c | head -3
+| echo -e 'a\\0b' | od -c | head -2
+| echo -e '\\0' '\\00' '\\000' '\\0000' | od -c | head -2
+| echo -e '\\u41 \\u00e9 \\U00000041' | od -c | head -3
+| echo -e 'x\\c' 'never'; echo after
+| echo -e 'a\\\\nb'
+> 0000000   -   e      \\a  \\b 033   \\   E  \\f  \\v  \\r  \\n
+> 0000014
+> 0000000   -   e       A       A       \\   x   4   1       \\   x   4   g
+> 0000020       \\   x       \\   q       \\  \\n
+> 0000031
+> 0000000   -   e       a  \\0   b  \\n
+> 0000007
+> 0000000   -   e      \\0      \\0      \\0      \\0  \\n
+> 0000013
+> 0000000   -   e       \\   u   4   1       \\   u   0   0   e   9       \\
+> 0000020   U   0   0   0   0   0   0   4   1  \\n
+> 0000032
+> -e xafter
+> -e a\\nb
+
+== echo: arguments are joined by one space, quoting, empty arguments [bash]
+$ bash t.sh
+@ t.sh
+| echo a  b   c
+| echo "a  b" '' c
+| echo -e '' x
+| echo ''
+| echo
+| echo -n ''
+| echo -e
+> a b c
+> a  b  c
+>  x
+>
+>
+>
+
+== echo: arguments are joined by one space, quoting, empty arguments [sh]
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo a  b   c
+| echo "a  b" '' c
+| echo -e '' x
+| echo ''
+| echo
+| echo -n ''
+| echo -e
+> a b c
+> a  b  c
+> -e  x
+>
+>
+> -e
+
+== bash variables: BASH_VERSION and BASH_VERSINFO are set by bash only [bash]
+$ bash t.sh
+@ t.sh
+| echo ${BASH_VERSION+set} ${BASH_VERSINFO+set} ${BASH+set}
+| echo ${BASH_VERSION%%.*} ${BASH_VERSION#*.} | cut -d. -f1
+| echo "$BASH_VERSINFO"
+| case $BASH_VERSION in 5.3.*) echo five-three;; esac
+| [ -n "$BASH" ] && echo has-path
+> set set set
+> 5 3
+> 5
+> five-three
+> has-path
+
+== bash variables: BASH_VERSION and BASH_VERSINFO are set by bash only [sh]
+$ sh t.sh
+@ t.sh
+| echo ${BASH_VERSION+set} ${BASH_VERSINFO+set} ${BASH+set}
+| echo ${BASH_VERSION%%.*} ${BASH_VERSION#*.} | cut -d. -f1
+| echo "$BASH_VERSINFO"
+| case $BASH_VERSION in 5.3.*) echo five-three;; esac
+| [ -n "$BASH" ] && echo has-path
+>
+>
+>
+? 1
+
+== bash variables: from a script that is started by a "#!" line [bash]
+$ bash t.sh
+@x a.sh
+| #!/bin/bash
+| echo "a: ${BASH_VERSION%%.*} $0"
+@x b.sh
+| #!/usr/bin/env bash
+| echo "b: ${BASH_VERSION%%.*} $0"
+@x c.sh
+| #!/bin/sh
+| echo "c: [${BASH_VERSION%%.*}] $0"
+@x d.sh
+| #!/usr/bin/env sh
+| echo "d: [${BASH_VERSION%%.*}] $0"
+@x e.sh
+| echo "e: no interpreter"
+@ t.sh
+| ./a.sh; ./b.sh; ./c.sh; ./d.sh
+| bash ./c.sh; sh ./a.sh; bash ./e.sh; sh ./e.sh
+| bash -c 'echo "f: ${BASH_VERSION%%.*}"'; sh -c 'echo "g: [${BASH_VERSION%%.*}]"'
+> a: 5 ./a.sh
+> b: 5 ./b.sh
+> c: [] ./c.sh
+> d: [] ./d.sh
+> c: [5] ./c.sh
+> a:  ./a.sh
+> e: no interpreter
+> e: no interpreter
+> f: 5
+> g: []
+
+== bash variables: from a script that is started by a "#!" line [sh]
+$ sh t.sh
+@x a.sh
+| #!/bin/bash
+| echo "a: ${BASH_VERSION%%.*} $0"
+@x b.sh
+| #!/usr/bin/env bash
+| echo "b: ${BASH_VERSION%%.*} $0"
+@x c.sh
+| #!/bin/sh
+| echo "c: [${BASH_VERSION%%.*}] $0"
+@x d.sh
+| #!/usr/bin/env sh
+| echo "d: [${BASH_VERSION%%.*}] $0"
+@x e.sh
+| echo "e: no interpreter"
+@ t.sh
+| ./a.sh; ./b.sh; ./c.sh; ./d.sh
+| bash ./c.sh; sh ./a.sh; bash ./e.sh; sh ./e.sh
+| bash -c 'echo "f: ${BASH_VERSION%%.*}"'; sh -c 'echo "g: [${BASH_VERSION%%.*}]"'
+> a: 5 ./a.sh
+> b: 5 ./b.sh
+> c: [] ./c.sh
+> d: [] ./d.sh
+> c: [5] ./c.sh
+> a:  ./a.sh
+> e: no interpreter
+> e: no interpreter
+> f: 5
+> g: []
+
+== bash as a command inside a script [bash]
+$ bash t.sh
+@ t.sh
+| bash -c 'echo ${BASH_VERSION%%.*}'
+| sh -c 'echo "[${BASH_VERSION%%.*}]"'
+| echo 'echo "[${BASH_VERSION%%.*}]"' | bash
+| echo 'echo "[${BASH_VERSION%%.*}]"' | sh
+> 5
+> []
+> [5]
+> []
+
+== bash as a command inside a script [sh]
+$ sh t.sh
+@ t.sh
+| bash -c 'echo ${BASH_VERSION%%.*}'
+| sh -c 'echo "[${BASH_VERSION%%.*}]"'
+| echo 'echo "[${BASH_VERSION%%.*}]"' | bash
+| echo 'echo "[${BASH_VERSION%%.*}]"' | sh
+> 5
+> []
+> [5]
+> []
+
+== arithmetic: ++ and -- before a name are two signs under sh (dash reads them), bash's under bash [bash]
+$ bash t.sh
+@ t.sh
+| a=5; echo $((++a)) $a
+| a=5; echo $((--a)) $a
+| a=5; echo $((a++ + 1)) $a
+| a=5; echo $((a---1)) $a
+| a=5; echo $((a - -1)) $((a- -1)) $((- -a)) $((+a)) $((-a))
+> 6 6
+> 4 4
+> 6 6
+> 4 4
+> 6 6 5 5 -5
+
+== arithmetic: ++ and -- before a name are two signs under sh (dash reads them), bash's under bash [sh]
+$ sh t.sh
+@ t.sh
+| a=5; echo $((++a)) $a
+| a=5; echo $((--a)) $a
+| a=5; echo $((a++ + 1)) $a
+| a=5; echo $((a---1)) $a
+| a=5; echo $((a - -1)) $((a- -1)) $((- -a)) $((+a)) $((-a))
+> 5 5
+> 5 5
+> 6 5
+> 4 5
+> 6 6 5 5 -5
+
+== arithmetic: a-- followed by a number is an error in bash, a minus and a minus sign under sh [bash]
+$ bash t.sh
+@ t.sh
+| a=5; echo $((a--1)) $a
+? 1
+!
+
+== arithmetic: a-- followed by a number is an error in bash, a minus and a minus sign under sh [sh]
+$ sh t.sh
+@ t.sh
+| a=5; echo $((a--1)) $a
+> 6 5
+
+== arithmetic: a variable that holds text [bash]
+$ bash t.sh
+@ t.sh
+| e='1 + 2'; echo $((e)) 2>&1 | head -c 20
+| a=b; b=7; echo $((a)) 2>&1 | head -c 20
+| x=abc; echo $((x)) 2>&1 | head -c 20
+> 3
+> 7
+> 0
+
+== arithmetic: a variable that holds text [sh]
+$ sh t.sh
+@ t.sh
+| e='1 + 2'; echo $((e)) 2>&1 | head -c 20
+| a=b; b=7; echo $((a)) 2>&1 | head -c 20
+| x=abc; echo $((x)) 2>&1 | head -c 20
+!
+
+== arithmetic: (( )) is what dash reads when it can: a command in a subshell in a subshell [bash]
+$ bash t.sh
+@ t.sh
+| ((echo hi))
+| ((echo sub-a; echo sub-b)); echo $?
+| ((x=3)); echo "[$x]"
+| (( x=3 )) ; echo "[$x]"
+> 1
+> [3]
+> [3]
+!
+
+== arithmetic: (( )) is what dash reads when it can: a command in a subshell in a subshell [sh]
+$ sh t.sh
+@ t.sh
+| ((echo hi))
+| ((echo sub-a; echo sub-b)); echo $?
+| ((x=3)); echo "[$x]"
+| (( x=3 )) ; echo "[$x]"
+> hi
+> sub-a
+> sub-b
+> 0
+> []
+> []
+
+== bash variables: not set by the shell under sh
+$ sh t.sh
+@ t.sh
+| echo "[${RANDOM-}]" "[${BASHPID-}]" "[${SECONDS-}]" "[${HOSTNAME-}]" "[${OSTYPE-}]" "[${UID-}]" "[${EUID-}]" "[${LINENO-}]" "[${PPID-}]" | tr -d 0-9
+| echo "[${BASH_SOURCE-}]" "[${FUNCNAME-}]" "[${PIPESTATUS-}]" "[${MACHTYPE-}]" "[${HOSTTYPE-}]"
+> [] [] [] [] [] [] [] [] []
+> [] [] [] [] []

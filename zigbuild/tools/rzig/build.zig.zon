@@ -1,0 +1,16 @@
+.{
+    .name = .r_zig_rzig,
+    .version = "0.0.0",
+    .fingerprint = 0xcf68f16664ea8709,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // zig-toolchain-core, as the root build.zig.zon names it:
+        // rzig on its own (`zig build --build-file
+        // zigbuild/tools/rzig/build.zig`): the shared rules and the shims
+        .zig_toolchain_core = .{
+            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz",
+            .hash = "zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN",
+        },
+    },
+    .paths = .{""},
+}

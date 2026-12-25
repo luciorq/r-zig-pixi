@@ -1,0 +1,139 @@
+# reference: host
+== too few X
+$ mktemp abcXX
+== no X at all
+$ mktemp abc
+== an empty template
+$ mktemp ''
+== X's that are not in a run of three
+$ mktemp XXaXX
+== the X's must be the last run: one X after
+$ mktemp abcXXXdX
+== too few X with -d
+$ mktemp -d abcXX
+== too few X with -u
+$ mktemp -u abcXX
+== the default template in a missing TMPDIR
+$ mktemp
+% TMPDIR=/nonexistent-rzig-dir
+== the default template in a missing TMPDIR, quiet
+$ mktemp -q
+% TMPDIR=/nonexistent-rzig-dir
+== the default template in a missing TMPDIR, a directory
+$ mktemp -d
+% TMPDIR=/nonexistent-rzig-dir
+== a template in a missing directory
+$ mktemp nodir/abXXXXXX
+== a template in a missing directory, quiet
+$ mktemp -q nodir/abXXXXXX
+== a template in a missing directory, a directory wanted
+$ mktemp -d nodir/abXXXXXX
+== a template below a file
+$ mktemp f/abXXXXXX
+@ f
+| x
+== -p a missing directory
+$ mktemp -p nodir abXXXXXX
+== --tmpdir= a missing directory
+$ mktemp --tmpdir=nodir abXXXXXX
+== -p and an absolute template
+$ mktemp -p . /abcXXXXXX
+== --tmpdir= and an absolute template
+$ mktemp --tmpdir=. /abcXXXXXX
+== -t and a template with a slash
+$ mktemp -t a/bXXXXXX
+== -t and an absolute template
+$ mktemp -t /a/bXXXXXX
+== -t and no X
+$ mktemp -t foo
+== --suffix and a template that does not end in X
+$ mktemp --suffix=.txt abXXXX.
+== --suffix and a template with X in the middle only
+$ mktemp --suffix=.txt abXXXc
+== --suffix with a slash
+$ mktemp --suffix=a/b abXXX
+== --suffix and too few X
+$ mktemp --suffix=.txt abXX
+== --suffix needs an argument
+$ mktemp --suffix
+?= 2
+== two templates
+$ mktemp aXXX bXXX
+?= 2
+== two templates, one of them bad
+$ mktemp aXXX b
+?= 2
+== -p without an argument
+$ mktemp -p
+?= 2
+== an unknown option
+$ mktemp -Z aXXX
+?= 2
+== an unknown long option
+$ mktemp --bogus aXXX
+?= 2
+
+# second pass
+== too few X: two
+$ mktemp aXX
+== no X at all
+$ mktemp abc
+== the empty template
+$ mktemp ''
+== quiet: no message, status 1
+$ mktemp -q aXX
+== -u does not check the template away
+$ mktemp -u aXX
+== a template with a slash and -t
+$ mktemp -t a/bXXX
+== an absolute template with -p
+$ mktemp -p . /abs/aXXX
+== an absolute template with --tmpdir=
+$ mktemp --tmpdir=. /abs/aXXX
+== a suffix with a slash
+$ mktemp --suffix=a/b aXXX
+== a suffix with a template not ending in X
+$ mktemp --suffix=.x aXXX.y
+== -p to a missing directory
+$ mktemp -p nodir aXXX
+== -q -p to a missing directory
+$ mktemp -q -p nodir aXXX
+== a missing directory in the template
+$ mktemp nodir/aXXX
+== a missing directory in the template, -d
+$ mktemp -d nodir/aXXX
+== a missing directory in the template, -q
+$ mktemp -q nodir/aXXX
+== TMPDIR names a missing directory
+% TMPDIR=nodir
+$ mktemp
+== TMPDIR names a missing directory, with -t
+% TMPDIR=nodir
+$ mktemp -t aXXX
+== TMPDIR names a missing directory, with -d
+% TMPDIR=nodir
+$ mktemp -d
+== TMPDIR names a file
+% TMPDIR=afile
+$ mktemp
+@ afile
+== two templates
+$ mktemp aXXX bXXX
+?= 2
+== an unknown option
+$ mktemp -z
+?= 2
+== an unknown long option
+$ mktemp --foo
+?= 2
+== -p without its argument
+$ mktemp -p
+?= 2
+== --suffix without its argument
+$ mktemp --suffix
+?= 2
+== two Xs are too few, even with text after them
+$ mktemp aXXb
+== a name that exists is never the answer: the template is all X, in a directory with no room
+$ mktemp -p afile aXXX
+@ afile

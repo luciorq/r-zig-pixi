@@ -1,0 +1,5063 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== the current directory
+$ ls
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d
+> top
+> topdir
+
+== -1 is the default
+$ ls -1
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d
+> top
+> topdir
+
+== -a
+$ ls -a
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+> ..
+> .topdot
+> d
+> top
+> topdir
+
+== -A
+$ ls -A
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .topdot
+> d
+> top
+> topdir
+
+== -a in a subdirectory
+$ ls -a d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+> ..
+> .dot
+> .hid
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== a directory operand, byte order of names
+$ ls d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== -A in a directory
+$ ls -A d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .dot
+> .hid
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== --all
+$ ls --all d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+> ..
+> .y
+> x
+
+== --almost-all
+$ ls --almost-all d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .y
+> x
+
+== -d on a directory
+$ ls -d d
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d
+
+== -d with no operand
+$ ls -d
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+
+== -d on several
+$ ls -d d top topdir
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d
+> top
+> topdir
+
+== --directory
+$ ls --directory d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/sub
+
+== -d on a file
+$ ls -d top
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+
+== -d on a link to a directory
+$ ls -d d/lsub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/lsub
+
+== files, sorted by name
+$ ls d/b d/a d/B
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/B
+> d/a
+> d/b
+
+== a missing operand: status 2, the others listed
+$ ls d/b nope d/a
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/a
+> d/b
+? 2
+!
+
+== a missing operand alone
+$ ls nope
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+? 2
+!
+
+== an empty operand
+$ ls ""
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+? 2
+!
+
+== files first, then directories with headers
+$ ls d/sub top d topdir
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+>
+> d:
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/sub:
+> x
+>
+> topdir:
+> in
+
+== one directory and one file
+$ ls top topdir
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+>
+> topdir:
+> in
+
+== two directories
+$ ls topdir d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/sub:
+> x
+>
+> topdir:
+> in
+
+== -F
+$ ls -F d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run*
+> sp ace
+> sub/
+
+== -F on a file operand
+$ ls -F d/run d/lnk d/b
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/b
+> d/lnk@
+> d/run*
+
+== --classify
+$ ls --classify d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run*
+> sp ace
+> sub/
+
+== -p
+$ ls -p d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub/
+
+== -F then -p
+$ ls -F -p d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub/
+
+== -p then -F
+$ ls -p -F d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run*
+> sp ace
+> sub/
+
+== --file-type
+$ ls --file-type d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== --indicator-style=slash
+$ ls --indicator-style=slash d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub/
+
+== --indicator-style=classify
+$ ls --indicator-style=classify d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run*
+> sp ace
+> sub/
+
+== --indicator-style=file-type
+$ ls --indicator-style=file-type d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== --indicator-style=none
+$ ls -F --indicator-style=none d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== a link to a directory as an operand lists the directory
+$ ls d/lsub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== a link to a directory as an operand with -F is the link
+$ ls -F d/lsub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/lsub@
+
+== a link to a directory as an operand with -p lists
+$ ls -p d/lsub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== a link to a directory with a slash
+$ ls d/lsub/
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== a link to a file as an operand
+$ ls d/lnk
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/lnk
+
+== a dangling link as an operand
+$ ls d/dang
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/dang
+
+== -H follows an operand link
+$ ls -H d/lsub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -L follows links
+$ ls -L d/lsub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -L on a dangling link operand
+$ ls -L d/dang
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+? 2
+!
+
+== -R
+$ ls -R d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+
+== -R of files and directories
+$ ls -R topdir top
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+>
+> topdir:
+> in
+
+== -Rd
+$ ls -Rd d
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d
+
+== -aR
+$ ls -aR d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> .
+> ..
+> .dot
+> .hid
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/.hid:
+> .
+> ..
+>
+> d/Zdir:
+> .
+> ..
+>
+> d/sub:
+> .
+> ..
+> .y
+> x
+
+== -AR
+$ ls -AR d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> .dot
+> .hid
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/.hid:
+>
+> d/Zdir:
+>
+> d/sub:
+> .y
+> x
+
+== -R does not follow links
+$ ls -R d/lsub d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+>
+> d/lsub:
+> x
+
+== -R with a trailing slash
+$ ls -R d/
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/:
+> 10
+> 9
+> B
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+
+== -R and a missing operand
+$ ls -R nope d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/sub:
+> x
+? 2
+!
+
+== -r
+$ ls -r d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> sub
+> sp ace
+> run
+> lsub
+> lnk
+> dang
+> b
+> a
+> _u
+> Zdir
+> B
+> 9
+> 10
+
+== -R -r
+$ ls -R -r d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> sub
+> sp ace
+> run
+> lsub
+> lnk
+> dang
+> b
+> a
+> _u
+> Zdir
+> B
+> 9
+> 10
+>
+> d/sub:
+> x
+>
+> d/Zdir:
+
+== -rR
+$ ls -rR d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> sub
+> sp ace
+> run
+> lsub
+> lnk
+> dang
+> b
+> a
+> _u
+> Zdir
+> B
+> 9
+> 10
+>
+> d/sub:
+> x
+>
+> d/Zdir:
+
+== --reverse
+$ ls --reverse d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -r on operands
+$ ls -r top d/b d/a
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+> d/b
+> d/a
+
+== -S by size, ties by name
+$ ls -S s
+@ s/small
+| x\c
+@ s/big
+| xxxxxxxxxx\c
+@ s/mid
+| xxxxx\c
+@ s/mid2
+| yyyyy\c
+@ s/empty
+@ s/aaa
+> big
+> mid
+> mid2
+> small
+> aaa
+> empty
+
+== -Sr
+$ ls -Sr s
+@ s/small
+| x\c
+@ s/big
+| xxxxxxxxxx\c
+@ s/mid
+| xxxxx\c
+@ s/mid2
+| yyyyy\c
+@ s/empty
+@ s/aaa
+> empty
+> aaa
+> small
+> mid2
+> mid
+> big
+
+== --sort=size
+$ ls --sort=size s
+@ s/small
+| x\c
+@ s/big
+| xxxxxxxxxx\c
+@ s/mid
+| xxxxx\c
+@ s/mid2
+| yyyyy\c
+@ s/empty
+@ s/aaa
+> big
+> mid
+> mid2
+> small
+> aaa
+> empty
+
+== -S on operands
+$ ls -S s/small s/big s/mid
+@ s/small
+| x\c
+@ s/big
+| xxxxxxxxxx\c
+@ s/mid
+| xxxxx\c
+> s/big
+> s/mid
+> s/small
+
+== --sort=name
+$ ls --sort=name d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -U lists something
+$ ls -U top
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+
+== -X by extension
+$ ls -X e
+@ e/a.txt
+@ e/b.c
+@ e/c
+@ e/d.txt
+@ e/.h
+@ e/e.tar.gz
+@ e/f.c
+> c
+> b.c
+> f.c
+> e.tar.gz
+> a.txt
+> d.txt
+
+== --sort=extension
+$ ls --sort=extension e
+@ e/a.txt
+@ e/b.c
+@ e/c
+@ e/d.txt
+@ e/.h
+@ e/e.tar.gz
+@ e/f.c
+> c
+> b.c
+> f.c
+> e.tar.gz
+> a.txt
+> d.txt
+
+== -v version order
+$ ls -v v
+@ v/f1
+@ v/f10
+@ v/f9
+@ v/f2
+@ v/f20
+@ v/g
+@ v/f1a
+> f1
+> f1a
+> f2
+> f9
+> f10
+> f20
+> g
+
+== --sort=version
+$ ls --sort=version v
+@ v/f1
+@ v/f10
+@ v/f9
+@ v/f2
+@ v/f20
+@ v/g
+@ v/f1a
+> f1
+> f1a
+> f2
+> f9
+> f10
+> f20
+> g
+
+== -m
+$ ls -m d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -m of many names
+$ ls -m d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10, 9, B, Zdir, _u, a, b, dang, lnk, lsub, run, sp ace, sub
+
+== -m wraps at 80
+$ ls -m w
+@ w/file_number_01
+@ w/file_number_02
+@ w/file_number_03
+@ w/file_number_04
+@ w/file_number_05
+@ w/file_number_06
+@ w/file_number_07
+@ w/file_number_08
+@ w/file_number_09
+> file_number_01, file_number_02, file_number_03, file_number_04, file_number_05,
+> file_number_06, file_number_07, file_number_08, file_number_09
+
+== -m -w 30
+$ ls -m -w 30 w
+@ w/file_number_01
+@ w/file_number_02
+@ w/file_number_03
+@ w/file_number_04
+> file_number_01,
+> file_number_02,
+> file_number_03,
+> file_number_04
+
+== -m --width=30
+$ ls -m --width=30 w
+@ w/file_number_01
+@ w/file_number_02
+@ w/file_number_03
+@ w/file_number_04
+> file_number_01,
+> file_number_02,
+> file_number_03,
+> file_number_04
+
+== -m -w 0
+$ ls -m -w 0 w
+@ w/file_number_01
+@ w/file_number_02
+@ w/file_number_03
+@ w/file_number_04
+@ w/file_number_05
+@ w/file_number_06
+@ w/file_number_07
+@ w/file_number_08
+@ w/file_number_09
+@ w/file_number_10
+@ w/file_number_11
+> file_number_01, file_number_02, file_number_03, file_number_04, file_number_05, file_number_06, file_number_07, file_number_08, file_number_09, file_number_10, file_number_11
+
+== --format=commas
+$ ls --format=commas d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== --format=single-column
+$ ls --format=single-column d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -m then -1
+$ ls -m -1 d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -1 then -m
+$ ls -1 -m d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -s on empty files
+$ ls -s d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> total 0
+> 0 x
+
+== --color=never
+$ ls --color=never d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== --color=auto
+$ ls --color=auto d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -k
+$ ls -k d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== -h without -l
+$ ls -h d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> x
+
+== options after operands
+$ ls d/sub -a
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+> ..
+> .y
+> x
+
+== -- ends the options
+$ ls -- -x
+@ -x
+> -x
+
+== a name with a leading dash needs --
+$ ls -1 -- -x
+@d -x
+@ -x/y
+> y
+
+== -l is not deterministic; -l of an empty directory is only the total
+$ ls -l e
+@d e
+> total 0
+
+== an unknown long option
+$ ls --bogus
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+?= 2
+? 2
+!
+
+== --sort with a bad word
+$ ls --sort=bogus d/sub
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+?= 2
+? 2
+!
+
+== -w without a number
+$ ls -w
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+?= 2
+? 2
+!
+
+== -q hides control characters and non-ASCII bytes
+$ ls -q q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a?b
+> back\\slash
+> caf??
+> dq"x
+> plain
+> sp ace
+> tab?x
+
+== --hide-control-chars
+$ ls --hide-control-chars q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a?b
+> back\\slash
+> caf??
+> dq"x
+> plain
+> sp ace
+> tab?x
+
+== control characters are written as they are by default
+$ ls q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a\x01b
+> back\\slash
+> caf\xc3\xa9
+> dq"x
+> plain
+> sp ace
+> tab\tx
+
+== --show-control-chars
+$ ls -q --show-control-chars q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a\x01b
+> back\\slash
+> caf\xc3\xa9
+> dq"x
+> plain
+> sp ace
+> tab\tx
+
+== -b escapes
+$ ls -b q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a\\001b
+> back\\\\slash
+> caf\\303\\251
+> dq"x
+> plain
+> sp\\ ace
+> tab\\tx
+
+== --escape
+$ ls --escape q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a\\001b
+> back\\\\slash
+> caf\\303\\251
+> dq"x
+> plain
+> sp\\ ace
+> tab\\tx
+
+== -Q quotes
+$ ls -Q q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> "a\\001b"
+> "back\\\\slash"
+> "caf\\303\\251"
+> "dq\\"x"
+> "plain"
+> "sp ace"
+> "tab\\tx"
+
+== --quote-name
+$ ls --quote-name q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> "a\\001b"
+> "back\\\\slash"
+> "caf\\303\\251"
+> "dq\\"x"
+> "plain"
+> "sp ace"
+> "tab\\tx"
+
+== -N after -Q
+$ ls -Q -N q
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> a\x01b
+> back\\slash
+> caf\xc3\xa9
+> dq"x
+> plain
+> sp ace
+> tab\tx
+
+== -q on an operand
+$ ls -q q/ab q/tab	x
+@ q/ab
+@ q/plain
+@ q/café
+@ q/tab	x
+@ q/sp ace
+@ q/back\slash
+@ q/dq"x
+> q/a?b
+? 2
+!
+
+== an unknown option
+$ ls -y
+@ f
+?= 2
+? 2
+!
+
+== --group-directories-first
+$ ls --group-directories-first d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> Zdir
+> lsub
+> sub
+> 10
+> 9
+> B
+> _u
+> a
+> b
+> dang
+> lnk
+> run
+> sp ace
+
+== --group-directories-first with -r
+$ ls -r --group-directories-first d
+~ case-sensitive -- the fixture holds b and B, which one case-insensitive file system cannot
+@d d
+@ d/b
+@ d/B
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@x d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> sub
+> lsub
+> Zdir
+> sp ace
+> run
+> lnk
+> dang
+> b
+> a
+> _u
+> B
+> 9
+> 10
+
+== --group-directories-first with -S: sizes of files only
+$ ls -S --group-directories-first s
+@ s/small
+| x\c
+@ s/big
+| xxxxxxxxxx\c
+@d s/dir
+> dir
+> big
+> small
+
+== -w with a bad width is exit 2
+$ ls -w x
+?= 2
+? 2
+!
+
+== -w with a negative width is exit 2
+$ ls -w -5
+?= 2
+? 2
+!
+
+== -b and -q together: the escapes win
+$ ls -bq q
+@ q/tab	x
+@ q/a b
+> a\\ b
+> tab\\tx
+
+== -Q and -q together: the quotes win
+$ ls -Qq q
+@ q/tab	x
+@ q/a b
+> "a b"
+> "tab\\tx"
+
+== -q after -N hides control bytes
+$ ls -Nq q
+@ q/tab	x
+@ q/a b
+> a b
+> tab?x
+
+== -N alone leaves them
+$ ls -N q
+@ q/tab	x
+@ q/a b
+> a b
+> tab\tx
+
+== --show-control-chars after -q
+$ ls -q --show-control-chars q
+@ q/tab	x
+> tab\tx
+
+== -q then -b then --show-control-chars
+$ ls -qb --show-control-chars q
+@ q/tab	x
+@ q/a b
+> a\\ b
+> tab\\tx
+
+== version sort: digit runs as numbers
+$ ls -v v
+@ v/f1
+@ v/f10
+@ v/f2
+@ v/f9
+@ v/f01
+@ v/g1.5
+@ v/g1.10
+@ v/g1.9
+@ v/file
+@ v/Zed
+> Zed
+> f01
+> f1
+> f2
+> f9
+> f10
+> file
+> g1.5
+> g1.9
+> g1.10
+
+== version sort reversed
+$ ls -vr v
+@ v/f1
+@ v/f10
+@ v/f2
+@ v/f9
+@ v/g1.5
+@ v/g1.10
+@ v/Zed
+> g1.10
+> g1.5
+> f10
+> f9
+> f2
+> f1
+> Zed
+
+== version sort: hidden first, a tilde before everything
+$ ls -vA w
+@ w/.h2
+@ w/.h10
+@ w/~t
+@ w/a1
+@ w/a10
+@ w/a2
+@ w/B
+@ w/1
+@ w/10
+@ w/9
+> .h2
+> .h10
+> ~t
+> 1
+> 9
+> 10
+> B
+> a1
+> a2
+> a10
+
+== --sort=version -a puts . and .. first
+$ ls --sort=version -a w
+@ w/.h2
+@ w/a10
+@ w/a2
+> .
+> ..
+> .h2
+> a2
+> a10
+
+== version sort with suffixes
+$ ls -v s
+@ s/a.tar.gz
+@ s/a.txt
+@ s/a1.txt
+@ s/a10.txt
+@ s/a2.txt
+@ s/a
+@ s/a-1
+> a
+> a.tar.gz
+> a.txt
+> a1.txt
+> a2.txt
+> a10.txt
+> a-1
+
+== a link that leads nowhere is listed under -L without a message
+$ ls -L d
+@ d/x
+@l d/dang -> nowhere
+> dang
+> x
+
+== -Lm too
+$ ls -Lm d
+@ d/x
+@l d/dang -> nowhere
+> dang, x
+
+== -lL with a link that leads nowhere: question marks
+$ ls -lL d
+@l d/dang -> nowhere
+> total 0
+> l????????? ? ? ? ?            ? dang
+? 1
+!
+
+== -lLG and -lLo drop a column
+$ ls -lLo d
+@l d/dang -> nowhere
+> total 0
+> l????????? ? ? ?            ? dang
+? 1
+!
+
+== -Ls
+$ ls -Ls d
+@l d/dang -> nowhere
+> total 0
+> ? dang
+? 1
+!
+
+== -LF stays quiet
+$ ls -LF d
+@l d/dang -> nowhere
+@d d/sub
+> dang@
+> sub/
+
+== -lL on an operand that leads nowhere is status 2
+$ ls -lL dang
+@l dang -> nowhere
+? 2
+!
+
+== -RL on a link to the directory above: not listed twice
+$ ls -RL d
+@ d/f
+@l d/up -> .
+> d:
+> f
+> up
+? 2
+!
+
+== -R does not follow links
+$ ls -R d
+@ d/sub/f
+@l d/other -> sub
+@l d/up -> .
+> d:
+> other
+> sub
+> up
+>
+> d/sub:
+> f
+
+== -RF on links
+$ ls -RF d
+@ d/sub/f
+@l d/other -> sub
+> d:
+> other@
+> sub/
+>
+> d/sub:
+> f
+
+== operands after options
+$ ls a -1 b
+@ a
+@ b
+> a
+> b
+
+== the options end at --
+$ ls -- -1
+@ -1
+> -1
+
+== -- after options
+$ ls -a -- -x
+@ -x
+> -x
+
+== -d with a trailing slash keeps it
+$ ls -d sub/
+@d sub
+> sub/
+
+== -pd on a directory
+$ ls -pd sub
+@d sub
+> sub/
+
+== -F on a link to a directory is a link
+$ ls -F lnk
+@d sub
+@l lnk -> sub
+> lnk@
+
+== a plain link to a directory lists the directory
+$ ls lnk
+@ sub/x
+@l lnk -> sub
+> x
+
+== -d on a link to a directory names the link
+$ ls -d lnk
+@ sub/x
+@l lnk -> sub
+> lnk
+
+== -H follows operands only
+$ ls -H lnk
+@ sub/x
+@l lnk -> sub
+> x
+
+== the empty operand is an error
+$ ls ''
+?= 2
+? 2
+!
+
+== -m with width 1 puts each name on its own line
+$ ls -m -w 1 d
+@ d/aaa
+@ d/bbb
+@ d/ccc
+> aaa,
+> bbb,
+> ccc
+
+== -m with a width that fits two names
+$ ls -m -w 10 d
+@ d/aaa
+@ d/bbb
+@ d/ccc
+@ d/ddd
+> aaa, bbb,
+> ccc, ddd
+
+== -1 after -m wins
+$ ls -m -1 d
+@ d/a
+@ d/b
+> a
+> b
+
+== -m after -1 wins
+$ ls -1 -m d
+@ d/a
+@ d/b
+> a, b
+
+== -r with several file operands
+$ ls -r b a c
+@ a
+@ b
+@ c
+> c
+> b
+> a
+
+== -A -a: the last wins
+$ ls -A -a d
+@ d/.x
+@ d/y
+> .
+> ..
+> .x
+> y
+
+== -a -A: the last wins
+$ ls -a -A d
+@ d/.x
+@ d/y
+> .x
+> y
+
+== -R on an empty directory
+$ ls -R e
+@d e
+> e:
+
+== -R with hidden directories under -a
+$ ls -Ra d
+@ d/.h/f
+@ d/g
+> d:
+> .
+> ..
+> .h
+> g
+>
+> d/.h:
+> .
+> ..
+> f
+
+== -RA does not list the dot entries
+$ ls -RA d
+@ d/.h/f
+@ d/g
+> d:
+> .h
+> g
+>
+> d/.h:
+> f
+
+== several operands: files first, then the directories with headers
+$ ls d1 f d2 g
+@ d1/x
+@ d2/y
+@ f
+@ g
+> f
+> g
+>
+> d1:
+> x
+>
+> d2:
+> y
+
+== a missing operand among others: status 2, the rest listed
+$ ls nope f
+@ f
+> f
+? 2
+!
+
+== a directory and a missing one
+$ ls -R nope d
+@ d/x
+> d:
+> x
+? 2
+!
+
+== -s on an empty file
+$ ls -s f
+@ f
+> 0 f
+
+== -k with -s on an empty file
+$ ls -ks f
+@ f
+> 0 f
+
+== --time-style needs a known style
+$ ls --time-style=nonsense -l
+?= 2
+? 2
+!
+
+== --sort needs a known key
+$ ls --sort=nonsense
+?= 2
+? 2
+!
+
+== --format needs a known key
+$ ls --format=nonsense
+?= 2
+? 2
+!
+
+== --indicator-style needs a known style
+$ ls --indicator-style=nonsense
+?= 2
+? 2
+!
+
+== abbreviated long options
+$ ls --recurs --all e
+@d e
+> e:
+> .
+> ..
+
+== a long option with an argument missing
+$ ls --sort
+?= 2
+? 2
+!
+
+== -w without its argument
+$ ls -w
+?= 2
+? 2
+!
+
+== -X sorts by extension then name
+$ ls -X x
+@ x/b.c
+@ x/a.h
+@ x/c.c
+@ x/noext
+@ x/.hid
+@ x/d.tar.gz
+> noext
+> b.c
+> c.c
+> d.tar.gz
+> a.h
+
+== -XA
+$ ls -XA x
+@ x/b.c
+@ x/a.h
+@ x/c.c
+@ x/noext
+@ x/.hid
+@ x/d.tar.gz
+> .hid
+> noext
+> b.c
+> c.c
+> d.tar.gz
+> a.h
+
+== --group-directories-first and -a
+$ ls -a --group-directories-first d
+@ d/f
+@d d/dd
+@ d/.h
+> .
+> ..
+> dd
+> .h
+> f
+
+== ci: -a in a subdirectory
+$ ls -a d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+> ..
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== ci: a directory operand, byte order of names
+$ ls d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== ci: -A in a directory
+$ ls -A d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== ci: files first, then directories with headers
+$ ls d/sub top d topdir
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+>
+> d:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/sub:
+> x
+>
+> topdir:
+> in
+
+== ci: -F
+$ ls -F d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== ci: --classify
+$ ls --classify d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== ci: -p
+$ ls -p d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub/
+
+== ci: -F then -p
+$ ls -F -p d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub/
+
+== ci: -p then -F
+$ ls -p -F d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== ci: --file-type
+$ ls --file-type d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== ci: --indicator-style=slash
+$ ls --indicator-style=slash d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub/
+
+== ci: --indicator-style=classify
+$ ls --indicator-style=classify d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== ci: --indicator-style=file-type
+$ ls --indicator-style=file-type d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> dang@
+> lnk@
+> lsub@
+> run
+> sp ace
+> sub/
+
+== ci: --indicator-style=none
+$ ls -F --indicator-style=none d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+
+== ci: -R
+$ ls -R d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+
+== ci: -aR
+$ ls -aR d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> .
+> ..
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/.hid:
+> .
+> ..
+>
+> d/Zdir:
+> .
+> ..
+>
+> d/sub:
+> .
+> ..
+> .y
+> x
+
+== ci: -AR
+$ ls -AR d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/.hid:
+>
+> d/Zdir:
+>
+> d/sub:
+> .y
+> x
+
+== ci: -R does not follow links
+$ ls -R d/lsub d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+>
+> d/lsub:
+> x
+
+== ci: -R with a trailing slash
+$ ls -R d/
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> dang
+> lnk
+> lsub
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+
+== ci: -r
+$ ls -r d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> sub
+> sp ace
+> run
+> lsub
+> lnk
+> dang
+> b
+> a
+> _u
+> Zdir
+> 9
+> 10
+
+== ci: -R -r
+$ ls -R -r d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> sub
+> sp ace
+> run
+> lsub
+> lnk
+> dang
+> b
+> a
+> _u
+> Zdir
+> 9
+> 10
+>
+> d/sub:
+> x
+>
+> d/Zdir:
+
+== ci: -rR
+$ ls -rR d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> sub
+> sp ace
+> run
+> lsub
+> lnk
+> dang
+> b
+> a
+> _u
+> Zdir
+> 9
+> 10
+>
+> d/sub:
+> x
+>
+> d/Zdir:
+
+== ci: -m of many names
+$ ls -m d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10, 9, Zdir, _u, a, b, dang, lnk, lsub, run, sp ace, sub
+
+== ci: --group-directories-first
+$ ls --group-directories-first d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> Zdir
+> lsub
+> sub
+> 10
+> 9
+> _u
+> a
+> b
+> dang
+> lnk
+> run
+> sp ace
+
+== ci: --group-directories-first with -r
+$ ls -r --group-directories-first d
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@l d/lnk -> b
+@l d/dang -> nowhere
+@l d/lsub -> sub
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> sub
+> lsub
+> Zdir
+> sp ace
+> run
+> lnk
+> dang
+> b
+> a
+> _u
+> 9
+> 10
+
+== win: -a in a subdirectory
+$ ls -a d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .
+> ..
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+
+== win: a directory operand, byte order of names
+$ ls d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+
+== win: -A in a directory
+$ ls -A d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+
+== win: files first, then directories with headers
+$ ls d/sub top d topdir
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> top
+>
+> d:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+>
+> d/sub:
+> x
+>
+> topdir:
+> in
+
+== win: -F
+$ ls -F d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: --classify
+$ ls --classify d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: -p
+$ ls -p d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: -F then -p
+$ ls -F -p d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: -p then -F
+$ ls -p -F d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: --file-type
+$ ls --file-type d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: --indicator-style=slash
+$ ls --indicator-style=slash d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: --indicator-style=classify
+$ ls --indicator-style=classify d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: --indicator-style=file-type
+$ ls --indicator-style=file-type d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir/
+> _u
+> a
+> b
+> run
+> sp ace
+> sub/
+
+== win: --indicator-style=none
+$ ls -F --indicator-style=none d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+
+== win: -R
+$ ls -R d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+
+== win: -aR
+$ ls -aR d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> .
+> ..
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+>
+> d/.hid:
+> .
+> ..
+>
+> d/Zdir:
+> .
+> ..
+>
+> d/sub:
+> .
+> ..
+> .y
+> x
+
+== win: -AR
+$ ls -AR d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> .dot
+> .hid
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+>
+> d/.hid:
+>
+> d/Zdir:
+>
+> d/sub:
+> .y
+> x
+
+== win: -R does not follow links
+$ ls -R d/lsub d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+? 2
+!
+
+== win: -R with a trailing slash
+$ ls -R d/
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d/:
+> 10
+> 9
+> Zdir
+> _u
+> a
+> b
+> run
+> sp ace
+> sub
+>
+> d/Zdir:
+>
+> d/sub:
+> x
+
+== win: -r
+$ ls -r d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> sub
+> sp ace
+> run
+> b
+> a
+> _u
+> Zdir
+> 9
+> 10
+
+== win: -R -r
+$ ls -R -r d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> sub
+> sp ace
+> run
+> b
+> a
+> _u
+> Zdir
+> 9
+> 10
+>
+> d/sub:
+> x
+>
+> d/Zdir:
+
+== win: -rR
+$ ls -rR d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> d:
+> sub
+> sp ace
+> run
+> b
+> a
+> _u
+> Zdir
+> 9
+> 10
+>
+> d/sub:
+> x
+>
+> d/Zdir:
+
+== win: -m of many names
+$ ls -m d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> 10, 9, Zdir, _u, a, b, run, sp ace, sub
+
+== win: --group-directories-first
+$ ls --group-directories-first d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> Zdir
+> sub
+> 10
+> 9
+> _u
+> a
+> b
+> run
+> sp ace
+
+== win: --group-directories-first with -r
+$ ls -r --group-directories-first d
+~ windows -- the same case without a B (one file with b), without links, so the case-insensitive file system can run it
+@d d
+@ d/b
+@ d/a
+@ d/.dot
+@ d/_u
+@ d/10
+@ d/9
+@d d/Zdir
+@d d/.hid
+@ d/sub/x
+@ d/sub/.y
+@ d/sp ace
+@ d/run
+@ top
+@ .topdot
+@d topdir
+@ topdir/in
+> sub
+> Zdir
+> sp ace
+> run
+> b
+> a
+> _u
+> 9
+> 10
+
+
+== -C is not here
+# hand: the real ls has -C (columns); the applet does not, and says so with status 2
+$ ls -C d
+@d d
+@ d/x
+? 2
+!
+
+== -x is not here
+# hand: as above
+$ ls -x d
+@d d
+@ d/x
+? 2
+!
+
+== -I is not here
+# hand: as above
+$ ls -I x d
+@d d
+@ d/x
+? 2
+!
+
+== -Z is not here
+# hand: as above
+$ ls -Z d
+@d d
+@ d/x
+? 2
+!
+
+== --color without a value is not here
+# hand: --color alone means always, and nothing is coloured here
+$ ls --color d
+@d d
+@ d/x
+? 2
+!
+
+== --color=always is not here
+# hand: as above
+$ ls --color=always d
+@d d
+@ d/x
+? 2
+!
+
+== --time-style with a format is not here
+# hand: only full-iso, long-iso, iso and locale are
+$ ls -l --time-style=+%Y d
+@d d
+@ d/x
+? 2
+!
+
+== --quoting-style is not here
+# hand: -b, -Q and -N are
+$ ls --quoting-style=shell d
+@d d
+@ d/x
+? 2
+!
+
+== -T is not here
+# hand: no columns, no tab stops
+$ ls -T 4 d
+@d d
+@ d/x
+? 2
+!
+
+== -RL on a link to a sibling lists it again
+# hand: GNU's loop check is on the directories being listed (the parents), not on every directory seen; uutils refuses the sibling
+$ ls -RL d
+@ d/sub/f
+@l d/other -> sub
+> d:
+> other
+> sub
+>
+> d/other:
+> f
+>
+> d/sub:
+> f
+
+== -ap on a link to a directory shows ./ and ../
+# hand: uutils prints "." without the slash for the dot entry; POSIX and GNU put the slash on every directory
+$ ls -ap lnk
+@ sub/x
+@l lnk -> sub
+> ./
+> ../
+> x
+
+== -x is an option ls does not have here
+# hand: -x (columns across) is not here
+$ ls -x
+? 2
+!
+
+== -Lt on a link that leads nowhere: message, status 1
+# hand: -t needs the status of the target, GNU says so and exits 1 (uutils sorts one entry without looking)
+$ ls -Lt d
+@l d/dang -> nowhere
+> dang
+? 1
+!~ cannot access
+
+== -LS on a link that leads nowhere
+# hand: as above
+$ ls -LS d
+@l d/dang -> nowhere
+> dang
+? 1
+!~ cannot access
+
+== -Li on a link that leads nowhere: the inode is a question mark
+# hand: as above
+$ ls -Li d
+@l d/dang -> nowhere
+> ? dang
+? 1
+!~ cannot access
