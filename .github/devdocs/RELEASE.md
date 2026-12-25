@@ -174,6 +174,15 @@ excepted), and that every wheel says the same version.
    --system zig-pkg`) and never fetches it. `zig build --fork=<core
    checkout>` is for development only: no workflow, pixi task or recipe
    passes it.
+9. One install through an installed R on win-64 (the delta VM): a
+   conda env with the release's r-zig, r-zig-build-tools and
+   zig-cmake from the local channel, then
+   `install.packages("RcppParallel", type = "source")` and
+   `Sys.which("cmake")` under `R CMD`. stress.R reaches zig-libs
+   through `R_ZIG_EXTRA_ENV` and never sees an installed R's
+   `<env>/lib/R/../../zig-libs/<triple>/bin` PATH entry; patch 0033's
+   failure ("cmake was not found", build 19) showed only there
+   (just-works F116, build 20).
 
 ## Publish
 
