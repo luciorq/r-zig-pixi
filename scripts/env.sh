@@ -32,7 +32,8 @@ set -euo pipefail
 # once, in the child; the lines before `. env.sh` run twice, in the
 # watcher too (today only fetch-zig's `unset ZIG_BIN`): they must stay
 # idempotent, with no output, `cd`, `shift` or other effect. The child
-# has the stdio, the watcher /dev/null; INT and QUIT, which bash ignores
+# has the stdio, the watcher /dev/null (and, since build 20, copies of
+# the stdio for a rerun, below); INT and QUIT, which bash ignores
 # in an async child, are reset; HUP, INT and TERM sent to the watcher go
 # to the child. The child unsets _RZ_WATCH_CHILD, so a script it runs
 # gets a watcher of its own. <dir>/watch.<watcher pid>.log: a start line
@@ -60,6 +61,23 @@ set -euo pipefail
 # none of these records, the variable set or not: there the ERR trap's
 # handler ended bash with status 1 and an empty record (build 15's too;
 # omicron, b16 T4).
+#
+# And one rerun (build 20; F-R3-1b, runs 47158575322, 47158542943,
+# 47509672454, 50417057726): when the child ended with a nonzero status
+# and never reached its own end, the watcher starts the script once
+# more. "Never reached its own end": no child end line, so its EXIT
+# trap did not run; set -e, `exit N` and every message a script prints
+# before them run it, so a failure that printed its error is not run
+# again. What is left is a script ended from outside: on MSYS the "Done"
+# with no end line above (how=killed, RC-I33), elsewhere a signal such
+# as KILL. Not after a signal the watcher forwarded, nor a death by
+# HUP, INT, TERM (someone stopped it) or PIPE (its reader is gone: a
+# rerun would write to it again). The watcher keeps the caller's stdio
+# on fds of its own (10 and up), and the rerun's child gets them again;
+# on that stderr one line says that it is a rerun and why (on GitHub
+# also a ::warning:: annotation), and the record gets a "== watch
+# rerun" line. A second failure is the result, whatever it is. Like
+# the rest, on only with R_ZIG_ERRTRAP_DIR (the windows-11-arm legs).
 if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
   _rz_errtrap_dir="$R_ZIG_ERRTRAP_DIR"
   if command -v cygpath > /dev/null 2>&1; then
@@ -71,19 +89,38 @@ if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
   unset _RZ_WATCH_CHILD
   if [ -d "$_rz_errtrap_dir" ]; then
     # The watcher: never returns. Its globals: _rz_wf (the record),
-    # _rz_wchild (the child's pid), _rz_wsig (the forwarded signals).
+    # _rz_wchild (the child's pid), _rz_wsig (the forwarded signals),
+    # _rz_win, _rz_wout, _rz_werr (the caller's stdio), _rz_wclosed
+    # (those of fds 0-2 the caller had closed), _rz_wlc and _rz_wlcset
+    # (the caller's LC_ALL), for a rerun's child.
     _rz_watch() {
-      local x="" ts="" rc=0 n="" how=unknown line="" last="" ended=no
+      local x="" ts="" rc=0 n="" how=unknown line="" last="" ended=no try=1 msg=""
       local re='^\[[0-9]+\][-+ ]*[0-9]+ +(Done|Exit [0-9]+) '
       case $- in *x*) x=-x ;; esac
-      (
-        trap - INT QUIT
-        export _RZ_WATCH_CHILD=1
-        exec "$BASH" ${x:+"$x"} "$0" "$@"
-      ) 0<&0 &
-      _rz_wchild=$!
+      # the child: the script again, with the caller's stdio (a closed fd
+      # closed again; none of the watcher's own fds) and LC_ALL
+      _rz_wstart() {
+        # shellcheck disable=SC2030 # LC_ALL is the child's only
+        (
+          trap - INT QUIT
+          for n in $_rz_wclosed; do exec {n}>&-; done
+          if [ -n "$_rz_wlcset" ]; then LC_ALL="$_rz_wlc"; else unset LC_ALL; fi
+          export _RZ_WATCH_CHILD=1
+          exec "$BASH" ${x:+"$x"} "$0" "$@"
+        ) 0<&"$_rz_win" 1>&"$_rz_wout" 2>&"$_rz_werr" {_rz_win}<&- {_rz_wout}>&- {_rz_werr}>&- &
+        _rz_wchild=$!
+      }
+      # a closed fd (F72's closed stderr) cannot be copied: /dev/null in
+      # its place, and the child gets it closed
+      _rz_wclosed=""
+      if [ -e /dev/fd/0 ]; then exec {_rz_win}<&0; else exec {_rz_win}< /dev/null; _rz_wclosed+=" 0"; fi
+      if [ -e /dev/fd/1 ]; then exec {_rz_wout}>&1; else exec {_rz_wout}> /dev/null; _rz_wclosed+=" 1"; fi
+      if [ -e /dev/fd/2 ]; then exec {_rz_werr}>&2; else exec {_rz_werr}> /dev/null; _rz_wclosed+=" 2"; fi
       exec 0< /dev/null 1> /dev/null 2> /dev/null
       set +eu
+      # shellcheck disable=SC2031 # the watcher's LC_ALL, the caller's
+      _rz_wlc="${LC_ALL-}" _rz_wlcset="${LC_ALL+set}"
+      _rz_wstart "$@"
       LC_ALL=C
       _rz_wf="$_rz_errtrap_dir/watch.$$.log"
       _rz_wsig=""
@@ -101,35 +138,54 @@ if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
       trap '_rz_wfwd INT' INT
       trap '_rz_wfwd TERM' TERM
       trap 'jobs -l >> "$_rz_wf"' CHLD
-      # wait returns early (status > 128) for a forwarded signal: again
       while :; do
-        n="$_rz_wsig"
-        wait "$_rz_wchild"
-        rc=$?
-        [ "$rc" -gt 128 ] && [ "$_rz_wsig" != "$n" ] || break
-      done
-      # from this watcher's start line only: a pid used again (MSYS) appends
-      # to an earlier watcher's record
-      while IFS= read -r line; do
-        case $line in
-          "== watch start "*" watcher=$$ "*) last="" ended=no ;;
-          '['*) last="$line" ;;
-          '== child end'*) ended=yes ;;
+        # wait returns early (status > 128) for a forwarded signal: again
+        while :; do
+          n="$_rz_wsig"
+          wait "$_rz_wchild"
+          rc=$?
+          [ "$rc" -gt 128 ] && [ "$_rz_wsig" != "$n" ] || break
+        done
+        # from this watcher's start (or rerun) line only: a pid used again
+        # (MSYS) appends to an earlier watcher's record
+        how=unknown last="" ended=no
+        while IFS= read -r line; do
+          case $line in
+            "== watch start "*" watcher=$$ "* | "== watch rerun "*" watcher=$$ "*) last="" ended=no ;;
+            '['*) last="$line" ;;
+            '== child end'*) ended=yes ;;
+          esac
+        done < "$_rz_wf"
+        if [[ $last =~ $re ]]; then
+          how="exit"
+        elif [ -n "$last" ]; then
+          how=signal
+        fi
+        # MSYS: a child ended by TerminateProcess reads as "Done", status 0
+        # (b16 T4, delta VM); with no end line it did not end itself: 1
+        case ${OSTYPE-} in
+          msys* | cygwin*) [ "$how$rc$ended" != exit0no ] || { how=killed; rc=1; } ;;
         esac
-      done < "$_rz_wf"
-      if [[ $last =~ $re ]]; then
-        how="exit"
-      elif [ -n "$last" ]; then
-        how=signal
-      fi
-      # MSYS: a child ended by TerminateProcess reads as "Done", status 0
-      # (b16 T4, delta VM); with no end line it did not end itself: 1
-      case ${OSTYPE-} in
-        msys* | cygwin*) [ "$how$rc$ended" != exit0no ] || { how=killed; rc=1; } ;;
-      esac
+        # the rerun (build 20, F-R3-1b): once, for a child that never
+        # reached its own end, unless it was stopped or lost its reader
+        [ "$try" = 1 ] && [ "$rc" != 0 ] && [ "$ended" = no ] && [ -z "$_rz_wsig" ] || break
+        case $rc in 129 | 130 | 141 | 143) break ;; esac
+        try=2
+        TZ=UTC0 printf -v ts '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+        msg="env.sh: running $0 once more: it ended with status $rc ($how) before its own end (no EXIT trap ran, no message: the silent end of F-R3-1b); this is the rerun, and its status is the result"
+        # PIPE ignored here only: a dead stderr fails the write, not the watcher
+        (
+          trap '' PIPE
+          printf '%s\n' "$msg" >&"$_rz_werr"
+          [ "${GITHUB_ACTIONS-}" != true ] || printf '::warning title=env.sh rerun::%s\n' "$msg" >&"$_rz_werr"
+        ) 2> /dev/null || :
+        printf '== watch rerun %s watcher=%s after rc=%s how=%s epoch=%s\n' "$ts" "$$" "$rc" "$how" "${EPOCHREALTIME-}" >> "$_rz_wf"
+        _rz_wstart "$@"
+        printf 'child: %s\n' "$_rz_wchild" >> "$_rz_wf"
+      done
       TZ=UTC0 printf -v ts '%(%Y-%m-%dT%H:%M:%SZ)T' -1
       {
-        printf '== watch end %s rc=%s how=%s ended=%s forwarded=%s epoch=%s\n' "$ts" "$rc" "$how" "$ended" "${_rz_wsig:-none}" "${EPOCHREALTIME-}"
+        printf '== watch end %s rc=%s how=%s ended=%s forwarded=%s runs=%s epoch=%s\n' "$ts" "$rc" "$how" "$ended" "${_rz_wsig:-none}" "$try" "${EPOCHREALTIME-}"
         times
       } >> "$_rz_wf"
       # the end line for a watcher above, as when a child execs a script

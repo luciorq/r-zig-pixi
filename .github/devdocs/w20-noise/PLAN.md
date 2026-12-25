@@ -25,6 +25,8 @@ still lists as open, each with a change the user approved on
 | N-D2 | the limit | 2, or 5% of the run's targets rounded down when that is more; `--network-limit=N` sets it, 0 restores the old rule | one or two lost downloads in a leg of about 100 targets is runner noise (R6-N4: 1, 47158542943's macOS leg: 2); R6-N5's 13 DNS rows still fail |
 | N-D3 | exit codes | unchanged: 1 for a strict failure of any kind (a `(!)` row, network rows above the limit, the libs smoke), 2 the harness; the reasons go to stderr as `strict:` lines | stress.yaml reads only zero or not; a new code would change no caller |
 | N-D4 | report | `(net)` in the table where `(!)` was, "Unexpected (!)" counts the others, a "Network (net): N, --strict allows L" count on the Targets line, a table of its own under "Network failures after their tries", and report.json's `network` column | the brief (2026-12-24) asks for the network rows in a section of their own; the gate reads the table row by row |
+| N-D5 | which silent end env.sh reruns | the watcher's child with a nonzero status and no child end line (its EXIT trap never ran), first run only, no signal forwarded by the watcher, not a death by HUP, INT, TERM or PIPE | set -e, `exit N` and any message a script prints run the EXIT trap, so a failure that printed its error is never rerun; RC-I33's record (`rc=1 how=killed ended=no`) is the shape left |
+| N-D6 | rerun's stdio | the watcher keeps the caller's stdin, stdout and stderr on fds of its own (bash's `{var}`, 10 and up) and gives them to the rerun's child; a fd the caller had closed is closed again in the child | the watcher had sent its own to /dev/null; a rerun of `zig="$(pixi run fetch-zig)"` must write to the same pipe |
 
 ## Findings
 
@@ -33,6 +35,14 @@ still lists as open, each with a change the user approved on
   (stress/stress.R, write_report), so one lost download failed a
   strict leg (the noise table: 46824336896, 47328502384,
   47328506721, 47471312904, 47471315907).
+- F2 (V) the watcher records that cover F-R3-1: only RC-I33 has one,
+  `rc=1 how=killed ended=no` (runtime-capabilities IMPLEMENTATION.md),
+  a child that never ran its EXIT trap; the earlier three
+  (b15-release R6-N1, chore-release-15 F-R3-1, F-R3-1b) were before
+  the watcher.
+- F3 (V) with stderr closed, bash opens the script on fd 2 (`bash
+  x.sh 2>&-`: /proc/self/fd/2 is the script, plain bash too); env.sh's
+  child, before and after this change, the same.
 
 ## Tests
 
@@ -51,9 +61,22 @@ All on omega (linux-64), in a copy of this tree's tracked files.
   rzNetA`: exit 1; without `--strict`: exit 0; `--network-limit=abc`:
   stops with its message. report.json of the 4-row run: 4 rows
   `"network":true`, 1 false. `--help` prints the two options.
+- env.sh, fake tasks that source it with R_ZIG_ERRTRAP_DIR set (in
+  `pixi run --locked`): killed by KILL once, then fine: one rerun
+  line on stderr, exit 0; killed twice: the rerun line, exit 137,
+  2 runs; `false` after printing an error: no rerun, exit 1; `exit
+  3`: no rerun; TERM: no rerun, 143; its stdout reader gone: no
+  rerun, 141; a success: one run; stdout captured by `$(...)`: only
+  the second run's line in it; GITHUB_ACTIONS=true adds the
+  ::warning:: line; R_ZIG_ERRTRAP_DIR unset: no watcher, no rerun,
+  137. The records' end lines say runs=2 for the reruns.
+  shellcheck 0.11.0: the same findings as before the change (11
+  SC2034 for env.sh's exported names).
 
 ## Not tested
 
+- Windows: env.sh's MSYS shape (how=killed), where the silent ends
+  happened (windows-11-arm); no Windows host was used.
 - stress.yaml: no CI run; the workflow passes `--strict` and takes the
   default limit.
 - stress.R's `--conda` distribution: not run (the change is in the
