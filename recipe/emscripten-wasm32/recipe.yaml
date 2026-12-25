@@ -24,7 +24,7 @@
 # come from one build of R.
 context:
   version: "4.6.2"
-  build_number: 19
+  build_number: 20
 
 package:
   name: r-zig-base

@@ -542,7 +542,8 @@ build:
   # system's directory, so a certificate added with
   # update-ca-certificates is trusted (patch 0011; W18-MS-D8). Record:
   # .github/devdocs/wave18/PLAN.md.
-  # 18 → 19 (2026-12-17, build 19; not yet published): one R per
+  # 18 → 19 (2026-12-17, build 19; published 2026-12-22, build.yaml
+  # run 50922259226 on main e2ea61a): one R per
   # platform (runtime-capabilities RC-D4..D13). The build has no
   # variant: every subdir's R has the cairo devices with PNG, JPEG and
   # TIFF, Tcl/Tk, NLS, ICU, libdeflate, OpenMP and (unix) readline, and
@@ -560,8 +561,34 @@ build:
   # BLAS dispatcher takes an OpenBLAS beside libRblas when R_ZIG_BLAS is
   # unset (the file r-zig-openblas will bring). Record:
   # .github/devdocs/runtime-capabilities/.
-  number: 19
-  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_19`)
+  # 19 → 20 (2026-12-24, build 20; not yet published): flang-rt-zig and
+  # llvm-openmp 23.1.5 build 8 (no C++ static destructors on Apple, so R
+  # no longer crashes at exit after a Fortran package's dyn.unload),
+  # zig-openblas 1. rzig carries 82 POSIX applets written in Zig (sh,
+  # awk, sed, grep, find, diff, coreutils); on Windows the build tools'
+  # usr/bin has rzig as sh and bash and its launcher under the other
+  # applet names; busybox-w32 keeps only tar, gzip, xz, unzip and patch
+  # (make is GNU make, cygpath r-zig's own). zig-toolchain-core is named
+  # by url and hash (v0.6.1), not vendored: both recipes take the
+  # sha256-checked tarball into zig-pkg/<hash> and their builds run with
+  # --system zig-pkg, so they never fetch; `zig build --fork=<core
+  # checkout>` builds with a local core. busybox's host programs build
+  # for linux-musl. On linux and macOS R CMD finds rzig as curl, which
+  # refuses a prebuilt library's URL while a package installs (ND-D10),
+  # and the <name>-config shims come before a host's, falling through to
+  # it when zig-libs lacks the module (macOS's xml2-config). stress.R
+  # --strict tolerates a few network rows, env.sh reruns a script ended
+  # from outside once, and patch 0031 makes reg-tests-1c's timing check
+  # robust to Windows' timer; Windows R finds a program behind a ".." in
+  # PATH (patch 0033: zig-cmake's cmake for RcppParallel); on Windows
+  # rzig's applets wait on an asynchronous pipe (Git bash's | tee)
+  # instead of panicking, and sh gives `prog > f 2>&1` one file object,
+  # so R's parallel installs keep their logs. Records:
+  # .github/devdocs/feat-applets/, .github/devdocs/no-downloads/
+  # (ND-D10), .github/devdocs/w20-noise/; the url+hash core has none
+  # (build.zig.zon's comments).
+  number: 20
+  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_20`)
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
@@ -981,7 +1008,7 @@ outputs:
         # 2026-12-18, runtime-capabilities RC-I27). A written spec and no
         # pin_subpackage: r-zig-slim pins r-zig-base, and two exact pins
         # each way are a cycle.
-        - r-zig-slim ==${{ version }} *_19
+        - r-zig-slim ==${{ version }} *_20
     tests:
       # The base alone, in a truly isolated env (no dev pixi env masking a
       # gap): test-base.R, on every OS. Numerics (LAPACK solve and qr, BLAS
