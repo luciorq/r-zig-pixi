@@ -252,8 +252,9 @@ hermetic = "bash scripts/hermetic-check.sh"
 # rzig, the compilers in R_HOME/bin/toolchain (zigbuild/tools/rzig/): its
 # unit tests here and those of other tools of the build (fetch, the
 # patcher, vendor, census, the config contract and more; test.sh's
-# header lists them), a check that the four build.zig.zon files and
-# recipe/recipe.yaml name the same zig-toolchain-core release (then `zig
+# header lists them), a check that the four build.zig.zon files,
+# recipe/recipe.yaml and recipe/emscripten-wasm32/recipe.yaml name the
+# same zig-toolchain-core release (then `zig
 # build --fetch` into zig-pkg/), and on linux check-test.sh (`rzig build`
 # end to end) and link-objects-test.sh (Windows links of CFG code with
 # rzig's link objects). Needs no R build. With an

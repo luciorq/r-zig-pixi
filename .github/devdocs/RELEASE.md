@@ -156,9 +156,11 @@ excepted), and that every wheel says the same version.
 8. zig-toolchain-core is a release, by url and hash. The four
    `build.zig.zon` files (the root's, `zigbuild/toolchain`,
    `zigbuild/tools/rzig`, `zigbuild/conda`) name the same one, and
-   `recipe/recipe.yaml`'s source of it has that url, the tarball's
+   the sources of it in `recipe/recipe.yaml` and
+   `recipe/emscripten-wasm32/recipe.yaml` have that url, the tarball's
    sha256 and the directory `zig-pkg/<hash>`. `pixi run rzig-test`
-   checks the url, the hash and the directory. The recipe's build takes
+   checks both recipes' url, hash, directory and `--system zig-pkg`.
+   The recipes' builds take
    core from there (`zig build conda --cache-dir build/zig-cache/conda
    --system zig-pkg`) and never fetches it. `zig build --fork=<core
    checkout>` is for development only: no workflow, pixi task or recipe

@@ -41,9 +41,10 @@ platform and the build number.
   name by url and hash. To build with a local checkout, pass
   `--fork=<core checkout>` to `zig build` or to `scripts/zig-build.sh`
   (README, "A local zig-toolchain-core"). r-zig takes a change to core
-  as a new release: the manifests and `recipe/recipe.yaml` move to its
-  url, hash and sha256 together. `pixi run rzig-test` checks that they
-  name the same url and hash.
+  as a new release: the manifests, `recipe/recipe.yaml` and
+  `recipe/emscripten-wasm32/recipe.yaml` move to its url, hash and
+  sha256 together. `pixi run rzig-test` checks that they name the same
+  url and hash.
 - **Both zigs:** a change must work with conda-forge's zig and with
   upstream zig (PyPI's `ziglang`). The README's "Build with upstream
   zig" section says how to run the second.

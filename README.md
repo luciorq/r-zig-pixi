@@ -918,10 +918,10 @@ pass `--fork`:
 pixi run build -- --fork=/path/to/zig-toolchain-core
 ```
 
-`scripts/zig-build.sh` passes the option to R's build and to the build
-that writes the tree's source and licence records. The fetch step that
-runs first (`zig build fetch -Dfetch-only`) does not get the option and
-takes the release. `pixi run toolchain` takes the option the same way:
+`scripts/zig-build.sh` passes the option to every zig build it runs: the
+fetch step that runs first (`zig build fetch -Dfetch-only`), R's build,
+and the build that writes the tree's source and licence records.
+`pixi run toolchain` takes the option the same way:
 its arguments go to `zig build`. The build of `recipe/recipe.yaml`
 fetches nothing: the same tarball is one of the recipe's sources, checked by
 sha256 and unpacked into `zig-pkg/<hash>/`, and the recipe's script
@@ -940,7 +940,8 @@ its link object (linux `dso_fini.o`, win-64 `cfguard.o`, win-arm64
 `libstdcxx-shim/`, rzig's two shim headers for libstdc++
 (`.github/devdocs/CXX-STDLIB.md`), and `cxx_libcxx.o`, the marker rzig
 adds to C++ links with zig's libc++. On linux and macOS it also has
-`rcmd/patch`, rzig as patch, on `R CMD`'s PATH only.
+`rcmd/patch` and `rcmd/curl`, rzig as patch and as curl, on `R CMD`'s
+PATH only.
 
 `toolchain` installs the toolchain groups' files into
 `dist/toolchain/R-<ver>-zig/`. It copies flang, the OpenMP headers and
@@ -1397,8 +1398,8 @@ beside it:
   Makeconf names, and the objects rzig adds to links (linux
   `dso_fini.o` and `cxx_libcxx.o`, win-64 `cfguard.o`, win-arm64
   `clear_cache.o`), plus on linux `libstdcxx-shim/` (two headers
-  libstdc++ needs with zig) and on linux and macOS `rcmd/patch` (rzig
-  as patch, on `R CMD`'s `PATH` only).
+  libstdc++ needs with zig) and on linux and macOS `rcmd/patch` and
+  `rcmd/curl` (rzig as patch and as curl, on `R CMD`'s `PATH` only).
 - **The add-ons**, four per platform:
   `R-<ver>-<platform>-graphics.tar.gz`, `-translations.tar.gz`,
   `-tcltk.tar.gz` and `-openblas.tar.gz` (`.zip` on Windows). Each

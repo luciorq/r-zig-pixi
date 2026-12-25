@@ -57,6 +57,7 @@ which are history.
 | Directory | Topic |
 | --- | --- |
 | `feat-applets/` | rzig's applets: 82 POSIX tools in Zig (sh, awk, sed, grep, find, diff and the coreutils that configure scripts and make recipes run), MIT, in `zigbuild/tools/rzig/applets/`, each tested against reference tools on linux, macOS and Windows with both zigs (AP-D1 to AP-D14, AP-F1 to AP-F14). The record is the branch's state of 2026-12-21, files only. Build 20 adds the swap: on Windows rzig is `sh.exe` and `bash.exe` in `usr/bin` and the launcher starts the other 80 names; busybox-w32 stays for tar, gzip, gunzip, zcat, uncompress, xz, unzip and patch; linux and macOS keep the host's `/bin/sh` and POSIX tools |
+| `w20-noise/` | Three hosted-CI noise sources (approved 2026-12-24): `stress.R --strict` fails on network rows only above a limit (2, or 5% of targets; `--network-limit=N`, 0 restores the old rule; `(net)` rows and their own report section), `scripts/env.sh`'s watcher reruns a script once after a silent end from outside (F-R3-1b), and patch 0031 makes reg-tests-1c's str() timing check robust to Windows' 15.625 ms timer ticks (N-D1 to N-D8) |
 
 Build 20 also takes zig-toolchain-core as a release that `build.zig.zon`
 names by url and hash. The vendored copy (`zigbuild/vendor/`) is gone.

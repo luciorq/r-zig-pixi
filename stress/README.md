@@ -28,7 +28,7 @@ The groups follow the brief:
 
 | group | what it tests | rows |
 |---|---|---|
-| g3 | C libraries from the env (rzig's `-I`/`-L` rule) | curl, openssl, xml2, gert, units, systemfonts, textshaping, ragg, jpeg, magick, hdf5r, ncdf4, gsl, Rmpfr, RPostgres, ssh, redux, tfevents, float, RDieHarder, RPostgreSQL, RMariaDB, RMySQL, RCurl, rsvg, cartogramR |
+| g3 | C libraries from the env (rzig's `-I`/`-L` rule) | curl, openssl, xml2, gert, units, systemfonts, textshaping, ragg, jpeg, magick, hdf5r, ncdf4, gsl, Rmpfr, RPostgres, ssh, redux, tfevents, float, RDieHarder, RPostgreSQL, RMariaDB, RMySQL, RCurl, rsvg, av, odbc, opencv, redland, RQuantLib, jqr (macOS), cartogramR |
 | g4 | own build systems and bundled code | nloptr, s2, igraph, stringi, stringi:bundled, qs2, fst, unrtf, geos, Rhdf5lib, Rsamtools, maps, zigcmake (Windows) |
 | g5 | code from another language's toolchain, linked by rzig ("Rust and Go" below) | gifski, clarabel, polyglotSQL, tok (linux, macOS), cgo; with rustup's Rust (`--rust`, Windows on ARM, the b15-langs probe): rxtpl, svtpl, gifski:rustup, tok:rustup |
 | g2 | C++ across a library boundary (the C++ ABI risk) | lwgeom, sf, terra, gdalraster, RcppParallel, RcppParallel:system-tbb, protolite, bigrquerystorage, RProtoBuf, arrow, arrow:source, V8, cxxmix (last) |
@@ -85,7 +85,7 @@ both rows expect ok on every OS,
 as regression guards. A `--conda=universe` leg on macOS against r-zig
 4.6.2 `_15` or older (flang-zig build 0) still fails them.
 `cxxmix` (b15-stress ST7), the last row, has no code: its smoke loads
-into one R process those of the 26 C++, Rust and Go packages that
+into one R process those of the C++, Rust and Go packages that
 packages.tsv tags `cxx` (stress.R passes their names to the smoke as
 STRESS_CXX_PKGS; backlog N15-12) that the run installed,
 not every C++ package of the run (not DESeq2, StanHeaders or fst, for
@@ -186,7 +186,8 @@ Useful options (`--help` lists them all):
   a strict leg that built everything else.
 - `--network-limit=N`: the network rows `--strict` tolerates. The
   default is 2, or 5% of the run's targets rounded down when that is
-  more (a full packages.tsv leg of about 100 targets: 5); 0 makes every
+  more (a full packages.tsv leg has 68 to 75 targets, so 3; 5 takes
+  100 targets); 0 makes every
   network row fail the run, as before build 20. report.md's "Targets"
   line gives the count and the limit, and report.json a `network`
   column.
