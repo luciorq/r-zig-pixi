@@ -244,9 +244,12 @@ Findings (each seen in the logs named):
   libc++) end the R process at load: R CMD INSTALL's load test says
   only `ERROR: loading failed`, `library(units)` exits 139, while
   `dyn.load()` of units.dll works. With Rcpp installed from source the
-  same units installs and loads (`1000 [m]`). Not a G36 matter (the
-  peer's build-19 run used a binary Rcpp zip and units loaded there);
-  the test below builds Rcpp from source. Logs: `w21vm/out/vm-dbg*.log`.
+  same units installs and loads (`1000 [m]`). Not a G36 matter; the
+  test below builds Rcpp from source. Logs: `w21vm/out/vm-dbg*.log`.
+  Cause, build 19, options and patch 0034: section "F-W2: CRAN's
+  binary Rcpp under zig's libc++" below (the peer's build-19 run,
+  where units loaded beside a binary Rcpp zip, is not reproduced
+  there: build 19 crashes the same way).
 - **Makevars.site (downloads.zig `windowsSite`)**: those blocks read
   only pkg-config (`--exists`, `--cflags`, `--static --libs`), never
   `R_TOOLS_SOFT`, and Windows' Rcmd_environ already puts the cache's
@@ -359,3 +362,106 @@ Logs on gamma in the session's `w21vm/` (`out/`, `out1/`, `out2/`).
 - **Release wiring**: the manifests are committed and checked by
   rzig-test; regenerating them is a manual step after a relock
   (RELEASE.md, Before 3), not a workflow job.
+
+## F-W2: CRAN's binary Rcpp under zig's libc++ (2026-12-25)
+
+The question: why does units, built here, end R at load beside CRAN's
+Windows binary of Rcpp; is it build 19 too; what does a user get by
+default; what to do. Measured on delta's win2025 in two takes (35 min of
+VM time): take 1 the published build 19 (r-zig and r-zig-toolchain
+4.6.2 `_19` from universe, zig-udunits2 `zig_64e1c67_3`), take 2 the
+build-21 tree with patch 0034 (refs/rz/fw2-rcpp-warning, b21k-win-2 plus
+the patch). Each R call is a fresh `Rscript --vanilla`; scripts and logs
+on gamma in `fw2/` (`probe.sh`, `out1/` build 19, `out2/` build 21).
+CRAN's files: Rcpp 1.1.2 (zip built 2026-12-17 by gcc 14.3.0), units
+1.1-2, plyr 1.8.9, RcppRoll 0.4.0, RcppArmadillo 15.8.1-1.
+
+Findings (V: seen in the logs named; I: inferred):
+
+- **F-W2.1 V cause.** The Rcpp headers a package compiles fetch Rcpp.dll's
+  C callables with `R_GetCCallable("Rcpp", ...)`
+  (inst/include/Rcpp/routines.h). One of them, `::demangle`, takes and
+  returns a `std::string`; CRAN's Rcpp.dll exports it as
+  `_Z8demangleRKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE`
+  (libstdc++'s string, RVA 0x1b70), a package built here passes and
+  expects libc++'s. `exception_to_condition_template`
+  (Rcpp/exceptions.h:347) calls it for every C++ exception that reaches
+  END_RCPP: Rcpp::stop, Rcpp's not_compatible, any std::exception. The
+  tiny package `fw2tiny` (LinkingTo: Rcpp, one export per path), built
+  here against the binary Rcpp (build 21; build 19's copy did not
+  compile, see Tests): `ok()`, `catch_inside()`
+  (an exception thrown and caught inside its own DLL) and `rcout()` work;
+  `call_demangle("i")` alone, with no exception, ends R; `throw_std`,
+  `throw_stop` and `not_compat(new.env())` end R. Against Rcpp built
+  here all seven work (`demangle: int`, each error caught as an R
+  error). So C++ exceptions themselves work in zig's libc++; the
+  crossing of a std::string into the gcc-built DLL does not.
+- **F-W2.2 V the crash.** An access violation: bash reports
+  "Segmentation fault", status 139; R prints nothing (no "caught
+  segfault", no traceback); the Application log has no usable event
+  1000 for these processes. units' load: its .onLoad's
+  `ud_is_parseable("B")` is `try(R_ut_parse("B"))`, an Rcpp::stop that
+  units expects to catch as an R error (udunits 2.2.28's database has no
+  "B": with Rcpp built here, `parse B: an R error`). Calling units.dll's
+  routines by hand beside the binary Rcpp: `_units_ud_init` ok,
+  `_units_R_ut_parse("m")` ok, `"B"` ends R.
+- **F-W2.3 V scope, packages built here against the binary Rcpp** (both
+  builds): units ends R at load (R CMD INSTALL: `ERROR: loading
+  failed`), plyr loads and works (`split_indices`) and ends R at a
+  failed conversion (`split_indices(new.env(), 2L)`), a cppFunction
+  with `depends = "RcppArmadillo"` against CRAN's binary RcppArmadillo
+  and Rcpp returns `f(1:2) = 3` and ends R at its `Rcpp::stop`. The same
+  three against Rcpp built here: every error is an R error. RcppRoll
+  0.4.0 no longer links to Rcpp (no `Rcpp/include` in its compile line)
+  and works either way. So every package that links to Rcpp, built here
+  against CRAN's binary, works until its first C++ error that reaches R,
+  and that error ends R instead. CRAN today: 3,507 of 26,182 source
+  packages have Rcpp in LinkingTo (1,413 of them also RcppArmadillo).
+- **F-W2.4 V the reverse** (CRAN's binaries of units, plyr, RcppRoll on
+  the Rcpp built here) is undefined as well: build 19, all of it worked;
+  build 21, plyr's failed conversion printed its R error and then spun
+  (459 s of CPU in 8 min, killed by hand). CRAN binaries on CRAN's Rcpp
+  (the control) work on both builds, errors included.
+- **F-W2.5 V build 19 has it.** Every result above is the same on the
+  published build 19 and on the build-21 tree, except F-W2.4's plyr
+  row (fw2tiny ran on build 21 only). Not a build 20 or 21 regression; it is F8 of b13-env-ci
+  (cppFunction's exception against a binary Rcpp, 2026-11-24) at load
+  time.
+- **F-W2.6 V defaults.** Build 19 and build 21, Rscript without
+  `--vanilla`: `.Platform$pkgType` "source", `getOption("pkgType")`
+  "source", `R_PLATFORM_PKGTYPE` unset, install.packages' `type`
+  default `getOption("pkgType")`, repos `@CRAN@`. `install.packages("Rcpp")`
+  builds Rcpp here (152 s, no MD5 file). With `R_PLATFORM_PKGTYPE=
+  win.binary`: "win.binary" / "both", and the same call installs CRAN's
+  zip (2 s, MD5 file). So a user meets F-W2 only after choosing
+  binaries: the opt-in, `type = "win.binary"`, or a zip file.
+- **F-W2.7 V detection.** CRAN's Rcpp.dll holds 148 `GCC: (GNU) 14.3.0`
+  idents; the Rcpp.dll built here (zig's clang) holds none.
+
+| ID | decision | options | why | who, date |
+|---|---|---|---|---|
+| G36-D17 | what to do about F-W2 now | (a) a warning at R CMD INSTALL when the package's LinkingTo Rcpp has a gcc-built Rcpp.dll (patch 0034); (b) the same as an error; (c) rebuild that Rcpp from source first, automatically; (d) a Windows branch of patch 0022 at load (needs rzig's libc++ marker in Windows packages and an immediate warning, since the crash comes in the same top-level call); (e) record only | (a): it changes no behaviour, names the cause and the way out before the build, and is the narrow part that is clearly right; (b) and (c) are policy (they block or replace what the user chose), (d) is wider (rzig and R, every C++ DLL) and also covers the reverse, F-W2.4. Left for the user: the menu below | session default, 2026-12-25 |
+
+Policy menu for the user (not implemented):
+
+1. **(recommended) Keep "source" as the Windows default** (decision of
+   2026-11-14 stands; F-W2.6 shows it holds) **plus patch 0034's
+   warning**; document in the README that the binary opt-in needs Rcpp
+   from source.
+2. As 1, and make 0034's warning an error unless the user sets a
+   variable (CRAN compatibility: blocks an install that Rtools' R
+   allows, but whose result crashes at the first C++ error).
+3. As 1, and make install.packages() with binaries on keep Rcpp (and
+   packages that link to it) from source: a binary of Rcpp is never
+   taken (narrow policy in utils, on Windows only).
+4. As 1, plus option (d): a load-time check for gcc- and zig-built C++
+   DLLs in one session (also catches F-W2.4 and sourceCpp).
+
+Tests:
+
+| where | what | result |
+|---|---|---|
+| win2025, build 19 (`fw2/out1/b19.log`) | probe.sh: defaults, 4 x units/plyr/RcppRoll combinations, RcppArmadillo cppFunction | as F-W2.2-F-W2.6; fw2tiny failed to compile (`Rcpp::demangle` is `::demangle`; fixed for take 2) |
+| win2025, build-21 tree + patch 0034 (`fw2/out2/vm-b21.log`) | build, toolchain, probe.sh with fw2tiny | build rc 0 (495 s); results as above; the 0034 warning in the installs of fw2tiny, units (twice) and plyr against the binary Rcpp, none against Rcpp built here, none for RcppRoll |
+| delta (linux), R 4.6.2 slim | `fw2-unit.R`: `.rzig_rcpp_runtime` from the patched install.R with CRAN's real Rcpp.dll, an Rcpp.dll without the ident, no DLL, another package | one warning, for CRAN's only; install.R parses |
+| delta (linux) | 0001-0033 then 0034 on a fresh R-4.6.2 | applies |
