@@ -39,6 +39,7 @@ tool	source	os	scope	group	dir	names	note
 rzig	rzig	linux,macos	build-r,build-pkg	base	.	zig-cc,zig-cxx,zig-fc,zig-ar,zig-ranlib,rzig	rzig, r-zig's compiler front end, under the names Makeconf gives the compilers and archivers
 rzig	rzig	windows	build-r,build-pkg	base	.	gcc,g++,zig-fc,zig-ar,zig-ranlib,gcc-ar,gcc-ranlib,ar,ranlib,nm,objdump,strip,dlltool,windres,as,rzig	rzig under Rtools' compiler and binutils names, which Makeconf.win and CMake find beside gcc.exe
 patch	rzig	linux,macos	build-pkg	base	rcmd	patch	rzig as patch (wave 18 G7), on R CMD's PATH only
+curl	rzig	linux,macos	build-pkg	base	rcmd	curl	rzig as curl (no-downloads ND-D10): refuses a prebuilt library's URL while R CMD INSTALL runs, else runs the next curl on PATH; on R CMD's PATH only
 zig	wheel	*	build-pkg	compilers	zig	zig	zig, PyPI's ziglang wheel; conda: conda-forge's zig, a dependency of r-zig-compilers
 flang	conda	*	build-pkg	compilers	flang/bin	flang	flang-zig's driver and flang-rt-zig's modules and runtime; conda: the packages, dependencies of r-zig-compilers
 openmp	conda	*	build-pkg	compilers	openmp	-	llvm-openmp's omp.h and the headers beside it (Windows also libomp.lib); conda: llvm-openmp

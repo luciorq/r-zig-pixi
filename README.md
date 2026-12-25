@@ -356,6 +356,14 @@ the environment (`pixi shell`, `conda activate`) or start R with
   (context or ed diffs, `-o`, `-D`, merging) stops with exit status 2
   and names the option. A plain R session's `system("patch ...")` gets
   the host's, as with CRAN's R. On Windows `patch` is busybox's.
+- On linux and macOS, `R CMD` also finds rzig as `curl` first on `PATH`
+  (`R_HOME/bin/toolchain/rcmd`). While a package installs, it refuses
+  the URLs `download.file()` refuses (`etc/r-zig-downloads.txt`, "No
+  prebuilt downloads" below) with the same message and exit status 1;
+  every other call runs the next `curl` on `PATH` with the same
+  arguments (none: exit status 127). There is no `wget`. A plain R
+  session's `system("curl ...")` gets the host's curl. Windows has no
+  rzig as `curl`.
 - On Windows, `pkg-config` and `pkgconf` are pkgconf 3.0.11, built from
   source with zig into `R_HOME/bin/toolchain/usr/bin` (the build tools,
   on both channels). Under `R CMD`, R's `etc\Rcmd_environ` puts
@@ -509,6 +517,7 @@ host programs allowed on linux and macOS (W18-MS-D1 a).
 | rzig | `zig-cc`, `zig-cxx`, `zig-fc`, `zig-ar`, `zig-ranlib`, `rzig` | `bin/toolchain` | linux, macOS | build-r, build-pkg | rzig | base | rzig, r-zig's compiler front end, under the names Makeconf gives the compilers and archivers |
 | rzig | `gcc`, `g++`, `zig-fc`, `zig-ar`, `zig-ranlib`, `gcc-ar`, `gcc-ranlib`, `ar`, `ranlib`, `nm`, `objdump`, `strip`, `dlltool`, `windres`, `as`, `rzig` | `bin/toolchain` | Windows | build-r, build-pkg | rzig | base | rzig under Rtools' compiler and binutils names, which Makeconf.win and CMake find beside gcc.exe |
 | patch | `patch` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | rzig | base | rzig as patch (wave 18 G7), on R CMD's PATH only |
+| curl | `curl` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | rzig | base | rzig as curl (no-downloads ND-D10): refuses a prebuilt library's URL while R CMD INSTALL runs, else runs the next curl on PATH; on R CMD's PATH only |
 | zig | `zig` | `bin/toolchain/zig` | all | build-pkg | a PyPI wheel | compilers | zig, PyPI's ziglang wheel; conda: conda-forge's zig, a dependency of r-zig-compilers |
 | flang | `flang` | `bin/toolchain/flang/bin` | all | build-pkg | a conda package | compilers | flang-zig's driver and flang-rt-zig's modules and runtime; conda: the packages, dependencies of r-zig-compilers |
 | openmp | - | `bin/toolchain/openmp` | all | build-pkg | a conda package | compilers | llvm-openmp's omp.h and the headers beside it (Windows also libomp.lib); conda: llvm-openmp |
@@ -654,7 +663,12 @@ the zig-* library instead, the same way on every OS
   (`LIBARROW_BUILD=true` builds libarrow from source).
 - Every OS: `download.file()` refuses the known prebuilt sources
   (`etc/r-zig-downloads.txt`) while `R CMD INSTALL` runs, with an error
-  that says so. `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through.
+  that says so. On linux and macOS so does `R CMD`'s own `curl`, which a
+  package's `configure` runs from the shell (rzig as `curl`): the
+  autobrew scripts and bundles of macOS packages.
+  `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through. A download through
+  the curl R package (`curl::curl_download()`, libcurl inside R) is not
+  refused.
 
 V8 (libv8) has no zig-* package yet, so it does not install from source
 with r-zig until libs-zig-pixi ships one; on Windows neither do
@@ -662,8 +676,9 @@ tesseract and sarsop. rsvg takes zig-librsvg.
 gifski on Windows takes zig-libgifski, gifski's Rust
 library built as a static C library. On macOS about 37
 packages fetch an autobrew bundle with the shell's curl when pkg-config
-finds nothing. R's refusal does not see that call yet, and on no OS
-does it see a package's `curl::curl_download()`
+finds nothing; `R CMD`'s curl refuses it, so such a package installs
+when pkg-config finds its zig-* library. On no OS does R's refusal see
+a package's own `curl::curl_download()` call
 (`.github/devdocs/no-downloads/PLAN.md`, ND-D10).
 
 ### Install binary packages (linux)
@@ -1666,7 +1681,7 @@ For users:
 | `R_ZIG_ENV_LIBS=1` | unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above) |
 | `R_ZIG_PKG_BUILDER` | `auto` (unset), `make` or `zig`: who builds a package's compiled code |
 | `R_ZIG_JOBS=<n>` | `rzig build`'s parallel jobs |
-| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patch 0029; r-zig gives it zig-* instead) |
+| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patch 0029, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead) |
 | `R_ZIG_NO_PREFLIGHT=1` | skip the install preflight and the zig version check |
 | `R_ZIG_BLAS` | the BLAS provider (BLAS section) |
 | `R_ZIG_CA_BUNDLE` | the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`) |

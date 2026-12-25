@@ -525,7 +525,9 @@ build:
   # dependencies are the zig-* packages, and libomp is the only DLL R
   # vendors (W18-U1, WIN1-4). make, busybox and zip on Windows take
   # paths past 260 characters with LongPathsEnabled off or on (G6). On
-  # unix R CMD runs rzig's own `patch` (rcmd/patch; G7) and sets
+  # unix R CMD runs rzig's own `patch` (rcmd/patch; G7), its own `curl`
+  # (rcmd/curl, which refuses etc/r-zig-downloads.txt's URLs during an
+  # install; ND-D10) and sets
   # PKG_CONFIG_LIBDIR to zig-libs, R's own and the env's .pc files
   # (W18-M3); the geos-config shim takes what sf and terra ask (W18-M1).
   # rzig: a zig cache filled by a single-job run (ZT-173), COFF object
@@ -856,9 +858,9 @@ outputs:
       # packages': the cairo module r-zig-graphics', library/translations
       # r-zig-translations', the tcltk package r-zig-tcltk's (every subdir;
       # win-arm64 since build 15).
-      # rcmd/ is shared on unix: rzig as patch stays here, the toolchain
-      # build's pkgconf, its SOURCES and LICENSES/ are r-zig-build-tools'
-      # (wave 19 G12).
+      # rcmd/ is shared on unix: rzig as patch and as curl stays here, the
+      # toolchain build's pkgconf, its SOURCES and LICENSES/ are
+      # r-zig-build-tools' (wave 19 G12; no-downloads ND-D10).
       # These lists of R_HOME/bin/toolchain, the test's below and
       # r-zig-build-tools' are the kit table's (zigbuild/toolchain/kit.tsv:
       # each directory's group, the gone ones too), which rattler-build
@@ -1069,9 +1071,11 @@ outputs:
                 else:
                   - lib/R/bin/toolchain/rzig
                   - lib/R/bin/toolchain/zig-cc
-                  # rzig as patch, R CMD's only (build.zig's
-                  # rcmd_tools_dir; wave 18 G7, decision D2 b)
+                  # rzig as patch and as curl, R CMD's only (build.zig's
+                  # rcmd_tools_dir; wave 18 G7, decision D2 b;
+                  # no-downloads ND-D10)
                   - lib/R/bin/toolchain/rcmd/patch
+                  - lib/R/bin/toolchain/rcmd/curl
                   - lib/R/share/zig/rpkg/build_t2.zig
               - if: linux
                 then:
@@ -1098,7 +1102,8 @@ outputs:
               - Library/share/licenses/zig-libs.linked
               - lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
               - Library/lib/R/bin/toolchain/{zig,flang,openmp,libstdcxx,usr,etc,binutils,cmake,native}/**
-              # r-zig-build-tools' pkgconf beside rcmd/patch (wave 19 G12)
+              # r-zig-build-tools' pkgconf beside rcmd/patch and rcmd/curl
+              # (wave 19 G12)
               - lib/R/bin/toolchain/rcmd/{pkgconf,pkg-config,SOURCES}
               - lib/R/bin/toolchain/rcmd/LICENSES/**
               - lib/R/library/${{ recommended }}/**
@@ -1553,7 +1558,7 @@ outputs:
       # pkgconf as pkgconf and pkg-config in rcmd/, R CMD's own tools, on R
       # CMD's PATH only (etc/Rcmd_environ; wave 19 G12, W18-MS-D2 b,
       # W18-MS-D5 a), with rcmd/SOURCES and rcmd/LICENSES/; rcmd/patch
-      # (rzig) is r-zig-base's. No MSYS2 file:
+      # and rcmd/curl (rzig) are r-zig-base's. No MSYS2 file:
       # until build 14 Windows' set was conda-forge's m2 packages (b15
       # ND-D1 e: no MSYS2 opt-in). R puts usr/bin first on PATH
       # (etc/Renviron; Windows etc/Rcmd_environ and base's Rprofile), before the
@@ -1663,6 +1668,7 @@ outputs:
               - lib/R/{etc,lib,library,include,share,modules}/**
               - lib/R/bin/toolchain/{rzig,zig-cc}
               - lib/R/bin/toolchain/rcmd/patch
+              - lib/R/bin/toolchain/rcmd/curl
               - Library/lib/R/bin/toolchain/{gcc,rzig}.exe
               - Library/lib/R/bin/toolchain/binutils/**
               - Library/lib/R/etc/**

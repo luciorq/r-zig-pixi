@@ -78,7 +78,7 @@
 //!                           CMD's own tools, which etc/Rcmd_environ puts
 //!                           first on R CMD's PATH and no plain session
 //!                           has (W18-MS-D2 b); R's tree adds rcmd/patch
-//!                           (rzig, R's build.zig)
+//!                           and rcmd/curl (rzig, R's build.zig)
 //!   cmake/     extras       libs-zig-pixi's zig-cmake, CMake's release
 //!                           built with zig (feat-extras-group; wave 19
 //!                           W19-CM d): bin/cmake and share/cmake-<v>/
@@ -321,7 +321,7 @@ fn kitHas(os: kit.Os, tool: []const u8) bool {
 /// directories (copyDir) and the directories of what this build compiles
 /// (usr/ on every OS: make and zip; Windows also rzig as sh, bash and
 /// dlltool, the applet launcher, cygpath, busybox-w32 and pkgconf; linux and macOS rcmd/:
-/// pkgconf, R CMD's own tools beside the base's rzig as patch), whose
+/// pkgconf, R CMD's own tools beside the base's rzig as patch and curl), whose
 /// built files the build adds (BuiltDir). zig/ has its own step
 /// (installZig).
 fn kitDirs(b: *std.Build, os: kit.Os, arch: std.Target.Cpu.Arch) ![]const Dir {

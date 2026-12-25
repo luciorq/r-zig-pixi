@@ -31,6 +31,10 @@
 //!   patch, rzig patch  unified diffs by GNU patch's rules
 //!                     (patch_applet.zig; linux and macOS install it for
 //!                     R CMD only, wave 18 G7)
+//!   curl              the next curl on PATH, but a prebuilt library's
+//!                     URL refused while R CMD INSTALL runs
+//!                     (curl_applet.zig; linux and macOS install it for
+//!                     R CMD only, no-downloads ND-D10)
 //!   sh, bash, sed,    the POSIX applets (applets/, MIT, std only): one
 //!     awk, grep,      shell and the tools configure scripts and make
 //!     find, cat, ...  recipes run, 82 names (applets/table.zig); after
@@ -205,6 +209,7 @@ const ziglibs = @import("ziglibs.zig");
 const libcxx_guard = @import("libcxx_guard.zig");
 const zig_cache = @import("zig_cache.zig");
 const patch_applet = @import("patch_applet.zig");
+const curl_applet = @import("curl_applet.zig");
 const applets = @import("applets/main.zig");
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
@@ -286,6 +291,7 @@ const usage =
     \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
     \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
     \\       patch|rzig patch [options] [file [patchfile]]   (patch --help)
+    \\       curl [args...]   (linux, macOS: the next curl on PATH; prebuilt libraries refused in R CMD INSTALL)
     \\       sh|sed|awk|grep|find|cat|... [args...]   (the POSIX applets, applets/table.zig)
     \\       rzig --rzig-applet <applet> [args...]
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
@@ -317,6 +323,8 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 2 and mem.eql(u8, args[1], applets.flag)) return (try applets.runNamed(init, args)).?;
     // patch: the applet by its name (patch_applet.zig)
     if (mem.eql(u8, toolName(arg0), "patch")) return patch_applet.run(io, arena, init.environ_map, arg0, args[1..]);
+    // curl, linux and macOS: the refusing one by its name (curl_applet.zig)
+    if (builtin.os.tag != .windows and mem.eql(u8, toolName(arg0), "curl")) return curl_applet.run(io, arena, init.environ_map, args[1..]);
     // the name without directory or extension (gcc.exe is gcc)
     var tool = Tool.fromName(toolName(args[0]));
     // R on Windows starts programs by the 8.3 short form of their path
@@ -330,8 +338,9 @@ pub fn main(init: std.process.Init) !u8 {
     }
     // rzig's own names first, then the POSIX applets' (sh, sed, awk, grep,
     // find, coreutils: applets/, Windows' build tools usr/bin): no applet
-    // has a name of rzig's, and patch stays patch_applet.zig. On Windows
-    // without case or .exe, an 8.3 name as its long form (applet.nameFor).
+    // has a name of rzig's, and patch and curl stay their own files. On
+    // Windows without case or .exe, an 8.3 name as its long form
+    // (applet.nameFor).
     if (tool == null) if (try applets.runNamed(init, args)) |status| return status;
     if (tool == null and args.len > 1) {
         if (Subcommand.fromName(args[1])) |sub| {
@@ -926,6 +935,7 @@ test {
     _ = libcxx_guard;
     _ = zig_cache;
     _ = patch_applet;
+    _ = curl_applet;
     _ = @import("cross_install.zig");
     _ = @import("built.zig");
 }
@@ -936,6 +946,7 @@ test "no applet has a name of rzig's: rzig's names come first, then the applets'
         try std.testing.expect(Tool.fromName(e.name) == null);
         try std.testing.expect(Subcommand.fromName(e.name) == null);
         try std.testing.expect(!mem.eql(u8, e.name, "patch"));
+        try std.testing.expect(!mem.eql(u8, e.name, "curl"));
     }
     // and what the build tools keep elsewhere: busybox-w32's archivers
     // and patch (kit.tsv's archivers row), make and cygpath

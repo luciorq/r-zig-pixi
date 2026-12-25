@@ -173,7 +173,8 @@ TOOLCHAIN_PREFIX = "lib/R/bin/toolchain/"  # inside both trees; rzig's names in 
 TOOLCHAIN_USR = TOOLCHAIN_PREFIX + "usr/"
 # and on linux and macOS the build-tools group's rcmd/ (pkgconf as
 # pkgconf and pkg-config, its SOURCES and LICENSES/; wave 19, W18-MS-D5
-# a): R CMD's own tools, beside the R tree's rcmd/patch (rzig, r-zig's)
+# a): R CMD's own tools, beside the R tree's rcmd/patch and rcmd/curl
+# (rzig, r-zig's)
 TOOLCHAIN_RCMD = TOOLCHAIN_PREFIX + "rcmd/"
 # rzig's names in the R tree's R_HOME/bin/toolchain on Windows
 # (verify-helpers.sh's rzig_names) and the link object beside them
@@ -985,8 +986,8 @@ def main() -> None:
     tc_tree = [(rel, path) for rel, path in collect_tree(tc_prefix)
                if rel.startswith(bt_dirs) or (cc_dirs and rel.startswith(cc_dirs))]
     print(f"make-wheel: {len(tc_tree)} files from {tc_prefix}/{' and '.join(bt_dirs + cc_dirs)}")
-    # rcmd/ is shared: the R tree's rzig as patch, the toolchain tree's
-    # pkgconf; a name in both is a leftover of an older build
+    # rcmd/ is shared: the R tree's rzig as patch and curl, the toolchain
+    # tree's pkgconf; a name in both is a leftover of an older build
     tc_rcmd = {rel for rel, _ in tc_tree if rel.startswith(TOOLCHAIN_RCMD)}
     both = sorted(tc_rcmd & {rel for rel, _ in tree})
     if both:
@@ -1091,8 +1092,8 @@ def main() -> None:
 
     # r-zig-build-tools' files: the toolchain tree's usr/ (on Windows with
     # rzig as dlltool.exe) and its rcmd/ (unix: pkgconf). Everything else,
-    # rzig under its names in R_HOME/bin/toolchain and as rcmd/patch, is
-    # r-zig's (B19, B29 a).
+    # rzig under its names in R_HOME/bin/toolchain and as rcmd/patch and
+    # rcmd/curl, is r-zig's (B19, B29 a).
     def is_bt(r: str) -> bool:
         return r.startswith(TOOLCHAIN_USR) or r in tc_rcmd
     bt_files = [(r, d) for r, d in files if is_bt(r)]

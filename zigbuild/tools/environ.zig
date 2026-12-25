@@ -83,7 +83,7 @@ pub const vars = [_]Var{
     .{ .name = "R_ZIG_ENV_LIBS", .class = .user, .shown = "`R_ZIG_ENV_LIBS=1`", .doc = "unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above)" },
     .{ .name = "R_ZIG_PKG_BUILDER", .class = .user, .shown = "`R_ZIG_PKG_BUILDER`", .doc = "`auto` (unset), `make` or `zig`: who builds a package's compiled code" },
     .{ .name = "R_ZIG_JOBS", .class = .user, .shown = "`R_ZIG_JOBS=<n>`", .doc = "`rzig build`'s parallel jobs" },
-    .{ .name = "R_ZIG_ALLOW_DOWNLOADS", .class = .user, .shown = "`R_ZIG_ALLOW_DOWNLOADS=1`", .doc = "let a package download a prebuilt library while it installs (patch 0029; r-zig gives it zig-* instead)" },
+    .{ .name = "R_ZIG_ALLOW_DOWNLOADS", .class = .user, .shown = "`R_ZIG_ALLOW_DOWNLOADS=1`", .doc = "let a package download a prebuilt library while it installs (patch 0029, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead)" },
     .{ .name = "R_ZIG_NO_PREFLIGHT", .class = .user, .shown = "`R_ZIG_NO_PREFLIGHT=1`", .doc = "skip the install preflight and the zig version check" },
     .{ .name = "R_ZIG_BLAS", .class = .user, .shown = "`R_ZIG_BLAS`", .doc = "the BLAS provider (BLAS section)" },
     .{ .name = "R_ZIG_CA_BUNDLE", .class = .user, .shown = "`R_ZIG_CA_BUNDLE`", .doc = "the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`)" },
@@ -587,12 +587,12 @@ pub const entries = [_]Entry{
     \\fi
     \\
     } },
-    // Last, R CMD's own tools (rzig as patch, pkgconf as pkgconf and
-    // pkg-config), then the same directory of the env R_ZIG_TOOLCHAIN_ENV
-    // names (a base-only env whose build tools are another env's, as
-    // etc/Renviron's usr/bin), first on PATH (wave 18 G7, D2 b; wave 19
-    // G12).
-    .{ .where = UR, .form = .{ .note = "R CMD's own tools (rzig as patch, the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12)." } },
+    // Last, R CMD's own tools (rzig as patch and as curl, ND-D10; pkgconf
+    // as pkgconf and pkg-config), then the same directory of the env
+    // R_ZIG_TOOLCHAIN_ENV names (a base-only env whose build tools are
+    // another env's, as etc/Renviron's usr/bin), first on PATH (wave 18
+    // G7, D2 b; wave 19 G12).
+    .{ .where = UR, .form = .{ .note = "R CMD's own tools (rzig as patch and as curl, which refuses prebuilt libraries' URLs while a package installs, no-downloads ND-D10; the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12)." } },
     .{ .where = UR, .form = .{ .sh =
     \\_rz_x="${R_HOME}/@rcmd_tools@${R_ZIG_TOOLCHAIN_ENV:+:${R_ZIG_TOOLCHAIN_ENV}/lib/R/@rcmd_tools@}"
     \\case "${PATH}" in "${_rz_x}"|"${_rz_x}:"*) ;; *) PATH="${_rz_x}${PATH:+:${PATH}}"; export PATH ;; esac

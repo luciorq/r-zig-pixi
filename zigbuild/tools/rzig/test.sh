@@ -35,13 +35,51 @@ echo "rzig-test: zig = $ZIG ($("$ZIG" version))"
 (cd "$here/../../patcher" && "$ZIG" test patch.zig && "$ZIG" test gnu.zig)
 # the patch applet against its fixtures (testdata/patch-fixtures.txt,
 # GNU patch 2.8's results; patch_fixtures.zig): rzig built here and run
-# as `patch`, on linux and macOS, where R CMD has it (wave 18 G7)
+# as `patch`, on linux and macOS, where R CMD has it (wave 18 G7); then
+# the same rzig as `curl` (ND-D10)
 if [ "$OS" != windows ]; then
   pw=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/rzig-patch.XXXXXX")" && pwd -P)
   "$ZIG" build --build-file "$here/build.zig" --cache-dir "${ZIG_LOCAL_CACHE_DIR:-$pw/zig-cache}" --prefix "$pw/rzig"
   cp "$pw/rzig/bin/rzig" "$pw/patch"
   mkdir "$pw/work"
   "$ZIG" run --cache-dir "${ZIG_LOCAL_CACHE_DIR:-$pw/zig-cache}" "$here/testdata/patch_fixtures.zig" -- "$pw/patch" "$here/testdata/patch-fixtures.txt" "$pw/work"
+  # rzig as curl (curl_applet.zig, no-downloads ND-D10) in a fake R_HOME:
+  # during an install (R_PACKAGE_NAME) a listed prefix is refused with
+  # download.file()'s message and status 1, by R_HOME's list or, without
+  # R_HOME, by the list of the R it is in; R_ZIG_ALLOW_DOWNLOADS lets it
+  # through, and every other call runs the next curl on PATH (a stand-in
+  # here) with the same arguments, never another rcmd/ directory's
+  rh="$pw/R"
+  mkdir -p "$rh/bin/toolchain/rcmd" "$rh/etc" "$pw/other/lib/R/bin/toolchain/rcmd" "$pw/host"
+  cp "$pw/rzig/bin/rzig" "$rh/bin/toolchain/rcmd/curl"
+  printf '# comment\nhttps://autobrew.github.io/\n' > "$rh/etc/r-zig-downloads.txt"
+  printf '#!/bin/sh\necho "wrong curl $*"\n' > "$pw/other/lib/R/bin/toolchain/rcmd/curl"
+  printf '#!/bin/sh\necho "host curl $*"\n' > "$pw/host/curl"
+  chmod +x "$pw/other/lib/R/bin/toolchain/rcmd/curl" "$pw/host/curl"
+  cpath="$rh/bin/toolchain/rcmd:$pw/other/lib/R/bin/toolchain/rcmd/:$pw/host"
+  u=https://autobrew.github.io/scripts/jq
+  msg="r-zig: package 'jqr' wants a prebuilt library ($u); r-zig gives packages zig-* libraries and downloads no prebuilt ones (R_ZIG_ALLOW_DOWNLOADS=1 allows it)"
+  for home in "$rh" ""; do
+    st=0
+    out=$(env -u R_ZIG_ALLOW_DOWNLOADS -u R_HOME PATH="$cpath" ${home:+R_HOME=$home} R_PACKAGE_NAME=jqr curl -sfL "$u" 2>&1) || st=$?
+    [ "$st" = 1 ] && [ "$out" = "$msg" ] ||
+      { echo "rzig-test: rzig as curl (R_HOME '$home') did not refuse $u (status $st): $out" >&2; exit 1; }
+  done
+  curl_through() { # want, then env assignments and curl's arguments
+    local want="$1" out; shift
+    out=$(env -u R_ZIG_ALLOW_DOWNLOADS -u R_PACKAGE_NAME PATH="$cpath" R_HOME="$rh" "$@" 2>&1)
+    [ "$out" = "$want" ] || { echo "rzig-test: rzig as curl ($*) gave '$out', not '$want'" >&2; exit 1; }
+  }
+  curl_through "host curl -sfL $u" R_PACKAGE_NAME=jqr R_ZIG_ALLOW_DOWNLOADS=1 curl -sfL "$u"
+  curl_through "host curl -sfL $u" curl -sfL "$u"
+  curl_through "host curl -sfL https://cloud.r-project.org/" R_PACKAGE_NAME=jqr curl -sfL https://cloud.r-project.org/
+  curl_through "host curl --version" R_PACKAGE_NAME=jqr curl --version
+  # no other curl on PATH: the shell's status for a missing command
+  st=0
+  out=$(env PATH="$rh/bin/toolchain/rcmd" curl --version 2>&1) || st=$?
+  [ "$st" = 127 ] && case "$out" in *"r-zig's curl"*) true ;; *) false ;; esac ||
+    { echo "rzig-test: rzig as curl with no other curl gave status $st: $out" >&2; exit 1; }
+  echo "rzig-test: rzig as curl: refuses during an install, passes the rest on: ok"
   rm -rf "$pw"
 fi
 # bootgate's, with the file ops of R's bootstrap and check (fsops.zig),

@@ -3143,10 +3143,11 @@ fn zigLibsTriple(t: *const targets.Target) []const u8 {
 /// R CMD's own tools on linux and macOS, under R_HOME: reduced or
 /// r-zig-specific programs that R CMD's processes find first on PATH
 /// (etc/Rcmd_environ, environ.zig) and plain R sessions do not
-/// (wave 18 decision D2 b): rzig as patch, and the build-tools group's
-/// pkgconf as pkgconf and pkg-config, which the toolchain build compiles
-/// and installs beside it (zigbuild/toolchain/pkgconf.zig; wave 19 G12,
-/// W18-MS-D5 a).
+/// (wave 18 decision D2 b): rzig as patch and as curl (curl_applet.zig,
+/// no-downloads ND-D10), and the build-tools group's pkgconf as pkgconf
+/// and pkg-config, which the toolchain build compiles and installs
+/// beside them (zigbuild/toolchain/pkgconf.zig; wave 19 G12, W18-MS-D5
+/// a).
 const rcmd_tools_dir = "bin/toolchain/rcmd";
 
 fn installRzig(ctx: *const Ctx) *std.Build.Step {
@@ -3157,9 +3158,10 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     // (Windows: also the binutils, rzig's own names, binutils.zig;
     // feat-win-zig-binutils, which Makeconf.win's $(BINPREF) names and
     // CMake finds beside gcc.exe), and on linux and macOS rzig as patch
-    // (patch_applet.zig, wave 18 G7) in rcmd_tools_dir, R CMD's own tools,
-    // which etc/Rcmd_environ puts first on its PATH and no plain session
-    // has (decision D2 b); Windows keeps busybox's patch
+    // (patch_applet.zig, wave 18 G7) and as curl (curl_applet.zig,
+    // ND-D10) in rcmd_tools_dir, R CMD's own tools, which etc/Rcmd_environ
+    // puts first on its PATH and no plain session has (decision D2 b);
+    // Windows keeps busybox's patch and has no rzig as curl
     const os: kit.Os = switch (ctx.t.os) {
         .linux => .linux,
         .macos => .macos,

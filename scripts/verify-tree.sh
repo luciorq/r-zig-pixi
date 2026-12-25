@@ -231,12 +231,15 @@ for t in $tc_names; do
     exit 1
   fi
 done
-# rzig as R CMD's patch on linux and macOS (base_extra_files; build.zig's
-# rcmd_tools_dir; wave 18 G7): the same rzig
+# rzig as R CMD's patch and curl on linux and macOS (base_extra_files;
+# build.zig's rcmd_tools_dir; wave 18 G7, no-downloads ND-D10): the
+# same rzig
 case "$PLAT" in
   linux-*|osx-*)
-    same_rzig "$TREE/$tc_dir/rcmd/patch" "$TREE/$tc_dir/${tc_names%% *}" ||
-      { echo "error: $tc_dir/rcmd/patch is missing or not the same rzig as the rest (wave 18 G7)" >&2; exit 1; } ;;
+    for t in patch curl; do
+      same_rzig "$TREE/$tc_dir/rcmd/$t" "$TREE/$tc_dir/${tc_names%% *}" ||
+        { echo "error: $tc_dir/rcmd/$t is missing or not the same rzig as the rest (wave 18 G7, ND-D10)" >&2; exit 1; }
+    done ;;
 esac
 
 # No utils/iconvlist on any OS: iconvlist() returns the linked converter's
@@ -629,8 +632,8 @@ else
   rz_d="$(mktemp -d)"
   mkdir -p "$rz_d/lib/R" "$rz_d/zig-libs/$zl_triple/lib/pkgconfig" "$rz_d/zig-libs/$zl_triple/bin"
   rz_z="$rz_d/lib/R/../../zig-libs/$zl_triple"
-  # R CMD's own tools (rzig as patch), first on every R CMD PATH below,
-  # once (wave 18 G7, decision D2 b)
+  # R CMD's own tools (rzig as patch and curl), first on every R CMD PATH
+  # below, once (wave 18 G7, decision D2 b)
   rz_r="$rz_d/lib/R/bin/toolchain/rcmd"
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p PKG_CONFIG_PATH=/pc "$rz_sh" -c '. "$1"; echo "$R_ZIG_LIBS|$PKG_CONFIG_PATH|$PATH"' sh "$rce")
   [ "$rz_got" = "$rz_z|$rz_z/lib/pkgconfig:/pc|$rz_r:$rz_z/bin:/p" ] || bad="$bad

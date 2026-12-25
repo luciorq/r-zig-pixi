@@ -410,7 +410,7 @@ R_HOME_DIR="$PREFIX/$RH"
 # source; b15 decision ND-D1 a: until build 14 Windows' usr/ was MSYS2's
 # tools, with etc/, MSYS's mount table, and native/, the opt-in native
 # set) and on linux and macOS rcmd/'s pkgconf (R CMD's own tools, beside
-# the base's rcmd/patch; wave 19, W18-MS-D5 a); Windows'
+# the base's rcmd/patch and rcmd/curl; wave 19, W18-MS-D5 a); Windows'
 # binutils are rzig's own names since feat-win-zig-binutils, the base's;
 # extras, cmake/ (zig-cmake's files from the env: bin/cmake and
 # share/cmake-<v>/, feat-extras-group; wave 19 W19-CM d). Only those that exist count: a group's
