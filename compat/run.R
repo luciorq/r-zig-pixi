@@ -79,7 +79,15 @@ one <- function(name) {
 run <- function(job) {
   if (finished(job$dir)) return(sprintf("%s: already finished", job$name))
   dir.create(job$dir, recursive = TRUE, showWarnings = FALSE)
-  rc <- system2(job$rscript, job$args, env = job$env, stdout = file.path(job$dir, "stress.out"), stderr = file.path(job$dir, "stress.out"))
+  so <- file.path(job$dir, "stress.out")
+  if (.Platform$OS.type == "windows") {
+    # Windows' system2 writes env onto the command line, where Rscript takes
+    # the first NAME=value for its script (exit 5, nothing run): the
+    # variables are set in this process, which runs one list at a time.
+    v <- as.list(sub("^[^=]*=", "", job$env)); names(v) <- sub("=.*$", "", job$env)
+    do.call(Sys.setenv, v)
+    rc <- system2(job$rscript, job$args, stdout = so, stderr = so)
+  } else rc <- system2(job$rscript, job$args, env = job$env, stdout = so, stderr = so)
   sprintf("%s: stress.R exit %s", job$name, rc)
 }
 if (dry) {
