@@ -1,0 +1,327 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== zero
+$ sleep 0
+
+== zero seconds
+$ sleep 0s
+
+== a fraction
+$ sleep 0.01
+
+== a leading point
+$ sleep .01
+
+== a trailing point
+$ sleep 0.
+
+== an exponent
+$ sleep 1e-2
+
+== a capital exponent
+$ sleep 1E-2
+
+== minutes
+$ sleep 0.0001m
+
+== hours
+$ sleep 0.000001h
+
+== days
+$ sleep 0.00000001d
+
+== a plus sign
+$ sleep +0.01
+
+== several operands
+$ sleep 0.01 0.01s 0
+
+== a suffix on zero
+$ sleep 0m
+
+== zero days
+$ sleep 0d
+
+== -- ends the options
+$ sleep -- 0
+
+== no operand
+$ sleep
+?= 2
+? 2
+!
+
+== only --
+$ sleep --
+?= 2
+? 2
+!
+
+== a word
+$ sleep abc
+? 1
+!
+
+== a bad suffix
+$ sleep 1x
+? 1
+!
+
+== a suffix alone
+$ sleep s
+? 1
+!
+
+== a bad operand after a good one
+$ sleep 0 abc
+? 1
+!
+
+== a bad operand before a good one
+$ sleep abc 0
+? 1
+!
+
+== an empty operand
+$ sleep ''
+? 1
+!
+
+== two points
+$ sleep 0.0.1
+? 1
+!
+
+== a bare exponent
+$ sleep 1e
+? 1
+!
+
+== a bad exponent
+$ sleep 1ex
+? 1
+!
+
+== a space inside
+$ sleep '1 s'
+? 1
+!
+
+== a negative number is an option
+$ sleep -1
+?= 2
+? 2
+!
+
+== -0 is an option
+$ sleep -0
+?= 2
+? 2
+!
+
+== an unknown option
+$ sleep -x 1
+?= 2
+? 2
+!
+
+== an unknown long option
+$ sleep --nope 1
+?= 2
+? 2
+!
+
+== a double suffix
+$ sleep 1ss
+? 1
+!
+
+== a comma
+$ sleep 1,5
+? 1
+!
+
+== 0
+$ sleep 0
+
+== 0.01
+$ sleep 0.01
+
+== 0.01s
+$ sleep 0.01s
+
+== 0s
+$ sleep 0s
+
+== 0m
+$ sleep 0m
+
+== 0h 0d
+$ sleep 0h 0d
+
+== 0.001 0.001
+$ sleep 0.001 0.001
+
+== .01
+$ sleep .01
+
+== 1e-2
+$ sleep 1e-2
+
+== 1e-9
+$ sleep 1e-9
+
+== 0x0
+$ sleep 0x0
+
+== no arguments
+$ sleep
+?= 2
+? 2
+!
+
+== a
+$ sleep a
+? 1
+!
+
+== 1x
+$ sleep 1x
+? 1
+!
+
+== 1 a
+$ sleep 1 a
+? 1
+!
+
+== -1
+$ sleep -1
+?= 2
+? 2
+!
+
+== -0
+$ sleep -0
+?= 2
+? 2
+!
+
+== +0
+$ sleep +0
+
+== ''
+$ sleep ''
+? 1
+!
+
+== ' 0'
+$ sleep ' 0'
+
+== '0 '
+$ sleep '0 '
+? 1
+!
+
+== 0.0.1
+$ sleep 0.0.1
+? 1
+!
+
+== 0e
+$ sleep 0e
+? 1
+!
+
+== 0e1
+$ sleep 0e1
+
+== -- 0
+$ sleep -- 0
+
+== 0 --
+$ sleep 0 --
+
+== -x
+$ sleep -x
+?= 2
+? 2
+!
+
+== 0.00001s 0.00001m
+$ sleep 0.00001s 0.00001m
+
+== 1e-5d
+$ sleep 1e-5d
+
+== nan
+$ sleep nan
+? 1
+!
+
+== -nan
+$ sleep -nan
+?= 2
+? 2
+!
+
+== 0s0
+$ sleep 0s0
+? 1
+!
+
+== s
+$ sleep s
+? 1
+!
+
+== .
+$ sleep .
+? 1
+!
+
+== .s
+$ sleep .s
+? 1
+!
+
+== 0..1
+$ sleep 0..1
+? 1
+!
+
+== 1_0
+$ sleep 1_0
+? 1
+!
+
+== 0,1
+$ sleep 0,1
+? 1
+!
+
+== 0 0 0 0 0
+$ sleep 0 0 0 0 0
+
+== -- -1
+$ sleep -- -1
+? 1
+!
+
+== 00000000000000000000000000000
+$ sleep 00000000000000000000000000000
+
+== 0.0000000000000000000000000000000001
+$ sleep 0.0000000000000000000000000000000001
+
+== 1e-400
+$ sleep 1e-400
+
+== 1e-10000000000
+$ sleep 1e-10000000000
+
+== 0x0s
+$ sleep 0x0s
+
+== 0X0
+$ sleep 0X0

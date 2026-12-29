@@ -1,0 +1,4007 @@
+# reference: host
+== default
+$ sort
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== empty input
+$ sort
+== one line
+$ sort
+< x
+== no final newline
+$ sort
+< b
+< a\c
+== blank lines
+$ sort
+< b
+< 
+< a
+< 
+< c
+== only blank lines
+$ sort
+< 
+< 
+< 
+== reverse
+$ sort -r
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== reverse long
+$ sort --reverse
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== unique
+$ sort -u
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== unique long
+$ sort --unique
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== unique reverse
+$ sort -ur
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== stable
+$ sort -s
+< banana
+< apple
+< Cherry
+< apple
+< date
+< Apple
+< banana
+< elder
+== stable and keys
+$ sort -s -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== stable long
+$ sort --stable -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== without -s ties are by the whole line
+$ sort -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== reverse with a key reverses the last resort
+$ sort -r -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== reverse, stable
+$ sort -rs -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== unique on a key keeps the first
+$ sort -u -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== unique on a key, reversed
+$ sort -ru -k1,1
+< b 2
+< a 1
+< b 1
+< a 2
+== NUL bytes in lines
+$ sort
+< b\0a
+< b\0
+< b
+< a\0z
+< a
+== high bytes sort after ascii
+$ sort
+< \xff
+< \x80
+< a
+< ~
+< \x7f
+== control characters
+$ sort
+< \x01
+< \t
+< a
+<  
+< \r
+== a long line
+$ sort
+< z\*600;b
+< z\*600;a
+< y\*700;
+== many lines
+$ sort
+< 0
+< 919
+< 838
+< 757
+< 676
+< 595
+< 514
+< 433
+< 352
+< 271
+< 190
+< 109
+< 28
+< 947
+< 866
+< 785
+< 704
+< 623
+< 542
+< 461
+< 380
+< 299
+< 218
+< 137
+< 56
+< 975
+< 894
+< 813
+< 732
+< 651
+< 570
+< 489
+< 408
+< 327
+< 246
+< 165
+< 84
+< 3
+< 922
+< 841
+< 760
+< 679
+< 598
+< 517
+< 436
+< 355
+< 274
+< 193
+< 112
+< 31
+< 950
+< 869
+< 788
+< 707
+< 626
+< 545
+< 464
+< 383
+< 302
+< 221
+< 140
+< 59
+< 978
+< 897
+< 816
+< 735
+< 654
+< 573
+< 492
+< 411
+< 330
+< 249
+< 168
+< 87
+< 6
+< 925
+< 844
+< 763
+< 682
+< 601
+< 520
+< 439
+< 358
+< 277
+< 196
+< 115
+< 34
+< 953
+< 872
+< 791
+< 710
+< 629
+< 548
+< 467
+< 386
+< 305
+< 224
+< 143
+< 62
+< 981
+< 900
+< 819
+< 738
+< 657
+< 576
+< 495
+< 414
+< 333
+< 252
+< 171
+< 90
+< 9
+< 928
+< 847
+< 766
+< 685
+< 604
+< 523
+< 442
+< 361
+< 280
+< 199
+< 118
+< 37
+< 956
+< 875
+< 794
+< 713
+< 632
+< 551
+< 470
+< 389
+< 308
+< 227
+< 146
+< 65
+< 984
+< 903
+< 822
+< 741
+< 660
+< 579
+< 498
+< 417
+< 336
+< 255
+< 174
+< 93
+< 12
+< 931
+< 850
+< 769
+< 688
+< 607
+< 526
+< 445
+< 364
+< 283
+< 202
+< 121
+< 40
+< 959
+< 878
+< 797
+< 716
+< 635
+< 554
+< 473
+< 392
+< 311
+< 230
+< 149
+< 68
+< 987
+< 906
+< 825
+< 744
+< 663
+< 582
+< 501
+< 420
+< 339
+< 258
+< 177
+< 96
+< 15
+< 934
+< 853
+< 772
+< 691
+< 610
+< 529
+< 448
+< 367
+< 286
+< 205
+< 124
+< 43
+< 962
+< 881
+< 800
+< 719
+< 638
+< 557
+< 476
+< 395
+< 314
+< 233
+< 152
+< 71
+< 990
+< 909
+< 828
+< 747
+< 666
+< 585
+< 504
+< 423
+< 342
+< 261
+< 180
+< 99
+< 18
+< 937
+< 856
+< 775
+< 694
+< 613
+< 532
+< 451
+< 370
+< 289
+< 208
+< 127
+< 46
+< 965
+< 884
+< 803
+< 722
+< 641
+< 560
+< 479
+< 398
+< 317
+< 236
+< 155
+< 74
+< 993
+< 912
+< 831
+< 750
+< 669
+< 588
+< 507
+< 426
+< 345
+< 264
+< 183
+< 102
+< 21
+< 940
+< 859
+< 778
+< 697
+< 616
+< 535
+< 454
+< 373
+< 292
+< 211
+< 130
+< 49
+< 968
+< 887
+< 806
+< 725
+< 644
+< 563
+< 482
+< 401
+< 320
+< 239
+< 158
+< 77
+< 996
+< 915
+< 834
+< 753
+< 672
+< 591
+< 510
+< 429
+< 348
+< 267
+< 186
+< 105
+< 24
+< 943
+< 862
+< 781
+== lines that are prefixes of each other
+$ sort
+< ab
+< a
+< abc
+< 
+< b
+== input from two files
+$ sort a b
+@ a
+| z
+| m
+@ b
+| a
+| n
+== stdin by dash among files
+$ sort a - b
+@ a
+| z
+@ b
+| a
+< q
+== stdin by dash alone
+$ sort -
+< b
+< a
+== a file without a final newline then another
+$ sort a b
+@ a
+| z
+| m\c
+@ b
+| a
+| n
+== missing file
+$ sort nope
+== missing file among others gives no output
+$ sort a nope
+@ a
+| x
+== a directory
+$ sort d
+@ d/f
+| x
+== same file twice
+$ sort a a
+@ a
+| b
+| a
+== same file twice, unique
+$ sort -u a a
+@ a
+| b
+| a
+== numeric
+$ sort -n
+< 10
+< 9
+< 2
+< 1
+< -1
+< -10
+< 0
+< 007
+< 7
+< 7.0
+< -0
+< +5
+< x
+< 
+< 1e3
+< 5x
+<  3
+<   -4
+< .5
+< -.5
+< 5.
+< 1.25
+< 1.5
+< 01.5
+< 1,5
+== numeric reversed
+$ sort -nr
+< 10
+< 9
+< 2
+< 1
+< -1
+< -10
+< 0
+< 007
+< 7
+< 7.0
+< -0
+< +5
+< x
+< 
+< 1e3
+< 5x
+<  3
+<   -4
+< .5
+< -.5
+< 5.
+< 1.25
+< 1.5
+< 01.5
+< 1,5
+== numeric long
+$ sort --numeric-sort
+< 10
+< 9
+< 2
+< 1
+< -1
+< -10
+< 0
+< 007
+< 7
+< 7.0
+< -0
+< +5
+< x
+< 
+< 1e3
+< 5x
+<  3
+<   -4
+< .5
+< -.5
+< 5.
+< 1.25
+< 1.5
+< 01.5
+< 1,5
+== numeric unique
+$ sort -nu
+< 10
+< 9
+< 2
+< 1
+< -1
+< -10
+< 0
+< 007
+< 7
+< 7.0
+< -0
+< +5
+< x
+< 
+< 1e3
+< 5x
+<  3
+<   -4
+< .5
+< -.5
+< 5.
+< 1.25
+< 1.5
+< 01.5
+< 1,5
+== numeric stable
+$ sort -ns
+< 10
+< 9
+< 2
+< 1
+< -1
+< -10
+< 0
+< 007
+< 7
+< 7.0
+< -0
+< +5
+< x
+< 
+< 1e3
+< 5x
+<  3
+<   -4
+< .5
+< -.5
+< 5.
+< 1.25
+< 1.5
+< 01.5
+< 1,5
+== numeric with big numbers
+$ sort -n
+< 100000000000000000000
+< 99999999999999999999
+< 100000000000000000001
+< -100000000000000000000
+< 123456789012345678901234567890.5
+< 123456789012345678901234567890.4
+== numeric with long fractions
+$ sort -n
+< 0.1
+< 0.10000000000000000000001
+< 0.1000000000000000000000
+< 0.09999999999999999999
+== numeric with leading zeros
+$ sort -n
+< 0001
+< 01
+< 1
+< 001.0
+< 0.0
+< 00
+< 0
+== numeric with only blanks and signs
+$ sort -n
+< -
+< --1
+< - 1
+<  
+< \t5
+< -\t5
+< .
+== numeric no final newline
+$ sort -n
+< 3
+< 11
+< 2\c
+== general numeric
+$ sort -g
+< a
+< nan
+< 
+< NAN
+< b
+< inf
+< -inf
+< +5
+<  5
+< .5
+< 5.
+< Infinity
+< 1e
+< 1e+
+< 1.5e2x
+< 0x1p3
+< 0x
+< -0
+< 0
+< 1,5
+< 1e3
+< 1E3
+< 2e-2
+< -1e2
+< 0x10
+< 0XfF
+< 1e400
+< -1e400
+< 0x1.8p1
+< 3.
+< -.5e1
+== general numeric reversed
+$ sort -gr
+< a
+< nan
+< 
+< NAN
+< b
+< inf
+< -inf
+< +5
+<  5
+< .5
+< 5.
+< Infinity
+< 1e
+< 1e+
+< 1.5e2x
+< 0x1p3
+< 0x
+< -0
+< 0
+< 1,5
+< 1e3
+< 1E3
+< 2e-2
+< -1e2
+< 0x10
+< 0XfF
+< 1e400
+< -1e400
+< 0x1.8p1
+< 3.
+< -.5e1
+== general numeric long
+$ sort --general-numeric-sort
+< a
+< nan
+< 
+< NAN
+< b
+< inf
+< -inf
+< +5
+<  5
+< .5
+< 5.
+< Infinity
+< 1e
+< 1e+
+< 1.5e2x
+< 0x1p3
+< 0x
+< -0
+< 0
+< 1,5
+< 1e3
+< 1E3
+< 2e-2
+< -1e2
+< 0x10
+< 0XfF
+< 1e400
+< -1e400
+< 0x1.8p1
+< 3.
+< -.5e1
+== general numeric unique
+$ sort -gu
+< 2
+< 10
+< 1e1
+< 0x1.4p3
+< 2.0
+== general numeric, no numbers
+$ sort -g
+< z
+< y
+< x
+== general numeric, nan only
+$ sort -g
+< nan
+< NaN
+< a
+== general numeric, long digits
+$ sort -g
+< 1234567890123456789
+< 1234567890123456788
+< 0.30000000000000004
+< 0.3
+== human numeric
+$ sort -h
+< 1K
+< -1K
+< -1M
+< 1M
+< 1
+< -1
+< 0
+< 0K
+< 1Mi
+< 1KB
+<  1K
+< 1 K
+< 1.5K
+< 1.50K
+< 2e3K
+< K
+< M
+< 1P
+< 1Y
+< 1Z
+< 1E
+< 1T
+< 1G
+< 1R
+< 1Q
+< 1m
+< 1k
+< 500
+< 999K
+< 1024K
+< 2000K
+< 0.5M
+< -0K
+< -5M
+< -5K
+< -5
+< 5
+< 5K
+== human numeric reversed
+$ sort -hr
+< 1K
+< -1K
+< -1M
+< 1M
+< 1
+< -1
+< 0
+< 0K
+< 1Mi
+< 1KB
+<  1K
+< 1 K
+< 1.5K
+< 1.50K
+< 2e3K
+< K
+< M
+< 1P
+< 1Y
+< 1Z
+< 1E
+< 1T
+< 1G
+< 1R
+< 1Q
+< 1m
+< 1k
+< 500
+< 999K
+< 1024K
+< 2000K
+< 0.5M
+< -0K
+< -5M
+< -5K
+< -5
+< 5
+< 5K
+== human numeric long
+$ sort --human-numeric-sort
+< 1K
+< -1K
+< -1M
+< 1M
+< 1
+< -1
+< 0
+< 0K
+< 1Mi
+< 1KB
+<  1K
+< 1 K
+< 1.5K
+< 1.50K
+< 2e3K
+< K
+< M
+< 1P
+< 1Y
+< 1Z
+< 1E
+< 1T
+< 1G
+< 1R
+< 1Q
+< 1m
+< 1k
+< 500
+< 999K
+< 1024K
+< 2000K
+< 0.5M
+< -0K
+< -5M
+< -5K
+< -5
+< 5
+< 5K
+== human numeric unique
+$ sort -hu
+< 1K
+< 1k
+< 1024
+< 1M
+< 1000K
+== human numeric, plain numbers
+$ sort -h
+< 10
+< 9
+< 100
+< 1
+< 1.5
+< 1.25
+< 01.50
+== human numeric, du-like
+$ sort -h
+< 4.0K
+< 8.0K
+< 12M
+< 1.2G
+< 100K
+< 512
+< 0
+< 1.5M
+== month
+$ sort -M
+< Jan
+< JANUARY
+< janx
+< j
+< Feb
+< feb
+< Mar
+< Apr
+< May
+< Jun
+< Jul
+< Aug
+< Sep
+< Oct
+< Nov
+< Dec
+<   Mar
+< M ar
+< 
+< xyz
+<  dec
+< Sept
+< SEP
+< mAy
+== month reversed
+$ sort -Mr
+< Jan
+< JANUARY
+< janx
+< j
+< Feb
+< feb
+< Mar
+< Apr
+< May
+< Jun
+< Jul
+< Aug
+< Sep
+< Oct
+< Nov
+< Dec
+<   Mar
+< M ar
+< 
+< xyz
+<  dec
+< Sept
+< SEP
+< mAy
+== month long
+$ sort --month-sort
+< Jan
+< JANUARY
+< janx
+< j
+< Feb
+< feb
+< Mar
+< Apr
+< May
+< Jun
+< Jul
+< Aug
+< Sep
+< Oct
+< Nov
+< Dec
+<   Mar
+< M ar
+< 
+< xyz
+<  dec
+< Sept
+< SEP
+< mAy
+== month unique
+$ sort -Mu
+< jan
+< JAN
+< Feb
+< feb
+< x
+< y
+== month with a key
+$ sort -k2M
+< 1 Mar
+< 2 Jan
+< 3 Feb
+< 4 Jan
+== version
+$ sort -V
+< 1.10
+< 1.9
+< 1.2
+< 1.10a
+< 1.10.1
+< a
+< A
+< 1
+< 01
+< 001
+< 1a
+< 01a
+< 2
+< a~
+< a
+< a~b
+< ab
+< a~~
+< a1
+< a01
+< a0
+< 1.0
+< 1.0.0
+< 1.0-1
+< 1.0~rc1
+< 1.0+1
+< foo-1.2.tar.gz
+< foo-1.10.tar.gz
+< foo-1.2.tar
+< foo.txt
+< foo
+< foo~
+< foo-1
+< foo.1
+< 9
+< 10
+< 100
+< 99999999999999999999
+< 99999999999999999998
+< x-1
+< x_1
+< x.1
+< x 1
+< x1
+< xA1
+< xb1
+== version reversed
+$ sort -Vr
+< 1.10
+< 1.9
+< 1.2
+< 1.10a
+< 1.10.1
+< a
+< A
+< 1
+< 01
+< 001
+< 1a
+< 01a
+< 2
+< a~
+< a
+< a~b
+< ab
+< a~~
+< a1
+< a01
+< a0
+< 1.0
+< 1.0.0
+< 1.0-1
+< 1.0~rc1
+< 1.0+1
+< foo-1.2.tar.gz
+< foo-1.10.tar.gz
+< foo-1.2.tar
+< foo.txt
+< foo
+< foo~
+< foo-1
+< foo.1
+< 9
+< 10
+< 100
+< 99999999999999999999
+< 99999999999999999998
+< x-1
+< x_1
+< x.1
+< x 1
+< x1
+< xA1
+< xb1
+== version long
+$ sort --version-sort
+< 1.10
+< 1.9
+< 1.2
+< 1.10a
+< 1.10.1
+< a
+< A
+< 1
+< 01
+< 001
+< 1a
+< 01a
+< 2
+< a~
+< a
+< a~b
+< ab
+< a~~
+< a1
+< a01
+< a0
+< 1.0
+< 1.0.0
+< 1.0-1
+< 1.0~rc1
+< 1.0+1
+< foo-1.2.tar.gz
+< foo-1.10.tar.gz
+< foo-1.2.tar
+< foo.txt
+< foo
+< foo~
+< foo-1
+< foo.1
+< 9
+< 10
+< 100
+< 99999999999999999999
+< 99999999999999999998
+< x-1
+< x_1
+< x.1
+< x 1
+< x1
+< xA1
+< xb1
+== version unique
+$ sort -Vu
+< 1.01
+< 1.1
+< 1.001
+< 1.2
+== version, kernel names
+$ sort -V
+< linux-2.6.9
+< linux-2.6.10
+< linux-2.6.9-rc1
+< linux-2.6
+< linux-2.6.9.1
+== version, archive names
+$ sort -V
+< a.tar
+< a.tar.gz
+< a.tgz
+< b.tar
+< a1.tar
+< a10.tar
+< a2.tar.gz
+== version with a key
+$ sort -k2V
+< x 1.10
+< y 1.9
+< z 1.2
+== fold
+$ sort -f
+< b
+< a
+< B
+< A
+< ab
+< Ab
+< aB
+< _
+< [
+< z
+< Z
+< a_
+< A_
+< a[
+< A[
+== fold long
+$ sort --ignore-case
+< b
+< a
+< B
+< A
+< ab
+< Ab
+< aB
+< _
+< [
+< z
+< Z
+< a_
+< A_
+< a[
+< A[
+== fold unique
+$ sort -fu
+< b
+< a
+< B
+< A
+< ab
+< Ab
+< aB
+< _
+< [
+< z
+< Z
+< a_
+< A_
+< a[
+< A[
+== fold reversed
+$ sort -fr
+< b
+< a
+< B
+< A
+< ab
+< Ab
+< aB
+< _
+< [
+< z
+< Z
+< a_
+< A_
+< a[
+< A[
+== dictionary
+$ sort -d
+< a-b
+< a b
+< ab
+< a1
+< a_b
+< a\tb
+< A-B
+< a.b
+< 
+< -
+< -a
+== dictionary long
+$ sort --dictionary-order
+< a-b
+< a b
+< ab
+< a1
+== dictionary and fold
+$ sort -df
+< a-b
+< A B
+< ab
+< a1
+< A-c
+== nonprinting
+$ sort -i
+< a\x01b
+< ab
+< aa
+< a\x7fb
+< a\x80b
+< a\tc
+== nonprinting long
+$ sort --ignore-nonprinting
+< a\x01b
+< ab
+< aa
+== nonprinting and fold
+$ sort -if
+< a\x01B
+< ab
+< AA
+== blanks
+$ sort -b
+< a b
+<  a c
+< ab
+<   a a
+< \ta b
+== blanks long
+$ sort --ignore-leading-blanks
+< a b
+<  a c
+< ab
+== blanks with a key
+$ sort -b -k2
+< x  b
+< x a
+< x   a
+== blanks on the key
+$ sort -k2b
+< x  b
+< x a
+< x   a
+== no blanks option on the key
+$ sort -k2
+< x  b
+< x a
+< x   a
+== blanks on the end of the key
+$ sort -k2,2b
+< x  b
+< x a
+< x   a
+== key 2 to the end
+$ sort -k2
+< b 2
+< a 10
+< c 1
+== key 2n
+$ sort -k2n
+< b 2
+< a 10
+< c 1
+== global n, key 2
+$ sort -n -k2
+< b 2
+< a 10
+< c 1
+== key 2,2 with -r
+$ sort -k2,2n -r
+< b 2
+< a 10
+< c 1
+== key 2nr
+$ sort -k2nr
+< b 2
+< a 10
+< c 1
+== key with the space form
+$ sort -k 2,2 -r
+< b 2
+< a 10
+< c 1
+== long key option
+$ sort --key=2,2n
+< b 2
+< a 10
+< c 1
+== key start glued
+$ sort -k2n
+< b 2
+< a 10
+< c 1
+== char offset in start
+$ sort -k1.2
+< ab
+< aa
+< ba
+< bb
+== char offset in start and end
+$ sort -k1.2,1.2
+< ab
+< aa
+< ba
+< bb
+== char offset range
+$ sort -k1.2,1.3
+< abc
+< abd
+< aab
+== two keys with char offsets
+$ sort -k1.2,1.2 -k1.1,1.1r
+< abc
+< abd
+< aab
+< zbc
+== end char zero is the end of the field
+$ sort -k1,1.0
+< a
+< b
+== char offset beyond the field
+$ sort -k1.4,1.5
+< ab cd
+< xy zw
+< ab cc
+== char offset beyond the line
+$ sort -k2.5
+< a b
+< a c
+== start after end is an empty key
+$ sort -k2,1
+< a b
+< b a
+< a a
+== end before start by chars
+$ sort -k1.3,1.1
+< ab c
+< aa c
+== field beyond the line
+$ sort -k3
+< a
+< b
+< a b
+== field beyond the line, two keys
+$ sort -k3 -k1
+< a b c
+< a b a
+== end field beyond the line
+$ sort -k1,9
+< a b
+< a a
+== two keys
+$ sort -k1,1 -k2,2
+< a b
+< b a
+< a a
+< b b
+== two keys, second numeric
+$ sort -k1,1 -k2n
+< a 10
+< a 9
+< b 1
+== two keys, first reversed
+$ sort -k1,1r -k2n
+< a 10
+< a 9
+< b 1
+< b 0
+== two keys, same field
+$ sort -k1,1 -k1
+< b
+< a
+< b
+== leading blanks belong to the field
+$ sort -k2
+< x  b
+< x a
+< x   a
+== leading blanks, key to the field end
+$ sort -k2,2
+< x  b
+< x a
+< x   a
+== leading blanks skipped on start only
+$ sort -k2b,2
+< x  b
+< x a
+< x   a
+== char offsets with -b
+$ sort -b -k2.2,2.2
+< x 5
+< x  4
+< x   6
+== char offsets with b on the start
+$ sort -k2.2b,2.2
+< x 5
+< x  4
+< x   6
+== char offsets with b on the end
+$ sort -k2.1,2.2b
+< x 5
+< x  4
+< x   6
+== char offset 2 without blanks skipped
+$ sort -k2.2,2.2
+< x 5
+< x  4
+< x   6
+== key with -f
+$ sort -k1,1f
+< b
+< B
+< a
+< A
+== key with d
+$ sort -k2d
+< 1 a-b
+< 2 a b
+< 3 ab
+== key with i
+$ sort -k2i
+< 1 a\x01c
+< 2 ab
+< 3 aa
+== key with g
+$ sort -k2g
+< x 1e1
+< y 5
+< z 0x2
+== key with h
+$ sort -k2h
+< x 1K
+< y 500
+< z 1M
+== key with M
+$ sort -k2M
+< x Mar
+< y jan
+< z Feb
+== key with V
+$ sort -k2V
+< x 1.10
+< y 1.9
+== key with r only
+$ sort -k2r
+< b 2
+< a 10
+< c 1
+== key with rn
+$ sort -k2rn
+< b 2
+< a 10
+< c 1
+== key letters in both parts
+$ sort -k2n,2n
+< b 2
+< a 10
+< c 1
+== key letters in the end only
+$ sort -k2,2n
+< b 2
+< a 10
+< c 1
+== key letters in the end: reverse
+$ sort -k2,2r
+< b 2
+< a 10
+< c 1
+== global options are not inherited by a key with options
+$ sort -r -k2n
+< a 2
+< A 10
+< b 1
+< B 1
+== global options are inherited by a key without
+$ sort -r -k1,1 -k2,2n
+< a 2
+< A 10
+< b 1
+< B 1
+== global n inherited by two keys
+$ sort -n -k2 -k1
+< a 2
+< A 10
+< b 1
+< B 1
+== global f inherited by the first key only
+$ sort -f -k1,1 -k2n
+< a 2
+< A 10
+< b 1
+< B 1
+== global f, key with n first
+$ sort -f -k2n -k1,1
+< a 2
+< A 10
+< b 1
+< B 1
+== global r with n
+$ sort -r -n -k2,2
+< a 2
+< A 10
+< b 1
+< B 1
+== global b with a numeric key
+$ sort -b -k1n
+<  5
+<   4
+<  3
+== global n without keys
+$ sort -n
+<  5
+<   4
+<  3
+== global n, unique on key
+$ sort -n -u -k2
+< a 1
+< b 1.0
+< c 2
+== many fields
+$ sort -k3,3 -k2,2n -k1,1
+< b 2 x
+< a 2 x
+< c 1 x
+< a 10 x
+< a 2 w
+== keys on lines of varying length
+$ sort -k2 -k3
+< a
+< a b
+< a b c
+< a  c
+== separator colon
+$ sort -t: -k2n
+< a:3
+< b:1
+< c:2
+== separator colon, second key
+$ sort -t: -k2n -k3
+< a:3:x
+< b:1:z
+< c:1:y
+== separator colon, second key reversed
+$ sort -t: -k2n -k3r
+< a:3:x
+< b:1:z
+< c:1:y
+== separator with the argument apart
+$ sort -t : -k2
+< a:b
+< c:a
+== separator long
+$ sort --field-separator=: -k2
+< a:b
+< c:a
+== empty fields
+$ sort -t: -k3n
+< a::3
+< b::1
+== empty field is the key
+$ sort -t: -k2
+< :b
+< :a
+== separator at the start
+$ sort -t, -k2
+< ,b
+< ,a
+== separator makes blanks ordinary
+$ sort -t: -k2
+< a: b
+< a:  a
+< a:a
+== separator with -b skips blanks
+$ sort -t: -k2b
+< a: b
+< a:  a
+< a:a
+== separator and char offsets
+$ sort -t: -k2.2,2.3
+< a:xbc
+< b:yab
+< c:zaa
+== separator is a letter
+$ sort -tx -k2
+< axb
+< cxa
+== separator is a digit
+$ sort -t1 -k2
+< a1b
+< c1a
+== separator is a dot
+$ sort -t. -k2n
+< a.10
+< b.9
+== separator is a backslash
+$ sort -t '\' -k2
+< a\\b
+< c\\a
+== separator is a tab
+$ sort -t '\t' -k2
+?= 2
+< a\tb
+< c\ta
+== separator, whole-field end
+$ sort -t, -k1,1
+< b,1
+< a,2
+< b,0
+== separator, end past the fields
+$ sort -t, -k2,5
+< x,b
+< y,a
+== separator, char range in a later field
+$ sort -t, -k2.2,2.2
+< x,ab
+< y,ba
+== separator, end char zero
+$ sort -t, -k1,1.0
+< b,1
+< a,2
+== separator, two keys ranges
+$ sort -t, -k2,2 -k1,1
+< b,1
+< a,1
+< c,0
+== separator, a line with none
+$ sort -t, -k2
+< a
+< b,
+< c,a
+== separator the same twice
+$ sort -t: -t: -k2
+< a:b
+< c:a
+== separator differing twice
+$ sort -t: -t, -k2
+?= 2
+< a:b
+< c:a
+== separator empty
+$ sort -t '' -k2
+?= 2
+< a:b
+< c:a
+== separator two characters
+$ sort -t:: -k2
+?= 2
+< a::b
+< c::a
+== zero terminated
+$ sort -z
+< b
+< a
+< c
+== check, sorted
+$ sort -c
+< a
+< b
+< c
+== check, unsorted
+$ sort -c
+< a
+< c
+< b
+== check, unsorted at the second line
+$ sort -c
+< b
+< a
+< c
+== check long
+$ sort --check
+< a
+< c
+< b
+== check diagnose-first
+$ sort --check=diagnose-first
+< a
+< c
+< b
+== check quiet
+$ sort --check=quiet
+< a
+< c
+< b
+== check silent
+$ sort --check=silent
+< a
+< c
+< b
+== check -C unsorted
+$ sort -C
+< a
+< c
+< b
+== check -C sorted
+$ sort -C
+< a
+< b
+< c
+== check, a file
+$ sort -c f
+@ f
+| a
+| c
+| b
+== check, stdin by dash
+$ sort -c -
+< a
+< c
+< b
+== check, two files is an error
+$ sort -c a b
+@ a
+| a
+@ b
+| b
+== check, empty input
+$ sort -c
+== check, one line
+$ sort -c
+< z
+== check, equal lines are in order
+$ sort -c
+< a
+< a
+< b
+== check, equal lines with -u are not
+$ sort -cu
+< a
+< a
+< b
+== check, -Cu
+$ sort -Cu
+< a
+< a
+< b
+== check, unique sorted
+$ sort -cu
+< a
+< b
+< c
+== check, reverse sorted
+$ sort -cr
+< c
+< b
+< a
+== check, reverse unsorted
+$ sort -cr
+< a
+< b
+< c
+== check, numeric
+$ sort -cn
+< 2
+< 10
+< 9
+== check, numeric sorted
+$ sort -cn
+< 2
+< 9
+< 10
+== check, equal keys then last resort
+$ sort -c -k1,1
+< a 2
+< a 1
+== check, equal keys, stable
+$ sort -cs -k1,1
+< a 2
+< a 1
+== check, fold: last resort makes it disorder
+$ sort -cf
+< b
+< B
+== check, fold stable
+$ sort -csf
+< b
+< B
+== check, no final newline
+$ sort -c
+< a
+< b\c
+== check, zero terminated
+$ sort -cz
+< b
+< a
+== check, missing file
+$ sort -c nope
+== merge two files
+$ sort -m a b
+@ a
+| a
+| c
+| e
+@ b
+| b
+| d
+| f
+== merge three files
+$ sort -m a b c
+@ a
+| a
+| d
+@ b
+| b
+| e
+@ c
+| c
+| f
+== merge with stdin
+$ sort -m a -
+@ a
+| a
+| c
+< b
+< d
+== merge keeps ties from the earlier file first
+$ sort -m -s -k1,1 a b
+@ a
+| a 1
+| b 1
+@ b
+| a 2
+| b 2
+== merge with ties and no -s: the last resort decides
+$ sort -m -k1,1 a b
+@ a
+| a 2
+| b 1
+@ b
+| a 1
+| b 2
+== merge unique
+$ sort -mu a b
+@ a
+| a
+| b
+| b
+@ b
+| b
+| c
+== merge reverse
+$ sort -mr a b
+@ a
+| c
+| a
+@ b
+| d
+| b
+== merge numeric
+$ sort -mn a b
+@ a
+| 1
+| 10
+@ b
+| 2
+| 9
+== merge with an empty file
+$ sort -m a e b
+@ a
+| a
+| c
+@ e
+@ b
+| b
+== merge one file
+$ sort -m a
+@ a
+| a
+| b
+== merge no final newline
+$ sort -m a b
+@ a
+| a
+| c\c
+@ b
+| b
+| d\c
+== merge long
+$ sort --merge a b
+@ a
+| a
+@ b
+| b
+== output file
+$ sort -o out a
+@ a
+| b
+| a
+= out
+== output file, long
+$ sort --output=out a
+@ a
+| b
+| a
+= out
+== output file with the argument glued
+$ sort -oout a
+@ a
+| b
+| a
+= out
+== output file is the input
+$ sort -o a a
+@ a
+| b
+| a
+| c
+= a
+== output file is one of two inputs
+$ sort -o b a b
+@ a
+| z
+@ b
+| y
+| x
+= b
+== output file from stdin
+$ sort -o out
+< b
+< a
+= out
+== output file is replaced
+$ sort -o out a
+@ a
+| b
+| a
+@ out
+| old
+| old
+| old
+| old
+| old
+= out
+== output file in a missing directory
+$ sort -o d/out a
+@ a
+| b
+| a
+=- d/out
+== output with check
+$ sort -c -o out a
+@ a
+| a
+| b
+=- out
+== output missing argument
+$ sort -o
+?= 2
+== zero terminated, keys
+$ sort -z -k2
+< a b
+< c a
+== zero terminated, newline is a blank in a line
+$ sort -z -k2
+< a\x0az
+< b\x0ay
+== zero terminated unique
+$ sort -zu
+< b
+< a
+< b
+== zero terminated, no final terminator
+$ sort -z
+< b
+< a\c
+== zero terminated long
+$ sort --zero-terminated
+< b
+< a
+== zero terminated: newlines are data
+$ sort -z
+< b\x0aa
+< a\x0ab
+< a
+== zero terminated merge
+$ sort -zm a b
+@ a
+| a
+| c
+@ b
+| b
+== clustered options
+$ sort -nru
+< 1
+< 2
+< 2
+< 10
+== options after the operands
+$ sort a -r
+@ a
+| a
+| b
+== double dash
+$ sort -- -r
+@ -r
+| a
+| b
+== sort word numeric
+$ sort --sort=numeric
+< 10
+< 9
+== sort word general
+$ sort --sort=general-numeric
+< 1e1
+< 9
+== sort word human
+$ sort --sort=human-numeric
+< 10K
+< 9M
+== sort word month
+$ sort --sort=month
+< feb
+< jan
+== sort word version
+$ sort --sort=version
+< 1.10
+< 1.9
+== sort word bad
+$ sort --sort=nope
+?= 2
+< a
+== buffer size is accepted
+$ sort -S 1M
+< b
+< a
+== buffer size long
+$ sort --buffer-size=10%
+< b
+< a
+== temp dir is accepted
+$ sort -T /tmp
+< b
+< a
+== parallel is accepted
+$ sort --parallel=2
+< b
+< a
+== batch size is accepted
+$ sort --batch-size=4
+< b
+< a
+== random is not implemented
+$ sort -R
+?= 2
+< b
+< a
+== random long is not implemented
+$ sort --random-sort
+?= 2
+< b
+< a
+== unknown option
+$ sort -Z
+?= 2
+< b
+< a
+== unknown long option
+$ sort --nope
+?= 2
+< b
+< a
+== files0-from is not implemented
+$ sort --files0-from=f
+?= 2
+< b
+< a
+== missing key argument
+$ sort -k
+?= 2
+== bad key: zero field
+$ sort -k0
+< a
+== bad key: zero char
+$ sort -k1.0
+< a
+== bad key: stray letter
+$ sort -k1x
+< a
+== bad key: not a number
+$ sort -ka
+< a
+== bad key: empty end
+$ sort -k1,
+< a
+== bad key: zero end field
+$ sort -k1,0
+< a
+== bad key: dot twice
+$ sort -k1.1.1
+< a
+== bad key: random
+$ sort -k1R
+?= 2
+< a
+== incompatible options -nM
+$ sort -nM
+< a
+== incompatible options -ng
+$ sort -ng
+< a
+== incompatible options -nh
+$ sort -nh
+< a
+== incompatible options -gM
+$ sort -gM
+< a
+== incompatible options -hM
+$ sort -hM
+< a
+== incompatible options -nV
+$ sort -nV
+< a
+== incompatible options -dn
+$ sort -dn
+< a
+== incompatible options -in
+$ sort -in
+< a
+== incompatible options -dM
+$ sort -dM
+< a
+== incompatible options -ig
+$ sort -ig
+< a
+== incompatible options in a key
+$ sort -k1nM
+< a
+== incompatible options in a key: dn
+$ sort -k1dn
+< a
+== compatible: -nf
+$ sort -nf
+< b
+< a
+== compatible: -df
+$ sort -df
+< b
+< a
+== compatible: -di
+$ sort -di
+< b
+< a
+== compatible: -fM
+$ sort -fM
+< b
+< a
+== compatible: -dV
+$ sort -dV
+< b
+< a
+== compatible: -nrb
+$ sort -nrb
+< 2
+< 1
+== global -n with a key -M is fine
+$ sort -n -k1M
+< b
+< a
+== -n twice
+$ sort -nn
+< 2
+< 1
+== -r twice
+$ sort -rr
+< a
+< b
+
+# second pass
+== 2s: stdin twice
+$ sort - -
+< b
+< a
+== 2s: dashes operand after --
+$ sort -- -f
+@ -f
+| b
+| a
+== 2s: option after operand
+$ sort a.txt -r b.txt
+@ a.txt
+| a
+| c
+@ b.txt
+| b
+| d
+== 2s: -- then option-like file name is operand
+$ sort -r -- -r
+@ -r
+| x
+| y
+== 2s: 70000-byte lines
+$ sort
+< x\*70000;b
+< x\*70000;a
+== 2s: 70000-byte lines -r
+$ sort -r
+< x\*70000;a
+< x\*70000;b
+< y
+== 2s: no final newline on first of two files
+$ sort a b
+@ a
+| z
+| b\c
+@ b
+| a
+== 2s: NUL bytes in lines
+$ sort
+< b\0z
+< b\0a
+< b
+< a
+== 2s: high bytes unsigned order
+$ sort
+< \xff
+< \x80
+< z
+< \x7f
+== 2s: -f on high bytes
+$ sort -f
+< \xe9
+< E
+< e
+< \xc9
+== 2s: -z with embedded newlines
+$ sort -z
+< b
+< x\0a
+< y\0\c
+== 2s: -z no final NUL
+$ sort -z
+< b\0a\c
+== 2s: -z -u
+$ sort -zu
+< a\0a\0b\0\c
+== 2s: -z -c ok
+$ sort -zc
+< a\0b\0\c
+== 2s: -n signs
+$ sort -n
+< +5
+< -5
+< 5
+< - 5
+< --5
+< -0
+< 0
+< .
+< -.
+< -.5
+< .5
+< 5.
+== 2s: -n many digits
+$ sort -n
+< 1000000000000000000000000000000000000000000000000000000000000
+< 999999999999999999999999999999999999999999999999999999999999
+< 100000000000000000000000000000000000000000000000000000000000
+< 0.000000000000000000000000000000000000000000000000001
+< 0
+== 2s: -n exponent not read
+$ sort -n
+< 1e5
+< 2
+< 3e1
+== 2s: -n leading zeros and blanks
+$ sort -n
+<   007
+< 8
+< \t0009
+< 00
+<   -03
+== 2s: -n thousands sep not special
+$ sort -n
+< 1,000
+< 2
+< 999
+== 2s: -nr ties are last-resort reversed
+$ sort -nr
+< 1
+< 01
+< 001
+< 1.0
+== 2s: -n -s ties keep input
+$ sort -ns
+< 1
+< 01
+< 001
+< 1.0
+< 0
+== 2s: -nu
+$ sort -nu
+< 1
+< 01
+< 2
+< 02
+== 2s: -h units
+$ sort -h
+< 1K
+< 1M
+< 999
+< 1G
+< 1.5K
+< 0
+< 1T
+< 1P
+< 1E
+< 1Z
+< 1Y
+< 1k
+< 10
+== 2s: -h negative
+$ sort -h
+< -1K
+< -1M
+< -5
+< 3
+== 2s: -g forms
+$ sort -g
+< 1e3
+<   -2.5e-1
+< +7
+< 0x10
+< 1e
+< .5
+< abc
+< nan
+< -inf
+< inf
+< 1_5
+< 
+== 2s: -g -u equal values
+$ sort -gu
+< 1
+< 1.0
+< 1e0
+< 01
+< 2
+== 2s: -g with trailing garbage
+$ sort -g
+< 3x
+< 2y
+< 10z
+== 2s: -M names
+$ sort -M
+< FEB
+< jan
+< Dec
+< foo
+<   mar
+< JANUARY
+< sept
+< May
+< 
+== 2s: -M -r
+$ sort -Mr
+< FEB
+< jan
+< Dec
+< foo
+== 2s: -V basic
+$ sort -V
+< a10
+< a9
+< a1
+< a100
+< b
+< A1
+< 1.2.3
+< 1.10
+< 1.9
+== 2s: -V tilde and empty
+$ sort -V
+< 1.0~rc1
+< 1.0
+< 1.0a
+< 
+< 1.0.1
+== 2s: -d
+$ sort -d
+< a-b
+< ab
+< a b
+< aB
+< a_c
+< ac
+== 2s: -i
+$ sort -i
+< a\x01c
+< ab
+< abd
+== 2s: -fd
+$ sort -fd
+< a.b
+< A-c
+< ab
+< Aa
+== 2s: -f ties are last-resort byte order
+$ sort -f
+< b
+< B
+< a
+< A
+== 2s: -fu keeps first
+$ sort -fu
+< b
+< B
+< a
+< A
+< b
+== 2s: -b whole line
+$ sort -b
+<   b
+< a
+< \t a
+== 2s: -k2 default separator blanks lead field
+$ sort -k2
+< a  z
+< b y
+< c   x
+== 2s: -k2b
+$ sort -k2b
+< a  z
+< b y
+< c   x
+< d w
+== 2s: -k2,2
+$ sort -k2,2
+< x b 2
+< y a 1
+< z b 1
+== 2s: -k2,2 -k3,3n
+$ sort -k2,2 -k3,3n
+< x b 10
+< y a 1
+< z b 2
+== 2s: -k with char offsets
+$ sort -k1.2,1.3
+< xcb
+< yab
+< zaa
+< wab
+== 2s: -k1.2
+$ sort -k1.2
+< xcb
+< yab
+< zaa
+< wab
+== 2s: -k2.2,2.2
+$ sort -k2.2,2.2
+< a bz
+< b cy
+< c ax
+== 2s: end before start is empty
+$ sort -k2,1
+< b 1
+< a 2
+< c 0
+== 2s: -k 1,1 -t : with empty fields
+$ sort -t: -k2,2
+< a::z
+< b:y:a
+< c:x:
+< d:
+< e
+== 2s: -t: -k3 (missing third field)
+$ sort -t: -k3
+< a:b
+< c:b:z
+< d:b:a
+== 2s: -t: field start with .C
+$ sort -t: -k2.2
+< a:xb
+< b:ya
+< c:za
+== 2s: -t: -k2,2.1 end offset
+$ sort -t: -k2,2.1
+< a:xb
+< b:xa
+< c:ya
+== 2s: -t, with -b has no effect on leading
+$ sort -t, -k2b
+< a, z
+< b,y
+< c,  x
+== 2s: -t joined and -k joined
+$ sort -t: -k2n,2
+< a:10
+< b:9
+< c:100
+== 2s: -k n with -r global
+$ sort -r -k2,2n
+< a 1
+< b 3
+< c 2
+== 2s: key r flag only
+$ sort -k2,2r
+< a 1
+< b 3
+< c 2
+== 2s: key flags replace global
+$ sort -n -k2,2
+< a 10
+< b 9
+< c 100
+== 2s: key rn with global b
+$ sort -b -k2,2n
+< a  10
+< b 9
+< c   100
+== 2s: three keys mixed
+$ sort -k1,1 -k2,2nr -k3
+< a 1 z
+< a 2 y
+< b 1 x
+< a 2 a
+== 2s: -k 0 invalid
+$ sort -k0
+< a
+?= 2
+== 2s: -k 1.0 invalid
+$ sort -k1.0
+< a
+?= 2
+== 2s: -k1,0 invalid
+$ sort -k1,0
+< a
+?= 2
+== 2s: -k abc invalid
+$ sort -kabc
+< a
+?= 2
+== 2s: -k x flag invalid
+$ sort -k1x
+< a
+?= 2
+== 2s: -k missing arg
+$ sort -k
+?= 2
+== 2s: -t missing arg
+$ sort -t
+?= 2
+== 2s: -o missing arg
+$ sort -o
+?= 2
+== 2s: -k 1,1.0 end char zero is end of field
+$ sort -k1,1.0
+< a b
+< A a
+== 2s: -s with -r keeps input order
+$ sort -sr -k1,1
+< a 1
+< b 2
+< a 2
+< b 1
+== 2s: -s -k1,1
+$ sort -s -k1,1
+< b 1
+< a 2
+< b 0
+< a 1
+== 2s: -u -k1,1 keeps first
+$ sort -u -k1,1
+< b 1
+< a 2
+< b 0
+< a 1
+== 2s: -u -r keeps first
+$ sort -ru -k1,1
+< b 1
+< a 2
+< b 0
+< a 1
+== 2s: -c sorted
+$ sort -c
+< a
+< b
+< b
+< c
+== 2s: -c unsorted line number
+$ sort -c
+< a
+< c
+< b
+== 2s: -C unsorted quiet
+$ sort -C
+< b
+< a
+== 2s: -cu with duplicates
+$ sort -cu
+< a
+< a
+== 2s: -Cu sorted unique
+$ sort -Cu
+< a
+< b
+== 2s: -c empty input
+$ sort -c
+== 2s: -c one line
+$ sort -c
+< x
+== 2s: -c missing file
+$ sort -c nope
+== 2s: -c from file
+$ sort -c f
+@ f
+| a
+| b
+| A
+== 2s: -c with -n keys
+$ sort -cn
+< 1
+< 2
+< 10
+== 2s: -c with -r
+$ sort -cr
+< c
+< b
+< a
+== 2s: -c two files extra operand
+$ sort -c a b
+@ a
+| a
+@ b
+| b
+?= 2
+== 2s: -o same as input
+$ sort -o f f
+@ f
+| b
+| a
+| c
+= f
+== 2s: -o new file, stdout empty
+$ sort -o out f
+@ f
+| b
+| a
+= out
+== 2s: -o glued and long
+$ sort --output=out f
+@ f
+| b
+| a
+= out
+== 2s: -o no such directory
+$ sort -o nodir/out f
+@ f
+| b
+| a
+?= 2
+== 2s: -o replaces existing
+$ sort -o out f
+@ f
+| b
+| a
+@ out
+| old
+| old
+= out
+== 2s: -o and missing input leaves output untouched
+$ sort -o out nope
+@ out
+| keep
+= out
+== 2s: -o with stdin
+$ sort -o out
+< b
+< a
+= out
+== 2s: -m two files
+$ sort -m a b
+@ a
+| a
+| c
+| e
+@ b
+| b
+| d
+| f
+== 2s: -m three files with ties
+$ sort -m a b c
+@ a
+| a
+| c
+@ b
+| a
+| b
+| c
+@ c
+| a
+== 2s: -mu
+$ sort -mu a b
+@ a
+| a
+| c
+| c
+@ b
+| a
+| b
+| c
+== 2s: -mr
+$ sort -mr a b
+@ a
+| e
+| c
+| a
+@ b
+| f
+| d
+| b
+== 2s: -m numeric
+$ sort -mn a b
+@ a
+| 1
+| 3
+| 10
+@ b
+| 2
+| 4
+| 20
+== 2s: -m one file
+$ sort -m a
+@ a
+| c
+| b
+| a
+== 2s: -m with stdin
+$ sort -m a -
+< b
+< d
+@ a
+| a
+| c
+== 2s: directory as input
+$ sort d
+== 2s: missing among good files
+$ sort a nope b
+@ a
+| a
+@ b
+| b
+== 2s: empty file among files
+$ sort a e b
+@ a
+| b
+@ e
+@ b
+| a
+== 2s: only newlines
+$ sort
+< 
+< 
+< 
+== 2s: unknown long option
+$ sort --nonsense
+?= 2
+== 2s: --sort= invalid
+$ sort --sort=bogus
+?= 2
+== 2s: --sort=numeric
+$ sort --sort=numeric
+< 10
+< 9
+== 2s: -S 1M and -T ignored
+$ sort -S 1M -T . --parallel=2
+< b
+< a
+== 2s: -nr and -rn same
+$ sort -nr
+< 1
+< 3
+< 2
+== 2s: unique with last line no newline
+$ sort -u
+< b
+< a
+< b\c
+== 2s: many equal lines
+$ sort -u
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+== 2s: -n -k with mixed text before number
+$ sort -nk2
+< x 10 a
+< y 9 b
+< z abc c
+== 2s: -k2n field blanks leading kept
+$ sort -k2n
+< x    10
+< y 9
+< z   100
+== 2s: -t tab char
+$ sort -t "	" -k2,2
+< a\tz
+< b\ty
+== 2s: -t space
+$ sort -t" " -k2,2
+< a  z
+< b y
+< c x
+== 2s: -t multi char invalid
+$ sort -tab
+< a
+?= 2
+== 2s: -t empty invalid
+$ sort -t ""
+< a
+?= 2
+== 2s: conflicting -n -g
+$ sort -ng
+< a
+?= 2
+== 2s: -z -k newline is blank
+$ sort -z -k2,2
+< a b
+< c\0x a
+< z\0\c
+== 2s: -k field spanning blank run
+$ sort -k1,1
+< a  b
+< a b
+< a
+== 2s: -d with key
+$ sort -d -k2
+< x a-c
+< y ab
+< z a c
+== 2s: -M key
+$ sort -k2,2M
+< x MAR
+< y jan
+< z FEB
+== 2s: -V key
+$ sort -k2V
+< x 1.10
+< y 1.9
+< z 1.2
+== 2s: stdin dash with -k
+$ sort -k2 -
+< a 2
+< b 1
+== 2s: --reverse --unique --stable long
+$ sort --reverse --unique --stable
+< a
+< b
+< a
+== 2s: --key=2,2 --field-separator=:
+$ sort --key=2,2 --field-separator=:
+< a:b
+< c:a
+== 2s: --ignore-case long
+$ sort --ignore-case
+< b
+< A
+< B
+< a
+== 2s: --ignore-leading-blanks long
+$ sort --ignore-leading-blanks
+<  b
+< a
+== 2s: --version-sort long
+$ sort --version-sort
+< a10
+< a2
+== 2s: --merge long
+$ sort --merge a b
+@ a
+| a
+@ b
+| b
+== 2s: --check long
+$ sort --check
+< b
+< a
+== 2s: --check=silent
+$ sort --check=silent
+< b
+< a
+== 2s: --check=bogus
+$ sort --check=bogus
+< b
+< a
+?= 2
+== 2s: --zero-terminated long
+$ sort --zero-terminated
+< b\0a\0\c
+== 2s: --numeric-sort --human-numeric-sort conflict
+$ sort --numeric-sort --human-numeric-sort
+?= 2
+== 2s: a real directory as input
+$ sort d a
+@d d
+@ a
+| x
+== 2s: -o names a directory
+$ sort -o d a
+@d d
+@ a
+| x

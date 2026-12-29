@@ -1,0 +1,55 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== an unknown option
+$ yes -x
+?= 2
+? 2
+!
+
+== an unknown long option
+$ yes --nope
+?= 2
+? 2
+!
+
+== -n is not an option
+$ yes -n
+?= 2
+? 2
+!
+
+== -x
+$ yes -x
+?= 2
+? 2
+!
+
+== -n
+$ yes -n
+?= 2
+? 2
+!
+
+== -y
+$ yes -y
+?= 2
+? 2
+!
+
+== --nope=1
+$ yes --nope=1
+?= 2
+? 2
+!
+
+== -q
+$ yes -q
+?= 2
+? 2
+!
+
+== -nq
+$ yes -nq
+?= 2
+? 2
+!

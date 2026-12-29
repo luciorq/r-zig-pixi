@@ -1,18 +1,26 @@
 # r-zig-pixi
 
-R, built as a conda package with the [Zig](https://ziglang.org) toolchain
+R, built with the [Zig](https://ziglang.org) toolchain
 (`zig cc`/`zig c++` in place of a system compiler) and driven end-to-end
-through [pixi](https://pixi.sh). One dependency graph — pixi resolves
-everything from conda-forge, Zig included, and prefix.dev's `universe`
-channel (LLVM flang and libomp, [flang-pixi](https://github.com/luciorq/flang-pixi)'s
-zig-built LLVM 23.1.5) — instead of a system compiler toolchain plus a
-separate build system.
+through [pixi](https://pixi.sh). The build makes conda packages, Python
+wheels and standalone archives (Platforms). There is one dependency
+graph, not a system compiler toolchain plus a separate build system.
+pixi resolves the build's programs and libraries from conda-forge, Zig
+included, and from prefix.dev's `universe` channel. `universe` has LLVM
+flang and libomp ([flang-pixi](https://github.com/luciorq/flang-pixi)'s
+zig-built LLVM 23.1.5) and the static `zig-*` libraries R links
+(libs-zig-pixi's). `zig build` fetches R's source from CRAN and
+zig-toolchain-core (the target table, and rzig's shared rules and
+shims), which `build.zig.zon` names by url and hash. Each is checked
+against a pinned hash. The standalone toolchain build also fetches
+upstream zig (PyPI's `ziglang` wheel) and the source of a tool it
+compiles when the env has no package of it.
 
 ## Goals
 
 R and its packages built with one toolchain, Zig, on every platform,
 installable without a system compiler or Rtools (on macOS, building R
-itself and some package links use the macOS SDK when present), and packages with
+itself needs the macOS SDK, and package builds use it when present), and packages with
 C++, Fortran or system libraries building from source. The goals and
 the working principles (simplicity first, no host leakage, a layered
 toolchain, both zigs, evidence over job status, careful releases) are
@@ -24,12 +32,12 @@ The same R on six platforms, through every channel:
 
 | | linux-64 | linux-aarch64 | osx-64 | osx-arm64 | win-64 | win-arm64 |
 |---|---|---|---|---|---|---|
-| conda packages on prefix.dev `universe`: r-zig, r-zig-base, -graphics, -translations, -tcltk, -compilers, -build-tools, -extras, -toolchain, -recommended (and r-zig-slim, an empty compatibility package) | yes | yes | yes | yes | yes | yes |
+| conda packages on prefix.dev `universe`: r-zig, r-zig-base, -graphics, -translations, -tcltk, -openblas, -compilers, -build-tools, -extras, -toolchain, -recommended (and r-zig-slim, an empty compatibility package) | yes | yes | yes | yes | yes | yes |
 | Python wheels: r-zig, -compilers, -build-tools, -extras, -toolchain, -recommended (not on PyPI yet) | manylinux2014 | manylinux2014 | macOS 13 | macOS 13 | win_amd64 | win_arm64 |
-| standalone archives: the base, the graphics, translations and tcltk add-ons, the recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
+| standalone archives: the base, the graphics, translations, tcltk and openblas add-ons, the recommended packages, the compilers, build-tools and extras groups (a GitHub Release; none published yet) | yes | yes | yes | yes | yes | yes |
 | linux binary package repository (experimental; not published yet) | yes | yes | no | no | no | no |
-| Rust for R packages ("Rust and Go packages") | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | rustup's gnu or gnullvm host | rustup's gnullvm host, checked by cross builds only |
-| CI runner | ubuntu-latest | ubuntu-24.04-arm | macos-15-intel | macos-latest | windows-latest | windows-11-arm |
+| Rust for R packages ("Rust and Go packages") | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | conda-forge's or rustup's | rustup's gnu or gnullvm host | rustup's gnullvm host, checked by cross builds and one probe run |
+| CI runner | ubuntu-26.04 | ubuntu-26.04-arm | macos-26-intel | macos-26 | windows-latest | windows-11-arm |
 
 What differs, and why:
 
@@ -52,8 +60,9 @@ What differs, and why:
   binary. Building R itself needs the macOS SDK.
 - linux: glibc 2.17 or newer.
 - Rust on Windows on ARM: R's lines for rustup's
-  `aarch64-pc-windows-gnullvm` host are checked by cross builds only,
-  until the Windows on ARM probe has run (`stress/README.md`).
+  `aarch64-pc-windows-gnullvm` host are checked by cross builds and by
+  one run of the Windows on ARM probe, for build 15's release
+  (`stress/README.md`).
 - The per-user library's name on Windows on ARM is `win-aarch64-zig`
   (R's machine name), not the conda subdir's `win-arm64`.
 
@@ -70,9 +79,11 @@ The packages target `linux-64`, `linux-aarch64`, `osx-64`, `osx-arm64`,
 `universe` channel on prefix.dev.
 The channel is public: adding it is all it takes, with no login.
 A release is published by hand, not on every merge: universe's newest
-is build 18 (R 4.6.2, all six platforms, published 2026-12-17), whose R
-package is `r-zig-slim`; build 19 is next, the first with `r-zig`,
-`r-zig-base` and the add-on packages below. `win-arm64` is published since build
+is build 19 (R 4.6.2, all six platforms, published 2026-12-22), the
+first with `r-zig`, `r-zig-base` and the add-on packages below; until
+build 18 the R package was `r-zig-slim`. Build 20 is next and is not
+published yet: a line here that says "build 20" describes this
+repository's tree, not universe's packages. `win-arm64` is published since build
 11: R and the groups go through the same CI steps as `win-64`, on
 GitHub's `windows-11-arm` runner. Its build tools are aarch64 builds
 since build 15 (until build 14 they were MSYS2's x64 binaries, run
@@ -148,7 +159,7 @@ new session.
 
 R, with or without add-ons, runs R and installs packages that need no
 compiling (R-only source packages and binary packages). `r-zig-base`
-carries rzig, the compiler front R's Makeconf names; the compilers, the
+carries rzig, the compiler front end R's Makeconf names; the compilers, the
 build tools and cmake are three groups, each a package that pins the
 exact `r-zig-base` build. To compile packages, add r-zig-toolchain
 (r-zig-compilers, r-zig-build-tools and r-zig-extras):
@@ -164,47 +175,63 @@ pixi add r-zig-toolchain
   Rcpp's `sourceCpp()`, inline, TMB, knitr's engines) with no make: R
   builds both with `rzig build`. Once pkgbuild or pak is installed,
   their compiler check passes too.
-- `r-zig-build-tools` (GNU make, Info-ZIP zip and pkgconf, on linux
-  and macOS for `R CMD` only; on Windows also busybox-w32's sh, sed, awk,
-  grep and coreutils, cygpath and rzig as rustc's dlltool; all built from
+- `r-zig-build-tools` (GNU make, Info-ZIP zip and pkgconf; on linux
+  and macOS pkgconf is on `R CMD`'s `PATH` only; on Windows also rzig's
+  sh, sed, awk, grep, find and coreutils (its applets, MIT, since build
+  20), busybox-w32's tar, gzip, unzip, xz and patch, r-zig's cygpath
+  and rzig as rustc's dlltool; all built from
   source with zig, no MSYS2 since build 15; "The toolchain's programs"
   below lists them) is for configure
   scripts, Makevars rules and Objective-C. Installing pkgbuild, pak,
   devtools or the packages cpp11's `cpp_source()` requires from source
   needs it once: processx has Makevars rules, and ps and pak have
   configure scripts. On Windows CMake's default generator is Unix
-  Makefiles and `CONFIG_SHELL` is `sh` under R CMD. r-zig patches
-  busybox's sh to read MSYS2-style `/c/...` paths and convert them for
-  native programs as MSYS2 does (a bare `/c` stays a switch, as in
-  `cmd /c`), for packages that ask for CMake's MSYS Makefiles themselves
-  (RcppParallel's TBB build). Such a path works as a program, as a `cd`
-  target and in the arguments of a native program the shell starts; not
-  in a redirection, an environment value or a path list (only its first
-  entry is converted), and busybox's own commands (cp, rm, ...) get it
-  unchanged. busybox.exe is `sh.exe` and `bash.exe`; every other name
-  (busybox's tools, MSYS2's names busybox implements, such as `seq`,
-  `stat`, `nproc`, `realpath` and `[`, and `gawk` for busybox's `awk`)
-  is r-zig's small launcher, which starts busybox, so R's `system2()`
-  and CMake start them by name too. `cygpath` converts drive paths
-  (`-u`, `-w`, `-m`, `-a`, `-p`) without a mount table; `-u` gives
-  `C:/dir`, the form busybox's sh uses. `uname -s` says `MINGW64_NT-*`,
-  as MSYS2's MINGW64 shell does, so configure scripts that ask uname take
-  their Windows path (from `_16`; `uname -o` says `MS/Windows`, not
-  `Msys`), and R CMD gives autoconf a site file and `PATH_SEPARATOR=;`
-  (`etc/config.site`, unless `CONFIG_SITE` is set). A script that needs
-  MSYS2 itself (bash arrays, MSYS2's own programs) needs an MSYS2
-  userland (below). The shell sees R's environment as R holds it,
-  whatever started R: `HOME`, `TMPDIR` or `JAVA_HOME` keep their
-  backslashes (`C:\...`), as `R CMD config` prints them (r-zig's patch;
-  busybox-w32 itself turns them into `C:/...` when R was started from
-  PowerShell, cmd, RStudio or Git for Windows' bash, and MSYS2's sh
-  turns `HOME`, `TMP`, `TEMP` and `TMPDIR` into `/c/...`;
-  `.github/devdocs/b15-native/PLAN.md`, ND-J6). Where a script uses such
-  a value as a pattern (an unquoted `$VAR` in a glob such as
-  `ls $LOCAL_SOFT/lib/libjpeg.*`, a `case` pattern, sed), its
-  backslashes are escapes and the path does not match, so set
-  `LOCAL_SOFT` and other paths a package's scripts read with `/`
-  (`C:/...`; F84). GNU make decides as MSYS2's make (Rtools') does
+  Makefiles and `CONFIG_SHELL` is `sh` under R CMD. From build 20 on
+  `sh.exe` and `bash.exe` are rzig, with its applets inside: one shell
+  (`sh` follows dash and takes bash's reading where dash reports an
+  error; `bash` follows bash 5.3) and sed, awk, grep, find and
+  coreutils, 82 names (`zigbuild/tools/rzig/applets/README.md`). Until
+  build 19 the shell and these tools were busybox-w32's. The shell
+  reads MSYS2-style `/c/...` paths, for packages that ask for CMake's
+  MSYS Makefiles themselves (RcppParallel's TBB build). Such a path
+  works as a program, as a `cd` target, as a redirection's target, as
+  a file operand of `test` and `[`, and as a whole argument of the
+  applets that take file names (cat, cp, rm, ls, ...). In the
+  arguments of a native program the shell converts it as MSYS2 does
+  (`/c/x`, `-I/c/x`, `VAR=/c/x`), with these limits: a bare `/c` stays
+  a switch, as in `cmd /c`; an argument with a quote or a glob
+  character is not converted; a path list `/c/a:/d/b` becomes
+  `C:/a:/d/b`, not `C:\a;D:\b`. `MSYS_NO_PATHCONV` turns the
+  conversion off and `MSYS2_ARG_CONV_EXCL` names arguments to leave
+  alone, as in MSYS2. An environment value is not converted, and echo,
+  printf, grep, sed and awk get the path unchanged. There is no mount
+  table: `/usr/bin` and `/tmp/x` stay as written, and a command
+  written `/bin/NAME` or `/usr/bin/NAME` runs the applet NAME when the
+  drive has no such file. Every applet name but `sh` and `bash`
+  (`seq`, `stat`, `nproc`, `realpath`, `[` and `gawk` among them) is
+  r-zig's small launcher, which starts `sh.exe --rzig-applet NAME`, so
+  R's `system2()` and CMake start them by name too. `tar`, `gzip`,
+  `gunzip`, `zcat`, `uncompress`, `xz`, `unzip` and `patch` are the
+  same launcher, which starts `busybox.exe` (busybox-w32). `cygpath`
+  converts drive paths (`-u`, `-w`, `-m`, `-a`, `-p`) without a mount
+  table; `-u` gives `C:/dir`, the form rzig's sh uses. `uname -s` says
+  `MINGW64_NT-*`, as MSYS2's MINGW64 shell does, so configure scripts
+  that ask uname take their Windows path (from build 16; `uname -o`
+  says `Msys` from build 20, `MS/Windows` before), and R CMD gives
+  autoconf a site file and `PATH_SEPARATOR=;` (`etc/config.site`,
+  unless `CONFIG_SITE` is set). A script that needs MSYS2 itself (its
+  mount table, MSYS2's own programs) needs an MSYS2 userland (below).
+  The shell sees R's environment as R holds it, whatever started R:
+  `HOME`, `TMPDIR` or `JAVA_HOME` keep their backslashes (`C:\...`),
+  as `R CMD config` prints them (MSYS2's sh turns `HOME`, `TMP`,
+  `TEMP` and `TMPDIR` into `/c/...`;
+  `.github/devdocs/b15-native/PLAN.md`, ND-J6). In a glob
+  (`ls $LOCAL_SOFT/lib/libjpeg.*`) or a `case` pattern, rzig's sh
+  reads a backslash that comes from a variable as text, so such a
+  value matches there (until build 19 busybox's sh read it as an
+  escape; F84). In a sed or grep expression its backslashes are
+  escapes and the path does not match, so set `LOCAL_SOFT` and other
+  paths a package's scripts read with `/` (`C:/...`). GNU make decides as MSYS2's make (Rtools') does
   which lines go to the shell: r-zig's patch
   (`zigbuild/make/patches/`) gives make for Windows unix make's shell
   metacharacters and builtins (`.github/devdocs/b15-native/PLAN.md`,
@@ -302,11 +329,12 @@ the environment (`pixi shell`, `conda activate`) or start R with
 - On Windows, under `R CMD`, `R_HOME\bin\toolchain` (rzig's `gcc.exe`,
   `g++.exe`, `ar.exe`, ...) is on `PATH` too, after the build tools, as
   Rtools puts its compiler directory there: a package's own makefile
-  that runs `gcc` or `ar` by name finds rzig's (b16, B16-D57). busybox's
-  sh runs its own applets before a program on `PATH`, and its `ar` knows
-  `x`, `p`, `t` and `r` only, so `R CMD` sets `BB_OVERRIDE_APPLETS` to
-  `;ar` (busybox-w32: an applet after the `;` yields to a program of its
-  name on `PATH`), appended to a value you set.
+  that runs `gcc` or `ar` by name finds rzig's (b16, B16-D57). rzig's
+  sh has no `ar` applet (build 20), so a script's `ar` is rzig's
+  `ar.exe`. `R CMD` still sets `BB_OVERRIDE_APPLETS` to `;ar`, appended to
+  a value you set: rzig's sh ignores it, and a busybox-w32 sh reads it
+  (an applet after the `;` yields to a program of its name on `PATH`;
+  busybox's own `ar` knows `x`, `p`, `t` and `r` only).
 - On Windows, R's DLLs come from the environment's `Library\bin`.
   Without activation, start R as `<env>\Library\lib\R\bin\R.exe` or
   `Rscript.exe`, which put `Library\bin` on `PATH` first; `bin\x64\`'s
@@ -328,6 +356,14 @@ the environment (`pixi shell`, `conda activate`) or start R with
   (context or ed diffs, `-o`, `-D`, merging) stops with exit status 2
   and names the option. A plain R session's `system("patch ...")` gets
   the host's, as with CRAN's R. On Windows `patch` is busybox's.
+- On linux and macOS, `R CMD` also finds rzig as `curl` first on `PATH`
+  (`R_HOME/bin/toolchain/rcmd`). While a package installs, it refuses
+  the URLs `download.file()` refuses (`etc/r-zig-downloads.txt`, "No
+  prebuilt downloads" below) with the same message and exit status 1;
+  every other call runs the next `curl` on `PATH` with the same
+  arguments (none: exit status 127). There is no `wget`. A plain R
+  session's `system("curl ...")` gets the host's curl. Windows has no
+  rzig as `curl`.
 - On Windows, `pkg-config` and `pkgconf` are pkgconf 3.0.11, built from
   source with zig into `R_HOME/bin/toolchain/usr/bin` (the build tools,
   on both channels). Under `R CMD`, R's `etc\Rcmd_environ` puts
@@ -348,14 +384,16 @@ the environment (`pixi shell`, `conda activate`) or start R with
   `LIBRARY_PATH`. Neither R's install path nor that environment's path
   may contain spaces (pkg-config escapes them, and some packages'
   scripts then split), and keep R's install path and `TMPDIR` short:
-  busybox, make and zip take paths past Windows' 260 characters with
-  Windows' long-path setting (`LongPathsEnabled`) off or on (r-zig's
-  patches; a package's deep cargo target directory needs them), but no
-  program starts in a current directory that long, so `cd` and
-  `make -C` into one fail, and R itself takes such paths only with that
-  setting on.
+  rzig's sh and applets, busybox, make and zip take paths past Windows'
+  260 characters with Windows' long-path setting (`LongPathsEnabled`)
+  off or on (r-zig's patches to busybox, make and zip; a package's deep
+  cargo target directory needs them), but Windows starts no program in
+  a current directory that long: rzig's sh can `cd` into one, a
+  program it starts there fails (exit status 126), and with the
+  setting off `make -C` into one fails. R itself takes such paths only
+  with that setting on.
 - From Git Bash on Windows (`MSYSTEM=MINGW64`), `R CMD` still puts the
-  build tools first on `PATH`, and configure scripts run busybox's sh,
+  build tools first on `PATH`, and configure scripts run rzig's sh,
   not Git's bash; packages build either way. Run builds from R
   (`R CMD INSTALL`, `install.packages()`), not with the toolchain's make
   from Git's bash.
@@ -456,16 +494,21 @@ links. `RZIG_TRACE=1` prints each one as
 
 Every program r-zig's R runs or ships to build R, run R and build a
 package is one row of the kit table, `zigbuild/toolchain/kit.tsv`,
-which the toolchain build, R's build, the conda recipe's file lists,
-`recipe/test-build-tools.R` and the allowed-host table
-(`zigbuild/tools/census.zig`) read; the table below is written from it.
-Where is under `R_HOME` (`Library\lib\R` in a conda environment on
-Windows), and a name has `.exe` on Windows. The phases: build-r (R's
+which the toolchain build, R's build, `recipe/test-build-tools.R` and
+the allowed-host table (`zigbuild/tools/census.zig`) read. The conda
+recipe's file lists do not read it (rattler-build cannot): a test holds
+them to it (`pixi run toolchain-test`). The table below is written from
+it, and a test in the same run checks it.
+Where is under `R_HOME`, except in the host rows. `R_HOME` is
+`Library\lib\R` on Windows and `lib/R` elsewhere, in a conda
+environment and in the standalone tree. A name
+has `.exe` on Windows. The phases: build-r (R's
 build and its recommended packages), run-r (an R session), build-pkg (a
 package build). A group is the conda package and standalone archive of
-that name (`r-zig-<group>`; base is `r-zig-base`); a conda package or a
-PyPI wheel is what the standalone tree copies or unpacks, where conda
-installs the package itself or the one the row names. The host rows are the
+that name (`r-zig-<group>`; base is `r-zig-base`). In the from column,
+"a conda package" and "a PyPI wheel" say what the standalone tree
+copies or unpacks; a conda environment installs that package itself, or
+the one the row names after "conda:". The host rows are the
 host programs allowed on linux and macOS (W18-MS-D1 a).
 
 <!-- the kit table: zigbuild/toolchain/kit.tsv, written by `zig run zigbuild/toolchain/kit.zig -- readme`; not edited by hand -->
@@ -474,14 +517,17 @@ host programs allowed on linux and macOS (W18-MS-D1 a).
 | rzig | `zig-cc`, `zig-cxx`, `zig-fc`, `zig-ar`, `zig-ranlib`, `rzig` | `bin/toolchain` | linux, macOS | build-r, build-pkg | rzig | base | rzig, r-zig's compiler front end, under the names Makeconf gives the compilers and archivers |
 | rzig | `gcc`, `g++`, `zig-fc`, `zig-ar`, `zig-ranlib`, `gcc-ar`, `gcc-ranlib`, `ar`, `ranlib`, `nm`, `objdump`, `strip`, `dlltool`, `windres`, `as`, `rzig` | `bin/toolchain` | Windows | build-r, build-pkg | rzig | base | rzig under Rtools' compiler and binutils names, which Makeconf.win and CMake find beside gcc.exe |
 | patch | `patch` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | rzig | base | rzig as patch (wave 18 G7), on R CMD's PATH only |
+| curl | `curl` | `bin/toolchain/rcmd` | linux, macOS | build-pkg | rzig | base | rzig as curl (no-downloads ND-D10): refuses a prebuilt library's URL while R CMD INSTALL runs, else runs the next curl on PATH; on R CMD's PATH only |
 | zig | `zig` | `bin/toolchain/zig` | all | build-pkg | a PyPI wheel | compilers | zig, PyPI's ziglang wheel; conda: conda-forge's zig, a dependency of r-zig-compilers |
 | flang | `flang` | `bin/toolchain/flang/bin` | all | build-pkg | a conda package | compilers | flang-zig's driver and flang-rt-zig's modules and runtime; conda: the packages, dependencies of r-zig-compilers |
 | openmp | - | `bin/toolchain/openmp` | all | build-pkg | a conda package | compilers | llvm-openmp's omp.h and the headers beside it (Windows also libomp.lib); conda: llvm-openmp |
 | libstdcxx | - | `bin/toolchain/libstdcxx` | linux | build-pkg | a conda package | compilers | libstdcxx-devel's C++ headers; conda: libstdcxx-devel, a dependency of r-zig-compilers |
 | make | `make` | `bin/toolchain/usr/bin` | all | build-r, build-pkg | built from its release source | build-tools | GNU make |
 | zip | `zip` | `bin/toolchain/usr/bin` | all | run-r, build-pkg | built from its release source | build-tools | Info-ZIP zip, for utils::zip() and R CMD INSTALL --build |
-| busybox-w32 | `busybox`, `sh`, `bash` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | built from its release source | build-tools | busybox-w32: sh, sed, awk, grep and coreutils in one exe, with copies as sh and bash |
-| applets | every other busybox name | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under every other busybox name (seq, stat, gawk, ...), which starts busybox |
+| applets | `sh`, `bash` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | rzig | build-tools | rzig as sh and bash: its POSIX applets (zigbuild/tools/rzig/applets), one shell with sed, awk, grep, find and coreutils inside, MIT |
+| launcher | `cat`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `ln`, `link`, `unlink`, `touch`, `chmod`, `install`, `dd`, `du`, `ls`, `mktemp`, `readlink`, `realpath`, `stat`, `truncate`, `head`, `tail`, `wc`, `tee`, `cut`, `tr`, `tac`, `nl`, `paste`, `expand`, `unexpand`, `fold`, `sort`, `uniq`, `comm`, `join`, `split`, `tsort`, `od`, `echo`, `true`, `false`, `basename`, `dirname`, `env`, `printenv`, `pwd`, `uname`, `sleep`, `seq`, `printf`, `which`, `nproc`, `getconf`, `yes`, `id`, `whoami`, `date`, `timeout`, `test`, `[`, `md5sum`, `sha1sum`, `sha256sum`, `sha384sum`, `sha512sum`, `cksum`, `sum`, `base64`, `cmp`, `diff`, `grep`, `egrep`, `fgrep`, `expr`, `sed`, `find`, `xargs`, `awk`, `gawk` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under every other applet name, which starts sh.exe --rzig-applet NAME, for a program that starts the tool itself |
+| archivers | `tar`, `gzip`, `gunzip`, `zcat`, `uncompress`, `xz`, `unzip`, `patch` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | r-zig's, built from source | build-tools | r-zig's launcher under the names busybox-w32 keeps, which starts busybox NAME |
+| busybox-w32 | `busybox` | `bin/toolchain/usr/bin` | Windows | build-r, build-pkg | built from its release source | build-tools | busybox-w32 for tar, gzip, unzip, xz and patch, which the archivers' launcher starts |
 | cygpath | `cygpath` | `bin/toolchain/usr/bin` | Windows | build-pkg | r-zig's, built from source | build-tools | r-zig's cygpath, MSYS2's path converter |
 | pkgconf | `pkgconf`, `pkg-config` | `bin/toolchain/usr/bin` | Windows | build-pkg | built from its release source | build-tools | pkgconf, as pkgconf and pkg-config |
 | dlltool | `dlltool` | `bin/toolchain/usr/bin` | Windows | build-pkg | rzig | build-tools | rzig as the dlltool rustc runs for windows-gnu import libraries |
@@ -512,7 +558,7 @@ crate's C and C++ are compiled and linked by zig for R's floor (glibc
 |---|---|---|
 | linux, macOS | conda-forge's `rust`, or rustup's | `<arch>-unknown-linux-gnu`, `<arch>-apple-darwin` |
 | Windows x64 | rustup's `x86_64-pc-windows-gnu` or `x86_64-pc-windows-gnullvm` host | both: packages ask for either |
-| Windows on ARM | rustup's `aarch64-pc-windows-gnullvm` host | that one; checked by cross builds only, never on the hardware |
+| Windows on ARM | rustup's `aarch64-pc-windows-gnullvm` host | that one; checked by cross builds, and on the hardware by one probe run (build 15's release) |
 
 conda-forge's Windows `rust` is an MSVC host, whose build scripts need
 MSVC's `link.exe`: it builds no R package. On Windows R also ships
@@ -522,9 +568,9 @@ MSVC's `link.exe`: it builds no R package. On Windows R also ships
 own Makevars.win, to cargo: R's site file sets it after the package's)
 and the blocks of "No prebuilt downloads" below,
 and rzig as `usr\bin\dlltool.exe` in `R_HOME\bin\toolchain`, the build
-tools' directory (rustc runs it for windows-gnu import libraries; conda
-and the wheel ship it in r-zig-build-tools, the standalone set in the
-base). rzig's Windows rules for rustc's link lines act on every package
+tools' directory (rustc runs it for windows-gnu import libraries; it is
+in r-zig-build-tools: the conda package, the wheel and the standalone
+archive). rzig's Windows rules for rustc's link lines act on every package
 DLL: `-Wl,-Bdynamic` falls back to `lib<name>.a`, `-lstdc++` is zig's
 libc++, and each DLL link names `-lkernel32
 -lapi-ms-win-core-synch-l1-2-0` last, so a DLL that calls `WaitOnAddress`
@@ -608,21 +654,32 @@ the zig-* library instead, the same way on every OS
   rwinlib, is the build tools' own zip (Info-ZIP 3.0, built with zig).
   magick reads SVG with ImageMagick's own coder: zig-imagemagick has no
   librsvg.
-- Every OS: `R CMD INSTALL` sets a package's own switches for its
+- linux and macOS: `R CMD INSTALL` sets a package's own switches for its
   install only (`etc/r-zig-packages.tsv`): arrow's `LIBARROW_BINARY`
   and `LIBARROW_BUILD` (`false`; arrow takes zig-arrow by pkg-config),
-  V8's `INCLUDE_DIR` and `LIB_DIR` (zig-libs). A variable you set wins
+  V8's `INCLUDE_DIR` and `LIB_DIR` (zig-libs). On Windows the file has
+  no row: arrow's `configure.win` takes pkg-config's arrow already.
+  A variable you set wins
   (`LIBARROW_BUILD=true` builds libarrow from source).
-- `download.file()` refuses the known prebuilt sources
+- Every OS: `download.file()` refuses the known prebuilt sources
   (`etc/r-zig-downloads.txt`) while `R CMD INSTALL` runs, with an error
-  that says so. `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through.
+  that says so. On linux and macOS so does `R CMD`'s own `curl`, which a
+  package's `configure` runs from the shell (rzig as `curl`): the
+  autobrew scripts and bundles of macOS packages.
+  `R_ZIG_ALLOW_DOWNLOADS=1` lets a download through. A download through
+  the curl R package (`curl::curl_download()`, libcurl inside R) is not
+  refused.
 
 V8 (libv8) has no zig-* package yet, so it does not install from source
-with r-zig until libs-zig-pixi ships one; on Windows rsvg, tesseract and
-sarsop neither (rsvg takes zig-librsvg). gifski on Windows takes zig-libgifski, gifski's Rust
+with r-zig until libs-zig-pixi ships one; on Windows neither do
+tesseract and sarsop. rsvg takes zig-librsvg.
+gifski on Windows takes zig-libgifski, gifski's Rust
 library built as a static C library. On macOS about 37
 packages fetch an autobrew bundle with the shell's curl when pkg-config
-finds nothing; R's refusal does not see that call yet.
+finds nothing; `R CMD`'s curl refuses it, so such a package installs
+when pkg-config finds its zig-* library. On no OS does R's refusal see
+a package's own `curl::curl_download()` call
+(`.github/devdocs/no-downloads/PLAN.md`, ND-D10).
 
 ### Install binary packages (linux)
 
@@ -747,14 +804,17 @@ downloads (`url()`, `download.file()` with the libcurl method).
 What is checked (CI's full-tier `wasm` job, linux-64): R's 67 regression
 tests (54 pass; 13 fail for the cause `scripts/wasm-regress.tsv`
 gives each: no process for 4, no network for 5, the harness for 4, which
-fail natively too; reg-large is not run), 22 CRAN packages through
-`rzig cross-install` with the native answers (`scripts/wasm-packages.R`),
+fail natively too; reg-large is not run), 22 CRAN packages built by
+`rzig cross-install`, whose answers under the wasm R must equal the
+native R's (`scripts/wasm-packages.R`),
 and a CMake project through the cross R. A browser page is
 `zig build wasm-page` (R_HOME and a package library preloaded into
 Emscripten's in-memory file system), checked by `scripts/wasm-page.sh`
 in a headless Firefox on a test host, not in CI. The pixi environment
 `wasm` has the tasks: `wasm-target-env`, `wasm-r`, `wasm-cross-r`,
-`wasm-test` (`scripts/wasm-build.sh`).
+`wasm-test` (`scripts/wasm-build.sh`). Run them in this order, after
+`build` and `compile-tree` in the same environment (`compile-tree`
+needs the toolchain tree: `toolchain` or `unpack-toolchain`).
 
 ### Build the conda packages yourself
 
@@ -765,9 +825,10 @@ pixi run -e pkg conda-consume
 
 `conda-package` produces the packages in `dist/conda/<platform>/`,
 from one build of R: `r-zig-base-*.conda`, the add-ons
-`r-zig-graphics-*.conda`, `r-zig-translations-*.conda` and
-`r-zig-tcltk-*.conda`, `r-zig-<version>-*.conda` and
-`r-zig-base-*.conda` (both without files), `r-zig-compilers-*.conda`,
+`r-zig-graphics-*.conda`, `r-zig-translations-*.conda`,
+`r-zig-tcltk-*.conda` and `r-zig-openblas-*.conda`,
+`r-zig-<version>-*.conda` and `r-zig-slim-*.conda` (both without
+files), `r-zig-compilers-*.conda`,
 `r-zig-build-tools-*.conda`, `r-zig-extras-*.conda`,
 `r-zig-toolchain-*.conda` and `r-zig-recommended-*.conda`, via
 `rattler-build`, using this repo's own recipe (`recipe/recipe.yaml`), and
@@ -784,8 +845,25 @@ with `r-zig-base` alone, with each add-on, with `r-zig`, with
 `r-zig-slim`, with each group, with `r-zig-toolchain` and with
 `r-zig-recommended`, each in an environment of its own, where it runs
 the recipe's tests through pixi's activation; then one environment gets
-the add-ons one at a time with `pixi add`.
+the add-ons one at a time with `pixi add`. On linux-64 it also installs
+`r-zig-cross-emscripten-wasm32` and runs its recipe test, and installs
+the emscripten-wasm32 `r-zig-base` into a workspace of that platform
+and runs it under node.
 CI runs both on every `conda-package` leg, before the publish.
+
+`conda-package` builds R with upstream zig: `scripts/fetch-zig.sh`
+downloads the sha256-pinned `ziglang` wheel, and the recipe's script
+gets its path as `ZIG_BIN`. The packages' tests compile with
+conda-forge's zig, the one `r-zig-compilers` depends on.
+`recipe/recipe.yaml` lists zig-toolchain-core's release as a source, by
+the url `build.zig.zon` names and a sha256, unpacked under `zig-pkg/` in
+the work directory. Its script runs `zig build conda` with
+`--system zig-pkg`: zig takes the package from that directory and does
+not fetch it. The recipe takes the release only. To build R with a
+change to zig-toolchain-core, give the `build` task a local checkout:
+`pixi run build -- --fork=<core checkout>` (see Run R from source without
+packaging); `scripts/zig-build.sh` passes it to `zig build` and to the
+toolchain build.
 
 ### Publish to your own channel
 
@@ -795,10 +873,16 @@ pixi run -e pkg conda-publish linux-64   # the subdir conda-package built
 
 Uploads the just-built packages for the subdir it is given
 (`dist/conda/<subdir>/*.conda`) to the `universe` channel via
-`rattler-build upload prefix --skip-existing`. It takes no glob over
+`rattler-build upload prefix --skip-existing`. Before the upload it runs
+the publish guard (the `guard` step of `zigbuild/conda/build.zig`): a
+package with zig-built files whose
+`info/licenses/licenses/zig/PROVENANCE.txt` does not name upstream zig
+stops the upload. It takes no glob over
 `dist/conda/`, so it never uploads another platform's packages. It is what CI's `conda-publish` job runs, once per subdir (see
 CI), not run by hand for `universe`; for a channel of your own, change
-`--channel` in that task or run `rattler-build upload` yourself.
+`--channel` in that task or run `rattler-build upload` yourself. An
+upload by hand needs a prefix.dev login first
+(`rattler-build auth login prefix.dev`).
 
 ### Run R from source without packaging
 
@@ -810,8 +894,8 @@ pixi run verify-tree   # static checks of the installed tree (Makeconf, rpaths, 
 pixi run verify-addons # the add-ons: the table (zigbuild/addons.tsv) against the tree, then R on the base alone, with each add-on, and with add-ons added while it runs
 pixi run smoke         # quick sanity check
 pixi run check         # R's own regression suite
-pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, zip, pkgconf, cmake; Windows also busybox's sh and tools, cygpath, rzig as dlltool)
-pixi run contract      # CRAN packages compiled with the tree and the groups (Rcpp, data.table, minqa)
+pixi run toolchain     # the toolchain tree: the groups' files (zig, flang, OpenMP headers, make, zip, pkgconf, cmake; linux also libstdc++'s headers; Windows also rzig as sh and bash with its applets, busybox-w32 for tar, gzip, xz, unzip and patch, cygpath, rzig as dlltool)
+pixi run contract      # CRAN packages compiled with the tree and the groups (Rcpp, data.table, minqa, quadprog, pak, ps)
 ```
 
 `contract`, `pkg-parity` and `hermetic` install from a dated CRAN
@@ -821,18 +905,54 @@ date, moved at each release); set
 The stress suite uses today's unless its `--cran` option (stress.yaml's
 `cran` input) names a date (stress/README.md).
 
+R's build takes zig-toolchain-core from its release: the target table,
+the rules rzig applies to every compile and link, and the shims. No
+copy of it is in this repository. `build.zig.zon` names the release's
+tarball by url and hash, as the three other manifests do
+(`zigbuild/toolchain`, `zigbuild/tools/rzig`, `zigbuild/conda`);
+`pixi run rzig-test` checks that the four agree. R's build fetches the
+tarball into `zig-pkg/` at the checkout's root (ignored by git). To build with a local checkout of zig-toolchain-core instead,
+pass `--fork`:
+
+```bash
+pixi run build -- --fork=/path/to/zig-toolchain-core
+```
+
+`scripts/zig-build.sh` passes the option to every zig build it runs: the
+fetch step that runs first (`zig build fetch -Dfetch-only`), R's build,
+and the build that writes the tree's source and licence records.
+`pixi run toolchain` takes the option the same way:
+its arguments go to `zig build`. The build of `recipe/recipe.yaml`
+fetches nothing: the same tarball is one of the recipe's sources, checked by
+sha256 and unpacked into `zig-pkg/<hash>/`, and the recipe's script
+runs `zig build conda` with `--system zig-pkg`, so zig takes the
+package from that directory and never fetches.
+
 `build` installs `dist/r/R-<ver>-zig/`, the one R of the platform, built
 with everything (the default environment). The base and the add-ons that ship are
 cut from this tree by the add-on table, `zigbuild/addons.tsv`: its rows
-name the files of the graphics, translations and tcltk add-ons, and
+name the files of the graphics, translations, tcltk and openblas add-ons, and
 every other file is the base's. The tree has R
 and its libraries, with only rzig, the compiler front Makeconf names, and
 its link object (linux `dso_fini.o`, win-64 `cfguard.o`, win-arm64
 `clear_cache.o`) in
-`R_HOME/bin/toolchain`, and on linux `libstdcxx-shim/`, rzig's two
-shim headers for libstdc++ (`.github/devdocs/CXX-STDLIB.md`). `toolchain` copies the toolchain groups' files
-from the environment into `dist/toolchain/R-<ver>-zig/`, and upstream
-zig from PyPI's `ziglang` wheel into its `zig/`, each directory with its
+`R_HOME/bin/toolchain`. On linux that directory also has
+`libstdcxx-shim/`, rzig's two shim headers for libstdc++
+(`.github/devdocs/CXX-STDLIB.md`), and `cxx_libcxx.o`, the marker rzig
+adds to C++ links with zig's libc++. On linux and macOS it also has
+`rcmd/patch` and `rcmd/curl`, rzig as patch and as curl, on `R CMD`'s
+PATH only.
+
+`toolchain` installs the toolchain groups' files into
+`dist/toolchain/R-<ver>-zig/`. It copies flang, the OpenMP headers and
+linux's libstdc++ headers from the environment. It compiles make, zip
+and pkgconf (Windows also busybox-w32) from their release sources: the
+environment's `r-zig-source-*` packages hold them, except pkgconf's on
+linux and macOS, which zig fetches (`zigbuild/toolchain/build.zig.zon`).
+On Windows it also compiles rzig under the names `sh`, `bash` and
+`dlltool`, and r-zig's own applet launcher and cygpath. It unpacks
+upstream zig from PyPI's `ziglang` wheel into its `zig/`. Each
+directory has its
 `SOURCES` (package, version, sha256, where its source is) and
 `LICENSES/`; there is one toolchain tree per platform.
 Its `cmake/` is copied from the environment too: `zig-cmake`,
@@ -848,7 +968,7 @@ extracted the base, the add-ons and the three group archives has it (see
 Standalone archives). The archives and their checks:
 
 ```bash
-pixi run package             # the base archive and the three add-on archives
+pixi run package             # the base archive and the four add-on archives
 pixi run package-toolchain   # the three group archives (runs toolchain first)
 pixi run verify-toolchain    # static checks of the toolchain tree (records, copies, closures)
 pixi run verify-package      # the R archives, then the five scenarios with the group archives
@@ -867,6 +987,34 @@ pixi run recommended-test      # that build's unit tests
 pixi run verify-recommended    # static checks of the tree, then the packages' tests with the base's R
 pixi run package-recommended   # their archive (see Standalone archives)
 ```
+
+#### A local zig-toolchain-core
+
+zig-toolchain-core gives build.zig the target table and the Emscripten
+values, and rzig its shared rules and shims. Since build 20 it is a
+release, not a copy in the repository (`zigbuild/vendor/` is gone). The
+four `build.zig.zon` files (the root's, `zigbuild/toolchain`,
+`zigbuild/tools/rzig`, `zigbuild/conda`) name the same tarball by url
+and zig package hash. The first `zig build` fetches it into `zig-pkg/`
+at the checkout's root (git ignores it), so an offline machine needs
+that directory too. `pixi run rzig-test` checks that the four manifests
+and the recipe's source of core agree, and runs the tests that import
+core with the fetched release.
+
+To build with a local checkout of core, pass zig's `--fork`.
+`zig build --fork=<core checkout>` takes it for one build, with no
+change to any file. `scripts/zig-build.sh --fork=<core checkout>` (the
+script `pixi run build` runs; for example `pixi run bash
+scripts/zig-build.sh --fork=<core checkout>`) passes the flag to R's
+build and to the toolchain build. No workflow, pixi task or recipe
+passes `--fork`: it is for development only.
+
+The conda builds fetch nothing. `recipe/recipe.yaml` and
+`recipe/emscripten-wasm32/recipe.yaml` take the same tarball, checked by
+sha256, into `zig-pkg/<hash>` in the work directory, and both run
+`zig build conda` with `--system zig-pkg`. A package missing there
+stops the build instead of reaching the network. `pixi run rzig-test`
+checks both recipes against `build.zig.zon`.
 
 ### Add-ons
 
@@ -937,8 +1085,8 @@ conda packages: an environment that has only `r-zig-base` gets
 `pixi remove r-zig-graphics`, and `capabilities()` follows each step;
 then `r-zig-openblas` comes and goes, and R's BLAS follows.
 The record is `.github/devdocs/runtime-capabilities/IMPLEMENTATION.md`
-(what was run where) and `PLAN.md` there (the decisions RC-D4 to
-RC-D11).
+(what was run where, and the decisions from RC-D12 on) and `PLAN.md`
+there (the decisions RC-D4 to RC-D11).
 
 Sizes of build 19's files as the development hosts built them, in MiB
 (the archives are `.tar.gz`, `.zip` on Windows; Windows' base holds
@@ -962,7 +1110,7 @@ R links LLVM's libomp on every OS, inside R and for packages (CRAN's R
 leaves OpenMP inside R off on Windows). It is in the base, so every
 channel has it, the macOS and Windows wheels too from build 19 on.
 
-R's libomp is flang-pixi's `llvm-openmp`, from build `zig_*_6` on, which is built
+R's libomp is flang-pixi's `llvm-openmp`, from build `zig_*_6` on (`pixi.toml` pins `zig_*_8`), which is built
 to run beside another OpenMP runtime in the same process: on macOS it
 exports no C++ symbol, and on every OS it does not register itself for
 the process. A second LLVM libomp in one process aborted with
@@ -1005,7 +1153,7 @@ that `R_ZIG_BLAS` names, or to R's own reference BLAS, `libRblas-ref`
 (`Rblas-ref.dll`) beside it, for every name the provider lacks. With
 the OpenBLAS add-on installed (`r-zig-openblas`, or the `-openblas`
 archive extracted over the base) and no variable, the provider is the
-add-on's library, on all six platforms. It
+add-on's library, on all six platforms. The dispatcher
 chooses once, at the first BLAS call of the process, so the variable
 works from the environment, `Renviron.site` (an administrator's
 default), `~/.Renviron`, or `Sys.setenv()` before the first BLAS call.
@@ -1094,16 +1242,32 @@ pixi run build && pixi run package-toolchain && pixi run verify-tree && pixi run
 The build prints the zig it uses (`r-zig: zig = ...`); unset `ZIG_BIN`
 to go back to the environment's. Each zig keeps its own cache in
 `build/zig-cache/`, so switching between them never mixes their objects.
-The conda package (`pixi run -e pkg conda-package`) always builds with
-its recipe's zig, conda-forge's: rattler-build gives the recipe a clean
-environment, without `ZIG_BIN`. `wheel-test` always compiles with the
+The conda package (`pixi run -e pkg conda-package`) always builds R
+with upstream zig too, with or without `ZIG_BIN` set:
+`scripts/conda-package.sh` runs `fetch-zig` itself and passes that zig
+to the recipe as the secret `ZIG_BIN`, because rattler-build gives the
+recipe a clean environment. Each package with zig-built files names
+that zig in `info/licenses/licenses/zig/PROVENANCE.txt`. The packages'
+tests compile with conda-forge's zig, a dependency of r-zig-compilers.
+A bare `rattler-build build`, with no `ZIG_BIN` secret, builds R with
+the build environment's conda-forge zig. `wheel-test` always compiles with the
 `ziglang` it installs into its venv, which is upstream zig already.
+
+Both zigs take zig-toolchain-core (the target table, and rzig's shared
+rules and shims) the same way. `build.zig.zon` names its release by url
+and hash, and `zig build` fetches it once into `zig-pkg/`. To build
+with a local checkout of it, pass `--fork`:
+`pixi run build -- --fork=<core checkout>`. `scripts/zig-build.sh` gives
+the flag to the toolchain build it runs too. `recipe/recipe.yaml`
+fetches nothing: it takes the same tarball as a sha256-checked source in
+`zig-pkg/` and runs `zig build conda` with `--system zig-pkg`, which
+takes packages from there only.
 
 ### Build R as Python wheels
 
 One `r-zig` wheel per platform, the same on every OS: the base and the
 graphics add-on, which is the one R tree without the files of the
-translations and tcltk add-ons, with OpenMP on:
+translations, tcltk and openblas add-ons, with OpenMP on:
 
 ```bash
 pixi run build                         # the installed tree, libraries vendored
@@ -1119,8 +1283,10 @@ pixi run -e wheel wheel-omp-test       # R's OpenMP beside MKL's or torch's in o
 `wheel` takes the build tools for `r-zig-build-tools` from the toolchain
 tree (`pixi run toolchain`, which `package-toolchain` runs)
 and the recommended packages from `dist/recommended/R-<ver>-zig`
-(`pixi run recommended`); it stops, naming the task, when
-either is missing.
+(`pixi run recommended`). It reads which files to leave out of `r-zig`
+from the translations, tcltk and openblas archives in `dist/`
+(`pixi run package`, which `verify-package` runs first). It stops,
+naming the task, when any of these is missing.
 
 Six wheels split as the conda packages do, for Linux, macOS and Windows
 (win_amd64 and win_arm64; there `wheel-test` runs
@@ -1130,7 +1296,7 @@ Six wheels split as the conda packages do, for Linux, macOS and Windows
 |---|---|---|---|
 | `r-zig` | the relocatable R tree, the base and the graphics add-on, with libomp; rzig, console scripts `R`/`Rscript`, `r_zig.r_home()`, `r_zig.pth` (rpy2), `lib/pkgconfig/libR.pc` | nothing | r-zig-base and r-zig-graphics (what r-zig-slim brings) |
 | `r-zig-compilers` | llvm-openmp's headers (omp.h; Windows also libomp.lib), on linux also libstdc++'s C++ headers | `r-zig`, PyPI `ziglang>=0.17.1,<0.17.2` | r-zig-compilers |
-| `r-zig-build-tools` | unix: GNU make and zip, and pkgconf for `R CMD`; Windows: the build tools of R's makefiles (busybox-w32's sh and tools, make, zip, cygpath, pkgconf, rzig as dlltool) | `r-zig` | r-zig-build-tools |
+| `r-zig-build-tools` | unix: GNU make and zip, and pkgconf for `R CMD`; Windows: the build tools of R's makefiles (rzig's sh and applets, busybox-w32's archivers, make, zip, cygpath, pkgconf, rzig as dlltool) | `r-zig` | r-zig-build-tools |
 | `r-zig-extras` | nothing | `r-zig`, PyPI `cmake>=4.4,<4.5` | r-zig-extras |
 | `r-zig-toolchain` | nothing | r-zig-compilers, r-zig-build-tools, r-zig-extras | r-zig-toolchain |
 | `r-zig-recommended` | R's 15 recommended packages | `r-zig` | r-zig-recommended |
@@ -1229,37 +1395,44 @@ beside it:
   (linux, macOS) and OpenMP; on linux and macOS without `png()` (the
   Add-ons table). Its
   `R_HOME/bin/toolchain` holds only rzig, the compiler front R's
-  Makeconf names, and the object rzig adds to links (linux
-  `dso_fini.o`, win-64 `cfguard.o`, win-arm64 `clear_cache.o`), plus on
-  linux `libstdcxx-shim/` (two headers libstdc++ needs with zig).
-- **The add-ons**, three per platform:
-  `R-<ver>-<platform>-graphics.tar.gz`, `-translations.tar.gz` and
-  `-tcltk.tar.gz` (`.zip` on Windows). Each holds the files of one
-  add-on and unpacks over the base (the Add-ons table says what each
+  Makeconf names, and the objects rzig adds to links (linux
+  `dso_fini.o` and `cxx_libcxx.o`, win-64 `cfguard.o`, win-arm64
+  `clear_cache.o`), plus on linux `libstdcxx-shim/` (two headers
+  libstdc++ needs with zig) and on linux and macOS `rcmd/patch` and
+  `rcmd/curl` (rzig as patch and as curl, on `R CMD`'s `PATH` only).
+- **The add-ons**, four per platform:
+  `R-<ver>-<platform>-graphics.tar.gz`, `-translations.tar.gz`,
+  `-tcltk.tar.gz` and `-openblas.tar.gz` (`.zip` on Windows). Each
+  holds the files of one add-on and unpacks over the base (the Add-ons table says what each
   brings). The graphics archive has the fonts and their fontconfig
   configuration beside the cairo module, and the tcltk archive Tcl/Tk's
   own libraries and scripts (on linux with the X11 libraries Tk needs),
   which a conda environment gets from the add-on package's dependencies.
-  The base with all three is the R that `pixi add r-zig` installs.
+  The base with graphics, translations and tcltk is the R that
+  `pixi add r-zig` installs. The openblas archive holds one library,
+  `libopenblas_zig`; with it, and `R_ZIG_BLAS` not set, OpenBLAS is R's
+  BLAS ("BLAS: R's own, OpenBLAS, Accelerate or any other").
 - **The compilers group**, one per platform:
   `R-<ver>-<platform>-compilers.tar.xz`, about 95 MB (linux-64). It
   holds zig 0.17 (PyPI's `ziglang` build, which is the ziglang.org
   release), flang 23.1.5 (flang-pixi's flang-zig and flang-rt-zig, the
   compiler R's own Fortran was built with: the driver, its runtime and
-  the intrinsic modules) and OpenMP's headers (Windows also
-  `libomp.lib`). `ZIG_BIN` still overrides the group's zig. Run Fortran through
+  the intrinsic modules), OpenMP's headers (Windows also
+  `libomp.lib`) and on linux libstdc++'s C++ headers (`libstdcxx/`).
+  `ZIG_BIN` still overrides the group's zig. Run Fortran through
   zig-fc (`R CMD config FC`): the bare `toolchain/flang/bin/flang` needs
   `-fintrinsic-modules-path` with the target's directory under
   `toolchain/flang/lib/clang/23/finclude/flang/` (Windows has two, with
   the same files).
 - **The build-tools group**, one per platform:
-  `R-<ver>-<platform>-build-tools.tar.gz` (`.zip` on Windows, about
-  4.4 MB on win-64). GNU make and Info-ZIP's zip in `usr/bin` on every
+  `R-<ver>-<platform>-build-tools.tar.gz` (`.zip` on Windows). GNU make and Info-ZIP's zip in `usr/bin` on every
   OS, and pkgconf, as `pkgconf` and `pkg-config`: in `rcmd/` on linux and
   macOS, on `R CMD`'s `PATH` only; on Windows in `usr/bin`, with sh and
-  the tools R's makefiles and `configure.win` scripts run: busybox-w32
-  (as `sh.exe` and `bash.exe`, and r-zig's small applet launcher under
-  every other tool's name, which starts busybox), cygpath, and rzig as
+  the tools R's makefiles and `configure.win` scripts run: rzig's
+  applets (rzig as `sh.exe` and `bash.exe`, and r-zig's small applet
+  launcher under every other tool's name, which starts `sh.exe
+  --rzig-applet NAME`; build 20), busybox-w32 for tar, gzip, unzip, xz
+  and patch (through the same launcher), cygpath, and rzig as
   `dlltool.exe`, the dlltool rustc runs ("Rust and Go packages"). All
   are built from source with zig ("The toolchain's programs" lists
   them); no MSYS2 program since build 15. R puts `usr/bin` first on
@@ -1290,7 +1463,9 @@ files sit where the one R tree has them, the
 recommended packages' files under its `R_HOME/library/`, and a group
 archive's under its `R_HOME/bin/toolchain/`, each directory
 with `SOURCES` (the package each file comes from, a conda-forge package,
-for `flang/` flang-pixi's packages on prefix.dev's `universe` channel,
+for `flang/` and `openmp/` flang-pixi's packages on prefix.dev's
+`universe` channel, for `usr/` and `rcmd/` the release tarball each
+built tool comes from, with its sha256, and r-zig for its own programs,
 for `cmake/` libs-zig-pixi's `zig-cmake` and the zig-* packages linked
 into it, on the same channel, or, for `zig/`, PyPI's `ziglang` wheel,
 its sha256, and where its source is) and `LICENSES/`.
@@ -1303,12 +1478,13 @@ tar -xzf R-4.6.2-linux-64.tar.gz                # R-4.6.2-zig/
 tar -xzf R-4.6.2-linux-64-graphics.tar.gz       # + R-4.6.2-zig/lib/R/library/grDevices/libs/cairo.so, fonts/, etc/fonts/
 tar -xzf R-4.6.2-linux-64-translations.tar.gz   # + R-4.6.2-zig/lib/R/library/translations/
 tar -xzf R-4.6.2-linux-64-tcltk.tar.gz          # + R-4.6.2-zig/lib/R/library/tcltk/ and Tcl/Tk in R-4.6.2-zig/lib/
+tar -xzf R-4.6.2-linux-64-openblas.tar.gz       # + R-4.6.2-zig/lib/R/lib/libopenblas_zig.so.0
 tar -xJf R-4.6.2-linux-64-compilers.tar.xz      # + R-4.6.2-zig/lib/R/bin/toolchain/zig/, flang/, openmp/ and (linux) libstdcxx/
-tar -xzf R-4.6.2-linux-64-build-tools.tar.gz    # + R-4.6.2-zig/lib/R/bin/toolchain/usr/bin/make
+tar -xzf R-4.6.2-linux-64-build-tools.tar.gz    # + R-4.6.2-zig/lib/R/bin/toolchain/usr/bin/ (make, zip) and rcmd/ (pkgconf)
 tar -xzf R-4.6.2-linux-64-extras.tar.gz         # + R-4.6.2-zig/lib/R/bin/toolchain/cmake/
 tar -xzf R-4.6.2-linux-64-recommended.tar.gz    # + R-4.6.2-zig/lib/R/library/{MASS,Matrix,...}/
 R-4.6.2-zig/bin/Rscript -e 'R.version.string'
-# Windows: R-4.6.2-win-64-build-tools.zip + R-4.6.2-zig\Library\lib\R\bin\toolchain\usr\bin\ (sh, make, ...) and etc\
+# Windows: R-4.6.2-win-64-build-tools.zip + R-4.6.2-zig\Library\lib\R\bin\toolchain\usr\bin\ (sh, make, ...)
 ```
 
 On macOS, `tar -xf` extracts every kind, the `.tar.xz` too. On Windows,
@@ -1327,9 +1503,10 @@ System32's `tar -xf` extracts it too where `tar --version` lists liblzma
 When a compile misses a group,
 rzig's message says which archive to extract or what to put on `PATH`.
 
-`pixi run package` makes the base archive and the three add-on
+`pixi run package` makes the base archive and the four add-on
 archives, `pixi run package-toolchain` the group archives and `pixi run
-package-recommended` the recommended packages' archive, in `dist/`. CI
+package-recommended` the recommended packages' archive (after `pixi run
+recommended`, which builds them), in `dist/`. CI
 makes all of them: the base, add-on and recommended archives, which it
 keeps 30 days from a dispatch (7 from other runs), and the group
 archives (30 days).
@@ -1369,7 +1546,7 @@ archives, wheels and sources are attested.
   rule, R-admin, "Installing R under Unix-alikes" and "Installing R
   under Windows"): R starts and installs R-only packages there, but
   `R CMD config` and every compiled package stop at Makeconf's
-  `include`. Other non-ASCII characters work, on linux and macOS with a
+  `include`. Non-ASCII characters work, on linux and macOS with a
   UTF-8 locale (in the C locale R's `system2()` stops on such a path).
   On Windows keep the directory you extract into within about 100
   characters: the longest file is 120 characters below `R-4.6.2-zig\`
@@ -1398,54 +1575,72 @@ The facts behind these are in `.github/devdocs/b15-release/PLAN.md`
 
 ### Older Linux HPC servers
 
-The Linux build targets glibc 2.17 by default (both the R build itself
-and the package-compilation toolchain it ships), so binaries — and any
-CRAN package compiled against them — run on considerably older
-distributions than the build machine, without a separate build.
+The Linux build targets glibc 2.17 (both the R build itself and the
+package-compilation toolchain it ships: rzig compiles every package
+for that floor), so the binaries, and any CRAN package compiled
+against them, run on much older distributions than the build machine,
+without a separate build.
 
 ### The platform packages are compiled for
 
 rzig names R's own platform on every command it runs, on every OS:
 `-target` to zig (`x86_64-linux-gnu.2.17`, `aarch64-native.13.0`,
-`aarch64-windows-gnu`, ...) and `--target=` to flang, with
-`-mcpu=baseline`, so a package is compiled for R's architecture and
-that architecture's baseline CPU, whatever zig or flang is found first
-on PATH. Windows left the target to zig until build 11, when an x64 zig
-on Windows on ARM compiled for x64 against an arm64 R. The scripts stop
-when pixi installed the environment for another platform than the
-machine's (an emulated one, such as win-64 on Windows on ARM).
+`aarch64-windows-gnu`, ...) with `-mcpu=baseline`, and `--target=` to
+flang, which compiles for its target's baseline CPU without that flag
+(on x86_64 flang refuses `-mcpu=`). So a package is compiled for R's
+architecture and that architecture's baseline CPU, whatever zig or
+flang is found first on PATH. A package's own `-march` or `-mcpu`
+comes after rzig's flag and wins; rzig drops `-mtune=` from zig's
+commands, because zig reads it as the CPU to compile for. Windows left the target to zig until build 11, when an x64 zig
+on Windows on ARM compiled for x64 against an arm64 R. On linux and
+Windows the scripts stop when pixi installed the environment for
+another platform than the machine's (an emulated one, such as win-64
+on Windows on ARM). On macOS they do not: an osx-64 environment under
+Rosetta on an arm64 Mac is supported, and rzig names osx-64 as the
+target there.
 
 ### zig-* libraries first, linux C++ with libc++, and R_ZIG_ENV_LIBS
 
 libs-zig-pixi's `zig-*` conda packages hold static libraries built with
 zig in `<env>/zig-libs/<triple>` (`x86_64-linux-gnu`, `aarch64-linux-gnu`,
-`x86_64-macos`, `aarch64-macos`, `<arch>-windows-gnu`). When one is
+`x86_64-macos`, `aarch64-macos`, `<arch>-windows-gnu`; on Windows
+`<env>\Library\zig-libs\<triple>`). When one is
 installed, rzig searches its headers and archives before the
 environment's own on every OS, every `R CMD` puts its `.pc` files first
-on `PKG_CONFIG_PATH` and its `bin/` last on `PATH` (unix:
+on `PKG_CONFIG_PATH` and its `bin/` on `PATH` after R's build tools (unix:
 `etc/Rcmd_environ`, as Windows' `Rcmd_environ`: every `R CMD`
-subcommand and what it starts, not plain R sessions; with no zig-*
-package installed only `R_ZIG_LIBS`, the directory's path, is exported)
-and CMake's toolchain file puts it first on
-`CMAKE_PREFIX_PATH`. Linux and macOS links also take zig-libiconv's
+subcommand and what it starts, not plain R sessions; on unix, with no
+zig-* package installed, neither is added, and `R_ZIG_LIBS`, the
+directory's path, is still exported)
+and CMake's toolchain file adds it to
+`CMAKE_PREFIX_PATH`, which CMake searches before the environments (a
+package's own `-DCMAKE_PREFIX_PATH` stays first). A linux or macOS link
+whose code names libiconv also takes zig-libiconv's
 `libiconv.a`, as packages compile `iconv_open` as `libiconv_open`. On
-linux a package's shared library does not export the symbols of the
-zig-libs archives it links (a version script in rzig's cache), so it
-calls its own copies.
+linux and macOS a package's shared library does not export the symbols
+of the zig-libs archives it links (linux: a version script in rzig's
+cache; macOS: rzig cuts their names from the library's exports after
+the link), so it calls its own copies.
 
 C++ on linux links zig's libc++ statically, as on macOS and Windows
-(through build 15 it linked gcc's libstdc++). Packages that use the C++
-API of a conda-forge or distribution library, which are libstdc++
-builds, then fail at load: sf, terra, gdalraster and lwgeom (GDAL),
-magick (ImageMagick), protolite and RProtoBuf (protobuf), V8 (its
-downloaded libv8). rzig warns at the link when a C++ package uses the
-C++ API of such a library (not its C API alone). For them set `R_ZIG_ENV_LIBS=1` (unix; in
+(through build 15 it linked gcc's libstdc++). A package that uses the
+C++ API of a conda-forge or distribution library, which are libstdc++
+builds, then fails at load. sf, terra and gdalraster (GDAL), magick
+(ImageMagick), and protolite and RProtoBuf (protobuf) fail this way
+against conda-forge's libraries. With the `zig-*` packages installed in
+their place (zig-gdal, zig-geos and zig-proj; zig-imagemagick;
+zig-protobuf) they build and load. rzig warns at the link when a C++
+package uses the C++ API of such a library (not its C API alone). When
+the C++ library has no `zig-*` package, set `R_ZIG_ENV_LIBS=1` (unix; in
 `etc/Renviron.site` or `~/.Renviron`, for the whole library) and
 reinstall the library's C++ packages: it compiles as build 15 did, no
 zig-libs (neither their `.pc` files nor their tools, such as `protoc`,
-on `R CMD`'s paths), and on linux libstdc++ for C++. C++ packages of the two runtimes must not be loaded in one
-session: R warns at load when they are, naming the packages to
-reinstall (a library built with build 15 or earlier is all libstdc++).
+on `R CMD`'s paths), and on linux libstdc++ for C++. zlib alone stays
+zig-zlib's under the switch, when it is installed (its two headers,
+`libz.a` and `zlib.pc`). C++ packages of the two runtimes must not be
+loaded in one session: R warns at load when they are, naming the
+packages to reinstall (a library built with build 15 or earlier is all
+libstdc++).
 
 R's own HTTPS (its libcurl) on linux and macOS trusts a CA file and a
 directory of certificates together:
@@ -1473,7 +1668,8 @@ point `SSL_CERT_FILE` at a newer bundle.
 ### Environment variables
 
 The variables r-zig reads, from build 18 on. On/off switches take `1`,
-`true` or `yes` (any case) as on.
+`true` or `yes` (any case) as on. `R_ZIG_ALLOW_DOWNLOADS` and
+`R_ZIG_BLAS_VERBOSE` are on with any value that is not empty.
 
 For users:
 
@@ -1486,7 +1682,7 @@ For users:
 | `R_ZIG_ENV_LIBS=1` | unix: compile as build 15 did, no zig-libs; on linux C++ with gcc's libstdc++, for C++ libraries built with it (the section above) |
 | `R_ZIG_PKG_BUILDER` | `auto` (unset), `make` or `zig`: who builds a package's compiled code |
 | `R_ZIG_JOBS=<n>` | `rzig build`'s parallel jobs |
-| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patch 0029; r-zig gives it zig-* instead) |
+| `R_ZIG_ALLOW_DOWNLOADS=1` | let a package download a prebuilt library while it installs (patch 0029, and on linux and macOS `R CMD`'s curl; r-zig gives it zig-* instead) |
 | `R_ZIG_NO_PREFLIGHT=1` | skip the install preflight and the zig version check |
 | `R_ZIG_BLAS` | the BLAS provider (BLAS section) |
 | `R_ZIG_CA_BUNDLE` | the CA bundle R's libcurl trusts after the user's (set in `etc/Renviron`) |
@@ -1527,9 +1723,17 @@ library works only where its `.pc` names include and library
 directories outside `/usr/include` and `/usr/lib`, and the result is
 bound to that host.
 
-R itself sets `R_ZIG_LIBS`, `R_ZIG_CONFIGURE`, `R_ZIG_C_STD` and the
-`R_ZIG_*` value holders in `etc/Renviron` for rzig; they are not
-switches.
+R itself sets `R_ZIG_LIBS` (`etc/Rcmd_environ`), `R_ZIG_CONFIGURE` and
+`R_ZIG_C_STD` (`R CMD INSTALL`, for rzig) and the `R_ZIG_*` value
+holders in R's `etc/` files (unix: `Renviron`; Windows: `Rcmd_environ`;
+two in `Renviron.site`); they are not switches.
+
+rzig's shell has one switch of its own, from build 20:
+`RZIG_SH_STRICT=1`. Called `sh`, it then does only what dash does (no
+`[[`, arrays or `${x:1}`), which tells whether a script is portable.
+Only the value `1` counts, and a shell called `bash` ignores it
+(`zigbuild/tools/rzig/applets/README.md`). The shell is `sh.exe` and
+`bash.exe` in Windows' build tools.
 
 Removed in build 18: `R_ZIG_SYSTEM_LIBS` (the distribution's libraries
 in `/usr`, linux): set, rzig warns once per command that it has no
@@ -1542,8 +1746,8 @@ gone: linux C++ is zig's libc++, libstdc++ only under `R_ZIG_ENV_LIBS`.
 ## CI
 
 Everything runs on GitHub-hosted runners: `toolchain` (the toolchain
-groups, once per platform), `build` (ubuntu-latest,
-ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest,
+groups, once per platform), `build` (ubuntu-26.04,
+ubuntu-26.04-arm, macos-26, macos-26-intel, windows-latest,
 windows-11-arm: the one R of each platform, the `default` environment,
 plus openblas on all six;
 the same steps in the same order on
@@ -1552,8 +1756,10 @@ and add-on archives are cut from), and `conda-package` for all six
 subdirs (linux-64,
 linux-aarch64, osx-arm64, osx-64, win-64, win-arm64; it builds
 r-zig-recommended, and the linux-64 leg r-zig-cross-emscripten-wasm32
-and the emscripten-wasm32 r-zig-base, a seventh subdir; and in the full tier the `default` legs build and
-verify R's recommended packages too, and make the wheels). Publishing to the `universe`
+and the emscripten-wasm32 r-zig-base, a seventh subdir). In the full
+tier the `default` legs of `build` also build and verify R's
+recommended packages and make the wheels. Publishing `conda-package`'s
+packages to the `universe`
 channel on prefix.dev (OIDC trusted publishing) happens only in a
 dispatch of `build.yaml` on `main`, once, in the `conda-publish` job
 after all six `conda-package` legs passed (seven subdirs: the linux-64
@@ -1562,7 +1768,7 @@ repository variable `CONDA_PUBLISH` is `true`; a push never publishes.
 That variable is a release switch: it is set only for a build-number
 bump's publish and deleted after it (chore-review-consistency M3; the
 install section names universe's newest build).
-There is no self-hosted fleet — the former gamma/omicron/kappa runners
+There is no self-hosted fleet: the former gamma/omicron/kappa runners
 were decommissioned in September 2026 and fully removed on 2026-09-24.
 Docs-only changes (`*.md`, `.github/devdocs/`, `LICENSE`) skip the
 workflow; on a pull request that changed code, a push that adds only
@@ -1577,13 +1783,13 @@ with upstream zig, the ziglang.org release
 the wheels ship. The full tier runs on a pull request labelled `full-ci`
 (when the label is added, then on every push while it stays) and on a
 manual dispatch (`pixi run ci-trigger` for main, `gh workflow run
-build.yaml --ref <branch>` for a branch): all 11 legs (`default` on
-all six, `openblas`, the BLAS provider check, on all but
-windows-11-arm), `conda-package` and `wasm` (linux-64: the
+build.yaml --ref <branch>` for a branch): all 12 legs (`default` and
+`openblas`, the BLAS provider check, on all six), `conda-package` and `wasm` (linux-64: the
 emscripten-wasm32 R, its cross R and their tests, `scripts/wasm-build.sh`);
 on the same label the
 `conda-zig` workflow builds `default` on all six with conda-forge's zig
-(the zig the conda packages are built with), and `gen-config` runs when
+(the zig conda users compile packages with, r-zig-compilers'; the conda
+packages' R is built with upstream zig), and `gen-config` runs when
 the pull request touches its paths. `full-ci` is the only label. A pull
 request merges to `main` only with a green `full-ci` run on its head;
 stacked pull requests merge through the top one.
@@ -1603,8 +1809,8 @@ packages' archive over it when the leg made one; with the compilers
 group; with the build-tools group; with the extras group; and the
 archives extracted by the OS's own tools into a non-ASCII path, used,
 then moved). They upload the base archive, the add-on archives and
-the recommended packages' archive as `standalone-<env>-<runner>-upstream` (for example
-`standalone-default-macos-latest-upstream`). The base, add-on and recommended archives
+the recommended packages' archive as `standalone-<runner>-upstream` (for example
+`standalone-macos-26-upstream`). The base, add-on and recommended archives
 are kept 30 days from a dispatch (a release takes them from that run)
 and 7 days from other runs, the group archives 30; a release
 (release.yaml) publishes them. A platform whose `toolchain` leg fails
@@ -1616,14 +1822,37 @@ times (the Windows `.zip` too: `zigbuild/tools/ziptime.zig` sets its
 entries' times after zip, and the tree is never touched), the wheels'
 and the `Built:` time of R's base packages come from the commit, not
 the clock. Two runs of one commit give the same group archives, and
-one tree zipped twice the same bytes. The base, add-on and recommended archives
-(and the r-zig and r-zig-recommended wheels made from those trees)
-still differ between two builds: R keeps clock times in methods' and
-tools' databases, and R CMD INSTALL's `Built:` and temporary paths in
-the recommended packages (`.github/devdocs/b15-release/PLAN.md`, F59,
-F60). `conda-package` does not set it: rattler-build gives the recipe
-its own. A local `pixi run package` takes `SOURCE_DATE_EPOCH` when it
-is set, else the checkout's HEAD commit time.
+one tree zipped twice the same bytes. In the base, add-on and
+recommended archives (and the r-zig and r-zig-recommended wheels made
+from those trees) R no longer keeps the clock's time or the build
+directory: methods' and tools' databases read `SOURCE_DATE_EPOCH`
+(patch `0024-source-date-epoch-times`), a package's code and help
+databases hold no build directory (patch
+`0023-path-free-install-records`), and the recommended packages'
+`Built:` is `SOURCE_DATE_EPOCH`'s time
+(`zigbuild/recommended/build.zig`). On linux-64 two builds at different
+paths and times gave the same standalone archives and wheel
+(`.github/devdocs/wave18/PLAN.md`, F7). The repro compare still lets
+the members that differed before these changes differ
+(`scripts/repro-compare.py`; `.github/devdocs/b15-release/PLAN.md`,
+F59, F60). The `conda-package` job does not set it:
+`scripts/conda-package.sh` takes `SOURCE_DATE_EPOCH` when it is set,
+else the commit's time, and gives it to the solve (`--exclude-newer`),
+the packages' times and R's build. A local `pixi run package` takes
+`SOURCE_DATE_EPOCH` when it is set, else the checkout's HEAD commit
+time.
+
+zig-toolchain-core (the target table, and the shared rules and the
+shims rzig builds on) is not vendored. Four `build.zig.zon` files (the
+root's and those of `zigbuild/toolchain`, `zigbuild/tools/rzig` and
+`zigbuild/conda`) name one release of it by url and hash, and
+`rzig-test` fails when they differ or when the recipe names another.
+The `toolchain` and `build` legs let zig fetch it. The recipe's build
+never fetches it: `recipe/recipe.yaml` lists the same tarball as a
+source with its sha256, and its script runs `zig build conda` with
+`--system zig-pkg`. To build against a local checkout of the core,
+pass `--fork=<dir>` to `zig build`; `scripts/zig-build.sh` passes a
+`--fork=<dir>` among its arguments to the toolchain build too.
 
 `conda-zig` runs the same `build` steps (`.github/workflows/build-r.yaml`,
 shared by both workflows) on `default` for all six runners with
@@ -1637,8 +1866,8 @@ label, while `build` used conda-forge's zig. A dispatch of `build.yaml`
 on `main` with `-f repro=true`, once per wave, runs the push tier and
 compares its archives with `main`'s push run of the same commit.
 
-The build, conda-zig, stress, repo, release-check, win-binary and
-gen-config workflows are gated behind one repo variable, an emergency
+The build, conda-zig, stress, repo, release-check, win-binary,
+gen-config and sources workflows are gated behind one repo variable, an emergency
 kill switch rather than a cost control (hosted runners are free for
 this public repo); release (its own switch, below) does not read it:
 
@@ -1659,6 +1888,12 @@ gh workflow run build.yaml --ref main        # conda-publish uploads all seven s
 gh variable delete CONDA_PUBLISH             # after universe and a fresh env check out
 ```
 
+`sources.yaml` reads `CONDA_PUBLISH` too. It builds and tests the build
+tools' source packages (`recipe-sources/recipe.yaml`: r-zig-source-make,
+-zip, -busybox and -pkgconf, noarch) on a dispatch and on a pull
+request that touches the recipe. It uploads them to `universe` only on
+a dispatch on `main` while `CONDA_PUBLISH` is `true`.
+
 Two more workflows publish, each only on a manual dispatch on `main`
 with a switch of its own, unset by default and set for one release:
 `release.yaml` (`R_ZIG_RELEASE=true`) puts the archives and wheels of
@@ -1670,7 +1905,8 @@ environment); `repo.yaml` (`R_ZIG_REPO_PUBLISH=true` and its `publish`
 input; experimental) deploys the linux binary package repository to
 GitHub Pages and installs from it. `release-check.yaml` then checks a
 release on all six platforms as a user gets it. The steps are
-`.github/devdocs/RELEASE.md`'s. Neither has published anything yet.
+`.github/devdocs/RELEASE.md`'s. Neither `release.yaml` nor `repo.yaml`
+has published anything yet.
 
 ## More detail
 
@@ -1686,7 +1922,7 @@ comments cite is `.github/devdocs/feat-zig-build/PLAN.md` (milestone 5,
 
 MIT for this repository's build scaffolding; R (GPL-2.0-only OR GPL-3.0-only),
 the patches to R in `zigbuild/patches/`, r-zig's patches to busybox-w32 in
-`zigbuild/busybox/patches/` (busybox-w32's GPL-2.0-only), r-zig's patch to
+`zigbuild/busybox/patches/` (busybox-w32's GPL-2.0-only), r-zig's patches to
 GNU make in `zigbuild/make/patches/` (make's GPL-3.0-or-later) and the bundled
 third-party components keep their own licences. See the scope note in
 `LICENSE`.

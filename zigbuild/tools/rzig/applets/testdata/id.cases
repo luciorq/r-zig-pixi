@@ -1,0 +1,247 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== -n alone
+$ id -n
+? 1
+!
+
+== -r alone
+$ id -r
+? 1
+!
+
+== -nr alone
+$ id -nr
+? 1
+!
+
+== -z alone
+$ id -z
+? 1
+!
+
+== -u and -g
+$ id -u -g
+? 1
+!
+
+== -u and -G
+$ id -u -G
+? 1
+!
+
+== -g and -G
+$ id -g -G
+? 1
+!
+
+== -ug
+$ id -ug
+? 1
+!
+
+== a user that does not exist
+$ id no-such-user-rzig
+? 1
+!
+
+== a user that does not exist with -u
+$ id -u no-such-user-rzig
+? 1
+!
+
+== a number that is not a user
+$ id 999999
+? 1
+!
+
+== a user that does not exist and -n
+$ id -un no-such-user-rzig
+? 1
+!
+
+== an empty name
+$ id ''
+? 1
+!
+
+== -Z is not supported
+$ id -Z
+?= 2
+? 2
+!
+
+== --context is not supported
+$ id --context
+?= 2
+? 2
+!
+
+== an unknown option
+$ id -x
+?= 2
+? 2
+!
+
+== an unknown long option
+$ id --nope
+?= 2
+? 2
+!
+
+== -Zu
+$ id -Zu
+?= 2
+? 2
+!
+
+== -x
+$ id -x
+?= 2
+? 2
+!
+
+== --nope
+$ id --nope
+?= 2
+? 2
+!
+
+== --zzz
+$ id --zzz
+?= 2
+? 2
+!
+
+== -uZ
+$ id -uZ
+?= 2
+? 2
+!
+
+== --context
+$ id --context
+?= 2
+? 2
+!
+
+== -un no-such-user-rzig
+$ id -un no-such-user-rzig
+? 1
+!
+
+== -G no-such-user-rzig
+$ id -G no-such-user-rzig
+? 1
+!
+
+== -g no-such-user-rzig
+$ id -g no-such-user-rzig
+? 1
+!
+
+== -gn no-such-user-rzig
+$ id -gn no-such-user-rzig
+? 1
+!
+
+== -Gn no-such-user-rzig
+$ id -Gn no-such-user-rzig
+? 1
+!
+
+== -ur no-such-user-rzig
+$ id -ur no-such-user-rzig
+? 1
+!
+
+== -u 999999
+$ id -u 999999
+? 1
+!
+
+== -G 999999
+$ id -G 999999
+? 1
+!
+
+== -g 999999
+$ id -g 999999
+? 1
+!
+
+== -un 999999
+$ id -un 999999
+? 1
+!
+
+== -n -u 999999
+$ id -n -u 999999
+? 1
+!
+
+== -- no-such-user-rzig
+$ id -- no-such-user-rzig
+? 1
+!
+
+== no-such-user-rzig other-no-such
+$ id no-such-user-rzig other-no-such
+? 1
+!
+
+== -u no-such-user-rzig other-no-such
+$ id -u no-such-user-rzig other-no-such
+? 1
+!
+
+== -a no-such-user-rzig
+$ id -a no-such-user-rzig
+? 1
+!
+
+== -u -u no-such-user-rzig
+$ id -u -u no-such-user-rzig
+? 1
+!
+
+== -1
+$ id -1
+?= 2
+? 2
+!
+
+== ''
+$ id ''
+? 1
+!
+
+== -u ''
+$ id -u ''
+? 1
+!
+
+== -n -g 999999
+$ id -n -g 999999
+? 1
+!
+
+== --user no-such-user-rzig
+$ id --user no-such-user-rzig
+? 1
+!
+
+== --group no-such-user-rzig
+$ id --group no-such-user-rzig
+? 1
+!
+
+== --groups no-such-user-rzig
+$ id --groups no-such-user-rzig
+? 1
+!
+
+== --name --user 999999
+$ id --name --user 999999
+? 1
+!

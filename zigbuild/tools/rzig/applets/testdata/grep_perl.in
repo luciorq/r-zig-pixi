@@ -1,0 +1,1153 @@
+# reference: host (GNU grep 3.12 with -P, PCRE2)
+
+== lscpu's first line, last word
+$ grep -oP '\w+$'
+< Architecture:                    x86_64
+
+== digits dot digits
+$ grep -oP '\d+\.\d+'
+< version 3.14 and 2.71
+< no numbers
+< 1.5
+
+== tab
+$ grep -P '\t'
+< a\tb
+< a b
+< \t
+
+== lookbehind for a version
+$ grep -oP '(?<=version )[0-9.]+'
+< R version 4.5.1 (2025)
+< version
+< version 10
+
+== \K keeps the tail
+$ grep -oP 'foo\Kbar\w*'
+< foobar1 foobaz
+< foobarx foobar
+
+== \K without -o prints the line
+$ grep -P 'foo\Kbar'
+< foobar
+< bar
+
+== \K and -b: the offset is where the output starts
+$ grep -obP 'foo=\K\d'
+< foo=1 foo=2
+< x foo=3
+
+== \K at the end gives an empty match, nothing printed
+$ grep -oP 'foobar\K'
+< foobar
+
+== \K at the end, status is still 0
+$ grep -cP 'foobar\K'
+< foobar
+< x
+
+== \K twice: the last one counts
+$ grep -oP 'a\Kb\Kc'
+< abc abc
+
+== \K inside a group
+$ grep -oP '(a\Kb)+'
+< ababab
+
+== \d and \D
+$ grep -oP '\D+'
+< ab12cd3e
+
+== \d+
+$ grep -oP '\d+'
+< ab12cd3e
+< none
+
+== \w and \W
+$ grep -oP '\W+'
+< a, b; c_d
+
+== \s and \S
+$ grep -oP '\S+'
+<   one  two\tthree 
+
+== \s matches a vertical tab and a form feed
+$ grep -cP 'a\sb'
+< a\x0bb
+< a\x0cb
+< a\rb
+< a-b
+
+== \h and \H
+$ grep -oP '\h+'
+< a \tb\xa0c
+
+== \v matches a vertical tab, not a space
+$ grep -cP 'a\vb'
+< a\x0bb
+< a b
+< a\x85b
+
+== \H and \V
+$ grep -oP '\V+'
+< ab c
+
+== \N is any byte but a newline
+$ grep -oP 'a\Nb'
+< axb a\tb ab
+
+== a high byte is not a word character
+$ grep -cP '^\w+$'
+< abc\xe9
+< abc
+
+== \b word boundary
+$ grep -oP '\bb\w+'
+< foo bar baz
+
+== \B not a boundary
+$ grep -oP '\Bo+\b'
+< foo bar
+
+== \b at the line's ends
+$ grep -oP '\bx\b'
+< x
+< ax
+< x y
+
+== \A and \z
+$ grep -oP '\Afoo\z'
+< foo
+< foo 
+< xfoo
+
+== \A and \Z
+$ grep -oP '\Afoo\Z'
+< foo
+< foo 
+
+== ^ matches only at the line's start also with -o
+$ grep -oP '^a'
+< aaa
+
+== $ at the end
+$ grep -oP 'b$'
+< abb
+< ba
+
+== ^ and $ with an empty line
+$ grep -cP '^$'
+<
+< a
+<
+
+== \n inside a -z record
+$ grep -zcP 'a\nb'
+< a
+< b\c
+
+== \r
+$ grep -cP 'a\rb'
+< a\rb
+< ab
+
+== \f
+$ grep -cP 'a\fb'
+< a\x0cb
+< ab
+
+== \e
+$ grep -cP 'a\eb'
+< a\x1bb
+< ab
+
+== \a
+$ grep -cP 'a\ab'
+< a\x07b
+< ab
+
+== \xHH
+$ grep -oP '\x41\x62'
+< xAb Ab
+
+== \x{HH}
+$ grep -oP '\x{41}\x{62}'
+< xAb Ab
+
+== \x with one digit
+$ grep -cP 'a\x9z'
+< a\tz
+< a\x9bz
+
+== \x with no digit is NUL
+$ grep -acP 'a\xb'
+< a\0b
+< ab
+
+== \0NN octal
+$ grep -cP 'a\011b'
+< a\tb
+< a9b
+
+== \0NN takes at most two more digits
+$ grep -cP 'a\0011b'
+< a\x011b
+< a\tb
+
+== \cA
+$ grep -cP 'a\cAb'
+< a\x01b
+< aAb
+
+== \c lower case
+$ grep -cP 'a\cib'
+< a\tb
+
+== an escaped punctuation is itself
+$ grep -oP 'a\.b\*\[\]'
+< a.b*[] axb*[]
+
+== an escaped slash, dash and space
+$ grep -oP 'a\/b\-c\ d'
+< a/b-c d
+
+== \Q..\E
+$ grep -oP '\Qa.b*(\E'
+< a.b*( axb*(
+
+== \Q..\E with a quantifier on the last character
+$ grep -oP '\Qa.b\E+'
+< a.bbb a.b
+
+== \Q without \E to the end
+$ grep -oP '\Qa|b'
+< a|b a
+
+== a lone \E is nothing
+$ grep -oP 'a\Eb'
+< ab
+
+== \E before a quantifier
+$ grep -oP 'a\E+'
+< aaa
+
+== a high byte literal
+$ grep -cP '\xe9'
+< caf\xe9
+< cafe
+
+== class with ranges
+$ grep -oP '[a-c0-2]+'
+< abc012xyz3
+
+== class with \d and a dot
+$ grep -oP '[\d.]+'
+< v1.2.3-rc
+
+== negated class with \s
+$ grep -oP '[^\s,]+'
+< a, b,c  d
+
+== \w and a dash at the end of a class
+$ grep -oP '[\w-]+'
+< foo-bar baz_1
+
+== a dash first and last
+$ grep -oP '[-a]+'
+< a-a b
+
+== an escaped dash
+$ grep -oP '[a\-z]+'
+< a-b z
+
+== ] first in a class
+$ grep -oP '[]]'
+< a]b
+
+== ] first after ^
+$ grep -oP '[^]a]+'
+< a]bc
+
+== [ in a class
+$ grep -oP '[[]'
+< a[b
+
+== a ^ that is not first
+$ grep -oP '[a^]+'
+< a^b
+
+== [:alpha:]
+$ grep -oP '[[:alpha:]]+'
+< ab1cd
+
+== [:^alpha:]
+$ grep -oP '[[:^alpha:]]+'
+< ab12cd
+
+== [:digit:] and [:space:] together
+$ grep -oP '[[:digit:][:space:]]+'
+< a1 2b
+
+== [:upper:] and [:lower:]
+$ grep -oP '[[:upper:]][[:lower:]]+'
+< Hello World x
+
+== [:punct:]
+$ grep -oP '[[:punct:]]+'
+< a,.b!c
+
+== [:xdigit:]
+$ grep -oP '[[:xdigit:]]+'
+< xyz1aFg
+
+== [:word:]
+$ grep -oP '[[:word:]]+'
+< a_1 b
+
+== [:alnum:] [:blank:] [:cntrl:] [:graph:] [:print:] [:ascii:]
+$ grep -cP '^[[:alnum:][:blank:][:cntrl:][:graph:][:print:][:ascii:]]+$'
+< a b\t
+< \xe9
+
+== [:space:] includes a vertical tab
+$ grep -cP 'a[[:space:]]b'
+< a\x0bb
+
+== a colon-bracket that is no class name
+$ grep -oP '[[:]+'
+< a:b[
+
+== \b inside a class is a backspace
+$ grep -cP '[\b]'
+< a\x08b
+< ab
+
+== hex and octal in a class
+$ grep -oP '[\x41-\x43\101]+'
+< xABCD
+
+== \t \n in a class
+$ grep -cP '[\t]'
+< a\tb
+< ab
+
+== a class under -i
+$ grep -oiP '[a-c]+'
+< xABCabc
+
+== a negated class under -i
+$ grep -oiP '[^a]+'
+< bAab
+
+== [\d-z] ends in a literal dash only before ]
+$ grep -oP '[\d-]+'
+< 1-2
+
+== alternation takes the first that works: a|ab
+$ grep -oP 'a|ab'
+< ab
+
+== alternation first, longer second: ab|a
+$ grep -oP 'ab|a'
+< ab
+
+== an optional group that would make it longer
+$ grep -oP 'a?(ab)?'
+< ab
+
+== alternation in a group, then more
+$ grep -oP '(?:a|ab)c'
+< abc
+
+== greedy star then a literal
+$ grep -oP 'a.*b'
+< a1b2b3
+
+== (?:...) is not captured
+$ grep -oP '(?:ab)+'
+< ababab
+
+== a group with a quantifier
+$ grep -oP '(ab)+c'
+< ababc
+
+== back reference \1
+$ grep -oP '(a)\1'
+< aa a
+
+== back reference to a longer group
+$ grep -oP '(\w+) \1'
+< the the cat
+
+== back reference \g1 and \g{1}
+$ grep -oP '(a)\g1\g{1}'
+< aaa
+
+== relative back reference \g{-1}
+$ grep -oP '(a)(b)\g{-1}'
+< abb
+
+== named group and \k<n>
+$ grep -oP '(?<c>[ab])\k<c>'
+< aa ab bb
+
+== named group (?P<n>) and (?P=n)
+$ grep -oP '(?P<c>[ab])(?P=c)'
+< aa ab bb
+
+== named group (?'n') and \k{n} and \g{n}
+$ grep -oP "(?'c'[ab])\k{c}\g{c}"
+< aaa aab
+
+== back reference under (?i)
+$ grep -oP '(?i)(a)\1'
+< aA aa ab
+
+== a back reference to a group that did not take part fails
+$ grep -cP '(a)?b\1'
+< b
+< aba
+
+== a back reference in a loop
+$ grep -oP '(?:(a)|b)+\1'
+< aba
+
+== nested groups
+$ grep -oP '((a)(b))\2\3'
+< abab
+
+== a comment group
+$ grep -oP 'a(?#this is nothing)b'
+< ab
+
+== empty alternative
+$ grep -oP 'a(|b)c'
+< ac abc
+
+== lazy +?
+$ grep -oP '<.+?>'
+< <a><b> <c>
+
+== greedy +
+$ grep -oP '<.+>'
+< <a><b> <c>
+
+== lazy *?
+$ grep -oP 'a.*?b'
+< a1b2b3
+
+== lazy ??
+$ grep -oP 'ab??'
+< abab
+
+== lazy {n,m}?
+$ grep -oP 'a{2,4}?'
+< aaaaaa
+
+== greedy {n,m}
+$ grep -oP 'a{2,4}'
+< aaaaaa a aaa
+
+== {n}
+$ grep -oP '\d{3}'
+< 12 123 12345
+
+== {n,}
+$ grep -oP 'a{2,}'
+< a aa aaa
+
+== {n,}?
+$ grep -oP 'a{2,}?'
+< aaaaa
+
+== {0}
+$ grep -oP 'ab{0}c'
+< ac abc
+
+== {0,1}
+$ grep -oP 'ab{0,1}c'
+< ac abc abbc
+
+== a brace that is no quantifier is a literal
+$ grep -oP 'a{'
+< a{ a
+
+== {x} is a literal
+$ grep -oP 'a{x}'
+< a{x}
+
+== {1,2,3} is a literal
+$ grep -oP 'a{1,2,3}'
+< a{1,2,3}
+
+== {2 without the brace is a literal
+$ grep -oP 'a{2'
+< a{2 aa
+
+== a lone { and } as literals
+$ grep -oP '{a}'
+< {a}
+
+== a group repeated with a lazy quantifier
+$ grep -oP '(ab)+?'
+< abab
+
+== an empty iteration ends the loop
+$ grep -oP '(a*)*b'
+< aab
+< c
+
+== a nullable group in a plus
+$ grep -oP '(a?)+b'
+< aab b
+
+== x* matches empty and -o skips it
+$ grep -oP 'x*'
+< axxb
+
+== a pattern that can match empty: the line is selected
+$ grep -cP 'x*'
+< abc
+<
+
+== a counted group
+$ grep -oP '(ab){2}'
+< ababab
+
+== a counted group with captures reused
+$ grep -oP '(a|b){3}'
+< abab
+
+== positive lookahead
+$ grep -oP 'foo(?=bar)'
+< foobar foobaz
+
+== negative lookahead
+$ grep -oP 'foo(?!bar)'
+< foobar foobaz
+
+== positive lookbehind
+$ grep -oP '(?<=\$)\d+'
+< cost $15 or 20
+
+== negative lookbehind
+$ grep -oP '(?<!\$)\b\d+'
+< cost $15 or 20
+
+== lookbehind with alternatives of different lengths
+$ grep -oP '(?<=a|bc)d'
+< ad bcd cd
+
+== lookbehind of a bounded length
+$ grep -oP '(?<=a{1,2})b'
+< ab aab b
+
+== lookbehind at the start of the line
+$ grep -cP '(?<=a)b'
+< b
+< ab
+
+== negative lookbehind at the start of the line
+$ grep -cP '(?<!a)b'
+< b
+< ab
+
+== lookahead for a password rule
+$ grep -P '^(?=.*\d)(?=.*[a-z]).{6,}$'
+< abc123
+< abcdef
+< 12345678
+< a1
+
+== lookahead with a group inside, used later
+$ grep -oP '(?=(\w+))\1:'
+< ab: c:
+
+== nested look-around
+$ grep -oP '(?<=(?=a)a)b'
+< ab
+
+== lookahead in a loop
+$ grep -oP '(?:(?!ab)\w)+'
+< xxabyy
+
+== unbounded lookbehind is an error
+$ grep -P '(?<=a+)b'
+< ab
+
+== (?i) at the start
+$ grep -oP '(?i)abc'
+< ABC aBc abd
+
+== -i
+$ grep -oiP 'abc'
+< ABC aBc abd
+
+== (?i) in the middle
+$ grep -oP 'a(?i)bc'
+< aBC ABC
+
+== (?i) lasts over a | in its group
+$ grep -oP '(?:a(?i)b|c)'
+< aB C c
+
+== (?-i) after -i
+$ grep -oiP 'a(?-i)b'
+< Ab AB ab
+
+== (?i:...) group
+$ grep -oP 'a(?i:b)c'
+< aBc aBC
+
+== (?s) lets . match a newline in a -z record
+$ grep -zcP '(?s)a.b'
+< a
+< b\c
+
+== . does not match a newline in a -z record
+$ grep -zcP 'a.b'
+< a
+< b\c
+
+== (?m) makes ^ match after a newline in a -z record
+$ grep -zcP '(?m)^b'
+< a
+< b\c
+
+== ^ is the record's start without (?m)
+$ grep -zcP '^b'
+< a
+< b\c
+
+== (?m)$ before a newline in a -z record
+$ grep -zcP '(?m)a$'
+< a
+< b\c
+
+== $ before the last newline of a record
+$ grep -zcP 'a$'
+< a
+
+== \s matches a newline in a -z record
+$ grep -zcP 'a\sb'
+< a
+< b\c
+
+== combined flags (?is)
+$ grep -zcP '(?is)A.B'
+< a
+< b\c
+
+== -w
+$ grep -wP 'foo\d'
+< foo1
+< foo12
+< a foo1 b
+< afoo1
+
+== -w -o
+$ grep -owP '\w+'
+< foo-bar baz
+
+== -w retries a shorter match
+$ grep -owP 'foo\w*?'
+< foo foobar
+
+== -w with an alternative that fails the boundary
+$ grep -owP 'foo|foobar'
+< foobar foo
+
+== -x
+$ grep -xP 'a+'
+< aaa
+< aab
+< a a
+
+== -x with alternatives backtracks
+$ grep -xP 'a|abc'
+< abc
+< ab
+
+== -x -o
+$ grep -oxP '\d+'
+< 123
+< 12a
+
+== -w -x
+$ grep -wxP 'ab'
+< ab
+< ab cd
+
+== -c
+$ grep -cP '\d'
+< a
+< b1
+< 2
+< c
+
+== -v
+$ grep -vP '\d'
+< a
+< b1
+< 2
+< c
+
+== -v -c
+$ grep -vcP '^\w+$'
+< a
+< b1
+< 2 3
+< c-d
+
+== -n
+$ grep -nP '^\s*#'
+< x
+<   # c
+< # d
+< y
+
+== -n -o
+$ grep -noP '\d+'
+< a1b22
+< none
+< 333
+
+== -b -o
+$ grep -boP '\d+'
+< a1b22
+< none
+< 333
+
+== -o with several matches in a line
+$ grep -oP '[a-z]+(?=\d)'
+< ab1 cd2 ef
+
+== -i -o
+$ grep -ioP 'ab+'
+< xABbb abB
+
+== -i with a back reference
+$ grep -iP '(a)\1'
+< aA
+< ab
+
+== -l
+$ grep -lP '\d' f g
+< \c
+@ f
+| a1
+@ g
+| b
+
+== -L
+$ grep -LP '\d' f g
+< \c
+@ f
+| a1
+@ g
+| b
+
+== -q
+$ grep -qP 'a\d'
+< a1
+
+== -q no match
+$ grep -qP 'a\d'
+< ab
+
+== -m
+$ grep -m1 -P '\d'
+< a1
+< b2
+
+== -H
+$ grep -HP '\d' f
+@ f
+| a1
+| b
+
+== file operands: names shown
+$ grep -P '\d' f g
+@ f
+| a1
+@ g
+| b2
+
+== -h
+$ grep -hP '\d' f g
+@ f
+| a1
+@ g
+| b2
+
+== -A context
+$ grep -A1 -P '\d'
+< a
+< b1
+< c
+< d
+
+== -B -C context
+$ grep -C1 -P 'c\d'
+< a
+< b
+< c1
+< d
+< e
+
+== -e
+$ grep -e '\d+' -P
+< a1
+< b
+
+== --perl-regexp
+$ grep --perl-regexp '\d+$'
+< a1
+< b
+
+== -f with one pattern
+$ grep -P -f pats
+< a1
+< b
+@ pats
+| \\d
+
+== -f with an empty file matches nothing
+$ grep -P -f pats
+< a1
+< b
+@ pats
+
+== -z
+$ grep -zP 'b\d'
+< a\0b1\0c\c
+
+== -a with a NUL in the line
+$ grep -aoP 'a.b'
+< xa\0b
+
+== -s with a missing file
+$ grep -sP a nofile
+
+== a missing file
+$ grep -P a nofile
+
+== -r
+$ grep -rP '\d' d
+@ d/a.txt
+| x1
+@ d/b.txt
+| y
+
+== --include
+$ grep -rP --include='*.c' '\d' d
+@ d/a.c
+| x1
+@ d/b.h
+| y1
+
+== a JSON value after a key
+$ grep -oP '"name":\s*"\K[^"]+'
+< {"name": "rzig", "version":"1.2"}
+
+== a key before an equals sign
+$ grep -oP '^\s*\K\w+(?==)'
+<   CC=gcc
+< x = y
+< FLAGS=-O2
+< # no
+
+== a line that is not a comment
+$ grep -P '^\s*(?!#)\S'
+< # comment
+<   # indented
+< code
+<
+<    
+
+== an include path after -I
+$ grep -oP '(?<=-I)\S+'
+< gcc -I/usr/include -Ifoo -c x.c
+
+== a dotted version
+$ grep -oP '\d+(?:\.\d+)*'
+< R 4.5.1, zig 0.17.1 and 12
+
+== the text in brackets
+$ grep -oP '(?<=\[)[^]]+(?=\])'
+< a [one] b [two three]
+
+== a single-quoted string
+$ grep -oP "'[^']*'"
+< x 'a b' y 'c'
+
+== the first word with \S+
+$ grep -oP '^\S+'
+< foo bar
+<   baz
+
+== the last field
+$ grep -oP '[^ ]+$'
+< a b c
+< d
+
+== a number with a unit
+$ grep -oP '\d+(?=[KMG]B)'
+< 10MB 20 3GB 4KB
+
+== an email-like word
+$ grep -oP '[\w.+-]+@[\w-]+\.[\w.]+'
+< mail bob.x@ex-ample.org now
+
+== a hex number
+$ grep -oiP '\b0x[0-9a-f]+\b'
+< at 0xFF and 0x1a, not 0xZZ
+
+== a path's last component
+$ grep -oP '[^/]+$'
+< /usr/local/bin/tool
+< plain
+
+== a quoted version in a file
+$ grep -P -o 'Version: \K.*' DESCRIPTION
+@ DESCRIPTION
+| Package: x
+| Version: 1.0-2
+| Depends: R
+
+== -h -o with a file and a pattern from -e
+$ grep -hoP -e '(?<=^Package: ).*' DESCRIPTION
+@ DESCRIPTION
+| Package: x
+| Version: 1.0-2
+
+== -c with -w and \d
+$ grep -cwP '\d+' f
+@ f
+| a 1
+| a1
+| 2
+
+== .* first: the match from the line's start
+$ grep -oP '.*b'
+< abab
+< xyz
+< b
+
+== .*? first
+$ grep -oP '.*?b'
+< abab
+< xyz
+
+== .* then \K
+$ grep -oP '.*\Kb'
+< abab
+
+== .* with a look-behind later
+$ grep -oP '.*(?<=b)c'
+< abcabc
+< ac
+
+== .* in a -z record stops at a newline
+$ grep -zoP '.*b'
+< a
+< b
+< xb
+< c\c
+
+== (?s).* in a -z record takes the newlines
+$ grep -zoP '(?s).*b'
+< a
+< b
+< xb
+< c\c
+
+== .* in a loop of -o
+$ grep -oP '.*,'
+< a,b,c
+
+== a required byte that is missing
+$ grep -cP '(a*)*b'
+< aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac
+< ab
+
+== a required byte under -i
+$ grep -ciP 'a*b'
+< AAB
+< aac
+
+== a required byte in a group and a repeat
+$ grep -oP '(?:x(y))+z'
+< xyxyz xyz xy
+
+== a required byte after an alternative
+$ grep -oP '(?:a|b)c'
+< bc ac dc
+
+== \Z before a last newline of a -z record
+$ grep -zcP 'a\Z'
+< a
+
+== \z is not before it
+$ grep -zcP 'a\z'
+< a
+
+== -x on a record that ends in a newline
+$ grep -zcxP 'a'
+< a
+
+== -x with the newline in the pattern
+$ grep -zcxP 'a\n'
+< a
+
+== a newline then $
+$ grep -zcP 'a\n$'
+< a
+
+== a newline then $ with two newlines
+$ grep -zcP 'a\n$'
+< a
+<
+
+== empty pattern matches every line
+$ grep -cP ''
+< a
+<
+< b
+
+== empty pattern with -o prints nothing
+$ grep -oP ''
+< a
+
+== -v with an empty pattern selects nothing
+$ grep -vP ''
+< a
+<
+
+== -w with an empty pattern
+$ grep -nwP ''
+< a
+<
+< b c
+
+== -x with an empty pattern
+$ grep -nxP ''
+< a
+<
+< b
+
+== -o -b with an empty match before a real one
+$ grep -obP 'a*'
+< baac
+
+== a pattern with a leading ^ twice
+$ grep -cP '^^a'
+< a
+
+== two patterns are an error
+$ grep -P -e a -e b
+< a
+
+== -E and -P conflict
+$ grep -E -P a
+< a
+
+== -P and -F conflict
+$ grep -P -F a
+< a
+
+== -G and -P conflict
+$ grep -G -P a
+< a
+
+== missing )
+$ grep -P '(a'
+< a
+
+== unmatched )
+$ grep -P 'a)'
+< a
+
+== nothing to repeat: *
+$ grep -P '*a'
+< a
+
+== nothing to repeat: +
+$ grep -P 'a|+'
+< a
+
+== nothing to repeat after (
+$ grep -P '(?:?a)'
+< a
+
+== trailing backslash
+$ grep -P 'a\'
+< a
+
+== missing ]
+$ grep -P '[a'
+< a
+
+== a range out of order
+$ grep -P '[z-a]'
+< a
+
+== a class in a range
+$ grep -P '[a-\d]'
+< a
+
+== a class before a range's dash
+$ grep -P '[\w-.]'
+< a
+
+== an unknown POSIX class
+$ grep -P '[[:foo:]]'
+< a
+
+== a POSIX class outside brackets
+$ grep -P '[:alpha:]'
+< a
+
+== a collating element
+$ grep -P '[[.a.]]'
+< a
+
+== a back reference to a group that does not exist
+$ grep -P '(a)\2'
+< a
+
+== a named reference that does not exist
+$ grep -P '\k<x>'
+< a
+
+== \x{100} is too large
+$ grep -P '\x{100}'
+< a
+
+== a counted repeat out of order
+$ grep -P 'a{3,2}'
+< a
+
+== an unknown escape letter
+$ grep -P '\y'
+< a
+
+== a quantifier that repeats a quantifier
+$ grep -P 'a**'
+< a
+
+== a duplicate group name
+$ grep -P '(?<n>a)(?<n>b)'
+< ab
+
+== an unknown flag
+$ grep -P '(?z)a'
+< a
+
+== a missing group name
+$ grep -P '(?<>a)'
+< a
+
+== a quantifier too big
+$ grep -P 'a{70000}'
+< a

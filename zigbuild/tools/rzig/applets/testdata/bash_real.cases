@@ -1,0 +1,196 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# what real scripts of CRAN packages write (the combinations: shgrep over their sources); every case also runs under the name sh
+
+== real: an option loop with [[ ]], case, shift and die
+$ bash t.sh
+@ t.sh
+| die() { echo "error: $*" >&2; exit 2; }
+| parse() {
+|   VCF_FILE=; LOCUS=; FORCE=false
+|   while [[ $# -gt 0 ]]; do
+|     case "$1" in
+|       --vcf) [[ $# -ge 2 ]] || die '--vcf requires a value'; VCF_FILE=$2; shift 2 ;;
+|       --locus) LOCUS=$2; shift 2 ;;
+|       --force) FORCE=true; shift ;;
+|       -h|--help) echo usage; return 0 ;;
+|       *) die "unknown: $1" ;;
+|     esac
+|   done
+|   [[ -n "$VCF_FILE" ]] || die "--vcf required"
+|   [[ -n "$LOCUS"    ]] || die "--locus required"
+|   echo "vcf=$VCF_FILE locus=$LOCUS force=$FORCE"
+|   if [[ "$VCF_FILE" != *.gz ]]; then echo plain; fi
+|   if [[ "$LOCUS" == "chr1" && "$VCF_FILE" != chr* ]]; then echo chr1-not-chr; fi
+| }
+| parse --vcf a.vcf --locus chr1 --force
+| parse -h
+| ( parse --vcf a.gz ) 2>/dev/null; echo "st=$?"
+| ( parse --bogus ) 2>/dev/null; echo "st=$?"
+> vcf=a.vcf locus=chr1 force=true
+> plain
+> chr1-not-chr
+> usage
+> st=2
+> st=2
+
+== real: [[ ]] with || and a command substitution
+$ bash t.sh
+@ t.sh
+| if [[ "$(uname -s)" != "Nonesuch" ]] || [[ "$(uname -m)" != "nonesuch" ]]; then echo ok; fi
+| if [[ ${1:-} == -h || ${1:-} == --help ]]; then echo help; else echo nohelp; fi
+| set -- --help
+| if [[ ${1:-} == -h || ${1:-} == --help ]]; then echo help; else echo nohelp; fi
+| ver=v1.2.3-rc.1
+| [[ $ver =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] && echo semver
+| [[ v1.2 =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || echo not-semver
+| sha=0123456789abcdef0123456789abcdef01234567
+| [[ $sha =~ ^[0-9a-fA-F]{40}$ ]] && echo sha
+| [[ ! -d /nonesuch/dir ]] && echo nodir
+| if [[ !(-f /nonesuch/a || -f /nonesuch/b) ]]; then echo neither; fi
+> ok
+> nohelp
+> help
+> semver
+> not-semver
+> sha
+> nodir
+> neither
+
+== real: here-strings with read
+$ bash t.sh
+@ t.sh
+| pos() { echo "1 100 chr1"; }
+| read -r start end chr <<< "$(pos "hg38")"
+| echo "$start|$end|$chr"
+| packed="url name file"
+| IFS=" " read -r dep_url dep_name dep_file <<< "${packed}"
+| echo "$dep_url,$dep_name,$dep_file"
+| IFS=/ read -r a b <<< "x/y/z"; echo "$a $b"
+| while IFS=: read -r k v; do echo "[$k=$v]"; done <<< "a:1"
+| line="a b"; set -- $line; echo $2
+| cat <<< "$line" | tr ' ' '-'
+> 1|100|chr1
+> url,name,file
+> x y/z
+> [a=1]
+> b
+> a-b
+
+== real: arithmetic in loops and conditions
+$ bash t.sh
+@ t.sh
+| count=0
+| for ((i = 0; i < 5; i++)); do (( count += i )); done
+| echo $count
+| n=3; while (( n > 0 )); do echo -n "$n "; (( n-- )); done; echo
+| if (( count > 5 && count < 20 )); then echo mid; fi
+| x=7; if (( x % 2 )); then echo odd; else echo even; fi
+| (( x > 100 )) || echo small
+| [[ $x =~ ^[0-9]+$ ]] && (( x > 5 )) && echo big-num
+| i=0; until (( i >= 3 )); do i=$(( i + 1 )); done; echo $i
+| total=$(( (x + 3) * 2 )); echo $total
+| echo $(( x > 5 ? 1 : 0 )) $(( x << 2 )) $(( x ** 2 ))
+> 10
+> 3 2 1 
+> mid
+> odd
+> small
+> big-num
+> 3
+> 20
+> 1 28 49
+
+== real: functions the way scripts declare them
+$ bash t.sh
+@ t.sh
+| function configure_binaries() {
+|   local url="$1"; local dest=${2:-/tmp}
+|   [[ -n $url ]] || return 1
+|   echo "fetch $url to $dest"
+| }
+| function runShell {
+|   echo "shell $*"
+| }
+| function cleanup { echo cleanup; }
+| trap cleanup EXIT
+| configure_binaries http://x
+| configure_binaries; echo "rc=$?"
+| runShell a b
+| my-func() { echo "dash name"; }
+| my-func
+> fetch http://x to /tmp
+> rc=1
+> shell a b
+> dash name
+> cleanup
+
+== real: ${} the way scripts use it
+$ bash t.sh
+@ t.sh
+| path=/usr/local/lib/libfoo.so.1.2
+| echo ${path##*/} ${path%/*} ${path%%.*} ${path#*/}
+| base=${path##*/}; echo ${base%%.so*} ${base/.so/-so} ${base//./_}
+| name=hello_world; echo ${name^} ${name^^} ${name//_/ }
+| echo ${name:0:5} ${name: -5} ${name:6}
+| flag=; echo "${flag:-default} ${flag-unset-only} ${unset:-d}"
+| set -- a b c d; echo "${@:2}" "${*:3:1}"
+| out=""; for x in "${@:2}"; do out="${out:+$out,}$x"; done; echo $out
+| s='  trim me  '; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"}; echo "[$s]"
+| url=http://host:80/p; proto=${url%%://*}; rest=${url#*://}; echo $proto ${rest%%/*}
+> libfoo.so.1.2 /usr/local/lib /usr/local/lib/libfoo usr/local/lib/libfoo.so.1.2
+> libfoo libfoo-so.1.2 libfoo_so_1_2
+> Hello_world HELLO_WORLD hello world
+> hello world world
+> default  d
+> b c d c
+> b,c,d
+> [trim me]
+> http host:80
+
+== real: set -o pipefail and friends
+$ bash t.sh
+@ t.sh
+| set -euo pipefail
+| false | true; echo "not reached"
+? 1
+
+== real: pipefail off by default, on with set -o
+$ bash t.sh
+@ t.sh
+| false | true; echo "off: $?"
+| set -o pipefail
+| false | true; echo "on: $?"
+| true | false | true; echo "on2: $?"
+| set +o pipefail
+| false | true; echo "off again: $?"
+> off: 0
+> on: 1
+> on2: 1
+> off again: 0
+
+== real: time in a loop and timed functions
+$ bash t.sh
+@ t.sh
+| f() { echo run-$1; }
+| for i in 1 2; do time f $i; done 2>/dev/null
+| TIMEFORMAT=; time f 3
+> run-1
+> run-2
+> run-3
+
+== real: the local, readonly and export that scripts use with $'' free quoting
+$ bash t.sh
+@ t.sh
+| f() { local a=1 b=2; local c; c=$((a + b)); echo $c; }
+| f
+| export V=1 W=$(echo 2); printenv V W
+| readonly R=5; echo $R
+| declare_missing() { type declare 2>&1 | head -c 0; }
+| : "${CC:=cc}" "${CXX:=c++}"; echo $CC $CXX
+| : ${PREFIX:=/usr}; echo $PREFIX
+> 3
+> 1
+> 2
+> 5
+> cc c++
+> /usr

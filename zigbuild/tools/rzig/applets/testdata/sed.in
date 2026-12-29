@@ -1,0 +1,4396 @@
+== print twice
+$ sed p
+< a
+< b
+== -n and p
+$ sed -n p
+< a
+< b
+== empty input
+$ sed p
+== empty input -n $=
+$ sed -n '$='
+== no final newline p
+$ sed p
+< a\c
+== no final newline two lines
+$ sed p
+< a
+< b\c
+== no final newline -n p
+$ sed -n p
+< a
+< b\c
+== no final newline d
+$ sed d
+< a
+< b\c
+== no final newline $d
+$ sed '$d'
+< a
+< b\c
+== no final newline s
+$ sed s/b/X/
+< a
+< b\c
+== no final newline a
+$ sed 'a X'
+< a
+< b\c
+== no final newline i
+$ sed 'i X'
+< a
+< b\c
+== no final newline r
+$ sed 'r r.txt'
+< a
+< b\c
+@ r.txt
+| R
+== no final newline r file without newline
+$ sed 'r r.txt'
+< a
+< b\c
+@ r.txt
+| R\c
+== no final newline G
+$ sed G
+< a\c
+== no final newline x
+$ sed x
+< a\c
+== no final newline x;x
+$ sed 'x;x'
+< a\c
+== no final newline h;g
+$ sed -n 'h;n;g;p'
+< a
+< b\c
+== no final newline H then g
+$ sed -n 'H;${g;p}'
+< a
+< b\c
+== no final newline N
+$ sed N
+< a
+< b\c
+== no final newline P
+$ sed -n P
+< a\c
+== no final newline P with newline in ps
+$ sed -n 'N;P'
+< a
+< b\c
+== no final newline D
+$ sed 'N;P;D'
+< a
+< b\c
+== no final newline =
+$ sed =
+< a\c
+== no final newline l
+$ sed -n l
+< a\c
+== no final newline c
+$ sed 'c X'
+< a\c
+== no final newline w
+$ sed -n 'w out'
+< a\c
+= out
+== no final newline two outputs
+$ sed -n -e 'w out' -e p
+< a
+< b\c
+= out
+== no final newline s///w
+$ sed -n 's/a/b/w out'
+< a\c
+= out
+== no final newline files
+$ sed p c b
+@ c
+| p
+| q\c
+@ b
+| x
+| y
+== no final newline first file only p -s
+$ sed -s -n p c a
+@ c
+| p
+| q\c
+@ a
+| 1
+| 2
+== script operand then stdin dash
+$ sed 's/a/b/' -
+< a
+== -- ends options
+$ sed -- 's/a/b/'
+< a
+== -n after the script
+$ sed p -n
+< a
+== -e twice
+$ sed -e 's/a/b/' -e 's/b/c/'
+< a
+== --expression
+$ sed --expression='s/a/b/' --quiet -e p
+< a
+== --expression separate arg
+$ sed --expression 's/a/b/'
+< a
+== -e joined to its arg
+$ sed -es/a/b/
+< a
+== -ne
+$ sed -ne 's/a/b/p'
+< a
+== -f file
+$ sed -f s.sed
+< a
+@ s.sed
+| s/a/b/
+| s/b/c/
+== -f file no final newline
+$ sed -f s.sed
+< a
+@ s.sed
+| s/a/b/\c
+== -f with comments and blanks
+$ sed -f s.sed
+< a
+@ s.sed
+| # comment
+| 
+| s/a/b/ # trailing
+| 
+|   # indented
+| s/b/c/
+== -f - script from stdin
+$ sed -f - in
+< s/a/X/
+@ in
+| a
+| b
+== -f and -e mixed in order
+$ sed -e 's/a/b/' -f s.sed -e 's/c/d/'
+< a
+@ s.sed
+| s/b/c/
+== -f --file=
+$ sed --file=s.sed
+< a
+@ s.sed
+| s/a/b/
+== -f missing
+$ sed -f nope
+< a
+== -E groups
+$ sed -E 's/(a)(b)/\2\1/'
+< ab
+== -r groups
+$ sed -r 's/(a)(b)/\2\1/'
+< ab
+== --regexp-extended
+$ sed --regexp-extended 's/(a)|b/[\1]/g'
+< ab
+== -E alternation and plus
+$ sed -E 's/a+|b?c/X/g'
+< aaa bc c b
+== -s accepted
+$ sed -s p
+< a
+== -u accepted
+$ sed -u p
+< a
+== --unbuffered
+$ sed --unbuffered p
+< a
+== --posix accepted
+$ sed --posix p
+< a
+== -b accepted
+$ sed -b p
+< a
+== -l 20 with l
+$ sed -n -l 20 l
+< xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+== --line-length=20
+$ sed -n --line-length=20 l
+< xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+== --silent
+$ sed --silent p
+< a
+== --debug is exit 2
+$ sed --debug p
+?= 2
+< a
+== --follow-symlinks is exit 2
+$ sed --follow-symlinks p
+?= 2
+< a
+== unknown option
+$ sed -k p
+?= 2
+< a
+== unknown long option
+$ sed --nope p
+?= 2
+< a
+== no script
+$ sed
+?= 2
+< a
+== -e without argument
+$ sed -e
+?= 2
+< a
+== --sandbox w
+$ sed --sandbox 'w x'
+< a
+== --sandbox r
+$ sed --sandbox 'r x'
+< a
+== --sandbox s///w
+$ sed --sandbox 's/a/b/w x'
+< a
+== --sandbox allows the rest
+$ sed --sandbox -n 's/a/b/p'
+< a
+== -n with #n first line
+$ sed -f s.sed
+< a
+< b
+@ s.sed
+| #n
+| 1p
+== #n first -e
+$ sed -e '#n' -e 1p
+< a
+< b
+== #n with the first line only a comment
+$ sed -f s.sed
+< a
+< b
+@ s.sed
+| #n
+| 1p
+== #n not first is a comment
+$ sed -e p -e '#n'
+< a
+== #n after a space is a comment
+$ sed ' #n'
+< a
+== line number
+$ sed -n 2p
+< 1
+< 2
+< 3
+< 4
+< 5
+== last line
+$ sed -n '$p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== regex
+$ sed -n '/3/p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== regex I flag
+$ sed -n '/abc/Ip'
+< ABC
+< abc
+< x
+== regex I flag range
+$ sed -n '/abc/I,+1p'
+< ABC
+< abc
+< x
+== custom delimiter
+$ sed -n '\,3,p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== custom delimiter percent
+$ sed -n '\%3%p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== delimiter escaped inside
+$ sed -n '\,a\,b,p'
+< a,b
+< ab
+== delimiter special char
+$ sed -n '\|a\|b|p'
+< a|b
+< ab
+== delimiter special char ERE
+$ sed -n -E '\|a\|b|p'
+< a|b
+< ab
+< b
+== first~step
+$ sed -n '2~3p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== 0~step
+$ sed -n '0~3p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== first~0
+$ sed -n '2~0p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== 1~2
+$ sed -n '1~2p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== 0~0 is an error
+$ sed -n '0~0p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== step as second address
+$ sed -n '2,3~2p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== step first with range
+$ sed -n '3~2,5p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== addr1,addr2 lines
+$ sed -n '2,4p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== addr1,addr2 spaces
+$ sed -n ' 2 , 4 p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range regex to regex
+$ sed -n '/2/,/4/p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range regex to line
+$ sed -n '/2/,4p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range line to regex
+$ sed -n '2,/4/p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range line to regex that matches the start
+$ sed -n '2,/2/p'
+< 1
+< 2
+< 3
+< 2
+< 4
+== range restarts
+$ sed -n '/[28]/,/[39]/p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== range regex end before start
+$ sed -n '4,2p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range regex to smaller line
+$ sed -n '/5/,3p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range $
+$ sed -n '2,$p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range from $
+$ sed -n '$,2p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range open end
+$ sed -n '/4/,/nomatch/p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== range same line ends
+$ sed -n '/a/,/a/p'
+< a
+< b
+< a
+< b
+== addr,+N
+$ sed -n '2,+2p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== addr,+0
+$ sed -n '4,+0p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== regex,+N repeats
+$ sed -n '/x/,+1p'
+< a
+< x
+< b
+< x
+< c
+< d
+== addr,~N
+$ sed -n '2,~4p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== addr,~N when on a multiple
+$ sed -n '4,~4p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== addr,~0
+$ sed -n '4,~0p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== addr,~1
+$ sed -n '3,~1p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== regex,~N
+$ sed -n '/x/,~2p'
+< a
+< x
+< b
+< x
+< c
+< d
+== 0,/re/ first line matches
+$ sed '0,/a/s/a/X/'
+< a
+< a
+< a
+== 1,/re/ first line is not tested
+$ sed '1,/a/s/a/X/'
+< a
+< a
+< a
+== 0,/re/ later
+$ sed -n '0,/b/p'
+< a
+< b
+< c
+< b
+== 0,5 is an error
+$ sed -n '0,5p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== 0p is an error
+$ sed -n '0p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== negation
+$ sed -n '2!p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== negation with space
+$ sed -n '2 ! p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== negation of a range
+$ sed -n '2,4!p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== negation regex
+$ sed -n '/3/!p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== multiple ! is an error
+$ sed -n '2!!p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== empty regex is the last one used
+$ sed -n '/3/{//p}'
+< 1
+< 2
+< 3
+< 4
+< 5
+== empty regex in s
+$ sed '/a/s//X/g'
+< abab
+== empty regex keeps the flags of the last
+$ sed '/a/Is//X/g'
+< abAB
+== empty regex last executed one
+$ sed -n '/c/{s/zz//;s//X/p}'
+< ab
+< cd
+== empty regex across lines
+$ sed -n '/a/p;/c/s//X/p'
+< ab
+< cd
+== empty regex with no previous
+$ sed -n '//p'
+< a
+== empty regex with no previous s
+$ sed 's//X/'
+< a
+== empty regex with I flag is an error
+$ sed 's//X/I'
+< a
+== line number past the end
+$ sed -n 9p
+< 1
+< 2
+< 3
+== $ on a single line
+$ sed -n '$p'
+< a
+== $! on a single line
+$ sed '$!d'
+< a
+== range with $ and n
+$ sed -n '2,4{n;p}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+== range left by n
+$ sed -n '2,4{p;n;n}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+== range start skipped by N
+$ sed -n '2{N;N;N};3,4p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+== two ranges overlap
+$ sed -n -e '2,4{p}' -e '3,5{p}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== nested blocks with addresses
+$ sed -n '2,8{/[357]/{p}}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+== block with !
+$ sed -n '2,3!{p}'
+< 1
+< 2
+< 3
+< 4
+< 5
+== d
+$ sed 2d
+< 1
+< 2
+< 3
+== d range
+$ sed 2,3d
+< 1
+< 2
+< 3
+< 4
+< 5
+== D with no newline is d
+$ sed D
+< a
+< b
+== D restarts without reading
+$ sed '$!N;P;D'
+< a
+< b
+< c
+== D deletes up to newline
+$ sed 'N;N;D'
+< a
+< b
+< c
+== D joined lines
+$ sed '/^$/N;/\n$/D'
+< a
+< 
+< 
+< 
+< b
+< 
+< c
+== n prints and reads
+$ sed 'n;d'
+< 1
+< 2
+< 3
+< 4
+< 5
+== n at the end
+$ sed n
+< 1
+< 2
+< 3
+== n -n at the end
+$ sed -n 'n;p'
+< 1
+< 2
+< 3
+== N at the end prints
+$ sed N
+< 1
+< 2
+< 3
+== N at the end -n
+$ sed -n 'N;p'
+< 1
+< 2
+< 3
+== N joins pairs
+$ sed '$!N;s/\n/-/'
+< 1
+< 2
+< 3
+< 4
+< 5
+== N then P and D
+$ sed -n '$!N;/^\(.*\)\n\1$/!P;D'
+< a
+< a
+< b
+< b
+< b
+< c
+== g
+$ sed 'g'
+< a
+< b
+== G
+$ sed G
+< a
+< b
+== h and G reverse
+$ sed -n '1!G;h;$p'
+< a
+< b
+< c
+== H and x
+$ sed -n 'H;${x;s/\n/,/g;p}'
+< a
+< b
+< c
+== x
+$ sed x
+< a
+< b
+== h g
+$ sed 'h;s/a/b/;G'
+< a
+== P
+$ sed -n 'N;P'
+< a
+< b
+== P without newline
+$ sed -n P
+< a
+< b
+== p and -n
+$ sed -n 'p;p'
+< a
+== = line numbers
+$ sed -n =
+< a
+< b
+== = with $
+$ sed -n '$='
+< 1
+< 2
+< 3
+< 4
+< 5
+== = with no final newline
+$ sed -n '$='
+< a
+< b\c
+== y
+$ sed 'y/abc/xyz/'
+< aabbcc
+== y with delimiter in strings
+$ sed 'y/o\//0|/'
+< hello/world
+== y with backslash
+$ sed 'y/\\/X/'
+< a\\b
+== y with newline
+$ sed 'N;y/\n/,/'
+< a
+< b
+== y with tab
+$ sed 'y/\t/T/'
+< a\tb
+== y other delimiter
+$ sed 'y,a\,b,A;B,'
+< a,b
+== y different lengths
+$ sed 'y/ab/c/'
+< a
+== y unterminated
+$ sed 'y/ab/c'
+< a
+== y duplicate source
+$ sed 'y/aa/bc/'
+< aaa
+== y then end of command
+$ sed 'y/a/b/;p'
+< a
+== y extra characters
+$ sed 'y/a/b/g'
+< a
+== y hex escape
+$ sed 'y/b/\x41/'
+< abc
+== z
+$ sed 'z;s/^$/E/'
+< a
+< b
+== q
+$ sed 2q
+< 1
+< 2
+< 3
+< 4
+< 5
+== q exit status
+$ sed 'q5'
+< 1
+< 2
+< 3
+== q exit status with space
+$ sed 'q 3'
+< 1
+< 2
+< 3
+== q -n
+$ sed -n '2{p;q}'
+< 1
+< 2
+< 3
+< 4
+< 5
+== q prints the append queue
+$ sed -e '1{a X' -e 'q}'
+< a
+< b
+== Q
+$ sed 2Q
+< 1
+< 2
+< 3
+< 4
+< 5
+== Q exit status
+$ sed '1Q7'
+< 1
+< 2
+< 3
+== Q drops the append queue
+$ sed -e '1{a X' -e 'Q}'
+< a
+< b
+== q with a range is an error
+$ sed '1,2q'
+< 1
+< 2
+< 3
+== F stdin
+$ sed -n F
+< a
+== F file
+$ sed -n F in
+@ in
+| a
+| b
+== l
+$ sed -n l
+< a\tb\\c\x01\xff
+== l NUL
+$ sed -n l
+< a\0b
+== l newline in pattern space
+$ sed -n 'N;l'
+< a
+< b
+== l wraps at 70
+$ sed -n l
+< x\*150;
+== l exactly 69
+$ sed -n l
+< xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+== l 70
+$ sed -n l
+< xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+== l 20
+$ sed -n 'l 20'
+< xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+== l 1
+$ sed -n 'l 1'
+< xxxxx
+== l 0
+$ sed -n 'l 0'
+< x\*150;
+== l 2
+$ sed -n 'l 2'
+< abcdef
+== l 3
+$ sed -n 'l 3'
+< abcdef
+== l escape at the wrap
+$ sed -n 'l 5'
+< abc\tdef
+== l octal at the wrap
+$ sed -n 'l 5'
+< a\x01bcd
+== l 4 backslash
+$ sed -n 'l 4'
+< ab\\cd
+== l high bytes
+$ sed -n l
+< \xc3\xa9\x7f\x1b
+== l a then l 5
+$ sed -n 'l;l 5'
+< a
+== l extra characters
+$ sed -n 'l 2x'
+< a
+== l with autoprint
+$ sed l
+< a
+== b to the end
+$ sed -n 'b;p'
+< a
+== b label
+$ sed -n -e 'b skip' -e p -e ':skip'
+< a
+== b label then }
+$ sed -n -f s.sed
+< a
+@ s.sed
+| /a/{b end
+| };p;:end
+== b label ends at semicolon
+$ sed -n 'b end;p;:end'
+< a
+== t loop
+$ sed ':a;s/^\(x*\)a/\1x/;ta'
+< aaab
+== t not taken
+$ sed -n 's/z/y/;t;p'
+< a
+== t taken once resets
+$ sed -n 's/a/b/;t one;p;:one;t two;p;:two'
+< a
+== t flag from earlier line is reset
+$ sed -n -e 's/a/b/' -e 'n' -e 't end' -e 'p' -e ':end'
+< a
+< c
+== t flag reset by N
+$ sed 's/a/x/;N;tend;s/$/Z/;:end'
+< a
+< b
+< c
+== T
+$ sed -n 's/a/b/;T;p'
+< a
+< c
+== T after a successful s
+$ sed 's/a/b/;Tend;s/$/!/;:end'
+< a
+< c
+== label with spaces
+$ sed -n ':a ;N;$!ba;p'
+< a
+< b
+== label after colon and space
+$ sed -n -f s.sed
+< a
+@ s.sed
+| : a
+| p
+== colon without label
+$ sed ':'
+< a
+== duplicate labels are fine
+$ sed -n ':a;:a'
+< a
+== missing label
+$ sed 'b nolabel'
+< a
+== block
+$ sed -n '2{p;p}'
+< 1
+< 2
+< 3
+== block closing without semicolon
+$ sed -n '1{p};p'
+< a
+== block with trailing semicolon
+$ sed -n '1{p;};p'
+< a
+== block empty statements
+$ sed -n '1{;p;}'
+< a
+== block spaces
+$ sed -n '1 { p ; p } ; p'
+< a
+== block } then p without separator
+$ sed -n '1{p}p'
+< a
+== unmatched {
+$ sed -n '{p'
+< a
+== unexpected }
+$ sed -n 'p}'
+< a
+== unexpected } alone
+$ sed -n '}'
+< a
+== comment after command
+$ sed -n 'p # comment'
+< a
+== comment with address is an error
+$ sed -n '1# c'
+< a
+== comment up to newline
+$ sed -n -e 'p # c' -e p
+< a
+== semicolons and blanks
+$ sed -n ';;p;;'
+< a
+== p;p ;
+$ sed -n 'p;p ;'
+< a
+== unknown command
+$ sed -n k
+< a
+== missing command
+$ sed -n 1
+< a
+== missing command after range
+$ sed -n 1,2
+< a
+== unexpected comma
+$ sed -n '1,p'
+< a
+== extra characters pp
+$ sed -n pp
+< a
+== extra characters dp
+$ sed -n dp
+< a
+== extra characters p p
+$ sed -n 'p p'
+< a
+== extra characters =p
+$ sed -n '=p'
+< a
+== unterminated address regex
+$ sed -n '/a'
+< a
+== unterminated address regex bracket
+$ sed -n '/[a/p'
+< a
+== +N as first address
+$ sed -n '+1p'
+< a
+== ~N as first address
+$ sed -n '~2p'
+< a
+== empty script
+$ sed ''
+< a
+== empty script -n
+$ sed -n ''
+< a
+== r missing filename
+$ sed r
+< a
+== w missing filename
+$ sed w
+< a
+== } with address
+$ sed -n '{p;1}'
+< a
+== e command is exit 2
+$ sed e
+?= 2
+< a
+== v command is accepted
+$ sed -n 'v 4.2;p'
+< a
+== s basic
+$ sed s/a/b/
+< aaa
+== s g
+$ sed s/a/b/g
+< aaa
+== s N
+$ sed s/a/b/2
+< aaa
+== s N past the count
+$ sed s/a/b/4
+< aaa
+== s Ng
+$ sed s/a/b/2g
+< aaaa
+== s gN
+$ sed s/a/b/g2
+< aaaa
+== s p
+$ sed -n s/a/b/p
+< a
+< c
+== s gp
+$ sed -n s/a/b/gp
+< aaa
+== s pg
+$ sed -n s/a/b/pg
+< aaa
+== s p2
+$ sed -n s/a/b/p2
+< aaa
+== s p twice
+$ sed -n s/a/b/pp
+< aaa
+== s g twice
+$ sed -n s/a/b/gg
+< aaa
+== s number twice
+$ sed -n s/a/b/2g3
+< aaa
+== s zero
+$ sed -n s/a/b/0
+< aaa
+== s unknown flag
+$ sed -n s/a/b/k
+< aaa
+== s e flag is exit 2
+$ sed -n s/a/b/e
+?= 2
+< aaa
+== s I
+$ sed s/b/x/I
+< ABC
+== s i
+$ sed s/b/x/i
+< ABC
+== s I with g
+$ sed s/b/x/Ig
+< ABCbB
+== s M caret
+$ sed 'N;s/^/>/Mg'
+< a
+< b
+== s M dollar
+$ sed 'N;s/$/</Mg'
+< a
+< b
+== s M dot does not match newline
+$ sed 'N;s/a.b/X/M'
+< a
+< b
+== s without M dot matches newline
+$ sed 'N;s/a.b/X/'
+< a
+< b
+== s M bracket complement
+$ sed 'N;s/a[^x]b/X/M'
+< a
+< b
+== s M start of buffer
+$ sed 'N;s/\`/>/Mg'
+< a
+< b
+== s M end of buffer
+$ sed "N;s/\\'/</Mg"
+< a
+< b
+== s m flag
+$ sed 'N;s/^b/x/m'
+< a
+< b
+== s without M caret only at start
+$ sed 'N;s/^b/X/'
+< a
+< b
+== s without M dollar only at end
+$ sed 'N;s/a$/X/'
+< a
+< b
+== s w file
+$ sed -n 's/a/b/w out'
+< a
+< c
+< a
+= out
+== s w stdout
+$ sed -n 's/a/b/w /dev/stdout'
+< a
+< c
+== s gpw
+$ sed -n 's/a/b/gpw /dev/stdout'
+< aa
+== s w then block close on next line
+$ sed -n -f s.sed
+< a
+@ s.sed
+| 1{s/a/b/w /dev/stdout
+| }
+== s flags then }
+$ sed -n '1{s/a/b/p}'
+< a
+== s flag then comment
+$ sed -n 's/a/b/p#c'
+< a
+== s spaces before flag
+$ sed 's/a/b/ g'
+< aa
+== s then semicolons
+$ sed 's/a/b/;;p'
+< a
+== s with & 
+$ sed 's/b/[&]/'
+< abc
+== s with escaped &
+$ sed 's/b/[\&]/'
+< abc
+== s with both
+$ sed 's/b/[\&&]/'
+< abc
+== s groups
+$ sed 's/\(a\)\(b\)/\2\1/'
+< abc
+== s group 0
+$ sed 's/b/<\0>/'
+< abc
+== s unused groups are empty
+$ sed -E 's/(a)|(b)/[\1\2]/g'
+< ab
+== s group that did not take part
+$ sed -E 's/(a)|b/[\1]/g'
+< ab
+== s reference to a missing group
+$ sed 's/a/\1/'
+< a
+== s reference past the groups
+$ sed 's/\(a\)/\2/'
+< a
+== s newline in replacement by backslash
+$ sed 's/b/1\n2/'
+< abc
+== s newline by backslash newline
+$ sed -f s.sed
+< abc
+@ s.sed
+| s/b/1\\
+| 2/
+== s raw newline in replacement
+$ sed -f s.sed
+< abc
+@ s.sed
+| s/b/1
+| 2/
+== s raw newline in regex
+$ sed -f s.sed
+< abc
+@ s.sed
+| s/b
+| c/X/
+== s tab in replacement
+$ sed 's/b/\t/'
+< abc
+== s other escapes in replacement
+$ sed 's/b/\a\f\v\r/'
+< abc
+== s numeric escapes in replacement
+$ sed 's/b/\d065\o102\x43/'
+< abc
+== s hex escape that is special
+$ sed 's/b/\x26/'
+< abc
+== s control escape
+$ sed 's/b/\cA/'
+< abc
+== s unknown escape in replacement
+$ sed 's/b/\q/'
+< abc
+== s backslash backslash
+$ sed 's/b/\\/'
+< abc
+== s trailing backslash
+$ sed 's/b/x\'
+< abc
+== s case upper
+$ sed 's/.*/\U&/'
+< hello world
+== s case upper then end
+$ sed 's/\(hello\) \(world\)/\U\1\E \u\2/'
+< hello world
+== s case lower
+$ sed 's/.*/\L&/'
+< HELLO World
+== s case u and l
+$ sed 's/.*/\u&/;s/O/\l&/'
+< hello
+== s case words
+$ sed 's/\w\+/\u&/g'
+< hello big world
+== s case mixes
+$ sed -E 's/(\w+) (\w+)/\U\l\1 \L\u\2 x\E y/'
+< hello world
+== s case L then u
+$ sed 's/.*/\L\u&/'
+< hELLO
+== s case u then L
+$ sed 's/.*/\u\L&/'
+< hELLO
+== s case with newline
+$ sed 's/h/\Ux\n/'
+< hello
+== s case ends with E
+$ sed 's/\(.\)\(.*\)/\1\U\2\Efoo/'
+< abc
+== s case applies to literal text
+$ sed 's/b/\Uxy/'
+< abc
+== s empty match g
+$ sed 's/b*/X/g'
+< abc
+== s empty match 2
+$ sed 's/b*/X/2'
+< abc
+== s empty after match
+$ sed 's/a*/x/g'
+< baaac
+== s empty regex star on empty line
+$ sed 's/x*/-/g'
+< 
+== s empty line
+$ sed 's/^/>/'
+< 
+== s caret g
+$ sed 's/^a/b/g'
+< aaa
+== s dollar g
+$ sed 's/a$/b/g'
+< aaa
+== s dot star
+$ sed 's/.*/[&]/'
+< abc
+== s with newline in the pattern space
+$ sed 'N;s/\n/+/'
+< a
+< b
+== s newline in bracket
+$ sed 'N;s/[\n]/+/'
+< a
+< b
+== s complement bracket matches newline
+$ sed 'N;s/a[^b]b/X/'
+< a
+< b
+== s bracket with delimiter
+$ sed 's/[/]/X/'
+< a/b
+== s bracket with delimiter inside
+$ sed 's/a[/]b/X/'
+< a/b
+== s bracket complement delimiter
+$ sed 's/[^/]*$/X/'
+< a/b/cd
+== s bracket with close first
+$ sed 's/[]a]/X/g'
+< a]b
+== s bracket class
+$ sed 's/[[:digit:]]\+/N/g'
+< ab12cd345
+== s bracket class and delimiter
+$ sed 's/[[:space:]/]/_/g'
+< a b/c
+== s delimiter pipe
+$ sed 's|a/b|X|'
+< a/b
+== s delimiter pipe escaped in BRE is literal
+$ sed 's|a\|b|X|g'
+< a|b ab
+== s delimiter pipe escaped in ERE
+$ sed -E 's|a\|b|X|g'
+< a|b ab
+== s delimiter dot escaped is any char
+$ sed 's.a\.b.X.g'
+< a.b axb
+== s delimiter star escaped
+$ sed 's*a\*b*X*g'
+< a*b
+== s delimiter comma in replacement
+$ sed 's,a,\,,'
+< a
+== s delimiter slash in replacement
+$ sed 's/a/\//'
+< a
+== s delimiter hash
+$ sed 's#a#\##'
+< a
+== s delimiter space
+$ sed 's a b '
+< a
+== s delimiter space in regex
+$ sed 's a\ b X '
+< a b
+== s delimiter letter
+$ sed 'sxaxbx'
+< a
+== s delimiter n
+$ sed 'snanbn'
+< anb
+== s unterminated
+$ sed 's/a/b'
+< a
+== s unterminated 2
+$ sed 's/a'
+< a
+== s no delimiter
+$ sed s
+< a
+== s regex hex escape literal caret
+$ sed 's/a\x5eb/X/'
+< a^b
+== s regex hex escape literal plus
+$ sed 's/a\x2bb/X/g'
+< a+b aab
+== s regex hex escape dot
+$ sed 's/a\x2eb/X/g'
+< a.b axb
+== s regex octal and decimal
+$ sed 's/\o102\d067/X/'
+< ABC
+== s regex hex one digit
+$ sed 's/\x42C/Q/g'
+< ABC
+== s regex x without digits
+$ sed 's/\xzz/Q/g'
+< a\\xzz
+== s regex \t
+$ sed 's/\t/T/g'
+< a\tb
+== s regex \r \f \v \a
+$ sed 's/\r/R/g;s/\f/F/g;s/\v/V/g;s/\a/A/g'
+< a\rb\x0cc\x0bd\x07
+== s regex \cA
+$ sed 's/\cA/Q/g'
+< a\x01b
+== s bracket \t
+$ sed 's/[\t]/T/g'
+< a\tb\\t
+== s bracket \x41
+$ sed 's/[\x41]/Q/g'
+< A\\x1 x
+== s bracket \w is backslash and w
+$ sed 's/[\w]/Q/g'
+< aw\\
+== s bracket backslash dot
+$ sed 's/[\.]/X/g'
+< a\\b.
+== s word boundaries
+$ sed 's/\b/|/g'
+< ab cd
+== s word starts and ends
+$ sed 's/\</[/g;s/\>/]/g'
+< ab cd
+== s \s \S \w \W
+$ sed 's/\s/_/g;s/\W/-/g'
+< a b\tc.d
+== s B
+$ sed 's/\B/-/g'
+< abc de
+== s backreference in regex
+$ sed -n '/\(ab\)\1/p'
+< abab
+< ab
+== s backreference in ERE
+$ sed -E -n '/(a)\1/p'
+< aa
+< ab
+== s star after group start is literal
+$ sed 's/\(*a\)/X/'
+< *a
+== s star at start is literal
+$ sed 's/*/X/'
+< a*b
+== s star after caret is literal
+$ sed 's/^*/X/'
+< *a
+== s ERE star at start is an error
+$ sed -E 's/^*/X/'
+< *a
+== s BRE double star is an error
+$ sed 's/a**/b/'
+< aa
+== s interval BRE
+$ sed 's/a\{2\}/X/'
+< aaa
+== s interval ERE
+$ sed -E 's/a{2}/X/'
+< aaa
+== s interval ERE range
+$ sed -E 's/a{1,2}/X/g'
+< aaaaa
+== s alternation BRE
+$ sed 's/a\|b/X/g'
+< abc
+== s plus and question BRE
+$ sed 's/ab\+c\?/X/'
+< abbc
+== s dollar in the middle is literal
+$ sed 's/a$b/X/'
+< a$b
+== s caret in the middle is literal
+$ sed 's/a^b/X/'
+< a^b
+== s anchors inside groups
+$ sed 's/\(^a\)/X/'
+< aa
+== s anchors with alternation
+$ sed 's/a\|^b/X/g'
+< ba
+== s unmatched paren
+$ sed 's/\(a/b/'
+< a
+== s unmatched close paren
+$ sed 's/a\)/b/'
+< a
+== s unmatched brace
+$ sed 's/a\{1/b/'
+< a
+== s ERE unmatched paren
+$ sed -E 's/(a/b/'
+< a
+== s unmatched bracket
+$ sed 's/[a/b/'
+< a
+== s longest match
+$ sed -E 's/a|ab|abc/X/'
+< abcd
+== s leftmost
+$ sed 's/b*/X/'
+< abb
+== s on empty pattern space
+$ sed 's/^$/EMPTY/'
+< 
+== s with a long line
+$ sed 's/x/y/g'
+< x\*100000;
+== s many matches
+$ sed 's/a/bb/g'
+< a\*5000;
+== s embedded NUL
+$ sed 's/\x00/Z/g'
+< a\0b
+== s NUL in input and dot
+$ sed 's/a.b/X/'
+< a\0b
+== s high bytes
+$ sed 's/\xe9/E/g'
+< caf\xe9
+== s high byte range
+$ sed 's/[\x80-\xff]/?/g'
+< caf\xc3\xa9
+== a one-liner
+$ sed 'a hello'
+< x
+== a one-liner keeps trailing spaces
+$ sed 'a   hello  '
+< x
+== a backslash one-liner keeps leading blanks
+$ sed 'a\   text'
+< x
+== a backslash newline
+$ sed -f s.sed
+< x
+@ s.sed
+| a\\
+| line1\\
+| line2
+== a backslash newline leading blanks
+$ sed -f s.sed
+< x
+@ s.sed
+| a\\
+|    lead
+== a text then more commands
+$ sed -f s.sed
+< x
+@ s.sed
+| a one
+| s/x/y/
+== a text has semicolons
+$ sed 'a foo; p'
+< x
+== a text has brace
+$ sed -f s.sed
+< x
+@ s.sed
+| 1{a foo
+| }
+== a text brace on the same line
+$ sed '1{a foo}'
+< x
+== a escapes
+$ sed 'a hello\tworld\\n\qq'
+< x
+== a newline escape
+$ sed 'a foo\nbar'
+< x
+== a hex escape in text
+$ sed 'a foo\x41bar'
+< x
+== a backslash start is the marker
+$ sed 'a \x41'
+< x
+== a empty
+$ sed 'a'
+< x
+== a backslash only
+$ sed 'a\'
+< x
+== a backslash in -e then text in -e
+$ sed -e 'a\' -e 'text'
+< x
+== a backslash newline empty
+$ sed -f s.sed
+< x
+@ s.sed
+| a\\
+== a trailing backslash
+$ sed 'a foo\'
+< x
+== a each line
+$ sed 'a --'
+< a
+< b
+== a on last line
+$ sed '$a end'
+< a
+< b
+== a on last line without newline
+$ sed '$a end'
+< a
+< b\c
+== a address range
+$ sed '2,3a --'
+< 1
+< 2
+< 3
+< 4
+< 5
+== i one-liner
+$ sed 'i hello'
+< x
+== i backslash newline
+$ sed -f s.sed
+< x
+@ s.sed
+| i\\
+| A\\
+| B
+== i before the first line
+$ sed '1i top'
+< a
+< b
+== i on last line without newline
+$ sed '$i X'
+< a
+< b\c
+== i -n
+$ sed -n 'i X'
+< a
+== c one-liner
+$ sed 'c X'
+< a
+< b
+== c on a line
+$ sed '2c X'
+< 1
+< 2
+< 3
+== c in a range prints at the end
+$ sed '2,3c\X'
+< 1
+< 2
+< 3
+< 4
+< 5
+== c in a range negated
+$ sed '2!c X'
+< 1
+< 2
+< 3
+== c range with open end prints nothing
+$ sed '2,/z/c X'
+< 1
+< 2
+< 3
+== c range to $
+$ sed '2,$c X'
+< 1
+< 2
+< 3
+== c in a block
+$ sed -n -f s.sed
+< 1
+< 2
+< 3
+@ s.sed
+| 2,3{c X
+| }
+== c with addr1 line and range count
+$ sed '2,+1c X'
+< 1
+< 2
+< 3
+< 4
+< 5
+== c -n
+$ sed -n 'c X'
+< a
+== c with the append queue
+$ sed -e 'a A' -e 'c C'
+< a
+== a i r order
+$ sed -e 'r rf' -e 'a A' -e 'r rf' -e 'i I' -e 'a B'
+< a
+@ rf
+| R
+== a with n
+$ sed -e '1{a A' -e 'n}'
+< a
+< b
+== a with N
+$ sed -e '1{a A' -e 'N}'
+< a
+< b
+== a with d
+$ sed -e '1{a A' -e 'd}'
+< a
+< b
+== a with D
+$ sed -e '1{N;a A' -e 'D}'
+< a
+< b
+< c
+== a with q
+$ sed -e '1{a A' -e 'q}'
+< a
+< b
+== r
+$ sed 'r in'
+< a
+< b
+@ in
+| X
+| Y
+== r once
+$ sed '1r in'
+< a
+< b
+@ in
+| X
+| Y
+== r missing file
+$ sed 'r nope'
+< a
+< b
+== r missing file no final newline
+$ sed 'r nope'
+< a\c
+== r empty file
+$ sed 'r in'
+< a\c
+@ in
+== r a file without final newline
+$ sed 'r in'
+< a
+< b
+@ in
+| X\c
+== r the same input file
+$ sed 'r in'
+@ in
+| a
+| b
+== r filename to end of line
+$ sed -e 'r in;x'
+< a
+@ in;x
+| X
+== r stdin dash is a file
+$ sed 'r /dev/stdin'
+< a
+< b
+== R lines
+$ sed 'R in'
+< a
+< b
+< c
+@ in
+| X
+| Y
+== R last line without newline
+$ sed 'R in'
+< a
+< b
+< c
+@ in
+| X
+| Y\c
+== R missing file
+$ sed 'R nope'
+< a
+== R twice same file
+$ sed -e 'R in' -e 'R in'
+< a
+< b
+@ in
+| 1
+| 2
+| 3
+| 4
+== w file
+$ sed -n 'w out'
+< a
+< b
+= out
+== w file and output
+$ sed 'w out'
+< a
+< b
+= out
+== w created when unused
+$ sed -n '/zzz/w out'
+< a
+= out
+== w two commands same file
+$ sed -n -e '1w out' -e '3w out'
+< 1
+< 2
+< 3
+= out
+== w truncates
+$ sed -n 'w out'
+< a
+@ out
+| old
+| old
+| old
+= out
+== w stdout
+$ sed -n 'w /dev/stdout'
+< a
+< b
+== w stdout and autoprint
+$ sed 'w /dev/stdout'
+< a
+< b
+== w stderr
+$ sed -n 'w /dev/stderr'
+< a
+== W
+$ sed -n 'N;W /dev/stdout'
+< 1
+< x
+< 2
+== W to file
+$ sed -n 'N;W out'
+< 1
+< x
+< 2
+< y
+= out
+== w filename takes the line
+$ sed -n 'w o;1'
+< a
+= o;1
+== w file in a block
+$ sed -n -e '2{w out' -e '}'
+< 1
+< 2
+< 3
+= out
+== w to a directory
+$ sed -n 'w d'
+< a
+@d d
+== two files
+$ sed p a b
+@ a
+| 1
+| 2
+@ b
+| x
+== two files $
+$ sed -n '$p' a b
+@ a
+| 1
+| 2
+@ b
+| x
+| y
+== two files line numbers
+$ sed -n '=' a b
+@ a
+| 1
+| 2
+@ b
+| x
+== two files stdin between
+$ sed p a - b
+< mid
+@ a
+| 1
+@ b
+| x
+== missing file then a file
+$ sed p nofile a
+@ a
+| 1
+== missing file only
+$ sed p nofile
+== missing last file
+$ sed -n '$p' a nofile
+@ a
+| 1
+| 2
+== empty last file
+$ sed -n '$p' a e
+@ a
+| 1
+| 2
+@ e
+== two empty last files
+$ sed -n '$p' a e e
+@ a
+| 1
+| 2
+@ e
+== empty first file
+$ sed -n '1p' e a
+@ a
+| 1
+| 2
+@ e
+== a directory is an input error
+$ sed p d
+@d d
+== -s $
+$ sed -s -n '$p' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s line numbers
+$ sed -s -n '=' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s 1p
+$ sed -s -n '1p' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s range restarts
+$ sed -s -n '2,/x/p' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s 0,/re/
+$ sed -s '0,/[0-9x]/s/./Z/' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s N at the end of each file
+$ sed -s 'N;s/\n/+/' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s n at the end of each file
+$ sed -s -n 'n;p' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s q ends everything
+$ sed -s 2q a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s hold space starts again
+$ sed -s -n 'H;${x;p}' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s G at start
+$ sed -s -n '1{G;p};h' a b
+@ a
+| 1
+| 2
+| 3
+@ b
+| x
+| y
+== -s R starts again
+$ sed -s 'R r' a b
+@ a
+| 1
+| 2
+@ b
+| x
+| y
+@ r
+| A
+| B
+| C
+== -s missing newline between files
+$ sed -s -n p c a
+@ c
+| p
+| q\c
+@ a
+| 1
+== -s with stdin
+$ sed -s -n '$p' - b
+< a
+< b
+@ b
+| x
+| y
+== -i
+$ sed -i 's/2/X/' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i suffix
+$ sed -i.bak 's/2/X/' f
+@ f
+| 1
+| 2
+| 3
+= f
+= f.bak
+== -i suffix star
+$ sed -i'bk_*' 's/2/X/' f
+@ f
+| 1
+| 2
+| 3
+= f
+= bk_f
+== -i suffix star in a directory
+$ sed -i'*.orig' 's/2/X/' d/f
+@ d/f
+| 1
+| 2
+| 3
+= d/f
+= d/f.orig
+== -i suffix with directory
+$ sed -i'old/*' 's/2/X/' f
+@d old
+@ f
+| 1
+| 2
+| 3
+= f
+= old/f
+== --in-place
+$ sed --in-place 's/2/X/' f
+@ f
+| 1
+| 2
+| 3
+= f
+== --in-place=SUFFIX
+$ sed --in-place=.o 's/1/Z/' f
+@ f
+| 1
+| 2
+| 3
+= f
+= f.o
+== -i two files
+$ sed -i -n '$p;1=' f g
+@ f
+| 1
+| 2
+| 3
+@ g
+| x
+| y
+= f
+= g
+== -i is separate
+$ sed -i '1d' f g
+@ f
+| 1
+| 2
+| 3
+@ g
+| x
+| y
+= f
+= g
+== -i p
+$ sed -i -n 'p;p' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i =
+$ sed -i '=' f
+@ f
+| a
+| b
+= f
+== -i w stdout goes to stdout
+$ sed -i '1w /dev/stdout' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i q truncates
+$ sed -i 2q f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i no final newline
+$ sed -i p f
+@ f
+| p
+| q\c
+= f
+== -i empty file
+$ sed -i p f
+@ f
+= f
+== -i a i
+$ sed -i -e '1i top' -e '$a end' f
+@ f
+| a
+| b
+= f
+== -i r
+$ sed -i 'r r' f
+@ f
+| a
+@ r
+| X
+= f
+== -i with -n -E combined
+$ sed -Ei 's/(2)/<\1>/' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -ni
+$ sed -ni 2p f
+@ f
+| 1
+| 2
+| 3
+= f
+== -n -i
+$ sed -n -i 2p f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i with e as suffix
+$ sed -ie 2d f
+@ f
+| 1
+| 2
+| 3
+= f
+= fe
+== -i -e script
+$ sed -i -e 's/1/X/' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i script after file operands
+$ sed -i f -e 's/1/X/'
+@ f
+| 1
+| 2
+| 3
+= f
+== -i missing file
+$ sed -i p nope
+== -i missing file then a file
+$ sed -i 's/1/X/' nope f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i no files is exit 2
+$ sed -i p
+?= 2
+< a
+== -i on a directory
+$ sed -i p d
+@d d
+== -i keeps the mode of the file
+$ sed -i 's/1/X/' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i syntax error leaves files alone
+$ sed -i 's/1/X' f
+@ f
+| 1
+| 2
+| 3
+= f
+== -i hold space starts again
+$ sed -i -n 'x;p' f g
+@ f
+| 1
+| 2
+@ g
+| 3
+| 4
+= f
+= g
+== -s -i
+$ sed -s -i 1d f g
+@ f
+| 1
+| 2
+| 3
+@ g
+| x
+| y
+= f
+= g
+== -i then -s -n
+$ sed -i -s -n 1p f
+@ f
+| 1
+| 2
+| 3
+= f
+== -z
+$ sed -z 's/^/>/'
+< a
+< b\0c\0\c
+== -z N
+$ sed -z 'N;s/\x00/+/'
+< a\0b\0\c
+== -z newlines in the data
+$ sed -z 's/\n/,/g'
+< a
+< b
+== -z p
+$ sed -z -n p
+< a\0b\c
+== -z $
+$ sed -z -n '$p'
+< a\0b\0\c
+== -z G
+$ sed -z G
+< a\0\c
+== -z = 
+$ sed -z -n =
+< a\0b\0\c
+== -z l
+$ sed -z -n l
+< a
+< b\0\c
+== -z a
+$ sed -z 'a X'
+< a\0\c
+== -z i
+$ sed -z 'i X'
+< a\0\c
+== -z c
+$ sed -z 'c X'
+< a\0b\0\c
+== -z D P
+$ sed -z -n 'N;P;D'
+< a\0b\0c\0\c
+== -z w
+$ sed -z -n 'w out'
+< a\0b\0\c
+= out
+== --null-data
+$ sed --null-data 's/a/b/'
+< a\0\c
+== -z with M
+$ sed -z 's/^b/X/Mg'
+< a
+< b\0\c
+== configure: join lines with a label loop
+$ sed -f s.sed
+< one
+< two
+< three
+@ s.sed
+| :a
+| N
+| $!ba
+| s/\\n/ /g
+== configure: join with -e
+$ sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/ /g'
+< one
+< two
+< three
+== configure: join one-liner
+$ sed ':a;N;$!ba;s/\n/ /g'
+< one
+< two
+< three
+== configure: backslash continuation join
+$ sed -e :a -e '/\\$/N; s/\\\n//; ta'
+< a\\
+< b\\
+< c
+< d
+== configure: config.status substitutions
+$ sed -f subs.sed in
+@ in
+| prefix=@prefix@
+| exec_prefix=@exec_prefix@
+| CC=@CC@
+| @unused@
+@ subs.sed
+| s,@prefix@,/usr/local,g
+| s,@exec_prefix@,${prefix},g
+| s,@CC@,cc -O2,g
+== configure: DEFS style with ranges
+$ sed -f s.sed
+< a
+< #define A 1
+< #define B 2
+< b
+@ s.sed
+| /^#define/{
+| s/^#define \\([A-Z]*\\) \\(.*\\)/-D\\1=\\2/
+| H
+| }
+| $!d
+| x
+| s/\\n/ /g
+== configure: tr like y
+$ sed 'y/abcdefghijklmnopqrstuvwxyz/ABCDEFGHIJKLMNOPQRSTUVWXYZ/'
+< hello world
+== configure: strip comments and blank lines
+$ sed -e 's/#.*//' -e '/^[ \t]*$/d'
+< a # c
+< 
+<   
+< # only
+< b
+== configure: ac_cs_awk style delimiter
+$ sed 's/[$`"\\]/\\&/g'
+< a$b`c"d\\e
+== configure: quote for shell
+$ sed "s/'/'\\\\''/g"
+< it's
+== configure: shell var assignment
+$ sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)$/\1 is \2/p'
+< A=1
+< b c
+< _x=hello world
+== configure: first match only via range
+$ sed -e '1,/^$/!d'
+< a
+< b
+< 
+< c
+== configure: print between markers
+$ sed -n '/BEGIN/,/END/{/BEGIN/!{/END/!p}}'
+< x
+< BEGIN
+< 1
+< 2
+< END
+< y
+== configure: sed -n with q
+$ sed -n '/needle/{p;q}'
+< a
+< needle 1
+< needle 2
+== configure: version split
+$ sed 's/^\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2 \3/'
+< 4.6.1-beta
+== configure: ERE version
+$ sed -E 's/^([0-9]+)\.([0-9]+).*$/\1\2/'
+< 3.14
+== configure: last line only
+$ sed '$!d'
+< a
+< b
+< c
+== configure: delete leading blank lines
+$ sed '/./,$!d'
+< 
+< 
+< a
+< 
+< b
+== configure: delete trailing blank lines
+$ sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
+< a
+< 
+< b
+< 
+< 
+== configure: squeeze blank lines
+$ sed '/^$/N;/\n$/D'
+< a
+< 
+< 
+< 
+< b
+== configure: tac
+$ sed '1!G;h;$!d'
+< a
+< b
+< c
+== configure: rev one line
+$ sed '/\n/!G;s/\(.\)\(.*\n\)/&\2\1/;//D;s/.//'
+< abc
+== configure: uniq
+$ sed '$!N;/^\(.*\)\n\1$/!P;D'
+< a
+< a
+< b
+< b
+< b
+< c
+== configure: head
+$ sed 2q
+< 1
+< 2
+< 3
+< 4
+< 5
+== configure: tail 2
+$ sed -e :a -e '$q;N;3,$D;ba'
+< 1
+< 2
+< 3
+< 4
+< 5
+== configure: wc -l
+$ sed -n '$='
+< 1
+< 2
+< 3
+< 4
+< 5
+== configure: dos2unix
+$ sed 's/\r$//'
+< a\r
+< b\r
+== configure: unix2dos
+$ sed 's/$/\r/'
+< a
+< b
+== configure: trim
+$ sed 's/^[ \t]*//;s/[ \t]*$//'
+<   a b  
+< \tc\t
+== configure: path edit
+$ sed 's,^\(.*\)/[^/]*$,\1,'
+< /usr/local/bin/sed
+== configure: basename
+$ sed 's,.*/,,'
+< /usr/local/bin/sed
+== configure: ac_sed_extra pattern
+$ sed -e '/^[ \t]*#/d' -e 's/[ \t]*$//' -e '/^$/d'
+< # c
+<  a  
+< 
+< b
+== configure: conditional replace with t
+$ sed -e 's/foo/bar/;t done' -e 's/$/ (no foo)/;:done'
+< foo
+< baz
+== configure: loop until no change
+$ sed -e ':a' -e 's/\([0-9]\)\([0-9]\{3\}\)\($\|,\)/\1,\2\3/;ta'
+< 1234567
+== configure: transpose pairs
+$ sed 'N;s/\(.*\)\n\(.*\)/\2\n\1/'
+< a
+< b
+< c
+< d
+== configure: R makefile var edit
+$ sed -e 's|^CC *=.*|CC = zig cc|' -e 's|^CFLAGS *=.*|CFLAGS = -O2 -g|'
+< CC = gcc
+< CFLAGS=-O
+< OTHER=1
+== configure: sed script file with blocks and labels
+$ sed -f s.sed
+< a b
+< c
+< 
+< d e f
+@ s.sed
+| /^$/b
+| :loop
+| s/ /\\n/
+| tloop
+== configure: multi-line a text in script file
+$ sed -f s.sed
+< x
+< y
+@ s.sed
+| /x/a\\
+| line one\\
+| line two
+== configure: i and c in a script file
+$ sed -f s.sed
+< x
+< y
+< z
+@ s.sed
+| 2{
+| i\\
+| before
+| c\\
+| replaced
+| }
+== configure: y in a script file
+$ sed -f s.sed
+< a-b_c
+@ s.sed
+| y/-_/__/
+== configure: here-document style script
+$ sed -f s.sed
+< foo=1
+< bar=2
+@ s.sed
+| # a script
+| /^foo/{
+|   s/=/ is /
+|   p
+| }
+| /^bar/{
+|   s/bar/BAR/
+| }
+== configure: shell-style quoting of a line
+$ sed -e 's/[\\"$`]/\\&/g' -e 's/^/"/' -e 's/$/"/'
+< a $b `c`
+== configure: sed with a trailing -f and comment line
+$ sed -f s.sed
+< a
+@ s.sed
+| #!/bin/sed -f
+| s/a/b/
+== configure: script with CRLF-free blank lines and indentation
+$ sed -f s.sed
+< a
+< b
+@ s.sed
+| 
+|   1{
+| 
+|     s/a/X/
+|   }
+| 
+|   2 s/b/Y/
+== R missing file no final newline
+$ sed 'R nope'
+< a\c
+== R empty file no final newline
+$ sed 'R in'
+< a\c
+@ in
+== r missing file in -n
+$ sed -n 'r nope'
+< a\c
+== R exhausted file no final newline
+$ sed 'R in'
+< a
+< b\c
+@ in
+| X
+== a then i then c order
+$ sed -e 'a A' -e 'i I' -e 'c C'
+< a
+< b
+== N at the end with append queue
+$ sed -e '$!d' -e 'a A' -e 'N'
+< a
+< b
+== i with two addresses
+$ sed '2,3i X'
+< 1
+< 2
+< 3
+< 4
+< 5
+== = and l together
+$ sed -n '=;l'
+< a\tb
+== y after s with t
+$ sed -e 's/a/X/;y/X/Y/;t end' -e 's/$/!/;:end'
+< a
+< b
+== empty regex after address with flags g
+$ sed -n '/b/{s//[&]/gp}'
+< abab
+== s special replacement with newline and N
+$ sed 'N;s/\n/\\n/'
+< a
+< b
+== quit exit code above 255 wraps
+$ sed 'q256'
+< a
+== l with -z two lines
+$ sed -z -n 'l;l 3'
+< abcd\0\c
+== F in -s mode names the file
+$ sed -s -n '1F' a b
+@ a
+| 1
+@ b
+| 2
+== c on the last line of a range ended by $
+$ sed '2,$c X'
+< a
+< b
+< c\c
+== w file shared by s///w and w
+$ sed -n -e 's/a/A/w out' -e '/c/w out'
+< a
+< b
+< c
+= out
+== D when ps has a newline then new cycle keeps hold
+$ sed -n 'H;$!d;x;s/\n/,/g;p'
+< a
+< b
+== s with m flag and g on lines
+$ sed 'N;N;s/^./X/mg'
+< ab
+< cd
+< ef
+== s dollar M with empty lines
+$ sed 'N;s/$/!/Mg'
+< 
+< 
+== address regex with M flag
+$ sed -n 'N;/^b$/Mp'
+< a
+< b
+== address regex I and M flags together
+$ sed -n 'N;/^B$/IMp'
+< a
+< b
+== w /dev/stdout keeps order with p
+$ sed -n -e 'p;w /dev/stdout'
+< a
+== -s F with stdin
+$ sed -s -n 'F' - 
+< a
+== long script file with all commands
+$ sed -n -f s.sed
+< a
+< b
+< c
+@ s.sed
+| 1{h;d}
+| 2{x;G;p}
+| 3{s/c/C/;P;D}
+== q adds the newline a short line owes
+$ sed q
+< a\c
+== q after p on a short line
+$ sed -n 'p;q'
+< a\c
+== q on the last short line
+$ sed '$q'
+< a
+< b\c
+== Q does not add it
+$ sed -n 'p;Q'
+< a\c
+== range +N still matches a line n skipped
+$ sed '2,+1 n;d'
+< a
+< b
+< c
+< abc
+< xabcx
+== range +N blocks with N
+$ sed -n '2,+1{=;N;N;N}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+< 11
+< 12
+< 13
+< 14
+< 15
+< 16
+< 17
+< 18
+< 19
+< 20
+< 21
+< 22
+< 23
+< 24
+< 25
+< 26
+< 27
+< 28
+< 29
+< 30
+== range ~N blocks with N
+$ sed -n '2,~3{=;N;N;N}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+< 11
+< 12
+< 13
+< 14
+< 15
+< 16
+< 17
+< 18
+< 19
+< 20
+< 21
+< 22
+< 23
+< 24
+< 25
+< 26
+< 27
+< 28
+< 29
+< 30
+== range regex,+N blocks with N
+$ sed -n '/2/,+1{=;N;N;N}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+< 11
+< 12
+< 13
+< 14
+< 15
+< 16
+< 17
+< 18
+< 19
+< 20
+< 21
+< 22
+< 23
+< 24
+< 25
+< 26
+< 27
+< 28
+< 29
+< 30
+== range line,line blocks with N
+$ sed -n '2,3{=;N;N;N}'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+< 9
+< 10
+< 11
+< 12
+< 13
+< 14
+< 15
+< 16
+< 17
+< 18
+< 19
+< 20
+< 21
+< 22
+< 23
+< 24
+< 25
+< 26
+< 27
+< 28
+< 29
+< 30
+== w /dev/stdout is its own stream for the missing newline
+$ sed 'w /dev/stdout'
+< a
+< b\c
+== w /dev/stdout -n short line
+$ sed -n -e 'w /dev/stdout' -e p
+< a\c
+== a text ending in a lone backslash is raw
+$ sed 'a foo\tbar\'
+< x
+== a text two backslashes at the end
+$ sed 'a foo\\'
+< x
+== a text three backslashes at the end
+$ sed 'a foo\\\'
+< x
+== v newer version is an error
+$ sed 'v 9.9'
+< a
+== v with the current version
+$ sed -n 'v 4.9;p'
+< a
+== v without a version
+$ sed -n 'v;p'
+< a
+== case u then L cancels the u
+$ sed 's/.*/\u\L&/'
+< hELLO
+== regex hex escape star acts as star
+$ sed 's/a\x2ab/X/g'
+< aab b
+== regex hex escape caret in ERE
+$ sed -E 's/a\x5eb/X/g'
+< a^b
+== empty regex with a range
+$ sed -n '/b/,//p'
+< a
+< b
+< c
+< b
+< d
+== s on a hold space copy
+$ sed -n 'h;s/a/b/;x;p;x;p'
+< a
+== N with -n and p when no next
+$ sed -n '$!N;p'
+< 1
+< 2
+< 3
+== lines starting with spaces before commands
+$ sed -n '  	 2 p'
+< 1
+< 2
+< 3
+== G on empty hold keeps one newline
+$ sed -n 'G;l'
+< a
+== two -f files
+$ sed -f s1 -f s2
+< a
+@ s1
+| s/a/b/
+@ s2
+| s/b/c/
+== -f file ending in a backslash newline a
+$ sed -f s1
+< a
+@ s1
+| a\\
+| foo
+== -f script with a CR in it is an error
+$ sed -f s1
+< a
+@ s1
+| s/a/b/\r
+== -e pieces split a { block
+$ sed -n -e '1{' -e p -e '}'
+< a
+== -e a with the text in the next -e after backslash
+$ sed -e 'i\' -e 'foo'
+< a
+== a 3 lines continued
+$ sed -f s1
+< x
+@ s1
+| a\\
+| A\\
+| B\\
+| C
+== error message position of a later -e
+$ sed -e p -e 's/a'
+< a
+== error in -f names the line
+$ sed -f s1
+< a
+@ s1
+| p
+| p
+| k
+== sp autoconf: join continuation lines
+# second pass
+$ sed -e ':a' -e '/\\$/N; s/\\\n//; ta'
+< one \\
+< two \\
+< three
+< four
+== sp autoconf: $!ba join all
+$ sed ':a;N;$!ba;s/\n/ /g'
+< a
+< b
+< c
+== sp autoconf: -n with label loop and p
+$ sed -n ':a;N;$!ba;s/\n/,/gp'
+< 1
+< 2
+< 3\c
+== sp autoconf: config.status style substitutions
+$ sed -e 's|@prefix@|/usr/local|g' -e 's|@exec_prefix@|${prefix}|g' -e 's,@VERSION@,1.2.3,'
+< prefix=@prefix@
+< exec=@exec_prefix@/bin
+< v=@VERSION@ @VERSION@
+== sp autoconf: ac_sed_extra script file
+$ sed -f subs.sed in.txt
+@ subs.sed
+| s/@CC@/gcc/g
+| s/@CFLAGS@/-O2 -g/g
+| /^#undef HAVE_FOO/{
+|   s/^#undef/#define/
+|   s/$/ 1/
+| }
+@ in.txt
+| CC=@CC@
+| CFLAGS=@CFLAGS@
+| #undef HAVE_FOO
+| #undef HAVE_BAR
+== sp autoconf: here-doc style multi-line -e
+$ sed -f s.sed in.txt
+@ in.txt
+| # comment
+| 
+|   abc def   
+|    # indented comment
+| xyz
+@ s.sed
+| /^[ \\t]*#/d
+| /^$/d
+| s/[ \\t]*$//
+| y/abc/ABC/
+== sp autoconf: delete from pattern to end
+$ sed '/^__END__$/,$d'
+< a
+< b
+< __END__
+< c
+== sp autoconf: print between markers excl
+$ sed -n '/BEGIN/,/END/{//!p;}'
+< x
+< BEGIN
+< 1
+< 2
+< END
+< y
+== sp autoconf: expr-style sed to extract version
+$ sed -n 's/^Version: *\([0-9][0-9.]*\).*/\1/p'
+< Name: foo
+< Version: 3.14.1 beta
+< Release: 1
+== sp autoconf: ERE version extract
+$ sed -nE 's/^([A-Za-z_]+)=("?)([^"]*)\2$/\1:\3/p'
+< A="x y"
+< B=z
+< C="bad
+== sp ac_cs: escape for sed replacement
+$ sed 's/[\\/&]/\\&/g'
+< a/b&c\\d
+== sp ac_cs: escape regex special chars
+$ sed 's/[][\/.^$*]/\\&/g'
+< a.b*c[d]e^f$g/h
+== sp strip trailing slash
+$ sed 's,/*$,,'
+< /usr/lib///
+< /
+< abc
+== sp dirname-like
+$ sed -e 's,/[^/]*$,,' -e 's,^$,.,'
+< /a/b/c.txt
+< c.txt
+< /x
+== sp basename-like
+$ sed 's,.*/,,'
+< /a/b/c.txt
+< c.txt
+== sp suffix strip
+$ sed 's/\.[^./]*$//'
+< a.b.c
+< a.d/e
+< .hidden
+== sp tolower via y
+$ sed 'y/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/'
+< Hello World
+== sp R Makevars: CXX flags edit
+$ sed -e 's/-std=gnu++[0-9]*//g' -e 's/  */ /g'
+< CXX_STD = -std=gnu++11  -O2   -Wall
+== sp R: strip DESCRIPTION field
+$ sed -n '/^Version:/{s/^Version:[ \t]*//;p;q;}'
+< Package: foo
+< Version: 1.0-2
+< Depends: R
+== sp R: Rd comment strip
+$ sed 's/%.*$//'
+< \\name{foo}% comment
+< text 50% off
+== sp R: add line after match
+$ sed -f s.sed
+< Package: x
+< Imports: a, b
+< Title: t
+@ s.sed
+| /^Imports:/a\\
+| Suggests: testthat
+== sp R: insert before match one-line
+$ sed '/^Title/i Encoding: UTF-8'
+< Package: x
+< Title: t
+== sp R: change line
+$ sed 's/^Version:.*/Version: 2.0/'
+< Version: 1.0
+== sp R: remove blank lines at end of file
+$ sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
+< a
+< b
+< 
+< 
+== sp one-liner: reverse lines tac
+$ sed '1!G;h;$!d'
+< 1
+< 2
+< 3
+== sp one-liner: reverse chars
+$ sed '/\n/!G;s/\(.\)\(.*\n\)/&\2\1/;//D;s/.//'
+< abc
+< hello
+== sp one-liner: number lines with a pipe word
+$ sed -n '='
+< a
+< b
+== sp one-liner: number lines pipeline
+$ sed -n '$='
+< a
+< b
+< c
+== sp one-liner: join pairs
+$ sed '$!N;s/\n/ /'
+< 1
+< 2
+< 3
+== sp one-liner: last 2 lines
+$ sed '$!N;$!D'
+< 1
+< 2
+< 3
+< 4
+== sp one-liner: last 3 lines
+$ sed -e :a -e '$q;N;4,$D;ba'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp one-liner: first 3 lines
+$ sed 3q
+< 1
+< 2
+< 3
+< 4
+== sp one-liner: delete dup consecutive
+$ sed '$!N; /^\(.*\)\n\1$/!P; D'
+< a
+< a
+< b
+< b
+< b
+< c
+== sp one-liner: delete nonconsecutive dups
+$ sed -n 'G; s/\n/&&/; /^\([ -~]*\n\).*\n\1/d; s/\n//; h; P'
+< a
+< b
+< a
+< c
+< b
+== sp one-liner: squeeze blanks
+$ sed '/./,/^$/!d'
+< 
+< 
+< a
+< 
+< 
+< b
+< 
+== sp one-liner: squeeze blanks cat -s
+$ sed '/^$/N;/\n$/D'
+< a
+< 
+< 
+< 
+< b
+== sp one-liner: commas in numbers
+$ sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1,\2/;ta'
+< 1234567
+< 12
+== sp one-liner: ERE commas
+$ sed -E ':a;s/([0-9])([0-9]{3})($|,)/\1,\2\3/;ta'
+< 1234567
+== sp one-liner: right align
+$ sed -e :a -e 's/^.\{1,9\}$/ &/;ta'
+< abc
+< abcdefghij
+== sp one-liner: center
+$ sed -e :a -e 's/^.\{1,10\}$/ & /;ta'
+< ab
+== sp one-liner: print line before match
+$ sed -n '/b/{g;1!p;};h'
+< a
+< b
+< c
+< b
+== sp one-liner: print line after match
+$ sed -n '/b/{n;p;}'
+< a
+< b
+< c
+== sp one-liner: context grep -C1
+$ sed -n -e '/b/{=;x;1!p;g;$!N;p;D;}' -e h
+< a
+< b
+< c
+< d
+== sp one-liner: paragraph grep
+$ sed -e '/./{H;$!d;}' -e 'x;/b/!d;'
+< a
+< 
+< b
+< c
+< 
+< d
+== sp one-liner: every 3rd line
+$ sed -n '0~3p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+== sp one-liner: 2~3
+$ sed -n '2~3p'
+< 1
+< 2
+< 3
+< 4
+< 5
+< 6
+< 7
+< 8
+== sp one-liner: del last line of file trailing
+$ sed '$d'
+< 1
+< 2
+== sp one-liner: delete lines 2-4
+$ sed '2,4d'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp one-liner: line range inverted by number
+$ sed -n '4,2p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp one-liner: regex to number
+$ sed -n '/2/,3p'
+< 1
+< 2
+< 3
+< 4
+< 2
+< 5
+== sp one-liner: addr2 regex not checked on same line
+$ sed -n '/a/,/a/p'
+< a
+< b
+< a
+< c
+== sp one-liner: 0,/RE/ same line
+$ sed -n '0,/a/p'
+< a
+< b
+< a
+== sp one-liner: 1,/RE/ same line
+$ sed -n '1,/a/p'
+< a
+< b
+< a
+< c
+== sp one-liner: addr,+N overlapping
+$ sed -n '/a/,+1p'
+< a
+< a
+< b
+< c
+< a
+== sp one-liner: ,~N
+$ sed -n '2,~4p'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp one-liner: negated range
+$ sed '2,3!d'
+< 1
+< 2
+< 3
+< 4
+== sp one-liner: negation with spaces
+$ sed -n '2 ! p'
+< 1
+< 2
+== sp one-liner: multiple negation
+$ sed -n '2!!p'
+< 1
+< 2
+== sp one-liner: space before command
+$ sed -n '  1  p  '
+< 1
+== sp one-liner: braces nested with ranges
+$ sed -n '2,5{/3/,/4/{p}}'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp one-liner: braces with semicolons
+$ sed -n '/a/{p;p};/b/{p}'
+< a
+< b
+== sp one-liner: close brace without semicolon before
+$ sed -n '/a/{p}'
+< a
+== sp s: special replacement newline
+$ sed 's/,/\n/g'
+< a,b,c
+== sp s: replacement backslash newline
+$ sed -f s.sed
+< a,b
+@ s.sed
+| s/,/\\
+| /g
+== sp s: & escaped
+$ sed 's/b/[\&]/'
+< abc
+== sp s: nth with g
+$ sed 's/a/X/2g'
+< aaaa
+== sp s: nth ERE
+$ sed -E 's/(a|b)/<\1>/3'
+< abababab
+== sp s: empty match global
+$ sed 's/x*/-/g'
+< abc
+== sp s: empty match global after match
+$ sed 's/b*/-/g'
+< abbc
+== sp s: anchored g
+$ sed 's/^a/X/g'
+< aaa
+== sp s: ^ in middle BRE literal
+$ sed 's/a^b/X/'
+< a^b
+== sp s: $ in middle BRE literal
+$ sed 's/a$b/X/'
+< a$b
+== sp s: star at start BRE literal
+$ sed 's/*a/X/'
+< *a
+== sp s: \+ and \? BRE
+$ sed 's/a\+b\?/X/'
+< aaab
+== sp s: \| BRE
+$ sed 's/a\|b/X/g'
+< abc
+== sp s: interval BRE
+$ sed 's/a\{2,3\}/X/'
+< aaaa
+== sp s: ERE interval
+$ sed -E 's/a{2}/X/'
+< aaaa
+== sp s: backreference in regex
+$ sed -n '/\(.\)\1/p'
+< abc
+< abbc
+== sp s: ERE backreference
+$ sed -nE '/(.)\1/p'
+< abc
+< aabc
+== sp s: class names
+$ sed 's/[[:space:]][[:space:]]*/_/g;s/[[:digit:]]/#/g'
+< a  b 	c1 2
+== sp s: negated class with newline via N
+$ sed 'N;s/[^a]*$/X/'
+< ab
+< cd
+== sp s: \w \W \s \S
+$ sed 's/\w\+/W/g;s/\s/_/g'
+< foo bar-baz
+== sp s: \b word boundary
+$ sed 's/\bfoo\b/X/g'
+< foo food foo
+== sp s: \< \>
+$ sed 's/\<a/X/g;s/b\>/Y/g'
+< ab ba ab
+== sp s: \` and \'
+$ sed 'N;s/\`./X/;s/.\'"'"'/Y/'
+< ab
+< cd
+== sp s: case conversion
+$ sed 's/\(.*\)/\U\1/'
+< hello
+== sp s: case conversion partial
+$ sed -E 's/(\w)(\w*)/\u\1\L\2/g'
+< hELLO wORLD
+== sp s: \U\E
+$ sed 's/\(a\)\(b\)\(c\)/\U\1\E\2\U\3/'
+< abc
+== sp s: I flag
+$ sed 's/HELLO/x/I'
+< hello
+== sp s: M flag
+$ sed 'N;s/^b$/X/M'
+< a
+< b
+== sp s: M flag $ and ^
+$ sed 'N;N;s/^/>/Mg'
+< a
+< b
+< c
+== sp s: p flag with -n and w /dev/stdout
+$ sed -n 's/a/b/w /dev/stdout'
+< a
+< c
+== sp s: w file
+$ sed -n 's/a/b/w out.txt'
+< a
+< c
+< aa
+= out.txt
+== sp s: pw
+$ sed 's/a/b/pw out.txt'
+< a
+= out.txt
+== sp s: custom delimiter in bracket
+$ sed 's,[,],X,'
+< a,b
+== sp s: delimiter escaped
+$ sed 's/a\/b/X/'
+< a/b
+== sp s: delimiter char is regex special
+$ sed 's.a\.b.X.'
+< a.b
+< axb
+== sp s: delimiter | with ERE
+$ sed -E 's|a\|b|X|g'
+< a|b
+== sp s: delim is a letter
+$ sed 'sxaxbx'
+< a
+== sp s: empty regex reuse
+$ sed '/a/s//X/'
+< bab
+== sp s: empty regex reuse with flags
+$ sed '/A/Is//X/'
+< bab
+== sp s: empty regex in address
+$ sed -n '/a/{//p}'
+< a
+== sp s: replacement with literal tab
+$ sed 's/ /\t/g'
+< a b c
+== sp s: regex with \t
+$ sed 's/\t/ /g'
+< a\tb
+== sp s: \x41 in replacement
+$ sed 's/a/\x41\x42/'
+< a
+== sp s: \o and \d escapes
+$ sed 's/a/\o101\d66/'
+< a
+== sp s: \cX
+$ sed 's/a/\cA/'
+< a
+== sp s: \f \v \a \r
+$ sed 's/a/\f\v\a\r/'
+< a
+== sp s: unknown flag
+$ sed 's/a/b/k'
+? 1
+< a
+== sp s: unterminated replacement
+$ sed 's/a/b'
+? 1
+< a
+== sp s: bad backref
+$ sed 's/a/\1/'
+? 1
+< a
+== sp s: unmatched paren
+$ sed 's/\(a/b/'
+? 1
+< a
+== sp s: unmatched ERE paren
+$ sed -E 's/(a/b/'
+? 1
+< a
+== sp s: two g flags
+$ sed 's/a/b/gg'
+? 1
+< a
+== sp s: zero count
+$ sed 's/a/b/0'
+? 1
+< a
+== sp s: p twice
+$ sed 's/a/b/pp'
+? 1
+< a
+== sp y: basic
+$ sed 'y/abc/xyz/'
+< aabbcc
+== sp y: escapes
+$ sed 'y/\n/ /;N;y/\n/,/'
+< a
+< b
+== sp y: delimiter escaped
+$ sed 'y/\//|/'
+< a/b
+== sp y: backslash
+$ sed 'y/\\/\//'
+< a\\b
+== sp y: unequal lengths
+$ sed 'y/abc/xy/'
+? 1
+< a
+== sp y: trailing junk
+$ sed 'y/a/b/g'
+? 1
+< a
+== sp y: with semicolon after
+$ sed 'y/a/b/;p'
+< a
+== sp a: one-liner with leading space strip
+$ sed 'a    hello'
+< x
+== sp a: backslash preserves leading space
+$ sed 'a\   hello'
+< x
+== sp a: multiple lines
+$ sed -f s.sed
+< x
+@ s.sed
+| a\\
+| l1\\
+| l2
+== sp a: $ address
+$ sed '$a END'
+< x
+< y
+== sp a: in -e pieces
+$ sed -e '1a\' -e 'text'
+< x
+== sp a: followed by } in a block
+$ sed -f s.sed
+< x
+@ s.sed
+| 1{a foo
+| }
+== sp a: text then another command on next line
+$ sed -e '1a foo' -e '1d'
+< x
+< y
+== sp i: before first
+$ sed -f s.sed
+< x
+@ s.sed
+| 1i\\
+| header
+== sp i: multiple
+$ sed -f s.sed
+< x
+@ s.sed
+| i\\
+| a\\
+| b
+== sp c: single
+$ sed -f s.sed
+< 1
+< 2
+< 3
+@ s.sed
+| 2c\\
+| changed
+== sp c: range
+$ sed '2,3c X'
+< 1
+< 2
+< 3
+< 4
+== sp c: negated range
+$ sed '2,3!c X'
+< 1
+< 2
+< 3
+< 4
+== sp c: in block with range
+$ sed -f s.sed
+< 1
+< 2
+< 3
+< 4
+@ s.sed
+| 2,3{c X
+| }
+== sp c: last line without newline
+$ sed '$c X'
+< 1
+< 2\c
+== sp d: with N pending
+$ sed -n '$!{N;P;D};p'
+< 1
+< 2
+< 3
+== sp D: restarts without reading
+$ sed 'N;P;D'
+< 1
+< 2
+< 3
+== sp D: no newline acts as d
+$ sed 'D'
+< a
+< b
+== sp n: autoprint
+$ sed 'n;d'
+< 1
+< 2
+< 3
+< 4
+< 5
+== sp n: -n
+$ sed -n 'n;p'
+< 1
+< 2
+< 3
+== sp n: at last line GNU quits without running rest
+$ sed 'n;s/^/X/'
+< 1
+< 2
+< 3
+== sp N: last line prints
+$ sed 'N;s/\n/+/'
+< 1
+< 2
+< 3
+== sp N: -n last line not printed
+$ sed -n 'N;p'
+< 1
+< 2
+< 3
+== sp g,G,h,H,x chain
+$ sed -n 'H;x;s/\n/,/g;x;${x;p}'
+< a
+< b
+< c
+== sp x: initial hold empty
+$ sed 'x'
+< a
+< b
+== sp G: on empty hold
+$ sed G
+< a
+< b
+== sp z: zap
+$ sed '2z'
+< a
+< b
+< c
+== sp q: exit code
+$ sed '2q5'
+? 5
+< a
+< b
+< c
+== sp Q: exit code
+$ sed '2Q7'
+? 7
+< a
+< b
+< c
+== sp q: prints queued append
+$ sed -f s.sed
+< a
+< b
+@ s.sed
+| 1{a X
+| q}
+== sp q: with -n
+$ sed -n '2{p;q}'
+< a
+< b
+< c
+== sp q: exit code mod 256
+$ sed '1q257'
+? 1
+< a
+== sp =: line numbers
+$ sed -n '/b/='
+< a
+< b
+< c
+== sp =: with -s multiple files
+$ sed -s -n '$=' f g
+@ f
+| 1
+| 2
+@ g
+| x
+== sp =: multiple files continuous
+$ sed -n '$=' f g
+@ f
+| 1
+| 2
+@ g
+| x
+== sp l: simple
+$ sed -n l
+< a\tb\\c
+== sp l: non-printable
+$ sed -n l
+< \x01\x7f\xff
+== sp l: long line wrap
+$ sed -n l
+< a\*102;
+== sp l: -l 20
+$ sed -n -l 20 l
+< aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+== sp l: l 5
+$ sed -n 'l 5'
+< abcdefghijkl
+== sp l: l 0 long
+$ sed -n 'l 0'
+< a\*102;
+== sp l: with embedded newline
+$ sed -n 'N;l'
+< a
+< b
+== sp l: escape sequences wrap
+$ sed -n 'l 8'
+< a\x01\x01\x01\x01
+== sp r: file
+$ sed '2r ins.txt'
+< a
+< b
+< c
+@ ins.txt
+| INS
+== sp r: missing file silently ignored
+$ sed 'r nothere'
+< a
+== sp r: $r
+$ sed '$r ins.txt'
+< a
+< b
+@ ins.txt
+| INS1
+| INS2
+== sp R: reads line by line
+$ sed 'R ins.txt'
+< a
+< b
+< c
+@ ins.txt
+| 1
+| 2
+== sp w: file and /dev/stdout
+$ sed -n '/a/w out.txt'
+< a
+< b
+< ab
+= out.txt
+== sp W: first line
+$ sed -n 'N;W out.txt'
+< a
+< b
+= out.txt
+== sp b: branch to end
+$ sed -n '/a/b;p'
+< a
+< b
+== sp b: label with spaces after semicolon
+$ sed -n ':x;s/a/b/;tx;p'
+< aaa
+== sp b: label name ends at semicolon
+$ sed -n '/a/b end;p;:end'
+< a
+< b
+== sp t: reset by new cycle
+$ sed 's/a/X/;n;t;s/$/!/'
+< a
+< b
+== sp T: branch if no subst
+$ sed 's/a/X/;T;s/$/ done/'
+< a
+< b
+== sp t: loop to fixpoint
+$ sed ':a;s/aa/a/;ta'
+< aaaaa
+== sp missing label
+$ sed 'b nope'
+? 1
+< a
+== sp duplicate label
+$ sed ':a;:a'
+? 1
+< a
+== sp unknown command
+$ sed 'k'
+? 1
+< a
+== sp unmatched }
+$ sed '}'
+? 1
+< a
+== sp unmatched {
+$ sed '{p'
+? 1
+< a
+== sp comment handling
+$ sed -n -f s.sed
+< a
+@ s.sed
+| # comment
+| p # trailing
+|
+== sp #n first line
+$ sed -f s.sed
+< a
+@ s.sed
+| #n
+| p
+== sp #n not first -e
+$ sed -e p -e '#n'
+< a
+== sp -s with $ address
+$ sed -s -n '$p' f g
+@ f
+| 1
+| 2
+@ g
+| x
+| y
+== sp no -s with $ address
+$ sed -n '$p' f g
+@ f
+| 1
+| 2
+@ g
+| x
+| y
+== sp stdin dash among files
+$ sed -n p f - g
+< mid
+@ f
+| 1
+@ g
+| 3
+== sp F command
+$ sed -n 'F' f
+@ f
+| 1
+== sp F stdin
+$ sed -n '1F'
+< 1
+== sp missing input file continues
+$ sed p nothere f
+? 2
+@ f
+| x
+== sp directory as input
+$ sed p d
+? 2
+@d d
+== sp -z basic
+$ sed -z 's/\n/,/g'
+< a
+< b
+== sp -z with $!N
+$ sed -z 's/a/X/;s/^/>/'
+< a\0b\0c
+== sp -n -e p -e p
+$ sed -n -e p -e p
+< a
+== sp combined -ne
+$ sed -ne p
+< a
+== sp combined -nE
+$ sed -nE 's/(a)/\1\1/p'
+< a
+== sp -e then script file mix
+$ sed -e 's/a/b/' -f s.sed
+< a
+@ s.sed
+| s/b/c/
+== sp -f with trailing a text
+$ sed -f s.sed
+< a
+@ s.sed
+| a\\
+| appended
+== sp --expression=
+$ sed --expression=p -n
+< a
+== sp --quiet long
+$ sed --quiet --regexp-extended 's/(a)/\1/p'
+< a
+== sp --separate
+$ sed --separate -n '1p' f g
+@ f
+| 1
+| 2
+@ g
+| x
+== sp options after operands
+$ sed p -n
+< a
+== sp -- ends options
+$ sed -n -- p
+< a
+== sp -i with multiple commands
+$ sed -i -e '1d' -e 's/b/B/' f
+@ f
+| a
+| b
+| c
+= f
+== sp -i no final newline
+$ sed -i 's/a/b/' f
+@ f
+| a\c
+= f
+== sp -i missing file
+$ sed -i p nothere f
+? 4
+@ f
+| x
+= f
+== sp -i w /dev/stdout
+$ sed -i -n 'w /dev/stdout' f
+@ f
+| x
+= f
+== sp -i p
+$ sed -i p f
+@ f
+| x
+= f
+== sp -n -i with p and q
+$ sed -n -i '1p;1q' f
+@ f
+| a
+| b
+= f
+== sp -i with q keeps the rest
+$ sed -i 2q f
+@ f
+| a
+| b
+| c
+= f
+== sp -i empty file
+$ sed -i 's/a/b/' f
+@ f
+= f
+== sp --in-place short combos
+$ sed -ni 2p f
+@ f
+| a
+| b
+= f
+== sp -s -i . $ address each file
+$ sed -i '$d' f g
+@ f
+| 1
+| 2
+@ g
+| x
+| y
+= f
+= g
+== sp -E alternation group
+$ sed -E 's/(foo|bar)+/X/'
+< foobarfoo baz
+== sp -E plus and question
+$ sed -E 's/a+b?/X/'
+< aaab
+== sp -E literal braces BRE
+$ sed 's/a{2}/X/'
+< a{2}
+== sp -E escaped special
+$ sed -E 's/\(a\)/X/'
+< (a)
+== sp -E ^* start
+$ sed -E 's/^(a|b)*/X/'
+< abba c
+== sp ERE a|b with anchors
+$ sed -E 's/^a|b$/X/g'
+< abab
+== sp bracket: ] first
+$ sed 's/[]a]/X/g'
+< a]b
+== sp bracket: ^ ]
+$ sed 's/[^]a]/X/g'
+< a]b
+== sp bracket: range and dash
+$ sed 's/[a-c-]/X/g'
+< abcd-e
+== sp bracket: equivalence classes
+$ sed 's/[[=a=]]/X/g;s/[[.-.]]/Y/'
+< ab-
+== sp bracket: backslash literal in POSIX class? \n
+$ sed 's/[\n]/X/g'
+< a\\nb
+== sp . matches newline in pattern space
+$ sed 'N;s/a.b/X/'
+< a
+< b
+== sp $ matches only at end of ps
+$ sed 'N;s/a$/X/'
+< a
+< b
+== sp ^ at beginning of ps only
+$ sed 'N;s/^b/X/'
+< a
+< b
+== sp \n in regex
+$ sed 'N;s/\n/<NL>/'
+< a
+< b
+== sp \n in char class inverse
+$ sed 'N;s/[^\n]*$/X/'
+< a
+< b
+== sp 'N;N;P;D' sliding
+$ sed -n '$!{N;N};P;D'
+< 1
+< 2
+< 3
+< 4
+== sp long line
+$ sed 's/x/y/g'
+< x\*262;
+== sp NUL bytes in line
+$ sed 's/a/X/'
+< a\0b\0a
+== sp CRLF input
+$ sed 's/\r$//'
+< a\r
+< b\r
+== sp 8-bit bytes
+$ sed 's/\xff/X/'
+< a\xffb
+== sp s with & and case
+$ sed 's/.*/\L&/'
+< ABC Def
+== sp s: \l \u
+$ sed 's/.*/\u&/;s/ \(.\)/ \u\1/'
+< hello world
+== sp trailing space after command
+$ sed 'p   '
+< a
+== sp trailing spaces after }
+$ sed -n '1{p}  ;p'
+< a
+== sp semicolon after }
+$ sed -n '1{p};p'
+< a
+== sp empty script
+$ sed ''
+< a
+== sp script only comment
+$ sed '#hello'
+< a
+== sp empty -e
+$ sed -e '' -e p
+< a
+== sp address then nothing
+$ sed '1'
+? 1
+< a
+== sp address 0 alone
+$ sed '0p'
+? 1
+< a
+== sp 0,5 error
+$ sed '0,5p'
+? 1
+< a
+== sp unknown option to s flags w missing file
+$ sed 's/a/b/w'
+? 1
+< a
+== sp r missing name
+$ sed 'r'
+? 1
+< a
+== sp w -- missing filename
+$ sed 'w'
+? 1
+< a
+== sp a missing text
+$ sed 'a'
+? 1
+< a
+== sp i missing text in -e
+$ sed 'i\'
+? 1
+< a
+== sp = with address range
+$ sed -n '2,3='
+< a
+< b
+< c
+== sp y with newline replaced by N
+$ sed '$!N;y/\n/ /'
+< a
+< b
+== sp special: sed -n '$p' empty file
+$ sed -n '$p' e
+@ e
+== sp special: two empty files then data
+$ sed -n '$p' e e2 f
+@ e
+@ e2
+@ f
+| last
+== sp special: last file empty $ address
+$ sed -n '$p' f e
+@ f
+| 1
+| 2
+@ e
+== sp special: last file missing $ address
+$ sed -n '$p' f nothere
+? 2
+@ f
+| 1
+| 2
+== sp w file used by two commands appends
+$ sed -n -e '1w o' -e '2w o'
+< a
+< b
+= o
+== sp w twice empty file created
+$ sed -n '/zzz/w o'
+< a
+= o
+== sp multiple files with a,i,r
+$ sed '1i top' f g
+@ f
+| 1
+@ g
+| 2
+== sp x with no final newline
+$ sed -n '$!d;x;p;x;p'
+< a
+< b\c
+== sp P with no newline in ps no trailing nl
+$ sed -n 'P'
+< a\c
+== sp ranges: addr2 line less than addr1 matches one line
+$ sed -n '3,1p'
+< 1
+< 2
+< 3
+< 4
+== sp ranges: regex then +0
+$ sed -n '/2/,+0p'
+< 1
+< 2
+< 3
+== sp ranges: ~0
+$ sed -n '2,~0p'
+< 1
+< 2
+< 3
+== sp range restart after end
+$ sed -n '/a/,/b/p'
+< a
+< b
+< x
+< a
+< c
+== sp range end of input open
+$ sed -n '/a/,/zzz/p'
+< x
+< a
+< y
+== sp first~step 0
+$ sed -n '2~0p'
+< 1
+< 2
+< 3
+== sp $!N with a,b label tight
+$ sed -n '$!{h;d};H;x;p'
+< a
+< b
+== sp s///e rejected
+$ sed 's/a/b/e'
+?= 2
+< a
+== sp e command rejected
+$ sed 'e'
+?= 2
+< a
+== sp -E -r both
+$ sed -E -r 's/(a)/[\1]/'
+< a
+== sp -l bad
+$ sed -l x p
+?= 2
+< a
+== sp -s -n with F and =
+$ sed -s -n '1{F;=}' f g
+@ f
+| a
+@ g
+| b
+== sp label ends at }
+$ sed -n '2{b};p'
+< a
+< b
+< c
+== sp label ends at } with a name
+$ sed -n '2{bx};p;:x'
+< a
+< b
+< c
+== sp t label ends at }
+$ sed -n 's/b/X/;2{tx};p;:x'
+< a
+< b
+< c
+== sp : label ends at } inside a block
+$ sed -n '{:x};p'
+< a
+== sp b then } alone closes nothing
+$ sed 'b }'
+? 1
+< a
+== sp b missing label name with } is a jump to the end
+$ sed -n '2{b};p'
+< a
+< b
+== sp line number too big wraps to 0
+$ sed 18446744073709551616p
+? 1
+< a
+== sp -i stops at a directory
+$ sed -i s/a/b/ d f
+? 4
+@d d
+@ f
+| a
+= f
+== sp -i backup into a missing directory leaves nothing
+$ sed -i'bk/*' s/a/b/ f
+? 4
+@ f
+| a
+= f
+=- f.sedtmp0
+== sp address flag after blanks
+$ sed -n '/A/ I p'
+< a
+== sp address flag M after blanks
+$ sed -n 'N;/^B/ IM p'
+< a
+< b

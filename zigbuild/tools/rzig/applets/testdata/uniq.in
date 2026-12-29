@@ -1,0 +1,1922 @@
+# reference: host
+== plain
+$ uniq
+< a
+< a
+< b
+< a
+== count
+$ uniq -c
+< a
+< a
+< b
+< a
+< a
+< a
+== count long
+$ uniq --count
+< x
+< x
+== repeated only
+$ uniq -d
+< a
+< a
+< b
+< c
+< c
+< c
+== repeated long
+$ uniq --repeated
+< a
+< a
+< b
+== unique only
+$ uniq -u
+< a
+< a
+< b
+< c
+< c
+< d
+== unique long
+$ uniq --unique
+< a
+< a
+< b
+== -d and -u together print nothing
+$ uniq -d -u
+< a
+< a
+< b
+== -c with -d
+$ uniq -dc
+< a
+< a
+< b
+< c
+< c
+< c
+== -c with -u
+$ uniq -cu
+< a
+< a
+< b
+== ignore case
+$ uniq -i
+< a
+< A
+< b
+< B
+< b
+== ignore case with count shows the first line
+$ uniq -ic
+< Abc
+< aBC
+< ABC
+== case matters by default
+$ uniq -c
+< a
+< A
+== skip fields
+$ uniq -f 1 -c
+< a x
+< b x
+< c y
+< d y
+== skip fields glued to option
+$ uniq -f1
+< a x
+< b x
+< c y
+== skip fields with leading blanks
+$ uniq -f1 -c
+<  a b
+<   a b
+< a  b
+== skip fields with tabs
+$ uniq -f 1
+< a\tb
+< c\tb
+< c\td
+== skip more fields than there are
+$ uniq -f 5 -c
+< a b
+< c d
+== skip zero fields
+$ uniq -f 0 -c
+< a
+< a
+== skip chars
+$ uniq -s 1 -c
+< ab
+< cb
+< cc
+== skip chars longer than the line
+$ uniq -s 9 -c
+< ab
+< cd
+== skip fields then chars
+$ uniq -f 1 -s 1 -c
+< a xa
+< b xb
+< c ya
+== check chars
+$ uniq -w 2 -c
+< aaa
+< aab
+< abc
+< abd
+== check zero chars
+$ uniq -w 0 -c
+< aaa
+< bbb
+== check chars with skip
+$ uniq -s 1 -w 1 -c
+< xab
+< yac
+< zbc
+== check chars longer than the line
+$ uniq -w 50 -c
+< ab
+< ab
+< abc
+== check chars and ignore case
+$ uniq -w 1 -i -c
+< ab
+< Ac
+< b
+== long names for skip and check
+$ uniq --skip-fields=1 --skip-chars=1 --check-chars=2
+< a xab
+< b xac
+< c xbc
+== skip fields long name with space
+$ uniq --skip-fields 1
+< a b
+< c b
+== obsolete -N for fields
+$ uniq -1 -c
+< a x
+< b x
+== no final newline
+$ uniq -c
+< a
+< a
+< b\c
+== no final newline, one line
+$ uniq
+< x\c
+== empty input
+$ uniq -c
+== empty lines
+$ uniq -c
+< 
+< 
+< a
+< 
+== only a newline
+$ uniq -c
+< 
+== NUL bytes in lines
+$ uniq -c
+< a\0b
+< a\0b
+< a\0c
+== NUL bytes after a skip
+$ uniq -s 2 -c
+< a\0b
+< c\0b
+== high bytes
+$ uniq -c
+< \xff\xfe
+< \xff\xfe
+< \xff\xfd
+== zero terminated
+$ uniq -z
+< a\0a\0b\0\c
+== zero terminated with newlines inside
+$ uniq -zc
+< a\x0a\0a\x0a\0b\0\c
+== zero terminated, no last terminator
+$ uniq -z -c
+< a\0a\0b\c
+== lines with NUL are not terminators without -z
+$ uniq -c
+< a\0
+< a\0
+== long lines
+$ uniq -c
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+< 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890129
+== counts of ten and a hundred
+$ uniq -c
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< b
+== input file
+$ uniq -c in.txt
+@ in.txt
+| a
+| a
+| b
+== input file and output file
+$ uniq in.txt out.txt
+@ in.txt
+| a
+| a
+| b
+= out.txt
+== input from stdin dash and output file
+$ uniq - out.txt
+< a
+< a
+= out.txt
+== output file is truncated
+$ uniq in.txt out.txt
+@ in.txt
+| z
+@ out.txt
+| long old content
+| more
+= out.txt
+== output file with counts
+$ uniq -c in.txt out.txt
+@ in.txt
+| a
+| a
+= out.txt
+== output dash is stdout
+$ uniq in.txt -
+@ in.txt
+| a
+| a
+> a
+== missing input file
+$ uniq nope
+? 1
+!
+== missing input file with an output name
+$ uniq nope out.txt
+? 1
+!
+=- out.txt
+== input is a directory
+$ uniq d
+? 1
+!
+@d d
+== output cannot be created
+$ uniq in.txt d
+? 1
+!
+@ in.txt
+| a
+@d d
+== three operands
+$ uniq a b c
+? 1
+!
+@ a
+| x
+== bad number of fields
+$ uniq -f x
+? 1
+!
+< a
+== bad number of chars
+$ uniq -s -1
+? 1
+!
+< a
+== bad number for check
+$ uniq -w 1x
+? 1
+!
+< a
+== a huge skip count is not an error
+$ uniq -s 99999999999999999999999 -c
+< a
+< b
+== unknown option
+$ uniq -Z
+?= 2
+!
+< a
+== unknown long option
+$ uniq --nope
+?= 2
+!
+< a
+== missing option argument
+$ uniq -f
+?= 2
+!
+< a
+== double dash then a file named like an option
+$ uniq -- -c
+@ -c
+| a
+| a
+> a
+== all repeated
+$ uniq -D
+< a
+< a
+< b
+< c
+< c
+< c
+< d
+== all repeated, none
+$ uniq --all-repeated=none
+< a
+< a
+< b
+< c
+< c
+== all repeated, prepend
+$ uniq --all-repeated=prepend
+< a
+< a
+< b
+< c
+< c
+== all repeated, separate
+$ uniq --all-repeated=separate
+< a
+< a
+< b
+< c
+< c
+< d
+< e
+< e
+== all repeated, separate, repeated group last only
+$ uniq --all-repeated=separate
+< b
+< c
+< c
+== all repeated, nothing repeated
+$ uniq --all-repeated=separate
+< a
+< b
+== all repeated with ignore case
+$ uniq -Di
+< a
+< A
+< b
+== all repeated with -d
+$ uniq -D -d
+< a
+< a
+< b
+== all repeated with count is an error
+$ uniq -D -c
+? 1
+!
+< a
+== group
+$ uniq --group
+< a
+< a
+< b
+< c
+< c
+== group prepend
+$ uniq --group=prepend
+< a
+< a
+< b
+== group append
+$ uniq --group=append
+< a
+< a
+< b
+== group both
+$ uniq --group=both
+< a
+< a
+< b
+< c
+== group separate with empty input
+$ uniq --group=both
+== group with ignore case
+$ uniq --group -i
+< a
+< A
+< b
+== group with count is an error
+$ uniq --group -c
+? 1
+!
+< a
+== bad method
+$ uniq --group=sideways
+? 1
+!
+< a
+== all repeated zero terminated
+$ uniq -zD
+< a\0a\0b\0c\0c\0\c
+
+# second pass
+== 2s: option after operand
+$ uniq f -c
+@ f
+| a
+| a
+| b
+| c
+| c
+| c
+== 2s: option after both operands
+$ uniq f out -c
+@ f
+| a
+| a
+| b
+| c
+| c
+| c
+= out
+== 2s: -- then dash file
+$ uniq -c -- -f
+@ -f
+| x
+| x
+== 2s: stdin dash explicit
+$ uniq - -c
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: stdin dash and output file
+$ uniq - out
+< a
+< a
+< b
+< c
+< c
+< c
+= out
+== 2s: output dash is stdout
+$ uniq f -
+@ f
+| a
+| a
+| b
+| c
+| c
+| c
+== 2s: three operands
+$ uniq a b c
+@ a
+| x
+== 2s: missing input
+$ uniq nope
+== 2s: directory input
+$ uniq d
+== 2s: -w 0 all lines equal
+$ uniq -w 0
+< a
+< b
+< c
+== 2s: -w 0 -c
+$ uniq -c -w0
+< a
+< b
+< c
+== 2s: -w 1
+$ uniq -w 1
+< ab
+< ac
+< bd
+< be
+== 2s: -w beyond length
+$ uniq -w 100
+< ab
+< ab
+< ac
+== 2s: -s 1
+$ uniq -s 1
+< xa
+< ya
+< zb
+== 2s: -s beyond length
+$ uniq -s 10
+< a
+< b
+< c
+== 2s: -s 0
+$ uniq -s 0
+< a
+< b
+< b
+== 2s: -f 0
+$ uniq -f 0
+< a
+< b
+< b
+== 2s: -f 1 blanks
+$ uniq -f 1
+< x a
+< y a
+<   z  a
+< w b
+== 2s: -f 2 multiple blanks and tabs
+$ uniq -f 2
+< a\tb  c
+< z  y\tc
+< q r d
+== 2s: -f more than fields
+$ uniq -f 5
+< a b
+< c d
+== 2s: -f 1 -s 1
+$ uniq -f 1 -s 1
+< a xb
+< c yb
+< d zc
+== 2s: -f1 -w2 -s1
+$ uniq -f1 -s1 -w2
+< a xbc
+< c ybd
+< d zcc
+== 2s: -f joined
+$ uniq -f1
+< a b
+< c b
+== 2s: -s joined, -w joined
+$ uniq -s1 -w1
+< xab
+< yac
+< zbb
+== 2s: -f obsolete -1
+$ uniq -1
+< a b
+< c b
+== 2s: -f obsolete -12
+$ uniq -12
+< a b
+< c b
+== 2s: -f invalid
+$ uniq -f x
+< a
+== 2s: -f negative
+$ uniq -f -1
+< a
+== 2s: -s invalid
+$ uniq -s x
+< a
+== 2s: -w invalid
+$ uniq -w x
+< a
+== 2s: -f huge
+$ uniq -f 99999999999999999999999
+< a
+< a
+< b
+== 2s: -s huge
+$ uniq -s 99999999999999999999999
+< a
+< b
+== 2s: -w huge
+$ uniq -w 99999999999999999999999
+< a
+< b
+< b
+== 2s: -f missing arg
+$ uniq -f
+?= 2
+== 2s: unknown option
+$ uniq -x
+?= 2
+== 2s: unknown long
+$ uniq --bogus
+?= 2
+== 2s: -i
+$ uniq -i
+< a
+< A
+< b
+< B
+< b
+== 2s: -ic
+$ uniq -ic
+< a
+< A
+< b
+< B
+< b
+== 2s: -id
+$ uniq -id
+< a
+< A
+< b
+< c
+== 2s: -iu
+$ uniq -iu
+< a
+< A
+< b
+< c
+== 2s: -i high bytes untouched
+$ uniq -i
+< \xe9
+< \xc9
+== 2s: -c
+$ uniq -c
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: -cd
+$ uniq -cd
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: -cu
+$ uniq -cu
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: -d -u together prints nothing
+$ uniq -du
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: -d
+$ uniq -d
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: -u
+$ uniq -u
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: -u all unique
+$ uniq -u
+< a
+< b
+< c
+== 2s: -d none repeated
+$ uniq -d
+< a
+< b
+< c
+== 2s: -c count 10 and 1000
+$ uniq -c
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< a
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+< b
+== 2s: empty input
+$ uniq
+== 2s: empty -c
+$ uniq -c
+== 2s: single empty line
+$ uniq -c
+< 
+== 2s: empty lines run
+$ uniq -c
+< 
+< 
+< 
+< a
+< 
+== 2s: no final newline
+$ uniq
+< a
+< a\c
+== 2s: no final newline differing
+$ uniq
+< a
+< b\c
+== 2s: no final newline -c
+$ uniq -c
+< a
+< a\c
+== 2s: last line same without newline as previous with
+$ uniq -c
+< x
+< x\c
+== 2s: NUL bytes in lines
+$ uniq -c
+< a\0b
+< a\0b
+< a\0c
+== 2s: -z
+$ uniq -z
+< a\0a\0b\0\c
+== 2s: -zc newline in line
+$ uniq -zc
+< a
+< b\0a
+< b\0c\0\c
+== 2s: -z no final NUL
+$ uniq -z
+< a\0a\c
+== 2s: -z -f newline is not a field blank?
+$ uniq -z -f 1
+< a
+< b\0c
+< b\0\c
+== 2s: high bytes
+$ uniq -c
+< \xff
+< \xff
+< \x80
+== 2s: long lines 70000
+$ uniq -c
+< y\*70000;
+< y\*70000;
+< y\*69999;
+== 2s: long lines differing at the end
+$ uniq
+< y\*70000;a
+< y\*70000;b
+== 2s: long line -w 70000
+$ uniq -w 70000
+< y\*70000;a
+< y\*70000;b
+== 2s: non adjacent not merged
+$ uniq
+< a
+< b
+< a
+== 2s: --count --repeated
+$ uniq --count --repeated
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --unique long
+$ uniq --unique
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --ignore-case long
+$ uniq --ignore-case
+< a
+< A
+== 2s: --skip-fields=1 --skip-chars=1 --check-chars=1
+$ uniq --skip-fields=1 --skip-chars=1 --check-chars=1
+< a xb
+< c xc
+< d yb
+== 2s: --zero-terminated
+$ uniq --zero-terminated
+< a\0a\0\c
+== 2s: -D
+$ uniq -D
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --all-repeated=prepend
+$ uniq --all-repeated=prepend
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --group
+$ uniq --group
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --group=both
+$ uniq --group=both
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --group=append
+$ uniq --group=append
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --group=prepend
+$ uniq --group=prepend
+< a
+< a
+< b
+< c
+< c
+< c
+== 2s: --group empty input
+$ uniq --group=both
+== 2s: -D empty
+$ uniq -D
+== 2s: --group=bogus
+$ uniq --group=bogus
+< a
+== 2s: -D -i
+$ uniq -Di
+< a
+< A
+< b
+== 2s: --group -i -w
+$ uniq --group -i -w1
+< ab
+< Ac
+< bd
+== 2s: output file empty input
+$ uniq - out
+= out
+== 2s: output file in missing dir
+$ uniq - nodir/out
+< a
+== 2s: output replaces existing
+$ uniq f out
+@ f
+| a
+| a
+@ out
+| old
+| old
+| old
+= out
+== 2s: -c with output file
+$ uniq -c f out
+@ f
+| a
+| a
+| b
+| c
+| c
+| c
+= out
+== 2s: -u -z
+$ uniq -uz
+< a\0a\0b\0\c
+== 2s: -dz -c
+$ uniq -dzc
+< a\0a\0b\0\c
+== 2s: --group with -d
+$ uniq --group -d
+< a
+< a
+== 2s: --group with -u
+$ uniq --group -u
+< a
+< a
+== 2s: --group with -D
+$ uniq --group -D
+< a
+< a
+== 2s: --group with -c
+$ uniq --group -c
+< a
+< a

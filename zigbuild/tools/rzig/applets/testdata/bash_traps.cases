@@ -1,0 +1,297 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# traps ERR, DEBUG, RETURN, BASH_COMMAND, $_ and LINENO (bash 5.3 is the reference; every case also runs under the name sh)
+
+== ERR: which failures run it
+$ bash t.sh
+@ t.sh
+| trap 'echo "E line=$LINENO st=$?"' ERR
+| false
+| echo a
+| if false; then :; fi
+| false && true
+| ! false
+| true && false
+| echo b
+| false || false
+| { false; }
+| ( false )
+| echo end
+> E line=2 st=1
+> a
+> E line=7 st=1
+> b
+> E line=9 st=1
+> E line=10 st=1
+> E line=11 st=1
+> end
+
+== ERR: functions, subshells and substitutions without -E
+$ bash t.sh
+@ t.sh
+| trap 'echo E' ERR
+| f() { false; echo in-f; }
+| f
+| echo after-f
+| (false)
+| echo after-sub
+| x=$(false)
+| echo after-cs
+| y=$(echo a; false)
+| echo "$y"
+> in-f
+> after-f
+> E
+> after-sub
+> E
+> after-cs
+> E
+> a
+
+== ERR: a trap set inside a function applies there and stays after it
+$ bash t.sh
+@ t.sh
+| f() { trap 'echo in-f-err' ERR; false; echo after; }
+| f
+| false
+| echo outer
+| trap - ERR
+| false
+| echo reset
+| g() { trap 'echo DBG' DEBUG; echo in-g; }
+| g
+| echo outside
+> in-f-err
+> after
+> in-f-err
+> outer
+> reset
+> DBG
+> in-g
+> DBG
+> outside
+
+== ERR: compound commands report their inner failures once
+$ bash t.sh
+@ t.sh
+| trap 'echo E' ERR
+| if true; then false; fi
+| echo x
+| for i in 1 2; do false; done
+| echo y
+| while true; do false; break; done
+| [[ a == b ]]
+| (( 0 ))
+| case x in x) false;; esac
+| echo z
+> E
+> x
+> E
+> E
+> y
+> E
+> E
+> E
+> E
+> z
+
+== ERR: pipelines
+$ bash t.sh
+@ t.sh
+| trap 'echo E' ERR
+| false | true
+| echo a
+| true | false
+| echo b
+| set -o pipefail
+| false | true
+| echo c
+> a
+> E
+> b
+> E
+> c
+
+== ERR: set and reset, ignoring, trap -p
+$ bash t.sh
+@ t.sh
+| trap 'echo first' ERR; false
+| trap 'echo second' ERR; false
+| trap '' ERR; false
+| echo ignored
+| trap - ERR; false
+| echo reset
+| trap 'echo again' ERR; trap -p ERR
+| trap 'echo x' ERR; trap 0 ERR 2>/dev/null; false; echo done
+> first
+> second
+> ignored
+> reset
+> trap -- 'echo again' ERR
+> done
+
+== ERR: the trap changes nothing of $? and exit status
+$ bash t.sh
+@ t.sh
+| trap 'echo "in trap $?"; (exit 7)' ERR
+| false
+| echo "after: $?"
+| f() { return 4; }
+| f
+| echo "after f: $?"
+> in trap 1
+> after: 1
+> in trap 4
+> after f: 4
+
+== ERR: exit in the trap
+$ bash t.sh
+@ t.sh
+| trap 'echo bye; exit 9' ERR
+| echo a
+| false
+| echo notreached
+> a
+> bye
+? 9
+
+== DEBUG: LINENO and the status
+$ bash t.sh
+@ t.sh
+| trap 'echo "D line $LINENO st=$?"' DEBUG
+| false
+|
+| true
+| echo x
+> D line 2 st=0
+> D line 4 st=1
+> D line 5 st=0
+> x
+
+== trap -p and the trap command
+$ bash t.sh
+@ t.sh
+| trap -p
+| trap 'a' EXIT; trap 'b' ERR; trap 'c' DEBUG; trap 'd' RETURN; trap 'e' INT; trap 'f' HUP; trap '' TERM
+| trap -p
+| echo ---
+| trap -p INT EXIT ERR
+| echo ---
+| trap -p
+| trap - INT; trap -p INT; trap -p
+| trap 'x y' SIGUSR1 USR2
+| trap -p SIGUSR1 USR2
+| trap "echo 'quoted'" EXIT; trap -p EXIT
+> trap -- 'a' EXIT
+> trap -- 'f' SIGHUP
+> trap -- 'e' SIGINT
+> trap -- '' SIGTERM
+> trap -- 'c' DEBUG
+> trap -- 'b' ERR
+> trap -- 'd' RETURN
+> ---
+> trap -- 'e' SIGINT
+> trap -- 'a' EXIT
+> trap -- 'b' ERR
+> ---
+> trap -- 'a' EXIT
+> trap -- 'f' SIGHUP
+> trap -- 'e' SIGINT
+> trap -- '' SIGTERM
+> trap -- 'c' DEBUG
+> trap -- 'b' ERR
+> trap -- 'd' RETURN
+> trap -- 'a' EXIT
+> trap -- 'f' SIGHUP
+> trap -- '' SIGTERM
+> trap -- 'c' DEBUG
+> trap -- 'b' ERR
+> trap -- 'd' RETURN
+> trap -- 'x y' SIGUSR1
+> trap -- 'x y' SIGUSR2
+> trap -- 'echo '\\''quoted'\\''' EXIT
+> quoted
+!
+
+== trap: errors
+$ bash t.sh
+@ t.sh
+| trap 'x' NOSUCH; echo "st=$?"
+| trap -p NOSUCH; echo "st=$?"
+| trap -x 2>/dev/null; echo "st=$?"
+| trap 'x' 99; echo "st=$?"
+| trap -- 'y' INT; trap -p INT
+> st=1
+> st=1
+> st=2
+> st=1
+> trap -- 'y' SIGINT
+!
+
+== DEBUG: before each command, in order
+$ bash t.sh
+@ t.sh
+| trap 'echo D' DEBUG
+| echo a
+| x=1
+| echo b | cat
+| for i in 1 2; do echo $i; done
+| [[ 1 == 1 ]]
+| (( 1 ))
+| if true; then echo t; fi
+| case a in a) echo c;; esac
+> D
+> a
+> D
+> D
+> D
+> b
+> D
+> D
+> 1
+> D
+> D
+> 2
+> D
+> D
+> D
+> D
+> t
+> D
+> D
+> c
+
+== DEBUG: functions without and with set -T
+$ bash t.sh
+@ t.sh
+| trap 'echo D' DEBUG
+| f() { echo in-f; }
+| f
+| set -T
+| f
+| trap - DEBUG
+> D
+> in-f
+> D
+> D
+> D
+> D
+> in-f
+> D
+
+== RETURN: after a function with set -T and after a sourced file
+$ bash t.sh
+@ t.sh
+| trap 'echo "R st=$?"' RETURN
+| f() { echo in-f; return 3; }
+| f
+| set -T
+| f
+| echo 'echo in-src; return 4' > s.sh
+| set +T
+| . ./s.sh; echo "st=$?"
+> in-f
+> in-f
+> R st=0
+> in-src
+> R st=0
+> st=4

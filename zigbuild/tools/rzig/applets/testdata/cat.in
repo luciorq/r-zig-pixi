@@ -1,0 +1,35 @@
+# reference: host
+== one file
+$ cat a.txt
+@ a.txt
+| one
+| two
+== two files and stdin between them
+$ cat a.txt - b.txt
+< mid
+@ a.txt
+| a
+@ b.txt
+| b\c
+== no operand is stdin
+$ cat
+< x\ty
+< \x00z
+== a missing file: message, the rest still written, status 1
+$ cat a.txt nope b.txt
+@ a.txt
+| a
+@ b.txt
+| b
+== a directory
+$ cat d
+@d d
+== -u is accepted
+$ cat -u a.txt
+@ a.txt
+| a
+== an unknown option: r-zig's own status, 2
+$ cat -Z a.txt
+?= 2
+@ a.txt
+| a

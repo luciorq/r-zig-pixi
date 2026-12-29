@@ -1,0 +1,272 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== x7-u1: cat sort uniq
+$ sh t.sh a b
+@ t.sh
+| printf 'b\\na\\nb\\nc\\nb\\na\\n' > f; cat f | sort | uniq -c | sort -rn | head -3
+>       3 b
+>       2 a
+>       1 c
+
+== x7-u2: for f in * with applets
+$ sh t.sh a b
+@ t.sh
+| mkdir d; touch d/a d/b d/c; for f in d/*; do echo "$(basename $f) $(dirname $f)"; done
+> a d
+> b d
+> c d
+
+== x7-u3: while read with cut
+$ sh t.sh a b
+@ t.sh
+| printf 'a:b:c\\nd:e:f\\n' > f; while IFS=: read x y z; do echo "$z$y$x"; done < f; cut -d: -f2 f; cut -c1-3 f
+> cba
+> fed
+> b
+> e
+> a:b
+> d:e
+
+== x7-u5: printf into read into case
+$ sh t.sh a b
+@ t.sh
+| printf 'yes\\n' | { read ans; case $ans in y*) echo affirm;; *) echo neg;; esac; }
+> affirm
+
+== x7-u6: mkdir -p cp -r mv rm
+$ sh t.sh a b
+@ t.sh
+| mkdir -p a/b/c; echo x > a/f; cp -r a z; mv z y; ls y; ls y/b; rm -rf a y; ls; echo $?
+> b
+> f
+> c
+> t.sh
+> 0
+
+== x7-u8: seq in for
+$ sh t.sh a b
+@ t.sh
+| for i in $(seq 1 5); do printf '%s,' $i; done; echo; seq 3 | tr '\\n' ' '; echo
+> 1,2,3,4,5,
+> 1 2 3 
+
+== x7-u9: head tail
+$ sh t.sh a b
+@ t.sh
+| seq 1 10 | head -n 3; seq 1 10 | tail -n 2; seq 1 10 | tail -n +9; seq 5 | head -n -2
+> 1
+> 2
+> 3
+> 9
+> 10
+> 9
+> 10
+> 1
+> 2
+> 3
+
+== x7-u10: wc counts
+$ sh t.sh a b
+@ t.sh
+| printf 'a b\\nc\\n' | wc -l; printf 'a b\\nc\\n' | wc -w; printf 'a b\\nc\\n' | wc -c; printf 'a b\\n' | wc
+> 2
+> 3
+> 6
+>       1       2       4
+
+== x7-u11: tr classes
+$ sh t.sh a b
+@ t.sh
+| echo Hello World | tr 'a-z' 'A-Z'; echo hello | tr -d l; echo aabb | tr -s ab; echo abc | tr '[:lower:]' '[:upper:]'
+> HELLO WORLD
+> heo
+> ab
+> ABC
+
+== x7-u12: sort options
+$ sh t.sh a b
+@ t.sh
+| printf '10\\n9\\n2\\n' | sort -n; printf '10\\n9\\n2\\n' | sort; printf 'b\\na\\n' | sort -r; printf 'b a\\nc a\\n' | sort -k2,2 -k1,1r
+> 2
+> 9
+> 10
+> 10
+> 2
+> 9
+> b
+> a
+> c a
+> b a
+
+== x7-u13: uniq -d -u
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\na\\nb\\n' | uniq -d; printf 'a\\na\\nb\\n' | uniq -u; printf 'a\\na\\nb\\n' | uniq
+> a
+> b
+> a
+> b
+
+== x7-u14: basename dirname suffix
+$ sh t.sh a b
+@ t.sh
+| basename /a/b/c.txt .txt; dirname /a/b/c.txt; basename /; dirname a; dirname /a; basename a/b/
+> c
+> /a/b
+> /
+> .
+> /
+> b
+
+== x7-u15: touch chmod test
+$ sh t.sh a b
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+@ t.sh
+| touch f; chmod u+x f; [ -x f ] && echo x; chmod 644 f; [ -x f ] || echo nox
+> x
+> nox
+
+== x7-u17: printenv
+$ sh t.sh a b
+@ t.sh
+| A=1 printenv A; export B=2; printenv B; printenv NOPE; echo st=$?
+> 1
+> 2
+> st=1
+
+== x7-u19: tee append
+$ sh t.sh a b
+@ t.sh
+| echo a | tee f >/dev/null; echo b | tee -a f >/dev/null; cat f
+> a
+> b
+
+== x7-u23: rm nonexist
+$ sh t.sh a b
+@ t.sh
+| rm nonex; echo st=$?; rm -f nonex; echo st=$?
+> st=1
+> st=0
+!
+
+== x7-u24: mkdir fail
+$ sh t.sh a b
+@ t.sh
+| mkdir a; mkdir a; echo st=$?; mkdir -p a; echo st=$?
+> st=1
+> st=0
+!
+
+== x7-u25: cat multiple
+$ sh t.sh a b
+@ t.sh
+| echo a > a; echo b > b; cat a b; cat a - b < a; cat nonex a; echo st=$?
+> a
+> b
+> a
+> a
+> b
+> a
+> st=1
+!
+
+== x7-u26: cat stdin dash
+$ sh t.sh a b
+@ t.sh
+| echo in | cat -; echo in | cat - a
+> in
+> in
+? 1
+!
+
+== x7-u27: pipe into while with applet
+$ sh t.sh a b
+@ t.sh
+| printf '1\\n2\\n3\\n' | while read n; do echo $((n*2)); done | tr '\\n' ' '; echo
+> 2 4 6 
+
+== x7-u28: cmd subst of applets
+$ sh t.sh a b
+@ t.sh
+| n=$(printf 'a\\nb\\nc\\n' | wc -l); echo $n; f=$(ls | head -1); echo "[$f]"
+> 3
+> [t.sh]
+
+== x7-u29: tail -f absent / options errors
+$ sh t.sh a b
+@ t.sh
+| head -z 2>/dev/null; echo st=$?
+> st=0
+
+== x7-u31: test -f then rm
+$ sh t.sh a b
+@ t.sh
+| touch f; [ -f f ] && rm f; ls | wc -l
+> 1
+
+== x7-u32: cp -r dir/.
+$ sh t.sh a b
+@ t.sh
+| mkdir -p s/t; echo a > s/t/f; mkdir o; cp -r s/. o; ls o/t
+> f
+
+== x7-u33: mv multiple to dir
+$ sh t.sh a b
+@ t.sh
+| touch a b; mkdir d; mv a b d; ls d
+> a
+> b
+
+== x7-u34: ls with dirs
+$ sh t.sh a b
+@ t.sh
+| mkdir d; touch d/x; ls d; ls -d d; ls d/; cd d; ls
+> x
+> d
+> x
+> x
+
+== x7-u35: cut fields
+$ sh t.sh a b
+@ t.sh
+| echo 'a b c' | cut -d' ' -f1,3; echo 'abc' | cut -c2; echo 'a:b' | cut -d: -f2-
+> a c
+> b
+> b
+
+== x7-u36: expr-free arithmetic idiom
+$ sh t.sh a b
+@ t.sh
+| n=5; n=$((n+1)); [ $n -eq 6 ] && echo six
+> six
+
+== x7-u37: sort -u
+$ sh t.sh a b
+@ t.sh
+| printf 'b\\na\\nb\\n' | sort -u; printf 'b\\na\\nb\\n' | sort | uniq
+> a
+> b
+> a
+> b
+
+== x7-u38: wc -l < file with spaces
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; echo "$(wc -l < f)" | tr -d ' '
+> 2
+
+== x7-u58: here-doc to sh
+$ sh t.sh a b
+@ t.sh
+| sh <<E
+| echo in sub
+| E
+> in sub
+
+== x7-u59: here-doc script to sh with args
+$ sh t.sh a b
+@ t.sh
+| sh -s a b <<E
+| echo $# \\$1
+| E
+> 2 a

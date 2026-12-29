@@ -1941,7 +1941,7 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
         // conda-forge zig's MinGW does not give an x86_64 link: the
         // shim rzig gives packages' links (register M-3, b18-shim)
         if (ctx.t.cpu == .x86_64) m.addObject(b.addObject(.{ .name = "setjmp_shim", .root_module = b.createModule(.{
-            .root_source_file = b.path("zigbuild/vendor/zig-toolchain-core/src/shim/setjmp.zig"),
+            .root_source_file = b.dependency("zig_toolchain_core", .{}).path("src/shim/setjmp.zig"),
             .target = m.resolved_target,
             .optimize = .ReleaseSmall,
         }) }));
@@ -3143,10 +3143,11 @@ fn zigLibsTriple(t: *const targets.Target) []const u8 {
 /// R CMD's own tools on linux and macOS, under R_HOME: reduced or
 /// r-zig-specific programs that R CMD's processes find first on PATH
 /// (etc/Rcmd_environ, environ.zig) and plain R sessions do not
-/// (wave 18 decision D2 b): rzig as patch, and the build-tools group's
-/// pkgconf as pkgconf and pkg-config, which the toolchain build compiles
-/// and installs beside it (zigbuild/toolchain/pkgconf.zig; wave 19 G12,
-/// W18-MS-D5 a).
+/// (wave 18 decision D2 b): rzig as patch and as curl (curl_applet.zig,
+/// no-downloads ND-D10), and the build-tools group's pkgconf as pkgconf
+/// and pkg-config, which the toolchain build compiles and installs
+/// beside them (zigbuild/toolchain/pkgconf.zig; wave 19 G12, W18-MS-D5
+/// a).
 const rcmd_tools_dir = "bin/toolchain/rcmd";
 
 fn installRzig(ctx: *const Ctx) *std.Build.Step {
@@ -3157,9 +3158,10 @@ fn installRzig(ctx: *const Ctx) *std.Build.Step {
     // (Windows: also the binutils, rzig's own names, binutils.zig;
     // feat-win-zig-binutils, which Makeconf.win's $(BINPREF) names and
     // CMake finds beside gcc.exe), and on linux and macOS rzig as patch
-    // (patch_applet.zig, wave 18 G7) in rcmd_tools_dir, R CMD's own tools,
-    // which etc/Rcmd_environ puts first on its PATH and no plain session
-    // has (decision D2 b); Windows keeps busybox's patch
+    // (patch_applet.zig, wave 18 G7) and as curl (curl_applet.zig,
+    // ND-D10) in rcmd_tools_dir, R CMD's own tools, which etc/Rcmd_environ
+    // puts first on its PATH and no plain session has (decision D2 b);
+    // Windows keeps busybox's patch and has no rzig as curl
     const os: kit.Os = switch (ctx.t.os) {
         .linux => .linux,
         .macos => .macos,
@@ -5639,8 +5641,14 @@ const makeconf_tar =
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
 /// wave 17 needs libpng-config: CRAN png's Makevars calls it, and
 /// zig-libpng ships none): R_HOME/share/zig-config/<name>-config, one
-/// script (config_shim) under each name, on R CMD's PATH after
-/// everything else (etc/Rcmd_environ), so a real one on PATH wins.
+/// script (config_shim) under each name, on R CMD's PATH right after
+/// zig-libs' bin (etc/Rcmd_environ), so zig-libs' library wins over a
+/// host's <name>-config (macOS ships /usr/bin/xml2-config, whose SDK
+/// libxml2 sent xml2's configure to autobrew's prebuilt download and
+/// linked igraph to the system's; just-works, build 20). A module that
+/// zig-libs does not have falls through to the next <name>-config on
+/// PATH, so a host's GDAL still serves a package when no zig-gdal is in
+/// reach, as before.
 const config_shims = [_][]const u8{ "libpng", "gdal", "geos", "xml2", "freetype" };
 
 /// A <name>-config that answers from pkg-config over zig-libs' .pc files
@@ -5663,7 +5671,17 @@ const config_shim =
     \\n=${0##*/}; n=${n%-config}
     \\case "$n" in xml2) m=libxml-2.0 ;; freetype) m=freetype2 ;; *) m=$n ;; esac
     \\pc=${PKG_CONFIG:-pkg-config}
-    \\if ! $pc --exists "$m"; then echo "$n-config: pkg-config finds no $m (PKG_CONFIG_PATH: ${PKG_CONFIG_PATH-unset})" >&2; exit 1; fi
+    \\if ! $pc --exists "$m"; then
+    \\  # not in zig-libs: the next $n-config on PATH that is not an r-zig
+    \\  # shim (this one, or another R's share/zig-config: two would run
+    \\  # each other for ever)
+    \\  IFS=:; for d in $PATH; do
+    \\    test -n "$d" && test -x "$d/$n-config" || continue
+    \\    grep -q '^# r-zig: <name>-config from pkg-config' "$d/$n-config" 2>/dev/null && continue
+    \\    unset IFS; exec "$d/$n-config" "$@"
+    \\  done; unset IFS
+    \\  echo "$n-config: pkg-config finds no $m (PKG_CONFIG_PATH: ${PKG_CONFIG_PATH-unset}), and PATH has no other $n-config" >&2; exit 1
+    \\fi
     \\test $# -gt 0 || set -- --help
     \\out=
     \\for a in "$@"; do

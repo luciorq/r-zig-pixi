@@ -1,0 +1,63 @@
+
+== -n twice with one operand
+# hand: uutils refuses an option given twice; GNU takes it as once
+$ readlink -n -n lf
+@ d/file
+@l lf -> d/file
+> d/file\c
+
+== several, one not a link: status 1, the others still printed
+# hand: uutils stops at the first failure; GNU goes on with the rest
+$ readlink lnk d lf
+@ d/file
+@l lnk -> d
+@l lf -> d/file
+> d
+> d/file
+? 1
+
+== second pass: -f on the empty operand fails
+# hand: gnulib answers ENOENT for an empty name in every mode; uutils prints the directory
+$ readlink -f ''
+? 1
+
+== -e on the empty operand fails
+# hand: as above
+$ readlink -e ''
+? 1
+
+== -m on the empty operand fails
+# hand: as above
+$ readlink -m ''
+? 1
+
+== several operands: all links are printed, status 1 for a plain file
+# hand: GNU goes on after a failure; uutils stops at the first
+$ readlink lf f lg
+@ f
+@l lf -> f
+@l lg -> g
+> f
+> g
+? 1
+
+== several operands, -q
+# hand: as above
+$ readlink -q lf f lg
+@ f
+@l lf -> f
+@l lg -> g
+> f
+> g
+? 1
+
+== several operands, -v: the failing one speaks
+# hand: as above
+$ readlink -v lf f lg
+@ f
+@l lf -> f
+@l lg -> g
+> f
+> g
+? 1
+!

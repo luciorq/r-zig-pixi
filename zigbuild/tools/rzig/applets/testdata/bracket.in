@@ -1,0 +1,339 @@
+# reference: host
+== empty expression
+$ [ ]
+== empty string
+$ [ '' ]
+== a string
+$ [ a ]
+== -n
+$ [ -n ]
+== -n of a string
+$ [ -n a ]
+== -z of empty
+$ [ -z '' ]
+== equal strings
+$ [ a = a ]
+== different strings
+$ [ a = b ]
+== a file test
+$ [ -f f ]
+@ f
+| x
+== a missing file
+$ [ -f nope ]
+== a directory
+$ [ -d d ]
+@d d
+== integers
+$ [ 3 -gt 2 ]
+== integers false
+$ [ 3 -lt 2 ]
+== a bad integer
+$ [ a -gt 2 ]
+?= 2
+== ! of a string
+$ [ ! a ]
+== ! of an empty string
+$ [ ! '' ]
+== -a
+$ [ a -a b ]
+== -o
+$ [ '' -o b ]
+== a longer expression
+$ [ 1 -eq 1 -a 2 -eq 2 -o 3 -eq 4 ]
+== parentheses
+$ [ '(' 1 -eq 1 ')' ]
+== parentheses in a longer test
+$ [ '(' 1 -eq 2 -o 2 -eq 2 ')' -a 3 -eq 3 ]
+== the closing bracket is missing
+$ [ a = a
+?= 2
+== no closing bracket, one argument
+$ [ a
+?= 2
+== only the open bracket
+$ [
+?= 2
+== the closing bracket is not last
+$ [ a ] b
+?= 2
+== a closing bracket inside is a string
+$ [ ] = ] ]
+== a closing bracket as the only operand
+$ [ ] ]
+== ! ] ]
+$ [ ! ] ]
+== -e on the bracket
+$ [ -e ] ]
+== -n and a bracket string
+$ [ -n ] ]
+== a comparison with a bracket
+$ [ a = ] ]
+== two arguments not an operator
+$ [ a b ]
+?= 2
+== -t
+$ [ -t 0 ]
+== the same file
+$ [ f -ef f ]
+@ f
+| x
+== -nt missing
+$ [ f -nt nope ]
+@ f
+| x
+== -L
+$ [ -L l ]
+@ f
+| x
+@l l -> f
+== -s
+$ [ -s f ]
+@ f
+| x
+== -x
+$ [ -x f ]
+~ unix -- on Windows a file is executable by a PATHEXT extension or a #! line, not by a mode (Windows test in test.zig)
+@x f
+| x
+== -r
+$ [ -r f ]
+@ f
+| x
+== -w
+$ [ -w f ]
+# second pass
+@ f
+| x
+== [ ]-less closing: empty brackets
+$ [ ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a string alone
+$ [ a ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== an empty string
+$ [ '' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -f on a file
+$ [ -f f ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -f on a missing file
+$ [ -f nope ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a comparison
+$ [ a = a ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a failing comparison
+$ [ a = b ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a comparison with == 
+$ [ a == a ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== not equal
+$ [ a != b ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== an integer test
+$ [ 3 -gt 2 ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -a joins
+$ [ -f f -a -d d ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -o joins
+$ [ -f nope -o -d d ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== parentheses (2)
+$ [ '(' a = a ')' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== negation
+$ [ ! -e nope ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== missing closing bracket
+$ [ a = a
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== missing closing bracket on an empty command
+$ [
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a bracket inside
+$ [ ']' = ']' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== only a closing bracket
+$ [ ']' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== ! alone
+$ [ ! ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -n alone
+$ [ -n ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a double closing bracket is the string ]
+$ [ ']' ']' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== three words
+$ [ a b c ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== an empty string and ]
+$ [ '' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -z of an empty string
+$ [ -z '' ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -z of a string
+$ [ -z a ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== a bad integer (2)
+$ [ a -eq 1 ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -d on a directory
+$ [ -d d ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -L on a link
+$ [ -L lf ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere
+== -s on a file with content
+$ [ -s g ]
+@ f
+@ g
+| hi
+@d d
+@l lf -> f
+@l dead -> nowhere

@@ -1,0 +1,30 @@
+# hand: -r and --regex (a regular expression as separator) are not supported: exit status 2 with a message and no output, where the reference tool reverses by the expression
+
+== -r is not supported
+$ tac -r -s x a
+@ a
+| axb\c
+? 2
+!
+
+== --regex is not supported
+$ tac --regex a
+@ a
+| a
+? 2
+!
+
+== -rs joined is not supported
+$ tac -rs 'a*' a
+@ a
+| aab
+? 2
+!
+
+== -s takes a following -- as its argument
+# hand: as getopt does; the reference tool (uutils) takes the -- as the end of the options and then fails
+$ tac -s -- a
+@ a
+| 1--2--3
+> 3
+> 2--1--\c

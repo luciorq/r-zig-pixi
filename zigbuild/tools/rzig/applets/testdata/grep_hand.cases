@@ -1,0 +1,442 @@
+# hand: cases whose expectation the host cannot give. GNU grep walks a directory in the
+# file system's order, which differs from machine to machine, and r-zig's rule 4 makes -T
+# an error (status 2) where GNU grep has it; so these are written by hand, with
+# the entries of a directory in the order of their names. The cases named spNNN are second
+# pass recursion cases from the host with their lines sorted by name; an invalid argument of
+# -d or --color is status 2 here (GNU gives 1 for -d and prints its help with 0 for --color).
+
+== -T is not supported
+$ grep -T a
+? 2
+!
+< a
+
+== --color with a bad argument
+$ grep --color=bogus o
+? 2
+!
+< o
+
+== -r skips symbolic links met on the way
+$ grep -r hello d
+@ d/a.txt
+| hello
+@l d/lnk -> a.txt
+@l d/lnkdir -> sub
+@ d/sub/b.c
+| hello
+> d/a.txt:hello
+> d/sub/b.c:hello
+
+== -R follows them
+$ grep -R hello d
+@ d/a.txt
+| hello
+@l d/lnk -> a.txt
+> d/a.txt:hello
+> d/lnk:hello
+
+== -R follows a directory link
+$ grep -R hello d
+@l d/lnkdir -> sub
+@ d/sub/b.c
+| hello
+> d/lnkdir/b.c:hello
+> d/sub/b.c:hello
+
+== --exclude then --include: the last that matches decides
+$ grep -r --exclude='a*' --include='*.txt' hello d
+@ d/a.txt
+| hello
+@ d/b.c
+| hello
+> d/a.txt:hello
+> d/b.c:hello
+
+== --exclude then an include that matches nothing
+$ grep -r --exclude='zzz' --include='*.c' hello d
+@ d/a.txt
+| hello
+@ d/b.c
+| hello
+> d/a.txt:hello
+> d/b.c:hello
+
+== -r visits a directory's entries in name order, files and directories mixed
+$ grep -r x d
+@ d/b
+| x
+@ d/a/z
+| x
+@ d/c
+| x
+> d/a/z:x
+> d/b:x
+> d/c:x
+
+== --include with a directory below and a file beside
+$ grep -rl x d
+@ d/s/f.txt
+| x
+@ d/g.txt
+| x
+> d/g.txt
+> d/s/f.txt
+
+== fgrep conflicts with -E
+$ fgrep -E a
+? 2
+!
+< a
+
+== egrep conflicts with -F
+$ egrep -F a
+? 2
+!
+< a
+
+
+== sp366: grep -d recurse -l foo d
+$ grep -d recurse -l foo d
+@ d/a
+| foo
+> d/a
+
+== sp374: grep --exclude-from=ex -r -l foo d
+$ grep --exclude-from=ex -r -l foo d
+@ ex
+| *.h
+@ d/a.c
+| foo
+@ d/b.h
+| foo
+> d/a.c
+
+== sp496: grep -h -r foo d
+$ grep -h -r foo d
+@ d/a
+| foo
+> foo
+
+== sp596: grep --exclude-dir=a -r x .
+$ grep --exclude-dir=a -r x .
+@ a/f
+| x
+@ b/f
+| x
+> ./b/f:x
+
+
+== -d with a bad word
+$ grep -d bogus foo
+? 2
+!
+< foo
+
+== --color with a bad word
+$ grep --color=bad foo
+? 2
+!
+< foo
+
+== -d bogus on a file
+$ grep -d bogus foo d
+? 2
+!
+@d d
+
+== sp344: grep -rc foo d
+$ grep -rc foo d
+@ d/a
+| foo
+@ d/b
+| x
+@ d/s/c
+| foo
+| foo
+> d/a:1
+> d/b:0
+> d/s/c:2
+
+== sp345: grep -rl foo d
+$ grep -rl foo d
+@ d/a
+| foo
+@ d/b
+| x
+@ d/s/c
+| foo
+| foo
+> d/a
+> d/s/c
+
+== sp346: grep -rL foo d
+$ grep -rL foo d
+@ d/a
+| foo
+@ d/b
+| x
+@ d/s/c
+| foo
+| foo
+> d/b
+
+== sp347: grep -rn foo d
+$ grep -rn foo d
+@ d/a
+| foo
+@ d/b
+| x
+@ d/s/c
+| a
+| foo
+> d/a:1:foo
+> d/s/c:2:foo
+
+== sp348: grep -rh foo d
+$ grep -rh foo d
+@ d/a
+| foo
+@ d/s/c
+| a
+| foo
+> foo
+> foo
+
+== sp349: grep -r foo d/a
+$ grep -r foo d/a
+@ d/a
+| foo
+> foo
+
+== sp350: grep -r foo d e
+$ grep -r foo d e
+@ d/a
+| foo
+@ e/b
+| foo
+> d/a:foo
+> e/b:foo
+
+== sp351: grep -r --include='*.c' -l foo d
+$ grep -r --include='*.c' -l foo d
+@ d/a.c
+| foo
+@ d/b.h
+| foo
+@ d/s/c.c
+| foo
+> d/a.c
+> d/s/c.c
+
+== sp352: grep -r --include=*.c --include=*.h -l foo d
+$ grep -r --include=*.c --include=*.h -l foo d
+@ d/a.c
+| foo
+@ d/b.h
+| foo
+@ d/s/c.txt
+| foo
+> d/a.c
+> d/b.h
+
+== sp353: grep -r --exclude='*.h' -l foo d
+$ grep -r --exclude='*.h' -l foo d
+@ d/a.c
+| foo
+@ d/b.h
+| foo
+> d/a.c
+
+== sp354: grep -r --exclude-dir=s -l foo d
+$ grep -r --exclude-dir=s -l foo d
+@ d/a.c
+| foo
+@ d/s/c.c
+| foo
+> d/a.c
+
+== sp355: grep -r --exclude-dir='s*' -l foo d
+$ grep -r --exclude-dir='s*' -l foo d
+@ d/a.c
+| foo
+@ d/s/c.c
+| foo
+@ d/sub/d.c
+| foo
+> d/a.c
+
+== sp356: grep -r --exclude-dir=d -l foo d
+$ grep -r --exclude-dir=d -l foo d
+@ d/a.c
+| foo
+? 1
+
+
+== sp357: grep -r --exclude-dir=d -l foo .
+$ grep -r --exclude-dir=d -l foo .
+@ d/a.c
+| foo
+@ b
+| foo
+> ./b
+
+== sp358: grep -r -l foo .
+$ grep -r -l foo .
+@ d/a.c
+| foo
+@ b
+| foo
+> ./b
+> ./d/a.c
+
+== sp359: grep -rl foo
+$ grep -rl foo
+@ d/a.c
+| foo
+@ b
+| foo
+> b
+> d/a.c
+
+== sp360: grep -rH foo
+$ grep -rH foo
+@ b
+| foo
+> b:foo
+
+== sp361: grep -r foo nonexist
+$ grep -r foo nonexist
+@ b
+| foo
+? 2
+!
+
+
+== sp370: grep -r foo d
+$ grep -r foo d
+@ d/a
+| foo\0
+@ d/b
+| foo
+> d/b:foo
+!
+
+== sp371: grep -ra foo d
+$ grep -ra foo d
+@ d/a
+| foo\0x
+> d/a:foo\0x
+
+== sp372: grep -rI foo d
+$ grep -rI foo d
+@ d/a
+| foo\0x
+@ d/b
+| foo
+> d/b:foo
+
+== sp373: grep -rc foo d
+$ grep -rc foo d
+@ d/a
+| foo\0x
+@ d/b
+| foo
+> d/a:1
+> d/b:1
+
+== sp497: grep -r -l foo ./d
+$ grep -r -l foo ./d
+@ d/a
+| foo
+> ./d/a
+
+== sp498: grep -r -l foo d/
+$ grep -r -l foo d/
+@ d/a
+| foo
+> d/a
+
+== sp499: grep -r -l foo d//
+$ grep -r -l foo d//
+@ d/a
+| foo
+> d/a
+
+== sp500: grep -rn --include='*.R' 'library(' pkg
+$ grep -rn --include='*.R' 'library(' pkg
+@ pkg/R/a.R
+| x
+| library(foo)
+@ pkg/R/b.r
+| library(x)
+@ pkg/man/a.Rd
+| library(
+> pkg/R/a.R:2:library(foo)
+
+== sp501: grep -rE --exclude-dir='.git' -l 'a|b' .
+$ grep -rE --exclude-dir='.git' -l 'a|b' .
+@ .git/x
+| a
+@ y
+| b
+@ .hid
+| a
+> ./.hid
+> ./y
+
+== sp502: grep -r foo .hid
+$ grep -r foo .hid
+@ .hid/x
+| foo
+> .hid/x:foo
+
+== sp598: grep -r --include=*.txt x .
+$ grep -r --include=*.txt x .
+@ f.txt
+| x
+@ g.log
+| x
+@ s/h.txt
+| x
+> ./f.txt:x
+> ./s/h.txt:x
+
+== sp599: grep -r x d
+$ grep -r x d
+@ d/a b
+| x
+@ d/.h
+| x
+@ d/é
+| x
+> d/.h:x
+> d/a b:x
+> d/\xc3\xa9:x
+
+== sp600: grep -r x d1 d2 f
+$ grep -r x d1 d2 f
+@ d1/a
+| x
+@ d2/b
+| x
+@ f
+| x
+> d1/a:x
+> d2/b:x
+> f:x
+
+== sp602: grep -rc x d1 d2
+$ grep -rc x d1 d2
+@ d1/a
+| x
+@ d2/b
+| x
+> d1/a:1
+> d2/b:1
+
+== egrep -P conflicts, as GNU says
+$ egrep -P foo
+? 2
+!~ conflicting matchers specified
+< foo

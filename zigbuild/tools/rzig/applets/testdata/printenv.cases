@@ -1,0 +1,235 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== one variable
+$ printenv A
+% A=1
+> 1
+
+== a variable that is not set
+$ printenv B
+% A=1
+? 1
+
+== several variables
+$ printenv A B
+% A=1
+% B=two
+> 1
+> two
+
+== several, one missing: the others are printed
+$ printenv A X B
+% A=1
+% B=two
+> 1
+> two
+? 1
+
+== an empty value
+$ printenv A
+% A=
+>
+
+== a value with spaces
+$ printenv A
+% A=a b  c
+> a b  c
+
+== a value with equals signs
+$ printenv A
+% A=x=y=z
+> x=y=z
+
+== a name with an equals sign is never set
+$ printenv A=1
+% A=1
+? 1
+
+== an empty name
+$ printenv ''
+% A=1
+? 1
+
+== -0 with a name
+$ printenv -0 A
+% A=1
+> 1\0\c
+
+== -0 with several names
+$ printenv -0 A B
+% A=1
+% B=2
+> 1\02\0\c
+
+== --null
+$ printenv --null A
+% A=1
+> 1\0\c
+
+== -0 and a missing name
+$ printenv -0 B
+% A=1
+? 1
+
+== -- ends the options
+$ printenv -- A
+% A=1
+> 1
+
+== names are case sensitive
+$ printenv a
+~ not windows -- environment variable names are case-insensitive on Windows
+% A=1
+? 1
+
+== the same name twice
+$ printenv A A
+% A=1
+> 1
+> 1
+
+== an unknown option
+$ printenv -x
+?= 2
+? 2
+!
+
+== an unknown long option
+$ printenv --nope A
+?= 2
+? 2
+!
+
+== no variables and a name
+$ printenv A
+? 1
+
+== no variables
+# hand: the reference's environment holds PATH, HOME and the like; the applet's case environment holds only what the case sets
+$ printenv
+
+== a long value
+$ printenv A
+% A=vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv
+> v\*3000;
+
+== a set variable
+$ printenv A
+% A=1
+% B=x y
+% EMPTY=
+> 1
+
+== a value with a space
+$ printenv B
+% A=1
+% B=x y
+% EMPTY=
+> x y
+
+== an empty value (2)
+$ printenv EMPTY
+% A=1
+% B=x y
+% EMPTY=
+>
+
+== an unset variable
+$ printenv NOPE
+% A=1
+? 1
+
+== a mix of set and unset
+$ printenv A NOPE B
+% A=1
+% B=x y
+> 1
+> x y
+? 1
+
+== unset first then set
+$ printenv NOPE A
+% A=1
+> 1
+? 1
+
+== -0 with names
+$ printenv -0 A B
+% A=1
+% B=x y
+> 1\0x y\0\c
+
+== a name with an equals sign
+$ printenv A=1
+% A=1
+? 1
+
+== a lone equals sign
+$ printenv =
+% A=1
+? 1
+
+== an empty name (2)
+$ printenv ''
+% A=1
+? 1
+
+== --null (2)
+$ printenv --null A
+% A=1
+> 1\0\c
+
+== -- before a name
+$ printenv -- A
+% A=1
+> 1
+
+== -0 after the name
+$ printenv A -0
+% A=1
+> 1\0\c
+
+== --null after the name
+$ printenv A --null B
+% A=1
+% B=2
+> 1\02\0\c
+
+== the same name twice (2)
+$ printenv A A
+% A=1
+> 1
+> 1
+
+== lower case is another name
+$ printenv a
+~ not windows -- environment variable names are case-insensitive on Windows
+% A=1
+? 1
+
+== an unknown option after a name
+$ printenv A -x
+?= 2
+% A=1
+? 2
+!
+
+== a value with a newline
+$ printenv A
+% A=a\nb
+> a\\nb
+
+== the whole environment, in order
+# hand: as above
+$ printenv
+% A=1
+% B=two words
+> A=1
+> B=two words
+
+== the whole environment with -0
+# hand: as above
+$ printenv -0
+% A=1
+% B=2
+> A=1\0B=2\0\c

@@ -1,0 +1,383 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x8-v1: redirect only command
+$ sh t.sh a b
+@ t.sh
+| >f; ls; <f; echo st=$?; 2>/dev/null; echo ok
+== x8-v2: redirect only noexist
+$ sh t.sh a b
+@ t.sh
+| <nonexist; echo st=$?
+== x8-v3: assignment only status
+$ sh t.sh a b
+@ t.sh
+| x=$(exit 3); echo $?; y=1; echo $?
+== x8-v4: redirect on assign
+$ sh t.sh a b
+@ t.sh
+| x=1 >f; ls; echo $x
+== x8-v5: function redirect persists per call
+$ sh t.sh a b
+@ t.sh
+| f() { echo a; }; f > o1; f >> o1; cat o1
+== x8-v6: pipeline with redirections each
+$ sh t.sh a b
+@ t.sh
+| echo a 2>/dev/null | cat 2>/dev/null; echo b | cat >f; cat f
+== x8-v7: compound in pipeline
+$ sh t.sh a b
+@ t.sh
+| echo a | { cat; echo b; } | cat
+== x8-v8: if in pipeline
+$ sh t.sh a b
+@ t.sh
+| echo a | if true; then cat; fi
+== x8-v9: while in pipeline both sides
+$ sh t.sh a b
+@ t.sh
+| seq 1 3 | while read x; do echo $((x*2)); done | while read y; do echo "<$y>"; done
+== x8-v10: for in pipeline sub var
+$ sh t.sh a b
+@ t.sh
+| x=0; for i in 1 2; do x=$i; done | cat; echo $x
+== x8-v11: negation before compound
+$ sh t.sh a b
+@ t.sh
+| ! { false; }; echo $?; ! ( true ); echo $?
+== x8-v12: negation pipeline status
+$ sh t.sh a b
+@ t.sh
+| ! echo a | false; echo $?
+== x8-v13: && || precedence
+$ sh t.sh a b
+@ t.sh
+| false && echo a || echo b && echo c
+== x8-v14: ; & newline mix
+$ sh t.sh a b
+@ t.sh
+| echo a; echo b &
+| wait
+| echo c
+== x8-v15: case in pipeline
+$ sh t.sh a b
+@ t.sh
+| echo x | case $(cat) in x) echo m;; esac
+== x8-v16: comment after case pattern
+$ sh t.sh a b
+@ t.sh
+| case a in # comment
+| a) echo A ;; # c2
+| esac
+== x8-v17: comment in for
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2 # comment
+| do echo $i # c
+| done
+== x8-v18: comment between and-or
+$ sh t.sh a b
+@ t.sh
+| true && # c
+| echo ok
+== x8-v19: empty compound
+$ sh t.sh a b
+@ t.sh
+| { :; }; if :; then :; fi; for i in; do :; done; echo ok
+== x8-v20: empty then
+$ sh t.sh a b
+@ t.sh
+| if true; then
+| fi
+== x8-v21: empty case item
+$ sh t.sh a b
+@ t.sh
+| case a in a) esac; echo ok
+== x8-v22: case pattern with quotes and spaces
+$ sh t.sh a b
+@ t.sh
+| case "a b" in a\\ b) echo m1;; esac; case 'a|b' in 'a|b') echo m2;; esac
+== x8-v23: case last without newline
+$ sh t.sh a b
+@ t.sh
+| case a in a) echo x;; esac; echo y
+== x8-v24: ;; with newline before esac
+$ sh t.sh a b
+@ t.sh
+| case a in
+| a) echo 1
+| ;;
+| esac
+== x8-v25: case ( pattern
+$ sh t.sh a b
+@ t.sh
+| case a in (a) echo ok;; esac
+== x8-v26: case with pipe in subst
+$ sh t.sh a b
+@ t.sh
+| case $(echo a | tr a b) in b) echo ok;; esac
+== x8-v27: nested case in $()
+$ sh t.sh a b
+@ t.sh
+| x=$(case a in a) case b in b) echo nest;; esac;; esac); echo $x
+== x8-v28: for var newline
+$ sh t.sh a b
+@ t.sh
+| for x in a b
+| do
+|   echo $x
+| done
+== x8-v29: while condition list
+$ sh t.sh a b
+@ t.sh
+| while echo cond; false; do :; done
+== x8-v30: until with commands
+$ sh t.sh a b
+@ t.sh
+| n=0; until n=$((n+1)); [ $n -ge 3 ]; do echo $n; done
+== x8-v31: function def one line forms
+$ sh t.sh a b
+@ t.sh
+| f() { echo 1; }; g() ( echo 2 ); h() if true; then echo 3; fi; f; g; h
+== x8-v32: function with redirect at def
+$ sh t.sh a b
+@ t.sh
+| f() { cat; } < /dev/null; f; echo st=$?
+== x8-v33: nested function def
+$ sh t.sh a b
+@ t.sh
+| f() { g() { echo inner; }; }; f; g
+== x8-v34: function and return in loop
+$ sh t.sh a b
+@ t.sh
+| f() { for i in 1 2 3; do [ $i = 2 ] && return $i; done; }; f; echo $?
+== x8-v35: break in function loop
+$ sh t.sh a b
+@ t.sh
+| f() { break; }; for i in 1 2; do f; echo $i; done 2>/dev/null
+== x8-v36: continue in cond
+$ sh t.sh a b
+@ t.sh
+| i=0; while [ $i -lt 3 ]; do i=$((i+1)); [ $i = 2 ] && continue; echo $i; done
+== x8-v37: break in pipeline subshell
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do echo a | { break; }; echo $i; done 2>/dev/null
+== x8-v38: loop var in subshell
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do (echo $i); done
+== x8-v39: exit in loop in pipeline
+$ sh t.sh a b
+@ t.sh
+| seq 1 3 | while read x; do [ $x = 2 ] && exit 5; echo $x; done; echo $?
+== x8-v40: set -e in loop body
+$ sh t.sh a b
+@ t.sh
+| set -e; for i in 1 2; do echo $i; false; done; echo no
+== x8-v41: long and-or chain
+$ sh t.sh a b
+@ t.sh
+| true && true && true && echo ok || echo no
+== x8-v42: braces ; required
+$ sh t.sh a b
+@ t.sh
+| { echo a; } ; { echo b ;}
+== x8-v43: () with newline
+$ sh t.sh a b
+@ t.sh
+| (
+| echo a
+| echo b
+| )
+== x8-v44: tokens adjacent to operators
+$ sh t.sh a b
+@ t.sh
+| echo a&&echo b||echo c;echo d|cat;(echo e);{ echo f;}
+== x8-v45: redirect no space
+$ sh t.sh a b
+@ t.sh
+| echo a>f;cat<f;echo b>>f;cat f;echo c 2>&1
+== x8-v46: digit before redirect
+$ sh t.sh a b
+@ t.sh
+| echo a 1>f; cat f; echo b 2>f; echo 2>f; cat f | wc -c
+== x8-v47: number word not fd
+$ sh t.sh a b
+@ t.sh
+| echo 2 >f; cat f; echo a2>f; cat f
+== x8-v48: quoted number redirect
+$ sh t.sh a b
+@ t.sh
+| echo a "2">f; cat f
+== x8-v49: redirect in middle
+$ sh t.sh a b
+@ t.sh
+| echo a >f b; cat f
+== x8-v50: redirect before cmd
+$ sh t.sh a b
+@ t.sh
+| >f echo a; cat f; </dev/null cat
+== x8-v51: here-doc before cmd
+$ sh t.sh a b
+@ t.sh
+| <<E cat
+| x
+| E
+== x8-v52: amp redirect >& file? (dash: >&file is dup err)
+$ sh t.sh a b
+@ t.sh
+| echo a >& 2 2>&1
+== x8-v53: >&word non-digit
+$ sh t.sh a b
+@ t.sh
+| echo a >&x 2>/dev/null; echo st=$?
+== x8-v54: dup of closed fd
+$ sh t.sh a b
+@ t.sh
+| echo a >&7 2>/dev/null; echo st=$?
+== x8-v55: <& dup
+$ sh t.sh a b
+@ t.sh
+| echo a > f; exec 3<f; cat <&3; exec 3<&-
+== x8-v56: dup output to same
+$ sh t.sh a b
+@ t.sh
+| exec 3>&1; echo to3 >&3; exec 3>&-
+== x8-v57: restore after builtin redirect
+$ sh t.sh a b
+@ t.sh
+| echo a > f; echo b; cat f
+== x8-v58: stderr redirect applet
+$ sh t.sh a b
+@ t.sh
+| ls nonex 2> f; cat f | wc -l
+== x8-v59: stdout+stderr both to file
+$ sh t.sh a b
+@ t.sh
+| { echo o; echo e >&2; } > f 2>&1; cat f
+== x8-v60: swap fds
+$ sh t.sh a b
+@ t.sh
+| { echo o; echo e >&2; } 3>&1 1>&2 2>&3 | cat
+== x8-v61: redirect to var path
+$ sh t.sh a b
+@ t.sh
+| f=out.txt; echo a > "$f"; cat "$f"
+== x8-v62: here-doc with tabs preserved
+$ sh t.sh a b
+@ t.sh
+| cat <<E
+| \ttab
+| E
+== x8-v63: here-doc ending with eof right after delimiter without newline
+$ sh t.sh a b
+@ t.sh
+| printf 'cat <<E\\nx\\nE' | sh
+== x8-v64: here-doc closing delimiter with trailing space not matched
+$ sh t.sh a b
+@ t.sh
+| cat <<E
+| x
+| E 
+| E
+== x8-v66: quote removal in here-doc delimiter
+$ sh t.sh a b
+@ t.sh
+| cat <<\\E
+| $x
+| E
+== x8-v67: here-doc fd number
+$ sh t.sh a b
+@ t.sh
+| cat 3<<E >&3
+| x
+| E
+== x8-v68: assign multiple with cmd subst
+$ sh t.sh a b
+@ t.sh
+| a=$(echo 1) b=$(echo 2) c=$((a+b)); echo $a $b $c
+== x8-v69: assign with quotes mixed
+$ sh t.sh a b
+@ t.sh
+| a="x"'y'z; echo $a; b=a\\ b; echo "$b"
+== x8-v70: assign empty
+$ sh t.sh a b
+@ t.sh
+| a=; echo "[$a]"; b=''; echo "[$b]"; c=""; echo "[$c]"
+== x8-v71: assign with = in value
+$ sh t.sh a b
+@ t.sh
+| a=b=c; echo $a; a==; echo $a
+== x8-v72: name check
+$ sh t.sh a b
+@ t.sh
+| a-b=1; echo st=$? 2>/dev/null
+== x8-v73: assign tilde expansion
+$ sh t.sh a b
+~ linux -- ~root is /var/root on macOS (and not a home on Windows)
+@ t.sh
+| HOME=/h; a=~; echo $a; b=~root; echo $b
+== x8-v74: assign backslash newline
+$ sh t.sh a b
+@ t.sh
+| a=x\\
+| y; echo $a
+== x8-v75: assign in for list
+$ sh t.sh a b
+@ t.sh
+| for i in a=b c; do echo $i; done
+== x8-v76: command word is assignment-like quoted
+$ sh t.sh a b
+@ t.sh
+| "a=b" 2>/dev/null; echo st=$?
+== x8-v77: assign after redirect
+$ sh t.sh a b
+@ t.sh
+| >f a=1; echo $a
+== x8-v78: export forms
+$ sh t.sh a b
+@ t.sh
+| export A=1 B; echo "${B-unset}"; export B; echo "${B-unset}"; B=2; sh -c 'echo $B'
+== x8-v79: export with no value existing
+$ sh t.sh a b
+@ t.sh
+| X=1; export X; X=2; sh -c 'echo $X'
+== x8-v80: unset exported
+$ sh t.sh a b
+@ t.sh
+| export X=1; unset X; sh -c 'echo ${X-u}'
+== x8-v83: IFS affects only splitting
+$ sh t.sh a b
+@ t.sh
+| IFS=:; echo a:b; x=a:b; echo $x; echo "$x"
+== x8-v84: IFS unset after
+$ sh t.sh a b
+@ t.sh
+| IFS=:; unset IFS; x="a b"; set -- $x; echo $#
+== x8-v85: IFS in function local-ish
+$ sh t.sh a b
+@ t.sh
+| f() { local IFS=:; set -- $1; echo $#; }; f a:b:c; x="a b"; set -- $x; echo $#
+== x8-v87: PS4 default with nested
+$ sh t.sh a b
+@ t.sh
+| set -x; echo $(echo a) 2>&1
+== x8-v88: set +x trace of set
+$ sh t.sh a b
+@ t.sh
+| set -x; set +x; echo done
+== x8-v89: trace command with redirect and env
+$ sh t.sh a b
+@ t.sh
+| set -x; A=1 echo hi >f
+== x8-v91: OPTIND initial
+$ sh t.sh a b
+@ t.sh
+| echo $OPTIND
+== x8-v98: cd to file
+$ sh t.sh a b
+@ t.sh
+| touch f; cd f 2>/dev/null; echo st=$?
+== x8-v99: cd no args no HOME
+$ sh t.sh a b
+@ t.sh
+| unset HOME; cd; echo st=$?

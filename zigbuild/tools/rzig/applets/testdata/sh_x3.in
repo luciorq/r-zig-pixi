@@ -1,0 +1,386 @@
+# reference: dash (the build host's sh); fourth-engineer round: each normative sentence of XCU chapter 2 probed
+== x3-r1: redirect basics
+$ sh t.sh a b
+@ t.sh
+| echo a > f; echo b >> f; cat f; cat < f; echo c >| f; cat f
+== x3-r2: noclobber
+$ sh t.sh a b
+@ t.sh
+| set -C; echo a > f; echo b > f; echo st=$?; echo c >| f; cat f; echo d >> f; cat f
+== x3-r3: noclobber devnull
+$ sh t.sh a b
+@ t.sh
+| set -C; echo x > /dev/null; echo st=$?
+== x3-r4: fd dup
+$ sh t.sh a b
+@ t.sh
+| echo out; echo err >&2; echo both 2>&1 1>&2
+== x3-r5: 2>&1 order
+$ sh t.sh a b
+@ t.sh
+| ls nonex > f 2>&1; cat f | wc -l; ls nonex 2>&1 > f | wc -l
+== x3-r6: close fd
+$ sh t.sh a b
+@ t.sh
+| echo a >&-; echo st=$?; echo b 2>&-
+== x3-r7: <>
+$ sh t.sh a b
+@ t.sh
+| echo hello > f; cat <> f; exec 3<> f; read x <&3; echo $x
+== x3-r8: N> files
+$ sh t.sh a b
+@ t.sh
+| echo a 3> f3; echo hi 3>&1 >&3 | cat; ls
+== x3-r9: exec redirect
+$ sh t.sh a b
+@ t.sh
+| exec 3>f; echo a >&3; echo b >&3; exec 3>&-; cat f
+== x3-r10: exec redirect stdout
+$ sh t.sh a b
+@ t.sh
+| exec > f; echo into; exec >&2; echo err; cat f
+== x3-r11: exec 2>
+$ sh t.sh a b
+@ t.sh
+| exec 2> e; echo oops >&2; ls nonex; exec 2>&1; wc -l < e
+== x3-r12: redirect compound
+$ sh t.sh a b
+@ t.sh
+| { echo a; echo b; } > f; cat f; ( echo c; echo d ) >> f; cat f
+== x3-r13: redirect if
+$ sh t.sh a b
+@ t.sh
+| if true; then echo y; fi > f; cat f
+== x3-r14: redirect while
+$ sh t.sh a b
+@ t.sh
+| i=0; while [ $i -lt 2 ]; do echo $i; i=$((i+1)); done > f; cat f
+== x3-r15: redirect for
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do echo $i; done > f 2>&1; cat f
+== x3-r16: redirect case
+$ sh t.sh a b
+@ t.sh
+| case a in a) echo A;; esac > f; cat f
+== x3-r17: redirect function call
+$ sh t.sh a b
+@ t.sh
+| f() { cat; }; echo in | f; echo x > a; f < a
+== x3-r18: redirect missing input
+$ sh t.sh a b
+@ t.sh
+| cat < nonexist; echo st=$?; { echo no; } < nonexist; echo st=$?
+== x3-r19: redirect fail special
+$ sh t.sh a b
+@ t.sh
+| : < nonexist; echo after $?
+== x3-r20: redirect fail builtin
+$ sh t.sh a b
+@ t.sh
+| true > /nonexistdir/f; echo st=$?
+== x3-r21: redir word expansion
+$ sh t.sh a b
+@ t.sh
+| x=f; echo a > $x.txt; cat f.txt; echo b > "$x"2; ls
+== x3-r22: redir word glob
+$ sh t.sh a b
+~ unix -- a file name with * or [ in it cannot exist on Windows
+@ t.sh
+| touch f1; echo a > f*; ls
+== x3-r23: redir word split
+$ sh t.sh a b
+@ t.sh
+| x="a b"; echo hi > $x 2>/dev/null; echo st=$?; ls
+== x3-r25: redir order vars
+$ sh t.sh a b
+@ t.sh
+| echo a >f; <f cat; cat <f >g; cat g
+== x3-r26: heredoc basic
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF
+| hello $0
+| EOF
+== x3-r27: heredoc quoted
+$ sh t.sh a b
+@ t.sh
+| x=1; cat <<'EOF'
+| $x `echo hi` \\$ \\\\ "
+| EOF
+== x3-r28: heredoc quoted partial
+$ sh t.sh a b
+@ t.sh
+| x=1; cat <<E"O"F
+| $x
+| EOF
+== x3-r29: heredoc expand
+$ sh t.sh a b
+@ t.sh
+| x=1; cat <<EOF
+| $x ${x}2 $(echo cmd) `echo bq` $((x+1)) \\$x \\\\ \\` \\z
+| EOF
+== x3-r30: heredoc dash
+$ sh t.sh a b
+@ t.sh
+| \tcat <<-EOF
+| \ta
+| \t\tb
+| \tEOF
+== x3-r31: heredoc dash spaces
+$ sh t.sh a b
+@ t.sh
+| cat <<-EOF
+|     a
+| \tb
+| \tEOF
+== x3-r32: heredoc multiple
+$ sh t.sh a b
+@ t.sh
+| cat <<A; cat <<B
+| a
+| A
+| b
+| B
+== x3-r33: heredoc two one cmd
+$ sh t.sh a b
+@ t.sh
+| cat <<A - <<B
+| a
+| A
+| b
+| B
+== x3-r34: heredoc in pipeline
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF | tr a-z A-Z
+| abc
+| EOF
+== x3-r35: heredoc cmd subst
+$ sh t.sh a b
+@ t.sh
+| x=$(cat <<EOF
+| in
+| EOF
+| ); echo "$x"
+== x3-r36: heredoc in function
+$ sh t.sh a b
+@ t.sh
+| f() { cat <<EOF
+| arg $1
+| EOF
+| }; f a; f b
+== x3-r37: heredoc in loop
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do cat <<EOF
+| i=$i
+| EOF
+| done
+== x3-r39: heredoc empty
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF
+| EOF
+| echo after
+== x3-r40: heredoc backslash newline
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF
+| a\\
+| b
+| EOF
+== x3-r41: heredoc quoted bslash newline
+$ sh t.sh a b
+@ t.sh
+| cat <<'EOF'
+| a\\
+| b
+| EOF
+== x3-r42: heredoc delim with space
+$ sh t.sh a b
+@ t.sh
+| cat <<"E O F"
+| x
+| E O F
+== x3-r43: heredoc fd
+$ sh t.sh a b
+@ t.sh
+| cat 3<<EOF <&3
+| fd3
+| EOF
+== x3-r45: heredoc var in delim
+$ sh t.sh a b
+@ t.sh
+| x=A; cat <<$x
+| a
+| A
+== x3-r46: heredoc expansion default
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF
+| ${u:-def} ${u:+no} ${#0}
+| EOF
+== x3-r47: heredoc then cmd same line
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF; echo after
+| in
+| EOF
+== x3-r48: heredoc and
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF && echo ok
+| in
+| EOF
+== x3-r49: heredoc in braces
+$ sh t.sh a b
+@ t.sh
+| { cat <<EOF
+| a
+| EOF
+| } | cat
+== x3-r51: heredoc in dquote cmd subst
+$ sh t.sh a b
+@ t.sh
+| echo "$(cat <<EOF
+| x "q" y
+| EOF
+| )"
+== x3-r52: heredoc nested dquote
+$ sh t.sh a b
+@ t.sh
+| cat <<EOF
+| "$(echo "a b")" '$(echo c)'
+| EOF
+== x3-r53: read basic
+$ sh t.sh a b
+@ t.sh
+| echo "a b c" | { read x y; echo "[$x][$y]"; }
+== x3-r54: read single
+$ sh t.sh a b
+@ t.sh
+| echo "  a  b  " | { read x; echo "[$x]"; }
+== x3-r55: read IFS
+$ sh t.sh a b
+@ t.sh
+| echo "a:b:c" | { IFS=: read x y; echo "[$x][$y]"; }
+== x3-r56: read backslash
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\\\\\nb\\n' | { read x; echo "[$x]"; }; printf 'a\\\\\\nb\\n' | { read -r x; echo "[$x]"; }
+== x3-r57: read -r
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\\\tb\\n' | { read x; echo "[$x]"; read -r y; echo "[$y]"; }
+== x3-r58: read eof
+$ sh t.sh a b
+@ t.sh
+| printf 'abc' | { read x; echo "st=$? [$x]"; }; printf '' | { read x; echo "st=$? [$x]"; }
+== x3-r59: read more vars
+$ sh t.sh a b
+@ t.sh
+| echo a | { read x y z; echo "[$x][$y][$z]"; }
+== x3-r60: read lines loop
+$ sh t.sh a b
+@ t.sh
+| printf 'l1\\nl2\\nl3\\n' | while read l; do echo "<$l>"; done
+== x3-r61: read ws leading
+$ sh t.sh a b
+@ t.sh
+| echo "   lead" | { read x; echo "[$x]"; }; printf '\\ttab\\n' | { read x; echo "[$x]"; }
+== x3-r62: read trailing delim
+$ sh t.sh a b
+@ t.sh
+| echo "a b  " | { read x y; echo "[$x][$y]"; }; echo "a:b:" | { IFS=: read x y; echo "[$x][$y]"; }
+== x3-r63: read last gets rest
+$ sh t.sh a b
+@ t.sh
+| echo "a b c d" | { read x y; echo "[$x][$y]"; }; echo "a:b::c" | { IFS=: read x y; echo "[$x][$y]"; }
+== x3-r64: read empty IFS
+$ sh t.sh a b
+@ t.sh
+| echo "a b" | { IFS= read x y; echo "[$x][$y]"; }
+== x3-r65: read no vars
+$ bash t.sh a b
+@ t.sh
+| echo a | { read; echo "[$REPLY]"; }
+== x3-r66: read from file in loop
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; while read x; do echo $x; done < f; echo end
+== x3-r67: read stdin shared
+$ sh t.sh a b
+@ t.sh
+| printf '1\\n2\\n3\\n' | { read a; read b; cat; echo "$a$b"; }
+== x3-r68: read from here-doc
+$ sh t.sh a b
+@ t.sh
+| read a b <<EOF
+| x y z
+| EOF
+| echo "$a|$b"
+== x3-r70: read -r backslash end
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\\\\\n' | { read -r x; echo "[$x]"; }
+== x3-r71: read escaped IFS
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\\\ b c\\n' | { read x y; echo "[$x][$y]"; }
+== x3-r72: read bad opt
+$ sh t.sh a b
+@ t.sh
+| read -z x; echo st=$?
+== x3-r73: read readonly
+$ sh t.sh a b
+@ t.sh
+| readonly x=1; echo a | read x; echo st=$?
+== x3-r74: getopts basic
+$ sh t.sh a b
+@ t.sh
+| f() { while getopts ab:c o; do echo "o=$o arg=$OPTARG idx=$OPTIND"; done; echo "idx=$OPTIND"; }; f -a -b val -c rest
+== x3-r75: getopts cluster
+$ sh t.sh a b
+@ t.sh
+| set -- -abval x; while getopts ab: o; do echo "$o $OPTARG"; done; echo $OPTIND
+== x3-r76: getopts error
+$ sh t.sh a b
+@ t.sh
+| set -- -z -a; while getopts a o; do echo "o=$o OPTARG=[$OPTARG]"; done
+== x3-r77: getopts silent
+$ sh t.sh a b
+@ t.sh
+| set -- -z -b; while getopts :ab: o; do echo "o=$o OPTARG=[$OPTARG]"; done
+== x3-r78: getopts missing arg
+$ sh t.sh a b
+@ t.sh
+| set -- -b; while getopts b: o; do echo "o=$o OPTARG=[$OPTARG]"; done
+== x3-r79: getopts missing arg silent
+$ sh t.sh a b
+@ t.sh
+| set -- -b; while getopts :b: o; do echo "o=$o OPTARG=[$OPTARG]"; done
+== x3-r80: getopts double dash
+$ sh t.sh a b
+@ t.sh
+| set -- -a -- -b; while getopts ab o; do echo $o; done; echo $OPTIND
+== x3-r81: getopts operand stops
+$ sh t.sh a b
+@ t.sh
+| set -- -a x -b; while getopts ab o; do echo $o; done; echo $OPTIND
+== x3-r82: getopts reset OPTIND
+$ sh t.sh a b
+@ t.sh
+| f() { OPTIND=1; while getopts a o; do echo $o; done; }; f -a; f -a
+== x3-r83: getopts explicit args
+$ sh t.sh a b
+@ t.sh
+| while getopts ab o -a -b; do echo $o; done
+== x3-r84: getopts dash only
+$ sh t.sh a b
+@ t.sh
+| set -- -; while getopts a o; do echo $o; done; echo $OPTIND
+== x3-r85: getopts var
+$ sh t.sh a b
+@ t.sh
+| set -- -a; getopts a opt; echo $opt $?; getopts a opt; echo $opt $?

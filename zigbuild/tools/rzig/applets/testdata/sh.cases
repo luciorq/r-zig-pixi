@@ -1,0 +1,4733 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== file 1: echo $((echo hi); echo yo)
+$ sh -n t.sh
+@ t.sh
+| echo $((echo hi); echo yo)\c
+? 2
+!
+
+== command 2: echo $((echo hi); echo yo)
+$ sh -n -c "echo $((echo hi); echo yo)"
+? 2
+!
+
+== file 3: echo $( (echo hi) )
+$ sh -n t.sh
+@ t.sh
+| echo $( (echo hi) )\c
+
+== command 4: echo $( (echo hi) )
+$ sh -n -c "echo $( (echo hi) )"
+
+== file 5: echo ${#-}
+$ sh -n t.sh
+@ t.sh
+| echo ${#-}\c
+
+== command 6: echo ${#-}
+$ sh -n -c "echo ${#-}"
+
+== file 7: echo ${##}
+$ sh -n t.sh
+@ t.sh
+| echo ${##}\c
+
+== command 8: echo ${##}
+$ sh -n -c "echo ${##}"
+
+== file 9: echo ${#?}
+$ sh -n t.sh
+@ t.sh
+| echo ${#?}\c
+
+== command 10: echo ${#?}
+$ sh -n -c "echo ${#?}"
+
+== file 11: echo ${x:0:3}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:0:3}\c
+
+== command 12: echo ${x:0:3}
+$ sh -n -c "echo ${x:0:3}"
+
+== file 13: echo ${x/a/b}
+$ sh -n t.sh
+@ t.sh
+| echo ${x/a/b}\c
+
+== command 14: echo ${x/a/b}
+$ sh -n -c "echo ${x/a/b}"
+
+== file 15: echo ${x^^}
+$ sh -n t.sh
+@ t.sh
+| echo ${x^^}\c
+
+== command 16: echo ${x^^}
+$ sh -n -c "echo ${x^^}"
+
+== file 17: echo ${a b}
+$ sh -n t.sh
+@ t.sh
+| echo ${a b}\c
+
+== command 18: echo ${a b}
+$ sh -n -c "echo ${a b}"
+
+== file 19: echo ${}
+$ sh -n t.sh
+@ t.sh
+| echo ${}\c
+
+== command 20: echo ${}
+$ sh -n -c "echo ${}"
+
+== file 21: echo ${1x}
+$ sh -n t.sh
+@ t.sh
+| echo ${1x}\c
+
+== command 22: echo ${1x}
+$ sh -n -c "echo ${1x}"
+
+== file 23: echo ${10}
+$ sh -n t.sh
+@ t.sh
+| echo ${10}\c
+
+== command 24: echo ${10}
+$ sh -n -c "echo ${10}"
+
+== file 25: echo ${!x}
+$ sh -n t.sh
+@ t.sh
+| echo ${!x}\c
+
+== command 26: echo ${!x}
+$ sh -n -c "echo ${!x}"
+
+== file 27: echo ${x:-"a b"}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-"a b"}\c
+
+== command 28: echo ${x:-"a b"}
+$ sh -n -c "echo ${x:-\"a b\"}"
+
+== file 29: echo "${x:-"a b"}"
+$ sh -n t.sh
+@ t.sh
+| echo "${x:-"a b"}"\c
+
+== command 30: echo "${x:-"a b"}"
+$ sh -n -c "echo \"${x:-\"a b\"}\""
+
+== file 31: ! ! true
+$ sh -n t.sh
+@ t.sh
+| ! ! true\c
+? 2
+!
+
+== command 32: ! ! true
+$ sh -n -c "! ! true"
+? 2
+!
+
+== file 33: a & ; b
+$ sh -n t.sh
+@ t.sh
+| a & ; b\c
+? 2
+!
+
+== command 34: a & ; b
+$ sh -n -c "a & ; b"
+? 2
+!
+
+== file 35: a &; b
+$ sh -n t.sh
+@ t.sh
+| a &; b\c
+? 2
+!
+
+== command 36: a &; b
+$ sh -n -c "a &; b"
+? 2
+!
+
+== file 37: a ;; b
+$ sh -n t.sh
+@ t.sh
+| a ;; b\c
+? 2
+!
+
+== command 38: a ;; b
+$ sh -n -c "a ;; b"
+? 2
+!
+
+== file 39: case x in a) ;; esac
+$ sh -n t.sh
+@ t.sh
+| case x in a) ;; esac\c
+
+== command 40: case x in a) ;; esac
+$ sh -n -c "case x in a) ;; esac"
+
+== file 41: case x in (a|b) echo;; esac
+$ sh -n t.sh
+@ t.sh
+| case x in (a|b) echo;; esac\c
+
+== command 42: case x in (a|b) echo;; esac
+$ sh -n -c "case x in (a|b) echo;; esac"
+
+== file 43: case x in esac
+$ sh -n t.sh
+@ t.sh
+| case x in esac\c
+
+== command 44: case x in esac
+$ sh -n -c "case x in esac"
+
+== file 45: case x in a) :;; esac
+$ sh -n t.sh
+@ t.sh
+| case x
+| in a) :;; esac\c
+
+== file 46: case x in a) echo esac
+$ sh -n t.sh
+@ t.sh
+| case x in a) echo
+| esac\c
+
+== file 47: for x do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x do echo; done\c
+
+== command 48: for x do echo; done
+$ sh -n -c "for x do echo; done"
+
+== file 49: for x do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x
+| do echo; done\c
+
+== file 50: for x in; do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x in; do echo; done\c
+
+== command 51: for x in; do echo; done
+$ sh -n -c "for x in; do echo; done"
+
+== file 52: for x in a b; do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x
+| in a b; do echo; done\c
+
+== file 53: for in in in; do echo; done
+$ sh -n t.sh
+@ t.sh
+| for in in in; do echo; done\c
+
+== command 54: for in in in; do echo; done
+$ sh -n -c "for in in in; do echo; done"
+
+== file 55: for 1x in a; do :; done
+$ sh -n t.sh
+@ t.sh
+| for 1x in a; do :; done\c
+? 2
+!
+
+== command 56: for 1x in a; do :; done
+$ sh -n -c "for 1x in a; do :; done"
+? 2
+!
+
+== file 57: for ((i=0;i<3;i++)); do :; done
+$ bash -n t.sh
+@ t.sh
+| for ((i=0;i<3;i++)); do :; done\c
+
+== command 58: for ((i=0;i<3;i++)); do :; done
+$ bash -n -c "for ((i=0;i<3;i++)); do :; done"
+
+== file 59: ((i=0; i<3; i++))
+$ sh -n t.sh
+@ t.sh
+| ((i=0; i<3; i++))\c
+
+== command 60: ((i=0; i<3; i++))
+$ sh -n -c "((i=0; i<3; i++))"
+
+== file 61: f () { :; } >x
+$ sh -n t.sh
+@ t.sh
+| f () { :; } >x\c
+
+== command 62: f () { :; } >x
+$ sh -n -c "f () { :; } >x"
+
+== file 63: f() { :; }
+$ sh -n t.sh
+@ t.sh
+| f()
+| { :; }\c
+
+== file 64: f() :
+$ sh -n t.sh
+@ t.sh
+| f() :\c
+
+== command 65: f() :
+$ sh -n -c "f() :"
+
+== file 66: function f { :; }
+$ bash -n t.sh
+@ t.sh
+| function f { :; }\c
+
+== command 67: function f { :; }
+$ bash -n -c "function f { :; }"
+
+== file 68: a b() { :; }
+$ sh -n t.sh
+@ t.sh
+| a b() { :; }\c
+? 2
+!
+
+== command 69: a b() { :; }
+$ sh -n -c "a b() { :; }"
+? 2
+!
+
+== file 70: 1f() { :; }
+$ bash -n t.sh
+@ t.sh
+| 1f() { :; }\c
+
+== command 71: 1f() { :; }
+$ bash -n -c "1f() { :; }"
+
+== file 72: { echo a }
+$ sh -n t.sh
+@ t.sh
+| { echo a }\c
+? 2
+!
+
+== command 73: { echo a }
+$ sh -n -c "{ echo a }"
+? 2
+!
+
+== file 74: { }
+$ sh -n t.sh
+@ t.sh
+| { }\c
+? 2
+!
+
+== command 75: { }
+$ sh -n -c "{ }"
+? 2
+!
+
+== file 76: ( )
+$ sh -n t.sh
+@ t.sh
+| ( )\c
+? 2
+!
+
+== command 77: ( )
+$ sh -n -c "( )"
+? 2
+!
+
+== file 78: if true; then fi
+$ sh -n t.sh
+@ t.sh
+| if true; then fi\c
+? 2
+!
+
+== command 79: if true; then fi
+$ sh -n -c "if true; then fi"
+? 2
+!
+
+== file 80: if ; then :; fi
+$ sh -n t.sh
+@ t.sh
+| if ; then :; fi\c
+? 2
+!
+
+== command 81: if ; then :; fi
+$ sh -n -c "if ; then :; fi"
+? 2
+!
+
+== file 82: echo a |& cat
+$ bash -n t.sh
+@ t.sh
+| echo a |& cat\c
+
+== command 83: echo a |& cat
+$ bash -n -c "echo a |& cat"
+
+== file 84: echo a | | cat
+$ sh -n t.sh
+@ t.sh
+| echo a | | cat\c
+? 2
+!
+
+== command 85: echo a | | cat
+$ sh -n -c "echo a | | cat"
+? 2
+!
+
+== file 86: echo a || cat
+$ sh -n t.sh
+@ t.sh
+| echo a ||
+| cat\c
+
+== file 87: echo a && cat
+$ sh -n t.sh
+@ t.sh
+| echo a
+| && cat\c
+? 2
+!
+
+== file 88: echo # comment \ hi
+$ sh -n t.sh
+@ t.sh
+| echo # comment \\
+| hi\c
+
+== file 89: echo "a\ b"
+$ sh -n t.sh
+@ t.sh
+| echo "a\\
+| b"\c
+
+== file 90: cat <<EOF foo
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| foo\c
+
+== file 91: cat <<EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF\c
+
+== command 92: cat <<EOF
+$ sh -n -c "cat <<EOF"
+
+== file 93: cat <<EOF; echo a x EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF; echo a
+| x
+| EOF\c
+
+== file 94: echo $(cat <<EOF ) EOF )
+$ sh -n t.sh
+@ t.sh
+| echo $(cat <<EOF
+| )
+| EOF
+| )\c
+
+== file 95: echo "`echo \"a\"`"
+$ sh -n t.sh
+@ t.sh
+| echo "`echo \\"a\\"`"\c
+
+== command 96: echo "`echo \"a\"`"
+$ sh -n -c "echo \"`echo \\\"a\\\"`\""
+
+== file 97: echo $(case x in a) echo;; esac)
+$ sh -n t.sh
+@ t.sh
+| echo $(case x in a) echo;; esac)\c
+
+== command 98: echo $(case x in a) echo;; esac)
+$ sh -n -c "echo $(case x in a) echo;; esac)"
+
+== file 99: x=1 y=2
+$ sh -n t.sh
+@ t.sh
+| x=1 y=2\c
+
+== command 100: x=1 y=2
+$ sh -n -c "x=1 y=2"
+
+== file 101: >f <g
+$ sh -n t.sh
+@ t.sh
+| >f <g\c
+
+== command 102: >f <g
+$ sh -n -c ">f <g"
+
+== file 103: echo >&-
+$ sh -n t.sh
+@ t.sh
+| echo >&-\c
+
+== command 104: echo >&-
+$ sh -n -c "echo >&-"
+
+== file 105: echo >& x
+$ sh -n t.sh
+@ t.sh
+| echo >& x\c
+
+== command 106: echo >& x
+$ sh -n -c "echo >& x"
+
+== file 107: echo >
+$ sh -n t.sh
+@ t.sh
+| echo >\c
+? 2
+!
+
+== command 108: echo >
+$ sh -n -c "echo >"
+? 2
+!
+
+== file 109: echo <<<x
+$ bash -n t.sh
+@ t.sh
+| echo <<<x\c
+
+== command 110: echo <<<x
+$ bash -n -c "echo <<<x"
+
+== file 111: echo &>f
+$ sh -n t.sh
+@ t.sh
+| echo &>f\c
+
+== command 112: echo &>f
+$ sh -n -c "echo &>f"
+
+== file 113: echo a2>f
+$ sh -n t.sh
+@ t.sh
+| echo a2>f\c
+
+== command 114: echo a2>f
+$ sh -n -c "echo a2>f"
+
+== file 115: echo $((1+2
+$ sh -n t.sh
+@ t.sh
+| echo $((1+2\c
+? 2
+!
+
+== command 116: echo $((1+2
+$ sh -n -c "echo $((1+2"
+? 2
+!
+
+== file 117: echo $((
+$ sh -n t.sh
+@ t.sh
+| echo $((\c
+? 2
+!
+
+== command 118: echo $((
+$ sh -n -c "echo $(("
+? 2
+!
+
+== file 119: echo $((a)))
+$ sh -n t.sh
+@ t.sh
+| echo $((a))) \c
+? 2
+!
+
+== command 120: echo $((a)))
+$ sh -n -c "echo $((a))) "
+? 2
+!
+
+== file 121: echo (a)
+$ sh -n t.sh
+@ t.sh
+| echo (a)\c
+? 2
+!
+
+== command 122: echo (a)
+$ sh -n -c "echo (a)"
+? 2
+!
+
+== file 123: echo a (b)
+$ sh -n t.sh
+@ t.sh
+| echo a (b)\c
+? 2
+!
+
+== command 124: echo a (b)
+$ sh -n -c "echo a (b)"
+? 2
+!
+
+== file 125: echo "unterminated
+$ sh -n t.sh
+@ t.sh
+| echo "unterminated\c
+? 2
+!
+
+== command 126: echo "unterminated
+$ sh -n -c "echo \"unterminated"
+? 2
+!
+
+== file 127: echo `unterminated
+$ sh -n t.sh
+@ t.sh
+| echo `unterminated\c
+? 2
+!
+
+== command 128: echo `unterminated
+$ sh -n -c "echo `unterminated"
+? 2
+!
+
+== file 129: echo ${x
+$ sh -n t.sh
+@ t.sh
+| echo ${x\c
+? 2
+!
+
+== command 130: echo ${x
+$ sh -n -c "echo ${x"
+? 2
+!
+
+== file 131: echo $(unterminated
+$ sh -n t.sh
+@ t.sh
+| echo $(unterminated\c
+? 2
+!
+
+== command 132: echo $(unterminated
+$ sh -n -c "echo $(unterminated"
+? 2
+!
+
+== file 133: if true; then echo
+$ sh -n t.sh
+@ t.sh
+| if true; then echo\c
+? 2
+!
+
+== command 134: if true; then echo
+$ sh -n -c "if true; then echo"
+? 2
+!
+
+== file 135: done
+$ sh -n t.sh
+@ t.sh
+| done\c
+? 2
+!
+
+== command 136: done
+$ sh -n -c "done"
+? 2
+!
+
+== file 137: )
+$ sh -n t.sh
+@ t.sh
+| )\c
+? 2
+!
+
+== command 138: )
+$ sh -n -c ")"
+? 2
+!
+
+== file 139: }
+$ sh -n t.sh
+@ t.sh
+| }\c
+? 2
+!
+
+== command 140: }
+$ sh -n -c "}"
+? 2
+!
+
+== file 141: echo a;;
+$ sh -n t.sh
+@ t.sh
+| echo a;;\c
+? 2
+!
+
+== command 142: echo a;;
+$ sh -n -c "echo a;;"
+? 2
+!
+
+== file 143: echo \
+$ sh -n t.sh
+@ t.sh
+| echo \\\c
+
+== command 144: echo \
+$ sh -n -c "echo \\"
+
+== file 145: echo a\
+$ sh -n t.sh
+@ t.sh
+| echo a\\
+
+== command 146: echo a\
+$ sh -n -c "echo a\\"
+
+== file 147: echo a | ! b
+$ sh -n t.sh
+@ t.sh
+| echo a | ! b\c
+? 2
+!
+
+== command 148: echo a | ! b
+$ sh -n -c "echo a | ! b"
+? 2
+!
+
+== file 149: echo a && ! b
+$ sh -n t.sh
+@ t.sh
+| echo a && ! b\c
+
+== command 150: echo a && ! b
+$ sh -n -c "echo a && ! b"
+
+== file 151: ;
+$ sh -n t.sh
+@ t.sh
+| ;\c
+? 2
+!
+
+== command 152: ;
+$ sh -n -c ";"
+? 2
+!
+
+== file 153: echo a;&
+$ sh -n t.sh
+@ t.sh
+| echo a;&\c
+? 2
+!
+
+== command 154: echo a;&
+$ sh -n -c "echo a;&"
+? 2
+!
+
+== file 155: (echo a);;
+$ sh -n t.sh
+@ t.sh
+| (echo a);;\c
+? 2
+!
+
+== command 156: (echo a);;
+$ sh -n -c "(echo a);;"
+? 2
+!
+
+== file 157: echo a <&
+$ sh -n t.sh
+@ t.sh
+| echo a <& \c
+? 2
+!
+
+== command 158: echo a <&
+$ sh -n -c "echo a <& "
+? 2
+!
+
+== file 159: case x in a) :;; b) : esac
+$ sh -n t.sh
+@ t.sh
+| case x in a) :;; b) : esac\c
+? 2
+!
+
+== command 160: case x in a) :;; b) : esac
+$ sh -n -c "case x in a) :;; b) : esac"
+? 2
+!
+
+== file 161: case x in a|) :;; esac
+$ sh -n t.sh
+@ t.sh
+| case x in a|) :;; esac\c
+? 2
+!
+
+== command 162: case x in a|) :;; esac
+$ sh -n -c "case x in a|) :;; esac"
+? 2
+!
+
+== file 163: case x in a) :;; ;; esac
+$ sh -n t.sh
+@ t.sh
+| case x in a) :;; ;; esac\c
+? 2
+!
+
+== command 164: case x in a) :;; ;; esac
+$ sh -n -c "case x in a) :;; ;; esac"
+? 2
+!
+
+== file 165: case in in in) :;; esac
+$ sh -n t.sh
+@ t.sh
+| case in in in) :;; esac\c
+
+== command 166: case in in in) :;; esac
+$ sh -n -c "case in in in) :;; esac"
+
+== file 167: echo ${x#a#b}
+$ sh -n t.sh
+@ t.sh
+| echo ${x#a#b}\c
+
+== command 168: echo ${x#a#b}
+$ sh -n -c "echo ${x#a#b}"
+
+== file 169: echo ${x:-$(echo a})
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-$(echo a})\c
+? 2
+!
+
+== command 170: echo ${x:-$(echo a})
+$ sh -n -c "echo ${x:-$(echo a})"
+? 2
+!
+
+== file 171: echo $+ $% $. $ ; echo $
+$ sh -n t.sh
+@ t.sh
+| echo $+ $% $. $ ; echo $\c
+
+== command 172: echo $+ $% $. $ ; echo $
+$ sh -n -c "echo $+ $% $. $ ; echo $"
+
+== file 173: a.b=c
+$ sh -n t.sh
+@ t.sh
+| a.b=c\c
+
+== command 174: a.b=c
+$ sh -n -c "a.b=c"
+
+== file 175: =x
+$ sh -n t.sh
+@ t.sh
+| =x\c
+
+== command 176: =x
+$ sh -n -c "=x"
+
+== file 177: a+=b
+$ sh -n t.sh
+@ t.sh
+| a+=b\c
+
+== command 178: a+=b
+$ sh -n -c "a+=b"
+
+== file 179: a[1]=b
+$ sh -n t.sh
+@ t.sh
+| a[1]=b\c
+
+== command 180: a[1]=b
+$ sh -n -c "a[1]=b"
+
+== file 181: echo a > b > c
+$ sh -n t.sh
+@ t.sh
+| echo a > b > c\c
+
+== command 182: echo a > b > c
+$ sh -n -c "echo a > b > c"
+
+== file 183: echo; ; echo
+$ sh -n t.sh
+@ t.sh
+| echo; ; echo\c
+? 2
+!
+
+== command 184: echo; ; echo
+$ sh -n -c "echo; ; echo"
+? 2
+!
+
+== file 185: a() ( : )
+$ sh -n t.sh
+@ t.sh
+| a() ( : )\c
+
+== command 186: a() ( : )
+$ sh -n -c "a() ( : )"
+
+== file 187: a() if :; then :; fi
+$ sh -n t.sh
+@ t.sh
+| a() if :; then :; fi\c
+
+== command 188: a() if :; then :; fi
+$ sh -n -c "a() if :; then :; fi"
+
+== file 189: a() echo
+$ sh -n t.sh
+@ t.sh
+| a() echo\c
+
+== command 190: a() echo
+$ sh -n -c "a() echo"
+
+== file 191: a() { :; } && b
+$ sh -n t.sh
+@ t.sh
+| a() { :; } && b\c
+
+== command 192: a() { :; } && b
+$ sh -n -c "a() { :; } && b"
+
+== file 193: if true; then :; fi fi
+$ sh -n t.sh
+@ t.sh
+| if true; then :; fi fi\c
+? 2
+!
+
+== command 194: if true; then :; fi fi
+$ sh -n -c "if true; then :; fi fi"
+? 2
+!
+
+== file 195: echo a }
+$ sh -n t.sh
+@ t.sh
+| echo a } \c
+
+== command 196: echo a }
+$ sh -n -c "echo a } "
+
+== file 197: echo ${x:-}}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-}}\c
+
+== command 198: echo ${x:-}}
+$ sh -n -c "echo ${x:-}}"
+
+== file 199: echo ${x:-{}}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-{}}\c
+
+== command 200: echo ${x:-{}}
+$ sh -n -c "echo ${x:-{}}"
+
+== file 201: echo "$x" ${x:-"}"}
+$ sh -n t.sh
+@ t.sh
+| echo "$x" ${x:-"}"}\c
+
+== command 202: echo "$x" ${x:-"}"}
+$ sh -n -c "echo \"$x\" ${x:-\"}\"}"
+
+== file 203: case x in a) (echo);; esac
+$ sh -n t.sh
+@ t.sh
+| case x in a) (echo);; esac\c
+
+== command 204: case x in a) (echo);; esac
+$ sh -n -c "case x in a) (echo);; esac"
+
+== file 205: case $(echo x) in a) ;; esac
+$ sh -n t.sh
+@ t.sh
+| case $(echo x) in a) ;; esac\c
+
+== command 206: case $(echo x) in a) ;; esac
+$ sh -n -c "case $(echo x) in a) ;; esac"
+
+== file 207: echo a; # c echo b
+$ sh -n t.sh
+@ t.sh
+| echo a; # c
+| echo b\c
+
+== file 208: echo $(echo a # c ) )
+$ sh -n t.sh
+@ t.sh
+| echo $(echo a # c )
+| )\c
+
+== file 209: echo "${x:+a b}"
+$ sh -n t.sh
+@ t.sh
+| echo "${x:+a b}"\c
+
+== command 210: echo "${x:+a b}"
+$ sh -n -c "echo \"${x:+a b}\""
+
+== file 211: echo ${@:-a}${*}
+$ sh -n t.sh
+@ t.sh
+| echo ${@:-a}${*}\c
+
+== command 212: echo ${@:-a}${*}
+$ sh -n -c "echo ${@:-a}${*}"
+
+== file 213: echo ${#x}${#1}${#@}
+$ sh -n t.sh
+@ t.sh
+| echo ${#x}${#1}${#@}\c
+
+== command 214: echo ${#x}${#1}${#@}
+$ sh -n -c "echo ${#x}${#1}${#@}"
+
+== file 215: echo ${x%%}
+$ sh -n t.sh
+@ t.sh
+| echo ${x%%}\c
+
+== command 216: echo ${x%%}
+$ sh -n -c "echo ${x%%}"
+
+== file 217: echo ${x:}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:}\c
+? 2
+!
+
+== command 218: echo ${x:}
+$ sh -n -c "echo ${x:}"
+? 2
+!
+
+== file 219: echo ${x:=}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:=}\c
+
+== command 220: echo ${x:=}
+$ sh -n -c "echo ${x:=}"
+
+== file 221: echo $(( x = 1 ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( x = 1 ))\c
+
+== command 222: echo $(( x = 1 ))
+$ sh -n -c "echo $(( x = 1 ))"
+
+== file 223: echo $(( 1 ? 2 : 3 ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( 1 ? 2 : 3 ))\c
+
+== command 224: echo $(( 1 ? 2 : 3 ))
+$ sh -n -c "echo $(( 1 ? 2 : 3 ))"
+
+== file 225: echo $((`echo 1`))
+$ sh -n t.sh
+@ t.sh
+| echo $((`echo 1`))\c
+
+== command 226: echo $((`echo 1`))
+$ sh -n -c "echo $((`echo 1`))"
+
+== file 227: echo ${x:-`echo }`}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-`echo }`}\c
+
+== command 228: echo ${x:-`echo }`}
+$ sh -n -c "echo ${x:-`echo }`}"
+
+== file 229: echo "`echo "a"`"
+$ sh -n t.sh
+@ t.sh
+| echo "`echo "a"`"\c
+
+== command 230: echo "`echo "a"`"
+$ sh -n -c "echo \"`echo \"a\"`\""
+
+== file 231: echo `echo "a`
+$ sh -n t.sh
+@ t.sh
+| echo `echo "a`\c
+? 2
+!
+
+== command 232: echo `echo "a`
+$ sh -n -c "echo `echo \"a`"
+? 2
+!
+
+== file 233: echo 1>&2
+$ sh -n t.sh
+@ t.sh
+| echo 1>&2\c
+
+== command 234: echo 1>&2
+$ sh -n -c "echo 1>&2"
+
+== file 235: echo 1 >&2
+$ sh -n t.sh
+@ t.sh
+| echo 1 >&2\c
+
+== command 236: echo 1 >&2
+$ sh -n -c "echo 1 >&2"
+
+== file 237: echo >&2-
+$ sh -n t.sh
+@ t.sh
+| echo >&2-\c
+
+== command 238: echo >&2-
+$ sh -n -c "echo >&2-"
+
+== file 239: echo >&a-
+$ sh -n t.sh
+@ t.sh
+| echo >&a-\c
+
+== command 240: echo >&a-
+$ sh -n -c "echo >&a-"
+
+== file 241: echo >&1a
+$ sh -n t.sh
+@ t.sh
+| echo >&1a\c
+
+== command 242: echo >&1a
+$ sh -n -c "echo >&1a"
+
+== file 243: true 3<&0
+$ sh -n t.sh
+@ t.sh
+| true 3<&0\c
+
+== command 244: true 3<&0
+$ sh -n -c "true 3<&0"
+
+== file 245: cat <&3-
+$ sh -n t.sh
+@ t.sh
+| cat <&3-\c
+
+== command 246: cat <&3-
+$ sh -n -c "cat <&3-"
+
+== file 247: echo a <<EOF $( EOF
+$ sh -n t.sh
+@ t.sh
+| echo a <<EOF
+| $(
+| EOF\c
+? 2
+!
+
+== file 248: cat <<"EOF" $( EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<"EOF"
+| $(
+| EOF
+
+== file 249: cat <<\EOF $( EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<\\EOF
+| $(
+| EOF
+
+== file 250: cat <<EOF $( EOF ) EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| $(
+| EOF
+| )
+| EOF\c
+
+== file 251: echo a | while read x; do echo $x; done
+$ sh -n t.sh
+@ t.sh
+| echo a | while read x; do echo $x; done\c
+
+== command 252: echo a | while read x; do echo $x; done
+$ sh -n -c "echo a | while read x; do echo $x; done"
+
+== file 253: while read x; do echo $x; done <<EOF a EOF
+$ sh -n t.sh
+@ t.sh
+| while read x; do echo $x; done <<EOF
+| a
+| EOF\c
+
+== file 254: cat <<EOF | cat a EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF | cat
+| a
+| EOF\c
+
+== file 255: cat <<EOF && echo a a EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF && echo a
+| a
+| EOF\c
+
+== file 256: cat <<E"O"F a EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<E"O"F
+| a
+| EOF\c
+
+== file 257: cat <<$x $x
+$ sh -n t.sh
+@ t.sh
+| cat <<$x
+| $x\c
+
+== file 258: echo a || { echo b; } && echo c
+$ sh -n t.sh
+@ t.sh
+| echo a || { echo b; } && echo c\c
+
+== command 259: echo a || { echo b; } && echo c
+$ sh -n -c "echo a || { echo b; } && echo c"
+
+== file 260: f() { :; }; f() { :; }
+$ sh -n t.sh
+@ t.sh
+| f() { :; }; f() { :; }\c
+
+== command 261: f() { :; }; f() { :; }
+$ sh -n -c "f() { :; }; f() { :; }"
+
+== file 262: for x in a b; do echo; done; echo
+$ sh -n t.sh
+@ t.sh
+| for x in a b; do echo; done; echo\c
+
+== command 263: for x in a b; do echo; done; echo
+$ sh -n -c "for x in a b; do echo; done; echo"
+
+== file 264: for x in a b do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x in a b
+| do echo; done\c
+
+== file 265: for x in a b; do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x in a b;
+| do echo; done\c
+
+== file 266: for x in a b do echo; done
+$ sh -n t.sh
+@ t.sh
+| for x in a b do echo; done\c
+? 2
+!
+
+== command 267: for x in a b do echo; done
+$ sh -n -c "for x in a b do echo; done"
+? 2
+!
+
+== file 268: if :; then :; else; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then :; else; fi\c
+? 2
+!
+
+== command 269: if :; then :; else; fi
+$ sh -n -c "if :; then :; else; fi"
+? 2
+!
+
+== file 270: if :; then :; else :; elif :; then :; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then :; else :; elif :; then :; fi\c
+? 2
+!
+
+== command 271: if :; then :; else :; elif :; then :; fi
+$ sh -n -c "if :; then :; else :; elif :; then :; fi"
+? 2
+!
+
+== file 272: while do :; done
+$ sh -n t.sh
+@ t.sh
+| while do :; done\c
+? 2
+!
+
+== command 273: while do :; done
+$ sh -n -c "while do :; done"
+? 2
+!
+
+== file 274: until :; do done
+$ sh -n t.sh
+@ t.sh
+| until :; do done\c
+? 2
+!
+
+== command 275: until :; do done
+$ sh -n -c "until :; do done"
+? 2
+!
+
+== file 276: !
+$ sh -n t.sh
+@ t.sh
+| ! \c
+? 2
+!
+
+== command 277: !
+$ sh -n -c "! "
+? 2
+!
+
+== file 278: !
+$ sh -n t.sh
+@ t.sh
+| !\c
+? 2
+!
+
+== command 279: !
+$ sh -n -c "!"
+? 2
+!
+
+== file 280: echo !
+$ sh -n t.sh
+@ t.sh
+| echo !\c
+
+== command 281: echo !
+$ sh -n -c "echo !"
+
+== file 282: !echo
+$ sh -n t.sh
+@ t.sh
+| !echo\c
+
+== command 283: !echo
+$ sh -n -c "!echo"
+
+== file 284: { ! echo; }
+$ sh -n t.sh
+@ t.sh
+| { ! echo; }\c
+
+== command 285: { ! echo; }
+$ sh -n -c "{ ! echo; }"
+
+== file 286: echo a | { ! b; }
+$ sh -n t.sh
+@ t.sh
+| echo a | { ! b; }\c
+
+== command 287: echo a | { ! b; }
+$ sh -n -c "echo a | { ! b; }"
+
+== file 288: echo a # c \ echo b
+$ sh -n t.sh
+@ t.sh
+| echo a # c \\
+| echo b\c
+
+== file 289: set -- a b c; echo ${#-} ${##} ${#?} ${#}
+$ sh -n t.sh
+@ t.sh
+| set -- a b c; echo ${#-} ${##} ${#?} ${#}\c
+
+== command 290: set -- a b c; echo ${#-} ${##} ${#?} ${#}
+$ sh -n -c "set -- a b c; echo ${#-} ${##} ${#?} ${#}"
+
+== file 291: set -- a b c; echo ${#-x}
+$ sh -n t.sh
+@ t.sh
+| set -- a b c; echo ${#-x}\c
+
+== command 292: set -- a b c; echo ${#-x}
+$ sh -n -c "set -- a b c; echo ${#-x}"
+
+== file 293: echo "${x:-'a'}"
+$ sh -n t.sh
+@ t.sh
+| echo "${x:-'a'}"\c
+
+== command 294: echo "${x:-'a'}"
+$ sh -n -c "echo \"${x:-'a'}\""
+
+== file 295: echo "${x:-\}}" ${x:-\}}
+$ sh -n t.sh
+@ t.sh
+| echo "${x:-\\}}" ${x:-\\}}\c
+
+== command 296: echo "${x:-\}}" ${x:-\}}
+$ sh -n -c "echo \"${x:-\\}}\" ${x:-\\}}"
+
+== file 297: echo "\$ \` \" \\ \a \'"
+$ sh -n t.sh
+@ t.sh
+| echo "\\$ \\` \\" \\\\ \\a \\'"\c
+
+== command 298: echo "\$ \` \" \\ \a \'"
+$ sh -n -c "echo \"\\$ \\` \\\" \\\\ \\a \\'\""
+
+== file 299: x=1; echo "${x:+"a b"}"
+$ sh -n t.sh
+@ t.sh
+| x=1; echo "${x:+"a b"}"\c
+
+== command 300: x=1; echo "${x:+"a b"}"
+$ sh -n -c "x=1; echo \"${x:+\"a b\"}\""
+
+== file 301: echo `echo "\$HOME" \\\\ \a`
+$ sh -n t.sh
+@ t.sh
+| echo `echo "\\$HOME" \\\\\\\\ \\a`\c
+
+== command 302: echo `echo "\$HOME" \\\\ \a`
+$ sh -n -c "echo `echo \"\\$HOME\" \\\\\\\\ \\a`"
+
+== file 303: echo "`echo \"a b\"`"
+$ sh -n t.sh
+@ t.sh
+| echo "`echo \\"a b\\"`"\c
+
+== command 304: echo "`echo \"a b\"`"
+$ sh -n -c "echo \"`echo \\\"a b\\\"`\""
+
+== file 305: echo `echo \`echo a\``
+$ sh -n t.sh
+@ t.sh
+| echo `echo \\`echo a\\``\c
+
+== command 306: echo `echo \`echo a\``
+$ sh -n -c "echo `echo \\`echo a\\``"
+
+== file 307: echo $(echo "a)")
+$ sh -n t.sh
+@ t.sh
+| echo $(echo "a)")\c
+
+== command 308: echo $(echo "a)")
+$ sh -n -c "echo $(echo \"a)\")"
+
+== file 309: echo $(echo ')')
+$ sh -n t.sh
+@ t.sh
+| echo $(echo ')')\c
+
+== command 310: echo $(echo ')')
+$ sh -n -c "echo $(echo ')')"
+
+== file 311: x=a; echo ${x:+a$(echo b)c}
+$ sh -n t.sh
+@ t.sh
+| x=a; echo ${x:+a$(echo b)c}\c
+
+== command 312: x=a; echo ${x:+a$(echo b)c}
+$ sh -n -c "x=a; echo ${x:+a$(echo b)c}"
+
+== file 313: echo $((1+(2*3)))
+$ sh -n t.sh
+@ t.sh
+| echo $((1+(2*3)))\c
+
+== command 314: echo $((1+(2*3)))
+$ sh -n -c "echo $((1+(2*3)))"
+
+== file 315: echo $(( ("1"+2) ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( ("1"+2) ))\c
+
+== command 316: echo $(( ("1"+2) ))
+$ sh -n -c "echo $(( (\"1\"+2) ))"
+
+== file 317: echo $((`echo 2`+1))
+$ sh -n t.sh
+@ t.sh
+| echo $((`echo 2`+1))\c
+
+== command 318: echo $((`echo 2`+1))
+$ sh -n -c "echo $((`echo 2`+1))"
+
+== file 319: echo $(($(echo 2)+1))
+$ sh -n t.sh
+@ t.sh
+| echo $(($(echo 2)+1))\c
+
+== command 320: echo $(($(echo 2)+1))
+$ sh -n -c "echo $(($(echo 2)+1))"
+
+== file 321: echo $((${x:-3}+1))
+$ sh -n t.sh
+@ t.sh
+| echo $((${x:-3}+1))\c
+
+== command 322: echo $((${x:-3}+1))
+$ sh -n -c "echo $((${x:-3}+1))"
+
+== file 323: echo $((x=3, x+1))
+$ sh -n t.sh
+@ t.sh
+| echo $((x=3, x+1))\c
+
+== command 324: echo $((x=3, x+1))
+$ sh -n -c "echo $((x=3, x+1))"
+
+== file 325: echo a\ b
+$ sh -n t.sh
+@ t.sh
+| echo a\\
+| b\c
+
+== file 326: echo 'a\ b'
+$ sh -n t.sh
+@ t.sh
+| echo 'a\\
+| b'\c
+
+== file 327: cat <<EOF a\ b \$x \\ \a \` EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| a\\
+| b
+| \\$x \\\\ \\a \\`
+| EOF\c
+
+== file 328: cat <<'EOF' a\ b $x EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<'EOF'
+| a\\
+| b $x
+| EOF\c
+
+== file 329: cat <<EOF "quoted" 's' EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| "quoted" 's'
+| EOF\c
+
+== file 330: cat <<-EOF a b EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<-EOF
+| \ta
+| \t\tb
+| \tEOF\c
+
+== file 331: cat <<EOF a EOF EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| a
+|  EOF
+| EOF\c
+
+== file 332: cat <<EOF $(echo a echo b) EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| $(echo a
+| echo b)
+| EOF\c
+
+== file 333: x=1; cat <<EOF ${x:-"q"} $((x+1)) `echo hi` EOF
+$ sh -n t.sh
+@ t.sh
+| x=1; cat <<EOF
+| ${x:-"q"} $((x+1)) `echo hi`
+| EOF\c
+
+== file 334: f() { echo $1; }; f a b
+$ sh -n t.sh
+@ t.sh
+| f() { echo $1; }; f a b\c
+
+== command 335: f() { echo $1; }; f a b
+$ sh -n -c "f() { echo $1; }; f a b"
+
+== file 336: echo ~ ~/x ~root ~nosuchuser x~ "~" \~
+$ sh -n t.sh
+@ t.sh
+| echo ~ ~/x ~root ~nosuchuser x~ "~" \\~\c
+
+== command 337: echo ~ ~/x ~root ~nosuchuser x~ "~" \~
+$ sh -n -c "echo ~ ~/x ~root ~nosuchuser x~ \"~\" \\~"
+
+== file 338: HOME=/h; a=~ b=x:~/y:~ c=~:~; echo $a $b $c
+$ sh -n t.sh
+@ t.sh
+| HOME=/h; a=~ b=x:~/y:~ c=~:~; echo $a $b $c\c
+
+== command 339: HOME=/h; a=~ b=x:~/y:~ c=~:~; echo $a $b $c
+$ sh -n -c "HOME=/h; a=~ b=x:~/y:~ c=~:~; echo $a $b $c"
+
+== file 340: HOME=/h; echo a=~ --x=~/y
+$ sh -n t.sh
+@ t.sh
+| HOME=/h; echo a=~ --x=~/y\c
+
+== command 341: HOME=/h; echo a=~ --x=~/y
+$ sh -n -c "HOME=/h; echo a=~ --x=~/y"
+
+== file 342: echo $'a\tb'
+$ sh -n t.sh
+@ t.sh
+| echo $'a\\tb'\c
+
+== command 343: echo $'a\tb'
+$ sh -n -c "echo $'a\\tb'"
+
+== file 344: echo $"x"
+$ sh -n t.sh
+@ t.sh
+| echo $"x"\c
+
+== command 345: echo $"x"
+$ sh -n -c "echo $\"x\""
+
+== file 346: echo ${x:-a b}c
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-a b}c\c
+
+== command 347: echo ${x:-a b}c
+$ sh -n -c "echo ${x:-a b}c"
+
+== file 348: for i in 1 2; do echo $i; done | cat
+$ sh -n t.sh
+@ t.sh
+| for i in 1 2; do echo $i; done | cat\c
+
+== command 349: for i in 1 2; do echo $i; done | cat
+$ sh -n -c "for i in 1 2; do echo $i; done | cat"
+
+== file 350: case a in a|b) echo ab;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in a|b) echo ab;; esac\c
+
+== command 351: case a in a|b) echo ab;; esac
+$ sh -n -c "case a in a|b) echo ab;; esac"
+
+== file 352: case "a b" in a\ b) echo yes;; esac
+$ sh -n t.sh
+@ t.sh
+| case "a b" in a\\ b) echo yes;; esac\c
+
+== command 353: case "a b" in a\ b) echo yes;; esac
+$ sh -n -c "case \"a b\" in a\\ b) echo yes;; esac"
+
+== file 354: case a in (a) echo p;; (b) echo q;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in (a) echo p;; (b) echo q;; esac\c
+
+== command 355: case a in (a) echo p;; (b) echo q;; esac
+$ sh -n -c "case a in (a) echo p;; (b) echo q;; esac"
+
+== file 356: case a in a) echo x ;; esac; echo done
+$ sh -n t.sh
+@ t.sh
+| case a in a) echo x ;; esac; echo done\c
+
+== command 357: case a in a) echo x ;; esac; echo done
+$ sh -n -c "case a in a) echo x ;; esac; echo done"
+
+== file 358: if :; then echo a; fi; echo $?
+$ sh -n t.sh
+@ t.sh
+| if :; then echo a; fi; echo $?\c
+
+== command 359: if :; then echo a; fi; echo $?
+$ sh -n -c "if :; then echo a; fi; echo $?"
+
+== file 360: echo a;echo b&echo c
+$ sh -n t.sh
+@ t.sh
+| echo a;echo b&echo c\c
+
+== command 361: echo a;echo b&echo c
+$ sh -n -c "echo a;echo b&echo c"
+
+== file 362: echo 1>&2 2>&1
+$ sh -n t.sh
+@ t.sh
+| echo 1>&2 2>&1\c
+
+== command 363: echo 1>&2 2>&1
+$ sh -n -c "echo 1>&2 2>&1"
+
+== file 364: echo a >f1 >f2; cat f1; cat f2
+$ sh -n t.sh
+@ t.sh
+| echo a >f1 >f2; cat f1; cat f2\c
+
+== command 365: echo a >f1 >f2; cat f1; cat f2
+$ sh -n -c "echo a >f1 >f2; cat f1; cat f2"
+
+== file 366: echo; echo $LINENO echo $LINENO
+$ sh -n t.sh
+@ t.sh
+| echo; echo $LINENO
+| echo $LINENO\c
+
+== file 367: echo $LINENO "a b" $LINENO echo $LINENO
+$ sh -n t.sh
+@ t.sh
+| echo $LINENO "a
+| b" $LINENO
+| echo $LINENO\c
+
+== file 368: cat <<EOF x EOF echo $LINENO
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| x
+| EOF
+| echo $LINENO\c
+
+== file 369: f() { echo $LINENO } f echo $LINENO `echo $LINENO` echo $(ec
+$ sh -n t.sh
+@ t.sh
+| f() {
+| echo $LINENO
+| }
+| f
+| echo $LINENO `echo $LINENO`
+| echo $(echo $LINENO)\c
+
+== file 370: echo $(echo echo $LINENO)
+$ sh -n t.sh
+@ t.sh
+| echo $(echo
+| echo $LINENO)\c
+
+== file 371: set -- ; echo "$@" x "$*" ${1+"$@"} ${1-"$@"}
+$ sh -n t.sh
+@ t.sh
+| set -- ; echo "$@" x "$*" ${1+"$@"} ${1-"$@"}\c
+
+== command 372: set -- ; echo "$@" x "$*" ${1+"$@"} ${1-"$@"}
+$ sh -n -c "set -- ; echo \"$@\" x \"$*\" ${1+\"$@\"} ${1-\"$@\"}"
+
+== file 373: x="a b"; set -- $x "c d"; echo $#; for i in "$@"; do echo "[
+$ sh -n t.sh
+@ t.sh
+| x="a b"; set -- $x "c d"; echo $#; for i in "$@"; do echo "[$i]"; done\c
+
+== command 374: x="a b"; set -- $x "c d"; echo $#; for i in "$@"; do echo "[
+$ sh -n -c "x=\"a b\"; set -- $x \"c d\"; echo $#; for i in \"$@\"; do echo \"[$i]\"; done"
+
+== file 375: eval echo $((1+1))
+$ sh -n t.sh
+@ t.sh
+| eval echo $((1+1))\c
+
+== command 376: eval echo $((1+1))
+$ sh -n -c "eval echo $((1+1))"
+
+== file 377: echo x | { read a; echo $a; }
+$ sh -n t.sh
+@ t.sh
+| echo x | { read a; echo $a; }\c
+
+== command 378: echo x | { read a; echo $a; }
+$ sh -n -c "echo x | { read a; echo $a; }"
+
+== file 379: a=1 b=2; echo $a$b
+$ sh -n t.sh
+@ t.sh
+| a=1 b=2; echo $a$b\c
+
+== command 380: a=1 b=2; echo $a$b
+$ sh -n -c "a=1 b=2; echo $a$b"
+
+== file 381: echo "a" "b"c'd'e
+$ sh -n t.sh
+@ t.sh
+| echo "a" "b"c'd'e\c
+
+== command 382: echo "a" "b"c'd'e
+$ sh -n -c "echo \"a\" \"b\"c'd'e"
+
+== file 383: echo \a\\b\ c\"d\'e
+$ sh -n t.sh
+@ t.sh
+| echo \\a\\\\b\\ c\\"d\\'e\c
+
+== command 384: echo \a\\b\ c\"d\'e
+$ sh -n -c "echo \\a\\\\b\\ c\\\"d\\'e"
+
+== file 385: echo a#b #c
+$ sh -n t.sh
+@ t.sh
+| echo a#b #c\c
+
+== command 386: echo a#b #c
+$ sh -n -c "echo a#b #c"
+
+== file 387: echo a;#c echo b
+$ sh -n t.sh
+@ t.sh
+| echo a;#c
+| echo b\c
+
+== file 388: echo {a,b}
+$ sh -n t.sh
+@ t.sh
+| echo {a,b}\c
+
+== command 389: echo {a,b}
+$ sh -n -c "echo {a,b}"
+
+== file 390: echo [ab]* | cat
+$ sh -n t.sh
+@ t.sh
+| echo [ab]* | cat\c
+
+== command 391: echo [ab]* | cat
+$ sh -n -c "echo [ab]* | cat"
+
+== file 392: echo a=b | cat
+$ sh -n t.sh
+@ t.sh
+| echo a=b | cat\c
+
+== command 393: echo a=b | cat
+$ sh -n -c "echo a=b | cat"
+
+== file 394: =a b=c
+$ sh -n t.sh
+@ t.sh
+| =a b=c\c
+
+== command 395: =a b=c
+$ sh -n -c "=a b=c"
+
+== file 396: a=b=c; echo $a
+$ sh -n t.sh
+@ t.sh
+| a=b=c; echo $a\c
+
+== command 397: a=b=c; echo $a
+$ sh -n -c "a=b=c; echo $a"
+
+== file 398: export a=b; echo $a
+$ sh -n t.sh
+@ t.sh
+| export a=b; echo $a\c
+
+== command 399: export a=b; echo $a
+$ sh -n -c "export a=b; echo $a"
+
+== file 400: if true; then echo a; fi >&2
+$ sh -n t.sh
+@ t.sh
+| if true; then echo a; fi >&2\c
+
+== command 401: if true; then echo a; fi >&2
+$ sh -n -c "if true; then echo a; fi >&2"
+
+== file 402: echo x | (cat)
+$ sh -n t.sh
+@ t.sh
+| echo x | (cat)\c
+
+== command 403: echo x | (cat)
+$ sh -n -c "echo x | (cat)"
+
+== file 404: (echo a; echo b) | cat
+$ sh -n t.sh
+@ t.sh
+| (echo a; echo b) | cat\c
+
+== command 405: (echo a; echo b) | cat
+$ sh -n -c "(echo a; echo b) | cat"
+
+== file 406: { echo a; echo b; } | cat
+$ sh -n t.sh
+@ t.sh
+| { echo a; echo b; } | cat\c
+
+== command 407: { echo a; echo b; } | cat
+$ sh -n -c "{ echo a; echo b; } | cat"
+
+== file 408: while read x; do echo $x; done <<EOF 1 2 EOF
+$ sh -n t.sh
+@ t.sh
+| while read x; do echo $x; done <<EOF
+| 1
+| 2
+| EOF\c
+
+== file 409: echo a; ! false; echo $?
+$ sh -n t.sh
+@ t.sh
+| echo a; ! false; echo $?\c
+
+== command 410: echo a; ! false; echo $?
+$ sh -n -c "echo a; ! false; echo $?"
+
+== file 411: case x in x) echo 1;; esac | cat; echo $?
+$ sh -n t.sh
+@ t.sh
+| case x in x) echo 1;; esac | cat; echo $?\c
+
+== command 412: case x in x) echo 1;; esac | cat; echo $?
+$ sh -n -c "case x in x) echo 1;; esac | cat; echo $?"
+
+== file 413: foo() { return 3; }; foo; echo $?
+$ sh -n t.sh
+@ t.sh
+| foo() { return 3; }; foo; echo $?\c
+
+== command 414: foo() { return 3; }; foo; echo $?
+$ sh -n -c "foo() { return 3; }; foo; echo $?"
+
+== file 415: foo() { echo a } foo
+$ sh -n t.sh
+@ t.sh
+| foo()
+| {
+| echo a
+| }
+| foo\c
+
+== file 416: echo $(case a in a) echo ok;; esac)
+$ sh -n t.sh
+@ t.sh
+| echo $(case a in a) echo ok;; esac)\c
+
+== command 417: echo $(case a in a) echo ok;; esac)
+$ sh -n -c "echo $(case a in a) echo ok;; esac)"
+
+== file 418: echo $(echo ")" "(")
+$ sh -n t.sh
+@ t.sh
+| echo $(echo ")" "(")\c
+
+== command 419: echo $(echo ")" "(")
+$ sh -n -c "echo $(echo \")\" \"(\")"
+
+== file 420: echo $(echo "$(echo "a b")")
+$ sh -n t.sh
+@ t.sh
+| echo $(echo "$(echo "a b")")\c
+
+== command 421: echo $(echo "$(echo "a b")")
+$ sh -n -c "echo $(echo \"$(echo \"a b\")\")"
+
+== file 422: echo $( ( echo sub ) )
+$ sh -n t.sh
+@ t.sh
+| echo $( ( echo sub ) )\c
+
+== command 423: echo $( ( echo sub ) )
+$ sh -n -c "echo $( ( echo sub ) )"
+
+== file 424: echo `echo a | tr a b`
+$ sh -n t.sh
+@ t.sh
+| echo `echo a | tr a b`\c
+
+== command 425: echo `echo a | tr a b`
+$ sh -n -c "echo `echo a | tr a b`"
+
+== file 426: echo "`echo a`b"
+$ sh -n t.sh
+@ t.sh
+| echo "`echo a`b"\c
+
+== command 427: echo "`echo a`b"
+$ sh -n -c "echo \"`echo a`b\""
+
+== file 428: echo ${x:-$(echo "}")}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-$(echo "}")}\c
+
+== command 429: echo ${x:-$(echo "}")}
+$ sh -n -c "echo ${x:-$(echo \"}\")}"
+
+== file 430: echo ${x:-"}"}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-"}"}\c
+
+== command 431: echo ${x:-"}"}
+$ sh -n -c "echo ${x:-\"}\"}"
+
+== file 432: echo ${x:-'}'}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-'}'}\c
+
+== command 433: echo ${x:-'}'}
+$ sh -n -c "echo ${x:-'}'}"
+
+== file 434: echo ${x:-\}}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-\\}}\c
+
+== command 435: echo ${x:-\}}
+$ sh -n -c "echo ${x:-\\}}"
+
+== file 436: x=a; echo ${x%a*} ${x#"a"}
+$ sh -n t.sh
+@ t.sh
+| x=a; echo ${x%a*} ${x#"a"}\c
+
+== command 437: x=a; echo ${x%a*} ${x#"a"}
+$ sh -n -c "x=a; echo ${x%a*} ${x#\"a\"}"
+
+== file 438: echo ${x-}
+$ sh -n t.sh
+@ t.sh
+| echo ${x-}\c
+
+== command 439: echo ${x-}
+$ sh -n -c "echo ${x-}"
+
+== file 440: echo a if echo b
+$ sh -n t.sh
+@ t.sh
+| echo a
+| if
+| echo b
+? 2
+!
+
+== file 441: empty
+$ sh -n t.sh
+@ t.sh
+
+== file 442: # only a comment
+$ sh -n t.sh
+@ t.sh
+| # only a comment
+
+== command 443: # only a comment
+$ sh -n -c "# only a comment"
+
+== file 444: empty
+$ sh -n t.sh
+@ t.sh
+|
+|
+|
+
+== command 445: empty
+$ sh -n -c ""
+
+== file 446: #!/bin/sh echo hi
+$ sh -n t.sh
+@ t.sh
+| #!/bin/sh
+| echo hi
+
+== file 447: echo a \ b \ c
+$ sh -n t.sh
+@ t.sh
+| echo a \\
+|   b \\
+|   c
+
+== file 448: case $x in a) echo a ;; b|c) echo bc ;; *) echo other ;; esa
+$ sh -n t.sh
+@ t.sh
+| case $x in
+|   a) echo a ;;
+|   b|c) echo bc ;;
+|   *) echo other ;;
+| esac
+
+== file 449: case $x in (a) echo a ;; (*) echo other esac
+$ sh -n t.sh
+@ t.sh
+| case $x in
+|   (a) echo a ;;
+|   (*) echo other
+| esac
+
+== file 450: f() { echo "$1" | while read l; do echo $l done }
+$ sh -n t.sh
+@ t.sh
+| f() {
+|   echo "$1" | while read l; do
+|     echo $l
+|   done
+| }
+
+== file 451: if test -f x && test -d y; then echo yes elif test -z "$z";
+$ sh -n t.sh
+@ t.sh
+| if test -f x && test -d y; then
+|   echo yes
+| elif test -z "$z"; then
+|   echo z
+| else
+|   echo no
+| fi
+
+== file 452: while :; do case $1 in --) shift; break ;; -*) shift ;; *) b
+$ sh -n t.sh
+@ t.sh
+| while :; do
+|   case $1 in
+|     --) shift; break ;;
+|     -*) shift ;;
+|     *) break ;;
+|   esac
+| done
+
+== file 453: for i in 1 2 3; do echo $i done > out.txt
+$ sh -n t.sh
+@ t.sh
+| for i in 1 2 3; do
+|   echo $i
+| done > out.txt
+
+== file 454: cat > conf <<_ACEOF #define X 1 $x ${y} `z` $(w) _ACEOF echo
+$ sh -n t.sh
+@ t.sh
+| cat > conf <<_ACEOF
+| #define X 1
+| $x ${y} `z` $(w)
+| _ACEOF
+| echo done
+
+== file 455: cat <<'_ACEOF' no $expansion `here` $(at all _ACEOF
+$ sh -n t.sh
+@ t.sh
+| cat <<'_ACEOF'
+| no $expansion `here` $(at all
+| _ACEOF
+
+== file 456: { echo a; echo b; } > f 2>&1 (cd d && ls) | sort
+$ sh -n t.sh
+@ t.sh
+| { echo a; echo b; } > f 2>&1
+| (cd d && ls) | sort
+
+== file 457: x=`echo a` y=$(echo b) z="$(echo "$x $y")"
+$ sh -n t.sh
+@ t.sh
+| x=`echo a`
+| y=$(echo b)
+| z="$(echo "$x $y")"
+
+== file 458: echo "unterminated
+$ sh -n t.sh
+@ t.sh
+| echo "unterminated
+? 2
+!
+
+== command 459: echo "unterminated
+$ sh -n -c "echo \"unterminated"
+? 2
+!
+
+== file 460: echo 'unterminated
+$ sh -n t.sh
+@ t.sh
+| echo 'unterminated
+? 2
+!
+
+== command 461: echo 'unterminated
+$ sh -n -c "echo 'unterminated"
+? 2
+!
+
+== file 462: if true then echo a
+$ sh -n t.sh
+@ t.sh
+| if true
+| then
+|   echo a
+? 2
+!
+
+== file 463: echo $(
+$ sh -n t.sh
+@ t.sh
+| echo $(
+? 2
+!
+
+== command 464: echo $(
+$ sh -n -c "echo $("
+? 2
+!
+
+== file 465: echo a; fi
+$ sh -n t.sh
+@ t.sh
+| echo a; fi
+? 2
+!
+
+== command 466: echo a; fi
+$ sh -n -c "echo a; fi"
+? 2
+!
+
+== file 467: echo a then
+$ sh -n t.sh
+@ t.sh
+| echo a
+| then
+? 2
+!
+
+== file 468: while true; do echo a
+$ sh -n t.sh
+@ t.sh
+| while true; do
+|   echo a
+? 2
+!
+
+== file 469: for x in a b echo $x done
+$ sh -n t.sh
+@ t.sh
+| for x in a b
+|   echo $x
+| done
+? 2
+!
+
+== file 470: echo a ||
+$ sh -n t.sh
+@ t.sh
+| echo a ||
+? 2
+!
+
+== command 471: echo a ||
+$ sh -n -c "echo a ||"
+? 2
+!
+
+== file 472: echo a |
+$ sh -n t.sh
+@ t.sh
+| echo a |
+? 2
+!
+
+== command 473: echo a |
+$ sh -n -c "echo a |"
+? 2
+!
+
+== file 474: echo a && echo b
+$ sh -n t.sh
+@ t.sh
+| echo a &&
+|   echo b
+
+== file 475: echo a;; echo b
+$ sh -n t.sh
+@ t.sh
+| echo a;; echo b
+? 2
+!
+
+== command 476: echo a;; echo b
+$ sh -n -c "echo a;; echo b"
+? 2
+!
+
+== file 477: (echo a
+$ sh -n t.sh
+@ t.sh
+| (echo a
+? 2
+!
+
+== command 478: (echo a
+$ sh -n -c "(echo a"
+? 2
+!
+
+== file 479: { echo a
+$ sh -n t.sh
+@ t.sh
+| { echo a
+? 2
+!
+
+== command 480: { echo a
+$ sh -n -c "{ echo a"
+? 2
+!
+
+== file 481: echo a)
+$ sh -n t.sh
+@ t.sh
+| echo a)
+? 2
+!
+
+== command 482: echo a)
+$ sh -n -c "echo a)"
+? 2
+!
+
+== file 483: echo a }
+$ sh -n t.sh
+@ t.sh
+| echo a }
+
+== command 484: echo a }
+$ sh -n -c "echo a }"
+
+== file 485: case x in a) echo a
+$ sh -n t.sh
+@ t.sh
+| case x in
+|   a) echo a
+? 2
+!
+
+== file 486: case x in a echo a ;; esac
+$ sh -n t.sh
+@ t.sh
+| case x in
+|   a echo a ;;
+| esac
+? 2
+!
+
+== file 487: cat <<EOF abc
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| abc
+
+== file 488: x=1 y=2 z=3 echo $x$y$z
+$ sh -n t.sh
+@ t.sh
+| x=1 y=2 z=3
+| echo $x$y$z
+
+== file 489: a=b c=d e
+$ sh -n t.sh
+@ t.sh
+| a=b c=d e
+
+== command 490: a=b c=d e
+$ sh -n -c "a=b c=d e"
+
+== file 491: echo a >f >>g <h 2>&1 3<&- 4>&5
+$ sh -n t.sh
+@ t.sh
+| echo a >f >>g <h 2>&1 3<&- 4>&5
+
+== command 492: echo a >f >>g <h 2>&1 3<&- 4>&5
+$ sh -n -c "echo a >f >>g <h 2>&1 3<&- 4>&5"
+
+== file 493: echo a 0>b 1>c 2>d 10>e
+$ sh -n t.sh
+@ t.sh
+| echo a 0>b 1>c 2>d 10>e
+
+== command 494: echo a 0>b 1>c 2>d 10>e
+$ sh -n -c "echo a 0>b 1>c 2>d 10>e"
+
+== file 495: echo >f a b >g c
+$ sh -n t.sh
+@ t.sh
+| echo >f a b >g c
+
+== command 496: echo >f a b >g c
+$ sh -n -c "echo >f a b >g c"
+
+== file 497: echo $((1 + 2 * (3 - 1)))
+$ sh -n t.sh
+@ t.sh
+| echo $((1 + 2 * (3 - 1)))
+
+== command 498: echo $((1 + 2 * (3 - 1)))
+$ sh -n -c "echo $((1 + 2 * (3 - 1)))"
+
+== file 499: echo $(( 1 + $(echo 2) ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( 1 + $(echo 2) ))
+
+== command 500: echo $(( 1 + $(echo 2) ))
+$ sh -n -c "echo $(( 1 + $(echo 2) ))"
+
+== file 501: echo $(( ${x:-1} ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( ${x:-1} ))
+
+== command 502: echo $(( ${x:-1} ))
+$ sh -n -c "echo $(( ${x:-1} ))"
+
+== file 503: echo ${x:-$(echo ${y:-z})}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-$(echo ${y:-z})}
+
+== command 504: echo ${x:-$(echo ${y:-z})}
+$ sh -n -c "echo ${x:-$(echo ${y:-z})}"
+
+== file 505: echo "${x:+"$y"}"
+$ sh -n t.sh
+@ t.sh
+| echo "${x:+"$y"}"
+
+== command 506: echo "${x:+"$y"}"
+$ sh -n -c "echo \"${x:+\"$y\"}\""
+
+== file 507: echo ${x#*/} ${x##*/} ${x%/*} ${x%%/*}
+$ sh -n t.sh
+@ t.sh
+| echo ${x#*/} ${x##*/} ${x%/*} ${x%%/*}
+
+== command 508: echo ${x#*/} ${x##*/} ${x%/*} ${x%%/*}
+$ sh -n -c "echo ${x#*/} ${x##*/} ${x%/*} ${x%%/*}"
+
+== file 509: echo ${x:="a b"} ${#x}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:="a b"} ${#x}
+
+== command 510: echo ${x:="a b"} ${#x}
+$ sh -n -c "echo ${x:=\"a b\"} ${#x}"
+
+== file 511: echo \$x \` \" \\ \a
+$ sh -n t.sh
+@ t.sh
+| echo \\$x \\` \\" \\\\ \\a
+
+== command 512: echo \$x \` \" \\ \a
+$ sh -n -c "echo \\$x \\` \\\" \\\\ \\a"
+
+== file 513: echo "a\$b\`c\"d\\e\f"
+$ sh -n t.sh
+@ t.sh
+| echo "a\\$b\\`c\\"d\\\\e\\f"
+
+== command 514: echo "a\$b\`c\"d\\e\f"
+$ sh -n -c "echo \"a\\$b\\`c\\\"d\\\\e\\f\""
+
+== file 515: echo 'a\b' 'c"d'
+$ sh -n t.sh
+@ t.sh
+| echo 'a\\b' 'c"d'
+
+== command 516: echo 'a\b' 'c"d'
+$ sh -n -c "echo 'a\\b' 'c\"d'"
+
+== file 517: echo a\ b
+$ sh -n t.sh
+@ t.sh
+| echo a\\
+| b
+
+== file 518: echo "a\ b"
+$ sh -n t.sh
+@ t.sh
+| echo "a\\
+| b"
+
+== file 519: echo # c # c2 echo b # c3
+$ sh -n t.sh
+@ t.sh
+| echo # c
+| # c2
+| echo b # c3
+
+== file 520: echo a#b #c
+$ sh -n t.sh
+@ t.sh
+| echo a#b #c
+
+== command 521: echo a#b #c
+$ sh -n -c "echo a#b #c"
+
+== file 522: echo ~ ~/x ~root/y
+$ sh -n t.sh
+@ t.sh
+| echo ~ ~/x ~root/y
+
+== command 523: echo ~ ~/x ~root/y
+$ sh -n -c "echo ~ ~/x ~root/y"
+
+== file 524: x=~ y=a:~ z=~:b
+$ sh -n t.sh
+@ t.sh
+| x=~ y=a:~ z=~:b
+
+== command 525: x=~ y=a:~ z=~:b
+$ sh -n -c "x=~ y=a:~ z=~:b"
+
+== file 526: f ( ) { :; }
+$ sh -n t.sh
+@ t.sh
+| f ( ) { :; }
+
+== command 527: f ( ) { :; }
+$ sh -n -c "f ( ) { :; }"
+
+== file 528: f() { : }
+$ sh -n t.sh
+@ t.sh
+| f()
+| {
+|   :
+| }
+
+== file 529: f() { :; } 2>&1
+$ sh -n t.sh
+@ t.sh
+| f() { :; } 2>&1
+
+== command 530: f() { :; } 2>&1
+$ sh -n -c "f() { :; } 2>&1"
+
+== file 531: f() (:)
+$ sh -n t.sh
+@ t.sh
+| f() (:)
+
+== command 532: f() (:)
+$ sh -n -c "f() (:)"
+
+== file 533: f() for i in 1; do :; done
+$ sh -n t.sh
+@ t.sh
+| f() for i in 1; do :; done
+
+== command 534: f() for i in 1; do :; done
+$ sh -n -c "f() for i in 1; do :; done"
+
+== file 535: f(){ :;}
+$ sh -n t.sh
+@ t.sh
+| f(){ :;}
+
+== command 536: f(){ :;}
+$ sh -n -c "f(){ :;}"
+
+== file 537: { :;}
+$ sh -n t.sh
+@ t.sh
+| { :;}
+
+== command 538: { :;}
+$ sh -n -c "{ :;}"
+
+== file 539: ! true ! ! true
+$ sh -n t.sh
+@ t.sh
+| ! true
+| ! ! true
+? 2
+!
+
+== file 540: ! true && false
+$ sh -n t.sh
+@ t.sh
+| ! true && false
+
+== command 541: ! true && false
+$ sh -n -c "! true && false"
+
+== file 542: echo a | ! cat
+$ sh -n t.sh
+@ t.sh
+| echo a | ! cat
+? 2
+!
+
+== command 543: echo a | ! cat
+$ sh -n -c "echo a | ! cat"
+? 2
+!
+
+== file 544: echo \
+$ sh -n t.sh
+@ t.sh
+| echo \\
+
+== command 545: echo \
+$ sh -n -c "echo \\"
+
+== file 546: echo a \
+$ sh -n t.sh
+@ t.sh
+| echo a \\\c
+
+== command 547: echo a \
+$ sh -n -c "echo a \\"
+
+== file 548: echo a;
+$ sh -n t.sh
+@ t.sh
+| echo a;
+
+== command 549: echo a;
+$ sh -n -c "echo a;"
+
+== file 550: echo a &
+$ sh -n t.sh
+@ t.sh
+| echo a &
+
+== command 551: echo a &
+$ sh -n -c "echo a &"
+
+== file 552: echo a & echo b &
+$ sh -n t.sh
+@ t.sh
+| echo a & echo b &
+
+== command 553: echo a & echo b &
+$ sh -n -c "echo a & echo b &"
+
+== file 554: echo a&echo b
+$ sh -n t.sh
+@ t.sh
+| echo a&echo b
+
+== command 555: echo a&echo b
+$ sh -n -c "echo a&echo b"
+
+== file 556: echo a&&echo b
+$ sh -n t.sh
+@ t.sh
+| echo a&&echo b
+
+== command 557: echo a&&echo b
+$ sh -n -c "echo a&&echo b"
+
+== file 558: echo a||echo b
+$ sh -n t.sh
+@ t.sh
+| echo a||echo b
+
+== command 559: echo a||echo b
+$ sh -n -c "echo a||echo b"
+
+== file 560: echo a|cat
+$ sh -n t.sh
+@ t.sh
+| echo a|cat
+
+== command 561: echo a|cat
+$ sh -n -c "echo a|cat"
+
+== file 562: echo a;echo b
+$ sh -n t.sh
+@ t.sh
+| echo a;echo b
+
+== command 563: echo a;echo b
+$ sh -n -c "echo a;echo b"
+
+== file 564: (echo a)&
+$ sh -n t.sh
+@ t.sh
+| (echo a)&
+
+== command 565: (echo a)&
+$ sh -n -c "(echo a)&"
+
+== file 566: (echo a);(echo b)
+$ sh -n t.sh
+@ t.sh
+| (echo a);(echo b)
+
+== command 567: (echo a);(echo b)
+$ sh -n -c "(echo a);(echo b)"
+
+== file 568: ((echo a))
+$ sh -n t.sh
+@ t.sh
+| ((echo a))
+
+== command 569: ((echo a))
+$ sh -n -c "((echo a))"
+
+== file 570: ( ( echo a ) )
+$ sh -n t.sh
+@ t.sh
+| ( ( echo a ) )
+
+== command 571: ( ( echo a ) )
+$ sh -n -c "( ( echo a ) )"
+
+== file 572: echo $( (echo a) )
+$ sh -n t.sh
+@ t.sh
+| echo $( (echo a) )
+
+== command 573: echo $( (echo a) )
+$ sh -n -c "echo $( (echo a) )"
+
+== file 574: echo $((echo a); (echo b))
+$ sh -n t.sh
+@ t.sh
+| echo $((echo a); (echo b))
+? 2
+!
+
+== command 575: echo $((echo a); (echo b))
+$ sh -n -c "echo $((echo a); (echo b))"
+? 2
+!
+
+== file 576: echo $(echo a; (echo b))
+$ sh -n t.sh
+@ t.sh
+| echo $(echo a; (echo b))
+
+== command 577: echo $(echo a; (echo b))
+$ sh -n -c "echo $(echo a; (echo b))"
+
+== file 578: echo `echo a; echo b`
+$ sh -n t.sh
+@ t.sh
+| echo `echo a; echo b`
+
+== command 579: echo `echo a; echo b`
+$ sh -n -c "echo `echo a; echo b`"
+
+== file 580: echo "`echo \"a\"`"
+$ sh -n t.sh
+@ t.sh
+| echo "`echo \\"a\\"`"
+
+== command 581: echo "`echo \"a\"`"
+$ sh -n -c "echo \"`echo \\\"a\\\"`\""
+
+== file 582: echo `echo \`echo a\``
+$ sh -n t.sh
+@ t.sh
+| echo `echo \\`echo a\\``
+
+== command 583: echo `echo \`echo a\``
+$ sh -n -c "echo `echo \\`echo a\\``"
+
+== file 584: echo $(echo `echo a`)
+$ sh -n t.sh
+@ t.sh
+| echo $(echo `echo a`)
+
+== command 585: echo $(echo `echo a`)
+$ sh -n -c "echo $(echo `echo a`)"
+
+== file 586: echo $(echo "a b" 'c d' \e)
+$ sh -n t.sh
+@ t.sh
+| echo $(echo "a b" 'c d' \\e)
+
+== command 587: echo $(echo "a b" 'c d' \e)
+$ sh -n -c "echo $(echo \"a b\" 'c d' \\e)"
+
+== file 588: echo $(echo ')')
+$ sh -n t.sh
+@ t.sh
+| echo $(echo ')')
+
+== command 589: echo $(echo ')')
+$ sh -n -c "echo $(echo ')')"
+
+== file 590: echo $(echo ")")
+$ sh -n t.sh
+@ t.sh
+| echo $(echo ")")
+
+== command 591: echo $(echo ")")
+$ sh -n -c "echo $(echo \")\")"
+
+== file 592: echo $(echo \))
+$ sh -n t.sh
+@ t.sh
+| echo $(echo \\))
+
+== command 593: echo $(echo \))
+$ sh -n -c "echo $(echo \\))"
+
+== file 594: echo $(case a in a) echo ok;; esac)
+$ sh -n t.sh
+@ t.sh
+| echo $(case a in a) echo ok;; esac)
+
+== command 595: echo $(case a in a) echo ok;; esac)
+$ sh -n -c "echo $(case a in a) echo ok;; esac)"
+
+== file 596: echo $(case a in (a) echo ok;; esac)
+$ sh -n t.sh
+@ t.sh
+| echo $(case a in (a) echo ok;; esac)
+
+== command 597: echo $(case a in (a) echo ok;; esac)
+$ sh -n -c "echo $(case a in (a) echo ok;; esac)"
+
+== file 598: echo $(if :; then echo a; fi)
+$ sh -n t.sh
+@ t.sh
+| echo $(if :; then echo a; fi)
+
+== command 599: echo $(if :; then echo a; fi)
+$ sh -n -c "echo $(if :; then echo a; fi)"
+
+== file 600: echo $(f() { :; }; f)
+$ sh -n t.sh
+@ t.sh
+| echo $(f() { :; }; f)
+
+== command 601: echo $(f() { :; }; f)
+$ sh -n -c "echo $(f() { :; }; f)"
+
+== file 602: echo $(cat <<EOF x EOF )
+$ sh -n t.sh
+@ t.sh
+| echo $(cat <<EOF
+| x
+| EOF
+| )
+
+== file 603: echo "$(cat <<EOF ) EOF )"
+$ sh -n t.sh
+@ t.sh
+| echo "$(cat <<EOF
+| )
+| EOF
+| )"
+
+== file 604: echo $(# comment echo a)
+$ sh -n t.sh
+@ t.sh
+| echo $(# comment
+| echo a)
+
+== file 605: echo "a $(echo b) c" `echo d`
+$ sh -n t.sh
+@ t.sh
+| echo "a $(echo b) c" `echo d`
+
+== command 606: echo "a $(echo b) c" `echo d`
+$ sh -n -c "echo \"a $(echo b) c\" `echo d`"
+
+== file 607: exit 3; fi
+$ sh -n t.sh
+@ t.sh
+| exit 3; fi
+? 2
+!
+
+== command 608: exit 3; fi
+$ sh -n -c "exit 3; fi"
+? 2
+!
+
+== file 609: exit 3 fi
+$ sh -n t.sh
+@ t.sh
+| exit 3
+| fi
+? 2
+!
+
+== file 610: for i in a b; do echo $i; done; echo end
+$ sh -n t.sh
+@ t.sh
+| for i in a b; do echo $i; done; echo end
+
+== command 611: for i in a b; do echo $i; done; echo end
+$ sh -n -c "for i in a b; do echo $i; done; echo end"
+
+== file 612: for i do echo $i; done
+$ sh -n t.sh
+@ t.sh
+| for i do echo $i; done
+
+== command 613: for i do echo $i; done
+$ sh -n -c "for i do echo $i; done"
+
+== file 614: for i; do echo $i; done
+$ sh -n t.sh
+@ t.sh
+| for i; do echo $i; done
+
+== command 615: for i; do echo $i; done
+$ sh -n -c "for i; do echo $i; done"
+
+== file 616: for i in; do echo $i; done
+$ sh -n t.sh
+@ t.sh
+| for i in; do echo $i; done
+
+== command 617: for i in; do echo $i; done
+$ sh -n -c "for i in; do echo $i; done"
+
+== file 618: for i in a b do echo $i done
+$ sh -n t.sh
+@ t.sh
+| for i in a b
+| do
+|   echo $i
+| done
+
+== file 619: for i do echo $i done
+$ sh -n t.sh
+@ t.sh
+| for i
+| do echo $i
+| done
+
+== file 620: for i in a b do echo $i done
+$ sh -n t.sh
+@ t.sh
+| for i
+| in a b
+| do echo $i
+| done
+
+== file 621: for 1 in a; do :; done
+$ sh -n t.sh
+@ t.sh
+| for 1 in a; do :; done
+? 2
+!
+
+== command 622: for 1 in a; do :; done
+$ sh -n -c "for 1 in a; do :; done"
+? 2
+!
+
+== file 623: for i in a b; echo; done
+$ sh -n t.sh
+@ t.sh
+| for i in a b; echo; done
+? 2
+!
+
+== command 624: for i in a b; echo; done
+$ sh -n -c "for i in a b; echo; done"
+? 2
+!
+
+== file 625: while read l; do echo $l; done < f
+$ sh -n t.sh
+@ t.sh
+| while read l; do echo $l; done < f
+
+== command 626: while read l; do echo $l; done < f
+$ sh -n -c "while read l; do echo $l; done < f"
+
+== file 627: until false; do break; done
+$ sh -n t.sh
+@ t.sh
+| until false; do break; done
+
+== command 628: until false; do break; done
+$ sh -n -c "until false; do break; done"
+
+== file 629: while false; do :; done || echo no
+$ sh -n t.sh
+@ t.sh
+| while false; do :; done || echo no
+
+== command 630: while false; do :; done || echo no
+$ sh -n -c "while false; do :; done || echo no"
+
+== file 631: if :; then :; fi | cat
+$ sh -n t.sh
+@ t.sh
+| if :; then :; fi | cat
+
+== command 632: if :; then :; fi | cat
+$ sh -n -c "if :; then :; fi | cat"
+
+== file 633: if :; then :; fi > f
+$ sh -n t.sh
+@ t.sh
+| if :; then :; fi > f
+
+== command 634: if :; then :; fi > f
+$ sh -n -c "if :; then :; fi > f"
+
+== file 635: if :; then :; fi >f 2>&1 &
+$ sh -n t.sh
+@ t.sh
+| if :; then :; fi >f 2>&1 &
+
+== command 636: if :; then :; fi >f 2>&1 &
+$ sh -n -c "if :; then :; fi >f 2>&1 &"
+
+== file 637: case a in a) ;; esac > f
+$ sh -n t.sh
+@ t.sh
+| case a in a) ;; esac > f
+
+== command 638: case a in a) ;; esac > f
+$ sh -n -c "case a in a) ;; esac > f"
+
+== file 639: case a in a) echo ;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in
+| a) echo
+| ;;
+| esac
+
+== file 640: case a in a);; esac
+$ sh -n t.sh
+@ t.sh
+| case a in a);; esac
+
+== command 641: case a in a);; esac
+$ sh -n -c "case a in a);; esac"
+
+== file 642: case a in a) :;; b) :;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in a) :;; b) :;; esac
+
+== command 643: case a in a) :;; b) :;; esac
+$ sh -n -c "case a in a) :;; b) :;; esac"
+
+== file 644: case a in a) : ;; b) : esac
+$ sh -n t.sh
+@ t.sh
+| case a in a) : ;; b) : esac
+? 2
+!
+
+== command 645: case a in a) : ;; b) : esac
+$ sh -n -c "case a in a) : ;; b) : esac"
+? 2
+!
+
+== file 646: case a in a|b|c) : ;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in a|b|c) : ;; esac
+
+== command 647: case a in a|b|c) : ;; esac
+$ sh -n -c "case a in a|b|c) : ;; esac"
+
+== file 648: case "a b" in 'a b'|"c") : ;; esac
+$ sh -n t.sh
+@ t.sh
+| case "a b" in 'a b'|"c") : ;; esac
+
+== command 649: case "a b" in 'a b'|"c") : ;; esac
+$ sh -n -c "case \"a b\" in 'a b'|\"c\") : ;; esac"
+
+== file 650: case a in [a-z]*|?) : ;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in [a-z]*|?) : ;; esac
+
+== command 651: case a in [a-z]*|?) : ;; esac
+$ sh -n -c "case a in [a-z]*|?) : ;; esac"
+
+== file 652: case a in a) echo "esac" ;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in a) echo "esac" ;; esac
+
+== command 653: case a in a) echo "esac" ;; esac
+$ sh -n -c "case a in a) echo \"esac\" ;; esac"
+
+== file 654: case a in esac) echo ;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in esac) echo ;; esac
+? 2
+!
+
+== command 655: case a in esac) echo ;; esac
+$ sh -n -c "case a in esac) echo ;; esac"
+? 2
+!
+
+== file 656: case a in a) case b in b) : ;; esac ;; esac
+$ sh -n t.sh
+@ t.sh
+| case a in a) case b in b) : ;; esac ;; esac
+
+== command 657: case a in a) case b in b) : ;; esac ;; esac
+$ sh -n -c "case a in a) case b in b) : ;; esac ;; esac"
+
+== file 658: case a in # comment a) : ;; # comment esac
+$ sh -n t.sh
+@ t.sh
+| case a in
+| # comment
+| a) : ;;
+| # comment
+| esac
+
+== file 659: echo if then else fi echo case esac in echo { } !
+$ sh -n t.sh
+@ t.sh
+| echo if then else fi
+| echo case esac in
+| echo { } ! 
+
+== file 660: if=1 then=2 echo $if
+$ sh -n t.sh
+@ t.sh
+| if=1 then=2
+| echo $if
+
+== file 661: echo a;;b
+$ sh -n t.sh
+@ t.sh
+| echo a;;b
+? 2
+!
+
+== command 662: echo a;;b
+$ sh -n -c "echo a;;b"
+? 2
+!
+
+== file 663: echo a b
+$ sh -n t.sh
+@ t.sh
+| \techo   a\t \t b  
+
+== command 664: echo a b
+$ sh -n -c "	echo   a	 	 b  "
+
+== file 665: echo a
+$ sh -n t.sh
+@ t.sh
+| echo a\r
+
+== file 666: echo "a""b"'c''d'e
+$ sh -n t.sh
+@ t.sh
+| echo "a""b"'c''d'e
+
+== command 667: echo "a""b"'c''d'e
+$ sh -n -c "echo \"a\"\"b\"'c''d'e"
+
+== file 668: echo $@ $* "$@" "$*" $# $? $- $$ $! $0 $1 $9 ${10}
+$ sh -n t.sh
+@ t.sh
+| echo $@ $* "$@" "$*" $# $? $- $$ $! $0 $1 $9 ${10}
+
+== command 669: echo $@ $* "$@" "$*" $# $? $- $$ $! $0 $1 $9 ${10}
+$ sh -n -c "echo $@ $* \"$@\" \"$*\" $# $? $- $$ $! $0 $1 $9 ${10}"
+
+== file 670: echo $a$b${c}d$e
+$ sh -n t.sh
+@ t.sh
+| echo $a$b${c}d$e
+
+== command 671: echo $a$b${c}d$e
+$ sh -n -c "echo $a$b${c}d$e"
+
+== file 672: echo $ $
+$ sh -n t.sh
+@ t.sh
+| echo $ $
+
+== command 673: echo $ $
+$ sh -n -c "echo $ $"
+
+== file 674: echo $'a'
+$ sh -n t.sh
+@ t.sh
+| echo $'a'
+
+== command 675: echo $'a'
+$ sh -n -c "echo $'a'"
+
+== file 676: echo "$" '$'
+$ sh -n t.sh
+@ t.sh
+| echo "$" '$'
+
+== command 677: echo "$" '$'
+$ sh -n -c "echo \"$\" '$'"
+
+== file 678: echo ${x-} ${x:-} ${x=} ${x:=} ${x?} ${x:?} ${x+} ${x:+}
+$ sh -n t.sh
+@ t.sh
+| echo ${x-} ${x:-} ${x=} ${x:=} ${x?} ${x:?} ${x+} ${x:+}
+
+== command 679: echo ${x-} ${x:-} ${x=} ${x:=} ${x?} ${x:?} ${x+} ${x:+}
+$ sh -n -c "echo ${x-} ${x:-} ${x=} ${x:=} ${x?} ${x:?} ${x+} ${x:+}"
+
+== file 680: echo ${x%} ${x%%} ${x#} ${x##}
+$ sh -n t.sh
+@ t.sh
+| echo ${x%} ${x%%} ${x#} ${x##}
+
+== command 681: echo ${x%} ${x%%} ${x#} ${x##}
+$ sh -n -c "echo ${x%} ${x%%} ${x#} ${x##}"
+
+== file 682: echo ${#} ${##} ${#x} ${#1} ${#@} ${#*}
+$ sh -n t.sh
+@ t.sh
+| echo ${#} ${##} ${#x} ${#1} ${#@} ${#*}
+
+== command 683: echo ${#} ${##} ${#x} ${#1} ${#@} ${#*}
+$ sh -n -c "echo ${#} ${##} ${#x} ${#1} ${#@} ${#*}"
+
+== file 684: echo ${x
+$ sh -n t.sh
+@ t.sh
+| echo ${x
+? 2
+!
+
+== command 685: echo ${x
+$ sh -n -c "echo ${x"
+? 2
+!
+
+== file 686: echo ${x:
+$ sh -n t.sh
+@ t.sh
+| echo ${x:
+? 2
+!
+
+== command 687: echo ${x:
+$ sh -n -c "echo ${x:"
+? 2
+!
+
+== file 688: echo ${x:}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:}
+? 2
+!
+
+== command 689: echo ${x:}
+$ sh -n -c "echo ${x:}"
+? 2
+!
+
+== file 690: echo ${x:y}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:y}
+
+== command 691: echo ${x:y}
+$ sh -n -c "echo ${x:y}"
+
+== file 692: echo ${x:-
+$ sh -n t.sh
+@ t.sh
+| echo ${x:-
+? 2
+!
+
+== command 693: echo ${x:-
+$ sh -n -c "echo ${x:-"
+? 2
+!
+
+== file 694: echo ${}
+$ sh -n t.sh
+@ t.sh
+| echo ${}
+
+== command 695: echo ${}
+$ sh -n -c "echo ${}"
+
+== file 696: echo ${ x}
+$ sh -n t.sh
+@ t.sh
+| echo ${ x}
+
+== command 697: echo ${ x}
+$ sh -n -c "echo ${ x}"
+
+== file 698: echo ${x y}
+$ sh -n t.sh
+@ t.sh
+| echo ${x y}
+
+== command 699: echo ${x y}
+$ sh -n -c "echo ${x y}"
+
+== file 700: echo ${x[1]}
+$ sh -n t.sh
+@ t.sh
+| echo ${x[1]}
+
+== command 701: echo ${x[1]}
+$ sh -n -c "echo ${x[1]}"
+
+== file 702: echo ${!x}
+$ sh -n t.sh
+@ t.sh
+| echo ${!x}
+
+== command 703: echo ${!x}
+$ sh -n -c "echo ${!x}"
+
+== file 704: echo ${x:0:3}
+$ sh -n t.sh
+@ t.sh
+| echo ${x:0:3}
+
+== command 705: echo ${x:0:3}
+$ sh -n -c "echo ${x:0:3}"
+
+== file 706: echo ${x/a/b}
+$ sh -n t.sh
+@ t.sh
+| echo ${x/a/b}
+
+== command 707: echo ${x/a/b}
+$ sh -n -c "echo ${x/a/b}"
+
+== file 708: echo ${x,,} ${x^^}
+$ sh -n t.sh
+@ t.sh
+| echo ${x,,} ${x^^}
+
+== command 709: echo ${x,,} ${x^^}
+$ sh -n -c "echo ${x,,} ${x^^}"
+
+== file 710: echo $((
+$ sh -n t.sh
+@ t.sh
+| echo $((
+? 2
+!
+
+== command 711: echo $((
+$ sh -n -c "echo $(("
+? 2
+!
+
+== file 712: echo $((1)
+$ sh -n t.sh
+@ t.sh
+| echo $((1)
+? 2
+!
+
+== command 713: echo $((1)
+$ sh -n -c "echo $((1)"
+? 2
+!
+
+== file 714: echo $((1))
+$ sh -n t.sh
+@ t.sh
+| echo $((1))
+
+== command 715: echo $((1))
+$ sh -n -c "echo $((1))"
+
+== file 716: echo $((1)) $((2))
+$ sh -n t.sh
+@ t.sh
+| echo $((1)) $((2))
+
+== command 717: echo $((1)) $((2))
+$ sh -n -c "echo $((1)) $((2))"
+
+== file 718: echo $(( ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( ))
+
+== command 719: echo $(( ))
+$ sh -n -c "echo $(( ))"
+
+== file 720: echo $((()))
+$ sh -n t.sh
+@ t.sh
+| echo $((()))
+
+== command 721: echo $((()))
+$ sh -n -c "echo $((()))"
+
+== file 722: echo $(((1)))
+$ sh -n t.sh
+@ t.sh
+| echo $(((1)))
+
+== command 723: echo $(((1)))
+$ sh -n -c "echo $(((1)))"
+
+== file 724: echo $((1 + (2))
+$ sh -n t.sh
+@ t.sh
+| echo $((1 + (2))
+? 2
+!
+
+== command 725: echo $((1 + (2))
+$ sh -n -c "echo $((1 + (2))"
+? 2
+!
+
+== file 726: echo $((1 + 2)
+$ sh -n t.sh
+@ t.sh
+| echo $((1 + 2)
+? 2
+!
+
+== command 727: echo $((1 + 2)
+$ sh -n -c "echo $((1 + 2)"
+? 2
+!
+
+== file 728: echo $(( 1 + 2 ))
+$ sh -n t.sh
+@ t.sh
+| echo $(( 1 
+|  + 2 ))
+
+== file 729: echo ((1))
+$ sh -n t.sh
+@ t.sh
+| echo ((1))
+? 2
+!
+
+== command 730: echo ((1))
+$ sh -n -c "echo ((1))"
+? 2
+!
+
+== file 731: >f
+$ sh -n t.sh
+@ t.sh
+| >f
+
+== command 732: >f
+$ sh -n -c ">f"
+
+== file 733: > f
+$ sh -n t.sh
+@ t.sh
+| > f
+
+== command 734: > f
+$ sh -n -c "> f"
+
+== file 735: <f
+$ sh -n t.sh
+@ t.sh
+| <f
+
+== command 736: <f
+$ sh -n -c "<f"
+
+== file 737: <f >g
+$ sh -n t.sh
+@ t.sh
+| <f >g
+
+== command 738: <f >g
+$ sh -n -c "<f >g"
+
+== file 739: 2>f
+$ sh -n t.sh
+@ t.sh
+| 2>f
+
+== command 740: 2>f
+$ sh -n -c "2>f"
+
+== file 741: 2>&1
+$ sh -n t.sh
+@ t.sh
+| 2>&1
+
+== command 742: 2>&1
+$ sh -n -c "2>&1"
+
+== file 743: a=1 >f
+$ sh -n t.sh
+@ t.sh
+| a=1 >f
+
+== command 744: a=1 >f
+$ sh -n -c "a=1 >f"
+
+== file 745: >f a=1
+$ sh -n t.sh
+@ t.sh
+| >f a=1
+
+== command 746: >f a=1
+$ sh -n -c ">f a=1"
+
+== file 747: echo >&
+$ sh -n t.sh
+@ t.sh
+| echo >&
+? 2
+!
+
+== command 748: echo >&
+$ sh -n -c "echo >&"
+? 2
+!
+
+== file 749: echo <
+$ sh -n t.sh
+@ t.sh
+| echo <
+? 2
+!
+
+== command 750: echo <
+$ sh -n -c "echo <"
+? 2
+!
+
+== file 751: echo >>
+$ sh -n t.sh
+@ t.sh
+| echo >>
+? 2
+!
+
+== command 752: echo >>
+$ sh -n -c "echo >>"
+? 2
+!
+
+== file 753: echo >|
+$ sh -n t.sh
+@ t.sh
+| echo >| 
+? 2
+!
+
+== command 754: echo >|
+$ sh -n -c "echo >| "
+? 2
+!
+
+== file 755: echo <<
+$ sh -n t.sh
+@ t.sh
+| echo <<
+? 2
+!
+
+== command 756: echo <<
+$ sh -n -c "echo <<"
+? 2
+!
+
+== file 757: echo <<-
+$ sh -n t.sh
+@ t.sh
+| echo <<-
+? 2
+!
+
+== command 758: echo <<-
+$ sh -n -c "echo <<-"
+? 2
+!
+
+== file 759: echo <>
+$ sh -n t.sh
+@ t.sh
+| echo <>
+? 2
+!
+
+== command 760: echo <>
+$ sh -n -c "echo <>"
+? 2
+!
+
+== file 761: echo <&
+$ sh -n t.sh
+@ t.sh
+| echo <& 
+? 2
+!
+
+== command 762: echo <&
+$ sh -n -c "echo <& "
+? 2
+!
+
+== file 763: echo >&-
+$ sh -n t.sh
+@ t.sh
+| echo >&-
+
+== command 764: echo >&-
+$ sh -n -c "echo >&-"
+
+== file 765: echo <&-
+$ sh -n t.sh
+@ t.sh
+| echo <&-
+
+== command 766: echo <&-
+$ sh -n -c "echo <&-"
+
+== file 767: echo >&1-
+$ sh -n t.sh
+@ t.sh
+| echo >&1-
+
+== command 768: echo >&1-
+$ sh -n -c "echo >&1-"
+
+== file 769: echo >&a
+$ sh -n t.sh
+@ t.sh
+| echo >&a
+
+== command 770: echo >&a
+$ sh -n -c "echo >&a"
+
+== file 771: echo >& a
+$ sh -n t.sh
+@ t.sh
+| echo >& a
+
+== command 772: echo >& a
+$ sh -n -c "echo >& a"
+
+== file 773: echo 2> &1
+$ sh -n t.sh
+@ t.sh
+| echo 2> &1
+? 2
+!
+
+== command 774: echo 2> &1
+$ sh -n -c "echo 2> &1"
+? 2
+!
+
+== file 775: echo 2 >f
+$ sh -n t.sh
+@ t.sh
+| echo 2 >f
+
+== command 776: echo 2 >f
+$ sh -n -c "echo 2 >f"
+
+== file 777: echo 2>f 1>&2
+$ sh -n t.sh
+@ t.sh
+| echo 2>f 1>&2
+
+== command 778: echo 2>f 1>&2
+$ sh -n -c "echo 2>f 1>&2"
+
+== file 779: echo 9999999999>f
+$ sh -n t.sh
+@ t.sh
+| echo 9999999999>f
+
+== command 780: echo 9999999999>f
+$ sh -n -c "echo 9999999999>f"
+
+== file 781: echo a >f; cat f
+$ sh -n t.sh
+@ t.sh
+| echo a >f; cat f
+
+== command 782: echo a >f; cat f
+$ sh -n -c "echo a >f; cat f"
+
+== file 783: cat <<EOF \$a \\ \x EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| \\$a \\\\ \\x
+| EOF
+
+== file 784: cat <<EOF $( EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| $(
+| EOF
+? 2
+!
+
+== file 785: cat <<'EOF' $( EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<'EOF'
+| $(
+| EOF
+
+== file 786: cat <<EOF ` EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| `
+| EOF
+? 2
+!
+
+== file 787: cat <<EOF ${ EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| ${
+| EOF
+? 2
+!
+
+== file 788: cat <<EOF $(( EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| $((
+| EOF
+? 2
+!
+
+== file 789: cat <<EOF " EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| "
+| EOF
+
+== file 790: cat <<EOF ' EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| '
+| EOF
+
+== file 791: cat <<EOF $(echo a b) EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| $(echo a
+| b)
+| EOF
+
+== file 792: cat <<EOF >f a EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF >f
+| a
+| EOF
+
+== file 793: cat <<EOF | cat a EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF | cat
+| a
+| EOF
+
+== file 794: cat <<EOF && cat <<EOF2 a EOF b EOF2
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF && cat <<EOF2
+| a
+| EOF
+| b
+| EOF2
+
+== file 795: cat <<EOF; cat <<EOF2 a EOF b EOF2
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF; cat <<EOF2
+| a
+| EOF
+| b
+| EOF2
+
+== file 796: cat <<A <<B a A b B
+$ sh -n t.sh
+@ t.sh
+| cat <<A <<B
+| a
+| A
+| b
+| B
+
+== file 797: cat <<A a A cat <<B b B
+$ sh -n t.sh
+@ t.sh
+| cat <<A
+| a
+| A
+| cat <<B
+| b
+| B
+
+== file 798: cat <<EOF EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| EOF
+
+== file 799: cat <<EOF EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| EOF\c
+
+== file 800: cat <<EOF a EOF echo b
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| a
+| EOF
+|
+|
+| echo b
+
+== file 801: cat <<-EOF a b EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<-EOF
+| \ta
+| \t\tb
+| \tEOF
+
+== file 802: cat <<-EOF a EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<-EOF
+| \ta
+| EOF
+
+== file 803: cat <<EOF a EOF EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| \ta
+| \tEOF
+| EOF
+
+== file 804: cat <<EOF a\ EOF EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| a\\
+| EOF
+| EOF
+
+== file 805: cat <<"E F" a E F
+$ sh -n t.sh
+@ t.sh
+| cat <<"E F"
+| a
+| E F
+
+== file 806: cat <<'EOF' a\ b EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<'EOF'
+| a\\
+| b
+| EOF
+
+== file 807: cat <<EOF x EOF2 EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| x
+| EOF2
+| EOF
+
+== file 808: cat <<EOF x EOF EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| x
+| EOF 
+| EOF
+
+== file 809: if :; then cat <<EOF x EOF fi
+$ sh -n t.sh
+@ t.sh
+| if :; then cat <<EOF
+| x
+| EOF
+| fi
+
+== file 810: f() { cat <<EOF x EOF }
+$ sh -n t.sh
+@ t.sh
+| f() { cat <<EOF
+| x
+| EOF
+| }
+
+== file 811: f() { cat; } <<EOF x EOF
+$ sh -n t.sh
+@ t.sh
+| f() { cat; } <<EOF
+| x
+| EOF
+
+== file 812: { cat; } <<EOF x EOF
+$ sh -n t.sh
+@ t.sh
+| { cat; } <<EOF
+| x
+| EOF
+
+== file 813: (cat) <<EOF x EOF
+$ sh -n t.sh
+@ t.sh
+| (cat) <<EOF
+| x
+| EOF
+
+== file 814: x=`cat <<EOF x EOF `
+$ sh -n t.sh
+@ t.sh
+| x=`cat <<EOF
+| x
+| EOF
+| `
+
+== file 815: echo $(cat <<EOF x EOF ) after
+$ sh -n t.sh
+@ t.sh
+| echo $(cat <<EOF
+| x
+| EOF
+| ) after
+
+== file 816: cat <<EOF $(echo a) x EOF
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF $(echo a)
+| x
+| EOF
+
+== file 817: echo a | cat <<EOF x EOF
+$ sh -n t.sh
+@ t.sh
+| echo a | cat <<EOF
+| x
+| EOF
+
+== file 818: while read a; do echo $a; done <<EOF 1 2 EOF echo done
+$ sh -n t.sh
+@ t.sh
+| while read a; do echo $a; done <<EOF
+| 1
+| 2
+| EOF
+| echo done
+
+== file 819: echo hi exit )
+$ sh -n t.sh
+@ t.sh
+| echo hi
+| exit
+| )
+? 2
+!
+
+== file 820: (
+$ sh -n t.sh
+@ t.sh
+| (
+? 2
+!
+
+== command 821: (
+$ sh -n -c "("
+? 2
+!
+
+== file 822: )
+$ sh -n t.sh
+@ t.sh
+| )
+? 2
+!
+
+== command 823: )
+$ sh -n -c ")"
+? 2
+!
+
+== file 824: ( )
+$ sh -n t.sh
+@ t.sh
+| (
+| )
+? 2
+!
+
+== file 825: { }
+$ sh -n t.sh
+@ t.sh
+| {
+| }
+? 2
+!
+
+== file 826: { ; }
+$ sh -n t.sh
+@ t.sh
+| { ; }
+? 2
+!
+
+== command 827: { ; }
+$ sh -n -c "{ ; }"
+? 2
+!
+
+== file 828: { : ; }
+$ sh -n t.sh
+@ t.sh
+| { : ; }
+
+== command 829: { : ; }
+$ sh -n -c "{ : ; }"
+
+== file 830: if :; then ; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then ; fi
+? 2
+!
+
+== command 831: if :; then ; fi
+$ sh -n -c "if :; then ; fi"
+? 2
+!
+
+== file 832: if : then : fi
+$ sh -n t.sh
+@ t.sh
+| if :
+| then
+| :
+| fi
+
+== file 833: if :; then :; else :; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then :; else :; fi
+
+== command 834: if :; then :; else :; fi
+$ sh -n -c "if :; then :; else :; fi"
+
+== file 835: if :; then :; elif :; then :; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then :; elif :; then :; fi
+
+== command 836: if :; then :; elif :; then :; fi
+$ sh -n -c "if :; then :; elif :; then :; fi"
+
+== file 837: if :; then :; elif :; then :; else :; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then :; elif :; then :; else :; fi
+
+== command 838: if :; then :; elif :; then :; else :; fi
+$ sh -n -c "if :; then :; elif :; then :; else :; fi"
+
+== file 839: if :; then :; else :; else :; fi
+$ sh -n t.sh
+@ t.sh
+| if :; then :; else :; else :; fi
+? 2
+!
+
+== command 840: if :; then :; else :; else :; fi
+$ sh -n -c "if :; then :; else :; else :; fi"
+? 2
+!
+
+== file 841: if :; then :; fi else
+$ sh -n t.sh
+@ t.sh
+| if :; then :; fi else
+? 2
+!
+
+== command 842: if :; then :; fi else
+$ sh -n -c "if :; then :; fi else"
+? 2
+!
+
+== file 843: if :; fi
+$ sh -n t.sh
+@ t.sh
+| if :; fi
+? 2
+!
+
+== command 844: if :; fi
+$ sh -n -c "if :; fi"
+? 2
+!
+
+== file 845: if :; then
+$ sh -n t.sh
+@ t.sh
+| if :; then
+? 2
+!
+
+== command 846: if :; then
+$ sh -n -c "if :; then"
+? 2
+!
+
+== file 847: then :; fi
+$ sh -n t.sh
+@ t.sh
+| then :; fi
+? 2
+!
+
+== command 848: then :; fi
+$ sh -n -c "then :; fi"
+? 2
+!
+
+== file 849: fi
+$ sh -n t.sh
+@ t.sh
+| fi
+? 2
+!
+
+== command 850: fi
+$ sh -n -c "fi"
+? 2
+!
+
+== file 851: else
+$ sh -n t.sh
+@ t.sh
+| else
+? 2
+!
+
+== command 852: else
+$ sh -n -c "else"
+? 2
+!
+
+== file 853: elif
+$ sh -n t.sh
+@ t.sh
+| elif
+? 2
+!
+
+== command 854: elif
+$ sh -n -c "elif"
+? 2
+!
+
+== file 855: do
+$ sh -n t.sh
+@ t.sh
+| do
+? 2
+!
+
+== command 856: do
+$ sh -n -c "do"
+? 2
+!
+
+== file 857: done
+$ sh -n t.sh
+@ t.sh
+| done
+? 2
+!
+
+== command 858: done
+$ sh -n -c "done"
+? 2
+!
+
+== file 859: esac
+$ sh -n t.sh
+@ t.sh
+| esac
+? 2
+!
+
+== command 860: esac
+$ sh -n -c "esac"
+? 2
+!
+
+== file 861: in
+$ sh -n t.sh
+@ t.sh
+| in
+? 2
+!
+
+== command 862: in
+$ sh -n -c "in"
+? 2
+!
+
+== file 863: }
+$ sh -n t.sh
+@ t.sh
+| }
+? 2
+!
+
+== command 864: }
+$ sh -n -c "}"
+? 2
+!
+
+== file 865: {
+$ sh -n t.sh
+@ t.sh
+| {
+? 2
+!
+
+== command 866: {
+$ sh -n -c "{"
+? 2
+!
+
+== file 867: !
+$ sh -n t.sh
+@ t.sh
+| !
+? 2
+!
+
+== command 868: !
+$ sh -n -c "!"
+? 2
+!
+
+== file 869: !
+$ sh -n t.sh
+@ t.sh
+| ! 
+? 2
+!
+
+== command 870: !
+$ sh -n -c "! "
+? 2
+!
+
+== file 871: !!
+$ sh -n t.sh
+@ t.sh
+| !!
+
+== command 872: !!
+$ sh -n -c "!!"
+
+== file 873: ! !
+$ sh -n t.sh
+@ t.sh
+| ! !
+? 2
+!
+
+== command 874: ! !
+$ sh -n -c "! !"
+? 2
+!
+
+== file 875: !true
+$ sh -n t.sh
+@ t.sh
+| !true
+
+== command 876: !true
+$ sh -n -c "!true"
+
+== file 877: echo ! true
+$ sh -n t.sh
+@ t.sh
+| echo ! true
+
+== command 878: echo ! true
+$ sh -n -c "echo ! true"
+
+== file 879: time echo a
+$ sh -n t.sh
+@ t.sh
+| time echo a
+
+== command 880: time echo a
+$ sh -n -c "time echo a"
+
+== file 881: function f { :; }
+$ bash -n t.sh
+@ t.sh
+| function f { :; }
+
+== command 882: function f { :; }
+$ bash -n -c "function f { :; }"
+
+== file 883: [[ a == b ]]
+$ sh -n t.sh
+@ t.sh
+| [[ a == b ]]
+
+== command 884: [[ a == b ]]
+$ sh -n -c "[[ a == b ]]"
+
+== file 885: [[ a && b ]]
+$ sh -n t.sh
+@ t.sh
+| [[ a && b ]]
+
+== command 886: [[ a && b ]]
+$ sh -n -c "[[ a && b ]]"
+
+== file 887: [[ ( a ) ]]
+$ bash -n t.sh
+@ t.sh
+| [[ ( a ) ]]
+
+== command 888: [[ ( a ) ]]
+$ bash -n -c "[[ ( a ) ]]"
+
+== file 889: echo a |& b
+$ bash -n t.sh
+@ t.sh
+| echo a |& b
+
+== command 890: echo a |& b
+$ bash -n -c "echo a |& b"
+
+== file 891: echo a &> f
+$ sh -n t.sh
+@ t.sh
+| echo a &> f
+
+== command 892: echo a &> f
+$ sh -n -c "echo a &> f"
+
+== file 893: echo a >& f
+$ sh -n t.sh
+@ t.sh
+| echo a >& f
+
+== command 894: echo a >& f
+$ sh -n -c "echo a >& f"
+
+== file 895: echo <(a)
+$ bash -n t.sh
+@ t.sh
+| echo <(a)
+
+== command 896: echo <(a)
+$ bash -n -c "echo <(a)"
+
+== file 897: echo >(a)
+$ bash -n t.sh
+@ t.sh
+| echo >(a)
+
+== command 898: echo >(a)
+$ bash -n -c "echo >(a)"
+
+== file 899: echo {a,b}
+$ sh -n t.sh
+@ t.sh
+| echo {a,b}
+
+== command 900: echo {a,b}
+$ sh -n -c "echo {a,b}"
+
+== file 901: echo a{1..3}
+$ sh -n t.sh
+@ t.sh
+| echo a{1..3}
+
+== command 902: echo a{1..3}
+$ sh -n -c "echo a{1..3}"
+
+== file 903: a+=b
+$ sh -n t.sh
+@ t.sh
+| a+=b
+
+== command 904: a+=b
+$ sh -n -c "a+=b"
+
+== file 905: a[1]=b
+$ sh -n t.sh
+@ t.sh
+| a[1]=b
+
+== command 906: a[1]=b
+$ sh -n -c "a[1]=b"
+
+== file 907: a=(1 2)
+$ bash -n t.sh
+@ t.sh
+| a=(1 2)
+
+== command 908: a=(1 2)
+$ bash -n -c "a=(1 2)"
+
+== file 909: let a=1
+$ sh -n t.sh
+@ t.sh
+| let a=1
+
+== command 910: let a=1
+$ sh -n -c "let a=1"
+
+== file 911: echo $[1+2]
+$ sh -n t.sh
+@ t.sh
+| echo $[1+2]
+
+== command 912: echo $[1+2]
+$ sh -n -c "echo $[1+2]"
+
+== file 913: coproc x
+$ sh -n t.sh
+@ t.sh
+| coproc x
+
+== command 914: coproc x
+$ sh -n -c "coproc x"
+
+== file 915: select x in a; do :; done
+$ bash -n t.sh
+@ t.sh
+| select x in a; do :; done
+
+== command 916: select x in a; do :; done
+$ bash -n -c "select x in a; do :; done"
+
+== file 917: for ((i=0;i<3;i++)); do :; done
+$ bash -n t.sh
+@ t.sh
+| for ((i=0;i<3;i++)); do :; done
+
+== command 918: for ((i=0;i<3;i++)); do :; done
+$ bash -n -c "for ((i=0;i<3;i++)); do :; done"
+
+== file 919: ((a=1))
+$ sh -n t.sh
+@ t.sh
+| ((a=1))
+
+== command 920: ((a=1))
+$ sh -n -c "((a=1))"
+
+== file 921: echo a\ \ \ b
+$ sh -n t.sh
+@ t.sh
+| echo a\\
+| \\
+| \\
+| b
+
+== file 922: echo \ \
+$ sh -n t.sh
+@ t.sh
+| echo \\
+| \\
+
+== file 923: # c\ echo b
+$ sh -n t.sh
+@ t.sh
+| # c\\
+| echo b
+
+== file 924: echo a; # c\ echo b
+$ sh -n t.sh
+@ t.sh
+| echo a; # c\\
+| echo b
+
+== stdin: no operand reads the commands from stdin
+$ sh -n
+< echo a
+< if true; then
+< echo b
+< fi
+
+== stdin: a syntax error
+$ sh -n
+< echo a
+< fi
+< echo b
+? 2
+!
+
+== stdin: a here-document and a function
+$ sh -n
+< f() {
+<   cat <<EOF
+< x $1
+< EOF
+< }
+< f a
+
+== stdin: empty
+$ sh -n
+
+== stdin: -s with parameters
+$ sh -n -s a b
+< echo $1
+
+== stdin: -s and a syntax error
+$ sh -n -s
+< echo a ||
+< )
+? 2
+!
+
+== stdin: unterminated
+$ sh -n
+< if true
+< then
+? 2
+!
+
+== -n with an operand that is not a file is a script name
+$ sh -n nofile
+?= 127
+? 127
+!
+
+== -n with the script and parameters
+$ sh -n t.sh a b c
+@ t.sh
+| echo $1 $2 $3
+
+== -n -- script
+$ sh -n -- t.sh
+@ t.sh
+| echo a
+
+== -c: the name and the parameters
+$ sh -n -c 'echo $0 $1' name arg
+
+== -c: a syntax error names $0
+$ sh -n -c 'if' name
+? 2
+!
+
+== -c: a syntax error, default name
+$ sh -n -c 'if'
+? 2
+!
+
+== -c without a command string
+$ sh -n -c
+? 2
+!
+
+== -c without a command string and without -n
+$ sh -c
+? 2
+!
+
+== options in a cluster: -nc
+$ sh -nc 'if'
+? 2
+!
+
+== options in a cluster: -ncx
+$ sh -ncx 'echo a'
+
+== options in a cluster: -cn
+$ sh -cn 'if'
+? 2
+!
+
+== -n after the command string is a parameter
+$ sh -n -c 'echo a' -n
+
+== -o noexec
+$ sh -n -o noexec
+
+== -o with a name that is not an option
+$ sh -n -o nonesuch -c 'echo a'
+? 2
+!
+
+== an option that does not exist
+$ sh -n -Z -c 'echo a'
+? 2
+!
+
+== an option that dash does not have
+$ bash -n -h -c 'echo a'
+
+== a plus option
+$ sh -n +e -c 'echo a'
+
+== -e -u -f -v -x -a -C in a cluster
+$ sh -n -euvxafC -c 'echo a'
+
+== -o errexit -o nounset
+$ sh -n -o errexit -o nounset -c 'echo a'
+
+== -e +e
+$ sh -n -e +e -c 'echo a'
+
+== - ends the options
+$ sh -n - t.sh
+@ t.sh
+| echo a
+
+== CRLF line ends: the carriage return is part of the word
+$ sh -n t.sh
+@ t.sh
+| echo a\r
+| echo b\r
+
+== CRLF line ends: then with a carriage return is not a keyword
+~ unix -- on Windows CR LF is a line end of a script (sh_state.scriptText; sh_win.cases has the Windows case)
+$ sh -n t.sh
+@ t.sh
+| if true\r
+| then\r
+| echo\r
+| fi\r
+? 2
+!
+
+== high bytes in words
+$ sh -n t.sh
+@ t.sh
+| echo \xff\xfe "\x80" '\xc3\xa9'
+
+== a long line
+$ sh -n -c 'echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+== -s in a cluster with -n
+$ sh -ns a
+< echo $1
+
+== a script with a shebang and a syntax error on line 3
+$ sh -n t.sh
+@ t.sh
+| #!/bin/sh
+| echo a
+| fi
+? 2
+!
+
+== a script in a subdirectory
+$ sh -n d/t.sh
+@ d/t.sh
+| echo a

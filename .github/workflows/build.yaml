@@ -206,13 +206,16 @@ jobs:
           # started is the last line, which is the diagnosis.
           # timeout: windows-latest's MSYS process spawning flakes
           # ("cygheap read copy failed") have twice turned a build into a
-          # silent hang (2026-09-20). The leg took ~20 min when healthy
-          # before it ran R's regression suite; 90 leaves room for that and
-          # still fails a hang long before the 180 of the other legs.
+          # silent hang (2026-09-20), so the leg gets less than the 180 of
+          # the other legs. Since build 19 it also builds the recommended
+          # packages and tests the wheel: successful legs took 66, 70 and
+          # 89.5 min (runs 50922259226, 50541484526, 50888549857), and
+          # PR #96's run 51774842305 was cancelled at 90 in its last
+          # test. 135 is about 1.5 times the longest, as macOS's below.
           - os: windows-latest
             env: default
             build_args: "-- --verbose"
-            timeout: 90
+            timeout: 135
           # Windows on ARM: as windows-latest; longer, for a runner where
           # the build scripts' MSYS2 tools (the dev env's m2 packages, x64
           # binaries, until `zig build conda`, decision 5 a) run under x64
@@ -338,7 +341,8 @@ jobs:
         run: pixi run -e wasm unpack-toolchain
       - name: Upstream zig (ZIG_BIN)
         run: |
-          zig="$(pixi run -e wasm fetch-zig)"
+          set -o pipefail
+          zig="$(pixi run -e wasm fetch-zig | tail -n 1)"
           echo "ZIG_BIN=$zig" >> "$GITHUB_ENV"
       - name: Build linux-64 R (the host R)
         run: pixi run -e wasm build

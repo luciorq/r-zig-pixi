@@ -1,0 +1,175 @@
+# indexed arrays (bash 5.3 is the reference; every case also runs under the name sh)
+== array: literals and element reads
+$ bash t.sh
+@ t.sh
+| a=(one two three)
+| echo "${a[0]} ${a[1]} ${a[2]} [${a[3]}]"
+| echo "$a ${a} ${#a} ${#a[1]}"
+| echo ${a[@]} ${a[*]} ${#a[@]} ${#a[*]}
+| b=()
+| echo "[${b[@]}] ${#b[@]} [${b[0]}] [$b]"
+| c=("a b" 'c d' $'e\\nf')
+| echo ${#c[@]}; printf '<%s>' "${c[@]}"; echo
+== array: "${a[@]}" and "${a[*]}" and the unquoted forms
+$ bash t.sh
+@ t.sh
+| p() { for x; do printf '<%s>' "$x"; done; echo; }
+| a=("a b" c "" "d  e")
+| p "${a[@]}"
+| p "${a[*]}"
+| p ${a[@]}
+| p ${a[*]}
+| IFS=:
+| p "${a[*]}"
+| p "x${a[@]}y"
+| p "${a[@]}z"
+| IFS=
+| p "${a[*]}"
+| unset IFS
+| e=()
+| p "${e[@]}" end
+| p "${e[*]}" end
+| p x"${e[@]}"y
+== array: assignment forms
+$ bash t.sh
+@ t.sh
+| a=(a b c)
+| a[1]=B; a[5]=F; a[3]+=x
+| echo "${a[@]}" ${#a[@]}
+| declare -p a
+| a+=(g h)
+| declare -p a
+| a=(x [10]=y z [3]=w)
+| declare -p a
+| a[2]=1; a[2]+=2; echo ${a[2]}
+| a=z; declare -p a
+| s=str; s[2]=t; declare -p s
+| s+=more; echo "${s[0]}"
+== array: sparse arrays and negative subscripts
+$ bash t.sh
+@ t.sh
+| a=([2]=b [7]=h [4]=d)
+| echo "${!a[@]}" "${a[@]}" ${#a[@]}
+| echo ${a[-1]} ${a[-3]} [${a[-9]}]
+| a[-1]=H; echo "${a[7]}"
+| unset 'a[-1]'; declare -p a
+| a+=(q); declare -p a
+== array: subscripts are arithmetic
+$ bash t.sh
+@ t.sh
+| a=(a b c d e)
+| i=1; echo ${a[i]} ${a[i+1]} ${a[$i]} ${a[ i * 2 ]} ${a[(i+1)*2]} ${a[i==1]}
+| echo ${a[1+1]} ${a[0x2]} ${a[010]} ${a[2#11]}
+| ((a[i]=7)); echo ${a[1]}; a[i+2]=Z; echo ${a[3]}
+| j=$((i++)); echo $i $j; a[i++]=Q; echo $i ${a[2]}
+== array: errors in subscripts
+$ bash t.sh
+@ t.sh
+| a=(1 2)
+| echo "[${a[x y]}]" 2>/dev/null; echo st=$?
+| echo "[${a[-5]}]" 2>/dev/null; echo st=$?
+| a[-5]=1 2>/dev/null; echo st=$?
+| echo after
+== array: unset
+$ bash t.sh
+@ t.sh
+| a=(1 2 3 4)
+| unset a[1]; declare -p a
+| unset 'a[2]'; echo "${a[@]}"
+| unset a; declare -p a 2>/dev/null; echo st=$?; echo "[${a[@]}] ${#a[@]}"
+| b=(1 2); unset b[@]; declare -p b
+| c=(1 2); unset 'c[*]'; echo ${#c[@]}
+| d=x; unset d[0]; echo "[${d-unset}]"
+== array: element 0 and the scalar view
+$ bash t.sh
+@ t.sh
+| a=(x y)
+| echo $a ${a[0]} "$a"
+| a=z; declare -p a
+| unset 'a[0]'; echo "[$a] [${a-unset}] ${#a[@]}"
+| s=scalar; echo ${s[0]} [${s[1]}] ${s[@]} ${#s[@]}
+== array: set -u
+$ bash t.sh
+@ t.sh
+| set -u
+| e=()
+| echo "[${e[@]}]" "[${e[*]}]" ${#e[@]}
+| a=(1)
+| echo ${a[0]}
+| echo ${a[3]}
+| echo not-reached
+== array: copies for subshells, command substitution and functions
+$ bash t.sh
+@ t.sh
+| a=(1 2 3)
+| (a[1]=X; a+=(4); echo "${a[@]}"); echo "${a[@]}"
+| echo "$(a[0]=Y; echo "${a[@]}")" "${a[@]}"
+| f() { a[2]=F; echo "${a[@]}"; }; f; echo "${a[@]}"
+| f2() { local a=(L); echo "${a[@]}"; }; f2; echo "${a[@]}"
+| f3() { local -a a; a[1]=M; echo "${#a[@]}"; }; f3; echo "${#a[@]}"
+| { a[0]=G; } ; echo "${a[@]}"
+| x=$(echo "${a[@]}" | tr 1 N); echo $x
+== array: in loops and with the usual idioms
+$ bash t.sh
+@ t.sh
+| a=(x y z)
+| for i in "${!a[@]}"; do echo "$i=${a[i]}"; done
+| for ((i=0; i<${#a[@]}; i++)); do printf '%s,' "${a[i]}"; done; echo
+| n=0; while [ $n -lt ${#a[@]} ]; do echo -n "${a[n]} "; n=$((n+1)); done; echo
+| last=${a[${#a[@]}-1]}; echo $last ${a[-1]}
+| set -- "${a[@]}"; echo $# $2
+| b=("${a[@]}" w "${a[@]:1}"); echo "${b[@]}" ${#b[@]}
+| arr=(); arr+=("one"); arr+=("two three"); echo ${#arr[@]} "${arr[1]}"
+| files=(*.nomatch); echo "${files[@]}" ${#files[@]}
+== array: the empty-array idioms of old scripts
+$ bash t.sh
+@ t.sh
+| set -u
+| e=()
+| echo ${e[@]+"${e[@]}"} end
+| a=(1 "2 3")
+| printf '<%s>' ${a[@]+"${a[@]}"}; echo
+| printf '<%s>' "${a[@]:-none}" "${e[@]:-none}"; echo
+| printf '<%s>' ${e[@]:+x}; echo
+== array: words from expansions and globbing
+$ bash t.sh
+@ t.sh
+| touch f1 f2 g1
+| a=(f* g*)
+| echo "${a[@]}" ${#a[@]}
+| b=($(echo p q r)); echo ${#b[@]} "${b[1]}"
+| c=("$(echo p q r)"); echo ${#c[@]}
+| IFS=,; d=(1,2,3); echo ${#d[@]}; e=($(echo 1,2,3)); echo ${#e[@]} "${e[1]}"
+| unset IFS
+| set -f; g=(*); echo "${g[@]}"
+== array: += on elements and strings, read-only and exported
+$ bash t.sh
+@ t.sh
+| a=(1 2); a[0]+=x; a[1]+=y; echo "${a[@]}"
+| readonly r=(1 2)
+| (r[0]=3) 2>/dev/null; echo st=$?
+| (r+=(3)) 2>/dev/null; echo st=$?
+| echo "${r[@]}"
+| export e=(1 2) 2>/dev/null; env | grep -c '^e=' | tr -d ' '
+== array: in a function with many arguments and indirect names
+$ bash t.sh
+@ t.sh
+| addto() { local name=$1; shift; eval "$name+=(\\"\\$@\\")"; }
+| addto list a "b c"; addto list d
+| echo ${#list[@]} "${list[1]}"
+| r=list; echo "${!r}"
+| r2='list[1]'; echo "${!r2}"
+| r3='list[@]'; echo "${!r3}"
+| n=list; echo $(eval "echo \\${#$n[@]}")
+== array: blanks inside a subscript of an assignment and of a literal's key
+$ bash t.sh
+@ t.sh
+| a=(a b c d); i=1
+| a[i + 1]=Y; a[ 0 ]=Q; a[ i*2+1 ]=Z
+| echo "${a[@]}"
+| declare -A m=([a b]=1 [ c ]=2 ["d e"]=3 [f]=4)
+| echo "${m[a b]}" "${m[ c ]}" "${m[d e]}" "${m[f]}" ${#m[@]}
+| b=([ 0 ]=x [i+4]=y [ i + 5 ]=z)
+| declare -p b
+| echo [ x ]
+| echo a[ b ]

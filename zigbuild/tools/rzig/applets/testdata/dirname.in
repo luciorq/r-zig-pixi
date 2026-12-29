@@ -1,0 +1,162 @@
+# reference: host
+== dirname a/b
+$ dirname 'a/b'
+== dirname a/b/
+$ dirname 'a/b/'
+== dirname /
+$ dirname '/'
+== dirname //
+$ dirname '//'
+== dirname ///
+$ dirname '///'
+== dirname a
+$ dirname 'a'
+== dirname /a
+$ dirname '/a'
+== dirname a//b//
+$ dirname 'a//b//'
+== dirname ..
+$ dirname '..'
+== dirname a/.
+$ dirname 'a/.'
+== dirname a//
+$ dirname 'a//'
+== dirname /a/b
+$ dirname '/a/b'
+== dirname //a
+$ dirname '//a'
+== dirname //a//b
+$ dirname '//a//b'
+== dirname //a//b//
+$ dirname '//a//b//'
+== dirname a/b/c
+$ dirname 'a/b/c'
+== dirname ./a
+$ dirname './a'
+== dirname a/./b
+$ dirname 'a/./b'
+== dirname a/b/..
+$ dirname 'a/b/..'
+== dirname a b/c d
+$ dirname 'a b/c d'
+== dirname a/
+$ dirname 'a/'
+== dirname /a/
+$ dirname '/a/'
+== dirname ///a///b///
+$ dirname '///a///b///'
+== an empty name
+$ dirname ''
+== several names
+$ dirname a/b c/d e /f
+== -z
+$ dirname -z a/b
+== -z several
+$ dirname -z a/b c/d
+== --zero
+$ dirname --zero a/b
+== -z after the names
+$ dirname a/b -z
+== -- ends the options
+$ dirname -- -a/b
+== -- and a name -z
+$ dirname -- -z
+== a lone dash
+$ dirname -
+== an unknown option
+$ dirname -x a
+?= 2
+== an unknown long option
+$ dirname --nope a
+?= 2
+== no operand
+$ dirname
+?= 2
+== no operand with -z
+$ dirname -z
+?= 2
+== a long name
+$ dirname xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy/z
+== a name with a space
+$ dirname 'a b/c d/e'
+== a name with a backslash n
+$ dirname 'a\nb/c'
+# second pass
+== no operand is an error
+$ dirname
+?= 2
+
+== -- with no operand is an error
+$ dirname --
+?= 2
+
+== a rooted name
+$ dirname /a
+== two levels
+$ dirname /a/b
+== trailing slash
+$ dirname /a/b/
+== slashes inside
+$ dirname a/b//c
+== leading and trailing slashes
+$ dirname //a//b//
+== one slash
+$ dirname /
+== two slashes
+$ dirname //
+== three slashes
+$ dirname ///
+== an empty string
+$ dirname ''
+== a dot
+$ dirname .
+== two dots
+$ dirname ..
+== a name with a trailing slash
+$ dirname a/
+== a name with trailing slashes
+$ dirname a//
+== three operands
+$ dirname a b c
+== two paths
+$ dirname a/b c/d/e
+== -z (2)
+$ dirname -z a/b c/d
+== --zero (2)
+$ dirname --zero a/b
+== a path after --
+$ dirname -- -a/b
+== an option after the operand
+$ dirname a/b -z
+== -zz
+$ dirname -zz a/b
+== an unknown option (2)
+$ dirname -x a
+?= 2
+
+== spaces
+$ dirname 'a b/c d'
+== three slashes then a name
+$ dirname ///a///b
+== --z prefix
+$ dirname --z a/b
+== a path starting ./
+$ dirname ./a
+== a path ending /.
+$ dirname a/.
+== a path ending /..
+$ dirname a/..
+== //a
+$ dirname //a
+== ///a
+$ dirname ///a
+== //a//
+$ dirname //a//
+== //a/b
+$ dirname //a/b
+== ////a/b
+$ dirname ////a/b
+== a root-only file
+$ dirname /a
+== a long path
+$ dirname /a/b/c/d/e/f/g/h

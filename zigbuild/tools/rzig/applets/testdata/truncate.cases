@@ -1,0 +1,912 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== shrink to a size
+$ truncate -s 3 f
+@ f
+| abcdefghij
+= f
+| abc\c
+
+== grow: NUL bytes
+$ truncate -s 12 f
+@ f
+| abcdefghij
+= f
+| abcdefghij
+| \0\c
+
+== same size keeps the bytes
+$ truncate -s 11 f
+@ f
+| abcdefghij
+= f
+| abcdefghij
+
+== to zero
+$ truncate -s 0 f
+@ f
+| abcdefghij
+= f
+
+== size without a final newline file
+$ truncate -s 4 f
+@ f
+| abcdefghij\c
+= f
+| abcd\c
+
+== joined option argument
+$ truncate -s4 f
+@ f
+| abcdefghij
+= f
+| abcd\c
+
+== long option with =
+$ truncate --size=4 f
+@ f
+| abcdefghij
+= f
+| abcd\c
+
+== long option with next word
+$ truncate --size 4 f
+@ f
+| abcdefghij
+= f
+| abcd\c
+
+== relative plus
+$ truncate -s +3 f
+@ f
+| abcde\c
+= f
+| abcde\0\0\0\c
+
+== relative minus
+$ truncate -s -3 f
+@ f
+| abcde\c
+= f
+| ab\c
+
+== minus more than the size gives 0
+$ truncate -s -30 f
+@ f
+| abcde\c
+= f
+
+== at most, shrinks
+$ truncate -s '<3' f
+@ f
+| abcde\c
+= f
+| abc\c
+
+== at most, never grows
+$ truncate -s '<30' f
+@ f
+| abcde\c
+= f
+| abcde\c
+
+== at least, grows
+$ truncate -s '>7' f
+@ f
+| abcde\c
+= f
+| abcde\0\0\c
+
+== at least, never shrinks
+$ truncate -s '>2' f
+@ f
+| abcde\c
+= f
+| abcde\c
+
+== round down to a multiple
+$ truncate -s /4 f
+@ f
+| abcdefghij\c
+= f
+| abcdefgh\c
+
+== round up to a multiple
+$ truncate -s %4 f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\0\c
+
+== round up of an exact multiple
+$ truncate -s %5 f
+@ f
+| abcde\c
+= f
+| abcde\c
+
+== round down below one multiple is 0
+$ truncate -s /20 f
+@ f
+| abcde\c
+= f
+
+== division by zero (down)
+$ truncate -s /0 f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== division by zero (up)
+$ truncate -s %0 f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== a missing file is created
+$ truncate -s 3 new
+= new
+| \0\0\0\c
+
+== a missing file is created, with the others
+$ truncate -s 2 a b c
+@ b
+| xxxx\c
+= a
+| \0\0\c
+= b
+| xx\c
+= c
+| \0\0\c
+
+== -c does not create
+$ truncate -c -s 3 new
+=- new
+
+== --no-create
+$ truncate --no-create -s 3 new
+=- new
+
+== -c on an existing file works
+$ truncate -c -s 2 f
+@ f
+| abcdef\c
+= f
+| ab\c
+
+== -c with a missing and an existing file
+$ truncate -c -s 2 nope f
+@ f
+| abcdef\c
+= f
+| ab\c
+=- nope
+
+== a reference file
+$ truncate -r r f
+@ r
+| 12345\c
+@ f
+| abcdefghij\c
+= f
+| abcde\c
+
+== a reference file longer than the target
+$ truncate -r r f
+@ r
+| 1234567\c
+@ f
+| ab\c
+= f
+| ab\0\0\0\0\0\c
+
+== a reference file and a relative size
+$ truncate -r r -s +2 f
+@ r
+| 12345\c
+@ f
+| abcdefghij\c
+= f
+| abcdefg\c
+
+== a reference file and a relative size, minus
+$ truncate -r r -s -2 f
+@ r
+| 12345\c
+@ f
+| abcdefghij\c
+= f
+| abc\c
+
+== a reference file and an absolute size is an error
+$ truncate -r r -s 2 f
+@ r
+| 12345\c
+@ f
+| abcdefghij\c
+?= 2
+? 2
+!
+= f
+| abcdefghij\c
+
+== a missing reference file
+$ truncate -r nope f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== --reference
+$ truncate --reference=r f
+@ r
+| 12\c
+@ f
+| abcdefghij\c
+= f
+| ab\c
+
+== options after operands
+$ truncate f -s 2
+@ f
+| abcdefghij\c
+= f
+| ab\c
+
+== a bad size
+$ truncate -s abc f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== an empty size
+$ truncate -s '' f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== a bad suffix
+$ truncate -s 5e f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== lower b is not a suffix
+$ truncate -s 1b f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== a sign after the mode
+$ truncate -s '<-5' f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== too large a number
+$ truncate -s 99999999999999999999 f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== Z is too large
+$ truncate -s 1Z f
+@ f
+| abc\c
+? 1
+!
+= f
+| abc\c
+
+== one failing file does not stop the others
+$ truncate -s 1 nodir/x b
+@ b
+| xxxx\c
+? 1
+!
+= b
+| x\c
+
+== a directory
+$ truncate -s 3 d
+@d d
+? 1
+!
+
+== no size and no reference
+$ truncate f
+@ f
+| abc\c
+?= 2
+? 2
+!
+= f
+| abc\c
+
+== no file
+$ truncate -s 3
+?= 2
+? 2
+!
+
+== no operands at all
+$ truncate
+?= 2
+? 2
+!
+
+== an unknown option
+$ truncate -Z -s 3 f
+@ f
+| abc\c
+?= 2
+? 2
+!
+= f
+| abc\c
+
+== a missing option argument
+$ truncate f -s
+@ f
+| abc\c
+?= 2
+? 2
+!
+
+== -- ends the options
+$ truncate -s 2 -- -f
+@ -f
+| abcdef\c
+= -f
+| ab\c
+
+== a file of NULs and long content
+$ truncate -s 3 f
+@ f
+| \0\0\0\0\0
+= f
+| \0\0\0\c
+
+== the same file twice
+$ truncate -s +2 f f
+@ f
+| ab\c
+= f
+| ab\0\0\0\0\c
+
+== -o: zero blocks
+$ truncate -o -s 0 f
+@ f
+| abcdef\c
+= f
+
+== size in KB (1000)
+$ truncate -s 1KB f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*990;\c
+
+== size in K (1024)
+$ truncate -s 1K f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*1014;\c
+
+== size in lowercase k
+$ truncate -s 1k f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*1014;\c
+
+== size in KiB
+$ truncate -s 1KiB f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*1014;\c
+
+== size 2M
+$ truncate -s 2M f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*2097142;\c
+
+== a suffix alone
+$ truncate -s K f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*1014;\c
+
+== grow by a suffix
+$ truncate -s +1K f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\*1024;\c
+
+== shrink by more than the size is zero
+$ truncate -s -100 f
+@ f
+| abcdefghij\c
+= f
+
+== <: at most, shorter
+$ truncate -s '<5' f
+@ f
+| abcdefghij\c
+= f
+| abcde\c
+
+== <: at most, longer stays
+$ truncate -s '<50' f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\c
+
+== >: at least, shorter grows
+$ truncate -s '>50' f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\c
+
+== >: at least, longer stays
+$ truncate -s '>5' f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\c
+
+== /: down to a multiple
+$ truncate -s /4 f
+@ f
+| abcdefghij\c
+= f
+| abcdefgh\c
+
+== %: up to a multiple
+$ truncate -s %4 f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\0\c
+
+== %: already a multiple
+$ truncate -s %5 f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\c
+
+== / with zero is an error
+$ truncate -s /0 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== % with zero is an error
+$ truncate -s %0 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== an empty size
+$ truncate -s '' f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a size with letters
+$ truncate -s abc f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a size with a bad suffix
+$ truncate -s 5Q f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a size with a bad suffix: B
+$ truncate -s 5B f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a fraction
+$ truncate -s 1.5 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a negative absolute size
+$ truncate -s -5 f
+@ f
+| abcdefghij\c
+= f
+| abcde\c
+
+== a size too large for 64 bits
+$ truncate -s 99999999999999999999 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a size that is too large for a file
+$ truncate -s 9223372036854775808 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== Z and Y are too large
+$ truncate -s 1Z f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== a missing file is made
+$ truncate -s 3 nope
+= nope
+| \0\0\0\c
+
+== -c does not make it
+$ truncate -c -s 3 nope
+=- nope
+
+== -c on an existing file works
+$ truncate -c -s 3 f
+@ f
+| abcdefghij\c
+= f
+| abc\c
+
+== --no-create
+$ truncate --no-create -s 3 nope
+=- nope
+
+== -c with a missing file is not an error
+$ truncate -cs 3 nope f
+@ f
+| abcdefghij\c
+= f
+| abc\c
+=- nope
+
+== a missing directory in the path
+$ truncate -s 3 nodir/f
+? 1
+!
+
+== a directory
+$ truncate -s 3 d
+@d d
+? 1
+!
+
+== a file in the way
+$ truncate -s 3 f/x
+@ f
+? 1
+!
+
+== one bad file does not stop the others
+$ truncate -s 2 d f g
+@ f
+| abcdefghij\c
+@d d
+@ g
+| xyz\c
+? 1
+!
+= f
+| ab\c
+= g
+| xy\c
+
+== -r takes the size of the reference
+$ truncate -r g f
+@ f
+| abcdefghij\c
+@ g
+| xyz\c
+= f
+| abc\c
+
+== -r with a relative size
+$ truncate -r g -s +2 f
+@ f
+| abcdefghij\c
+@ g
+| xyz\c
+= f
+| abcde\c
+
+== -r with a minus size
+$ truncate -r g -s -1 f
+@ f
+| abcdefghij\c
+@ g
+| xyz\c
+= f
+| ab\c
+
+== -r with an absolute size is an error
+$ truncate -r g -s 4 f
+@ f
+| abcdefghij\c
+@ g
+| xyz\c
+?= 2
+? 2
+!
+= f
+| abcdefghij\c
+
+== -r with a missing reference
+$ truncate -r nope f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c
+
+== --reference=
+$ truncate --reference=g f
+@ f
+| abcdefghij\c
+@ g
+| xyz\c
+= f
+| abc\c
+
+== -r makes the file too
+$ truncate -r g new
+@ g
+| xyz\c
+= new
+| \0\0\0\c
+
+== -r and -c
+$ truncate -c -r g new
+@ g
+| xyz\c
+=- new
+
+== no -s and no -r
+$ truncate f
+@ f
+| abcdefghij\c
+?= 2
+? 2
+!
+= f
+| abcdefghij\c
+
+== no operand
+$ truncate -s 3
+?= 2
+? 2
+!
+
+== -s without argument
+$ truncate -s
+?= 2
+? 2
+!
+
+== -r without argument
+$ truncate -r
+?= 2
+? 2
+!
+
+== an unknown option
+$ truncate -x -s 3 f
+@ f
+| abcdefghij\c
+?= 2
+? 2
+!
+= f
+| abcdefghij\c
+
+== an unknown long option
+$ truncate --foo -s 3 f
+@ f
+| abcdefghij\c
+?= 2
+? 2
+!
+= f
+| abcdefghij\c
+
+== options after the operands
+$ truncate f -s 3
+@ f
+| abcdefghij\c
+= f
+| abc\c
+
+== the option -- and a file named like one
+$ truncate -s 3 -- -s
+@ -s
+| abcdef\c
+= -s
+| abc\c
+
+== -o with a size in blocks
+$ truncate -o -s 0 f
+@ f
+| abcdefghij\c
+= f
+
+== -s5 joined
+$ truncate -s5 f
+@ f
+| abcdefghij\c
+= f
+| abcde\c
+
+== --size=
+$ truncate --size=+3 f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\0\0\0\c
+
+== --si abbreviation
+$ truncate --si=4 f
+@ f
+| abcdefghij\c
+= f
+| abcd\c
+
+== an empty file grows
+$ truncate -s 4 f
+@ f
+= f
+| \0\0\0\0\c
+
+== zero on an empty file
+$ truncate -s 0 f
+@ f
+= f
+
+== a link is followed
+$ truncate -s 2 ln
+@ f
+| abcdef\c
+@l ln -> f
+= f
+| ab\c
+
+== a dangling link is made through
+$ truncate -s 2 dang
+@l dang -> nowhere
+= nowhere
+| \0\0\c
+
+== a dangling link with -c
+$ truncate -c -s 2 dang
+@l dang -> nowhere
+=- nowhere
+
+== many files
+$ truncate -s 1 a b c d e
+= a
+| \0\c
+= b
+| \0\c
+= c
+| \0\c
+= d
+| \0\c
+= e
+| \0\c
+
+== the same file twice with +
+$ truncate -s +1 f f
+@ f
+= f
+| \0\0\c
+
+== the size 0K
+$ truncate -s 0K f
+@ f
+| abcdefghij\c
+= f
+
+== 00
+$ truncate -s 00 f
+@ f
+| abcdefghij\c
+= f
+
+== a leading plus on an absolute zero
+$ truncate -s +0 f
+@ f
+| abcdefghij\c
+= f
+| abcdefghij\c
+
+== the last -s wins
+# hand: uutils refuses -s twice; GNU takes the last, as every option
+$ truncate -s 5 -s 2 f
+@ f
+| abcdef\c
+= f
+| ab\c
+
+== second pass: hexadecimal is not read
+# hand: GNU reads decimal digits only; uutils reads 0x10 as 16
+$ truncate -s 0x10 f
+@ f
+| abcdefghij\c
+? 1
+!
+= f
+| abcdefghij\c

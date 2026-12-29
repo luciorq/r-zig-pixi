@@ -1,0 +1,155 @@
+# traps ERR, DEBUG, RETURN, BASH_COMMAND, $_ and LINENO (bash 5.3 is the reference; every case also runs under the name sh)
+== ERR: which failures run it
+$ bash t.sh
+@ t.sh
+| trap 'echo "E line=$LINENO st=$?"' ERR
+| false
+| echo a
+| if false; then :; fi
+| false && true
+| ! false
+| true && false
+| echo b
+| false || false
+| { false; }
+| ( false )
+| echo end
+== ERR: functions, subshells and substitutions without -E
+$ bash t.sh
+@ t.sh
+| trap 'echo E' ERR
+| f() { false; echo in-f; }
+| f
+| echo after-f
+| (false)
+| echo after-sub
+| x=$(false)
+| echo after-cs
+| y=$(echo a; false)
+| echo "$y"
+== ERR: a trap set inside a function applies there and stays after it
+$ bash t.sh
+@ t.sh
+| f() { trap 'echo in-f-err' ERR; false; echo after; }
+| f
+| false
+| echo outer
+| trap - ERR
+| false
+| echo reset
+| g() { trap 'echo DBG' DEBUG; echo in-g; }
+| g
+| echo outside
+== ERR: compound commands report their inner failures once
+$ bash t.sh
+@ t.sh
+| trap 'echo E' ERR
+| if true; then false; fi
+| echo x
+| for i in 1 2; do false; done
+| echo y
+| while true; do false; break; done
+| [[ a == b ]]
+| (( 0 ))
+| case x in x) false;; esac
+| echo z
+== ERR: pipelines
+$ bash t.sh
+@ t.sh
+| trap 'echo E' ERR
+| false | true
+| echo a
+| true | false
+| echo b
+| set -o pipefail
+| false | true
+| echo c
+== ERR: set and reset, ignoring, trap -p
+$ bash t.sh
+@ t.sh
+| trap 'echo first' ERR; false
+| trap 'echo second' ERR; false
+| trap '' ERR; false
+| echo ignored
+| trap - ERR; false
+| echo reset
+| trap 'echo again' ERR; trap -p ERR
+| trap 'echo x' ERR; trap 0 ERR 2>/dev/null; false; echo done
+== ERR: the trap changes nothing of $? and exit status
+$ bash t.sh
+@ t.sh
+| trap 'echo "in trap $?"; (exit 7)' ERR
+| false
+| echo "after: $?"
+| f() { return 4; }
+| f
+| echo "after f: $?"
+== ERR: exit in the trap
+$ bash t.sh
+@ t.sh
+| trap 'echo bye; exit 9' ERR
+| echo a
+| false
+| echo notreached
+== DEBUG: LINENO and the status
+$ bash t.sh
+@ t.sh
+| trap 'echo "D line $LINENO st=$?"' DEBUG
+| false
+|
+| true
+| echo x
+== trap -p and the trap command
+$ bash t.sh
+@ t.sh
+| trap -p
+| trap 'a' EXIT; trap 'b' ERR; trap 'c' DEBUG; trap 'd' RETURN; trap 'e' INT; trap 'f' HUP; trap '' TERM
+| trap -p
+| echo ---
+| trap -p INT EXIT ERR
+| echo ---
+| trap -p
+| trap - INT; trap -p INT; trap -p
+| trap 'x y' SIGUSR1 USR2
+| trap -p SIGUSR1 USR2
+| trap "echo 'quoted'" EXIT; trap -p EXIT
+== trap: errors
+$ bash t.sh
+@ t.sh
+| trap 'x' NOSUCH; echo "st=$?"
+| trap -p NOSUCH; echo "st=$?"
+| trap -x 2>/dev/null; echo "st=$?"
+| trap 'x' 99; echo "st=$?"
+| trap -- 'y' INT; trap -p INT
+== DEBUG: before each command, in order
+$ bash t.sh
+@ t.sh
+| trap 'echo D' DEBUG
+| echo a
+| x=1
+| echo b | cat
+| for i in 1 2; do echo $i; done
+| [[ 1 == 1 ]]
+| (( 1 ))
+| if true; then echo t; fi
+| case a in a) echo c;; esac
+== DEBUG: functions without and with set -T
+$ bash t.sh
+@ t.sh
+| trap 'echo D' DEBUG
+| f() { echo in-f; }
+| f
+| set -T
+| f
+| trap - DEBUG
+== RETURN: after a function with set -T and after a sourced file
+$ bash t.sh
+@ t.sh
+| trap 'echo "R st=$?"' RETURN
+| f() { echo in-f; return 3; }
+| f
+| set -T
+| f
+| echo 'echo in-src; return 4' > s.sh
+| set +T
+| . ./s.sh; echo "st=$?"

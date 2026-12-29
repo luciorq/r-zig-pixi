@@ -1,0 +1,626 @@
+# reference: host
+== a mode on a file
+$ chmod 644 a
+@ a
+| A
+= a
+
+== a mode on several files
+$ chmod 600 a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= a
+= b
+= c
+
+== content is not touched
+$ chmod 000 a
+@ a
+| keep
+| it
+
+== no last newline and NUL
+$ chmod 644 a
+@ a
+| x\0y\c
+= a
+
+== a directory
+$ chmod 700 d
+@d d
+
+== a directory with files
+$ chmod 755 d
+@d d
+@ d/f
+| F
+= d/f
+
+== a missing file
+$ chmod 644 nope
+
+== a missing file among others: the rest are changed
+$ chmod 600 a nope b
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== -f on a missing file
+$ chmod -f 644 nope
+
+== --quiet on a missing file
+$ chmod --quiet 644 nope
+
+== --silent on a missing file
+$ chmod --silent 644 nope
+
+== -f with a bad mode still says so
+$ chmod -f 999 a
+@ a
+| A
+= a
+
+== a dangling link
+$ chmod 644 l
+@l l -> nowhere
+
+== a link changes what it points to
+$ chmod 600 l
+@ a
+| A
+@l l -> a
+= a
+
+== a name with spaces
+$ chmod 600 'a b'
+@ a b
+| A
+= a b
+
+== -- ends the options
+$ chmod 600 -- -a
+@ -a
+| A
+= -a
+
+== a symbolic mode
+$ chmod u+x,go-w a
+@ a
+| A
+= a
+
+== a mode starting with a dash
+$ chmod -w a
+@ a
+| A
+= a
+
+== a mode starting with a dash and -R
+$ chmod -R -x a
+@ a
+| A
+= a
+
+== a mode starting with a dash after the file name
+$ chmod -- a -x
+@ a
+| A
+= a
+
+== bad octal digit
+$ chmod 899 a
+@ a
+| A
+= a
+
+== an octal mode too large
+$ chmod 17777 a
+@ a
+| A
+= a
+
+== a bad word
+$ chmod xyz a
+@ a
+| A
+= a
+
+== a bad operator
+$ chmod u*x a
+@ a
+| A
+= a
+
+== an empty clause
+$ chmod u+x,,g+x a
+@ a
+| A
+= a
+
+== a copy with other letters
+$ chmod g=ux a
+@ a
+| A
+= a
+
+== an empty mode
+$ chmod '' a
+@ a
+| A
+= a
+
+== a bad mode makes no change among several
+$ chmod 999 a b
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== -v changed
+$ chmod -v 644 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v retained
+$ chmod -v 755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v symbolic
+$ chmod -v g-x,o-x a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v special bits
+$ chmod -v 4755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v setgid and sticky
+$ chmod -v 3755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v all bits
+$ chmod -v 7777 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v nothing
+$ chmod -v 0 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== -v several
+$ chmod -v 600 a b
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+@x b
+| B
+= a
+= b
+
+== -v with a missing file
+$ chmod -v 600 a nope
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v a mode starting with a dash
+$ chmod -v -x a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v u+s
+$ chmod -v u+s a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -v a-x
+$ chmod -v a-x a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -c changed
+$ chmod -c 644 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -c retained prints nothing
+$ chmod -c 755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -c several, one retained
+$ chmod -c 755 a b
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+@x b
+| B
+= a
+= b
+
+== -vc
+$ chmod -vc 644 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -cv retained
+$ chmod -cv 755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== --verbose
+$ chmod --verbose 600 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== --changes
+$ chmod --changes 600 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== -R on a file
+$ chmod -R 600 a
+@x a
+| A
+= a
+
+== -R on a tree
+$ chmod -R 700 d
+@d d
+@ d/f
+| F
+@ d/s/g
+| G
+= d/f
+= d/s/g
+
+== -R with several operands
+$ chmod -R 700 d e
+@d d
+@d e
+@ e/f
+| F
+= e/f
+
+== -R verbose on files
+$ chmod -Rv 600 a b
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+@x b
+| B
+= a
+= b
+
+== -R does not enter a link to a directory in a tree
+$ chmod -R 700 d
+@d d
+@d e
+@ e/f
+| F
+@l d/l -> ../e
+= e/f
+
+== -R on a missing path
+$ chmod -R 700 nope
+
+== -R on a command-line link to a file
+$ chmod -R 600 l
+@ a
+| A
+@l l -> a
+= a
+
+== --recursive
+$ chmod --recursive 700 d
+@d d
+@ d/f
+| F
+= d/f
+
+== -R -f with a missing
+$ chmod -Rf 700 d nope
+@d d
+
+== -R with a numeric mode on special bits
+$ chmod -R 0755 d
+@d d
+@ d/f
+| F
+= d/f
+
+== options after operands
+$ chmod 600 a -v
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+= a
+
+== one operand
+$ chmod 755
+?= 2
+
+== no operand
+$ chmod
+?= 2
+
+== a mode and no file
+$ chmod 644
+?= 2
+
+== a dash mode and no file
+$ chmod -w
+?= 2
+
+== -R and no file
+$ chmod -R 644
+?= 2
+
+== an unknown option
+$ chmod -Q 644 a
+?= 2
+@ a
+| A
+= a
+
+== an unknown long option
+$ chmod --nope 644 a
+?= 2
+@ a
+| A
+= a
+
+== -H is not implemented
+$ chmod -RH 644 d
+?= 2
+@d d
+
+== -L is not implemented
+$ chmod -RL 644 d
+?= 2
+@d d
+
+== --reference copies a mode (content stays)
+$ chmod --reference=a b
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -v retained
+# second pass
+$ chmod -v 755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v changed
+$ chmod -v 644 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -c prints only the changes
+$ chmod -c 755 a b
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+@x b
+| B
+
+== 2nd: -c changed one of two
+$ chmod -c 644 a b
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+@x b
+| B
+
+== 2nd: -vc together
+$ chmod -vc u-x a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v with a symbolic mode
+$ chmod -v go-rx a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v with a copy
+$ chmod -v g=u a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v with set-user-id
+$ chmod -v u+s a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v with sticky
+$ chmod -v +t a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v with four octal digits
+$ chmod -v 4755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -v with a dash mode
+$ chmod -v -x a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -f and a missing file
+$ chmod -f 644 nosuch
+
+== 2nd: -f and a bad mode is still an error
+$ chmod -f xyz a
+@ a
+| A
+
+== 2nd: a mode with a trailing comma
+$ chmod 'u+x,' a
+@ a
+| A
+
+== 2nd: a mode with a leading comma
+$ chmod ',u+x' a
+@ a
+| A
+
+== 2nd: an empty mode
+$ chmod '' a
+@ a
+| A
+
+== 2nd: a mode with a space
+$ chmod '644 ' a
+@ a
+| A
+
+== 2nd: a link that dangles
+$ chmod 644 l
+@l l -> nowhere
+
+== 2nd: a link to a file is followed
+$ chmod -v 644 l
+@x a
+| A
+@l l -> a
+
+== 2nd: -R and a dangling link inside
+$ chmod -R 755 d
+@d d
+@ d/a
+| A
+@l d/l -> nowhere
+
+== 2nd: a mode without a file
+$ chmod 644
+?= 2
+
+== 2nd: no operand at all
+$ chmod
+?= 2
+
+== 2nd: --reference
+$ chmod -v --reference=a b
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+@ b
+| B
+
+== 2nd: --reference with a missing file
+$ chmod --reference=nosuch b
+@ b
+| B
+
+== 2nd: --reference and a mode
+$ chmod --reference=a 644 b
+?= 2
+@ a
+| A
+@ b
+| B
+
+== 2nd: -H is not implemented
+# hand: uutils chmod accepts -H; GNU chmod has no -H: usage error, status 2
+$ chmod -H 644 a
+?= 2
+@ a
+| A
+? 2
+!
+
+== 2nd: -- ends the options
+$ chmod -- 644 a
+@ a
+| A
+
+== 2nd: -- and a dash mode
+$ chmod -- -x a
+@x a
+| A
+
+== 2nd: an option after the operands
+$ chmod 644 a -v
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: -R one file
+$ chmod -Rv 644 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: octal with a leading zero
+$ chmod -v 0755 a
+~ unix -- the output names the mode (rwxr-xr-x...), which Windows has only as the read-only attribute (0444 or 0666); a Zig test pins chmod -v there
+@x a
+| A
+
+== 2nd: a mode that is too big
+$ chmod 10000 a
+@ a
+| A
+
+== 2nd: a mode that is not octal
+$ chmod 08 a
+@ a
+| A

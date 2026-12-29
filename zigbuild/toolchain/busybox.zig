@@ -114,15 +114,6 @@ pub const Applet = struct {
     config: ?[]const u8 = null,
 };
 
-/// Names that start another applet (the launcher's table,
-/// zigbuild/busybox/applet.zig's `aliases`: the test checks they are the
-/// same): MSYS2's gawk is busybox's awk (maps' and mapdata's
-/// Makefile.win, `AWK = gawk`; b15 census, ND-6). Each is a copy of the
-/// launcher too.
-pub const aliases = [_][2][]const u8{
-    .{ "gawk", "awk" },
-};
-
 /// r-zig's own programs in usr/bin beside busybox (zigbuild/busybox/:
 /// the launcher, applet.zig, and cygpath.zig, b15 decision ND-D5 a), as
 /// SOURCES records them: one package, this repository's, MIT
@@ -179,12 +170,11 @@ test "zigbuild/busybox applies these patches, which exist" {
 }
 
 /// The names usr/bin has r-zig's launcher under (kit.tsv's applets row,
-/// `@busybox.zig`): `applets`, the long tail and the aliases.
+/// `@busybox.zig`): `applets` and the long tail (no kit row since build 20).
 pub fn launcherNames(a: mem.Allocator) ![]const []const u8 {
     var names: std.ArrayList([]const u8) = .empty;
     try names.appendSlice(a, &applets);
     for (long_tail) |l| try names.append(a, l.name);
-    for (aliases) |al| try names.append(a, al[0]);
     return names.toOwnedSlice(a);
 }
 
@@ -202,7 +192,7 @@ test "each name once, none of rzig's" {
         if (!r.on(.windows) or !mem.eql(u8, r.dir, "usr/bin") or r.source == .rzig) continue;
         try names.appendSlice(a, if (r.busybox_names) launcher else r.names);
     }
-    try std.testing.expect(names.items.len > launcher.len);
+    try std.testing.expect(names.items.len > 0);
     for (names.items, 0..) |x, i| for (names.items[i + 1 ..]) |y| {
         if (mem.eql(u8, x, y)) {
             std.debug.print("usr/bin/{s}.exe twice\n", .{x});
@@ -233,7 +223,7 @@ fn configured(config: []const u8, sym: []const u8) bool {
     return false;
 }
 
-test "busybox builds each launcher name's applet (applets, the long tail, the aliases'), on both arches" {
+test "busybox builds each launcher name's applet (applets, the long tail), on both arches" {
     const a = std.testing.allocator;
     const io = std.testing.io;
     const dir = std.fs.path.dirname(@import("paths").busybox).?;
@@ -246,7 +236,6 @@ test "busybox builds each launcher name's applet (applets, the long tail, the al
         defer wanted.deinit(a);
         for (applets) |n| try wanted.append(a, .{ .name = n });
         try wanted.appendSlice(a, &long_tail);
-        for (aliases) |al| try wanted.append(a, .{ .name = al[1] });
         for (wanted.items) |w| {
             const sym = w.config orelse try std.ascii.allocUpperString(a, w.name);
             defer if (w.config == null) a.free(sym);
@@ -258,20 +247,34 @@ test "busybox builds each launcher name's applet (applets, the long tail, the al
     }
 }
 
-test "the launcher's aliases are these" {
+test "kit.tsv's archivers row is the launcher's busybox_tools, and busybox builds each" {
     const a = std.testing.allocator;
     const io = std.testing.io;
+    const kit = @import("kit.zig");
     const dir = std.fs.path.dirname(@import("paths").busybox).?;
     const path = try std.fmt.allocPrint(a, "{s}/applet.zig", .{dir});
     defer a.free(path);
     const src = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(1 << 20));
     defer a.free(src);
+    const row = for (kit.rows) |*r| {
+        if (mem.eql(u8, r.tool, "archivers")) break r;
+    } else return error.NoArchiversRow;
     var list: std.ArrayList(u8) = .empty;
     defer list.deinit(a);
-    try list.appendSlice(a, "pub const aliases = [_][2][]const u8{\n");
-    for (aliases) |al| try list.print(a, "    .{{ \"{s}\", \"{s}\" }},\n", .{ al[0], al[1] });
-    try list.appendSlice(a, "};\n");
+    try list.appendSlice(a, "pub const busybox_tools = [_][]const u8{ ");
+    for (row.names, 0..) |n, i| try list.print(a, "{s}\"{s}\"", .{ if (i == 0) "" else ", ", n });
+    try list.appendSlice(a, " };\n");
     try std.testing.expect(mem.indexOf(u8, src, list.items) != null);
+    for (row.names) |n| {
+        for (applets) |x| {
+            if (mem.eql(u8, x, n)) break;
+        } else for (long_tail) |l| {
+            if (mem.eql(u8, l.name, n)) break;
+        } else {
+            std.debug.print("busybox.zig builds no {s}, which the archivers row names\n", .{n});
+            return error.NotAnApplet;
+        }
+    }
 }
 
 test "recipe-sources/recipe.yaml packages this archive with this sha256, and zig-toolchain.sh unpacks it (b17, B16-D76)" {

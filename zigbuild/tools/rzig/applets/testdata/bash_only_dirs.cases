@@ -1,0 +1,21 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# DIRSTACK is a bash variable: not there under the name sh (run under the name bash)
+
+== DIRSTACK
+$ bash t.sh
+@ t.sh
+| HOME=/nonexistent; mkdir -p a b c; top=$PWD; show() { dirs | sed "s|$top|T|g"; }; pp() { "$@" > $top/.o 2>&1; sed "s|^[^:]*: \\(line \\)\\{0,1\\}[0-9]*: ||; s|$top|T|g" $top/.o; }
+|
+| echo "${#DIRSTACK[@]}"
+| pushd a >/dev/null; pushd ../b >/dev/null
+| echo "${#DIRSTACK[@]}"
+| for d in "${DIRSTACK[@]}"; do echo "${d#$top}"; done
+| echo "${DIRSTACK[1]#$top}"
+| popd >/dev/null; echo "${#DIRSTACK[@]}"
+> 1
+> 3
+> /b
+> /a
+>
+> /a
+> 2

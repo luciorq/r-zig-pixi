@@ -1,0 +1,97 @@
+# ${...} forms on arrays and on elements, ${!ref}, ${!prefix*} (bash 5.3 is the reference; every case also runs under the name sh)
+== arrayparam: the POSIX operators on elements and on lists
+$ bash t.sh
+@ t.sh
+| a=(one "" three)
+| e=()
+| echo ${a[0]:-d} ${a[1]:-d} ${a[1]-d} ${a[5]:-d} ${a[5]-d} ${a[0]:+alt} ${a[1]:+alt} ${a[1]+alt}
+| echo ${a[@]:-d} ${e[@]:-d} ${e[@]-d} ${e[*]:-d} ${a[*]+alt} ${e[@]+alt}
+| echo ${a[5]:=set} ${a[5]} ${#a[@]}
+| echo ${a[0]#o} ${a[0]##*n} ${a[0]%e} ${a[0]%%n*} ${a[2]#thr}
+| echo ${a[@]#?} ${a[@]%e} ${a[*]##*e}
+| echo ${a[7]:?missing} 2>&1 | sed 's/^.*line [0-9]*: //'
+== arrayparam: substrings of elements and of lists
+$ bash t.sh
+@ t.sh
+| a=(abcdef ghijkl mnopqr)
+| echo ${a[0]:2} ${a[0]:1:3} ${a[1]: -2} ${a[2]:1:-1} ${a[0]:10}
+| echo ${a[@]:1} ${a[@]:0:2} ${a[@]:2:1} ${a[@]:5} ${a[*]:1:1}
+| echo "${a[@]: -1}" "${a[@]: -2:1}" "${a[@]: -9}"
+| s=([2]=c [5]=f [9]=j)
+| echo ${s[@]:0} ${s[@]:3} ${s[@]:5:1} ${s[@]:6} ${s[@]: -1} ${s[@]: -2:1} ${s[@]:1:2}
+| echo "${s[@]:3:1}x"
+== arrayparam: replacement and case changes on lists
+$ bash t.sh
+@ t.sh
+| a=(apple banana cherry)
+| echo ${a[@]/a/A} ${a[@]//a/A} ${a[@]/#a/X} ${a[@]/%y/Y} ${a[*]/an/-}
+| echo ${a[@]^} ${a[@]^^} ${a[@]^^[ae]} ${a[@],,}
+| b=(AbC dEf)
+| echo ${b[@],} ${b[@],,} ${b[0]^^} ${b[1],,}
+| echo "${a[@]/a/&&}" "${a[@]//p/\\&}"
+| for x in "${a[@]//a/}"; do echo "<$x>"; done
+== arrayparam: lengths
+$ bash t.sh
+@ t.sh
+| a=(x yy "" zzzz)
+| echo ${#a[@]} ${#a[*]} ${#a[0]} ${#a[1]} ${#a[2]} ${#a[3]} ${#a[9]} ${#a}
+| declare -A m=([k]=value)
+| echo ${#m[@]} ${#m[k]} ${#m[nokey]}
+== arrayparam: keys, ${!a[@]} and ${!a[*]}
+$ bash t.sh
+@ t.sh
+| a=([3]=x [1]=y [8]=z)
+| echo ${!a[@]} "${!a[*]}"
+| printf '<%s>' "${!a[@]}"; echo
+| IFS=:; echo "${!a[*]}"; unset IFS
+| e=(); echo "[${!e[@]}]"
+| s=scalar; echo ${!s[@]}
+| u=; echo "[${!nosuch[@]}]"
+== arrayparam: indirection ${!ref}
+$ bash t.sh
+@ t.sh
+| a=(one two three); x=hello
+| r=x; echo ${!r}
+| r=a; echo ${!r}
+| r='a[1]'; echo ${!r}
+| r='a[@]'; echo ${!r}; echo "${!r}"
+| r='a[*]'; echo "${!r}"
+| set -- p q r; n=2; echo ${!n}
+| r=1; echo ${!r}
+| r='#'; echo ${!r}
+| r='?'; echo ${!r}
+| i=1; r=a; echo ${!a[i]}
+| echo ${!r:-def} ${!nosuch:-def} 2>&1
+| r=unsetvar; echo "[${!r}]"; echo "[${!r-d}]"
+== arrayparam: ${!ref} with operators
+$ bash t.sh
+@ t.sh
+| x=abcdef; r=x
+| echo ${!r:1:2} ${!r#abc} ${!r%def} ${!r/c/C} ${!r^^} ${#r}
+| echo ${!r:-none} ${!r:+yes}
+| a=(11 22 33); q='a[2]'; echo ${!q} ${!q:1} ${!q/3/X}
+== arrayparam: ${!prefix*} and ${!prefix@}
+$ bash t.sh
+@ t.sh
+| zzz1=1; zzz2=; zzz_3=3; zz=4
+| echo ${!zzz*}
+| echo "${!zzz@}"
+| for n in "${!zzz@}"; do printf '<%s>' $n; done; echo
+| echo "${!zzz*}"
+| IFS=:; echo "${!zzz*}" "${!zzz@}"; unset IFS
+| echo [${!nosuchprefix*}]
+| declare -a zzza=(1); echo ${!zzza*}
+| f() { local zzz9=1; echo ${!zzz*}; }; f
+== arrayparam: ${v@Q} @U @L @u @E @a @A on scalars, elements and lists
+$ bash t.sh
+@ t.sh
+| x='it'"'"'s a b'; echo "${x@Q}"
+| a=(one 'two words' "q'q")
+| echo "${a[@]@Q}"
+| echo "${a[1]@Q} ${a[@]@U} ${a[@]@L} ${a[0]@u}"
+| y='a\\tb\\n'; echo "${y@E}" | od -c | head -2
+| declare -i n=5; declare -r r=1; declare -x ex=2; declare -ar ra=(1)
+| echo "${x@a}|${n@a}|${r@a}|${ex@a}|${a@a}|${ra@a}|${nosuch@a}|"
+| echo "${x@A}"; echo "${n@A}"; echo "${a@A}"; echo "${a[@]@A}"
+| declare -A m=([k]=v); echo "${m@A}" "${m@a}"
+| echo "[${nosuch@Q}] [${nosuch@A}]"

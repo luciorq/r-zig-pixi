@@ -1,0 +1,58 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== one file
+$ cat a.txt
+@ a.txt
+| one
+| two
+> one
+> two
+
+== two files and stdin between them
+$ cat a.txt - b.txt
+< mid
+@ a.txt
+| a
+@ b.txt
+| b\c
+> a
+> mid
+> b\c
+
+== no operand is stdin
+$ cat
+< x\ty
+< \x00z
+> x\ty
+> \0z
+
+== a missing file: message, the rest still written, status 1
+$ cat a.txt nope b.txt
+@ a.txt
+| a
+@ b.txt
+| b
+> a
+> b
+? 1
+!
+
+== a directory
+$ cat d
+@d d
+? 1
+!
+
+== -u is accepted
+$ cat -u a.txt
+@ a.txt
+| a
+> a
+
+== an unknown option: r-zig's own status, 2
+$ cat -Z a.txt
+?= 2
+@ a.txt
+| a
+? 2
+!

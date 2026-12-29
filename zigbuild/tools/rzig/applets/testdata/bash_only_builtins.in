@@ -1,0 +1,113 @@
+# built-ins whose answers depend on the name (bash 5.3 and dash are the references; every case has its twin)
+== [bash] type -t and the other options
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| type -t f cd
+| echo "st=$?"
+| type f cd 2>&1 | sed 's/^.*: //'
+== [sh] type -t and the other options
+$ sh t.sh
+@ t.sh
+| f() { :; }
+| type -t f cd
+| echo "st=$?"
+| type f cd 2>&1 | sed 's/^.*: //'
+== [bash] command -v with several names
+$ bash t.sh
+@ t.sh
+| f() { :; }
+| command -v cd f nosuch; echo "st=$?"
+| command -V cd 2>&1 | sed 's/^.*: //'
+== [sh] command -v with several names
+$ sh t.sh
+@ t.sh
+| f() { :; }
+| command -v cd f nosuch; echo "st=$?"
+| command -V cd 2>&1 | sed 's/^.*: //'
+== [bash] hash
+$ bash t.sh
+@ t.sh
+| hash; echo "st=$?"
+| hash ls; echo "st=$?"
+| hash -r; echo "st=$?"
+| hash nosuchcmd 2>/dev/null; echo "st=$?"
+== [sh] hash
+$ sh t.sh
+@ t.sh
+| hash; echo "st=$?"
+| hash ls; echo "st=$?"
+| hash -r; echo "st=$?"
+| hash nosuchcmd 2>/dev/null; echo "st=$?"
+== [bash] kill -l 9 and the status of a bad name
+$ bash t.sh
+@ t.sh
+| kill -l 9
+| kill -l NOSUCH 2>/dev/null; echo "st=$?"
+== [sh] kill -l 9 and the status of a bad name
+$ sh t.sh
+@ t.sh
+| kill -l 9
+| kill -l NOSUCH 2>/dev/null; echo "st=$?"
+== [bash] trap lists the names of the signals
+$ bash t.sh
+@ t.sh
+| trap 'x' INT; trap
+| trap 'y' EXIT; trap
+== [sh] trap lists the names of the signals
+$ sh t.sh
+@ t.sh
+| trap 'x' INT; trap
+| trap 'y' EXIT; trap
+== [bash] getopts OPTIND inside a cluster of options
+$ bash t.sh
+@ t.sh
+| set -- -ab -c
+| while getopts abc o 2>/dev/null; do echo "$o $OPTIND"; done
+== [sh] getopts OPTIND inside a cluster of options
+$ sh t.sh
+@ t.sh
+| set -- -ab -c
+| while getopts abc o 2>/dev/null; do echo "$o $OPTIND"; done
+== [bash] alias lists as `alias NAME='value'` in bash
+$ bash t.sh
+@ t.sh
+| alias ll='ls -l'; alias q2="it's"
+| alias ll
+| alias q2
+| unalias q2
+| alias
+| alias ll
+| alias nosuch; echo "st=$?"
+| unalias ll; alias
+== [sh] alias lists as `alias NAME='value'` in bash
+$ sh t.sh
+@ t.sh
+| alias ll='ls -l'; alias q2="it's"
+| alias ll
+| alias q2
+| unalias q2
+| alias
+| alias ll
+| alias nosuch; echo "st=$?"
+| unalias ll; alias
+== [bash] fg and bg
+$ bash t.sh
+@ t.sh
+| fg 2>/dev/null; echo "st=$?"
+| bg 2>/dev/null; echo "st=$?"
+== [sh] fg and bg
+$ sh t.sh
+@ t.sh
+| fg 2>/dev/null; echo "st=$?"
+| bg 2>/dev/null; echo "st=$?"
+== [bash] a function, then $_ and BASH_COMMAND
+$ bash t.sh
+@ t.sh
+| echo a b; echo "[$_]"
+| echo "[$BASH_COMMAND]"
+== [sh] a function, then $_ and BASH_COMMAND
+$ sh t.sh
+@ t.sh
+| echo a b; echo "[$_]"
+| echo "[$BASH_COMMAND]"

@@ -24,7 +24,7 @@
 # come from one build of R.
 context:
   version: "4.6.2"
-  build_number: 19
+  build_number: 20
 
 package:
   name: r-zig-base
@@ -44,6 +44,13 @@ source:
     target_directory: .
   - path: ../../build.zig.zon
     target_directory: .
+  # zig-toolchain-core's release in zig-pkg/<hash>, as recipe/recipe.yaml
+  # takes it (the same url, sha256 and directory; rzig-test checks both
+  # recipes against build.zig.zon): the script's `--system zig-pkg` and
+  # conda-stage's children take it from there and never fetch
+  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
+    sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
+    target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
   - path: ../../zigbuild
     target_directory: zigbuild
   - path: ../../LICENSE
@@ -54,7 +61,7 @@ build:
   skip:
     - target_platform != "emscripten-wasm32"
   script:
-    content: zig build conda -Dconda-target=emscripten-wasm32 --cache-dir build/zig-cache/conda
+    content: zig build conda -Dconda-target=emscripten-wasm32 --cache-dir build/zig-cache/conda --system zig-pkg
     env:
       R_VERSION: ${{ version }}
     secrets:

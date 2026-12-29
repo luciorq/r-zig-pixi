@@ -1,0 +1,139 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== x15-o3: type options
+$ sh t.sh a b
+@ t.sh
+| type -a echo 2>/dev/null; echo st=$?
+> -a: not found
+> echo is a shell builtin
+> st=127
+
+== x15-o4: command options
+$ sh t.sh a b
+@ t.sh
+| command -p -v echo; command -x echo 2>/dev/null; echo st=$?; command -- echo hi
+> echo
+> st=2
+> hi
+
+== x15-o5: trap -l
+$ bash t.sh a b
+@ t.sh
+| trap -l 2>/dev/null | head -c 20; echo st=$?
+>  1) SIGHUP\t 2) SIGINst=0
+
+== x15-o6: read -t -n -s -p
+$ bash t.sh a b
+@ t.sh
+| read -t 1 x 2>/dev/null </dev/null; echo st=$?; read -n 1 x 2>/dev/null </dev/null; echo st=$?; read -s x 2>/dev/null </dev/null; echo st=$?; read -p p x 2>/dev/null </dev/null; echo st=$?
+> st=1
+> st=1
+> st=1
+> st=1
+
+== x15-o7: wait -n
+$ bash t.sh a b
+@ t.sh
+| wait -n 2>/dev/null; echo st=$?
+> st=127
+
+== x15-o8: export -n
+$ bash t.sh a b
+@ t.sh
+| x=1; export x; export -n x 2>/dev/null; echo st=$?
+> st=0
+
+== x15-o9: unset options
+$ sh t.sh a b
+@ t.sh
+| x=1; unset -v x; echo st=$?; unset -x 2>/dev/null; echo st=$?
+> st=0
+? 2
+
+== x15-o10: set odd
+$ bash t.sh a b
+@ t.sh
+| set -h; set +h; set -b 2>/dev/null; echo st=$?; set -m 2>/dev/null; echo st=$?
+> st=0
+> st=0
+
+== x15-o13: shift neg
+$ sh t.sh a b
+@ t.sh
+| set -- a; shift -1 2>/dev/null; echo st=$?
+? 2
+
+== x15-o14: test unknown
+$ sh t.sh a b
+@ t.sh
+| [ -Z x ] 2>/dev/null; echo st=$?
+> st=2
+
+== x15-o15: echo -E
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh a b
+@ t.sh
+| echo -E 'a\\nb'; echo -e 'a\\nb'; echo -ne 'x'; echo
+> -E a
+> b
+> -e a
+> b
+> -ne x
+>
+
+== x15-o17: getopts usage
+$ sh t.sh a b
+@ t.sh
+| getopts 2>/dev/null; echo st=$?; getopts a 2>/dev/null; echo st=$?
+> st=2
+> st=2
+
+== x15-o20: true/false options
+$ sh t.sh a b
+@ t.sh
+| true --help; echo $?; false --version; echo $?
+> 0
+> 1
+
+== x15-o21: exec -c / -a
+$ bash t.sh a b
+@ t.sh
+| exec -a x true 2>/dev/null; echo st=$?
+
+== x15-o22: return outside function
+$ sh t.sh a b
+@ t.sh
+| sh -c 'return 3'; echo $?
+> 3
+
+== x15-o23: :
+$ sh t.sh a b
+@ t.sh
+| : --help; echo $?
+> 0
+
+== x15-o27: local without function
+$ sh t.sh a b
+@ t.sh
+| local x=1 2>/dev/null; echo st=$?
+? 2
+
+== x15-o28: break in dot
+$ sh t.sh a b
+@ t.sh
+| echo 'break' > s; for i in 1 2; do . ./s; echo no; done; echo end
+> end
+
+== x15-o29: exit in dot in loop
+$ sh t.sh a b
+@ t.sh
+| echo 'exit 3' > s; sh -c '. ./s; echo no'; echo $?
+> 3
+
+== x15-o30: continue in function body in loop (dash allows)
+$ sh t.sh a b
+@ t.sh
+| f() { continue; }; for i in 1 2; do f; echo no; done; echo end
+> no
+> no
+> end

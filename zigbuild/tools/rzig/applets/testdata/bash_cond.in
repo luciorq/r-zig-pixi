@@ -1,0 +1,268 @@
+# [[ ... ]] (bash 5.3 is the reference; every case also runs under the name sh)
+== cond: string tests
+$ bash t.sh
+@ t.sh
+| [[ abc == abc ]]; echo $?
+| [[ abc == abd ]]; echo $?
+| [[ abc != abd ]]; echo $?
+| [[ abc = abc ]]; echo $?
+| [[ -n abc ]]; echo $?
+| [[ -n "" ]]; echo $?
+| [[ -z "" ]]; echo $?
+| [[ -z abc ]]; echo $?
+| [[ abc ]]; echo $?
+| [[ "" ]]; echo $?
+== cond: patterns on the right of ==
+$ bash t.sh
+@ t.sh
+| x=hello.txt
+| [[ $x == *.txt ]]; echo $?
+| [[ $x == h?llo.* ]]; echo $?
+| [[ $x == [a-h]*.txt ]]; echo $?
+| [[ $x == "*.txt" ]]; echo $?
+| [[ $x == '*.txt' ]]; echo $?
+| [[ $x == hello.txt ]]; echo $?
+| [[ $x != *.c ]]; echo $?
+| p='h*'
+| [[ $x == $p ]]; echo $?
+| [[ $x == "$p" ]]; echo $?
+| [[ 'h*' == "$p" ]]; echo $?
+| [[ a\\*b == a\\*b ]]; echo $?
+| [[ aXb == a\\*b ]]; echo $?
+== cond: no word splitting and no globbing
+$ bash t.sh
+@ t.sh
+| touch a.c b.c
+| x='a b'
+| [[ $x == "a b" ]]; echo $?
+| [[ $x == a\\ b ]]; echo $?
+| y=
+| [[ $y == "" ]]; echo $?
+| [[ $unset == "" ]]; echo $?
+| [[ *.c == *.c ]]; echo $?
+| [[ a.c == *.c ]]; echo $?
+| v='*.c'; [[ $v == $v ]]; echo $?
+== cond: < and > compare bytes
+$ bash t.sh
+@ t.sh
+| [[ a < b ]]; echo $?
+| [[ b < a ]]; echo $?
+| [[ a > b ]]; echo $?
+| [[ b > a ]]; echo $?
+| [[ a < a ]]; echo $?
+| [[ 10 < 9 ]]; echo $?
+| [[ abc < abd ]]; echo $?
+| [[ Z < a ]]; echo $?
+== cond: integers
+$ bash t.sh
+@ t.sh
+| [[ 3 -eq 3 ]]; echo $?
+| [[ 3 -ne 3 ]]; echo $?
+| [[ 3 -lt 4 ]]; echo $?
+| [[ 3 -le 3 ]]; echo $?
+| [[ 3 -gt 4 ]]; echo $?
+| [[ 4 -ge 4 ]]; echo $?
+| [[ -3 -lt 2 ]]; echo $?
+| [[ 010 -eq 8 ]]; echo $?
+| [[ 1+2 -eq 3 ]]; echo $?
+| x=5; [[ x -eq 5 ]]; echo $?
+| [[ $x -gt 4 ]]; echo $?
+| [[ $unset -eq 0 ]]; echo $?
+| [[ "" -eq 0 ]]; echo $?
+== cond: integer errors
+$ bash t.sh
+@ t.sh
+| [[ a -eq 1 ]]; echo $?
+| [[ 1/0 -eq 1 ]] 2>/dev/null; echo $?
+== cond: && || ! and groups
+$ bash t.sh
+@ t.sh
+| [[ a == a && b == b ]]; echo $?
+| [[ a == a && b == c ]]; echo $?
+| [[ a == x || b == b ]]; echo $?
+| [[ a == x || b == c ]]; echo $?
+| [[ ! a == b ]]; echo $?
+| [[ ! a == a ]]; echo $?
+| [[ ! ( a == b ) ]]; echo $?
+| [[ ( a == a || b == c ) && c == c ]]; echo $?
+| [[ a == a || b == c && c == d ]]; echo $?
+| [[ ! -n abc ]]; echo $?
+| [[ !(a == b) ]]; echo $?
+| [[ ( a ) ]]; echo $?
+| [[ ( "" ) ]]; echo $?
+| [[ ! ! a == a ]]; echo $?
+== cond: && and || short-circuit
+$ bash t.sh
+@ t.sh
+| [[ a == b && $(echo side >&2) ]]; echo $?
+| [[ a == a || $(echo side2 >&2; echo x) ]]; echo $?
+| [[ a == a && $(echo side3 >&2) ]]; echo $?
+== cond: file tests
+$ bash t.sh
+@ t.sh
+| echo hi > f; mkdir d; : > empty
+| [[ -e f ]]; echo $?
+| [[ -f f ]]; echo $?
+| [[ -d d ]]; echo $?
+| [[ -d f ]]; echo $?
+| [[ -s f ]]; echo $?
+| [[ -s empty ]]; echo $?
+| [[ -r f ]]; echo $?
+| [[ -w f ]]; echo $?
+| [[ -e nonesuch ]]; echo $?
+| [[ -a f ]]; echo $?
+| [[ f -nt empty || f -ot empty || f -ef f ]]; echo $?
+| [[ -e "" ]]; echo $?
+| [[ -f d ]]; echo $?
+== cond: file tests: links and the execute bit
+$ bash t.sh
+~ unix -- a link needs a privilege on Windows, and -x there is a PATHEXT extension or a #! line, not a mode (the Windows tests of test.zig and sh_exec.zig pin it)
+@ t.sh
+| echo hi > f; mkdir d; ln -s f l; : > empty
+| [[ -L l ]]; echo $?
+| [[ -h l ]]; echo $?
+| [[ -x f ]]; echo $?
+| chmod +x f; [[ -x f ]]; echo $?
+| [[ f -ef l ]]; echo $?
+== cond: -v and -o
+$ bash t.sh
+@ t.sh
+| x=1; e=
+| [[ -v x ]]; echo $?
+| [[ -v e ]]; echo $?
+| [[ -v nonesuch ]]; echo $?
+| [[ -v 1 ]]; echo $?
+| set -- a
+| [[ -v 1 ]]; echo $?
+| [[ -o errexit ]]; echo $?
+| set -e
+| [[ -o errexit ]]; echo $?
+| set +e
+| [[ -o nonesuch ]]; echo $?
+== cond: =~ matches an extended regular expression anywhere
+$ bash t.sh
+@ t.sh
+| [[ abc =~ b ]]; echo $?
+| [[ abc =~ ^b ]]; echo $?
+| [[ abc =~ ^a.c$ ]]; echo $?
+| [[ abc =~ ^(a|x)bc$ ]]; echo $?
+| [[ abc =~ ^[a-c]+$ ]]; echo $?
+| [[ abc =~ ^[[:alpha:]]{3}$ ]]; echo $?
+| [[ abc =~ d ]]; echo $?
+| [[ "a.c" =~ a\\.c ]]; echo $?
+| [[ abc =~ a\\.c ]]; echo $?
+| [[ abc =~ "a.c" ]]; echo $?
+| [[ a.c =~ "a.c" ]]; echo $?
+| [[ abc =~ a.c ]]; echo $?
+| re='^a(b)c$'
+| [[ abc =~ $re ]]; echo $?
+| [[ 'a b' =~ ^a\\ b$ ]]; echo $?
+| [[ 'a b' =~ "a b" ]]; echo $?
+| [[ ab =~ (a)(b) ]] && echo yes
+| [[ '' =~ ^$ ]]; echo $?
+| [[ abc =~ .* ]]; echo $?
+== cond: =~ with a quoted parenthesis is a literal one
+$ bash t.sh
+@ t.sh
+| [[ 'a(b' =~ '(' ]]; echo $?
+| [[ abc =~ '(' ]]; echo $?
+== cond: =~ with a bad expression is an error
+$ bash t.sh
+@ t.sh
+| re='['; [[ abc =~ $re ]] 2>/dev/null; echo $?
+| re='\\('; [[ abc =~ $re ]] 2>/dev/null; echo $?
+| re='a{2,1}'; [[ abc =~ $re ]] 2>/dev/null; echo $?
+== cond: newlines inside
+$ bash t.sh
+@ t.sh
+| [[
+|   a == a
+|   &&
+|   b == b
+| ]]; echo $?
+| [[ a == a ||
+|    b == c ]]; echo $?
+== cond: in if, while and with redirections
+$ bash t.sh
+@ t.sh
+| if [[ x == x ]]; then echo yes; else echo no; fi
+| if [[ x == y ]]; then echo yes; else echo no; fi
+| i=0; while [[ $i -lt 3 ]]; do echo $i; i=$((i+1)); done
+| [[ x == x ]] > out; echo $?; cat out
+| [[ x == x ]] && echo and || echo or
+| ! [[ x == y ]]; echo $?
+| [[ x == y ]] || echo or
+| f() { [[ $1 == a ]]; }; f a; echo $?; f b; echo $?
+== cond: with set -e
+$ bash t.sh
+@ t.sh
+| set -e
+| [[ a == a ]]
+| echo one
+| [[ a == b ]] || echo two
+| [[ a == b ]]
+| echo three
+== cond: parameter expansions and quoting of operands
+$ bash t.sh
+@ t.sh
+| x=a-b
+| [[ ${x%-*} == a ]]; echo $?
+| [[ ${#x} -eq 3 ]]; echo $?
+| [[ "$x" == a-b ]]; echo $?
+| [[ $(echo a-b) == $x ]]; echo $?
+| [[ $((1+2)) == 3 ]]; echo $?
+| HOME=/h; [[ ~ == "$HOME" ]]; echo $?
+| [[ $x == a?b ]]; echo $?
+| [[ $x == "a?b" ]]; echo $?
+| [[ a == $'a' ]]; echo $?
+| [[ -n ${unset} ]]; echo $?
+| [[ -z ${unset-} ]]; echo $?
+== cond: keywords as operands and odd words
+$ bash t.sh
+@ t.sh
+| [[ if == if ]]; echo $?
+| [[ [ == [ ]]; echo $?
+| [[ { == { ]]; echo $?
+| [[ a == "]]" ]]; echo $?
+| [[ ']]' == ']]' ]]; echo $?
+| [[ time == time ]]; echo $?
+== cond: ( with no space is still a group
+$ bash t.sh
+@ t.sh
+| [[ (a == a) ]]; echo $?
+| [[ ( a == a )&&( b == b ) ]]; echo $?
+== cond: syntax errors
+$ bash t.sh
+@ t.sh
+| bash -c '[[ ]]' 2>/dev/null; echo $?
+| bash -c '[[ a == ]]' 2>/dev/null; echo $?
+| bash -c '[[ a == b' 2>/dev/null; echo $?
+| bash -c '[[ -f ]]' 2>/dev/null; echo $?
+| bash -c '[[ a b ]]' 2>/dev/null; echo $?
+| bash -c '[[ ( a ]]' 2>/dev/null; echo $?
+| bash -c '[[ a == b ) ]]' 2>/dev/null; echo $?
+| bash -c '[[ a -eq ]]' 2>/dev/null; echo $?
+| bash -c '[[ a && ]]' 2>/dev/null; echo $?
+| bash -c '[[ && a ]]' 2>/dev/null; echo $?
+| bash -c '[[ a ]] b' 2>/dev/null; echo $?
+| bash -c '[[ a == a ]]]' 2>/dev/null; echo $?
+| bash -c '[[ ]] == ]]' 2>/dev/null; echo $?
+| bash -c '[[ a =~ ( ]]' 2>/dev/null; echo $?
+| bash -c '[[ a =~ ]]' 2>/dev/null; echo $?
+== test and [: == and < > are bash's
+$ bash t.sh
+@ t.sh
+| [ a == a ]; echo $?
+| [ a == b ]; echo $?
+| [ a != b ]; echo $?
+| [ abc \\< abd ]; echo $?
+| [ abd \\< abc ]; echo $?
+| [ abd \\> abc ]; echo $?
+| [ 10 \\< 9 ]; echo $?
+| test a == a; echo $?
+| test a == b; echo $?
+| [ -n a -a b == b ]; echo $?
+| [ ! a == b ]; echo $?
+| x=a; [ "$x" == a ] && echo yes
+| [ "" == "" ]; echo $?
+| [ a == ]; echo $?

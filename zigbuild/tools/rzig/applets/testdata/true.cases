@@ -1,0 +1,74 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== no arguments
+$ true
+
+== arguments are ignored
+$ true a b c
+
+== an option is ignored too
+$ true -x --unknown
+
+== input is not read
+$ true
+< some input
+
+== a file operand is not touched
+$ true nope
+
+== -- is ignored
+$ true --
+
+== true ignores --help
+# hand: GNU true prints help for a lone --help; the applet has no help text and ignores every argument, as POSIX says
+$ true --help
+
+== true ignores --version
+# hand: GNU true prints its version for a lone --version; the applet ignores every argument
+$ true --version
+
+== true ignores options
+$ true -x
+
+== true ignores an empty argument
+$ true ''
+
+== true ignores many arguments
+$ true a b c d e f g h
+
+== true ignores stdin
+$ true
+< some input
+
+== true ignores a missing file
+$ true nofile
+
+== true after --
+$ true --
+
+== true with a long option
+$ true --nope=1
+
+== true with a number
+$ true 0
+
+== true with a dash
+$ true -
+
+== true with an error-looking word
+$ true false
+
+== true with a path
+$ true /nonexistent/x
+
+== true with a very long argument
+$ true aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+== true with an option and an operand
+$ true -n x
+
+== true with a double dash and an option
+$ true -- -x
+
+== true with a space in an argument
+$ true 'a b'

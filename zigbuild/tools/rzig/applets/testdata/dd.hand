@@ -1,0 +1,93 @@
+
+== conv=lcase
+# hand: uutils refused an input that does not exist; here it is
+$ dd if=in of=o conv=lcase
+@ in
+| ABCdef\c
+!
+= o
+| abcdef\c
+
+== --help is not here
+# hand: the real dd prints a help text; the applet does not take options
+$ dd --help
+? 2
+!
+
+== --version is not here
+# hand: as above
+$ dd --version
+? 2
+!
+
+== conv=ascii is not here
+# hand: the real dd converts; the applet has no EBCDIC tables, exit status 2 and nothing written
+$ dd if=in20 conv=ascii
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== conv=ebcdic is not here
+# hand: as above
+$ dd if=in20 conv=ebcdic
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== conv=ibm is not here
+# hand: as above
+$ dd if=in20 conv=ibm
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== cbs= is not here
+# hand: block conversions are not done
+$ dd if=in20 cbs=5
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== iflag=append is not here
+# hand: append is an output flag; the real dd reads on, here it is refused
+$ dd if=in20 iflag=append
+@ in20
+| 0123456789abcdefghij\c
+? 2
+!
+
+== seek on standard output is an error
+# hand: uutils writes zeros into the pipe; GNU dd fails to seek on a pipe, and so does the applet (the output of a shell may be a file the applet cannot see)
+$ dd if=in20 seek=1
+@ in20
+| 0123456789abcdefghij\c
+? 1
+!
+
+== second pass: --help is not here
+# hand: dd takes operands only; the applet does not print help, and says so
+$ dd --help
+@ a
+| abc\c
+? 2
+!
+
+== swab with bs=3 pairs across the blocks too
+# hand: GNU holds an odd last byte for the next block (uutils swaps inside each block with bs= and across with ibs=)
+$ dd if=a of=o conv=swab bs=3 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\c
+
+== swab with bs=1
+# hand: as above, the stream is swapped pair by pair whatever the block size
+$ dd if=a of=o conv=swab bs=1 status=none
+@ a
+| abcdefghij\c
+= o
+| badcfehgji\c

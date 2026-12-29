@@ -1,0 +1,9579 @@
+# vectors recorded from the build host's tools (see fsvec.zig); do not edit by hand except marked cases
+== cp -Rf d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rf	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-r	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RP	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-a	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RTf	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RLp	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	fl	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rn	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rf	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-R	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	d/a	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RLp	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RLp	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RP	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	l	-	1	64
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rf	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	l	-	1	64
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RL	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rn	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RP	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-d	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rd	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-f	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RH	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RTf	fl	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-a	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-R	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-n	d/s	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RH	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	d	755	1	
+T e/ld/a	f	644	1	41
+T e/ld/b	f	755	1	4242
+T e/ld/dang	l	-	1	6e6f7768657265
+T e/ld/h	f	644	1	41
+T e/ld/l	l	-	1	61
+T e/ld/s	d	755	1	
+T e/ld/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-d	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RH	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	d	755	1	
+T e/ld/a	f	644	1	41
+T e/ld/b	f	755	1	4242
+T e/ld/h	f	644	1	41
+T e/ld/l	f	644	1	41
+T e/ld/s	d	755	1	
+T e/ld/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-n	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RLp	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RL	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/h	f	644	1	41
+T e/l	f	644	1	41
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rn	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RL	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/h	f	644	1	41
+T e/l	f	644	1	41
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RLp	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/h	f	644	1	41
+T e/l	f	644	1	41
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RLp	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-d	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-r	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RTf	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rn	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-f	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-f	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-R	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-r	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rd	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-f	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-r	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-d	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	l	-	1	64
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-f	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-r	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RTf	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-f	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RP	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	l	-	1	642f61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RL	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	l	-	1	642f61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	d/l	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-r	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-n	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RP	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-a	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-a	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rd	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	d/s	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-f	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-R	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	l	-	1	642f61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-d	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	642f61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-f	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-f	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rd	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-p	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RTf	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	d/a	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rf	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	l	-	1	642f61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rf	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RTf	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-f	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	d/s	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rd	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	2	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	2	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	2	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	2	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-d	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rn	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d/l -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rd	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	61
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/h	f	644	1	41
+T e/d/l	f	644	1	41
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-p	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RLp	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/h	f	644	1	41
+T e/l	f	644	1	41
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	2	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	2	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RT	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-n	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-p	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rp	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RL	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RH	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RL	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	l	-	1	64
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RTf	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RTf	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-r	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	l	-	1	642f61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rd	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RH	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RH fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RH	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RLp	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/h	f	644	1	41
+T e/l	f	644	1	41
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-d	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-T	d/s	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-r	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-r	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RLp	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-p	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RPp	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-p	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a ld -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-a	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	64
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rf	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RLp	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n fl -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-n	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-d	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	l	-	1	642f61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rn d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rn	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -f d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-f	d/s	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT d/. -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-n	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rf d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rf	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/dang	l	-	1	6e6f7768657265
+T e/d/h	f	644	1	41
+T e/d/l	l	-	1	61
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -a d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-a	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/dang	l	-	1	6e6f7768657265
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d/a -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-R	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rd	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	l	-	1	64
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp (none) empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RT ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RT	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -R d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-R	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d/s -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	d/s	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RLp ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RLp	ld	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	d	755	1	
+T e/ld/a	f	644	1	41
+T e/ld/b	f	755	1	4242
+T e/ld/h	f	644	1	41
+T e/ld/l	f	644	1	41
+T e/ld/s	d	755	1	
+T e/ld/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL d/ -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	d/	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/d/b	f	755	1	4242
+T e/d/h	f	644	1	41
+T e/d/l	f	644	1	41
+T e/d/s	d	755	1	
+T e/d/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rp d/s -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-Rp	d/s	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/dang -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-r	d/dang	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	l	-	1	6e6f7768657265
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-p	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RTf	d/l	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RPp d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RPp	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-r	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RTf d/a -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RTf	d/a	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	f	644	1	41
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -n fl -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-n	fl	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/fl	f	644	1	41
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP ld -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	ld	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/ld	l	-	1	64
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -p d/. -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-p	d/.	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-d	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -r d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-r	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -Rd d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-Rd	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	2	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -d empty -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-d	empty	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/ -> e
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
+$ cp	-RP	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	755	1	4242
+T e/dang	l	-	1	6e6f7768657265
+T e/h	f	644	1	41
+T e/l	l	-	1	61
+T e/s	d	755	1	
+T e/s/c	f	600	1	43
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RL empty -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RL	empty	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/empty	d	755	1	
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -T d/dang -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-T	d/dang	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -RP d/l -> e (exists)
++ d d
++ f d/a A
++ f d/b BB
++ m d/b 0755
++ d d/s
++ f d/s/c C
++ m d/s/c 0600
++ l d/l a
++ l d/dang nowhere
++ h d/h d/a
++ l ld d
++ l fl d/a
++ d empty
++ d e
++ f e/a OLD
++ f e/x X
+$ cp	-RP	d/l	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	755	1	4242
+T d/dang	l	-	1	6e6f7768657265
+T d/h	f	644	2	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	600	1	43
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/l	l	-	1	61
+T e/x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	642f61
+T ld	l	-	1	64
+== cp -u older over newer
++ f n NEW
++ f o OLD
++ t n 2000
++ t o 1000
++ f same SAME
++ t same 1500
+$ cp	-u	o	n
+? 0
+O 
+T n	f	644	1	4e4557	2000
+T o	f	644	1	4f4c44	1000
+T same	f	644	1	53414d45	1500
+== cp -u same time
++ f n NEW
++ f o OLD
++ t n 2000
++ t o 1000
++ f same SAME
++ t same 1500
++ f same2 DIFF
++ t same2 1500
+$ cp	-u	same2	same
+? 0
+O 
+T n	f	644	1	4e4557	2000
+T o	f	644	1	4f4c44	1000
+T same	f	644	1	53414d45	1500
+T same2	f	644	1	44494646	1500
+== cp -p keeps mtime
++ f n NEW
++ f o OLD
++ t n 2000
++ t o 1000
++ f same SAME
++ t same 1500
+$ cp	-p	n	z
+? 0
+O 
+T n	f	644	1	4e4557	2000
+T o	f	644	1	4f4c44	1000
+T same	f	644	1	53414d45	1500
+T z	f	644	1	4e4557	2000
+== cp -p over existing
++ f n NEW
++ f o OLD
++ t n 2000
++ t o 1000
++ f same SAME
++ t same 1500
+$ cp	-p	n	o
+? 0
+O 
+T n	f	644	1	4e4557	2000
+T o	f	644	1	4e4557	2000
+T same	f	644	1	53414d45	1500
+== cp -a keeps mtimes of a tree
++ d d
++ f d/a A
++ t d/a 3000
++ f d/b B
++ t d/b 4000
+$ cp	-a	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41	3000
+T d/b	f	644	1	42	4000
+T e	d	755	1	
+T e/a	f	644	1	41	3000
+T e/b	f	644	1	42	4000
+== cp -Rp tree
++ d d
++ f d/a A
++ t d/a 3000
++ m d/a 0640
++ d d/s
++ f d/s/c C
++ t d/s/c 5000
++ m d/s/c 0400
+$ cp	-Rp	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	640	1	41	3000
+T d/s	d	755	1	
+T d/s/c	f	400	1	43	5000
+T e	d	755	1	
+T e/a	f	640	1	41	3000
+T e/s	d	755	1	
+T e/s/c	f	400	1	43	5000
+== cp -r into a directory with trailing slash
++ d d
++ f d/a A
++ d e
+$ cp	-r	d/	e/
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+== cp several files into dir
++ f a A
++ f b B
++ f c C
++ d e
+$ cp	a	b	c	e
+? 0
+O 
+T a	f	644	1	41
+T b	f	644	1	42
+T c	f	644	1	43
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	42
+T e/c	f	644	1	43
+== cp -t dir several
++ f a A
++ f b B
++ d e
+$ cp	-t	e	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	644	1	42
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	42
+== cp several, one missing
++ f a A
++ f b B
++ d e
+$ cp	a	nosuch	b	e
+? 1
+O 
+T a	f	644	1	41
+T b	f	644	1	42
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	42
+== cp a b where b is a dir link
++ f a A
++ d t
++ l b t
+$ cp	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	l	-	1	74
+T t	d	755	1	
+T t/a	f	644	1	41
+== cp over a symlink to a file writes through
++ f a NEW
++ f t OLD
++ l b t
+$ cp	a	b
+? 0
+O 
+T a	f	644	1	4e4557
+T b	l	-	1	74
+T t	f	644	1	4e4557
+== cp -P over a symlink
++ f a NEW
++ f t OLD
++ l b t
+$ cp	-P	a	b
+? 0
+O 
+T a	f	644	1	4e4557
+T b	l	-	1	74
+T t	f	644	1	4e4557
+== cp -f over a read-only file
++ f a NEW
++ f b OLD
++ m b 0444
+$ cp	-f	a	b
+? 0
+O 
+T a	f	644	1	4e4557
+T b	f	644	1	4e4557
+== cp over a read-only file
++ f a NEW
++ f b OLD
++ m b 0444
+$ cp	a	b
+? 1
+O 
+T a	f	644	1	4e4557
+T b	f	444	1	4f4c44
+== cp -f over a read-only file in a read-only dir
++ f a NEW
++ d e
++ f e/b OLD
++ m e/b 0444
++ m e 0555
+$ cp	-f	a	e/b
+? 1
+O 
+T a	f	644	1	4e4557
+T e	d	555	1	
+T e/b	f	444	1	4f4c44
+== cp mode of a new file keeps source mode
++ f a A
++ m a 0751
+$ cp	a	b
+? 0
+O 
+T a	f	751	1	41
+T b	f	751	1	41
+== cp mode of a new file from 0600
++ f a A
++ m a 0600
+$ cp	a	b
+? 0
+O 
+T a	f	600	1	41
+T b	f	600	1	41
+== cp mode with set-user-id dropped
++ f a A
++ m a 4755
+$ cp	a	b
+? 0
+O 
+T a	f	4755	1	41
+T b	f	755	1	41
+== cp -p mode with set-user-id kept
++ f a A
++ m a 4755
+$ cp	-p	a	b
+? 0
+O 
+T a	f	4755	1	41
+T b	f	4755	1	41
+== cp -p mode 0000 source
++ f a A
++ m a 0000
+$ cp	-p	a	b
+? 1
+O 
+T a	f	0	1	
+== cp -R keeps dir modes
++ d d
++ m d 0750
++ f d/a A
+$ cp	-R	d	e
+? 0
+O 
+T d	d	750	1	
+T d/a	f	644	1	41
+T e	d	750	1	
+T e/a	f	644	1	41
+== cp -R of a read-only dir
++ d d
++ f d/a A
++ m d 0555
+$ cp	-R	d	e
+? 0
+O 
+T d	d	555	1	
+T d/a	f	644	1	41
+T e	d	555	1	
+T e/a	f	644	1	41
+== cp -Rp of a read-only dir
++ d d
++ f d/a A
++ m d 0555
+$ cp	-Rp	d	e
+? 0
+O 
+T d	d	555	1	
+T d/a	f	644	1	41
+T e	d	555	1	
+T e/a	f	644	1	41
+== cp -R of a write-only dir
++ d d
++ f d/a A
++ m d 0300
+$ cp	-R	d	e
+? 1
+O 
+T d	d	300	1	
+T e	d	300	1	
+== cp -a hard links kept
++ d d
++ f d/a A
++ h d/b d/a
++ h d/c d/a
+$ cp	-a	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	3	41
+T d/b	f	644	3	41
+T d/c	f	644	3	41
+T e	d	755	1	
+T e/a	f	644	3	41
+T e/b	f	644	3	41
+T e/c	f	644	3	41
+== cp -R hard links broken
++ d d
++ f d/a A
++ h d/b d/a
+$ cp	-R	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	644	2	41
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	41
+== cp -Rd hard links kept
++ d d
++ f d/a A
++ h d/b d/a
+$ cp	-Rd	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	2	41
+T d/b	f	644	2	41
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	644	2	41
+== cp two hard linked names to a dir
++ f a A
++ h b a
++ d e
+$ cp	a	b	e
+? 0
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	41
+== cp --preserve=links two names
++ f a A
++ h b a
++ d e
+$ cp	--preserve=links	a	b	e
+? 0
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+T e	d	755	1	
+T e/a	f	644	2	41
+T e/b	f	644	2	41
+== cp -R empty dir
++ d d
+$ cp	-R	d	e
+? 0
+O 
+T d	d	755	1	
+T e	d	755	1	
+== cp -R dir over file
++ d d
++ f e X
+$ cp	-R	d	e
+? 1
+O 
+T d	d	755	1	
+T e	f	644	1	58
+== cp -R file over dir
++ f d X
++ d e
+$ cp	-R	d	e
+? 0
+O 
+T d	f	644	1	58
+T e	d	755	1	
+T e/d	f	644	1	58
+== cp -R dir into itself
++ d d
++ f d/a A
+$ cp	-R	d	d/e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/e	d	755	1	
+T d/e/a	f	644	1	41
+== cp -R dir over its subdir
++ d d
++ d d/s
++ f d/s/f F
+$ cp	-R	d	d/s
+? 1
+O 
+T d	d	755	1	
+T d/s	d	755	1	
+T d/s/d	d	755	1	
+T d/s/d/s	d	755	1	
+T d/s/d/s/f	f	644	1	46
+T d/s/f	f	644	1	46
+== cp -RL of a loop
++ d d
++ f d/a A
++ l d/up .
+$ cp	-RL	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/up	l	-	1	2e
+T e	d	755	1	
+T e/a	f	644	1	41
+== cp -R of a loop kept
++ d d
++ f d/a A
++ l d/up .
+$ cp	-R	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/up	l	-	1	2e
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/up	l	-	1	2e
+== cp -R dangling inside
++ d d
++ l d/x nowhere
+$ cp	-R	d	e
+? 0
+O 
+T d	d	755	1	
+T d/x	l	-	1	6e6f7768657265
+T e	d	755	1	
+T e/x	l	-	1	6e6f7768657265
+== cp -RL dangling inside
++ d d
++ l d/x nowhere
+$ cp	-RL	d	e
+? 1
+O 
+T d	d	755	1	
+T d/x	l	-	1	6e6f7768657265
+T e	d	755	1	
+== cp -L dangling
++ l x nowhere
+$ cp	-L	x	y
+? 1
+O 
+T x	l	-	1	6e6f7768657265
+== cp dangling
++ l x nowhere
+$ cp	x	y
+? 1
+O 
+T x	l	-	1	6e6f7768657265
+== cp -P dangling
++ l x nowhere
+$ cp	-P	x	y
+? 0
+O 
+T x	l	-	1	6e6f7768657265
+T y	l	-	1	6e6f7768657265
+== cp -d dangling
++ l x nowhere
+$ cp	-d	x	y
+? 0
+O 
+T x	l	-	1	6e6f7768657265
+T y	l	-	1	6e6f7768657265
+== cp -a dangling
++ l x nowhere
+$ cp	-a	x	y
+? 0
+O 
+T x	l	-	1	6e6f7768657265
+T y	l	-	1	6e6f7768657265
+== cp absolute link kept
++ l x /tmp
+$ cp	-P	x	y
+? 0
+O 
+T x	l	-	1	2f746d70
+T y	l	-	1	2f746d70
+== cp same file
++ f a A
+$ cp	a	a
+? 1
+O 
+T a	f	644	1	41
+== cp same file through a link
++ f a A
++ l b a
+$ cp	a	b
+? 1
+O 
+T a	f	644	1	41
+T b	l	-	1	61
+== cp link to itself target
++ f a A
++ l b a
+$ cp	b	a
+? 1
+O 
+T a	f	644	1	41
+T b	l	-	1	61
+== cp hard link same file
++ f a A
++ h b a
+$ cp	a	b
+? 1
+O 
+T a	f	644	2	41
+T b	f	644	2	41
+== cp -f same file
++ f a A
+$ cp	-f	a	a
+? 1
+O 
+T a	f	644	1	41
+== cp empty file
++ f a 
+$ cp	a	b
+? 0
+O 
+T a	f	644	1	
+T b	f	644	1	
+== cp binary
++ F a 00ff7f80ff
+$ cp	a	b
+? 0
+O 
+T a	f	644	1	00ff7f80ff
+T b	f	644	1	00ff7f80ff
+== cp binary over longer
++ F a 00ff
++ f b a-longer-old-content
+$ cp	a	b
+? 0
+O 
+T a	f	644	1	00ff
+T b	f	644	1	00ff
+== cp -n keeps
++ f a NEW
++ f b OLD
+$ cp	-n	a	b
+? 0
+O 
+T a	f	644	1	4e4557
+T b	f	644	1	4f4c44
+== cp -n dir merges
++ d d
++ f d/a NEW
++ f d/n N
++ d e
++ f e/a OLD
+$ cp	-Rn	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	4e4557
+T d/n	f	644	1	4e
+T e	d	755	1	
+T e/a	f	644	1	4f4c44
+T e/d	d	755	1	
+T e/d/a	f	644	1	4e4557
+T e/d/n	f	644	1	4e
+== cp -T dir onto dir
++ d d
++ f d/a A
++ d e
++ f e/b B
+$ cp	-RT	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	42
+== cp -T file onto dir
++ f a A
++ d e
+$ cp	-T	a	e
+? 1
+O 
+T a	f	644	1	41
+T e	d	755	1	
+== cp -t file
++ f a A
++ f b B
+$ cp	-t	b	a
+? 1
+O 
+T a	f	644	1	41
+T b	f	644	1	42
+== cp -v file
++ f a A
+$ cp	-v	a	b
+? 0
+O 276127202d3e202762270a
+T a	f	644	1	41
+T b	f	644	1	41
+== cp -v over
++ f a A
++ f b B
+$ cp	-v	a	b
+? 0
+O 276127202d3e202762270a
+T a	f	644	1	41
+T b	f	644	1	41
+== cp -v into dir
++ f a A
++ d e
+$ cp	-v	a	e
+? 0
+O 276127202d3e2027652f61270a
+T a	f	644	1	41
+T e	d	755	1	
+T e/a	f	644	1	41
+== cp -Rv one-entry tree
++ d d
++ f d/a A
+$ cp	-Rv	d	e
+? 0
+O 276427202d3e202765270a27642f6127202d3e2027652f61270a
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/a	f	644	1	41
+== cp -v two files
++ f a A
++ f b B
++ d e
+$ cp	-v	a	b	e
+? 0
+O 276127202d3e2027652f61270a276227202d3e2027652f62270a
+T a	f	644	1	41
+T b	f	644	1	42
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/b	f	644	1	42
+== cp special /dev/null over
++ f b OLD
+$ cp	/dev/null	b
+? 0
+O 
+T b	f	644	1	
+== cp special /dev/null new
+$ cp	/dev/null	b
+? 0
+O 
+T b	f	644	1	
+== cp special -R /dev/null
+$ cp	-R	/dev/null	b
+? 1
+O 
+== cp unreadable source
++ f a A
++ m a 0000
+$ cp	a	b
+? 1
+O 
+T a	f	0	1	
+== cp into unwritable dir
++ f a A
++ d e
++ m e 0555
+$ cp	a	e
+? 1
+O 
+T a	f	644	1	41
+T e	d	555	1	
+== cp -R unreadable subdir
++ d d
++ d d/s
++ f d/s/f F
++ f d/a A
++ m d/s 0000
+$ cp	-R	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/s	d	0	1	
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/s	d	0	1	
+== cp -R unreadable file in tree
++ d d
++ f d/a A
++ f d/b B
++ m d/b 0000
+$ cp	-R	d	e
+? 1
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/b	f	0	1	
+T e	d	755	1	
+T e/a	f	644	1	41
+== cp missing source
+$ cp	nosuch	b
+? 1
+O 
+== cp dir without -R
++ d d
+$ cp	d	e
+? 1
+O 
+T d	d	755	1	
+== cp dir without -R into dir
++ d d
++ d e
+$ cp	d	e
+? 1
+O 
+T d	d	755	1	
+T e	d	755	1	
+== cp -R dir and file into dir
++ d d
++ f d/a A
++ f f F
++ d e
+$ cp	-R	d	f	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/d	d	755	1	
+T e/d/a	f	644	1	41
+T e/f	f	644	1	46
+T f	f	644	1	46
+== cp file onto dir name with slash
++ f a A
+$ cp	a	e/
+? 1
+O 
+T a	f	644	1	41
+== cp file onto existing file with slash
++ f a A
++ f e E
+$ cp	a	e/
+? 1
+O 
+T a	f	644	1	41
+T e	f	644	1	45
+== cp -R with a trailing slash source and new name
++ d d
++ f d/a A
+$ cp	-R	d/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/a	f	644	1	41
+== cp -R d/. onto existing
++ d d
++ f d/a A
++ d e
++ f e/x X
+$ cp	-R	d/.	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/a	f	644	1	41
+T e/x	f	644	1	58
+== cp -R link to dir as source slash
++ d d
++ f d/a A
++ l ld d
+$ cp	-R	ld/	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T e	d	755	1	
+T e/a	f	644	1	41
+T ld	l	-	1	64
+== cp --preserve=mode -R
++ d d
++ m d 0750
++ f d/a A
++ m d/a 0640
+$ cp	-R	--preserve=mode	d	e
+? 0
+O 
+T d	d	750	1	
+T d/a	f	640	1	41
+T e	d	750	1	
+T e/a	f	640	1	41
+== cp --preserve=timestamps
++ f a A
++ t a 4321
+$ cp	--preserve=timestamps	a	b
+? 0
+O 
+T a	f	644	1	41	4321
+T b	f	644	1	41	4321
+== cp --preserve=all tree
++ d d
++ f d/a A
++ m d/a 0640
++ t d/a 4321
++ h d/b d/a
+$ cp	-R	--preserve=all	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	f	640	2	41	4321
+T d/b	f	640	2	41	4321
+T e	d	755	1	
+T e/a	f	640	2	41	4321
+T e/b	f	640	2	41	4321
+== cp --reflink=auto
++ f a A
+$ cp	--reflink=auto	a	b
+? 0
+O 
+T a	f	644	1	41
+T b	f	644	1	41
+== cp -a on a file
++ f a A
++ m a 0640
++ t a 777
+$ cp	-a	a	b
+? 0
+O 
+T a	f	640	1	41	777
+T b	f	640	1	41	777
+== cp -p on a link to file copies the file
++ f t A
++ m t 0640
++ l a t
+$ cp	-p	a	b
+? 0
+O 
+T a	l	-	1	74
+T b	f	640	1	41
+T t	f	640	1	41
+== cp -Pp on a link
++ f t A
++ l a t
+$ cp	-Pp	a	b
+? 0
+O 
+T a	l	-	1	74
+T b	l	-	1	74
+T t	f	644	1	41
+== cp -RPp tree with link
++ d d
++ f d/t A
++ l d/a t
+$ cp	-RPp	d	e
+? 0
+O 
+T d	d	755	1	
+T d/a	l	-	1	74
+T d/t	f	644	1	41
+T e	d	755	1	
+T e/a	l	-	1	74
+T e/t	f	644	1	41

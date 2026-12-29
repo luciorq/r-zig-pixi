@@ -1,0 +1,660 @@
+# reference: dash (the build host's sh); scripts of every kind
+# control flow, functions, set -e/-u/-f/-x, eval, dot, exit, subshells
+== if: true
+$ sh -c 'if true; then echo yes; fi'
+== if: false
+$ sh -c 'if false; then echo yes; fi; echo st=$?'
+== if: else
+$ sh -c 'if false; then echo a; else echo b; fi'
+== if: elif
+$ sh -c 'if false; then echo a; elif true; then echo b; else echo c; fi'
+== if: elif else
+$ sh -c 'if false; then echo a; elif false; then echo b; else echo c; fi'
+== if: multiple elif
+$ sh -c 'x=3; if [ $x = 1 ]; then echo one; elif [ $x = 2 ]; then echo two; elif [ $x = 3 ]; then echo three; fi'
+== if: condition list
+$ sh -c 'if echo c1; echo c2; false; then echo t; else echo e; fi'
+== if: negation
+$ sh -c 'if ! false; then echo neg; fi; if ! true; then echo no; else echo yes; fi'
+== if: and or condition
+$ sh -c 'if true && false; then echo a; else echo b; fi; if false || true; then echo c; fi'
+== if: status of if
+$ sh -c 'if true; then false; fi; echo $?; if true; then true; fi; echo $?'
+== if: status no branch
+$ sh -c 'false; if false; then :; fi; echo $?'
+== if: newlines
+$ sh t.sh
+@ t.sh
+| if true
+| then
+|   echo a
+| elif false
+| then
+|   echo b
+| else
+|   echo c
+| fi
+== if: nested
+$ sh -c 'if true; then if false; then echo a; else echo b; fi; fi'
+== if: test builtin
+$ sh -c 'if [ -z "" ]; then echo empty; fi; if [ -n "x" ]; then echo nonempty; fi; if [ 1 -lt 2 ]; then echo lt; fi'
+== if: test strings
+$ sh -c 'if [ "a" = "a" ] && [ "a" != "b" ]; then echo ok; fi'
+== if: test file
+$ sh -c 'echo x > f; mkdir d; [ -f f ] && echo f; [ -d d ] && echo d; [ -e nope ] || echo noexist; [ -s f ] && echo s; [ -r f ] && echo r'
+== if: test combos
+$ sh -c '[ 1 -eq 1 -a 2 -eq 2 ] && echo and; [ 1 -eq 2 -o 2 -eq 2 ] && echo or; [ ! 1 -eq 2 ] && echo not'
+== if: test errors
+$ sh -c '[ 1 -eq ]; echo $?; [ a b ]; echo $?; test; echo $?'
+== while: count
+$ sh -c 'i=0; while [ $i -lt 3 ]; do echo $i; i=$((i+1)); done'
+== while: false
+$ sh -c 'while false; do echo no; done; echo st=$?'
+== while: status
+$ sh -c 'i=0; while [ $i -lt 2 ]; do i=$((i+1)); false; done; echo st=$?'
+== while: break
+$ sh -c 'while true; do echo once; break; done'
+== while: continue
+$ sh -c 'i=0; while [ $i -lt 4 ]; do i=$((i+1)); [ $i = 2 ] && continue; echo $i; done'
+== while: break 2
+$ sh -c 'while true; do while true; do echo in; break 2; done; echo no; done; echo out'
+== while: continue 2
+$ sh -c 'i=0; while [ $i -lt 2 ]; do i=$((i+1)); j=0; while [ $j -lt 3 ]; do j=$((j+1)); [ $j = 2 ] && continue 2; echo "$i$j"; done; done'
+== while: condition list
+$ sh -c 'i=0; while echo cond; [ $i -lt 2 ]; do i=$((i+1)); done'
+== while: read file
+$ sh -c 'printf "a\nb\n" > f; while read x; do echo "<$x>"; done < f'
+== while: pipe into
+$ sh -c 'printf "a\nb\n" | while read x; do echo "<$x>"; done; echo done'
+== while: variables set in pipe stay in subshell
+$ sh -c 'n=0; printf "a\nb\n" | while read x; do n=$((n+1)); done; echo n=$n'
+== while: variables set with redirect stay
+$ sh -c 'n=0; printf "a\nb\n" > f; while read x; do n=$((n+1)); done < f; echo n=$n'
+== until: count
+$ sh -c 'i=0; until [ $i -ge 3 ]; do echo $i; i=$((i+1)); done'
+== until: true
+$ sh -c 'until true; do echo no; done; echo st=$?'
+== until: break
+$ sh -c 'until false; do echo a; break; done'
+== loop: break outside
+$ sh -c 'break; echo after; continue; echo after2'
+== loop: break n too large
+$ sh -c 'for i in 1 2; do break 5; done; echo done'
+== loop: nested loop kinds
+$ sh -c 'for i in a b; do j=0; while [ $j -lt 2 ]; do j=$((j+1)); echo $i$j; done; done'
+== loop: function with break inside loop
+$ sh -c 'f() { for i in 1 2 3; do [ $i = 2 ] && break; echo $i; done; }; f; echo end'
+== loop: stdout redirection of loop
+$ sh -c 'i=0; while [ $i -lt 2 ]; do echo $i; i=$((i+1)); done | cat'
+== for: list
+$ sh -c 'for i in a b c; do echo $i; done'
+== for: empty list
+$ sh -c 'for i in; do echo no; done; echo st=$?'
+== for: var after loop
+$ sh -c 'for i in a b c; do :; done; echo $i'
+== for: expansions
+$ sh -c 'x="p q"; for i in $x "$x" r*; do echo "<$i>"; done'
+== for: positional
+$ sh -c 'set -- a "b c" d; for i; do echo "<$i>"; done; for i in "$@"; do echo "[$i]"; done'
+== for: no in
+$ sh -c 'set -- 1 2; for i do echo $i; done'
+== for: newline
+$ sh t.sh
+@ t.sh
+| for i in 1 2
+| do
+|  echo $i
+| done
+== for: seq
+$ sh -c 'for i in $(seq 1 5); do echo $i; done'
+== for: glob
+$ sh -c 'touch a1 a2 b1; for f in a*; do echo $f; done'
+== for: nested
+$ sh -c 'for i in 1 2; do for j in a b; do echo $i$j; done; done'
+== for: continue
+$ sh -c 'for i in 1 2 3; do [ $i = 2 ] && continue; echo $i; done'
+== for: break
+$ sh -c 'for i in 1 2 3; do [ $i = 2 ] && break; echo $i; done; echo $i'
+== for: status
+$ sh -c 'for i in 1 2; do false; done; echo $?; for i in 1 2; do true; done; echo $?'
+== for: modifies list var
+$ sh -c 'x="a b"; for i in $x; do x=changed; echo $i; done'
+== for: variable named in
+$ sh -c 'for in in in; do echo $in; done'
+== for: arithmetic in list
+$ sh -c 'for i in $((1+1)) $((3*3)); do echo $i; done'
+== for: quoted wildcard
+$ sh t.sh
+@ t.sh
+| touch a b; for i in "*" '*'; do echo "$i"; done
+== for: cmdsub words
+$ sh -c 'for i in $(echo x y) z; do echo $i; done'
+== case: basic
+$ sh -c 'case abc in abc) echo exact;; esac'
+== case: patterns
+$ sh -c 'case abc in a*) echo star;; esac; case abc in a?c) echo q;; esac; case abc in [a-c]bc) echo br;; esac'
+== case: first match only
+$ sh -c 'case a in a) echo 1;; a) echo 2;; *) echo 3;; esac'
+== case: default
+$ sh -c 'case z in a) echo a;; *) echo default;; esac'
+== case: no match
+$ sh -c 'case z in a) echo a;; esac; echo st=$?'
+== case: alternatives
+$ sh -c 'case b in a|b|c) echo abc;; d|e) echo de;; esac'
+== case: leading paren
+$ sh -c 'case a in (a) echo paren;; esac'
+== case: quoted pattern
+$ sh -c 'case "a*" in "a*") echo lit;; esac; case abc in "a*") echo no;; *) echo noliteral;; esac'
+== case: quoted star
+$ sh -c 'case abc in a"*") echo no;; a*) echo yes;; esac'
+== case: backslash pattern
+$ sh -c 'case "a*" in a\*) echo bs;; esac'
+== case: variable pattern
+$ sh -c 'p="a*"; case abc in $p) echo glob;; esac; case "a*" in "$p") echo lit;; esac'
+== case: variable word
+$ sh -c 'x=hello; case $x in h*) echo h;; esac; case "$x" in hello) echo exact;; esac'
+== case: empty word
+$ sh -c 'case "" in "") echo empty;; esac; case $u in "") echo unset;; esac'
+== case: space in word
+$ sh -c 'x="a b"; case $x in "a b") echo yes;; esac; case "a b" in a*) echo prefix;; esac'
+== case: bracket negation
+$ sh -c 'case x in [!a-c]) echo notabc;; esac'
+== case: bracket class
+$ sh -c 'case 5 in [[:digit:]]) echo digit;; esac; case a in [[:digit:]]) echo no;; *) echo notdigit;; esac'
+== case: slash
+$ sh -c 'case a/b in a/b) echo s;; esac; case a/b in a*) echo star-slash;; esac'
+== case: dot
+$ sh -c 'case .hidden in *) echo star-dot;; esac; case .hidden in .*) echo dot-star;; esac'
+== case: multiple commands
+$ sh -c 'case a in a) echo 1; echo 2;; esac'
+== case: last without ;;
+$ sh t.sh
+@ t.sh
+| case a in a) echo no-dsemi
+| esac
+== case: newlines
+$ sh t.sh
+@ t.sh
+| case a in
+|   a)
+|     echo one
+|     ;;
+|   b)
+|     echo two
+|     ;;
+| esac
+== case: empty body
+$ sh -c 'case a in a) ;; b) echo b;; esac; echo st=$?'
+== case: status of case
+$ sh -c 'case a in a) false;; esac; echo $?; case a in a) true;; esac; echo $?'
+== case: expansion in pattern
+$ sh -c 'x=1; case 12 in ${x}2) echo yes;; esac; case ab in $(echo a)b) echo cmd;; esac'
+== case: esac as word
+$ sh -c 'case esac in esac) echo word;; esac'
+== case: in as word
+$ sh -c 'case in in in) echo in;; esac'
+== case: nested
+$ sh -c 'case a in a) case b in b) echo nested;; esac;; esac'
+== case: in loop
+$ sh -c 'for x in a b c; do case $x in b) continue;; esac; echo $x; done'
+== case: break from loop
+$ sh -c 'for x in a b c; do case $x in b) break;; esac; echo $x; done'
+== case: tilde
+$ sh -c 'case ~ in /h) echo home;; esac'
+% HOME=/h
+== case: pattern with dot star
+$ sh -c 'case file.tar.gz in *.tar.gz) echo tgz;; *.gz) echo gz;; esac'
+== case: question
+$ sh -c 'case ab in ?) echo one;; ??) echo two;; esac'
+== case: leading star
+$ sh -c 'case x in *x) echo ends-x;; esac'
+== case: pattern in cmdsub
+$ sh -c 'x=$(case a in a) echo m;; esac); echo $x'
+== andor: and
+$ sh -c 'true && echo a; false && echo b; echo st=$?'
+== andor: or
+$ sh -c 'false || echo a; true || echo b; echo st=$?'
+== andor: chain
+$ sh -c 'true && true && echo all; true && false && echo no; echo $?'
+== andor: mixed
+$ sh -c 'false && echo a || echo b; true || echo c && echo d'
+== andor: newline continues
+$ sh t.sh
+@ t.sh
+| true &&
+| echo joined
+| false ||
+| echo joined2
+== andor: status
+$ sh -c 'true && false; echo $?; false || true; echo $?; false || false; echo $?'
+== andor: pipeline
+$ sh -c 'echo a | cat && echo ok'
+== andor: not
+$ sh -c '! true || echo not-true; ! false && echo not-false'
+== andor: group
+$ sh -c '{ false || true; } && echo grouped'
+== andor: subshell
+$ sh -c '(false) || echo sub-failed'
+== list: semicolon
+$ sh -c 'echo a; echo b; echo c'
+== list: newline
+$ sh t.sh
+@ t.sh
+| echo a
+| echo b
+| 
+| 
+| echo c
+== list: trailing semicolon
+$ sh -c 'echo a;'
+== list: comment
+$ sh t.sh
+@ t.sh
+| echo a # comment ; echo b
+| # full line
+| echo c
+== list: hash in word
+$ sh -c 'echo a#b "#c" \#d'
+== list: empty commands
+$ sh -c ':; :; echo ok'
+== group: basic
+$ sh -c '{ echo a; echo b; }'
+== group: status
+$ sh -c '{ true; false; }; echo $?'
+== group: shares state
+$ sh -c '{ x=1; }; echo $x'
+== subshell: basic
+$ sh -c '(echo a; echo b)'
+== subshell: isolation
+$ sh -c 'x=1; (x=2; echo $x); echo $x'
+== subshell: cd
+$ sh -c 'mkdir d; (cd d; pwd | wc -c | tr -d " " > /dev/null; echo in); [ -d d ] && echo back; ls'
+== subshell: status
+$ sh -c '(exit 3); echo $?; (false); echo $?; (true); echo $?'
+== subshell: exit does not exit parent
+$ sh -c '(exit 5); echo alive'
+== subshell: nested
+$ sh -c '((echo deep))'
+== subshell: functions
+$ sh -c 'f() { echo f; }; (f; f() { echo g; }; f); f'
+== subshell: options
+$ sh -c '(set -u; echo ${u-ok}); set +u; echo $u-end'
+== subshell: traps reset
+$ sh -c 'trap "echo T" EXIT; (echo in); echo out'
+== subshell: exit trap runs in subshell
+$ sh -c '(trap "echo S" EXIT; echo body); echo after'
+== subshell: unset
+$ sh -c 'x=1; (unset x; echo "[$x]"); echo "[$x]"'
+== subshell: positional
+$ sh -c 'set -- a b; (set -- c; echo $@); echo $@'
+== subshell: loop var
+$ sh -c 'for i in 1 2; do (i=x; echo $i); done; echo $i'
+== subshell: in pipeline state
+$ sh -c 'x=1; echo a | { x=2; cat; }; echo $x'
+== subshell: redirect
+$ sh -c '(echo a; echo b >&2) 2>&1 | wc -l'
+== subshell: stdin
+$ sh -c 'echo in | (cat)'
+== subshell: here-doc
+$ sh t.sh
+@ t.sh
+| (cat) <<EOF
+| heredoc in subshell
+| EOF
+== func: basic
+$ sh -c 'f() { echo hi; }; f'
+== func: args
+$ sh -c 'f() { echo "$#: $1 $2"; }; f a b c; f; f ""'
+== func: all args
+$ sh -c 'f() { echo "$@"; for a in "$@"; do echo "<$a>"; done; }; f "a b" c'
+== func: shift
+$ sh -c 'f() { echo $1; shift; echo $1; shift 2; echo $#; }; f a b c d'
+== func: positional restored
+$ sh -c 'set -- x y; f() { echo $1; }; f a; echo $1 $2'
+== func: return status
+$ sh -c 'f() { return 3; }; f; echo $?; g() { return; }; false; g; echo $?'
+== func: return value default
+$ sh -c 'f() { false; return; }; f; echo $?; g() { true; return; }; g; echo $?'
+== func: last status
+$ sh -c 'f() { false; }; f; echo $?; g() { true; }; g; echo $?'
+== func: return stops
+$ sh -c 'f() { echo a; return 1; echo b; }; f; echo $?'
+== func: return in loop
+$ sh -c 'f() { for i in 1 2 3; do [ $i = 2 ] && return 7; echo $i; done; }; f; echo $?'
+== func: return in nested
+$ sh -c 'f() { { return 4; }; echo no; }; f; echo $?'
+== func: return in subshell
+$ sh -c 'f() { (return 5); echo cont $?; }; f'
+== func: return in cmdsub
+$ sh -c 'f() { x=$(return 5; echo no); echo "[$x]" $?; }; f'
+== func: recursion
+$ sh -c 'fact() { if [ $1 -le 1 ]; then echo 1; else echo $(( $1 * $(fact $(($1-1))) )); fi; }; fact 5'
+== func: recursion global
+$ sh -c 'n=0; f() { n=$((n+1)); [ $n -lt 5 ] && f; }; f; echo $n'
+== func: fib
+$ sh -c 'fib() { if [ $1 -lt 2 ]; then echo $1; else a=$(fib $(($1-1))); b=$(fib $(($1-2))); echo $((a+b)); fi; }; fib 10'
+== func: local
+$ sh -c 'x=g; f() { local x=l; echo $x; }; f; echo $x'
+== func: local unset
+$ sh -c 'x=g; f() { local x; echo "[${x-unset}]"; x=set; echo $x; }; f; echo $x'
+== func: local nested
+$ sh -c 'x=0; f() { local x=1; g; echo f$x; }; g() { echo g$x; x=2; }; f; echo $x'
+== func: local twice
+$ sh -c 'x=0; f() { local x=1; local x=2; echo $x; }; f; echo $x'
+== func: local multiple
+$ sh -c 'f() { local a=1 b=2 c; echo $a $b "[$c]"; }; f'
+== func: local in subshell
+$ sh -c 'x=g; f() { local x=l; (echo $x); }; f; echo $x'
+== func: local restore after return
+$ sh -c 'x=g; f() { local x=l; return 2; }; f; echo $x $?'
+== func: global var set
+$ sh -c 'f() { y=set-in-f; }; f; echo $y'
+== func: var visible
+$ sh -c 'x=1; f() { echo $x; }; f'
+== func: redefine
+$ sh -c 'f() { echo one; }; f; f() { echo two; }; f'
+== func: define in function
+$ sh -c 'f() { g() { echo inner; }; }; f; g'
+== func: unset -f
+$ sh -c 'f() { echo hi; }; unset -f f; f; echo st=$?'
+== func: name with underscore digits
+$ sh -c 'my_f1() { echo ok; }; my_f1'
+== func: overrides applet
+$ sh -c 'cat() { echo fake-cat; }; cat; command cat < /dev/null; echo done'
+== func: builtin name
+$ sh -c 'true() { echo not-builtin; }; true; command true; echo $?'
+== func: body compound
+$ sh -c 'f() ( echo sub; ); f; g() if true; then echo iff; fi; g; h() for i in 1 2; do echo $i; done; h; k() case a in a) echo case;; esac; k'
+== func: redirect at call
+$ sh -c 'f() { echo out; echo err >&2; }; f 2>/dev/null; f > /dev/null 2>&1; echo done'
+== func: $0
+$ sh -c 'f() { echo "$0"; }; f'
+== func: exit in function
+$ sh -c 'f() { exit 4; echo no; }; f; echo no2'
+== func: function in pipeline
+$ sh -c 'f() { tr a-z A-Z; }; echo abc | f'
+== func: function with here-doc
+$ sh t.sh
+@ t.sh
+| f() { cat; }; f <<EOF
+| hd
+| EOF
+== func: args with glob
+$ sh -c 'touch a b; f() { echo $#; }; f *; f "*"'
+== func: dollar at in default
+$ sh -c 'f() { echo "${1-none}"; }; f; f x; f ""'
+== func: assignment prefix
+$ sh -c 'f() { echo "[$v]"; }; v=1 f; echo "[$v]"'
+== func: too many args
+$ sh -c 'f() { echo $#; }; f 1 2 3 4 5 6 7 8 9 10 11 12; f $(seq 1 100)'
+== func: ${10}
+$ sh -c 'f() { echo ${10} ${11}; }; f 1 2 3 4 5 6 7 8 9 ten eleven'
+== func: in condition
+$ sh -c 'f() { return 1; }; if f; then echo y; else echo n; fi; f || echo failed'
+== func: functions and eval
+$ sh -c 'eval "f() { echo from-eval; }"; f'
+== func: definition status
+$ sh -c 'f() { :; }; echo $?'
+== sete: basic
+$ sh -c 'set -e; echo a; false; echo b'
+== sete: status
+$ sh -c 'set -e; false; echo b'
+== sete: true ok
+$ sh -c 'set -e; true; echo ok'
+== sete: if condition
+$ sh -c 'set -e; if false; then echo no; fi; echo ok'
+== sete: while condition
+$ sh -c 'set -e; while false; do :; done; echo ok'
+== sete: until condition
+$ sh -c 'set -e; until true; do :; done; echo ok'
+== sete: and left
+$ sh -c 'set -e; false && echo no; echo ok'
+== sete: or left
+$ sh -c 'set -e; false || echo yes; echo ok'
+== sete: and right fails
+$ sh -c 'set -e; true && false; echo no'
+== sete: or right fails
+$ sh -c 'set -e; false || false; echo no'
+== sete: negation
+$ sh -c 'set -e; ! false; echo ok1; ! true; echo ok2'
+== sete: negated pipeline
+$ sh -c 'set -e; ! true | false; echo ok'
+== sete: pipeline last
+$ sh -c 'set -e; false | true; echo ok; true | false; echo no'
+== sete: subshell
+$ sh -c 'set -e; (false; echo in); echo no'
+== sete: subshell ok
+$ sh -c 'set -e; (true; echo in); echo out'
+== sete: group
+$ sh -c 'set -e; { false; echo in; }; echo no'
+== sete: function
+$ sh -c 'set -e; f() { false; echo in; }; f; echo no'
+== sete: function in if
+$ sh -c 'set -e; f() { false; echo in; }; if f; then echo t; fi; echo ok'
+== sete: function in and
+$ sh -c 'set -e; f() { false; echo in; }; f && echo t; echo ok'
+== sete: cmdsub assignment
+$ sh -c 'set -e; x=$(false); echo no'
+== sete: cmdsub in export
+$ sh -c 'set -e; export x=$(false); echo ok'
+== sete: cmdsub in echo
+$ sh -c 'set -e; echo $(false); echo ok'
+== sete: for
+$ sh -c 'set -e; for i in 1 2; do false; echo no; done; echo no2'
+== sete: for with condition inside
+$ sh -c 'set -e; for i in 1 2; do if false; then :; fi; echo $i; done'
+== sete: case
+$ sh -c 'set -e; case a in a) false; echo no;; esac; echo no2'
+== sete: eval
+$ sh -c 'set -e; eval false; echo no'
+== sete: dot
+$ sh -c 'echo "false; echo in" > s.sh; set -e; . ./s.sh; echo no'
+== sete: set +e
+$ sh -c 'set -e; set +e; false; echo ok'
+== sete: set +e inside
+$ sh -c 'set -e; f() { set +e; false; echo cont; }; f; echo ok'
+== sete: command not found
+$ sh -c 'set -e; nonesuch 2>/dev/null; echo no'
+== sete: assignment fails status
+$ sh -c 'set -e; x=1; echo ok'
+== sete: false in middle of and-or in if
+$ sh -c 'set -e; if true && false || true; then echo t; fi; echo ok'
+== sete: exit trap
+$ sh -c 'set -e; trap "echo trap" EXIT; false; echo no'
+== sete: dollar minus
+$ sh -c 'set -e; echo $-; set +e; echo "[$-]"'
+== sete: while body fail
+$ sh -c 'set -e; i=0; while [ $i -lt 3 ]; do i=$((i+1)); [ $i = 2 ] && false; echo $i; done; echo no'
+== sete: test fails
+$ sh -c 'set -e; [ 1 = 2 ]; echo no'
+== sete: test in and ok
+$ sh -c 'set -e; [ 1 = 2 ] && echo no; echo ok'
+== setu: unset
+$ sh -c 'set -u; echo $x; echo no'
+== setu: braces
+$ sh -c 'set -u; echo ${x}; echo no'
+== setu: default ok
+$ sh -c 'set -u; echo ${x-d} ${x:-d} ${x+a} ${x:+a}'
+== setu: set ok
+$ sh -c 'set -u; x=1; echo $x'
+== setu: empty ok
+$ sh -c 'set -u; x=; echo "[$x]"'
+== setu: positional
+$ sh -c 'set -u; echo $1; echo no'
+== setu: positional ok
+$ sh -c 'set -u; set -- a; echo $1'
+== setu: dollar at ok
+$ sh -c 'set -u; echo "$@" $*; echo ok'
+== setu: length
+$ sh -c 'set -u; echo ${#x}; echo no'
+== setu: subshell
+$ sh -c 'set -u; (echo $x); echo after $?'
+== setu: in dquote
+$ sh -c 'set -u; echo "$x"; echo no'
+== setu: off again
+$ sh -c 'set -u; set +u; echo "[$x]"'
+== setu: after unset
+$ sh -c 'set -u; x=1; unset x; echo $x; echo no'
+== setu: suffix
+$ sh -c 'set -u; echo ${x%a}; echo no'
+== setu: assign form
+$ sh -c 'set -u; echo ${x=a} $x'
+== setf: noglob
+$ sh -c 'touch a b; set -f; echo *; set +f; echo *'
+== setf: noglob quoted
+$ sh t.sh
+@ t.sh
+| touch a b; set -f; echo "*" '*'
+== setf: option name
+$ sh -c 'touch a b; set -o noglob; echo *; set +o noglob; echo *'
+== seta: allexport
+$ sh -c 'set -a; x=1; printenv x; set +a; y=2; printenv y; echo st=$?'
+== seta: allexport function var
+$ sh -c 'set -a; f() { z=3; }; f; printenv z'
+== setx: trace to stderr
+$ sh -c 'set -x; echo a'
+== setx: no stdout change
+$ sh -c 'set -x; echo a b; x=1; echo $x; : ; ls /nonexistent-zz 2>/dev/null; echo done 2>/dev/null'
+== seto: list
+$ sh -c 'set -o | head -4'
+== seto: list commands
+$ sh -c 'set +o | head -3'
+== seto: option letters
+$ sh -c 'set -efu; echo $-; set +efu; echo "[$-]"'
+== seto: unknown option
+$ sh -c 'set -z; echo no'
+== seto: unknown name
+$ sh -c 'set -o nonesuch; echo no'
+== seto: set args
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh -c 'set a b c; echo $# $1 $3; set -- ; echo $#; set -- -e; echo $1 $-'
+== seto: bare set lists
+$ sh -c 'x=1; y="a b"; set | while read l; do case $l in x=*|y=*) echo "$l";; esac; done'
+== seto: set args with dash
+$ sh -c 'set -- -a -b; echo "$@"; echo $-'
+== seto: set plus
+$ sh -c 'set +x; set +e; echo ok'
+== eval: basic
+$ sh -c 'eval echo hi; eval "echo a; echo b"'
+== eval: variable
+$ sh -c 'cmd="echo from var"; eval $cmd; eval "$cmd"'
+== eval: indirect
+$ sh -c 'x=y; y=value; eval echo \$$x; eval "echo \${$x}"'
+== eval: assign
+$ sh -c 'eval "v=5"; echo $v; eval v=6 w=7; echo $v $w'
+== eval: status
+$ sh -c 'eval false; echo $?; eval true; echo $?; eval "exit 3" ; echo no'
+== eval: no args
+$ sh -c 'eval; echo $?; eval ""; echo $?'
+== eval: exit status of last
+$ sh -c 'eval "true; false"; echo $?'
+== eval: defines function
+$ sh -c 'eval "f() { echo f; }"; f'
+== eval: nested
+$ sh -c 'eval "eval echo deep"'
+== eval: syntax error
+$ sh -c 'echo a; eval "if"; echo no'
+== eval: concatenates args
+$ sh -c 'eval echo a b c'
+== eval: with redirect
+$ sh -c 'eval "echo a" > f; cat f'
+== eval: loop
+$ sh -c 'for v in a b; do eval "x_$v=1"; done; echo $x_a $x_b'
+== eval: break
+$ sh -c 'for i in 1 2; do eval break; echo no; done; echo end'
+== eval: return in function
+$ sh -c 'f() { eval return 3; echo no; }; f; echo $?'
+== eval: positional
+$ sh t.sh
+@ t.sh
+| set -- a b; eval echo \\$1 \\$2; eval 'echo $#'
+== dot: basic
+$ sh -c 'echo "echo in dot" > s.sh; . ./s.sh'
+== dot: sets variables
+$ sh -c 'echo "x=from-dot" > s.sh; . ./s.sh; echo $x'
+== dot: defines functions
+$ sh -c 'echo "f() { echo fn; }" > s.sh; . ./s.sh; f'
+== dot: status
+$ sh -c 'echo "false" > s.sh; . ./s.sh; echo $?; echo "true" > t.sh; . ./t.sh; echo $?'
+== dot: return
+$ sh -c 'echo "echo a; return 4; echo b" > s.sh; . ./s.sh; echo $?'
+== dot: positional
+$ sh -c 'set -- x y; echo "echo \$1 \$#" > s.sh; . ./s.sh; . ./s.sh a b'
+== dot: missing
+$ sh -c 'echo a; . ./nonexist; echo no'
+== dot: PATH search
+$ sh -c 'mkdir bin; echo "echo found" > bin/s.sh; PATH=bin; . s.sh'
+== dot: nested
+$ sh -c 'echo "echo inner" > a.sh; echo ". ./a.sh; echo outer" > b.sh; . ./b.sh'
+== dot: syntax error
+$ sh -c 'echo "if" > s.sh; echo a; . ./s.sh; echo no'
+== dot: dev null
+$ sh -c '. /dev/null; echo $?'
+== dot: cd persists
+$ sh -c 'mkdir d; echo "cd d" > s.sh; . ./s.sh; ls ..'
+== dot: break out
+$ sh -c 'echo "break" > s.sh; for i in 1 2; do . ./s.sh; echo no; done; echo end'
+== exit: status
+$ sh -c 'exit 3; echo no'
+== exit: default
+$ sh -c 'false; exit; echo no'
+== exit: zero
+$ sh -c 'false; exit 0; echo no'
+== exit: big
+$ sh -c 'exit 256'
+== exit: mod
+$ sh -c 'exit 300; echo no'
+== exit: bad arg
+$ sh -c 'exit abc; echo no'
+== exit: from function
+$ sh -c 'f() { exit 4; }; f; echo no'
+== exit: from loop
+$ sh -c 'for i in 1 2; do exit 5; done; echo no'
+== exit: from subshell
+$ sh -c '(exit 6); echo $?'
+== exit: in cmdsub
+$ sh -c 'x=$(exit 7); echo $?'
+== exit: from pipeline stage
+$ sh -c 'exit 1 | true; echo after'
+== exit: trap runs
+$ sh -c 'trap "echo bye" EXIT; exit 3'
+== exit: trap sees status
+$ sh -c 'trap "echo st=\$?" EXIT; false'
+== exit: trap calls exit
+$ sh -c 'trap "echo t; exit 9" EXIT; echo body'
+== exit: end of script runs trap
+$ sh -c 'trap "echo bye" EXIT; echo body'
+== exit: trap in function
+$ sh -c 'f() { trap "echo in-f" EXIT; }; f; echo main'
+== exit: trap unset
+$ sh -c 'trap "echo no" EXIT; trap - EXIT; echo ok'
+== exit: trap empty
+$ sh -c 'trap "" EXIT; echo ok'
+== exit: trap 0
+$ sh -c 'trap "echo zero" 0; echo ok'
+== exit: trap replaced
+$ sh -c 'trap "echo a" EXIT; trap "echo b" EXIT; echo ok'
+== exit: trap with eval
+$ sh t.sh
+@ t.sh
+| trap 'echo "$((1+1))"' EXIT; true
+== exit: trap in subshell then parent
+$ sh -c 'trap "echo parent" EXIT; (trap "echo child" EXIT; exit 1); echo after'
+== exit: trap with cmdsub
+$ sh -c 'trap "echo T" EXIT; x=$(echo in); echo $x'
+== exit: status after trap
+$ sh -c 'trap "false" EXIT; exit 2'
+== exit: set -e with trap
+$ sh -c 'set -e; trap "echo trap" EXIT; false; echo no'
+== exit: nested sh
+$ sh -c 'sh -c "exit 3"; echo $?; sh -c "trap \"echo inner\" EXIT; exit 2"; echo $?'
+== exit: plain exit in trap keeps the status
+$ sh -c 'trap "echo t; exit" EXIT; false'
+== exit: plain exit in trap after commands
+$ sh -c 'trap "false; true; exit" EXIT; exit 3'
+== exit: trap status is the one before
+$ sh -c 'trap "echo [\$?]" EXIT; (exit 5)'
+== exit: trap script style
+$ sh -c 'trap "rm -f x; exit" 0; echo a > x; exit 7'
+== exit: return in trap function
+$ sh -c 'f() { return; }; trap "f; exit" EXIT; exit 4'

@@ -1,0 +1,137 @@
+# reference: host
+== OMP_NUM_THREADS sets the count
+$ nproc
+% OMP_NUM_THREADS=3
+== OMP_NUM_THREADS beyond the processors
+$ nproc
+% OMP_NUM_THREADS=500
+== OMP_NUM_THREADS with blanks
+$ nproc
+% OMP_NUM_THREADS= 4
+== OMP_NUM_THREADS is a list: the first counts
+$ nproc
+% OMP_NUM_THREADS=2,4
+== OMP_THREAD_LIMIT caps OMP_NUM_THREADS
+$ nproc
+% OMP_NUM_THREADS=3
+% OMP_THREAD_LIMIT=2
+== OMP_THREAD_LIMIT does not raise it
+$ nproc
+% OMP_NUM_THREADS=2
+% OMP_THREAD_LIMIT=5
+== OMP_THREAD_LIMIT beyond OMP_NUM_THREADS
+$ nproc
+% OMP_NUM_THREADS=500
+% OMP_THREAD_LIMIT=300
+== --all does not read OMP_NUM_THREADS: more than one processor
+$ nproc --all --ignore=100000
+% OMP_NUM_THREADS=8
+== --ignore leaves at least one
+$ nproc --ignore=100000
+== --ignore leaves at least one, with OMP
+$ nproc --ignore=5
+% OMP_NUM_THREADS=3
+== --ignore with OMP
+$ nproc --ignore=1
+% OMP_NUM_THREADS=3
+== --ignore apart
+$ nproc --ignore 100000
+== --ignore as a prefix
+$ nproc --igno=100000
+== --ignore with a plus sign
+$ nproc --ignore=+100000
+== --ignore with a blank
+$ nproc '--ignore= 100000'
+== --all and --ignore
+$ nproc --all --ignore=100000
+== a bad --ignore number
+$ nproc --ignore=x
+== a negative --ignore number
+$ nproc --ignore=-1
+== a hex --ignore number
+$ nproc --ignore=0x2
+== an empty --ignore
+$ nproc --ignore=
+== --ignore without a value
+$ nproc --ignore
+== an operand
+$ nproc extra
+== an unknown option
+$ nproc -x
+?= 2
+== an unknown long option
+$ nproc --nope
+?= 2
+== --all with a value
+$ nproc --all=1
+?= 2
+== -- is accepted
+$ nproc --ignore=100000 --
+# second pass
+== OMP_NUM_THREADS=1
+$ nproc
+% OMP_NUM_THREADS=1
+== OMP_NUM_THREADS=0
+$ nproc
+% OMP_NUM_THREADS=0
+% OMP_THREAD_LIMIT=1
+== OMP_NUM_THREADS negative
+$ nproc
+% OMP_NUM_THREADS=-1
+% OMP_THREAD_LIMIT=1
+== OMP_NUM_THREADS text
+$ nproc
+% OMP_NUM_THREADS=abc
+% OMP_THREAD_LIMIT=1
+== OMP_NUM_THREADS empty
+$ nproc
+% OMP_NUM_THREADS=
+% OMP_THREAD_LIMIT=1
+== OMP_NUM_THREADS=2 and --ignore=1
+$ nproc --ignore=1
+% OMP_NUM_THREADS=2
+== OMP_NUM_THREADS=2 and --all ignores it
+$ nproc --all --ignore=100000
+% OMP_NUM_THREADS=2
+== OMP_THREAD_LIMIT=1
+$ nproc
+% OMP_THREAD_LIMIT=1
+== OMP_THREAD_LIMIT=0
+$ nproc --ignore=100000
+% OMP_THREAD_LIMIT=0
+== OMP_THREAD_LIMIT text
+$ nproc --ignore=100000
+% OMP_THREAD_LIMIT=abc
+== both variables, limit smaller
+$ nproc
+% OMP_NUM_THREADS=4
+% OMP_THREAD_LIMIT=2
+== both variables, limit larger
+$ nproc
+% OMP_NUM_THREADS=2
+% OMP_THREAD_LIMIT=4
+== --ignore twice, last wins
+$ nproc --ignore=100000 --ignore=100000
+== --ignore=00
+$ nproc --ignore=00
+% OMP_NUM_THREADS=3
+== --ig prefix
+$ nproc --ig=1
+% OMP_NUM_THREADS=3
+== --al prefix with ignore
+$ nproc --al --ignore=100000
+== a huge --ignore
+$ nproc --ignore=99999999999999999999
+== --ignore=1 --all
+$ nproc --ignore=100000 --all
+% OMP_NUM_THREADS=7
+== a list in OMP_NUM_THREADS with a trailing comma
+$ nproc
+% OMP_NUM_THREADS=3,
+== a plus sign in OMP_NUM_THREADS
+$ nproc
+% OMP_NUM_THREADS=+3
+== OMP_NUM_THREADS with a decimal point
+$ nproc
+% OMP_NUM_THREADS=3.5
+% OMP_THREAD_LIMIT=1

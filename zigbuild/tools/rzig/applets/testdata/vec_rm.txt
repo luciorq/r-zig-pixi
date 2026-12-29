@@ -1,0 +1,6719 @@
+# vectors recorded from the build host's tools (see fsvec.zig); do not edit by hand except marked cases
+== rm -f f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	one
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	f	nosuch
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d/a	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d//
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	empty/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	f/x
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	empty
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	dang
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d//
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/a	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	f	d
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	one
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d/a	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/a	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	empty/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	f/x
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	d//
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	dang
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	empty/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f ld/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	ld/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	one
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	empty
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	f	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	f	d
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	empty/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	f	d
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	f	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	f	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd .
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d//
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d fl
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	fl
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	empty
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d//
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	f/x
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	f	nosuch
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	f/x
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d/a	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/a	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) f/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	f/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	empty/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	empty/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf fl
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	fl
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd fl
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	fl
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f fl
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	fl
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	one
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/a	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R f/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	f/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f f/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	f/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	f	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	f	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	f	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	one
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	f	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	f/x
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	dang
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	f/x
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	f	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	empty
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) fl
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	fl
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	d
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) .
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd fl
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	fl
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d f/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	f/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	one
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d f nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	f	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	d/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	empty
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	f/x
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd .
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd empty/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	empty/
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f one
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	one
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rd d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rd	d//
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr .
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f .
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd f
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	f
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	empty
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/.
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf ./-x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	./-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd empty
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	empty
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	d/s
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d//
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf f d
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	f	d
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	dang
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r f/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	f/
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -f d/a d/s
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-f	d/a	d/s
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d d/..
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	d/..
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf f/x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	f/x
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm (none) d//
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	d//
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	d/
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -d ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-d	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R .
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	.
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fd d/dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fd	d/dang
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r d/
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	d/
+? 0
+O 
+T -x	f	644	1	58
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -R dang
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-R	dang
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dr d/l
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dr	d/l
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -r ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-r	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf nosuch
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	nosuch
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf ld
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rf	ld
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -v f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-v	f
+? 0
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -v one verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-v	one
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -v empty verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-v	empty
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -v nosuch verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-v	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -v fl verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-v	fl
+? 0
+O 72656d6f7665642027666c270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -v one f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-v	one	f
+? 1
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fv f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fv	f
+? 0
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fv one verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fv	one
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fv empty verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fv	empty
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fv nosuch verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fv	nosuch
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fv fl verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fv	fl
+? 0
+O 72656d6f7665642027666c270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -fv one f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-fv	one	f
+? 1
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rv f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rv	f
+? 0
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rv one verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rv	one
+? 0
+O 72656d6f76656420276f6e652f78270a72656d6f766564206469726563746f727920276f6e65270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rv empty verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rv	empty
+? 0
+O 72656d6f766564206469726563746f72792027656d707479270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rv nosuch verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rv	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rv fl verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rv	fl
+? 0
+O 72656d6f7665642027666c270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rv one f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rv	one	f
+? 0
+O 72656d6f76656420276f6e652f78270a72656d6f766564206469726563746f727920276f6e65270a72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dv f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dv	f
+? 0
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dv one verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dv	one
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dv empty verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dv	empty
+? 0
+O 72656d6f766564206469726563746f72792027656d707479270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dv nosuch verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dv	nosuch
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dv fl verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dv	fl
+? 0
+O 72656d6f7665642027666c270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -dv one f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-dv	one	f
+? 1
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rfv f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rfv	f
+? 0
+O 72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rfv one verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rfv	one
+? 0
+O 72656d6f76656420276f6e652f78270a72656d6f766564206469726563746f727920276f6e65270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rfv empty verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rfv	empty
+? 0
+O 72656d6f766564206469726563746f72792027656d707479270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rfv nosuch verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rfv	nosuch
+? 0
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rfv fl verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rfv	fl
+? 0
+O 72656d6f7665642027666c270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rfv one f verbose
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	-rfv	one	f
+? 0
+O 72656d6f76656420276f6e652f78270a72656d6f766564206469726563746f727920276f6e65270a72656d6f766564202766270a
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T fl	l	-	1	66
+T ld	l	-	1	64
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -- -x
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
+$ rm	--	-x
+? 0
+O 
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	755	1	
+T ro/g	f	644	1	47
+== rm -rf ro dir with a file
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
++ m ro 0555
+$ rm	-rf	ro
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	555	1	
+T ro/g	f	644	1	47
+== rm -r ro dir
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
++ m ro 0555
+$ rm	-r	ro
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	555	1	
+T ro/g	f	644	1	47
+== rm file in a ro dir
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
++ m ro 0555
+$ rm	ro/g
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	555	1	
+T ro/g	f	644	1	47
+== rm -f file in a ro dir
++ d d
++ f d/a A
++ d d/s
++ f d/s/c C
++ l d/l a
++ l d/dang nowhere
++ l ld d
++ f f F
++ d empty
++ f -x X
++ d ro
++ f ro/g G
++ l fl f
++ d one
++ f one/x X
++ m ro 0555
+$ rm	-f	ro/g
+? 1
+O 
+T -x	f	644	1	58
+T d	d	755	1	
+T d/a	f	644	1	41
+T d/dang	l	-	1	6e6f7768657265
+T d/l	l	-	1	61
+T d/s	d	755	1	
+T d/s/c	f	644	1	43
+T empty	d	755	1	
+T f	f	644	1	46
+T fl	l	-	1	66
+T ld	l	-	1	64
+T one	d	755	1	
+T one/x	f	644	1	58
+T ro	d	555	1	
+T ro/g	f	644	1	47
+== rm ro file
++ f a A
++ m a 0444
+$ rm	a
+? 0
+O 
+== rm -f ro file
++ f a A
++ m a 0444
+$ rm	-f	a
+? 0
+O 
+== rm 000 file
++ f a A
++ m a 0000
+$ rm	a
+? 0
+O 
+== rm -r 000 dir with files
++ d d
++ f d/a A
++ m d 0000
+$ rm	-r	d
+? 1
+O 
+T d	d	0	1	
+== rm -rf 000 dir with files
++ d d
++ f d/a A
++ m d 0000
+$ rm	-rf	d
+? 1
+O 
+T d	d	0	1	
+== rm -d 000 empty dir
++ d d
++ m d 0000
+$ rm	-d	d
+? 0
+O 
+== rm -r write-only subdir
++ d d
++ d d/s
++ f d/s/f F
++ m d/s 0300
+$ rm	-r	d
+? 1
+O 
+T d	d	755	1	
+T d/s	d	300	1	
+== rm -r read-only subdir with files
++ d d
++ d d/s
++ f d/s/f F
++ m d/s 0500
+$ rm	-r	d
+? 1
+O 
+T d	d	755	1	
+T d/s	d	500	1	
+T d/s/f	f	644	1	46
+== rm -rf of a hard linked pair
++ f a A
++ h b a
+$ rm	-rf	a
+? 0
+O 
+T b	f	644	1	41
+== rm -rf of both hard links
++ f a A
++ h b a
+$ rm	-rf	a	b
+? 0
+O 
+== rm a loop link
++ l a a
+$ rm	a
+? 0
+O 
+== rm -r a deep tree
++ d d/e/f/g/h
++ f d/e/f/g/h/i I
++ f d/e/j J
++ f d/k K
+$ rm	-r	d
+? 0
+O 
+== rm -r tree with links to outside
++ d keep
++ f keep/f F
++ d d
++ l d/l ../keep
++ l d/m ../keep/f
+$ rm	-r	d
+? 0
+O 
+T keep	d	755	1	
+T keep/f	f	644	1	46
+== rm -r link to dir and its dir
++ d keep
++ f keep/f F
++ l l keep
+$ rm	-r	l	keep
+? 0
+O 
+== rm -r root-ish dir names
++ d a
++ f a/b B
+$ rm	-r	a/./
+? 1
+O 
+T a	d	755	1	
+T a/b	f	644	1	42
+== rm -rf names with dots
++ d a.b
++ f a.b/c C
++ f a. D
+$ rm	-rf	a.b	a.
+? 0
+O 
+== rm -rf leading dot names
++ d .h
++ f .h/c C
++ f ..x D
+$ rm	-rf	.h	..x
+? 0
+O 
+== rm -f twice
++ f a A
+$ rm	-f	a	a
+? 0
+O 
+== rm many
++ f a A
++ f b B
++ f c C
++ f d D
++ f e E
+$ rm	a	b	c	d	e
+? 0
+O 
+== rm --recursive --force
++ d d
++ f d/a A
+$ rm	--recursive	--force	d
+? 0
+O 
+== rm --dir
++ d d
+$ rm	--dir	d
+? 0
+O 

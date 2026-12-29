@@ -3416,10 +3416,11 @@ RCODE
   # group's sh, the tools R's makefiles and configure scripts call
   # (coreutils, sed, grep, gawk, awk, expr, find and xargs, which, and
   # patch -p0 with a two-line diff: feat-win-link-fixes item 4), each
-  # step checked, uname -s saying MINGW64_NT-* as MSYS2's MINGW64 shell
-  # does (busybox patch 0005; b17 ND-8) and uname -o MS/Windows, which
-  # MSYS2's says Msys (busybox-w32's sh, no MSYS: b15 ND-D1 a; gawk is MSYS2's name, which busybox answers as awk
-  # through r-zig's applet launcher, usr/bin/gawk.exe, ND-D3 a), and
+  # step checked, uname -s and -o saying MINGW64_NT-* and Msys as MSYS2's
+  # MINGW64 shell does (rzig's applets since build 20; busybox's said
+  # MS/Windows, b17 ND-8; no MSYS: b15 ND-D1 a; gawk is MSYS2's name, an
+  # applet of rzig's through r-zig's applet launcher, usr/bin/gawk.exe,
+  # ND-D3 a), and
   # writes src/Makevars.win with the count as
   # BTTOOLS and a rule of its own, so make builds it; its cleanup.win
   # (find | xargs rm, which R CMD INSTALL --preclean runs first) removes
@@ -3447,7 +3448,7 @@ test "`echo a:b | cut -d: -f2`" = b && ok || no cut
 test "`printf '1\n2\n3\n' | tail -n 1`" = 3 && ok || no tail
 test "`basename src/f.c .c`" = f && ok || no basename
 test "`dirname src/f.c`" = src && ok || no dirname
-case "`uname -s`/`uname -o`" in MINGW64_NT-*/MS/Windows) ok ;; *) no "uname (not MINGW64_NT and MS/Windows: an MSYS sh, or busybox without patch 0005)" ;; esac
+case "`uname -s`/`uname -o`" in MINGW64_NT-*/Msys) ok ;; *) no "uname (not MINGW64_NT and Msys: not rzig's sh, MSYS2's MINGW64 answers)" ;; esac
 t=`mktemp` && test -f "$t" && rm -f "$t" && ok || no mktemp
 mkdir -p tt/a/b && ok || no mkdir
 cat DESCRIPTION > tt/a/b/d && cp tt/a/b/d tt/c && mv tt/c tt/e && ok || no cat/cp/mv

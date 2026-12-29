@@ -1,0 +1,35 @@
+# reference: busybox
+== egrep
+$ egrep 'a|b'
+< a
+< b
+< c
+== fgrep
+$ fgrep 'a.b'
+< a.b
+< axb
+== fgrep -x
+$ fgrep -x 'a'
+< a
+< ab
+== egrep -c with several
+$ egrep -c 'a+'
+< a
+< b
+== egrep with -w
+$ egrep -w 'a|b'
+< a
+< ab
+== fgrep -i
+$ fgrep -i 'A'
+< a
+< B
+== fgrep with several patterns
+$ fgrep -e a -e b
+< a
+< b
+< c
+== egrep unknown option
+$ egrep -k a
+?= 2
+< a

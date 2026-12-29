@@ -258,3 +258,22 @@ if (!windows) {
     narrow()
     cat("base: rzig as patch, on R CMD's PATH only: OK\n")
 }
+## rzig as curl (no-downloads ND-D10): R CMD's curl, beside its patch,
+## refuses a URL of etc/r-zig-downloads.txt while a package installs
+## (R_PACKAGE_NAME), with download.file()'s message and status 1, before
+## any network; with a host curl, every other call reaches it
+if (!windows) {
+    stopifnot(file.exists(file.path(rcmd, "curl")))
+    narrow(usr_bin = TRUE)
+    u <- "https://autobrew.github.io/scripts/r-zig-test"
+    r <- run_to(file.path(R.home("bin"), "R"),
+                c("CMD", "sh", "-c", shQuote(paste("R_PACKAGE_NAME=rzigtest R_ZIG_ALLOW_DOWNLOADS= curl -sfL", u))))
+    stopifnot(r$status == 1L,
+              identical(r$out, sprintf("r-zig: package 'rzigtest' wants a prebuilt library (%s); r-zig gives packages zig-* libraries and downloads no prebuilt ones (R_ZIG_ALLOW_DOWNLOADS=1 allows it)", u)))
+    if (nzchar(Sys.which("curl"))) {
+        r <- run_to(file.path(R.home("bin"), "R"), c("CMD", "curl", "--version"))
+        stopifnot(r$status == 0L, startsWith(r$out[1L], "curl "))
+    }
+    narrow()
+    cat("base: rzig as curl refuses a prebuilt library's URL during an install: OK\n")
+}

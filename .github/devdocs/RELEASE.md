@@ -14,10 +14,17 @@ release.yaml puts into the GitHub Release's text when it is there).
 | channel | workflow, job | switches (all unset or off between releases) | can it be undone |
 |---|---|---|---|
 | conda, prefix.dev `universe` | build.yaml `conda-publish` | `CONDA_PUBLISH=true`, a dispatch on main | a `_N` stays; never delete it before `_N+1` is out |
+| conda, `universe`: the build tools' source packages (`r-zig-source-make`, `-zip`, `-busybox`, `-pkgconf`), only when a tool's version changes, before r-zig's lock names them | sources.yaml `publish` | `CONDA_PUBLISH=true`, a dispatch of sources.yaml on main | never delete one while a published r-zig lock names it |
 | GitHub Release (standalone archives, wheels, sources) | release.yaml `github-release`, `sources`, `publish-release` | `R_ZIG_RELEASE=true`, a dispatch on main, `github=true`; `draft` | a draft can be deleted; a published release is immutable (repository setting): its tag and files never change |
 | TestPyPI | release.yaml `pypi` with `pypi=testpypi` | `R_ZIG_RELEASE=true`, the `testpypi` environment's reviewer | a file name can never be uploaded again |
 | PyPI | release.yaml `pypi` with `pypi=pypi`, `github=false` | `R_ZIG_RELEASE=true`, the `pypi` environment's reviewer, a published release of the tag | a file name can never be uploaded again; a release can only be yanked |
 | linux binary repository (L5, experimental) | repo.yaml `publish`, `verify` | `R_ZIG_REPO_PUBLISH=true`, a dispatch on main, `publish=true` | each deploy replaces the whole GitHub Pages site |
+
+The jobs of build.yaml, sources.yaml, release-check.yaml, repo.yaml,
+stress.yaml, conda-zig.yaml, win-binary.yaml and gen-config.yaml also
+run only while the repository
+variable `ENABLE_HOSTED_JOBS` is `true` (the kill switch; build.yaml's
+`build` job says how to toggle it). release.yaml's jobs do not read it.
 
 One number names one content on every channel: conda `_N`, the tag
 `v<R version>-N`, PyPI `<R version>.postN` (4.6.2.post15). release.yaml
@@ -50,8 +57,9 @@ excepted), and that every wheel says the same version.
   `full-ci` label also runs conda-zig.yaml, conda-forge zig's gate, which
   is not optional (b16-ci/PLAN.md). conda-package builds R with upstream
   zig as well (register M-17): each package with zig-built files names
-  it in `info/licenses/licenses/zig/PROVENANCE.txt` (version, wheel url and
-  sha256, zig-toolchain-core tag).
+  it in `info/licenses/licenses/zig/PROVENANCE.txt` (zig's version, its
+  wheel's url and sha256, zig-toolchain-core's url and hash as
+  build.zig.zon names them).
 - **One epoch per conda build.** scripts/conda-package.sh takes
   SOURCE_DATE_EPOCH, else the commit's time: rattler-build solves with
   `--exclude-newer` at that time, so the release dispatch solves as its
@@ -98,6 +106,12 @@ excepted), and that every wheel says the same version.
    allow `main`.
 5. The default workflow token stays read-only: each job asks for what
    it needs.
+6. **prefix.dev trusted publisher** for the `universe` channel (done):
+   the channel's settings register this repository and the workflow
+   build.yaml, so `conda-publish` uploads through OIDC with no stored
+   token. The publisher names build.yaml: the job stays in that file.
+   sources.yaml's `publish` also uploads through OIDC (b17-repro
+   PLAN.md, run 48386282952).
 
 ## Before
 
@@ -118,9 +132,11 @@ excepted), and that every wheel says the same version.
    every subdir (`pixi run -e pkg conda-channel-list universe <subdir>`
    for linux-64, linux-aarch64, osx-64, osx-arm64, win-64, win-arm64,
    emscripten-wasm32). `recipe/emscripten-wasm32/recipe.yaml`'s
-   `build_number` is the same number: conda-package.sh stops otherwise.
+   `build_number` is the same number, and so is the one in r-zig-base's
+   `run_constraints` line `- r-zig-slim ==${{ version }} *_N` in
+   `recipe/recipe.yaml`: conda-package.sh stops otherwise.
 3. `pixi lock --check` passes; the lock's sha is in the release record.
-4. The publish preflight (the `publish-preflight` skill): disk space,
+4. The publish preflight: disk space,
    lockfile, no gitignored recipe inputs. Hosted CI publishes through
    OIDC trusted publishing, so no token is needed there; a host that
    uploads by hand needs a live prefix.dev token (401 means stop).
@@ -137,11 +153,25 @@ excepted), and that every wheel says the same version.
    Manager date) to a recent day, and run contract, pkg-parity and
    hermetic once with it (b15-rzig RV11; this line is the only record of
    when the date moves).
+8. zig-toolchain-core is a release, by url and hash. The four
+   `build.zig.zon` files (the root's, `zigbuild/toolchain`,
+   `zigbuild/tools/rzig`, `zigbuild/conda`) name the same one, and
+   the sources of it in `recipe/recipe.yaml` and
+   `recipe/emscripten-wasm32/recipe.yaml` have that url, the tarball's
+   sha256 and the directory `zig-pkg/<hash>`. `pixi run rzig-test`
+   checks both recipes' url, hash, directory and `--system zig-pkg`.
+   The recipes' builds take
+   core from there (`zig build conda --cache-dir build/zig-cache/conda
+   --system zig-pkg`) and never fetches it. `zig build --fork=<core
+   checkout>` is for development only: no workflow, pixi task or recipe
+   passes it.
 
 ## Publish
 
 In this order, with nothing but records and docs landing on main in
-between. R is the dispatch's run id, N the build number.
+between. R is the dispatch's run id, N the build number. A conda-only
+release (builds 15 to 19 were: `.github/devdocs/README.md`, "Release
+records") is steps 1 to 3, with Rehearsal 1 as its rehearsal.
 
 1. Merge the release PR (the user). The merge's push run on main
    publishes nothing: only a dispatch does. Then the rehearsal (below),
@@ -156,7 +186,9 @@ between. R is the dispatch's run id, N the build number.
    jobs. If only `conda-publish` fails, re-run it alone. When the run is
    done, `gh variable delete CONDA_PUBLISH`, success or not. The run
    also keeps the standalone archives and the toolchain groups 30 days
-   and the wheels 90: the other channels take them from it.
+   and the wheels 90 (their upload sets no `retention-days`): the other
+   channels take them from it. The `conda-<subdir>` artifacts last 7
+   days: a re-run of `conda-publish` alone needs them.
 3. `gh workflow run release-check.yaml --ref main -f tag=v4.6.2-N -f github=false -f conda=true`
    (universe on all six platforms).
 4. `gh variable set R_ZIG_RELEASE --body true`
@@ -179,10 +211,12 @@ between. R is the dispatch's run id, N the build number.
    are made) are to be revisited once stable releases have outside
    dependents (user, 2026-12-14; REL2-1).
 6. Read the draft: `gh release view v4.6.2-N --json assets --jq '.assets | length'`
-   is 6 platforms x (the base, the three add-on archives, the
-   recommended archive and the three groups, each with its `.sha256`)
-   + 6 x the wheels + 3 (135 since build 19: 6 x 16 + 36 + 3; 147
-   through build 18, with 3 bases and 3 recommended archives); the text (install,
+   is 6 platforms x (the base, the four add-on archives graphics,
+   translations, tcltk and openblas, the recommended archive and the
+   three groups, each with its `.sha256`) + 6 x the six wheels + 3
+   (`SHA256SUMS`, the sources tar, `SOURCES-MANIFEST.tsv`): 147 =
+   6 x 18 + 36 + 3 (also 147 through build 18, with 3 bases, 3 recommended
+   archives and no add-on); the text (install,
    checksums, requirements, quarantine and Mark of the Web, source; the
    changes from NOTES.md when it was on main).
 7. Publish it: `gh release edit v4.6.2-N --draft=false --latest`. This
@@ -231,13 +265,17 @@ uploaded twice, `skip-existing`), so release day goes to PyPI directly.
 A second rehearsal at the same build number (after a fix) uploads
 nothing new to TestPyPI: its pypi job passes over every file, and step
 4's testpypi leg installs the first rehearsal's wheels, not the fixed
-ones. Its github leg and the conda dispatch test the fix; the fixed
+ones, and its `pypi-sums` job fails on each wheel whose bytes the fix
+changed (TestPyPI keeps the first rehearsal's file, whose sha256
+differs from the new draft's `SHA256SUMS`). The second release.yaml
+run (assemble's checks and the draft) and the conda dispatch test the
+fix; the fixed
 wheels are tested on PyPI's day by Publish 10, or by a rehearsal at the
 next build number (final review REL-3).
 
 ## After
 
-1. universe has every package at `_N` on all six subdirs, with
+1. universe has every package at `_N` on all seven subdirs, with
    `conda-channel-list` or the subdir's `repodata.json`. The packages
    are the outputs of `recipe/recipe.yaml`, less each output's
    `build.skip`; count them from the recipe, not from this list. Build
@@ -275,7 +313,9 @@ next build number (final review REL-3).
 4. release-check.yaml's results, row by row: per platform the github
    leg (SHA256SUMS, attestations, the OS's extractors, a non-ASCII path,
    packages built and loaded, then moved), the pypi leg and the conda
-   leg; the PyPI project pages list the six names at `<R>.postN`; L5:
+   leg; the `pypi-sums` job (each wheel `SHA256SUMS` lists is on the
+   index with that sha256, and the index has no other file of those
+   names at that version); the PyPI project pages list the six names at `<R>.postN`; L5:
    `available.packages(repos = "<Pages URL>/linux/linux-x86_64-rzig1/4.6")`
    from a fresh R.
 5. The release record gets the run ids, the date and the build strings;

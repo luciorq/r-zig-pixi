@@ -31,6 +31,19 @@
 //!   patch, rzig patch  unified diffs by GNU patch's rules
 //!                     (patch_applet.zig; linux and macOS install it for
 //!                     R CMD only, wave 18 G7)
+//!   curl              the next curl on PATH, but a prebuilt library's
+//!                     URL refused while R CMD INSTALL runs
+//!                     (curl_applet.zig; linux and macOS install it for
+//!                     R CMD only, no-downloads ND-D10)
+//!   sh, bash, sed,    the POSIX applets (applets/, MIT, std only): one
+//!     awk, grep,      shell and the tools configure scripts and make
+//!     find, cat, ...  recipes run, 82 names (applets/table.zig); after
+//!                     rzig's own names, which no applet has. Windows'
+//!                     build tools have rzig under these names in
+//!                     usr/bin (kit.tsv's applets and launcher rows),
+//!                     in place of busybox-w32's. `<any name> --rzig-applet NAME
+//!                     [args...]` runs the applet NAME, as the shell
+//!                     starts itself for a script
 //!
 //! zig-cc and zig-cxx answer `--print-prog-name=ar` and `=ranlib` with
 //! rzig's own archiver beside them, which is how Go finds its archiver,
@@ -196,6 +209,8 @@ const ziglibs = @import("ziglibs.zig");
 const libcxx_guard = @import("libcxx_guard.zig");
 const zig_cache = @import("zig_cache.zig");
 const patch_applet = @import("patch_applet.zig");
+const curl_applet = @import("curl_applet.zig");
+const applets = @import("applets/main.zig");
 
 /// A crash never exits 3, rzig build's "needs make" (crash.zig).
 pub const panic = crash.panic;
@@ -276,6 +291,9 @@ const usage =
     \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
     \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
     \\       patch|rzig patch [options] [file [patchfile]]   (patch --help)
+    \\       curl [args...]   (linux, macOS: the next curl on PATH; prebuilt libraries refused in R CMD INSTALL)
+    \\       sh|sed|awk|grep|find|cat|... [args...]   (the POSIX applets, applets/table.zig)
+    \\       rzig --rzig-applet <applet> [args...]
     \\       rzig t1 --plan <plan.zon> --root <dir> --out <lib> [--object <o>]... [--c|--cxx <source>]... [-j N]
     \\       rzig cross-install --library=DIR [--native-library=DIR] <package>...   (a cross R's rzig)
     \\
@@ -299,8 +317,14 @@ pub fn main(init: std.process.Init) !u8 {
     // program rzig execs or spawns, zig and flang, in every mode
     // (`rzig build` too). A refusal (seccomp) leaves ASLR on.
     _ = core.address_space.apply(init.environ_map.get("SOURCE_DATE_EPOCH"));
+    // `PROGRAM --rzig-applet NAME [ARG]...`: the POSIX applet NAME, whatever
+    // this program is called (applets/main.zig; the applets' shell starts
+    // itself so for a script that is a command, Ctx.self)
+    if (args.len >= 2 and mem.eql(u8, args[1], applets.flag)) return (try applets.runNamed(init, args)).?;
     // patch: the applet by its name (patch_applet.zig)
     if (mem.eql(u8, toolName(arg0), "patch")) return patch_applet.run(io, arena, init.environ_map, arg0, args[1..]);
+    // curl, linux and macOS: the refusing one by its name (curl_applet.zig)
+    if (builtin.os.tag != .windows and mem.eql(u8, toolName(arg0), "curl")) return curl_applet.run(io, arena, init.environ_map, args[1..]);
     // the name without directory or extension (gcc.exe is gcc)
     var tool = Tool.fromName(toolName(args[0]));
     // R on Windows starts programs by the 8.3 short form of their path
@@ -312,6 +336,12 @@ pub fn main(init: std.process.Init) !u8 {
     if (tool == null and builtin.os.tag == .windows) {
         if (selfExe(io, arena, arg0)) |p| tool = Tool.fromName(toolName(p));
     }
+    // rzig's own names first, then the POSIX applets' (sh, sed, awk, grep,
+    // find, coreutils: applets/, Windows' build tools usr/bin): no applet
+    // has a name of rzig's, and patch and curl stay their own files. On
+    // Windows without case or .exe, an 8.3 name as its long form
+    // (applet.nameFor).
+    if (tool == null) if (try applets.runNamed(init, args)) |status| return status;
     if (tool == null and args.len > 1) {
         if (Subcommand.fromName(args[1])) |sub| {
             var ctx: Ctx = .{
@@ -905,8 +935,54 @@ test {
     _ = libcxx_guard;
     _ = zig_cache;
     _ = patch_applet;
+    _ = curl_applet;
     _ = @import("cross_install.zig");
     _ = @import("built.zig");
+}
+
+test "no applet has a name of rzig's: rzig's names come first, then the applets'" {
+    const table = @import("applets/table.zig");
+    for (table.entries) |e| {
+        try std.testing.expect(Tool.fromName(e.name) == null);
+        try std.testing.expect(Subcommand.fromName(e.name) == null);
+        try std.testing.expect(!mem.eql(u8, e.name, "patch"));
+        try std.testing.expect(!mem.eql(u8, e.name, "curl"));
+    }
+    // and what the build tools keep elsewhere: busybox-w32's archivers
+    // and patch (kit.tsv's archivers row), make and cygpath
+    for ([_][]const u8{ "tar", "gzip", "gunzip", "zcat", "uncompress", "xz", "unzip", "patch", "cygpath", "make" }) |n|
+        try std.testing.expect(table.find(n) == null);
+    try std.testing.expect(table.find("sh") != null);
+}
+
+test "Windows' usr/bin has every applet: rzig as sh and bash, the launcher under the rest (kit.tsv)" {
+    const table = @import("applets/table.zig");
+    const a = std.testing.allocator;
+    var names: std.ArrayList([]const u8) = .empty;
+    defer names.deinit(a);
+    var lines = mem.splitScalar(u8, @embedFile("kit_tsv"), '\n');
+    while (lines.next()) |line| {
+        var f = mem.splitScalar(u8, line, '\t');
+        const tool = f.first();
+        const source = f.next() orelse continue;
+        const os = f.next() orelse continue;
+        _ = f.next(); // scope
+        _ = f.next(); // group
+        const dir = f.next() orelse continue;
+        const list = f.next() orelse continue;
+        if (!mem.eql(u8, dir, "usr/bin") or !mem.eql(u8, os, "windows")) continue;
+        const want = if (mem.eql(u8, tool, "applets")) "rzig" else if (mem.eql(u8, tool, "launcher")) "own" else continue;
+        try std.testing.expectEqualStrings(want, source);
+        var it = mem.splitScalar(u8, list, ',');
+        while (it.next()) |n| try names.append(a, n);
+    }
+    try std.testing.expectEqual(table.entries.len, names.items.len);
+    for (table.entries) |e| {
+        var n: usize = 0;
+        for (names.items) |x| n += @intFromBool(mem.eql(u8, x, e.name));
+        if (n != 1) std.debug.print("kit.tsv: the applet {s} is in Windows' usr/bin {d} times\n", .{ e.name, n });
+        try std.testing.expectEqual(@as(usize, 1), n);
+    }
 }
 
 test "rzig bindcheck is a subcommand; lastZig is a split's link (b16 T2)" {

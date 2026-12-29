@@ -1,0 +1,71 @@
+== sh keeps dash's words: a command that is nowhere
+$ sh t.sh
+@ t.sh
+| nosuch
+? 127
+!~ t.sh: 1: nosuch: not found
+
+== sh keeps dash's words: a command that is nowhere, -c
+$ sh -c nosuch
+? 127
+!~ sh: 1: nosuch: not found
+
+== sh keeps dash's words: a redirection that fails
+$ sh t.sh
+@ t.sh
+| cat < nofile
+? 2
+!~ t.sh: 1: cannot open nofile: No such file
+
+== sh keeps dash's words: cd to a missing directory
+$ sh t.sh
+@ t.sh
+| cd nodir
+? 2
+!~ t.sh: 1: cd: can't cd to nodir
+
+== sh keeps dash's words: a syntax error
+$ sh t.sh
+@ t.sh
+| echo )
+? 2
+!~ t.sh: 1: Syntax error: ")" unexpected
+
+== sh keeps dash's words: the end of a file inside an if
+$ sh t.sh
+@ t.sh
+| if true; then
+? 2
+!~ t.sh: 2: Syntax error: end of file unexpected
+
+== sh keeps dash's words: an unset variable under set -u
+$ sh t.sh
+@ t.sh
+| set -u
+| echo $x
+? 2
+!~ t.sh: 2: x: parameter not set
+
+== sh keeps dash's words: a missing script path
+$ sh t.sh
+@ t.sh
+| /nonexistent/prog
+? 127
+!~ t.sh: 1: /nonexistent/prog: not found
+
+== sh keeps dash's words: a directory as a program
+~ unix -- a directory as a program is unix's
+$ sh t.sh
+@ t.sh
+| ./dd
+@d dd
+? 126
+!~ t.sh: 1: ./dd: Permission denied
+
+== the strict sh (RZIG_SH_STRICT=1) keeps dash's words as well
+$ sh t.sh
+% RZIG_SH_STRICT=1
+@ t.sh
+| nosuch
+? 127
+!~ t.sh: 1: nosuch: not found

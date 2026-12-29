@@ -38,7 +38,7 @@ fi
 # only decides whether to download, so the two must agree.
 ziglang=()
 if [ "${1:-}" != test ] && ! same_dir "$TOOLCHAIN_PREFIX" "${CONDA_PREFIX:-}"; then
-  zig_path="$(bash "$ROOT/scripts/fetch-zig.sh")"
+  zig_path="$(bash "$ROOT/scripts/fetch-zig.sh" | tail -n 1)"
   ziglang=("-Dziglang=$(dirname "$(dirname "$zig_path")")")
   echo "r-zig: the toolchain's zig/ from ${ziglang[0]#-Dziglang=}"
 fi

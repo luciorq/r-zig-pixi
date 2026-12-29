@@ -1,0 +1,21 @@
+# hand: where the reference tool (uutils) rejects a number too large for 64 bits and r-zig, as GNU cut, takes it as the largest number (no end of the line)
+
+== a huge number as a single position selects nothing
+$ cut -b 99999999999999999999
+< abcdefghij
+>
+
+== a huge end of a range is the end of the line
+$ cut -b 1-99999999999999999999
+< abcdefghij
+> abcdefghij
+
+== a huge start of a range selects nothing
+$ cut -b 99999999999999999999-
+< abcdefghij
+>
+
+== a huge field
+$ cut -f 99999999999999999999
+< a	b
+>

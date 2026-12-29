@@ -1,0 +1,611 @@
+# reference: host
+== a new file
+$ touch a
+= a
+
+== several new files
+$ touch a b c
+= a
+= b
+= c
+
+== an existing file keeps its content
+$ touch a
+@ a
+| keep
+| me
+= a
+
+== no last newline and NUL kept
+$ touch a
+@ a
+| x\0y\c
+= a
+
+== a mix of new and old
+$ touch a b
+@ a
+| A
+= a
+= b
+
+== a directory
+$ touch d
+@d d
+
+== a directory in the path
+$ touch d/f
+@d d
+= d/f
+
+== a missing directory in the path
+$ touch nod/f
+=- nod/f
+
+== a failure among others: the rest are touched
+$ touch a nod/f b
+= a
+= b
+=- nod/f
+
+== a path through a file
+$ touch f/x
+@ f
+| F
+= f
+
+== a name with spaces
+$ touch 'a b'
+= a b
+
+== an empty name
+$ touch ''
+
+== -c on a missing file
+$ touch -c a
+=- a
+
+== -c on an existing file
+$ touch -c a
+@ a
+| A
+= a
+
+== -c with several
+$ touch -c a b
+@ b
+| B
+=- a
+= b
+
+== --no-create
+$ touch --no-create a
+=- a
+
+== -a makes the file
+$ touch -a a
+= a
+
+== -m makes the file
+$ touch -m a
+= a
+
+== -am makes the file
+$ touch -am a
+= a
+
+== -a -m
+$ touch -a -m a
+= a
+
+== -a keeps content
+$ touch -a a
+@ a
+| A
+= a
+
+== -f is accepted
+$ touch -f a
+= a
+
+== -r a file
+$ touch -r a b
+@ a
+| A
+= a
+= b
+
+== -r a missing file touches nothing
+$ touch -r nope b
+=- b
+
+== -r a directory
+$ touch -r d b
+@d d
+= b
+
+== -r a link
+$ touch -r l b
+@ a
+| A
+@l l -> a
+= b
+
+== --reference
+$ touch --reference=a b
+@ a
+| A
+= b
+
+== --reference with a separate word
+$ touch --reference a b
+@ a
+| A
+= b
+
+== -r joined
+$ touch -ra b
+@ a
+| A
+= b
+
+== -r with -a
+$ touch -a -r a b
+@ a
+| A
+= b
+
+== -d a date
+$ touch -d 2024-03-05 a
+= a
+
+== -d a date and time
+$ touch -d '2024-03-05 10:20:30' a
+= a
+
+== -d with T
+$ touch -d 2024-03-05T10:20:30 a
+= a
+
+== -d with a zone
+$ touch -d '2024-03-05 10:20:30 +0200' a
+= a
+
+== -d with Z
+$ touch -d 2024-03-05T10:20:30Z a
+= a
+
+== -d with a fraction
+$ touch -d '2024-03-05 10:20:30.5' a
+= a
+
+== -d seconds since the epoch
+$ touch -d @1700000000 a
+= a
+
+== -d seconds with a fraction
+$ touch -d @1700000000.25 a
+= a
+
+== -d the epoch
+$ touch -d @0 a
+= a
+
+== -d before the epoch
+$ touch -d @-100 a
+= a
+
+== -d a compact date
+$ touch -d 20240305 a
+= a
+
+== -d slashes
+$ touch -d 2024/03/05 a
+= a
+
+== -d now
+$ touch -d now a
+= a
+
+== -d on an existing file
+$ touch -d 2024-03-05 a
+@ a
+| A
+= a
+
+== -d joined
+$ touch -d2024-03-05 a
+= a
+
+== --date
+$ touch --date=2024-03-05 a
+= a
+
+== --date with a separate word
+$ touch --date 2024-03-05 a
+= a
+
+== -d with several files
+$ touch -d @100 a b c
+= a
+= b
+= c
+
+== -d not a date
+$ touch -d 2024-13-45 a
+=- a
+
+== -d an impossible day
+$ touch -d 2024-02-30 a
+=- a
+
+== -d an impossible hour
+$ touch -d '2024-03-05 24:00' a
+=- a
+
+== -d empty seconds
+$ touch -d @ a
+=- a
+
+== -d letters after @
+$ touch -d @abc a
+=- a
+
+== -d needs an argument
+$ touch a -d
+?= 2
+
+== -t a stamp
+$ touch -t 202403051020 a
+= a
+
+== -t with seconds
+$ touch -t 202403051020.30 a
+= a
+
+== -t with a two digit year
+$ touch -t 2403051020 a
+= a
+
+== -t without a year
+$ touch -t 03051020 a
+= a
+
+== -t an old two digit year
+$ touch -t 9912312359 a
+= a
+
+== -t seconds 60
+$ touch -t 202403052359.60 a
+= a
+
+== -t the epoch
+$ touch -t 197001010000 a
+= a
+
+== -t before the epoch
+$ touch -t 190001010000 a
+= a
+
+== -t a month 13
+$ touch -t 202413051020 a
+=- a
+
+== -t a day 32
+$ touch -t 202403321020 a
+=- a
+
+== -t minutes 60
+$ touch -t 202403051060 a
+=- a
+
+== -t seconds 61
+$ touch -t 202403052359.61 a
+=- a
+
+== -t too few digits
+$ touch -t 2024030510 a
+=- a
+
+== -t too many digits
+$ touch -t 2024030510200 a
+=- a
+
+== -t letters
+$ touch -t abcd a
+=- a
+
+== -t a leap day
+$ touch -t 200002291020 a
+= a
+
+== -t not a leap day
+$ touch -t 200102291020 a
+=- a
+
+== -t empty
+$ touch -t '' a
+=- a
+
+== -t needs an argument
+$ touch a -t
+?= 2
+
+== -t with -d
+$ touch -t 202403051020 -d 2024-03-05 a
+=- a
+
+== -t with -r
+$ touch -t 202403051020 -r b a
+@ b
+| B
+=- a
+
+== -a -t
+$ touch -a -t 202403051020 a
+= a
+
+== -m -d
+$ touch -m -d @100 a
+= a
+
+== -c -d on a missing
+$ touch -c -d @100 a
+=- a
+
+== -h on a file
+$ touch -h a
+= a
+
+== -h on a link
+$ touch -h l
+@ a
+| A
+@l l -> a
+= a
+
+== --no-dereference on a link
+$ touch --no-dereference l
+@ a
+| A
+@l l -> a
+= a
+
+== a link to a file
+$ touch l
+@ a
+| A
+@l l -> a
+= a
+
+== a dangling link makes its target
+$ touch l
+@l l -> t
+= t
+
+== a dangling link with -c
+$ touch -c l
+@l l -> t
+=- t
+
+== a dangling link with -h
+$ touch -h l
+@l l -> t
+=- t
+
+== -- ends the options
+$ touch -- -a
+= -a
+
+== - is standard output: no file is made
+$ touch -
+=- -
+
+== options after operands
+$ touch a -c
+@ a
+| A
+= a
+
+== a long name
+$ touch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+== no operand
+$ touch
+?= 2
+
+== -a and no operand
+$ touch -a
+?= 2
+
+== an unknown option
+$ touch -X a
+?= 2
+=- a
+
+== an unknown long option
+$ touch --nope a
+?= 2
+=- a
+
+== --time=atime
+$ touch --time=atime a
+@ a
+| A
+= a
+
+== -r with -d is not implemented
+$ touch -r b -d @100 a
+?= 2
+@ b
+| B
+=- a
+
+== 2nd: -c of a missing file makes none
+# second pass
+$ touch -c a
+=- a
+
+== 2nd: -c with one missing, one there
+$ touch -c a b
+@ b
+| B
+=- a
+= b
+
+== 2nd: a bad date makes no file
+$ touch -d garbage a
+=- a
+
+== 2nd: a bad date and an existing file
+$ touch -d garbage a
+@ a
+| A
+= a
+
+== 2nd: a bad stamp makes no file
+$ touch -t 1 a
+=- a
+
+== 2nd: -r of a missing file
+$ touch -r nosuch a
+=- a
+
+== 2nd: -r makes a missing file
+$ touch -r a b
+@ a
+| A
+= a
+= b
+
+== 2nd: -d @N makes a missing file
+$ touch -d @123 a
+= a
+
+== 2nd: -t makes a missing file
+$ touch -t 202401021504 a
+= a
+
+== 2nd: a file with a trailing slash
+$ touch a/
+@ a
+| A
+= a
+
+== 2nd: a new file in a directory
+$ touch d/x
+@d d
+= d/x
+
+== 2nd: a file in a missing directory
+$ touch nosuch/x
+=- nosuch/x
+
+== 2nd: -- and a dash name
+$ touch -- -a
+= -a
+
+== 2nd: ./ and a dash name
+$ touch ./-a
+= -a
+
+== 2nd: -a -c on a missing file
+$ touch -a -c a
+=- a
+
+== 2nd: several, one in a missing directory
+$ touch a nosuch/x b
+= a
+= b
+
+== 2nd: an empty name
+$ touch ''
+
+== 2nd: -c and an empty name
+$ touch -c ''
+
+== 2nd: February 30
+$ touch -d 2024-02-30 a
+=- a
+
+== 2nd: 24:00 is the end of the day
+$ touch -d '2024-01-01 24:00' a
+= a
+
+== 2nd: -f is ignored
+$ touch -f a
+= a
+
+== 2nd: -d and -c on a missing file
+$ touch -d @1 -c a b
+@ b
+| B
+=- a
+= b
+
+== 2nd: the long options
+$ touch --date=@5 --no-create a b
+@ b
+| B
+=- a
+= b
+
+== 2nd: --reference=
+$ touch --reference=a b
+@ a
+| A
+= b
+
+== 2nd: --time=mtime
+$ touch --time=mtime a
+= a
+
+== 2nd: --time=bogus
+# hand: GNU touch --time=bogus is an error (status 1); r-zig's rule for a bad option argument is status 2
+$ touch --time=bogus a
+?= 2
+? 2
+!
+=- a
+
+== 2nd: -t and -d together
+$ touch -t 202401021504 -d @5 a
+=- a
+
+== 2nd: -d without an argument
+$ touch -d
+?= 2
+
+== 2nd: a stamp with seconds out of range
+$ touch -t 202401021504.61 a
+=- a
+
+== 2nd: a stamp with a bad month
+$ touch -t 202413021504 a
+=- a
+
+== 2nd: a two-digit year stamp
+$ touch -t 6901021504 a
+= a
+
+== 2nd: a stamp with no year
+$ touch -t 01021504 a
+= a
+
+== 2nd: option after operand
+$ touch a -c
+= a
+
+== 2nd: the bytes of an existing file stay
+$ touch -d @9 a
+@ a
+| x\0y\xff\c
+= a
+
+== 2nd: a directory is touched
+$ touch -d @9 d
+@d d
+
+== 2nd: -m and -a together
+$ touch -ma a
+= a

@@ -4,6 +4,12 @@
     .fingerprint = 0xdd5a39c059d920a8,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
+        // zig-toolchain-core, as the root build.zig.zon names it: rzig's
+        // shared rules (installRzigNames)
+        .zig_toolchain_core = .{
+            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz",
+            .hash = "zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN",
+        },
         .pkgconf = .{
             .url = "https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz",
             .hash = "N-V-__8AAJtPLQBQRtMEFFcqeOXniFMTNbPL0IjGxYpEnFw1",

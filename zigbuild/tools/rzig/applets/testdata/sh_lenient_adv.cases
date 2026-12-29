@@ -1,0 +1,398 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# the switch OFF (unset, 0, empty, anything but 1): the lenient rule holds: dash's reading, bash's where dash rejects the text ($ bash is run as sh)
+
+== lenient adv 1: f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+$ bash t.sh
+@ t.sh
+| f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+> before
+> y
+> after
+
+== lenient adv 2: f() { x=ab; echo ${x:1}; }; echo before; f; echo after
+$ bash t.sh
+@ t.sh
+| f() { x=ab; echo ${x:1}; }; echo before; f; echo after
+> before
+> b
+> after
+
+== lenient adv 3: echo start
+$ bash t.sh
+@ t.sh
+| echo start
+| for i in 1 2; do [[ $i ]] && echo $i; done
+| echo end
+> start
+> 1
+> 2
+> end
+
+== lenient adv 4: a=(1 2 3); echo ${a[1]} ${#a[@]} ${a[@]}
+$ bash t.sh
+@ t.sh
+| a=(1 2 3); echo ${a[1]} ${#a[@]} ${a[@]}
+> 2 3 1 2 3
+
+== lenient adv 5: echo before; let x=1+2; echo $x
+$ bash t.sh
+@ t.sh
+| echo before; let x=1+2; echo $x
+> before
+> 3
+
+== lenient adv 6: echo before; (( x = 1 + 4 )); echo $x
+$ bash t.sh
+@ t.sh
+| echo before; (( x = 1 + 4 )); echo $x
+> before
+> 5
+
+== lenient adv 7: x=5; echo $((x++)); echo $x; echo $((2**5))
+$ bash t.sh
+@ t.sh
+| x=5; echo $((x++)); echo $x; echo $((2**5))
+> 5
+> 6
+> 32
+
+== lenient adv 8: x=hello; echo ${x^^} ${x//l/L} ${x:1:2} ${x/#h/H}
+$ bash t.sh
+@ t.sh
+| x=hello; echo ${x^^} ${x//l/L} ${x:1:2} ${x/#h/H}
+> HELLO heLLo el Hello
+
+== lenient adv 9: for ((i=0;i<3;i++)); do echo $i; done; echo end
+$ bash t.sh
+@ t.sh
+| for ((i=0;i<3;i++)); do echo $i; done; echo end
+> 0
+> 1
+> 2
+> end
+
+== lenient adv 10: function f { echo fn; }; f
+$ bash t.sh
+@ t.sh
+| function f { echo fn; }; f
+> fn
+
+== lenient adv 11: echo before; cat <<< hi; echo after
+$ bash t.sh
+@ t.sh
+| echo before; cat <<< hi; echo after
+> before
+> hi
+> after
+
+== lenient adv 12: echo before; cat <(echo x); echo after
+$ bash t.sh
+@ t.sh
+| echo before; cat <(echo x); echo after
+> before
+> x
+> after
+
+== lenient adv 13: case x in x) echo m;& y) echo n;; esac; echo end
+$ bash t.sh
+@ t.sh
+| case x in x) echo m;& y) echo n;; esac; echo end
+> m
+> n
+> end
+
+== lenient adv 14: echo before; declare -i n=3+4; echo $n
+$ bash t.sh
+@ t.sh
+| echo before; declare -i n=3+4; echo $n
+> before
+> 7
+
+== lenient adv 15: echo before; shopt -s extglob; shopt -q extglob; echo $?
+$ bash t.sh
+@ t.sh
+| echo before; shopt -s extglob; shopt -q extglob; echo $?
+> before
+> 0
+
+== lenient adv 16: echo before; source /dev/null; echo st=$?
+$ bash t.sh
+@ t.sh
+| echo before; source /dev/null; echo st=$?
+> before
+> st=0
+
+== lenient adv 17: echo 'echo dotted; [[ a ]] && echo ok' > d.sh; echo before; 
+$ bash t.sh
+@ t.sh
+| echo 'echo dotted; [[ a ]] && echo ok' > d.sh; echo before; . ./d.sh; echo after
+> before
+> dotted
+> ok
+> after
+
+== lenient adv 18: echo before; printf -v x %s hi; echo $x
+$ bash t.sh
+@ t.sh
+| echo before; printf -v x %s hi; echo $x
+> before
+> hi
+
+== lenient adv 19: echo before; read -a arr <<< "a b c"; echo ${arr[1]}
+$ bash t.sh
+@ t.sh
+| echo before; read -a arr <<< "a b c"; echo ${arr[1]}
+> before
+> b
+
+== lenient adv 20: echo before; mapfile -t a <<< "x"; echo ${a[0]}
+$ bash t.sh
+@ t.sh
+| echo before; mapfile -t a <<< "x"; echo ${a[0]}
+> before
+> x
+
+== lenient adv 21: echo before; echo {1,2,3}; echo {a..c}
+$ sh t.sh
+@ t.sh
+| echo before; echo {1,2,3}; echo {a..c}
+> before
+> {1,2,3}
+> {a..c}
+
+== lenient adv 22: x=abc; echo $'a\tb' ${x:1}
+$ bash t.sh
+@ t.sh
+| x=abc; echo $'a\\tb' ${x:1}
+> a\tb bc
+
+== lenient adv 23: echo before; pushd / >/dev/null; popd >/dev/null; echo after
+$ bash t.sh
+@ t.sh
+| echo before; pushd / >/dev/null; popd >/dev/null; echo after
+> before
+> after
+
+== lenient adv 24: echo before; echo a |& cat; echo after
+$ bash t.sh
+@ t.sh
+| echo before; echo a |& cat; echo after
+> before
+> a
+> after
+
+== lenient adv 25: echo before; set -o pipefail; false | true; echo $?
+$ bash t.sh
+@ t.sh
+| echo before; set -o pipefail; false | true; echo $?
+> before
+> 1
+
+== lenient adv 26: echo before; trap 'echo e' ERR; false; echo after
+$ bash t.sh
+@ t.sh
+| echo before; trap 'echo e' ERR; false; echo after
+> before
+> e
+> after
+
+== lenient adv 27: eval '[[ a ]]'; echo st=$?; eval 'echo ${x:-q}'
+$ bash t.sh
+@ t.sh
+| eval '[[ a ]]'; echo st=$?; eval 'echo ${x:-q}'
+> st=0
+> q
+
+== lenient adv 28: echo before; ( [[ a ]]; echo sub ); echo $( [[ a ]] && echo 
+$ bash t.sh
+@ t.sh
+| echo before; ( [[ a ]]; echo sub ); echo $( [[ a ]] && echo y )
+> before
+> sub
+> y
+
+== lenient adv 29: trap '[[ a ]]; echo trapped' EXIT; echo main
+$ bash t.sh
+@ t.sh
+| trap '[[ a ]]; echo trapped' EXIT; echo main
+> main
+> trapped
+
+== lenient adv 30: echo before; local x=1 2>/dev/null; echo st=$?
+$ sh t.sh
+@ t.sh
+| echo before; local x=1 2>/dev/null; echo st=$?
+> before
+? 2
+
+== lenient adv 31: f() { local -a a=(1 2); echo ${a[1]}; }; f
+$ bash t.sh
+@ t.sh
+| f() { local -a a=(1 2); echo ${a[1]}; }; f
+> 2
+
+== lenient adv 32: echo before; declare -p nothing 2>/dev/null; echo st=$?
+$ bash t.sh
+@ t.sh
+| echo before; declare -p nothing 2>/dev/null; echo st=$?
+> before
+> st=1
+
+== lenient adv 33: echo before; [ a == a ] && echo eq; echo after
+$ bash t.sh
+@ t.sh
+| echo before; [ a == a ] && echo eq; echo after
+> before
+> eq
+> after
+
+== lenient adv 34: x=1; echo before; ((x+=2)); echo $x; echo $((x<<2))
+$ bash t.sh
+@ t.sh
+| x=1; echo before; ((x+=2)); echo $x; echo $((x<<2))
+> before
+> 3
+> 12
+
+== lenient adv 35: echo before; time echo b 2>/dev/null; echo after
+$ bash t.sh
+@ t.sh
+| echo before; time echo b 2>/dev/null; echo after
+> before
+> b
+> after
+!
+
+== lenient adv 36: echo before; select i in 1 2; do echo $i; break; done <<< 1
+$ bash t.sh
+@ t.sh
+| echo before; select i in 1 2; do echo $i; break; done <<< 1
+> before
+> 1
+!
+
+== lenient adv 37: echo before; echo ${x:-d}; echo $((1+2)); echo after
+$ sh t.sh
+@ t.sh
+| echo before; echo ${x:-d}; echo $((1+2)); echo after
+> before
+> d
+> 3
+> after
+
+== lenient adv 38: f() { local x=1; echo $x; }; f; echo after
+$ sh t.sh
+@ t.sh
+| f() { local x=1; echo $x; }; f; echo after
+> 1
+> after
+
+== lenient adv 39: x=hello; echo ${x#he} ${x%lo}; echo ${#x}
+$ sh t.sh
+@ t.sh
+| x=hello; echo ${x#he} ${x%lo}; echo ${#x}
+> llo hel
+> 5
+
+== lenient adv 40: echo before; [ a = a ] && echo eq; test -n x && echo n
+$ sh t.sh
+@ t.sh
+| echo before; [ a = a ] && echo eq; test -n x && echo n
+> before
+> eq
+> n
+
+== lenient adv 41: echo before; echo -e 'a\tb'; echo -n x; echo
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo before; echo -e 'a\\tb'; echo -n x; echo
+> before
+> -e a\tb
+> x
+
+== lenient adv 42: echo a; [[ a ]]
+$ bash t.sh
+@ t.sh
+| echo a; [[ a ]]
+> a
+
+== lenient adv 43: f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+$ bash t.sh
+% RZIG_SH_STRICT=0
+@ t.sh
+| f() { [[ a == a ]] && echo y; }; echo before; f; echo after
+> before
+> y
+> after
+
+== lenient adv 44: a=(1 2 3); echo ${a[1]} ${#a[@]}
+$ bash t.sh
+% RZIG_SH_STRICT=0
+@ t.sh
+| a=(1 2 3); echo ${a[1]} ${#a[@]}
+> 2 3
+
+== lenient adv 45: echo before; let x=1+2; echo $x; echo $((x++))
+$ bash t.sh
+% RZIG_SH_STRICT=0
+@ t.sh
+| echo before; let x=1+2; echo $x; echo $((x++))
+> before
+> 3
+> 3
+
+== lenient adv 46: echo before; source /dev/null; declare -i n=2; echo $n
+$ bash t.sh
+% RZIG_SH_STRICT=0
+@ t.sh
+| echo before; source /dev/null; declare -i n=2; echo $n
+> before
+> 2
+
+== lenient adv 47: x=ab; echo ${x:1}; [[ a ]] && echo y
+$ bash t.sh
+% RZIG_SH_STRICT=
+@ t.sh
+| x=ab; echo ${x:1}; [[ a ]] && echo y
+> b
+> y
+
+== lenient adv 48: for ((i=0;i<2;i++)); do echo $i; done
+$ bash t.sh
+% RZIG_SH_STRICT=yes
+@ t.sh
+| for ((i=0;i<2;i++)); do echo $i; done
+> 0
+> 1
+
+== lenient adv 49: echo before; shopt -s extglob; echo after
+$ bash t.sh
+% RZIG_SH_STRICT=true
+@ t.sh
+| echo before; shopt -s extglob; echo after
+> before
+> after
+
+== lenient adv 50: cat <<< hi; echo ${x:-z}
+$ bash t.sh
+% RZIG_SH_STRICT=01
+@ t.sh
+| cat <<< hi; echo ${x:-z}
+> hi
+> z
+
+== lenient adv 51: x=ab; echo ${x:0:1}; [[ -n $x ]] && echo n
+$ bash t.sh
+% RZIG_SH_STRICT=11
+@ t.sh
+| x=ab; echo ${x:0:1}; [[ -n $x ]] && echo n
+> a
+> n
+
+== lenient adv 52: a=(1 2); echo ${a[@]}
+$ bash t.sh
+% RZIG_SH_STRICT=1x
+@ t.sh
+| a=(1 2); echo ${a[@]}
+> 1 2

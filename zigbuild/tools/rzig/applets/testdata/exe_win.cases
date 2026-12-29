@@ -1,0 +1,442 @@
+# Written by hand, from what MSYS2's tools did under Git for Windows' bash on a real
+# Windows 11 machine (the kref probes of the .exe stage; fsmode.exeFile says the rule).
+# A program built as `-o prog` is the file prog.exe, and MSYS2's tools find it by `prog`.
+# Every case is marked `~ windows` (the rule is Windows' only), except the last two,
+# `~ unix`, which pin that on linux and macOS "prog" never means "prog.exe". The cases make
+# their own prog.exe: the rule looks at names, not at content (verified: a file of 4 bytes
+# "MZxx" is found and copied as well as a real program). The cases run `sh t.sh`.
+
+== exe: test and [ find prog.exe by the name prog
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf x > prog.exe
+| test -f prog && echo f
+| test -e prog && echo e
+| test -x prog && echo x
+| test -s prog && echo s
+| test -r prog && echo r
+| test -w prog && echo w
+| [ -f prog -a ! -d prog ] && echo fnd
+| test -d prog || echo notdir
+| test -L prog || echo notlink
+| test -f prog. || echo nodot
+| test -f prog.exe.exe || echo noexeexe
+| test -f nothing || echo nothing
+> f
+> e
+> x
+> s
+> r
+> w
+> fnd
+> notdir
+> notlink
+> nodot
+> noexeexe
+> nothing
+
+== exe: a directory is not a program, .cmd and .bat are not named by their stems
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| mkdir dd.exe
+| test -e dd || echo dir-not-found
+| test -d dd || echo dir-not-found-2
+| printf y > pb.cmd; printf y > pb2.bat
+| test -e pb || echo no-cmd
+| test -e pb2 || echo no-bat
+| test -e pb.cmd && echo cmd-by-name
+> dir-not-found
+> dir-not-found-2
+> no-cmd
+> no-bat
+> cmd-by-name
+
+== exe: a directory named prog hides prog.exe
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| mkdir prog; printf x > prog.exe
+| test -f prog || echo not-a-file
+| test -d prog && echo is-dir
+| rm prog 2>/dev/null; echo st=$?
+| ls
+> not-a-file
+> is-dir
+> st=1
+> prog
+> prog.exe
+
+== exe: unrtf, cc -o unrtf then cp -f unrtf ../inst/bin/ and cp -Rf share ../inst/
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| mkdir src inst
+| cd src
+| printf 'MZ' > unrtf.exe
+| mkdir -p ../inst/bin
+| cp -f unrtf ../inst/bin/
+| mkdir share
+| echo s > share/x
+| cp -Rf share ../inst/
+| ls ../inst/bin
+| ls ../inst
+| cat ../inst/share/x
+> unrtf.exe
+> bin
+> share
+> s
+
+== exe: cp names the copy of a program as MSYS2 does
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx' > prog.exe
+| mkdir d
+| cp prog d/
+| cp prog d/n1
+| cp prog d/n2.exe
+| cp prog d/n3.txt
+| cp prog c1
+| cp prog.exe c2
+| cp -p prog c3
+| ls d
+| ls
+> n1.exe
+> n2.exe
+> n3.txt.exe
+> prog.exe
+> c1.exe
+> c2
+> c3.exe
+> d
+> prog.exe
+
+== exe: cp onto an existing .exe, the same file, an existing plain file
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx' > prog.exe
+| printf z > ex.exe
+| cp prog.exe ex
+| wc -c < ex.exe
+| printf z > ey.exe
+| cp prog ey
+| wc -c < ey.exe
+| printf p > pl
+| cp prog pl
+| ls pl*
+| cp prog.exe prog 2>/dev/null; echo st=$?
+| cp prog prog 2>/dev/null; echo st=$?
+> 4
+> 4
+> pl
+> pl.exe
+> st=1
+> st=1
+
+== exe: mv, a name without .exe takes the name given, a directory takes the file's own
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx' > prog.exe
+| mv prog m1
+| ls
+| mv m1 prog.exe
+| mv prog.exe prog
+| ls
+| mv prog prog.exe
+| mkdir d
+| mv prog d
+| ls d
+| ls
+> m1
+> prog
+> prog.exe
+> d
+
+== exe: rm, rm -f, rm -rf, unlink and rm -v of a name that is a .exe
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf x > prog.exe; rm prog; ls | wc -l
+| printf x > prog.exe; rm -f prog; ls | wc -l
+| printf x > prog.exe; rm -rf prog; ls | wc -l
+| printf x > prog.exe; rm -v prog
+| printf x > prog.exe; unlink prog; ls | wc -l
+| rm -f nothing; echo st=$?
+| rm nothing 2>/dev/null; echo st=$?
+| printf x > prog.exe; rm prog prog 2>/dev/null; echo st=$?; ls | wc -l
+> 0
+> 0
+> 0
+> removed 'prog'
+> 0
+> st=0
+> st=1
+> st=1
+> 0
+
+== exe: redirections to and from prog use prog.exe
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx' > prog.exe
+| cat < prog
+| echo
+| > prog
+| ls
+| wc -c < prog.exe
+| echo hi >> prog
+| wc -c < prog.exe
+| cat < prog
+| echo yy > prog
+| cat prog.exe
+| echo z > newf
+| ls
+> MZxx
+> prog.exe
+> 0
+> 3
+> hi
+> yy
+> newf
+> prog.exe
+
+== exe: touch, tee, dd, truncate, sort -o and a here-document write prog.exe, not prog
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx' > prog.exe
+| touch prog; ls
+| touch newt; ls
+| echo hi | tee prog; wc -c < prog.exe
+| echo hi | tee -a prog > /dev/null; wc -c < prog.exe
+| echo hi | dd of=prog 2>/dev/null; wc -c < prog.exe
+| truncate -s 1 prog; wc -c < prog.exe
+| printf 'b\\na\\n' > prog.exe; sort -o prog prog; cat prog.exe; ls
+> prog.exe
+> newt
+> prog.exe
+> hi
+> 3
+> 6
+> 3
+> 1
+> a
+> b
+> newt
+> prog.exe
+
+== exe: readers find prog.exe, and name it as given
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx\\nb\\n' > prog.exe
+| cat prog
+| wc -c prog
+| head -n1 prog; tail -n1 prog
+| grep -c MZ prog
+| grep -H MZ prog
+| sed -n 1p prog
+| awk '{print $1}' prog
+| sort prog
+| diff prog prog.exe; echo st=$?
+| cmp prog prog.exe; echo st=$?
+| ls prog; ls -d prog
+| stat -c '%n %s' prog
+> MZxx
+> b
+> 7 prog
+> MZxx
+> b
+> 1
+> prog:MZxx
+> MZxx
+> MZxx
+> b
+> MZxx
+> b
+> st=0
+> st=0
+> prog
+> prog
+> prog 7
+
+== exe: find starts at prog, prints prog, matches names as they are
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf x > prog.exe
+| find prog
+| find prog -type f
+| find prog -name prog
+| find prog -name prog.exe
+| find . -name prog
+| find . -name 'prog*'
+| echo pro*
+| find prog -delete; ls | wc -l
+> prog
+> prog
+> prog
+> ./prog.exe
+> prog.exe
+> 0
+
+== exe: chmod, touch -r, truncate -r, install, ln, link, split, realpath -e find prog.exe
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'MZxx' > prog.exe
+| chmod 755 prog; echo chmod=$?
+| chmod +x prog; echo chmod=$?
+| touch -r prog n1; ls
+| truncate -r prog n2; wc -c < n2
+| install prog i1; install -m 755 prog i2.exe; ls
+| basename "$(realpath -e prog)"
+| realpath -e nothing 2>/dev/null; echo st=$?
+| basename "$(readlink -f prog)"
+| rm -f i1.exe i2.exe n1 n2
+| split -b 2 prog xx; ls
+> chmod=0
+> chmod=0
+> n1
+> prog.exe
+> 4
+> i1.exe
+> i2.exe
+> n1
+> n2
+> prog.exe
+> prog
+> st=1
+> prog
+> prog.exe
+> xxaa
+> xxab
+
+== exe: mkdir makes a directory prog beside prog.exe
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf x > prog.exe
+| mkdir prog; echo st=$?
+| mkdir -p prog; echo st=$?
+| ls
+> st=0
+> st=0
+> prog
+> prog.exe
+
+== exe: sed -i reads prog.exe and leaves the result in the file prog
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf 'a\\nb\\n' > prog.exe
+| sed -i 's/a/c/' prog
+| ls
+| cat prog
+| cat prog.exe
+> prog
+> prog.exe
+> c
+> b
+> a
+> b
+
+== exe: a plain file wins when both exist, and rm takes the plain one first
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf plain > plain; printf exe > plain.exe
+| mkdir d
+| cp plain d/
+| cat d/plain; echo
+| cat plain; echo
+| rm plain
+| ls plain*
+| cat plain; echo
+> plain
+> plain
+> plain.exe
+> exe
+
+== exe: the name of a file that is not there is left as it is
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| cat nothing 2>/dev/null; echo st=$?
+| cat prog. 2>/dev/null; echo st=$?
+| printf x > prog.exe; cat prog.exe.exe 2>/dev/null; echo st=$?
+| cat prog/ 2>/dev/null; echo st=$?
+> st=1
+> st=1
+> st=1
+> st=1
+
+== exe: date -r and dd find prog.exe, and dd writes /dev/null (the NUL device)
+~ windows -- MSYS2's .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf abc > prog.exe
+| date -r prog +%Y | awk '{print ($1 > 2000)}'
+| dd if=prog of=/dev/null 2>/dev/null; echo dd=$?
+| dd if=prog of=out 2>/dev/null; cat out; echo
+| ls | tr '\\n' ' '; echo
+> 1
+> dd=0
+> abc
+> out prog.exe 
+
+== unix: prog is not prog.exe
+~ unix -- the .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf x > prog.exe
+| test -f prog || echo no-f
+| test -e prog || echo no-e
+| cat prog 2>/dev/null; echo st=$?
+| cp prog c1 2>/dev/null; echo st=$?
+| rm prog 2>/dev/null; echo st=$?
+| > prog
+| ls
+> no-f
+> no-e
+> st=1
+> st=1
+> st=1
+> prog
+> prog.exe
+
+== unix: the copy of prog.exe is not named .exe
+~ unix -- the .exe rule is Windows' only
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| printf x > prog.exe
+| cp prog.exe c1; cp prog.exe d.exe; mv c1 c2; ln d.exe d2
+| ls
+> c2
+> d.exe
+> d2
+> prog.exe

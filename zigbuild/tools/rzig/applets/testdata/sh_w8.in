@@ -1,0 +1,666 @@
+# reference: dash (the build host's sh); hardening round: quoting, splitting, set -e, traps, eval, redirections, here-documents, autoconf and R-package fragments
+== s8-1: echo $( (echo a) ); echo $((echo b); (echo c)); echo $( ( echo d ) )
+$ sh t.sh
+@ t.sh
+| echo $( (echo a) ); echo $((echo b); (echo c)); echo $( ( echo d ) )
+== s8-2: echo $(echo "a"b'c'd); echo "$(echo a)b"c; echo $(echo)x
+$ sh t.sh
+@ t.sh
+| echo $(echo "a"b'c'd); echo "$(echo a)b"c; echo $(echo)x
+== s8-3: x=$(echo a echo b ); echo "$x"
+$ sh t.sh
+@ t.sh
+| x=$(echo a
+| echo b
+| ); echo "$x"
+== s8-4: echo ${x:-a}}; echo ${x:-{}; echo "${x:-}"}; echo ${x:-a/}b}
+$ sh t.sh
+@ t.sh
+| echo ${x:-a}}; echo ${x:-{}; echo "${x:-}"}; echo ${x:-a\\}b}
+== s8-5: echo ${x:-"a}b"}; echo ${x:-'a}b'}; echo "${x:-'a}b'}"
+$ sh t.sh
+@ t.sh
+| echo ${x:-"a}b"}; echo ${x:-'a}b'}; echo "${x:-'a}b'}"
+== s8-6: x=abc; echo ${x#a}${x%c}; echo ${x:-${x#a}}; echo ${y:-${x:-z}}; echo 
+$ sh t.sh
+@ t.sh
+| x=abc; echo ${x#a}${x%c}; echo ${x:-${x#a}}; echo ${y:-${x:-z}}; echo "${y:-"in q"}"
+== s8-7: echo ${#x} ${#}; x=hello; echo ${#x}; echo $#x; echo ${x#h}
+$ sh t.sh
+@ t.sh
+| echo ${#x} ${#}; x=hello; echo ${#x}; echo $#x; echo ${x#h}
+== s8-8: echo ${1:-d} ${2-d}; set -- ''; echo "[${1:-d}]" "[${1-d}]" "[${1:+p}]
+$ sh t.sh
+@ t.sh
+| echo ${1:-d} ${2-d}; set -- ''; echo "[${1:-d}]" "[${1-d}]" "[${1:+p}]" "[${1+p}]"
+== s8-9: echo ${@:-x} ${*:-y}; set -- a; echo ${@:-x} ${*:-y}
+$ sh t.sh
+@ t.sh
+| echo ${@:-x} ${*:-y}; set -- a; echo ${@:-x} ${*:-y}
+== s8-10: a=1; echo $a$a ${a}a $a-a $a.a $a/a $a:a $a/a "$a"a; echo ${a}_ $a_
+$ sh t.sh
+@ t.sh
+| a=1; echo $a$a ${a}a $a-a $a.a $a/a $a:a $a\\a "$a"a; echo ${a}_ $a_
+== s8-13: echo $(( 1 )) $((1)); echo $(( ((1)) )); echo $((2*(3+4)))
+$ sh t.sh
+@ t.sh
+| echo $(( 1 )) $((1)); echo $(( ((1)) )); echo $((2*(3+4)))
+== s8-14: echo `echo a``echo b`; echo `echo a` `echo b`; echo "`echo a``echo b`"
+$ sh t.sh
+@ t.sh
+| echo `echo a``echo b`; echo `echo a` `echo b`; echo "`echo a``echo b`"
+== s8-15: echo `echo /`echo inner/``; echo `echo '/`'`; echo `echo "////"`
+$ sh t.sh
+@ t.sh
+| echo `echo \\`echo inner\\``; echo `echo '\\`'`; echo `echo "\\\\\\\\"`
+== s8-16: echo "`echo "a"`"; echo "`echo 'a b'`"; echo "`echo /"a/"`"
+$ sh t.sh
+@ t.sh
+| echo "`echo "a"`"; echo "`echo 'a b'`"; echo "`echo \\"a\\"`"
+== s8-17: x=`echo 'a b'`; echo "$x"; echo `printf 'a/nb'`
+$ sh t.sh
+@ t.sh
+| x=`echo 'a
+| b'`; echo "$x"; echo `printf 'a\\nb'`
+== s8-18: echo `# comment echo after`
+$ sh t.sh
+@ t.sh
+| echo `# comment
+| echo after`
+== s8-19: echo $(# comment ) echo after)
+$ sh t.sh
+@ t.sh
+| echo $(# comment )
+| echo after)
+== s8-20: case x in x) echo $(echo ")");; esac
+$ sh t.sh
+@ t.sh
+| case x in x) echo $(echo ")");; esac
+== s8-21: case x in x) echo `echo ")"`;; esac; echo $(case y in y) echo y;; esac
+$ sh t.sh
+@ t.sh
+| case x in x) echo `echo ")"`;; esac; echo $(case y in y) echo y;; esac)
+== s8-22: echo $(case y in y) echo y;; n) echo n;; esac)
+$ sh t.sh
+@ t.sh
+| echo $(case y in y) echo y;; n) echo n;; esac)
+== s8-23: echo $( case y in y) echo y1 echo y2 ;; esac )
+$ sh t.sh
+@ t.sh
+| echo $(
+| case y in
+|   y) echo y1
+|      echo y2 ;;
+| esac
+| )
+== s8-24: if true; then echo $(if true; then echo nested; fi); fi
+$ sh t.sh
+@ t.sh
+| if true; then echo $(if true; then echo nested; fi); fi
+== s8-25: echo $(for i in 1 2; do echo -n "$i,"; done)
+$ sh t.sh
+@ t.sh
+| echo $(for i in 1 2; do echo -n "$i,"; done)
+== s8-26: f() { echo "[$1]"; }; f "$(echo 'a b')"; f $(echo 'a b'); f "`echo 'a 
+$ sh t.sh
+@ t.sh
+| f() { echo "[$1]"; }; f "$(echo 'a b')"; f $(echo 'a b'); f "`echo 'a b'`"
+== s8-27: echo a/ b/ c; echo "a/ b"; echo 'a/ b'; x=a/ b; echo $x
+$ sh t.sh
+@ t.sh
+| echo a\\
+| b\\
+| c; echo "a\\
+| b"; echo 'a\\
+| b'; x=a\\
+| b; echo $x
+== s8-28: echo a / b / c
+$ sh t.sh
+@ t.sh
+| echo a \\
+|   b \\
+|   c
+== s8-29: echo ab/ # not a comment; still joined
+$ sh t.sh
+@ t.sh
+| echo ab\\
+| # not a comment; still joined
+== s8-30: echo "a b"; echo 'a b'
+$ sh t.sh
+@ t.sh
+| echo "a
+| b"; echo 'a
+| b'
+== s8-31: echo a;;b
+$ sh t.sh
+@ t.sh
+| echo a;;b
+== s8-32: echo a&&echo b||echo c;echo d
+$ sh t.sh
+@ t.sh
+| echo a&&echo b||echo c;echo d
+== s8-34: echo a|cat;echo b
+$ sh t.sh
+@ t.sh
+| echo a|cat;echo b
+== s8-35: echo a;(echo b);{ echo c;}
+$ sh t.sh
+@ t.sh
+| echo a;(echo b);{ echo c;}
+== s8-36: { echo a;};{ echo b; }
+$ sh t.sh
+@ t.sh
+| { echo a;};{ echo b; }
+== s8-37: {echo a;}
+$ sh t.sh
+@ t.sh
+| {echo a;}
+== s8-38: (echo a)(echo b)
+$ sh t.sh
+@ t.sh
+| (echo a)(echo b)
+== s8-39: echo a > f;cat<f;cat <f;cat< f; cat < f
+$ sh t.sh
+@ t.sh
+| echo a > f;cat<f;cat <f;cat< f; cat <  f
+== s8-40: echo a>f; echo b>>f; cat<f; echo c >f; cat f
+$ sh t.sh
+@ t.sh
+| echo a>f; echo b>>f; cat<f; echo c >f; cat f
+== s8-41: echo a 2>&1 >f; cat f; echo a >f 2>&1; cat f
+$ sh t.sh
+@ t.sh
+| echo a 2>&1 >f; cat f; echo a >f 2>&1; cat f
+== s8-42: echo 2>f; echo 2 >f; cat f; echo 1>f x; cat f
+$ sh t.sh
+@ t.sh
+| echo 2>f; echo 2 >f; cat f; echo 1>f x; cat f
+== s8-43: echo a2>f; echo a 2>f; cat f; echo >f a b; cat f
+$ sh t.sh
+@ t.sh
+| echo a2>f; echo a 2>f; cat f; echo >f a b; cat f
+== s8-44: > f echo hi; cat f; >f; wc -c < f | tr -d ' '
+$ sh t.sh
+@ t.sh
+| > f echo hi; cat f; >f; wc -c < f | tr -d ' '
+== s8-45: </dev/null cat; echo x </dev/null; <f cat 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| </dev/null cat; echo x </dev/null; <f cat 2>/dev/null; echo $?
+== s8-46: a=1 >f; cat f; a=1 > f echo b; cat f; echo $a
+$ sh t.sh
+@ t.sh
+| a=1 >f; cat f; a=1 > f echo b; cat f; echo $a
+== s8-47: a=1 b=2 c=3; echo $a$b$c; a=1 b=2 c=3 :; echo $?
+$ sh t.sh
+@ t.sh
+| a=1 b=2 c=3; echo $a$b$c; a=1 b=2 c=3 :; echo $?
+== s8-48: a=$(echo 1) b=$a; echo "$a $b"; c=$a d=$c; echo $d
+$ sh t.sh
+@ t.sh
+| a=$(echo 1) b=$a; echo "$a $b"; c=$a d=$c; echo $d
+== s8-49: a='x y' b=$a c="$a"; echo "$b|$c"; d=$a e=${a%y}; echo "[$d][$e]"
+$ sh t.sh
+@ t.sh
+| a='x y' b=$a c="$a"; echo "$b|$c"; d=$a e=${a%y}; echo "[$d][$e]"
+== s8-50: a=1; b=$((a+1)); echo $b; c=$(( a + b )); echo $c; d=`echo $c`; echo $
+$ sh t.sh
+@ t.sh
+| a=1; b=$((a+1)); echo $b; c=$(( a + b )); echo $c; d=`echo $c`; echo $d
+== s8-51: a=~; echo ${a:+tilde}; HOME=/h; a=~; echo $a; a=~/x:~; echo $a; a="~";
+$ sh t.sh
+@ t.sh
+| a=~; echo ${a:+tilde}; HOME=/h; a=~; echo $a; a=~/x:~; echo $a; a="~"; echo $a; a=x~; echo $a
+== s8-52: a= ; echo "[$a]"; a=''; echo "[$a]"; a=""; echo "[$a]"; unset a; echo 
+$ sh t.sh
+@ t.sh
+| a= ; echo "[$a]"; a=''; echo "[$a]"; a=""; echo "[$a]"; unset a; echo "[$a]"
+== s8-53: a='a b c'; set -- $a; echo $#; set -- "$a"; echo $#; IFS=:; set -- $a;
+$ sh t.sh
+@ t.sh
+| a='a b c'; set -- $a; echo $#; set -- "$a"; echo $#; IFS=:; set -- $a; echo $#
+== s8-54: a=b=c; echo $a; a==; echo $a; a=a=; echo $a
+$ sh t.sh
+@ t.sh
+| a=b=c; echo $a; a==; echo $a; a=a=; echo $a
+== s8-55: _a=1; _b2=2; echo $_a $_b2; A_B=3; echo $A_B
+$ sh t.sh
+@ t.sh
+| _a=1; _b2=2; echo $_a $_b2; A_B=3; echo $A_B
+== s8-56: 1a=2 2>/dev/null; echo $?; a-b=1 2>/dev/null; echo $?; =x 2>/dev/null;
+$ sh t.sh
+@ t.sh
+| 1a=2 2>/dev/null; echo $?; a-b=1 2>/dev/null; echo $?; =x 2>/dev/null; echo $?
+== s8-57: x=1 echo hi 2>/dev/null; echo $x; "x=1" echo 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| x=1 echo hi 2>/dev/null; echo $x; "x=1" echo 2>/dev/null; echo $?
+== s8-58: export x=1 y; echo ${y-unset}; sh -c 'echo ${x-u} ${y-u}'
+$ sh t.sh
+@ t.sh
+| export x=1 y; echo ${y-unset}; sh -c 'echo ${x-u} ${y-u}'
+== s8-59: readonly -p 2>/dev/null | head -c 0; export -p | head -c 0; echo ok
+$ sh t.sh
+@ t.sh
+| readonly -p 2>/dev/null | head -c 0; export -p | head -c 0; echo ok
+== s8-61: alias a=echo; a hi 2>/dev/null; alias a; unalias a; unalias -a; alias;
+$ sh t.sh
+@ t.sh
+| alias a=echo; a hi 2>/dev/null; alias a; unalias a; unalias -a; alias; echo $?
+== s8-62: alias x='echo a'; alias y='echo b'; alias | sort
+$ sh t.sh
+@ t.sh
+| alias x='echo a'; alias y='echo b'; alias | sort
+== s8-63: alias 'a b=c' 2>&1 | head -c 0; echo ok; alias -p 2>/dev/null | head -
+$ sh t.sh
+@ t.sh
+| alias 'a b=c' 2>&1 | head -c 0; echo ok; alias -p 2>/dev/null | head -c 0; echo ok2
+== s8-64: type type; type cd; type if; type nonexistent 2>&1; f() { :; }; type f
+$ sh t.sh
+@ t.sh
+| type type; type cd; type if; type nonexistent 2>&1; f() { :; }; type f
+== s8-65: type echo; type ls | head -c 0; type sh | head -c 0; echo ok
+$ sh t.sh
+@ t.sh
+| type echo; type ls | head -c 0; type sh | head -c 0; echo ok
+== s8-66: command -v cd; command -v echo; command -v if; command -v for; command
+$ sh t.sh
+@ t.sh
+| command -v cd; command -v echo; command -v if; command -v for; command -v true; command -v f
+== s8-67: command -v ls | head -c 0; command -v ./nonexist; echo $?; command -v 
+$ sh t.sh
+@ t.sh
+| command -v ls | head -c 0; command -v ./nonexist; echo $?; command -v ""; echo $?
+== s8-68: f() { :; }; command -v f; command -V f | head -c 0; command -v command
+$ sh t.sh
+@ t.sh
+| f() { :; }; command -v f; command -V f | head -c 0; command -v command; command -v test; command -v '['
+== s8-69: command; echo $?; command -v; echo $?; command -x 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| command; echo $?; command -v; echo $?; command -x 2>/dev/null; echo $?
+== s8-70: command echo a b; command -p echo c; command command echo d; command -
+$ sh t.sh
+@ t.sh
+| command echo a b; command -p echo c; command command echo d; command -- echo e
+== s8-71: command exit 3; echo no
+$ sh t.sh
+@ t.sh
+| command exit 3; echo no
+== s8-72: command . /dev/null; echo $?; command eval 'echo ev'; command set -- a
+$ sh t.sh
+@ t.sh
+| command . /dev/null; echo $?; command eval 'echo ev'; command set -- a; echo $1
+== s8-73: f() { echo func; }; command f 2>/dev/null; echo $?; f
+$ sh t.sh
+@ t.sh
+| f() { echo func; }; command f 2>/dev/null; echo $?; f
+== s8-74: echo() { printf 'my:%s/n' "$*"; }; echo hi; command echo hi; builtin e
+$ bash t.sh
+@ t.sh
+| echo() { printf 'my:%s\\n' "$*"; }; echo hi; command echo hi; builtin echo 2>/dev/null; unset -f echo; echo hi
+== s8-75: cd() { echo mycd; }; cd /; unset -f cd; cd /; pwd
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| cd() { echo mycd; }; cd /; unset -f cd; cd /; pwd
+== s8-76: true() { return 1; }; true; echo $?; unset -f true; true; echo $?
+$ sh t.sh
+@ t.sh
+| true() { return 1; }; true; echo $?; unset -f true; true; echo $?
+== s8-78: test() { echo mytest; }; test a; [ a = a ] && echo bracket; unset -f t
+$ sh t.sh
+@ t.sh
+| test() { echo mytest; }; test a; [ a = a ] && echo bracket; unset -f test
+== s8-79: f() { echo f; }; g() { f; }; f() { echo f2; }; g
+$ sh t.sh
+@ t.sh
+| f() { echo f; }; g() { f; }; f() { echo f2; }; g
+== s8-80: f() { echo $1; shift; [ $# -gt 0 ] && f "$@"; }; f a b c
+$ sh t.sh
+@ t.sh
+| f() { echo $1; shift; [ $# -gt 0 ] && f "$@"; }; f a b c
+== s8-81: f() { return 5; }; f; echo $?; f || echo failed; f && echo no
+$ sh t.sh
+@ t.sh
+| f() { return 5; }; f; echo $?; f || echo failed; f && echo no
+== s8-82: f() { false; }; f; echo $?; f() { true; }; f; echo $?
+$ sh t.sh
+@ t.sh
+| f() { false; }; f; echo $?; f() { true; }; f; echo $?
+== s8-83: f() { echo a; return; echo b; }; f
+$ sh t.sh
+@ t.sh
+| f() { echo a; return; echo b; }; f
+== s8-84: f() { for i in 1 2 3; do if [ $i = 2 ]; then return 7; fi; echo $i; do
+$ sh t.sh
+@ t.sh
+| f() { for i in 1 2 3; do if [ $i = 2 ]; then return 7; fi; echo $i; done; }; f; echo $?
+== s8-85: f() { while true; do return 3; done; }; f; echo $?
+$ sh t.sh
+@ t.sh
+| f() { while true; do return 3; done; }; f; echo $?
+== s8-86: f() { echo x | { read v; return 4; }; echo after; }; f; echo $?
+$ sh t.sh
+@ t.sh
+| f() { echo x | { read v; return 4; }; echo after; }; f; echo $?
+== s8-87: f() { (return 4); echo "sub $?"; }; f
+$ sh t.sh
+@ t.sh
+| f() { (return 4); echo "sub $?"; }; f
+== s8-88: f() { { return 6; }; echo no; }; f; echo $?
+$ sh t.sh
+@ t.sh
+| f() { { return 6; }; echo no; }; f; echo $?
+== s8-89: f() { exit 3; }; f; echo no
+$ sh t.sh
+@ t.sh
+| f() { exit 3; }; f; echo no
+== s8-90: f() { exit 3; }; (f); echo $?
+$ sh t.sh
+@ t.sh
+| f() { exit 3; }; (f); echo $?
+== s8-91: f() { exit 3; }; x=$(f); echo $?
+$ sh t.sh
+@ t.sh
+| f() { exit 3; }; x=$(f); echo $?
+== s8-92: f() { return 3; }; x=$(f); echo $?; x=$(f; echo $?); echo $x
+$ sh t.sh
+@ t.sh
+| f() { return 3; }; x=$(f); echo $?; x=$(f; echo $?); echo $x
+== s8-93: f() { echo "$@"; }; f; f ""; f " "; f "a b"; f a b
+$ sh t.sh
+@ t.sh
+| f() { echo "$@"; }; f; f ""; f " "; f "a  b"; f a  b
+== s8-94: f() { echo "$#"; }; f $(echo a b c); f "$(echo a b c)"; f `echo a b`
+$ sh t.sh
+@ t.sh
+| f() { echo "$#"; }; f $(echo a b c); f "$(echo a b c)"; f `echo a b`
+== s8-95: f() { echo "$1$2"; }; f a b; f "a b"; f a; f
+$ sh t.sh
+@ t.sh
+| f() { echo "$1$2"; }; f a b; f "a b"; f a; f
+== s8-96: f() { local a=1; g; echo $a; }; g() { a=2; }; a=0; f; echo $a
+$ sh t.sh
+@ t.sh
+| f() { local a=1; g; echo $a; }; g() { a=2; }; a=0; f; echo $a
+== s8-97: f() { local a; a=1; echo $a; }; a=0; f; echo $a; f() { local a; echo "
+$ sh t.sh
+@ t.sh
+| f() { local a; a=1; echo $a; }; a=0; f; echo $a; f() { local a; echo "[$a]"; }; f
+== s8-98: f() { local a=$a; echo $a; }; a=x; f
+$ sh t.sh
+@ t.sh
+| f() { local a=$a; echo $a; }; a=x; f
+== s8-99: f() { local IFS=,; echo "$*"; }; set -- a b; f x y; echo "$*"
+$ sh t.sh
+@ t.sh
+| f() { local IFS=,; echo "$*"; }; set -- a b; f x y; echo "$*"
+== s8-100: f() { local -; echo ok; }; f 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| f() { local -; echo ok; }; f 2>/dev/null; echo $?
+== s8-101: f() { local a b=2 c; echo "[$a][$b][$c]"; a=1; }; f; echo "[$a]"
+$ sh t.sh
+@ t.sh
+| f() { local a b=2 c; echo "[$a][$b][$c]"; a=1; }; f; echo "[$a]"
+== s8-102: f() { local x=1; (local y=2; echo $x $y); echo $x; }; f
+$ sh t.sh
+@ t.sh
+| f() { local x=1; (local y=2; echo $x $y); echo $x; }; f
+== s8-103: f() { x=1; local x=2; echo $x; }; f; echo $x
+$ sh t.sh
+@ t.sh
+| f() { x=1; local x=2; echo $x; }; f; echo $x
+== s8-104: f() { g() { echo inner; }; g; }; f; g
+$ sh t.sh
+@ t.sh
+| f() { g() { echo inner; }; g; }; f; g
+== s8-105: f() { unset -f f; echo gone; }; f; f 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| f() { unset -f f; echo gone; }; f; f 2>/dev/null; echo $?
+== s8-106: f() { :; }; unset f; f; echo $?; unset -f f; f 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| f() { :; }; unset f; f; echo $?; unset -f f; f 2>/dev/null; echo $?
+== s8-107: f=1; f() { echo func; }; f; echo $f; unset -v f; f; unset -f f
+$ sh t.sh
+@ t.sh
+| f=1; f() { echo func; }; f; echo $f; unset -v f; f; unset -f f
+== s8-108: unset -x 2>/dev/null; echo $?; unset -- x; echo $?; unset 1x 2>/dev/nu
+$ sh t.sh
+@ t.sh
+| unset -x 2>/dev/null; echo $?; unset -- x; echo $?; unset 1x 2>/dev/null; echo $?
+== s8-109: set -- a b; unset 1 2>/dev/null; echo $#; unset @ 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| set -- a b; unset 1 2>/dev/null; echo $#; unset @ 2>/dev/null; echo $?
+== s8-111: unset PS4; set -x; echo hi 2>&1 | head -c 0; set +x; echo done
+$ sh t.sh
+@ t.sh
+| unset PS4; set -x; echo hi 2>&1 | head -c 0; set +x; echo done
+== s8-112: unset HOME; echo ~ 2>&1 | head -c 0; echo ${HOME-unset}
+$ sh t.sh
+@ t.sh
+| unset HOME; echo ~ 2>&1 | head -c 0; echo ${HOME-unset}
+== s8-114: OPTIND=1; getopts a: o -a val; echo "$o $OPTARG $OPTIND"; OPTIND=1; ge
+$ sh t.sh
+@ t.sh
+| OPTIND=1; getopts a: o -a val; echo "$o $OPTARG $OPTIND"; OPTIND=1; getopts a: o -a val; echo "$o $OPTARG $OPTIND"
+== s8-115: set -- -a 1 -b 2; while getopts a:b: o; do echo "$o=$OPTARG"; done; ec
+$ sh t.sh
+@ t.sh
+| set -- -a 1 -b 2; while getopts a:b: o; do echo "$o=$OPTARG"; done; echo $OPTIND; OPTIND=1; set -- -b 5; getopts a:b: o; echo "$o=$OPTARG"
+== s8-116: f() { local OPTIND=1; getopts a o "$@"; echo "$o"; }; f -a; f -a
+$ sh t.sh
+@ t.sh
+| f() { local OPTIND=1; getopts a o "$@"; echo "$o"; }; f -a; f -a
+== s8-117: set -- -ab; getopts ab o; echo $o; getopts ab o; echo $o; getopts ab o
+$ sh t.sh
+@ t.sh
+| set -- -ab; getopts ab o; echo $o; getopts ab o; echo $o; getopts ab o; echo "$o $?"
+== s8-118: set -- -abc -d; while getopts abcd o; do printf %s "$o"; done; echo " 
+$ sh t.sh
+@ t.sh
+| set -- -abc -d; while getopts abcd o; do printf %s "$o"; done; echo " $OPTIND"
+== s8-119: set -- -a -- -b; while getopts ab o; do printf %s "$o"; done; echo " $
+$ sh t.sh
+@ t.sh
+| set -- -a -- -b; while getopts ab o; do printf %s "$o"; done; echo " $OPTIND $1"
+== s8-120: set -- a -b; getopts b o; echo "$? $OPTIND"
+$ sh t.sh
+@ t.sh
+| set -- a -b; getopts b o; echo "$? $OPTIND"
+== s8-121: set -- -; getopts a o; echo "$? $OPTIND"
+$ sh t.sh
+@ t.sh
+| set -- -; getopts a o; echo "$? $OPTIND"
+== s8-122: set -- -a x y; getopts a o; shift $((OPTIND-1)); echo "$@"
+$ sh t.sh
+@ t.sh
+| set -- -a x y; getopts a o; shift $((OPTIND-1)); echo "$@"
+== s8-123: getopts a o -a -b 2>&1 | head -c 0; getopts :a o -b; echo "$o $OPTARG"
+$ sh t.sh
+@ t.sh
+| getopts a o -a -b 2>&1 | head -c 0; getopts :a o -b; echo "$o $OPTARG"
+== s8-124: getopts ab: o -b; echo "$o $?"; getopts :ab: o -b; echo "$o $OPTARG"
+$ sh t.sh
+@ t.sh
+| getopts ab: o -b; echo "$o $?"; getopts :ab: o -b; echo "$o $OPTARG"
+== s8-125: getopts 2>/dev/null; echo $?; getopts a 2>/dev/null; echo $?; getopts 
+$ sh t.sh
+@ t.sh
+| getopts 2>/dev/null; echo $?; getopts a 2>/dev/null; echo $?; getopts a 1x -a 2>/dev/null; echo $?
+== s8-139: times > /dev/null; echo $?; ulimit -n >/dev/null; echo $?; ulimit -a >
+$ sh t.sh
+@ t.sh
+| times > /dev/null; echo $?; ulimit -n >/dev/null; echo $?; ulimit -a >/dev/null 2>&1; echo $?
+== s8-141: umask -p 2>/dev/null; echo $?; umask 022; umask -S
+$ bash t.sh
+@ t.sh
+| umask -p 2>/dev/null; echo $?; umask 022; umask -S
+== s8-142: umask 022; (umask 0; umask); umask; x=$(umask 077; umask); echo $x; um
+$ sh t.sh
+@ t.sh
+| umask 022; (umask 0; umask); umask; x=$(umask 077; umask); echo $x; umask
+== s8-143: hash -r; echo $?; hash cat; echo $?; hash nonexistent 2>/dev/null; ech
+$ sh t.sh
+@ t.sh
+| hash -r; echo $?; hash cat; echo $?; hash nonexistent 2>/dev/null; echo $?; hash | head -c 0
+== s8-145: set -C; > f; echo a > f; echo $?; set +C; echo a > f; echo $?
+$ sh t.sh
+@ t.sh
+| set -C; > f; echo a > f; echo $?; set +C; echo a > f; echo $?
+== s8-146: set -f; echo *; set +f; touch zz; echo z*; set -f; echo z*; set +f
+$ sh t.sh
+@ t.sh
+| set -f; echo *; set +f; touch zz; echo z*; set -f; echo z*; set +f
+== s8-147: set -u; echo ${a-ok}; echo ${a:-ok}; : ${a=1}; echo $a
+$ sh t.sh
+@ t.sh
+| set -u; echo ${a-ok}; echo ${a:-ok}; : ${a=1}; echo $a
+== s8-148: set -u; : $((b+1)) 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| set -u; : $((b+1)) 2>/dev/null; echo $?
+== s8-149: set -u; echo "$@" "$*" $#; set -- a; echo $1
+$ sh t.sh
+@ t.sh
+| set -u; echo "$@" "$*" $#; set -- a; echo $1
+== s8-150: set -u; echo $0; echo $1 2>/dev/null; echo no
+$ sh t.sh
+@ t.sh
+| set -u; echo $0; echo $1 2>/dev/null; echo no
+== s8-151: set -u; f() { echo $1; }; f 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| set -u; f() { echo $1; }; f 2>/dev/null; echo $?
+== s8-152: set -u; echo "$((x))" 2>&1 | head -c 0; echo ok
+$ sh t.sh
+@ t.sh
+| set -u; echo "$((x))" 2>&1 | head -c 0; echo ok
+== s8-153: set -x; echo a b; x=1 y=2; : "q r"; f() { :; }; f 2>&1 1>/dev/null | h
+$ sh t.sh
+@ t.sh
+| set -x; echo a b; x=1 y=2; : "q r"; f() { :; }; f 2>&1 1>/dev/null | head -c 0
+== s8-154: set -x; (echo sub) 2>&1; echo $(echo cs) 2>&1; for i in 1; do :; done 
+$ sh t.sh
+@ t.sh
+| set -x; (echo sub) 2>&1; echo $(echo cs) 2>&1; for i in 1; do :; done 2>&1
+== s8-155: PS4='[$LINENO]> '; set -x; echo a 2>&1 | head -c 0; echo ok
+$ sh t.sh
+@ t.sh
+| PS4='[$LINENO]> '; set -x; echo a 2>&1 | head -c 0; echo ok
+== s8-156: set -x; echo a 2>/dev/null; echo "$(echo b)" 2>/dev/null; echo ok
+$ sh t.sh
+@ t.sh
+| set -x; echo a 2>/dev/null; echo "$(echo b)" 2>/dev/null; echo ok
+== s8-157: set -v; echo a echo b
+$ sh t.sh
+@ t.sh
+| set -v; echo a
+| echo b
+== s8-158: set -n; echo no; set +n; echo yes
+$ sh t.sh
+@ t.sh
+| set -n; echo no; set +n; echo yes
+== s8-159: set -- a b c; echo $#; set +- 2>/dev/null; echo $#
+$ sh t.sh
+@ t.sh
+| set -- a b c; echo $#; set +- 2>/dev/null; echo $#
+== s8-160: set -e -u -f; echo $-; set +e +u +f; echo $-
+$ sh t.sh
+@ t.sh
+| set -e -u -f; echo $-; set +e +u +f; echo $-
+== s8-161: set -aeu; echo $-; set +aeu; echo $-
+$ sh t.sh
+@ t.sh
+| set -aeu; echo $-; set +aeu; echo $-
+== s8-162: set -o errexit -o nounset; echo $-; set +o errexit; echo $-
+$ sh t.sh
+@ t.sh
+| set -o errexit -o nounset; echo $-; set +o errexit; echo $-
+== s8-164: echo hello | (read a; echo "$a"); echo world | { read a; echo "$a"; }
+$ sh t.sh
+@ t.sh
+| echo hello | (read a; echo "$a"); echo world | { read a; echo "$a"; }
+== s8-165: echo -n a; echo b; echo -n; echo; echo -- x; echo -e 'a/tb'; echo 'a/t
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -n a; echo b; echo -n; echo; echo -- x; echo -e 'a\\tb'; echo 'a\\tb'; echo "a\\tb"
+== s8-166: echo -n -n a; echo; echo -nx; echo -x; echo a -n; echo -; echo --; ech
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo -n -n a; echo; echo -nx; echo -x; echo a -n; echo -; echo --; echo -- -n
+== s8-168: echo 'a/nb'; echo 'a//nb'; echo 'tab/there'; echo 'c/cd'; echo done
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo 'a\\nb'; echo 'a\\\\nb'; echo 'tab\\there'; echo 'c\\cd'; echo done
+== s8-170: printf '%s' a; printf '/n'; printf 'a/nb/n' | cat; printf '%%/n'; prin
+$ sh t.sh
+@ t.sh
+| printf '%s' a; printf '\\n'; printf 'a\\nb\\n' | cat; printf '%%\\n'; printf '%b\\n' 'a\\tb'
+== s8-171: printf '%d/n' 0x10 010 "'a" 2>&1 | head -4; printf '%i/n' 5; printf '%
+$ sh t.sh
+@ t.sh
+| printf '%d\\n' 0x10 010 "'a" 2>&1 | head -4; printf '%i\\n' 5; printf '%u\\n' 5; printf '%x %X %o\\n' 255 255 8
+== s8-172: printf '%s/n'; printf '%d/n'; printf '[%s]/n' ''; printf 'no newline';
+$ sh t.sh
+@ t.sh
+| printf '%s\\n'; printf '%d\\n'; printf '[%s]\\n' ''; printf 'no newline'; echo
+== s8-173: printf '%5.2f|%e|%g/n' 3.14159 1000 0.0001 2>&1 | head -3
+$ sh t.sh
+@ t.sh
+| printf '%5.2f|%e|%g\\n' 3.14159 1000 0.0001 2>&1 | head -3
+== s8-174: printf -- '-x/n'; printf '%s/n' -- a; printf 2>&1 | head -c 0; echo $?
+$ sh t.sh
+@ t.sh
+| printf -- '-x\\n'; printf '%s\\n' -- a; printf 2>&1 | head -c 0; echo $?
+== s8-175: test 1 -eq 1; echo $?; test 1 -eq 2; echo $?; test -n a -a -z ""; echo
+$ sh t.sh
+@ t.sh
+| test 1 -eq 1; echo $?; test 1 -eq 2; echo $?; test -n a -a -z ""; echo $?; test ! -e /nonexistent; echo $?
+== s8-176: [ a = a ] && echo eq; [ a != b ] && echo ne; [ 2 -gt 1 ] && echo gt; [
+$ sh t.sh
+@ t.sh
+| [ a = a ] && echo eq; [ a != b ] && echo ne; [ 2 -gt 1 ] && echo gt; [ -d / ] && echo d; [ -f /nonexistent ] || echo nof
+== s8-177: [ ]; echo $?; [ a ]; echo $?; [ "" ]; echo $?; [ -n ]; echo $?; [ -z ]
+$ sh t.sh
+@ t.sh
+| [ ]; echo $?; [ a ]; echo $?; [ "" ]; echo $?; [ -n ]; echo $?; [ -z ]; echo $?; [ ! ]; echo $?
+== s8-178: [ a = ] ; echo $?; [ = = = ]; echo $?; [ ! = = ]; echo $?; [ -n -n ]; 
+$ sh t.sh
+@ t.sh
+| [ a = ] ; echo $?; [ = = = ]; echo $?; [ ! = = ]; echo $?; [ -n -n ]; echo $?
+== s8-179: [ 1 -eq a ] 2>/dev/null; echo $?; [ a -eq 1 ] 2>/dev/null; echo $?; [ 
+$ sh t.sh
+@ t.sh
+| [ 1 -eq a ] 2>/dev/null; echo $?; [ a -eq 1 ] 2>/dev/null; echo $?; [ 1 -eq ] 2>/dev/null; echo $?
+== s8-180: [ /( a = a /) ]; echo $?; [ /( a = b /) -o /( c = c /) ]; echo $?; [ !
+$ sh t.sh
+@ t.sh
+| [ \\( a = a \\) ]; echo $?; [ \\( a = b \\) -o \\( c = c \\) ]; echo $?; [ ! \\( a = b \\) ]; echo $?
+== s8-182: [ "$x" = "" ] && echo empty; [ x"$x" = x ] && echo xempty; [ -z "$x" ]
+$ sh t.sh
+@ t.sh
+| [ "$x" = "" ] && echo empty; [ x"$x" = x ] && echo xempty; [ -z "$x" ] && echo z
+== s8-183: x='a b'; [ $x = 'a b' ] 2>/dev/null; echo $?; [ "$x" = 'a b' ]; echo $
+$ sh t.sh
+@ t.sh
+| x='a b'; [ $x = 'a b' ] 2>/dev/null; echo $?; [ "$x" = 'a b' ]; echo $?
+== s8-184: test -t 0 </dev/null; echo $?; test -t 9; echo $?
+$ sh t.sh
+@ t.sh
+| test -t 0 </dev/null; echo $?; test -t 9; echo $?
+== s8-185: [ 1 ] ; [ 1 2 ] 2>/dev/null; echo $?; [ -a ] 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| [ 1 ] ; [ 1 2 ] 2>/dev/null; echo $?; [ -a ] 2>/dev/null; echo $?
+== s8-186: true; echo $?; false; echo $?; : ; echo $?; : a b c; echo $?
+$ sh t.sh
+@ t.sh
+| true; echo $?; false; echo $?; : ; echo $?; : a b c; echo $?

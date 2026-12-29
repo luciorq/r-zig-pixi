@@ -1,0 +1,266 @@
+# hand: cases where the reference tool (uutils) differs from POSIX.1-2024 and GNU nl, or cannot take the option (negative numbers), or where r-zig is deliberately different (pBRE is not supported: exit status 2). An unnumbered line is as wide as the number column plus the separator, as GNU and busybox print it.
+
+== unnumbered lines are as wide as the width and the separator
+$ nl -s '::' -w 3 a
+@ a
+| x
+|
+| y
+>   1::x
+>      
+>   2::y
+
+== an empty separator: unnumbered lines are as wide as the width
+$ nl -s '' -w 3 a
+@ a
+| x
+|
+| y
+>   1x
+>    
+>   2y
+
+== a separator of three bytes and -b n
+$ nl -b n -s abc -w 2 a
+@ a
+| x
+>      x
+
+== -l 2 with a long separator
+$ nl -ba -l 2 -s '::' -w 2 a
+@ a
+| x
+|
+|
+| y
+>  1::x
+>     
+>  2::
+>  3::y
+
+== a negative start, right justified
+$ nl -v -3 -b a a
+@ a
+| a
+| b
+| c
+| d
+>     -3\ta
+>     -2\tb
+>     -1\tc
+>      0\td
+
+== a negative start, zero filled
+$ nl -n rz -w 4 -v -2 -b a a
+@ a
+| a
+| b
+| c
+| d
+> -002\ta
+> -001\tb
+> 0000\tc
+> 0001\td
+
+== a negative start, left justified
+$ nl -n ln -w 4 -v -2 -b a a
+@ a
+| a
+| b
+| c
+> -2  \ta
+> -1  \tb
+> 0   \tc
+
+== a negative increment
+$ nl -i -1 -v 3 -b a a
+@ a
+| a
+| b
+| c
+| d
+>      3\ta
+>      2\tb
+>      1\tc
+>      0\td
+
+== a negative increment, -i joined
+$ nl -i-2 -v 1 -b a a
+@ a
+| a
+| b
+>      1\ta
+>     -1\tb
+
+== an increment of zero
+$ nl -i 0 -b a a
+@ a
+| a
+| b
+>      1\ta
+>      1\tb
+
+== -v given as --starting-line-number with a negative value
+$ nl --starting-line-number=-1 -b a a
+@ a
+| a
+| b
+>     -1\ta
+>      0\tb
+
+== a number that is too large for its field is not cut
+$ nl -n rn -w 2 -v -100 -b a a
+@ a
+| a
+> -100\ta
+
+== the number goes past the largest one: an error after the line
+$ nl -v 9223372036854775807 -b a a
+@ a
+| a
+| b
+> 9223372036854775807\ta
+? 1
+!
+
+== the number goes past the smallest one
+$ nl -v -9223372036854775808 -i -1 -b a a
+@ a
+| a
+| b
+> -9223372036854775808\ta
+? 1
+!
+
+== a body numbering expression is not supported
+$ nl -b 'p^a' a
+@ a
+| a
+? 2
+!
+
+== a header numbering expression is not supported
+$ nl -h pX a
+@ a
+| a
+? 2
+!
+
+== a footer numbering expression is not supported
+$ nl -f pX a
+@ a
+| a
+? 2
+!
+
+== --body-numbering=pBRE is not supported
+$ nl --body-numbering=pa a
+@ a
+| a
+? 2
+!
+
+== -d with an empty argument keeps the default delimiter
+$ nl -d '' -ha a
+@ a
+| x
+| \\:\\:\\:
+| y
+>      1\tx
+>
+>      1\ty
+
+== -w with a plus sign
+$ nl -w +3 a
+@ a
+| x
+>   1\tx
+
+== -v with a plus sign
+$ nl -v +7 a
+@ a
+| x
+>      7\tx
+
+== an empty separator: an unnumbered line is as wide as the number alone
+# hand: the reference tool pads to the width plus one; GNU pads to the width plus the length of the separator
+$ nl -s '' -ba -b t
+< a
+<
+< b
+>      1a
+>       
+>      2b
+
+== -v -2: a negative start
+$ nl -v -2
+< a
+< b
+< c
+< d
+>     -2\ta
+>     -1\tb
+>      0\tc
+>      1\td
+
+== -i -1 counts down
+$ nl -i -1 -v 3
+< a
+< b
+< c
+< d
+>      3\ta
+>      2\tb
+>      1\tc
+>      0\td
+
+== -n rz with negative numbers
+$ nl -n rz -v -3 -w 4
+< a
+< b
+< c
+< d
+< e
+> -003\ta
+> -002\tb
+> -001\tc
+> 0000\td
+> 0001\te
+
+== -n ln with negative numbers
+$ nl -n ln -v -3 -w 4
+< a
+< b
+< c
+< d
+< e
+> -3  \ta
+> -2  \tb
+> -1  \tc
+> 0   \td
+> 1   \te
+
+== -n rn with negative numbers
+$ nl -n rn -v -3 -w 4
+< a
+< b
+< c
+< d
+< e
+>   -3\ta
+>   -2\tb
+>   -1\tc
+>    0\td
+>    1\te
+
+== -b pBRE is not supported
+$ nl -b pa
+< a
+? 2
+!
+
+== -h pBRE is not supported
+$ nl -h pa
+< a
+? 2
+!

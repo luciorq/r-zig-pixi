@@ -1,0 +1,392 @@
+# reference: dash (the build host's sh); hardening round: quoting, splitting, set -e, traps, eval, redirections, here-documents, autoconf and R-package fragments
+== s4-1: ## autoconf AS_* preamble DUALCASE=1; export DUALCASE if test -n "${ZS
+$ sh t.sh
+@ t.sh
+| ## autoconf AS_* preamble
+| DUALCASE=1; export DUALCASE
+| if test -n "${ZSH_VERSION+set}" && (emulate sh) >/dev/null 2>&1
+| then :
+|   emulate sh
+|   NULLCMD=:
+|   alias -g '${1+"$@"}'='"$@"'
+|   setopt NO_GLOB_SUBST
+| else $as_nop
+|   case `(set -o) 2>/dev/null` in #(
+|   *posix*) :
+|     set -o posix ;; #(
+|   *) :
+|      ;;
+| esac
+| fi
+| as_nl='
+| '
+| export as_nl
+| as_echo='\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\'
+| as_echo=$as_echo$as_echo$as_echo$as_echo$as_echo
+| as_echo=$as_echo$as_echo$as_echo$as_echo$as_echo$as_echo
+| if (test "X`printf %s 'a'`" = Xa) 2>/dev/null; then echo printf-ok; fi
+| PATH_SEPARATOR=:
+| (PATH='/bin;/bin'; FPATH=$PATH; sh -c :) >/dev/null 2>&1 && {
+|   (PATH='/bin:/bin'; FPATH=$PATH; sh -c :) >/dev/null 2>&1 ||
+|     PATH_SEPARATOR=';'
+| }
+| echo "sep=$PATH_SEPARATOR"
+| IFS=" ""\t$as_nl"
+| as_myself=
+| case $0 in #((
+|   *[\\\\/]* ) as_myself=$0 ;;
+|   *) as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+| for as_dir in $PATH
+| do
+|   IFS=$as_save_IFS
+|   case $as_dir in #(((
+|     '') as_dir=./ ;;
+|     */) ;;
+|     *) as_dir=$as_dir/ ;;
+|   esac
+|     test -r "$as_dir$0" && as_myself=$as_dir$0 && break
+|   done
+| IFS=$as_save_IFS
+|      ;;
+| esac
+| echo "myself=[$as_myself]"
+== s4-5: as_fn_success () { as_fn_return 0; } as_fn_return () { return $1; } as
+$ sh t.sh
+@ t.sh
+| as_fn_success () { as_fn_return 0; }
+| as_fn_return () { return $1; }
+| as_fn_failure () { as_fn_return 1; }
+| as_fn_set_status () { return $1; }
+| as_fn_exit () { set +e; as_fn_set_status $1; exit $1; }
+| if as_fn_success; then :; else echo bad1; fi
+| if as_fn_failure; then echo bad2; else :; fi
+| as_fn_set_status 3; echo $?
+| as_fn_exit 4
+== s4-9: if test "x$CC" = x; then CC=gcc; fi; echo $CC; ac_cv_prog_CC=${CC}; ec
+$ sh t.sh
+@ t.sh
+| if test "x$CC" = x; then CC=gcc; fi; echo $CC; ac_cv_prog_CC=${CC}; echo "${ac_cv_prog_CC:-nope}"
+== s4-11: as_mkdir_p=false; mkdir -p x/y/z 2>/dev/null && as_mkdir_p=: ; $as_mkd
+$ sh t.sh
+@ t.sh
+| as_mkdir_p=false; mkdir -p x/y/z 2>/dev/null && as_mkdir_p=: ; $as_mkdir_p && echo mkdirp; test -d x/y/z && echo made
+== s4-15: ac_status=0; (exit $ac_status); echo $?; ac_try="echo hi >&5"; exec 5>
+$ sh t.sh
+@ t.sh
+| ac_status=0; (exit $ac_status); echo $?; ac_try="echo hi >&5"; exec 5>&1; eval "$ac_try"; exec 5>&-
+== s4-16: ac_try="(echo whoa) 2>&1"; eval "set x $ac_try"; shift; echo $@
+$ sh t.sh
+@ t.sh
+| ac_try="(echo whoa) 2>&1"; eval "set x $ac_try"; shift; echo $@
+== s4-17: ac_cv_x= ac_cv_x=`echo yes`; test "$ac_cv_x" = yes && echo got
+$ sh t.sh
+@ t.sh
+| ac_cv_x=
+| ac_cv_x=`echo yes`; test "$ac_cv_x" = yes && echo got
+== s4-19: exit_status=0 trap 'exit_status=$?' 0 (exit 5) echo done
+$ sh t.sh
+@ t.sh
+| exit_status=0
+| trap 'exit_status=$?' 0
+| (exit 5)
+| echo done
+== s4-20: case "$srcdir" in */ * | *' '*) echo bad;; *) echo good;; esac
+$ sh t.sh
+@ t.sh
+| case "$srcdir" in *\\ * | *'\t'*) echo bad;; *) echo good;; esac
+== s4-24: UNAME=`uname`; if [ "$UNAME" = "Linux" ]; then echo lin; fi; case `una
+$ sh t.sh
+~ linux -- uname answers Darwin on macOS, the case expects Linux
+@ t.sh
+| UNAME=`uname`; if [ "$UNAME" = "Linux" ]; then echo lin; fi; case `uname -s` in Linux*) echo L;; esac
+== s4-26: cat > Makevars <<'EOF' PKG_LIBS=$(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS) E
+$ sh t.sh
+@ t.sh
+| cat > Makevars <<'EOF'
+| PKG_LIBS=$(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
+| EOF
+| cat Makevars; echo "PKG_CFLAGS=-O2 -g" >> Makevars; wc -l < Makevars | tr -d ' '
+== s4-29: for f in a b; do echo "int $f;" > $f.c; done; ls *.c | wc -l | tr -d '
+$ sh t.sh
+@ t.sh
+| for f in a b; do echo "int $f;" > $f.c; done; ls *.c | wc -l | tr -d ' '; rm -f *.c; ls | wc -l | tr -d ' '
+== s4-30: rm -f src/*.o src/*.so; rm -rf autom4te.cache; echo $?
+$ sh t.sh
+@ t.sh
+| rm -f src/*.o src/*.so; rm -rf autom4te.cache; echo $?
+== s4-31: set -e; for f in a b; do echo $f; done; test -d . ; echo fin
+$ sh t.sh
+@ t.sh
+| set -e; for f in a b; do echo $f; done; test -d . ; echo fin
+== s4-32: set -e; for f in a b; do test $f = b && echo is-b; done; echo fin
+$ sh t.sh
+@ t.sh
+| set -e; for f in a b; do test $f = b && echo is-b; done; echo fin
+== s4-33: set -e; for f in a b; do test $f = a && echo is-a; done; echo fin
+$ sh t.sh
+@ t.sh
+| set -e; for f in a b; do test $f = a && echo is-a; done; echo fin
+== s4-34: if ! test -f nonexistent; then echo "no file"; exit 0; fi; echo not
+$ sh t.sh
+@ t.sh
+| if ! test -f nonexistent; then echo "no file"; exit 0; fi; echo not
+== s4-35: CFLAGS="-O2 -I/a"; CPPFLAGS="$CPPFLAGS -I/b"; echo "[$CPPFLAGS]"; for 
+$ sh t.sh
+@ t.sh
+| CFLAGS="-O2 -I/a"; CPPFLAGS="$CPPFLAGS -I/b"; echo "[$CPPFLAGS]"; for flag in $CFLAGS; do echo "f:$flag"; done
+== s4-36: echo "#include <stdio.h> int main(void) { printf(/"hi//n/"); return 0;
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo "#include <stdio.h>
+| int main(void) { printf(\\"hi\\\\n\\"); return 0; }" > t.c; cat t.c
+== s4-37: test -n "$R_ARCH" || echo noarch; test "$#" = 0 && echo noargs
+$ sh t.sh
+@ t.sh
+| test -n "$R_ARCH" || echo noarch; test "$#" = 0 && echo noargs
+== s4-38: while test $# -gt 0; do echo "$1"; shift; done; set -- a b; while test
+$ sh t.sh
+@ t.sh
+| while test $# -gt 0; do echo "$1"; shift; done; set -- a b; while test $# -gt 0; do echo "$1"; shift; done
+== s4-39: (cd /tmp && pwd); (cd / && ls -d tmp); echo ok
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| (cd /tmp && pwd); (cd / && ls -d tmp); echo ok
+== s4-41: VERSION=`echo "1.2.3" | cut -d. -f1,2`; echo $VERSION; MAJOR=`echo $VE
+$ sh t.sh
+@ t.sh
+| VERSION=`echo "1.2.3" | cut -d. -f1,2`; echo $VERSION; MAJOR=`echo $VERSION | cut -d. -f1`; echo $MAJOR
+== s4-42: echo "R_ARCH=$R_ARCH" ; ARCH=`uname -m`; test -n "$ARCH" && echo arch-
+$ sh t.sh
+@ t.sh
+| echo "R_ARCH=$R_ARCH" ; ARCH=`uname -m`; test -n "$ARCH" && echo arch-ok
+== s4-43: if [ "`uname -s`" = "Darwin" ]; then echo mac; else echo notmac; fi
+$ sh t.sh
+~ linux -- uname answers Darwin on macOS, the case expects Linux
+@ t.sh
+| if [ "`uname -s`" = "Darwin" ]; then echo mac; else echo notmac; fi
+== s4-44: case "`uname`" in Darwin*) OS=mac ;; Linux*) OS=linux ;; MINGW*|CYGWIN
+$ sh t.sh
+~ linux -- uname answers Darwin on macOS, the case expects Linux
+@ t.sh
+| case "`uname`" in
+|   Darwin*) OS=mac ;;
+|   Linux*)  OS=linux ;;
+|   MINGW*|CYGWIN*) OS=win ;;
+|   *) OS=other ;;
+| esac
+| echo $OS
+== s4-45: ## makefile recipe style set -e; for f in a b; do echo $f; done
+$ sh t.sh
+@ t.sh
+| ## makefile recipe style
+| set -e; for f in a b; do echo $f; done
+== s4-46: cd /tmp && echo "$PWD" > /dev/null && for f in x y; do echo $f; done; 
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| cd /tmp && echo "$PWD" > /dev/null && for f in x y; do echo $f; done; echo done
+== s4-47: @echo hi 2>/dev/null; echo ok
+$ sh t.sh
+@ t.sh
+| @echo hi 2>/dev/null; echo ok
+== s4-48: if test -f Makevars; then echo yes; else echo no; fi; for f in a.c b.c
+$ sh t.sh
+@ t.sh
+| if test -f Makevars; then echo yes; else echo no; fi; for f in a.c b.c; do echo ${f%.c}.o; done
+== s4-49: for f in a.c b.c; do echo ${f%.c}.o; done | tr '/n' ' '; echo
+$ sh t.sh
+@ t.sh
+| for f in a.c b.c; do echo ${f%.c}.o; done | tr '\\n' ' '; echo
+== s4-50: OBJECTS="a.o b.o"; echo "$OBJECTS" | tr ' ' '/n' | sort -r | tr '/n' '
+$ sh t.sh
+@ t.sh
+| OBJECTS="a.o b.o"; echo "$OBJECTS" | tr ' ' '\\n' | sort -r | tr '\\n' ' '
+== s4-51: echo $(printf '%s ' a b c) end
+$ sh t.sh
+@ t.sh
+| echo $(printf '%s ' a b c) end
+== s4-52: test -f a || { echo "need a"; exit 1; }; echo no
+$ sh t.sh
+@ t.sh
+| test -f a || { echo "need a"; exit 1; }; echo no
+== s4-53: (set -e; false; echo no) ; echo $?; (set -e; true; echo yes); echo $?
+$ sh t.sh
+@ t.sh
+| (set -e; false; echo no) ; echo $?; (set -e; true; echo yes); echo $?
+== s4-54: exec 3>&1; x=$( { echo to-out; echo to-3 >&3; } ); exec 3>&-; echo "x=
+$ sh t.sh
+@ t.sh
+| exec 3>&1; x=$( { echo to-out; echo to-3 >&3; } ); exec 3>&-; echo "x=$x"
+== s4-55: out=$( (echo a; echo b >&2) 2>&1 ); echo "$out"
+$ sh t.sh
+@ t.sh
+| out=$( (echo a; echo b >&2) 2>&1 ); echo "$out"
+== s4-56: out=`echo a; echo b`; echo "$out"; out=`printf 'a/n/n/n'`; echo "[$out
+$ sh t.sh
+@ t.sh
+| out=`echo a; echo b`; echo "$out"; out=`printf 'a\\n\\n\\n'`; echo "[$out]"
+== s4-58: x=`echo "a//b"`; echo "$x"; y=`echo 'a/b'`; echo "$y"; z=`echo "/$HOME
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| x=`echo "a\\\\b"`; echo "$x"; y=`echo 'a\\b'`; echo "$y"; z=`echo "\\$HOME" | head -c 0`; echo done
+== s4-59: x=`echo /`echo nested/``; echo $x; y=`echo "/`echo q/`"`; echo $y
+$ sh t.sh
+@ t.sh
+| x=`echo \\`echo nested\\``; echo $x; y=`echo "\\`echo q\\`"`; echo $y
+== s4-60: echo `echo a b`; echo "`echo a b`"; echo `echo "a b"`
+$ sh t.sh
+@ t.sh
+| echo `echo a   b`; echo "`echo a   b`"; echo `echo "a   b"`
+== s4-61: v=`false`; echo $?; v=`exit 3`; echo $?; v=$(exit 4); echo $?; echo $(
+$ sh t.sh
+@ t.sh
+| v=`false`; echo $?; v=`exit 3`; echo $?; v=$(exit 4); echo $?; echo $(exit 5) $?
+== s4-62: f() { echo out; return 2; }; v=$(f); echo "$v $?"
+$ sh t.sh
+@ t.sh
+| f() { echo out; return 2; }; v=$(f); echo "$v $?"
+== s4-63: x=$(f() { echo in-sub; }; f); echo $x; f 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| x=$(f() { echo in-sub; }; f); echo $x; f 2>/dev/null; echo $?
+== s4-64: x=1; y=$(x=2; echo $x); echo $x $y
+$ sh t.sh
+@ t.sh
+| x=1; y=$(x=2; echo $x); echo $x $y
+== s4-65: y=$(cd /; pwd); echo $y; pwd | head -c 0
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| y=$(cd /; pwd); echo $y; pwd | head -c 0
+== s4-66: echo $(( $(echo 1) + $(echo 2) ))
+$ sh t.sh
+@ t.sh
+| echo $(( $(echo 1) + $(echo 2) ))
+== s4-69: cat <<"EOF" $(echo no) ${HOME} // /$ EOF
+$ sh t.sh
+@ t.sh
+| cat <<"EOF"
+| $(echo no) ${HOME} \\\\ \\$
+| EOF
+== s4-70: cat <</EOF $(echo no) ${HOME} // /$ EOF
+$ sh t.sh
+@ t.sh
+| cat <<\\EOF
+| $(echo no) ${HOME} \\\\ \\$
+| EOF
+== s4-71: cat <<E"O"F $HOME EOF
+$ sh t.sh
+@ t.sh
+| cat <<E"O"F
+| $HOME
+| EOF
+== s4-72: cat <<EOF a EOF EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| a
+|  EOF
+| EOF
+== s4-73: cat <<EOF EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| 
+| EOF
+== s4-74: cat <<EOF EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| EOF
+== s4-75: cat <<EOF | tr a-z A-Z piped EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF | tr a-z A-Z
+| piped
+| EOF
+== s4-76: cat <<EOF >out; cat out to file EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF >out; cat out
+| to file
+| EOF
+== s4-77: { cat; cat; } <<EOF once EOF
+$ sh t.sh
+@ t.sh
+| { cat; cat; } <<EOF
+| once
+| EOF
+== s4-78: while read l; do echo "[$l]"; done <<EOF a b c EOF
+$ sh t.sh
+@ t.sh
+| while read l; do echo "[$l]"; done <<EOF
+| a b
+|   c
+| EOF
+== s4-79: i=0; while [ $i -lt 2 ]; do i=$((i+1)); cat <<EOF iteration $i EOF don
+$ sh t.sh
+@ t.sh
+| i=0; while [ $i -lt 2 ]; do i=$((i+1)); cat <<EOF
+| iteration $i
+| EOF
+| done
+== s4-80: cat <<EOF; echo after heredoc EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF; echo after
+| heredoc
+| EOF
+== s4-81: cat 3<<EOF <&3 fd3 EOF
+$ sh t.sh
+@ t.sh
+| cat 3<<EOF <&3
+| fd3
+| EOF
+== s4-82: x=$(cat <<'EOF' $no EOF ); echo "$x"
+$ sh t.sh
+@ t.sh
+| x=$(cat <<'EOF'
+| $no
+| EOF
+| ); echo "$x"
+== s4-83: cat <<EOF $(cat <<INNER nested INNER ) EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| $(cat <<INNER
+| nested
+| INNER
+| )
+| EOF
+== s4-84: echo a; cat <<EOF x EOF echo b
+$ sh t.sh
+@ t.sh
+| echo a; cat <<EOF
+| x
+| EOF
+| echo b
+== s4-85: if true; then cat <<EOF in if EOF fi
+$ sh t.sh
+@ t.sh
+| if true; then cat <<EOF
+| in if
+| EOF
+| fi
+== s4-86: f() { cat <<-EOF indented $1 EOF } f z
+$ sh t.sh
+@ t.sh
+| f() {
+|   cat <<-EOF
+| \tindented $1
+| \tEOF
+| }
+| f z
+== s4-87: cat <<EOF no trailing newline at eof EOF
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| no trailing newline at eof
+| EOF

@@ -1,0 +1,186 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# function definitions in bash's forms (bash 5.3 is the reference; every case also runs under the name sh)
+
+== func: function NAME { }
+$ bash t.sh
+@ t.sh
+| function f { echo f; }
+| f
+| function g {
+|   echo g1
+|   echo g2
+| }
+| g
+> f
+> g1
+> g2
+
+== func: function NAME () { }
+$ bash t.sh
+@ t.sh
+| function f () { echo f; }
+| function g() { echo g $1; }
+| f; g x
+> f
+> g x
+
+== func: the body may be any compound command
+$ bash t.sh
+@ t.sh
+| function a ( echo sub )
+| function b { echo grp; }
+| function c if true; then echo if; fi
+| function d while false; do :; done
+| function e for i in 1 2; do echo $i; done
+| function g [[ -n x ]]
+| function h (( 1 + 1 ))
+| function i case x in x) echo case;; esac
+| a; b; c; d; e; g; echo $?; h; echo $?; i
+> sub
+> grp
+> if
+> 1
+> 2
+> 0
+> 0
+> case
+
+== func: redirections after the body
+$ bash t.sh
+@ t.sh
+| function f { echo out; echo err >&2; } > o 2>&1
+| f
+| cat o
+| function g { cat; } < in
+| echo input > in
+| g
+> out
+> err
+> input
+
+== func: names with - . : and other characters bash allows
+$ bash t.sh
+@ t.sh
+| foo-bar() { echo dash; }
+| a.b() { echo dot; }
+| a:b() { echo colon; }
+| 1x() { echo digit; }
+| a@b() { echo at; }
+| a+b() { echo plus; }
+| function x-y { echo xy; }
+| function p.q () { echo pq; }
+| foo-bar; a.b; a:b; 1x; a@b; a+b; x-y; p.q
+> dash
+> dot
+> colon
+> digit
+> at
+> plus
+> xy
+> pq
+
+== func: calls with arguments, return and local
+$ bash t.sh
+@ t.sh
+| function add { echo $(( $1 + $2 )); }
+| add 2 3
+| function r { return 7; }
+| r; echo $?
+| function l { local v=in; echo $v; }
+| v=out; l; echo $v
+| function n { echo $# "$@"; }
+| n a 'b c'
+> 5
+> 7
+> in
+> out
+> 2 a b c
+
+== func: function and name() are the same thing
+$ bash t.sh
+@ t.sh
+| f() { echo one; }
+| f
+| function f { echo two; }
+| f
+| unset -f f
+| f 2>/dev/null; echo $?
+> one
+> two
+> 127
+
+== func: recursion and mutual calls
+$ bash t.sh
+@ t.sh
+| function fact { if (( $1 <= 1 )); then echo 1; else echo $(( $1 * $(fact $(( $1 - 1 )) ) )); fi; }
+| fact 5
+| function even { (( $1 == 0 )) && return 0; odd $(( $1 - 1 )); }
+| function odd { (( $1 == 0 )) && return 1; even $(( $1 - 1 )); }
+| even 4; echo $?; even 3; echo $?
+> 120
+> 0
+> 1
+
+== func: a definition is a command with status 0
+$ bash t.sh
+@ t.sh
+| false; function f { :; }; echo $?
+| f() { :; }; echo $?
+| function f { false; }; f; echo $?
+> 0
+> 0
+> 1
+
+== func: definitions inside functions, subshells and other commands
+$ bash t.sh
+@ t.sh
+| function outer { function inner { echo inner; }; }
+| outer; inner
+| ( function sub { echo sub; }; sub ); sub 2>/dev/null; echo $?
+| if true; then function c { echo c; }; fi; c
+| { function d { echo d; }; }; d
+> inner
+> sub
+> 127
+> c
+> d
+
+== func: function on several lines and with newlines before the body
+$ bash t.sh
+@ t.sh
+| function f
+| {
+|   echo f
+| }
+| f
+| g()
+| {
+|   echo g
+| }
+| g
+| function h ()
+| { echo h; }
+| h
+> f
+> g
+> h
+
+== func: errors
+$ bash t.sh
+@ t.sh
+| bash -c 'function { echo a; }' 2>/dev/null; echo $?
+| bash -c 'function f' 2>/dev/null; echo $?
+| bash -c 'function f echo hi' 2>/dev/null; echo $?
+| bash -c 'function f() ' 2>/dev/null; echo $?
+| bash -c 'function if { :; }' 2>/dev/null; echo $?
+| bash -c 'f( ) { :; }; f' 2>/dev/null; echo $?
+| bash -c 'f=1() { :; }' 2>/dev/null; echo $?
+| bash -c 'function f { echo a; } extra' 2>/dev/null; echo $?
+> 2
+> 2
+> 2
+> 2
+> 0
+> 0
+> 2
+> 2

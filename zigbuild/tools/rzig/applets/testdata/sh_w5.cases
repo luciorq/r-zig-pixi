@@ -1,0 +1,1452 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== s5-1: x=$(echo "a'b"); echo "$x"; y=$(echo 'a"b'); echo "$y"; z="$(echo "it'
+$ sh t.sh
+@ t.sh
+| x=$(echo "a'b"); echo "$x"; y=$(echo 'a"b'); echo "$y"; z="$(echo "it's")"; echo "$z"
+> a'b
+> a"b
+> it's
+
+== s5-2: echo "$(echo '"')"; echo "$(echo "/"")"; echo "$(echo /")"
+$ sh t.sh
+@ t.sh
+| echo "$(echo '"')"; echo "$(echo "\\"")"; echo "$(echo \\")"
+> "
+> "
+> "
+
+== s5-3: echo "$(case a in (a) echo "x)";; esac)"
+$ sh t.sh
+@ t.sh
+| echo "$(case a in (a) echo "x)";; esac)"
+> x)
+
+== s5-4: echo "${x:-$(echo "a b")}" ${x:-$(echo a b)}
+$ sh t.sh
+@ t.sh
+| echo "${x:-$(echo "a b")}" ${x:-$(echo a b)}
+> a b a b
+
+== s5-5: echo "a`echo b`c" 'a`echo b`c' "a/`echo b/`c"
+$ sh t.sh
+@ t.sh
+| echo "a`echo b`c" 'a`echo b`c' "a\\`echo b\\`c"
+> abc a`echo b`c a`echo b`c
+
+== s5-6: echo `echo 'a b'`; echo `echo "a/"b"`; echo "`echo "a/"b"`"
+$ sh t.sh
+@ t.sh
+| echo `echo 'a b'`; echo `echo "a\\"b"`; echo "`echo "a\\"b"`"
+? 2
+!
+
+== s5-7: echo `echo //$HOME` | head -c 0; x=5; echo `echo /$x`; echo `echo ////
+$ sh t.sh
+@ t.sh
+| echo `echo \\\\$HOME` | head -c 0; x=5; echo `echo \\$x`; echo `echo \\\\\\\\`; echo "`echo \\\\\\\\`"
+> 5
+> \\
+> \\
+
+== s5-8: echo $(echo //); echo "$(echo //)"; echo $(echo '//'); echo "$(echo '/
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh
+@ t.sh
+| echo $(echo \\\\); echo "$(echo \\\\)"; echo $(echo '\\\\'); echo "$(echo '\\\\')"
+> \\
+> \\
+> \\
+> \\
+
+== s5-9: echo "$(echo /$x)"; echo "$(echo /`echo no/`)"
+$ sh t.sh
+@ t.sh
+| echo "$(echo \\$x)"; echo "$(echo \\`echo no\\`)"
+> $x
+> `echo no`
+
+== s5-10: x=a; echo "${x}b" "${x:-q}b" "$x"'b'"$x"; echo ${x}${x}; echo "${x}"x
+$ sh t.sh
+@ t.sh
+| x=a; echo "${x}b" "${x:-q}b" "$x"'b'"$x"; echo ${x}${x}; echo "${x}"x
+> ab ab aba
+> aa
+> ax
+
+== s5-11: echo "a""b"'c'd; echo ""; echo ''; echo "" ''; echo a "" b
+$ sh t.sh
+@ t.sh
+| echo "a""b"'c'd; echo ""; echo ''; echo "" ''; echo a "" b
+> abcd
+>
+>
+>  
+> a  b
+
+== s5-12: x=; echo "[$x]" [$x] ["$x"]; echo $x$x; set -- $x; echo $#; set -- "$x
+$ sh t.sh
+@ t.sh
+| x=; echo "[$x]" [$x] ["$x"]; echo $x$x; set -- $x; echo $#; set -- "$x"; echo $#
+> [] [] []
+>
+> 0
+> 1
+
+== s5-14: x='a*'; touch ab; echo $x; echo "$x"; echo ${x}; IFS=; echo $x
+$ sh t.sh
+@ t.sh
+| x='a*'; touch ab; echo $x; echo "$x"; echo ${x}; IFS=; echo $x
+> ab
+> a*
+> ab
+> ab
+
+== s5-15: x='a b'; case $x in 'a b') echo q;; esac; case $x in a/ b) echo bs;; e
+$ sh t.sh
+@ t.sh
+| x='a b'; case $x in 'a b') echo q;; esac; case $x in a\\ b) echo bs;; esac; case "$x" in a" "b) echo mix;; esac
+> q
+> bs
+> mix
+
+== s5-16: x=ab; case $x in a${y}b) echo e;; esac; y='*'; case $x in a$y) echo st
+$ sh t.sh
+@ t.sh
+| x=ab; case $x in a${y}b) echo e;; esac; y='*'; case $x in a$y) echo star;; esac; case 'a*' in a"$y") echo lit;; esac
+> e
+> star
+> lit
+
+== s5-17: case ab in a|b) echo no;; ab|c) echo alt;; esac; case "" in "") echo e
+$ sh t.sh
+@ t.sh
+| case ab in a|b) echo no;; ab|c) echo alt;; esac; case "" in "") echo e;; esac; case x in 'x'|"y") echo qq;; esac
+> alt
+> e
+> qq
+
+== s5-18: case a in [[:alpha:]]) echo alpha;; esac; case 5 in [[:digit:]]) echo 
+$ sh t.sh
+@ t.sh
+| case a in [[:alpha:]]) echo alpha;; esac; case 5 in [[:digit:]]) echo digit;; esac; case - in [a\\-z]) echo dash;; esac
+> alpha
+> digit
+> dash
+
+== s5-19: case a.b in *.*) echo dot;; esac; case .a in .*) echo hidden;; esac; c
+$ sh t.sh
+@ t.sh
+| case a.b in *.*) echo dot;; esac; case .a in .*) echo hidden;; esac; case a/b in a?b) echo slash;; esac; case a/b in a*) echo sl2;; esac
+> dot
+> hidden
+> slash
+> sl2
+
+== s5-21: case x in x) ;; esac; echo $?; case x in esac) echo no;; esac 2>&1 | h
+$ sh t.sh
+@ t.sh
+| case x in x) ;; esac; echo $?; case x in esac) echo no;; esac 2>&1 | head -c 0
+? 2
+!
+
+== s5-22: case in in in) echo kw;; esac
+$ sh t.sh
+@ t.sh
+| case in in in) echo kw;; esac
+> kw
+
+== s5-23: for in in a b; do echo $in; done; for do in x; do echo $do; done
+$ sh t.sh
+@ t.sh
+| for in in a b; do echo $in; done; for do in x; do echo $do; done
+> a
+> b
+> x
+
+== s5-24: if=1; echo $if; then=2; echo $then; echo if then fi
+$ sh t.sh
+@ t.sh
+| if=1; echo $if; then=2; echo $then; echo if then fi
+> 1
+> 2
+> if then fi
+
+== s5-25: echo { } ; echo {a,b}; echo a{b; echo }; { echo grp; }
+$ sh t.sh
+@ t.sh
+| echo { } ; echo {a,b}; echo a{b; echo }; { echo grp; }
+> { }
+> {a,b}
+> a{b
+> }
+> grp
+
+== s5-26: echo a;echo b;;
+$ sh t.sh
+@ t.sh
+| echo a;echo b;;
+? 2
+!
+
+== s5-27: echo a && echo b || echo c
+$ sh t.sh
+@ t.sh
+| echo a &&
+| echo b ||
+| echo c
+> a
+> b
+
+== s5-28: echo a | cat
+$ sh t.sh
+@ t.sh
+| echo a |
+| cat
+> a
+
+== s5-30: { echo a echo b }
+$ sh t.sh
+@ t.sh
+| { echo a
+| echo b
+| }
+> a
+> b
+
+== s5-31: ( echo a echo b )
+$ sh t.sh
+@ t.sh
+| ( echo a
+| echo b )
+> a
+> b
+
+== s5-32: if true then echo t fi
+$ sh t.sh
+@ t.sh
+| if true
+| then
+| echo t
+| fi
+> t
+
+== s5-33: if true; then echo a; fi; if false; then echo b; elif true; then echo 
+$ sh t.sh
+@ t.sh
+| if true; then echo a; fi; if false; then echo b; elif true; then echo c; fi
+> a
+> c
+
+== s5-34: while true; do echo w; break; done; until false; do echo u; break; don
+$ sh t.sh
+@ t.sh
+| while true; do echo w; break; done; until false; do echo u; break; done
+> w
+> u
+
+== s5-35: for i in 1 2 3; do echo $i; done; for i in 1 2 3 do echo $i done
+$ sh t.sh
+@ t.sh
+| for i in 1 2 3; do echo $i; done; for i in 1 2 3
+| do echo $i
+| done
+> 1
+> 2
+> 3
+> 1
+> 2
+> 3
+
+== s5-36: f() { echo a; }; f; f() { echo b } f
+$ sh t.sh
+@ t.sh
+| f() { echo a; }; f; f()
+| {
+|   echo b
+| }
+| f
+> a
+> b
+
+== s5-37: f()(echo sub); f; f(){ echo c; }; f
+$ sh t.sh
+@ t.sh
+| f()(echo sub); f; f(){ echo c; }; f
+> sub
+> c
+
+== s5-38: ! true; echo $?; ! ! true; echo $?; ! { true; }; echo $?; ! (false); e
+$ sh t.sh
+@ t.sh
+| ! true; echo $?; ! ! true; echo $?; ! { true; }; echo $?; ! (false); echo $?
+? 2
+!
+
+== s5-39: ! echo a | cat; echo $?
+$ sh t.sh
+@ t.sh
+| ! echo a | cat; echo $?
+> a
+> 1
+
+== s5-40: echo a; # comment # comment only echo b #c
+$ sh t.sh
+@ t.sh
+| echo a; # comment
+| # comment only
+| echo b #c
+> a
+> b
+
+== s5-41: echo 'unterminated
+$ sh t.sh
+@ t.sh
+| echo 'unterminated
+? 2
+!
+
+== s5-42: echo "unterminated
+$ sh t.sh
+@ t.sh
+| echo "unterminated
+? 2
+!
+
+== s5-43: echo $(echo a
+$ sh t.sh
+@ t.sh
+| echo $(echo a
+? 2
+!
+
+== s5-44: echo `echo a
+$ sh t.sh
+@ t.sh
+| echo `echo a
+? 2
+!
+
+== s5-45: if true; then echo a
+$ sh t.sh
+@ t.sh
+| if true; then echo a
+? 2
+!
+
+== s5-46: echo a; }
+$ sh t.sh
+@ t.sh
+| echo a; }
+? 2
+!
+
+== s5-47: echo a; )
+$ sh t.sh
+@ t.sh
+| echo a; )
+? 2
+!
+
+== s5-48: fi
+$ sh t.sh
+@ t.sh
+| fi
+? 2
+!
+
+== s5-49: echo a ;; echo b
+$ sh t.sh
+@ t.sh
+| echo a ;; echo b
+? 2
+!
+
+== s5-50: (echo a
+$ sh t.sh
+@ t.sh
+| (echo a
+? 2
+!
+
+== s5-51: echo ${x
+$ sh t.sh
+@ t.sh
+| echo ${x
+? 2
+!
+
+== s5-52: echo $((1+
+$ sh t.sh
+@ t.sh
+| echo $((1+
+? 2
+!
+
+== s5-53: echo $(( 1 + ))
+$ sh t.sh
+@ t.sh
+| echo $(( 1 + ))
+? 2
+!
+
+== s5-54: echo a >
+$ sh t.sh
+@ t.sh
+| echo a >
+? 2
+!
+
+== s5-55: echo a | | cat
+$ sh t.sh
+@ t.sh
+| echo a | | cat
+? 2
+!
+
+== s5-56: || echo a
+$ sh t.sh
+@ t.sh
+| || echo a
+? 2
+!
+
+== s5-59: echo a <<
+$ sh t.sh
+@ t.sh
+| echo a <<
+? 2
+!
+
+== s5-60: cat <<EOF unterminated heredoc
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| unterminated heredoc
+> unterminated heredoc
+
+== s5-61: for i in a b; echo $i; done
+$ sh t.sh
+@ t.sh
+| for i in a b; echo $i; done
+? 2
+!
+
+== s5-62: for 1x in a; do :; done
+$ sh t.sh
+@ t.sh
+| for 1x in a; do :; done
+? 2
+!
+
+== s5-63: f() { echo a;
+$ sh t.sh
+@ t.sh
+| f() { echo a;
+? 2
+!
+
+== s5-64: 1f() { :; }; echo ok
+$ bash t.sh
+@ t.sh
+| 1f() { :; }; echo ok
+> ok
+
+== s5-65: case x in x) echo a
+$ sh t.sh
+@ t.sh
+| case x in x) echo a
+? 2
+!
+
+== s5-66: case x in x echo a;; esac
+$ sh t.sh
+@ t.sh
+| case x in x echo a;; esac
+? 2
+!
+
+== s5-67: x=1 y=2 echo $x; echo "$x$y"
+$ sh t.sh
+@ t.sh
+| x=1 y=2 echo $x; echo "$x$y"
+>
+>
+
+== s5-68: x=1 echo $x; echo "[$x]"
+$ sh t.sh
+@ t.sh
+| x=1 echo $x; echo "[$x]"
+>
+> []
+
+== s5-70: FOO=1 BAR=2 sh -c 'echo $FOO $BAR'; echo "[$FOO]"
+$ sh t.sh
+@ t.sh
+| FOO=1 BAR=2 sh -c 'echo $FOO $BAR'; echo "[$FOO]"
+> 1 2
+> []
+
+== s5-71: FOO=1; export FOO; FOO=2 sh -c 'echo $FOO'; sh -c 'echo $FOO'
+$ sh t.sh
+@ t.sh
+| FOO=1; export FOO; FOO=2 sh -c 'echo $FOO'; sh -c 'echo $FOO'
+> 2
+> 1
+
+== s5-72: export X; echo ${X-unset}; export X=; echo ${X-unset}; sh -c 'echo "[$
+$ sh t.sh
+@ t.sh
+| export X; echo ${X-unset}; export X=; echo ${X-unset}; sh -c 'echo "[${X-unset}]"'
+> unset
+>
+> []
+
+== s5-74: readonly A=1; readonly A; echo $A; A=2 2>/dev/null; echo "[$A]"; unset
+$ sh t.sh
+@ t.sh
+| readonly A=1; readonly A; echo $A; A=2 2>/dev/null; echo "[$A]"; unset A 2>/dev/null; echo "[$A]"
+> 1
+? 2
+
+== s5-75: readonly A=1; (A=2) 2>/dev/null; echo $?; sh -c 'A=1; readonly A; A=2;
+$ sh t.sh
+@ t.sh
+| readonly A=1; (A=2) 2>/dev/null; echo $?; sh -c 'A=1; readonly A; A=2; echo no' 2>/dev/null; echo $?
+> 2
+> 2
+
+== s5-76: readonly A; echo "[${A-u}]"; A=5 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| readonly A; echo "[${A-u}]"; A=5 2>/dev/null; echo $?
+> [u]
+? 2
+
+== s5-77: set -- 1 2; readonly 1 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| set -- 1 2; readonly 1 2>/dev/null; echo $?
+? 2
+
+== s5-78: export 1x=3 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| export 1x=3 2>/dev/null; echo $?
+? 2
+
+== s5-79: x=1; export x; y=$x; export y; sh -c 'echo $x$y'
+$ sh t.sh
+@ t.sh
+| x=1; export x; y=$x; export y; sh -c 'echo $x$y'
+> 11
+
+== s5-83: PATH=/nonexistent:$PATH; echo ok
+$ sh t.sh
+@ t.sh
+| PATH=/nonexistent:$PATH; echo ok
+> ok
+
+== s5-84: IFS=,; set -- a,b,c; echo "$*"; echo $*; IFS=; echo "$*"; unset IFS; e
+$ sh t.sh
+@ t.sh
+| IFS=,; set -- a,b,c; echo "$*"; echo $*; IFS=; echo "$*"; unset IFS; echo "$*"
+> a,b,c
+> a b c
+> a,b,c
+> a,b,c
+
+== s5-85: IFS=,; x=a,b,,c,; set -- $x; echo $#; IFS=" "; set -- $x; echo $#
+$ sh t.sh
+@ t.sh
+| IFS=,; x=a,b,,c,; set -- $x; echo $#; IFS=" "; set -- $x; echo $#
+> 4
+> 1
+
+== s5-86: IFS=" ,"; x="a , b"; set -- $x; echo $#; for i; do echo "<$i>"; done
+$ sh t.sh
+@ t.sh
+| IFS=" ,"; x="a , b"; set -- $x; echo $#; for i; do echo "<$i>"; done
+> 2
+> <a>
+> <b>
+
+== s5-87: IFS=x; x=axbxxc; for i in $x; do echo "<$i>"; done; echo "$x"
+$ sh t.sh
+@ t.sh
+| IFS=x; x=axbxxc; for i in $x; do echo "<$i>"; done; echo "$x"
+> <a>
+> <b>
+> <>
+> <c>
+> axbxxc
+
+== s5-88: IFS=' '; x="a b"; set -- $x; echo $#
+$ sh t.sh
+@ t.sh
+| IFS='
+| '; x="a
+| b"; set -- $x; echo $#
+> 2
+
+== s5-89: x=a:b; IFS=:; set -- $x; echo $2; IFS=; set -- $x; echo $#; unset IFS
+$ sh t.sh
+@ t.sh
+| x=a:b; IFS=:; set -- $x; echo $2; IFS=; set -- $x; echo $#; unset IFS
+> b
+> 1
+
+== s5-90: IFS=:; read a b c <<EOF 1:2:3:4 EOF echo "$a|$b|$c"
+$ sh t.sh
+@ t.sh
+| IFS=:; read a b c <<EOF
+| 1:2:3:4
+| EOF
+| echo "$a|$b|$c"
+> 1|2|3:4
+
+== s5-91: IFS=':'; for d in $PATH; do :; done; echo ok; IFS=; echo "$@" | head -
+$ sh t.sh
+@ t.sh
+| IFS=':'; for d in $PATH; do :; done; echo ok; IFS=; echo "$@" | head -c 0; echo ok
+> ok
+> ok
+
+== s5-92: x=$(printf 'a b/nc d'); for w in $x; do echo "<$w>"; done
+$ sh t.sh
+@ t.sh
+| x=$(printf 'a b\\nc d'); for w in $x; do echo "<$w>"; done
+> <a>
+> <b>
+> <c>
+> <d>
+
+== s5-93: for w in $(printf 'a/nb/n/n'); do echo "<$w>"; done
+$ sh t.sh
+@ t.sh
+| for w in $(printf 'a\\nb\\n\\n'); do echo "<$w>"; done
+> <a>
+> <b>
+
+== s5-95: set -- a b; echo "x${*}y" "x${@}y"; echo "[$@]"; echo "$@$@"; echo "$@
+$ sh t.sh
+@ t.sh
+| set -- a b; echo "x${*}y" "x${@}y"; echo "[$@]"; echo "$@$@"; echo "$@""$@"
+> xa by xa by
+> [a b]
+> a ba b
+> a ba b
+
+== s5-96: f() { echo "$#:$*"; }; set -- a "b c"; f "$@"; f $@; f "$*"; f $*; f "
+$ sh t.sh
+@ t.sh
+| f() { echo "$#:$*"; }; set -- a "b c"; f "$@"; f $@; f "$*"; f $*; f "$@" "$@"; f "x$@"
+> 2:a b c
+> 3:a b c
+> 1:a b c
+> 3:a b c
+> 4:a b c a b c
+> 2:xa b c
+
+== s5-97: f() { for x; do echo "<$x>"; done; }; f a "" b; f ""; f "" ""
+$ sh t.sh
+@ t.sh
+| f() { for x; do echo "<$x>"; done; }; f a "" b; f ""; f "" ""
+> <a>
+> <>
+> <b>
+> <>
+> <>
+> <>
+
+== s5-98: set -- a b c; shift 2; echo "$@"; set -- $(echo x y z); echo $#; set -
+$ sh t.sh
+@ t.sh
+| set -- a b c; shift 2; echo "$@"; set -- $(echo x y z); echo $#; set -- "$@" w; echo "$@"
+> c
+> 3
+> x y z w
+
+== s5-99: set -- -- a; echo $#; set -- -- ; echo $#; set --; echo $#; set -- -x;
+$ sh t.sh
+@ t.sh
+| set -- -- a; echo $#; set -- -- ; echo $#; set --; echo $#; set -- -x; echo $# $1
+> 2
+> 1
+> 0
+> 1 -x
+
+== s5-100: set -f -- a; echo $# $-; set +f; echo $-
+$ sh t.sh
+@ t.sh
+| set -f -- a; echo $# $-; set +f; echo $-
+> 1 f
+>
+
+== s5-101: set a b c; shift; echo $@; echo ${1} ${2} ${3-none}
+$ sh t.sh
+@ t.sh
+| set a b c; shift; echo $@; echo ${1} ${2} ${3-none}
+> b c
+> b c none
+
+== s5-102: echo $((1+1)); echo $(( 3 * (2 + 1) )); echo $((10 % 3)); echo $((2 <<
+$ sh t.sh
+@ t.sh
+| echo $((1+1)); echo $(( 3 * (2 + 1) )); echo $((10 % 3)); echo $((2 << 4 >> 2)); echo $((1 || 0 && 0)); echo $((0 || 1 && 1))
+> 2
+> 9
+> 1
+> 8
+> 1
+> 1
+
+== s5-103: x=5; echo $((x * x)) $((x - 10)) $(( -x )) $((x--1)) $(( x ? 10 : 20 )
+$ sh t.sh
+@ t.sh
+| x=5; echo $((x * x)) $((x - 10)) $(( -x )) $((x--1)) $(( x ? 10 : 20 ))
+> 25 -5 -5 6 10
+
+== s5-104: echo $((0x1F)) $((0X1f)) $((017)) $((08)) 2>&1
+$ sh t.sh
+@ t.sh
+| echo $((0x1F)) $((0X1f)) $((017)) $((08)) 2>&1
+? 2
+!
+
+== s5-105: echo $(( )) 2>&1; echo $(()) 2>&1
+$ bash t.sh
+@ t.sh
+| echo $((  )) 2>&1; echo $(()) 2>&1
+> 0
+> 0
+
+== s5-106: x=; echo $((x+1)); y=" 7 "; echo $((y+1)); z=abc; echo $((z+1)) 2>&1
+$ sh t.sh
+@ t.sh
+| x=; echo $((x+1)); y=" 7 "; echo $((y+1)); z=abc; echo $((z+1)) 2>&1
+> 1
+> 8
+? 2
+!
+
+== s5-107: x=1+2; echo $((x)); y='3*3'; echo $((y)) 2>&1
+$ sh t.sh
+@ t.sh
+| x=1+2; echo $((x)); y='3*3'; echo $((y)) 2>&1
+? 2
+!
+
+== s5-108: echo $((a=3, b=4)) 2>&1; echo $((a+b)) 2>&1
+$ bash t.sh
+@ t.sh
+| echo $((a=3, b=4)) 2>&1; echo $((a+b)) 2>&1
+> 4
+> 7
+
+== s5-109: a=1; echo $((a++)) 2>&1; echo $a
+$ bash t.sh
+@ t.sh
+| a=1; echo $((a++)) 2>&1; echo $a
+> 1
+> 2
+
+== s5-110: echo $((1 > 2 ? 3 : 4)); echo $((1 < 2 ? 3 : 4)); echo $((1 ? 2 : 3 ? 
+$ sh t.sh
+@ t.sh
+| echo $((1 > 2 ? 3 : 4)); echo $((1 < 2 ? 3 : 4)); echo $((1 ? 2 : 3 ? 4 : 5))
+> 4
+> 3
+> 2
+
+== s5-112: echo $((-9223372036854775808)) $((9223372036854775807 * 2)) $((-1 >> 1
+$ sh t.sh
+@ t.sh
+| echo $((-9223372036854775808)) $((9223372036854775807 * 2)) $((-1 >> 1)) $((1 << 63)) $((1 << 64)) 2>&1
+> -9223372036854775807 -2 -1 -9223372036854775808 1
+
+== s5-113: echo $((9223372036854775808)) 2>&1; echo $((99999999999999999999)) 2>&
+$ sh t.sh
+@ t.sh
+| echo $((9223372036854775808)) 2>&1; echo $((99999999999999999999)) 2>&1
+> 9223372036854775807
+> 9223372036854775807
+
+== s5-115: echo $((2 > 1 > 0)) $((1 == 1 == 1)) $((3 > 2 == 1))
+$ sh t.sh
+@ t.sh
+| echo $((2 > 1 > 0)) $((1 == 1 == 1)) $((3 > 2 == 1))
+> 1 1 1
+
+== s5-116: echo $((~5)) $((~~5)) $((!!7)) $((- - 3)) $((-+3)) $((!-1))
+$ sh t.sh
+@ t.sh
+| echo $((~5)) $((~~5)) $((!!7)) $((- - 3)) $((-+3)) $((!-1))
+> -6 5 1 3 -3 0
+
+== s5-117: echo $((1 ? 2 : (3 , 4))) 2>&1
+$ bash t.sh
+@ t.sh
+| echo $((1 ? 2 : (3 , 4)))  2>&1
+> 2
+
+== s5-118: echo $(( 7 / -2 )) $(( -7 / -2 )) $(( 7 % -3 )) $(( -7 % -3 ))
+$ sh t.sh
+@ t.sh
+| echo $(( 7 / -2 )) $(( -7 / -2 )) $(( 7 % -3 )) $(( -7 % -3 ))
+> -3 3 1 -1
+
+== s5-119: echo $((0/5)) $((5%1)); echo $((5%0)) 2>&1
+$ sh t.sh
+@ t.sh
+| echo $((0/5)) $((5%1)); echo $((5%0)) 2>&1
+> 0 0
+? 2
+!
+
+== s5-120: echo $((1 + $(echo 2) + ${x:-3}))
+$ sh t.sh
+@ t.sh
+| echo $((1 + $(echo 2) + ${x:-3}))
+> 6
+
+== s5-121: echo $(($(echo 1)+$((2+3))))
+$ sh t.sh
+@ t.sh
+| echo $(($(echo 1)+$((2+3))))
+> 6
+
+== s5-122: echo $((x=y=3)) $x $y 2>&1
+$ sh t.sh
+@ t.sh
+| echo $((x=y=3)) $x $y 2>&1
+> 3 3 3
+
+== s5-123: echo $(( "1" )) 2>&1
+$ sh t.sh
+@ t.sh
+| echo $(( "1" )) 2>&1
+? 2
+!
+
+== s5-124: echo $((1 +* 2)) 2>&1
+$ sh t.sh
+@ t.sh
+| echo $((1 +* 2)) 2>&1
+? 2
+!
+
+== s5-125: echo $(( 1 ? 2 : 3 ))
+$ sh t.sh
+@ t.sh
+| echo $((  1  ?  2  :  3  ))
+> 2
+
+== s5-126: echo $(( ( 1 + 2 ) * ( 3 + 4 ) ))
+$ sh t.sh
+@ t.sh
+| echo $(( ( 1 + 2 ) * ( 3 + 4 ) ))
+> 21
+
+== s5-127: echo $((1==1&&2==2||0))
+$ sh t.sh
+@ t.sh
+| echo $((1==1&&2==2||0))
+> 1
+
+== s5-128: exec 3>a; exec 4>b; echo x >&3; echo y >&4; exec 3>&- 4>&-; cat a b
+$ sh t.sh
+@ t.sh
+| exec 3>a; exec 4>b; echo x >&3; echo y >&4; exec 3>&- 4>&-; cat a b
+> x
+> y
+
+== s5-129: exec 3<<EOF heredoc fd EOF cat <&3
+$ sh t.sh
+@ t.sh
+| exec 3<<EOF
+| heredoc fd
+| EOF
+| cat <&3
+> heredoc fd
+
+== s5-130: exec 3>&1; echo to3 >&3; exec 3>&-
+$ sh t.sh
+@ t.sh
+| exec 3>&1; echo to3 >&3; exec 3>&-
+> to3
+
+== s5-131: exec 3>f 4>&3; echo a >&4; exec 3>&- 4>&-; cat f
+$ sh t.sh
+@ t.sh
+| exec 3>f 4>&3; echo a >&4; exec 3>&- 4>&-; cat f
+> a
+
+== s5-132: exec 2>f; echo e >&2; exec 2>&1; echo e2 >&2; cat f
+$ sh t.sh
+@ t.sh
+| exec 2>f; echo e >&2; exec 2>&1; echo e2 >&2; cat f
+> e2
+> e
+
+== s5-133: exec 1>f; echo x; exec 1>&2; echo y 2>/dev/null; cat f
+$ sh t.sh
+@ t.sh
+| exec 1>f; echo x; exec 1>&2; echo y 2>/dev/null; cat f
+!
+
+== s5-134: echo a > f; exec < f; read x; echo "r:$x"; read y; echo "r2:$?"
+$ sh t.sh
+@ t.sh
+| echo a > f; exec < f; read x; echo "r:$x"; read y; echo "r2:$?"
+> r:a
+> r2:1
+
+== s5-135: printf 'l1/nl2/n' > f; exec 3< f; read a <&3; read b <&3; echo "$a $b"
+$ sh t.sh
+@ t.sh
+| printf 'l1\\nl2\\n' > f; exec 3< f; read a <&3; read b <&3; echo "$a $b"; exec 3<&-
+> l1 l2
+
+== s5-136: printf 'l1/nl2/n' > f; while read a; do echo "[$a]"; done < f; echo en
+$ sh t.sh
+@ t.sh
+| printf 'l1\\nl2\\n' > f; while read a; do echo "[$a]"; done < f; echo end
+> [l1]
+> [l2]
+> end
+
+== s5-137: printf 'l1/nl2/n' > f; { read a; read b; echo "$a $b"; } < f
+$ sh t.sh
+@ t.sh
+| printf 'l1\\nl2\\n' > f; { read a; read b; echo "$a $b"; } < f
+> l1 l2
+
+== s5-138: printf 'l1/nl2/nl3/n' > f; { read a; cat; } < f
+$ sh t.sh
+@ t.sh
+| printf 'l1\\nl2\\nl3\\n' > f; { read a; cat; } < f
+> l2
+> l3
+
+== s5-139: printf 'l1/nl2/nl3/n' > f; { read a; read b; } < f; echo "$a$b"; head 
+$ sh t.sh
+@ t.sh
+| printf 'l1\\nl2\\nl3\\n' > f; { read a; read b; } < f; echo "$a$b"; head -n 1 < f; read c < f; read d < f; echo "$c $d"
+> l1l2
+> l1
+> l1 l1
+
+== s5-140: exec 3>&1 4>&2; { echo o; echo e >&2; } >/dev/null 2>&1; echo after >&
+$ sh t.sh
+@ t.sh
+| exec 3>&1 4>&2; { echo o; echo e >&2; } >/dev/null 2>&1; echo after >&3; exec 3>&- 4>&-
+> after
+
+== s5-141: f() { exec 3>fd3; }; f; echo hi >&3; exec 3>&-; cat fd3
+$ sh t.sh
+@ t.sh
+| f() { exec 3>fd3; }; f; echo hi >&3; exec 3>&-; cat fd3
+> hi
+
+== s5-142: (exec 3>f; echo in >&3); echo a >&3 2>/dev/null; echo $?; cat f
+$ sh t.sh
+@ t.sh
+| (exec 3>f; echo in >&3); echo a >&3 2>/dev/null; echo $?; cat f
+> 2
+> in
+!
+
+== s5-143: echo a >&1; echo b >&2 2>/dev/null; echo c 1>&2 2>/dev/null
+$ sh t.sh
+@ t.sh
+| echo a >&1; echo b >&2 2>/dev/null; echo c 1>&2 2>/dev/null
+> a
+!
+
+== s5-144: echo a 1>&2 2>/dev/null; echo b >/dev/null 2>&1; echo c 2>&1 1>/dev/nu
+$ sh t.sh
+@ t.sh
+| echo a 1>&2 2>/dev/null; echo b >/dev/null 2>&1; echo c 2>&1 1>/dev/null; echo d
+> d
+!
+
+== s5-145: cat < /dev/null; cat /dev/null /dev/null; echo ok > /dev/null; cat < /
+$ sh t.sh
+@ t.sh
+| cat < /dev/null; cat /dev/null /dev/null; echo ok > /dev/null; cat < /dev/null > f; ls
+> f
+> t.sh
+
+== s5-146: echo a > "f 1"; cat "f 1"; ls; f=ff; echo b > $f.txt; echo c > ${f}2; 
+$ sh t.sh
+@ t.sh
+| echo a > "f 1"; cat "f 1"; ls; f=ff; echo b > $f.txt; echo c > ${f}2; ls | sort | tr '\\n' ' '
+> a
+> f 1
+> t.sh
+> f 1 ff.txt ff2 t.sh \c
+
+== s5-147: x="a b"; echo hi > $x 2>&1; ls | sort | tr '/n' ' '
+$ sh t.sh
+@ t.sh
+| x="a b"; echo hi > $x 2>&1; ls | sort | tr '\\n' ' '
+> a b t.sh \c
+
+== s5-148: echo hi > ~/nonexist/x 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| echo hi > ~/nonexist/x 2>/dev/null; echo $?
+> 2
+!
+
+== s5-149: echo a > f; echo b >> f; echo c >> f; cat f; : > f; wc -c < f | tr -d 
+$ sh t.sh
+@ t.sh
+| echo a > f; echo b >> f; echo c >> f; cat f; : > f; wc -c < f | tr -d ' '
+> a
+> b
+> c
+> 0
+
+== s5-150: > f; ls; >> g; ls | sort | tr '/n' ' '; < f; echo $?
+$ sh t.sh
+@ t.sh
+| > f; ls; >> g; ls | sort | tr '\\n' ' '; < f; echo $?
+> f
+> t.sh
+> f g t.sh 0
+
+== s5-151: < nonexist; echo $?; echo a > /nonexist/f; echo $?
+$ sh t.sh
+@ t.sh
+| < nonexist; echo $?; echo a > /nonexist/f; echo $?
+> 2
+> 2
+!
+
+== s5-152: cat < nonexist 2>/dev/null; echo $?; (cat < nonexist) 2>/dev/null; ech
+$ sh t.sh
+@ t.sh
+| cat < nonexist 2>/dev/null; echo $?; (cat < nonexist) 2>/dev/null; echo $?
+> 2
+> 2
+!
+
+== s5-153: false < nonexist 2>/dev/null; echo $?; : < nonexist 2>/dev/null; echo 
+$ sh t.sh
+@ t.sh
+| false < nonexist 2>/dev/null; echo $?; : < nonexist 2>/dev/null; echo $?
+> 2
+? 2
+!
+
+== s5-154: { echo a; } < nonexist 2>/dev/null; echo $?; echo after
+$ sh t.sh
+@ t.sh
+| { echo a; } < nonexist 2>/dev/null; echo $?; echo after
+> 2
+> after
+!
+
+== s5-155: f() { :; } < nonexist 2>/dev/null; f; echo $?
+$ sh t.sh
+@ t.sh
+| f() { :; } < nonexist 2>/dev/null; f; echo $?
+> 2
+!
+
+== s5-156: echo a > f; set -C; echo b > f 2>/dev/null; echo $?; echo b >| f; echo
+$ sh t.sh
+@ t.sh
+| echo a > f; set -C; echo b > f 2>/dev/null; echo $?; echo b >| f; echo c >> f; cat f; echo d > /dev/null; echo $?
+> 2
+> b
+> c
+> 0
+!
+
+== s5-157: exec 3>&-; echo a >&3 2>/dev/null; echo $?; exec 3>&-; echo ok
+$ sh t.sh
+@ t.sh
+| exec 3>&-; echo a >&3 2>/dev/null; echo $?; exec 3>&-; echo ok
+> 2
+> ok
+!
+
+== s5-158: echo a >&- 2>/dev/null; echo $?; echo b
+$ sh t.sh
+@ t.sh
+| echo a >&- 2>/dev/null; echo $?; echo b
+> 1
+> b
+
+== s5-159: cat <&- 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| cat <&- 2>/dev/null; echo $?
+> 0
+
+== s5-160: echo a 2>&-; echo b >&2 2>&-; echo c
+$ sh t.sh
+@ t.sh
+| echo a 2>&-; echo b >&2 2>&-; echo c
+> a
+> c
+!
+
+== s5-161: echo hi >&9 2>/dev/null; echo $?; echo hi 9>&1 >&9
+$ sh t.sh
+@ t.sh
+| echo hi >&9 2>/dev/null; echo $?; echo hi 9>&1 >&9
+> 2
+> hi
+!
+
+== s5-162: echo x 5>f 6>g; ls | sort | tr '/n' ' '
+$ sh t.sh
+@ t.sh
+| echo x 5>f 6>g; ls | sort | tr '\\n' ' '
+> x
+> f g t.sh \c
+
+== s5-164: echo ok 1>&2>f 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| echo ok 1>&2>f 2>/dev/null; echo $?
+? 2
+!
+
+== s5-165: cat <<EOF >&2 2>/dev/null to stderr EOF echo $?
+$ sh t.sh
+@ t.sh
+| cat <<EOF >&2 2>/dev/null
+| to stderr
+| EOF
+| echo $?
+> 0
+!
+
+== s5-166: cat 4<<EOF <&4 x4 EOF
+$ sh t.sh
+@ t.sh
+| cat 4<<EOF <&4
+| x4
+| EOF
+> x4
+
+== s5-167: read x <<EOF one two EOF echo "[$x]"
+$ sh t.sh
+@ t.sh
+| read x <<EOF
+| one two
+| EOF
+| echo "[$x]"
+> [one two]
+
+== s5-168: read x y <<< "a b" 2>&1 | head -c 0; echo ok
+$ bash t.sh
+@ t.sh
+| read x y <<< "a b" 2>&1 | head -c 0; echo ok
+> ok
+
+== s5-169: echo $0; echo $0 x
+$ sh t.sh
+@ t.sh
+| echo $0; echo $0 x
+> t.sh
+> t.sh x
+
+== s5-170: echo "$(f() { echo $0; }; f)"
+$ sh t.sh
+@ t.sh
+| echo "$(f() { echo $0; }; f)"
+> t.sh
+
+== s5-171: (echo a; exit 3) | cat; echo $?
+$ sh t.sh
+@ t.sh
+| (echo a; exit 3) | cat; echo $?
+> a
+> 0
+
+== s5-172: ( ( ( echo deep ) ) ); (echo a; (echo b; (echo c)))
+$ sh t.sh
+@ t.sh
+| ( ( ( echo deep ) ) ); (echo a; (echo b; (echo c)))
+> deep
+> a
+> b
+> c
+
+== s5-173: ( exit 2 ); echo $?; { (exit 3); }; echo $?; (false) && echo a || echo
+$ sh t.sh
+@ t.sh
+| ( exit 2 ); echo $?; { (exit 3); }; echo $?; (false) && echo a || echo b
+> 2
+> 3
+> b
+
+== s5-174: x=1; ( x=2; ( x=3; echo $x ); echo $x ); echo $x
+$ sh t.sh
+@ t.sh
+| x=1; ( x=2; ( x=3; echo $x ); echo $x ); echo $x
+> 3
+> 2
+> 1
+
+== s5-175: f() { x=f; }; (f; echo $x); echo "[$x]"
+$ sh t.sh
+@ t.sh
+| f() { x=f; }; (f; echo $x); echo "[$x]"
+> f
+> []
+
+== s5-176: cd /tmp; (cd /; pwd); pwd; (cd /usr 2>/dev/null; cd ..; pwd)
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| cd /tmp; (cd /; pwd); pwd; (cd /usr 2>/dev/null; cd ..; pwd)
+> /
+> /tmp
+> /
+
+== s5-178: cd /; f() { cd /tmp; }; f; pwd; ( f; pwd ); pwd; { cd /; }; pwd
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| cd /; f() { cd /tmp; }; f; pwd; ( f; pwd ); pwd; { cd /; }; pwd
+> /tmp
+> /tmp
+> /tmp
+> /
+
+== s5-179: cd /tmp; x=$(cd /; pwd); echo $x; pwd
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| cd /tmp; x=$(cd /; pwd); echo $x; pwd
+> /
+> /tmp
+
+== s5-180: cd /tmp; (cd /; echo hi > rootf 2>/dev/null; ls rootf 2>/dev/null | he
+$ sh t.sh
+@ t.sh
+| cd /tmp; (cd /; echo hi > rootf 2>/dev/null; ls rootf 2>/dev/null | head -c 0); mkdir sub; (cd sub; echo in > f); ls sub; test -f f || echo nof
+> f
+> nof
+!
+
+== s5-181: mkdir sub; cd sub; echo a > f; cd ..; cat sub/f; (cd sub; cat f; cat .
+$ sh t.sh
+@ t.sh
+| mkdir sub; cd sub; echo a > f; cd ..; cat sub/f; (cd sub; cat f; cat ../sub/f); cat ./sub/../sub/f
+> a
+> a
+> a
+> a
+
+== s5-182: mkdir sub; (cd sub && touch x) && ls sub; ls
+$ sh t.sh
+@ t.sh
+| mkdir sub; (cd sub && touch x) && ls sub; ls
+> x
+> sub
+> t.sh
+
+== s5-183: mkdir sub; ls sub sub/.. | head -c 0; cd sub; ls ..; ls /dev/null
+$ sh t.sh
+@ t.sh
+| mkdir sub; ls sub sub/.. | head -c 0; cd sub; ls ..; ls /dev/null
+> sub
+> t.sh
+> /dev/null
+
+== s5-184: mkdir -p a/b; cd a/b; echo hi > f; cd ../..; cat a/b/f; cd a; cat b/f;
+$ sh t.sh
+@ t.sh
+| mkdir -p a/b; cd a/b; echo hi > f; cd ../..; cat a/b/f; cd a; cat b/f; cd b; cat f; pwd | tr / '\\n' | tail -2 | tr '\\n' ' '
+> hi
+> hi
+> hi
+> a b \c
+
+== s5-187: cd ""; echo $?; cd . ; echo $?; cd 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| cd ""; echo $?; cd . ; echo $?; cd 2>/dev/null; echo $?
+> 0
+> 0
+> 0
+
+== s5-188: cd /nonexistent; echo $?; cd /dev/null 2>/dev/null; echo $?; cd a b 2>
+$ sh t.sh
+@ t.sh
+| cd /nonexistent; echo $?; cd /dev/null 2>/dev/null; echo $?; cd a b 2>/dev/null; echo $?
+> 2
+> 2
+> 2
+!
+
+== s5-189: cd -L /; pwd; cd -P /tmp; pwd; cd -- /; pwd
+$ sh t.sh
+~ linux -- /tmp is a symbolic link to /private/tmp on macOS, so cd -P /tmp prints another path; / and /tmp are unix paths on Windows
+@ t.sh
+| cd -L /; pwd; cd -P /tmp; pwd; cd -- /; pwd
+> /
+> /tmp
+> /
+
+== s5-193: unset PWD; pwd | head -c 0; echo ok; unset OLDPWD; cd /; cd /tmp; echo
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| unset PWD; pwd | head -c 0; echo ok; unset OLDPWD; cd /; cd /tmp; echo $OLDPWD
+> ok
+> /
+
+== s5-194: HOME=/tmp; cd; pwd; unset HOME; cd 2>/dev/null; echo $?
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| HOME=/tmp; cd; pwd; unset HOME; cd 2>/dev/null; echo $?
+> /tmp
+> 0
+
+== s5-196: umask 022; (umask 077; umask); umask
+$ sh t.sh
+@ t.sh
+| umask 022; (umask 077; umask); umask
+> 0077
+> 0022
+
+== s5-197: echo hi | { cat; }; echo hi | ( cat ); echo hi | if true; then cat; fi
+$ sh t.sh
+@ t.sh
+| echo hi | { cat; }; echo hi | ( cat ); echo hi | if true; then cat; fi
+> hi
+> hi
+> hi
+
+== s5-198: echo hi | while read l; do echo "[$l]"; done; echo hi | for x in 1; do
+$ sh t.sh
+@ t.sh
+| echo hi | while read l; do echo "[$l]"; done; echo hi | for x in 1; do cat; done
+> [hi]
+> hi
+
+== s5-199: printf 'a/nb/n' | while read l; do echo "[$l]"; done | tail -n 1
+$ sh t.sh
+@ t.sh
+| printf 'a\\nb\\n' | while read l; do echo "[$l]"; done | tail -n 1
+> [b]
+
+== s5-200: seq 3 | while read n; do echo $((n*2)); done | tr '/n' ' '; echo
+$ sh t.sh
+@ t.sh
+| seq 3 | while read n; do echo $((n*2)); done | tr '\\n' ' '; echo
+> 2 4 6 
+
+== s5-201: echo a | tr a b | tr b c | tr c d; echo x | (cat; cat)
+$ sh t.sh
+@ t.sh
+| echo a | tr a b | tr b c | tr c d; echo x | (cat; cat)
+> d
+> x
+
+== s5-202: { echo a; echo b; } | { read x; echo $x; cat; }
+$ sh t.sh
+@ t.sh
+| { echo a; echo b; } | { read x; echo $x; cat; }
+> a
+> b
+
+== s5-203: echo a | (read x; echo $x; echo e >&2) 2>&1 | cat
+$ sh t.sh
+@ t.sh
+| echo a | (read x; echo $x; echo e >&2) 2>&1 | cat
+> a
+> e
+
+== s5-204: f() { cat; echo done; }; echo in | f
+$ sh t.sh
+@ t.sh
+| f() { cat; echo done; }; echo in | f
+> in
+> done
+
+== s5-205: f() { echo gen1; echo gen2; }; f | while read x; do echo "got $x"; don
+$ sh t.sh
+@ t.sh
+| f() { echo gen1; echo gen2; }; f | while read x; do echo "got $x"; done
+> got gen1
+> got gen2
+
+== s5-206: for i in 1 2 3; do echo $i; done | sort -r | head -n 2
+$ sh t.sh
+@ t.sh
+| for i in 1 2 3; do echo $i; done | sort -r | head -n 2
+> 3
+> 2
+
+== s5-208: echo a | cat >&2 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| echo a | cat >&2 2>/dev/null; echo $?
+> 0
+!
+
+== s5-209: echo a | exit 3; echo $?; echo a | (exit 4); echo $?; echo a | { false
+$ sh t.sh
+@ t.sh
+| echo a | exit 3; echo $?; echo a | (exit 4); echo $?; echo a | { false; }; echo $?
+> 3
+> 4
+> 1
+
+== s5-210: set -o pipefail 2>/dev/null; false | true; echo $?
+$ sh t.sh
+@ t.sh
+| set -o pipefail 2>/dev/null; false | true; echo $?
+> 1
+
+== s5-211: true | { read x; echo "[$x]"; }; echo a | { cat; } | { cat; }
+$ sh t.sh
+@ t.sh
+| true | { read x; echo "[$x]"; }; echo a | { cat; } | { cat; }
+> []
+> a
+
+== s5-212: echo a | { echo b | cat; cat; }
+$ sh t.sh
+@ t.sh
+| echo a | { echo b | cat; cat; }
+> b
+> a
+
+== s5-213: echo a | sort | { cat; echo z; } | sort -r
+$ sh t.sh
+@ t.sh
+| echo a | sort | { cat; echo z; } | sort -r
+> z
+> a
+
+== s5-214: (echo 1; echo 2) | { read a; read b; echo "$b$a"; }
+$ sh t.sh
+@ t.sh
+| (echo 1; echo 2) | { read a; read b; echo "$b$a"; }
+> 21
+
+== s5-215: echo a | { exec cat; }; echo after
+$ sh t.sh
+@ t.sh
+| echo a | { exec cat; }; echo after
+> a
+> after
+
+== s5-216: echo a | cat nonexist - 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| echo a | cat nonexist - 2>/dev/null; echo $?
+> a
+> 1

@@ -1,0 +1,650 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== x2-a1: echo escapes
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh a b
+@ t.sh
+| echo 'a\\tb\\\\c\\x41\\0101\\c' ; echo x
+> a\tb\\c\\x41Ax
+
+== x2-a2: echo -e -n
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+$ sh t.sh a b
+@ t.sh
+| echo -n a; echo -e b; echo -- c; echo -nn d; echo -n -n e
+> a-e b
+> -- c
+> -nn d
+> -n e\c
+
+== x2-a4: for no in
+$ sh t.sh a b
+@ t.sh
+| for i; do echo $i; done; for i in; do echo no; done; echo $i
+> a
+> b
+> b
+
+== x2-a5: for var persists
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2 3; do :; done; echo $i
+> 3
+
+== x2-a6: for glob
+$ sh t.sh a b
+@ t.sh
+| touch a1 a2 b1; for f in a*; do echo $f; done; for f in *1; do echo $f; done
+> a1
+> a2
+> a1
+> b1
+
+== x2-a7: for break continue
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2 3 4; do [ $i = 2 ] && continue; [ $i = 4 ] && break; echo $i; done
+> 1
+> 3
+
+== x2-a8: break N
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do for j in a b; do echo $i$j; break 2; done; done; echo end
+> 1a
+> end
+
+== x2-a9: continue N
+$ sh t.sh a b
+@ t.sh
+| for i in 1 2; do for j in a b; do echo $i$j; continue 2; done; echo no; done
+> 1a
+> 2a
+
+== x2-a10: break outside loop
+$ sh t.sh a b
+@ t.sh
+| break; echo after $?
+> after 0
+
+== x2-a11: break 0
+$ sh t.sh a b
+@ t.sh
+| for i in 1; do break 0; done; echo $?
+? 2
+!
+
+== x2-a12: while status
+$ sh t.sh a b
+@ t.sh
+| i=0; while [ $i -lt 3 ]; do i=$((i+1)); done; echo $i; while false; do :; done; echo $?
+> 3
+> 0
+
+== x2-a13: until
+$ sh t.sh a b
+@ t.sh
+| i=0; until [ $i -ge 3 ]; do i=$((i+1)); echo $i; done
+> 1
+> 2
+> 3
+
+== x2-a14: while with redirect
+$ sh t.sh a b
+@ t.sh
+| printf 'a\\nb\\n' > f; while read x; do echo "got $x"; done < f; echo done
+> got a
+> got b
+> done
+
+== x2-a15: if status
+$ sh t.sh a b
+@ t.sh
+| if false; then echo a; fi; echo $?
+| if true; then false; fi; echo $?
+> 0
+> 1
+
+== x2-a16: if elif else
+$ sh t.sh a b
+@ t.sh
+| if false; then echo 1; elif false; then echo 2; elif true; then echo 3; else echo 4; fi
+> 3
+
+== x2-a17: if multi cond
+$ sh t.sh a b
+@ t.sh
+| if echo c1; false; then echo T; else echo F; fi
+> c1
+> F
+
+== x2-a18: case basic
+$ sh t.sh a b
+@ t.sh
+| case abc in a*) echo 1;; abc) echo 2;; esac; case x in y) echo n;; esac; echo $?
+> 1
+> 0
+
+== x2-a19: case patterns
+$ sh t.sh a b
+@ t.sh
+| case 'a b' in 'a b') echo ok;; esac; case a.c in a?c) echo q;; esac; case "*" in \\*) echo star;; esac
+> ok
+> q
+> star
+
+== x2-a20: case alternation
+$ sh t.sh a b
+@ t.sh
+| case b in a|b|c) echo yes;; esac; case z in (a|b) echo n;; (z) echo z;; esac
+> yes
+> z
+
+== x2-a21: case brackets
+$ sh t.sh a b
+@ t.sh
+| case x in [a-z]) echo l;; esac; case 5 in [!0-9]) echo no;; *) echo digit;; esac; case ']' in []]) echo br;; esac
+> l
+> digit
+> br
+
+== x2-a22: case no ;; last
+$ sh t.sh a b
+@ t.sh
+| case a in a) echo a esac
+? 2
+!
+
+== x2-a23: case ;; fallthrough none
+$ sh t.sh a b
+@ t.sh
+| case a in a) echo 1;; a) echo 2;; esac
+> 1
+
+== x2-a24: case empty body
+$ sh t.sh a b
+@ t.sh
+| case a in a) ;; esac; echo $?
+> 0
+
+== x2-a25: case word expansion
+$ sh t.sh a b
+@ t.sh
+| x=a*; case abc in $x) echo m1;; esac; case abc in "$x") echo m2;; *) echo nm;; esac
+> m1
+> nm
+
+== x2-a26: case var pattern quoted
+$ sh t.sh a b
+@ t.sh
+| p='a*'; case 'a*' in "$p") echo q;; esac
+> q
+
+== x2-a27: case in variable
+$ sh t.sh a b
+@ t.sh
+| case $u in '') echo empty;; esac
+> empty
+
+== x2-a28: case tilde
+$ sh t.sh a b
+@ t.sh
+| HOME=/h; case /h in ~) echo home;; esac
+> home
+
+== x2-a29: case newline pats
+$ sh t.sh a b
+@ t.sh
+| case a in
+|   a)
+|     echo A
+|     ;;
+|   b)
+|     echo B
+|     ;;
+| esac
+> A
+
+== x2-a30: case esac as pattern
+$ sh t.sh a b
+@ t.sh
+| case esac in esac) echo e;; esac
+? 2
+!
+
+== x2-a31: case in for
+$ sh t.sh a b
+@ t.sh
+| for x in a b; do case $x in a) continue;; esac; echo $x; done
+> b
+
+== x2-a32: and-or
+$ sh t.sh a b
+@ t.sh
+| true && echo 1; false && echo 2; false || echo 3; true || echo 4; true && false || echo 5
+> 1
+> 3
+> 5
+
+== x2-a33: and-or newline
+$ sh t.sh a b
+@ t.sh
+| true &&
+| echo a ||
+| echo b
+> a
+
+== x2-a34: negation
+$ sh t.sh a b
+@ t.sh
+| ! true && echo x; ! false && echo y; ! ! true; echo $?
+? 2
+!
+
+== x2-a35: pipeline status
+$ sh t.sh a b
+@ t.sh
+| true | false; echo $?; false | true; echo $?; ! false | true; echo $?
+> 1
+> 0
+> 1
+
+== x2-a36: pipeline in subshell vars
+$ sh t.sh a b
+@ t.sh
+| x=1; echo a | x=2; echo $x; echo a | { read x; }; echo $x
+> 1
+> 1
+
+== x2-a37: pipeline builtin
+$ sh t.sh a b
+@ t.sh
+| echo hello | cat | tr a-z A-Z
+> HELLO
+
+== x2-a38: pipeline long
+$ sh t.sh a b
+@ t.sh
+| seq 1 5 | head -3 | tail -1
+> 3
+
+== x2-a39: function basic
+$ sh t.sh a b
+@ t.sh
+| f() { echo "f $1 $#"; }; f a b; f
+> f a 2
+> f  0
+
+== x2-a40: function return
+$ sh t.sh a b
+@ t.sh
+| f() { return 3; echo no; }; f; echo $?
+> 3
+
+== x2-a41: function return status default
+$ sh t.sh a b
+@ t.sh
+| f() { false; return; }; f; echo $?
+> 1
+
+== x2-a42: function positional restore
+$ sh t.sh a b
+@ t.sh
+| set -- x y; f() { echo $1; set -- p; echo $1; }; f a; echo $1 $2
+> a
+> p
+> x y
+
+== x2-a43: function var scope
+$ sh t.sh a b
+@ t.sh
+| x=1; f() { x=2; }; f; echo $x
+> 2
+
+== x2-a44: local
+$ sh t.sh a b
+@ t.sh
+| x=1; f() { local x=2; echo $x; g; }; g() { echo g$x; }; f; echo $x
+> 2
+> g2
+> 1
+
+== x2-a45: local unset
+$ sh t.sh a b
+@ t.sh
+| x=1; f() { local x; echo "[${x-unset}]"; x=5; }; f; echo $x
+> [1]
+> 1
+
+== x2-a46: function recursion
+$ sh t.sh a b
+@ t.sh
+| f() { [ $1 -le 0 ] && return 0; echo $1; f $(($1-1)); }; f 3
+> 3
+> 2
+> 1
+
+== x2-a47: function redefine
+$ sh t.sh a b
+@ t.sh
+| f() { echo 1; }; f; f() { echo 2; }; f
+> 1
+> 2
+
+== x2-a48: function redirect
+$ sh t.sh a b
+@ t.sh
+| f() { echo out; echo err >&2; } > o 2> e; f; cat o e
+> out
+> err
+
+== x2-a49: function with compound body
+$ sh t.sh a b
+@ t.sh
+| f() if true; then echo y; fi; f
+> y
+
+== x2-a50: function body subshell
+$ sh t.sh a b
+@ t.sh
+| f() ( x=3; echo $x ); x=1; f; echo $x
+> 3
+> 1
+
+== x2-a51: function body case
+$ sh t.sh a b
+@ t.sh
+| f() case $1 in a) echo A;; *) echo O;; esac; f a; f b
+> A
+> O
+
+== x2-a52: unset -f
+$ sh t.sh a b
+@ t.sh
+| f() { echo hi; }; unset -f f; f; echo $?
+> 127
+!
+
+== x2-a53: function name lookup
+$ sh t.sh a b
+@ t.sh
+| echo() { printf 'F:%s\\n' "$*"; }; echo a b; command echo c
+> F:a b
+> c
+
+== x2-a54: function shadows builtin
+$ sh t.sh a b
+@ t.sh
+| true() { echo mytrue; return 1; }; true; echo $?
+> mytrue
+> 1
+
+== x2-a55: return outside
+$ sh t.sh a b
+@ t.sh
+| return 4; echo after
+? 4
+
+== x2-a56: return in dot
+$ sh t.sh a b
+@ t.sh
+| echo 'echo in; return 7; echo no' > s.sh; . ./s.sh; echo $?
+> in
+> 7
+
+== x2-a57: dot with args
+$ sh t.sh a b
+@ t.sh
+| echo 'echo $# $1' > s.sh; . ./s.sh a b; echo "$@"
+> 2 a
+> a b
+
+== x2-a58: dot missing
+$ sh t.sh a b
+@ t.sh
+| . ./nonexist; echo after $?
+? 2
+!
+
+== x2-a60: eval
+$ sh t.sh a b
+@ t.sh
+| eval 'echo a; echo b'; eval "x=1; echo \\$x"; eval echo 'a   b'; eval; echo $?
+> a
+> b
+> 1
+> a b
+> 0
+
+== x2-a61: eval syntax error
+$ sh t.sh a b
+@ t.sh
+| eval 'echo a; if'; echo after $?
+? 2
+!
+
+== x2-a62: eval positional
+$ sh t.sh a b
+@ t.sh
+| set -- 'a b' c; eval "set -- $*"; echo $#
+> 3
+
+== x2-a63: eval quoting
+$ sh t.sh a b
+@ t.sh
+| x='a b'; eval echo "$x"; eval 'echo "$x"'
+> a b
+> a b
+
+== x2-a64: eval status
+$ sh t.sh a b
+@ t.sh
+| eval 'false'; echo $?; eval '(exit 4)'; echo $?
+> 1
+> 4
+
+== x2-a65: exit status
+$ sh t.sh a b
+@ t.sh
+| (exit 7); echo $?; ( false; exit ); echo $?
+> 7
+> 1
+
+== x2-a66: exit trap
+$ sh t.sh a b
+@ t.sh
+| trap 'echo bye' EXIT; echo main; exit 3
+> main
+> bye
+? 3
+
+== x2-a67: exit trap subshell
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; (echo sub); echo main
+> sub
+> main
+> T
+
+== x2-a68: trap in function exit
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' 0; f() { exit 2; }; f
+> T
+? 2
+
+== x2-a69: trap reset
+$ sh t.sh a b
+@ t.sh
+| trap 'echo T' EXIT; trap - EXIT; echo x
+> x
+
+== x2-a70: trap empty
+$ sh t.sh a b
+@ t.sh
+| trap '' EXIT; echo x
+> x
+
+== x2-a71: trap list
+$ sh t.sh a b
+@ t.sh
+| trap 'echo hi' EXIT; trap
+> trap -- 'echo hi' EXIT
+> hi
+
+== x2-a72: trap sub list
+$ sh t.sh a b
+@ t.sh
+| trap 'echo hi' EXIT; (trap); echo $(trap)
+>
+> hi
+
+== x2-a73: trap exit status
+$ sh t.sh a b
+@ t.sh
+| trap 'echo $?' EXIT; false
+> 1
+? 1
+
+== x2-a74: trap in trap
+$ sh t.sh a b
+@ t.sh
+| trap 'echo a; exit 5' EXIT; exit 1
+> a
+? 5
+
+== x2-a75: set -e basic
+$ sh t.sh a b
+@ t.sh
+| set -e; false; echo no
+? 1
+
+== x2-a76: set -e if
+$ sh t.sh a b
+@ t.sh
+| set -e; if false; then :; fi; echo ok; false || echo ok2; ! false; echo ok3
+> ok
+> ok2
+> ok3
+
+== x2-a77: set -e and-or
+$ sh t.sh a b
+@ t.sh
+| set -e; false && true; echo ok; true && false; echo no
+> ok
+? 1
+
+== x2-a78: set -e pipeline
+$ sh t.sh a b
+@ t.sh
+| set -e; false | true; echo ok; true | false; echo no
+> ok
+? 1
+
+== x2-a79: set -e subshell
+$ sh t.sh a b
+@ t.sh
+| set -e; (false; echo no); echo no2
+? 1
+
+== x2-a80: set -e function
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { false; echo inf; }; f; echo no
+? 1
+
+== x2-a81: set -e in cond func
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { false; echo inf; }; if f; then echo y; fi; echo end
+> inf
+> y
+> end
+
+== x2-a82: set -e cmd subst
+$ sh t.sh a b
+@ t.sh
+| set -e; x=$(false); echo no
+? 1
+
+== x2-a83: set -e cmd subst arg
+$ sh t.sh a b
+@ t.sh
+| set -e; echo $(false) ok
+> ok
+
+== x2-a84: set -e local
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { local x=$(false); echo ok; }; f
+> ok
+
+== x2-a85: set -e while
+$ sh t.sh a b
+@ t.sh
+| set -e; while false; do :; done; echo ok; until true; do :; done; echo ok2
+> ok
+> ok2
+
+== x2-a86: set -e not
+$ sh t.sh a b
+@ t.sh
+| set -e; ! true; echo ok
+> ok
+
+== x2-a87: set -e negated pipeline
+$ sh t.sh a b
+@ t.sh
+| set -e; ! { false; echo in; }; echo ok
+> in
+> ok
+
+== x2-a88: set -e compound
+$ sh t.sh a b
+@ t.sh
+| set -e; { false; echo no; }; echo no2
+? 1
+
+== x2-a89: set -e list
+$ sh t.sh a b
+@ t.sh
+| set -e; false; true
+? 1
+
+== x2-a90: set -e case
+$ sh t.sh a b
+@ t.sh
+| set -e; case a in a) false; echo no;; esac
+? 1
+
+== x2-a91: set -e eval
+$ sh t.sh a b
+@ t.sh
+| set -e; eval false; echo no
+? 1
+
+== x2-a92: set -e dot
+$ sh t.sh a b
+@ t.sh
+| set -e; echo 'false; echo no' > s; . ./s; echo no2
+? 1
+
+== x2-a93: set -e exit status
+$ sh t.sh a b
+@ t.sh
+| set -e; false
+? 1
+
+== x2-a94: set -e or in function
+$ sh t.sh a b
+@ t.sh
+| set -e; f() { false || return 3; }; f || echo r=$?; echo ok
+> r=3
+> ok
+
+== x2-a95: set -e subshell in or
+$ sh t.sh a b
+@ t.sh
+| set -e; (false; echo inner) || echo outer; echo ok
+> inner
+> ok

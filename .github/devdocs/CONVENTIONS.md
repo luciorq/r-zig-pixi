@@ -41,7 +41,9 @@ parity bullet, the user's answer G = UD-2 a, 2026-11-30, b15-docs):
 - **Binary packages where they help.** A curated linux binary package
   repository, and native Windows build tools without MSYS2 (done in
   build 15: busybox-w32, make, zip, cygpath and pkgconf, built with
-  zig; r-zig has no MSYS2 path for users, b15 ND-D1 e).
+  zig; r-zig has no MSYS2 path for users, b15 ND-D1 e). From build 20
+  rzig's applets are the shell and POSIX tools, and busybox-w32 stays
+  for tar, gzip, unzip, xz and patch.
 
 How the work is done:
 

@@ -1,0 +1,110 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== an operand
+$ whoami x
+? 1
+!
+
+== an unknown option
+$ whoami -x
+?= 2
+? 2
+!
+
+== an unknown long option
+$ whoami --nope
+?= 2
+? 2
+!
+
+== x
+$ whoami x
+? 1
+!
+
+== -x
+$ whoami -x
+?= 2
+? 2
+!
+
+== --nope
+$ whoami --nope
+?= 2
+? 2
+!
+
+== ''
+$ whoami ''
+? 1
+!
+
+== -- x
+$ whoami -- x
+? 1
+!
+
+== a b c
+$ whoami a b c
+? 1
+!
+
+== -u
+$ whoami -u
+?= 2
+? 2
+!
+
+== -n
+$ whoami -n
+?= 2
+? 2
+!
+
+== - 
+$ whoami - 
+? 1
+!
+
+== -- -x
+$ whoami -- -x
+? 1
+!
+
+== --user
+$ whoami --user
+?= 2
+? 2
+!
+
+== 0
+$ whoami 0
+? 1
+!
+
+== whoami with a dash operand
+$ whoami -- -
+? 1
+!
+
+== whoami with two empty operands
+$ whoami '' ''
+? 1
+!
+
+== whoami with a long option and a value
+$ whoami --user=x
+?= 2
+? 2
+!
+
+== whoami with a number option
+$ whoami -5
+?= 2
+? 2
+!
+
+== whoami with a number operand
+$ whoami 1 2 3
+? 1
+!

@@ -1,0 +1,1030 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== s6-1: set -e; f() { false; }; f || echo handled; echo after
+$ sh t.sh
+@ t.sh
+| set -e; f() { false; }; f || echo handled; echo after
+> handled
+> after
+
+== s6-2: set -e; f() { return 1; }; if f; then :; else echo else; fi; echo afte
+$ sh t.sh
+@ t.sh
+| set -e; f() { return 1; }; if f; then :; else echo else; fi; echo after
+> else
+> after
+
+== s6-3: set -e; f() { echo a; false; echo b; }; f && echo and; echo after
+$ sh t.sh
+@ t.sh
+| set -e; f() { echo a; false; echo b; }; f && echo and; echo after
+> a
+> b
+> and
+> after
+
+== s6-4: set -e; f() { echo a; false; echo b; }; ! f; echo after
+$ sh t.sh
+@ t.sh
+| set -e; f() { echo a; false; echo b; }; ! f; echo after
+> a
+> b
+> after
+
+== s6-5: set -e; f() { echo a; false; echo b; }; x=$(f); echo "[$x]"
+$ sh t.sh
+@ t.sh
+| set -e; f() { echo a; false; echo b; }; x=$(f); echo "[$x]"
+? 1
+
+== s6-6: set -e; g() { f() { false; echo inner; }; f; echo mid; }; g; echo end
+$ sh t.sh
+@ t.sh
+| set -e; g() { f() { false; echo inner; }; f; echo mid; }; g; echo end
+? 1
+
+== s6-7: set -e; { false; } && echo no; echo ok
+$ sh t.sh
+@ t.sh
+| set -e; { false; } && echo no; echo ok
+> ok
+
+== s6-8: set -e; false && true; echo ok
+$ sh t.sh
+@ t.sh
+| set -e; false && true; echo ok
+> ok
+
+== s6-9: set -e; true && false; echo no
+$ sh t.sh
+@ t.sh
+| set -e; true && false; echo no
+? 1
+
+== s6-10: set -e; (true && false); echo no
+$ sh t.sh
+@ t.sh
+| set -e; (true && false); echo no
+? 1
+
+== s6-11: set -e; for i in 1 2; do false; echo $i; done; echo no
+$ sh t.sh
+@ t.sh
+| set -e; for i in 1 2; do false; echo $i; done; echo no
+? 1
+
+== s6-12: set -e; for i in 1 2; do false || true; echo $i; done
+$ sh t.sh
+@ t.sh
+| set -e; for i in 1 2; do false || true; echo $i; done
+> 1
+> 2
+
+== s6-13: set -e; case x in x) false;; esac; echo no
+$ sh t.sh
+@ t.sh
+| set -e; case x in x) false;; esac; echo no
+? 1
+
+== s6-14: set -e; if true; then false; fi; echo no
+$ sh t.sh
+@ t.sh
+| set -e; if true; then false; fi; echo no
+? 1
+
+== s6-15: set -e; if false; then :; fi; echo ok
+$ sh t.sh
+@ t.sh
+| set -e; if false; then :; fi; echo ok
+> ok
+
+== s6-16: set -e; while true; do false; done; echo no
+$ sh t.sh
+@ t.sh
+| set -e; while true; do false; done; echo no
+? 1
+
+== s6-17: set -e; i=0; while [ $i -lt 2 ]; do i=$((i+1)); [ $i = 5 ] && echo no;
+$ sh t.sh
+@ t.sh
+| set -e; i=0; while [ $i -lt 2 ]; do i=$((i+1)); [ $i = 5 ] && echo no; done; echo done
+> done
+
+== s6-18: set -e; [ -z x ] && echo no; echo ok
+$ sh t.sh
+@ t.sh
+| set -e; [ -z x ] && echo no; echo ok
+> ok
+
+== s6-19: set -e; test -z x || echo ok2; echo ok
+$ sh t.sh
+@ t.sh
+| set -e; test -z x || echo ok2; echo ok
+> ok2
+> ok
+
+== s6-20: set -e; echo a | false; echo no
+$ sh t.sh
+@ t.sh
+| set -e; echo a | false; echo no
+? 1
+
+== s6-22: set -e; x=1; false || x=2; echo $x
+$ sh t.sh
+@ t.sh
+| set -e; x=1; false || x=2; echo $x
+> 2
+
+== s6-23: set -e; (exit 3) || echo "st=$?"
+$ sh t.sh
+@ t.sh
+| set -e; (exit 3) || echo "st=$?"
+> st=3
+
+== s6-24: set -e; set +e; false; echo ok; set -e; false; echo no
+$ sh t.sh
+@ t.sh
+| set -e; set +e; false; echo ok; set -e; false; echo no
+> ok
+? 1
+
+== s6-25: set -e; eval false; echo no
+$ sh t.sh
+@ t.sh
+| set -e; eval false; echo no
+? 1
+
+== s6-26: set -e; eval 'false || true'; echo ok
+$ sh t.sh
+@ t.sh
+| set -e; eval 'false || true'; echo ok
+> ok
+
+== s6-27: set -e; . /dev/null; echo ok; echo 'false' > t; . ./t; echo no
+$ sh t.sh
+@ t.sh
+| set -e; . /dev/null; echo ok; echo 'false' > t; . ./t; echo no
+> ok
+? 1
+
+== s6-28: set -e; trap 'echo trapped' EXIT; false; echo no
+$ sh t.sh
+@ t.sh
+| set -e; trap 'echo trapped' EXIT; false; echo no
+> trapped
+? 1
+
+== s6-29: set -e; trap 'echo err' ERR 2>/dev/null; false; echo no
+$ bash t.sh
+@ t.sh
+| set -e; trap 'echo err' ERR 2>/dev/null; false; echo no
+> err
+? 1
+
+== s6-30: set -e; command false; echo no
+$ sh t.sh
+@ t.sh
+| set -e; command false; echo no
+? 1
+
+== s6-31: set -e; command -v nonexistent; echo no
+$ sh t.sh
+@ t.sh
+| set -e; command -v nonexistent; echo no
+? 127
+
+== s6-32: set -e; exit_with() { exit $1; }; exit_with 4; echo no
+$ sh t.sh
+@ t.sh
+| set -e; exit_with() { exit $1; }; exit_with 4; echo no
+? 4
+
+== s6-33: set -e; true; false || exit 6; echo no
+$ sh t.sh
+@ t.sh
+| set -e; true; false || exit 6; echo no
+? 6
+
+== s6-34: set -e; echo $(false) $(exit 3); echo ok
+$ sh t.sh
+@ t.sh
+| set -e; echo $(false) $(exit 3); echo ok
+>
+> ok
+
+== s6-35: set -e; x=`false`; echo no
+$ sh t.sh
+@ t.sh
+| set -e; x=`false`; echo no
+? 1
+
+== s6-36: set -e; readonly x=$(false); echo no
+$ sh t.sh
+@ t.sh
+| set -e; readonly x=$(false); echo no
+> no
+
+== s6-37: set -e; local_test() { local x=$(false); echo yes; }; local_test; echo
+$ sh t.sh
+@ t.sh
+| set -e; local_test() { local x=$(false); echo yes; }; local_test; echo ok
+> yes
+> ok
+
+== s6-38: set -eu; echo ${1-def}; echo $x 2>/dev/null; echo no
+$ sh t.sh
+@ t.sh
+| set -eu; echo ${1-def}; echo $x 2>/dev/null; echo no
+> def
+? 2
+!
+
+== s6-39: set -e; f() { true; false; }; f; echo no
+$ sh t.sh
+@ t.sh
+| set -e; f() { true; false; }; f; echo no
+? 1
+
+== s6-40: set -e; (set +e; false; echo sub-ok); echo after
+$ sh t.sh
+@ t.sh
+| set -e; (set +e; false; echo sub-ok); echo after
+> sub-ok
+> after
+
+== s6-41: set -e -x; false 2>&1; echo no
+$ sh t.sh
+@ t.sh
+| set -e -x; false 2>&1; echo no
+? 1
+!
+
+== s6-42: trap 'echo bye $?' EXIT; exit 9
+$ sh t.sh
+@ t.sh
+| trap 'echo bye $?' EXIT; exit 9
+> bye 9
+? 9
+
+== s6-43: trap 'echo bye $?' EXIT; false
+$ sh t.sh
+@ t.sh
+| trap 'echo bye $?' EXIT; false
+> bye 1
+? 1
+
+== s6-44: trap 'echo bye $?' EXIT; true
+$ sh t.sh
+@ t.sh
+| trap 'echo bye $?' EXIT; true
+> bye 0
+
+== s6-45: trap 'echo one' EXIT; trap 'echo two' EXIT; exit 0
+$ sh t.sh
+@ t.sh
+| trap 'echo one' EXIT; trap 'echo two' EXIT; exit 0
+> two
+
+== s6-46: trap 'echo a; exit 5' EXIT; trap 'echo b' EXIT; exit 1
+$ sh t.sh
+@ t.sh
+| trap 'echo a; exit 5' EXIT; trap 'echo b' EXIT; exit 1
+> b
+? 1
+
+== s6-47: trap 'echo e1' 0; trap 'echo e2' 0; echo body
+$ sh t.sh
+@ t.sh
+| trap 'echo e1' 0; trap 'echo e2' 0; echo body
+> body
+> e2
+
+== s6-48: trap "echo /$x" EXIT; x=late; echo body
+$ sh t.sh
+@ t.sh
+| trap "echo \\$x" EXIT; x=late; echo body
+> body
+> late
+
+== s6-49: x=early; trap "echo $x" EXIT; x=late; echo body
+$ sh t.sh
+@ t.sh
+| x=early; trap "echo $x" EXIT; x=late; echo body
+> body
+> early
+
+== s6-51: trap 'echo x; echo y' EXIT; echo body
+$ sh t.sh
+@ t.sh
+| trap 'echo x; echo y' EXIT; echo body
+> body
+> x
+> y
+
+== s6-52: trap 'echo trap; exit 3' EXIT; echo body; exit 2
+$ sh t.sh
+@ t.sh
+| trap 'echo trap; exit 3' EXIT; echo body; exit 2
+> body
+> trap
+? 3
+
+== s6-53: trap 'echo trap' EXIT; sh -c 'echo child'; echo parent
+$ sh t.sh
+@ t.sh
+| trap 'echo trap' EXIT; sh -c 'echo child'; echo parent
+> child
+> parent
+> trap
+
+== s6-54: trap 'echo trap' EXIT; (echo sub); echo parent
+$ sh t.sh
+@ t.sh
+| trap 'echo trap' EXIT; (echo sub); echo parent
+> sub
+> parent
+> trap
+
+== s6-55: trap 'echo t' EXIT; { echo grp; } | cat; echo end
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; { echo grp; } | cat; echo end
+> grp
+> end
+> t
+
+== s6-56: trap 'echo t' EXIT; echo x | { read y; exit 4; }; echo $?
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; echo x | { read y; exit 4; }; echo $?
+> 4
+> t
+
+== s6-57: trap 'echo t1' EXIT; f() { echo in-f; return 3; }; f; echo $?
+$ sh t.sh
+@ t.sh
+| trap 'echo t1' EXIT; f() { echo in-f; return 3; }; f; echo $?
+> in-f
+> 3
+> t1
+
+== s6-58: trap 'echo t' EXIT; eval 'exit 4'; echo no
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; eval 'exit 4'; echo no
+> t
+? 4
+
+== s6-59: trap 'echo t' EXIT; . /dev/null; exit
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; . /dev/null; exit
+> t
+
+== s6-60: trap 'echo t' EXIT; exec echo replaced; echo no
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; exec echo replaced; echo no
+> replaced
+
+== s6-61: trap '' INT; trap; trap - INT; trap
+$ sh t.sh
+@ t.sh
+| trap '' INT; trap; trap - INT; trap
+> trap -- '' INT
+
+== s6-62: trap 'echo h' HUP; trap 'echo i' INT; trap
+$ sh t.sh
+@ t.sh
+| trap 'echo h' HUP; trap 'echo i' INT; trap
+> trap -- 'echo h' HUP
+> trap -- 'echo i' INT
+
+== s6-64: trap 'echo x' USR1; trap -; trap
+$ sh t.sh
+@ t.sh
+| trap 'echo x' USR1; trap -; trap
+> trap -- 'echo x' USR1
+!
+
+== s6-65: trap 2>&1; echo $?; trap -p 2>&1 | head -c 0; echo ok
+$ sh t.sh
+@ t.sh
+| trap 2>&1; echo $?; trap -p 2>&1 | head -c 0; echo ok
+> 0
+> ok
+
+== s6-66: trap 'echo a' NOSUCH 2>/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| trap 'echo a' NOSUCH 2>/dev/null; echo $?
+> 1
+
+== s6-67: trap 'echo a' 0 2 3; trap
+$ sh t.sh
+@ t.sh
+| trap 'echo a' 0 2 3; trap
+> trap -- 'echo a' EXIT
+> trap -- 'echo a' INT
+> trap -- 'echo a' QUIT
+> a
+
+== s6-68: trap 'echo a' EXIT; trap 'echo b' INT; trap | sort
+$ sh t.sh
+@ t.sh
+| trap 'echo a' EXIT; trap 'echo b' INT; trap | sort
+> a
+
+== s6-69: trap "" EXIT; echo a
+$ sh t.sh
+@ t.sh
+| trap "" EXIT; echo a
+> a
+
+== s6-70: trap 'echo only-in-sub' EXIT; (trap; echo sub-trap-list)
+$ sh t.sh
+@ t.sh
+| trap 'echo only-in-sub' EXIT; (trap; echo sub-trap-list)
+> sub-trap-list
+> only-in-sub
+
+== s6-71: trap 'echo t' EXIT; (trap - EXIT; echo sub); echo after
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; (trap - EXIT; echo sub); echo after
+> sub
+> after
+> t
+
+== s6-72: trap 'echo main' EXIT; x=$(trap; echo cs); echo "[$x]"
+$ sh t.sh
+@ t.sh
+| trap 'echo main' EXIT; x=$(trap; echo cs); echo "[$x]"
+> [cs]
+> main
+
+== s6-73: trap 'echo t' EXIT; x=$(exit 3); echo $?
+$ sh t.sh
+@ t.sh
+| trap 'echo t' EXIT; x=$(exit 3); echo $?
+> 3
+> t
+
+== s6-74: f() { trap 'echo t' EXIT; }; f; exit 2
+$ sh t.sh
+@ t.sh
+| f() { trap 'echo t' EXIT; }; f; exit 2
+> t
+? 2
+
+== s6-75: eval 'echo a echo b false echo c'; echo $?
+$ sh t.sh
+@ t.sh
+| eval 'echo a
+| echo b
+| false
+| echo c'; echo $?
+> a
+> b
+> c
+> 0
+
+== s6-76: eval "x=1 y=2"; echo $x$y
+$ sh t.sh
+@ t.sh
+| eval "x=1
+| y=2"; echo $x$y
+> 12
+
+== s6-77: eval 'echo $((1+1))'; eval 'echo /$HOME' | head -c 0; eval "echo '/$1'
+$ sh t.sh
+@ t.sh
+| eval 'echo $((1+1))'; eval 'echo \\$HOME' | head -c 0; eval "echo '\\$1'" a
+> 2
+> $1 a
+
+== s6-78: eval 'f() { echo ef; }'; f; eval f
+$ sh t.sh
+@ t.sh
+| eval 'f() { echo ef; }'; f; eval f
+> ef
+> ef
+
+== s6-79: eval 'a=1' 'b=2'; echo $a $b
+$ sh t.sh
+@ t.sh
+| eval 'a=1' 'b=2'; echo $a $b
+> 1 2
+
+== s6-80: eval "echo a" "echo b"; eval 'echo' "'a b'" c
+$ sh t.sh
+@ t.sh
+| eval "echo a" "echo b"; eval 'echo' "'a b'" c
+> a echo b
+> a b c
+
+== s6-81: eval '(' ; echo $?; echo cont
+$ sh t.sh
+@ t.sh
+| eval '(' ; echo $?; echo cont
+? 2
+!
+
+== s6-82: eval 'echo a;;' ; echo $?; echo cont
+$ sh t.sh
+@ t.sh
+| eval 'echo a;;' ; echo $?; echo cont
+? 2
+!
+
+== s6-83: eval ''; echo $?; eval ' '; echo $?; eval ':'; echo $?; eval 'false'; 
+$ sh t.sh
+@ t.sh
+| eval ''; echo $?; eval ' '; echo $?; eval ':'; echo $?; eval 'false'; echo $?
+> 0
+> 0
+> 0
+> 1
+
+== s6-84: eval 'exit 3'; echo no
+$ sh t.sh
+@ t.sh
+| eval 'exit 3'; echo no
+? 3
+
+== s6-85: eval 'return 3' 2>/dev/null; echo "r=$?"
+$ sh t.sh
+@ t.sh
+| eval 'return 3' 2>/dev/null; echo "r=$?"
+? 3
+
+== s6-86: f() { eval 'return 3'; echo no; }; f; echo $?
+$ sh t.sh
+@ t.sh
+| f() { eval 'return 3'; echo no; }; f; echo $?
+> 3
+
+== s6-87: eval 'break' 2>/dev/null; echo ok; for i in 1 2; do eval 'break'; echo
+$ sh t.sh
+@ t.sh
+| eval 'break' 2>/dev/null; echo ok; for i in 1 2; do eval 'break'; echo no; done; echo ok
+> ok
+> ok
+
+== s6-88: for i in 1 2 3; do eval 'continue'; echo no; done; echo ok
+$ sh t.sh
+@ t.sh
+| for i in 1 2 3; do eval 'continue'; echo no; done; echo ok
+> ok
+
+== s6-89: x='a b'; eval "set -- $x"; echo $#; eval set -- $x; echo $#; eval 'set
+$ sh t.sh
+@ t.sh
+| x='a b'; eval "set -- $x"; echo $#; eval set -- $x; echo $#; eval 'set -- "$x"'; echo $#
+> 2
+> 2
+> 1
+
+== s6-90: cmd='echo "a b"'; eval $cmd; eval "$cmd"
+$ sh t.sh
+@ t.sh
+| cmd='echo "a  b"'; eval $cmd; eval "$cmd"
+> a b
+> a  b
+
+== s6-91: eval 'cat <<EOF heredoc in eval EOF'
+$ sh t.sh
+@ t.sh
+| eval 'cat <<EOF
+| heredoc in eval
+| EOF'
+> heredoc in eval
+
+== s6-92: eval 'while read x; do echo "[$x]"; done' <<EOF l1 l2 EOF
+$ sh t.sh
+@ t.sh
+| eval 'while read x; do echo "[$x]"; done' <<EOF
+| l1
+| l2
+| EOF
+> [l1]
+> [l2]
+
+== s6-93: v=x; eval "$v=5"; echo $x; eval "${v}2=6"; echo $x2; eval "export $v";
+$ sh t.sh
+@ t.sh
+| v=x; eval "$v=5"; echo $x; eval "${v}2=6"; echo $x2; eval "export $v"; sh -c 'echo $x'
+> 5
+> 6
+> 5
+
+== s6-95: echo 'echo in-t; false' > t; . ./t; echo $?
+$ sh t.sh
+@ t.sh
+| echo 'echo in-t; false' > t; . ./t; echo $?
+> in-t
+> 1
+
+== s6-96: . ./nonexist 2>/dev/null; echo "$?"; echo cont
+$ sh t.sh
+@ t.sh
+| . ./nonexist 2>/dev/null; echo "$?"; echo cont
+? 2
+
+== s6-97: echo 'x=fromdot' > t; . ./t; echo $x; echo 'f() { echo ff; }' > u; . .
+$ sh t.sh
+@ t.sh
+| echo 'x=fromdot' > t; . ./t; echo $x; echo 'f() { echo ff; }' > u; . ./u; f
+> fromdot
+> ff
+
+== s6-98: echo 'echo $0 $1' > t; . ./t a b; set -- p; . ./t a b
+$ sh t.sh
+@ t.sh
+| echo 'echo $0 $1' > t; . ./t a b; set -- p; . ./t a b
+> t.sh
+> t.sh p
+
+== s6-99: echo 'return 3; echo no' > t; . ./t; echo $?
+$ sh t.sh
+@ t.sh
+| echo 'return 3; echo no' > t; . ./t; echo $?
+> 3
+
+== s6-100: echo 'exit 3; echo no' > t; . ./t; echo no
+$ sh t.sh
+@ t.sh
+| echo 'exit 3; echo no' > t; . ./t; echo no
+? 3
+
+== s6-101: echo 'echo a; return; echo no' > t; f() { . ./t; echo after-dot; }; f
+$ sh t.sh
+@ t.sh
+| echo 'echo a; return; echo no' > t; f() { . ./t; echo after-dot; }; f
+> a
+> after-dot
+
+== s6-102: mkdir bin; echo 'echo from-path' > bin/p; PATH=bin:$PATH . p; echo $?
+$ sh t.sh
+~ unix -- PATH and CDPATH are split at ';' on Windows (':' is part of a drive name)
+@ t.sh
+| mkdir bin; echo 'echo from-path' > bin/p; PATH=bin:$PATH . p; echo $?
+> from-path
+> 0
+
+== s6-103: echo 'echo dir-t' > bin; mkdir d; echo 'echo in-d' > d/t; PATH=d:$PATH
+$ sh t.sh
+~ unix -- PATH and CDPATH are split at ';' on Windows (':' is part of a drive name)
+@ t.sh
+| echo 'echo dir-t' > bin; mkdir d; echo 'echo in-d' > d/t; PATH=d:$PATH; . t
+> in-d
+
+== s6-104: echo 'for i in 1 2; do echo $i; done' > t; . ./t; echo 'if' > bad; . .
+$ sh t.sh
+@ t.sh
+| echo 'for i in 1 2; do echo $i; done' > t; . ./t; echo 'if' > bad; . ./bad 2>/dev/null; echo "st=$?"
+> 1
+> 2
+? 2
+
+== s6-105: printf 'echo 1/nif/necho 3/n' > bad; sh bad; echo "st=$?"
+$ sh t.sh
+@ t.sh
+| printf 'echo 1\\nif\\necho 3\\n' > bad; sh bad; echo "st=$?"
+> 1
+> st=2
+!
+
+== s6-107: printf 'echo a/nexit 4/n}/n' > t; sh t; echo "st=$?"
+$ sh t.sh
+@ t.sh
+| printf 'echo a\\nexit 4\\n}\\n' > t; sh t; echo "st=$?"
+> a
+> st=4
+
+== s6-108: printf 'echo "unterminated/n' > t; sh t 2>/dev/null; echo "st=$?"
+$ sh t.sh
+@ t.sh
+| printf 'echo "unterminated\\n' > t; sh t 2>/dev/null; echo "st=$?"
+> st=2
+
+== s6-110: printf 'echo $#:$*/n' > t; sh t; sh t a; sh t a b; sh t "a b" c
+$ sh t.sh
+@ t.sh
+| printf 'echo $#:$*\\n' > t; sh t; sh t a; sh t a b; sh t "a b" c
+> 0:
+> 1:a
+> 2:a b
+> 2:a b c
+
+== s6-114: printf 'echo no-shebang/n' > t; chmod +x t; ./t; echo $?
+$ sh t.sh
+@ t.sh
+| printf 'echo no-shebang\\n' > t; chmod +x t; ./t; echo $?
+> no-shebang
+> 0
+
+== s6-116: printf '#!/nonexistent/interp/necho x/n' > t; chmod +x t; ./t 2>/dev/n
+$ sh t.sh
+@ t.sh
+| printf '#!/nonexistent/interp\\necho x\\n' > t; chmod +x t; ./t 2>/dev/null; echo $?
+> 127
+
+== s6-127: printf 'a=1/n' > t; . ./t; echo $a; sh t; echo "[$a]"
+$ sh t.sh
+@ t.sh
+| printf 'a=1\\n' > t; . ./t; echo $a; sh t; echo "[$a]"
+> 1
+> [1]
+
+== s6-131: export V=1; V=2 printenv V; printenv V; (V=3; printenv V); printenv V;
+$ sh t.sh
+@ t.sh
+| export V=1; V=2 printenv V; printenv V; (V=3; printenv V); printenv V; unset V; printenv V; echo $?
+> 2
+> 1
+> 3
+> 1
+> 1
+
+== s6-132: export A=1; unset A; printenv A; echo $?; A=1; printenv A; echo $?
+$ sh t.sh
+@ t.sh
+| export A=1; unset A; printenv A; echo $?; A=1; printenv A; echo $?
+> 1
+> 1
+
+== s6-133: set -a; V=1; set +a; printenv V; W=2; printenv W; echo $?
+$ sh t.sh
+@ t.sh
+| set -a; V=1; set +a; printenv V; W=2; printenv W; echo $?
+> 1
+> 1
+
+== s6-135: V=1; export V; V=2; printenv V; readonly V; printenv V
+$ sh t.sh
+@ t.sh
+| V=1; export V; V=2; printenv V; readonly V; printenv V
+> 2
+> 2
+
+== s6-136: f() { printenv V; }; V=in f; printenv V; echo $?
+$ sh t.sh
+@ t.sh
+| f() { printenv V; }; V=in f; printenv V; echo $?
+> in
+> 1
+
+== s6-137: f() { V=2; printenv V; }; export V=1; f; printenv V
+$ sh t.sh
+@ t.sh
+| f() { V=2; printenv V; }; export V=1; f; printenv V
+> 2
+> 2
+
+== s6-138: f() { local V=2; export V; printenv V; }; f; printenv V; echo $?
+$ sh t.sh
+@ t.sh
+| f() { local V=2; export V; printenv V; }; f; printenv V; echo $?
+> 2
+> 1
+
+== s6-139: export PATH; echo $PATH | head -c 0; export HOME=/h; printenv HOME; HO
+$ sh t.sh
+@ t.sh
+| export PATH; echo $PATH | head -c 0; export HOME=/h; printenv HOME; HOME=/g printenv HOME; printenv HOME
+> /h
+> /g
+> /h
+
+== s6-140: export LANG=C LC_ALL=C; printenv LC_ALL LANG
+$ sh t.sh
+@ t.sh
+| export LANG=C LC_ALL=C; printenv LC_ALL LANG
+> C
+> C
+
+== s6-141: env FOO=1 printenv FOO; env -u HOME printenv HOME; echo $?; env | head
+$ sh t.sh
+@ t.sh
+| env FOO=1 printenv FOO; env -u HOME printenv HOME; echo $?; env | head -c 0
+> 1
+> 1
+
+== s6-143: IFS=: ; set -- a:b; export V="$*"; printenv V
+$ sh t.sh
+@ t.sh
+| IFS=: ; set -- a:b; export V="$*"; printenv V
+> a:b
+
+== s6-145: exec 3>&1; env FOO=1 printenv FOO >&3 2>&3; exec 3>&-
+$ sh t.sh
+@ t.sh
+| exec 3>&1; env FOO=1 printenv FOO >&3 2>&3; exec 3>&-
+> 1
+
+== s6-146: printenv FOO > f; echo $?; wc -c < f | tr -d ' '; FOO=bar printenv FOO
+$ sh t.sh
+@ t.sh
+| printenv FOO > f; echo $?; wc -c < f | tr -d ' '; FOO=bar printenv FOO > f; cat f
+> 1
+> 0
+> bar
+
+== s6-147: FOO=bar printenv FOO | cat; FOO=bar printenv FOO | tr a-z A-Z
+$ sh t.sh
+@ t.sh
+| FOO=bar printenv FOO | cat; FOO=bar printenv FOO | tr a-z A-Z
+> bar
+> BAR
+
+== s6-148: x=$(FOO=bar printenv FOO); echo "$x"; y=`FOO=baz printenv FOO`; echo "
+$ sh t.sh
+@ t.sh
+| x=$(FOO=bar printenv FOO); echo "$x"; y=`FOO=baz printenv FOO`; echo "$y"
+> bar
+> baz
+
+== s6-149: FOO=bar printenv FOO 2>&1 >/dev/null; echo $?
+$ sh t.sh
+@ t.sh
+| FOO=bar printenv FOO 2>&1 >/dev/null; echo $?
+> 0
+
+== s6-150: sh -c 'echo $0 $1' a b; sh -c 'echo $#' a b c; sh -c 'echo "$@"' x "a 
+$ sh t.sh
+@ t.sh
+| sh -c 'echo $0 $1' a b; sh -c 'echo $#' a b c; sh -c 'echo "$@"' x "a b" c
+> a b
+> 2
+> a b c
+
+== s6-151: sh -c 'sh -c "echo nested /$0"' x; sh -c 'sh -c "exit 3"; echo $?'
+$ sh t.sh
+@ t.sh
+| sh -c 'sh -c "echo nested \\$0"' x; sh -c 'sh -c "exit 3"; echo $?'
+> nested sh
+> 3
+
+== s6-152: sh -c 'exit 3'; echo $?; sh -c 'sh -c "exit 4"'; echo $?
+$ sh t.sh
+@ t.sh
+| sh -c 'exit 3'; echo $?; sh -c 'sh -c "exit 4"'; echo $?
+> 3
+> 4
+
+== s6-153: sh -c 'echo a; echo b >&2' 2>&1 | sort; sh -c 'echo a' | cat; sh -c 'c
+$ sh t.sh
+@ t.sh
+| sh -c 'echo a; echo b >&2' 2>&1 | sort; sh -c 'echo a' | cat; sh -c 'cat' < /dev/null
+> a
+> b
+> a
+
+== s6-154: echo hi | sh -c 'cat'; echo hi | sh -c 'read x; echo "[$x]"'; sh -c 'r
+$ sh t.sh
+@ t.sh
+| echo hi | sh -c 'cat'; echo hi | sh -c 'read x; echo "[$x]"'; sh -c 'read x; echo "[$x]"' < /dev/null
+> hi
+> [hi]
+> []
+
+== s6-156: sh -c 'cd /; pwd'; pwd | head -c 0; sh -c 'echo hi > f'; cat f
+$ sh t.sh
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+@ t.sh
+| sh -c 'cd /; pwd'; pwd | head -c 0; sh -c 'echo hi > f'; cat f
+> /
+> hi
+
+== s6-157: sh -c 'x=1; export x; sh -c "echo /$x"'
+$ sh t.sh
+@ t.sh
+| sh -c 'x=1; export x; sh -c "echo \\$x"'
+> 1
+
+== s6-158: x=1; sh -c 'echo "[$x]"'; export x; sh -c 'echo "[$x]"'
+$ sh t.sh
+@ t.sh
+| x=1; sh -c 'echo "[$x]"'; export x; sh -c 'echo "[$x]"'
+> []
+> [1]
+
+== s6-159: sh -c 'echo $-'; sh -e -c 'echo $-'; sh -eu -c 'echo $-'; sh -ex -c 'e
+$ sh t.sh
+@ t.sh
+| sh -c 'echo $-'; sh -e -c 'echo $-'; sh -eu -c 'echo $-'; sh -ex -c 'echo $-' 2>/dev/null
+>
+> e
+> ue
+> xe
+
+== s6-160: sh -c 'set -e; false; echo no'; echo $?; sh -ec 'false; echo no'; echo
+$ sh t.sh
+@ t.sh
+| sh -c 'set -e; false; echo no'; echo $?; sh -ec 'false; echo no'; echo $?
+> 1
+> 1
+
+== s6-161: sh -c 'echo "$@"' sh; sh -c 'echo $#' sh; sh -c 'echo $0'
+$ sh t.sh
+@ t.sh
+| sh -c 'echo "$@"' sh; sh -c 'echo $#' sh; sh -c 'echo $0'
+>
+> 0
+> sh
+
+== s6-162: sh -c 'echo $1' sh '' x; sh -c 'echo $#' sh '' ''
+$ sh t.sh
+@ t.sh
+| sh -c 'echo $1' sh '' x; sh -c 'echo $#' sh '' ''
+>
+> 2
+
+== s6-163: sh -s a b <<XX echo /$# XX
+$ sh t.sh
+@ t.sh
+| sh -s a b <<XX
+| echo \\$#
+| XX
+> 2
+
+== s6-164: sh -c; echo $?; sh -c '' ; echo $?
+$ sh t.sh
+@ t.sh
+| sh -c; echo $?; sh -c '' ; echo $?
+> 2
+> 0
+!
+
+== s6-165: sh -z 2>/dev/null; echo $?; sh -o bogus 2>/dev/null; echo $?; sh --bog
+$ sh t.sh
+@ t.sh
+| sh -z 2>/dev/null; echo $?; sh -o bogus 2>/dev/null; echo $?; sh --bogus 2>/dev/null; echo $?
+> 2
+> 2
+> 2
+
+== s6-166: sh -e; echo $?
+$ sh t.sh
+@ t.sh
+| sh -e; echo $?
+> 0
+
+== s6-167: echo 'echo hi' | sh -n; echo $?; echo 'if' | sh -n 2>/dev/null; echo $
+$ sh t.sh
+@ t.sh
+| echo 'echo hi' | sh -n; echo $?; echo 'if' | sh -n 2>/dev/null; echo $?
+> 0
+> 2
+
+== s6-168: echo 'echo hi' | sh -v 2>&1; echo 'echo hi' | sh -x 2>&1
+$ sh t.sh
+@ t.sh
+| echo 'echo hi' | sh -v 2>&1; echo 'echo hi' | sh -x 2>&1
+> echo hi
+> hi
+> + echo hi
+> hi
+
+== s6-169: bash -c 'echo bash-ok'; echo 'echo b2' | bash; printf 'echo b3/n' > t;
+$ sh t.sh
+@ t.sh
+| bash -c 'echo bash-ok'; echo 'echo b2' | bash; printf 'echo b3\\n' > t; bash t
+> bash-ok
+> b2
+> b3
+
+== s6-170: exec sh -c 'echo exec-sh'; echo no
+$ sh t.sh
+@ t.sh
+| exec sh -c 'echo exec-sh'; echo no
+> exec-sh
+
+== s6-171: (exec sh -c 'echo sub-exec'); echo after
+$ sh t.sh
+@ t.sh
+| (exec sh -c 'echo sub-exec'); echo after
+> sub-exec
+> after
+
+== s6-172: exec 3>f; exec sh -c 'echo to-stdout' ; echo no
+$ sh t.sh
+@ t.sh
+| exec 3>f; exec sh -c 'echo to-stdout' ; echo no
+> to-stdout
+
+== s6-173: sh -c 'exec 3>f; echo a >&3; exec 3>&-; cat f'
+$ sh t.sh
+@ t.sh
+| sh -c 'exec 3>f; echo a >&3; exec 3>&-; cat f'
+> a
+
+== s6-175: sh -c 'echo one echo two' | cat; echo done
+$ sh t.sh
+@ t.sh
+| sh -c 'echo one
+| echo two' | cat; echo done
+> one
+> two
+> done

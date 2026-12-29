@@ -1,0 +1,458 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== basename a/b 
+$ basename a/b
+> b
+
+== basename a/b/ 
+$ basename a/b/
+> b
+
+== basename / 
+$ basename /
+> /
+
+== basename // 
+$ basename //
+> /
+
+== basename /// 
+$ basename ///
+> /
+
+== basename a 
+$ basename a
+> a
+
+== basename /a 
+$ basename /a
+> a
+
+== basename /a/b 
+$ basename /a/b
+> b
+
+== a path with doubled and trailing slashes
+$ basename a//b//
+> b
+
+== ..
+$ basename ..
+> ..
+
+== a/.
+$ basename a/.
+> .
+
+== an empty name
+$ basename ''
+>
+
+== a path of one character
+$ basename x
+> x
+
+== a dot name
+$ basename .
+> .
+
+== a name with spaces
+$ basename 'a b/c d'
+> c d
+
+== a suffix removed
+$ basename x.txt .txt
+> x
+
+== a suffix of a path
+$ basename a/b.c .c
+> b
+
+== a suffix equal to the name stays
+$ basename x.txt x.txt
+> x.txt
+
+== a suffix that is the whole name after the dot
+$ basename .txt .txt
+> .txt
+
+== a suffix not at the end
+$ basename x.txt.bak .txt
+> x.txt.bak
+
+== a suffix longer than the name
+$ basename x .txtt
+> x
+
+== a suffix that is not there
+$ basename x.c .o
+> x.c
+
+== an empty suffix
+$ basename x.c ''
+> x.c
+
+== a suffix and a trailing slash
+$ basename a/b.c/ .c
+> b
+
+== a suffix that is a name tail with no dot
+$ basename ab b
+> a
+
+== the suffix is the last bytes only
+$ basename abab ab
+> ab
+
+== slash only with a suffix
+$ basename / /
+> /
+
+== -a several names
+$ basename -a a/b c/d e
+> b
+> d
+> e
+
+== -a one name
+$ basename -a a/b
+> b
+
+== -a with an empty name
+$ basename -a '' x
+>
+> x
+
+== -a and a suffix is not a suffix operand
+$ basename -a x.c .c
+> x.c
+> .c
+
+== -s implies -a
+$ basename -s .c x.c y.c z
+> x
+> y
+> z
+
+== -s one name
+$ basename -s .c a/x.c
+> x
+
+== -s joined
+$ basename -s.c x.c y.c
+> x
+> y
+
+== -s the last one wins
+$ basename -s .c -s .o x.o y.c
+> x
+> y.c
+
+== --suffix=
+$ basename --suffix=.c x.c
+> x
+
+== --suffix apart
+$ basename --suffix .c x.c
+> x
+
+== --multiple
+$ basename --multiple a/b c/d
+> b
+> d
+
+== -as
+$ basename -as .c x.c y.c
+> x
+> y
+
+== -sa takes a as the suffix
+$ basename -sa xa ya
+> x
+> y
+
+== -s with an empty suffix
+$ basename -s '' a.c
+> a.c
+
+== -z ends with NUL
+$ basename -z a/b
+> b\0\c
+
+== -az several names
+$ basename -az a/b c/d
+> b\0d\0\c
+
+== -z and a suffix
+$ basename -z x.c .c
+> x\0\c
+
+== --zero
+$ basename --zero a/b
+> b\0\c
+
+== -- ends the options
+$ basename -- -a
+> -a
+
+== -- and a name starting with a dash and a suffix
+$ basename -- -x-y -y
+> -x
+
+== a lone dash is a name
+$ basename -
+> -
+
+== a suffix as the first operand and options after
+# hand: uutils reads -s after an operand as an operand; GNU permutes the options, as it does for -a after the name
+$ basename x.c -s .c
+> x
+
+== -a after the name
+$ basename x/y -a
+> y
+
+== one more operand than basename takes
+$ basename a b c
+? 1
+!
+
+== an unknown option
+$ basename -x a
+?= 2
+? 2
+!
+
+== an unknown long option
+$ basename --nope a
+?= 2
+? 2
+!
+
+== no operand
+$ basename
+?= 2
+? 2
+!
+
+== no operand with -a
+$ basename -a
+?= 2
+? 2
+!
+
+== -s without its argument
+$ basename -s
+?= 2
+? 2
+!
+
+== -z -a no operand
+$ basename -z -a
+?= 2
+? 2
+!
+
+== many slashes between names
+$ basename a///b///c///
+> c
+
+== dots
+$ basename a/b/..
+> ..
+
+== a very long name
+$ basename xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+> y\*300;
+
+== a name with NUL-free high bytes
+$ basename x
+> x
+
+== no operand is an error
+$ basename
+?= 2
+? 2
+!
+
+== -a with no operand is an error
+$ basename -a
+?= 2
+? 2
+!
+
+== -- with no operand is an error
+$ basename --
+?= 2
+? 2
+!
+
+== a rooted path
+$ basename /a/b
+> b
+
+== trailing slashes
+$ basename a/b//
+> b
+
+== only slashes
+$ basename //
+> /
+
+== one slash
+$ basename /
+> /
+
+== an empty string
+$ basename ''
+>
+
+== suffix removed
+$ basename a.c .c
+> a
+
+== suffix without the dot
+$ basename a.c c
+> a.
+
+== suffix equal to the name is kept
+$ basename .c .c
+> .c
+
+== a double suffix loses one
+$ basename a.c.c .c
+> a.c
+
+== a suffix of a path (2)
+$ basename a/b.c .c
+> b
+
+== a suffix that is a whole component
+$ basename a/.c .c
+> .c
+
+== a trailing slash before the suffix
+$ basename a.c/ .c
+> a
+
+== three operands is an error
+$ basename a b c
+? 1
+!
+
+== -a with three names
+$ basename -a a b c
+> a
+> b
+> c
+
+== -s with names
+$ basename -s .c a.c b.c
+> a
+> b
+
+== -s and -a
+$ basename -s .c -a a.c b.c
+> a
+> b
+
+== -as joined
+$ basename -as .c a.c b.c
+> a
+> b
+
+== -zs joined
+$ basename -zs .c a.c b.c
+> a\0b\0\c
+
+== -z one name
+$ basename -z a b
+> a\0\c
+
+== -a -z paths
+$ basename -a -z a/b c/d
+> b\0d\0\c
+
+== a name that looks like an option after --
+$ basename -- -a
+> -a
+
+== an option word after the operand
+$ basename a -a
+> a
+
+== two names then -a
+# hand: GNU permutes the options: -a after the operands still applies; uutils does not and fails
+$ basename a b -a
+> a
+> b
+
+== --suffix= (2)
+$ basename --suffix=.c a.c
+> a
+
+== --suffix apart (2)
+$ basename --suffix .c a.c
+> a
+
+== --multiple (2)
+$ basename --multiple a b
+> a
+> b
+
+== --zero (2)
+$ basename --zero a
+> a\0\c
+
+== -s needs an argument
+$ basename -s
+?= 2
+? 2
+!
+
+== an unknown option (2)
+$ basename -x a
+?= 2
+? 2
+!
+
+== an empty suffix (2)
+$ basename -s '' a.c
+> a.c
+
+== an empty suffix operand
+$ basename a.c ''
+> a.c
+
+== a space in the name
+$ basename 'a b/c d'
+> c d
+
+== slashes around a name
+$ basename ///a///
+> a
+
+== -s with a slash suffix
+$ basename -s / a/
+> a
+
+== --s ambiguous or prefix
+$ basename --s .c a.c
+> a
+
+== --su prefix
+$ basename --su=.c a.c
+> a
+
+== --mu prefix
+$ basename --mu a b
+> a
+> b
+
+== --z prefix
+$ basename --z a
+> a\0\c
+
+== a name made of a dash
+$ basename -- -
+> -

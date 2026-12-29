@@ -1,0 +1,295 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+# DEBUG and RETURN traps with BASH_COMMAND, FUNCNAME, $_ and the others of bash's variables: not set under the name sh (bash 5.3 is the reference; run under the name bash)
+
+== ERR with set -E: inherited by functions and subshells
+$ bash t.sh
+@ t.sh
+| set -E
+| trap 'echo E' ERR
+| f() { false; echo in-f; }
+| f
+| echo after-f
+| (false)
+| echo after-sub
+| g() { return 3; }
+| g
+| echo after-g
+> E
+> in-f
+> after-f
+> E
+> E
+> after-sub
+> E
+> after-g
+
+== DEBUG: before each simple command
+$ bash t.sh
+@ t.sh
+| trap 'echo "D $BASH_COMMAND"' DEBUG
+| echo a
+| x=1
+| echo b | cat
+| for i in 1 2; do echo $i; done
+| [[ 1 == 1 ]]
+| (( 1 ))
+| if true; then echo t; fi
+| case a in a) echo c;; esac
+> D echo a
+> a
+> D x=1
+> D echo b
+> D cat
+> b
+> D for i in 1 2
+> D echo $i
+> 1
+> D for i in 1 2
+> D echo $i
+> 2
+> D [[ 1 == 1 ]]
+> D (( 1 ))
+> D true
+> D echo t
+> t
+> D case a in 
+> D echo c
+> c
+
+== DEBUG: functions without and with set -T
+$ bash t.sh
+@ t.sh
+| trap 'echo "D $BASH_COMMAND"' DEBUG
+| f() { echo in-f; }
+| f
+| echo after
+| set -T
+| f
+| echo end
+> D f
+> in-f
+> D echo after
+> after
+> D set -T
+> D f
+> D f
+> D echo in-f
+> in-f
+> D echo end
+> end
+
+== DEBUG: declare -ft
+$ bash t.sh
+@ t.sh
+| f() { echo in-f; }
+| g() { echo in-g; }
+| trap 'echo "D $BASH_COMMAND"' DEBUG
+| declare -ft f
+| f
+| g
+| declare +ft f
+| f
+> D declare -ft f
+> D f
+> D f
+> D echo in-f
+> in-f
+> D g
+> in-g
+> D declare +ft f
+> D f
+> D f
+> D echo in-f
+> in-f
+
+== DEBUG: the trap does not trigger itself
+$ bash t.sh
+@ t.sh
+| trap 'echo "D: $BASH_COMMAND"; echo inner' DEBUG
+| echo main
+> D: echo main
+> inner
+> main
+
+== DEBUG: for loops and select
+$ bash t.sh
+@ t.sh
+| trap 'echo "D $BASH_COMMAND"' DEBUG
+| for i in a b; do :; done
+| for ((j=0; j<2; j++)); do :; done
+| select s in x; do break; done <<< 1 2>/dev/null
+> D for i in a b
+> D :
+> D for i in a b
+> D :
+> D ((j=0))
+> D ((j<2))
+> D :
+> D ((j++))
+> D ((j<2))
+> D :
+> D ((j++))
+> D ((j<2))
+> D select s in x
+> D break
+
+== RETURN: after a function with set -T or declare -ft
+$ bash t.sh
+@ t.sh
+| trap 'echo "R $FUNCNAME st=$?"' RETURN
+| f() { echo in-f; return 3; }
+| f
+| set -T
+| f
+| g() { f; }
+| g
+| declare +ft f; set +T
+| f
+> in-f
+> in-f
+> R f st=0
+> in-f
+> R f st=0
+> R g st=3
+> in-f
+? 3
+
+== RETURN: after a sourced file
+$ bash t.sh
+@ t.sh
+| echo 'echo in-src; return 4' > s.sh
+| trap 'echo "R st=$?"' RETURN
+| source ./s.sh; echo "st=$?"
+| . ./s.sh
+> in-src
+> R st=0
+> st=4
+> in-src
+> R st=0
+? 4
+
+== trap -l and kill -l
+$ bash t.sh
+@ t.sh
+| trap -l | head -3
+| kill -l | tail -2
+| kill -l 1 9 15 130 0
+| kill -l HUP SIGINT term
+| kill -l 999; echo "st=$?"
+| kill -l NOSUCH; echo "st=$?"
+| kill -L | head -1
+>  1) SIGHUP\t 2) SIGINT\t 3) SIGQUIT\t 4) SIGILL\t 5) SIGTRAP
+>  6) SIGABRT\t 7) SIGBUS\t 8) SIGFPE\t 9) SIGKILL\t10) SIGUSR1
+> 11) SIGSEGV\t12) SIGUSR2\t13) SIGPIPE\t14) SIGALRM\t15) SIGTERM
+> 58) SIGRTMAX-6\t59) SIGRTMAX-5\t60) SIGRTMAX-4\t61) SIGRTMAX-3\t62) SIGRTMAX-2
+> 63) SIGRTMAX-1\t64) SIGRTMAX\t
+> HUP
+> KILL
+> TERM
+> INT
+> EXIT
+> 1
+> 2
+> 15
+> st=1
+> st=1
+>  1) SIGHUP\t 2) SIGINT\t 3) SIGQUIT\t 4) SIGILL\t 5) SIGTRAP
+!
+
+== BASH_COMMAND
+$ bash t.sh
+@ t.sh
+| echo $BASH_COMMAND
+| x=1 y=2 echo "$BASH_COMMAND" >/dev/null; echo "$BASH_COMMAND"
+| echo a b | cat; echo "$BASH_COMMAND"
+| f() { echo "$BASH_COMMAND"; }; f
+| echo "in group:"; { echo $BASH_COMMAND; }
+| [[ -n $BASH_COMMAND ]] && echo "$BASH_COMMAND"
+| for i in 1; do echo "$BASH_COMMAND"; done
+> echo $BASH_COMMAND
+> echo "$BASH_COMMAND"
+> a b
+> echo "$BASH_COMMAND"
+> echo "$BASH_COMMAND"
+> in group:
+> echo $BASH_COMMAND
+> echo "$BASH_COMMAND"
+> echo "$BASH_COMMAND"
+
+== BASH_COMMAND in a trap names the interrupted command
+$ bash t.sh
+@ t.sh
+| trap 'echo "trap sees: $BASH_COMMAND"' ERR
+| false
+| ls /nonexistent-dir 2>/dev/null
+| trap 'echo "exit sees: $BASH_COMMAND"' EXIT
+| echo done
+> trap sees: false
+> trap sees: ls /nonexistent-dir 2> /dev/null
+> done
+> exit sees: echo done
+
+== $_ : the last argument of the previous command
+$ bash t.sh
+@ t.sh
+| echo a b c; echo "[$_]"
+| true; echo "[$_]"
+| ls /dev/null .. >/dev/null; echo "[$_]"
+| x=1; echo "[$_]"
+| : "q r"; echo "[$_]"
+| cd ..; echo "[$_]"
+| f() { echo in f "[$_]"; }; f 1 2; echo "[$_]"
+| echo $(echo inner); echo "[$_]"
+> a b c
+> [c]
+> [true]
+> [..]
+> []
+> [q r]
+> [..]
+> in f [[..]]
+> [2]
+> inner
+> [inner]
+
+== LINENO in functions, sourced files, eval and traps
+$ bash t.sh
+@ t.sh
+| f() {
+|   echo "f: $LINENO"
+|   echo "f: $LINENO"
+| }
+| echo "main: $LINENO"
+| f
+| printf 'echo "src: $LINENO"\\n\\necho "src: $LINENO"\\n' > s.sh
+| . ./s.sh
+| echo "main: $LINENO"
+| eval 'echo "eval: $LINENO"'
+| eval $'echo "eval2: $LINENO"\\necho "eval2: $LINENO"'
+| trap 'echo "trap: $LINENO"' EXIT
+| echo last
+> main: 5
+> f: 2
+> f: 3
+> src: 1
+> src: 3
+> main: 9
+> eval: 10
+> eval2: 11
+> eval2: 12
+> last
+> trap: 1
+
+== FUNCNAME, BASH_SOURCE and BASH_LINENO inside traps and sourced files
+$ bash t.sh
+@ t.sh
+| trap 'echo "R: ${FUNCNAME[0]} ${BASH_LINENO[0]}"' RETURN
+| f() { echo "in f: ${FUNCNAME[0]}"; }
+| set -T
+| f
+| echo 'echo "src: ${FUNCNAME[0]:-none} ${BASH_SOURCE[0]}"' > s.sh
+| . ./s.sh
+> in f: f
+> R: f 4
+> src: none ./s.sh
+> R:  0

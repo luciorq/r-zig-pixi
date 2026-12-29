@@ -1,0 +1,65 @@
+# hand-written expectations for what this shell does differently from bash on purpose (no fork, no threads): bash 5.3 runs the commands of a process substitution at the same time as the command, this shell one after the other (see sh_procsub.zig); the rest answers as a bash without job control and line editing does
+== process substitution: the command of >( ) runs after the command that used it
+$ bash t.sh
+@ t.sh
+| echo x > >(cat)
+| echo y
+> x
+> y
+
+== process substitution: <( ) has run to its end before the command starts
+$ bash t.sh
+@ t.sh
+| cat <(echo 1; echo 3 > /dev/null) <(echo 2)
+> 1
+> 2
+
+== process substitution: the word names a regular file that goes away with the command
+$ bash t.sh
+@ t.sh
+| f=$(echo <(echo hi)); [ -e "$f" ] && echo exists || echo gone
+| for p in <(echo data); do [ -f "$p" ] && echo regular; wc -c < "$p" | tr -d ' '; done
+> gone
+> regular
+> 5
+
+== process substitution: tee >(cmd) sees everything at once and its output comes after
+$ bash t.sh
+@ t.sh
+| printf 'a\\nb\\n' | tee >(tr a-z A-Z) | sed 's/^/tee: /'
+> tee: a
+> tee: b
+> tee: A
+> tee: B
+
+== read -t on a buffer or a file never waits
+$ bash t.sh
+@ t.sh
+| echo | { read -t 5 x; echo "st=$? [$x]"; }
+| read -t 0 y < /dev/null; echo "st=$?"
+| printf 'abc' | { read -t 1 z; echo "st=$? [$z]"; }
+> st=0 []
+> st=0
+> st=1 [abc]
+
+== suspend, logout and enable -n
+$ bash t.sh
+@ t.sh
+| suspend -f; echo "st=$?"
+| suspend 2>/dev/null; echo "st=$?"
+| logout 2>/dev/null; echo "st=$?"
+| enable -n test 2>/dev/null; echo "st=$?"
+> st=0
+> st=1
+> st=1
+> st=1
+
+== help prints a short text for a built-in
+$ bash t.sh
+@ t.sh
+| help cd | head -1
+| help -s cd
+| help nosuchthing 2>&1 | sed 's/^.*: //' | head -c 28; echo
+> cd: cd [arg ...]
+> cd: cd [arg ...]
+> no help topics match `nosuch

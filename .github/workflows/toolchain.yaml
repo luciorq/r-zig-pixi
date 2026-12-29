@@ -84,7 +84,7 @@ jobs:
         if: inputs.zig == 'upstream'
         shell: bash
         run: |
-          zig="$(pixi run fetch-zig)"
+          zig="$(pixi run fetch-zig | tail -n 1)"
           echo "ZIG_BIN=$zig" >> "$GITHUB_ENV"
       # The toolchain build's unit tests: the conda-meta reader and the
       # SOURCES writer (zigbuild/toolchain/conda.zig, C31).

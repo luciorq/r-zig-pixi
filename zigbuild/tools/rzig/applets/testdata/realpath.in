@@ -1,0 +1,1918 @@
+# reference: host
+== a plain directory
+$ realpath --relative-to=. d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== trailing slash on a directory
+$ realpath --relative-to=. d/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== dots and double slashes
+$ realpath --relative-to=. ./d//sub/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a file
+$ realpath --relative-to=. d/file
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a file with a slash after it
+$ realpath --relative-to=. d/file/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== below a file
+$ realpath --relative-to=. d/file/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a missing last component
+$ realpath --relative-to=. d/nofile
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a missing last component, with a slash
+$ realpath --relative-to=. d/nofile/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a missing middle component
+$ realpath --relative-to=. d/nofile/x/y
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a missing directory
+$ realpath --relative-to=. nodir/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== dot
+$ realpath --relative-to=. .
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== dot dot goes up the real tree
+$ realpath --relative-to=. d/../x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a symlink to a directory
+$ realpath --relative-to=. lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a symlink to a directory, slash
+$ realpath --relative-to=. lnk/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== through a symlink
+$ realpath --relative-to=. lnk/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a symlink to a file
+$ realpath --relative-to=. lf
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a symlink to a file, slash
+$ realpath --relative-to=. lf/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a dangling symlink
+$ realpath --relative-to=. dang
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a dangling symlink, slash
+$ realpath --relative-to=. dang/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== below a dangling symlink
+$ realpath --relative-to=. dang/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a dangling symlink and dot
+$ realpath --relative-to=. dang/.
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a dangling symlink and dot dot
+$ realpath --relative-to=. dang/..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a symlink loop
+$ realpath --relative-to=. lnk1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a relative link that goes up
+$ realpath --relative-to=. e/up
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== dot dot after a link goes up from its target
+$ realpath --relative-to=. e/up/..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a link whose target has a trailing slash
+$ realpath --relative-to=. lslash
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a deep link and dot dot
+$ realpath --relative-to=. deep/../..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -P is the default
+$ realpath -P --relative-to=. deep/../..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -L takes dot dot out first
+$ realpath -L --relative-to=. deep/../..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -L and a link
+$ realpath -L --relative-to=. lnk/../e
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a link then dot dot, physical
+$ realpath --relative-to=. lnk/..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e on an existing path
+$ realpath -e --relative-to=. lnk/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e on a missing last component
+$ realpath -e d/nofile
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e on a missing last component, with a slash
+$ realpath -e d/nofile/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e on a dangling link
+$ realpath -e dang
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e dot dot out of a missing name
+$ realpath -e d/../x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e below a file
+$ realpath -e d/file/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e file with slash
+$ realpath -e d/file/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e on a loop
+$ realpath -e lnk1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --canonicalize-existing
+$ realpath --canonicalize-existing --relative-to=. lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m on a missing path
+$ realpath -m --relative-to=. nodir/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m below a file
+$ realpath -m --relative-to=. d/file/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m below a file, slash
+$ realpath -m --relative-to=. d/file/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m below a dangling link
+$ realpath -m --relative-to=. dang/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m dot dot out of a dangling link
+$ realpath -m --relative-to=. dang/..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m dot dot and then a name
+$ realpath -m --relative-to=. dang/../y
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m missing, dots
+$ realpath -m --relative-to=. nodir/./x/../y
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m a loop is an error
+$ realpath -m lnk1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --canonicalize-missing
+$ realpath --canonicalize-missing --relative-to=. nodir
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s keeps links
+$ realpath -s --relative-to=. lnk/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s takes dot dot out by text
+$ realpath -s --relative-to=. lnk/../x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s with a missing last component
+$ realpath -s --relative-to=. nodir
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s with a missing middle component
+$ realpath -s d/nofile/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s dots and slashes
+$ realpath -s --relative-to=. ./d//sub/
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --no-symlinks
+$ realpath --no-symlinks --relative-to=. lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --strip
+$ realpath --strip --relative-to=. lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s on a loop name
+$ realpath -s --relative-to=. lnk1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== several operands
+$ realpath --relative-to=. d lnk lf nodir
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== several operands, one missing in the middle: status 1 and the rest printed
+$ realpath --relative-to=. d nodir/x lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -q hides the message
+$ realpath -q nodir/x
+?= 1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a directory
+$ realpath --relative-to=d d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to itself
+$ realpath --relative-to=d d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to below
+$ realpath --relative-to=d/sub d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to, several
+$ realpath --relative-to=d/sub d/file d/sub x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to the current directory
+$ realpath --relative-to=. d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a file
+$ realpath --relative-to=d/file d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a missing directory
+$ realpath --relative-to=nodir d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a missing directory with -e
+$ realpath -e --relative-to=nodir d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a link
+$ realpath --relative-to=lnk d d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to with -s
+$ realpath -s --relative-to=d lnk/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a deep link
+$ realpath --relative-to=a/b/c deep a e
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to with a slash after it
+$ realpath --relative-to=a/b/c/ a
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a sibling
+$ realpath --relative-to=a e
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to as the next word
+$ realpath --relative-to d d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-base
+$ realpath --relative-base=d d/sub d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-base and --relative-to
+$ realpath --relative-base=d --relative-to=d/sub d/sub d/file
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-base equal to --relative-to
+$ realpath --relative-base=d --relative-to=d d d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== no operand
+$ realpath
+?= 2
+== an unknown option
+$ realpath -x d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+?= 2
+== an unknown long option
+$ realpath --bogus d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+?= 2
+== a missing argument
+$ realpath d --relative-to
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+?= 2
+== options after operands
+$ realpath d -e --relative-to=.
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -- ends the options
+$ realpath --relative-to=. -- -x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a missing option argument after --
+$ realpath --relative-to=. -- --relative-to=.
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a file named like an option
+$ realpath -m --relative-to=. -- -d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -z
+$ realpath -z --relative-to=. d lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -z and an error
+$ realpath -z --relative-to=. nodir/x d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -L -P last wins
+$ realpath -L -P --relative-to=. deep/../..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e -m: the last wins
+$ realpath -e -m --relative-to=. nodir
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m -e: the last wins
+$ realpath -m -e nodir
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+
+# second pass
+== several operands, one missing, -e: the others are still printed
+$ realpath --relative-to=. -e d nope lf
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== several operands in default mode
+$ realpath --relative-to=. d nope lf e/up
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m through a missing middle
+$ realpath --relative-to=. -m nope/a/../b
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m with .. after a missing name
+$ realpath --relative-to=. -m d/nope/../file
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m through a file in the middle
+$ realpath --relative-to=. -m d/file/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== default mode through a file in the middle
+$ realpath --relative-to=. d/file/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e on a link that leads nowhere
+$ realpath --relative-to=. -e dang
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== default mode on a link that leads nowhere
+$ realpath --relative-to=. dang
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m on a link that leads nowhere
+$ realpath --relative-to=. -m dang/x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a loop of links
+$ realpath --relative-to=. lnk1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m on a loop of links
+$ realpath --relative-to=. -m lnk1
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -z ends with NUL
+$ realpath --relative-to=. -z d lf
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -z with -m
+$ realpath --relative-to=. -zm d/new
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -- ends the options
+$ realpath --relative-to=. -- -x
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== options after operands
+$ realpath --relative-to=. d -e
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== the empty operand
+$ realpath --relative-to=. ''
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== no operand
+$ realpath
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+?= 2
+== an unknown option
+$ realpath -x d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+?= 2
+== --relative-to without argument
+$ realpath --relative-to
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+?= 2
+== -s keeps a link
+$ realpath --relative-to=. -s lnk
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -s takes dots out
+$ realpath --relative-to=. -s d/sub/../file
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -L takes dots out before links
+$ realpath --relative-to=. -L e/up/../file
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -P is the default
+$ realpath --relative-to=. -P e/up/../file
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -e -m: the last wins
+$ realpath --relative-to=. -e -m nope
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== -m -e: the last wins
+$ realpath --relative-to=. -m -e nope
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== dot
+$ realpath --relative-to=. .
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== dot dot
+$ realpath --relative-to=. -m ..
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== a path with spaces
+$ realpath --relative-to=. -m 'a b/c d'
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a file
+$ realpath --relative-to=d/file d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a missing directory
+$ realpath -m --relative-to=nope/x d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a link
+$ realpath --relative-to=lnk d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a link, -e
+$ realpath -e --relative-to=lnk d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-base inside
+$ realpath --relative-base=d d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-base the same place
+$ realpath --relative-base=d d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-base and --relative-to
+$ realpath --relative-base=. --relative-to=d/sub e
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to a directory beside
+$ realpath --relative-to=e d/sub
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to the same directory
+$ realpath --relative-to=d d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/
+== --relative-to below the path
+$ realpath --relative-to=d/sub d
+@ d/file
+| x
+@d d/sub
+@d e
+@d a/b/c
+@l lnk -> d
+@l lf -> d/file
+@l dang -> nowhere
+@l lnk1 -> lnk2
+@l lnk2 -> lnk1
+@l e/up -> ../d/sub
+@l deep -> a/b/c
+@l lslash -> d/

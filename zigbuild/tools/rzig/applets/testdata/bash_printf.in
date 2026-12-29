@@ -1,0 +1,93 @@
+# printf: %q and %(..)T (bash 5.3 is the reference; every case also runs under the name sh)
+== printf %q: what needs a backslash
+$ bash t.sh
+@ t.sh
+| printf '%q\\n' 'a b' "it's" '' 'x$y' 'a;b' 'a&b' 'a|b' 'a(b)' 'a<b>' 'a*b?c[d]' 'a"b' 'a\\b' 'a!b' 'a,b' 'a{b}' 'a`b'
+| printf '%q\\n' 'plain' 'a-b.c/d:e=f@g%h+i_j' '~' 'a~b' '#x' 'a#b' '^x' 'a^b'
+== printf %q: control characters and bytes above 127
+$ bash t.sh
+@ t.sh
+| printf '%q\\n' "$(printf 'a\\nb')" "$(printf 'a\\tb')" "$(printf '\\001')" "$(printf 'a\\177')" "$(printf '\\033[0m')"
+| x=$(printf "it\\047s\\n."); printf '%q\\n' "${x%.}"
+| printf '%q\\n' "$(printf '\\303\\251')"
+== printf %q: width, precision, several arguments and reuse of the format
+$ bash t.sh
+@ t.sh
+| printf '[%10q]\\n' ab
+| printf '[%-10q]\\n' ab
+| printf '[%.2q]\\n' abc
+| printf '%q %q\\n' a b c d e
+| printf '%q\\n'
+| printf '%q-%s\\n' 'a b' 'c d'
+== printf %q round trips through eval
+$ bash t.sh
+@ t.sh
+| for s in 'a b' "it's" 'x$y' '' 'a;b' '*' $'a\\nb' '"q"' 'a\\b'; do
+|   q=$(printf '%q' "$s")
+|   eval "v=$q"
+|   [ "$v" = "$s" ] && echo ok || echo "bad: $s"
+| done
+== printf %(fmt)T
+$ bash t.sh
+@ t.sh
+| TZ=UTC
+| printf '%(%Y-%m-%d %H:%M:%S)T\\n' 0
+| printf '%(%Y-%m-%d)T|%(%H:%M)T\\n' 86400 3600
+| printf '%(%s)T\\n' 1000000000
+| printf '[%(%Y)T]\\n' 0
+| printf '[%10(%Y)T]\\n' 0
+| printf '[%-10(%Y)T]\\n' 0
+| printf '%(%a %b %e %j)T\\n' 1700000000
+| printf '%(%Y)T %(%Y)T\\n' 0 86400
+| printf '%d %(%Y)T\\n' 7 0
+| case $(printf '%(%Y)T' -1) in 20??) echo now;; esac
+| case $(printf '%(%Y)T') in 20??) echo now2;; esac
+== printf %(fmt)T in another zone
+$ bash t.sh
+@ t.sh
+| TZ=UTC-2 printf '%(%H:%M)T\\n' 0
+| TZ=EST5 printf '%(%H:%M %Z)T\\n' 0
+== printf: the usual directives still work next to %q
+$ bash t.sh
+@ t.sh
+| printf '%s|%5d|%-5s|%05.1f|%x|%q\\n' abc 42 ab 3.14159 255 'a b'
+| printf '%b|%q\\n' 'a\\tb' 'a\\tb'
+| printf '%*d|%-*d|%.*f\\n' 5 42 5 42 2 3.14159
+| printf 'no directive %q\\n' x y
+| printf '%c%q%c\\n' A 'x y' B
+| printf '\\x41\\101\\n%q\\n' z
+== printf -v NAME
+$ bash t.sh
+@ t.sh
+| printf -v x '%s-%d' a 5; echo "[$x]"
+| printf -v y; echo "[$y]"
+== printf -v: arrays, subscripts and attributes
+$ bash t.sh
+@ t.sh
+| a=(1 2 3); printf -v 'a[1]' '%s' zz; echo "${a[@]}"
+| i=2; printf -v "a[i]" '%03d' 7; echo "${a[@]}"
+| declare -A m; printf -v 'm[key]' '%s' val; echo "${m[key]}"
+| declare -i n; printf -v n '%s' 4+5; echo $n
+| printf -v v 'one\\ntwo'; echo "$v"
+| printf -v w ''; echo "[${w-unset}]"
+| printf -v q '%q' 'a b'; echo "$q"
+| readonly r=1; printf -v r '%s' x 2>/dev/null; echo "st=$?"; echo $r
+| printf -v 1bad x 2>/dev/null; echo "st=$?"
+| printf -v 'a b' x 2>/dev/null; echo "st=$?"
+== printf -v: reuse of the format and the variable in the arguments
+$ bash t.sh
+@ t.sh
+| x=old; printf -v x '%s,' a b c; echo "$x"
+| x=1; printf -v x '%s+%s' "$x" "$x"; echo "$x"
+| printf -v s '%5s|%-5s|' ab cd; echo "[$s]"
+| TZ=UTC; printf -v s '%(%Y)T' 0; echo "$s"
+| s=zz; printf -v s ''; echo "[$s]"
+== printf: -- and options
+$ bash t.sh
+@ t.sh
+| printf -- '%s\\n' a
+| printf -- -v 2>/dev/null; echo "st=$?"
+| printf -x 2>/dev/null; echo "st=$?"
+| printf 2>/dev/null; echo "st=$?"
+| printf -v 2>/dev/null; echo "st=$?"
+| printf -vz '%s' abc; echo "$z"

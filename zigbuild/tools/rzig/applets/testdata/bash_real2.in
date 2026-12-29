@@ -1,0 +1,92 @@
+# what real R-package scripts write with arrays and the bash variables (bash 5.3 is the reference; every case also runs under the name sh)
+== real: a declared list with comments and blanks, looped over
+$ bash t.sh
+@ t.sh
+| declare -a tests=(
+|     		  "trees2.txt"
+| 		  "trees3.txt"
+| 		  #"trees_100_24.txt"
+| 		  "multi tree.txt"
+| )
+| for i in ${tests[@]}; do echo "<$i>"; done
+| for i in "${tests[@]}"; do echo "[$i]"; done
+| echo ${#tests[@]}
+== real: command arrays, += with arrays and the idiom of building a command
+$ bash t.sh
+@ t.sh
+| CMAKE_WRAPPER=command; CMAKE_COMMAND=(echo cmake)
+| CMAKE_COMMAND=("${CMAKE_WRAPPER}" "${CMAKE_COMMAND[@]}")
+| OPTS=(-DA=1)
+| EXTRA=("-DB=2 with space" -DC=3)
+| OPTS+=("${EXTRA[@]}")
+| "${CMAKE_COMMAND[@]}" "${OPTS[@]}" .
+| for o in "${OPTS[@]}"; do printf '[%s]' "$o"; done; echo
+| pc_args=(); [ -z "${pc_args[*]}" ] && echo empty; echo "${pc_args[@]}x"
+== real: lists built in loops, with the old unquoted forms
+$ bash t.sh
+@ t.sh
+| nodes_list=(n1 n2 n3 n2)
+| new_nodes_list=()
+| for line in ${nodes_list[*]}; do
+|   dup=0
+|   for n in ${new_nodes_list[*]}; do [ "$n" = "$line" ] && dup=1; done
+|   [ $dup = 0 ] && new_nodes_list=(${new_nodes_list[*]} $line)
+| done
+| echo "range of nodes: " ${new_nodes_list[*]}
+| nodes_list=${new_nodes_list[*]}; echo "$nodes_list"
+== real: declare -A as a map, with a counter and a sorted print
+$ bash t.sh
+@ t.sh
+| declare -A PIDS=()
+| for name in beta alpha gamma; do PIDS[$name]=$((${#name} * 10)); done
+| for k in $(printf '%s\\n' "${!PIDS[@]}" | sort); do echo "$k=${PIDS[$k]}"; done
+| declare -A DIRS
+| DIRS[src]=a; DIRS[inc]=b
+| echo ${#DIRS[@]} ${DIRS[src]}${DIRS[inc]}
+| if [ -n "${DIRS[nokey]+x}" ]; then echo set; else echo unset; fi
+| [[ -v DIRS[src] ]] 2>/dev/null && echo has-src
+== real: local -a, local -i and a function that returns through an array
+$ bash t.sh
+@ t.sh
+| split() { local -a parts; local -i n=0; local IFS=$1; read -r -a parts <<< "$2"; n=${#parts[@]}; RESULT=("${parts[@]}"); return $n; }
+| split , "a,b,c"; echo "$? ${RESULT[*]} ${#RESULT[@]}"
+| count() { local -i total=0; local x; for x in "$@"; do total+=x; done; echo $total; }
+| count 1 2 3 4
+| first() { local -a arr=("$@"); echo "${arr[0]}"; }; first x y z
+== real: the directory of the script and the sourcing idiom
+$ bash t.sh
+@ t.sh
+| mkdir -p lib
+| cat > lib/common.sh <<'EOT'
+| LIBDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+| echo "lib dir: ${LIBDIR##*/}"
+| EOT
+| SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+| echo "main dir is cwd: $([ "$SOURCE_DIR" = "$PWD" ] && echo yes)"
+| . "$SOURCE_DIR/lib/common.sh"
+| source lib/common.sh
+== real: read -a with here-strings and IFS
+$ bash t.sh
+@ t.sh
+| text_style="bold,red"
+| IFS=',' read -r -a styles <<< "$text_style"
+| echo "${#styles[@]} ${styles[0]} ${styles[1]}"
+| read -r -a ARROW_EXTRA_CMAKE_FLAGS <<< "-DA=1 -DB=2"
+| printf '<%s>' "${ARROW_EXTRA_CMAKE_FLAGS[@]}"; echo
+| EXTRA=""; read -r -a e <<< "$EXTRA"; echo ${#e[@]}
+== real: PIPESTATUS with pipefail, and statuses kept
+$ bash t.sh
+@ t.sh
+| check_status=0
+| false | cat > /dev/null; check_status=${PIPESTATUS[0]}; echo $check_status
+| rc=${PIPESTATUS[0]}; echo $rc
+| f() { true | false; local status="${PIPESTATUS[0]}"; echo $status; }; f
+== real: extglob and nocasematch in a script, brace sequences in a loop
+$ bash t.sh
+@ t.sh
+| shopt -s extglob nullglob
+| touch a.c b.h c.txt
+| for f in *.@(c|h); do echo $f; done
+| for n in {1..3}; do echo -n "$n "; done; echo
+| mkdir -p d/{x,y}/z; ls d | tr '\\n' ' '; echo
+| shopt -s nocasematch; case "YES" in yes|y) echo ok;; esac

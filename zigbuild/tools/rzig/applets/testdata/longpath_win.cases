@@ -1,0 +1,126 @@
+# Written by hand: paths past MAX_PATH on Windows (patch 0004 of the project's busybox: `rm -Rf` of
+# a cargo target directory left it because a 275-character file was not found). std opens files by
+# NT paths, which have no such limit, so most of it works as it is; the calls of kernel32 (the
+# read-only attribute, the times, a hard link) take the \\?\ form of a long path
+# (fsmode.winPathW). Every path here is 356 characters and more. The one limit is `cd`: Windows
+# keeps a current directory of at most MAX_PATH characters, so `cd` into a deeper directory is
+# an error with a message, and the shell goes on. Run through `sh t.sh` in the test's own
+# temporary directory (short, so that the tree can be built in it).
+
+== long: mkdir -p, touch, redirection, cat, test, stat, ls
+~ windows -- paths past MAX_PATH are Windows' limit
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| d=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+| p=$d/$d/$d/$d/$d/$d/$d
+| echo ${#p}
+| mkdir -p $p; echo mkdir=$?
+| touch $p/t; echo touch=$?
+| echo hello > $p/f; echo redir=$?
+| cat $p/f
+| test -f $p/f && echo test-f
+| [ -d $p ] && echo test-d
+| [ -e $p/nothing ] || echo nothing
+| stat -c %s $p/f
+| ls $p
+| echo x | tee $p/tee1 > /dev/null; echo tee=$?
+| rm $p/tee1; echo rm=$?
+> 356
+> mkdir=0
+> touch=0
+> redir=0
+> hello
+> test-f
+> test-d
+> nothing
+> 6
+> f
+> t
+> tee=0
+> rm=0
+
+== long: chmod, sed -i, ln, cmp, readlink -f and realpath
+~ windows -- paths past MAX_PATH are Windows' limit
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| d=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+| p=$d/$d/$d/$d/$d/$d/$d
+| mkdir -p $p; echo hello > $p/f
+| chmod 444 $p/f; echo chmod=$?
+| test -w $p/f || echo read-only
+| chmod 644 $p/f; test -w $p/f && echo writable
+| sed -i 's/hello/howdy/' $p/f; echo sed=$?; cat $p/f
+| ln $p/f $p/h; echo ln=$?; cat $p/h
+| cmp $p/f $p/h; echo cmp=$?
+| n=$(realpath $p/f | wc -c); [ $n -gt 356 ] && echo realpath-long
+| n=$(readlink -f $p/f | wc -c); [ $n -gt 356 ] && echo readlink-long
+| touch -d 2001-01-01 $p/f; echo touch=$?; stat -c %y $p/f | cut -c1-4
+> chmod=0
+> read-only
+> writable
+> sed=0
+> howdy
+> ln=0
+> howdy
+> cmp=0
+> realpath-long
+> readlink-long
+> touch=0
+> 2001
+
+== long: cp -R, mv, find, du, rm -Rf, and the directory is gone
+~ windows -- paths past MAX_PATH are Windows' limit
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| d=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+| p=$d/$d/$d/$d/$d/$d/$d
+| mkdir -p $p; echo hello > $p/f
+| cp -R $d $d.copy; echo cp=$?
+| cat $d.copy/$d/$d/$d/$d/$d/$d/f
+| mv $d.copy $d.moved; echo mv=$?
+| cat $d.moved/$d/$d/$d/$d/$d/$d/f
+| find $d -type f | wc -l
+| find $d | wc -l
+| ls -R $d | grep -c ':$'
+| du -s $d > /dev/null; echo du=$?
+| rm -Rf $d $d.moved; echo rm=$?
+| ls | wc -l
+| [ -d $d ] || echo gone
+> cp=0
+> hello
+> mv=0
+> hello
+> 1
+> 8
+> 7
+> du=0
+> rm=0
+> 0
+> gone
+
+== long: cd into a directory past MAX_PATH works in the shell, the applets work there, a program cannot start
+~ windows -- paths past MAX_PATH are Windows' limit
+$ sh t.sh
+@ t.sh
+| mkdir w; cd w
+| d=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+| p=$d/$d/$d/$d/$d/$d/$d
+| mkdir -p $p
+| cd $p; echo cd=$?
+| n=$(pwd | wc -c); [ $n -gt 356 ] && echo pwd-long
+| touch x; echo hi > y; ls
+| cat y
+| cp y z; ls z
+| cd ../../../../../../..; pwd | grep -c "/w$"
+| rm -Rf $d; ls | wc -l
+> cd=0
+> pwd-long
+> x
+> y
+> hi
+> z
+> 1
+> 0

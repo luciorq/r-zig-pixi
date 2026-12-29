@@ -359,9 +359,18 @@ fn targetModule(b: *std.Build, target: std.Build.ResolvedTarget, src: std.Build.
 }
 
 /// applets/<name>.c built for this machine (Kbuild's hostprogs-y, -O2)
-/// against the generated include/.
+/// against the generated include/. On linux for musl, zig's own libc: a
+/// native query that links libc runs the host's `cc` to find glibc
+/// (std.zig.LibCDirs), and without one zig takes its own files, so the
+/// program would depend on what the build machine has. Its output is
+/// text either way; musl makes it the same program on every host.
 fn hostProgram(b: *std.Build, name: []const u8, src: std.Build.LazyPath, gen: *std.Build.Step.WriteFile) *std.Build.Step.Compile {
-    const mod = b.createModule(.{ .target = b.graph.host, .optimize = .ReleaseFast, .link_libc = true, .sanitize_c = .off });
+    const host = b.graph.host;
+    const target = if (host.result.os.tag == .linux)
+        b.resolveTargetQuery(.{ .cpu_arch = host.result.cpu.arch, .os_tag = .linux, .abi = .musl })
+    else
+        host;
+    const mod = b.createModule(.{ .target = target, .optimize = .ReleaseFast, .link_libc = true, .sanitize_c = .off });
     mod.addCSourceFile(.{ .file = src.path(b, b.fmt("applets/{s}.c", .{name})), .flags = &.{ "-O2", "-fomit-frame-pointer" } });
     mod.addIncludePath(gen.getDirectory().path(b, "applets"));
     mod.addIncludePath(gen.getDirectory().path(b, "include"));

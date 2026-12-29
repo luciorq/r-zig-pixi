@@ -274,18 +274,20 @@ rm -f "$HOME/.R/Makevars-$plat" "$HOME/.R/Makevars"
 
 # R started from a Windows environment (b15-native ND-J6, F77): from
 # PowerShell, cmd, RStudio or Git for Windows' bash, whose Path, ComSpec
-# or ProgramData is mixed case, busybox's sh (started by R CMD for R's
-# script and configure.win, by make for a recipe line) takes R's
-# environment for a Windows one (busybox-w32's windows_env): it
-# upper-cases every name, and without r-zig's busybox patch 0001 it
-# turned the backslashes of every value into slashes, so a value sh
-# expands (`~`, `$$JAVA_HOME`) or passes on to make ($(JAVA_HOME) in R's
-# script) was C:/... where R CMD config printed C:\.... This script's
-# bash, as pixi's MSYS2 bash, hands R upper-case names; here R runs with
-# ProgramData mixed case, HOME a backslash path outside the scratch
-# directory (as R sets it when unset), and a lower-case probe that only
-# such a parent's sh sees upper-cased. R CMD config against R's script
-# and against a recipe (R CMD make).
+# or ProgramData is mixed case. Until build 19 the tree's sh was
+# busybox-w32's, which took such an environment for a Windows one and
+# upper-cased every name (windows_env). Since build 20 the sh that R CMD
+# starts (for R's script and configure.win, and make for a recipe line)
+# is rzig's, which keeps a Windows environment's names as they are
+# (only PATH, PATHEXT, SYSTEMROOT, WINDIR, COMSPEC, PROGRAMFILES,
+# COMMONPROGRAMFILES, SYSTEMDRIVE, TEMP and TMP are upper-cased; the
+# applets' README, "On Windows"), and values keep their backslashes, so a
+# value sh expands (`~`, `$$JAVA_HOME`) or passes on to make
+# ($(JAVA_HOME) in R's script) is C:\... as R CMD config prints it. Here
+# R runs with ProgramData mixed case, HOME a backslash path outside the
+# scratch directory (as R sets it when unset), and a lower-case probe
+# that must arrive under its own spelling. R CMD config against R's
+# script and against a recipe (R CMD make).
 if [ "$OS" = windows ]; then
   r_exe="$R" pd="${PROGRAMDATA:-C:\ProgramData}" winhome='C:\r-zig-parity\home'
   winparent() {
@@ -313,9 +315,12 @@ if [ "$OS" = windows ]; then
     fi
   }
   R=winparent
-  probe="$("$R" CMD sh -c 'echo "$RZIG_PARITY_WINENV"' || true)"
-  if [ "$probe" != 1 ]; then
-    echo "error: R started with ProgramData mixed case: R CMD sh did not see the probe's name upper-cased, so the tree's busybox sh took R's environment for no Windows one (probe '$probe', expected 1)" >&2
+  # two probes, each a plain word: R CMD's command line passes through
+  # cmd.exe, where a | or & in the script would be cmd's
+  probe="$("$R" CMD sh -c 'echo "$rzig_parity_winenv"' || true)"
+  probe_uc="$("$R" CMD sh -c 'echo "${RZIG_PARITY_WINENV-unset}"' || true)"
+  if [ "$probe" != 1 ] || [ "$probe_uc" != unset ]; then
+    echo "error: R started with ProgramData mixed case: R CMD sh did not see the probe under its own spelling, so the tree's sh (rzig's) did not keep a Windows environment's names as they are (probe '$probe', expected 1; upper-cased '$probe_uc', expected unset)" >&2
     exit 1
   fi
   printf '%s\n' 'OBJCFLAGS = ~/inc $$JAVA_HOME' > "$work/user.mk"

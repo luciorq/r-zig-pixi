@@ -39,7 +39,7 @@ pub const Row = struct {
     /// The program names in `dir`, without Windows' .exe; empty for `-`
     /// and for busybox.zig's names (`busybox_names`).
     names: []const []const u8,
-    /// `@busybox.zig`: busybox.zig's applets, long_tail and aliases.
+    /// `@busybox.zig`: busybox.zig's applets and long_tail (no row since build 20).
     busybox_names: bool,
     note: []const u8,
 

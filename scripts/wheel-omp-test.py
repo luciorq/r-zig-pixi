@@ -14,8 +14,9 @@ them (RC-F11).
 
 THIS TEST CAN PASS ONLY WITH flang-pixi's llvm-openmp BUILD `zig_*_6`
 OR LATER, AND AN R BUILT WITH IT: the wheel holds a copy of libomp made
-when R was built (RC-F21). `zig_*_6` is not in pixi.lock yet; with the
-`zig_*_5` set this test fails, as it must (Error #15).
+when R was built (RC-F21). pixi.lock has had `zig_*_6` or later since
+#88 (2026-12-19; build 20 has `zig_*_8`); an R built with the `zig_*_5`
+set fails this test, as it must (Error #15).
 
 What it does, as a pip user would (scripts/wheel-test.sh's and
 scripts/wheel_checks.py's conventions: a throwaway venv, the pixi env

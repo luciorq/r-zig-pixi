@@ -1,0 +1,30 @@
+# hand: the reference tool (uutils) reads bytes above 127 as UTF-8 even under LC_ALL=C; in the C locale -m counts bytes and bytes above 127 have no width (POSIX.1-2024 wc, GNU wc)
+
+== -L: bytes above 127 have no width in the C locale
+$ wc -L a
+@ a
+| a\xc3\xa9b\xff
+> 2 a
+
+== -m counts bytes in the C locale, all columns
+$ wc -lwmcL a
+@ a
+| \xc3\xa9 \xff
+> 1 2 5 5 1 a
+
+== -m on bytes above 127
+$ wc -m a
+@ a
+| \xc3\xa9\xff
+> 4 a
+
+== -m on stdin with a lone high byte
+$ wc -m
+< \xe2\x82
+> 3
+
+== -L: a UTF-8 tab line
+$ wc -L a
+@ a
+| \xc3\xa9\tx
+> 9 a

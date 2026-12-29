@@ -1,0 +1,95 @@
+
+== -s with -d 0 is fine
+# hand: uutils refuses it; GNU only objects when -d is not 0
+$ du -b -s -d 0 k1
+@ k1
+| x\c
+> 1\tk1
+
+== --exclude is not here
+# hand: an option the real du has and the applet does not: exit 2, nothing printed
+$ du --exclude=k1 k1
+@ k1
+| x\c
+? 2
+!
+
+== -t is not here
+# hand: as above
+$ du -t 1 k1
+@ k1
+| x\c
+? 2
+!
+
+== --time is not here
+# hand: as above
+$ du --time k1
+@ k1
+| x\c
+? 2
+!
+
+== --threshold is not here
+# hand: as above
+$ du --threshold=1 k1
+@ k1
+| x\c
+? 2
+!
+
+== second pass: the same file twice is listed twice
+# hand: GNU dedupes only files with more than one link; uutils drops every file it has seen
+$ du -b s1 s1
+@ s1
+| xyz
+> 4\ts1
+> 4\ts1
+
+== the same file twice and -c counts it twice
+# hand: as above
+$ du -bc s1 s1
+@ s1
+| xyz
+> 4\ts1
+> 4\ts1
+> 8\ttotal
+
+== --exclude is not here
+# hand: the applet has no --exclude, and says so
+$ du --exclude=x s1
+@ s1
+| xyz
+? 2
+!
+
+== -X is not here
+# hand: as above
+$ du -X x s1
+@ s1
+| xyz
+? 2
+!
+
+== -t is not here
+# hand: as above
+$ du -t 1 s1
+@ s1
+| xyz
+? 2
+!
+
+== --time is not here
+# hand: as above
+$ du --time s1
+@ s1
+| xyz
+? 2
+!
+
+== --files0-from is not here
+# hand: as above
+$ du --files0-from=x
+@ x
+? 2
+!

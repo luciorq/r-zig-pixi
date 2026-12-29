@@ -1,0 +1,360 @@
+# hand: what sh does that dash does not do the same way (the option listing, the bash name,
+# options and features this shell does not have), and bytes the reference's own tools disagree on
+
+== -o lists the options, all off
+$ sh -o
+> Current option settings
+> errexit         off
+> noglob          off
+> ignoreeof       off
+> interactive     off
+> monitor         off
+> noexec          off
+> stdin           off
+> xtrace          off
+> verbose         off
+> vi              off
+> emacs           off
+> noclobber       off
+> allexport       off
+> notify          off
+> nounset         off
+> privileged      off
+> nolog           off
+> pipefail        off
+> debug           off
+
+== -o after options shows them on
+$ sh -e -u -o noglob -o pipefail -o
+> Current option settings
+> errexit         on
+> noglob          on
+> ignoreeof       off
+> interactive     off
+> monitor         off
+> noexec          off
+> stdin           off
+> xtrace          off
+> verbose         off
+> vi              off
+> emacs           off
+> noclobber       off
+> allexport       off
+> notify          off
+> nounset         on
+> privileged      off
+> nolog           off
+> pipefail        on
+> debug           off
+
+== +o lists the commands that restore the options
+$ sh -e +o
+> set -o errexit
+> set +o noglob
+> set +o ignoreeof
+> set +o interactive
+> set +o monitor
+> set +o noexec
+> set +o stdin
+> set +o xtrace
+> set +o verbose
+> set +o vi
+> set +o emacs
+> set +o noclobber
+> set +o allexport
+> set +o notify
+> set +o nounset
+> set +o privileged
+> set +o nolog
+> set +o pipefail
+> set +o debug
+
+== an interactive shell is not implemented
+$ sh -i -c 'echo a'
+? 2
+!~ not implemented
+
+== -o interactive is not implemented either
+$ sh -o interactive -c 'echo a'
+? 2
+!~ not implemented
+
+== a login shell is not implemented
+$ sh -l -c 'echo a'
+? 2
+!~ not implemented
+
+== +i is fine (it is the default)
+$ sh +i -n -c 'echo a'
+
+== running commands works
+$ sh -c 'echo a'
+> a
+
+== bash is the same program: a good script
+$ bash -n -c 'echo a'
+
+== bash is the same program: a syntax error (under the name bash, bash's words)
+$ bash -n -c 'if'
+? 2
+!~ bash: -c: line 2: syntax error: unexpected end of file from `if' command on line 1
+
+== bash is the same program: the name is in the message (bash's form, with the second line)
+$ bash -n -c 'fi'
+? 2
+!~ bash: -c: line 1: syntax error near unexpected token `fi'
+!~ bash: -c: line 1: `fi'
+
+== sh keeps dash's words for the same errors
+$ sh -n -c 'if'
+? 2
+!~ sh: 1: Syntax error: end of file unexpected
+
+== sh keeps dash's words for the same errors, a token
+$ sh -n -c 'fi'
+? 2
+!~ sh: 1: Syntax error: "fi" unexpected
+
+== the message names the line
+$ sh -n t.sh
+@ t.sh
+| echo a
+|
+| fi
+? 2
+!~ t.sh: 3: Syntax error: "fi" unexpected
+
+== the message for a missing script
+$ sh nofile
+? 127
+!~ cannot open nofile
+
+== NUL bytes are ordinary bytes of a word
+$ sh -n t.sh
+@ t.sh
+| echo a\0b "c\0d" 'e\0f'
+
+== a heredoc body with a NUL byte
+$ sh -n t.sh
+@ t.sh
+| cat <<EOF
+| a\0b
+| EOF
+
+== a script that ends in the middle of a word
+$ sh -n t.sh
+@ t.sh
+| echo a\c
+
+== a script that ends in a backslash
+$ sh -n t.sh
+@ t.sh
+| echo a \\\c
+
+== a script that ends in a comment without a newline
+$ sh -n t.sh
+@ t.sh
+| echo a # c\c
+
+== LINENO is the line of the command in the script
+# hand: dash prints an empty $LINENO on the build host; autoconf needs the real line number
+$ sh t.sh
+@ t.sh
+| echo $LINENO
+| echo a
+|
+| echo $LINENO "$LINENO"
+> 1
+> a
+> 4 4
+
+== LINENO inside a function and a loop
+# hand: as above
+$ sh t.sh
+@ t.sh
+| f() {
+|   echo in f $LINENO
+| }
+| for i in 1 2; do
+|   echo loop $LINENO
+| done
+| f
+> loop 5
+> loop 5
+> in f 2
+
+== LINENO in a script and in eval
+# hand: as above, an eval string starts at line 1
+$ sh t.sh
+@ t.sh
+| echo $LINENO
+| eval "echo \\$LINENO
+| echo \\$LINENO"
+> 1
+> 1
+> 2
+
+== a bracket expression with ^ negates
+# hand: glob.zig: ^ negates like ! (dash: ^ is literal), and .* does not match . and ..
+$ sh -c 'cd /; echo [^a]zzz'
+> [^a]zzz
+
+== a missing script file is status 127
+# hand: the task says 127 (dash: 2)
+$ sh nonexistent.sh
+? 127
+!
+
+== commands from stdin: read gets the next line of the script
+# hand: dash reads the script in blocks, so its read finds the end of the input
+$ sh
+< read x
+< value
+< echo got=$x
+> got=value
+
+== commands from stdin: cat reads the rest of the script
+# hand: as above
+$ sh
+< cat
+< rest
+> rest
+
+== an applet that writes into a closed descriptor fails
+# hand: GNU seq and cat fail with status 1 (uutils' seq says 0)
+$ sh -c 'seq 1 3 >&-; echo st=$?'
+> st=1
+!
+
+# hand: applets are found before PATH is looked at (a PATH with no directory still has them)
+== hand: PATH does not hide an applet
+$ sh -c 'PATH=/nonexistent; echo hi; cat /dev/null; echo $?; nonexist; echo $?'
+> hi
+> 0
+> 127
+!
+
+# hand: dash prints nothing for $LINENO; here it is the line, also in a trap and a function
+== hand: LINENO in a trap and in a function
+$ sh t.sh
+@ t.sh
+| f() {
+|   echo in-f $LINENO
+| }
+| trap 'echo trap $LINENO' EXIT
+| f
+| echo main $LINENO
+> in-f 2
+> main 6
+> trap 1
+=- nothing
+
+# hand: a file's patterns .* do not match . and .. here (glob.zig); dash lists them
+== hand: .* skips dot and dot-dot
+$ sh -c 'mkdir d; touch d/x d/.h; echo d/.*'
+> d/.h
+
+# hand: dash's read of /dev/stdin by an applet opens the process's stdin; the redirection
+# form is the shell's own descriptor 0
+== hand: < /dev/stdin is descriptor 0 (a pipe stage's buffer)
+$ sh -c 'echo z | cat < /dev/stdin'
+> z
+
+# hand: the descriptor an exec made inside a function stays after it returns
+== hand: exec 3>f inside a function
+$ sh -c 'f() { exec 3>fd3; }; f; echo hi >&3; exec 3>&-; cat fd3'
+> hi
+
+# hand: writing a file into /dev/null is not an error (a zero-length writer once asserted)
+== hand: cat of a file into /dev/null and into a null stderr
+$ sh -c 'echo a > f; cat f > /dev/null; echo ok; cat f 2>/dev/null >&2; echo ok2'
+> ok
+> ok2
+
+# hand: a command substitution drops NUL bytes as dash does
+== hand: NUL in a command substitution
+$ sh -c 'x=$(printf "a\0b"); echo "[$x]"'
+> [ab]
+
+# hand: getopts in a cluster reports the next argument's index as dash does
+== hand: getopts OPTIND inside a cluster
+$ sh -c 'set -- -ab val; while getopts ab: o; do echo "$o:$OPTARG:$OPTIND"; done'
+> a::2
+> b:val:3
+
+# hand: dash's exit status of return is not cut to 8 bits inside the function; here it is
+== hand: return 300 is 44
+$ sh -c 'f() { return 300; }; f; echo $?'
+> 44
+
+== .* does not match . and ..
+# hand: dash lists . and .. for .* ; this shell never matches them with a wildcard (rm -r .* is a trap; bash 5.2 and zsh do the same)
+$ sh t.sh
+@ t.sh
+| touch .h a; echo .*; echo .h*; for f in .*; do echo "[$f]"; done
+> .h
+> .h
+> [.h]
+
+== [^a] negates like [!a]
+# hand: dash takes ^ in [^a] as a member; this shell (as bash, GNU fnmatch) negates the set, like !
+$ sh t.sh
+@ t.sh
+| touch a1 b1; echo [^a]1; echo [!a]1; case b in [^a]) echo neg;; esac
+> b1
+> b1
+> neg
+
+== exit -1 is 255
+# hand: dash refuses a negative exit status (Illegal number, status 2); bash and busybox take it modulo 256 and so does this shell
+$ sh t.sh
+@ t.sh
+| (exit -1); echo $?; f() { return -2; }; f; echo $?
+> 255
+> 254
+
+== kill $$ delivers a trap
+# hand: kill of the shell's own pid with a trap on that signal runs the trap; without one the shell ends as the signal ends it, with no EXIT trap
+$ sh t.sh
+@ t.sh
+| trap 'echo caught' TERM; kill -TERM $$; echo after $?; trap - TERM; trap 'echo exit-trap' EXIT; kill -TERM $$; echo notreached
+> caught
+> after 0
+? 143
+
+== kill $$ with an ignoring trap
+# hand: a trap that ignores the signal makes kill $$ do nothing
+$ sh t.sh
+@ t.sh
+| trap '' INT; kill -INT $$; echo still here
+> still here
+
+== echo \e is ESC
+~ unix -- on Windows sh's echo is bash's (no escapes without -e), as MSYS2's sh and busybox for Windows; sh_win.cases has the Windows case
+# hand: dash lists the escape sequence \e as ESC in echo; checked against dash 0.5.12 by hand
+$ sh t.sh
+@ t.sh
+| echo 'a\\eb'
+> a\x1bb
+
+== && split by a line continuation
+# hand: a backslash-newline between the two characters of an operator is a line continuation (dash agrees: probe w27)
+$ sh t.sh
+@ t.sh
+| echo a &\\
+| & echo b; echo c |\\
+| | cat
+> a
+> b
+> c
+
+== date: a relative item with no date counts from now
+# hand: this was a case of date.cases with the day of its recording as the expectation ("1 day ago" gave 2026-12-19),
+# which failed from the next midnight on (found 2026-12-21). Here the answer is compared with the clock of the run.
+$ sh t.sh
+@ t.sh
+| a=$(date -u +%s); b=$(date -u -d '1 day ago' +%s); c=$(date -u +%s)
+| [ $((a - b)) -le 86400 ] && [ $((c - b)) -ge 86400 ] && echo a day
+| d=$(date -u -d '1 day ago' +%F); e=$(date -u -d "@$b" +%F); [ "$d" = "$e" ] && echo same day
+> a day
+> same day

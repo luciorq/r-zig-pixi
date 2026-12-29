@@ -1,0 +1,801 @@
+# reference: host
+== one file
+$ rm a
+@ a
+| A
+=- a
+
+== several files
+$ rm a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+=- a
+=- b
+=- c
+
+== other files are left alone
+$ rm a
+@ a
+| A
+@ b
+| B
+=- a
+= b
+
+== a missing file
+$ rm nope
+=- nope
+
+== a missing file among others: the rest are removed
+$ rm a nope b
+@ a
+| A
+@ b
+| B
+=- a
+=- b
+
+== -f on a missing file
+$ rm -f nope
+
+== -f on missing and present
+$ rm -f nope a nope2
+@ a
+| A
+=- a
+
+== -f with no operand
+$ rm -f
+
+== no operand
+$ rm
+?= 2
+
+== a directory without -r
+$ rm d
+@d d
+@ d/f
+| F
+= d/f
+
+== a directory without -r among files
+$ rm a d b
+@ a
+| A
+@d d
+@ b
+| B
+=- a
+=- b
+
+== -d on an empty directory
+$ rm -d d
+@d d
+=- d
+
+== -d on a directory that is not empty
+$ rm -d d
+@d d
+@ d/f
+| F
+= d/f
+
+== -d on a file
+$ rm -d a
+@ a
+| A
+=- a
+
+== -r on a tree
+$ rm -r d
+@d d
+@ d/f
+| F
+@ d/s/t/g
+| G
+@d d/empty
+=- d/f
+=- d/s/t/g
+
+== -R
+$ rm -R d
+@d d
+@ d/f
+| F
+=- d/f
+
+== --recursive
+$ rm --recursive d
+@d d
+@ d/f
+| F
+=- d/f
+
+== -rf on a tree and a missing path
+$ rm -rf d nope
+@d d
+@ d/f
+| F
+=- d/f
+
+== -fr
+$ rm -fr d
+@d d
+@ d/f
+| F
+=- d/f
+
+== -r on a file
+$ rm -r a
+@ a
+| A
+=- a
+
+== -r on a missing path
+$ rm -r nope
+
+== -r with a trailing slash
+$ rm -r d/
+@d d
+@ d/f
+| F
+=- d/f
+
+== -r with two trailing slashes
+$ rm -r d//
+@d d
+@ d/f
+| F
+=- d/f
+
+== a file with a trailing slash
+$ rm a/
+@ a
+| A
+= a
+
+== a link to a directory is removed, not followed
+$ rm l
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+=- l
+
+== -r on a link to a directory removes the link only
+$ rm -r l
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+=- l
+
+== -r on a link to a directory with a slash
+$ rm -r l/
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+
+== a dangling link
+$ rm l
+@l l -> nowhere
+=- l
+
+== a link to a file
+$ rm l
+@ a
+| A
+@l l -> a
+= a
+=- l
+
+== a link inside a tree is not followed
+$ rm -r t
+@d keep
+@ keep/f
+| precious
+@ t/x
+| X
+@l t/l -> ../keep
+= keep/f
+=- t/x
+
+== . is refused
+$ rm -rf .
+@ a
+| A
+= a
+
+== .. is refused
+$ rm -rf ..
+
+== ./. is refused
+$ rm -r ./.
+@ a
+| A
+= a
+
+== d/. is refused
+$ rm -r d/.
+@d d
+@ d/f
+| F
+= d/f
+
+== d/.. is refused
+$ rm -r d/..
+@d d
+@ d/f
+| F
+= d/f
+
+== . without -r is refused too
+$ rm .
+@ a
+| A
+= a
+
+== / is refused under -r
+$ rm -rf /
+
+== / without -r is a directory
+$ rm /
+
+== an empty name
+$ rm ''
+
+== an empty name with -f
+$ rm -f ''
+
+== -v one file
+$ rm -v a
+@ a
+| A
+=- a
+
+== -v several with a missing one
+$ rm -v a nope b
+@ a
+| A
+@ b
+| B
+
+== -v -r on a tree with one entry
+$ rm -rv d
+@d d
+@ d/f
+| F
+
+== -v -d on an empty directory
+$ rm -vd d
+@d d
+
+== -v -f on a missing file
+$ rm -vf nope a
+@ a
+| A
+
+== -i is accepted
+$ rm -i a
+@ a
+| A
+=- a
+
+== -rfi
+$ rm -rfi d
+@d d
+@ d/f
+| F
+=- d/f
+
+== --force --verbose
+$ rm --force --verbose a
+@ a
+| A
+
+== --interactive
+$ rm --interactive a
+@ a
+| A
+=- a
+
+== --dir
+$ rm --dir d
+@d d
+=- d
+
+== --preserve-root is accepted
+$ rm --preserve-root -r d
+@d d
+@ d/f
+| F
+=- d/f
+
+== -- ends the options
+$ rm -- -f
+@ -f
+| dash
+=- -f
+
+== a file called -r after --
+$ rm -f -- -r
+@ -r
+| dash
+=- -r
+
+== options after operands
+$ rm a -f
+@ a
+| A
+=- a
+
+== -- then missing
+$ rm -- nope
+
+== a name with spaces
+$ rm 'a b'
+@ a b
+| A
+=- a b
+
+== deep tree
+$ rm -r a
+@ a/b/c/d/e/f/g
+| deep
+@ a/b/x
+| x
+=- a/b/x
+
+== an unknown option
+$ rm -Z a
+?= 2
+@ a
+| A
+= a
+
+== an unknown long option
+$ rm --nope a
+?= 2
+@ a
+| A
+= a
+
+== -I is not implemented
+$ rm -I a
+?= 2
+@ a
+| A
+= a
+
+== --no-preserve-root is not implemented
+$ rm --no-preserve-root a
+?= 2
+@ a
+| A
+= a
+
+== --one-file-system is not implemented
+$ rm -r --one-file-system d
+?= 2
+@d d
+@ d/f
+| F
+= d/f
+
+== a file in a directory that is gone
+$ rm d/f
+=- d/f
+
+== a path through a file
+$ rm a/b
+@ a
+| A
+= a
+
+== a path through a file with -f
+$ rm -f a/b
+@ a
+| A
+= a
+
+== 2nd: -f and a file with a trailing slash
+# second pass
+$ rm -f a/
+@ a
+| A
+= a
+
+== 2nd: a file with a trailing slash
+$ rm a/
+@ a
+| A
+= a
+
+== 2nd: -r and a directory with a slash
+$ rm -r d/
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: -r and a directory with two slashes
+$ rm -r d//
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: -rd together
+$ rm -rd d
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: -dv of an empty directory
+$ rm -dv d
+@d d
+= d/x
+
+== 2nd: -rv of a tree with one entry per directory
+$ rm -rv d
+@d d
+@d d/e
+@ d/e/f
+| F
+= d/e/f
+
+== 2nd: -- and a file called -f
+$ rm -- -f
+@ -f
+| dash
+= -f
+
+== 2nd: -f -- two files
+$ rm -f -- a b
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== 2nd: a dangling link in a tree
+$ rm -r d
+@d d
+@l d/dang -> nowhere
+@ d/f
+| F
+= d/dang
+= d/f
+
+== 2nd: a link to a directory is removed, the directory stays
+$ rm -rf l
+@d d
+@ d/f
+| F
+@l l -> d
+= d/f
+= l
+
+== 2nd: some operands missing: the others are removed
+$ rm a nosuch b
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== 2nd: -f, one missing
+$ rm -f a nosuch b
+@ a
+| A
+@ b
+| B
+= a
+= b
+
+== 2nd: -f with no operand
+$ rm -f
+
+== 2nd: no operand
+$ rm
+?= 2
+
+== 2nd: -I is not implemented
+# hand: GNU rm -I asks once before removing many files; this applet has no -I: usage error, status 2
+$ rm -I a
+?= 2
+@ a
+| A
+? 2
+!
+= a
+
+== 2nd: --no-preserve-root is not implemented
+# hand: GNU rm --no-preserve-root lets rm -r / go on; this applet never does: usage error, status 2
+$ rm --no-preserve-root -r d
+?= 2
+@d d
+@ d/f
+| F
+? 2
+!
+= d/f
+
+== 2nd: --one-file-system is not implemented
+# hand: GNU rm --one-file-system works; this applet has no such option: usage error, status 2
+$ rm --one-file-system -r d
+?= 2
+@d d
+@ d/f
+| F
+? 2
+!
+= d/f
+
+== 2nd: -r on a . name is refused
+$ rm -r d/.
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: -rf on d/.. is refused
+$ rm -rf d/..
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: -r .. is refused
+$ rm -r ..
+@ a
+| A
+= a
+
+== 2nd: -rf of the root with two slashes
+$ rm -rf //
+@ a
+| A
+= a
+
+== 2nd: names with spaces and a tab
+$ rm 'a b' 'c	d'
+@ a b
+| 1
+@ c	d
+| 2
+= a b
+= c	d
+
+== 2nd: sixty files in a directory
+$ rm -r d
+@d d
+@ d/f0
+| 0
+@ d/f1
+| 1
+@ d/f2
+| 2
+@ d/f3
+| 3
+@ d/f4
+| 4
+@ d/f5
+| 5
+@ d/f6
+| 6
+@ d/f7
+| 7
+@ d/f8
+| 8
+@ d/f9
+| 9
+@ d/f10
+| 10
+@ d/f11
+| 11
+@ d/f12
+| 12
+@ d/f13
+| 13
+@ d/f14
+| 14
+@ d/f15
+| 15
+@ d/f16
+| 16
+@ d/f17
+| 17
+@ d/f18
+| 18
+@ d/f19
+| 19
+@ d/f20
+| 20
+@ d/f21
+| 21
+@ d/f22
+| 22
+@ d/f23
+| 23
+@ d/f24
+| 24
+@ d/f25
+| 25
+@ d/f26
+| 26
+@ d/f27
+| 27
+@ d/f28
+| 28
+@ d/f29
+| 29
+@ d/f30
+| 30
+@ d/f31
+| 31
+@ d/f32
+| 32
+@ d/f33
+| 33
+@ d/f34
+| 34
+@ d/f35
+| 35
+@ d/f36
+| 36
+@ d/f37
+| 37
+@ d/f38
+| 38
+@ d/f39
+| 39
+@ d/f40
+| 40
+@ d/f41
+| 41
+@ d/f42
+| 42
+@ d/f43
+| 43
+@ d/f44
+| 44
+@ d/f45
+| 45
+@ d/f46
+| 46
+@ d/f47
+| 47
+@ d/f48
+| 48
+@ d/f49
+| 49
+@ d/f50
+| 50
+@ d/f51
+| 51
+@ d/f52
+| 52
+@ d/f53
+| 53
+@ d/f54
+| 54
+@ d/f55
+| 55
+@ d/f56
+| 56
+@ d/f57
+| 57
+@ d/f58
+| 58
+@ d/f59
+| 59
+= d/f0
+= d/f17
+= d/f59
+== 2nd: a file below a file
+$ rm a/b
+@ a
+| A
+= a
+
+== 2nd: -f of a file below a file
+$ rm -f a/b
+@ a
+| A
+= a
+
+== 2nd: an empty name
+$ rm ''
+@ a
+| A
+= a
+
+== 2nd: -f of an empty name
+$ rm -f ''
+@ a
+| A
+= a
+
+== 2nd: -i is accepted and never asks
+# hand: GNU rm -i asks on the terminal and, with no answer, keeps the file; this applet never asks and removes it
+$ rm -i a
+@ a
+| A
+= a
+
+== 2nd: -ri is accepted and never asks
+# hand: GNU rm -ri asks for each entry and, with no answer, keeps the tree; this applet never asks
+$ rm -ri d
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: --interactive is accepted and never asks
+# hand: GNU rm --interactive asks on the terminal; this applet never asks and removes the file
+$ rm --interactive a
+@ a
+| A
+= a
+
+== 2nd: an option after the operands
+$ rm a -v
+@ a
+| A
+= a
+
+== 2nd: --recursive --force --verbose
+$ rm --recursive --force --verbose d nosuch
+@d d
+@ d/f
+| F
+= d/f
+
+== 2nd: --dir
+$ rm --dir d
+@d d
+= d/x
+
+== 2nd: unknown option
+$ rm -z a
+?= 2
+@ a
+| A
+= a
+
+== 2nd: the same file twice
+$ rm a a
+@ a
+| A
+= a
+
+== 2nd: -rf of a fifo-less mixed tree
+$ rm -rf d
+@d d
+@d d/e
+@ d/e/f
+| F
+@l d/e/l -> ../f
+@ d/g
+| G
+= d/e/f
+= d/g
+
+== 2nd: -d of a directory that is not empty
+$ rm -d d
+@d d
+@ d/f
+| F
+= d/f

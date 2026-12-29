@@ -1,0 +1,373 @@
+# reference: the build host's tools (GNU sed, grep, gawk; its coreutils)
+
+== an empty directory
+$ rmdir d
+@d d
+
+== several
+$ rmdir a b c
+@d a
+@d b
+@d c
+
+== a directory that is not empty
+$ rmdir d
+@d d
+@ d/f
+| F
+? 1
+!
+= d/f
+| F
+
+== a missing directory
+$ rmdir nope
+? 1
+!
+
+== a file
+$ rmdir f
+@ f
+| F
+? 1
+!
+= f
+| F
+
+== a link to a directory
+$ rmdir l
+@d d
+@l l -> d
+? 1
+!
+
+== some fail, the rest are removed
+$ rmdir a nope b f
+@d a
+@d b
+@ f
+| F
+? 1
+!
+= f
+| F
+
+== a trailing slash
+$ rmdir d/
+@d d
+
+== two trailing slashes
+$ rmdir d//
+@d d
+
+== a nested directory only removes the last part
+$ rmdir a/b
+@d a/b
+@ a/f
+| F
+= a/f
+| F
+
+== a path through a file
+$ rmdir f/d
+@ f
+| F
+? 1
+!
+= f
+| F
+
+== -p removes the parents
+$ rmdir -p a/b/c
+@d a/b/c
+
+== -p stops at a parent that is not empty
+$ rmdir -p a/b/c
+@d a/b/c
+@ a/f
+| F
+? 1
+!
+= a/f
+| F
+
+== -p stops at a parent that has another directory
+$ rmdir -p a/b/c
+@d a/b/c
+@d a/x
+? 1
+!
+
+== -p with a trailing slash
+$ rmdir -p a/b/
+@d a/b
+
+== -p with slashes doubled
+$ rmdir -p a//b
+@d a/b
+
+== -p on a single name
+$ rmdir -p d
+@d d
+
+== -p on a missing one
+$ rmdir -p a/b/nope
+@d a/b
+? 1
+!
+
+== -p with several operands
+$ rmdir -p a/b c/d
+@d a/b
+@d c/d
+
+== --parents
+$ rmdir --parents a/b
+@d a/b
+
+== --ignore-fail-on-non-empty
+$ rmdir --ignore-fail-on-non-empty d
+@d d
+@ d/f
+| F
+= d/f
+| F
+
+== --ignore-fail-on-non-empty on a missing one
+$ rmdir --ignore-fail-on-non-empty nope
+? 1
+!
+
+== --ignore-fail-on-non-empty on a file
+$ rmdir --ignore-fail-on-non-empty f
+@ f
+| F
+? 1
+!
+= f
+| F
+
+== --ignore-fail-on-non-empty on an empty one
+$ rmdir --ignore-fail-on-non-empty d
+@d d
+
+== --ignore-fail-on-non-empty with -p stops quietly
+$ rmdir -p --ignore-fail-on-non-empty a/b
+@d a/b
+@ a/f
+| F
+= a/f
+| F
+
+== --ignore-fail-on-non-empty with a prefix of the name
+$ rmdir --ignore-fail d
+@d d
+@ d/f
+| F
+= d/f
+| F
+
+== -v
+$ rmdir -v d
+@d d
+> rmdir: removing directory, 'd'
+
+== -v several
+$ rmdir -v a b
+@d a
+@d b
+> rmdir: removing directory, 'a'
+> rmdir: removing directory, 'b'
+
+== -pv
+$ rmdir -pv a/b/c
+@d a/b/c
+> rmdir: removing directory, 'a/b/c'
+> rmdir: removing directory, 'a/b'
+> rmdir: removing directory, 'a'
+
+== --verbose
+$ rmdir --verbose d
+@d d
+> rmdir: removing directory, 'd'
+
+== -- ends the options
+$ rmdir -- -d
+@d -d
+
+== a name with spaces
+$ rmdir 'a b'
+@d a b
+
+== options after operands
+$ rmdir d -v
+@d d
+> rmdir: removing directory, 'd'
+
+== no operand
+$ rmdir
+?= 2
+? 2
+!
+
+== -p and no operand
+$ rmdir -p
+?= 2
+? 2
+!
+
+== an unknown option
+$ rmdir -X d
+?= 2
+@d d
+? 2
+!
+
+== an unknown long option
+$ rmdir --nope d
+?= 2
+@d d
+? 2
+!
+
+== 2nd: -p with a leading dot
+# hand: uutils rmdir -p stops at ./a with an error; POSIX and GNU remove the whole chain a/b/c, a/b, a and stop at the dot
+$ rmdir -p ./a/b/c
+@d a/b/c
+=- a/b/c
+=- a/b
+=- a
+
+== 2nd: -p with a dot inside
+$ rmdir -p a/./b
+@d a/b
+
+== 2nd: a dot dot name
+$ rmdir a/b/..
+@d a/b
+? 1
+!
+
+== 2nd: dot
+$ rmdir .
+? 1
+!
+
+== 2nd: dot dot
+$ rmdir ..
+? 1
+!
+
+== 2nd: an empty name
+$ rmdir ''
+? 1
+!
+
+== 2nd: the same directory twice
+$ rmdir a a
+@d a
+? 1
+!
+
+== 2nd: -pv prints a line per directory
+$ rmdir -pv a/b/c
+@d a/b/c
+> rmdir: removing directory, 'a/b/c'
+> rmdir: removing directory, 'a/b'
+> rmdir: removing directory, 'a'
+
+== 2nd: -p on a path whose parent is not empty
+$ rmdir -p a/b
+@d a/b
+@ a/f
+| F
+? 1
+!
+= a/f
+| F
+=- a/b
+
+== 2nd: -v on a failure
+$ rmdir -v a
+@d a
+@ a/f
+| F
+> rmdir: removing directory, 'a'
+? 1
+!
+= a/f
+| F
+
+== 2nd: a dangling link
+$ rmdir l
+@l l -> nowhere
+? 1
+!
+
+== 2nd: a link with a slash
+$ rmdir l/
+@d d
+@l l -> d
+? 1
+!
+
+== 2nd: a file with a slash
+$ rmdir f/
+@ f
+| F
+? 1
+!
+= f
+| F
+
+== 2nd: -- and a dash name
+$ rmdir -- -a
+@d -a
+=- -a
+
+== 2nd: a dash name with ./
+$ rmdir ./-a
+@d -a
+=- -a
+
+== 2nd: --ignore is a prefix
+$ rmdir --ignore a
+@d a
+@ a/f
+| F
+= a/f
+| F
+
+== 2nd: --ignore-fail-on-non-empty keeps failing for a missing one
+$ rmdir --ignore-fail-on-non-empty nosuch
+? 1
+!
+
+== 2nd: --ignore-fail-on-non-empty with several
+$ rmdir --ignore-fail-on-non-empty a b c
+@d a
+@ a/f
+| F
+@d b
+@d c
+= a/f
+| F
+=- b
+=- c
+
+== 2nd: -p of two paths, the second shares the parent
+$ rmdir -p a/b/c a/d
+@d a/b/c
+@d a/d
+? 1
+!
+=- a/b/c
+=- a/b
+=- a/d
+
+== 2nd: -x is not an option
+$ rmdir -x a
+?= 2
+@d a
+? 2
+!

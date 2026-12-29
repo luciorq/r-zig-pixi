@@ -1,0 +1,540 @@
+# reference: dash (the build host's sh); scripts of every kind
+# pipelines, subshells, background jobs, scripts and programs, the environment
+== pipe: two
+$ sh -c 'echo hello | cat'
+== pipe: three
+$ sh -c 'echo hello | tr a-z A-Z | cat'
+== pipe: status last
+$ sh -c 'true | false; echo $?; false | true; echo $?'
+== pipe: negated
+$ sh -c '! true | false; echo $?; ! false | true; echo $?'
+== pipe: pipefail off
+$ sh -c 'false | true; echo $?'
+== pipe: line count
+$ sh -c 'seq 1 100 | wc -l'
+== pipe: sort
+$ sh -c 'printf "b\na\nc\n" | sort'
+== pipe: sort uniq
+$ sh -c 'printf "b\na\nb\na\n" | sort | uniq'
+== pipe: head
+$ sh -c 'seq 1 100 | head -n 3'
+== pipe: tail
+$ sh -c 'seq 1 100 | tail -n 2'
+== pipe: cut
+$ sh -c 'echo a:b:c | cut -d: -f2'
+== pipe: tee
+$ sh -c 'echo x | tee f | cat; cat f'
+== pipe: group in pipe
+$ sh -c 'echo a | { read x; echo "got $x"; }'
+== pipe: subshell in pipe
+$ sh -c 'echo a | (cat; echo b)'
+== pipe: function in pipe
+$ sh -c 'f() { while read l; do echo "<$l>"; done; }; printf "a\nb\n" | f'
+== pipe: loop in pipe
+$ sh -c 'seq 1 3 | while read n; do echo $((n*n)); done | tr "\n" " "; echo'
+== pipe: variable in last stage lost
+$ sh -c 'echo a | read x; echo "[$x]"'
+== pipe: variable in first stage lost
+$ sh -c 'x=1 | true; { y=1; } | true; echo "[$y]"'
+== pipe: stderr not piped
+$ sh -c 'cat nonexistent 2>&1 | wc -l; cat nonexistent 2>/dev/null | wc -l'
+== pipe: stdout redirect in middle
+$ sh -c 'echo a | cat > f | cat; cat f'
+== pipe: stdin redirect on first
+$ sh -c 'echo hi > f; cat < f | tr a-z A-Z'
+== pipe: binary data
+$ sh -c 'printf "a\0b\0c" | wc -c'
+== pipe: nul and high bytes
+$ sh -c 'printf "\0\377\200" | wc -c'
+== pipe: long line
+$ sh -c 'x=$(seq 1 3000 | tr "\n" " "); echo "$x" | wc -c'
+== pipe: large
+$ sh -c 'seq 1 20000 | wc -l; seq 1 20000 | tail -n 1'
+== pipe: large through three
+$ sh -c 'seq 1 20000 | cat | cat | wc -l'
+== pipe: empty
+$ sh -c 'true | wc -c'
+== pipe: newline continuation
+$ sh t.sh
+@ t.sh
+| echo a |
+| cat
+== pipe: with and-or
+$ sh -c 'true | true && echo ok; false | false || echo failed'
+== pipe: nested pipelines in cmdsub
+$ sh -c 'x=$(echo a | tr a b); echo $x'
+== pipe: exit in stage
+$ sh -c 'echo a | { cat; exit 3; }; echo $?'
+== pipe: stage reads all
+$ sh -c 'seq 1 5 | { read a; read b; cat; }'
+== pipe: echo to closed reader
+$ sh -c 'echo a | true; echo st=$?'
+== bg: simple
+$ sh -c 'echo bg & wait; echo after'
+== bg: wait status
+$ sh -c '(exit 5) & wait $!; echo $?'
+== bg: pid is a number
+$ sh -c 'true & case $! in *[!0-9]*) echo bad;; ?*) echo number;; esac; wait'
+== bg: no wait output ordering
+$ sh -c '(echo first) & wait; echo second'
+== bg: assignments are lost
+$ sh -c 'x=1; { x=2; } & wait; echo $x'
+== bg: redirection
+$ sh -c 'echo hi > f & wait; cat f'
+== state: variables
+$ sh -c 'x=1; (x=2; y=3); echo $x "[$y]"'
+== state: functions
+$ sh -c '(f() { echo f; }; f); f 2>/dev/null; echo st=$?'
+== state: options
+$ sh -c '(set -e; false; echo no); echo after'
+== state: positional
+$ sh -c 'set -- a; (set -- b; echo $1); echo $1'
+== state: fds
+$ sh -c '(exec >f; echo in); echo out; cat f'
+== state: traps
+$ sh -c 'trap "echo A" EXIT; (trap "echo B" EXIT); echo main'
+== state: exported
+$ sh -c 'export x=1; (export y=2; printenv y); printenv y; echo st=$?'
+== state: readonly
+$ sh -c '(readonly r=1); r=2; echo $r'
+== state: loop vars
+$ sh -c 'for i in 1 2; do :; done; (for i in x; do :; done); echo $i'
+== state: getopts
+$ sh -c 'set -- -a -b; getopts ab o; (getopts ab o; echo $o); getopts ab o; echo $o'
+== state: cmdsub variable
+$ sh -c 'x=1; echo $(x=2; echo $x) $x'
+== state: cmdsub function def
+$ sh -c 'echo $(f() { echo f; }; f); f 2>/dev/null; echo st=$?'
+== state: eval in subshell
+$ sh -c '(eval "x=5"); echo "[$x]"'
+== state: deep nesting
+$ sh -c '(((((echo deep)))))'
+== state: many subshells
+$ sh -c 'i=0; while [ $i -lt 200 ]; do (:); i=$((i+1)); done; echo done'
+== state: many cmdsubs
+$ sh -c 'i=0; while [ $i -lt 500 ]; do x=$(echo $i); i=$((i+1)); done; echo $x'
+== state: many pipelines
+$ sh -c 'i=0; while [ $i -lt 300 ]; do echo $i | cat > /dev/null; i=$((i+1)); done; echo done'
+== state: many variables
+$ sh -c 'i=0; while [ $i -lt 300 ]; do eval "v$i=$i"; i=$((i+1)); done; (echo $v0 $v299); echo $v150'
+== script: sh file
+$ sh -c 'sh s.sh a b; echo $?'
+@ s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: run by path
+$ sh -c './s.sh a b; echo $?'
+@x s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: run by path no args
+$ sh -c './s.sh; echo $?'
+@x s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: not executable
+$ sh -c './s.sh; echo $?'
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+@ s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: no shebang
+$ sh -c './s.sh x; echo $?'
+@x s.sh
+| echo no shebang $1
+== script: PATH lookup dir
+$ sh -c 'mkdir bin; cp s.sh bin/s.sh; chmod +x bin/s.sh; PATH=bin:$PATH s.sh q; echo $?'
+~ unix -- PATH and CDPATH are split at ';' on Windows (':' is part of a drive name)
+@ s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: PATH lookup assignment prefix
+$ sh -c 'mkdir bin; cp s.sh bin/tool; chmod +x bin/tool; PATH=bin tool z; echo $?'
+@ s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: PATH set before
+$ sh -c 'mkdir bin; cp s.sh bin/tool; chmod +x bin/tool; PATH=bin; tool z; echo $?; PATH=; tool z 2>/dev/null; echo $?'
+@ s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: empty PATH entry
+$ sh -c 'PATH=:; s.sh a; echo $?'
+~ unix -- PATH and CDPATH are split at ';' on Windows (':' is part of a drive name)
+@x s.sh
+| #!/bin/sh
+| echo "script: $0 $# [$1] [$2]"
+| exit 3
+== script: not found
+$ sh -c './nonesuch; echo $?; nonesuch 2>/dev/null; echo $?'
+== script: directory
+$ sh -c 'mkdir d; ./d; echo $?'
+== script: shebang with arg
+$ sh -c './s.sh; echo $?'
+@x s.sh
+| #!/bin/sh -e
+| false
+| echo not-reached
+== script: shebang bash
+$ sh -c './s.sh a; echo $?'
+@x s.sh
+| #!/bin/bash
+| echo bash-script $1
+== script: shebang dash
+$ sh -c './s.sh a; echo $?'
+@x s.sh
+| #!/bin/dash
+| echo dash-script $1
+== script: fresh state
+$ sh -c 'x=1; y=2; export y; unset x; ./s.sh'
+@x s.sh
+| #!/bin/sh
+| echo "[${x-unset}] [${y-unset}]"
+== script: not inherit functions
+$ sh -c 'f() { echo f; }; ./s.sh'
+@x s.sh
+| f 2>/dev/null; echo st=$?
+== script: not inherit positional
+$ sh -c 'set -- a b; ./s.sh'
+@x s.sh
+| echo "[$#]"
+== script: not inherit options
+$ sh -c 'set -e; ./s.sh'
+@x s.sh
+| false; echo continues
+== script: inherits cwd
+$ sh -c 'mkdir d; cd d; ../s.sh'
+@x s.sh
+| ls ..
+== script: stdout redirected
+$ sh -c './s.sh > out; cat out'
+@x s.sh
+| echo from script
+== script: stdin piped
+$ sh -c 'echo piped | ./s.sh'
+@x s.sh
+| cat
+== script: in pipeline
+$ sh -c './s.sh | tr a-z A-Z'
+@x s.sh
+| echo hi
+== script: cmdsub
+$ sh -c 'x=$(./s.sh); echo "[$x]"'
+@x s.sh
+| echo hi
+== script: exit status
+$ sh -c './s.sh; echo $?'
+@x s.sh
+| exit 42
+== script: syntax error
+$ sh -c './s.sh; echo $?'
+@x s.sh
+| echo a
+| if
+== script: partial then syntax error
+$ sh -c 'sh s.sh; echo $?'
+@ s.sh
+| echo before
+| fi
+| echo after
+== script: nested
+$ sh -c './a.sh'
+@x a.sh
+| echo in a; ./b.sh
+@x b.sh
+| echo in b
+== script: with args and dollar zero
+$ sh -c 'sh s.sh "a b" c'
+@ s.sh
+| echo "$0|$1|$2|$#"
+| for a in "$@"; do echo "[$a]"; done
+== script: no trailing newline
+$ sh -c 'sh s.sh'
+@ s.sh
+| echo no-newline\c
+== script: shift in script
+$ sh -c 'sh s.sh a b c'
+@ s.sh
+| shift; echo $@; shift 2; echo $#
+== script: exit trap in script
+$ sh -c 'sh s.sh; echo $?'
+@ s.sh
+| trap "echo cleanup" EXIT
+| echo work
+| exit 4
+== script: function and return
+$ sh -c 'sh s.sh'
+@ s.sh
+| f() { return 3; }
+| f
+| echo $?
+== script: here-doc in file
+$ sh -c 'sh s.sh'
+@ s.sh
+| cat <<EOF
+| line $0
+| EOF
+== script: reading from stdin
+$ sh -c 'echo "echo from stdin" | sh'
+== script: stdin with -s
+$ sh -c 'echo "echo \$1 \$2" | sh -s a b'
+== script: stdin partial
+$ sh -c 'printf "echo one\nexit 3\necho two\n" | sh; echo $?'
+== script: stdin syntax error after commands
+$ sh -c 'printf "echo before\nfi\necho after\n" | sh; echo $?'
+== script: stdin here-doc
+$ sh -c 'printf "cat <<EOF\nbody\nEOF\necho after\n" | sh'
+== sh -c: basic
+$ sh -c 'sh -c "echo hi"'
+== sh -c: dollar zero
+$ sh -c 'sh -c "echo \$0" myname'
+== sh -c: args
+$ sh -c 'sh -c "echo \$0 \$1 \$2 \$#" n a b'
+== sh -c: status
+$ sh -c 'sh -c "exit 3"; echo $?'
+== sh -c: syntax error
+$ sh -c 'sh -c "if"; echo $?'
+== sh -c: bash name
+$ sh -c 'bash -c "echo bash-ok"'
+== sh -c: options
+$ sh -c 'sh -e -c "false; echo no"; echo $?'
+== sh -c: -u
+$ sh t.sh
+@ t.sh
+| sh -u -c 'echo ${x-ok}; echo $x; echo no'; echo $?
+== sh -c: -x
+$ sh -c 'sh -x -c "echo hi" 2>&1'
+== sh -c: env passes
+$ sh -c 'export V=1; sh -c "echo \$V"; V=2 sh -c "echo \$V"; sh -c "echo [\$W]"'
+== sh -c: nested quotes
+$ sh t.sh
+@ t.sh
+| sh -c 'echo "nested quote"'
+== sh -c: empty
+$ sh -c 'sh -c ""; echo $?'
+== sh -c: cwd
+$ sh -c 'mkdir d; cd d; sh -c "ls .."; sh -c "cd ..; ls"; ls ..'
+== sh -c: stdout redirect
+$ sh -c 'sh -c "echo a" > f; cat f'
+== sh -c: stdin
+$ sh -c 'echo in | sh -c "cat"'
+== sh -c: pipe
+$ sh -c 'sh -c "echo a" | sh -c "cat; echo b"'
+== sh -c: exit trap
+$ sh -c 'sh -c "trap \"echo T\" EXIT; echo B"'
+== sh -c: unset var passes
+$ sh -c 'unset V; sh -c "echo [\${V-unset}]"'
+== sh -c: only exported
+$ sh -c 'a=1; export b=2; sh -c "echo [\${a-unset}] [\${b-unset}]"'
+== sh -c: PWD
+$ sh -c 'cd /; sh -c "echo \$PWD"'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== sh -c: -n
+$ sh -c 'sh -n -c "echo a; echo b"; echo $?; sh -n -c "if"; echo $?'
+== sh -c: -o
+$ sh -c 'sh -o noglob -c "echo *"; sh +o noglob -c "echo [a]"'
+== sh -c: -s with args
+$ sh -c 'echo "echo \$#" | sh -s a b c'
+== env: printenv exported
+$ sh -c 'export A=1; printenv A; printenv B; echo st=$?'
+== env: prefix assignment
+$ sh -c 'A=1 printenv A; printenv A; echo st=$?'
+== env: env -i
+$ sh -c 'export A=1; env -i printenv A; echo st=$?'
+== env: env sets
+$ sh -c 'env X=5 printenv X'
+== env: export after fork
+$ sh -c 'export A=1; sh -c "export A=2; printenv A"; printenv A'
+== env: unset passes
+$ sh -c 'export A=1; unset A; printenv A; echo st=$?'
+== env: names are case sensitive
+$ sh -c 'export Abc=1; printenv abc; echo st=$?; printenv Abc'
+~ not windows -- environment variable names are case-insensitive on Windows
+== env: empty value
+$ sh -c 'export A=; printenv A | wc -c'
+== env: allexport
+$ sh -c 'set -a; B=2; printenv B'
+== env: HOME from environment
+$ sh -c 'echo $HOME'
+% HOME=/the/home
+== env: custom variable from environment
+$ sh -c 'echo $FOO; printenv FOO'
+% FOO=bar
+== env: variable from environment is exported
+$ sh -c 'FOO=changed; printenv FOO'
+% FOO=bar
+== env: IFS not inherited
+$ sh -c 'echo "$IFS" | wc -c'
+% IFS=x
+== env: exec passes env
+$ sh -c 'export A=1; exec printenv A'
+== env: PPID
+$ sh -c 'case $PPID in *[!0-9]*) echo bad;; ?*) echo ok;; esac'
+== env: dollar dollar
+$ sh -c 'case $$ in *[!0-9]*) echo bad;; ?*) echo ok;; esac; (echo $$ ) | { read a; [ "$a" = "$$" ] && echo same; }'
+== env: OPTIND initial
+$ sh -c 'echo $OPTIND'
+== env: PS4 default
+$ sh -c 'echo "$PS4"'
+== env: PWD initial equals pwd
+$ sh -c '[ "$PWD" = "$(pwd)" ] && echo same'
+== env: PWD after cd
+$ sh -c 'cd /; echo $PWD; cd /tmp; echo $PWD; cd ..; echo $PWD'
+~ unix -- / and /tmp are unix paths: on Windows / is the root of the current drive and there is no /tmp
+== env: PWD exported
+$ sh -c 'printenv PWD | wc -l'
+== env: relative PATH with cwd
+$ sh -c 'mkdir bin; echo "echo found" > bin/t; chmod +x bin/t; cd bin; PATH=.; t'
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+== err: not found status
+$ sh -c 'nonesuch; echo $?'
+== err: not found continues
+$ sh -c 'nonesuch; echo continues'
+== err: not found in pipeline
+$ sh -c 'nonesuch | cat; echo $?'
+== err: not found in cmdsub
+$ sh -c 'x=$(nonesuch); echo "[$x] $?"'
+== err: not found with assignment
+$ sh -c 'x=1 nonesuch; echo "[$x] $?"'
+== err: permission
+$ sh -c 'echo x > f; ./f; echo $?'
+~ unix -- no execute bit on Windows: a file runs by its PATHEXT extension or its #! line, and chmod does nothing
+== err: empty command
+$ sh -c '""; echo $?'
+== err: empty var command
+$ sh -c 'x=; $x; echo $?'
+== err: slash path not found
+$ sh -c '/nonexistent/cmd; echo $?'
+== err: bad redirect and command
+$ sh -c 'nonesuch < nonexistent; echo $?'
+== err: syntax error stops script
+$ sh t.sh
+@ t.sh
+| echo a
+| )
+| echo b
+== err: syntax error in eval
+$ sh -c 'eval "echo a;; echo b"; echo no'
+== err: syntax error late
+$ sh t.sh
+@ t.sh
+| echo first
+| if
+| echo never
+== err: unterminated quote
+$ sh t.sh
+@ t.sh
+| echo a
+| echo "b
+== err: unterminated heredoc
+$ sh t.sh
+@ t.sh
+| cat <<EOF
+| body
+== err: unmatched paren
+$ sh t.sh
+@ t.sh
+| echo (a
+== err: lone then
+$ sh t.sh
+@ t.sh
+| then
+== err: eof in function
+$ sh t.sh
+@ t.sh
+| f() {
+| echo a
+== err: bad function name
+$ bash t.sh
+@ t.sh
+| f-g() { :; }
+== err: bad substitution
+$ bash -c 'echo ${x:0:2}; echo no'
+== err: bad substitution 2
+$ bash -c 'echo ${!x}; echo no'
+== err: bad substitution 3
+$ bash -c 'echo ${x/a/b}; echo no'
+== err: empty substitution
+$ sh -c 'echo ${}; echo no'
+== err: set -o bad
+$ sh -c 'set -o nonesuch; echo no'
+== err: cd in special
+$ sh -c 'cd /nonexistent; echo st=$?'
+== misc: seq
+$ sh -c 'seq 3; seq 2 4; seq 1 2 7'
+== misc: basename dirname
+$ sh -c 'basename /a/b/c.txt .txt; dirname /a/b/c.txt; basename a/; dirname a'
+== misc: wc
+$ sh -c 'printf "a b\nc\n" | wc -l; printf "a b\nc\n" | wc -w; printf "abc" | wc -c'
+== misc: mkdir rm
+$ sh -c 'mkdir -p a/b/c; ls a; rm -r a; ls | wc -l'
+== misc: cp mv
+$ sh -c 'echo x > a; cp a b; mv b c; ls; cat c'
+== misc: touch
+$ sh -c 'touch a b c; ls'
+== misc: chmod
+$ sh -c 'touch f; chmod 755 f; ls -l f | cut -c1-10; chmod 600 f; ls -l f | cut -c1-10'
+~ unix -- no file modes or umask on Windows
+== misc: tr
+$ sh -c 'echo hello | tr el ip; echo "a  b" | tr -s " "; echo abc | tr -d b'
+== misc: sort uniq counts
+$ sh -c 'printf "b\na\nb\n" | sort | uniq -c'
+== misc: uname
+$ sh -c 'uname | wc -w'
+== misc: sleep
+$ sh -c 'sleep 0; echo ok'
+== misc: cut
+$ sh -c 'echo "a b c" | cut -d" " -f1,3; echo abcdef | cut -c2-4'
+== misc: tee append
+$ sh -c 'echo a | tee f; echo b | tee -a f; cat f'
+== misc: head tail
+$ sh -c 'seq 1 10 | head -n 2; seq 1 10 | tail -n 2'
+== verbose: -v script
+$ sh -c 'sh -v s.sh 2>&1'
+@ s.sh
+| echo a
+| # comment
+| 
+| echo b
+== verbose: set -v in script
+$ sh -c 'sh s.sh 2>&1'
+@ s.sh
+| echo before
+| set -v
+| echo after
+| if true; then
+|   echo in
+| fi
+| set +v
+| echo end
+== verbose: -c is not echoed
+$ sh -c 'sh -v -c "echo a; echo b" 2>&1'
+== verbose: stdin
+$ sh -c 'printf "echo a\necho b\n" | sh -v 2>&1'
+== verbose: here-doc
+$ sh -c 'sh -v s.sh 2>&1'
+@ s.sh
+| cat <<EOF
+| body
+| EOF
+| echo z
+== verbose: with -x
+$ sh -c 'sh -vx s.sh 2>&1'
+@ s.sh
+| echo a
+| x=1
+== verbose: dot
+$ sh -c 'sh s.sh 2>&1'
+@ s.sh
+| set -v
+| . ./t.sh
+| echo done
+@ t.sh
+| echo from-t

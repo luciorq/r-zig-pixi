@@ -1,0 +1,179 @@
+# (( )), for (( )) and bash's arithmetic (bash 5.3 is the reference; every case also runs under the name sh)
+== arith cmd: status is 0 for a value that is not 0
+$ bash t.sh
+@ t.sh
+| (( 1 )); echo $?
+| (( 0 )); echo $?
+| (( 5 - 5 )); echo $?
+| (( -1 )); echo $?
+| (( 2 > 1 )); echo $?
+| (( 2 < 1 )); echo $?
+| (( 3 == 3 && 4 != 5 )); echo $?
+| ((1)); echo $?
+| (( )) ; echo $?
+== arith cmd: variables and assignments
+$ bash t.sh
+@ t.sh
+| (( x = 5 )); echo $x $?
+| (( x += 2 )); echo $x
+| (( x++ )); echo $x
+| (( ++x )); echo $x
+| (( x-- )); echo $x
+| (( --x )); echo $x
+| (( y = x * 2, z = y + 1 )); echo $y $z
+| (( x == 7 )); echo $?
+| a=3; (( a *= a )); echo $a
+| (( a <<= 2 )); echo $a
+| (( a %= 7 )); echo $a
+| ((x = 0)); echo $? $x
+== arith cmd: the value of a post-increment decides the status
+$ bash t.sh
+@ t.sh
+| i=0; (( i++ )); echo $? $i
+| (( i++ )); echo $? $i
+| (( --i )); echo $? $i
+== arith cmd: $ expansions and variables in the text
+$ bash t.sh
+@ t.sh
+| x=4; y=x
+| (( $x + 1 == 5 )); echo $?
+| (( y == 4 )); echo $?
+| (( ${x} * 2 == 8 )); echo $?
+| (( $(echo 3) == 3 )); echo $?
+| (( "$x" == 4 )); echo $?
+| n=10; (( n > 5 ? 1 : 0 )); echo $?
+| (( 1 ? 0 : 1 )); echo $?
+== arith cmd: errors are a message and status 1, the script goes on
+$ bash t.sh
+@ t.sh
+| (( 1 / 0 )) 2>/dev/null; echo $?
+| (( 1 + )) 2>/dev/null; echo $?
+| (( 1 2 )) 2>/dev/null; echo $?
+| echo after
+== arith cmd: in conditions, loops, && and ||
+$ bash t.sh
+@ t.sh
+| i=0
+| while (( i < 3 )); do echo $i; (( i++ )); done
+| if (( i == 3 )); then echo three; fi
+| (( i )) && echo nonzero
+| (( i - 3 )) || echo zero
+| ! (( 0 )); echo $?
+| f() { (( $1 > 1 )); }; f 2; echo $?; f 1; echo $?
+== arith cmd: with set -e
+$ bash t.sh
+@ t.sh
+| set -e
+| (( 1 ))
+| echo one
+| (( 0 )) || echo two
+| (( 0 ))
+| echo three
+== arith cmd: redirections and the spaces of ((
+$ bash t.sh
+@ t.sh
+| (( 1 )) > out; echo $?
+| ((  2  ))  ; echo $?
+| (( 1
+|    + 1 )); echo $?
+| (( 0 )) 2>&1; echo $?
+== arith cmd: bases and numbers
+$ bash t.sh
+@ t.sh
+| (( 0x10 == 16 )); echo $?
+| (( 010 == 8 )); echo $?
+| (( 2#101 == 5 )); echo $?
+| (( 16#ff == 255 )); echo $?
+| (( 36#z == 35 )); echo $?
+| (( 64#_ == 63 )); echo $?
+| (( 3#2 == 2 )); echo $?
+| (( 8#9 )) 2>/dev/null; echo $?
+| (( 1#0 )) 2>/dev/null; echo $?
+== arith cmd: nested parentheses, ternary and comma
+$ bash t.sh
+@ t.sh
+| (( (1 + 2) * 3 == 9 )); echo $?
+| (( ((1)) )); echo $?
+| (( (1, 0) )); echo $?
+| (( 1, 0 )); echo $?
+| (( 0, 1 )); echo $?
+| (( x = (y = 3) + 1, x == 4 && y == 3 )); echo $?
+| (( 1 ? 2 : 3, 0 )); echo $?
+== arith cmd: ** and unary operators
+$ bash t.sh
+@ t.sh
+| (( 2 ** 10 == 1024 )); echo $?
+| (( 2 ** 3 ** 2 == 512 )); echo $?
+| (( -2 ** 2 == 4 )); echo $?
+| (( 2 ** 0 == 1 )); echo $?
+| (( 2 ** -1 )) 2>/dev/null; echo $?
+| (( !0 && !!5 && ~0 == -1 )); echo $?
+| (( - -3 == 3 )); echo $?
+| (( 7 % 3 == 1 && -7 % 3 == -1 && 7 / 2 == 3 && -7 / 2 == -3 )); echo $?
+| (( 1 << 4 == 16 && 256 >> 4 == 16 && (5 & 3) == 1 && (5 | 3) == 7 && (5 ^ 3) == 6 )); echo $?
+== arith cmd: a variable that holds an expression (bash evaluates it)
+$ bash t.sh
+@ t.sh
+| e='1 + 2'; (( e == 3 )); echo $?
+| a=b; b=5; (( a == 5 )); echo $?
+| (( unset_name == 0 )); echo $?
+| x=010; (( x == 8 )); echo $?
+| x=' 7 '; (( x == 7 )); echo $?
+== arith cmd: not an arithmetic command when there is no closing pair
+$ bash t.sh
+@ t.sh
+| ( (echo a); echo b )
+| ((echo c); echo d)
+| ( ( echo e ) )
+| (( echo f ) | cat)
+== for arith: the loop
+$ bash t.sh
+@ t.sh
+| for ((i = 0; i < 3; i++)); do echo $i; done
+| echo after $i
+| for (( i=3; i>0; i-- )) do echo -n "$i "; done; echo
+| for ((i=0, j=10; i<j; i+=4, j-=1)); do echo $i $j; done
+| for ((;;)); do echo once; break; done
+| for ((i=0;i<2;)); do echo $i; ((i++)); done
+| for (( ; i < 4 ; i++ )); do echo $i; done
+== for arith: break, continue, nesting, status
+$ bash t.sh
+@ t.sh
+| for ((i=0;i<5;i++)); do
+|   if ((i == 1)); then continue; fi
+|   if ((i == 3)); then break; fi
+|   echo $i
+| done
+| for ((i=0;i<2;i++)); do for ((j=0;j<3;j++)); do ((j == 1)) && continue 2; echo $i$j; done; done
+| for ((i=0;i<3;i++)); do (( i == 1 )) && break 1; done; echo $i
+| for ((i=0;i<2;i++)); do false; done; echo $?
+| for ((i=0;i<0;i++)); do :; done; echo $?
+| for ((i=0;i<3;i++)); do [ $i = 1 ] && exit 3; done
+== for arith: expansions in the sections and the body
+$ bash t.sh
+@ t.sh
+| n=3; s=1
+| for ((i = s; i <= n; i += s)); do echo "i=$i"; done
+| for ((i=0; i<${n}; i++)); do echo $((i * i)); done
+| arr_len=2; for ((i=0; i < arr_len; i++)) { echo b$i; }
+== for arith: errors
+$ bash t.sh
+@ t.sh
+| for ((i=0; i<1/0; i++)); do echo no; done 2>/dev/null; echo st=$?
+| echo after
+== for arith: syntax
+$ bash t.sh
+@ t.sh
+| bash -c 'for ((i=0;i<3)); do :; done' 2>/dev/null; echo $?
+| bash -c 'for ((i=0;i<3;i++;j)); do :; done' 2>/dev/null; echo $?
+| bash -c 'for ((i=0;i<3;i++)) :; done' 2>/dev/null; echo $?
+| bash -c 'for ((i=0;i<3;i++' 2>/dev/null; echo $?
+| bash -c 'for (( ; ; ' 2>/dev/null; echo $?
+== arith expansion: bash's additions in $(( ))
+$ bash t.sh
+@ t.sh
+| echo $((2 ** 8)) $((1, 2)) $((a = 3, a + 1)) $((a++)) $a $((a--)) $a
+| echo $((16#ff)) $((2#11 + 1)) $((0x1f)) $((x = 5)) $((x += 5)) $x
+| echo $(( 1 )) $((  )) $(( ))
+| e='2 + 3'; echo $(($e * 2))
+| echo $(( (a = 2) ? a : 0 ))

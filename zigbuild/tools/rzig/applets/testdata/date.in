@@ -1,0 +1,630 @@
+# reference: host
+== the epoch in the default format
+$ date -u -d @0
+== a time in the default format
+$ date -u -d @1700000000
+== a negative time
+$ date -u -d @-1
+== a fraction is dropped by the default format
+$ date -u -d @1700000000.75
+== a single-digit day is space padded
+$ date -u -d @1704067200
+== without -u and TZ=UTC
+$ date -d @1700000000
+% TZ=UTC
+== TZ names the zone
+$ date -d @1700000000 '+%Z %z'
+% TZ=UTC
+== TZ empty is UTC
+$ date -d @1700000000 '+%Z %z'
+% TZ=
+== TZ with a rule-less odd value
+$ date -d @1700000000 '+%z'
+% TZ=UTC0
+== TZ with a fixed offset
+$ date -d @1700000000 '+%F %T %z %Z'
+% TZ=<+0530>-5:30
+== TZ with an offset west
+$ date -d @1700000000 '+%F %T %z'
+% TZ=<-03>3
+== TZ with a plain abbreviation
+$ date -d @1700000000 '+%F %T %z %Z'
+% TZ=JST-9
+== TZ with a name of three letters and an offset east
+$ date -d @1700000000 '+%F %T %z %Z'
+% TZ=CET-1
+== -u overrides TZ
+$ date -u -d @1700000000 '+%F %T %z %Z'
+% TZ=JST-9
+== --utc
+$ date --utc -d @0 +%s
+== --universal
+$ date --universal -d @5 +%s
+== -d joined
+$ date -d@5 +%s
+== --date=
+$ date --date=@5 +%s
+== --date apart
+$ date --date @5 +%s
+== --date as a prefix
+$ date --dat=@5 +%s
+== -d @ with a plus sign
+$ date -d @+5 +%s
+== -d @ with a fraction
+$ date -u -d @1.5 '+%s %N'
+== -d @ negative fraction
+$ date -u -d @-1.25 '+%s %N'
+== -d @ big
+$ date -u -d @253402300799 +%F
+== -d @ beyond year 10000
+$ date -u -d @253402300800 +%F
+== -d a date
+$ date -u -d 2024-02-29 +%F
+== -d a date has midnight
+$ date -u -d 2024-02-29 +%T
+== -d a date and a time
+$ date -u -d '2024-02-29 13:45:10' '+%F %T'
+== -d a date and a time without seconds
+$ date -u -d '2024-02-29 13:45' '+%F %T'
+== -d T separates
+$ date -u -d '2024-02-29T13:45:10' '+%F %T'
+== -d Z
+$ date -u -d '2024-02-29T13:45:10Z' '+%F %T %s'
+== -d +02:00
+$ date -u -d '2024-02-29T13:45:10+02:00' '+%F %T %s'
+== -d -0530
+$ date -u -d '2024-02-29 13:45:10 -0530' '+%F %T %s'
+== -d +02 hours only
+$ date -u -d '2024-02-29 13:45:10 +02' '+%F %T %s'
+== -d UTC suffix
+$ date -u -d '2024-02-29 13:45:10 UTC' '+%F %T %s'
+== -d fractional seconds
+$ date -u -d '2024-02-29T13:45:10.5Z' '+%F %T %N'
+== -d fractional seconds, comma
+$ date -u -d '2024-02-29T13:45:10,25Z' '+%T %N'
+== -d YYYYMMDD
+$ date -u -d 20240229 +%F
+== -d with slashes
+$ date -u -d 2024/02/29 +%F
+== -d leap day
+$ date -u -d 2024-02-29 +%j
+== -d the last day of the year
+$ date -u -d 2023-12-31 +%j
+== -d year 1970
+$ date -u -d '1970-01-01 00:00:00 UTC' +%s
+== -d before 1970
+$ date -u -d '1969-12-31 23:59:59' +%s
+== -d year 1900
+$ date -u -d 1900-01-01 +%s
+== -d year 9999
+$ date -u -d 9999-12-31 +%s
+== -d leading and trailing blanks
+$ date -u -d '  2024-02-29  ' +%F
+== -d a bad month
+$ date -u -d 2024-13-01
+== -d month zero
+$ date -u -d 2024-00-01
+== -d a bad day
+$ date -u -d 2024-02-30
+== -d day zero
+$ date -u -d 2024-02-00
+== -d a day in a non-leap February
+$ date -u -d 2023-02-29
+== -d a bad hour
+$ date -u -d '2024-02-29 24:00'
+== -d a bad minute
+$ date -u -d '2024-02-29 13:60'
+== -d words
+$ date -u -d nonsense
+== -d @ and a word
+$ date -u -d @x
+== -d @ alone
+$ date -u -d @
+== -d @ with an exponent
+$ date -u -d @1e9
+== -d without an argument
+$ date -u -d
+?= 2
+== -d twice: the last wins
+$ date -u -d @1 -d @2 +%s
+== -d and -r
+$ date -u -d @1 -r nope +%s
+== -r a missing file
+$ date -u -r nope +%s
+== -r without an argument
+$ date -u -r
+?= 2
+== -d with an operand that has no plus
+$ date -u -d @0 foo
+== two format operands
+$ date -u -d @0 +%s +%F
+== a format operand first
+$ date +%s -u -d @7
+== an empty format
+$ date -u -d @0 +
+== a format with only text
+$ date -u -d @0 +hello
+== a format with a newline escape is text
+$ date -u -d @0 '+a\nb'
+== %% alone
+$ date -u -d @0 '+%%'
+== a trailing percent
+$ date -u -d @0 '+a%'
+== percent and a space
+$ date -u -d @0 '+% a'
+== %n and %t
+$ date -u -d @0 '+a%nb%tc'
+== -R
+$ date -u -d @1700000000 -R
+== --rfc-email
+$ date -u -d @1700000000 --rfc-email
+== --rfc-2822
+$ date -u -d @1700000000 --rfc-2822
+== -R with a single digit day
+$ date -u -d @1704067200 -R
+== -I is the date
+$ date -u -d @1700000000 -I
+== -Idate
+$ date -u -d @1700000000 -Idate
+== -Ihours
+$ date -u -d @1700000000 -Ihours
+== -Iminutes
+$ date -u -d @1700000000 -Iminutes
+== -Iseconds
+$ date -u -d @1700000000 -Iseconds
+== -Ins
+$ date -u -d @1700000000.5 -Ins
+== --iso-8601
+$ date -u -d @1700000000 --iso-8601
+== --iso-8601=seconds
+$ date -u -d @1700000000 --iso-8601=seconds
+== -I with a zone
+$ date -d @1700000000 -Iseconds
+% TZ=<+0530>-5:30
+== -I with a bad kind
+$ date -u -d @0 -Ihour
+== --rfc-3339=date
+$ date -u -d @1700000000 --rfc-3339=date
+== --rfc-3339=seconds
+$ date -u -d @1700000000 --rfc-3339=seconds
+== --rfc-3339=ns
+$ date -u -d @1700000000.5 --rfc-3339=ns
+== --rfc-3339 with a bad kind
+$ date -u -d @0 --rfc-3339=hours
+== -R and -I
+$ date -u -R -I
+== -R and a format
+$ date -u -R +%s
+== -I and a format
+$ date -u -I +%s
+== -s is not supported
+$ date -s '2024-01-01'
+?= 2
+== --set is not supported
+$ date --set=@0
+?= 2
+== --help is not supported
+$ date --help
+?= 2
+== an unknown option
+$ date -x
+?= 2
+== an unknown long option
+$ date --nope
+?= 2
+== setting by operand is not supported
+$ date 010100002024
+?= 2
+# second pass
+== -u -d @0 +%s
+$ date -u -d @0 +%s
+== -u -d @-86400 '+%F %T'
+$ date -u -d @-86400 '+%F %T'
+== -u -d @1700000000 +%a/%A/%b/%B
+$ date -u -d @1700000000 +%a/%A/%b/%B
+== -u -d @1700000000 '+%C %d %D %e %F %g %G %h %H %I %j'
+$ date -u -d @1700000000 '+%C %d %D %e %F %g %G %h %H %I %j'
+== -u -d @1700000000 '+%m %M %p %r %R %S %T %u %U %V %w %W %x %X %y %Y %z %Z %%'
+$ date -u -d @1700000000 '+%m %M %p %r %R %S %T %u %U %V %w %W %x %X %y %Y %z %Z %%'
+== -u -d @1700000000 +%k:%l:%P
+$ date -u -d @1700000000 +%k:%l:%P
+== -u -d @1700000000 +%:z
+$ date -u -d @1700000000 +%:z
+== -u -d @1700000000 +%::z
+$ date -u -d @1700000000 +%::z
+== -u -d @1700000000 +%:::z
+$ date -u -d @1700000000 +%:::z
+== -u -d @1700000000 +%-d/%-m/%-H
+$ date -u -d @1700000000 +%-d/%-m/%-H
+== -u -d @1700000000 +%_d/%_m
+$ date -u -d @1700000000 +%_d/%_m
+== -u -d @1700000000 '+%^a/%^B/%#a'
+$ date -u -d @1700000000 '+%^a/%^B/%#a'
+== -u -d @1700000000 +%10Y/%05d/%3m
+$ date -u -d @1700000000 +%10Y/%05d/%3m
+== -u -d @1700000000 +%5
+$ date -u -d @1700000000 +%5
+== -u -d @1700000000 +%
+$ date -u -d @1700000000 +%
+== -u -d @1700000000.5 +%N
+$ date -u -d @1700000000.5 +%N
+== -u -d @1700000000.123456789 +%N
+$ date -u -d @1700000000.123456789 +%N
+== -u -d @1700000000.5 +%s
+$ date -u -d @1700000000.5 +%s
+== -u -d @1700000000 +%s%N
+$ date -u -d @1700000000 +%s%N
+== -u -d @1700000000 ''
+$ date -u -d @1700000000 ''
+== -u -d 2024-02-29 +%F
+$ date -u -d 2024-02-29 +%F
+== -u -d 2024-02-29 +%s
+$ date -u -d 2024-02-29 +%s
+== -u -d 2024-02-30 +%F
+$ date -u -d 2024-02-30 +%F
+== -u -d 2023-02-29 +%F
+$ date -u -d 2023-02-29 +%F
+== -u -d 2024-12-31 +%j:%U:%V:%G:%g
+$ date -u -d 2024-12-31 +%j:%U:%V:%G:%g
+== -u -d 2021-01-01 +%j:%U:%V:%G:%g:%W:%u:%w
+$ date -u -d 2021-01-01 +%j:%U:%V:%G:%g:%W:%u:%w
+== -u -d 2020-12-31 +%j:%U:%V:%G:%g:%W:%u:%w
+$ date -u -d 2020-12-31 +%j:%U:%V:%G:%g:%W:%u:%w
+== -u -d 2024-01-01T12:34:56Z +%s
+$ date -u -d 2024-01-01T12:34:56Z +%s
+== -u -d 2024-01-01T12:34:56+0100 +%s
+$ date -u -d 2024-01-01T12:34:56+0100 +%s
+== -u -d 2024-01-01T12:34:56+01:00 +%s
+$ date -u -d 2024-01-01T12:34:56+01:00 +%s
+== -u -d 2024-01-01T12:34:56-0530 +%s
+$ date -u -d 2024-01-01T12:34:56-0530 +%s
+== -u -d 2024-01-01T12:34:56.789Z +%s.%N
+$ date -u -d 2024-01-01T12:34:56.789Z +%s.%N
+== -u -d 2024-01-01T12:34:56,789Z +%s.%N
+$ date -u -d 2024-01-01T12:34:56,789Z +%s.%N
+== -u -d '2024-01-01 12:34:56' +%s
+$ date -u -d '2024-01-01 12:34:56' +%s
+== -u -d '2024-01-01 12:34' +%s
+$ date -u -d '2024-01-01 12:34' +%s
+== -u -d 2024-01-01T12:34 +%s
+$ date -u -d 2024-01-01T12:34 +%s
+== -u -d '2024-01-01 UTC' +%s
+$ date -u -d '2024-01-01 UTC' +%s
+== -u -d '2024-01-01 12:34:56 UTC' +%s
+$ date -u -d '2024-01-01 12:34:56 UTC' +%s
+== -u -d '2024-01-01 12:34:56 GMT' +%s
+$ date -u -d '2024-01-01 12:34:56 GMT' +%s
+== -u -d 2024-01 +%s
+$ date -u -d 2024-01 +%s
+== -u -d 20240101 +%s
+$ date -u -d 20240101 +%s
+== -u -d 20240101T123456 +%s
+$ date -u -d 20240101T123456 +%s
+== -u -d 20240101T123456Z +%s
+$ date -u -d 20240101T123456Z +%s
+== -u -d 2024/01/02 +%s
+$ date -u -d 2024/01/02 +%s
+== -u -d 12:34 +%H:%M
+$ date -u -d 12:34 +%H:%M
+== -u -d 12:34:56 +%T
+$ date -u -d 12:34:56 +%T
+== -u -d 00:00 +%T
+$ date -u -d 00:00 +%T
+== -u -d 24:00 +%T
+$ date -u -d 24:00 +%T
+== -u -d 25:00 +%T
+$ date -u -d 25:00 +%T
+== -u -d 2024-13-01 +%F
+$ date -u -d 2024-13-01 +%F
+== -u -d 2024-00-01 +%F
+$ date -u -d 2024-00-01 +%F
+== -u -d 2024-01-00 +%F
+$ date -u -d 2024-01-00 +%F
+== -u -d 2024-01-32 +%F
+$ date -u -d 2024-01-32 +%F
+== -u -d foo +%F
+$ date -u -d foo +%F
+== -u -d @ +%s
+$ date -u -d @ +%s
+== -u -d @abc +%s
+$ date -u -d @abc +%s
+== -u -d @1e3 +%s
+$ date -u -d @1e3 +%s
+== -u -d @0x10 +%s
+$ date -u -d @0x10 +%s
+== -u -d '@+5' +%s
+$ date -u -d '@+5' +%s
+== -u -d @-62135596800 '+%F %T'
+$ date -u -d @-62135596800 '+%F %T'
+== -u -d @-62167219200 '+%F %T'
+$ date -u -d @-62167219200 '+%F %T'
+== -u -d @-62167219201 '+%F %T'
+$ date -u -d @-62167219201 '+%F %T'
+== -u -d @951782400 +%F
+$ date -u -d @951782400 +%F
+== -u -d @4107542400 +%F
+$ date -u -d @4107542400 +%F
+== -u -d @1709164800 +%F
+$ date -u -d @1709164800 +%F
+== -u -d @1709251200 +%F
+$ date -u -d @1709251200 +%F
+== -u -d @1000000000 -R
+$ date -u -d @1000000000 -R
+== -u -d @1000000000 -I
+$ date -u -d @1000000000 -I
+== -u -d @1000000000 -Idate
+$ date -u -d @1000000000 -Idate
+== -u -d @1000000000 -Iseconds
+$ date -u -d @1000000000 -Iseconds
+== -u -d @1000000000 -Ihours
+$ date -u -d @1000000000 -Ihours
+== -u -d @1000000000 -Iminutes
+$ date -u -d @1000000000 -Iminutes
+== -u -d @1000000000 -Ins
+$ date -u -d @1000000000 -Ins
+== -u -d @1000000000 --iso-8601
+$ date -u -d @1000000000 --iso-8601
+== -u -d @1000000000 --iso-8601=seconds
+$ date -u -d @1000000000 --iso-8601=seconds
+== -u -d @1000000000 --rfc-3339=date
+$ date -u -d @1000000000 --rfc-3339=date
+== -u -d @1000000000 --rfc-3339=seconds
+$ date -u -d @1000000000 --rfc-3339=seconds
+== -u -d @1000000000 --rfc-3339=ns
+$ date -u -d @1000000000 --rfc-3339=ns
+== -u -d @1000000000 --rfc-email
+$ date -u -d @1000000000 --rfc-email
+== -u -d @1000000000 --rfc-2822
+$ date -u -d @1000000000 --rfc-2822
+== -u -d @1000000000 -Ix
+$ date -u -d @1000000000 -Ix
+== -u -d @1000000000 --utc +%s
+$ date -u -d @1000000000 --utc +%s
+== -u -d @1000000000 --universal +%s
+$ date -u -d @1000000000 --universal +%s
+== --utc -d @1000000000 +%s
+$ date --utc -d @1000000000 +%s
+== -u -d @1000000000 -d @2000000000 +%s
+$ date -u -d @1000000000 -d @2000000000 +%s
+== -u -d@5 +%s
+$ date -u -d@5 +%s
+== -ud @5 +%s
+$ date -ud @5 +%s
+== -u --date=@5 +%s
+$ date -u --date=@5 +%s
+== -u --date @5 +%s
+$ date -u --date @5 +%s
+== -u -d @5 -r . +%s
+$ date -u -d @5 -r . +%s
+== -u -r nofile
+$ date -u -r nofile
+== -u -d '2024-01-01 +1 day' +%F
+$ date -u -d '2024-01-01 +1 day' +%F
+== -u -d '2024-01-01 1 day' +%F
+$ date -u -d '2024-01-01 1 day' +%F
+== -u -d '2024-01-01 1 day ago' +%F
+$ date -u -d '2024-01-01 1 day ago' +%F
+== -u -d '2024-01-31 1 month' +%F
+$ date -u -d '2024-01-31 1 month' +%F
+== -u -d '2024-03-31 1 month ago' +%F
+$ date -u -d '2024-03-31 1 month ago' +%F
+== -u -d '2024-02-29 1 year' +%F
+$ date -u -d '2024-02-29 1 year' +%F
+== -u -d '2024-01-01 12:00 1 hour' +%T
+$ date -u -d '2024-01-01 12:00 1 hour' +%T
+== -u -d '2024-01-01 12:00 1 hour ago' +%T
+$ date -u -d '2024-01-01 12:00 1 hour ago' +%T
+== -u -d '2024-01-01 12:00 90 minutes' +%T
+$ date -u -d '2024-01-01 12:00 90 minutes' +%T
+== -u -d '2024-01-01 12:00 30 seconds' +%T
+$ date -u -d '2024-01-01 12:00 30 seconds' +%T
+== -u -d '2024-01-01 12:00 2 days 3 hours ago' +%F-%T
+$ date -u -d '2024-01-01 12:00 2 days 3 hours ago' +%F-%T
+== -u -d 'Jan 1 2024' +%F
+$ date -u -d 'Jan 1 2024' +%F
+== -u -d 'jan 1 2024' +%F
+$ date -u -d 'jan 1 2024' +%F
+== -u -d '1 Jan 2024' +%F
+$ date -u -d '1 Jan 2024' +%F
+== -u -d 'January 1, 2024' +%F
+$ date -u -d 'January 1, 2024' +%F
+== -u -d 'Jan 1, 2024' +%F
+$ date -u -d 'Jan 1, 2024' +%F
+== -u -d '1 January 2024' +%F
+$ date -u -d '1 January 2024' +%F
+== -u -d 'Feb 30 2024' +%F
+$ date -u -d 'Feb 30 2024' +%F
+== -u -d 'Feb 29 2023' +%F
+$ date -u -d 'Feb 29 2023' +%F
+== -u -d 'Sep 5 2024' +%F
+$ date -u -d 'Sep 5 2024' +%F
+== -u -d 'Jan 1 2024 12:34' +%F-%T
+$ date -u -d 'Jan 1 2024 12:34' +%F-%T
+== -u -d 'Jan 1 2024 12:34:56' +%F-%T
+$ date -u -d 'Jan 1 2024 12:34:56' +%F-%T
+== -u -d '12:34 Jan 1 2024' +%F-%T
+$ date -u -d '12:34 Jan 1 2024' +%F-%T
+== -u -d 01/02/2024 +%F
+$ date -u -d 01/02/2024 +%F
+== -u -d 1/2/2024 +%F
+$ date -u -d 1/2/2024 +%F
+== -u -d 12/31/99 +%F
+$ date -u -d 12/31/99 +%F
+== -u -d 12/31/68 +%F
+$ date -u -d 12/31/68 +%F
+== -u -d 12/31/69 +%F
+$ date -u -d 12/31/69 +%F
+== -u -d 2/29/2024 +%F
+$ date -u -d 2/29/2024 +%F
+== -u -d 13/1/2024 +%F
+$ date -u -d 13/1/2024 +%F
+== -u -d 99-01-01 +%F
+$ date -u -d 99-01-01 +%F
+== -u -d 68-01-01 +%F
+$ date -u -d 68-01-01 +%F
+== -u -d 69-01-01 +%F
+$ date -u -d 69-01-01 +%F
+== -u -d 00-01-01 +%F
+$ date -u -d 00-01-01 +%F
+== -u -d 24-2-3 +%F
+$ date -u -d 24-2-3 +%F
+== -u -d '2024-01-01 1:00 pm' +%T
+$ date -u -d '2024-01-01 1:00 pm' +%T
+== -u -d '2024-01-01 12:00 PM' +%T
+$ date -u -d '2024-01-01 12:00 PM' +%T
+== -u -d '2024-01-01 12:00 AM' +%T
+$ date -u -d '2024-01-01 12:00 AM' +%T
+== -u -d '2024-01-01 12:00am' +%T
+$ date -u -d '2024-01-01 12:00am' +%T
+== -u -d '2024-01-01 1pm' +%T
+$ date -u -d '2024-01-01 1pm' +%T
+== -u -d '2024-01-01 13:00 PM' +%T
+$ date -u -d '2024-01-01 13:00 PM' +%T
+== -u -d '2024-01-01 0:00 AM' +%T
+$ date -u -d '2024-01-01 0:00 AM' +%T
+== -u -d '2024-01-01 11:59:59 PM' +%T
+$ date -u -d '2024-01-01 11:59:59 PM' +%T
+== -u -d '2024-01-01 EST' +%s
+$ date -u -d '2024-01-01 EST' +%s
+== -u -d '2024-01-01 12:00 EST' +%s
+$ date -u -d '2024-01-01 12:00 EST' +%s
+== -u -d '2024-01-01 12:00 PDT' +%s
+$ date -u -d '2024-01-01 12:00 PDT' +%s
+== -u -d '2024-01-01 12:00 -0500' +%s
+$ date -u -d '2024-01-01 12:00 -0500' +%s
+== -u -d '2024-01-01 12:00 +05:30' +%s
+$ date -u -d '2024-01-01 12:00 +05:30' +%s
+== -u -d 'Mon, 01 Jan 2024 00:00:00 +0000' +%s
+$ date -u -d 'Mon, 01 Jan 2024 00:00:00 +0000' +%s
+== -u -d 'Mon, 01 Jan 2024 00:00:00 GMT' +%s
+$ date -u -d 'Mon, 01 Jan 2024 00:00:00 GMT' +%s
+== -u -d 'Monday, January 1, 2024' +%F
+$ date -u -d 'Monday, January 1, 2024' +%F
+== -u -d 'Tue 2024-01-01' +%F
+$ date -u -d 'Tue 2024-01-01' +%F
+== -u -d 'foo bar' +%F
+$ date -u -d 'foo bar' +%F
+== -u -d 'Jan' +%F
+$ date -u -d 'Jan' +%F
+== -u -d '1 foo' +%F
+$ date -u -d '1 foo' +%F
+== -u -d ago +%F
+$ date -u -d ago +%F
+== -u -d next +%F
+$ date -u -d next +%F
+== -u -d 'next foo' +%F
+$ date -u -d 'next foo' +%F
+== -u -d '31 Dec 2024 23:59:59' +%s
+$ date -u -d '31 Dec 2024 23:59:59' +%s
+== -u -d 31-Dec-2024 +%F
+$ date -u -d 31-Dec-2024 +%F
+== -u -d '2024-02-29 +1 year' +%F
+$ date -u -d '2024-02-29 +1 year' +%F
+== -u -d '2024-01-01 -1 day' +%F
+$ date -u -d '2024-01-01 -1 day' +%F
+== -u -d '2024-01-01 +1 month' +%F
+$ date -u -d '2024-01-01 +1 month' +%F
+== -u -d '2024-12-31 +1 day' +%F
+$ date -u -d '2024-12-31 +1 day' +%F
+== -u -d '2024-06-15 next month' +%F
+$ date -u -d '2024-06-15 next month' +%F
+== -u -d '2024-06-15 last month' +%F
+$ date -u -d '2024-06-15 last month' +%F
+== -u -d '2024-06-15 next week' +%F
+$ date -u -d '2024-06-15 next week' +%F
+== -u -d '2024-06-15 next year' +%F
+$ date -u -d '2024-06-15 next year' +%F
+== -u -d '2024-06-15 this month' +%F
+$ date -u -d '2024-06-15 this month' +%F
+== -u -d '2024-06-15 2 fortnights' +%F
+$ date -u -d '2024-06-15 2 fortnights' +%F
+== -u -d '2024-06-15 1 fortnight ago' +%F
+$ date -u -d '2024-06-15 1 fortnight ago' +%F
+== -u -d '2024-06-15 next friday' +%F
+$ date -u -d '2024-06-15 next friday' +%F
+== -u -d '2024-06-14 next friday' +%F
+$ date -u -d '2024-06-14 next friday' +%F
+== -u -d '2024-06-14 friday' +%F
+$ date -u -d '2024-06-14 friday' +%F
+== -u -d '2024-06-14 last friday' +%F
+$ date -u -d '2024-06-14 last friday' +%F
+== -u -d '2024-06-15 sunday' +%F
+$ date -u -d '2024-06-15 sunday' +%F
+== -u -d '2024-06-15 this sat' +%F
+$ date -u -d '2024-06-15 this sat' +%F
+== -u -d '2024-01-01T1:2:3' +%T
+$ date -u -d '2024-01-01T1:2:3' +%T
+== -u -d '1969-12-31T23:59:59Z' +%s
+$ date -u -d '1969-12-31T23:59:59Z' +%s
+== -u -d 1900-01-01 +%s
+$ date -u -d 1900-01-01 +%s
+== -u -d 1600-01-01 +%s
+$ date -u -d 1600-01-01 +%s
+== -u -d 2024-1-1 +%F
+$ date -u -d 2024-1-1 +%F
+== -u -d 2024-01-1 +%F
+$ date -u -d 2024-01-1 +%F
+== -u -d 0000-01-01 +%F
+$ date -u -d 0000-01-01 +%F
+== -u -d 0001-01-01 +%F
+$ date -u -d 0001-01-01 +%F
+== -u -d @1.5 +%s.%N
+$ date -u -d @1.5 +%s.%N
+== -u -d @-1.5 +%s.%N
+$ date -u -d @-1.5 +%s.%N
+== -u -d @-0.5 +%s.%N
+$ date -u -d @-0.5 +%s.%N
+== -u -x
+$ date -u -x
+?= 2
+== -u -d
+$ date -u -d
+?= 2
+== -u -f x
+$ date -u -f x
+?= 2
+== --nope
+$ date --nope
+?= 2
+== -u +%s extra
+$ date -u +%s extra
+?= 2
+== TZ rules: a time in the gap after a clock change forward
+$ date -d '2024-03-10 02:30' '+%F %T %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: the repeated hour is read as the first
+$ date -d '2024-11-03 01:30' '+%s %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: summer time
+$ date -d @1720000000 '+%F %T %z %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: winter time
+$ date -d @1700000000 '+%F %T %z %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: just before the change forward
+$ date -d @1710053999 '+%F %T %z %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: at the change forward
+$ date -d @1710054000 '+%F %T %z %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: -R in a zone with a half hour offset
+$ date -R -d @0
+% TZ=IST-5:30
+== TZ rules: -I in a zone west of Greenwich
+$ date -Iseconds -d @0
+% TZ=PST8
+== TZ rules: -u wins over TZ
+$ date -u -d @0 '+%F %T %Z'
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: a local date in -d uses TZ
+$ date -d '2024-07-01 12:00' +%s
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: a date with Z ignores TZ
+$ date -d '2024-07-01T12:00:00Z' +%s
+% TZ=EST5EDT,M3.2.0,M11.1.0
+== TZ rules: a fixed zone name with an offset and no rules
+$ date -d @1700000000 '+%H %Z'
+% TZ=<+0530>-5:30
+== TZ rules: %c and %x in a zone
+$ date -d @1700000000 '+%c|%x|%X|%r'
+% TZ=CST6

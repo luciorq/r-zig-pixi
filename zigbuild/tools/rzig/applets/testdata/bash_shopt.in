@@ -1,0 +1,40 @@
+# the shopt options the shell honours (bash 5.3 is the reference; every case also runs under the name sh)
+== shopt: nullglob, failglob, dotglob, nocaseglob
+$ bash t.sh
+@ t.sh
+| touch a b .h A.txt
+| echo n*; shopt -s nullglob; echo n*; echo [${#}]; set -- n*; echo $#; shopt -u nullglob; echo n*
+| shopt -s dotglob; echo *; shopt -u dotglob; echo *
+| shopt -s nocaseglob; echo a*; echo [a-b]*; shopt -u nocaseglob; echo a*
+| shopt -s failglob; echo zzz* 2>/dev/null; echo st=$?
+| echo after-failglob
+| shopt -u failglob; echo zzz*
+| shopt -s nullglob dotglob; echo .*; shopt -u nullglob dotglob
+== shopt: nullglob in loops and arrays
+$ bash t.sh
+@ t.sh
+| shopt -s nullglob
+| for f in *.none; do echo "never $f"; done
+| a=(*.none); echo ${#a[@]}
+| touch x.c y.c; b=(*.c); echo ${#b[@]} "${b[@]}"
+| echo "$(echo *.none)" | wc -c
+== shopt: nocasematch
+$ bash t.sh
+@ t.sh
+| shopt -s nocasematch
+| [[ ABC == abc ]] && echo eq; [[ ABC != abc ]] || echo ne-false; [[ ABC == a* ]] && echo glob; [[ x == [A-Z] ]] && echo range
+| [[ ABC =~ abc ]] && echo regex
+| case ABC in abc) echo case1;; esac; case Q in [a-z]) echo case2;; esac
+| x=ABC; echo ${x/a/-} ${x#a} ${x%c}
+| shopt -u nocasematch
+| [[ ABC == abc ]] || echo cs
+| case ABC in abc) echo no;; *) echo cs2;; esac
+== shopt: the status, -q, -s and -u of several, a listing line
+$ bash t.sh
+@ t.sh
+| shopt -q nullglob; echo $?
+| shopt -s nullglob dotglob; shopt -q nullglob dotglob; echo $?
+| shopt -u nullglob; shopt -q nullglob dotglob; echo $?
+| shopt nullglob dotglob
+| shopt -q nosuchoption 2>/dev/null; echo $?
+| shopt -s globstar; shopt -q globstar; echo $?

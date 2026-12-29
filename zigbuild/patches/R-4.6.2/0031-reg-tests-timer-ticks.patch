@@ -1,0 +1,31 @@
+reg-tests-1c: time str(<factor>) against a baseline of many timer ticks
+
+tests/reg-tests-1c.R checks that str() of a large factor is fast:
+t2/t1 < 30, with t1 the CPU time of replicate(50, str(u)) on the
+character vector and t2 the same for its factor. On Windows that time
+comes from GetProcessTimes, in 15.625 ms ticks floored to 0.01 s
+(sys-win32.c), and 50 calls take a tick or two (26 ms on omega,
+linux-64): t1 can read 0, which the test lifts to 0.001, and t2 at 3
+ticks (0.04) then fails the check with exactly 40. So it failed on
+windows-11-arm in CI runs 45219775112 and 47328506373 (2 of 22 runs in
+b15-release R4-N1), never with a slow str().
+Now R doubles, up to 6400, until t1 takes 0.1 s (6 or more ticks); the
+factor's run uses the same R, so the ratio and its bound are R's own.
+On omega (linux-64) t1 reached 0.1 s at R = 400. Only this check
+changes; the file has no .Rout.save.
+
+--- a/tests/reg-tests-1c.R
++++ b/tests/reg-tests-1c.R
+@@ -55,7 +55,11 @@
+ u <- as.character(runif(1e5))
+ dummy <- str(u); dummy <- str(u); # force compilation of str
+ R <- 50
+-t1 <- max(0.001, system.time(replicate(R, str(u)))[[1]]) # get a baseline > 0
++## r-zig: R doubled until the baseline takes 0.1 s, many ticks of the
++## process timer (Windows' GetProcessTimes counts 15.625 ms ticks: at
++## R = 50 t1 could read 0, and 3 ticks of t2 then gave t2/t1 = 40)
++while((t1 <- system.time(replicate(R, str(u)))[[1]]) < 0.1 && R < 6400) R <- 2*R
++t1 <- max(0.001, t1) # get a baseline > 0
+ uf <- factor(u)
+ (t2 <- system.time(replicate(R, str(uf)))[[1]]) / t1 # typically around 5--10
+ stopifnot(t2  / t1 < 30)

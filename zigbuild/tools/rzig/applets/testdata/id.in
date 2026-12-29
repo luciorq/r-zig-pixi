@@ -1,0 +1,107 @@
+# reference: host
+== -n alone
+$ id -n
+== -r alone
+$ id -r
+== -nr alone
+$ id -nr
+== -z alone
+$ id -z
+== -u and -g
+$ id -u -g
+== -u and -G
+$ id -u -G
+== -g and -G
+$ id -g -G
+== -ug
+$ id -ug
+== a user that does not exist
+$ id no-such-user-rzig
+== a user that does not exist with -u
+$ id -u no-such-user-rzig
+== a number that is not a user
+$ id 999999
+== a user that does not exist and -n
+$ id -un no-such-user-rzig
+== an empty name
+$ id ''
+== -Z is not supported
+$ id -Z
+?= 2
+== --context is not supported
+$ id --context
+?= 2
+== an unknown option
+$ id -x
+?= 2
+== an unknown long option
+$ id --nope
+?= 2
+# second pass
+== -Zu
+$ id -Zu
+?= 2
+== -x
+$ id -x
+?= 2
+== --nope
+$ id --nope
+?= 2
+== --zzz
+$ id --zzz
+?= 2
+== -uZ
+$ id -uZ
+?= 2
+== --context
+$ id --context
+?= 2
+== -un no-such-user-rzig
+$ id -un no-such-user-rzig
+== -G no-such-user-rzig
+$ id -G no-such-user-rzig
+== -g no-such-user-rzig
+$ id -g no-such-user-rzig
+== -gn no-such-user-rzig
+$ id -gn no-such-user-rzig
+== -Gn no-such-user-rzig
+$ id -Gn no-such-user-rzig
+== -ur no-such-user-rzig
+$ id -ur no-such-user-rzig
+== -u 999999
+$ id -u 999999
+== -G 999999
+$ id -G 999999
+== -g 999999
+$ id -g 999999
+== -un 999999
+$ id -un 999999
+== -n -u 999999
+$ id -n -u 999999
+== -- no-such-user-rzig
+$ id -- no-such-user-rzig
+== no-such-user-rzig other-no-such
+$ id no-such-user-rzig other-no-such
+== -u no-such-user-rzig other-no-such
+$ id -u no-such-user-rzig other-no-such
+== -a no-such-user-rzig
+$ id -a no-such-user-rzig
+== -u -u no-such-user-rzig
+$ id -u -u no-such-user-rzig
+== -1
+$ id -1
+?= 2
+== ''
+$ id ''
+== -u ''
+$ id -u ''
+== -n -g 999999
+$ id -n -g 999999
+== --user no-such-user-rzig
+$ id --user no-such-user-rzig
+== --group no-such-user-rzig
+$ id --group no-such-user-rzig
+== --groups no-such-user-rzig
+$ id --groups no-such-user-rzig
+== --name --user 999999
+$ id --name --user 999999

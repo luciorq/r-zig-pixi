@@ -1,0 +1,1064 @@
+# reference: host
+== file to a new file
+$ cp a b
+@ a
+| one
+| two
+= a
+= b
+
+== file over an existing file
+$ cp a b
+@ a
+| new
+@ b
+| old content that is longer
+= b
+
+== an empty file
+$ cp a b
+@ a
+@ b
+| was here
+= b
+
+== no last newline, NUL and high bytes
+$ cp a b
+@ a
+| x\0y\xff\c
+= b
+
+== a long line
+$ cp a b
+@ a
+| 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+= b
+
+== a file into a directory
+$ cp a d
+@ a
+| in dir
+@d d
+= d/a
+
+== a file into a directory with a slash
+$ cp a d/
+@ a
+| in dir
+@d d
+= d/a
+
+== several files into a directory
+$ cp a b c d
+@ a
+| A
+@ b
+| B
+@ c
+| C
+@d d
+= d/a
+= d/b
+= d/c
+
+== several files, the last is not a directory
+$ cp a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= c
+
+== -t DIR
+$ cp -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== -t with a directory that is not there
+$ cp -t nod a
+@ a
+| A
+=- nod
+
+== -t with a file as the directory
+$ cp -t f a
+@ a
+| A
+@ f
+| F
+= f
+
+== -T onto a new name
+$ cp -T a b
+@ a
+| A
+= b
+
+== -T onto a directory
+$ cp -T a d
+@ a
+| A
+@d d
+=- d/a
+
+== -T with three operands
+$ cp -T a b c
+?= 2
+@ a
+| A
+@ b
+| B
+@d c
+
+== -t and -T together
+$ cp -t d -T a b
+?= 2
+@ a
+| A
+@d d
+
+== a missing source
+$ cp nope b
+=- b
+
+== a missing source among others: the rest are copied
+$ cp a nope c d
+@ a
+| A
+@ c
+| C
+@d d
+= d/a
+= d/c
+
+== a directory without -r
+$ cp d e
+@d d
+@ d/f
+| F
+=- e
+
+== a directory without -r among files
+$ cp a d b e
+@ a
+| A
+@ b
+| B
+@d d
+@d e
+= e/a
+= e/b
+=- e/d
+
+== -r to a new name
+$ cp -r d e
+@d d
+@ d/f
+| F
+@ d/s/g
+| G
+= e/f
+= e/s/g
+
+== -R and --recursive
+$ cp -R d e
+@d d
+@ d/f
+| F
+= e/f
+
+== --recursive
+$ cp --recursive d e
+@d d
+@ d/f
+| F
+= e/f
+
+== -r into an existing directory goes below it
+$ cp -r d e
+@d d
+@ d/f
+| F
+@d e
+= e/d/f
+
+== -r into an existing directory with a slash on the source
+$ cp -r d/ e
+@d d
+@ d/f
+| F
+@d e
+= e/d/f
+
+== -r onto an existing tree merges
+$ cp -rT d e
+@d d
+@ d/f
+| new
+@ e/f
+| old
+@ e/keep
+| keep
+= e/f
+= e/keep
+
+== -r with several sources
+$ cp -r d1 d2 e
+@d d1
+@ d1/f
+| 1
+@d d2
+@ d2/f
+| 2
+@d e
+= e/d1/f
+= e/d2/f
+
+== -r with an empty directory and nested empty ones
+$ cp -r d e
+@d d/a/b
+@ d/x
+| X
+= e/x
+
+== -r dot contents into a new directory
+$ cp -r d/. e
+@d d
+@ d/f
+| F
+= e/f
+
+== -r dot contents into an existing directory
+$ cp -r d/. e
+@d d
+@ d/f
+| F
+@d e
+@ e/old
+| O
+= e/f
+= e/old
+
+== -rf and -fr
+$ cp -rf d e
+@d d
+@ d/f
+| F
+= e/f
+
+== -r of a file is a plain copy
+$ cp -r a b
+@ a
+| A
+= b
+
+== -r onto a file
+$ cp -r d f
+@d d
+@ f
+| F
+= f
+
+== a directory into itself
+$ cp -r d d/e
+@d d
+@ d/f
+| F
+
+== a directory to a new name inside itself
+$ cp -r d d/n
+@d d
+@ d/f
+| F
+= d/n/f
+
+== the current directory to a new name inside itself
+$ cp -r . x
+@ a
+| A
+@ d/b
+| B
+= x/a
+= x/d/b
+=- x/x/a
+
+== a directory to a new name inside itself with -v
+$ cp -rv d d/n
+@d d
+@ d/f
+| F
+= d/n/f
+
+== a directory into a directory that is inside it
+$ cp -r d d/e
+@d d/e
+@ d/f
+| F
+=- d/e/d/e/f
+
+== a directory into its own subdirectory that exists
+$ cp -r d d/e
+@d d/e
+@ d/f
+| F
+
+== a file onto itself
+$ cp a a
+@ a
+| A
+= a
+
+== a file onto itself through another name
+$ cp a ./a
+@ a
+| A
+= a
+
+== a file onto a directory with the same name
+$ cp a d
+@ a
+| A
+@d d/a
+= a
+
+== a file into a name with a trailing slash that is not a directory
+$ cp a b/
+@ a
+| A
+@ b
+| B
+= b
+
+== a file into a name with a trailing slash that is not there
+$ cp a nod/
+@ a
+| A
+=- nod
+
+== the destination directory is missing
+$ cp a b nod/
+@ a
+| A
+@ b
+| B
+=- nod
+
+== an empty destination
+$ cp a ''
+@ a
+| A
+= a
+
+== an empty source
+$ cp '' b
+=- b
+
+== -v one file
+$ cp -v a b
+@ a
+| A
+= b
+
+== -v into a directory
+$ cp -v a b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== -v -r with one entry
+$ cp -rv d e
+@d d
+@ d/f
+| F
+= e/f
+
+== -v with a failure prints nothing for it
+$ cp -v nope b
+=- b
+
+== -v -T
+$ cp -vT a b
+@ a
+| A
+@ b
+| B
+= b
+
+== -n keeps an existing file
+$ cp -n a b
+@ a
+| new
+@ b
+| old
+= b
+
+== -n copies when there is nothing
+$ cp -n a b
+@ a
+| new
+= b
+
+== -n with several
+$ cp -n a b d
+@ a
+| A
+@ b
+| B
+@d d
+@ d/a
+| old A
+= d/a
+= d/b
+
+== --no-clobber
+$ cp --no-clobber a b
+@ a
+| new
+@ b
+| old
+= b
+
+== -u onto a missing file
+$ cp -u a b
+@ a
+| A
+= b
+
+== -i is accepted
+$ cp -i a b
+@ a
+| A
+= b
+
+== -f is accepted
+$ cp -f a b
+@ a
+| A
+@ b
+| B
+= b
+
+== -p is accepted for a file
+$ cp -p a b
+@ a
+| A
+= b
+
+== -pr
+$ cp -pr d e
+@d d
+@ d/f
+| F
+= e/f
+
+== -a on a tree
+$ cp -a d e
+@d d
+@ d/f
+| F
+@l d/l -> f
+= e/f
+= e/l
+
+== -- ends the options
+$ cp -- -a b
+@ -a
+| dash
+= b
+
+== a file named -
+$ cp - b
+@ -
+| dash
+= b
+
+== options after operands
+$ cp a b -v
+@ a
+| A
+= b
+
+== a symbolic link to a file is followed
+$ cp s b
+@ a
+| A
+@l s -> a
+= b
+
+== -L follows
+$ cp -L s b
+@ a
+| A
+@l s -> a
+= b
+
+== -P copies the link
+$ cp -P s b
+@ a
+| A
+@l s -> a
+= b
+
+== -H follows a command-line link
+$ cp -H s b
+@ a
+| A
+@l s -> a
+= b
+
+== -R copies a command-line link as a link
+$ cp -R s b
+@ a
+| A
+@l s -> a
+= b
+
+== -R then a symbolic link to a directory is not entered
+$ cp -R sd e
+@d d
+@ d/f
+| F
+@l sd -> d
+= e/f
+
+== -RL follows a symbolic link to a directory
+$ cp -RL sd e
+@d d
+@ d/f
+| F
+@l sd -> d
+= e/f
+
+== -RH follows a command-line link to a directory
+$ cp -RH sd e
+@d d
+@ d/f
+| F
+@l sd -> d
+= e/f
+
+== -RL follows links inside a tree
+$ cp -RL d e
+@d d
+@ a
+| A
+@l d/l -> ../a
+= e/l
+
+== -R keeps links inside a tree
+$ cp -R d e
+@d d
+@ a
+| A
+@l d/l -> ../a
+= e/l
+
+== -a keeps links inside a tree
+$ cp -a d e
+@d d
+@ a
+| A
+@l d/l -> ../a
+= e/l
+
+== a dangling link is copied with -P
+$ cp -P dang b
+@l dang -> nowhere
+
+== a dangling link is not followed
+$ cp dang b
+@l dang -> nowhere
+=- b
+
+== a dangling link inside a tree is copied with -R
+$ cp -R d e
+@d d
+@l d/dang -> nowhere
+@ d/f
+| F
+= e/f
+
+== a dangling link inside a tree with -L is an error
+$ cp -RL d e
+~ unix -- the fixture tree holds a symbolic link, which Windows tests do not make
+@d d
+@l d/dang -> nowhere
+@ d/f
+| F
+= e/f
+
+== writing through a link at the destination
+$ cp a l
+@ a
+| A
+@ t
+| old
+@l l -> t
+= t
+
+== a dangling link at the destination is not written through
+$ cp a l
+@ a
+| A
+@l l -> nowhere
+=- nowhere
+
+== a link at the destination is replaced by a copied link
+$ cp -P s l
+@ a
+| A
+@ t
+| T
+@l s -> a
+@l l -> t
+= t
+
+== a link to a directory as the destination: the file goes inside
+$ cp a dl
+@ a
+| A
+@d d
+@l dl -> d
+= d/a
+
+== a link replaced by a link when copying a tree
+$ cp -R d e
+@d d
+@l d/l -> x
+@d e
+@l e/l -> y
+@ e/y
+| Y
+
+== -n with -R
+$ cp -nR d e
+@d d
+@ d/f
+| new
+@d e
+@ e/f
+| old
+= e/f
+
+== no operands
+$ cp
+?= 2
+
+== one operand
+$ cp a
+?= 2
+@ a
+| A
+
+== -t with no sources
+$ cp -t d
+?= 2
+@d d
+
+== an unknown short option
+$ cp -X a b
+?= 2
+@ a
+| A
+=- b
+
+== an unknown long option
+$ cp --nope a b
+?= 2
+@ a
+| A
+=- b
+
+== -t without an argument
+$ cp a -t
+?= 2
+@ a
+| A
+
+== -s is not implemented
+$ cp -s a b
+?= 2
+@ a
+| A
+=- b
+
+== -l is not implemented
+$ cp -l a b
+?= 2
+@ a
+| A
+=- b
+
+== --preserve=all keeps the data
+$ cp --preserve=all a b
+@ a
+| A
+= b
+
+== a special character in a name
+$ cp 'a b' 'c d'
+@ a b
+| A
+= c d
+
+== a directory with several levels
+$ cp -r a z
+@ a/b/c/d/e/f
+| deep
+= z/b/c/d/e/f
+
+== a directory onto a link to a file
+$ cp -r d l
+@d d
+@ t
+| T
+@l l -> t
+= t
+
+== a read of a directory as source of -T
+$ cp -rT d e
+@d d
+@ d/f
+| F
+= e/f
+
+== --target-directory and --no-target-directory
+$ cp --target-directory=d a
+@ a
+| A
+@d d
+= d/a
+
+== --no-target-directory
+$ cp --no-target-directory a b
+@ a
+| A
+= b
+
+== --force --interactive --verbose
+$ cp --force --interactive --verbose a b
+@ a
+| A
+= b
+
+== --archive
+$ cp --archive d e
+@d d
+@ d/f
+| F
+= e/f
+
+== --dereference and --no-dereference
+$ cp --dereference s b
+@ a
+| A
+@l s -> a
+= b
+
+== --update and --no-target-directory
+$ cp --update -T a b
+@ a
+| A
+= b
+
+== 2nd: a device is read like a file
+# second pass
+$ cp /dev/null b
+@ b
+| old
+= b
+
+== 2nd: a device into a new file
+$ cp /dev/null b
+= b
+
+== 2nd: -r on a device is refused
+$ cp -r /dev/null b
+=- b
+
+== 2nd: --preserve with a list
+$ cp --preserve=mode,timestamps a b
+@ a
+| A
+= b
+
+== 2nd: --preserve without a list
+$ cp --preserve a b
+@ a
+| A
+= b
+
+== 2nd: --preserve=links with -R
+$ cp -R --preserve=links d e
+@d d
+@ d/f
+| F
+= e/f
+
+== 2nd: --preserve with a bad item
+$ cp --preserve=bogus a b
+?= 2
+@ a
+| A
+=- b
+
+== 2nd: --reflink=auto
+$ cp --reflink=auto a b
+@ a
+| A
+= b
+
+== 2nd: --reflink=never
+$ cp --reflink=never a b
+@ a
+| A
+= b
+
+== 2nd: --reflink=always cannot be done
+$ cp --reflink=always a b
+?= 2
+@ a
+| A
+=- b
+
+== 2nd: a very long line
+$ cp a b
+@ a
+| x\*70000;
+= b
+
+== 2nd: -- ends the options
+$ cp -- a b
+@ a
+| A
+= b
+
+== 2nd: an option after the operands
+$ cp a b -v
+@ a
+| A
+= b
+
+== 2nd: -T onto a directory
+$ cp -T a d
+@ a
+| A
+@d d
+=- d/a
+
+== 2nd: -T with a trailing slash name
+$ cp -T a d/
+@ a
+| A
+@d d
+
+== 2nd: -rT merges into an existing directory
+$ cp -rT d e
+@d d
+@ d/x
+| X
+@d e
+@ e/y
+| Y
+= e/x
+= e/y
+
+== 2nd: d/. copies the contents
+$ cp -r d/. e
+@d d
+@ d/x
+| X
+@d e
+@ e/y
+| Y
+= e/x
+= e/y
+
+== 2nd: d/. into a new name
+$ cp -r d/. e
+@d d
+@ d/x
+| X
+= e/x
+
+== 2nd: into dir/.
+$ cp a d/.
+@ a
+| A
+@d d
+= d/a
+
+== 2nd: a symbolic link cycle followed is an error
+$ cp -rL d m
+~ unix -- the fixture tree holds a symbolic link, which Windows tests do not make
+@d d
+@ d/f
+| F
+@l d/up -> ../d
+
+== 2nd: -H follows a command line link to a directory
+$ cp -rH l m
+@d d
+@ d/f
+| F
+@l l -> d
+= m/f
+
+== 2nd: -R keeps a command line link as a link
+$ cp -R l m
+@d d
+@ d/f
+| F
+@l l -> d
+=- m/f
+
+== 2nd: a file with a trailing slash
+$ cp a/ b
+@ a
+| A
+=- b
+
+== 2nd: an empty source name
+$ cp '' b
+=- b
+
+== 2nd: an empty destination name
+$ cp a ''
+@ a
+| A
+
+== 2nd: sources, one missing, into a directory
+$ cp a nosuch b d
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== 2nd: the target is a file
+$ cp a b c
+@ a
+| A
+@ b
+| B
+@ c
+| C
+= c
+
+== 2nd: -t names a file
+$ cp -t b a
+@ a
+| A
+@ b
+| B
+= b
+
+== 2nd: -t and several sources
+$ cp -t d a b
+@ a
+| A
+@ b
+| B
+@d d
+= d/a
+= d/b
+
+== 2nd: copying onto itself by another name
+$ cp a ./a
+@ a
+| A
+= a
+
+== 2nd: an empty directory
+$ cp -r d e
+@d d
+
+== 2nd: a dangling link copied as a link
+$ cp -P l m
+@l l -> nowhere
+=- nowhere
+
+== 2nd: -R of a dangling link
+$ cp -R l m
+@l l -> nowhere
+
+== 2nd: -f over a dangling link target
+$ cp -f a l
+@ a
+| A
+@l l -> nowhere
+
+== 2nd: an existing file under a directory is replaced
+$ cp a d/a
+@ a
+| new
+@d d
+@ d/a
+| old
+= d/a
+
+== 2nd: -R of a tree with an empty directory and hidden names
+$ cp -R d e
+@d d
+@d d/empty
+@ d/.hid
+| H
+= e/.hid
+
+== 2nd: -a of a plain tree
+$ cp -a d e
+@d d
+@ d/f
+| F
+@d d/s
+@ d/s/g
+| G
+= e/f
+= e/s/g
+
+== 2nd: -n and -f together
+$ cp -nf a b
+@ a
+| new
+@ b
+| old
+= b
+
+== 2nd: a source named like an option after --
+$ cp -- -a b
+@ -a
+| dash
+= b
+
+== 2nd: unknown long option
+$ cp --nosuch a b
+?= 2
+@ a
+| A
+=- b
+
+== 2nd: --parents is not implemented
+$ cp --parents a b
+?= 2
+@ a
+| A
+
+== 2nd: -x is not implemented
+$ cp -x a b
+?= 2
+@ a
+| A
+=- b
