@@ -1,0 +1,231 @@
+R installs a conda package of an R binary package
+
+A conda package of an R binary package (r-zig's channel, `rz-cran-<pkg>`)
+is a zip of two zstd-compressed tars with the package under
+lib/R/library/<Pkg> (Library/lib/R/library/<Pkg> on Windows). install.R
+unpacks one with R's own unzip and untar and installs the directory as
+the binary package it is: no tar program, no R_INSTALL_TAR, the same
+code on every platform. After the unpacking and before the installation
+it reads the package's info/index.json and refuses a file for another
+platform (subdir) or of another build line: the build string must start
+with this R's line, r<XY>a<N>, and "_" (.rzig_conda_check).
+available.packages reads the index's SHA256 field, and download.packages
+drops a file whose sha256 is not the field's; a conda package without
+the field is dropped too. download.packages takes a `File:` field that
+is a URL (http, https or file) as it is, in a local index too, so the
+index and the files need not share a base URL. It saves each file under its base name, so a
+`File:` field may also be a path that leaves the index's directory.
+
+The build line is one number, base's .rzig_build_line() (library.R),
+raised by r-zig when binaries of the line before must not be loaded any
+more; nothing at run time changes it. tools:::.rzig_conda_line() gives
+it as the build string has it (r46a1 for R 4.6). From line 2 on the user
+library's name has it too (patch 0001's R/<subdir>-zig/<x.y> becomes
+<x.y>-a<N>, .rzig_user_lib_name), so an R never loads what an earlier
+line installed; line 1 keeps today's name.
+feat-just-works P86, P87 (F107 to F109).
+
+--- a/src/library/base/R/library.R
++++ b/src/library/base/R/library.R
+@@ -995,6 +995,7 @@
+         ## FIXME: could re-use v from "above".
+         x.y <- paste(R.version$major, sep=".",
+                      strsplit(R.version$minor, ".", fixed=TRUE)[[1L]][1L])
++        x.y <- .rzig_user_lib_name(x.y) # r-zig: the build line, from line 2 on
+         if(.Platform$OS.type == "windows" && s["machine"] == "x86-64")
+             file.path(Sys.getenv("LOCALAPPDATA"), "R", "win-64-zig", x.y)
+         else if (.Platform$OS.type == "windows") # including aarch64
+@@ -1037,3 +1038,19 @@
+     gsub("%%", "%", x, fixed = TRUE)
+ }
+ 
++## r-zig: the build line of this R, one number. Binary packages are built
++## for a line: tools' .rzig_conda_line() puts it into the build string that
++## R CMD INSTALL checks on a conda package, and from line 2 on the user
++## library's name has it (.rzig_user_lib_name). It is raised here, in the
++## change that makes the binaries of the line before unsafe to load: a
++## change of the C++ runtime (libstdc++ to libc++ on linux was line 1's
++## start), of the zig-* libraries' ABI that packages link, or of R's own
++## ABI within a series. Nothing at run time changes it.
++.rzig_build_line <- function() 1L
++
++## r-zig: the last part of the user library's name (R_LIBS_USER_default):
++## the series for line 1, the name r-zig's user library has had, and the
++## series with the line from line 2 on (4.6-a2), so that an R never loads
++## what a line before it installed.
++.rzig_user_lib_name <- function(x.y, line = .rzig_build_line())
++    if (line > 1L) paste0(x.y, "-a", line) else x.y
+--- a/src/library/tools/R/install.R
++++ b/src/library/tools/R/install.R
+@@ -2434,6 +2434,49 @@
+                 allpkgs <- c(allpkgs, pkg)
+                 next
+             }
++            if (endsWith(pkg, ".conda")) {
++                ## r-zig: a conda package that holds an R binary package.
++                ## It is a zip of two zstd-compressed tars: "info-", whose
++                ## info/index.json names the platform and the build, and
++                ## "pkg-", with the package as lib/R/library/<Pkg> (under
++                ## Library/ on Windows). R's own unzip and untar read it.
++                if (debug) message("a conda file", domain = NA)
++                ctmp <- tempfile("conda", tmpdir)
++                dir.create(ctmp)
++                zf <- tryCatch(utils::unzip(pkg, exdir = ctmp,
++                                            unzip = "internal"),
++                               warning = function(e) character(),
++                               error = function(e) character())
++                inf <- zf[grepl("^info-.*[.]tar[.]zst$", basename(zf))]
++                zf <- zf[grepl("^pkg-.*[.]tar[.]zst$", basename(zf))]
++                unpacked <- length(zf) == 1L && length(inf) == 1L &&
++                    tryCatch(suppressWarnings(
++                        utils::untar(inf, exdir = ctmp, tar = "internal") == 0L &&
++                        utils::untar(zf, exdir = ctmp, tar = "internal") == 0L),
++                        error = function(e) FALSE)
++                if (!unpacked)
++                    errmsg("error unpacking conda package ", sQuote(pkg))
++                ## The binary must be for this platform and for this
++                ## line of R (.rzig_conda_check, at the end of this file).
++                ix <- tryCatch(paste(readLines(file.path(ctmp, "info",
++                                                         "index.json"),
++                                               warn = FALSE), collapse = " "),
++                               error = function(e) "")
++                bad <- .rzig_conda_check(ix, basename(pkg))
++                if (!is.null(bad)) errmsg(bad)
++                libd <- file.path(ctmp, c("lib/R/library",
++                                          "Library/lib/R/library"))
++                new <- dir(libd[dir.exists(libd)], full.names = TRUE)
++                if (length(new) != 1L ||
++                    !file.exists(file.path(new, "DESCRIPTION")))
++                    errmsg("no R package in conda package ", sQuote(pkg))
++                pkgname <- basename(new)
++                if (!file.rename(new, file.path(tmpdir, pkgname)))
++                    errmsg("cannot extract package from ", sQuote(pkg))
++                unlink(ctmp, recursive = TRUE)
++                allpkgs <- c(allpkgs, file.path(tmpdir, pkgname))
++                next
++            }
+             if (debug) message("a file", domain = NA)
+             of <- dir(tmpdir, full.names = TRUE)
+             ## force the use of internal untar unless over-ridden
+@@ -3650,3 +3693,41 @@
+ ### mode: outline-minor ***
+ ### outline-regexp: "### [*]+" ***
+ ### End: ***
++
++## r-zig: the build line of the binary packages this R installs from conda
++## packages, as their build string has it (r46a1_0): the R series and the
++## number of base's .rzig_build_line().
++.rzig_conda_line <- function(line = .rzig_build_line())
++    paste0("r", R.version$major, sub("[.].*$", "", R.version$minor), "a", line)
++
++## r-zig: this R's platform as a conda subdir.
++.rzig_conda_subdir <- function()
++{
++    arm <- R.version$arch %in% c("aarch64", "arm64")
++    if (.Platform$OS.type == "windows") (if (arm) "win-arm64" else "win-64")
++    else if (startsWith(R.version$os, "darwin"))
++        (if (arm) "osx-arm64" else "osx-64")
++    else (if (arm) "linux-aarch64" else "linux-64")
++}
++
++## r-zig: is the conda package whose info/index.json text is `index` for
++## this platform and this build line? NULL when it is, else the message.
++.rzig_conda_check <- function(index, name, line = .rzig_conda_line(),
++                              subdir = .rzig_conda_subdir())
++{
++    field <- function(k) {
++        m <- regmatches(index, regexec(paste0("\"", k, "\": *\"([^\"]*)\""),
++                                       index))[[1L]]
++        if (length(m) == 2L) m[2L] else NA_character_
++    }
++    p_subdir <- field("subdir"); p_build <- field("build")
++    if (is.na(p_subdir) || is.na(p_build))
++        return(paste0("no build record in conda package ", sQuote(name)))
++    if (p_subdir != subdir)
++        return(paste0("conda package ", sQuote(name), " is for ", p_subdir,
++                      ", this R is ", subdir))
++    if (!startsWith(p_build, paste0(line, "_")))
++        return(paste0("conda package ", sQuote(name), " is of build line ",
++                      sub("_[0-9]+$", "", p_build), ", this R installs ", line))
++    NULL
++}
+--- a/src/library/utils/R/packages.R
++++ b/src/library/utils/R/packages.R
+@@ -33,6 +33,7 @@
+     ## as a hint that one of them may be binary and thus we need "Built"
+     requiredFields <-
+         c(tools:::.get_standard_repository_db_fields(), "File", "Published",
++          "SHA256", # r-zig: download.packages checks it
+           if(any(grepl("(binary|both)", type))) "Built")
+     if (is.null(fields))
+ 	fields <- requiredFields
+@@ -897,7 +898,14 @@
+             have_fn <- !is.na(File)
+             fn[have_fn] <- File[have_fn]
+             repos <- available[ok, "Repository"]
+-            if(startsWith(repos, "file:")) { # local repository
++            ## r-zig: a File: field that is a URL is taken as it is, so an
++            ## index, a local one too, can name files on another server
++            isurl <- grepl("^(https?|file)://", fn)
++            if(isurl && is.null(destdir)) { # every index is a local one
++                destdir <- file.path(tempdir(), "downloaded_packages")
++                dir.create(destdir, showWarnings = FALSE)
++            }
++            if(!isurl && startsWith(repos, "file:")) { # local repository
+                 ## This could be file: + file path or a file:/// URL.
+                 if(startsWith(repos, "file:///")) {
+                     ## We need to derive the file name from the URL
+@@ -920,8 +928,14 @@
+                     warning(gettextf("package %s does not exist on the local repository", sQuote(p)),
+                             domain = NA, immediate. = TRUE)
+             } else {
+-                url <- paste(repos, fn, sep = "/")
+-                destfile <- file.path(destdir, fn)
++                url <- if (isurl) fn else paste(repos, fn, sep = "/")
++                ## r-zig: the file's own name (File: may also be a path that
++                ## leaves the index's directory. Two files of one call
++                ## with the same name would take each other's place; a
++                ## conda file name holds the package, version and build,
++                ## and the SHA256 check below is by file, so a wrong one
++                ## is dropped, not installed.)
++                destfile <- file.path(destdir, basename(fn))
+ 
+                 if (is.null(bulkdown)) {
+                     # serial download
+@@ -962,6 +976,36 @@
+                         domain = NA, immediate. = TRUE)
+     }
+ 
++    ## r-zig: a file whose index row has a SHA256 must have that sha256,
++    ## and a conda package must have such a row
++    if (length(retval) && "SHA256" %in% colnames(available)) {
++        keep <- rep(TRUE, nrow(retval))
++        for (i in seq_len(nrow(retval))) {
++            f <- retval[i, 2L]
++            row <- which(available[, "Package"] == retval[i, 1L] &
++                         basename(available[, "File"]) == basename(f))
++            want <- if (length(row)) available[row[1L], "SHA256"]
++                    else NA_character_
++            if (is.na(want)) {
++                if (endsWith(f, ".conda")) {
++                    warning(gettextf("no SHA256 in the index for package %s: not installed",
++                                     sQuote(retval[i, 1L])),
++                            domain = NA, immediate. = TRUE)
++                    keep[i] <- FALSE
++                }
++            } else if (!identical(unname(tools::sha256sum(f)),
++                                  tolower(trimws(want)))) {
++                warning(gettextf("package %s: the file does not have the SHA256 of the index: not installed",
++                                 sQuote(retval[i, 1L])),
++                        domain = NA, immediate. = TRUE)
++                keep[i] <- FALSE
++            }
++            if (!keep[i] && identical(f, file.path(destdir, basename(f))))
++                unlink(f)
++        }
++        retval <- retval[keep, , drop = FALSE]
++    }
++
+     retval
+ }
+ 

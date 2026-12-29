@@ -2,28 +2,53 @@
 """Binary R packages as a conda channel directory.
 
   python3 compat/channel.py --bin=DIR --out=DIR --subdir=linux-64
-          [--only=FILE] [--build-number=N] [--r-dep=SPEC] [--bioc=FILE]
-          [--level=19] [--jobs=4]
+          [--only=FILE] [--build-number=N] [--abi=N] [--base-url=URL]
+          [--r-dep=SPEC] [--bioc=FILE] [--level=19] [--jobs=4]
 
 --bin is an output directory of compat/binary.R (binaries.tsv and the
-.tar.gz files it names, .zip for Windows). Each package with state "ok" becomes
-OUT/SUBDIR/rz-<source>-<package>-<version>-r<XY>_<N>.conda with the
-payload lib/R/library/<Package>/ (Library/lib/R/library/ on Windows). Also written: OUT/SUBDIR/repodata.json
-and OUT/noarch/repodata.json for conda clients, OUT/SUBDIR/PACKAGES and
-PACKAGES.gz for R (contriburl is the channel's URL and SUBDIR; File: names
-the .conda beside it, since R joins the two), OUT/channel.tsv and
-OUT/channel-info.txt. --only names a file of package
-names: the others are left out, and a dependency that is left out stops
-the run.
+.tar.gz files it names, .zip for Windows). Each package with state "ok"
+becomes OUT/SUBDIR/rz-<source>-<package>-<version>-r<XY>_<N>.conda with
+the payload lib/R/library/<Package>/ (Library/lib/R/library/<Package>/
+on Windows). <source> is cran, or bioc for the names in --bioc=FILE;
+<package> is in lower case; <version> has "." for "-"; <XY> is the R
+series in the binary's Built field; <N> is --build-number (default 0).
+With --abi=A the build string is r<XY>a<A>_<N>: A is a number, the build
+line of the R that built the binaries, which r-zig's R checks before it
+installs the file. OUT/SUBDIR must hold no .conda file at the start.
+
+Also written:
+  OUT/SUBDIR/repodata.json and OUT/noarch/repodata.json for conda
+  clients;
+  OUT/SUBDIR/PACKAGES and PACKAGES.gz for R (contriburl is the channel's
+  URL and SUBDIR; File: names the .conda beside it, since R joins the
+  two);
+  OUT/r/SUBDIR/src/contrib/PACKAGES and PACKAGES.gz, the same index where
+  `options(repos = "<channel>/r/SUBDIR")` looks for it (File: is the path
+  back to the .conda, ../../../../SUBDIR/<file>, or with --base-url=URL
+  the full URL/SUBDIR/<file>);
+  OUT/channel-<subdir>.tsv (each file's sha256 and the binary it came from) and
+  OUT/channel-info-<subdir>.txt (the zstd version and level, the Python version,
+  the build number, --r-dep and --abi).
+Every index row has the file's SHA256.
+
+Dependencies are the package's Depends and Imports with their version
+bounds, without base R's packages and without LinkingTo. --r-dep=SPEC
+adds one conda spec to every package. R's 15 recommended packages are
+left out: r-zig-recommended owns them, and a dependency on one names
+that package, without a version bound. --only names a file of package
+names: the others are left out; a name that is not built stops the run,
+and so does a dependency that is left out.
 
 The same input gives the same bytes: nothing is unpacked to disk, so no
 owner, time or order of this machine gets in; every time is the
-package's own (the binary's Built field); zstd runs with four worker
-threads, the shared packer's mode (zig-toolchain-core's canonicalize-conda;
-any count of one or more gives the same bytes, none differs above one
-zstd job, about 32 MiB at level 19: register ZT-119, wave18 W18-U4). The
-zstd library's version is part of the result and is in
-channel-info.txt.
+package's own (the binary's Built field); zstd runs at --level (default
+19) with four worker threads, the shared packer's mode
+(zig-toolchain-core's canonicalize-conda; any count of one or more gives
+the same bytes, none differs above one zstd job, about 32 MiB at level
+19: register ZT-119, wave18 W18-U4). The count is fixed in compress();
+--jobs (default 4) is the number of packages packed at once and does not
+change the bytes. The zstd library's version is part of the result and
+is in channel-info-<subdir>.txt.
 
 Python 3.14 or newer (compression.zstd), standard library only.
 """
@@ -167,7 +192,7 @@ def one(job):
     rmm = re.match(r"R (\d+)\.(\d+)\.", built[0])
     stamp = timegm(strptime(built[2], "%Y-%m-%d %H:%M:%S UTC"))
     name, ver = job["name_of"](pkg), conda_version(d["Version"])
-    build = "r%s%s_%d" % (rmm.group(1), rmm.group(2), a.build_number)
+    build = "r%s%s%s_%d" % (rmm.group(1), rmm.group(2), "a" + a.abi if a.abi else "", a.build_number)
     stem = "%s-%s-%s" % (name, ver, build)
 
     members, paths = [], []
@@ -218,7 +243,7 @@ def one(job):
     rec = dict(index, md5=hashlib.md5(b).hexdigest(), sha256=hashlib.sha256(b).hexdigest(), size=len(b))
     r = ["Package: " + pkg, "Version: " + d["Version"]] + \
         ["%s: %s" % (k, d[k]) for k in ("Depends", "Imports") if k in d] + \
-        ["File: " + fn, "SHA256: " + rec["sha256"], "Built: " + d["Built"]]
+        ["File: @FILE@", "SHA256: " + rec["sha256"], "Built: " + d["Built"]]
     return {"fn": fn, "rec": rec, "r": "\n".join(r), "pkg": pkg, "version": d["Version"], "name": name,
             "source": row["sha256"], "files": len(files)}
 
@@ -230,11 +255,15 @@ def main():
     ap.add_argument("--subdir", required=True, choices=sorted(ARCH))
     ap.add_argument("--only", default="", help="a file of package names; the others are left out")
     ap.add_argument("--build-number", type=int, default=0)
+    ap.add_argument("--abi", default="", help="the build line of the R that built the binaries (a number); part of the build string")
+    ap.add_argument("--base-url", default="", help="the channel's URL: the index under r/ then names each file by its full URL")
     ap.add_argument("--r-dep", default="", help="a conda spec every package depends on (the R it was built by)")
     ap.add_argument("--bioc", default="", help="a file of Bioconductor package names (rz-bioc-<pkg>)")
     ap.add_argument("--level", type=int, default=19)
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
+    if a.abi and not re.fullmatch(r"[0-9]+", a.abi):
+        sys.exit("--abi is a number")
     bioc = set(open(a.bioc).read().split()) if a.bioc else set()
     name_of = lambda p: (RECOMMENDED_NAME if p in RECOMMENDED
                          else "rz-%s-%s" % ("bioc" if p in bioc else "cran", p.lower()))
@@ -270,7 +299,9 @@ def main():
 
     if a.only:
         have = {x["name"] for x in res}
-        gone = sorted({s.split()[0] for x in res for s in x["rec"]["depends"]} - have - {RECOMMENDED_NAME, a.r_dep.split()[0] if a.r_dep else ""})
+        # a dependency's name: the spec up to a space or a bracket (`name[build_number=">=16"]`)
+        name = lambda s: re.split(r"[ \[]", s, maxsplit=1)[0]
+        gone = sorted({name(s) for x in res for s in x["rec"]["depends"]} - have - {RECOMMENDED_NAME, name(a.r_dep) if a.r_dep else ""})
         if gone:
             sys.exit("dependencies that --only leaves out: " + " ".join(gone))
 
@@ -283,22 +314,28 @@ def main():
           "repodata_version": 1})
     dump(os.path.join(a.out, "noarch", "repodata.json"),
          {"info": {"subdir": "noarch"}, "packages": {}, "packages.conda": {}, "repodata_version": 1})
-    text = ("\n\n".join(x["r"] for x in res) + "\n").encode()
-    rdir = os.path.join(a.out, a.subdir)
-    with open(os.path.join(rdir, "PACKAGES"), "wb") as f:
-        f.write(text)
-    with open(os.path.join(rdir, "PACKAGES.gz"), "wb") as f:
-        with gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=f, mtime=0) as g:
-            g.write(text)
-    with open(os.path.join(a.out, "channel.tsv"), "w", encoding="utf-8", newline="\n") as f:
+    # R's index twice: beside the files (File: the bare name), and where
+    # options(repos) looks, <channel>/r/SUBDIR/src/contrib (File: the way back
+    # to the file, or its full URL)
+    back = (a.base_url.rstrip("/") + "/" if a.base_url else "../../../../") + a.subdir + "/"
+    for rdir, prefix in ((os.path.join(a.out, a.subdir), ""),
+                         (os.path.join(a.out, "r", a.subdir, "src", "contrib"), back)):
+        os.makedirs(rdir, exist_ok=True)
+        text = ("\n\n".join(x["r"].replace("File: @FILE@", "File: " + prefix + x["fn"]) for x in res) + "\n").encode()
+        with open(os.path.join(rdir, "PACKAGES"), "wb") as f:
+            f.write(text)
+        with open(os.path.join(rdir, "PACKAGES.gz"), "wb") as f:
+            with gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=f, mtime=0) as g:
+                g.write(text)
+    with open(os.path.join(a.out, "channel-%s.tsv" % a.subdir), "w", encoding="utf-8", newline="\n") as f:
         f.write("package\tversion\tname\tfile\tbytes\tsha256\tfrom_sha256\n")
         for x in res:
             f.write("\t".join([x["pkg"], x["version"], x["name"], x["fn"], str(x["rec"]["size"]),
                                x["rec"]["sha256"], x["source"]]) + "\n")
-    with open(os.path.join(a.out, "channel-info.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("subdir: %s\nzstd: %s, level %d, four workers\npython: %s\nbuild number: %d\nR dependency: %s\n"
+    with open(os.path.join(a.out, "channel-info-%s.txt" % a.subdir), "w", encoding="utf-8", newline="\n") as f:
+        f.write("subdir: %s\nzstd: %s, level %d, four workers\npython: %s\nbuild number: %d\nR dependency: %s\nR build line: %s\n"
                 % (a.subdir, ".".join(map(str, zstd.zstd_version_info)), a.level, sys.version.split()[0],
-                   a.build_number, a.r_dep or "none"))
+                   a.build_number, a.r_dep or "none", a.abi or "none"))
     print("%d packages, %d files, %d bytes" % (len(res), sum(x["files"] for x in res),
                                                sum(x["rec"]["size"] for x in res)))
 
