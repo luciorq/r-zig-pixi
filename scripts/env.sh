@@ -103,14 +103,17 @@ if [ -n "${R_ZIG_ERRTRAP_DIR:-}" ] && [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
       # the child: the script again, with the caller's stdio (a closed fd
       # closed again; none of the watcher's own fds) and LC_ALL
       _rz_wstart() {
+        # the copies closed inside, not on the subshell: bash 3.2 (macOS)
+        # parses this file and rejects a {var} redirection after `)`
         # shellcheck disable=SC2030 # LC_ALL is the child's only
         (
+          exec {_rz_win}<&- {_rz_wout}>&- {_rz_werr}>&-
           trap - INT QUIT
           for n in $_rz_wclosed; do exec {n}>&-; done
           if [ -n "$_rz_wlcset" ]; then LC_ALL="$_rz_wlc"; else unset LC_ALL; fi
           export _RZ_WATCH_CHILD=1
           exec "$BASH" ${x:+"$x"} "$0" "$@"
-        ) 0<&"$_rz_win" 1>&"$_rz_wout" 2>&"$_rz_werr" {_rz_win}<&- {_rz_wout}>&- {_rz_werr}>&- &
+        ) 0<&"$_rz_win" 1>&"$_rz_wout" 2>&"$_rz_werr" &
         _rz_wchild=$!
       }
       # a closed fd (F72's closed stderr) cannot be copied: /dev/null in
