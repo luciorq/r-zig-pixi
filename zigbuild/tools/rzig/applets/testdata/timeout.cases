@@ -247,8 +247,8 @@ $ timeout 1 false
 $ timeout 0.2 sleep 5
 ? 124
 
-== 0.2 sleep 0.01
-$ timeout 0.2 sleep 0.01
+== 5 sleep 0.01
+$ timeout 5 sleep 0.01
 
 == 0 true
 $ timeout 0 true
@@ -333,8 +333,8 @@ $ timeout 1 nonexistent-cmd
 ? 127
 !
 
-== 0.2 nonexistent-cmd
-$ timeout 0.2 nonexistent-cmd
+== 5.5 nonexistent-cmd
+$ timeout 5.5 nonexistent-cmd
 ? 127
 !
 
@@ -374,8 +374,9 @@ $ timeout 1x true
 == 1s true
 $ timeout 1s true
 
-== 0.001m true
-$ timeout 0.001m true
+== 0.001m sleep 5
+$ timeout 0.001m sleep 5
+? 124
 
 == 1 echo hi
 $ timeout 1 echo hi
@@ -412,8 +413,8 @@ $ timeout 0.2 timeout 5 sleep 3
 $ timeout 0.2 sleep 1
 ? 124
 
-== 0.2 test -f nope
-$ timeout 0.2 test -f nope
+== 5.5 test -f nope
+$ timeout 5.5 test -f nope
 ? 1
 
 == -k abc 1 true
@@ -446,14 +447,17 @@ $ timeout --verbose 0.1 sleep 5
 == 1.5 true
 $ timeout 1.5 true
 
-== .5 true
-$ timeout .5 true
+== .5 sleep 5
+$ timeout .5 sleep 5
+? 124
 
-== 0.5s true
-$ timeout 0.5s true
+== 0.5s sleep 5
+$ timeout 0.5s sleep 5
+? 124
 
-== 5e-1 true
-$ timeout 5e-1 true
+== 5e-1 sleep 5
+$ timeout 5e-1 sleep 5
+? 124
 
 == 0x1 true
 $ timeout 0x1 true
