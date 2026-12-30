@@ -22,9 +22,11 @@
 //! is one whole ${...} term, hence the R_ZIG_ value holders (`Default`'s
 //! `helper`). A default (`${VAR-default}`) keeps a value set in the
 //! environment, as upstream's Renviron does. In Windows' Rcmd_environ a
-//! default is in double quotes: unquoted, R's reader takes each `\` of
-//! the expanded value as an escape, and a user's `C:\x\nm.exe` or
-//! PKG_CONFIG_PATH arrived as `C:xnm.exe` (kappa, 2026-11-09).
+//! default and its value holder are in double quotes: unquoted, R's
+//! reader takes each `\` of the expanded value as an escape, and a
+//! user's `C:\x\nm.exe` or PKG_CONFIG_PATH arrived as `C:xnm.exe`
+//! (kappa, 2026-11-09); R_ZIG_PKG_CONFIG_LIBDIR's zig-libs cache, from
+//! LOCALAPPDATA, arrived as `C:Users...` (PR #99's second full-ci).
 //!
 //! The check (rzig-test, from the repository's root):
 //!   zig test zigbuild/tools/environ.zig
@@ -190,7 +192,8 @@ pub const When = enum {
 pub const Set = struct { name: []const u8, value: []const u8, quote: bool = false };
 
 /// NAME=${NAME-value}, after `helper=value` when there is a helper (then
-/// the default is ${helper}); in double quotes in Windows' Rcmd_environ
+/// the default is ${helper}); both in double quotes in Windows'
+/// Rcmd_environ (the helper expands its terms when R reads it)
 pub const Default = struct { name: []const u8, value: []const u8, helper: ?[]const u8 = null };
 
 pub const Form = union(enum) {
@@ -758,7 +761,7 @@ fn emitLine(a: mem.Allocator, out: *std.ArrayList(u8), in: In, scope: Scope, e: 
         },
         .default => |d| {
             const v = if (d.helper) |h| blk: {
-                try out.print(a, "{s}={s}{s}", .{ h, try subst(a, in, d.value), eol });
+                try out.print(a, "{s}={s}{s}{s}{s}", .{ h, q, try subst(a, in, d.value), q, eol });
                 break :blk try std.fmt.allocPrint(a, "${{{s}}}", .{h});
             } else try subst(a, in, d.value);
             try out.print(a, "{s}={s}${{{s}-{s}}}{s}{s}", .{ d.name, q, d.name, v, q, eol });
@@ -1058,6 +1061,24 @@ test "the emitters: every placeholder known, every scope's text for every target
             try testing.expect(mem.indexOf(u8, s.renviron, "MY_TCLTK=${MY_TCLTK-${R_ZIG_TCLTK}}\n") != null);
             try testing.expect(mem.indexOf(u8, s.rprofile, "file.path(tc, \"Library\", \"lib\", \"R\", \"bin\", \"toolchain\", \"usr\", \"bin\"), sep = \";\")") != null);
             try testing.expect(mem.indexOf(u8, r, "CMAKE_TOOLCHAIN_FILE=\"${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}\"\n") != null);
+            // a line that expands more than R_HOME is in double quotes:
+            // R's reader takes an unquoted value's `\` as an escape
+            var it = mem.splitScalar(u8, r, '\n');
+            while (it.next()) |l| {
+                if (l.len == 0 or l[0] == '#') continue;
+                const eq = mem.indexOfScalar(u8, l, '=') orelse continue;
+                const v = l[eq + 1 ..];
+                var rest = v;
+                var others = false;
+                while (mem.indexOf(u8, rest, "${")) |i| {
+                    if (!mem.startsWith(u8, rest[i..], "${R_HOME}")) others = true;
+                    rest = rest[i + 2 ..];
+                }
+                if (others and !(v.len >= 2 and v[0] == '"' and v[v.len - 1] == '"')) {
+                    std.debug.print("unquoted in Windows' Rcmd_environ: {s}\n", .{l});
+                    return error.TestUnexpectedResult;
+                }
+            }
         } else {
             try testing.expect(mem.startsWith(u8, s.renviron, "TAR=${TAR-'internal'}\nR_UNZIPCMD=${R_UNZIPCMD-'internal'}\nR_PAPERSIZE=a4\n"));
             try testing.expect(mem.indexOf(u8, s.renviron, "PATH=${R_HOME}/bin/toolchain/usr/bin:${R_HOME}/bin/toolchain/cmake/bin:${R_ZIG_TOOLCHAIN_ROOT}/lib/R/bin/toolchain/usr/bin:${PATH:-${R_ZIG_TOOLS_BIN}}\n") != null);

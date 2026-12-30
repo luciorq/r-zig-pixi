@@ -519,20 +519,20 @@ if [ "$OS" = windows ]; then
     'PATH="${R_CUSTOM_TOOLS_PATH:-${R_ZIG_TOOLS_PATH}};${R_ZIG_LIBS}/bin;${PATH}/"' \
     'BB_OVERRIDE_APPLETS="${BB_OVERRIDE_APPLETS};ar"' \
     'CMAKE_GENERATOR="${CMAKE_GENERATOR-Unix Makefiles}"' 'CONFIG_SHELL="${CONFIG_SHELL-sh}"' \
-    'R_ZIG_RC=${R_HOME}/bin/toolchain/windres.exe' \
-    'R_ZIG_NM=${R_HOME}/bin/toolchain/nm.exe' \
+    'R_ZIG_RC="${R_HOME}/bin/toolchain/windres.exe"' \
+    'R_ZIG_NM="${R_HOME}/bin/toolchain/nm.exe"' \
     'R_ZIG_PKG_CONFIG_PATH=${R_HOME}/../../lib/pkgconfig;${R_HOME}/../../share/pkgconfig' \
     "R_ZIG_LIBS=\${R_HOME}/../../zig-libs/$zl_triple" \
     "R_ZIG_LIBS_CACHE=\"\${XDG_CACHE_HOME:-\${LOCALAPPDATA}}/r-zig/zig-libs/$zl_triple\"" \
     'PKG_CONFIG_PATH="${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${PKG_CONFIG_PATH-${R_ZIG_PKG_CONFIG_PATH}}"' \
-    'R_ZIG_PKG_CONFIG_LIBDIR=${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}' \
+    'R_ZIG_PKG_CONFIG_LIBDIR="${R_ZIG_LIBS}/lib/pkgconfig;${R_ZIG_LIBS_CACHE}/lib/pkgconfig;${R_ZIG_PKG_CONFIG_PATH}"' \
     'PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR-${R_ZIG_PKG_CONFIG_LIBDIR}}"' \
     'R_TOOLS_SOFT="${R_TOOLS_SOFT-${R_ZIG_LIBS}}"' \
     'LOCAL_SOFT="${LOCAL_SOFT-${R_ZIG_LIBS}}"' \
     'UserNM="${UserNM-${R_ZIG_NM}}"' 'RC="${RC-${R_ZIG_RC}}"' \
-    'R_ZIG_CMAKE_TOOLCHAIN_FILE=${R_HOME}/etc/r-zig.cmake' \
+    'R_ZIG_CMAKE_TOOLCHAIN_FILE="${R_HOME}/etc/r-zig.cmake"' \
     'CMAKE_TOOLCHAIN_FILE="${CMAKE_TOOLCHAIN_FILE-${R_ZIG_CMAKE_TOOLCHAIN_FILE}}"' \
-    'R_ZIG_CONFIG_SITE=${R_HOME}/etc/config.site' \
+    'R_ZIG_CONFIG_SITE="${R_HOME}/etc/config.site"' \
     'CONFIG_SITE="${CONFIG_SITE-${R_ZIG_CONFIG_SITE}}"' 'PATH_SEPARATOR="${PATH_SEPARATOR-;}"'; do
     has_line "$TREE/$rh/etc/Rcmd_environ" "$l" || bad="$bad
   $rh/etc/Rcmd_environ lacks: $l"
