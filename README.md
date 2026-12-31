@@ -1123,7 +1123,7 @@ R links LLVM's libomp on every OS, inside R and for packages (CRAN's R
 leaves OpenMP inside R off on Windows). It is in the base, so every
 channel has it, the macOS and Windows wheels too from build 19 on.
 
-R's libomp is flang-pixi's `llvm-openmp`, from build `zig_*_6` on (`pixi.toml` pins `zig_*_8`), which is built
+R's libomp is flang-pixi's `llvm-openmp`, from build `zig_*_6` on (`pixi.toml` pins `zig_*_9`), which is built
 to run beside another OpenMP runtime in the same process: on macOS it
 exports no C++ symbol, and on every OS it does not register itself for
 the process. A second LLVM libomp in one process aborted with

@@ -366,7 +366,11 @@ make = ">=4.4"
 # CI 50186966776, published 2026-12-18T18:58:58Z): a libomp that runs
 # beside another OpenMP runtime in one process; flang-zig stays at 5
 # and lld-zig at 3 (runtime-capabilities RC-I24, RC-I26, RC-I28).
-flang-zig = { version = "==23.1.5", build-number = "==5" }
+# Release 9 (flang-pixi CI 52624041776, 2026-12-30): flang-zig 6 and
+# lld-zig 4 (one Zig shim from zig-toolchain-core, the same payload),
+# flang-rt-zig 9 (macOS: compiler-rt's libclang_rt.osx.a, complex
+# division with flang) and llvm-openmp 9 (the same files as 8).
+flang-zig = { version = "==23.1.5", build-number = "==6" }
 # flang-rt-zig (since 23.1.1 build 10, so 23.1.5 build 1): static-only (no .so/.dylib) and built with hidden
 # visibility on every platform, so a Fortran package exports only its own
 # symbols instead of re-exporting the whole runtime (~830 on macOS, ~1,240
@@ -380,7 +384,7 @@ flang-zig = { version = "==23.1.5", build-number = "==5" }
 # ___dso_handle in __DATA, so dlclose skipped the image's __cxa_atexit
 # entries and R crashed at exit after dyn.unload of a Fortran package
 # (tweedie, rc 139); llvm-openmp 8's payload equals 7's.
-flang-rt-zig = { version = "==23.1.5", build-number = "==8" }
+flang-rt-zig = { version = "==23.1.5", build-number = "==9" }
 # --- portable userland (extract tools; coreutils are per-target below) ---
 # No curl (2026-12-19, decision 2a): conda-forge's curl brought its libcurl,
 # OpenSSL, krb5 and libssh2 into every env, where the openssl R package's
@@ -404,8 +408,8 @@ r-zig-source-zip = "==3.0"
 # links, and licenses/cmake/linked-licenses/<package>/, their licence
 # texts (libs D317), which the tree's record reads
 # (zigbuild/toolchain/build.zig, linkedPackages); builds 0 and 1 have no
-# such list.
-zig-cmake = { version = "==4.4.5", build = "zig_*_2" }
+# such list. Build 3: the same, linked against libs' slice12.
+zig-cmake = { version = "==4.4.5", build = "zig_*_3" }
 
 # find (verify-tree.sh) and cmp (verify-tree.sh) from
 # conda-forge, not the host (M-21; macOS keeps its own, Windows has
@@ -531,7 +535,7 @@ zig-bzip2 = { version = "*", build = "zig_*" }
 zig-xz = { version = "*", build = "zig_*" }
 # zstd: Windows' R.dll links it too (E2)
 zig-zstd = { version = "*", build = "zig_*" }
-zig-pcre2 = { version = "10.47.*", build = "zig_*" }
+zig-pcre2 = { version = "10.50.*", build = "zig_*" }
 # Windows: Riconv.dll's (WIN-1 b)
 zig-libiconv = { version = "*", build = "zig_*" }
 zig-libcurl = { version = "*", build = "zig_*" }
@@ -557,8 +561,9 @@ tzdata = "*"
 # OMP Error #15 (runtime-capabilities RC-D11). recipe/recipe.yaml pins
 # the same, in host and in the packages' run dependencies.
 # Build 7: omp.h guards `match` (R's Rinternals.h macro), as flang-rt-zig's.
-# Build 8: the same files as 7, released with flang-rt-zig 8.
-llvm-openmp = { version = "==23.1.5", build = "zig_*_8" }
+# Build 8: the same files as 7, released with flang-rt-zig 8; build 9
+# the same again, released with flang-rt-zig 9.
+llvm-openmp = { version = "==23.1.5", build = "zig_*_9" }
 # The fonts R's own devices draw sans, serif and mono in, on every OS
 # (patch 0021; b16 T8, N15-33): libs-zig-pixi's noarch Liberation 2.1.5
 # (`universe`), files in <prefix>/fonts/liberation (Windows too) and an
@@ -683,7 +688,7 @@ R_ZIG_BLAS = "openblas"
 # package` comes first. Version <R>.post<build> (the recipe's
 # build number; b15-wheel W9). One R on every OS, OpenMP on: its libomp
 # registers no runtime (flang-pixi's llvm-openmp zig_*_6 and later; r-libs
-# pins _8), so it runs
+# pins _9), so it runs
 # beside the LLVM libomp of macOS's torch and scikit-learn wheels and
 # beside MKL's (RC-D5; until build 19 the macOS and Windows wheels
 # wrapped a variant without OpenMP).
@@ -860,6 +865,9 @@ platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64", "win-64", "win-
 # libstdc++), and on all six platforms (win-arm64 has only nocgo).
 # cgo itself is in every build; the row's Makevars sets CGO_ENABLED=1.
 go = { version = "*", build = "nocgo*" }
+# A floor by version, not build number, where libs' slice12 (2026-12-31)
+# moved a package to a new version: its build number starts again at 0,
+# and the new version keeps the earlier builds' fixes.
 # zig-*: libs-zig-pixi's zig-built static libraries (universe), the
 # packages.tsv rows' zig-* sysdeps, on every OS since wave 19 (W19-ZL:
 # libs publishes the same libraries for all six subdirs since its slice
@@ -903,13 +911,13 @@ zig-libwebp = "*"       # ragg
 # zig-libs/<triple>/bin (libs slice 10 D285; gsl-config on Windows too
 # from zig-gsl 4, D320; the scripts' own pkgconf from hdf5 4, netcdf 6,
 # gsl 4, S10-F30), which the rows' configure scripts call.
-zig-hdf5 = { version = "*", build-number = ">=4" }    # hdf5r
-zig-netcdf = { version = "*", build-number = ">=6" }  # ncdf4
+zig-hdf5 = ">=1.12.3"    # hdf5r
+zig-netcdf = ">=4.10.1"  # ncdf4
 zig-gsl = { version = "*", build-number = ">=4" }     # gsl, RDieHarder (gsl-config on Windows too)
 zig-mpfr = "*"          # Rmpfr
 zig-gmp = "*"           # Rmpfr, igraph
 # build 6 and later: bin/pg_config (libs D316; RPostgreSQL asks it)
-zig-libpq = { version = "*", build-number = ">=6" }  # RPostgres, RPostgreSQL
+zig-libpq = ">=16.16"  # RPostgres, RPostgreSQL
 zig-glpk = "*"          # igraph
 zig-libxml2 = "*"       # xml2, igraph
 zig-libgit2 = "*"       # gert
@@ -922,7 +930,7 @@ zig-protobuf = "*"      # protolite, RProtoBuf (protoc, protobuf.pc)
 # resolves all but -lgcrypt -lgpg-error. Rhtslib and curl through zig-gdal.
 # Build 6 and later: bin/curl-config too (libs D316; RCurl asks it, and
 # took conda-forge's from the env's bin before build 19).
-zig-libcurl = { version = ">=8.18.0", build-number = ">=6" }
+zig-libcurl = ">=8.24.0"
 zig-arrow = "*"         # arrow (libarrow by pkg-config: Windows since B16-D62, linux and macOS since W19-ZL)
 # build 1 and later: the rsvg delegate (zig-librsvg; libs D319), so
 # magick reads SVG through librsvg again, as with r-windows' bundle
@@ -938,7 +946,7 @@ zig-librsvg = "*"       # rsvg
 zig-libgifski = { version = "*", build-number = ">=1" }   # gifski (Windows; build 1: the png feature, D322)
 # build 4 and later: bin/mariadb_config and mysql_config (libs D316;
 # RMariaDB and RMySQL ask them)
-zig-mariadb-connector-c = { version = "*", build-number = ">=4" }  # RMariaDB, RMySQL
+zig-mariadb-connector-c = ">=3.4.12"  # RMariaDB, RMySQL
 # published by libs-zig-pixi, no row's note yet (stress/zig-libs.sh, B16-D62)
 zig-aom = "*"
 zig-brotli = "*"
