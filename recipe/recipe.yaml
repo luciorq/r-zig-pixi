@@ -561,7 +561,9 @@ build:
   # BLAS dispatcher takes an OpenBLAS beside libRblas when R_ZIG_BLAS is
   # unset (the file r-zig-openblas will bring). Record:
   # .github/devdocs/runtime-capabilities/.
-  # 19 → 20 (2026-12-24, build 20; not yet published): flang-rt-zig and
+  # 19 → 20 (2026-12-24, build 20; published 2026-12-30, build.yaml
+  # run 52740993192 on main fdf8a3d, with patch 0030: R installs a
+  # .conda package, feat-just-works P86-P88): flang-rt-zig and
   # llvm-openmp 23.1.5 build 8 (no C++ static destructors on Apple, so R
   # no longer crashes at exit after a Fortran package's dyn.unload),
   # zig-openblas 1. rzig carries 82 POSIX applets written in Zig (sh,
@@ -587,8 +589,23 @@ build:
   # .github/devdocs/feat-applets/, .github/devdocs/no-downloads/
   # (ND-D10), .github/devdocs/w20-noise/; the url+hash core has none
   # (build.zig.zon's comments).
-  number: 20
-  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_20`)
+  # 20 → 21 (2026-12-31, build 21; not yet published): libs' slice12
+  # (63 zig-* packages move, zig-pcre2 10.50, zig-cmake build 3) and
+  # flang release 9 (flang-zig 6, flang-rt-zig and llvm-openmp 9).
+  # Libraries on demand (G36): before a package's configure rzig
+  # fetches the zig-* packages it needs, from tables pinned per release
+  # (R_HOME/etc/zig-libs-manifest.tsv, written from pixi.lock),
+  # sha256-checked, into a per-user cache; R_ZIG_LIBS_FETCH=0 turns it
+  # off; on Windows R_TOOLS_SOFT points at the cache for such a package.
+  # While a package installs, the curl package's downloads refuse the
+  # prebuilt libraries rzig's curl refuses (patch 0032); on Windows
+  # R CMD INSTALL warns when a package links to CRAN's gcc-built Rcpp
+  # (patch 0034, F-W2); rzig makes C++ links path-independent
+  # (RcppParallel's bundled TBB); Windows' Rcmd_environ quotes its
+  # defaults' value holders. Record:
+  # .github/devdocs/g36-libs-on-demand/.
+  number: 21
+  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_21`)
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
@@ -1011,7 +1028,7 @@ outputs:
         # 2026-12-18, runtime-capabilities RC-I27). A written spec and no
         # pin_subpackage: r-zig-slim pins r-zig-base, and two exact pins
         # each way are a cycle.
-        - r-zig-slim ==${{ version }} *_20
+        - r-zig-slim ==${{ version }} *_21
     tests:
       # The base alone, in a truly isolated env (no dev pixi env masking a
       # gap): test-base.R, on every OS. Numerics (LAPACK solve and qr, BLAS
