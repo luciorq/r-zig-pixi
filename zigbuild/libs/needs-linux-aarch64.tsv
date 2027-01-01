@@ -65,6 +65,7 @@ vdiffr	zig-libpng	-
 webp	zig-libwebp	-
 websocket	zig-openssl	-
 writexl	zig-zlib	-
+XML	zig-libxml2	-
 xml2	zig-libxml2	-
 xslt	zig-libxslt	-
 yyjsonr	zig-zlib	-
