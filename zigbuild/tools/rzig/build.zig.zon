@@ -8,8 +8,8 @@
         // rzig on its own (`zig build --build-file
         // zigbuild/tools/rzig/build.zig`): the shared rules and the shims
         .zig_toolchain_core = .{
-            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz",
-            .hash = "zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN",
+            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.7.0.tar.gz",
+            .hash = "zig_toolchain_core-0.7.0-VtKvXURQBwAOuiDItRq01ihoCaeWcsycI3j8cb72H8AC",
         },
     },
     .paths = .{""},

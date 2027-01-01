@@ -66,9 +66,9 @@ source:
   # release. In development `zig build --fork=<core checkout>` builds
   # with a local core (scripts/zig-build.sh passes it on to the toolchain
   # build).
-  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
-    sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
-    target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
+  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.7.0.tar.gz
+    sha256: ce73b30e8cb50de979a960b79d503a0111ef00e43f86e15e17d3ad75023e58f2
+    target_directory: zig-pkg/zig_toolchain_core-0.7.0-VtKvXURQBwAOuiDItRq01ihoCaeWcsycI3j8cb72H8AC
   - path: ../zigbuild
     target_directory: zigbuild
   # pkgconf's source, which the toolchain build compiles for
@@ -571,7 +571,7 @@ build:
   # usr/bin has rzig as sh and bash and its launcher under the other
   # applet names; busybox-w32 keeps only tar, gzip, xz, unzip and patch
   # (make is GNU make, cygpath r-zig's own). zig-toolchain-core is named
-  # by url and hash (v0.6.1), not vendored: both recipes take the
+  # by url and hash (v0.7.0), not vendored: both recipes take the
   # sha256-checked tarball into zig-pkg/<hash> and their builds run with
   # --system zig-pkg, so they never fetch; `zig build --fork=<core
   # checkout>` builds with a local core. busybox's host programs build
@@ -602,7 +602,12 @@ build:
   # R CMD INSTALL warns when a package links to CRAN's gcc-built Rcpp
   # (patch 0034, F-W2); rzig makes C++ links path-independent
   # (RcppParallel's bundled TBB); Windows' Rcmd_environ quotes its
-  # defaults' value holders. Record:
+  # defaults' value holders. C++ compiles on macOS take
+  # zig-toolchain-core v0.7.0's -fno-cxx-modules (rule group M-23): with
+  # Apple's SDK 27, C++20 code that includes <math.h> before <float.h>
+  # did not compile (lobstr, nanoarrow, rgl). On Windows gifski builds
+  # its Rust code again when cargo is on PATH; linux-aarch64 and
+  # win-arm64 get needs maps, the other platforms more rows. Record:
   # .github/devdocs/g36-libs-on-demand/.
   number: 21
   # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_21`)
