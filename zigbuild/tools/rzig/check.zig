@@ -194,9 +194,10 @@ fn compilers(ctx: *Ctx, fortran: bool, cxx: bool) !Result {
 /// The compilers check, without its report: what it found (one line), a
 /// tool that is missing (127), or a zig that is not R's (1: another
 /// major.minor, no version, or it did not run), each as its line says it.
-/// `cxx` on linux: libstdc++'s headers too, which every C++ compile there
-/// needs (libstdcxx.zig; feat-linux-libstdcxx), so a C++ package stops
-/// here with the compilers group's text, not at its first compile.
+/// `cxx` on linux under R_ZIG_ENV_LIBS: libstdc++'s headers too, which
+/// every C++ compile there needs (libstdcxx.zig; feat-linux-libstdcxx),
+/// so a C++ package stops here with the compilers group's text, not at
+/// its first compile. By default linux C++ is zig's libc++ (b16 T9).
 const CompilersFound = union(enum) { ok: []const u8, missing: []const u8, not_r_zig: []const u8 };
 
 fn compilersFound(ctx: *Ctx, fortran: bool, cxx: bool) !CompilersFound {

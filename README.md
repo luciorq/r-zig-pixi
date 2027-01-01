@@ -1374,13 +1374,13 @@ macOS). R's headers need a C compiler that takes C23's enum base types
 configure turns on for zig's clang): gcc 13 or newer, or clang; gcc 12
 (Debian 12's) stops there with `expected '{' before ':' token`.
 
-ziglang is an upstream zig build. On macOS it links its own libc++
-statically, so compiled C++ packages need no C++ runtime (with
+ziglang is an upstream zig build. Compiled C++ packages link its own
+libc++ statically on every OS, so they need no C++ runtime (with
 conda-forge's zig, which would link conda's shared libc++, rzig keeps
-it static). On linux C++ uses gcc's libstdc++: the headers come with
-r-zig-compilers, and packages need R's lib/libstdc++.so.6, which libR
-loads (`.github/devdocs/CXX-STDLIB.md`). On linux, r-zig with ziglang
-alone compiles C but not C++. Linux
+it static). On linux that holds since build 16; gcc's libstdc++ is only
+`R_ZIG_ENV_LIBS=1`'s (the section "zig-* libraries first, linux C++
+with libc++, and R_ZIG_ENV_LIBS"), and its headers are the ones
+r-zig-compilers holds on linux (`.github/devdocs/CXX-STDLIB.md`). Linux
 wheels are `manylinux2014` (glibc 2.17). OpenMP: every wheel has it
 (`$(SHLIB_OPENMP_CFLAGS)` packages such as data.table run threaded with
 the wheel's libomp), on macOS and Windows too from build 19 on: R's

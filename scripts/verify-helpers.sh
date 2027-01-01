@@ -308,8 +308,9 @@ rpaths_of() {
 }
 
 # A shared C++ runtime this OS must not need, among the libraries $1
-# names; empty when there is none. linux: libc++ (C++ there is gcc's
-# libstdc++.so.6, the runtime libR needs; feat-linux-libstdcxx). macOS
+# names; empty when there is none. linux: a shared libc++ (C++ there is
+# zig's static libc++, or gcc's libstdc++.so.6 under R_ZIG_ENV_LIBS,
+# feat-linux-libstdcxx; stdcxx_wrong tells them apart). macOS
 # and Windows: any shared one, libc++ or libstdc++ (libc++ is static
 # there, decided 2026-09-30, in R's own binaries and in packages compiled
 # with rzig).

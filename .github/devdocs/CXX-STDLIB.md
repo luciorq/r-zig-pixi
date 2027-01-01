@@ -48,6 +48,13 @@ localpk/LP-results.txt).
    users and package authors see: `R CMD INSTALL`, rzig, Makevars, the
    variants and their flags. The benefit: R packages compile against
    the C++ libraries conda-forge (and the distros) already ship.
+   **Superseded on linux by build 16** (`b16-t9/PLAN.md`, B16-D54, the
+   user's T9-C a): with libs-zig-pixi's zig-* libraries first, linux C++
+   is zig's libc++, statically, as on macOS and Windows. gcc's
+   libstdc++ is only `R_ZIG_ENV_LIBS=1`'s, for the C++ libraries that
+   have no zig-* package (README, "zig-* libraries first, linux C++
+   with libc++, and R_ZIG_ENV_LIBS"). Decision 2 and the libstdc++
+   sections below hold for that mode.
 2. **For all C++ on linux, not per package.** rzig could detect a
    libstdc++ library at link time, but packages pass C++ objects to
    each other at run time (Rcpp's `R_GetCCallable` functions,
@@ -285,6 +292,12 @@ one library left, Rhtslib's `regex.h` and `-lregex`, is zig-libgnurx's
   that env's libc++.
 
 ## Standalone and wheel on linux: option (a), a default, not the user's
+
+Since build 16 (decision 1's note) this holds for `R_ZIG_ENV_LIBS=1`
+only: by default C++ in the standalone tree and the wheel is zig's
+static libc++, r-zig with ziglang alone compiles C++ on linux too, and
+libR needs no `libstdc++.so.6`. The compilers group still holds
+libstdc++'s headers, for that mode.
 
 Chosen 2026-11-18 on feat-linux-libstdcxx, as a default, not by the user; the
 user may revisit it (that branch's PLAN.md, decisions L4 and L5). The

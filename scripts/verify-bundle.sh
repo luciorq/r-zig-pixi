@@ -1595,10 +1595,9 @@ echo "== check mode with the compilers: exit 0, zig from $pass_what, flang from 
 # its header warnings), the measurement TODO asks for; in the build pass
 # it is env.sh's, for comparison: warm only if an earlier task compiled
 # C++ there (contract, pkg-parity), which a fresh checkout's chain may
-# not have (omicron, phase 5 step 6). macOS and Windows: no shared C++
-# runtime, zig links libc++ statically. linux: gcc's libstdc++, the
-# compilers group's headers and the base's lib/libstdc++.so.6, which the
-# library needs (feat-linux-libstdcxx); zig builds no libc++ there.
+# not have (omicron, phase 5 step 6). No shared C++ runtime: zig links
+# libc++ statically, on linux too since build 16 (LINUX_CXX says which;
+# under R_ZIG_ENV_LIBS gcc's libstdc++, feat-linux-libstdcxx).
 cx="$VERIFY_DIR/first-cxx"
 mkdir -p "$cx"
 cat > "$cx/x.cpp" <<'CPP'
@@ -2063,7 +2062,8 @@ fi
 
 # Rcpp's sourceCpp: C++ (an exception thrown and caught: the C++
 # runtime), a header from CLINK_CPPFLAGS; no rpath and no shared C++
-# runtime (macOS), libstdc++.so.6 (linux, feat-linux-libstdcxx), the
+# runtime (macOS), zig's static libc++ (linux; libstdc++.so.6 under
+# R_ZIG_ENV_LIBS, feat-linux-libstdcxx), the
 # macOS floor on the library and on its object
 mkdir -p "$sn/cxx/inc"
 printf '#define RZIG_RP_LEN 6\n' > "$sn/cxx/inc/rzigrp.h"
@@ -2537,8 +2537,8 @@ CPP
   fi
   # macOS: zig's own libc++ is static, and rzig keeps it so where
   # conda-forge zig would pick a shared one
-  # (zigbuild/tools/rzig/libcxx_guard.zig). linux: gcc's libstdc++,
-  # the base's lib/libstdc++.so.6 by its soname (feat-linux-libstdcxx).
+  # (zigbuild/tools/rzig/libcxx_guard.zig). linux: zig's static libc++
+  # (LINUX_CXX; gcc's libstdc++ under R_ZIG_ENV_LIBS).
   check_minos "$pkg_dir/rp.o" "$pkg_dir/rp.so"
   cxx_dep="$(cxx_runtime_wrong "$pkg_dir/rp.so")"
   if [ -n "$cxx_dep" ]; then

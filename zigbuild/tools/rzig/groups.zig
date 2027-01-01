@@ -170,7 +170,7 @@ pub fn text(a: mem.Allocator, g: Group, p: Platform) ![]const u8 {
     const archive = try std.fmt.allocPrint(a, "R-{s}-{s}-{s}.{s}", .{ p.r, p.name, g.name(), archiveExt(g, p) });
     const head = switch (g) {
         .compilers => if (p.linux)
-            try std.fmt.allocPrint(a, "Compiling needs the r-zig compilers for R {s} on {s}: zig {s}, libstdc++'s headers for C++, and flang for Fortran.\n" ++
+            try std.fmt.allocPrint(a, "Compiling needs the r-zig compilers for R {s} on {s}: zig {s}, and flang for Fortran; with R_ZIG_ENV_LIBS, libstdc++'s headers for C++.\n" ++
                 "  standalone:  extract {s} where you extracted R (zig {s}, libstdc++'s headers, flang and the OpenMP files)\n", .{ p.r, p.name, p.zig, archive, p.zig })
         else
             try std.fmt.allocPrint(a, "Compiling needs the r-zig compilers for R {s} on {s}: zig {s}, and flang for Fortran.\n" ++
@@ -269,7 +269,7 @@ test "one text per group, the same on every channel" {
     // OpenMP files" and the pip line, check-test.sh the first lines and
     // unix's standalone lines
     try testing.expectEqualStrings(
-        \\Compiling needs the r-zig compilers for R 4.6.2 on linux-64: zig 0.17, libstdc++'s headers for C++, and flang for Fortran.
+        \\Compiling needs the r-zig compilers for R 4.6.2 on linux-64: zig 0.17, and flang for Fortran; with R_ZIG_ENV_LIBS, libstdc++'s headers for C++.
         \\  standalone:  extract R-4.6.2-linux-64-compilers.tar.xz where you extracted R (zig 0.17, libstdc++'s headers, flang and the OpenMP files)
         \\  conda, pixi: pixi add r-zig-compilers (or conda install r-zig-compilers); r-zig-toolchain installs every group
         \\  pip:         pip install r-zig-compilers (zig and libstdc++'s headers: PyPI has no Fortran compiler); r-zig-toolchain installs every group
