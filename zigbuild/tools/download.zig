@@ -27,6 +27,8 @@
 //!   request in clear. Plain http through a proxy is allowed.
 //!   no_proxy/NO_PROXY (which std.http ignores) is honoured: a host it
 //!   covers is fetched directly (`proxyRoute`).
+//! - On Windows each connection is made to one IPv4 address after the
+//!   other, not by the client itself (`connectV4` says why).
 //! - `digests`: a file's sha256 and md5, the checksums the callers check
 //!   a download against (`matches`).
 //! Unit tests: rzig's test.sh (with fetch.zig's) and `pixi run
@@ -252,9 +254,86 @@ fn get(client: *std.http.Client, io: Io, url: []const u8, part: []const u8) !std
     defer file.close(io);
     var buf: [64 * 1024]u8 = undefined;
     var fw = file.writer(io, &buf);
-    const res = try client.fetch(.{ .location = .{ .url = url }, .response_writer = &fw.interface });
+    const status = if (builtin.os.tag == .windows)
+        try getInTurn(client, io, url, &fw.interface)
+    else
+        (try client.fetch(.{ .location = .{ .url = url }, .response_writer = &fw.interface })).status;
     try fw.interface.flush();
-    return res.status;
+    return status;
+}
+
+/// `client.fetch` with each connection made by `connectV4`, redirects
+/// (three, as fetch follows) included.
+fn getInTurn(client: *std.http.Client, io: Io, url: []const u8, w: *Io.Writer) !std.http.Status {
+    const a = client.allocator;
+    var uri = try std.Uri.parse(url);
+    for (0..4) |_| {
+        var req = try client.request(.GET, uri, .{ .redirect_behavior = .unhandled, .keep_alive = false, .connection = connectV4(client, io, uri) });
+        defer req.deinit();
+        try req.sendBodiless();
+        var response = try req.receiveHead(&.{});
+        if (response.head.status.class() == .redirect) {
+            const to = response.head.location orelse return error.HttpRedirectLocationMissing;
+            // kept: the next uri points into it, and into this one
+            var room = try a.alloc(u8, to.len + url.len + 8 * 1024);
+            @memcpy(room[0..to.len], to);
+            uri = try uri.resolveInPlace(to.len, &room);
+            continue;
+        }
+        const window: []u8 = switch (response.head.content_encoding) {
+            .identity => &.{},
+            .zstd => try a.alloc(u8, std.compress.zstd.default_window_len),
+            .deflate, .gzip => try a.alloc(u8, std.compress.flate.max_window_len),
+            .compress => return error.UnsupportedCompressionMethod,
+        };
+        const status = response.head.status;
+        var transfer: [64]u8 = undefined;
+        var decompress: std.http.Decompress = undefined;
+        _ = response.readerDecompressing(&transfer, &decompress, window).streamRemaining(w) catch |err| switch (err) {
+            error.ReadFailed => return response.bodyErr() orelse err,
+            else => |e| return e,
+        };
+        return status;
+    }
+    return error.TooManyHttpRedirects;
+}
+
+/// A connection to `uri`'s host by its IPv4 addresses, one after the
+/// other; null when none answers, or a proxy is to be used: the client
+/// then connects by itself, IPv6 included.
+///
+/// By itself zig 0.17.1's client starts a connection to every address at
+/// once, and when the first has answered it waits until the others are
+/// cancelled. On Windows that cancel sometimes does nothing, and the wait
+/// is then as long as Windows takes to give up an IPv6 address that does
+/// not answer: 21 s. A server closes a connection that says nothing for
+/// so long (prefix.dev's files after 15 s), so the TLS handshake fails,
+/// on a machine whose IPv6 does not reach the internet: 66 of 71 tries in
+/// a Windows VM, where curl needs 0.6 s (the just-works lane's packet
+/// capture, 2027-01-01; with this, 15 of 15 in 1.1 s on average).
+fn connectV4(client: *std.http.Client, io: Io, uri: std.Uri) ?*std.http.Client.Connection {
+    const HostName = Io.net.HostName;
+    const protocol = std.http.Client.Protocol.fromUri(uri) orelse return null;
+    const port: u16 = switch (protocol) {
+        .plain => if (client.http_proxy != null) return null else uri.port orelse 80,
+        .tls => if (client.https_proxy != null) return null else uri.port orelse 443,
+    };
+    var name_buf: [HostName.max_len]u8 = undefined;
+    const name = HostName.fromUri(uri, &name_buf) catch return null;
+    var found: [32]HostName.LookupResult = undefined; // 16 or more: lookup does not block
+    var queue: Io.Queue(HostName.LookupResult) = .init(&found);
+    name.lookup(io, &queue, .{ .port = port, .family = .ip4 }) catch return null;
+    while (queue.getOneUncancelable(io)) |r| switch (r) {
+        .canonical_name => {},
+        .address => |address| {
+            const b = address.ip4.bytes;
+            var text: [15]u8 = undefined;
+            const one = std.fmt.bufPrint(&text, "{d}.{d}.{d}.{d}", .{ b[0], b[1], b[2], b[3] }) catch unreachable;
+            // the address in place of the name: one connection, nothing to
+            // cancel; the name stays what TLS checks and the server is told
+            if (client.connectTcpOptions(.{ .host = .{ .bytes = one }, .port = port, .protocol = protocol, .proxied_host = name, .proxied_port = port })) |c| return c else |_| {}
+        },
+    } else |_| return null;
 }
 
 /// How `url` is fetched (b16, B16-D67): `.https_proxy` names the variable
@@ -460,7 +539,8 @@ test "digests and matches: sha256 first, else md5, else any" {
 
 /// A local http server for the tests, on 127.0.0.1: /ok answers 200
 /// "hello", /missing 404, /error 500, /flaky 500 the first time and 200
-/// after, /stop 200 and ends it. It keeps each path it was asked for.
+/// after, /moved redirects to /ok, /loop to itself, /stop 200 and ends it.
+/// It keeps each path it was asked for.
 const TestServer = struct {
     server: std.Io.net.Server,
     port: u16,
@@ -502,6 +582,10 @@ const TestServer = struct {
             var req = http.receiveHead() catch continue;
             const target = req.head.target;
             s.seen.append(testing.allocator, testing.allocator.dupe(u8, target) catch return) catch return;
+            if (std.mem.eql(u8, target, "/moved") or std.mem.eql(u8, target, "/loop")) {
+                req.respond("", .{ .status = .found, .keep_alive = false, .extra_headers = &.{.{ .name = "Location", .value = if (target[1] == 'm') "/ok" else "/loop" }} }) catch {};
+                continue;
+            }
             const status: std.http.Status = if (std.mem.eql(u8, target, "/ok") or std.mem.eql(u8, target, "/stop"))
                 .ok
             else if (std.mem.eql(u8, target, "/missing"))
@@ -564,4 +648,29 @@ test "download: 200 renamed into place; a 4xx not retried, next source; a 5xx re
     const want = [_][]const u8{ "/missing", "/ok", "/flaky", "/flaky", "/error", "/error", "/ok", "/stop" };
     try testing.expectEqual(want.len, s.seen.items.len);
     for (want, s.seen.items) |w, p| try testing.expectEqualStrings(w, p);
+}
+
+test "getInTurn: the file, by a relative redirect too; a 404's status; a redirect without end" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const io = testing.io;
+    var s: TestServer = undefined;
+    try s.start();
+    defer s.deinit();
+    defer s.stop() catch {};
+    var client: std.http.Client = .{ .allocator = ar, .io = io };
+    defer client.deinit();
+    for ([_][]const u8{ "/ok", "/moved" }) |path| {
+        var out: Io.Writer.Allocating = .init(ar);
+        try testing.expectEqual(std.http.Status.ok, try getInTurn(&client, io, try s.url(ar, path), &out.writer));
+        try testing.expectEqualStrings("hello", out.written());
+    }
+    var out: Io.Writer.Allocating = .init(ar);
+    try testing.expectEqual(std.http.Status.not_found, try getInTurn(&client, io, try s.url(ar, "/missing"), &out.writer));
+    try testing.expectError(error.TooManyHttpRedirects, getInTurn(&client, io, try s.url(ar, "/loop"), &out.writer));
+    // a name with no IPv4 address is left to the client
+    try testing.expect(connectV4(&client, io, try std.Uri.parse("http://no-such-host.invalid/")) == null);
+    // /ok, /moved and its /ok, /missing, /loop four times
+    try testing.expectEqual(@as(usize, 8), s.seen.items.len);
 }
