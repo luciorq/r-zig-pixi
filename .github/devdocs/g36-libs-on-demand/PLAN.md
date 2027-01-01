@@ -367,8 +367,13 @@ Logs on gamma in the session's `w21vm/` (`out/`, `out1/`, `out2/`).
   `SSL_CERT_FILE`; a host without system roots needs `SSL_CERT_FILE`
   (R's `R_ZIG_CA_BUNDLE` file works); its child process gets the
   process environment, not rzig's map.
-- **A user Makevars or `R_ZIG_NO_PREFLIGHT=1`** skips the preflight and
-  the fetch with it (patch 0009 as before).
+- **A user Makevars**: since build 21's third round the preflight then
+  runs the fetch alone (`--rzig-check=libs`; a failed fetch is a message,
+  no stop): pak builds every source package through pkgbuild, which
+  always writes a Makevars of its own (R_MAKEVARS_USER), and before it
+  pak::pkg_install("xml2") stopped with nothing fetched where
+  install.packages("xml2") worked (the just-works lane, a bare
+  debian:13). `R_ZIG_NO_PREFLIGHT=1` still skips both.
 - **The cache only grows**: no removal of packages an older manifest
   named, no size limit; a newer release replaces a package's files
   while another process may compile against them (the lock covers

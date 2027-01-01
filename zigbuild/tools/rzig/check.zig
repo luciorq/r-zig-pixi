@@ -77,6 +77,11 @@
 //!                             Windows, when its map row names a zig-*
 //!                             package the cache serves, a third,
 //!                             R_TOOLS_SOFT=<the cache> (libs.toolsSoft).
+//!   --rzig-check=libs         the last step of `=package` alone, the
+//!                             zig-* libraries the map names, for a
+//!                             package whose compilers are not rzig's to
+//!                             check: a user's Makevars is there (patch
+//!                             0009, which goes on when the fetch fails)
 //!
 //! All there: one line on stdout, what it found, and exit 0. A tool
 //! missing: a line that says which, then its group's text (groups.zig), on
@@ -130,7 +135,7 @@ const libs = @import("libs.zig");
 
 pub const flag = "--rzig-check";
 
-pub const Kind = enum { compilers, fortran, build_tools, extras, package };
+pub const Kind = enum { compilers, fortran, build_tools, extras, package, libs };
 
 /// The check `arg` asks for; null when it is none. zig-fc's (`fc`) plain
 /// check is fortran's.
@@ -142,6 +147,7 @@ pub fn parse(arg: []const u8, fc: bool) error{UnknownCheck}!?Kind {
     if (mem.eql(u8, v, "build-tools")) return .build_tools;
     if (mem.eql(u8, v, "extras")) return .extras;
     if (mem.eql(u8, v, "package")) return .package;
+    if (mem.eql(u8, v, "libs")) return .libs;
     return error.UnknownCheck;
 }
 
@@ -171,6 +177,7 @@ pub fn run(ctx: *Ctx, kind: Kind) !Result {
         .build_tools => buildTools(ctx),
         .extras => extras(ctx),
         .package => package(ctx),
+        .libs => libsOnly(ctx),
     };
 }
 
@@ -431,6 +438,25 @@ fn package(ctx: *Ctx) !Result {
     return packageIn(ctx, r_home, pkg_dir);
 }
 
+/// --rzig-check=libs (the header): the last step of `=package` alone.
+fn libsOnly(ctx: *Ctx) !Result {
+    const r_home_in = ctx.getenv("R_HOME") orelse {
+        ctx.warn("{s}=libs needs R_HOME in the environment", .{flag});
+        return .{ .code = 2 };
+    };
+    const r_home = pkgbuild.canonical(ctx, r_home_in) catch return .{ .code = 2 };
+    const pkg_dir = pkgbuild.canonical(ctx, ".") catch return .{ .code = 2 };
+    return libsIn(ctx, r_home, pkg_dir);
+}
+
+/// libsOnly() for the package in `pkg_dir` (both paths canonical).
+fn libsIn(ctx: *Ctx, r_home: []const u8, pkg_dir: []const u8) !Result {
+    const name = pkgbuild.packageName(ctx, pkg_dir) orelse std.fs.path.basename(pkg_dir);
+    const got = try libs.forPackage(ctx, r_home, name);
+    if (got.code != 0) return .{ .code = got.code };
+    return .{ .code = 0, .line = try ctx.fmt("libraries ok: {s}", .{name}), .path = got.path, .tools_soft = got.tools_soft };
+}
+
 /// package() for the package in `pkg_dir` (both paths canonical), where
 /// the unit tests call it.
 fn packageIn(ctx: *Ctx, r_home: []const u8, pkg_dir: []const u8) !Result {
@@ -578,6 +604,7 @@ test parse {
     try testing.expectEqual(Kind.build_tools, (try parse("--rzig-check=build-tools", true)).?);
     try testing.expectEqual(Kind.package, (try parse("--rzig-check=package", false)).?);
     try testing.expectEqual(Kind.extras, (try parse("--rzig-check=extras", false)).?);
+    try testing.expectEqual(Kind.libs, (try parse("--rzig-check=libs", false)).?);
     for ([_][]const u8{ "--rzig-check=make", "--rzig-check=", "--rzig-check=Fortran" }) |x| {
         try testing.expectError(error.UnknownCheck, parse(x, false));
     }
@@ -1293,4 +1320,33 @@ test "package: a note, never a stop, for a make package whose SystemRequirements
     try f.write("R/etc/" ++ libs.needs_file, "#rzig-needs\t1\tlinux-64\npackage\tlibs\ttools\nother\t-\tcmake:zig-cmake\n", .default_file);
     try testing.expectEqual(0, (try packageIn(c, r, f.path("n"))).code);
     try testing.expect(mem.startsWith(u8, f.takeWarnings(), "rzig-test: nl: note: its SystemRequirements name cmake, and no cmake on PATH"));
+}
+
+test "libs: the fetch step alone, with no compiler or make to be had" {
+    // a user's Makevars (patch 0009)
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const r = try pkgplan.rHome(&f);
+    const libs_tables = @import("libs_tables.zig");
+    try f.env.put("PATH", f.path("nothing"));
+    try f.env.put("XDG_CACHE_HOME", f.path("cache"));
+    try f.env.put(libs.fetch_switch, "0");
+    try f.write("R/etc/" ++ libs.manifest_file, try libs_tables.testManifestText(c.arena, .{ libs_tables.zeros, libs_tables.zeros, libs_tables.zeros }), .default_file);
+    try f.write("R/etc/" ++ libs.needs_file, "#rzig-needs\t1\tlinux-64\npackage\tlibs\ttools\nnl\t-\tcmake:zig-cmake\n", .default_file);
+    c.target.arch = .x86_64;
+    try f.write("n/DESCRIPTION", "Package: nl\n", .default_file);
+    try f.touch("n/src/a.c");
+    try testing.expectEqual(1, (try libsIn(c, r, f.path("n"))).code);
+    const w = f.takeWarnings();
+    try testing.expect(mem.startsWith(u8, w, "rzig-test: error: nl needs zig-cmake (zig-* libraries)"));
+    try testing.expect(mem.find(u8, w, groups.no_zig) == null);
+    // a package the map does not name: nothing to fetch, nothing said
+    try f.write("o/DESCRIPTION", "Package: other\n", .default_file);
+    const res = try libsIn(c, r, f.path("o"));
+    try testing.expectEqual(0, res.code);
+    try testing.expectEqualStrings("libraries ok: other", res.line);
+    try testing.expect(res.path == null and res.tools_soft == null);
+    try testing.expectEqualStrings("", f.takeWarnings());
 }

@@ -37,15 +37,17 @@ stops too [tests-T11]. Any other status (a package make cannot
 build, a zig that is not R's, a path that does not resolve) stops with
 "this package cannot be built (see above)" (PHASE4 open point J a). The
 C standard (use_C, the hook's --c-std) goes through R_ZIG_C_STD;
-R_ZIG_PKG_BUILDER=make makes the check ask for the build tools. A user
-Makevars (their own compiler) or R_ZIG_NO_PREFLIGHT skips the check;
-binary packages never reach it. R_ZIG_NO_PREFLIGHT, as every r-zig
-on/off variable, is read by .rzig_on (b14-review B17): on for 1, true or
-yes, in any case; off for unset, empty, 0, false or no; any other value
-is off, with a warning naming the variable, once per process (rzig's
-onoff.zig is the same rule). Four inputs differ from the hook's, and
-are recorded: CLINK_CPPFLAGS is set only after the preflight, the
-user-Makevars skip stays, and use_LTO and Windows' --debug are not
+R_ZIG_PKG_BUILDER=make makes the check ask for the build tools. With a
+user Makevars (their own compiler) the check is the library fetch alone
+(`--rzig-check=libs`, below), and a failed fetch stops nothing;
+R_ZIG_NO_PREFLIGHT skips it all; binary packages never reach it.
+R_ZIG_NO_PREFLIGHT, as every r-zig on/off variable, is read by .rzig_on
+(b14-review B17): on for 1, true or yes, in any case; off for unset,
+empty, 0, false or no; any other value is off, with a warning naming the
+variable, once per process (rzig's onoff.zig is the same rule). Four
+inputs differ from the hook's, and are recorded: CLINK_CPPFLAGS is set
+only after the preflight, the user-Makevars skip stays (but for the
+fetch), and use_LTO and Windows' --debug are not
 passed [preflight-PF-7].
 Libraries on demand (G36): the check also fetches the zig-* libraries
 R_HOME/etc's map says the package needs into the zig-libs cache
@@ -66,7 +68,7 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 
 --- a/src/library/tools/R/install.R
 +++ b/src/library/tools/R/install.R
-@@ -1273,6 +1273,84 @@
+@@ -1273,6 +1273,89 @@
              }
  	}
  
@@ -85,7 +87,11 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 +             else file.exists("configure"))
 +        if (((install_libs && dir.exists("src") &&
 +              length(dir("src", all.files = TRUE)) > 2L) || configure_runs) &&
-+            !length(makevars_user()) && !.rzig_on("R_ZIG_NO_PREFLIGHT")) {
++            !.rzig_on("R_ZIG_NO_PREFLIGHT")) {
++            ## A user's Makevars may name compilers of its own, which this
++            ## check does not judge; the package's libraries (below) are
++            ## fetched all the same, and a fetch that fails is no stop then
++            check <- if (length(makevars_user())) "libs" else "package"
 +            ## (R.home("bin") is bin/x64 on Windows)
 +            rzig <- file.path(R.home(), "bin", "toolchain",
 +                              if (WINDOWS) "gcc.exe" else "zig-cc")
@@ -103,10 +109,11 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
 +            ## stdout to a file, not intern = TRUE (127 would be an error
 +            ## there): its lines are read below
 +            out_file <- tempfile("rzig-check")
-+            status <- suppressWarnings(system2(rzig, "--rzig-check=package", stdout = out_file))
++            status <- suppressWarnings(system2(rzig, paste0("--rzig-check=", check), stdout = out_file))
 +            Sys.unsetenv(c("R_ZIG_CONFIGURE", "R_ZIG_C_STD"))
 +            out <- if (file.exists(out_file)) readLines(out_file, warn = FALSE) else character()
 +            unlink(out_file)
++            if (check == "libs") status <- 0L
 +            ## 127: a group is missing, and rzig named it above. Its stop
 +            ## gives either reason the package needs the toolchain, since
 +            ## an R-only package with a configure script stops here too
@@ -151,7 +158,7 @@ B26, B35 and phase 4; feat-zig-pkg-build PLAN.md, consolidation M1.
          if (use_configure) {
              if (WINDOWS) {
                  if (file.exists(f <- "./configure.ucrt") ||
-@@ -2974,6 +3052,27 @@
+@@ -2974,6 +3057,27 @@
      res # probably a multiple of 256
  }
  

@@ -441,8 +441,8 @@ groups it needs are there and whether the zig found is R's zig
 version (the preflight, patch 0009); `rzig build` makes the same zig
 check for `R CMD SHLIB`. `R_ZIG_NO_PREFLIGHT=1` skips the preflight
 and the version comparison, as rzig's message says when the zig it
-finds is another version; a user Makevars (its own compiler) skips the
-preflight too.
+finds is another version; with a user Makevars (its own compiler) the
+preflight only fetches the libraries a package needs.
 
 r-zig's on/off variables (`R_ZIG_NO_PREFLIGHT`, `R_ZIG_ENV_LIBS`,
 `RZIG_TRACE`, `RZIG_KEEP_ROOT`, ...) share one rule from build 14 on: on when set to `1`, `true` or `yes` (any case);
@@ -1666,8 +1666,9 @@ unless you set `R_TOOLS_SOFT` yourself; `LOCAL_SOFT` stays. A second install
 finds the libraries in the cache; two installs at once share it (one
 fetches, the other waits). A fetch that fails stops the install with a
 line that names the zig-* package, instead of letting the package fall
-back to another library. A user `Makevars` or `R_ZIG_NO_PREFLIGHT=1`
-skips the preflight, and the fetch with it.
+back to another library. With a user `Makevars`, whose compilers the
+preflight does not judge, it is this fetch alone, and one that fails is a
+message and no stop; `R_ZIG_NO_PREFLIGHT=1` skips both.
 
 rzig is `R_HOME/bin/toolchain/rzig`, on no PATH with the wheel or the
 archives: `"$(R RHOME)/bin/toolchain/rzig" libs need sf` there.
