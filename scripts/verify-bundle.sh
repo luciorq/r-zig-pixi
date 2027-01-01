@@ -1595,10 +1595,9 @@ echo "== check mode with the compilers: exit 0, zig from $pass_what, flang from 
 # its header warnings), the measurement TODO asks for; in the build pass
 # it is env.sh's, for comparison: warm only if an earlier task compiled
 # C++ there (contract, pkg-parity), which a fresh checkout's chain may
-# not have (omicron, phase 5 step 6). macOS and Windows: no shared C++
-# runtime, zig links libc++ statically. linux: gcc's libstdc++, the
-# compilers group's headers and the base's lib/libstdc++.so.6, which the
-# library needs (feat-linux-libstdcxx); zig builds no libc++ there.
+# not have (omicron, phase 5 step 6). No shared C++ runtime: zig links
+# libc++ statically, on linux too since build 16 (LINUX_CXX says which;
+# under R_ZIG_ENV_LIBS gcc's libstdc++, feat-linux-libstdcxx).
 cx="$VERIFY_DIR/first-cxx"
 mkdir -p "$cx"
 cat > "$cx/x.cpp" <<'CPP'
@@ -2063,7 +2062,8 @@ fi
 
 # Rcpp's sourceCpp: C++ (an exception thrown and caught: the C++
 # runtime), a header from CLINK_CPPFLAGS; no rpath and no shared C++
-# runtime (macOS), libstdc++.so.6 (linux, feat-linux-libstdcxx), the
+# runtime (macOS), zig's static libc++ (linux; libstdc++.so.6 under
+# R_ZIG_ENV_LIBS, feat-linux-libstdcxx), the
 # macOS floor on the library and on its object
 mkdir -p "$sn/cxx/inc"
 printf '#define RZIG_RP_LEN 6\n' > "$sn/cxx/inc/rzigrp.h"
@@ -2537,8 +2537,8 @@ CPP
   fi
   # macOS: zig's own libc++ is static, and rzig keeps it so where
   # conda-forge zig would pick a shared one
-  # (zigbuild/tools/rzig/libcxx_guard.zig). linux: gcc's libstdc++,
-  # the base's lib/libstdc++.so.6 by its soname (feat-linux-libstdcxx).
+  # (zigbuild/tools/rzig/libcxx_guard.zig). linux: zig's static libc++
+  # (LINUX_CXX; gcc's libstdc++ under R_ZIG_ENV_LIBS).
   check_minos "$pkg_dir/rp.o" "$pkg_dir/rp.so"
   cxx_dep="$(cxx_runtime_wrong "$pkg_dir/rp.so")"
   if [ -n "$cxx_dep" ]; then
@@ -3546,17 +3546,23 @@ CONFIGURE
   # PKG_CONFIG_PATH under R CMD (Rcmd_environ; AMENDMENTS Am3 b): unset,
   # R's env's Library/lib/pkgconfig and Library/share/pkgconfig
   # (R_HOME/../..); one the user set is kept. Either way after the
-  # zig-libs .pc directory (libs-zig-pixi DESIGN 7, item 2). Its
-  # PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT defaults: unset,
-  # zig-libs' .pc directory then R's env's, and zig-libs (b13-fixes:
-  # LOCAL_SOFT); ones the user set are kept.
+  # zig-libs .pc directory (libs-zig-pixi DESIGN 7, item 2) and the
+  # zig-libs cache's (G36: R_ZIG_LIBS_CACHE, XDG_CACHE_HOME else
+  # LOCALAPPDATA, then r-zig/zig-libs/<triple>). Its PKG_CONFIG_LIBDIR,
+  # R_TOOLS_SOFT and LOCAL_SOFT defaults: unset, zig-libs' .pc directory,
+  # the cache's, then R's env's, and zig-libs (b13-fixes: LOCAL_SOFT);
+  # ones the user set are kept.
   cat > "$tw/pcpath.R" <<'RCODE'
 a <- commandArgs(trailingOnly = TRUE)
 rh <- Sys.getenv("R_HOME")
 zl <- paste0(rh, "/../../zig-libs/", R.version$arch, "-windows-gnu")
 envpc <- paste0(rh, "/../../lib/pkgconfig;", rh, "/../../share/pkgconfig")
-want <- c(PKG_CONFIG_PATH = paste0(zl, "/lib/pkgconfig;", if (a[1L] == "env") envpc else a[1L]),
-          PKG_CONFIG_LIBDIR = if (a[1L] == "env") paste0(zl, "/lib/pkgconfig;", envpc) else a[2L],
+xc <- Sys.getenv("XDG_CACHE_HOME")
+zc <- paste0(if (nzchar(xc)) xc else Sys.getenv("LOCALAPPDATA"), "/r-zig/zig-libs/", R.version$arch, "-windows-gnu")
+zpc <- paste0(zl, "/lib/pkgconfig;", zc, "/lib/pkgconfig;")
+want <- c(R_ZIG_LIBS_CACHE = zc,
+          PKG_CONFIG_PATH = paste0(zpc, if (a[1L] == "env") envpc else a[1L]),
+          PKG_CONFIG_LIBDIR = if (a[1L] == "env") paste0(zpc, envpc) else a[2L],
           R_TOOLS_SOFT = if (a[1L] == "env") zl else a[3L],
           LOCAL_SOFT = if (a[1L] == "env") zl else a[4L])
 for (v in names(want)) {
@@ -3566,10 +3572,10 @@ for (v in names(want)) {
 }
 RCODE
   (cd "$tw" && env -i "${base_env[@]}" PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla pcpath.R env) ||
-    { echo "error: under R CMD with no PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT, they are not Rcmd_environ's defaults (zig-libs' .pc then R's env's Library/lib/pkgconfig and Library/share/pkgconfig; zig-libs)" >&2; exit 1; }
+    { echo "error: under R CMD with no PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT, they are not Rcmd_environ's defaults (zig-libs' .pc, the zig-libs cache's, then R's env's Library/lib/pkgconfig and Library/share/pkgconfig; zig-libs)" >&2; exit 1; }
   (cd "$tw" && env -i "${base_env[@]}" PKG_CONFIG_PATH='C:\r-zig-user\pkg config' PKG_CONFIG_LIBDIR='C:\r-zig-user\pc libdir' R_TOOLS_SOFT='C:\r-zig-user\soft' LOCAL_SOFT='C:\r-zig-user\local soft' PATH="$bt_path" "$R_EXE" CMD Rscript.exe --vanilla pcpath.R 'C:\r-zig-user\pkg config' 'C:\r-zig-user\pc libdir' 'C:\r-zig-user\soft' 'C:\r-zig-user\local soft') ||
-    { echo "error: under R CMD, a PKG_CONFIG_PATH (after zig-libs'), PKG_CONFIG_LIBDIR, R_TOOLS_SOFT or LOCAL_SOFT the user set is not kept (Rcmd_environ's \${VAR-...})" >&2; exit 1; }
-  echo "== PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT under R CMD: zig-libs' .pc first, R's env's .pc directories when unset (Rcmd_environ), the user's kept"
+    { echo "error: under R CMD, a PKG_CONFIG_PATH (after zig-libs' and the cache's), PKG_CONFIG_LIBDIR, R_TOOLS_SOFT or LOCAL_SOFT the user set is not kept (Rcmd_environ's \${VAR-...})" >&2; exit 1; }
+  echo "== PKG_CONFIG_PATH, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT under R CMD: zig-libs' .pc first, then the zig-libs cache's, R's env's .pc directories when unset (Rcmd_environ), the user's kept"
 
   # R CMD check's nm (PHASE7 open point H a): sotools.R reads an object's
   # symbols with UserNM, else an nm on PATH, which has none: under R

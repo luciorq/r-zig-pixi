@@ -47,9 +47,10 @@ phase 4; b15-wheel W4, W6):
 - `r-zig-compilers`: it requires PyPI `ziglang`, the C/C++ compiler rzig
   runs. On linux it holds libstdc++'s C++ headers, the toolchain tree's
   libstdcxx/ (with its SOURCES and LICENSES/), at the path rzig looks in
-  (R_HOME/bin/toolchain/libstdcxx): every linux C++ compile uses gcc's
-  libstdc++ (feat-linux-libstdcxx), whose runtime is the base's
-  (lib/libstdc++.so.6, which libR needs). On every OS it holds the
+  (R_HOME/bin/toolchain/libstdcxx), for R_ZIG_ENV_LIBS=1's C++ with gcc's
+  libstdc++ (feat-linux-libstdcxx); by default C++ links zig's libc++
+  statically, on linux since build 16 as on macOS and Windows. On every
+  OS it holds the
   toolchain tree's openmp/ (omp.h and the headers beside it, on Windows
   also libomp.lib; SOURCES, LICENSES/), where rzig looks; the runtime,
   libomp, is the R tree's (lib/libomp.*; Windows: libomp.dll beside
@@ -603,12 +604,13 @@ The compilers for the [`r-zig`](https://pypi.org/project/r-zig/) wheel
 (R {r_version}): it requires the PyPI
 [`ziglang`](https://pypi.org/project/ziglang/) package, which rzig, the
 compiler front in r-zig's R_HOME/bin/toolchain, runs as the C/C++
-compiler, and exactly the `r-zig` it was built with. On linux it holds
-gcc's libstdc++ C++ headers (conda-forge's libstdcxx-devel, unchanged,
-in R_HOME/bin/toolchain/libstdcxx, with `SOURCES` and `LICENSES/`, the
-GPL version 3 with the GCC Runtime Library Exception): C++ on linux
-compiles against libstdc++ and links the libstdc++ r-zig carries, as
-the C++ libraries of the distributions and conda-forge do. On every OS
+compiler, and exactly the `r-zig` it was built with. Compiled C++
+packages link zig's libc++ statically on every OS. On linux it also
+holds gcc's libstdc++ C++ headers (conda-forge's libstdcxx-devel,
+unchanged, in R_HOME/bin/toolchain/libstdcxx, with `SOURCES` and
+`LICENSES/`, the GPL version 3 with the GCC Runtime Library Exception)
+for `R_ZIG_ENV_LIBS=1`, where C++ compiles against libstdc++, as the C++
+libraries of the distributions and conda-forge do. On every OS
 it holds llvm-openmp's headers (omp.h, on Windows also libomp.lib; in
 R_HOME/bin/toolchain/openmp, with `SOURCES` and `LICENSES/`, Apache-2.0
 WITH LLVM-exception), so packages with OpenMP compile against the libomp

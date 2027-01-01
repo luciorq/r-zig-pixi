@@ -1,0 +1,721 @@
+#rzlibs-manifest	1	linux-64	x86_64-linux-gnu	https://prefix.dev/universe
+pkg	zig-abseil	20250127.2	zig_868508b_0	zig-abseil-20250127.2-zig_868508b_0.conda	27ed9d23b8693668281a2cf78670c1e7e9061f0ce8a0cda925a8255858bc509a	1195225	-
+pkg	zig-aom	3.15.3	zig_d32c37d_2	zig-aom-3.15.3-zig_d32c37d_2.conda	0ebdcbffe2d9f5764653d74edfe25fedfb105415fcc9a5c3970db9750521426c	2479137	-
+pkg	zig-arrow	26.0.1	zig_8603a5d_5	zig-arrow-26.0.1-zig_8603a5d_5.conda	cb2644182f45b0e519b34cba8afd51fe7a5cae828edde3e394704ac7b1f5b628	11050590	zig-brotli,zig-bzip2,zig-lz4,zig-mimalloc,zig-re2,zig-simdjson,zig-snappy,zig-thrift,zig-uriparser,zig-utf8proc,zig-zlib,zig-zstd
+pkg	zig-brotli	1.2.1	zig_17d75c0_0	zig-brotli-1.2.1-zig_17d75c0_0.conda	32e965068e73ab5394ecad69631c671d78bd9d48065fa3009832bf75a2f69332	404969	-
+pkg	zig-bzip2	1.0.8	zig_da0d586_3	zig-bzip2-1.0.8-zig_da0d586_3.conda	4dbe408b4f4eeb4d5d832adaa47c5103b14a4e944c0c2d8b34c392f6b42d1d6e	61167	-
+pkg	zig-c-ares	1.34.9	zig_ef8a533_0	zig-c-ares-1.34.9-zig_ef8a533_0.conda	84313b19fbb1f32b468522ca2913b37d77eeb958718be0ba2828fe7b15120b3a	176383	-
+pkg	zig-cairo	1.18.6	zig_78f9d20_5	zig-cairo-1.18.6-zig_78f9d20_5.conda	8e65b777061aaef61a791995a1123ea80ba75117023d698fd117945fe78d46ed	711104	zig-fontconfig,zig-freetype,zig-glib,zig-libpng,zig-pixman,zig-zlib
+pkg	zig-cmake	4.4.5	zig_1afed69_3	zig-cmake-4.4.5-zig_1afed69_3.conda	d6d00e6563ad2cadfdd2d61b49fb17eb95fa2083e653da7a2aa2953531615be8	8164407	-
+pkg	zig-expat	2.11.0	zig_6670167_0	zig-expat-2.11.0-zig_6670167_0.conda	4026f8cb25c956fc2bbc5b3a72868c3585e678e0240990e2667df5811b39d319	132288	-
+pkg	zig-fftw	3.3.10	zig_bcee0a5_3	zig-fftw-3.3.10-zig_bcee0a5_3.conda	ec71ef914f4355841326907840f6697b42ffd787cac3a530607acfc544c0eaaf	2582197	-
+pkg	zig-fontconfig	2.18.4	zig_badc6a5_0	zig-fontconfig-2.18.4-zig_badc6a5_0.conda	444447b0e04da7504f8e11dd5ceb7b7ccdb381c254cdbc7c4eeb1f76e474520a	232943	zig-expat,zig-freetype
+pkg	zig-freetype	2.15.0	zig_c149f0f_0	zig-freetype-2.15.0-zig_c149f0f_0.conda	508915a3222eb3cc47cbeca17e5df0ad15d4974e0662cdf188b6b6b46ef9ac39	632127	zig-brotli,zig-bzip2,zig-libpng,zig-zlib
+pkg	zig-fribidi	1.0.18	zig_e24c4b8_0	zig-fribidi-1.0.18-zig_e24c4b8_0.conda	be5325727cc1b3db5132b79b3d36a628c53c7792f0e864744c588aa7f4904591	81561	-
+pkg	zig-gdal	3.13.4	zig_d43e023_0	zig-gdal-3.13.4-zig_d43e023_0.conda	bb30132fcf33eee479ad72291c925b9228f8d5f031481f0a19a153f768d306f4	15522891	zig-expat,zig-geos,zig-hdf4,zig-hdf5,zig-libaec,zig-libcurl,zig-libdeflate,zig-libjpeg,zig-libpng,zig-libpq,zig-libwebp,zig-libxml2,zig-lz4,zig-mariadb-connector-c,zig-netcdf,zig-openjpeg,zig-openssl,zig-pcre2,zig-poppler,zig-proj,zig-sqlite,zig-xz,zig-zlib,zig-zstd
+pkg	zig-geos	3.15.1	zig_92a4a3c_0	zig-geos-3.15.1-zig_92a4a3c_0.conda	19ee8a8e333c75d158ad2115d0796eaccf703f5c47b9cb3b407862140d966e9c	2273116	-
+pkg	zig-glib	2.90.3	zig_729f58c_0	zig-glib-2.90.3-zig_729f58c_0.conda	2189d9c6dd3a7c8d8db7359e70e328b5efd218688e9e2faa272dc02cf03e9d44	2158371	zig-libffi,zig-pcre2,zig-zlib
+pkg	zig-glpk	5.0	zig_06d3957_3	zig-glpk-5.0-zig_06d3957_3.conda	674d222b622daa3e933ab32d702aefd738689bef84b71058047e3ca21a5c85b2	596119	zig-gmp
+pkg	zig-gmp	6.3.0	zig_893e7a1_3	zig-gmp-6.3.0-zig_893e7a1_3.conda	546e8422d6c30c0b2dac600fdeebb69d8bf262f1b639713841ed8f78a68dabbf	408093	-
+pkg	zig-gpgme	2.3.1	zig_59418cc_2	zig-gpgme-2.3.1-zig_59418cc_2.conda	4aac3f9d6e8b67f03ae2253b03f79c857499389c08dad4b6358f2ad310c27266	220929	zig-libassuan,zig-libgpg-error
+pkg	zig-grpc	1.71.2	zig_c886692_1	zig-grpc-1.71.2-zig_c886692_1.conda	247c0348f90a94bbc445342f8120445ec1efdee9e65408a2342efbb706cd93f9	9594117	zig-abseil,zig-c-ares,zig-openssl,zig-protobuf,zig-re2,zig-zlib
+pkg	zig-gsl	2.7.1	zig_f040f54_4	zig-gsl-2.7.1-zig_f040f54_4.conda	94fab9f87b04bb2d4d2dbca15ca0d0e61191075d7f33f427655f0a6b374ffa40	1541576	-
+pkg	zig-harfbuzz	15.2.0	zig_786da99_0	zig-harfbuzz-15.2.0-zig_786da99_0.conda	1126d3b4ed6cee8e765db29d226bc4584d8dffe3dffbf88683ffbe85e69d97b1	1683051	zig-freetype
+pkg	zig-hdf4	4.2.15	zig_0b64ff7_4	zig-hdf4-4.2.15-zig_0b64ff7_4.conda	39dbe2f39e3022dbbe8fadf99711a53efa330c6bf348a951c88004df1a23137c	435809	zig-libaec,zig-libjpeg,zig-zlib
+pkg	zig-hdf5	1.12.3	zig_4fcb872_0	zig-hdf5-1.12.3-zig_4fcb872_0.conda	117d88cf23f00bd54368d2c1a229848a205131649b0e7d27a7e7069268bfde2b	1825208	zig-libaec,zig-zlib
+pkg	zig-hiredis	1.3.1	zig_3e7636d_0	zig-hiredis-1.3.1-zig_3e7636d_0.conda	ac5f8a36c95ac4d8c19797ac0bc1b98d2178625dd488f29e65ca97b8494eb146	81575	zig-openssl
+pkg	zig-icu	78.3	zig_b0909c7_4	zig-icu-78.3-zig_b0909c7_4.conda	a21fc2d5101610565550eb86ac7ba2deb142bbb1163a2c1a584feddf775ad48e	12552561	-
+pkg	zig-imagemagick	6.9.13.63	zig_9c9fc4e_2	zig-imagemagick-6.9.13.63-zig_9c9fc4e_2.conda	ffcf302c12d08e18638479c7318db6dad4863a2ae42dc23dac56644986400f0a	2199368	zig-bzip2,zig-cairo,zig-fftw,zig-fontconfig,zig-freetype,zig-lcms2,zig-libheif,zig-libjpeg,zig-libpng,zig-libraw,zig-librsvg,zig-libtiff,zig-libwebp,zig-libxml2,zig-openjpeg,zig-pango,zig-xz,zig-zlib,zig-zstd
+pkg	zig-jq	1.8.2	zig_79fa2b3_0	zig-jq-1.8.2-zig_79fa2b3_0.conda	c18e7014027a0113453dcd0b18f12b7f22150f5afa4ac4561d9fde915b1cd147	201580	zig-oniguruma
+pkg	zig-lapack	0.3.34	zig_69262bf_0	zig-lapack-0.3.34-zig_69262bf_0.conda	8aa9721c30199f53cea4edd879dfe7b0f0fe44716a552d1f5243ebb5bbec95a9	10908482	-
+pkg	zig-lcms2	2.20	zig_b53a9ce_0	zig-lcms2-2.20-zig_b53a9ce_0.conda	d9b76481cd2173bbac25814c99f7a406a58b327c290a9c30418fea196d232d9a	246895	-
+pkg	zig-libaec	1.1.8	zig_9f2251f_0	zig-libaec-1.1.8-zig_9f2251f_0.conda	6ebeeaea454b4d332959f4c92e99ca20fd9cd4a67610b4f84e4a7993f2af82d6	42180	-
+pkg	zig-libarchive	3.8.12	zig_05b010f_0	zig-libarchive-3.8.12-zig_05b010f_0.conda	4b42802257797f7b71dcb5c3e0d0fc2a92e91683f5765d49e3f3df8166f39929	499646	zig-bzip2,zig-libiconv,zig-libxml2,zig-lz4,zig-openssl,zig-xz,zig-zlib,zig-zstd
+pkg	zig-libassuan	3.0.2	zig_d227c68_2	zig-libassuan-3.0.2-zig_d227c68_2.conda	d0a277e6e1db80b2e00b401d0cbe6b788a36a080df596f041580499edd78ae01	85380	zig-libgpg-error
+pkg	zig-libcurl	8.24.0	zig_8c92f5c_0	zig-libcurl-8.24.0-zig_8c92f5c_0.conda	ca071dc33354638b2a332215f4107795048de3d8964080b144450dd5cd5d894f	610352	zig-brotli,zig-libiconv,zig-libidn2,zig-libpsl,zig-libssh2,zig-libunistring,zig-nghttp2,zig-openssl,zig-zlib,zig-zstd
+pkg	zig-libde265	1.1.3	zig_9c7eca4_0	zig-libde265-1.1.3-zig_9c7eca4_0.conda	1baea78840dc5ff0f67f0136178f83dd8da42a0fcf52eed1765849a25a1464dd	318322	-
+pkg	zig-libdeflate	1.27	zig_ee40df6_0	zig-libdeflate-1.27-zig_ee40df6_0.conda	aec94d2f1802f5c1b085ea2a5429dce38e1afba83796a3ebfef872b5b0a9e36d	85215	-
+pkg	zig-libffi	3.8.3	zig_fa8f1a2_2	zig-libffi-3.8.3-zig_fa8f1a2_2.conda	9c3f51c7265fbc79d38a6ac458d4a6149646bb85b63a31c7c47e4152f08ffcd6	56906	-
+pkg	zig-libgcrypt	1.12.5	zig_6df9bd3_2	zig-libgcrypt-1.12.5-zig_6df9bd3_2.conda	b6784ee65d08b664966716f85fbffe23fc93d42597b203a2a4e9125b40081d55	813874	zig-libgpg-error
+pkg	zig-libgifski	1.32.0	zig_6529283_1	zig-libgifski-1.32.0-zig_6529283_1.conda	dba1bbcdac5ebe1f6a5917053da5cfdbcb733a119fbcd01826178ed3191f03cb	1484892	-
+pkg	zig-libgit2	1.9.8	zig_767b67a_0	zig-libgit2-1.9.8-zig_767b67a_0.conda	769a76d65f0e1bfce8fb7b2881e17ac1f18455dc4ff892ac5d21c21fb0316dfa	892822	zig-libssh2,zig-openssl,zig-pcre2,zig-zlib
+pkg	zig-libgpg-error	1.62	zig_7ddd321_2	zig-libgpg-error-1.62-zig_7ddd321_2.conda	1878be698507178730df626b8d57fa6e8e805df8cc6341044a5ee62ea3f05e12	146427	-
+pkg	zig-libheif	1.23.7	zig_567c62e_1	zig-libheif-1.23.7-zig_567c62e_1.conda	01b06d623b4fcc6f413297eeb7e25c91409697abb606128632c37f0b091e3bfc	1126362	zig-aom,zig-libde265,zig-x265
+pkg	zig-libiconv	1.18	zig_7833e40_3	zig-libiconv-1.18-zig_7833e40_3.conda	5c536f7557f19855805f39d9d0e0d1d1dfe6cc5fe0665cec5a5709257f0bd182	747452	-
+pkg	zig-libidn2	2.3.8	zig_31c769c_5	zig-libidn2-2.3.8-zig_31c769c_5.conda	7fe248a7a1e5ed9ff39763dff335a961bae01153d891ac5aec0243eec7ea2e2e	143404	zig-libiconv,zig-libunistring
+pkg	zig-libjpeg	9f	zig_4fe8e5f_3	zig-libjpeg-9f-zig_4fe8e5f_3.conda	5f8c527441c5c37cc30681f17c958af4cc60db18cba3fa38c60cd15190fcf0be	187567	-
+pkg	zig-libltdl	2.6.2	zig_a358adc_2	zig-libltdl-2.6.2-zig_a358adc_2.conda	7d1cc46fe7ef1afef85fd4ecf044ea8df63b7f146a3cdabce53a3d46060adbcf	58637	-
+pkg	zig-libpng	1.6.59	zig_0f44ad3_0	zig-libpng-1.6.59-zig_0f44ad3_0.conda	cb8018d7535a65a9a5f03c029328622a1f1fa728a9e29313dbb991af0046a3b3	190984	zig-zlib
+pkg	zig-libpq	16.16	zig_62884bf_0	zig-libpq-16.16-zig_62884bf_0.conda	5916ad44c013d1836e0e792ee8587a9301118bc9559af36a5b7548ba07550ed8	288743	zig-openssl
+pkg	zig-libpsl	0.23.3	zig_5dad34f_0	zig-libpsl-0.23.3-zig_5dad34f_0.conda	20d405a4bd31f364e10cde362d83990f5b3ff9ce94f7950258350f985395161d	83102	zig-libiconv,zig-libidn2,zig-libunistring
+pkg	zig-libraw	0.22.3	zig_0601551_1	zig-libraw-0.22.3-zig_0601551_1.conda	837359ed0fd9b1080f2f77e4432fcd74e051c10abe0673276883e0bc0c9796d4	539539	zig-lcms2,zig-libjpeg,zig-zlib
+pkg	zig-librsvg	2.63.5	zig_fc0a7a6_0	zig-librsvg-2.63.5-zig_fc0a7a6_0.conda	6660becb5361732e3aba93befcf39244cf9c2a5c3514ccf5a82f377eaa5732ca	8724660	zig-cairo,zig-fontconfig,zig-freetype,zig-glib,zig-harfbuzz,zig-libxml2,zig-pango
+pkg	zig-libsodium	1.0.21	zig_2e11108_3	zig-libsodium-1.0.21-zig_2e11108_3.conda	cb4793a59de5193a8906b6746f22f20c5774fe62bf86766bdcf85e2ce3b2dbf2	281074	-
+pkg	zig-libssh	0.11.5	zig_9b3fcad_0	zig-libssh-0.11.5-zig_9b3fcad_0.conda	846210cca5062afdecee2c361367b8f9983a667e175331b88ae803c7d999da15	278326	zig-openssl,zig-zlib
+pkg	zig-libssh2	1.11.1	zig_5c18fbc_4	zig-libssh2-1.11.1-zig_5c18fbc_4.conda	2c134ab61a9626da9f32699fb5f06ff672105e95b829d045e4eec25357d02c2a	166599	zig-openssl,zig-zlib
+pkg	zig-libtiff	4.7.2	zig_e025dff_0	zig-libtiff-4.7.2-zig_e025dff_0.conda	0149690a0d87e305536049a32ed7220abb4755096cf2460a9d3daa815b9e7edb	279793	zig-libdeflate,zig-libjpeg,zig-libwebp,zig-xz,zig-zlib,zig-zstd
+pkg	zig-libunistring	1.4.1	zig_2489c87_4	zig-libunistring-1.4.1-zig_2489c87_4.conda	0c21aebd181367615fa8a17ac07d6a737909563557395ea43506db3ae446fa10	713971	zig-libiconv
+pkg	zig-libuv	1.53.0	zig_91b39c4_2	zig-libuv-1.53.0-zig_91b39c4_2.conda	8c6ab0efd0d4732aff1aebbc6107be194015a34cfbf1251e2d44176b2652fa99	151186	-
+pkg	zig-libwebp	1.6.0	zig_265ba47_3	zig-libwebp-1.6.0-zig_265ba47_3.conda	019511817c5f266459fd2c43c62c2ef93e1584230d8edb38d8763f7e97a88bb4	390575	-
+pkg	zig-libxml2	2.15.4	zig_837473b_0	zig-libxml2-2.15.4-zig_837473b_0.conda	88c15b593a5da325c9b98ed1ce34d8671b92fbc1bea4e849dc93d2068f3bd830	684536	zig-libiconv,zig-zlib
+pkg	zig-libxslt	1.1.45	zig_a4aaf0e_0	zig-libxslt-1.1.45-zig_a4aaf0e_0.conda	9398acd3c61a5ecd7ec9c9b1f0e3e696c4ca66c53ec438043f744a63c5592dfa	188848	zig-libxml2
+pkg	zig-libzmq	4.3.5	zig_20a792c_3	zig-libzmq-4.3.5-zig_20a792c_3.conda	7ba76fffde9684522ef35b445af8d0c5810d7e53515493760a26d3bc348a153c	359737	zig-libsodium
+pkg	zig-lz4	1.10.0	zig_0cce1a1_3	zig-lz4-1.10.0-zig_0cce1a1_3.conda	4ff600465811d145063aee641d854d87a5ab24082aa35f8e04bddbdc61d5659a	132237	-
+pkg	zig-mariadb-connector-c	3.4.12	zig_82a5f85_0	zig-mariadb-connector-c-3.4.12-zig_82a5f85_0.conda	df53bfa762a9c6f25d82dc542884f22bf462a3533c8a4a810a17c83aabbce33f	289695	zig-openssl,zig-zlib
+pkg	zig-mimalloc	3.4.1	zig_39db6d8_3	zig-mimalloc-3.4.1-zig_39db6d8_3.conda	69383bb324dd4ca41df87078f658390bf1f8e0a16232237014587b672914e79a	130574	-
+pkg	zig-mpfr	4.2.2	zig_af5c0c8_3	zig-mpfr-4.2.2-zig_af5c0c8_3.conda	1cd403176ed6c39a6389adabeab7e612ed53652216b4e34fc462cbf092412e61	319379	zig-gmp
+pkg	zig-ncurses	6.6	zig_2643d3b_5	zig-ncurses-6.6-zig_2643d3b_5.conda	c210b46326b7edca4cfac2ec22b64ae4b9518a679fbca3e952eb1a0bee8c75f4	408853	-
+pkg	zig-netcdf	4.10.1	zig_23bc68a_0	zig-netcdf-4.10.1-zig_23bc68a_0.conda	2e6c9262cafc7112be2acb97d033968bebaae19df36ae9170c3402c9bb9f6b1a	634612	zig-hdf4,zig-hdf5,zig-libaec,zig-libcurl,zig-libjpeg,zig-libxml2,zig-zlib
+pkg	zig-nghttp2	1.68.1	zig_c4e862d_0	zig-nghttp2-1.68.1-zig_c4e862d_0.conda	a9bb10db888134a17de02ed89c1455fa6fc1f025eb65b47dd400aab8b30832fb	136230	-
+pkg	zig-nlopt	2.10.0	zig_982045a_4	zig-nlopt-2.10.0-zig_982045a_4.conda	d5a181664b964dee149b6bba06a3d85576de676f01a773087433d7dcf8201fde	324772	-
+pkg	zig-onetbb	2022.2.0	zig_bca0935_6	zig-onetbb-2022.2.0-zig_bca0935_6.conda	0a2adbcb6b4a0268eae84d6b5f7a9124f8b0a28cd2b796270ba54aaf08e16e8c	539568	-
+pkg	zig-oniguruma	6.9.8	zig_c6764ac_4	zig-oniguruma-6.9.8-zig_c6764ac_4.conda	bfe4982649d456b4386d0b8f177f771889c9de67bc0de4543a7461b240e6508b	222827	-
+pkg	zig-openblas	0.3.34	zig_69262bf_2	zig-openblas-0.3.34-zig_69262bf_2.conda	4c08be6299bede4004fd1525a099db055baf497e43bda8c0ef43aab82ffdd1b7	4377611	-
+pkg	zig-openjpeg	2.5.4	zig_3237372_3	zig-openjpeg-2.5.4-zig_3237372_3.conda	f8fee0b2d7e02502b345c4cd0702ed6d81920a48873714520928e9e3e17c2b2d	225268	-
+pkg	zig-openssl	3.6.5	zig_2133534_0	zig-openssl-3.6.5-zig_2133534_0.conda	26b91d93775c1b18461bbcd74c3dc16e86114b90ec7ec0911599736efd7056e9	3140089	zig-zlib
+pkg	zig-pango	1.58.3	zig_50b9228_3	zig-pango-1.58.3-zig_50b9228_3.conda	73f210e3d3707404355a85288c0a40e9dac65dc7e2a1a20ef895817ba8dc325b	369132	zig-cairo,zig-fontconfig,zig-freetype,zig-fribidi,zig-glib,zig-harfbuzz
+pkg	zig-pcre2	10.50	zig_c370bb9_0	zig-pcre2-10.50-zig_c370bb9_0.conda	23896dba1fa32c845dcc721b4cf8ab8bd9d0278b28f1212ccca2858e39b14df0	623936	-
+pkg	zig-pixman	0.46.4	zig_d94fa59_3	zig-pixman-0.46.4-zig_d94fa59_3.conda	4c6683ebcc7b7c570fac6f29199e2bb8114f462955c2618196c41d76c5c4cd3c	332956	-
+pkg	zig-poppler	26.12.0	zig_152f181_0	zig-poppler-26.12.0-zig_152f181_0.conda	9f01e021a7bba9b90658d8ed4284b8f840c9da4605035cf845beb0f694c6431b	6239463	zig-fontconfig,zig-freetype,zig-lcms2,zig-libiconv,zig-libjpeg,zig-libpng,zig-libtiff,zig-openjpeg,zig-zlib
+pkg	zig-poppler-data	0.4.12	zig_c9ce574_5	zig-poppler-data-0.4.12-zig_c9ce574_5.conda	35a9fb521817a14b7f08b27a8ca830c559a6bdfa46d531b9548445966cd0c584	2022073	-
+pkg	zig-proj	9.9.1	zig_5dbcaf2_0	zig-proj-9.9.1-zig_5dbcaf2_0.conda	ae02bf42ad8681c30f8310be5dfec1851820318f6472c0aff66a57a67f0410d8	4924570	zig-sqlite
+pkg	zig-protobuf	29.5	zig_a89f360_5	zig-protobuf-29.5-zig_a89f360_5.conda	bbbd674078bc2c88b18e09611283e9b963b24afb3853addc955e0d33c9e67773	5096701	zig-abseil
+pkg	zig-re2	2024.07.02	zig_f9d9984_4	zig-re2-2024.07.02-zig_f9d9984_4.conda	82e32cc3c6c3b2ddde96ee039053624862f60cb13f473ea6f7446c51e384f3af	243430	zig-abseil
+pkg	zig-readline	8.3	zig_488c9b4_2	zig-readline-8.3-zig_488c9b4_2.conda	b2d26e059dd459f7b260924d92eaa91875a1390bf265f2b89acc7ad849911b79	232777	zig-ncurses
+pkg	zig-simdjson	4.6.11	zig_fb00dc4_0	zig-simdjson-4.6.11-zig_fb00dc4_0.conda	1dc103313d3e951629f2a789757b77d575ea406a9fd9bab25379e45a4193b88f	335054	-
+pkg	zig-snappy	1.2.2	zig_583c867_3	zig-snappy-1.2.2-zig_583c867_3.conda	546fa30c9e1cf8521181ca7850320cfd2cf663f340c758b414479a7beeababda	49773	-
+pkg	zig-sqlite	3.54.1	zig_2930a74_0	zig-sqlite-3.54.1-zig_2930a74_0.conda	cdb566111ca0df0e14b3c99496f38f4c83e0fe5592040f67c835b839e160f03f	822802	-
+pkg	zig-thrift	0.24.0	zig_20248fc_3	zig-thrift-0.24.0-zig_20248fc_3.conda	82f6dc2f48d5b39b5a6a2a3363d7448403a90f63802b8821520485a5feef8c1b	351853	-
+pkg	zig-udunits2	2.2.28	zig_0582c49_4	zig-udunits2-2.2.28-zig_0582c49_4.conda	0eab947b59616a0ca08e70c041790a317e839afeebc04d27cf9555f19ca73de8	106790	zig-expat
+pkg	zig-uriparser	1.0.3	zig_0ef4793_0	zig-uriparser-1.0.3-zig_0ef4793_0.conda	5caa5624c69639b47c8c9d724f996deaf85711e015cabd97cd1f5c3208ff7e34	93737	-
+pkg	zig-utf8proc	2.10.0	zig_0a147cf_3	zig-utf8proc-2.10.0-zig_0a147cf_3.conda	7042e14fa3cf95afc4c538cb53278b6588dcbfe2d307c466dc933b3fede6ea22	96753	-
+pkg	zig-x265	4.2	zig_98381c2_1	zig-x265-4.2-zig_98381c2_1.conda	3bed33ed3ecf4ab43ac20f66527bec5aaa5c0bf86c3e703e4ba26d6e88e27724	2548408	-
+pkg	zig-xz	5.8.5	zig_3d41cb9_0	zig-xz-5.8.5-zig_3d41cb9_0.conda	97973b8b4c5d248f62e2c01faf62424a7cade769c7460a6bc2ac4ea1c387be2f	232390	-
+pkg	zig-zlib	1.4	zig_8b89d78_0	zig-zlib-1.4-zig_8b89d78_0.conda	fd35402ef6d4120f788a89a9e46fe2b4706648b1f44062329bd8f52506a968e5	107314	-
+pkg	zig-zstd	1.6.0	zig_88d95f9_0	zig-zstd-1.6.0-zig_88d95f9_0.conda	ad391c8ac10aa86c0dad97da670d0e58ddcbe0ea26617e87f2230aabb1d4e7a5	374947	-
+pc	ImageMagick	zig-imagemagick
+pc	ImageMagick++	zig-imagemagick
+pc	ImageMagick++-6.Q16	zig-imagemagick
+pc	ImageMagick-6.Q16	zig-imagemagick
+pc	Magick++	zig-imagemagick
+pc	Magick++-6.Q16	zig-imagemagick
+pc	MagickCore	zig-imagemagick
+pc	MagickCore-6.Q16	zig-imagemagick
+pc	MagickWand	zig-imagemagick
+pc	MagickWand-6.Q16	zig-imagemagick
+pc	Wand	zig-imagemagick
+pc	Wand-6.Q16	zig-imagemagick
+pc	absl_absl_check	zig-abseil
+pc	absl_absl_log	zig-abseil
+pc	absl_absl_vlog_is_on	zig-abseil
+pc	absl_algorithm	zig-abseil
+pc	absl_algorithm_container	zig-abseil
+pc	absl_any	zig-abseil
+pc	absl_any_invocable	zig-abseil
+pc	absl_atomic_hook	zig-abseil
+pc	absl_bad_any_cast	zig-abseil
+pc	absl_bad_any_cast_impl	zig-abseil
+pc	absl_bad_optional_access	zig-abseil
+pc	absl_bad_variant_access	zig-abseil
+pc	absl_base	zig-abseil
+pc	absl_base_internal	zig-abseil
+pc	absl_bind_front	zig-abseil
+pc	absl_bits	zig-abseil
+pc	absl_bounded_utf8_length_sequence	zig-abseil
+pc	absl_btree	zig-abseil
+pc	absl_charset	zig-abseil
+pc	absl_check	zig-abseil
+pc	absl_city	zig-abseil
+pc	absl_civil_time	zig-abseil
+pc	absl_cleanup	zig-abseil
+pc	absl_cleanup_internal	zig-abseil
+pc	absl_common_policy_traits	zig-abseil
+pc	absl_compare	zig-abseil
+pc	absl_compressed_tuple	zig-abseil
+pc	absl_config	zig-abseil
+pc	absl_container_common	zig-abseil
+pc	absl_container_memory	zig-abseil
+pc	absl_cord	zig-abseil
+pc	absl_cord_internal	zig-abseil
+pc	absl_cordz_functions	zig-abseil
+pc	absl_cordz_handle	zig-abseil
+pc	absl_cordz_info	zig-abseil
+pc	absl_cordz_sample_token	zig-abseil
+pc	absl_cordz_statistics	zig-abseil
+pc	absl_cordz_update_scope	zig-abseil
+pc	absl_cordz_update_tracker	zig-abseil
+pc	absl_core_headers	zig-abseil
+pc	absl_crc32c	zig-abseil
+pc	absl_crc_cord_state	zig-abseil
+pc	absl_crc_cpu_detect	zig-abseil
+pc	absl_crc_internal	zig-abseil
+pc	absl_debugging	zig-abseil
+pc	absl_debugging_internal	zig-abseil
+pc	absl_decode_rust_punycode	zig-abseil
+pc	absl_demangle_internal	zig-abseil
+pc	absl_demangle_rust	zig-abseil
+pc	absl_die_if_null	zig-abseil
+pc	absl_dynamic_annotations	zig-abseil
+pc	absl_endian	zig-abseil
+pc	absl_errno_saver	zig-abseil
+pc	absl_examine_stack	zig-abseil
+pc	absl_exponential_biased	zig-abseil
+pc	absl_failure_signal_handler	zig-abseil
+pc	absl_fast_type_id	zig-abseil
+pc	absl_fixed_array	zig-abseil
+pc	absl_flags	zig-abseil
+pc	absl_flags_commandlineflag	zig-abseil
+pc	absl_flags_commandlineflag_internal	zig-abseil
+pc	absl_flags_config	zig-abseil
+pc	absl_flags_internal	zig-abseil
+pc	absl_flags_marshalling	zig-abseil
+pc	absl_flags_parse	zig-abseil
+pc	absl_flags_path_util	zig-abseil
+pc	absl_flags_private_handle_accessor	zig-abseil
+pc	absl_flags_program_name	zig-abseil
+pc	absl_flags_reflection	zig-abseil
+pc	absl_flags_usage	zig-abseil
+pc	absl_flags_usage_internal	zig-abseil
+pc	absl_flat_hash_map	zig-abseil
+pc	absl_flat_hash_set	zig-abseil
+pc	absl_function_ref	zig-abseil
+pc	absl_graphcycles_internal	zig-abseil
+pc	absl_has_ostream_operator	zig-abseil
+pc	absl_hash	zig-abseil
+pc	absl_hash_container_defaults	zig-abseil
+pc	absl_hash_function_defaults	zig-abseil
+pc	absl_hash_policy_traits	zig-abseil
+pc	absl_hashtable_debug	zig-abseil
+pc	absl_hashtable_debug_hooks	zig-abseil
+pc	absl_hashtablez_sampler	zig-abseil
+pc	absl_if_constexpr	zig-abseil
+pc	absl_inlined_vector	zig-abseil
+pc	absl_inlined_vector_internal	zig-abseil
+pc	absl_int128	zig-abseil
+pc	absl_kernel_timeout_internal	zig-abseil
+pc	absl_layout	zig-abseil
+pc	absl_leak_check	zig-abseil
+pc	absl_log	zig-abseil
+pc	absl_log_entry	zig-abseil
+pc	absl_log_flags	zig-abseil
+pc	absl_log_globals	zig-abseil
+pc	absl_log_initialize	zig-abseil
+pc	absl_log_internal_append_truncated	zig-abseil
+pc	absl_log_internal_check_impl	zig-abseil
+pc	absl_log_internal_check_op	zig-abseil
+pc	absl_log_internal_conditions	zig-abseil
+pc	absl_log_internal_config	zig-abseil
+pc	absl_log_internal_flags	zig-abseil
+pc	absl_log_internal_fnmatch	zig-abseil
+pc	absl_log_internal_format	zig-abseil
+pc	absl_log_internal_globals	zig-abseil
+pc	absl_log_internal_log_impl	zig-abseil
+pc	absl_log_internal_log_sink_set	zig-abseil
+pc	absl_log_internal_message	zig-abseil
+pc	absl_log_internal_nullguard	zig-abseil
+pc	absl_log_internal_nullstream	zig-abseil
+pc	absl_log_internal_proto	zig-abseil
+pc	absl_log_internal_strip	zig-abseil
+pc	absl_log_internal_structured	zig-abseil
+pc	absl_log_internal_structured_proto	zig-abseil
+pc	absl_log_internal_voidify	zig-abseil
+pc	absl_log_severity	zig-abseil
+pc	absl_log_sink	zig-abseil
+pc	absl_log_sink_registry	zig-abseil
+pc	absl_log_streamer	zig-abseil
+pc	absl_log_structured	zig-abseil
+pc	absl_low_level_hash	zig-abseil
+pc	absl_malloc_internal	zig-abseil
+pc	absl_memory	zig-abseil
+pc	absl_meta	zig-abseil
+pc	absl_no_destructor	zig-abseil
+pc	absl_node_hash_map	zig-abseil
+pc	absl_node_hash_set	zig-abseil
+pc	absl_node_slot_policy	zig-abseil
+pc	absl_non_temporal_arm_intrinsics	zig-abseil
+pc	absl_non_temporal_memcpy	zig-abseil
+pc	absl_nullability	zig-abseil
+pc	absl_numeric	zig-abseil
+pc	absl_numeric_representation	zig-abseil
+pc	absl_optional	zig-abseil
+pc	absl_overload	zig-abseil
+pc	absl_periodic_sampler	zig-abseil
+pc	absl_poison	zig-abseil
+pc	absl_prefetch	zig-abseil
+pc	absl_pretty_function	zig-abseil
+pc	absl_random_bit_gen_ref	zig-abseil
+pc	absl_random_distributions	zig-abseil
+pc	absl_random_internal_distribution_caller	zig-abseil
+pc	absl_random_internal_distribution_test_util	zig-abseil
+pc	absl_random_internal_fast_uniform_bits	zig-abseil
+pc	absl_random_internal_fastmath	zig-abseil
+pc	absl_random_internal_generate_real	zig-abseil
+pc	absl_random_internal_iostream_state_saver	zig-abseil
+pc	absl_random_internal_mock_helpers	zig-abseil
+pc	absl_random_internal_nonsecure_base	zig-abseil
+pc	absl_random_internal_pcg_engine	zig-abseil
+pc	absl_random_internal_platform	zig-abseil
+pc	absl_random_internal_pool_urbg	zig-abseil
+pc	absl_random_internal_randen	zig-abseil
+pc	absl_random_internal_randen_engine	zig-abseil
+pc	absl_random_internal_randen_hwaes	zig-abseil
+pc	absl_random_internal_randen_hwaes_impl	zig-abseil
+pc	absl_random_internal_randen_slow	zig-abseil
+pc	absl_random_internal_salted_seed_seq	zig-abseil
+pc	absl_random_internal_seed_material	zig-abseil
+pc	absl_random_internal_traits	zig-abseil
+pc	absl_random_internal_uniform_helper	zig-abseil
+pc	absl_random_internal_wide_multiply	zig-abseil
+pc	absl_random_random	zig-abseil
+pc	absl_random_seed_gen_exception	zig-abseil
+pc	absl_random_seed_sequences	zig-abseil
+pc	absl_raw_hash_map	zig-abseil
+pc	absl_raw_hash_set	zig-abseil
+pc	absl_raw_logging_internal	zig-abseil
+pc	absl_sample_recorder	zig-abseil
+pc	absl_scoped_set_env	zig-abseil
+pc	absl_span	zig-abseil
+pc	absl_spinlock_wait	zig-abseil
+pc	absl_stacktrace	zig-abseil
+pc	absl_status	zig-abseil
+pc	absl_statusor	zig-abseil
+pc	absl_str_format	zig-abseil
+pc	absl_str_format_internal	zig-abseil
+pc	absl_strerror	zig-abseil
+pc	absl_string_view	zig-abseil
+pc	absl_strings	zig-abseil
+pc	absl_strings_internal	zig-abseil
+pc	absl_symbolize	zig-abseil
+pc	absl_synchronization	zig-abseil
+pc	absl_throw_delegate	zig-abseil
+pc	absl_time	zig-abseil
+pc	absl_time_zone	zig-abseil
+pc	absl_tracing_internal	zig-abseil
+pc	absl_type_traits	zig-abseil
+pc	absl_utf8_for_code_point	zig-abseil
+pc	absl_utility	zig-abseil
+pc	absl_variant	zig-abseil
+pc	absl_vlog_config_internal	zig-abseil
+pc	absl_vlog_is_on	zig-abseil
+pc	aom	zig-aom
+pc	arrow	zig-arrow
+pc	arrow-acero	zig-arrow
+pc	arrow-compute	zig-arrow
+pc	arrow-csv	zig-arrow
+pc	arrow-dataset	zig-arrow
+pc	arrow-filesystem	zig-arrow
+pc	arrow-json	zig-arrow
+pc	blas	zig-lapack
+pc	bzip2	zig-bzip2
+pc	cairo	zig-cairo
+pc	cairo-fc	zig-cairo
+pc	cairo-ft	zig-cairo
+pc	cairo-gobject	zig-cairo
+pc	cairo-pdf	zig-cairo
+pc	cairo-png	zig-cairo
+pc	cairo-ps	zig-cairo
+pc	cairo-script	zig-cairo
+pc	cairo-script-interpreter	zig-cairo
+pc	cairo-svg	zig-cairo
+pc	cairo-tee	zig-cairo
+pc	df	zig-hdf4
+pc	expat	zig-expat
+pc	fftw3	zig-fftw
+pc	fftw3f	zig-fftw
+pc	fftw3l	zig-fftw
+pc	fontconfig	zig-fontconfig
+pc	formw	zig-ncurses
+pc	freetype2	zig-freetype
+pc	fribidi	zig-fribidi
+pc	gdal	zig-gdal
+pc	geos	zig-geos
+pc	gifski	zig-libgifski
+pc	gio-2.0	zig-glib
+pc	gio-unix-2.0	zig-glib
+pc	girepository-2.0	zig-glib
+pc	glib-2.0	zig-glib
+pc	glpk	zig-glpk
+pc	gmodule-2.0	zig-glib
+pc	gmodule-export-2.0	zig-glib
+pc	gmodule-no-export-2.0	zig-glib
+pc	gmp	zig-gmp
+pc	gmpxx	zig-gmp
+pc	gobject-2.0	zig-glib
+pc	gpg-error	zig-libgpg-error
+pc	gpgme	zig-gpgme
+pc	gpr	zig-grpc
+pc	grpc	zig-grpc
+pc	grpc++	zig-grpc
+pc	grpc++_unsecure	zig-grpc
+pc	grpc_unsecure	zig-grpc
+pc	gsl	zig-gsl
+pc	gthread-2.0	zig-glib
+pc	harfbuzz	zig-harfbuzz
+pc	harfbuzz-subset	zig-harfbuzz
+pc	hdf5	zig-hdf5
+pc	hdf5_hl	zig-hdf5
+pc	hiredis	zig-hiredis
+pc	hiredis_ssl	zig-hiredis
+pc	history	zig-readline
+pc	iconv	zig-libiconv
+pc	icu-coll	zig-icu
+pc	icu-i18n	zig-icu
+pc	icu-io	zig-icu
+pc	icu-uc	zig-icu
+pc	jq	zig-jq
+pc	lapack	zig-lapack
+pc	lcms2	zig-lcms2
+pc	libaec	zig-libaec
+pc	libarchive	zig-libarchive
+pc	libassuan	zig-libassuan
+pc	libbrotlicommon	zig-brotli
+pc	libbrotlidec	zig-brotli
+pc	libbrotlienc	zig-brotli
+pc	libcares	zig-c-ares
+pc	libcrypto	zig-openssl
+pc	libcurl	zig-libcurl
+pc	libde265	zig-libde265
+pc	libdeflate	zig-libdeflate
+pc	libexslt	zig-libxslt
+pc	libffi	zig-libffi
+pc	libgcrypt	zig-libgcrypt
+pc	libgit2	zig-libgit2
+pc	libheif	zig-libheif
+pc	libidn2	zig-libidn2
+pc	libjpeg	zig-libjpeg
+pc	libjq	zig-jq
+pc	libltdl	zig-libltdl
+pc	liblz4	zig-lz4
+pc	liblzma	zig-xz
+pc	libmariadb	zig-mariadb-connector-c
+pc	libmariadbclient	zig-mariadb-connector-c
+pc	libnghttp2	zig-nghttp2
+pc	libopenjp2	zig-openjpeg
+pc	libpcre2-16	zig-pcre2
+pc	libpcre2-32	zig-pcre2
+pc	libpcre2-8	zig-pcre2
+pc	libpcre2-posix	zig-pcre2
+pc	libpng	zig-libpng
+pc	libpng16	zig-libpng
+pc	libpq	zig-libpq
+pc	libpsl	zig-libpsl
+pc	libraw	zig-libraw
+pc	libraw_r	zig-libraw
+pc	librsvg-2.0	zig-librsvg
+pc	libsharpyuv	zig-libwebp
+pc	libsodium	zig-libsodium
+pc	libssh	zig-libssh
+pc	libssh2	zig-libssh2
+pc	libssl	zig-openssl
+pc	libtiff-4	zig-libtiff
+pc	libtiffxx	zig-libtiff
+pc	libunistring	zig-libunistring
+pc	liburiparser	zig-uriparser
+pc	libutf8proc	zig-utf8proc
+pc	libuv	zig-libuv
+pc	libuv-static	zig-libuv
+pc	libwebp	zig-libwebp
+pc	libwebpdecoder	zig-libwebp
+pc	libwebpdemux	zig-libwebp
+pc	libwebpmux	zig-libwebp
+pc	libxml-2.0	zig-libxml2
+pc	libxslt	zig-libxslt
+pc	libzmq	zig-libzmq
+pc	libzstd	zig-zstd
+pc	menuw	zig-ncurses
+pc	mfhdf	zig-hdf4
+pc	mimalloc	zig-mimalloc
+pc	mpfr	zig-mpfr
+pc	ncursesw	zig-ncurses
+pc	netcdf	zig-netcdf
+pc	nlopt	zig-nlopt
+pc	oniguruma	zig-oniguruma
+pc	openblas	zig-openblas
+pc	openblas_zig	zig-openblas
+pc	openssl	zig-openssl
+pc	panelw	zig-ncurses
+pc	pango	zig-pango
+pc	pangocairo	zig-pango
+pc	pangofc	zig-pango
+pc	pangoft2	zig-pango
+pc	pangoot	zig-pango
+pc	parquet	zig-arrow
+pc	pixman-1	zig-pixman
+pc	poppler	zig-poppler
+pc	poppler-cpp	zig-poppler
+pc	poppler-data	zig-poppler-data
+pc	proj	zig-proj
+pc	protobuf	zig-protobuf
+pc	protobuf-lite	zig-protobuf
+pc	re2	zig-re2
+pc	readline	zig-readline
+pc	simdjson	zig-simdjson
+pc	snappy	zig-snappy
+pc	sqlite3	zig-sqlite
+pc	szip	zig-libaec
+pc	tbb	zig-onetbb
+pc	thrift	zig-thrift
+pc	udunits2	zig-udunits2
+pc	upb	zig-protobuf
+pc	utf8_range	zig-protobuf
+pc	x265	zig-x265
+pc	zlib	zig-zlib
+lib	libMagick++-6.Q16.a	zig-imagemagick
+lib	libMagickCore-6.Q16.a	zig-imagemagick
+lib	libMagickWand-6.Q16.a	zig-imagemagick
+lib	libabsl_bad_any_cast_impl.a	zig-abseil
+lib	libabsl_bad_optional_access.a	zig-abseil
+lib	libabsl_bad_variant_access.a	zig-abseil
+lib	libabsl_base.a	zig-abseil
+lib	libabsl_city.a	zig-abseil
+lib	libabsl_civil_time.a	zig-abseil
+lib	libabsl_cord.a	zig-abseil
+lib	libabsl_cord_internal.a	zig-abseil
+lib	libabsl_cordz_functions.a	zig-abseil
+lib	libabsl_cordz_handle.a	zig-abseil
+lib	libabsl_cordz_info.a	zig-abseil
+lib	libabsl_cordz_sample_token.a	zig-abseil
+lib	libabsl_crc32c.a	zig-abseil
+lib	libabsl_crc_cord_state.a	zig-abseil
+lib	libabsl_crc_cpu_detect.a	zig-abseil
+lib	libabsl_crc_internal.a	zig-abseil
+lib	libabsl_debugging_internal.a	zig-abseil
+lib	libabsl_decode_rust_punycode.a	zig-abseil
+lib	libabsl_demangle_internal.a	zig-abseil
+lib	libabsl_demangle_rust.a	zig-abseil
+lib	libabsl_die_if_null.a	zig-abseil
+lib	libabsl_examine_stack.a	zig-abseil
+lib	libabsl_exponential_biased.a	zig-abseil
+lib	libabsl_failure_signal_handler.a	zig-abseil
+lib	libabsl_flags_commandlineflag.a	zig-abseil
+lib	libabsl_flags_commandlineflag_internal.a	zig-abseil
+lib	libabsl_flags_config.a	zig-abseil
+lib	libabsl_flags_internal.a	zig-abseil
+lib	libabsl_flags_marshalling.a	zig-abseil
+lib	libabsl_flags_parse.a	zig-abseil
+lib	libabsl_flags_private_handle_accessor.a	zig-abseil
+lib	libabsl_flags_program_name.a	zig-abseil
+lib	libabsl_flags_reflection.a	zig-abseil
+lib	libabsl_flags_usage.a	zig-abseil
+lib	libabsl_flags_usage_internal.a	zig-abseil
+lib	libabsl_graphcycles_internal.a	zig-abseil
+lib	libabsl_hash.a	zig-abseil
+lib	libabsl_hashtablez_sampler.a	zig-abseil
+lib	libabsl_int128.a	zig-abseil
+lib	libabsl_kernel_timeout_internal.a	zig-abseil
+lib	libabsl_leak_check.a	zig-abseil
+lib	libabsl_log_entry.a	zig-abseil
+lib	libabsl_log_flags.a	zig-abseil
+lib	libabsl_log_globals.a	zig-abseil
+lib	libabsl_log_initialize.a	zig-abseil
+lib	libabsl_log_internal_check_op.a	zig-abseil
+lib	libabsl_log_internal_conditions.a	zig-abseil
+lib	libabsl_log_internal_fnmatch.a	zig-abseil
+lib	libabsl_log_internal_format.a	zig-abseil
+lib	libabsl_log_internal_globals.a	zig-abseil
+lib	libabsl_log_internal_log_sink_set.a	zig-abseil
+lib	libabsl_log_internal_message.a	zig-abseil
+lib	libabsl_log_internal_nullguard.a	zig-abseil
+lib	libabsl_log_internal_proto.a	zig-abseil
+lib	libabsl_log_internal_structured_proto.a	zig-abseil
+lib	libabsl_log_severity.a	zig-abseil
+lib	libabsl_log_sink.a	zig-abseil
+lib	libabsl_low_level_hash.a	zig-abseil
+lib	libabsl_malloc_internal.a	zig-abseil
+lib	libabsl_periodic_sampler.a	zig-abseil
+lib	libabsl_poison.a	zig-abseil
+lib	libabsl_random_distributions.a	zig-abseil
+lib	libabsl_random_internal_distribution_test_util.a	zig-abseil
+lib	libabsl_random_internal_platform.a	zig-abseil
+lib	libabsl_random_internal_pool_urbg.a	zig-abseil
+lib	libabsl_random_internal_randen.a	zig-abseil
+lib	libabsl_random_internal_randen_hwaes.a	zig-abseil
+lib	libabsl_random_internal_randen_hwaes_impl.a	zig-abseil
+lib	libabsl_random_internal_randen_slow.a	zig-abseil
+lib	libabsl_random_internal_seed_material.a	zig-abseil
+lib	libabsl_random_seed_gen_exception.a	zig-abseil
+lib	libabsl_random_seed_sequences.a	zig-abseil
+lib	libabsl_raw_hash_set.a	zig-abseil
+lib	libabsl_raw_logging_internal.a	zig-abseil
+lib	libabsl_scoped_set_env.a	zig-abseil
+lib	libabsl_spinlock_wait.a	zig-abseil
+lib	libabsl_stacktrace.a	zig-abseil
+lib	libabsl_status.a	zig-abseil
+lib	libabsl_statusor.a	zig-abseil
+lib	libabsl_str_format_internal.a	zig-abseil
+lib	libabsl_strerror.a	zig-abseil
+lib	libabsl_string_view.a	zig-abseil
+lib	libabsl_strings.a	zig-abseil
+lib	libabsl_strings_internal.a	zig-abseil
+lib	libabsl_symbolize.a	zig-abseil
+lib	libabsl_synchronization.a	zig-abseil
+lib	libabsl_throw_delegate.a	zig-abseil
+lib	libabsl_time.a	zig-abseil
+lib	libabsl_time_zone.a	zig-abseil
+lib	libabsl_tracing_internal.a	zig-abseil
+lib	libabsl_utf8_for_code_point.a	zig-abseil
+lib	libabsl_vlog_config_internal.a	zig-abseil
+lib	libaddress_sorting.a	zig-grpc
+lib	libaec.a	zig-libaec
+lib	libaom.a	zig-aom
+lib	libarchive.a	zig-libarchive
+lib	libarrow.a	zig-arrow
+lib	libarrow_acero.a	zig-arrow
+lib	libarrow_compute.a	zig-arrow
+lib	libarrow_dataset.a	zig-arrow
+lib	libassuan.a	zig-libassuan
+lib	libblas.a	zig-lapack
+lib	libbrotlicommon.a	zig-brotli
+lib	libbrotlidec.a	zig-brotli
+lib	libbrotlienc.a	zig-brotli
+lib	libbz2.a	zig-bzip2
+lib	libcairo-gobject.a	zig-cairo
+lib	libcairo-script-interpreter.a	zig-cairo
+lib	libcairo.a	zig-cairo
+lib	libcares.a	zig-c-ares
+lib	libcharset.a	zig-libiconv
+lib	libcrypto.a	zig-openssl
+lib	libcurl.a	zig-libcurl
+lib	libde265.a	zig-libde265
+lib	libdeflate.a	zig-libdeflate
+lib	libdf.a	zig-hdf4
+lib	libexpat.a	zig-expat
+lib	libexslt.a	zig-libxslt
+lib	libffi.a	zig-libffi
+lib	libfftw3.a	zig-fftw
+lib	libfftw3f.a	zig-fftw
+lib	libfftw3l.a	zig-fftw
+lib	libfontconfig.a	zig-fontconfig
+lib	libformw.a	zig-ncurses
+lib	libfreetype.a	zig-freetype
+lib	libfribidi.a	zig-fribidi
+lib	libgcrypt.a	zig-libgcrypt
+lib	libgdal.a	zig-gdal
+lib	libgeos.a	zig-geos
+lib	libgeos_c.a	zig-geos
+lib	libgifski.a	zig-libgifski
+lib	libgio-2.0.a	zig-glib
+lib	libgirepository-2.0.a	zig-glib
+lib	libgit2.a	zig-libgit2
+lib	libglib-2.0.a	zig-glib
+lib	libglpk.a	zig-glpk
+lib	libgmodule-2.0.a	zig-glib
+lib	libgmp.a	zig-gmp
+lib	libgmpxx.a	zig-gmp
+lib	libgobject-2.0.a	zig-glib
+lib	libgpg-error.a	zig-libgpg-error
+lib	libgpgme.a	zig-gpgme
+lib	libgpr.a	zig-grpc
+lib	libgrpc++.a	zig-grpc
+lib	libgrpc++_alts.a	zig-grpc
+lib	libgrpc++_error_details.a	zig-grpc
+lib	libgrpc++_unsecure.a	zig-grpc
+lib	libgrpc.a	zig-grpc
+lib	libgrpc_authorization_provider.a	zig-grpc
+lib	libgrpc_plugin_support.a	zig-grpc
+lib	libgrpc_unsecure.a	zig-grpc
+lib	libgsl.a	zig-gsl
+lib	libgslcblas.a	zig-gsl
+lib	libgthread-2.0.a	zig-glib
+lib	libharfbuzz-subset.a	zig-harfbuzz
+lib	libharfbuzz.a	zig-harfbuzz
+lib	libhdf5.a	zig-hdf5
+lib	libhdf5_hl.a	zig-hdf5
+lib	libheif.a	zig-libheif
+lib	libhiredis.a	zig-hiredis
+lib	libhiredis_ssl.a	zig-hiredis
+lib	libhistory.a	zig-readline
+lib	libiconv.a	zig-libiconv
+lib	libicudata-coll.a	zig-icu
+lib	libicudata.a	zig-icu
+lib	libicui18n.a	zig-icu
+lib	libicuio.a	zig-icu
+lib	libicuuc.a	zig-icu
+lib	libidn2.a	zig-libidn2
+lib	libjpeg.a	zig-libjpeg
+lib	libjq.a	zig-jq
+lib	liblapack.a	zig-lapack
+lib	liblcms2.a	zig-lcms2
+lib	libltdl.a	zig-libltdl
+lib	liblz4.a	zig-lz4
+lib	liblzma.a	zig-xz
+lib	libmariadbclient.a	zig-mariadb-connector-c
+lib	libmenuw.a	zig-ncurses
+lib	libmfhdf.a	zig-hdf4
+lib	libmimalloc.a	zig-mimalloc
+lib	libmpfr.a	zig-mpfr
+lib	libncursesw.a	zig-ncurses
+lib	libnetcdf.a	zig-netcdf
+lib	libnghttp2.a	zig-nghttp2
+lib	libnlopt.a	zig-nlopt
+lib	libonig.a	zig-oniguruma
+lib	libopenblas.a	zig-openblas
+lib	libopenjp2.a	zig-openjpeg
+lib	libpanelw.a	zig-ncurses
+lib	libpango-1.0.a	zig-pango
+lib	libpangocairo-1.0.a	zig-pango
+lib	libpangoft2-1.0.a	zig-pango
+lib	libparquet.a	zig-arrow
+lib	libpcre2-16.a	zig-pcre2
+lib	libpcre2-32.a	zig-pcre2
+lib	libpcre2-8.a	zig-pcre2
+lib	libpcre2-posix.a	zig-pcre2
+lib	libpgcommon.a	zig-libpq
+lib	libpgport.a	zig-libpq
+lib	libpixman-1.a	zig-pixman
+lib	libpng.a	zig-libpng
+lib	libpng16.a	zig-libpng
+lib	libpoppler-cpp.a	zig-poppler
+lib	libpoppler.a	zig-poppler
+lib	libpq.a	zig-libpq
+lib	libproj.a	zig-proj
+lib	libprotobuf-lite.a	zig-protobuf
+lib	libprotobuf.a	zig-protobuf
+lib	libprotoc.a	zig-protobuf
+lib	libpsl.a	zig-libpsl
+lib	libraw.a	zig-libraw
+lib	libraw_r.a	zig-libraw
+lib	libre2.a	zig-re2
+lib	libreadline.a	zig-readline
+lib	librsvg-2.a	zig-librsvg
+lib	libsharpyuv.a	zig-libwebp
+lib	libsimdjson.a	zig-simdjson
+lib	libsnappy.a	zig-snappy
+lib	libsodium.a	zig-libsodium
+lib	libsqlite3.a	zig-sqlite
+lib	libssh.a	zig-libssh
+lib	libssh2.a	zig-libssh2
+lib	libssl.a	zig-openssl
+lib	libsz.a	zig-libaec
+lib	libtbb.a	zig-onetbb
+lib	libtbbmalloc.a	zig-onetbb
+lib	libthrift.a	zig-thrift
+lib	libtiff.a	zig-libtiff
+lib	libtiffxx.a	zig-libtiff
+lib	libudunits2.a	zig-udunits2
+lib	libunistring.a	zig-libunistring
+lib	libupb.a	zig-protobuf
+lib	libupb_base_lib.a	zig-grpc
+lib	libupb_json_lib.a	zig-grpc
+lib	libupb_mem_lib.a	zig-grpc
+lib	libupb_message_lib.a	zig-grpc
+lib	libupb_mini_descriptor_lib.a	zig-grpc
+lib	libupb_textformat_lib.a	zig-grpc
+lib	libupb_wire_lib.a	zig-grpc
+lib	liburiparser.a	zig-uriparser
+lib	libutf8_range.a	zig-protobuf
+lib	libutf8_range_lib.a	zig-grpc
+lib	libutf8_validity.a	zig-protobuf
+lib	libutf8proc.a	zig-utf8proc
+lib	libuv.a	zig-libuv
+lib	libwebp.a	zig-libwebp
+lib	libwebpdecoder.a	zig-libwebp
+lib	libwebpdemux.a	zig-libwebp
+lib	libwebpmux.a	zig-libwebp
+lib	libx265.a	zig-x265
+lib	libxdr.a	zig-hdf4
+lib	libxml2.a	zig-libxml2
+lib	libxslt.a	zig-libxslt
+lib	libz.a	zig-zlib
+lib	libzmq.a	zig-libzmq
+lib	libzstd.a	zig-zstd

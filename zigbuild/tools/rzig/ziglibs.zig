@@ -126,8 +126,10 @@ pub fn closure(ctx: *Ctx, given: Args) !Args {
     while (it.next()) |i| try files.put(a, args[i], {});
     for (args) |x| if (cmdline.flagValue(x, "-l")) |l| try named.put(a, l, {});
     var added: std.ArrayList([]const u8) = .empty;
+    // the .pc files of every zig-libs lib/ the link searches, in its -L
+    // order: an archive of the zig-libs cache (environment.zig item 6)
+    // may require a module R's own zig-libs has (G36)
     var pcs: ?[]const Pc = null;
-    var pcs_dir: []const u8 = "";
     for (args) |x| {
         const name = cmdline.flagValue(x, "-l") orelse continue;
         if (name[0] == ':' or unix_runtimes.has(name)) continue;
@@ -135,14 +137,10 @@ pub fn closure(ctx: *Ctx, given: Args) !Args {
         const f = (try resolvedUnix(ctx, dirs.items, name)) orelse continue;
         if (!mem.endsWith(u8, f, ".a") or !underDir(f, n)) continue;
         const lib_dir = f[0 .. mem.findScalarLast(u8, f, '/') orelse continue];
-        const pc_dir = try ctx.fmt("{s}/pkgconfig", .{lib_dir});
-        if (pcs == null or !mem.eql(u8, pcs_dir, pc_dir)) {
-            pcs = try readPcDir(ctx, pc_dir);
-            pcs_dir = pc_dir;
-        }
-        const owner = pcOwner(pcs.?, name) orelse continue;
+        if (pcs == null) pcs = try readPcDirs(ctx, dirs.items, n);
+        const owner = pcOwnerIn(pcs.?, name, lib_dir) orelse continue;
         const what = try appendClosure(ctx, pcs.?, owner, lib_dir, &named, &files, &added);
-        if (what.len > 0 and ctx.on("RZIG_TRACE")) ctx.warn("note: -l{s} binds {s}: added its closure ({s}/{s}.pc):{s}", .{ name, f, pc_dir, owner.module, what });
+        if (what.len > 0 and ctx.on("RZIG_TRACE")) ctx.warn("note: -l{s} binds {s}: added its closure ({s}/{s}.pc):{s}", .{ name, f, owner.dir, owner.module, what });
     }
     if (added.items.len == 0) return given;
     return mem.concat(a, []const u8, &.{ given, added.items });
@@ -199,14 +197,13 @@ pub fn missingArchives(ctx: *Ctx, given: Args) !Args {
     const n = (try needle(ctx)) orelse return given;
     const a = ctx.arena;
     const args = response_file.expand(ctx, given) catch given;
-    // the zig-libs lib/ the link searches (its -L order), else none
+    // the zig-libs lib/ directories the link searches (its -L order):
+    // R's own environment's, the zig-libs cache's (G36), the extra
+    // environment's; none: nothing to add
     const dirs = try cmdline.libDirs(a, args);
-    var lib_dir: ?[]const u8 = null;
-    for (dirs.items) |d| if (underDir(d, n)) {
-        lib_dir = d;
-        break;
-    };
-    const zl = lib_dir orelse return given;
+    var zls: std.ArrayList([]const u8) = .empty;
+    for (dirs.items) |d| if (underDir(d, n)) try zls.append(a, d);
+    if (zls.items.len == 0) return given;
     var used: std.StringHashMapUnmanaged(void) = .empty;
     var defined: std.StringHashMapUnmanaged(void) = .empty;
     var named: std.StringHashMapUnmanaged(void) = .empty;
@@ -239,8 +236,12 @@ pub fn missingArchives(ctx: *Ctx, given: Args) !Args {
     var pcs: ?[]const Pc = null;
     for (hidden_by_libR) |l| {
         if (named.contains(l)) continue;
+        // the first of those directories with the archive
+        const zl = for (zls.items) |d| {
+            if (ctx.isFile(try ctx.fmt("{s}/lib{s}.a", .{ d, l }))) break d;
+        } else continue;
         const archive = try ctx.fmt("{s}/lib{s}.a", .{ zl, l });
-        if (files.contains(archive) or !ctx.isFile(archive)) continue;
+        if (files.contains(archive)) continue;
         const t = symbolTable(ctx, archive) orelse continue;
         const why = for (try tableNames(ctx, t)) |x| {
             if (used.contains(x) and !defined.contains(x)) break x;
@@ -249,8 +250,8 @@ pub fn missingArchives(ctx: *Ctx, given: Args) !Args {
         try files.put(a, archive, {});
         try added.append(a, archive);
         var what: []const u8 = "";
-        if (pcs == null) pcs = try readPcDir(ctx, try ctx.fmt("{s}/pkgconfig", .{zl}));
-        if (pcOwner(pcs.?, l)) |owner| what = try appendClosure(ctx, pcs.?, owner, zl, &named, &files, &added);
+        if (pcs == null) pcs = try readPcDirs(ctx, zls.items, n);
+        if (pcOwnerIn(pcs.?, l, zl)) |owner| what = try appendClosure(ctx, pcs.?, owner, zl, &named, &files, &added);
         if (ctx.on("RZIG_TRACE")) ctx.warn("note: {s} added: the link's code uses {s}, which nothing on the line defines{s}{s}", .{ archive, why, if (what.len > 0) "; its closure:" else "", what });
     }
     if (added.items.len == 0) return given;
@@ -613,7 +614,18 @@ const Pc = struct {
     module: []const u8,
     libs: []const []const u8,
     requires: []const []const u8,
+    /// the lib/pkgconfig directory it is in
+    dir: []const u8 = "",
 };
+
+/// The .pc files of every zig-libs lib/ of `dirs` (an -L list; `n`:
+/// `needle`), in that order, each directory's in byte order: a module
+/// is the first directory's that has it.
+fn readPcDirs(ctx: *Ctx, dirs: Args, n: []const u8) ![]const Pc {
+    var out: std.ArrayList(Pc) = .empty;
+    for (dirs) |d| if (underDir(d, n)) try out.appendSlice(ctx.arena, try readPcDir(ctx, try ctx.fmt("{s}/pkgconfig", .{d})));
+    return out.items;
+}
 
 /// Every <dir>/*.pc, parsed (`parsePc`); none when the directory is not
 /// there.
@@ -628,7 +640,7 @@ fn readPcDir(ctx: *Ctx, dir_path: []const u8) ![]const Pc {
         const text = Io.Dir.cwd().readFileAlloc(ctx.io, p, ctx.arena, .limited(1 << 20)) catch continue;
         try out.append(ctx.arena, try parsePc(ctx, try ctx.arena.dupe(u8, e.name[0 .. e.name.len - 3]), dir_path, text));
     }
-    // a stable choice among owners (pcOwner): byte order of the names
+    // a stable choice among owners (pcOwnerIn): byte order of the names
     mem.sort(Pc, out.items, {}, struct {
         fn lt(_: void, x: Pc, y: Pc) bool {
             return mem.lessThan(u8, x.module, y.module);
@@ -682,7 +694,7 @@ fn parsePc(ctx: *Ctx, module: []const u8, pc_dir: []const u8, text: []const u8) 
             }
         }
     }
-    return .{ .module = module, .libs = libs.items, .requires = requires.items };
+    return .{ .module = module, .libs = libs.items, .requires = requires.items, .dir = pc_dir };
 }
 
 fn expandPc(ctx: *Ctx, vars: *std.StringHashMapUnmanaged([]const u8), s: []const u8, depth: u8) ![]const u8 {
@@ -704,10 +716,11 @@ fn expandPc(ctx: *Ctx, vars: *std.StringHashMapUnmanaged([]const u8), s: []const
     return out.items;
 }
 
-/// The .pc whose own Libs name -l<name> first (libcurl.pc: -lcurl
-/// -lssh2 ...; libpng16.pc and libpng.pc both -lpng16: the first in byte
-/// order). null: none owns it.
-fn pcOwner(pcs: []const Pc, name: []const u8) ?Pc {
+/// The .pc of `lib_dir`/pkgconfig (the archive's own directory's) whose
+/// own Libs name -l<name> first (libcurl.pc: -lcurl -lssh2 ...;
+/// libpng16.pc and libpng.pc both -lpng16: the first in byte order).
+/// null: none owns it.
+fn pcOwnerIn(pcs: []const Pc, name: []const u8, lib_dir: []const u8) ?Pc {
     // several may: zig-icu's icu-coll.pc (-licui18n -licuuc
     // -licudata-coll, R's collation-only variant) and icu-i18n.pc
     // (-licui18n, Requires icu-uc: the full data); the one with the
@@ -715,6 +728,7 @@ fn pcOwner(pcs: []const Pc, name: []const u8) ?Pc {
     // that swaps a library of its closure for another
     var best: ?Pc = null;
     for (pcs) |p| {
+        if (!mem.startsWith(u8, p.dir, lib_dir) or !mem.eql(u8, p.dir[lib_dir.len..], "/pkgconfig")) continue;
         if (p.libs.len == 0 or !mem.eql(u8, p.libs[0], name)) continue;
         if (best == null or p.libs.len < best.?.libs.len) best = p;
     }
@@ -1612,6 +1626,24 @@ test cxxScope {
     try testing.expectEqualStrings("14CPLGetPathSafe", cxxScope("_Z14CPLGetPathSafePKcS0_").?);
     for ([_][]const u8{ "_ZNSt3__16vectorIiNS_9allocatorIiEEE9push_backERKi", "_ZSt9terminatev", "_ZTVN6icu_7813UnicodeStringE", "_ZGVZN1a1bEvE1c", "_Znwm", "_ZdlPv", "u_isupper_78", "_Z", "_ZN99x" }) |x|
         try testing.expect(cxxScope(x) == null);
+}
+
+test "closure: an archive of the zig-libs cache whose .pc requires a module of R's own zig-libs (G36): that module's libraries too, by -l" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    const c = &f.ctx;
+    const triple = target.zigLibs(.linux, c.target.arch).?;
+    const own_rel = f.fmt("env/zig-libs/{s}/lib", .{triple});
+    const cache_rel = f.fmt("cache/r-zig/zig-libs/{s}/lib", .{triple});
+    for ([_][]const u8{ "ssl", "crypto" }) |l| try f.touch(f.fmt("{s}/lib{s}.a", .{ own_rel, l }));
+    try f.write(f.fmt("{s}/pkgconfig/openssl.pc", .{own_rel}), "Libs: -lssl -lcrypto\n", .default_file);
+    try f.touch(f.fmt("{s}/libgit2.a", .{cache_rel}));
+    try f.write(f.fmt("{s}/pkgconfig/libgit2.pc", .{cache_rel}), "Requires: openssl\nLibs: -lgit2\n", .default_file);
+    const link: Args = &.{ "-shared", "-o", "g.so", "a.o", f.fmt("-L{s}", .{f.path(own_rel)}), f.fmt("-L{s}", .{f.path(cache_rel)}), "-lgit2" };
+    // ssl and crypto are not archives of the cache's lib/: -l, which the
+    // -L order binds to R's own zig-libs
+    try testutil.expectArgs(&.{ "-shared", "-o", "g.so", "a.o", f.fmt("-L{s}", .{f.path(own_rel)}), f.fmt("-L{s}", .{f.path(cache_rel)}), "-lgit2", "-lssl", "-lcrypto" }, try closure(c, link));
 }
 
 test "closure: a bare -l of a zig-libs archive gets its .pc closure (Requires followed, closed Libs), archives by path, runtimes and named ones left out; not for an archive outside zig-libs, a compile, a -r link" {

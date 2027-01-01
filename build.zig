@@ -1860,6 +1860,11 @@ fn buildWindows(ctx: *Ctx, io: std.Io) !void {
     const site = rcmd_env_wf.add("config.site", configSite(ctx.target.result.cpu.arch));
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(site, ctx.rhomeInstallDir("etc"), "config.site").step);
 
+    // etc/zig-libs-manifest.tsv and etc/zig-libs-needs.tsv (libraries on
+    // demand, G36), as on unix
+    for (zig_libs_tables) |kind| if (zigLibsTable(ctx, io, kind)) |src|
+        b.getInstallStep().dependOn(&b.addInstallFileWithDir(src, ctx.rhomeInstallDir("etc"), b.fmt("zig-libs-{s}.tsv", .{kind})).step);
+
     try installWindowsCompilerContract(ctx, io);
     // The env's runtime data, for a tree that is not the env (the
     // bundled fonts, Tcl/Tk with its headers), and etc/Renviron.site (in
@@ -5261,6 +5266,9 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // generic *-config shims over zig-libs' .pc files (B16-D69; wave 17),
     // on R CMD's PATH after everything else (Rcmd_environ)
     for (config_shims) |name| _ = stage.add(b.fmt("share/zig-config/{s}-config", .{name}), config_shim);
+    // ar, ranlib, which and find for a host that has none, last on R CMD's
+    // PATH (Rcmd_environ)
+    for (fallback_tools) |name| _ = stage.add(b.fmt("share/zig-fallback/{s}", .{name}), fallback_tool);
     _ = stage.add("etc/ldpaths", ldpaths(ctx));
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
@@ -5273,6 +5281,12 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // download.file() refuses then (patch 0029, zigbuild/tools/downloads.zig)
     _ = stage.add("etc/r-zig-packages.tsv", try downloads.packagesTsv(b.allocator, if (ctx.t.os == .macos) .macos else .linux));
     _ = stage.add("etc/r-zig-downloads.txt", try downloads.downloadsTxt(b.allocator));
+    // libraries on demand (G36): the release's manifest of zig-* packages
+    // and the map of what R packages need, which rzig's install preflight
+    // reads (zigLibsTable)
+    for (zig_libs_tables) |kind| if (zigLibsTable(ctx, io, kind)) |src| {
+        _ = stage.addCopyFile(src, b.fmt("etc/zig-libs-{s}.tsv", .{kind}));
+    };
 
     // --- include/ (public headers) ---
     for (rspec.public_headers) |h| {
@@ -5484,6 +5498,11 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     NLopt took the host's c++ (AppleClang on macOS) or stopped where
 ///     PATH has none ("No CMAKE_CXX_COMPILER could be found"). A compiler
 ///     the build or the environment names wins.
+///   - unix: R's zig-ar and zig-ranlib as CMAKE_AR and CMAKE_RANLIB where
+///     the build names none: CMake derives them from zig-cc, not from
+///     zig-cxx, so a C++-only project (abseil in s2) took the host's ar,
+///     or none on a host without binutils (build 21, the just-works
+///     lane's bare containers).
 ///   - No target (chore-release-11 finding 29): rzig names R's on every
 ///     command CMake's compiler runs, so CMAKE_<LANG>_COMPILER_TARGET would
 ///     only add a second one, and CMAKE_SYSTEM_NAME or
@@ -5592,6 +5611,24 @@ fn cmakeToolchain(t: *const targets.Target) []const u8 {
         }
     }.f;
     const unix_tail = "unset(_r_zig_libs)\n";
+    // unix: R's archiver and ranlib where the build names none. CMake
+    // derives zig-ar and zig-ranlib from zig-cc (its prefix rule), but not
+    // from zig-cxx, so a C++-only project (abseil in s2, so sf) took the
+    // host's ar, or none (CMAKE_AR-NOTFOUND: "Error running link command:
+    // no such file or directory" on a host without binutils; the
+    // just-works lane's bare containers, build 21). Windows finds ar.exe
+    // and ranlib.exe beside gcc.exe. emscripten.zig sets them as well.
+    const unix_archivers = "# R's archiver and ranlib (R_HOME/bin/toolchain) where the build names none:\n" ++
+        "# CMake derives them from zig-cc but not from zig-cxx, so a C++-only project\n" ++
+        "# took the host's ar, or none.\n" ++
+        "get_filename_component(_r_zig_tc \"${CMAKE_CURRENT_LIST_DIR}/../bin/toolchain\" ABSOLUTE)\n" ++
+        "if(NOT DEFINED CMAKE_AR AND EXISTS \"${_r_zig_tc}/zig-ar\")\n" ++
+        "  set(CMAKE_AR \"${_r_zig_tc}/zig-ar\" CACHE FILEPATH \"r-zig's archiver\")\n" ++
+        "endif()\n" ++
+        "if(NOT DEFINED CMAKE_RANLIB AND EXISTS \"${_r_zig_tc}/zig-ranlib\")\n" ++
+        "  set(CMAKE_RANLIB \"${_r_zig_tc}/zig-ranlib\" CACHE FILEPATH \"r-zig's ranlib\")\n" ++
+        "endif()\n" ++
+        "unset(_r_zig_tc)\n";
     const windows_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
             return head ++ zig_libs_own(triple) ++ own_env ++ zig_libs_extra(triple) ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
@@ -5599,12 +5636,12 @@ fn cmakeToolchain(t: *const targets.Target) []const u8 {
     }.f;
     const macos_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
-            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx") ++ unix_archivers;
         }
     }.f;
     const linux_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
-            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx");
+            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx") ++ unix_archivers;
         }
     }.f;
     // Each row's file, with its zig-libs triple, made at compile time.
@@ -5637,6 +5674,24 @@ const makeconf_tar =
     \\endif
     \\
 ;
+
+/// Libraries on demand (G36; rzig's libs.zig, record
+/// .github/devdocs/g36-libs-on-demand/PLAN.md): R_HOME/etc/
+/// zig-libs-manifest.tsv, the zig-* packages pixi.lock names for this
+/// platform with their file names, sha256 and depends
+/// (zigbuild/libs/manifest-<subdir>.tsv, written by
+/// zigbuild/tools/zig_libs_tables.zig and checked against the lock by
+/// rzig-test), and R_HOME/etc/zig-libs-needs.tsv, the map from an R
+/// package to the zig-* packages its build needs (needs-<subdir>.tsv),
+/// each when the repository has it for the subdir: without a map every
+/// package installs as before, without a manifest rzig fetches nothing.
+const zig_libs_tables = [_][]const u8{ "manifest", "needs" };
+
+fn zigLibsTable(ctx: *const Ctx, io: std.Io, kind: []const u8) ?std.Build.LazyPath {
+    const rel = ctx.b.fmt("zigbuild/libs/{s}-{s}.tsv", .{ kind, ctx.t.subdir });
+    std.Io.Dir.cwd().access(io, rootPath(ctx.b, rel), .{}) catch return null;
+    return ctx.b.path(rel);
+}
 
 /// The unix tree's <name>-config shims (B16-D69, decided 2026-12-06;
 /// wave 17 needs libpng-config: CRAN png's Makevars calls it, and
@@ -5697,6 +5752,26 @@ const config_shim =
     \\  out="${out:+$out }$v"
     \\done
     \\echo "$out"
+    \\
+;
+
+/// The programs a package may run by name that a unix host need not have
+/// (just-works F128; build 22): R_HOME/share/zig-fallback/<name>, one
+/// script (fallback_tool) under each name, in the last directory of R
+/// CMD's PATH (etc/Rcmd_environ), so a host's own program wins. s2, which
+/// sf and a thousand other packages need, runs `ar rcs` in its Makevars and
+/// `which` and `find` in its configure; Debian's and Ubuntu's images and
+/// Ubuntu 24.04's desktop have no ar, Red Hat's images no which or find.
+/// Scripts and not copies of rzig: under the name ar it would look for its
+/// toolchain in this directory, and each copy takes 5 MB.
+const fallback_tools = [_][]const u8{ "ar", "ranlib", "which", "find" };
+
+const fallback_tool =
+    \\#!/bin/sh
+    \\# r-zig: R's own ar, ranlib, which or find for a package that runs one by name where the host has none; see R_HOME/etc/Rcmd_environ
+    \\t=${0%/*}/../../bin/toolchain n=${0##*/}
+    \\case "$n" in ar|ranlib) exec "$t/zig-$n" "$@" ;; esac
+    \\exec "$t/rzig" --rzig-applet "$n" "$@"
     \\
 ;
 
@@ -6126,6 +6201,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         for (rspec.scripts_s) |s| try argv.append(b.allocator, b.fmt("{s}/bin/{s}", .{ rhome, s }));
         for (rspec.scripts_b) |s| try argv.append(b.allocator, b.fmt("{s}/bin/{s}", .{ rhome, s }));
         for (config_shims) |s| try argv.append(b.allocator, b.fmt("{s}/share/zig-config/{s}-config", .{ rhome, s }));
+        for (fallback_tools) |s| try argv.append(b.allocator, b.fmt("{s}/share/zig-fallback/{s}", .{ rhome, s }));
         _ = boot.always("chmod scripts", argv.items);
     }
 

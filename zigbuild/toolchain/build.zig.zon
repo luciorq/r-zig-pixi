@@ -7,8 +7,8 @@
         // zig-toolchain-core, as the root build.zig.zon names it: rzig's
         // shared rules (installRzigNames)
         .zig_toolchain_core = .{
-            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz",
-            .hash = "zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN",
+            .url = "https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.7.0.tar.gz",
+            .hash = "zig_toolchain_core-0.7.0-VtKvXURQBwAOuiDItRq01ihoCaeWcsycI3j8cb72H8AC",
         },
         .pkgconf = .{
             .url = "https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz",

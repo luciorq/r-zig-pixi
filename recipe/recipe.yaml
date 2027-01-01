@@ -66,9 +66,9 @@ source:
   # release. In development `zig build --fork=<core checkout>` builds
   # with a local core (scripts/zig-build.sh passes it on to the toolchain
   # build).
-  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
-    sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
-    target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
+  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.7.0.tar.gz
+    sha256: ce73b30e8cb50de979a960b79d503a0111ef00e43f86e15e17d3ad75023e58f2
+    target_directory: zig-pkg/zig_toolchain_core-0.7.0-VtKvXURQBwAOuiDItRq01ihoCaeWcsycI3j8cb72H8AC
   - path: ../zigbuild
     target_directory: zigbuild
   # pkgconf's source, which the toolchain build compiles for
@@ -561,7 +561,9 @@ build:
   # BLAS dispatcher takes an OpenBLAS beside libRblas when R_ZIG_BLAS is
   # unset (the file r-zig-openblas will bring). Record:
   # .github/devdocs/runtime-capabilities/.
-  # 19 → 20 (2026-12-24, build 20; not yet published): flang-rt-zig and
+  # 19 → 20 (2026-12-24, build 20; published 2026-12-30, build.yaml
+  # run 52740993192 on main fdf8a3d, with patch 0030: R installs a
+  # .conda package, feat-just-works P86-P88): flang-rt-zig and
   # llvm-openmp 23.1.5 build 8 (no C++ static destructors on Apple, so R
   # no longer crashes at exit after a Fortran package's dyn.unload),
   # zig-openblas 1. rzig carries 82 POSIX applets written in Zig (sh,
@@ -569,7 +571,7 @@ build:
   # usr/bin has rzig as sh and bash and its launcher under the other
   # applet names; busybox-w32 keeps only tar, gzip, xz, unzip and patch
   # (make is GNU make, cygpath r-zig's own). zig-toolchain-core is named
-  # by url and hash (v0.6.1), not vendored: both recipes take the
+  # by url and hash (v0.7.0), not vendored: both recipes take the
   # sha256-checked tarball into zig-pkg/<hash> and their builds run with
   # --system zig-pkg, so they never fetch; `zig build --fork=<core
   # checkout>` builds with a local core. busybox's host programs build
@@ -587,8 +589,31 @@ build:
   # .github/devdocs/feat-applets/, .github/devdocs/no-downloads/
   # (ND-D10), .github/devdocs/w20-noise/; the url+hash core has none
   # (build.zig.zon's comments).
-  number: 20
-  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_20`)
+  # 20 → 21 (2026-12-31, build 21; not yet published): libs' slice12
+  # (63 zig-* packages move, zig-pcre2 10.50, zig-cmake build 3) and
+  # flang release 9 (flang-zig 6, flang-rt-zig and llvm-openmp 9).
+  # Libraries on demand (G36): before a package's configure rzig
+  # fetches the zig-* packages it needs, from tables pinned per release
+  # (R_HOME/etc/zig-libs-manifest.tsv, written from pixi.lock),
+  # sha256-checked, into a per-user cache; R_ZIG_LIBS_FETCH=0 turns it
+  # off; on Windows R_TOOLS_SOFT points at the cache for such a package.
+  # While a package installs, the curl package's downloads refuse the
+  # prebuilt libraries rzig's curl refuses (patch 0032); on Windows
+  # R CMD INSTALL warns when a package links to CRAN's gcc-built Rcpp
+  # (patch 0034, F-W2); rzig makes C++ links path-independent
+  # (RcppParallel's bundled TBB); Windows' Rcmd_environ quotes its
+  # defaults' value holders. C++ compiles on macOS take
+  # zig-toolchain-core v0.7.0's -fno-cxx-modules (rule group M-23): with
+  # Apple's SDK 27, C++20 code that includes <math.h> before <float.h>
+  # did not compile (lobstr, nanoarrow, rgl). On Windows gifski builds
+  # its Rust code again when cargo is on PATH; linux-aarch64 and
+  # win-arm64 get needs maps, the other platforms more rows. With a
+  # user Makevars (pak's, through pkgbuild) the preflight still fetches a
+  # package's libraries; on linux and macOS R CMD has R's own ar, ranlib,
+  # which and find last on PATH, for a host without them. Record:
+  # .github/devdocs/g36-libs-on-demand/.
+  number: 21
+  # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_21`)
   # rattler-build's linking check (b15-recipe SF3-SF8): a library a file
   # needs must be the package's own, or resolve in the host prefix to a
   # file of a run dependency (or, unresolved, carry the file name of one
@@ -719,14 +744,16 @@ outputs:
         # packages, no compiler change; flang-rt-zig 6 with llvm-openmp
         # 6, the libomp that runs beside another OpenMP runtime, and
         # flang-zig still 5; flang-rt-zig 7 and 8 with llvm-openmp 7 and 8:
-        # omp.h guards `match`, then Apple's exit fix; flang-zig pins its
-        # lld-zig elsewhere). The build string's `_N` suffix
+        # omp.h guards `match`, then Apple's exit fix; release 9: flang-zig
+        # 6 and flang-rt-zig 9 with llvm-openmp 9, one Zig shim from
+        # zig-toolchain-core and macOS's compiler-rt builtins; flang-zig
+        # pins its lld-zig elsewhere). The build string's `_N` suffix
         # pins it: a `[build_number="==N"]` bracket would be copied into
         # r-zig-compilers' depends (r-zig-toolchain only pins the other
         # three outputs, B28), which conda's default (libmamba) solver and
         # micromamba cannot parse.
-        - flang-zig ==23.1.5 *_5
-        - flang-rt-zig ==23.1.5 *_8
+        - flang-zig ==23.1.5 *_6
+        - flang-rt-zig ==23.1.5 *_9
         - make >=4.4
         - pkg-config
         - if: linux
@@ -747,7 +774,7 @@ outputs:
         # Fortran runtime: linked into libR (statically for flang's
         # libflang_rt.runtime.a on every platform, see build.zig's
         # linkFortranRt), must be in host too; pinned as in build
-        - flang-rt-zig ==23.1.5 *_8
+        - flang-rt-zig ==23.1.5 *_9
         # one R (wave 17 unix, wave 18 Windows): libs-zig-pixi's static
         # zig-* archives (universe), as pixi.toml's r-libs feature;
         # build.zig links them by path into libR, internet, grDevices,
@@ -759,7 +786,7 @@ outputs:
         - zig-bzip2 * zig_*
         - zig-xz * zig_*
         - zig-zstd * zig_*
-        - zig-pcre2 10.47.* zig_*
+        - zig-pcre2 10.50.* zig_*
         - zig-libiconv * zig_*
         - zig-libcurl * zig_*
         - zig-icu 78.3.* zig_*
@@ -795,8 +822,9 @@ outputs:
         # shared variables). Build 6: the first that runs beside another
         # OpenMP runtime in one process (runtime-capabilities RC-D11);
         # build 7: omp.h guards `match` (Rinternals.h's macro); build 8:
-        # released with flang-rt-zig 8 (Apple exit fix), same files.
-        - llvm-openmp ==23.1.5 zig_*_8
+        # released with flang-rt-zig 8 (Apple exit fix), same files;
+        # build 9: released with flang-rt-zig 9, same files.
+        - llvm-openmp ==23.1.5 zig_*_9
         # libR on linux needs no C++ runtime with zig-libs (ICU on zig's
         # static libc++; build.zig linkCxxRuntime); libstdcxx and libgcc
         # stay for R_ZIG_ENV_LIBS=1 packages (rzig's libstdcxx.zig)
@@ -934,7 +962,7 @@ outputs:
         - zig-bzip2 * zig_*
         - zig-xz * zig_*
         - zig-zstd * zig_*
-        - zig-pcre2 10.47.* zig_*
+        - zig-pcre2 10.50.* zig_*
         - zig-libiconv * zig_*
         - zig-libcurl * zig_*
         - zig-icu 78.3.* zig_*
@@ -1008,7 +1036,7 @@ outputs:
         # 2026-12-18, runtime-capabilities RC-I27). A written spec and no
         # pin_subpackage: r-zig-slim pins r-zig-base, and two exact pins
         # each way are a cycle.
-        - r-zig-slim ==${{ version }} *_20
+        - r-zig-slim ==${{ version }} *_21
     tests:
       # The base alone, in a truly isolated env (no dev pixi env masking a
       # gap): test-base.R, on every OS. Numerics (LAPACK solve and qr, BLAS
@@ -1517,8 +1545,8 @@ outputs:
         # zig links every Fortran program and library since phase 6, so
         # nothing of ours runs lld-zig; flang-zig depends on its own build
         # of it (PHASE6 open point Q), so it is not named here.
-        - flang-zig ==23.1.5 *_5
-        - flang-rt-zig ==23.1.5 *_8
+        - flang-zig ==23.1.5 *_6
+        - flang-rt-zig ==23.1.5 *_9
         # omp.h and libomp: r-zig-base already has them (B41's
         # exception); named here as B28 lists the group
         - llvm-openmp >=23.1.5 zig_*

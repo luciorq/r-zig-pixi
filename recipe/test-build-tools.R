@@ -376,7 +376,9 @@ if (windows) {
     cat("build tools: under R CMD, sh, make and dlltool are the group's, CONFIG_SHELL sh, CMAKE_GENERATOR Unix Makefiles, no MSYS DLL: OK\n")
 
     ## under R CMD (Rcmd_environ): PKG_CONFIG_PATH, unset, zig-libs'
-    ## lib/pkgconfig (libs-zig-pixi's zig-* packages, feat-zig-libs) then
+    ## lib/pkgconfig (libs-zig-pixi's zig-* packages, feat-zig-libs), the
+    ## zig-libs cache's (G36: R_ZIG_LIBS_CACHE, XDG_CACHE_HOME else
+    ## LOCALAPPDATA, then r-zig/zig-libs/<triple>), then
     ## this env's Library/lib/pkgconfig and Library/share/pkgconfig, where
     ## pkg-config finds this env's .pc files (conda-forge's pkg-config,
     ## whose activation set it, is no longer a dependency);
@@ -389,8 +391,12 @@ if (windows) {
     writeLines(c('rh <- Sys.getenv("R_HOME")',
                  'zl <- paste0(rh, "/../../zig-libs/", R.version$arch, "-windows-gnu")',
                  'envpc <- paste0(rh, "/../../lib/pkgconfig;", rh, "/../../share/pkgconfig")',
-                 'want <- c(PKG_CONFIG_PATH = paste0(zl, "/lib/pkgconfig;", envpc),',
-                 '          PKG_CONFIG_LIBDIR = paste0(zl, "/lib/pkgconfig;", envpc),',
+                 'xc <- Sys.getenv("XDG_CACHE_HOME")',
+                 'zc <- paste0(if (nzchar(xc)) xc else Sys.getenv("LOCALAPPDATA"), "/r-zig/zig-libs/", R.version$arch, "-windows-gnu")',
+                 'zpc <- paste0(zl, "/lib/pkgconfig;", zc, "/lib/pkgconfig;")',
+                 'want <- c(R_ZIG_LIBS_CACHE = zc,',
+                 '          PKG_CONFIG_PATH = paste0(zpc, envpc),',
+                 '          PKG_CONFIG_LIBDIR = paste0(zpc, envpc),',
                  '          R_TOOLS_SOFT = zl, LOCAL_SOFT = zl)',
                  'for (v in names(want)) { p <- Sys.getenv(v, NA); if (is.na(p) || p != want[[v]]) stop(v, " is \'", p, "\', not ", want[[v]]) }',
                  'cat("pkg-config:", Sys.which("pkg-config"), "\\n")',
@@ -404,7 +410,7 @@ if (windows) {
     cat(r$out, sep = "\n")
     w <- sub("^pkg-config: ", "", grep("^pkg-config: ", r$out, value = TRUE))
     stopifnot(r$status == 0L, length(w) == 1L, same_path(shown(dirname(w)), shown(make_dir)))
-    cat("build tools: under R CMD, PKG_CONFIG_PATH is zig-libs' then this env's .pc directories, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT their zig-libs defaults",
+    cat("build tools: under R CMD, PKG_CONFIG_PATH is zig-libs', the zig-libs cache's, then this env's .pc directories, PKG_CONFIG_LIBDIR, R_TOOLS_SOFT and LOCAL_SOFT their zig-libs defaults",
         if (is.na(pc)) "(this env has no .pc file to look up)" else paste0("and pkg-config finds ", pc),
         ": OK\n")
 

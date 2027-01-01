@@ -48,7 +48,9 @@ pub const version = "4.4.5";
 /// closure in the env; build 1 dropped the run dependencies (libs D310),
 /// so that closure is empty (runtime-capabilities RC-I44, RC-I45), and
 /// build 2 keeps none: build.zig reads LINKED instead (Dir.linked).
-pub const build = "2";
+/// Build 3 is the same package linked against libs' slice12
+/// (2026-12-31).
+pub const build = "3";
 /// The directory that holds the modules: share/cmake-<major>.<minor>,
 /// below the package's sub-prefix and below cmake/.
 pub const data_dir = "share/cmake-4.4";

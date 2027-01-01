@@ -50,6 +50,16 @@
 //!    libraries for packages: find_zig, flang_rt and libstdcxx look in it
 //!    (`toolchainEnv`), list() does not. Resolved as R_ZIG_EXTRA_ENV.
 //!
+//! 6. The zig-libs cache (goal G36, libs.zig): <cache root>/zig-libs/
+//!    <triple> (cache.zig's root, per user), where rzig puts the zig-*
+//!    packages it fetched for a package's build, one merged prefix with
+//!    the layout of item 4. When that directory exists it counts as one
+//!    more zig-libs environment right after R's own zig-libs and before
+//!    R's environment, so a bare -lgdal binds its archive before a
+//!    shared library of R's environment. Only for an rzig installed in
+//!    an R tree (item 1): the one in zig-out that builds R never takes a
+//!    user's cache. Never for a cross rzig, not with R_ZIG_ENV_LIBS on.
+//!
 //! An environment's directory is its root on unix and <root>/Library on
 //! Windows (conda-forge's place for everything that is not Python): its
 //! include/ and lib/ are what the flags name. It is a conda environment
@@ -77,6 +87,7 @@ const Io = std.Io;
 const Ctx = @import("Ctx.zig");
 const target = @import("target.zig");
 const envlibs = @import("envlibs.zig");
+const cache = @import("cache.zig");
 
 pub const Env = struct {
     /// Holds include/ and lib/: the root, or <root>/Library on Windows.
@@ -180,14 +191,15 @@ pub fn toolchainEnv(ctx: *Ctx) !?Env {
     return named(ctx, "R_ZIG_TOOLCHAIN_ENV");
 }
 
-/// R's own environment (after its zig-libs), the toolchain's OpenMP
-/// files, then the extra one (after its zig-libs) unless it is R's own.
-/// ctx is mutable for `named`'s memo.
+/// R's own environment (after its zig-libs and the zig-libs cache), the
+/// toolchain's OpenMP files, then the extra one (after its zig-libs)
+/// unless it is R's own. ctx is mutable for `named`'s memo.
 pub fn list(ctx: *Ctx) ![]const Env {
     var out: std.ArrayList(Env) = .empty;
     const o = try own(ctx);
     if (o) |e| {
         if (try zigLibs(ctx, e)) |z| try out.append(ctx.arena, z);
+        if (try cacheLibs(ctx)) |c| try out.append(ctx.arena, c);
         try out.append(ctx.arena, e);
     }
     if (try toolchainOpenmp(ctx, o)) |t| try out.append(ctx.arena, t);
@@ -229,6 +241,19 @@ pub fn zigLibs(ctx: *Ctx, parent: Env) !?Env {
     const triple = target.zigLibs(ctx.target.os, ctx.target.arch) orelse return null;
     if (envlibs.on(ctx)) return null;
     const dir = try ctx.fmt("{s}/zig-libs/{s}", .{ parent.dir, triple });
+    if (!ctx.isDir(dir)) return null;
+    return .{ .dir = dir, .conda = false, .zig_libs = true };
+}
+
+/// The zig-libs cache (item 6): <cache root>/zig-libs/<triple>, when it is
+/// a directory, rzig compiles for its own platform and R_ZIG_ENV_LIBS is
+/// off; null otherwise (no cache home included).
+pub fn cacheLibs(ctx: *Ctx) !?Env {
+    if (isCross(ctx)) return null;
+    const triple = target.zigLibs(ctx.target.os, ctx.target.arch) orelse return null;
+    if (envlibs.on(ctx)) return null;
+    const root = cache.root(ctx) catch return null;
+    const dir = try ctx.fmt("{s}/zig-libs/{s}", .{ root, triple });
     if (!ctx.isDir(dir)) return null;
     return .{ .dir = dir, .conda = false, .zig_libs = true };
 }
@@ -570,6 +595,35 @@ test "zig-libs on unix: libs' triples, before each environment; R_ZIG_ENV_LIBS d
     try f.touch("tree/zig-libs/x86_64-macos/include/omp.h");
     try testing.expect(try openmp(&f.ctx, try list(&f.ctx)) == null);
     try testing.expectEqualStrings("", f.takeWarnings());
+}
+
+test "the zig-libs cache (G36): after R's own zig-libs, before R's environment; only for an installed rzig; not under R_ZIG_ENV_LIBS, not for a cross rzig" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.linux);
+    defer f.deinit();
+    try decoy(&f);
+    f.ctx.target.arch = .x86_64;
+    try f.env.put("XDG_CACHE_HOME", f.path("c"));
+    try f.tmp.dir.createDirPath(testing.io, "tree/zig-libs/x86_64-linux-gnu");
+    f.ctx.self_exe = f.path("tree/lib/R/bin/toolchain/zig-cc");
+    // no cache directory yet: as before
+    try expectEnvs(&f, &.{ .{ .dir = f.path("tree/zig-libs/x86_64-linux-gnu"), .conda = false }, .{ .dir = f.path("tree"), .conda = false } });
+    try f.tmp.dir.createDirPath(testing.io, "c/r-zig/zig-libs/x86_64-linux-gnu");
+    try expectEnvs(&f, &.{ .{ .dir = f.path("tree/zig-libs/x86_64-linux-gnu"), .conda = false }, .{ .dir = f.path("c/r-zig/zig-libs/x86_64-linux-gnu"), .conda = false }, .{ .dir = f.path("tree"), .conda = false } });
+    try testing.expect((try list(&f.ctx))[1].zig_libs);
+    // R's tree without zig-libs (a standalone tree): the cache first
+    try f.tmp.dir.deleteTree(testing.io, "tree/zig-libs");
+    try expectEnvs(&f, &.{ .{ .dir = f.path("c/r-zig/zig-libs/x86_64-linux-gnu"), .conda = false }, .{ .dir = f.path("tree"), .conda = false } });
+    // R_ZIG_ENV_LIBS on: build 15's environments, no zig-libs
+    try f.env.put("R_ZIG_ENV_LIBS", "1");
+    try expectEnvs(&f, &.{.{ .dir = f.path("tree"), .conda = false }});
+    _ = f.env.swapRemove("R_ZIG_ENV_LIBS");
+    // no R tree (rzig in zig-out, which builds R): never a user's cache
+    f.ctx.self_exe = null;
+    try expectEnvs(&f, &.{});
+    // a cross rzig (wasm): never
+    f.ctx.target = .{ .os = .emscripten, .arch = .wasm32 };
+    try testing.expect(try cacheLibs(&f.ctx) == null);
 }
 
 test "zig-libs before the extra environment, on Windows on ARM" {

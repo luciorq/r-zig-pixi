@@ -24,7 +24,7 @@
 # come from one build of R.
 context:
   version: "4.6.2"
-  build_number: 20
+  build_number: 21
 
 package:
   name: r-zig-base
@@ -48,9 +48,9 @@ source:
   # takes it (the same url, sha256 and directory; rzig-test checks both
   # recipes against build.zig.zon): the script's `--system zig-pkg` and
   # conda-stage's children take it from there and never fetch
-  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.6.1.tar.gz
-    sha256: c962cc7f08c01129f5d3e06dd52e43d6862aa029bbf749b3d05909f2631e3b1b
-    target_directory: zig-pkg/zig_toolchain_core-0.6.1-VtKvXSwcBwCczrLInEBDEvLP_n18f-zOej8zTRn5GFXN
+  - url: https://github.com/luciorq/zig-toolchain-core/archive/refs/tags/v0.7.0.tar.gz
+    sha256: ce73b30e8cb50de979a960b79d503a0111ef00e43f86e15e17d3ad75023e58f2
+    target_directory: zig-pkg/zig_toolchain_core-0.7.0-VtKvXURQBwAOuiDItRq01ihoCaeWcsycI3j8cb72H8AC
   - path: ../../zigbuild
     target_directory: zigbuild
   - path: ../../LICENSE

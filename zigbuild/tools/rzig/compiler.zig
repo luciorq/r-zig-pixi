@@ -210,6 +210,9 @@ pub fn argv(ctx: *Ctx, lang: Lang, caller: Args) !Args {
             break;
         };
     }
+    // linux links: a run path into the package's directory as $ORIGIN's
+    // way to it (prefix_map.runPaths)
+    args = try prefix_map.runPaths(ctx, args);
     // zig-toolchain-core's shared rules, libs-zig-pixi's wrapper's too
     // (sharedRules): before the rest, so they see the caller's words
     args = try sharedRules(ctx, lang, args, em);
@@ -1024,11 +1027,14 @@ test "every OS: the baseline CPU, once, before the target and the caller's own -
             const objname: Args = if (t.os == .windows) &.{ "-Xclang", "-object-file-name=a.o" } else &.{};
             // the environment's prefix map (prefix_map.zig) after the target
             const m: Args = &.{envMap(&f, "cxx")};
-            try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-O2", "-c", "a.c", "-o", "a.o" }, objname }), try argv(c, lang, &.{ "-O2", "-c", "a.c", "-o", "a.o" }));
+            // macOS C++ compiles: zig-toolchain-core's M-23 after the
+            // caller's words (Apple's SDK 27 math.h and libc++'s float.h)
+            const mods: Args = if (t.os == .macos and lang == .cxx) &.{"-fno-cxx-modules"} else &.{};
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-O2", "-c", "a.c", "-o", "a.o" }, mods, objname }), try argv(c, lang, &.{ "-O2", "-c", "a.c", "-o", "a.o" }));
             // a package's own CPU choice comes later, so zig takes it
-            try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-march=native", "-mcpu=haswell", "-c", "a.c", "-o", "a.o" }, objname }), try argv(c, lang, &.{ "-march=native", "-mcpu=haswell", "-c", "a.c", "-o", "a.o" }));
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-march=native", "-mcpu=haswell", "-c", "a.c", "-o", "a.o" }, mods, objname }), try argv(c, lang, &.{ "-march=native", "-mcpu=haswell", "-c", "a.c", "-o", "a.o" }));
             // -mtune=, which zig would take as the CPU, goes; the rest stays
-            try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-O2", "-march=haswell", "-mtune", "-c", "a.c", "-o", "a.o" }, objname }), try argv(c, lang, &.{ "-mtune=native", "-O2", "-march=haswell", "-mtune=haswell", "-mtune", "-c", "a.c", "-o", "a.o" }));
+            try expectArgs(try mem.concat(c.arena, []const u8, &.{ head, t.target, m, &.{ "-O2", "-march=haswell", "-mtune", "-c", "a.c", "-o", "a.o" }, mods, objname }), try argv(c, lang, &.{ "-mtune=native", "-O2", "-march=haswell", "-mtune=haswell", "-mtune", "-c", "a.c", "-o", "a.o" }));
             // links too: a shared library carries the objects' code
             const link = try argv(c, lang, &.{ "-shared", "-mtune=native", "-o", "pkg.so", "a.o" });
             try expectArgs(head, link[0..6]);
@@ -1856,9 +1862,10 @@ test "macOS: target, SONAME, -l de-duplicated with the environment's, SDK -L las
         &[_][]const u8{ "cc", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ "-Wl,-soname,libx.so", "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-Wl,--strip-debug", l, rp, inc, "-L/SDK/usr/lib" },
         try argv(c, .c, &.{ "-shared", "-fopenmp", "-o", "libx.so", "-L/r", "-lR", "-lomp", "-lR", "-lflang_rt.runtime", "-lomp" }),
     );
-    // data.table: -lomp added once, then no second from the caller's; compiles get no SDK -L
+    // data.table: -lomp added once, then no second from the caller's; compiles get no SDK -L;
+    // a C++ compile gets zig-toolchain-core's M-23 after the caller's words
     try expectArgs(
-        &[_][]const u8{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ envMap(&f, "env"), "-Xclang", "-fopenmp", "-c", "a.cpp", inc },
+        &[_][]const u8{ "c++", "-fno-sanitize=undefined", "-fvisibility=default", "-mcpu=baseline", "-Wno-error=date-time", "-g0" } ++ t ++ &[_][]const u8{ envMap(&f, "env"), "-Xclang", "-fopenmp", "-c", "a.cpp", "-fno-cxx-modules", inc },
         try argv(c, .cxx, &.{ "-Xclang", "-fopenmp", "-c", "a.cpp" }),
     );
     try expectArgs(
@@ -2098,12 +2105,13 @@ test "-march=armv<N>-a[+ext]: zig's -mcpu, after -mcpu=baseline; other -march va
     c.native(.macos);
     const got = try argv(c, .cxx, &.{ "-march=armv8-a+crc", "-c", "a.cpp", "-o", "a.o" });
     try testing.expectEqualStrings("-mcpu=baseline", got[3]);
-    try expectArgs(&.{ "-mcpu=generic+v8a+crc", "-c", "a.cpp", "-o", "a.o" }, got[got.len - 5 ..]);
+    // (and zig-toolchain-core's M-23 last on a macOS C++ compile)
+    try expectArgs(&.{ "-mcpu=generic+v8a+crc", "-c", "a.cpp", "-o", "a.o", "-fno-cxx-modules" }, got[got.len - 6 ..]);
     // -Xarch_<arch>'s value is clang's: abseil's CMake on macOS, kept, and
     // so is a -mtune there
     const xarch: Args = &.{ "-Xarch_x86_64", "-maes", "-Xarch_arm64", "-march=armv8-a+crypto", "-Xarch_arm64", "-mtune=apple-m1", "-c", "a.cpp", "-o", "a.o" };
     const got_x = try argv(c, .cxx, xarch);
-    try expectArgs(xarch, got_x[got_x.len - xarch.len ..]);
+    try expectArgs(try mem.concat(c.arena, []const u8, &.{ xarch, &.{"-fno-cxx-modules"} }), got_x[got_x.len - xarch.len - 1 ..]);
 }
 
 test "linker options zig cannot take, through the whole line" {

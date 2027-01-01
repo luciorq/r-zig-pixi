@@ -94,7 +94,16 @@ excepted), and that every wheel says the same version.
    reserve a name: check right before the first upload that each name is
    still free (`curl -s -o /dev/null -w '%{http_code}\n'
    https://pypi.org/pypi/<name>/json` prints 404; all twelve were free on
-   2026-11-29).
+   2026-11-29, and on 2026-12-31). PyPI keeps one pending publisher per
+   repository, owner, workflow and environment, whatever the project
+   name, and at most three per account (pypi/warehouse, read
+   2026-12-31: oidc/models/github.py, accounts/views.py): the six
+   cannot be registered at once. Register them one at a time on
+   each index: register `r-zig`, run the `pypi` job (Rehearsal 3 or
+   Publish 9), which uploads r-zig's wheels and then stops at the next
+   name ("Non-user identities cannot create new projects", expected);
+   register that name, `gh run rerun <run id> --failed`, and so on for
+   the six. Once a name has a project, its publisher is an ordinary one.
 2. **GitHub environments `pypi` and `testpypi`** (Settings, Environments):
    the user as required reviewer, deployment branches `main` only. The
    `pypi` job waits for that approval on every run.
@@ -136,6 +145,15 @@ excepted), and that every wheel says the same version.
    `run_constraints` line `- r-zig-slim ==${{ version }} *_N` in
    `recipe/recipe.yaml`: conda-package.sh stops otherwise.
 3. `pixi lock --check` passes; the lock's sha is in the release record.
+   The manifests of libraries on demand are the lock's: `pixi run
+   rzig-test` fails otherwise (zigbuild/tools/zig_libs_tables.zig's
+   check). After a relock that moves a zig-* package, write them again
+   from the repository's root, `zig run zigbuild/tools/zig_libs_tables.zig`
+   (it downloads the lock's zig-* packages into build/zig-libs-pkgs and
+   reads their file lists), and commit `zigbuild/libs/manifest-*.tsv`:
+   the release ships them as `R_HOME/etc/zig-libs-manifest.tsv`, so the
+   libraries a user's R fetches are the ones this release was tested
+   with (g36-libs-on-demand/PLAN.md).
 4. The publish preflight: disk space,
    lockfile, no gitignored recipe inputs. Hosted CI publishes through
    OIDC trusted publishing, so no token is needed there; a host that
@@ -165,6 +183,16 @@ excepted), and that every wheel says the same version.
    --system zig-pkg`) and never fetches it. `zig build --fork=<core
    checkout>` is for development only: no workflow, pixi task or recipe
    passes it.
+9. One install through an installed R on win-64 (the delta VM): a
+   conda env with the release's r-zig, r-zig-build-tools,
+   r-zig-compilers and zig-cmake from the local channel (without
+   r-zig-compilers zig-cc stops at once: "no zig"), then
+   `install.packages("RcppParallel", type = "source")` and
+   `Sys.which("cmake")` under `R CMD`. stress.R reaches zig-libs
+   through `R_ZIG_EXTRA_ENV` and never sees an installed R's
+   `<env>/lib/R/../../zig-libs/<triple>/bin` PATH entry; patch 0033's
+   failure ("cmake was not found", build 19) showed only there
+   (just-works F116, build 20).
 
 ## Publish
 
@@ -223,7 +251,8 @@ records") is steps 1 to 3, with Rehearsal 1 as its rehearsal.
    creates the tag at the run's commit, which starts conda-zig.yaml
    (`v*` tags) on that commit: an expected, redundant confirmation.
 8. `gh workflow run release-check.yaml --ref main -f tag=v4.6.2-N` (github).
-9. PyPI: `gh workflow run release.yaml --ref main -f run_id=R -f tag=v4.6.2-N -f github=false -f pypi=pypi`,
+9. PyPI, once every wheel is within PyPI's file limit (Limits to
+   watch): `gh workflow run release.yaml --ref main -f run_id=R -f tag=v4.6.2-N -f github=false -f pypi=pypi`,
    then approve the `pypi` environment's deployment. It uploads only the
    wheels the published release holds (SHA256SUMS compared). PyPI checks
    no dependency at upload: until r-zig's file is up, a group's pin may
@@ -252,7 +281,11 @@ runs only on main, so this is its first real run.
 1. `gh workflow run build.yaml --ref main` without `CONDA_PUBLISH`: run R0.
 2. `gh variable set R_ZIG_RELEASE --body true`
 3. `gh workflow run release.yaml --ref main -f run_id=R0 -f tag=v4.6.2-N -f pypi=testpypi`,
-   then approve the `testpypi` environment. A run that published nothing
+   then approve the `testpypi` environment. While a wheel is over
+   PyPI's file limit (Limits to watch), `-f pypi=none` instead:
+   release-assets.py then only warns about its size, the draft is made,
+   and TestPyPI waits for the limit (with testpypi or pypi the size
+   stops the run). A run that published nothing
    to conda is accepted only like this (a draft, pypi none or testpypi),
    and the draft's text starts with "A rehearsal, not a release".
 4. Read the draft as in Publish 6;
@@ -356,9 +389,18 @@ next build number (final review REL-3).
 
 ## Limits to watch
 
-- PyPI's default project size limit is 10 GiB: r-zig's six files are
-  about 330 MB per build, so about 30 builds; ask PyPI for more before
-  that (no action yet).
+- PyPI's default file limit is 100 MiB (104,857,600 bytes): the two
+  Windows `r-zig` wheels are over it since build 20 (win_amd64
+  114,641,603, win_arm64 108,544,707 bytes; build 21's are larger), so
+  PyPI and TestPyPI refuse them, and release-assets.py stops a run with
+  `pypi=testpypi` or `pypi=pypi`. Either a smaller wheel (a build
+  change) or a higher limit: PyPI raises it on request, and a project
+  of a PyPI organization has 200 MiB per file. Until then the GitHub
+  Release goes alone (`pypi=none`). make-wheel.py only warns above the
+  limit.
+- PyPI's default project size limit is 10 GiB: r-zig's six files were
+  450,588,686 bytes for build 20, so about 23 builds; ask PyPI for more
+  before that (no action yet).
 - GitHub Release assets: 2 GiB per file; the sources tar was 810 MB on
   build 14's archives with full's (b15-release PLAN.md, F27).
 - A GitHub Pages site may be at most 1 GB.

@@ -80,6 +80,7 @@ pub fn add(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.ResolvedTar
     addMachoExports(b, dir, mod);
     addCore(b, mod);
     addPatcher(b, dir, mod);
+    addDownload(b, dir, mod);
     const exe = b.addExecutable(.{ .name = "rzig", .root_module = mod });
     var bin = exe.getEmittedBin();
     if (target.result.os.tag == .macos) {
@@ -216,6 +217,13 @@ fn addPatcher(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) vo
     mod.addAnonymousImport("patcher_gnu", .{ .root_source_file = dir.path(b, "../../patcher/gnu.zig") });
 }
 
+/// zigbuild/tools/download.zig as the module `download`: the one download
+/// code of zigbuild's tools (tries, a child process per try, proxy
+/// rules), which the zig-libs cache fetches with (libs.zig, G36).
+fn addDownload(b: *std.Build, dir: std.Build.LazyPath, mod: *std.Build.Module) void {
+    mod.addAnonymousImport("download", .{ .root_source_file = dir.path(b, "../download.zig") });
+}
+
 /// zig-toolchain-core (its release, register S-2) as the module
 /// `zig_toolchain_core`: the shared rules compiler.zig applies to every
 /// compile and link (compiler.sharedRules, Z-1).
@@ -241,6 +249,7 @@ pub fn addTests(b: *std.Build, dir: std.Build.LazyPath, target: std.Build.Resolv
     addMachoExports(b, dir, mod);
     addCore(b, mod);
     addPatcher(b, dir, mod);
+    addDownload(b, dir, mod);
     // config.zig's tests read R's Windows Makeconf template as build.zig
     // installs it (its LOCAL_SOFT and R_TOOLS_SOFT lines)
     mod.addAnonymousImport("makeconf_win", .{ .root_source_file = dir.path(b, "../../config/win-common/Makeconf.win") });

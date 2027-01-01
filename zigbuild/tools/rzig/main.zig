@@ -60,7 +60,7 @@
 //! compilers group's zig/ in rzig's own directory, the environment's bin,
 //! PATH, python3 -m ziglang (on Windows then python -m ziglang).
 //! None: rzig names the compilers group and how to install it (groups.zig)
-//! and exits 127. `<name> --rzig-check[=fortran|build-tools|extras|package]`
+//! and exits 127. `<name> --rzig-check[=fortran|build-tools|extras|package|libs]`
 //! checks a group's tools instead of compiling (check.zig): the install
 //! preflight calls `=package` (patch 0009).
 //!
@@ -206,6 +206,8 @@ const crash = @import("crash.zig");
 const binutils = @import("binutils.zig");
 const bindcheck = @import("bindcheck.zig");
 const ziglibs = @import("ziglibs.zig");
+const libs = @import("libs.zig");
+const download = @import("download");
 const libcxx_guard = @import("libcxx_guard.zig");
 const zig_cache = @import("zig_cache.zig");
 const patch_applet = @import("patch_applet.zig");
@@ -271,6 +273,7 @@ const Subcommand = enum {
     config,
     bindcheck,
     @"zlib-pc",
+    libs,
     patch,
     @"cross-install",
 
@@ -282,7 +285,7 @@ const Subcommand = enum {
 const usage =
     \\usage: zig-cc|zig-cxx|zig-fc|zig-ar|zig-ranlib|gcc|g++|gcc-ar|gcc-ranlib|ar|ranlib [args...]
     \\       nm|objdump|strip|dlltool|windres|as [args...]   (Windows' binutils)
-    \\       <one of those names> --rzig-check[=fortran|build-tools|extras|package]
+    \\       <one of those names> --rzig-check[=fortran|build-tools|extras|package|libs]
     \\       rzig <one of those names> [args...]
     \\       rzig build --pkg <dir> --out <dir> [options]   (rzig build --help)
     \\       rzig build --shlib --output <lib> [options] -- <file>...
@@ -290,6 +293,7 @@ const usage =
     \\       rzig config [options] [VAR]   (R CMD config)
     \\       rzig bindcheck [--tsv|--rows|--all] <file|dir>...   (Mach-O binds)
     \\       rzig zlib-pc   (zig-zlib's zlib.pc alone, for R_ZIG_ENV_LIBS: its directory)
+    \\       rzig libs want|need|list|dir [...]   (the zig-libs cache: zig-* packages on demand, libs.zig)
     \\       patch|rzig patch [options] [file [patchfile]]   (patch --help)
     \\       curl [args...]   (linux, macOS: the next curl on PATH; prebuilt libraries refused in R CMD INSTALL)
     \\       sh|sed|awk|grep|find|cat|... [args...]   (the POSIX applets, applets/table.zig)
@@ -302,7 +306,15 @@ const usage =
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
-    var args: []const []const u8 = try init.minimal.args.toSlice(arena);
+    const argv = try init.minimal.args.toSlice(arena);
+    // one try of a download of the zig-libs cache (libs.zig), in a child
+    // process of rzig itself (download.zig's `child`: a panic in zig's
+    // HTTP client ends that try, not the install): `<rzig> --get <url>
+    // <part>`, under rzig's own name or a tool's (gcc.exe on Windows),
+    // never an applet's (whose arguments are a user's)
+    if (argv.len > 0 and (Tool.fromName(toolName(argv[0])) != null or mem.eql(u8, toolName(argv[0]), "rzig")))
+        if (download.child(arena, io, init.environ_map, argv)) |code| return code;
+    var args: []const []const u8 = argv;
     if (args.len == 0) {
         std.debug.print("{s}", .{usage});
         return 2;
@@ -358,6 +370,7 @@ pub fn main(init: std.process.Init) !u8 {
                 .config => @import("config.zig").run(&ctx, args[2..]),
                 .bindcheck => bindcheck.run(&ctx, args[2..]),
                 .@"zlib-pc" => ziglibs.zlibPcRun(&ctx),
+                .libs => libs.run(&ctx, args[2..]),
                 .patch => patch_applet.run(io, arena, init.environ_map, "patch", args[2..]),
                 .@"cross-install" => @import("cross_install.zig").run(&ctx, args[2..]),
             };
@@ -397,12 +410,14 @@ pub fn main(init: std.process.Init) !u8 {
     const caller = args[1..];
     if (caller.len == 1) {
         const kind = check.parse(caller[0], t == .fc) catch {
-            std.debug.print("{s}: {s} checks the compilers (no value), fortran, build-tools, extras or package, not '{s}'\n", .{ ctx.name, check.flag, caller[0] });
+            std.debug.print("{s}: {s} checks the compilers (no value), fortran, build-tools, extras, package or libs, not '{s}'\n", .{ ctx.name, check.flag, caller[0] });
             return 2;
         };
         if (kind) |k| {
             const r = try check.run(&ctx, k);
             if (r.code == 0) try printLine(io, .stdout(), ctx.name, r.line);
+            if (r.code == 0) if (r.path) |p| stdio.writeAll(io, .stdout(), try ctx.fmt(libs.path_line ++ "{s}\n", .{p})) catch return 1;
+            if (r.code == 0) if (r.tools_soft) |p| stdio.writeAll(io, .stdout(), try ctx.fmt(libs.tools_soft_line ++ "{s}\n", .{p})) catch return 1;
             return r.code;
         }
     }
@@ -932,6 +947,9 @@ test {
     _ = bindcheck;
     _ = envlibs;
     _ = @import("ziglibs.zig");
+    _ = @import("libs.zig");
+    _ = @import("conda.zig");
+    _ = @import("libs_tables.zig");
     _ = libcxx_guard;
     _ = zig_cache;
     _ = patch_applet;

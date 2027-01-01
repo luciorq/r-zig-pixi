@@ -38,6 +38,7 @@ which are history.
 
 | Build | Published | Record |
 | --- | --- | --- |
+| 20 | 2026-12-30 | No release directory. Its records are `b20-core/`, `w20-noise/`, `no-downloads/` (ND-D10), `../../zigbuild/tools/rzig/applets/README.md` and `feat-just-works/` (P86-P88: R installs a .conda package, patch 0030). #96 and #98 merged as main fdf8a3d, published by dispatch run 52740993192, conda only: seven subdirs; release-check 52988904573 on six platforms |
 | 19 | 2026-12-22 | No release directory. Its records are `runtime-capabilities/IMPLEMENTATION.md`, `w19-wasm/` and `no-downloads/` (#95 merged as main e2ea61a, published by run 50922259226, conda only: six subdirs and emscripten-wasm32) |
 | 18 | 2026-12-17 | `wave19/` (published from #86, merged as main 292dd90, under the number 18, W19-NUM; conda only. Wave 18's own build 18, #84, was not released) |
 | 17 | 2026-12-12 | `chore-release-16/` (#78 merged as main be37986, published by dispatch run 48990738855, conda only) |
@@ -82,7 +83,8 @@ comments in `build.zig.zon`, `scripts/zig-build.sh` and
 | --- | --- |
 | `runtime-capabilities/` | `PLAN.md`: the answer, the decisions for the user, an outline and the findings; `NOTES.md`: every experiment and what failed; `prototypes/`: the patches and tests; `HANDOFF.md`: the brief for a session that explores one R per target with its capabilities as add-ons found at run time (graphics devices, tcltk, translations, readline, ICU, and OpenMP through a dispatcher as libRblas is for BLAS), in place of the slim, full and minimal builds; hypotheses, experiments and the plan it should return; `IMPLEMENTATION.md`: build 19's implementation of it (one R, `r-zig-base` and its add-ons), with its decisions, findings and the checks on six platforms |
 | `w19-wasm/` | Wave 19 stage 11: WebAssembly (`emscripten-wasm32`) as an r-zig target, built by build.zig: zig cc compiles R and emcc links; on linux-64 a cross R that builds packages for it; conda packages only. It builds on the `feat-wasm/` review below. `PROPOSAL-zig-toolchain-core.md`: Emscripten targets in zig-toolchain-core, done as v0.4.0 |
-| `no-downloads/` | No prebuilt library downloads while R installs a package: one table (`zigbuild/tools/downloads.zig`), from which build.zig writes Windows' `Makevars.site`, `etc/r-zig-packages.tsv` and `etc/r-zig-downloads.txt`; `download.file()` refuses the known prebuilt sources while `R CMD INSTALL` runs (patch 0029, `R_ZIG_ALLOW_DOWNLOADS`); ND-D1 to ND-D10 |
+| `no-downloads/` | No prebuilt library downloads while R installs a package: one table (`zigbuild/tools/downloads.zig`), from which build.zig writes Windows' `Makevars.site`, `etc/r-zig-packages.tsv` and `etc/r-zig-downloads.txt`; `download.file()` refuses the known prebuilt sources while `R CMD INSTALL` runs (patch 0029, `R_ZIG_ALLOW_DOWNLOADS`), and so do the curl R package's download functions (patch 0032); ND-D1 to ND-D11 |
+| `g36-libs-on-demand/` | Libraries on demand (goal G36, build 21): rzig fetches the zig-* packages a package needs before its configure, from a manifest pinned per release (`zigbuild/libs/`, `R_HOME/etc/zig-libs-*.tsv`), into a per-user cache; design, G36-D1 to D10, the prototype's deviations and the checks |
 
 ### Reviews (no build)
 
