@@ -27,6 +27,8 @@
 //!   request in clear. Plain http through a proxy is allowed.
 //!   no_proxy/NO_PROXY (which std.http ignores) is honoured: a host it
 //!   covers is fetched directly (`proxyRoute`).
+//! - A try that gets nothing for 90 s ends (`watch`): the client itself
+//!   has no time limit.
 //! - On Windows each connection is made to one IPv4 address after the
 //!   other, not by the client itself (`connectV4` says why).
 //! - `digests`: a file's sha256 and md5, the checksums the callers check
@@ -72,7 +74,30 @@ pub const get_flag = "--get";
 /// first in main.
 pub fn child(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Environ.Map, args: []const [:0]const u8) ?u8 {
     if (args.len != 4 or !std.mem.eql(u8, args[1], get_flag)) return null;
+    if (std.Thread.spawn(.{}, watch, .{ io, args[3] })) |t| t.detach() else |_| {}
     return exitCode(tryOnce(arena, io, environ_map, args[2], args[3]));
+}
+
+/// A try ends when nothing has come for this long. The file grows by
+/// `get`'s buffer, 64 KiB, so a line of 1 KiB/s is still fast enough.
+const stall_seconds = 90;
+
+/// Ends this process, one try, when `part` has not grown for
+/// `stall_seconds`. zig 0.17's http client has no time limit, and a
+/// connection whose answer got lost never ends: one try on macOS sat in
+/// recvmsg for 20 minutes, the connection open, until it was killed by
+/// hand. The next try then makes a new connection.
+fn watch(io: Io, part: []const u8) void {
+    var size: u64 = 0;
+    var still: usize = 0;
+    while (still < stall_seconds) {
+        io.sleep(.fromSeconds(1), .awake) catch {};
+        const now = if (Io.Dir.cwd().statFile(io, part, .{})) |s| s.size else |_| 0;
+        still = if (now == size) still + 1 else 0;
+        size = now;
+    }
+    print("  failed: nothing came for {d} s\n", .{stall_seconds});
+    std.process.exit(exit_again);
 }
 
 /// The sources in turn (see the file's header) until one gives the whole
