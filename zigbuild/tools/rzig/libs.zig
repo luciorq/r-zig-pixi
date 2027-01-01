@@ -449,7 +449,26 @@ pub fn toolsSoft(ctx: *Ctx, prefix: []const u8) !?[]const u8 {
         const own = ctx.getenv("R_ZIG_LIBS") orelse return null;
         if (!try windows.samePath(ctx, cur, own)) return null;
     }
-    return try mem.replaceOwned(u8, ctx.arena, prefix, "\\", "/");
+    return try mem.replaceOwned(u8, ctx.arena, shortIfSpaced(ctx.arena, prefix), "\\", "/");
+}
+
+extern "kernel32" fn GetShortPathNameW(long: [*:0]const u16, short: [*]u16, len: u32) callconv(.winapi) u32;
+
+/// Windows: `path`'s 8.3 short form when it has a space and its volume
+/// keeps short names (NTFS's default on C:); `path` otherwise, also when
+/// the short form still has one. Some packages read R_TOOLS_SOFT unquoted,
+/// as under Rtools: udunits2's Makevars.ucrt copies
+/// $(R_TOOLS_SOFT)/share/udunits/* with a bare cp, which a user name with
+/// a space broke ("cp: cannot stat 'C:/rz'"; the just-works lane's test,
+/// 2027-01-01). The path must exist: the cache, fetched by then.
+fn shortIfSpaced(arena: mem.Allocator, path: []const u8) []const u8 {
+    if (builtin.os.tag != .windows or mem.indexOfScalar(u8, path, ' ') == null) return path;
+    const w = std.unicode.utf8ToUtf16LeAllocZ(arena, path) catch return path;
+    const buf = arena.alloc(u16, 32768) catch return path;
+    const n = GetShortPathNameW(w.ptr, buf.ptr, @intCast(buf.len));
+    if (n == 0 or n > buf.len) return path;
+    const short = std.unicode.utf16LeToUtf8Alloc(arena, buf[0..n]) catch return path;
+    return if (mem.indexOfScalar(u8, short, ' ') == null) short else path;
 }
 
 /// The install preflight's step (check.zig, `--rzig-check=package`): what
@@ -826,6 +845,20 @@ test "forPackage on Windows: R_TOOLS_SOFT names the cache for a row it serves, f
     try f.touch("env/Library/zig-libs/x86_64-windows-gnu/lib/liba.a");
     try f.touch("env/Library/zig-libs/x86_64-windows-gnu/lib/pkgconfig/a.pc");
     try testing.expect((try forPackage(&f.ctx, r, "pa")).tools_soft == null);
+}
+
+test "shortIfSpaced: a path with a space, its 8.3 form on Windows where the volume keeps them; else the path" {
+    var f: testutil.Fixture = undefined;
+    try f.init(.windows);
+    defer f.deinit();
+    try f.write("a b/c.txt", "", .default_file);
+    const p = f.path("a b");
+    const s = shortIfSpaced(f.ctx.arena, p);
+    if (builtin.os.tag == .windows) {
+        try testing.expect(mem.indexOfScalar(u8, s, ' ') == null or mem.eql(u8, s, p));
+    } else try testing.expectEqualStrings(p, s);
+    const q = f.path("nospace");
+    try testing.expectEqualStrings(q, shortIfSpaced(f.ctx.arena, q));
 }
 
 test "toolsSoft: unset, empty or R_ZIG_LIBS in any spelling is replaced, with `/`; a user's value is not; never on linux" {

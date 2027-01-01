@@ -347,8 +347,16 @@ Logs on gamma in the session's `w21vm/` (`out/`, `out1/`, `out2/`).
 - **Windows, not run**: the conda package (an installed r-zig in a
   conda env, RELEASE.md Before 9) and the other F117 rows (PROJ,
   gdalcubes, lwgeom, vapour, s2, nloptr, igraph) with this build;
-  the Makevars.site packages lack rows (above); a cache path with a
-  space (`R_TOOLS_SOFT` is used unquoted by udunits2, as with Rtools).
+  the Makevars.site packages lack rows (above).
+- **A cache path with a space** (a Windows user name with one): tested
+  on delta's VM by the just-works lane (2027-01-01, build 21's 073bf34,
+  LOCALAPPDATA under `C:\rz test\`, empty cache): units, sf, gert, ssh
+  and gsl install and load; udunits2 failed, as its Makevars.ucrt copies
+  `$(R_TOOLS_SOFT)/share/udunits/*` unquoted (as with an Rtools in such
+  a directory). rzig now gives R_TOOLS_SOFT the cache's 8.3 short form
+  when its path has a space (libs.shortIfSpaced; NTFS keeps short names
+  on C: by default); where a volume keeps none, udunits2 fails as
+  before. A user name with an accent and no space: all six ok.
 - **No map for most of CRAN**: the maps hold the packages whose logs
   linked a zig-* library (40 on linux-64, 27 on win-64). A package that
   needs one and is not in the map fails as before.
