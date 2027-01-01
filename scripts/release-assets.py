@@ -17,10 +17,11 @@ Every failure is listed before the exit status 1:
 - the add-ons here (ADDONS) are the checkout's (zigbuild/addons.tsv);
 - <files> holds exactly the expected archives and their .sha256 files
   (one line: the archive's sha256 and its name, `*name` on Windows,
-  sha256sum's binary mode), eight for each
+  sha256sum's binary mode), nine for each
   platform P with its archive type X (tar.gz; Windows zip):
     R-<v>-P.X                       the base
-    R-<v>-P-graphics.X, R-<v>-P-translations.X, R-<v>-P-tcltk.X
+    R-<v>-P-graphics.X, R-<v>-P-translations.X, R-<v>-P-tcltk.X,
+    R-<v>-P-openblas.X
                                     the add-ons, extracted over the base
     R-<v>-P-recommended.X           R's recommended packages
     R-<v>-P-compilers.tar.xz, R-<v>-P-build-tools.X, R-<v>-P-extras.X
@@ -61,7 +62,7 @@ PLATFORMS = {
 GROUPS = ("compilers", "build-tools", "extras")
 # The add-ons, each an archive of its own per platform: the names of
 # zigbuild/addons.tsv, in its order (checkout_addons holds them to it).
-ADDONS = ("graphics", "translations", "tcltk")
+ADDONS = ("graphics", "translations", "tcltk", "openblas")
 # PyPI's default upload limit per file.
 MAX_WHEEL = 100 * 1024 * 1024
 WHEEL_RE = re.compile(

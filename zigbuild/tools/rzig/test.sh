@@ -173,6 +173,9 @@ core="-Mzig_toolchain_core=$core_dir/src/root.zig"
 # every place that writes the platform list out against the platform
 # table, with its recorded exceptions (zigbuild/tools/platforms.zig)
 (cd "$here/../../.." && "$ZIG" test --dep zig_toolchain_core -Mroot=zigbuild/tools/platforms.zig "$core")
+# the release's add-on archives (scripts/release-assets.py ADDONS) against
+# the add-on table (zigbuild/tools/addon_places.zig)
+(cd "$here/../../.." && "$ZIG" test zigbuild/tools/addon_places.zig)
 # every R_ZIG_* name against the environment table's register, the
 # emitted environment files and the README's list of variables
 # (zigbuild/tools/environ.zig)
