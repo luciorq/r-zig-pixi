@@ -336,14 +336,17 @@ Logs on gamma in the session's `w21vm/` (`out/`, `out1/`, `out2/`).
 
 ## Not done, not run
 
-- **win-arm64 has no map** and installs as before (G36-D9). Build 21
-  adds the just-works lane's maps from its build 21 logs (tree 073bf34,
-  lock d1fba87c): linux-aarch64 66 rows (its first map), osx-64 and
-  osx-arm64 67, win-64 66. From an empty cache, with only R's own zig-*
-  packages: linux-aarch64 35 of 35 install and load (31 of them fail
-  without the map), osx-arm64 32 of 33 (gdalcubes stops at the Mach-O
-  addend check with or without the map). osx-64 and win-64 were not
-  run end to end with the new rows.
+- **The maps of build 21** (G36-D9 done): the just-works lane's maps
+  from its build 21 logs (tree 073bf34, lock d1fba87c): linux-64 67
+  rows, linux-aarch64 67 and win-arm64 66 (their first maps), osx-64
+  and osx-arm64 67, win-64 66 (win-arm64's rows are win-64's, made from
+  its own logs). From an empty cache, with only R's own zig-* packages:
+  linux-64 35 of 35 install and load (18 fail with build 20's rows
+  alone), linux-aarch64 38 of 40 (gifski: no Rust there; RProtoBuf: its
+  configure's C++11 probe), osx-arm64 34 of 35 and osx-64 35 of 37
+  (gdalcubes stops at the Mach-O addend check with or without the map;
+  pdftools before its zig-poppler-data), win-64 38 of 40 and win-arm64
+  39 of 40 (RMariaDB wants Boost's headers, no zig-* package yet).
 - **Windows, not run**: the conda package (an installed r-zig in a
   conda env, RELEASE.md Before 9) and the other F117 rows (PROJ,
   gdalcubes, lwgeom, vapour, s2, nloptr, igraph) with this build;

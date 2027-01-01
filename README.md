@@ -1645,8 +1645,8 @@ before its `configure` runs, from a map that ships with R:
 
 - `R_HOME/etc/zig-libs-needs.tsv`: which zig-* packages (and tools,
   such as cmake) an R package's build needs, made from build logs'
-  link lines. linux-64, linux-aarch64, both macOS and win-64 have one;
-  on win-arm64, which has none yet, every package installs as before.
+  link lines. Every platform but WebAssembly has one; a package that is
+  not in the map installs as before.
 - `R_HOME/etc/zig-libs-manifest.tsv`: every zig-* package of the
   release's lock with its file name, sha256 and dependencies, so each
   release fetches exactly the libraries it was tested with.
