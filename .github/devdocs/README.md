@@ -38,6 +38,7 @@ which are history.
 
 | Build | Published | Record |
 | --- | --- | --- |
+| 20 | 2026-12-30 | No release directory. Its records are `b20-core/`, `w20-noise/`, `no-downloads/` (ND-D10), `../../zigbuild/tools/rzig/applets/README.md` and `feat-just-works/` (P86-P88: R installs a .conda package, patch 0030). #96 and #98 merged as main fdf8a3d, published by dispatch run 52740993192, conda only: seven subdirs; release-check 52988904573 on six platforms |
 | 19 | 2026-12-22 | No release directory. Its records are `runtime-capabilities/IMPLEMENTATION.md`, `w19-wasm/` and `no-downloads/` (#95 merged as main e2ea61a, published by run 50922259226, conda only: six subdirs and emscripten-wasm32) |
 | 18 | 2026-12-17 | `wave19/` (published from #86, merged as main 292dd90, under the number 18, W19-NUM; conda only. Wave 18's own build 18, #84, was not released) |
 | 17 | 2026-12-12 | `chore-release-16/` (#78 merged as main be37986, published by dispatch run 48990738855, conda only) |
