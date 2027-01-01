@@ -66,6 +66,14 @@ pub const Bundle = struct {
     /// more flags for PKG_CPPFLAGS (redux includes <hiredis.h>, which
     /// zig-hiredis has in include/hiredis)
     extra_cflags: []const u8 = "",
+    /// a variable that only the downloading Makevars defines: when set,
+    /// the whole block applies only where it is defined (`ifdef`). gifski:
+    /// Makevars.win's RWINLIB. With cargo on PATH its configure.ucrt keeps
+    /// Makevars.ucrt, which builds gifski's own Rust code and links it
+    /// (`-lmyrustlib`); the block's PKG_LIBS dropped that, and the link
+    /// failed on gifski_new (windows-11-arm probe, stress run 53058254078,
+    /// build 21).
+    only_if: []const u8 = "",
 };
 
 /// CRAN's packages as of 2026-12-19 (curl 8.3.0, gert, magick 2.9.1:
@@ -94,7 +102,7 @@ pub const bundles = [_]Bundle{
     // configure.ucrt removes Makevars.ucrt, and Makevars.win downloads
     // r-windows' gifski bundle; libs-zig-pixi's zig-libgifski is that
     // static library (gifski.pc from rustc's native-static-libs note).
-    .{ .package = "gifski", .modules = "gifski", .zig = "zig-libgifski", .system_libs = "-lws2_32 -ladvapi32 -luserenv -ldbghelp -lbcrypt -lntdll", .target = "winlibs" },
+    .{ .package = "gifski", .modules = "gifski", .zig = "zig-libgifski", .system_libs = "-lws2_32 -ladvapi32 -luserenv -ldbghelp -lbcrypt -lntdll", .target = "winlibs", .only_if = "RWINLIB" },
 };
 
 /// A Windows package whose Makevars.win downloads a prebuilt program into
@@ -168,6 +176,7 @@ pub fn windowsSite(a: mem.Allocator) ![]u8 {
     for (bundles) |x| {
         const order_only = mem.eql(u8, x.target, "$(RWINLIB)");
         try w.print("ifeq ($(R_PACKAGE_NAME),{s})\n", .{x.package});
+        if (x.only_if.len > 0) try w.print("ifdef {s}\n", .{x.only_if});
         if (order_only) try w.writeAll("ifdef RWINLIB\n");
         try w.print(
             \\{[t]s}:
@@ -182,6 +191,7 @@ pub fn windowsSite(a: mem.Allocator) ![]u8 {
         try w.print("\nPKG_LIBS = $(shell pkg-config --static --libs {s})", .{x.modules});
         if (x.system_libs.len > 0) try w.print(" {s}", .{x.system_libs});
         try w.writeAll("\nendif\n");
+        if (x.only_if.len > 0) try w.writeAll("endif\n");
     }
     for (programs) |x| {
         try w.print(
@@ -245,6 +255,10 @@ test "Makevars.site: one guarded block per bundle package, the recipe that repla
     try testing.expect(mem.indexOf(u8, s, "PKG_LIBS = $(shell pkg-config --static --libs libcurl) -lwinhttp") != null);
     try testing.expect(mem.indexOf(u8, s, "add zig-libgit2 to R's env") != null);
     try testing.expect(mem.indexOf(u8, s, "$(error") == null);
+    // gifski: only its Makevars.win (RWINLIB) downloads; with cargo its
+    // Makevars.ucrt builds and links its own Rust code, untouched
+    try testing.expect(mem.indexOf(u8, s, "ifeq ($(R_PACKAGE_NAME),gifski)\nifdef RWINLIB\nwinlibs:\n\t@pkg-config --exists gifski || ") != null);
+    try testing.expect(mem.indexOf(u8, s, "PKG_LIBS = $(shell pkg-config --static --libs gifski) -lws2_32 -ladvapi32 -luserenv -ldbghelp -lbcrypt -lntdll\nendif\nendif\n") != null);
     // zip: its tools/zip.exe target copies the build tools' zip
     try testing.expect(mem.indexOf(u8, s, "ifeq ($(R_PACKAGE_NAME),zip)\ntools/zip.exe:\n\t@z=$$(command -v zip) && cp \"$$z\" $@ || ") != null);
 }
