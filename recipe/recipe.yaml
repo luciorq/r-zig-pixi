@@ -607,7 +607,10 @@ build:
   # Apple's SDK 27, C++20 code that includes <math.h> before <float.h>
   # did not compile (lobstr, nanoarrow, rgl). On Windows gifski builds
   # its Rust code again when cargo is on PATH; linux-aarch64 and
-  # win-arm64 get needs maps, the other platforms more rows. Record:
+  # win-arm64 get needs maps, the other platforms more rows. With a
+  # user Makevars (pak's, through pkgbuild) the preflight still fetches a
+  # package's libraries; on linux and macOS R CMD has R's own ar, ranlib,
+  # which and find last on PATH, for a host without them. Record:
   # .github/devdocs/g36-libs-on-demand/.
   number: 21
   # (r-zig-base's run_constraints name the number too: `r-zig-slim ... *_21`)

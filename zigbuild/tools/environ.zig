@@ -623,10 +623,17 @@ pub const entries = [_]Entry{
     // R_ZIG_TOOLCHAIN_ENV names (a base-only env whose build tools are
     // another env's, as etc/Renviron's usr/bin), first on PATH (wave 18
     // G7, D2 b; wave 19 G12).
-    .{ .where = UR, .form = .{ .note = "R CMD's own tools (rzig as patch and as curl, which refuses prebuilt libraries' URLs while a package installs, no-downloads ND-D10; the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12)." } },
+    // share/zig-fallback (build.zig fallback_tools) goes after all of
+    // PATH: a host's own ar, which and find win, and a tree without the
+    // directory (wasm's) keeps its PATH.
+    .{ .where = UR, .form = .{ .note = "R CMD's own tools (rzig as patch and as curl, which refuses prebuilt libraries' URLs while a package installs, no-downloads ND-D10; the build-tools group's pkgconf as pkgconf and pkg-config), then those of the env R_ZIG_TOOLCHAIN_ENV names, first on PATH, also in an R CMD that an R CMD starts (etc/Renviron puts R's tools before them again); plain R sessions do not have them (wave 18 G7, decision D2 b; wave 19 G12). Last on PATH, after the host's: R's own ar, ranlib, which and find (share/zig-fallback), for a package that runs one by name where the host has none." } },
     .{ .where = UR, .form = .{ .sh =
     \\_rz_x="${R_HOME}/@rcmd_tools@${R_ZIG_TOOLCHAIN_ENV:+:${R_ZIG_TOOLCHAIN_ENV}/lib/R/@rcmd_tools@}"
     \\case "${PATH}" in "${_rz_x}"|"${_rz_x}:"*) ;; *) PATH="${_rz_x}${PATH:+:${PATH}}"; export PATH ;; esac
+    \\_rz_x="${R_HOME}/share/zig-fallback"
+    \\if test -d "${_rz_x}"; then
+    \\  case ":${PATH}:" in *":${_rz_x}:"*) ;; *) PATH="${PATH}:${_rz_x}"; export PATH ;; esac
+    \\fi
     \\unset _rz_on _rz_v _rz_x _rz_b _rz_t _rz_c
     \\export R_ZIG_LIBS R_ZIG_LIBS_CACHE
     \\

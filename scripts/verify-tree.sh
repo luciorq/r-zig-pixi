@@ -717,6 +717,26 @@ else
   rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
   [ "$rz_got" = "$rz_r:/p" ] || bad="$bad
   $rh/etc/Rcmd_environ with share/zig-config and R_ZIG_ENV_LIBS=yes gives R CMD PATH '$rz_got'"
+  # R's own ar, ranlib, which and find for a host that has none: last on
+  # R CMD's PATH, once, under the switch too (build 22)
+  mkdir -p "$rz_d/lib/R/share/zig-fallback"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p "$rz_sh" -c '. "$1"; . "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_r:$rz_z/bin:$rz_d/lib/R/share/zig-config:/p:$rz_d/lib/R/share/zig-fallback" ] || bad="$bad
+  $rh/etc/Rcmd_environ with share/zig-fallback gives R CMD PATH '$rz_got'"
+  rz_got=$(env -i R_HOME="$rz_d/lib/R" PATH=/p R_ZIG_ENV_LIBS=yes "$rz_sh" -c '. "$1"; echo "$PATH"' sh "$rce")
+  [ "$rz_got" = "$rz_r:/p:$rz_d/lib/R/share/zig-fallback" ] || bad="$bad
+  $rh/etc/Rcmd_environ with share/zig-fallback and R_ZIG_ENV_LIBS=yes gives R CMD PATH '$rz_got'"
+  rmdir "$rz_d/lib/R/share/zig-fallback"
+  for n_ in ar ranlib which find; do
+    f_="$TREE/$rh/share/zig-fallback/$n_"
+    [ -x "$f_" ] && sh -n "$f_" || bad="$bad
+  $rh/share/zig-fallback/$n_ missing, not executable or not valid sh"
+  done
+  # they run R's rzig from wherever the tree is, with no other program
+  rz_got=$(env -i PATH="$TREE/$rh/share/zig-fallback" "$rz_sh" -c 'which find; cd "$1" && find . -type d -name zig-config' sh "$rz_d/lib/R" 2>&1)
+  [ "$rz_got" = "$TREE/$rh/share/zig-fallback/find
+./share/zig-config" ] || bad="$bad
+  $rh/share/zig-fallback's which and find alone on PATH give '$rz_got'"
   # the switch on: `rzig zlib-pc`'s directory (zig-zlib's zlib.pc alone)
   # first on PKG_CONFIG_PATH, once; nothing with the switch off (D10)
   mkdir -p "$rz_d/lib/R/bin/toolchain" "$rz_d/zpc"

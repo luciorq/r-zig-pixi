@@ -1572,7 +1572,10 @@ archives, wheels and sources are attested.
 - Linux: glibc 2.17 or newer, x86_64 or aarch64; musl (Alpine) is not
   supported. `tar`, and `xz` for the compilers' `.tar.xz`: minimal
   container images often lack it (the debian 12, ubuntu 20.04 to 24.04
-  and rocky 8 images; opensuse/leap's has no tar).
+  and rocky 8 images; opensuse/leap's has no tar). Nothing else has to be
+  installed to compile packages: where the host has no `ar`, `ranlib`,
+  `which` or `find` (Debian's, Ubuntu's and Red Hat's images, Ubuntu
+  24.04's desktop), `R CMD` has R's own, last on its `PATH`.
 - macOS: 13 or newer to run R, 15 or newer to compile packages.
 - Windows: 10 or 11 on x64, 11 on arm64.
 - The path: R does not support a directory with spaces in it (R's own

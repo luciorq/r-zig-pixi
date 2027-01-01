@@ -5266,6 +5266,9 @@ fn installStaticTree(ctx: *Ctx, io: std.Io) !*std.Build.Step.WriteFile {
     // generic *-config shims over zig-libs' .pc files (B16-D69; wave 17),
     // on R CMD's PATH after everything else (Rcmd_environ)
     for (config_shims) |name| _ = stage.add(b.fmt("share/zig-config/{s}-config", .{name}), config_shim);
+    // ar, ranlib, which and find for a host that has none, last on R CMD's
+    // PATH (Rcmd_environ)
+    for (fallback_tools) |name| _ = stage.add(b.fmt("share/zig-fallback/{s}", .{name}), fallback_tool);
     _ = stage.add("etc/ldpaths", ldpaths(ctx));
     const makeconf_in = try readSrcFile(ctx, io, "etc/Makeconf.in");
     const makeconf = try substituteWith(ctx, makeconf_in, &ctx.mk_subst);
@@ -5752,6 +5755,26 @@ const config_shim =
     \\
 ;
 
+/// The programs a package may run by name that a unix host need not have
+/// (just-works F128; build 22): R_HOME/share/zig-fallback/<name>, one
+/// script (fallback_tool) under each name, in the last directory of R
+/// CMD's PATH (etc/Rcmd_environ), so a host's own program wins. s2, which
+/// sf and a thousand other packages need, runs `ar rcs` in its Makevars and
+/// `which` and `find` in its configure; Debian's and Ubuntu's images and
+/// Ubuntu 24.04's desktop have no ar, Red Hat's images no which or find.
+/// Scripts and not copies of rzig: under the name ar it would look for its
+/// toolchain in this directory, and each copy takes 5 MB.
+const fallback_tools = [_][]const u8{ "ar", "ranlib", "which", "find" };
+
+const fallback_tool =
+    \\#!/bin/sh
+    \\# r-zig: R's own ar, ranlib, which or find for a package that runs one by name where the host has none; see R_HOME/etc/Rcmd_environ
+    \\t=${0%/*}/../../bin/toolchain n=${0##*/}
+    \\case "$n" in ar|ranlib) exec "$t/zig-$n" "$@" ;; esac
+    \\exec "$t/rzig" --rzig-applet "$n" "$@"
+    \\
+;
+
 /// etc/Renviron as it ships, unix only: R's own lines (configure's
 /// values; the tool defaults PAGER/R_BROWSER/... from the normalized
 /// configure table, zigbuild/tools/normalize-subst.sh), then r-zig's:
@@ -6178,6 +6201,7 @@ fn bootstrap(ctx: *Ctx, io: std.Io, libstage_dir: std.Build.LazyPath) !*std.Buil
         for (rspec.scripts_s) |s| try argv.append(b.allocator, b.fmt("{s}/bin/{s}", .{ rhome, s }));
         for (rspec.scripts_b) |s| try argv.append(b.allocator, b.fmt("{s}/bin/{s}", .{ rhome, s }));
         for (config_shims) |s| try argv.append(b.allocator, b.fmt("{s}/share/zig-config/{s}-config", .{ rhome, s }));
+        for (fallback_tools) |s| try argv.append(b.allocator, b.fmt("{s}/share/zig-fallback/{s}", .{ rhome, s }));
         _ = boot.always("chmod scripts", argv.items);
     }
 
