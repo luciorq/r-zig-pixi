@@ -336,9 +336,14 @@ Logs on gamma in the session's `w21vm/` (`out/`, `out1/`, `out2/`).
 
 ## Not done, not run
 
-- **macOS, linux-aarch64, win-arm64 not run.** win-64 ran (above).
-  linux-aarch64 and win-arm64 have no map and install as before
-  (G36-D9); the macOS maps are not run.
+- **win-arm64 has no map** and installs as before (G36-D9). Build 21
+  adds the just-works lane's maps from its build 21 logs (tree 073bf34,
+  lock d1fba87c): linux-aarch64 66 rows (its first map), osx-64 and
+  osx-arm64 67, win-64 66. From an empty cache, with only R's own zig-*
+  packages: linux-aarch64 35 of 35 install and load (31 of them fail
+  without the map), osx-arm64 32 of 33 (gdalcubes stops at the Mach-O
+  addend check with or without the map). osx-64 and win-64 were not
+  run end to end with the new rows.
 - **Windows, not run**: the conda package (an installed r-zig in a
   conda env, RELEASE.md Before 9) and the other F117 rows (PROJ,
   gdalcubes, lwgeom, vapour, s2, nloptr, igraph) with this build;

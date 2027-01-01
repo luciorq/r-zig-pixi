@@ -23,7 +23,7 @@ pdftools	zig-poppler	-
 png	zig-libpng	-
 qpdf	zig-libjpeg,zig-zlib	-
 ragg	zig-freetype,zig-libtiff	-
-RcppParallel	zig-onetbb	cmake:zig-cmake
+RcppParallel	-	cmake:zig-cmake
 RCurl	zig-libcurl,zig-libxml2	-
 rgl	zig-libpng	-
 RSQLite	zig-libcurl	-
