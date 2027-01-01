@@ -17,6 +17,8 @@ unlink(lib, recursive = TRUE); dir.create(lib)
 # every package of the good channel
 all <- read.dcf(file.path(work, "chan1", subdir, "PACKAGES"), "Package")[, 1L]
 one <- if ("jsonlite" %in% all) "jsonlite" else all[1L]
+# where options(repos) finds this R's index in a channel
+place <- file.path("r", subdir, tools:::.rzig_conda_line())
 # a library with R's recommended packages, for an R that has none
 more <- Sys.getenv("RECOMMENDED"); more <- more[nzchar(more)]
 warned <- character()
@@ -76,18 +78,29 @@ refused <- function(pattern) {
 switch(check,
     # the index beside the files, bare file names
     "contriburl" = { install(all, contriburl = fileurl(file.path(work, "chan1", subdir)), type = "source"); installed() },
-    # options(repos): the index under r/<subdir>/src/contrib, File: a relative path
-    "repos-file" = { options(repos = c(rzig = fileurl(file.path(work, "chan1", "r", subdir)))); install(all); installed() },
-    "repos-http" = { options(repos = c(rzig = paste0(url, "/chan1/r/", subdir))); install(all); installed() },
+    # options(repos): the index under r/<subdir>/<line>/src/contrib, File: a relative path
+    "repos-file" = { options(repos = c(rzig = fileurl(file.path(work, "chan1", place)))); install(all); installed() },
+    "repos-http" = { options(repos = c(rzig = paste0(url, "/chan1/", place))); install(all); installed() },
+    # the index where it was before it had the line in its path
+    "repos-old" = { options(repos = c(rzig = paste0(url, "/chan1/r/", subdir))); install(all); installed() },
     # File: a full URL
-    "repos-url" = { options(repos = c(rzig = paste0(url, "/chanU/r/", subdir))); install(all); installed() },
+    "repos-url" = { options(repos = c(rzig = paste0(url, "/chanU/", place))); install(all); installed() },
     # the same index read from a directory: the files still come from the server
-    "file-index-url" = { options(repos = c(rzig = fileurl(file.path(work, "chanU", "r", subdir)))); install(all); installed() },
+    "file-index-url" = { options(repos = c(rzig = fileurl(file.path(work, "chanU", place)))); install(all); installed() },
     # one changed byte in a file: the index's SHA256 does not fit
     "sha256-file" = { install(one, contriburl = fileurl(file.path(work, "chanT", subdir)), type = "source"); refused("SHA256 of the index") },
-    "sha256-http" = { options(repos = c(rzig = paste0(url, "/chanT/r/", subdir))); install(one); refused("SHA256 of the index") },
+    "sha256-http" = { options(repos = c(rzig = paste0(url, "/chanT/", place))); install(one); refused("SHA256 of the index") },
     # an index without SHA256
     "no-sha256" = { install(one, contriburl = fileurl(file.path(work, "chanN", subdir)), type = "source"); refused("no SHA256 in the index") },
+    # the notices of every package, in the library of the first way: the texts that INSIDE.tsv names are there
+    "notices" = {
+        f <- file.path(work, "lib-contriburl", all, "rzig-notices", "INSIDE.tsv")
+        rows <- function(x) read.delim(text = grep("^#", readLines(x), value = TRUE, invert = TRUE), quote = "")
+        t <- lapply(f[file.exists(f)], function(x) file.path(dirname(x), unique(unlist(strsplit(rows(x)$texts, " ")))))
+        gone <- unlist(t)[!file.exists(unlist(t))]
+        done(all(file.exists(f)) && !length(gone),
+             sprintf("%d of %d packages have them, with %d texts, %d missing", sum(file.exists(f)), length(f), length(unlist(t)), length(gone)))
+    },
     # files of another build line
     "build-line" = { install(one, contriburl = fileurl(file.path(work, "chan0", subdir)), type = "source"); refused("non-zero exit status") },
     # the check R CMD INSTALL makes, called with this R's line, with the next
