@@ -79,11 +79,12 @@ The packages target `linux-64`, `linux-aarch64`, `osx-64`, `osx-arm64`,
 `universe` channel on prefix.dev.
 The channel is public: adding it is all it takes, with no login.
 A release is published by hand, not on every merge: universe's newest
-is build 19 (R 4.6.2, all six platforms, published 2026-12-22), the
-first with `r-zig`, `r-zig-base` and the add-on packages below; until
-build 18 the R package was `r-zig-slim`. Build 20 is next and is not
-published yet: a line here that says "build 20" describes this
-repository's tree, not universe's packages. `win-arm64` is published since build
+is build 20 (R 4.6.2, all six platforms and emscripten-wasm32,
+published 2026-12-30). Build 19 was the first with `r-zig`, `r-zig-base`
+and the add-on packages below; until build 18 the R package was
+`r-zig-slim`. Build 21 is next and is not published yet: a line here
+that says "build 21" describes this repository's tree, not universe's
+packages. `win-arm64` is published since build
 11: R and the groups go through the same CI steps as `win-64`, on
 GitHub's `windows-11-arm` runner. Its build tools are aarch64 builds
 since build 15 (until build 14 they were MSYS2's x64 binaries, run
@@ -168,7 +169,12 @@ exact `r-zig-base` build. To compile packages, add r-zig-toolchain
 
 ```bash
 pixi add r-zig-toolchain
+pixi run Rscript -e 'install.packages("data.table", repos = "https://cloud.r-project.org")'
 ```
+
+R sets no CRAN mirror, as upstream R: from the shell
+`install.packages()` needs `repos` (or `options(repos = ...)` in an
+`.Rprofile`).
 
 On Windows `install.packages()` builds from source by default
 (`getOption("pkgType")` is `"source"`). CRAN's Windows binaries are
@@ -1290,7 +1296,7 @@ pixi run verify-tree                   # its static checks
 pixi run package-toolchain             # the toolchain tree and its three group archives
 pixi run recommended                   # R's 15 recommended packages
 pixi run verify-package                # archive the tree, check the archives relocated
-pixi run -e wheel wheel                # -> dist/wheel/r_zig{,_compilers,_build_tools,_extras,_toolchain,_recommended}-4.6.2.post19-*.whl
+pixi run -e wheel wheel                # -> dist/wheel/r_zig{,_compilers,_build_tools,_extras,_toolchain,_recommended}-4.6.2.post21-*.whl
 pixi run -e wheel wheel-test           # pip-install them into fresh venvs, a group at a time, and use them
 pixi run -e wheel wheel-omp-test       # R's OpenMP beside MKL's or torch's in one Python process
 ```
@@ -1335,14 +1341,21 @@ start (not with `--vanilla`), so a configure script or
 `Sys.which("cmake")` finds it with no setup.
 
 Every wheel of one build has the version `<R version>.post<build>`
-(4.6.2.post19 is build 19 of R 4.6.2, the conda build number) and
+(4.6.2.post21 is build 21 of R 4.6.2, the conda build number) and
 requires the others exactly (`==`). Upgrade them together:
 `pip install -U r-zig-toolchain` (and `r-zig-recommended` when
 installed); `pip install -U r-zig` alone leaves the groups at the old
 build, and `pip check` names their pins.
 
-Not on PyPI yet: install from `dist/wheel`, ziglang and cmake first, so
-that pip needs no index for the rest:
+Not on PyPI yet: install from `dist/wheel` (your own build, or a CI
+run's artifacts: `r-zig-wheel-<runner>` holds a platform's six wheels;
+downloading an artifact needs a GitHub login), ziglang and cmake first,
+so that pip needs no index for the rest. The wheels need Python 3.8 or
+newer and a pip that knows `manylinux2014` (pip 19.3 or newer): Rocky
+Linux 8's own python3 (3.6, pip 9) finds no distribution. Packages go
+into R's user library (on linux `~/.local/share/R/<platform>-zig/<R
+version>`), not into the venv: two venvs share it, and removing a venv
+leaves it.
 
 ```bash
 pip install 'ziglang>=0.17.1,<0.17.2' 'cmake>=4.4,<4.5'
@@ -1388,7 +1401,9 @@ libomp runs beside torch's or scikit-learn's own in one Python process
 (Add-ons, "OpenMP beside another runtime"; before build 19 those wheels
 had no OpenMP, `.github/devdocs/b18-wheel-blas/PLAN.md`, WHEEL-1). PyPI has no Fortran compiler:
 packages with Fortran sources need LLVM
-`flang` on PATH, and R's FC, rzig's `zig-fc`, stops with a message when
+`flang` on PATH (the compilers archive's, below: extract it anywhere and
+put its `R-<ver>-zig/lib/R/bin/toolchain/flang/bin` on PATH; sf, through
+classInt, needs it), and R's FC, rzig's `zig-fc`, stops with a message when
 there is none. pip leaves ziglang installed when the groups are
 uninstalled, and rzig still finds it; uninstall ziglang too for R alone.
 Details: `.github/devdocs/feat-wheel-minimal/PLAN.md` (the wheels' first
@@ -1398,7 +1413,10 @@ wheel on every OS).
 ### Standalone archives
 
 R also comes as plain archives that need nothing installed first: no
-conda, pixi or Python. Six kinds, `.tar.gz` (Windows `.zip`) but the
+conda, pixi or Python (the compilers group's `.tar.xz` needs `xz`, which
+minimal images such as Debian 11's, Rocky Linux 8's and Ubuntu 26.04's lack).
+Until a release is published they are a CI run's artifacts,
+`standalone-<runner>-upstream` and `toolchain-<OS>-<arch>-upstream`. Six kinds, `.tar.gz` (Windows `.zip`) but the
 compilers group, `.tar.xz` on every platform, each with a `.sha256`
 beside it:
 
@@ -1428,7 +1446,7 @@ beside it:
   `libopenblas_zig`; with it, and `R_ZIG_BLAS` not set, OpenBLAS is R's
   BLAS ("BLAS: R's own, OpenBLAS, Accelerate or any other").
 - **The compilers group**, one per platform:
-  `R-<ver>-<platform>-compilers.tar.xz`, about 95 MB (linux-64). It
+  `R-<ver>-<platform>-compilers.tar.xz`, about 99 MB (linux-64). It
   holds zig 0.17 (PyPI's `ziglang` build, which is the ziglang.org
   release), flang 23.1.5 (flang-pixi's flang-zig and flang-rt-zig, the
   compiler R's own Fortran was built with: the driver, its runtime and
@@ -1488,7 +1506,7 @@ Extract the ones you need into one directory; no file is in two of
 them:
 
 ```bash
-sha256sum -c R-4.6.2-linux-64.tar.gz.sha256
+for f in R-4.6.2-linux-64*.sha256; do sha256sum -c "$f"; done
 tar -xzf R-4.6.2-linux-64.tar.gz                # R-4.6.2-zig/
 tar -xzf R-4.6.2-linux-64-graphics.tar.gz       # + R-4.6.2-zig/lib/R/library/grDevices/libs/cairo.so, fonts/, etc/fonts/
 tar -xzf R-4.6.2-linux-64-translations.tar.gz   # + R-4.6.2-zig/lib/R/library/translations/
@@ -1537,7 +1555,7 @@ Once a release is published (none is yet), with curl and the
 [GitHub CLI](https://cli.github.com) for the attestation:
 
 ```bash
-v=4.6.2; n=19; url=https://github.com/luciorq/r-zig-pixi/releases/download/v$v-$n
+v=4.6.2; n=21; url=https://github.com/luciorq/r-zig-pixi/releases/download/v$v-$n
 curl -LO $url/R-$v-linux-64.tar.gz -LO $url/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS   # macOS: shasum -a 256 -c R-$v-osx-arm64.tar.gz.sha256
 gh attestation verify R-$v-linux-64.tar.gz -R luciorq/r-zig-pixi \
@@ -1616,17 +1634,19 @@ target there.
 
 ### Libraries on demand
 
-R's environment brings the zig-* libraries R itself links (zlib, curl,
-OpenSSL, libxml2, ICU, the cairo stack, ...). A package that needs
-another one (sf and terra: GDAL; arrow; magick; pdftools: poppler;
+In a conda environment (and in Windows' wheel and archives) R brings the
+zig-* libraries it links itself (zlib, curl, OpenSSL, libxml2, ICU, the
+cairo stack, ...). On linux and macOS the wheel and the standalone
+archives carry none to compile against: there zlib, libcurl and libxml2
+are fetched as well, so building such a package needs prefix.dev to be
+reachable. A package that needs another one (sf and terra: GDAL; arrow; magick; pdftools: poppler;
 ncdf4: netCDF; gert: libgit2; gmp; units: udunits2) gets it fetched
 before its `configure` runs, from a map that ships with R:
 
 - `R_HOME/etc/zig-libs-needs.tsv`: which zig-* packages (and tools,
   such as cmake) an R package's build needs, made from build logs'
-  link lines. linux-64, both macOS and win-64 have one; on a platform
-  without a map (linux-aarch64, win-arm64) every package installs as
-  before.
+  link lines. linux-64, linux-aarch64, both macOS and win-64 have one;
+  on win-arm64, which has none yet, every package installs as before.
 - `R_HOME/etc/zig-libs-manifest.tsv`: every zig-* package of the
   release's lock with its file name, sha256 and dependencies, so each
   release fetches exactly the libraries it was tested with.
@@ -1648,6 +1668,9 @@ fetches, the other waits). A fetch that fails stops the install with a
 line that names the zig-* package, instead of letting the package fall
 back to another library. A user `Makevars` or `R_ZIG_NO_PREFLIGHT=1`
 skips the preflight, and the fetch with it.
+
+rzig is `R_HOME/bin/toolchain/rzig`, on no PATH with the wheel or the
+archives: `"$(R RHOME)/bin/toolchain/rzig" libs need sf` there.
 
 ```sh
 rzig libs need sf          # what the map says, and what would be fetched
