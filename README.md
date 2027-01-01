@@ -159,7 +159,9 @@ new session.
 
 R, with or without add-ons, runs R and installs packages that need no
 compiling (R-only source packages and binary packages). `r-zig-base`
-carries rzig, the compiler front end R's Makeconf names; the compilers, the
+carries rzig, the compiler front end R's Makeconf names (a program in
+`R_HOME/bin/toolchain`; CRAN's R package `rzig`, Zig bindings for R
+packages, shares only its name); the compilers, the
 build tools and cmake are three groups, each a package that pins the
 exact `r-zig-base` build. To compile packages, add r-zig-toolchain
 (r-zig-compilers, r-zig-build-tools and r-zig-extras):
