@@ -5495,6 +5495,11 @@ fn ldpaths(ctx: *const Ctx) []const u8 {
 ///     NLopt took the host's c++ (AppleClang on macOS) or stopped where
 ///     PATH has none ("No CMAKE_CXX_COMPILER could be found"). A compiler
 ///     the build or the environment names wins.
+///   - unix: R's zig-ar and zig-ranlib as CMAKE_AR and CMAKE_RANLIB where
+///     the build names none: CMake derives them from zig-cc, not from
+///     zig-cxx, so a C++-only project (abseil in s2) took the host's ar,
+///     or none on a host without binutils (build 21, the just-works
+///     lane's bare containers).
 ///   - No target (chore-release-11 finding 29): rzig names R's on every
 ///     command CMake's compiler runs, so CMAKE_<LANG>_COMPILER_TARGET would
 ///     only add a second one, and CMAKE_SYSTEM_NAME or
@@ -5603,6 +5608,24 @@ fn cmakeToolchain(t: *const targets.Target) []const u8 {
         }
     }.f;
     const unix_tail = "unset(_r_zig_libs)\n";
+    // unix: R's archiver and ranlib where the build names none. CMake
+    // derives zig-ar and zig-ranlib from zig-cc (its prefix rule), but not
+    // from zig-cxx, so a C++-only project (abseil in s2, so sf) took the
+    // host's ar, or none (CMAKE_AR-NOTFOUND: "Error running link command:
+    // no such file or directory" on a host without binutils; the
+    // just-works lane's bare containers, build 21). Windows finds ar.exe
+    // and ranlib.exe beside gcc.exe. emscripten.zig sets them as well.
+    const unix_archivers = "# R's archiver and ranlib (R_HOME/bin/toolchain) where the build names none:\n" ++
+        "# CMake derives them from zig-cc but not from zig-cxx, so a C++-only project\n" ++
+        "# took the host's ar, or none.\n" ++
+        "get_filename_component(_r_zig_tc \"${CMAKE_CURRENT_LIST_DIR}/../bin/toolchain\" ABSOLUTE)\n" ++
+        "if(NOT DEFINED CMAKE_AR AND EXISTS \"${_r_zig_tc}/zig-ar\")\n" ++
+        "  set(CMAKE_AR \"${_r_zig_tc}/zig-ar\" CACHE FILEPATH \"r-zig's archiver\")\n" ++
+        "endif()\n" ++
+        "if(NOT DEFINED CMAKE_RANLIB AND EXISTS \"${_r_zig_tc}/zig-ranlib\")\n" ++
+        "  set(CMAKE_RANLIB \"${_r_zig_tc}/zig-ranlib\" CACHE FILEPATH \"r-zig's ranlib\")\n" ++
+        "endif()\n" ++
+        "unset(_r_zig_tc)\n";
     const windows_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
             return head ++ zig_libs_own(triple) ++ own_env ++ zig_libs_extra(triple) ++ windows_extra ++ tail ++ compilers("gcc.exe", "g++.exe");
@@ -5610,12 +5633,12 @@ fn cmakeToolchain(t: *const targets.Target) []const u8 {
     }.f;
     const macos_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
-            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx");
+            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ macos_ignore ++ compilers("zig-cc", "zig-cxx") ++ unix_archivers;
         }
     }.f;
     const linux_file = struct {
         fn f(comptime triple: []const u8) []const u8 {
-            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx");
+            return head ++ unix_switch ++ unix_own(triple) ++ own_env ++ unix_extra_libs(triple) ++ unix_extra ++ tail ++ unix_tail ++ compilers("zig-cc", "zig-cxx") ++ unix_archivers;
         }
     }.f;
     // Each row's file, with its zig-libs triple, made at compile time.

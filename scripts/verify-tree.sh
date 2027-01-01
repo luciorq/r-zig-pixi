@@ -1855,11 +1855,17 @@ if [ "$OS" != windows ]; then
     grep -qxF '  set(CMAKE_CXX_COMPILER "${_r_zig_tc}/zig-cxx")' "$TREE/$rh/etc/r-zig.cmake" &&
     [ -f "$TREE/$rh/bin/toolchain/zig-cc" ] && [ -f "$TREE/$rh/bin/toolchain/zig-cxx" ] ||
     bad="$bad etc/r-zig.cmake(no zig-cc and zig-cxx for a build that names no compiler)"
+  # and R's archiver and ranlib: CMake derives none from zig-cxx, so a
+  # C++-only project took the host's ar, or none (build 21)
+  grep -qxF '  set(CMAKE_AR "${_r_zig_tc}/zig-ar" CACHE FILEPATH "r-zig'"'"'s archiver")' "$TREE/$rh/etc/r-zig.cmake" 2>/dev/null &&
+    grep -qxF '  set(CMAKE_RANLIB "${_r_zig_tc}/zig-ranlib" CACHE FILEPATH "r-zig'"'"'s ranlib")' "$TREE/$rh/etc/r-zig.cmake" &&
+    [ -f "$TREE/$rh/bin/toolchain/zig-ar" ] && [ -f "$TREE/$rh/bin/toolchain/zig-ranlib" ] ||
+    bad="$bad etc/r-zig.cmake(no zig-ar and zig-ranlib for a build that names none)"
   if [ -n "$bad" ]; then
     echo "error: CMake's toolchain file:$bad" >&2
     exit 1
   fi
-  echo "== CMake's toolchain file verified: etc/r-zig.cmake (R's compilers where a build names none), CMAKE_TOOLCHAIN_FILE's default in etc/Renviron"
+  echo "== CMake's toolchain file verified: etc/r-zig.cmake (R's compilers, archiver and ranlib where a build names none), CMAKE_TOOLCHAIN_FILE's default in etc/Renviron"
 fi
 
 # TLS trust (build.zig's installEnvRuntime): a tree that is not a conda env
