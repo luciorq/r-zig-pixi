@@ -29,7 +29,8 @@ Every failure is listed before the exit status 1:
   and a recommended archive per flavor, R-<v>-<flavor>-P...);
 - <wheels> holds exactly one wheel of each name of --names per platform
   tag (PLATFORMS), each version <R version>.post<build number> (WD1),
-  with no build tag and at most 100 MiB (PyPI's default limit per file);
+  with no build tag and at most 100 MiB (PyPI's default limit per file;
+  with --pypi none, no upload to an index, a larger one is a warning);
   each METADATA's Name and Version are the file name's, and each
   Requires-Dist on another of the names pins this version exactly (==);
   when trove-classifiers is importable (release.yaml installs it, pinned,
@@ -172,7 +173,7 @@ def metadata(path):
         return email.parser.HeaderParser().parsestr(z.read(md[0]).decode("utf-8"))
 
 
-def check_wheels(wheels, version, names, require_trove):
+def check_wheels(wheels, version, names, require_trove, pypi):
     try:
         from trove_classifiers import classifiers as known
     except ImportError:
@@ -207,7 +208,11 @@ def check_wheels(wheels, version, names, require_trove):
         seen.setdefault((m["plat"], name), []).append(f)
         size = os.path.getsize(path)
         if size > MAX_WHEEL:
-            error(f"{f}: {size} bytes, over PyPI's {MAX_WHEEL}")
+            msg = f"{f}: {size} bytes, over PyPI's {MAX_WHEEL}"
+            if pypi == "none":
+                print(f"::warning::{msg}: this release cannot go to PyPI as it is", file=sys.stderr)
+            else:
+                error(msg)
         md = metadata(path)
         if md is None:
             error(f"{f}: no single <name>.dist-info/METADATA")
@@ -240,6 +245,8 @@ def main():
     ap.add_argument("--names", default="r-zig r-zig-compilers r-zig-build-tools r-zig-extras r-zig-recommended r-zig-toolchain",
                     help="the PyPI names, one wheel each per platform")
     ap.add_argument("--require-trove", action="store_true", help="fail without trove-classifiers")
+    ap.add_argument("--pypi", choices=("none", "testpypi", "pypi"), default="pypi",
+                    help="where the wheels go after this; none: PyPI's size limit only warns")
     ap.add_argument("--sums", help="write SHA256SUMS over every archive and wheel here")
     args = ap.parse_args()
 
@@ -257,7 +264,7 @@ def main():
     checkout_addons(args.root)
 
     archives = check_archives(args.files, v)
-    wheels = check_wheels(args.wheels, version, args.names.split(), args.require_trove)
+    wheels = check_wheels(args.wheels, version, args.names.split(), args.require_trove, args.pypi)
     print(f"{len(archives)} archives, {len(wheels)} wheels (version {version}) for {len(PLATFORMS)} platforms")
     if errors:
         print(f"{len(errors)} problem(s): nothing may be published", file=sys.stderr)

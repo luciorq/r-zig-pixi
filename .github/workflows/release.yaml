@@ -209,13 +209,14 @@ jobs:
       - name: Check the set and write SHA256SUMS (twine, scripts/release-assets.py)
         env:
           TAG: ${{ inputs.tag }}
+          PYPI: ${{ inputs.pypi }}
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check/bin/pip" install --quiet "twine==$TWINE_VERSION" "trove-classifiers==$TROVE_VERSION"
           "$RUNNER_TEMP/check/bin/twine" check --strict release/wheels/*.whl
           "$RUNNER_TEMP/check/bin/python" scripts/release-assets.py --tag "$TAG" \
-            --files release/files --wheels release/wheels --require-trove --sums release/SHA256SUMS
+            --files release/files --wheels release/wheels --require-trove --pypi "$PYPI" --sums release/SHA256SUMS
       - name: The published release holds these files (github=false)
         if: ${{ !inputs.github }}
         env:
