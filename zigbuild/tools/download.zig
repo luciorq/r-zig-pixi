@@ -124,10 +124,18 @@ pub fn download(arena: std.mem.Allocator, io: Io, environ_map: *std.process.Envi
                 .again => {},
             }
             cwd.deleteFile(io, part) catch {};
-            if (attempt < s.tries) io.sleep(.fromSeconds(@intCast(2 * @min(attempt, 3))), .awake) catch {};
+            if (attempt < s.tries) io.sleep(.fromSeconds(@intCast(pauseSeconds(attempt))), .awake) catch {};
         }
     }
     return false;
+}
+
+/// The pause after failed try `attempt` (from 1): 2, 4, 6 s, then 6 s.
+/// The product is an i64's: `@min(attempt, 3)` alone is a u2, in which
+/// 2 * 2 overflowed, so a third try ended in a panic, not in the tries'
+/// reasons (the just-works lane's win-arm64 fetch test, 2027-01-01).
+fn pauseSeconds(attempt: usize) i64 {
+    return 2 * @as(i64, @min(attempt, 3));
 }
 
 /// An https url's http twin (the same file over http, for a file whose
@@ -407,6 +415,14 @@ test "next: 200 done; 4xx next source; a failed TLS handshake next source only w
     try testing.expectEqual(Step.next_source, next(.tls_failed, true));
     try testing.expectEqual(Step.again, next(.again, true));
     try testing.expectEqual(Step.again, next(.crashed, true));
+}
+
+test pauseSeconds {
+    try testing.expectEqual(@as(i64, 2), pauseSeconds(1));
+    try testing.expectEqual(@as(i64, 4), pauseSeconds(2));
+    try testing.expectEqual(@as(i64, 6), pauseSeconds(3));
+    try testing.expectEqual(@as(i64, 6), pauseSeconds(4));
+    try testing.expectEqual(@as(i64, 6), pauseSeconds(1000));
 }
 
 test "child: only `<prog> --get <url> <part>`" {
