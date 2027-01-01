@@ -827,8 +827,9 @@ configure.ucrt keeps Makevars.ucrt, which builds its Rust code and links
 `-lmyrustlib`; `Makevars.site`'s gifski block (no-downloads, build 20)
 replaced that PKG_LIBS, and the link stopped on `gifski_new`. The block
 now applies only with Makevars.win, the download path (`ifdef RWINLIB`,
-downloads.zig). packages.tsv's expects for the `rustup` rows are still
-`?`. Windows x64's rows from source
+downloads.zig). From these two runs the `rustup` rows expect rxtpl,
+svtpl and gifski:rustup ok and tok:rustup fail-package; cgo expects ok
+(ok on every leg of build 21's gate). Windows x64's rows from source
 (b15-langs Q2 A, planned for build 16) are not in packages.tsv yet
 (chore-release-12 BACKLOG.md, N15-2): the stress job runs none there
 (the `rustup` input acts on windows-11-arm legs only), and Rust on

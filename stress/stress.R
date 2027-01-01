@@ -521,6 +521,16 @@ first_error <- function(log, after = NULL) {
   sym <- grep("undefined symbol: |[Ss]ymbol not found: |Library not loaded: |LoadLibrary failure: ", x)
   sym <- sym[!is.na(hit) & sym > hit & sym <= hit + 3]
   if (length(sym)) line <- sub(".*(undefined symbol: |[Ss]ymbol not found: |Library not loaded: |LoadLibrary failure: )", "\\1", x[sym[1]])
+  # no-downloads' refusal (patch 0029's download.file, rzig as curl) comes
+  # before the configure's own failure line, which names no cause
+  # (redland's anticonf on macOS: "ERROR: configuration failed", build
+  # 21's gate): the failing part starts at the refusal, the line shown is
+  # it, and classify reads it (sysdep: a library r-zig does not have)
+  ref <- grep("r-zig: package '[^']+' wants a prebuilt library", x)
+  if (!is.na(hit) && length(ref) && ref[1] < hit) {
+    line <- x[ref[1]]
+    from <- min(from, ref[1])
+  }
   # the install preflight's stops (patch 0009) point "see above": the line
   # is rzig's last one above it, which names what is missing (zig-cc: on
   # every OS, also run as gcc.exe), not the stop itself; the 127 stop's
