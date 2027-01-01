@@ -62,7 +62,9 @@
 //!                             after "<pkg>: note: ..." on stderr, whatever
 //!                             the exit (the user's decision 3.1 a,
 //!                             2026-11-13: whether its build runs cmake is
-//!                             not known before it runs, so no stop).
+//!                             not known before it runs, so no stop);
+//!                             none when the map below gives the package
+//!                             cmake (zig-cmake in its row's tools).
 //!                             Then, all there, the zig-* libraries and
 //!                             tools R_HOME/etc's map says the package
 //!                             needs and neither R's environment nor the
@@ -366,15 +368,20 @@ pub fn needsCmake(description: []const u8) bool {
 }
 
 /// The preflight's note for cmake (the header): a package that needs make
-/// and names cmake in SystemRequirements, with no cmake on PATH. Printed,
-/// never a stop.
-fn cmakeNote(ctx: *Ctx, name: []const u8, pkg_dir: []const u8) !void {
+/// and names cmake in SystemRequirements, with no cmake on PATH, and no
+/// cmake from R_HOME/etc's map (zig-cmake in its row's tools column: the
+/// fetch step brings it, or stops with a line of its own). Printed, never
+/// a stop.
+fn cmakeNote(ctx: *Ctx, name: []const u8, pkg_dir: []const u8, r_home: []const u8) !void {
     const path = try ctx.fmt("{s}/DESCRIPTION", .{pkg_dir});
     const text = std.Io.Dir.cwd().readFileAlloc(ctx.io, path, ctx.arena, .limited(1 << 20)) catch return;
     if (!needsCmake(text)) return;
     switch (try extrasFound(ctx)) {
         .ok => {},
-        .missing => |what| try groups.report(ctx, try ctx.fmt("{s}: note: its SystemRequirements name cmake, and {s}: its build stops where it runs cmake", .{ name, what }), .extras),
+        .missing => |what| {
+            if (libs.mapGivesTool(ctx, r_home, name, "cmake")) return;
+            try groups.report(ctx, try ctx.fmt("{s}: note: its SystemRequirements name cmake, and {s}: its build stops where it runs cmake", .{ name, what }), .extras);
+        },
     }
 }
 
@@ -500,7 +507,7 @@ fn packageIn(ctx: *Ctx, r_home: []const u8, pkg_dir: []const u8) !Result {
     const needs_make = configure or d.tier == .make;
     const why: ?[]const u8 = if (configure) "a configure script R runs" else if (d.tier == .make) d.reason else null;
     const res = try groupsFor(ctx, name, why, fortran, cxx);
-    if (needs_make) try cmakeNote(ctx, name, pkg_dir);
+    if (needs_make) try cmakeNote(ctx, name, pkg_dir, r_home);
     if (res.code != 0) return res;
     // the zig-* libraries (and tools) the package's build needs, by
     // R_HOME/etc's map: fetched into the zig-libs cache now, before its
@@ -1268,4 +1275,21 @@ test "package: a note, never a stop, for a make package whose SystemRequirements
     const w = f.takeWarnings();
     try testing.expect(mem.startsWith(u8, w, "rzig-test: nl needs make: "));
     try testing.expect(mem.endsWith(u8, w, f.fmt("rzig-test: nl: note: its SystemRequirements name cmake, and no cmake on PATH: its build stops where it runs cmake\n{s}", .{text})));
+    // R_HOME/etc's map gives it cmake (zig-cmake in its row's tools): no
+    // note; the fetch step speaks for cmake (fetching off here: its stop)
+    const libs_tables = @import("libs_tables.zig");
+    try f.env.put("PATH", f.path("p"));
+    try f.write("R/etc/" ++ libs.manifest_file, try libs_tables.testManifestText(c.arena, .{ libs_tables.zeros, libs_tables.zeros, libs_tables.zeros }), .default_file);
+    try f.write("R/etc/" ++ libs.needs_file, "#rzig-needs\t1\tlinux-64\npackage\tlibs\ttools\nnl\t-\tcmake:zig-cmake\n", .default_file);
+    try f.env.put("XDG_CACHE_HOME", f.path("cache"));
+    try f.env.put(libs.fetch_switch, "0");
+    c.target.arch = .x86_64;
+    try testing.expectEqual(1, (try packageIn(c, r, f.path("n"))).code);
+    const w2 = f.takeWarnings();
+    try testing.expect(mem.find(u8, w2, "note: its SystemRequirements name cmake") == null);
+    try testing.expect(mem.find(u8, w2, "nl needs zig-cmake (zig-* libraries)") != null);
+    // a package the map does not give cmake keeps the note
+    try f.write("R/etc/" ++ libs.needs_file, "#rzig-needs\t1\tlinux-64\npackage\tlibs\ttools\nother\t-\tcmake:zig-cmake\n", .default_file);
+    try testing.expectEqual(0, (try packageIn(c, r, f.path("n"))).code);
+    try testing.expect(mem.startsWith(u8, f.takeWarnings(), "rzig-test: nl: note: its SystemRequirements name cmake, and no cmake on PATH"));
 }

@@ -508,6 +508,25 @@ pub fn forPackage(ctx: *Ctx, r_home: []const u8, pkg: []const u8) !ForPackage {
     };
 }
 
+/// Whether R_HOME/etc's map gives `pkg` the program `program` as a tool
+/// (its row's tools column, such as `cmake:zig-cmake`). forPackage then
+/// puts the cache's bin/ on the package's PATH, or stops with a line of
+/// its own, so the preflight's cmake note stays quiet for such a package
+/// (just-works' RcppParallel run on win-64, 2026-12-31: the note said the
+/// build would stop, then the fetch brought cmake and the build ran).
+/// Read without a warning: forPackage reads the tables again and names
+/// what is wrong with them.
+pub fn mapGivesTool(ctx: *Ctx, r_home: []const u8, pkg: []const u8, program: []const u8) bool {
+    const mp = ctx.fmt("{s}/etc/" ++ manifest_file, .{r_home}) catch return false;
+    if (!ctx.isFile(mp)) return false; // no manifest: forPackage does nothing
+    const np = ctx.fmt("{s}/etc/" ++ needs_file, .{r_home}) catch return false;
+    const text = Io.Dir.cwd().readFileAlloc(ctx.io, np, ctx.arena, .limited(1 << 24)) catch return false;
+    const nd = parseNeeds(ctx.arena, text) catch return false;
+    const need = nd.rows.get(pkg) orelse return false;
+    for (need.tools) |tool| if (mem.eql(u8, tool.program, program)) return true;
+    return false;
+}
+
 fn inList(list: []const []const u8, x: []const u8) bool {
     for (list) |y| if (mem.eql(u8, x, y)) return true;
     return false;
@@ -729,6 +748,14 @@ test "forPackage: fetch from a directory channel, the closure, the record; again
     try testing.expectEqualStrings(f.fmt("{s}/bin", .{prefix}), pt.path.?);
     // a map row naming a package the manifest lacks: a stop
     try testing.expectEqual(@as(u8, 1), (try forPackage(&f.ctx, r, "bad")).code);
+    // the tools column, for the preflight's cmake note: no warning of its own
+    _ = f.takeWarnings();
+    try testing.expect(mapGivesTool(&f.ctx, r, "pt", "nocmake-here"));
+    try testing.expect(!mapGivesTool(&f.ctx, r, "pt", "cmake"));
+    try testing.expect(!mapGivesTool(&f.ctx, r, "pa", "nocmake-here"));
+    try testing.expect(!mapGivesTool(&f.ctx, r, "ggplot2", "nocmake-here"));
+    try testing.expect(!mapGivesTool(&f.ctx, f.path("nowhere"), "pt", "nocmake-here"));
+    try testing.expectEqualStrings("", f.takeWarnings());
     // rzig libs list
     try testing.expectEqual(@as(u8, 0), try run(&f.ctx, &.{ "list", "--manifest", f.path("R/etc/" ++ manifest_file) }));
     try testing.expectEqualStrings("zig-a\t1.0\tzig_x_1\nzig-b\t2.0\tzig_y_0\nzig-cmake\t4.4.5\tzig_z_2\n", f.takeEchoed());
