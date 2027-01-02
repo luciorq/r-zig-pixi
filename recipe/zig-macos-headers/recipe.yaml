@@ -1,0 +1,94 @@
+# zig-macos-headers: the headers and linker stubs of macOS that a compile
+# with zig needs beyond those zig brings, from open source releases alone
+# (nothing of Apple's SDK), for both of macOS' architectures. Data only and
+# noarch: generic, the same paths on every OS:
+#   share/zig-macos/include/               headers, searched last (-idirafter)
+#   share/zig-macos/Frameworks/<X>.framework/<X>.tbd   linker stubs (-F)
+#   share/zig-macos/lib/lib<x>.tbd         the same of /usr/lib (-L)
+#   share/zig-macos/{README,SOURCES.tsv,frameworks.txt,licenses/}
+# r-zig on macOS depends on it, for a Mac without Apple's Command Line Tools,
+# and so can a cross toolchain for macOS on any system (r-zig-pixi,
+# .github/devdocs/feat-just-works/PLAN.md, P98 d).
+#
+# This directory is the whole source: zig-macos/ (the files, as they are
+# installed), zig_macos.zig (writes the stubs from the headers, and the tests),
+# test/. A change: edit, `zig run zig_macos.zig -- "$ZIG" zig-macos`,
+# `zig test zig_macos.zig`, and a new build number.
+context:
+  # the macOS release whose open sources the headers are of (SOURCES.tsv:
+  # xnu-12377.121.6 and its companions)
+  version: "26.5"
+
+package:
+  name: zig-macos-headers
+  version: ${{ version }}
+
+source:
+  - path: zig-macos
+    target_directory: zig-macos
+  - path: zig_macos.zig
+  - path: recipe.yaml
+
+build:
+  number: 0
+  noarch: generic
+  string: zig_${{ hash }}_${{ build_number }}
+  script:
+    - zig test zig_macos.zig --cache-dir zig-cache --global-cache-dir zig-cache
+    - zig run zig_macos.zig --cache-dir zig-cache --global-cache-dir zig-cache -- --check zig zig-macos
+    - mkdir -p "$PREFIX/share"
+    - cp -R zig-macos "$PREFIX/share/zig-macos"
+    # the same modes whatever the checkout's umask
+    - chmod -R u=rwX,go=rX "$PREFIX/share/zig-macos"
+
+requirements:
+  build:
+    - zig 0.17.*
+
+tests:
+  - package_contents:
+      files:
+        exists:
+          - share/zig-macos/README
+          - share/zig-macos/SOURCES.tsv
+          - share/zig-macos/frameworks.txt
+          - share/zig-macos/licenses/APSL-2.0
+          - share/zig-macos/include/CoreFoundation/CoreFoundation.h
+          - share/zig-macos/include/Security/Security.h
+          - share/zig-macos/include/sys/vmmeter.h
+          - share/zig-macos/Frameworks/CoreFoundation.framework/CoreFoundation.tbd
+          - share/zig-macos/lib/libresolv.tbd
+        not_exists:
+          - Library/**
+  # compiles and links for both architectures, whatever this machine is; on
+  # a Mac the program of its own architecture runs too. Every header's
+  # sha256 in the installed package (a file system without case, say)
+  - script:
+      - bash test/compile.sh
+    files:
+      recipe:
+        - test/
+    requirements:
+      run:
+        - zig 0.17.*
+
+about:
+  homepage: https://github.com/luciorq/r-zig-pixi
+  summary: Open source macOS headers and framework stubs for zig's C compiler, without Apple's SDK
+  description: |
+    What a compile with zig for macOS needs beyond zig's own headers and
+    libSystem stub: CoreFoundation, Security, IOKit, libresolv, SASL, some of
+    xnu's sys/ and mach/, each header from Apple's, Swift's or Cyrus' open
+    source releases, and linker stubs of the frameworks that packages link,
+    made from those headers. Nothing of it is from Apple's SDK. On a Mac
+    without Apple's Command Line Tools, and for a cross build on any system:
+
+      D=$CONDA_PREFIX/share/zig-macos
+      zig cc -target aarch64-macos.13.0 a.c -F$D/Frameworks -L$D/lib -idirafter $D/include
+
+    Not in it, as only the SDK has them: Foundation, AppKit (but for the
+    running applications), CoreText, Metal, Accelerate's headers.
+  # each file's own is in SOURCES.tsv; zig_macos.zig's test holds the two and
+  # the texts together
+  license: APSL-2.0 AND Apache-2.0 WITH Swift-exception AND BSD-4-Clause-UC AND BSD-3-Clause AND ISC AND BSD-Attribution-HPND-disclaimer AND MIT AND LicenseRef-Public-Domain AND MPL-1.1
+  license_file: zig-macos/licenses/**

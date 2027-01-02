@@ -168,3 +168,23 @@ if [ "$PLAT" = linux-64 ]; then
   rm -rf dist/conda/emscripten-wasm32
   mv dist/conda-target/emscripten-wasm32 dist/conda/emscripten-wasm32
 fi
+
+# linux-64: zig-macos-headers (recipe/zig-macos-headers), the open macOS
+# headers and linker stubs, noarch: built once, on this leg, as the
+# emscripten-wasm32 package is; its own output dir, the finish step, its
+# noarch subdir into dist/conda. Its build string is the recipe's hash,
+# so a release that does not change the recipe uploads nothing new
+# (conda-publish's --skip-existing).
+if [ "$PLAT" = linux-64 ]; then
+  SOURCE_DATE_EPOCH="$epoch" \
+    rattler-build build --recipe recipe/zig-macos-headers/recipe.yaml --output-dir dist/conda-noarch \
+    --no-build-id --error-overlapping-files \
+    --exclude-newer "$when" \
+    -c https://prefix.dev/universe -c conda-forge "$@" || exit 1
+  nout="$(cd dist/conda-noarch && pwd -P)"
+  "$ZIG" build --build-file "$ROOT/zigbuild/conda/build.zig" finish \
+    --cache-dir build/zig-cache/conda-finish \
+    "-Dconda-dir=$nout" "-Depoch=$epoch" "-Dmap=$nout=/output" || exit 1
+  rm -rf dist/conda/noarch
+  mv dist/conda-noarch/noarch dist/conda/noarch
+fi
