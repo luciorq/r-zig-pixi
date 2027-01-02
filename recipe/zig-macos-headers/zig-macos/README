@@ -1,0 +1,33 @@
+zig-macos-headers: what a compile with zig for macOS needs beyond what zig
+itself brings (the C library's headers and libSystem's stub), when Apple's
+SDK is not there or is not wanted: on a Mac without Apple's Command Line
+Tools, and on any other system. With zig 0.17 and this directory as D:
+
+  zig cc -target aarch64-macos.13.0 ... -F$D/Frameworks -L$D/lib -idirafter $D/include
+
+(x86_64-macos.13.0 for Intel). -idirafter: zig's own headers, and a
+project's, come first. r-zig's compilers do this by themselves on a Mac with
+no SDK, and everywhere with R_ZIG_MACOS_HEADERS=1.
+
+include/     Headers, each from an open source release: Apple's xnu, libresolv,
+             Libc, IOKitUser, IOStorageFamily, Security and Cyrus SASL,
+             swift-corelibs-foundation's CoreFoundation. SOURCES.tsv has the
+             origin, tag, sha256 and licence of each and says what was
+             changed. None is from Apple's SDK, whose licence forbids it.
+             Two were written for this package, for one use each: CoreServices/
+             CoreServices.h (file system events) and AppKit/AppKit.h (the
+             running applications).
+Frameworks/  X.framework/X.tbd: what the linker reads for -framework X. The
+lib/         framework or library itself is part of every macOS. The names a
+             stub gives are those the headers in include/ declare
+             (zig_macos.zig in the package's sources). Accelerate, Foundation,
+             SystemConfiguration, ApplicationServices and Carbon are here for
+             linking only.
+licenses/    The text of every licence, by its SPDX name.
+frameworks.txt  The names of macOS' frameworks, for a message about one that
+             is not here.
+
+Not here, because only Apple's SDK has them: the headers of Foundation,
+AppKit, Cocoa, CoreText, CoreGraphics, CoreAudio, Metal, Accelerate, Network
+and OpenGL. A source that includes those needs Apple's tools, on a Mac:
+xcode-select --install

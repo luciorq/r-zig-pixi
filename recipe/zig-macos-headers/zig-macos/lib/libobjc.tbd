@@ -1,0 +1,20 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos, arm64-macos, arm64e-macos ]
+install-name:    '/usr/lib/libobjc.A.dylib'
+exports:
+  - targets:         [ x86_64-macos, arm64-macos, arm64e-macos ]
+    symbols:         [ _OBJC_EHTYPE_id, ___objc_personality_v0, __objc_empty_cache, _objc_alloc,
+                       _objc_allocWithZone, _objc_alloc_init, _objc_autorelease,
+                       _objc_autoreleasePoolPop, _objc_autoreleasePoolPush,
+                       _objc_autoreleaseReturnValue, _objc_begin_catch, _objc_copyStruct,
+                       _objc_ehtype_vtable, _objc_end_catch, _objc_enumerationMutation,
+                       _objc_exception_rethrow, _objc_exception_throw, _objc_getClass,
+                       _objc_getProperty, _objc_lookUpClass, _objc_msgSend, _objc_msgSendSuper,
+                       _objc_msgSendSuper2, _objc_opt_class, _objc_opt_isKindOfClass,
+                       _objc_opt_new, _objc_opt_respondsToSelector, _objc_opt_self, _objc_release,
+                       _objc_retain, _objc_retainAutorelease, _objc_retainAutoreleasedReturnValue,
+                       _objc_setProperty, _objc_storeStrong, _objc_sync_enter, _objc_sync_exit,
+                       _objc_terminate, _sel_registerName ]
+    objc-classes:    [ NSObject ]
+...

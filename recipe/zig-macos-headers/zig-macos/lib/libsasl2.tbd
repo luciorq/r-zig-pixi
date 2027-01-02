@@ -1,0 +1,21 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos, arm64-macos, arm64e-macos ]
+install-name:    '/usr/lib/libsasl2.2.dylib'
+exports:
+  - targets:         [ x86_64-macos, arm64-macos, arm64e-macos ]
+    symbols:         [ _prop_clear, _prop_dispose, _prop_dup, _prop_erase, _prop_format, _prop_get,
+                       _prop_getnames, _prop_new, _prop_request, _prop_set, _prop_setvals,
+                       _sasl_auxprop_getctx, _sasl_auxprop_request, _sasl_auxprop_store,
+                       _sasl_checkapop, _sasl_checkpass, _sasl_churn, _sasl_client_done,
+                       _sasl_client_init, _sasl_client_new, _sasl_client_start, _sasl_client_step,
+                       _sasl_config_done, _sasl_config_init, _sasl_decode, _sasl_decode64,
+                       _sasl_dispose, _sasl_done, _sasl_encode, _sasl_encode64, _sasl_encodev,
+                       _sasl_erasebuffer, _sasl_errdetail, _sasl_errstring, _sasl_getprop,
+                       _sasl_global_listmech, _sasl_idle, _sasl_listmech, _sasl_mkchal, _sasl_rand,
+                       _sasl_randcreate, _sasl_randfree, _sasl_randseed, _sasl_server_done,
+                       _sasl_server_init, _sasl_server_init_alt, _sasl_server_new,
+                       _sasl_server_start, _sasl_server_step, _sasl_set_alloc, _sasl_set_mutex,
+                       _sasl_set_path, _sasl_seterror, _sasl_setpass, _sasl_setprop,
+                       _sasl_user_exists, _sasl_utf8verify, _sasl_version, _sasl_version_info ]
+...
