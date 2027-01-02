@@ -1,0 +1,262 @@
+# What notices.py cannot know by itself: what was read, a row for each.
+# Read on 2026-12-31 and 2027-01-01 by the project's AI agent, in the sources of one build: 402 CRAN packages and
+# 79 zig-* packages.
+# A person has to confirm the rows before the first publication.
+#
+# kind   in               what                          when                            texts
+# text   the text's key   where it was read
+# file   an R package,    a path in its tarball (glob), the library that is linked, or  a text in licences/, when the tarball
+#        a zig-* package  in the library's source; of   the licence the file names      has none
+#        or "crate NAME"  an installed file inst/PATH
+# made   an R package     a file in it that is not in   what the log has to say         -
+#                         its tarball, or a library
+#                         libNAME.a (glob)
+# part   a zig-* package  what is in it                 the platform (glob)             SOURCE!PATH,PATH: files of a source of
+#                                                                                       its recipe; with # only the comment with
+#                                                                                       the terms at the head of the file
+# licence: SPDX; "-" nothing to say, or not in the binary; "+..." beside the program (a font), listed and without a say
+# in the licence of the whole; "=" as the library itself. A row with an empty `when` holds always. A made row says that
+# the package makes the file from its own source, where the log does not show it; its licence is "-".
+kind	in	what	licence	when	texts	remark
+text	5ad280ffc8593b84	arrow/inst/COPYRIGHTS	-			names only
+text	1bb3d7d2e30d7909	arrow/inst/NOTICE.txt	-			attributions of Apache Arrow
+text	aa4f0103935c0fea	cli/LICENSE.note	Apache-2.0 AND LicenseRef-Public-Domain			utf8lite; vtparse
+text	8cac53c562af62a2	diffobj/inst/COPYRIGHTS	MIT			
+text	423cb7b5fbc8c2ba	fastmap/LICENSE.note	MIT			hopscotch-map
+text	b9cfafd2a2342a5c	fs/inst/COPYRIGHTS	MIT AND ISC AND BSD-2-Clause AND BSD-3-Clause			libuv and libbsd. Its first sentence (GPL 3) is older than the change of fs to MIT (NEWS, 1.5.1)
+text	5822599f7fb80ce0	vroom/inst/COPYRIGHTS	MIT AND Apache-2.0			mio and grisu3. Its first sentence (GPL 3) is older than the change of vroom to MIT (NEWS)
+text	8091f0f54d6fe999	gdalcubes/inst/COPYRIGHTS	MIT AND Zlib			
+text	b868bebf7461eeec	gdalraster/inst/COPYRIGHTS	MIT AND BSL-1.0 AND CC0-1.0			
+text	254ff59a2c857fe3	gdtools/inst/COPYRIGHTS	+OFL-1.1			the font STIX Two Math
+text	49364fe2144a5d5e	ggiraph/inst/COPYRIGHTS	BSD-3-Clause AND MIT AND Zlib AND ISC			JavaScript libraries, tinyxml2
+text	6ad06b578a39df97	hdf5r/inst/HDF5_COPYRIGHTS.txt	HDF5			
+text	4ea00405bdaddeda	ncdf4/inst/HDF5_COPYING	HDF5			
+text	7960dd369aaf5ef6	httpuv/src/http-parser/LICENSE-MIT	MIT AND BSD-2-Clause			with a part of NGINX
+text	a0a735457ef6311b	httpuv/src/libuv/LICENSE	MIT AND ISC AND BSD-2-Clause AND BSD-3-Clause			
+text	a2eaba664d5a5350	httpuv/src/libuv/LICENSE-docs	-			of libuv's documentation
+text	976fb5a3581003ef	igraph/src/vendor/cigraph/vendor/cs/License.txt	LGPL-2.1-or-later			CXSparse
+text	6949c6b4524dea58	igraph/src/vendor/cigraph/vendor/f2c/Notice	HPND			libf2c
+text	b8c37dc86d447d35	uuid/src/COPYING	BSD-3-Clause			libuuid
+text	8e40140639e58e91	litedown/src/cmark/COPYING	BSD-2-Clause AND MIT			cmark
+text	520cd3e616a8b648	lme4/LICENSE.note	MIT			
+text	e2f9ab818dc6f9ca	lwgeom/inst/COPYRIGHTS	-			names only
+text	71a284ff47ca7bf0	nanonext/LICENSE.note	MIT AND Apache-2.0			NNG, sakura; Mbed TLS, constants of RngStreams
+text	3fff579fb33d9497	nanonext/src/mbedtls/LICENSE	Apache-2.0 OR GPL-2.0-or-later			Mbed TLS
+text	31abcde021a44917	pak/inst/COPYRIGHTS	-			names only
+text	05e436d2845ef5b7	pak/src/library/tsitter/src/tree-sitter/lib/src/unicode/LICENSE	Unicode-DFS-2016 AND ICU AND BSD-3-Clause AND BSD-2-Clause			ICU's licence file
+text	8091f706776028cf	ps/LICENSE.note	BSD-3-Clause			psutil
+text	bac8a0341095c202	yaml/COPYING	BSD-3-Clause AND MIT			syck's and libyaml's
+text	d48e9fb52491f019	qs2/inst/include/qdata-cpp/THIRD_PARTY_NOTICES.md	BSD-2-Clause			xxHash
+text	5d44e0b61f1adec2	ragg/src/agg/copying	BSD-3-Clause			Anti-Grain Geometry 2.4
+text	cdca351f27944343	RcppArmadillo/inst/COPYRIGHTS	Apache-2.0			Armadillo
+text	0ba3b9c1fc5ae66b	RcppEigen/inst/COPYRIGHTS	MPL-2.0 AND LGPL-2.1-only			Eigen; small parts of others that only ask for their notice
+text	857125b54ebee26d	RcppParallel/src/tbb/third-party-programs.txt	BSD-3-Clause AND MIT			ITT, hwloc, gperftools; two parts under the GPL with the exception of the GCC runtime
+text	6a454ec10e2774cb	readxl/LICENSE.note	BSD-2-Clause AND Unlicense			libxls, tiny-AES-c
+text	96c1188a3d0cefc7	rgl/inst/COPYING.GL2PS	-			one of two choices: its files name the other, the LGPL
+text	e4516a1935fd0640	rlang/LICENSE.note	BSD-2-Clause			xxHash
+text	6b3c5441a3b70dfc	showtext/inst/COPYRIGHTS	HTMLTIDY			three files of HTML Tidy
+text	adf16ad4fa9bc51e	sysfonts/inst/COPYRIGHTS	-			points to fonts/License.txt
+text	70a47845cf5a1780	sysfonts/inst/fonts/License.txt	+GPL-2.0-only			the Liberation fonts 1, with exceptions for documents that embed them
+text	eb43ac79feafd0e8	tzdb/LICENSE.note	MIT			date
+text	d87df889022e0af3	tzdb/inst/tzdata/LICENSE	LicenseRef-Public-Domain			the time zone data
+text	cc49ac4f7c43ab49	urca/inst/Licenses/License	-			points to the next
+text	0c5cd19ebbc88e5f	urca/inst/Licenses/MacKinnonLicense.txt	-			a letter of 2008 in which J. G. MacKinnon agrees to the GPL for his code
+text	072e183e9d6997cf	utf8/src/utf8lite/LICENSE.Unicode	Unicode-DFS-2016			
+text	96927351e8902076	vdiffr/LICENSE.note	MIT AND Apache-2.0			
+text	3d1bb9fd05edc3ca	odbc/inst/COPYING	MIT AND Apache-2.0			nanodbc, cctz
+text	02cfdf3883679114	StanHeaders/src/cvodes/NOTICE	-			disclaimers of SUNDIALS; its licence is beside it
+text	810a9754d15c2d04	websocket/LICENSE.note	BSD-3-Clause AND Zlib AND MIT			WebSocket++ and its parts
+text	9d5c7b6e090c1e12	writexl/inst/COPYRIGHT	-			names only
+text	80fedce99ccb703a	writexl/src/libxlsxwriter/License.txt	BSD-2-Clause AND BSD-3-Clause AND Zlib AND MPL-2.0 AND MIT AND LicenseRef-Public-Domain			libxlsxwriter and its parts
+text	602c3a128d659def	yyjsonr/inst/COPYRIGHTS	MIT			yyjson
+text	8e5fe4fd9c4dd3e2	bdsmatrix/inst/COPYRIGHTS	LGPL-2.0-or-later			
+text	99e953bd950baaab	dbscan/src/ANN/Copyright.txt	LGPL-2.1-or-later			ANN
+text	8431fc3e017f75c8	dbscan/src/ANN/License.txt	LGPL-2.1-or-later			ANN's text of the LGPL 2.1
+text	48ff589911c8218e	dqrng/LICENSE.note	(Apache-2.0 OR MIT) AND CC0-1.0 AND AGPL-3.0-only			PCG; xoshiro; dqrng
+text	00db1f9634194e7d	fansi/COPYING	GPL-2.0-only OR GPL-3.0-only			"either version 2 or 3"
+text	f948711cfbeb5b52	FNN/inst/COPYRIGHTS	LGPL-2.1-or-later			ANN
+text	a1eedca9bed1a31d	ggraph/LICENSE.note	BSD-3-Clause			code after D3.js
+text	a4e1c34a07aac848	TMB/inst/include/cppad/COPYING	GPL-3.0-only			CppAD. Its head says version 3; the text below that is the Common Public License's
+text	41651fc246f9c47c	Hmisc/COPYING	GPL-2.0-or-later			
+text	9db79d6099ac77db	hunspell/LICENSE.note	(GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND MIT			libhunspell, as its files say; the rest
+text	a8b545e13b54d63e	ipred/inst/COPYRIGHTS	GPL-2.0-only			"All code is subject to the GNU General Public License, Version 2"
+text	69a95e958f4d1e9e	kernlab/inst/COPYRIGHTS	-			names only
+text	c11fde672abd9518	mnormt/inst/notice-Genz	BSD-3-Clause			
+text	acd222bd418200ac	ordinal/LICENCE.note	GPL-2.0-only OR GPL-3.0-only			"either version 2 or 3"
+text	41cbe9ae0eb3a401	RANN/inst/COPYRIGHT	LGPL-2.1-or-later			ANN
+text	795b4fdb9e9c6527	robustbase/inst/Copyrights	-			says that P. Rousseeuw allowed the GPL for the code of Qn and Sn
+text	42d0a07c9185b528	Rtsne/LICENSE	BSD-4-Clause AND BSD-3-Clause			van der Maaten's code has the clause on advertising
+text	5cf138fa2cb52fef	signal/inst/COPYRIGHTS	GPL-2.0-or-later			from Octave Forge
+text	7184be46acdeeabe	survey/inst/COPYING	-			names only
+text	4b44e8677ea3e4cd	TMB/inst/COPYRIGHTS	-			names licences by directory: GPL-2, and GPL-3 for CppAD, as the files there do
+text	8ea82fc5be856742	XML/inst/COPYRIGHTS	GPL-2.0-or-later			"released under the GNU General Public License", without a version
+text	bee1ce70110ec20e	fontBitstreamVera/LICENCE	Bitstream-Vera			
+text	d522913869d5279c	fontLiberation/LICENSE	OFL-1.1			
+text	14d2ffb25c848bde	stringi/LICENSE	BSD-3-Clause AND GPL-2.0-or-later AND Unicode-3.0 AND ICU AND BSD-2-Clause			stringi; the word count of Kile; ICU and its parts
+text	eedfb7a15b099d2c	stringi/src/icu74/LICENSE	Unicode-3.0 AND ICU AND BSD-3-Clause AND BSD-2-Clause			ICU and the parts it names
+text	03ea1c1a88ef9b61	stringi/src/icu74/data/LICENSE	Unicode-3.0 AND ICU AND BSD-3-Clause AND BSD-2-Clause			as the last, and the GPL of build scripts, with the exception of Autoconf
+text	430c68ee8c7d2527	AsioHeaders/inst/COPYRIGHTS	BSL-1.0			its packaging is under GPL 2+, "with the added provision that the package as a whole is licensed under the BSL-1.0"
+text	52ebfd137ae134e6	bslib/LICENSE.note	MIT AND BSD-3-Clause			Bootstrap, Bootswatch, the accessibility plugin. It does not name the fonts
+text	a4351d79e0b1860e	crosstalk/LICENSE.note	MIT AND Apache-2.0			JavaScript; selectize.js is Apache-2.0
+text	9093c37eb6887605	DT/LICENSE.note	MIT AND Apache-2.0 AND GPL-3.0-only			JavaScript; selectize.js is Apache-2.0; noUiSlider "Re-licensed under GPL-3 in DT"
+text	7cd5151a32295c4c	fontquiver/LICENSE	GPL-3.0-only			"as a whole is released under GPL-3"; the font Symbola has a row below
+text	7be65ef51412a853	permute/inst/COPYRIGHTS	GPL-2.0-or-later			two functions after R's update.default
+text	355f9c87b209d9d3	pracma/COPYING	GPL-3.0-or-later			
+text	9b16c08fbc84d079	RColorBrewer/inst/COPYING	LicenseRef-ColorBrewer			like the Apache licence 1.1: an acknowledgement, and the name is kept
+text	e7429117bfc7ad56	rmarkdown/inst/COPYING	MIT			
+text	980b1758cfe8f8be	rmarkdown/inst/NOTICE	MIT AND Apache-2.0 AND BSD-3-Clause AND W3C			JavaScript, tufte-latex, Slidy; the fonts that it names have rows below
+text	ec74daa8a89555b3	rmarkdown/inst/rmd/h/jqueryui/LICENSE.txt	MIT			jQuery UI
+text	8cc88d4acabb0229	timeDate/inst/COPYRIGHT.html	GPL-2.0-or-later			names the sources of the Rmetrics packages, "GPL"
+text	dbe22ce47bd5cd07	showtextdb/inst/COPYRIGHTS	-			names only, of the font WenQuanYi Micro Hei; its licence is beside it
+file	igraph	src/vendor/cigraph/src/random/rng_pcg*.c	GPL-2.0-or-later	GPL-2.0-only		"compatible with igraph's GPLv2 license" is said of igraph, which is version 2 or later
+file	igraph	src/vendor/cigraph/vendor/plfit/hzeta.c	GPL-2.0-or-later	GPL-2.0-only		made after GSL's specfunc/zeta.c, which says "or (at your option) any later version"
+file	arrow	tools/*	-	zig-arrow		Arrow's C++ source, not compiled: zig-arrow is linked
+file	nloptr	src/nlopt-src.tar.gz/*	-	zig-nlopt		not compiled: zig-nlopt is linked
+file	jsonlite	src/base64.h	GPL-2.0-only OR BSD-3-Clause	GPL-2.0-only		its head gives the choice
+file	pak	src/library/jsonlite/src/base64.h	GPL-2.0-only OR BSD-3-Clause	GPL-2.0-only		as jsonlite's
+file	qs2	src/LICENSES/ZSTD_GPL2_LICENSE.txt	BSD-3-Clause OR GPL-2.0-only			one of zstd's two choices, the other is beside it
+file	RcppEigen	inst/include/Eigen/src/IterativeLinearSolvers/IncompleteLUT.h	MPL-2.0	LGPL-2.0-or-later		made from SPARSKIT, whose author allowed the change to MPL 2 (the file says so)
+file	readr	src/write_delim.cpp	GPL-2.0-only OR GPL-3.0-only	GPL-2.0-only		"derived from RPostgreSQL", whose LICENSE says GPL-2 or GPL-3
+file	RPostgres	src/encode.cpp	GPL-2.0-only OR GPL-3.0-only	GPL-2.0-only		"derived from RPostgreSQL", whose LICENSE says GPL-2 or GPL-3
+file	stringi	src/stri_stats.cpp	GPL-2.0-or-later	GPL-2.0-only		the word count of Kile: its notice in stringi's LICENSE says version 2 or any later one
+file	nloptr	R/nloptr-package.R	-			the help page: says under what NLopt and nloptr are
+file	pracma	R/beep.R	-			prints a line on R's licence
+file	survey	R/olr.R	GPL-2.0-only OR GPL-3.0-only	GPL-2.0-only		"taken from MASS polr, thus the GPL-2 license": MASS, and its polr.R, are under version 2 or 3
+file	testthat	R/stack.R	-	GPL-3.0-only		"Relicensed a MIT with permission", says the next line
+file	gld	src/fit_fkml.c	GPL-2.0-or-later	? the GNU GPL, of no version that is known		"released under the GNU General Public License", without a version
+file	robustbase	src/qn_sn.c	GPL-2.0-or-later	? a limit to non-commercial use		a note below the limit says that P. Rousseeuw allowed the GPL
+file	urca	src/UnitRootMacKinnon.f	GPL-2.0-or-later	? a limit to non-commercial use		its author agreed to the GPL later: inst/Licenses/MacKinnonLicense.txt
+file	zig-geos	src/deps/ryu/*	Apache-2.0 OR BSL-1.0	Apache-2.0		Ryu: its files give the choice
+file	zig-geos	*	LGPL-2.1-or-later	? the GNU LGPL, of no version that is known		its files name no version, its COPYING is version 2.1
+file	zig-glib	glib/valgrind.h	bzip2-1.0.6	GPL-2.0-only		"The rest of Valgrind" is under the GPL: this file has terms like those of bzip2
+file	zig-gsl	statistics/[QS]n_source.c	GPL-3.0-or-later	? a limit to non-commercial use		a note below the limit says that P. Rousseeuw allowed the GPL
+file	zig-libgit2	src/libgit2/streams/openssl_dynamic.*	-			declarations of an old OpenSSL, for a build that loads it at run time: the object file is empty
+file	zig-libgit2	*	GPL-2.0-only WITH GCC-exception-2.0	GPL-2.0-only		"GNU GPL v2 with a Linking Exception"
+file	zig-libiconv	src/*	-			the program iconv, whose iconv.c has the name of the library's
+file	zig-libiconv	srclib/*	-			of the program too
+file	zig-libidn2	gl/progname.*	-			for its programs: no object file of the library asks for it, so a link leaves it out
+file	zig-libidn2	gl/version-etc.*	-			as the last
+file	zig-libpq	src/*common/*	BSL-1.0	Apache-2.0		Ryu, "under the terms of the Boost license (not the Apache license)"
+file	zig-libraw	RawSpeed/*	-	? a Creative Commons licence		the camera data of RawSpeed, which is not compiled in
+file	zig-libssh2	src/*	LicenseRef-Public-Domain	? an SPDX line that says 'SAX-PD-2.0'		ChaCha20 and Poly1305, in the public domain
+file	zig-x265	source/common/md5.*	GPL-2.0-or-later	? the GNU GPL, of no version that is known		as x265's COPYING; its files name no version
+file	data.table	R/data.table.R	-	GPL-2.0-or-later		"copied from base": a function that is commented out
+file	data.table	src/fcast.c	-	GPL-2.0-or-later		"taken match_transform() from base:::unique.c and modified": as the last
+file	data.table	src/frank.c	-	GPL-2.0-or-later		"taken from" R's coerce.c: two conditions of a line
+file	data.table	src/f*.c	GPL-2.0-or-later	GPL-2.0-or-later		fastmean.c, "copied from src/main/summary.c", and freadR.c, "borrowed from do_setencoding". Its authors publish the whole under MPL 2.0: a person has to decide (POLICY.md)
+file	covr	src/reassign.c	GPL-2.0-or-later	GPL-2.0-or-later		CheckFormals(), "copied from R" (src/main/eval.c). Its authors publish the whole under MIT: as the last
+file	pkgload	R/*	GPL-2.0-or-later	GPL-2.0-or-later		code "taken directly from base::loadNamespace()". Its authors publish the whole under MIT: as the last
+file	sys	src/win32/exec.c	GPL-2.0-or-later	GPL-2.0-or-later		formatError(), "copy from R source": as the last. Compiled on Windows only
+file	later	src/interrupt.h	LGPL-2.1-or-later	GPL-2.0-or-later		macros from R's header R_ext/GraphicsDevice.h, which is under the LGPL 2.1 or later
+file	lwgeom	src/liblwgeom/*	-	? a licence file that is not there		PostGIS: GPL 2 or later, by the other files there
+file	rgl	src/OpenGL/gl.h	SGI-B-2.0	? the licence 'an alternative'	opengl.txt	names version 1.1, which is not free, and whose section 8 allows any later one: 2.0 is (FSF's list)
+file	qpdf	src/*	-	? the Artistic License		"Versions of qpdf prior to version 7": the other of two choices, the files name Apache-2.0
+file	interp	src/bilinear.f	-	? the licence 'acm'		"not associated with Akimas interpolation code (and so not under ACM license"
+file	RcppEigen	inst/include/unsupported/Eigen/src/LevenbergMarquardt/*	+Minpack	? the licence 'the terms of the minpack'		headers of <unsupported/Eigen/LevenbergMarquardt>, which no package of the builds includes (their sources were searched)
+file	zig-cairo	util/cairo-gobject/*	-	? a licence file that the library does not ship		cairo's own licences; util/COPYING points to the files' heads
+file	zig-gdal	frmts/iris/irisdataset.cpp	LicenseRef-Veness	? a Creative Commons licence	veness.txt	names CC-BY 3.0, whose "conditions is that the following copyright notice is retained as well as the link". The author's page says "provided solely that" the same
+file	zig-glib	gio/gdbusconnection.c	-	GPL-2.0-only		tells of code that is not there, since it is under GPL 2
+file	zig-glib	glib/gutf8.c	LGPL-2.1-or-later	Apache-2.0		"dual-licensed Apache-2.0 or LGPLv2.1+"
+file	zig-glib	glib/libcharset/*	-	? a licence file that is not there		names the GNU Library GPL's file, COPYING.LIB
+file	zig-glib	glib/valgrind.h	-	? a licence file that is not there		"The rest of Valgrind": as above
+file	zig-harfbuzz	src/hb-outline.cc	-	? the licence 'the harfbuzz'		its own
+file	zig-libgit2	src/util/hash/sha1dc/*	MIT	? a licence file that is not there		"Distributed under the MIT Software License. See accompanying file LICENSE.txt or copy at https://opensource.org/licenses/MIT"
+file	zig-libpq	src/*common/*	-	? a licence file that is not there		Ryu's: as above
+file	zig-mariadb-connector-c	libmariadb/*	BSD-3-Clause	? the PHP License	php.txt	from PHP's mysqlnd, version 3.0 or 3.01. Their clause 5 allows any later version, and version 4 is the BSD licence of three clauses (https://www.php.net/license/)
+file	zig-mariadb-connector-c	libmariadb/*	-	? a licence file that is not there		PHP's: as the last
+file	zig-netcdf	*	-	? a licence file that is not there		names LICENSE.txt, which is its COPYRIGHT; or the COPYING of HDF5, whose text comes with zig-hdf5: netCDF links it
+file	zig-pango	pango/pango-emoji.c	BSD-3-Clause	? a licence file that is not there	chromium.txt	made from a part of Chromium
+file	zig-x265	*	-	? the licence 'a commercial proprietary'		"also available under a commercial proprietary license"
+file	digest	src/*crc32c*	BSD-3-Clause	? a licence file that is not there	crc32c.txt	Google's CRC32C
+file	duckdb	*/third_party/brotli/*	MIT	? a licence file that is not there	brotli.txt	Brotli
+file	duckdb	*/third_party/pcg/*	Apache-2.0 OR MIT	? a licence file that is not there		PCG
+file	duckdb	*/third_party/re2/*	BSD-3-Clause	? a licence file that is not there	re2.txt	RE2
+file	duckdb	*/third_party/zstd/*	BSD-3-Clause	? a licence file that is not there	zstd.txt	zstd: one of its two choices
+file	qs2	src/ZSTD/*	-	? a licence file that is not there		its texts are in src/LICENSES/
+file	RCurl	src/curl_base64.c	curl	? a licence file that is not there	curl.txt	from libcurl
+file	RcppThread	inst/include/*	-	? a licence file that is not there		MIT, as the package, by the package's authors
+file	sitmo	inst/include/*	-	? a licence file that is not there		MIT, as the package, by the package's author
+file	xgboost	src/src/common/charconv.cc	Apache-2.0 OR BSL-1.0	? a licence file that is not there		Ryu
+file	crate plotters	LICENSE	MIT		plotters.txt	the crate has only the path of a link; the text is that of its repository at v0.3.7
+file	crate plotters-backend	LICENSE	MIT		plotters.txt	as the last
+file	crate plotters-svg	LICENSE	MIT		plotters.txt	as the last
+file	brew	inst/brew-test-2.html	-			an example page, which prints the licences of some R packages
+file	bslib	inst/fonts/4iC*.woff2	+Ubuntu-font-1.0			Ubuntu, by the name table in the font, as the next
+file	bslib	inst/fonts/*.woff2	+OFL-1.1			Google's web fonts: Cabin Sketch, Inter, Lato, Montserrat, Neucha, News Cycle, Nunito, Nunito Sans, Open Sans, Raleway, Roboto, Source Code Pro, Source Sans Pro
+file	bslib	*/glyphicons-halflings-regular.*	+MIT			Glyphicons, as a part of Bootstrap
+file	fontawesome	inst/fontawesome/css/*	-	? the SIL Open Font License		names the licence of the fonts beside it
+file	fontawesome	inst/fontawesome/webfonts/*	+OFL-1.1			"Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License"
+file	fontBitstreamVera	inst/fonts/*	Bitstream-Vera			
+file	fontLiberation	inst/fonts/*	OFL-1.1			
+file	fontquiver	inst/fonts/symbola-fonts/*	+LicenseRef-Unlimited			Symbola: "free for any use"
+file	gdtools	R/stix.R	-	? the SIL Open Font License		says under what the font of fontquiver is
+file	ggiraph	R/*.R	-	? the SIL Open Font License		as the last
+file	gdtools	inst/fonts/*	+OFL-1.1			STIX Two Math
+file	rgl	inst/fonts/Free*.ttf	+GPL-2.0-or-later			GNU FreeFont: "subject to GNU General Public License", without a version
+file	rgl	inst/htmlwidgets/lib/rglClass/utils.src.js	CC-BY-SA-4.0	? a Creative Commons licence		a function from Wikipedia, CC BY-SA 3.0, which allows version 4, and that the GPL 3
+file	rmarkdown	inst/rmd/h/bootstrap/css/fonts/OpenSans*	+Apache-2.0			by the name table in the font, as the next
+file	rmarkdown	inst/rmd/h/bootstrap/css/fonts/Roboto*	+Apache-2.0			
+file	rmarkdown	inst/rmd/h/bootstrap/css/fonts/Ubuntu.ttf	+Ubuntu-font-1.0			
+file	rmarkdown	inst/rmd/h/bootstrap/css/fonts/*	+OFL-1.1			Lato, News Cycle, Raleway, Source Sans Pro
+file	rmarkdown	inst/rmd/ioslides/*/fonts/OpenSans*	+Apache-2.0			
+file	rmarkdown	inst/rmd/ioslides/*/fonts/SourceCodePro*	+OFL-1.1			
+file	rmarkdown	*/glyphicons-halflings-regular.*	+MIT			Glyphicons, as a part of Bootstrap
+file	rmarkdown	inst/rmd/h/ionicons/fonts/*	+MIT			Ionicons
+file	sysfonts	inst/fonts/*	+GPL-2.0-only			the Liberation fonts 1, as fonts/License.txt
+file	systemfonts	inst/unfont.ttf	+MIT			by the package's author
+file	timeDate	inst/COPYRIGHT.html	GPL-2.0-or-later	? the GNU GPL, of no version that is known		the same text
+made	data.table	libs/*data_table.*	-	mv data.table.		its library, renamed
+made	RcppParallel	lib/*	-	copying tbb runtime libraries from 'tbb/build/lib_release'		its own TBB, from src/tbb by cmake, which links nothing else
+made	data.table	cc	-			the compiler's name and version, by its configure
+made	maps	mapdata/*	-			its maps, by its own programs from src/
+made	RcppArmadillo	include/RcppArmadillo/config/RcppArmadilloConfigGenerated.h	-			by its configure, from the .in file beside it
+made	rgl	htmlwidgets/lib/rglClass/shadersrc.src.js	-			its shaders in one file
+made	stringi	libs/icudt*.dat	-	decompressing icu74/data/icudt		ICU's data, unpacked from its src/icu74/data (Windows)
+made	stringi	include/stringi.cpp	-			by its src/install.libs.R
+made	XML	scripts/RSXML.*sh	-			by its configure, from the .in files
+part	zig-aom	fastfeat	BSD-3-Clause		libaom-*!third_party/fastfeat/LICENSE	
+part	zig-aom	vector	MIT		libaom-*!third_party/vector/LICENSE	
+part	zig-aom	x86inc	ISC	*-64	libaom-*!third_party/x86inc/LICENSE	the assembler files of x86_64
+part	zig-aom	libyuv	BSD-3-Clause		libaom-*!third_party/libyuv/LICENSE	
+part	zig-arrow	xsimd	BSD-3-Clause		14.2.0.tar.gz!LICENSE	
+part	zig-arrow	RapidJSON	MIT		232389d*.tar.gz!license.txt	
+part	zig-arrow	Boost headers	BSL-1.0		boost-*	
+part	zig-gdal	libtiff	libtiff		gdal-*!frmts/gtiff/libtiff/tiffio.h#	GDAL's own copy
+part	zig-gdal	libgeotiff	MIT AND LicenseRef-libgeotiff		gdal-*!frmts/gtiff/libgeotiff/geotiff.h#	GDAL's own copy. "Permission granted to use this software, so long as this copyright notice accompanies any products derived therefrom"
+part	zig-gdal	json-c	MIT		gdal-*!ogr/ogrsf_frmts/geojson/libjson/COPYING	
+part	zig-gdal	giflib	MIT		gdal-*!frmts/gif/giflib/COPYING	
+part	zig-gdal	libjpeg12	IJG		gdal-*!frmts/jpeg/libjpeg/README	
+part	zig-gdal	LERC	Apache-2.0		gdal-*!third_party/LercLib/LICENSE,third_party/LercLib/NOTICE,frmts/mrf/LERCV1/NOTICE	
+part	zig-gdal	FlatBuffers	Apache-2.0		gdal-*!ogr/ogrsf_frmts/flatgeobuf/flatbuffers/LICENSE	
+part	zig-gdal	Qhull	Qhull		gdal-*!alg/internal_libqhull/COPYING.txt	GDAL's own copy
+part	zig-gdal	libpng	libpng-2.0		gdal-*!frmts/png/libpng/LICENSE	GDAL's own copy
+part	zig-gdal	libdivide	Zlib OR BSL-1.0		gdal-*!third_party/libdivide/LICENSE.txt	
+part	zig-gdal	PMTiles	BSD-3-Clause		gdal-*!ogr/ogrsf_frmts/pmtiles/pmtiles/LICENSE	
+part	zig-geos	Ryu	Apache-2.0 OR BSL-1.0		geos-*!src/deps/ryu/LICENSE,src/deps/ryu/LICENSE-Boost	
+part	zig-glib	proxy-libintl	-	linux-*	0.5.tar.gz	not in the library for linux
+part	zig-glib	proxy-libintl	LGPL-2.0-or-later	osx-*	0.5.tar.gz!COPYING	
+part	zig-glib	proxy-libintl	LGPL-2.0-or-later	win-*	0.5.tar.gz!COPYING	
+part	zig-glpk	AMD	LGPL-2.1-or-later		glpk-*!src/amd/README	
+part	zig-glpk	COLAMD	LGPL-2.1-or-later		glpk-*!src/colamd/README	
+part	zig-glpk	MiniSat	MIT		glpk-*!src/minisat/LICENSE	
+part	zig-glpk	zlib	Zlib		glpk-*!src/zlib/zlib.h#	GLPK's own copy, 1.2.5
+part	zig-harfbuzz	ms-use	MIT		harfbuzz-*!src/ms-use/COPYING	a table made from Microsoft's data
+part	zig-hdf4	mfhdf	NetCDF		hdf-*!mfhdf/COPYRIGHT	
+part	zig-hdf4	XDR	BSD-3-Clause		hdf-*!mfhdf/xdr/xdr.c#	Sun RPC's
+part	zig-hdf5	LBNL	BSD-3-Clause-LBNL		hdf5-*!COPYING_LBNL_HDF5	
+part	zig-icu	data	=		icu4c-*-data.zip	
+part	zig-imagemagick	Magick++	ImageMagick		6.9.*!Magick++/LICENSE	
+part	zig-nlopt	AGS	MIT		v2.*!src/algs/ags/COPYRIGHT	
+part	zig-nlopt	BOBYQA	MIT		v2.*!src/algs/bobyqa/COPYRIGHT	
+part	zig-nlopt	COBYLA	MIT		v2.*!src/algs/cobyla/COPYRIGHT	
+part	zig-nlopt	DIRECT	MIT		v2.*!src/algs/direct/COPYING	
+part	zig-nlopt	ESCH	MIT		v2.*!src/algs/esch/COPYRIGHT	
+part	zig-nlopt	Luksan	LGPL-2.1-or-later		v2.*!src/algs/luksan/COPYRIGHT	
+part	zig-nlopt	NEWUOA	MIT		v2.*!src/algs/newuoa/COPYRIGHT	
+part	zig-nlopt	SLSQP	BSD-3-Clause		v2.*!src/algs/slsqp/COPYRIGHT	
+part	zig-nlopt	StoGO	MIT		v2.*!src/algs/stogo/COPYRIGHT	
+part	zig-pcre2	SLJIT	BSD-2-Clause		pcre2-*!deps/sljit/LICENSE	
+part	zig-poppler	Boost headers	BSL-1.0		boost-*	
+part	zig-poppler	poppler-data CMaps	BSD-3-Clause		poppler-data-*!COPYING.adobe	
+part	zig-poppler	poppler-data tables	GPL-2.0-only OR GPL-3.0-only		poppler-data-*!COPYING	
+part	zig-thrift	Boost headers	BSL-1.0		boost-*	

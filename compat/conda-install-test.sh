@@ -15,13 +15,17 @@
 #
 # PYTHON names the Python that runs compat/channel.py and the test's http
 # server (3.14 or newer; default python3). Nothing else is needed: R unpacks
-# and checks the files with its own code.
+# and checks the files with its own code. The channels are made with
+# --private-test, without notices, which are no matter for the installation.
+# NOTICES (optional) names the --out of compat/notices.py for BIN: then they
+# have them, and a check looks for them in R's library. What cannot be passed
+# on is then left out.
 # RECOMMENDED (optional) names a library that holds R's recommended
 # packages, for an R without them; else the packages that need one are
 # installed and counted, not loaded.
 # One line per check, "ok ..." or "FAIL ..."; exit status 1 when one failed.
 set -u
-[ $# -ge 3 ] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 RS=$1; BIN=$2; SUB=$3
 WORK=${4:-$(mktemp -d "${TMPDIR:-/tmp}/conda-install-test.XXXXXX")}
@@ -41,13 +45,16 @@ case $line in r[0-9]*a[0-9]*) ;; *) echo "FAIL setup: this R has no build line (
 
 port=$("$PY" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])') || exit 2
 url=http://127.0.0.1:$port
-pack() { "$PY" -I "$here/channel.py" --bin="$BIN" "$@" > "$WORK/pack.log" 2>&1 || { echo "FAIL setup: channel.py $*"; tail -n 3 "$WORK/pack.log"; exit 1; }; }
+case ${NOTICES:-} in "") with=(--private-test) ;; *) with=("--notices=$NOTICES" --leave-out-refused) ;; esac
+pack() { "$PY" -I "$here/channel.py" --bin="$BIN" "${with[@]}" "$@" > "$WORK/pack.log" 2>&1 || { echo "FAIL setup: channel.py $*"; tail -n 3 "$WORK/pack.log"; exit 1; }; }
 pack --out="$WORK/chan1" --subdir="$SUB" --abi="$abi"                              # the good channel
 pack --out="$WORK/chanU" --subdir="$SUB" --abi="$abi" --base-url="$url/chanU"      # File: full URLs
 pack --out="$WORK/chan0" --subdir="$SUB"                                           # no build line
 pack --out="$WORK/chanM" --subdir="$OTHER" --abi="$abi"                            # another platform
-one=$(cd "$WORK/chan1/$SUB" && ls | grep -E '^rz-[a-z]+-jsonlite-.*[.]conda$' | head -n 1)
-[ -n "$one" ] || one=$(cd "$WORK/chan1/$SUB" && ls | grep '[.]conda$' | head -n 1)
+# the file of the package that conda-install-test.R takes for one: jsonlite, or the index's first
+files=$(sed -n 's/^File: //p' "$WORK/chan1/$SUB/PACKAGES")
+one=$(echo "$files" | grep -E '^rz-[a-z]+-jsonlite-' | head -n 1)
+[ -n "$one" ] || one=$(echo "$files" | head -n 1)
 cp -R "$WORK/chan1" "$WORK/chanT"                                                  # one changed byte
 "$PY" -c 'import sys; p = sys.argv[1]; b = bytearray(open(p, "rb").read()); b[len(b) // 2] ^= 1; open(p, "wb").write(b)' "$WORK/chanT/$SUB/$one"
 cp -R "$WORK/chan1" "$WORK/chanN"                                                  # an index without SHA256
@@ -63,7 +70,9 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 unset R_INSTALL_TAR TAR R_LIBS R_LIBS_USER R_PROFILE R_PROFILE_USER R_ENVIRON R_ENVIRON_USER
-for c in contriburl repos-file repos-http repos-url file-index-url sha256-file sha256-http no-sha256 build-line; do
+checks="contriburl repos-file repos-http repos-url file-index-url sha256-file sha256-http no-sha256 build-line"
+[ -n "${NOTICES:-}" ] && checks="$checks notices" || checks="$checks repos-old"   # --private-test writes the old place too
+for c in $checks; do
   "$RS" --vanilla "$here/conda-install-test.R" "$c" "$WORK" "$url" "$SUB" > "$WORK/$c.out" 2> "$WORK/$c.log"
   grep -E '^    ' "$WORK/$c.out"   # the packages a FAIL is about, with their errors
   out=$(tr -d '\r' < "$WORK/$c.out" | grep -E '^(ok|FAIL) ' | tail -n 1)
@@ -77,6 +86,7 @@ single() { # NAME FILE WANT-STATUS MESSAGE
   "$RB" CMD INSTALL -l "$lib" "$2" > "$WORK/$1.log" 2>&1; rc=$?
   got=$(ls "$lib" | wc -l | tr -d ' ')
   if [ "$3" = 0 ]; then
+    grep -qE '^extraneous file|^files? .*(is|are) missing|wrong (SHA256|MD5)' "$WORK/$1.log" && rc="$rc, not the files that <package>/SHA256 lists"
     [ "$rc" = 0 ] && [ "$got" = 1 ] && say "ok $1: installed" || say "FAIL $1: status $rc, $got installed (see $WORK/$1.log)"
   else
     [ "$rc" != 0 ] && [ "$got" = 0 ] && grep -q "$4" "$WORK/$1.log" && say "ok $1: refused, \"$4\"" ||

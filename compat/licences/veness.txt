@@ -1,0 +1,9 @@
+Vincenty Direct Solution of Geodesics on the Ellipsoid (c) Chris Veness 2005-2012
+http://www.movable-type.co.uk/scripts/latlong-vincenty-direct.html
+
+GDAL's frmts/iris/irisdataset.cpp has a method that is ported from it, and says: "distributed under
+a CC-BY 3.0 licence, whose conditions is that the following copyright notice is retained as well as
+the link". The page itself said (2012-05-29, by the Internet Archive):
+
+  You are welcome to re-use these scripts [under a simple attribution license, without any warranty
+  express or implied] provided solely that you retain my copyright notice and a link to this page.
