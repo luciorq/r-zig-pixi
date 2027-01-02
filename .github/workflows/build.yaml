@@ -546,6 +546,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+      # and recipe/zig-macos-headers: the noarch package (build 22)
+      - name: Upload the noarch package (for conda-publish)
+        if: matrix.name == 'linux-64' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: conda-noarch
+          path: dist/conda/noarch/*.conda
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       # The ERR trap's records (the first step), last, so that a failure
       # in any step is in them.
       - name: Upload the ERR trap records (F-R3-1 diagnostics)
@@ -608,17 +618,18 @@ jobs:
           path: dist/conda-artifacts
       # Every subdir has its packages before the first upload starts (mv
       # fails on a subdir without one), where the conda-publish task
-      # reads them. emscripten-wasm32: the linux-64 leg's second artifact
-      # (wave 19 S11-D23).
-      - name: The seven subdirs' packages
+      # reads them. emscripten-wasm32 and noarch: the linux-64 leg's
+      # second and third artifacts (wave 19 S11-D23; zig-macos-headers,
+      # build 22).
+      - name: The eight subdirs' packages
         run: |
-          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64 emscripten-wasm32; do
+          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64 emscripten-wasm32 noarch; do
             mkdir -p "dist/conda/$s"
             mv "dist/conda-artifacts/conda-$s"/*.conda "dist/conda/$s/"
             ls -l "dist/conda/$s"
           done
       - name: Publish to prefix.dev (OIDC trusted publishing)
         run: |
-          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64 emscripten-wasm32; do
+          for s in linux-64 linux-aarch64 osx-64 osx-arm64 win-64 win-arm64 emscripten-wasm32 noarch; do
             pixi run -e pkg conda-publish "$s"
           done
